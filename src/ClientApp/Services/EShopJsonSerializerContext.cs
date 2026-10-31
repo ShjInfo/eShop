@@ -19,6 +19,7 @@ namespace eShop.ClientApp.Services;
 [JsonSerializable(typeof(CatalogType))]
 [JsonSerializable(typeof(IEnumerable<CatalogType>))]
 [JsonSerializable(typeof(ShopConnectionInfo))]
+[JsonSerializable(typeof(List<FilterGroupConfiguration>))]
 [JsonSerializable(typeof(Models.Orders.Order))]
 [JsonSerializable(typeof(IEnumerable<Models.Orders.Order>))]
 [JsonSerializable(typeof(Models.Location.Location))]
