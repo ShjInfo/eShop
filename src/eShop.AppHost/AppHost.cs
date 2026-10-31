@@ -4,7 +4,14 @@ using eShop.AppHost;
 var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddForwardedHeaders();
-builder.AddAzureContainerAppEnvironment("aca");
+
+// The Azure Container Apps environment is only needed for deployment. Registering
+// it during a local run makes Aspire start Kubernetes resource monitoring, which
+// can prevent the local dashboard and dependent services from becoming ready.
+if (string.Equals(builder.Configuration["UseAzureContainerApps"], "true", StringComparison.OrdinalIgnoreCase))
+{
+    builder.AddAzureContainerAppEnvironment("aca");
+}
 
 var redis = builder.AddRedis("redis");
 var rabbitMq = builder.AddRabbitMQ("eventbus")
