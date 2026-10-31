@@ -216,7 +216,14 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogItem"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
@@ -237,6 +244,52 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/catalog/items/key/{productKey}": {
+      "get": {
+        "tags": [
+          "Items"
+        ],
+        "operationId": "GetItemByProductKey",
+        "parameters": [
+          {
+            "name": "productKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "api-version",
+            "in": "query",
+            "description": "The API version, in the format 'major.minor'.",
+            "required": true,
+            "schema": {
+              "enum": [
+                "2.0"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogItem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
           }
         }
       }
@@ -339,6 +392,71 @@
                 "schema": {
                   "type": "string",
                   "format": "byte"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Items"
+        ],
+        "summary": "Upload catalog item picture",
+        "description": "Upload a pre-sized picture and associate it with a catalog item",
+        "operationId": "UploadItemPicture",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The catalog item id",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "api-version",
+            "in": "query",
+            "description": "The API version, in the format 'major.minor'.",
+            "required": true,
+            "schema": {
+              "enum": [
+                "2.0"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -546,7 +664,14 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogItem"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
@@ -634,6 +759,22 @@
                 ],
                 "format": "int32"
               }
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Search text applied to the selected catalog fields.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "searchField",
+            "in": "query",
+            "description": "Search field: product, brand, shop, or type.",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -849,6 +990,14 @@
         ],
         "type": "object",
         "properties": {
+          "productKey": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "shopKey": {
+            "type": "string",
+            "format": "uuid"
+          },
           "id": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -942,6 +1091,23 @@
           },
           "onReorder": {
             "type": "boolean"
+          },
+          "isAvailable": {
+            "type": "boolean"
+          },
+          "availableFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "availableUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -952,6 +1118,14 @@
         "type": "object",
         "properties": {
           "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "displayOrder": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",

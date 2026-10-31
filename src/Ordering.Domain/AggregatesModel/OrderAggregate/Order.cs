@@ -6,6 +6,7 @@ public class Order
     : Entity, IAggregateRoot
 {
     public DateTime OrderDate { get; private set; }
+    public Guid? AddressId { get; private set; }
 
     // Address is a Value Object pattern example persisted as EF Core 2.0 owned entity
     [Required]
@@ -64,11 +65,13 @@ public class Order
                                     cardSecurityNumber, cardHolderName, cardExpiration);
     }
 
+    public void SetAddressId(Guid? addressId) => AddressId = addressId;
+
     // DDD Patterns comment
     // This Order AggregateRoot's method "AddOrderItem()" should be the only way to add Items to the Order,
     // so any behavior (discounts, etc.) and validations are controlled by the AggregateRoot 
     // in order to maintain consistency between the whole Aggregate. 
-    public void AddOrderItem(int productId, string productName, decimal unitPrice, decimal discount, string pictureUrl, int units = 1)
+    public void AddOrderItem(int productId, string productName, decimal unitPrice, decimal discount, string pictureUrl, int units = 1, string? attributesJson = null, string? combinationJson = null, string? priceSnapshotJson = null)
     {
         var existingOrderForProduct = _orderItems.SingleOrDefault(o => o.ProductId == productId);
 
@@ -85,7 +88,7 @@ public class Order
         else
         {
             //add validated new order item
-            var orderItem = new OrderItem(productId, productName, unitPrice, discount, pictureUrl, units);
+        var orderItem = new OrderItem(productId, productName, unitPrice, discount, pictureUrl, units, attributesJson, combinationJson, priceSnapshotJson);
             _orderItems.Add(orderItem);
         }
     }

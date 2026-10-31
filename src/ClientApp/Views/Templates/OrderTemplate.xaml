@@ -41,7 +41,14 @@
                 Grid.Column="0"
                 Margin="12">
                 <Label Style="{StaticResource OrderTitleStyle}" Text="TOTAL" />
-                <Label Text="{Binding Total, StringFormat='${0:N2}'}" />
+                <Label>
+                    <Label.FormattedText>
+                        <FormattedString>
+                            <Span Text="{DynamicResource CurrencySymbol}" />
+                            <Span Text="{Binding Total, StringFormat='{0:N2}'}" />
+                        </FormattedString>
+                    </Label.FormattedText>
+                </Label>
             </StackLayout>
             <StackLayout
                 Grid.Row="0"

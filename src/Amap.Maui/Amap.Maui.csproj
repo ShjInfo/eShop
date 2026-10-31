@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <!-- This project owns the Java binding. Mark it as a binding library so
+         consuming apps reference the generated Amap.Maui.dll instead of
+         binding the same AAR a second time. -->
+    <IsBindingProject>true</IsBindingProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <SupportedOSPlatformVersion>21.0</SupportedOSPlatformVersion>
+    <NoWarn>$(NoWarn);CS0114;CS0108;CS0628</NoWarn>
+    <DefineConstants>$(DefineConstants);MAP_AMAP</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <AmapAarDir Condition="'$(AmapAarDir)' == ''">$(MSBuildThisFileDirectory)..\..\libs\amap</AmapAarDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.90" />
+    <AndroidLibrary Include="$(AmapAarDir)\*.aar" Bind="true" Pack="false" />
+    <TransformFile Include="Platforms\Android\Transforms\Metadata.xml" />
+  </ItemGroup>
+
+  <Target Name="ValidateAmapSdk" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(AmapAarDir)')" Text="Amap SDK directory not found: $(AmapAarDir)" />
+    <Error Condition="'@(AndroidLibrary)' == ''" Text="No Amap AAR was found in $(AmapAarDir)." />
+  </Target>
+
+  <!-- The consuming app supplies the native AAR as Bind=false. The Android
+       SDK otherwise emits a tiny Amap.Maui.aar next to the DLL, and the app's
+       automatic reference scan then binds that AAR a second time. Remove this
+       binding-library packaging artifact after it is created. -->
+  <Target Name="RemoveAmapBindingAarOutput" AfterTargets="_CreateAar">
+    <Delete Files="$(_AarOutputPath)" />
+  </Target>
+
+</Project>

@@ -17,10 +17,13 @@ public class OrderItem
     public int Units { get; private set; }
 
     public int ProductId { get; private set; }
+    public string? AttributesJson { get; private set; }
+    public string? CombinationJson { get; private set; }
+    public string? PriceSnapshotJson { get; private set; }
 
     protected OrderItem() { }
 
-    public OrderItem(int productId, string productName, decimal unitPrice, decimal discount, string pictureUrl, int units = 1)
+    public OrderItem(int productId, string productName, decimal unitPrice, decimal discount, string pictureUrl, int units = 1, string? attributesJson = null, string? combinationJson = null, string? priceSnapshotJson = null)
     {
         if (units <= 0)
         {
@@ -39,6 +42,9 @@ public class OrderItem
         Discount = discount;
         Units = units;
         PictureUrl = pictureUrl;
+        AttributesJson = attributesJson;
+        CombinationJson = combinationJson;
+        PriceSnapshotJson = priceSnapshotJson;
     }
     
     public void SetNewDiscount(decimal discount)

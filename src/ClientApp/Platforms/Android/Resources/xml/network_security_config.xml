@@ -1,6 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  网络安全配置 —— 严格版（Release 默认生效）。
+
+  安全姿态：全局禁止明文 HTTP，仅信任系统内置 CA。
+  理由：本应用会传输银行卡号、卡片有效期与卡片安全码（见 OrderService.CreateOrderAsync
+  与 IdentityService.GetUserInfoAsync），明文传输等同把金融信息暴露在网络上，
+  属不可接受的风险。
+
+  关于 usesCleartextTraffic：两份 AndroidManifest 均已改为 "false"。
+  需要说明的是，当清单同时声明 android:networkSecurityConfig 时，本文件优先于
+  usesCleartextTraffic 生效；两处都设为禁止是刻意的双保险——即使将来有人误删
+  networkSecurityConfig 引用，清单侧的 false 仍会兜住。
+
+  关于信任锚：显式只声明 <certificates src="system" />，不加入 user 源。
+  这样可阻止用户自行安装的 CA（含抓包工具的中间人证书）被应用信任，
+  降低银行卡信息被中间人窃取的风险。
+
+  本地开发所需的明文例外不在此文件中，见 Platforms/Android/DevConfig/
+  network_security_config.xml —— 该文件仅在 Debug 构建时替换本文件。
+-->
 <network-security-config>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="true">10.0.2.2</domain>
-    </domain-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
 </network-security-config>

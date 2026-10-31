@@ -8,13 +8,13 @@ public class BasketMockService : IBasketService
 
     public BasketMockService()
     {
-        _mockCustomBasket = new CustomerBasket {BuyerId = "9245fe4a-d402-451c-b9ed-9c1a04247482"};
+        _mockCustomBasket = new CustomerBasket {BuyerId = "guest"};
         _mockCustomBasket.AddItemToBasket(new BasketItem
         {
             Id = "1",
             PictureUrl = "fake_product_01.png",
             ProductId = Common.Common.MockCatalogItemId01,
-            ProductName = ".NET Bot Blue Sweatshirt (M)",
+            ProductName = ".NET 机器人蓝色卫衣（M）",
             Quantity = 1,
             UnitPrice = 19.50M
         });
@@ -24,7 +24,7 @@ public class BasketMockService : IBasketService
             Id = "2",
             PictureUrl = "fake_product_04.png",
             ProductId = Common.Common.MockCatalogItemId04,
-            ProductName = ".NET Black Cup",
+            ProductName = ".NET 黑色马克杯",
             Quantity = 1,
             UnitPrice = 17.00M
         });

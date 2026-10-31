@@ -6,5 +6,10 @@ public class MockDialogService : IDialogService
     {
         return Task.CompletedTask;
     }
+
+    public Task<bool> ShowConfirmationAsync(string message, string title, string accept, string cancel)
+    {
+        return Task.FromResult(true);
+    }
 }
 

@@ -4,6 +4,11 @@ namespace ClientApp.UnitTests.Mocks;
 
 public class MockSettingsService : ISettingsService
 {
+    public string MachineId { get; } = "test-machine-001";
+    public bool DiagnosticsEnabled { get; set; } = true;
+    public string CatalogBackgroundColor { get; set; } = "System";
+    public string CurrencyCode { get; set; } = "CNY";
+    public string LanguageRegionCode { get; set; } = "System";
     private const string AccessToken = "access_token";
     private const string IdToken = "id_token";
     private const string IdUseMocks = "use_mocks";

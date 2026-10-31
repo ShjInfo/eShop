@@ -1,6 +1,7 @@
-﻿<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8" ?>
 <views:ContentPageBase
     x:Class="eShop.ClientApp.Views.CatalogView"
+    x:Name="CatalogPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:animations="clr-namespace:eShop.ClientApp.Animations"
@@ -10,29 +11,88 @@
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
     xmlns:views="clr-namespace:eShop.ClientApp.Views"
     x:DataType="viewmodels:CatalogViewModel"
-    Shell.BackgroundColor="White"
-    Shell.NavBarHasShadow="False">
+    Title=""
+    BackgroundColor="{DynamicResource CatalogBackgroundColor}"
+    Shell.BackgroundColor="{DynamicResource CatalogBackgroundColor}"
+    Shell.NavBarHasShadow="False"
+    Shell.NavBarIsVisible="True">
     <Shell.TitleView>
-        <Grid BackgroundColor="White" ColumnDefinitions="40,*,40">
-            <BoxView
-                Grid.Column="0"
-                Grid.ColumnSpan="3"
-                Background="White" />
+        <Grid
+            BackgroundColor="{DynamicResource CatalogBackgroundColor}"
+            ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto"
+            ColumnSpacing="6"
+            Padding="8,0">
             <Image
                 Grid.Column="0"
-                Grid.ColumnSpan="3"
-                Margin="4"
-                HeightRequest="44"
-                Source="logo_header.png" />
-            <ImageButton
-                Grid.Column="2"
                 Aspect="AspectFit"
-                Command="{Binding FilterCommand, Mode=OneTime}"
-                HeightRequest="24"
-                HorizontalOptions="Center"
-                Source="{DynamicResource FilterIconForTitleImageSource}"
+                HeightRequest="36"
+                Source="{Binding ShopLogo}"
                 VerticalOptions="Center"
-                WidthRequest="24" />
+                WidthRequest="36" />
+            <Label
+                Grid.Column="1"
+                FontAttributes="Bold"
+                FontSize="16"
+                Text="{Binding ShopName}"
+                VerticalTextAlignment="Center" />
+            <Label
+                Grid.Column="3"
+                FontSize="14"
+                HorizontalTextAlignment="End"
+                Text="{Binding CustomerName}"
+                VerticalTextAlignment="Center" />
+            <views:BadgeView
+                x:Name="badge"
+                Grid.Column="4"
+                BadgeColor="{AppThemeBinding Light={StaticResource DarkBackgroundColor}, Dark={StaticResource LightBackgroundColor}}"
+                HorizontalOptions="End"
+                IsBadgeVisible="{Binding HasBasketItems}"
+                Text="{Binding BasketBadgeText}"
+                TextColor="{AppThemeBinding Light={StaticResource DarkForegroundColor}, Dark={StaticResource LightForegroundColor}}"
+                VerticalOptions="Center">
+                <ImageButton
+                    BackgroundColor="Transparent"
+                    Command="{Binding ViewBasketCommand}"
+                    HeightRequest="40"
+                    IsVisible="True"
+                    Opacity="1"
+                    Padding="8"
+                    SemanticProperties.Description="购物车"
+                    Source="title_cart_outline.png"
+                    WidthRequest="40">
+                    <ImageButton.Behaviors>
+                        <mct:IconTintColorBehavior TintColor="{AppThemeBinding Dark=White, Light=Black}" />
+                    </ImageButton.Behaviors>
+                </ImageButton>
+            </views:BadgeView>
+            <views:BadgeView
+                x:Name="notificationBadge"
+                Grid.Column="5"
+                BadgeColor="{AppThemeBinding Light={StaticResource DarkBackgroundColor}, Dark={StaticResource LightBackgroundColor}}"
+                HorizontalOptions="End"
+                IsBadgeVisible="{Binding HasNotifications}"
+                Text="{Binding NotificationBadgeText}"
+                TextColor="{AppThemeBinding Light={StaticResource DarkForegroundColor}, Dark={StaticResource LightForegroundColor}}"
+                VerticalOptions="Center">
+                <ImageButton
+                    Aspect="AspectFit"
+                    BackgroundColor="Transparent"
+                    Command="{Binding ViewNotificationsCommand}"
+                    HeightRequest="40"
+                    Padding="8"
+                    SemanticProperties.Description="消息通知"
+                    Source="{DynamicResource NotificationIconForTitleImageSource}"
+                    WidthRequest="40" />
+            </views:BadgeView>
+            <Button
+                Grid.Column="6"
+                Padding="4,0"
+                BackgroundColor="Transparent"
+                Command="{Binding SwitchAccountCommand}"
+                FontSize="14"
+                Text="{Binding AccountActionText}"
+                TextColor="Black"
+                VerticalOptions="Center" />
         </Grid>
     </Shell.TitleView>
     <ContentPage.Resources>
@@ -56,13 +116,304 @@
         ColumnSpacing="0"
         RowDefinitions="Auto,*"
         RowSpacing="0">
-        <Image
-            x:Name="HeaderImage"
+        <Grid
+            x:Name="SearchArea"
+            Grid.Row="0"
+            RowDefinitions="50,Auto">
+        <Border
+            Grid.Row="0"
+            BackgroundColor="#F2F2F2"
+            HeightRequest="50"
+            Padding="4,4"
+            Stroke="#CCCCCC"
+            StrokeShape="RoundRectangle 8">
+            <Grid ColumnDefinitions="Auto,*,44,44,44" ColumnSpacing="0">
+                <Grid
+                    Grid.Column="0"
+                    HeightRequest="36"
+                    HorizontalOptions="Start"
+                    ZIndex="20">
+                    <Border
+                        BackgroundColor="Transparent"
+                        StrokeThickness="0">
+                        <Grid ColumnDefinitions="Auto,18">
+                            <Label
+                                FontSize="13"
+                                Text="{Binding SelectedSearchField}"
+                                TextColor="Black"
+                                VerticalTextAlignment="Center" />
+                            <Label
+                                x:Name="SearchScopeArrow"
+                                Grid.Column="1"
+                                FontSize="16"
+                                HorizontalTextAlignment="Center"
+                                Text=">"
+                                TextColor="Black"
+                                VerticalTextAlignment="Center" />
+                        </Grid>
+                    </Border>
+                    <Grid.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="ToggleSearchScope" />
+                    </Grid.GestureRecognizers>
+                </Grid>
+                <Border
+                    Grid.Column="1"
+                    BackgroundColor="#F2F2F2"
+                    Padding="0"
+                    StrokeThickness="0"
+                    VerticalOptions="Center">
+                    <Entry
+                        BackgroundColor="#F2F2F2"
+                        FontSize="12"
+                        HeightRequest="36"
+                        HorizontalOptions="Fill"
+                        Placeholder="输入搜索内容"
+                        PlaceholderColor="#777777"
+                        ReturnCommand="{Binding SearchCommand}"
+                        ReturnType="Search"
+                        SemanticProperties.Description="商品搜索输入框"
+                    ClassId="CatalogSearchEntry"
+                        Text="{Binding BarcodeText, Mode=TwoWay}"
+                        TextColor="Black"
+                        VerticalOptions="Center" />
+                </Border>
+            <Grid
+                Grid.Column="3"
+                HeightRequest="44"
+                SemanticProperties.Description="打开扫码相机"
+                ToolTipProperties.Text="扫码"
+                WidthRequest="44">
+                <Grid.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="ScanBarcode_Clicked" />
+                </Grid.GestureRecognizers>
+                <Image
+                    Aspect="AspectFit"
+                    HeightRequest="30"
+                    HorizontalOptions="Center"
+                    InputTransparent="True"
+                    IsAnimationPlaying="True"
+                    Rotation="-90"
+                    Source="barcode_scan.gif"
+                    VerticalOptions="Center"
+                    WidthRequest="30" />
+            </Grid>
+            <ImageButton
+                Grid.Column="2"
+                BackgroundColor="Transparent"
+                Command="{Binding SearchCommand}"
+                HeightRequest="44"
+                Padding="12"
+                SemanticProperties.Description="查找商品"
+                ToolTipProperties.Text="查找"
+                WidthRequest="44">
+                <ImageButton.Source>
+                    <FontImageSource FontFamily="FontAwesome-Solid" Glyph="&#xf002;" Color="Black" Size="20" />
+                </ImageButton.Source>
+            </ImageButton>
+            <ImageButton
+                Grid.Column="4"
+                Aspect="AspectFit"
+                    Command="{Binding FilterCommand}"
+                HeightRequest="24"
+                HorizontalOptions="Center"
+                Source="{DynamicResource FilterIconForTitleImageSource}"
+                VerticalOptions="Center"
+                WidthRequest="24" />
+            </Grid>
+        </Border>
+        <mct:Expander
+            Grid.Row="1"
+            IsExpanded="{Binding IsFiltering, Mode=TwoWay}">
+            <mct:Expander.Content>
+                <Border
+                    BackgroundColor="#F2F2F2"
+                    Padding="12,8"
+                    Stroke="#CCCCCC"
+                    StrokeThickness="0">
+                    <ScrollView HeightRequest="220">
+                        <Grid>
+                            <CollectionView
+                                x:Name="DynamicFilterView"
+                                IsVisible="False"
+                                ItemsSource="{Binding FilterGroups}"
+                                SelectionMode="None">
+                                <CollectionView.ItemTemplate>
+                                    <DataTemplate>
+                                        <VerticalStackLayout Padding="0,2" Spacing="2">
+                                            <Label FontAttributes="Bold" Text="{Binding Title}" />
+                                            <FlexLayout BindableLayout.ItemsSource="{Binding Options}" Direction="Row" Wrap="Wrap">
+                                                <BindableLayout.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <HorizontalStackLayout Margin="0,0,12,0" Spacing="3">
+                                                            <CheckBox Color="Black" HeightRequest="16" WidthRequest="16" />
+                                                            <Label FontSize="12" Text="{Binding Label}" VerticalTextAlignment="Center" />
+                                                        </HorizontalStackLayout>
+                                                    </DataTemplate>
+                                                </BindableLayout.ItemTemplate>
+                                            </FlexLayout>
+                                        </VerticalStackLayout>
+                                    </DataTemplate>
+                                </CollectionView.ItemTemplate>
+                            </CollectionView>
+                        <Grid
+                            x:Name="LegacyFilterGrid"
+                            ColumnDefinitions="*,*"
+                            RowDefinitions="Auto,Auto,Auto"
+                            ColumnSpacing="24"
+                            RowSpacing="4">
+                            <Label Grid.Row="0" Grid.Column="0" FontAttributes="Bold" Text="{Binding BrandFilterTitle}" />
+                            <VerticalStackLayout Grid.Row="1" Grid.Column="0" BindableLayout.ItemsSource="{Binding Brands}" HorizontalOptions="Fill" Spacing="0">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="viewmodels:CatalogBrandSelectionViewModel">
+                                        <Grid
+                                            ColumnDefinitions="*,Auto"
+                                            ColumnSpacing="2"
+                                            HeightRequest="28"
+                                            HorizontalOptions="Fill"
+                                            >
+                                            <Label
+                                                HorizontalOptions="Start"
+                                                FontSize="12"
+                                                LineBreakMode="NoWrap"
+                                                Margin="0,0,16,0"
+                                                MaxLines="1"
+                                                Text="{Binding Value.Brand}"
+                                                TextColor="Black">
+                                                <Label.GestureRecognizers>
+                                                    <TapGestureRecognizer Command="{Binding Source={x:Reference CatalogPage}, Path=BindingContext.SelectCatalogBrandCommand}" CommandParameter="{Binding Value}" />
+                                                </Label.GestureRecognizers>
+                                            </Label>
+                                            <CheckBox
+                                                Grid.Column="1"
+                                                CheckedChanged="BrandCheckChanged"
+                                                BackgroundColor="Transparent"
+                                                Color="Black"
+                                                HeightRequest="14"
+                                                IsChecked="{Binding Selected, Mode=TwoWay}"
+                                                IsEnabled="True"
+                                                WidthRequest="14"
+                                                HorizontalOptions="End"
+                                                VerticalOptions="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                            <Label Grid.Row="0" Grid.Column="1" FontAttributes="Bold" Text="{Binding TypeFilterTitle}" />
+                            <VerticalStackLayout Grid.Row="1" Grid.Column="1" BindableLayout.ItemsSource="{Binding Types}" HorizontalOptions="Fill" Spacing="0">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="viewmodels:CatalogTypeSelectionViewModel">
+                                        <Grid
+                                            ColumnDefinitions="*,Auto"
+                                            ColumnSpacing="2"
+                                            HeightRequest="28"
+                                            HorizontalOptions="Fill"
+                                            >
+                                            <Label
+                                                HorizontalOptions="Start"
+                                                FontSize="12"
+                                                LineBreakMode="NoWrap"
+                                                Margin="0,0,16,0"
+                                                MaxLines="1"
+                                                Text="{Binding Value.Type}"
+                                                TextColor="Black">
+                                                <Label.GestureRecognizers>
+                                                    <TapGestureRecognizer Command="{Binding Source={x:Reference CatalogPage}, Path=BindingContext.SelectCatalogTypeCommand}" CommandParameter="{Binding Value}" />
+                                                </Label.GestureRecognizers>
+                                            </Label>
+                                            <CheckBox
+                                                Grid.Column="1"
+                                                CheckedChanged="TypeCheckChanged"
+                                                BackgroundColor="Transparent"
+                                                Color="Black"
+                                                HeightRequest="14"
+                                                IsChecked="{Binding Selected, Mode=TwoWay}"
+                                                IsEnabled="True"
+                                                WidthRequest="14"
+                                                HorizontalOptions="End"
+                                                VerticalOptions="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                            <HorizontalStackLayout Grid.Row="2" Grid.ColumnSpan="2" HorizontalOptions="End" Spacing="6">
+                                <Button
+                                    BackgroundColor="Transparent"
+                                    Command="{Binding ClearFilterCommand}"
+                                    Text="清除"
+                                    TextColor="{StaticResource GreenColor}" />
+                                <Button
+                                    BackgroundColor="{StaticResource GreenColor}"
+                                    Command="{Binding ApplyFilterCommand}"
+                                    Text="应用"
+                                    TextColor="White" />
+                            </HorizontalStackLayout>
+                        </Grid>
+                        </Grid>
+                    </ScrollView>
+                </Border>
+            </mct:Expander.Content>
+        </mct:Expander>
+        </Grid>
+        <Border
+            x:Name="SearchScopePopup"
+            Grid.Row="0"
             Grid.RowSpan="2"
-            Margin="0,60,0,0"
+            BackgroundColor="White"
+            HorizontalOptions="Start"
+            IsVisible="False"
+            Margin="4,44,0,0"
+            Opacity="0"
+            Padding="0"
+            Stroke="#CCCCCC"
+            StrokeShape="RoundRectangle 6"
+            VerticalOptions="Start"
+            WidthRequest="64"
+            ZIndex="1000">
+            <VerticalStackLayout Spacing="0">
+                <Button
+                    Padding="8,6"
+                    BackgroundColor="Transparent"
+                    Command="{Binding Source={x:Reference CatalogPage}, Path=BindingContext.SelectSearchFieldCommand}"
+                    CommandParameter="商品"
+                    Clicked="SearchScopeOptionClicked"
+                    FontSize="12"
+                    Text="商品"
+                    TextColor="Black" />
+                <Button
+                    Padding="8,6"
+                    BackgroundColor="Transparent"
+                    Command="{Binding Source={x:Reference CatalogPage}, Path=BindingContext.SelectSearchFieldCommand}"
+                    CommandParameter="品牌"
+                    Clicked="SearchScopeOptionClicked"
+                    FontSize="12"
+                    Text="品牌"
+                    TextColor="Black" />
+                <Button
+                    Padding="8,6"
+                    BackgroundColor="Transparent"
+                    Command="{Binding Source={x:Reference CatalogPage}, Path=BindingContext.SelectSearchFieldCommand}"
+                    CommandParameter="店铺"
+                    Clicked="SearchScopeOptionClicked"
+                    FontSize="12"
+                    Text="店铺"
+                    TextColor="Black" />
+                <Button
+                    Padding="8,6"
+                    BackgroundColor="Transparent"
+                    Command="{Binding Source={x:Reference CatalogPage}, Path=BindingContext.SelectSearchFieldCommand}"
+                    CommandParameter="类别"
+                    Clicked="SearchScopeOptionClicked"
+                    FontSize="12"
+                    Text="类别"
+                    TextColor="Black" />
+            </VerticalStackLayout>
+        </Border>
+        <!--<Image
+            x:Name="HeaderImage"
+            Grid.Row="1"
             Aspect="AspectFill"
             Source="header_home.png"
-            VerticalOptions="Start" />
+            VerticalOptions="Start" />-->
 
         <!--  CATALOG  -->
         <CollectionView
@@ -70,13 +421,14 @@
             Grid.Row="1"
             ItemSizingStrategy="MeasureFirstItem"
             ItemsSource="{Binding Products, Mode=OneTime}"
-            Scrolled="Products_OnScrolled"
+            RemainingItemsThreshold="4"
+            RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}"
             SelectedItem="{Binding SelectedProduct, Mode=TwoWay}"
             SelectionChangedCommand="{Binding ViewCatalogItemCommand, Mode=OneTime}"
             SelectionChangedCommandParameter="{Binding SelectedItem, Source={RelativeSource Self}, x:DataType=CollectionView}"
             SelectionMode="Single"
             VerticalScrollBarVisibility="Never">
-            <CollectionView.Header>
+            <!--<CollectionView.Header>
                 <Grid
                     Padding="8"
                     MinimumHeightRequest="200"
@@ -92,7 +444,7 @@
                         FontSize="{StaticResource MediumSize}"
                         Text="Start the season with the latest in clothing and equipment." />
                 </Grid>
-            </CollectionView.Header>
+            </CollectionView.Header>-->
             <CollectionView.EmptyView>
                 <Label
                     HorizontalOptions="Center"
@@ -109,123 +461,6 @@
             </CollectionView.ItemTemplate>
         </CollectionView>
 
-        <views:BadgeView
-            x:Name="badge"
-            Grid.Row="1"
-            Margin="16"
-            BadgeColor="{AppThemeBinding Light={StaticResource DarkBackgroundColor},
-                                         Dark={StaticResource LightBackgroundColor}}"
-            HorizontalOptions="End"
-            Text="{Binding BadgeCount, Mode=OneWay}"
-            TextColor="{AppThemeBinding Light={StaticResource DarkForegroundColor},
-                                        Dark={StaticResource LightForegroundColor}}"
-            VerticalOptions="End">
-            <Button
-                Padding="8"
-                BackgroundColor="{StaticResource LightGrayColor}"
-                Command="{Binding ViewBasketCommand, Mode=OneTime}"
-                CornerRadius="8"
-                HeightRequest="56"
-                ImageSource="{DynamicResource BasketIconForTitleImageSource}"
-                WidthRequest="56" />
-        </views:BadgeView>
-
-        <mct:Expander
-            Grid.Row="1"
-            IsExpanded="{Binding IsFiltering, Mode=OneWay}"
-            VerticalOptions="Start">
-            <mct:Expander.Shadow>
-                <Shadow
-                    Brush="Black"
-                    Opacity="1.0"
-                    Radius="200"
-                    Offset="0,20" />
-            </mct:Expander.Shadow>
-            <mct:Expander.Content>
-                <Border StrokeShape="RoundRectangle 0,0,12,12" StrokeThickness="0">
-                    <ScrollView BackgroundColor="White" VerticalOptions="Fill">
-                        <VerticalStackLayout Padding="8,8,8,16" Spacing="4">
-                            <Label FontAttributes="Bold" FontSize="{StaticResource LargerSize}">Filters</Label>
-                            <BoxView
-                                Margin="4"
-                                HeightRequest="1"
-                                Color="Black" />
-                            <Label FontAttributes="Bold" Style="{StaticResource MediumSizeFontStyle}">Brands</Label>
-                            <FlexLayout
-                                AlignContent="Start"
-                                AlignItems="Start"
-                                BindableLayout.ItemsSource="{Binding Brands, Mode=OneWay}"
-                                Direction="Row"
-                                Wrap="Wrap">
-                                <BindableLayout.ItemTemplate>
-                                    <DataTemplate x:DataType="viewmodels:CatalogBrandSelectionViewModel">
-                                        <Button
-                                            Margin="4"
-                                            Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, Path=SelectCatalogBrandCommand, x:DataType=viewmodels:CatalogViewModel}"
-                                            CommandParameter="{Binding Value}"
-                                            Style="{StaticResource TransparentButtonStyle}"
-                                            Text="{Binding Value.Brand, Mode=OneTime}">
-                                            <Button.Triggers>
-                                                <DataTrigger
-                                                    Binding="{Binding Selected, x:DataType=viewmodels:CatalogBrandSelectionViewModel}"
-                                                    TargetType="Button"
-                                                    Value="True">
-                                                    <Setter Property="TextColor" Value="{StaticResource HighlightColor}" />
-                                                </DataTrigger>
-                                            </Button.Triggers>
-                                        </Button>
-                                    </DataTemplate>
-                                </BindableLayout.ItemTemplate>
-                                <BindableLayout.EmptyView>
-                                    <Label HorizontalOptions="Fill" Text="Loading" />
-                                </BindableLayout.EmptyView>
-                            </FlexLayout>
-                            <Label FontAttributes="Bold" Style="{StaticResource MediumSizeFontStyle}">Types</Label>
-                            <FlexLayout
-                                AlignContent="Start"
-                                AlignItems="Start"
-                                BindableLayout.ItemsSource="{Binding Types, Mode=OneWay}"
-                                Direction="Row"
-                                Wrap="Wrap">
-                                <BindableLayout.ItemTemplate>
-                                    <DataTemplate x:DataType="viewmodels:CatalogTypeSelectionViewModel">
-                                        <Button
-                                            Margin="4"
-                                            Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, Path=SelectCatalogTypeCommand, x:DataType=viewmodels:CatalogViewModel}"
-                                            CommandParameter="{Binding Value}"
-                                            Style="{StaticResource TransparentButtonStyle}"
-                                            Text="{Binding Value.Type, Mode=OneTime}">
-                                            <Button.Triggers>
-                                                <DataTrigger
-                                                    Binding="{Binding Selected, x:DataType=viewmodels:CatalogTypeSelectionViewModel}"
-                                                    TargetType="Button"
-                                                    Value="True">
-                                                    <Setter Property="TextColor" Value="{StaticResource HighlightColor}" />
-                                                </DataTrigger>
-                                            </Button.Triggers>
-                                        </Button>
-                                    </DataTemplate>
-                                </BindableLayout.ItemTemplate>
-                                <BindableLayout.EmptyView>
-                                    <Label HorizontalOptions="Fill" Text="Loading" />
-                                </BindableLayout.EmptyView>
-                            </FlexLayout>
-                            <HorizontalStackLayout HorizontalOptions="End">
-                                <Button
-                                    Command="{Binding ClearFilterCommand}"
-                                    Style="{StaticResource TransparentButtonStyle}"
-                                    Text="Clear" />
-                                <Button
-                                    Command="{Binding ApplyFilterCommand}"
-                                    CornerRadius="4"
-                                    Text="Apply" />
-                            </HorizontalStackLayout>
-                        </VerticalStackLayout>
-                    </ScrollView>
-                </Border>
-            </mct:Expander.Content>
-        </mct:Expander>
-
 
         <!--  INDICATOR  -->
         <ActivityIndicator
@@ -235,5 +470,12 @@
             IsVisible="{Binding IsBusy}"
             VerticalOptions="Center"
             Color="{StaticResource BlackColor}" />
+
+        <views:BarcodeScannerView
+            x:Name="Scanner"
+            Grid.RowSpan="2"
+            IsVisible="False"
+            ZIndex="100" />
+        <Border IsVisible="{Binding IsConnecting}" BackgroundColor="#CCFFFFFF" Padding="24" VerticalOptions="Fill" HorizontalOptions="Fill" ZIndex="100"><VerticalStackLayout HorizontalOptions="Center" VerticalOptions="Center" Spacing="12"><ActivityIndicator IsRunning="True"/><Label Text="正在连接服务器，请稍候..."/><Button Text="退出等待" Command="{Binding CancelConnectionCommand}"/></VerticalStackLayout></Border>
     </Grid>
 </views:ContentPageBase>

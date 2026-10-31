@@ -4,10 +4,11 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using eShop.ClientApp.Exceptions;
+using eShop.ClientApp.Services.Diagnostics;
 
 namespace eShop.ClientApp.Services.RequestProvider;
 
-public class RequestProvider(HttpMessageHandler _messageHandler) : IRequestProvider
+public class RequestProvider(HttpMessageHandler _messageHandler, ClientErrorLogStore _errorLogStore) : IRequestProvider
 {
     private readonly Lazy<HttpClient> _httpClient =
         new(() =>
@@ -20,6 +21,8 @@ public class RequestProvider(HttpMessageHandler _messageHandler) : IRequestProvi
 
     public async Task<TResult?> GetAsync<TResult>(string uri, string token = "")
     {
+        try
+        {
         var httpClient = GetOrCreateHttpClient(token);
         using var response = await httpClient.GetAsync(uri).ConfigureAwait(false);
 
@@ -28,10 +31,15 @@ public class RequestProvider(HttpMessageHandler _messageHandler) : IRequestProvi
         var result = await ReadFromJsonAsync<TResult>(response.Content).ConfigureAwait(false);
 
         return result;
+        }
+        catch (HttpRequestException ex) { await _errorLogStore.AddAsync(ex, $"HTTP GET {uri}"); return default; }
+        catch (TaskCanceledException ex) { await _errorLogStore.AddAsync(ex, $"HTTP GET {uri}"); return default; }
     }
 
     public async Task<TResult?> PostAsync<TRequest, TResult>(string uri, TRequest data, string token = "", string header = "")
     {
+        try
+        {
         var httpClient = GetOrCreateHttpClient(token);
 
         if (!string.IsNullOrEmpty(header))
@@ -46,6 +54,9 @@ public class RequestProvider(HttpMessageHandler _messageHandler) : IRequestProvi
         var result = await ReadFromJsonAsync<TResult>(response.Content).ConfigureAwait(false);
 
         return result;
+        }
+        catch (HttpRequestException ex) { await _errorLogStore.AddAsync(ex, $"HTTP POST {uri}"); return default; }
+        catch (TaskCanceledException ex) { await _errorLogStore.AddAsync(ex, $"HTTP POST {uri}"); return default; }
     }
 
     public async Task<bool> PostAsync<TRequest>(string uri, TRequest data, string token = "", string header = "")
@@ -103,10 +114,39 @@ public class RequestProvider(HttpMessageHandler _messageHandler) : IRequestProvi
         return result;
     }
 
+    public async Task<TResult?> PutStreamAsync<TResult>(
+        string uri,
+        Stream content,
+        string contentType,
+        IDictionary<string, string>? headers = null,
+        string token = "")
+    {
+        ArgumentNullException.ThrowIfNull(content);
+
+        var httpClient = GetOrCreateHttpClient(token);
+        using var request = new HttpRequestMessage(HttpMethod.Put, uri);
+        using var requestContent = new StreamContent(content);
+        requestContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        request.Content = requestContent;
+
+        if (headers is not null)
+        {
+            foreach (var (name, value) in headers)
+            {
+                request.Headers.TryAddWithoutValidation(name, value);
+            }
+        }
+
+        using var response = await httpClient.SendAsync(request).ConfigureAwait(false);
+        await HandleResponse(response).ConfigureAwait(false);
+        return await ReadFromJsonAsync<TResult>(response.Content).ConfigureAwait(false);
+    }
+
     public async Task DeleteAsync(string uri, string token = "")
     {
         var httpClient = GetOrCreateHttpClient(token);
-        await httpClient.DeleteAsync(uri).ConfigureAwait(false);
+        using var response = await httpClient.DeleteAsync(uri).ConfigureAwait(false);
+        await HandleResponse(response).ConfigureAwait(false);
     }
 
     private HttpClient GetOrCreateHttpClient(string token = "")

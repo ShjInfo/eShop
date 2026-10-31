@@ -15,6 +15,8 @@ public interface ISettingsService
 
     string ClientSecret { get; set; }
 
+    string MachineId { get; }
+
     string CallbackUri { get; set; }
 
     string IdentityEndpointBase { get; set; }
@@ -32,6 +34,14 @@ public interface ISettingsService
     string Longitude { get; set; }
 
     bool AllowGpsLocation { get; set; }
+    bool DiagnosticsEnabled { get; set; }
+
+    string CatalogBackgroundColor { get; set; }
+
+    string CurrencyCode { get; set; }
+
+    string LanguageRegionCode { get; set; }
+
     Task<UserToken?> GetUserTokenAsync();
 
     Task SetUserTokenAsync(UserToken? userToken);

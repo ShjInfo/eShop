@@ -11,6 +11,7 @@ public interface IOrderService
     Task<Models.Orders.Order> GetOrderAsync(int orderId);
 
     Task<bool> CancelOrderAsync(int orderId);
+    Task<OrderPriceCalculation> CalculateOrderAsync(Models.Orders.Order order);
 
     OrderCheckout MapOrderToBasket(Models.Orders.Order order);
 }

@@ -1,9 +1,13 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 
 namespace eShop.ClientApp.Models.User;
 
 public class UserInfo
 {
+    public bool IsGuest { get; set; }
+    public string[] Roles { get; set; } = Array.Empty<string>();
+    public string AddressId { get; set; }
+
     [JsonPropertyName("sub")] public string UserId { get; set; }
 
     [JsonPropertyName("preferred_username")]
@@ -40,4 +44,26 @@ public class UserInfo
     public bool PhoneNumberVerified { get; set; }
 
     public static UserInfo Default { get; } = new();
+
+    public bool IsGuestIdentity => IsGuest
+        || (Roles?.Any(role => string.Equals(role, "Guests", StringComparison.OrdinalIgnoreCase)) ?? false)
+        || (UserId?.EndsWith("-guest", StringComparison.OrdinalIgnoreCase) ?? false)
+        || (PreferredUsername?.EndsWith("-guest", StringComparison.OrdinalIgnoreCase) ?? false)
+        // Guest profiles intentionally have no preferred username. If the
+        // provider omits both the role claim and username, retain guest state
+        // from the subject instead of falling through to 未分配.
+        || (!string.IsNullOrWhiteSpace(UserId)
+            && string.IsNullOrWhiteSpace(PreferredUsername)
+            && (Roles is null || Roles.Length == 0));
+
+    public string PlatformRole => IsGuestIdentity
+        ? "游客"
+        : Roles is { Length: > 0 } ? string.Join(", ", Roles) : "未分配";
+
+    // Single normalization point for identity data received from the backend.
+    public static UserInfo UpdateModel(UserInfo model)
+    {
+        model ??= new UserInfo();
+        return model;
+    }
 }

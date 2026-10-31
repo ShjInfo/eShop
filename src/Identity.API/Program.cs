@@ -14,6 +14,18 @@ builder.Services.AddMigration<ApplicationDbContext, UsersSeed>();
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
         .AddEntityFrameworkStores<ApplicationDbContext>()
         .AddDefaultTokenProviders();
+builder.Services.AddAuthentication()
+    .AddJwtBearer("Bearer", options =>
+    {
+        options.Authority = builder.Configuration["Identity:Url"] ?? "http://localhost:5223";
+        options.RequireHttpsMetadata = false;
+        options.TokenValidationParameters.ValidateAudience = false;
+    });
+builder.Services.AddSingleton<eShop.Identity.API.Services.AccessTokenValidator>();
+
+
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy("PlatformAdmin", policy => policy.RequireAuthenticatedUser().RequireClaim("scope", "platform-admin"));
 
 builder.Services.AddIdentityServer(options =>
 {
@@ -37,8 +49,10 @@ builder.Services.AddIdentityServer(options =>
 .AddDeveloperSigningCredential();
 
 builder.Services.AddTransient<IProfileService, ProfileService>();
+builder.Services.AddTransient<Duende.IdentityServer.Validation.IExtensionGrantValidator, eShop.Identity.API.Services.GuestGrantValidator>();
 builder.Services.AddTransient<ILoginService<ApplicationUser>, EFLoginService>();
 builder.Services.AddTransient<IRedirectService, RedirectService>();
+builder.Services.AddHostedService<eShop.Identity.API.Services.GuestCleanupService>();
 
 var app = builder.Build();
 
@@ -48,6 +62,7 @@ app.UseStaticFiles();
 
 // This cookie policy fixes login issues with Chrome 80+ using HTTP
 app.UseCookiePolicy(new CookiePolicyOptions { MinimumSameSitePolicy = SameSiteMode.Lax });
+app.UseMiddleware<eShop.Identity.API.Middleware.ExceptionLogMiddleware>();
 app.UseRouting();
 app.UseIdentityServer();
 app.UseAuthorization();

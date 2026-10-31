@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<views:ContentPageBase
+    x:Class="eShop.ClientApp.Views.MyOrdersView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:templates="clr-namespace:eShop.ClientApp.Views.Templates"
+    xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views"
+    Title="{DynamicResource MyOrdersTitle}"
+    x:DataType="viewmodels:MyOrdersViewModel">
+    <Grid>
+        <Label
+            HorizontalOptions="Center"
+            IsVisible="{Binding Orders.Count, Converter={StaticResource DoesNotHaveCountConverter}}"
+            Text="{DynamicResource NoOrders}"
+            VerticalOptions="Center" />
+        <CollectionView
+            ItemSizingStrategy="MeasureAllItems"
+            ItemsSource="{Binding Orders}"
+            SelectedItem="{Binding SelectedOrder, Mode=TwoWay}"
+            SelectionChangedCommand="{Binding OrderDetailCommand}"
+            SelectionChangedCommandParameter="{Binding SelectedItem, Source={RelativeSource Self}, x:DataType=CollectionView}"
+            SelectionMode="Single">
+            <CollectionView.ItemTemplate>
+                <DataTemplate>
+                    <templates:OrderTemplate />
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+        <ActivityIndicator
+            HorizontalOptions="Center"
+            IsRunning="{Binding IsBusy}"
+            IsVisible="{Binding IsBusy}"
+            VerticalOptions="Center" />
+    </Grid>
+</views:ContentPageBase>

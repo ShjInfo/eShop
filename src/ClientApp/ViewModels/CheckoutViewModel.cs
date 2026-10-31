@@ -69,6 +69,7 @@ public partial class CheckoutViewModel : ViewModelBase
                 // Create new Order
                 Order = new Order
                 {
+                    AddressId = Guid.TryParse(userInfo?.AddressId, out var selectedAddressId) ? selectedAddressId : null,
                     //TODO: Get a better order number generator
                     OrderNumber = (int)DateTimeOffset.Now.TimeOfDay.TotalMilliseconds,
                     UserId = userInfo.UserId,
@@ -88,6 +89,8 @@ public partial class CheckoutViewModel : ViewModelBase
                     ShippingZipCode = ShippingAddress.ZipCode,
                     Total = CalculateTotal(orderItems)
                 };
+                var calculated = await _appEnvironmentService.OrderService.CalculateOrderAsync(Order);
+                Order.Total = calculated.PayableAmount;
 
                 if (_settingsService.UseMocks)
                 {
@@ -145,6 +148,9 @@ public partial class CheckoutViewModel : ViewModelBase
                 {
                     OrderId = null,
                     ProductId = basketItem.ProductId,
+                    ProductKey = basketItem.ProductKey,
+                    ShopKey = basketItem.ShopKey,
+                    ShopId = basketItem.ShopId,
                     ProductName = basketItem.ProductName,
                     PictureUrl = basketItem.PictureUrl,
                     Quantity = basketItem.Quantity,

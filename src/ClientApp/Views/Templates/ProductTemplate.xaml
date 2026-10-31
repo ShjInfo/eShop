@@ -61,8 +61,14 @@
                 Grid.Column="1"
                 MaxLines="1"
                 Style="{StaticResource ProductPriceStyle}"
-                Text="{Binding Price, Mode=OneTime, StringFormat='${0:N2}'}"
-                VerticalTextAlignment="Start" />
+                VerticalTextAlignment="Start">
+                <Label.FormattedText>
+                    <FormattedString>
+                        <Span Text="{DynamicResource CurrencySymbol}" />
+                        <Span Text="{Binding Price, Mode=OneTime, StringFormat='{0:N2}'}" />
+                    </FormattedString>
+                </Label.FormattedText>
+            </Label>
         </Grid>
     </ContentView.Content>
     <VisualStateManager.VisualStateGroups>

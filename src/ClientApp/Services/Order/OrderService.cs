@@ -39,6 +39,20 @@ public class OrderService : IOrderService
         var success = await _requestProvider.PostAsync(uri, newOrder, authToken, "x-requestid").ConfigureAwait(false);
     }
 
+    public async Task<OrderPriceCalculation> CalculateOrderAsync(Models.Orders.Order order)
+    {
+        var token = await _identityService.GetAuthTokenAsync().ConfigureAwait(false);
+        var uri = UriHelper.CombineUri(_settingsService.GatewayCatalogEndpointBase, "api/pricing/calculate");
+        var request = new
+        {
+            CurrencyCode = "CNY",
+            CheckoutAttributeValueIds = order.CheckoutAttributeValueIds,
+            Items = order.OrderItems.Select(x => new { x.ProductKey, ShopId = x.ShopKey, x.UnitPrice, x.Quantity, x.AttributeValueIds, x.CombinationJson }).ToList()
+        };
+        var result = await _requestProvider.PostAsync<object, PricingResult>(uri, request, token).ConfigureAwait(false);
+        return new OrderPriceCalculation { Subtotal = result?.Subtotal ?? 0, PayableAmount = result?.PayableAmount ?? 0, DiscountAmount = (result?.DiscountAmount ?? 0) + (result?.TierPriceDiscountAmount ?? 0), FreightAmount = result?.FreightAmount ?? 0, GiftCardAmount = result?.GiftCardAmount ?? 0, RewardPointsAmount = result?.RewardPointsAmount ?? 0 };
+    }
+
     public async Task<IEnumerable<Models.Orders.Order>> GetOrdersAsync()
     {
         var authToken = await _identityService.GetAuthTokenAsync().ConfigureAwait(false);
@@ -126,3 +140,6 @@ public class OrderService : IOrderService
         };
     }
 }
+
+public sealed class OrderPriceCalculation { public decimal Subtotal { get; set; } public decimal PayableAmount { get; set; } public decimal DiscountAmount { get; set; } public decimal FreightAmount { get; set; } public decimal GiftCardAmount { get; set; } public decimal RewardPointsAmount { get; set; } }
+public sealed class PricingResult { public decimal Subtotal { get; set; } public decimal TierPriceDiscountAmount { get; set; } public decimal DiscountAmount { get; set; } public decimal PayableAmount { get; set; } public decimal FreightAmount { get; set; } public decimal GiftCardAmount { get; set; } public decimal RewardPointsAmount { get; set; } }

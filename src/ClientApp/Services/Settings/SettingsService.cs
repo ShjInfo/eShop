@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using eShop.ClientApp.Models.Token;
+using eShop.ClientApp.Services.Theme;
 
 namespace eShop.ClientApp.Services.Settings;
 
@@ -22,7 +23,12 @@ public class SettingsService : ISettingsService
     private const string IdLatitude = "latitude";
     private const string IdLongitude = "longitude";
     private const string IdAllowGpsLocation = "allow_gps_location";
-    private readonly bool UseMocksDefault = true;
+    private const string IdDiagnosticsEnabled = "diagnostics_enabled";
+    private const string IdCatalogBackgroundColor = "catalog_background_color";
+    private const string IdCurrencyCode = "currency_code";
+    private const string IdLanguageRegionCode = "language_region_code";
+    private readonly bool UseMocksDefault = false;
+    private string LocalServiceHost => DeviceInfo.Platform == DevicePlatform.Android ? "10.0.2.2" : "localhost";
     private readonly bool UseFakeLocationDefault = false;
     private readonly bool AllowGpsLocationDefault = false;
     private readonly double FakeLatitudeDefault = 47.604610d;
@@ -34,14 +40,37 @@ public class SettingsService : ISettingsService
 
     public async Task SetUserTokenAsync(UserToken userToken)
     {
-        await SecureStorage
-            .SetAsync(UserAccessToken, userToken is not null ? JsonSerializer.Serialize(userToken, EShopJsonSerializerContext.Default.UserToken) : string.Empty)
-            .ConfigureAwait(false);
+        if (userToken is null)
+        {
+            SecureStorage.Remove(UserAccessToken);
+            return;
+        }
+
+        var serialized = JsonSerializer.Serialize(userToken, EShopJsonSerializerContext.Default.UserToken);
+        if (string.IsNullOrWhiteSpace(serialized))
+        {
+            SecureStorage.Remove(UserAccessToken);
+            return;
+        }
+
+        try
+        {
+            await SecureStorage.SetAsync(UserAccessToken, serialized).ConfigureAwait(false);
+            Preferences.Remove(UserAccessToken);
+        }
+        catch (ArgumentException)
+        {
+            // Windows unpackaged debugging may not have a valid SecureStorage broker.
+            Preferences.Set(UserAccessToken, serialized);
+        }
     }
 
     public async Task<UserToken> GetUserTokenAsync()
     {
-        var userToken = await SecureStorage.GetAsync(UserAccessToken).ConfigureAwait(false);
+        string userToken;
+        try { userToken = await SecureStorage.GetAsync(UserAccessToken).ConfigureAwait(false); }
+        catch (ArgumentException) { userToken = Preferences.Get(UserAccessToken, string.Empty); }
+        if (string.IsNullOrEmpty(userToken)) userToken = Preferences.Get(UserAccessToken, string.Empty);
 
         return string.IsNullOrEmpty(userToken) ? default : JsonSerializer.Deserialize(userToken, EShopJsonSerializerContext.Default.UserToken);
     }
@@ -51,6 +80,7 @@ public class SettingsService : ISettingsService
         get => Preferences.Get(IdUseMocks, UseMocksDefault);
         set => Preferences.Set(IdUseMocks, value);
     }
+    public bool DiagnosticsEnabled { get => Preferences.Get(IdDiagnosticsEnabled, true); set => Preferences.Set(IdDiagnosticsEnabled, value); }
 
     public string DefaultEndpoint
     {
@@ -88,6 +118,20 @@ public class SettingsService : ISettingsService
         set => Preferences.Set(nameof(ClientSecret), value);
     }
 
+    public string MachineId
+    {
+        get
+        {
+            var id = Preferences.Get("machine_id", string.Empty);
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                id = Guid.NewGuid().ToString("N");
+                Preferences.Set("machine_id", id);
+            }
+            return id;
+        }
+    }
+
     public string CallbackUri
     {
         get => Preferences.Get(nameof(CallbackUri), DefaultCallbackUri);
@@ -96,13 +140,13 @@ public class SettingsService : ISettingsService
 
     public string IdentityEndpointBase
     {
-        get => Preferences.Get(IdIdentityBase, string.Empty);
+        get => Preferences.Get(IdIdentityBase, $"https://{LocalServiceHost}:5243");
         set => Preferences.Set(IdIdentityBase, value);
     }
 
     public string GatewayCatalogEndpointBase
     {
-        get => Preferences.Get(IdGatewayShoppingBase, string.Empty);
+        get => Preferences.Get(IdGatewayShoppingBase, $"http://{LocalServiceHost}:11632");
         set => Preferences.Set(IdGatewayShoppingBase, value);
     }
 
@@ -114,13 +158,13 @@ public class SettingsService : ISettingsService
     
     public string GatewayOrdersEndpointBase
     {
-        get => Preferences.Get(IdGatewayOrdersBase, string.Empty);
+        get => Preferences.Get(IdGatewayOrdersBase, $"http://{LocalServiceHost}:11632");
         set => Preferences.Set(IdGatewayOrdersBase, value);
     }
 
     public string GatewayBasketEndpointBase
     {
-        get => Preferences.Get(IdGatewayBasketBase, string.Empty);
+        get => Preferences.Get(IdGatewayBasketBase, $"http://{LocalServiceHost}:5221");
         set => Preferences.Set(IdGatewayBasketBase, value);
     }
 
@@ -146,6 +190,24 @@ public class SettingsService : ISettingsService
     {
         get => Preferences.Get(IdAllowGpsLocation, AllowGpsLocationDefault);
         set => Preferences.Set(IdAllowGpsLocation, value);
+    }
+
+    public string CatalogBackgroundColor
+    {
+        get => Preferences.Get(IdCatalogBackgroundColor, CatalogAppearance.SystemColorValue);
+        set => Preferences.Set(IdCatalogBackgroundColor, value);
+    }
+
+    public string CurrencyCode
+    {
+        get => Preferences.Get(IdCurrencyCode, CurrencyAppearance.DefaultCode);
+        set => Preferences.Set(IdCurrencyCode, value);
+    }
+
+    public string LanguageRegionCode
+    {
+        get => Preferences.Get(IdLanguageRegionCode, LanguageRegionAppearance.DefaultCode);
+        set => Preferences.Set(IdLanguageRegionCode, value);
     }
 
     #endregion

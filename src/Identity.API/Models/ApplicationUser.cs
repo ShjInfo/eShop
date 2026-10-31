@@ -3,6 +3,12 @@
     // Add profile data for application users by adding properties to the ApplicationUser class
     public class ApplicationUser : IdentityUser
     {
+        public DateTime LastActivityAt { get; set; } = DateTime.UtcNow;
+        public DateTime? GuestExpiresAt { get; set; }
+        public DateTime? LastUsernameChangedAt { get; set; }
+        public Guid? AddressId { get; set; }
+        public DateTime? FirstActivedTime { get; set; }
+        public TimeSpan AccTimeSpan { get; set; } = TimeSpan.Zero;
         [Required]
         public string CardNumber { get; set; }
         [Required]
@@ -13,16 +19,6 @@
         [Required]
         public string CardHolderName { get; set; }
         public int CardType { get; set; }
-        [Required]
-        public string Street { get; set; }
-        [Required]
-        public string City { get; set; }
-        [Required]
-        public string State { get; set; }
-        [Required]
-        public string Country { get; set; }
-        [Required]
-        public string ZipCode { get; set; }
         [Required]
         public string Name { get; set; }
         [Required]

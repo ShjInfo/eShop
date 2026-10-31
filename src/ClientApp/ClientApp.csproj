@@ -7,10 +7,9 @@
     <!-- <TargetFrameworks>$(TargetFrameworks);net10.0-tizen</TargetFrameworks> -->
 
     <!-- Note for MacCatalyst:
-    The default runtime is maccatalyst-x64, except in Release config, in which case the default is maccatalyst-x64;maccatalyst-arm64.
+    The default runtime identifier is maccatalyst-x64, except in Release config, in which case the default is the maccatalyst-x64;maccatalyst-arm64.
     When specifying both architectures, use the plural <RuntimeIdentifiers> instead of the singular <RuntimeIdentifer>.
-    The Mac App Store will NOT accept apps with ONLY maccatalyst-arm64 indicated;
-    either BOTH runtimes must be indicated or ONLY macatalyst-x64. -->
+    The Mac App Store will NOT accept apps with ONLY maccatalyst-arm64 indicated; either BOTH runtimes need to be indicated or ONLY macatalyst-x64. -->
     <!-- ex. <RuntimeIdentifiers>maccatalyst-x64;maccatalyst-arm64</RuntimeIdentifiers> -->
 
     <OutputType Condition="'$(TargetFramework)' != 'net10.0'">Exe</OutputType>
@@ -20,7 +19,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <MauiEnableXamlCBindingWithSourceCompilation>true</MauiEnableXamlCBindingWithSourceCompilation>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
-    <NoWarn>$(NoWarn);XC0103</NoWarn>
+    <NoWarn>$(NoWarn);XC0103;XC0618</NoWarn>
 
     <!-- Display name -->
     <ApplicationTitle>AdventureWorks</ApplicationTitle>
@@ -34,12 +33,106 @@
     <ApplicationVersion>1</ApplicationVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
-    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">21.0</SupportedOSPlatformVersion>
+    <!-- BarcodeScanning.Native.Maui 3.1.0 depends on AndroidX Lifecycle 2.11,
+         whose native manifest requires Android API 23 or newer. -->
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">23.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
     <TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'tizen'">6.5</SupportedOSPlatformVersion>
+    <Platforms>AnyCPU;ARM64;x64</Platforms>
+    <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
+
+  <!-- Windows App SDK native components must run in the same x64 process architecture. -->
+  <PropertyGroup Condition="$(TargetFramework.Contains('-windows'))">
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+
+  <!-- Keep every Android ABI in the restore graph so solution-wide multi-target
+       builds do not fail with NETSDK1047 when a platform selects arm/arm64. -->
+  <PropertyGroup Condition="$(TargetFramework.Contains('-android'))">
+    <RuntimeIdentifiers>android-arm;android-arm64;android-x86;android-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <!-- Debugging the Windows target directly avoids the MSIX deployment gate in
+       solution formats (such as .slnx) that do not carry Deploy mappings. -->
+  <PropertyGroup Condition="$(TargetFramework.Contains('-windows')) and '$(Configuration)' == 'Debug'">
+    <WindowsPackageType>None</WindowsPackageType>
+  </PropertyGroup>
+
+  <!--
+    ============================== 地图厂商开关 ==============================
+    MapProvider 取值：
+      Amap    ARM/ARM64 Android 走高德地图（默认）。
+      Google  x86/x64 Android 模拟器走 MAUI 官方 maps:Map。
+      Baidu / Tencent  预留编译符号，尚无对应 Handler 实现。
+
+    切换方式（命令行优先于自动选择）：
+      dotnet build -p:MapProvider=Amap -p:RuntimeIdentifier=android-arm64 -f net10.0-android
+      dotnet build -p:MapProvider=Google -p:RuntimeIdentifier=android-x64 -f net10.0-android
+
+    未显式传 MapProvider 时，Android x86/x64 RuntimeIdentifier 或 x64 方案平台选择 Google，
+    ARM/ARM64 选择高德。Visual Studio 中请按目标 ABI 选择 x64 或 ARM64 方案平台。
+    Windows/iOS/MacCatalyst 始终使用 MAUI Maps（Windows 后端为 Azure Maps）。
+    UseAmapMap 是「高德 + Android + ARM ABI」的最终求值结果，后续条件块统一引用它。
+    ==========================================================================
+  -->
+  <PropertyGroup>
+    <MapProvider Condition="'$(MapProvider)' == ''">Amap</MapProvider>
+  </PropertyGroup>
+
+  <!--
+    必须在本项目给 Google/Amap 分支补充 RuntimeIdentifiers 之前判断 ABI。
+    Visual Studio 的个人 .csproj.user 可能在项目求值后覆盖 RuntimeIdentifiers，
+    所以提交的 x64/ARM64 方案平台是稳定的分支选择依据；命令行传入的 RID 也可识别。
+  -->
+  <PropertyGroup>
+    <_AndroidRuntimeInputs>$([System.String]::Copy('$(RuntimeIdentifier);$(RuntimeIdentifiers)').ToLowerInvariant())</_AndroidRuntimeInputs>
+    <_AndroidUsesX86 Condition="$(TargetFramework.Contains('-android')) and ($([System.String]::Copy('$(_AndroidRuntimeInputs)').Contains('android-x86')) or $([System.String]::Copy('$(_AndroidRuntimeInputs)').Contains('android-x64')) or '$(Platform)' == 'x86' or '$(Platform)' == 'x64')">true</_AndroidUsesX86>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <UseAmapMap>false</UseAmapMap>
+    <UseAmapMap Condition="$(TargetFramework.Contains('-android')) and '$(_AndroidUsesX86)' != 'true' and '$(MapProvider)' == 'Amap'">true</UseAmapMap>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="$(TargetFramework.Contains('-android'))">
+    <DefineConstants Condition="'$(UseAmapMap)' == 'true'">$(DefineConstants);MAP_AMAP</DefineConstants>
+    <DefineConstants Condition="'$(UseAmapMap)' != 'true'">$(DefineConstants);MAP_GOOGLE</DefineConstants>
+
+    <!-- 求值期的首次赋值。注意它可能被 MAUI 的导入项覆盖，真正的保障见下方
+         _ApplyAmapAndroidManifest 这个执行期 Target。 -->
+    <AndroidManifest Condition="'$(UseAmapMap)' == 'true'">Platforms\Android\AndroidManifest.Amap.xml</AndroidManifest>
+
+    <!--
+      高德 AAR 自动生成的绑定代码会触发大量「隐藏基类成员」类诊断：
+        CS0114 成员隐藏继承成员未加 new/override、CS0108 同类、CS0628 sealed 类中的 protected 成员。
+      根目录 Directory.Build.props 设了 TreatWarningsAsErrors=true，会把这些警告提升为错误。
+      它们是绑定器对 Java 语义的机械翻译产物，不影响运行时功能，也无法逐一在生成代码里改。
+      仅在启用高德时抑制，默认 Google 构建不含这些诊断、不受影响。
+      （命令行传 NoWarn 会被 PowerShell 的分号/逗号截断，故固化在此处更可靠。）
+    -->
+    <NoWarn Condition="'$(UseAmapMap)' == 'true'">$(NoWarn);CS0114;CS0108;CS0628</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(UseAmapMap)' == 'true'">
+    <_AmapApiKey>$([System.Environment]::GetEnvironmentVariable('AMAP_ANDROID_API_KEY'))</_AmapApiKey>
+    <AndroidManifest Condition="'$(UseAmapMap)' == 'true'">Platforms\Android\AndroidManifest.Amap.xml</AndroidManifest>
+    <AndroidManifestPlaceholders>$(AndroidManifestPlaceholders);AMAP_API_KEY=$(_AmapApiKey)</AndroidManifestPlaceholders>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(UseAmapMap)' == 'true'">
+    <ProjectReference Include="..\Amap.Maui\Amap.Maui.csproj" />
+    <!-- Amap.Maui exposes its native AAR through the project reference output.
+         Do not add the source AAR again here: Android imports both copies into
+         the same lp directory, which corrupts the resource compilation inputs. -->
+  </ItemGroup>
   <PropertyGroup Condition="'$(Configuration)|$(TargetFramework)|$(Platform)'=='Debug|net10.0-ios|AnyCPU'">
+    <CreatePackage>false</CreatePackage>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(TargetFramework)|$(Platform)'=='Debug|net10.0-ios|ARM64'">
     <CreatePackage>false</CreatePackage>
   </PropertyGroup>
   <ItemGroup>
@@ -60,7 +153,108 @@
     <MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!--
+    两个 MapView 视图声明了同一个 x:Class（eShop.ClientApp.Views.MapView），
+    必须按 UseAmapMap 二选一，否则编译器报重复类型定义。
+    未被选中的那一组用 Remove 从 SDK 默认 glob 里摘掉——原文件保留在磁盘上不删，
+    因此随时可以用 -p:MapProvider=Google 切回。
+  -->
+  <ItemGroup Condition="'$(UseAmapMap)' == 'true'">
+    <MauiXaml Remove="Views\MapView.xaml" />
+    <Compile Remove="Views\MapView.xaml.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UseAmapMap)' != 'true'">
+    <MauiXaml Remove="Views\MapView.Amap.xaml" />
+    <Compile Remove="Views\MapView.Amap.xaml.cs" />
+  </ItemGroup>
+
+  <!--
+    Debug 构建改用开发版网络安全配置。
+
+    背景：Resources/xml/network_security_config.xml 已改为严格版（全局禁止明文），
+    但 SettingsViewModel 的默认端点是 http://10.0.2.2:11632 这类明文地址，
+    Debug 若同样禁止明文，本地联调会直接断网。故 Debug 换用 DevConfig 下的开发版，
+    仅放行模拟器回环与本机地址。
+
+    实现方式刻意选择 Remove + Include(Link) 而非「构建时复制覆盖源文件」：
+    复制覆盖会在构建中断时留下脏文件、污染 git 状态，且 Release 构建后需要还原，
+    可靠性差。这里只在 MSBuild 项目项层面替换，源文件始终保持不变。
+
+    Release（及未显式指定 Configuration 的情况）不满足条件，继续使用严格版。
+  -->
+  <ItemGroup Condition="$(TargetFramework.Contains('-android')) and '$(Configuration)' == 'Debug'">
+    <AndroidResource Remove="Platforms\Android\Resources\xml\network_security_config.xml" />
+    <AndroidResource Include="Platforms\Android\DevConfig\network_security_config.xml" Link="Resources\xml\network_security_config.xml" />
+  </ItemGroup>
+  <!--
+    ========================= 高德 Key 与发布签名注入 =========================
+    两类敏感值都不写死在工程文件里，改由环境变量注入，避免密钥进入版本库：
+
+      AMAP_ANDROID_API_KEY     高德 Key，注入高德清单占位符 ${AMAP_API_KEY}
+      GOOGLE_ANDROID_API_KEY   Google Android Maps Key，注入 Google 清单占位符 ${GOOGLE_API_KEY}
+      ESHOP_ANDROID_KEYSTORE   发布签名库路径（.keystore / .jks）
+      ESHOP_ANDROID_STOREPASS  签名库口令
+      ESHOP_ANDROID_KEYALIAS   密钥别名
+      ESHOP_ANDROID_KEYPASS    密钥口令（未设置时复用签名库口令）
+
+    未设置 AMAP_ANDROID_API_KEY 时占位符回退为 YOUR_AMAP_KEY_GOES_HERE，
+    构建不中断，但地图会因 Key 无效而白屏。
+    Release 未配置签名库时同样不中断，只给警告：此时使用调试签名，其 SHA1 与
+    高德控制台登记的发布版 SHA1 不一致，真机地图会白屏——这正是「Debug 正常、
+    Release 白屏」这类最难排查问题的典型成因。
+    =========================================================================
+  -->
+  <PropertyGroup Condition="$(TargetFramework.Contains('-android'))">
+    <_GoogleApiKey>$([System.Environment]::GetEnvironmentVariable('GOOGLE_ANDROID_API_KEY'))</_GoogleApiKey>
+    <_GoogleApiKey Condition="'$(_GoogleApiKey)' == ''">YOUR_KEY_GOES_HERE</_GoogleApiKey>
+    <_EsKeystore>$([System.Environment]::GetEnvironmentVariable('ESHOP_ANDROID_KEYSTORE'))</_EsKeystore>
+    <_EsStorePass>$([System.Environment]::GetEnvironmentVariable('ESHOP_ANDROID_STOREPASS'))</_EsStorePass>
+    <_EsKeyAlias>$([System.Environment]::GetEnvironmentVariable('ESHOP_ANDROID_KEYALIAS'))</_EsKeyAlias>
+    <_EsKeyPass>$([System.Environment]::GetEnvironmentVariable('ESHOP_ANDROID_KEYPASS'))</_EsKeyPass>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="$(TargetFramework.Contains('-android')) and '$(UseAmapMap)' != 'true'">
+    <AndroidManifestPlaceholders>$(AndroidManifestPlaceholders);GOOGLE_API_KEY=$(_GoogleApiKey)</AndroidManifestPlaceholders>
+  </PropertyGroup>
+
+  <!-- 四项齐备才启用发布签名；缺任一项则保持默认调试签名，不影响日常开发构建 -->
+  <PropertyGroup Condition="$(TargetFramework.Contains('-android')) and '$(_EsKeystore)' != '' and '$(_EsStorePass)' != '' and '$(_EsKeyAlias)' != ''">
+    <AndroidKeyStore>true</AndroidKeyStore>
+    <AndroidSigningKeyStore>$(_EsKeystore)</AndroidSigningKeyStore>
+    <AndroidSigningStorePass>$(_EsStorePass)</AndroidSigningStorePass>
+    <AndroidSigningKeyAlias>$(_EsKeyAlias)</AndroidSigningKeyAlias>
+    <AndroidSigningKeyPass Condition="'$(_EsKeyPass)' != ''">$(_EsKeyPass)</AndroidSigningKeyPass>
+    <AndroidSigningKeyPass Condition="'$(_EsKeyPass)' == ''">$(_EsStorePass)</AndroidSigningKeyPass>
+  </PropertyGroup>
+
+  <Target Name="_WarnIfReleaseWithoutSigning" Condition="$(TargetFramework.Contains('-android')) and '$(Configuration)' == 'Release' and '$(_EsKeystore)' == ''" BeforeTargets="Build">
+    <Warning Text="Release 构建未配置发布签名库（ESHOP_ANDROID_KEYSTORE 等环境变量未设置），将使用调试签名。其 SHA1 与高德控制台登记的发布版 SHA1 不一致，真机上地图会白屏。" />
+  </Target>
+
+  <Target Name="ValidateAmapConfiguration" Condition="'$(UseAmapMap)' == 'true'" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(_AmapApiKey)' == ''" Text="MapProvider=Amap requires AMAP_ANDROID_API_KEY. Configure the environment variable with a key matching com.companyname.eshop and the device signing SHA1." />
+  </Target>
+
+  <!-- Microsoft.Maui.Sdk.After.targets selects the conventional manifest after
+       this project is evaluated, so select the provider-specific manifest again
+       immediately before the Android SDK resolves it. -->
+  <Target Name="_ApplyAmapAndroidManifest" Condition="'$(UseAmapMap)' == 'true'" BeforeTargets="_GetAndroidPackageName">
+    <PropertyGroup>
+      <AndroidManifest>Platforms\Android\AndroidManifest.Amap.xml</AndroidManifest>
+    </PropertyGroup>
+  </Target>
   <ItemGroup>
+    <AndroidResource Remove="Models\discounts\**" />
+    <Compile Remove="Models\discounts\**" />
+    <EmbeddedResource Remove="Models\discounts\**" />
+    <MauiCss Remove="Models\discounts\**" />
+    <MauiXaml Remove="Models\discounts\**" />
+    <None Remove="Models\discounts\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BarcodeScanning.Native.Maui" Version="3.1.0" />
     <PackageReference Include="Google.Protobuf" Version="3.29.3" />
     <PackageReference Include="Grpc.Net.Client" Version="2.67.0" />
     <PackageReference Include="Grpc.Tools" Version="2.69.0">
@@ -68,28 +262,78 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="IdentityModel.OidcClient" Version="6.0.0" />
-    <PackageReference Include="Microsoft.Maui.Controls" Version="9.0.30" />
-    <PackageReference Include="Microsoft.Maui.Controls.Compatibility" Version="9.0.30" />
-    <PackageReference Include="Microsoft.Maui.Controls.Maps" Version="9.0.30" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="9.0.0" />
-    <PackageReference Include="CommunityToolkit.Maui" Version="9.1.1" />
+    <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.90" />
+    <PackageReference Include="Microsoft.Maui.Controls.Compatibility" Version="10.0.90" />
+    <PackageReference Include="Microsoft.Maui.Controls.Maps" Version="10.0.90" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
+    <PackageReference Include="CommunityToolkit.Maui" Version="15.0.1" />
     <PackageReference Include="IdentityModel" Version="7.0.0" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
   </ItemGroup>
 
+  <!--
+    The .NET 10 Google/ML Kit binding packages contain their AAR beside the
+    managed assembly and also register the same AAR through
+    Xamarin.Build.Download.  Keeping both copies makes Android's manifest
+    merger reject duplicate Java namespaces.  Prefer the package-local AARs;
+    they are the same versions and remain available offline after restore.
+  -->
+  <Target Name="_RemoveDuplicateDownloadedAndroidAars" Condition="$(TargetFramework.Contains('-android'))" BeforeTargets="_ResolveLibraryProjectImports" DependsOnTargets="_XamarinBuildDownloadMasterTarget">
+    <ItemGroup>
+      <AndroidAarLibrary Remove="@(AndroidAarLibrary)" Condition="$([System.String]::Copy('%(AndroidAarLibrary.Identity)').StartsWith('$(XamarinBuildDownloadDir)', System.StringComparison.OrdinalIgnoreCase))" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
-    <Protobuf Include="Services\Basket\Protos\basket.proto" CompileOutputs="false" OutputDir="" GrpcServices="Client">
-      <Generator>MSBuild:Compile</Generator>
-    </Protobuf>
+    <!-- Generate gRPC sources under obj and let Grpc.Tools add them to Compile.
+         Generating into the source tree with CompileOutputs=false breaks the
+         first build after clean because the files do not exist at evaluation. -->
+    <Compile Remove="Models\shops\IShopMappingSupported.cs" />
+    <Compile Remove="Models\shops\Shop.cs" />
+    <Compile Remove="Models\shops\ShopCategory.cs" />
+    <Compile Remove="Models\shops\ShopTag.cs" />
+    <Compile Remove="Models\shops\SystemShopAttributeNames.cs" />
+    <Compile Remove="Services\Basket\Protos\Basket.cs" />
+    <Compile Remove="Services\Basket\Protos\BasketGrpc.cs" />
+    <Protobuf Include="Services\Basket\Protos\basket.proto" GrpcServices="Client" />
   </ItemGroup>
 
-  <PropertyGroup Condition="$(TargetFramework.Contains('-android'))">
-    <RuntimeIdentifiers>$(RuntimeIdentifiers);android-arm64</RuntimeIdentifiers>
+  <ItemGroup>
+    <Folder Include="Models\shops\" />
+  </ItemGroup>
+
+  <!-- WinUI compiles a temporary assembly before BeforeCompile, where
+       Grpc.Tools normally runs. Include generated sources in that pass too. -->
+  <Target Name="_GenerateProtobufBeforeWindowsXamlPreCompile" BeforeTargets="XamlPreCompile" DependsOnTargets="Protobuf_Compile" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
+
+  <PropertyGroup Condition="$(TargetFramework.Contains('-android')) and '$(UseAmapMap)' == 'true'">
+    <RuntimeIdentifiers>android-arm64;android-arm</RuntimeIdentifiers>
   </PropertyGroup>
 
-  <!--<PropertyGroup Condition="$(TargetFramework.Contains('-android')) and '$(Configuration)' == 'Debug'">
+  <PropertyGroup Condition="$(TargetFramework.Contains('-android')) and '$(UseAmapMap)' != 'true' and '$(RuntimeIdentifier)' == ''">
+    <RuntimeIdentifier>android-x64</RuntimeIdentifier>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="$(TargetFramework.Contains('-android')) and '$(RuntimeIdentifier)' != ''">
+    <RuntimeIdentifiers>$(RuntimeIdentifier)</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <!-- The solution x64 platform is the Google/x64 emulator build; constrain its
+       runtime assets so the package does not accidentally contain ARM or x86 ABIs. -->
+  <PropertyGroup Condition="$(TargetFramework.Contains('-android')) and '$(Platform)' == 'x64'">
+    <RuntimeIdentifiers>android-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <!--
+    Visual Studio 调试时关闭 Fast Deployment。Fast Deployment 依赖设备上的
+    .__override__ 目录；当模拟器复用旧 ABI 或 APK 内的 native 条目被压缩时，
+    Mono 会在启动阶段直接中止（No assemblies found / MUST be STORED）。
+    Debug APK 稍大、部署略慢，但不再依赖这个易失的覆盖目录；Release 继续使用
+    下方 SDK 默认的嵌入策略。
+  -->
+  <PropertyGroup Condition="$(TargetFramework.Contains('-android')) and '$(Configuration)' == 'Debug'">
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
-  </PropertyGroup>-->
+  </PropertyGroup>
 
   <!-- Build Properties must be defined within these property groups to ensure successful publishing
        to the Mac App Store. See: https://aka.ms/maui-publish-app-store#define-build-properties-in-your-project-file -->

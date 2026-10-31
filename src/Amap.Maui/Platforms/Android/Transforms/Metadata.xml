@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  高德 Android SDK 绑定修正规则（Metadata.xml）。
+  通过 csproj 的 <TransformFile> 关联到内联绑定的 AAR，在生成 C# 绑定前对 api.xml 做变换。
+
+  背景：高德三合一 AAR（3D地图 + 定位 + 搜索）直接用 Bind=true 生成绑定会产生 163 个错误。
+  其中约 106 个是「隐藏基类成员」类警告被项目 TreatWarningsAsErrors 提升为错误，
+  已由 csproj 的 NoWarn(CS0114/CS0108/CS0628) 消除；本文件处理剩余硬错误。
+
+  重要原则：只移除/调整 SDK 的「内部实现类」，不移除开发者调用的公开 API。
+    - 公开 API（保留）：com.amap.api.maps.*、com.amap.api.location.*、com.amap.api.services.*
+    - 内部实现（可移除）：com.amap.location.support.*、com.autonavi.aps.*、部分 com.autonavi.base.*
+  移除内部类不影响定位/搜索/风控功能的对外可用性。
+
+  注意：com.autonavi.base.ae.gmap.gloverlay.AVectorCrossAttr 与
+        com.autonavi.base.amap.mapcore.FPoint 虽是内部包，但被公开 maps 类引用，必须保留。
+-->
+<metadata>
+
+  <!-- ============ CS0738：Parcelable CREATOR 绑定签名不匹配（19 个）============
+       Java 的 Parcelable.CREATOR 静态字段被绑定成 *Creator 类，其 CreateFromParcel
+       返回具体类型，与框架接口 IParcelableCreator.CreateFromParcel(Parcel?) 返回 Object? 冲突。
+       这些 CREATOR 只被 Android 框架内部反序列化使用，C# 侧从不调用，
+       连同引用它们的 CREATOR 字段一并移除，安全且不影响任何功能。 -->
+  <remove-node path="/api/package/class/field[@name='CREATOR']" />
+  <remove-node path="/api/package/class[contains(@name,'Creator')]" />
+
+  <!-- ============ CS0102：AMap 事件重名（16 个）============
+       AMap 同时有 addOnXxxListener 与 setOnXxxListener 两套方法，绑定器为两者
+       生成了同名 C# 事件（如两个 CameraChange），导致类型内重复定义。
+       移除 add* 变体，保留 set* 变体：本项目 Handler 用的正是 SetOnMarkerClickListener。
+       单监听器语义对本 App「显示地图 + 打点 + 点击唤起导航」完全够用。 -->
+  <remove-node path="/api/package[@name='com.amap.api.maps']/class[@name='AMap']/method[starts-with(@name,'add') and contains(@name,'Listener')]" />
+
+  <!-- ============ javac：AMap 截图监听器接口无法生成合法 Implementor ============
+       OnMapScreenShotListener 接口有 onMapScreenShot(Bitmap) 与 onMapScreenShot(Bitmap,int)
+       两个重载。C# 侧它们会生成同名 handler（CS0102），但真正的拦路虎在 javac 层：
+       .NET for Android 为每个可被 C# 实现的 Java 接口生成一个 *Implementor.java 子类，
+       若删掉接口的一个方法，该 Implementor 就「未覆盖接口全部抽象方法」，javac 编译失败
+       （XAJVC0000 / JAVAC0000）。所以不能只删重载。
+       正解：整块移除截图功能——删掉接口本身，以及所有以它为参数的 getMapScreenShot 方法
+       （分散在 AMap、IAMap 与混淆类中）。该接口仅被 AMap 内部引用，截图非本项目功能，影响为零。
+       注意 getMapPrintScreen / onMapPrintScreenListener 是另一套无关 API，不在移除范围。 -->
+  <remove-node path="/api/package[@name='com.amap.api.maps']/interface[@name='AMap.OnMapScreenShotListener']" />
+  <remove-node path="/api/package/class/method[@name='getMapScreenShot']" />
+  <remove-node path="/api/package/interface/method[@name='getMapScreenShot']" />
+
+  <!-- ============ CS0534：Marker 未实现基类抽象属性 IsInfoWindowEnable（1 个）============
+       基类 BasePointOverlay.IsInfoWindowEnable 是「只读」抽象属性（只有 get，绑定器对
+       仅含 is-getter 的布尔方法命名为 IsXxx）。Marker 额外有 setInfoWindowEnable(boolean)，
+       绑定器把 get+set 配对成「读写」属性并按规则去掉 Is 前缀，命名为 InfoWindowEnable，
+       与基类抽象属性 IsInfoWindowEnable 不同名 → 报未实现抽象成员。
+       实测 propertyName / managedName 两个 attr 都无法改写这个配对结果。
+       可靠修法：移除 Marker 的 setter，使 getter 退化为只读属性，绑定器便会与基类一致地
+       命名为 IsInfoWindowEnable 并生成 override，CS0534 消除。
+       功能影响：仅损失 Marker.setInfoWindowEnable(boolean) 这一个实例方法；本项目通过
+       MarkerOptions 预设、点击时 HideInfoWindow，不使用该方法，影响为零。 -->
+  <remove-node path="/api/package[@name='com.amap.api.maps.model']/class[@name='Marker']/method[@name='setInfoWindowEnable']" />
+
+  <!-- ============ CS0507：UpdateFlags 重写时放宽了访问修饰符（3 个）============
+       基类 BaseOptions.getUpdateFlags 是 protected virtual，子类的 getUpdateFlags 是 public，
+       生成 public override protected 成员 → CS0507。
+       PolygonOptions / PolylineOptions：其嵌套 UpdateFlags 类为 protected internal，
+       用 visibility=protected 对齐即可（实测生效）。
+       MarkerOptions：其嵌套 MarkerUpdateFlags 类是 public，强改属性可见性会与返回类型
+       可见性矛盾，反而触发 CS0507+CS0621（虚拟成员不能是 private）。故对它改用
+       remove getUpdateFlags，让其继承基类 protected virtual 版本。
+       UpdateFlags 是绑定内部字段更新标志，非业务 API，三种处理均不影响功能。 -->
+  <remove-node path="/api/package[@name='com.amap.api.maps.model']/class[@name='MarkerOptions']/method[@name='getUpdateFlags']" />
+  <attr path="/api/package[@name='com.amap.api.maps.model']/class[@name='PolygonOptions']/method[@name='getUpdateFlags']" name="visibility">protected</attr>
+  <attr path="/api/package[@name='com.amap.api.maps.model']/class[@name='PolylineOptions']/method[@name='getUpdateFlags']" name="visibility">protected</attr>
+
+  <!-- ============ CS0542：搜索类事件名与类名相同（5 个）============
+       setOnXxxSearchListener 生成的事件名恰好等于类名（如 BusLineSearch.BusLineSearch），
+       C# 不允许成员与封闭类型同名。用 eventName 重命名事件，保留方法与监听接口，
+       搜索回调功能不受影响。
+       注意 Inputtips / DistanceSearch 的 setter 不带 On（setInputtipsListener /
+       setDistanceSearchListener），锚点与前三者不同。 -->
+  <attr path="/api/package[@name='com.amap.api.services.busline']/class[@name='BusLineSearch']/method[@name='setOnBusLineSearchListener']" name="eventName">BusLineSearchReceived</attr>
+  <attr path="/api/package[@name='com.amap.api.services.busline']/class[@name='BusStationSearch']/method[@name='setOnBusStationSearchListener']" name="eventName">BusStationSearchReceived</attr>
+  <attr path="/api/package[@name='com.amap.api.services.district']/class[@name='DistrictSearch']/method[@name='setOnDistrictSearchListener']" name="eventName">DistrictSearchReceived</attr>
+  <attr path="/api/package[@name='com.amap.api.services.help']/class[@name='Inputtips']/method[@name='setInputtipsListener']" name="eventName">InputtipsReceived</attr>
+  <attr path="/api/package[@name='com.amap.api.services.route']/class[@name='DistanceSearch']/method[@name='setDistanceSearchListener']" name="eventName">DistanceSearchReceived</attr>
+
+  <!-- ============ CS0534 / CS0115 / CS0507 / CS0111：内部实现类绑定失败 ============
+       以下均为 SDK 内部类，非公开 API，且其绑定存在无法简单修复的结构冲突
+       （抽象成员未实现、override 找不到基方法、事件参数重名）。整类/整包移除，
+       公开 API 不依赖它们。 -->
+
+  <!-- 定位内部支持：云控/帧率/RTK/GNSS，含 CS0534（Dispatcher.NewListenInstance、
+       AgeEstimator.GetKey 未实现）与 CS0111/CS0102（Gnss StatusChangedEventArgs 参数重名） -->
+  <remove-node path="/api/package[@name='com.amap.location.support.cloud']" />
+  <remove-node path="/api/package[@name='com.amap.location.support.fpsage']" />
+  <remove-node path="/api/package[@name='com.amap.location.support.rtk']" />
+  <remove-node path="/api/package[@name='com.amap.location.support.signal.gnss']" />
+
+  <!-- 基站/WiFi 风控内部类，含 CS0534（AgeEstimator.GetKey 未实现） -->
+  <remove-node path="/api/package[@name='com.autonavi.aps.amapapi.restruct']" />
+
+  <!-- GL 覆盖层内部渲染类：CrossVectorOverlay 的 setVisible 无法 override（CS0115），
+       整类移除后其唯一引用者 GLCrossVector 也一并移除（GLCrossVector 无外部引用）。
+       RouteOverlayInner 同类问题。这些都是内部渲染管线类，公开 maps API 不引用。
+       注意：同包的 AVectorCrossAttr 被公开类引用，故只删指定类、不删整包。 -->
+  <remove-node path="/api/package[@name='com.autonavi.base.ae.gmap.gloverlay']/class[@name='CrossVectorOverlay']" />
+  <remove-node path="/api/package[@name='com.autonavi.base.ae.gmap.gloverlay']/class[@name='GLCrossVector']" />
+  <remove-node path="/api/package[@name='com.autonavi.base.ae.gmap.gloverlay']/class[@name='RouteOverlayInner']" />
+
+  <!-- 地图核心内部类：AMapNativeGlOverlayLayer 的 createNative 重写改了访问修饰符（CS0507），
+       且无外部引用，整类移除。同包 FPoint 被公开类引用，故只删指定类。 -->
+  <remove-node path="/api/package[@name='com.autonavi.base.amap.mapcore']/class[@name='AMapNativeGlOverlayLayer']" />
+
+</metadata>

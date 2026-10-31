@@ -92,10 +92,34 @@ namespace IdentityServerHost.Quickstart.UI
 
             if (ModelState.IsValid)
             {
+                var machineId = context?.Parameters["machine_id"]?.Trim();
+                if (context != null && string.IsNullOrWhiteSpace(machineId))
+                {
+                    ModelState.AddModelError(string.Empty, "Machine identification is required.");
+                }
+
+                if (!ModelState.IsValid)
+                {
+                    var invalidVm = await BuildLoginViewModelAsync(model);
+                    ViewData["ReturnUrl"] = model.ReturnUrl;
+                    return View(invalidVm);
+                }
+
                 var result = await _signInManager.PasswordSignInAsync(model.Username, model.Password, model.RememberLogin, lockoutOnFailure: true);
                 if (result.Succeeded)
                 {
                     var user = await _userManager.FindByNameAsync(model.Username);
+                    if (!string.IsNullOrWhiteSpace(machineId))
+                    {
+                        var existingMachineClaim = (await _userManager.GetClaimsAsync(user))
+                            .SingleOrDefault(claim => claim.Type == "machine_id");
+                        if (existingMachineClaim is not null)
+                            await _userManager.ReplaceClaimAsync(user, existingMachineClaim, new Claim("machine_id", machineId));
+                        else
+                            await _userManager.AddClaimAsync(user, new Claim("machine_id", machineId));
+
+                        await _signInManager.SignInWithClaimsAsync(user, model.RememberLogin, new[] { new Claim("machine_id", machineId) });
+                    }
                     await _events.RaiseAsync(new UserLoginSuccessEvent(user.UserName, user.Id, user.UserName, clientId: context?.Client.ClientId));
 
                     if (context != null)

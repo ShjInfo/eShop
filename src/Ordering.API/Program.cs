@@ -1,4 +1,5 @@
-﻿var builder = WebApplication.CreateBuilder(args);
+using eShop.Ordering.API.Apis;
+var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 builder.AddApplicationServices();
@@ -15,11 +16,14 @@ builder.AddDefaultOpenApi(withApiVersioning);
 var app = builder.Build();
 
 app.MapDefaultEndpoints();
+app.MapRecurringPaymentsApi();
 
 var orders = app.NewVersionedApi("Orders");
+app.MapOrderGroupsApi();
 
 orders.MapOrdersApiV1()
       .RequireAuthorization();
 
 app.UseDefaultOpenApi();
 app.Run();
+

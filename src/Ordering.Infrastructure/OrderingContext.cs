@@ -1,4 +1,4 @@
-﻿using eShop.IntegrationEventLogEF;
+using eShop.IntegrationEventLogEF;
 
 namespace eShop.Ordering.Infrastructure;
 
@@ -14,6 +14,16 @@ public class OrderingContext : DbContext, IUnitOfWork
     public DbSet<PaymentMethod> Payments { get; set; }
     public DbSet<Buyer> Buyers { get; set; }
     public DbSet<CardType> CardTypes { get; set; }
+    public DbSet<OrderGroup> OrderGroups { get; set; }
+    public DbSet<PlatformPayment> PlatformPayments { get; set; }
+    public DbSet<PaymentAllocation> PaymentAllocations { get; set; }
+    public DbSet<RefundRequest> RefundRequests { get; set; }
+    public DbSet<SettlementAllocation> SettlementAllocations { get; set; }
+    public DbSet<PlatformWalletAccount> PlatformWalletAccounts { get; set; }
+    public DbSet<PlatformWalletTransaction> PlatformWalletTransactions { get; set; }
+    public DbSet<RewardPointLedger> RewardPointLedgers { get; set; }
+    public DbSet<RecurringPaymentPlan> RecurringPaymentPlans { get; set; }
+    public DbSet<RecurringPaymentHistoryEntry> RecurringPaymentHistory { get; set; }
 
     private readonly IMediator _mediator;
     private IDbContextTransaction _currentTransaction;
@@ -35,6 +45,7 @@ public class OrderingContext : DbContext, IUnitOfWork
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema("ordering");
+        modelBuilder.Entity<OrderGroup>().ToTable("order_groups"); modelBuilder.Entity<PlatformPayment>().ToTable("platform_payments"); modelBuilder.Entity<PaymentAllocation>().ToTable("payment_allocations"); modelBuilder.Entity<RefundRequest>().ToTable("refund_requests"); modelBuilder.Entity<SettlementAllocation>().ToTable("settlement_allocations"); modelBuilder.Entity<PlatformWalletAccount>().ToTable("wallet_accounts"); modelBuilder.Entity<PlatformWalletTransaction>().ToTable("wallet_transactions"); modelBuilder.Entity<RewardPointLedger>().ToTable("reward_point_ledger").HasIndex(x=>x.IdempotencyKey).IsUnique(); modelBuilder.Entity<RecurringPaymentPlan>().ToTable("recurring_payment_plans"); modelBuilder.Entity<RecurringPaymentHistoryEntry>().ToTable("recurring_payment_history").HasIndex(x=>new { x.RecurringPaymentId, x.CycleNumber }).IsUnique();
         modelBuilder.ApplyConfiguration(new ClientRequestEntityTypeConfiguration());
         modelBuilder.ApplyConfiguration(new PaymentMethodEntityTypeConfiguration());
         modelBuilder.ApplyConfiguration(new OrderEntityTypeConfiguration());
@@ -113,3 +124,4 @@ public class OrderingContext : DbContext, IUnitOfWork
 }
 
 #nullable enable
+

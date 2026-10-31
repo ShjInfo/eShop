@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<views:ContentPageBase
+    x:Class="eShop.ClientApp.Views.ProductEditorView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views"
+    x:DataType="viewmodels:ProductEditorViewModel"
+    Title="{Binding PageTitle}">
+    <Grid RowDefinitions="*,Auto">
+        <ScrollView>
+            <VerticalStackLayout Padding="20" Spacing="14">
+                <Image
+                    Aspect="AspectFit"
+                    BackgroundColor="#F3F4F6"
+                    HeightRequest="220"
+                    Source="{Binding PreviewImage}" />
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <Picker
+                        ItemDisplayBinding="{Binding DisplayName}"
+                        ItemsSource="{Binding ImageSpecifications}"
+                        SelectedItem="{Binding SelectedImageSpecification, Mode=TwoWay}"
+                        Title="图片规格" />
+                    <Button
+                        Grid.Column="1"
+                        Command="{Binding SelectImageCommand}"
+                        Text="选择并上传图片" />
+                </Grid>
+
+                <Label FontAttributes="Bold" Text="基本信息" />
+                <Entry Placeholder="商品名称" Text="{Binding Item.Name, Mode=TwoWay}" />
+                <Editor
+                    AutoSize="TextChanges"
+                    MinimumHeightRequest="96"
+                    Placeholder="商品说明"
+                    Text="{Binding Item.Description, Mode=TwoWay}" />
+                <Entry
+                    Keyboard="Numeric"
+                    Placeholder="价格"
+                    Text="{Binding Item.Price, Mode=TwoWay}" />
+
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                    <Picker
+                        ItemDisplayBinding="{Binding Brand}"
+                        ItemsSource="{Binding Brands}"
+                        SelectedItem="{Binding SelectedBrand, Mode=TwoWay}"
+                        Title="品牌" />
+                    <Picker
+                        Grid.Column="1"
+                        ItemDisplayBinding="{Binding Type}"
+                        ItemsSource="{Binding Types}"
+                        SelectedItem="{Binding SelectedType, Mode=TwoWay}"
+                        Title="类型" />
+                </Grid>
+
+                <Label FontAttributes="Bold" Text="库存" />
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                    <VerticalStackLayout Spacing="4">
+                        <Label FontSize="12" Text="当前库存" />
+                        <Entry Keyboard="Numeric" Text="{Binding Item.AvailableStock, Mode=TwoWay}" />
+                    </VerticalStackLayout>
+                    <VerticalStackLayout Grid.Column="1" Spacing="4">
+                        <Label FontSize="12" Text="补货阈值" />
+                        <Entry Keyboard="Numeric" Text="{Binding Item.RestockThreshold, Mode=TwoWay}" />
+                    </VerticalStackLayout>
+                    <VerticalStackLayout Grid.Column="2" Spacing="4">
+                        <Label FontSize="12" Text="最大库存" />
+                        <Entry Keyboard="Numeric" Text="{Binding Item.MaxStockThreshold, Mode=TwoWay}" />
+                    </VerticalStackLayout>
+                </Grid>
+
+                <Button
+                    BackgroundColor="#B42318"
+                    Command="{Binding DeleteCommand}"
+                    IsVisible="{Binding CanDelete}"
+                    Text="删除商品"
+                    TextColor="White" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <Grid
+            Grid.Row="1"
+            Padding="20,10"
+            BackgroundColor="{AppThemeBinding Light=White, Dark=#1F1F1F}"
+            ColumnDefinitions="*,Auto">
+            <ActivityIndicator
+                IsRunning="{Binding IsBusy}"
+                IsVisible="{Binding IsBusy}"
+                VerticalOptions="Center" />
+            <Button
+                Grid.Column="1"
+                Command="{Binding SaveCommand}"
+                MinimumWidthRequest="120"
+                Text="保存" />
+        </Grid>
+    </Grid>
+</views:ContentPageBase>

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  高德分支专用清单，仅在 MapProvider=Amap 时通过 csproj 的 <AndroidManifest> 属性启用。
+  原 AndroidManifest.xml（含 Google meta-data）保持原样不动，Google 构建继续用它。
+
+  注意高德 Key 绑定「包名 + 发布版 SHA1 + 调试版 SHA1」三元组：
+  本项目包名为 com.companyname.eshop，Debug 与 Release 签名不同，
+  需在高德控制台把两个 SHA1 都填上，否则 Release 包会白屏而 Debug 正常，极难排查。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- usesCleartextTraffic=false：禁止明文 HTTP，与 Google 版清单保持一致。
+         Debug 构建的本地联调例外由 Platforms/Android/DevConfig/ 提供，见 ClientApp.csproj。 -->
+    <application android:allowBackup="true" android:supportsRtl="true" android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/network_security_config">
+        <!-- 高德 Key。${AMAP_API_KEY} 是构建期占位符，由 csproj 的 AndroidManifestPlaceholders
+             从环境变量 AMAP_ANDROID_API_KEY 注入，密钥不落入版本库。
+             未设置该环境变量时回退为 YOUR_AMAP_KEY_GOES_HERE：构建不中断，但地图会白屏。
+             也可改为代码方式：MapsInitializer.SetApiKey(...)，须在 SDK 业务初始化前调用。 -->
+        <meta-data android:name="com.amap.api.v2.apikey" android:value="${AMAP_API_KEY}"/>
+    </application>
+
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <!-- 高德 SDK 会读取设备状态用于风控与定位质量判断 -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
+    <!-- 瓦片与离线数据缓存 -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+
+    <queries>
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+        <!-- Android 11+ 包可见性限制：不声明这些包，ExternalMapLauncher 的 scheme 唤集会直接失败 -->
+        <package android:name="com.autonavi.minimap" />
+        <package android:name="com.baidu.BaiduMap" />
+        <package android:name="com.tencent.map" />
+    </queries>
+</manifest>

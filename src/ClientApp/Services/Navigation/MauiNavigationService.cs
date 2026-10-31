@@ -1,35 +1,97 @@
-using eShop.ClientApp.Models.User;
-using eShop.ClientApp.Services.AppEnvironment;
+using eShop.ClientApp.Services.Settings;
+using eShop.ClientApp.Services.Diagnostics;
 
 namespace eShop.ClientApp.Services;
 
 public class MauiNavigationService : INavigationService
 {
-    private readonly IAppEnvironmentService _appEnvironmentService;
+    private readonly ISettingsService _settingsService;
+    private readonly SemaphoreSlim _navigationLock = new(1, 1);
+    private readonly ClientErrorLogStore _errorLogStore;
 
-    public MauiNavigationService(IAppEnvironmentService appEnvironmentService)
+    public MauiNavigationService(ISettingsService settingsService, ClientErrorLogStore errorLogStore)
     {
-        _appEnvironmentService = appEnvironmentService;
+        _settingsService = settingsService;
+        _errorLogStore = errorLogStore;
     }
 
     public async Task InitializeAsync()
     {
-        var user = await _appEnvironmentService.IdentityService.GetUserInfoAsync();
+        var userToken = await _settingsService.GetUserTokenAsync();
+        var isAuthenticated = userToken is not null &&
+                              !string.Equals(userToken.RefreshToken, "guest", StringComparison.OrdinalIgnoreCase) &&
+                              (!string.IsNullOrWhiteSpace(userToken.AccessToken) || !string.IsNullOrWhiteSpace(userToken.RefreshToken));
 
-        await NavigateToAsync(user == UserInfo.Default ? "//Login" : "//Main/Catalog");
+        SetAuthenticationState(isAuthenticated);
+    }
+
+    public void SetAuthenticationState(bool isAuthenticated)
+    {
+        void ApplyState() => (Shell.Current as AppShell)?.SetAuthenticationState(isAuthenticated);
+
+        if (MainThread.IsMainThread)
+        {
+            ApplyState();
+        }
+        else
+        {
+            MainThread.BeginInvokeOnMainThread(ApplyState);
+        }
     }
 
     public Task NavigateToAsync(string route, IDictionary<string, object> routeParameters = null)
     {
-        var shellNavigation = new ShellNavigationState(route);
-
-        return routeParameters != null
-            ? Shell.Current.GoToAsync(shellNavigation, routeParameters)
-            : Shell.Current.GoToAsync(shellNavigation);
+        return NavigateAsync(
+            shell =>
+            {
+                var shellNavigation = new ShellNavigationState(route);
+                return routeParameters != null
+                    ? shell.GoToAsync(shellNavigation, routeParameters)
+                    : shell.GoToAsync(shellNavigation);
+            }, route);
     }
 
     public Task PopAsync()
     {
-        return Shell.Current.GoToAsync("..");
+        return NavigateAsync(shell => shell.GoToAsync(".."), "..");
+    }
+
+    private async Task NavigateAsync(Func<Shell, Task> navigation, string route)
+    {
+        await _navigationLock.WaitAsync();
+        try
+        {
+            await MainThread.InvokeOnMainThreadAsync(
+                async () =>
+                {
+                    var shell = Shell.Current ?? throw new InvalidOperationException("Shell is not available yet.");
+                    await navigation(shell);
+                });
+        }
+        catch (Exception ex)
+        {
+            _ = _errorLogStore.AddAsync(ex, $"Navigation:{route}");
+            System.Diagnostics.Debug.WriteLine($"[Navigation] Failed to navigate to '{route}': {ex}");
+
+            try
+            {
+                await MainThread.InvokeOnMainThreadAsync(
+                    async () =>
+                    {
+                        if (Shell.Current is { } shell)
+                        {
+                            await shell.DisplayAlertAsync("页面打开失败", "请稍后重试。调试输出中包含详细错误。", "确定");
+                        }
+                    });
+            }
+            catch (Exception alertException)
+            {
+                System.Diagnostics.Debug.WriteLine($"[Navigation] Could not show the navigation error: {alertException}");
+            }
+        }
+        finally
+        {
+            _navigationLock.Release();
+        }
     }
 }

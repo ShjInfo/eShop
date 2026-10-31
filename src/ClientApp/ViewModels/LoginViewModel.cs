@@ -75,6 +75,7 @@ public partial class LoginViewModel : ViewModelBase
 
                 if (isAuthenticated)
                 {
+                    NavigationService.SetAuthenticationState(true);
                     await NavigationService.NavigateToAsync("//Main/Catalog");
                 }
             });
@@ -90,6 +91,7 @@ public partial class LoginViewModel : ViewModelBase
 
                 if (loginSuccess)
                 {
+                    NavigationService.SetAuthenticationState(true);
                     await NavigationService.NavigateToAsync("//Main/Catalog");
                 }
             });
@@ -98,13 +100,15 @@ public partial class LoginViewModel : ViewModelBase
     [RelayCommand]
     private Task RegisterAsync()
     {
-        return _openUrlService.OpenUrl(_settingsService.RegistrationEndpoint);
+        return NavigationService.NavigateToAsync("Registration");
     }
 
     [RelayCommand]
     private async Task PerformLogoutAsync()
     {
         await _appEnvironmentService.IdentityService.SignOutAsync();
+
+        NavigationService.SetAuthenticationState(false);
 
         _settingsService.UseFakeLocation = false;
 

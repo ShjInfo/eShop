@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase x:Name="RootPage" x:Class="eShop.ClientApp.Views.ProfileView" xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels" xmlns:views="clr-namespace:eShop.ClientApp.Views" Title="我的" x:DataType="viewmodels:ProfileViewModel">
+    <ContentPage.Resources>
+        <Style x:Key="AddressActionButtonStyle" TargetType="Button">
+            <Setter Property="BackgroundColor" Value="{StaticResource GreenColor}"/>
+            <Setter Property="TextColor" Value="White"/>
+            <Setter Property="VisualStateManager.VisualStateGroups">
+                <VisualStateGroupList>
+                    <VisualStateGroup Name="CommonStates">
+                        <VisualState Name="Normal"/>
+                        <VisualState Name="Disabled">
+                            <VisualState.Setters>
+                                <Setter Property="BackgroundColor" Value="#D1D5DB"/>
+                                <Setter Property="TextColor" Value="#6B7280"/>
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateGroupList>
+            </Setter>
+        </Style>
+        <Style x:Key="OrderLinkButtonStyle" TargetType="Button">
+            <Setter Property="BackgroundColor" Value="Transparent"/>
+            <Setter Property="BorderWidth" Value="0"/>
+            <Setter Property="TextColor" Value="{StaticResource GreenColor}"/>
+            <Setter Property="VisualStateManager.VisualStateGroups">
+                <VisualStateGroupList>
+                    <VisualStateGroup Name="CommonStates">
+                        <VisualState Name="Normal"/>
+                        <VisualState Name="Disabled">
+                            <VisualState.Setters>
+                                <Setter Property="BackgroundColor" Value="Transparent"/>
+                                <Setter Property="TextColor" Value="#9CA3AF"/>
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateGroupList>
+            </Setter>
+        </Style>
+    </ContentPage.Resources>
+    <ContentPage.ToolbarItems>
+        <ToolbarItem Command="{Binding OpenSettingsCommand}" Text="设置" />
+    </ContentPage.ToolbarItems>
+    <ScrollView>
+        <VerticalStackLayout Margin="16,12" Spacing="12">
+            <ProgressBar Progress="0.5" IsVisible="{Binding IsLoadingIdentity}" ProgressColor="{StaticResource GreenColor}" HeightRequest="4" />
+            <Border Padding="16" BackgroundColor="{StaticResource GreenColor}" StrokeShape="RoundRectangle 8" StrokeThickness="0">
+                <VerticalStackLayout Spacing="4">
+                    <Label FontAttributes="Bold" FontSize="22" Text="{Binding DisplayName}" TextColor="White"/>
+                    <Label Text="{Binding AccountName}" TextColor="#D9F3E3"/>
+                    <HorizontalStackLayout Spacing="4">
+                        <Label Text="平台角色：" TextColor="#D9F3E3"/>
+                        <Label Text="{Binding PlatformRole}" TextColor="#D9F3E3"/>
+                    </HorizontalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+            <Border Padding="16,12" Stroke="{StaticResource SeparatorLineColor}" StrokeShape="RoundRectangle 8">
+                <VerticalStackLayout Spacing="8">
+                    <Label FontAttributes="Bold" Text="个人资料"/>
+                    <Entry Placeholder="用户名" Text="{Binding EditableUsername}"/>
+                    <Button BackgroundColor="{StaticResource GreenColor}" TextColor="White" IsEnabled="{Binding IsSavingUsername, Converter={StaticResource InverseBoolConverter}}" Command="{Binding SaveUsernameCommand}" Text="保存用户名"/>
+                    <Label Text="{Binding UsernameMessage}"/>
+                </VerticalStackLayout>
+            </Border>
+            <Border Padding="16,12" Stroke="{StaticResource SeparatorLineColor}" StrokeShape="RoundRectangle 8">
+                <VerticalStackLayout Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                        <Entry Grid.Column="0" IsReadOnly="True" IsPassword="True" Text="{Binding DisplayPassword}"/>
+                        <Button Grid.Column="1" Text="{Binding PasswordRevealText}" Command="{Binding TogglePasswordVisibilityCommand}"/>
+                        <Button Grid.Column="2" Text="✎" Command="{Binding ToggleChangePasswordCommand}"/>
+                    </Grid>
+                    <VerticalStackLayout IsVisible="{Binding IsChangePasswordVisible}" Spacing="8">
+                        <Entry Placeholder="当前密码" IsPassword="True" Text="{Binding CurrentPassword}"/>
+                        <Entry Placeholder="新密码" IsPassword="True" Text="{Binding NewPassword}"/>
+                        <Entry Placeholder="确认新密码" IsPassword="True" Text="{Binding ConfirmPassword}"/>
+                        <Button BackgroundColor="{StaticResource GreenColor}" TextColor="White" Command="{Binding ChangePasswordCommand}" Text="修改密码"/>
+                        <Label Text="{Binding PasswordMessage}"/>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+            <Border IsVisible="{Binding IsPlatformAdmin}" Padding="16,12" Stroke="{StaticResource SeparatorLineColor}" StrokeShape="RoundRectangle 8">
+                <VerticalStackLayout Spacing="8">
+                    <Label FontAttributes="Bold" Text="平台管理员：客户账户操作"/>
+                    <Entry Placeholder="客户用户名或用户ID" Text="{Binding ResetUserId}"/>
+                    <Entry Placeholder="复位密码" Text="{Binding ResetPassword}"/>
+                    <Button BackgroundColor="{StaticResource GreenColor}" TextColor="White" Command="{Binding ResetCustomerPasswordCommand}" Text="复位密码"/>
+                    <Label Text="{Binding ResetMessage}"/>
+                </VerticalStackLayout>
+            </Border>
+            <Border Padding="16,12" Stroke="{StaticResource SeparatorLineColor}" StrokeShape="RoundRectangle 8">
+                <VerticalStackLayout Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label FontAttributes="Bold" FontSize="18" Text="地址簿"/>
+                        <Button Grid.Column="1" BackgroundColor="{StaticResource GreenColor}" TextColor="White" IsEnabled="True" Command="{Binding StartNewAddressCommand}" Text="＋" FontSize="22" Padding="12,0" />
+                    </Grid>
+                    <CollectionView ItemsSource="{Binding Addresses}" SelectionMode="None">
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="viewmodels:AddressBookEntry">
+                                <Border Padding="10,8" Margin="0,4" Stroke="{StaticResource SeparatorLineColor}" StrokeShape="RoundRectangle 6">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <VerticalStackLayout>
+                                            <HorizontalStackLayout Spacing="8">
+                                                <Label FontAttributes="Bold" Text="{Binding Name}"/>
+                                                <Label Text="默认" TextColor="{StaticResource GreenColor}" IsVisible="{Binding IsDefault}"/>
+                                            </HorizontalStackLayout>
+                                            <Label FontSize="12" Text="{Binding Summary}"/>
+                                        </VerticalStackLayout>
+                                        <HorizontalStackLayout Grid.Column="1" Spacing="4">
+                                            <Button BackgroundColor="Transparent" BorderWidth="0" TextColor="{StaticResource GreenColor}" Command="{Binding Source={x:Reference RootPage}, Path=BindingContext.ViewAddressOrdersCommand}" CommandParameter="{Binding .}" Style="{StaticResource OrderLinkButtonStyle}" Text="订单..." IsEnabled="{Binding HasOrders}"/>
+                                            <Button BackgroundColor="{StaticResource GreenColor}" TextColor="White" IsEnabled="True" Command="{Binding Source={x:Reference RootPage}, Path=BindingContext.EditAddressCommand}" CommandParameter="{Binding .}" Text="编辑"/>
+                                            <Button BackgroundColor="{StaticResource GreenColor}" TextColor="White" Command="{Binding Source={x:Reference RootPage}, Path=BindingContext.SetDefaultAddressCommand}" CommandParameter="{Binding .}" Text="设为默认" IsVisible="{Binding IsDefault, Converter={StaticResource InverseBoolConverter}}"/>
+                                            <Button Style="{StaticResource AddressActionButtonStyle}" IsEnabled="{Binding HasOrders, Converter={StaticResource InverseBoolConverter}}" Command="{Binding Source={x:Reference RootPage}, Path=BindingContext.DeleteAddressCommand}" CommandParameter="{Binding .}" Text="删除"/>
+                                        </HorizontalStackLayout>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+                    </CollectionView>
+                    <Border IsVisible="{Binding IsAddressEditorVisible}" Padding="12" BackgroundColor="#F7F8FA" Stroke="{StaticResource SeparatorLineColor}" StrokeShape="RoundRectangle 8">
+                        <VerticalStackLayout Spacing="8">
+                            <Label FontAttributes="Bold" Text="编辑地址"/>
+                            <Entry Placeholder="地址名称（如：家）" Text="{Binding AddressName}"/>
+                            <Entry Placeholder="收货人姓名" Text="{Binding RecipientName}"/>
+                            <Entry Placeholder="收货人手机号" Keyboard="Telephone" Text="{Binding AddressPhone}"/>
+                            <Picker Title="国家" ItemsSource="{Binding CountryOptions}" ItemDisplayBinding="{Binding Name}" SelectedItem="{Binding SelectedCountry}"/>
+                            <Picker Title="省" ItemsSource="{Binding ProvinceOptions}" ItemDisplayBinding="{Binding Name}" SelectedItem="{Binding SelectedProvince}"/>
+                            <Picker Title="市" ItemsSource="{Binding CityOptions}" ItemDisplayBinding="{Binding Name}" SelectedItem="{Binding SelectedCity}"/>
+                            <Picker Title="县（区）" ItemsSource="{Binding CountyOptions}" ItemDisplayBinding="{Binding Name}" SelectedItem="{Binding SelectedCounty}"/>
+                            <Entry Placeholder="街道、门牌号" Text="{Binding AddressStreet}"/>
+                            <Entry Placeholder="邮编" Text="{Binding AddressZipCode}"/>
+                            <HorizontalStackLayout Spacing="8">
+                                <Button BackgroundColor="{StaticResource GreenColor}" TextColor="White" IsEnabled="True" Command="{Binding AddAddressCommand}" Text="保存"/>
+                                <Button BackgroundColor="Transparent" TextColor="{StaticResource GreenColor}" IsEnabled="True" Command="{Binding CancelAddressEditCommand}" Text="取消"/>
+                            </HorizontalStackLayout>
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+            </Border>
+            <Border Padding="16,12" Stroke="{StaticResource SeparatorLineColor}" StrokeShape="RoundRectangle 8">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding ViewOrdersCommand}"/>
+                </Border.GestureRecognizers>
+                <Label Text="我的订单  ›"/>
+            </Border>
+            <Border Padding="16,12" Stroke="{StaticResource SeparatorLineColor}" StrokeShape="RoundRectangle 8" IsVisible="{Binding IsShopManager}">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding ManageShopCommand}"/>
+                </Border.GestureRecognizers>
+                <Label Text="店铺管理  ›"/>
+            </Border>
+            <Border Padding="16,12" Stroke="{StaticResource SeparatorLineColor}" StrokeShape="RoundRectangle 8" IsVisible="{Binding CanApplyShop}">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding ApplyShopCommand}"/>
+                </Border.GestureRecognizers>
+                <Label Text="申请自己的店铺  ›"/>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</views:ContentPageBase>
+
+
+
+

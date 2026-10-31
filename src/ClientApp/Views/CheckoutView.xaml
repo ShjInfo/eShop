@@ -81,8 +81,14 @@
             <Label
                 Grid.Row="4"
                 Grid.Column="0"
-                Style="{StaticResource OrderContentStyle}"
-                Text="{Binding Order.Total, StringFormat='${0:N2}'}" />
+                Style="{StaticResource OrderContentStyle}">
+                <Label.FormattedText>
+                    <FormattedString>
+                        <Span Text="{DynamicResource CurrencySymbol}" />
+                        <Span Text="{Binding Order.Total, StringFormat='{0:N2}'}" />
+                    </FormattedString>
+                </Label.FormattedText>
+            </Label>
 
             <Label
                 Grid.Row="0"

@@ -16,6 +16,9 @@
     <x:String x:Key="MapIcon">&#xf279;</x:String>
     <x:String x:Key="ProfileIcon">&#xf2bd;</x:String>
     <x:String x:Key="BasketIcon">&#xf07a;</x:String>
+    <x:String x:Key="PlatformMaintenanceIcon">&#xf0ac;</x:String>
+    <x:String x:Key="ShopOperationsIcon">&#xf54e;</x:String>
+    <x:String x:Key="NotificationIcon">&#xf0e0;</x:String>
     <x:String x:Key="CampaignIcon">&#xf155;</x:String>
     <x:String x:Key="FilterIcon">&#xf0b0;</x:String>
     <x:String x:Key="AddIcon">&#xf067;</x:String>
@@ -70,14 +73,23 @@
         Size="22"
         Color="{AppThemeBinding Dark={StaticResource DarkFontColor},
                                 Light={StaticResource LightFontColor}}" />
+    <FontImageSource x:Key="PlatformMaintenanceIconImageSource" FontFamily="FontAwesome-Solid" Glyph="{StaticResource PlatformMaintenanceIcon}" Size="22" />
+    <FontImageSource x:Key="ShopOperationsIconImageSource" FontFamily="FontAwesome-Solid" Glyph="{StaticResource ShopOperationsIcon}" Size="22" />
 
     <FontImageSource
         x:Key="BasketIconForTitleImageSource"
         FontFamily="FontAwesome-Solid"
         Glyph="{StaticResource BasketIcon}"
-        Size="24"
-        Color="{AppThemeBinding Dark={StaticResource DarkFontColor},
-                                Light={StaticResource LightFontColor}}" />
+        Size="22"
+        Color="{AppThemeBinding Dark={StaticResource DarkForegroundColor},
+                                Light={StaticResource LightForegroundColor}}" />
+    <FontImageSource
+        x:Key="NotificationIconForTitleImageSource"
+        FontFamily="FontAwesome-Regular"
+        Glyph="{StaticResource NotificationIcon}"
+        Size="22"
+        Color="{AppThemeBinding Dark={StaticResource DarkForegroundColor},
+                                Light={StaticResource LightForegroundColor}}" />
     <FontImageSource
         x:Key="CampaignIconImageSource"
         FontFamily="FontAwesome-Solid"

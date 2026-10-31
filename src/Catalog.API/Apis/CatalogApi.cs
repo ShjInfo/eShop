@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
@@ -10,6 +12,8 @@ namespace eShop.Catalog.API;
 
 public static class CatalogApi
 {
+    private const int MaximumProductPictureSize = 25 * 1024 * 1024;
+
     public static IEndpointRouteBuilder MapCatalogApi(this IEndpointRouteBuilder app)
     {
         // RouteGroupBuilder for catalog endpoints
@@ -39,6 +43,9 @@ public static class CatalogApi
             .WithSummary("Get catalog item")
             .WithDescription("Get an item from the catalog")
             .WithTags("Items");
+        api.MapGet("/items/key/{productKey:guid}", GetItemByProductKey)
+            .WithName("GetItemByProductKey")
+            .WithTags("Items");
         v1.MapGet("/items/by/{name:minlength(1)}", GetItemsByName)
             .WithName("GetItemsByName")
             .WithSummary("Get catalog items by name")
@@ -48,6 +55,11 @@ public static class CatalogApi
             .WithName("GetItemPicture")
             .WithSummary("Get catalog item picture")
             .WithDescription("Get the picture for a catalog item")
+            .WithTags("Items");
+        api.MapPut("/items/{id:int}/pic", UploadItemPicture)
+            .WithName("UploadItemPicture")
+            .WithSummary("Upload catalog item picture")
+            .WithDescription("Upload a pre-sized picture and associate it with a catalog item")
             .WithTags("Items");
 
         api.MapGet("/items/facets", GetCatalogFacets)
@@ -83,7 +95,7 @@ public static class CatalogApi
             .WithTags("Brands");
         api.MapGet("/catalogtypes",
             [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
-            async (CatalogContext context) => await context.CatalogTypes.OrderBy(x => x.Type).ToListAsync())
+            async (CatalogContext context) => await context.CatalogTypes.OrderBy(x => x.DisplayOrder).ThenBy(x => x.Type).ToListAsync())
             .WithName("ListItemTypes")
             .WithSummary("List catalog item types")
             .WithDescription("Get a list of the types of catalog items")
@@ -124,7 +136,7 @@ public static class CatalogApi
         [AsParameters] PaginationRequest paginationRequest,
         [AsParameters] CatalogServices services)
     {
-        return await GetAllItems(paginationRequest, services, null, null, null);
+        return await GetAllItems(paginationRequest, services, null, null, null, null, null);
     }
 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -133,7 +145,9 @@ public static class CatalogApi
         [AsParameters] CatalogServices services,
         [Description("The name of the item to return")] string? name,
         [Description("The types of items to return. Repeat the parameter to filter by multiple types.")] int[]? type,
-        [Description("The brands of items to return. Repeat the parameter to filter by multiple brands.")] int[]? brand)
+        [Description("The brands of items to return. Repeat the parameter to filter by multiple brands.")] int[]? brand,
+        [Description("Search text applied to the selected catalog fields.")] string? search = null,
+        [Description("Search field: product, brand, shop, or type.")] string? searchField = null)
     {
         var pageSize = paginationRequest.PageSize;
         var pageIndex = paginationRequest.PageIndex;
@@ -152,12 +166,24 @@ public static class CatalogApi
         {
             root = root.Where(c => brand.Contains(c.CatalogBrandId));
         }
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            root = searchField?.ToLowerInvariant() switch
+            {
+                "brand" => root.Where(c => c.CatalogBrand != null && c.CatalogBrand.Brand.Contains(term)),
+                "type" => root.Where(c => c.CatalogType != null && c.CatalogType.Type.Contains(term)),
+                "shop" => root.Where(c => c.ShopKey.ToString().Contains(term)),
+                _ => root.Where(c => c.Name.Contains(term))
+            };
+        }
 
         var totalItems = await root
             .LongCountAsync();
 
         var itemsOnPage = await root
             .Include(ci => ci.CatalogBrand)
+            .Include(ci => ci.CatalogType)
             .OrderBy(c => c.Name)
             .Skip(pageSize * pageIndex)
             .Take(pageSize)
@@ -236,13 +262,20 @@ public static class CatalogApi
         return TypedResults.Ok(item);
     }
 
+    public static async Task<Results<Ok<CatalogItem>, NotFound>> GetItemByProductKey(
+        [AsParameters] CatalogServices services, Guid productKey)
+    {
+        var item = await services.Context.CatalogItems.FirstOrDefaultAsync(ci => ci.ProductKey == productKey);
+        return item is null ? TypedResults.NotFound() : TypedResults.Ok(item);
+    }
+
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     public static async Task<Ok<PaginatedItems<CatalogItem>>> GetItemsByName(
         [AsParameters] PaginationRequest paginationRequest,
         [AsParameters] CatalogServices services,
         [Description("The name of the item to return")] string name)
     {
-        return await GetAllItems(paginationRequest, services, name, null, null);
+        return await GetAllItems(paginationRequest, services, name, null, null, null, null);
     }
 
     [ProducesResponseType<byte[]>(StatusCodes.Status200OK, "application/octet-stream",
@@ -270,6 +303,82 @@ public static class CatalogApi
         string mimetype = GetImageMimeTypeFromImageFileExtension(imageFileExtension);
 
         return TypedResults.File(picture.CreateReadStream(), mimetype, lastModified: picture.LastModified);
+    }
+
+    public static async Task<Results<Ok<CatalogItem>, BadRequest<ProblemDetails>, NotFound<ProblemDetails>>> UploadItemPicture(
+        CatalogContext context,
+        IWebHostEnvironment environment,
+        HttpRequest request,
+        [Description("The catalog item id")] int id)
+    {
+        var item = await context.CatalogItems.SingleOrDefaultAsync(catalogItem => catalogItem.Id == id);
+        if (item is null)
+        {
+            return TypedResults.NotFound<ProblemDetails>(new()
+            {
+                Detail = $"Item with id {id} not found."
+            });
+        }
+
+        byte[] content;
+        try
+        {
+            content = await ReadPictureWithLimitAsync(request.Body, request.HttpContext.RequestAborted);
+        }
+        catch (InvalidDataException exception)
+        {
+            return TypedResults.BadRequest<ProblemDetails>(new() {Detail = exception.Message});
+        }
+
+        if (!TryGetImageType(content, out var extension))
+        {
+            return TypedResults.BadRequest<ProblemDetails>(new()
+            {
+                Detail = "Only JPEG, PNG, WebP, GIF or BMP product pictures are supported."
+            });
+        }
+
+        var variant = request.Headers["X-Image-Variant"].ToString().Trim().ToLowerInvariant();
+        if (variant is not ("thumbnail" or "catalog" or "detail" or "original"))
+        {
+            return TypedResults.BadRequest<ProblemDetails>(new()
+            {
+                Detail = "The X-Image-Variant header must be thumbnail, catalog, detail or original."
+            });
+        }
+
+        var hash = Convert.ToHexStringLower(SHA256.HashData(content));
+        var productSegment = id.ToString("D10", CultureInfo.InvariantCulture);
+        var pictureFileName = $"products/{productSegment}/{variant}-{hash[..24]}.{extension}";
+        var pictureRoot = Path.Combine(environment.ContentRootPath, "Pics");
+        var picturePath = Path.Combine(pictureRoot, pictureFileName.Replace('/', Path.DirectorySeparatorChar));
+        var pictureDirectory = Path.GetDirectoryName(picturePath)!;
+        var temporaryPath = $"{picturePath}.{Guid.NewGuid():N}.tmp";
+        var pictureAlreadyExists = File.Exists(picturePath);
+
+        Directory.CreateDirectory(pictureDirectory);
+
+        try
+        {
+            await File.WriteAllBytesAsync(temporaryPath, content, request.HttpContext.RequestAborted);
+            File.Move(temporaryPath, picturePath, overwrite: true);
+
+            item.PictureFileName = pictureFileName;
+            await context.SaveChangesAsync(request.HttpContext.RequestAborted);
+        }
+        catch
+        {
+            File.Delete(temporaryPath);
+            if (!pictureAlreadyExists)
+            {
+                File.Delete(picturePath);
+            }
+
+            throw;
+        }
+
+        request.HttpContext.Response.Headers.ETag = $"\"{hash}\"";
+        return TypedResults.Ok(item);
     }
 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -344,7 +453,7 @@ public static class CatalogApi
         [Description("The type of items to return")] int typeId,
         [Description("The brand of items to return")] int? brandId)
     {
-        return await GetAllItems(paginationRequest, services, null, [typeId], brandId is null ? null : [brandId.Value]);
+        return await GetAllItems(paginationRequest, services, null, [typeId], brandId is null ? null : [brandId.Value], null, null);
     }
 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -353,10 +462,10 @@ public static class CatalogApi
         [AsParameters] CatalogServices services,
         [Description("The brand of items to return")] int? brandId)
     {
-        return await GetAllItems(paginationRequest, services, null, null, brandId is null ? null : [brandId.Value]);
+        return await GetAllItems(paginationRequest, services, null, null, brandId is null ? null : [brandId.Value], null, null);
     }
 
-    public static async Task<Results<Created, BadRequest<ProblemDetails>, NotFound<ProblemDetails>>> UpdateItemV1(
+    public static async Task<Results<Created<CatalogItem>, BadRequest<ProblemDetails>, NotFound<ProblemDetails>>> UpdateItemV1(
         HttpContext httpContext,
         [AsParameters] CatalogServices services,
         CatalogItem productToUpdate)
@@ -370,7 +479,7 @@ public static class CatalogApi
         return await UpdateItem(httpContext, productToUpdate.Id, services, productToUpdate);
     }
 
-    public static async Task<Results<Created, BadRequest<ProblemDetails>, NotFound<ProblemDetails>>> UpdateItem(
+    public static async Task<Results<Created<CatalogItem>, BadRequest<ProblemDetails>, NotFound<ProblemDetails>>> UpdateItem(
         HttpContext httpContext,
         [Description("The id of the catalog item to delete")] int id,
         [AsParameters] CatalogServices services,
@@ -408,11 +517,11 @@ public static class CatalogApi
         {
             await services.Context.SaveChangesAsync();
         }
-        return TypedResults.Created($"/api/catalog/items/{id}");
+        return TypedResults.Created($"/api/catalog/items/{id}", catalogItem);
     }
 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
-    public static async Task<Created> CreateItem(
+    public static async Task<Created<CatalogItem>> CreateItem(
         [AsParameters] CatalogServices services,
         CatalogItem product)
     {
@@ -433,7 +542,7 @@ public static class CatalogApi
         services.Context.CatalogItems.Add(item);
         await services.Context.SaveChangesAsync();
 
-        return TypedResults.Created($"/api/catalog/items/{item.Id}");
+        return TypedResults.Created($"/api/catalog/items/{item.Id}", item);
     }
 
     public static async Task<Results<NoContent, NotFound>> DeleteItemById(
@@ -465,4 +574,75 @@ public static class CatalogApi
         ".webp" => "image/webp",
         _ => "application/octet-stream",
     };
+
+    private static async Task<byte[]> ReadPictureWithLimitAsync(
+        Stream source,
+        CancellationToken cancellationToken)
+    {
+        using var destination = new MemoryStream();
+        var buffer = new byte[81920];
+
+        while (true)
+        {
+            var bytesRead = await source.ReadAsync(buffer, cancellationToken);
+            if (bytesRead == 0)
+            {
+                break;
+            }
+
+            if (destination.Length + bytesRead > MaximumProductPictureSize)
+            {
+                throw new InvalidDataException("Product pictures cannot exceed 25 MB.");
+            }
+
+            await destination.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+        }
+
+        if (destination.Length == 0)
+        {
+            throw new InvalidDataException("The product picture is empty.");
+        }
+
+        return destination.ToArray();
+    }
+
+    private static bool TryGetImageType(ReadOnlySpan<byte> content, out string extension)
+    {
+        if (content.Length >= 3 && content[0] == 0xFF && content[1] == 0xD8 && content[2] == 0xFF)
+        {
+            extension = "jpg";
+            return true;
+        }
+
+        if (content.Length >= 8 &&
+            content[0] == 0x89 && content[1] == 0x50 && content[2] == 0x4E && content[3] == 0x47 &&
+            content[4] == 0x0D && content[5] == 0x0A && content[6] == 0x1A && content[7] == 0x0A)
+        {
+            extension = "png";
+            return true;
+        }
+
+        if (content.Length >= 12 &&
+            content[..4].SequenceEqual("RIFF"u8) && content.Slice(8, 4).SequenceEqual("WEBP"u8))
+        {
+            extension = "webp";
+            return true;
+        }
+
+        if (content.Length >= 6 &&
+            (content[..6].SequenceEqual("GIF87a"u8) || content[..6].SequenceEqual("GIF89a"u8)))
+        {
+            extension = "gif";
+            return true;
+        }
+
+        if (content.Length >= 2 && content[..2].SequenceEqual("BM"u8))
+        {
+            extension = "bmp";
+            return true;
+        }
+
+        extension = string.Empty;
+        return false;
+    }
 }

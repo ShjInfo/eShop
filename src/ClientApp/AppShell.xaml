@@ -2,6 +2,7 @@
 
 <Shell
     x:Class="eShop.ClientApp.AppShell"
+    x:Name="RootShell"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
@@ -52,9 +53,11 @@
                                    Default=False}"
             Route="Map" />
         <ShellContent
-            Title="ORDERS"
+            Title="我的"
             ContentTemplate="{DataTemplate views:ProfileView}"
             Icon="{StaticResource BasketIconImageSource}"
             Route="Profile" />
+        <ShellContent Title="维护" Icon="{StaticResource PlatformMaintenanceIconImageSource}" ContentTemplate="{DataTemplate views:AdminView}" Route="PlatformMaintenance" IsVisible="{Binding IsPlatformAdmin, Source={x:Reference RootShell}}" />
+        <ShellContent Title="经营" Icon="{StaticResource ShopOperationsIconImageSource}" ContentTemplate="{DataTemplate views:AdminView}" Route="ShopOperations" IsVisible="{Binding IsShopAdmin, Source={x:Reference RootShell}}" />
     </TabBar>
 </Shell>

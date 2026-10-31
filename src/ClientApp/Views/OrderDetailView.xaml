@@ -123,8 +123,14 @@
                 <Label
                     Grid.Row="4"
                     Grid.Column="0"
-                    Style="{StaticResource OrderContentStyle}"
-                    Text="{Binding Order.Total, StringFormat='${0:N2}'}" />
+                    Style="{StaticResource OrderContentStyle}">
+                    <Label.FormattedText>
+                        <FormattedString>
+                            <Span Text="{DynamicResource CurrencySymbol}" />
+                            <Span Text="{Binding Order.Total, StringFormat='{0:N2}'}" />
+                        </FormattedString>
+                    </Label.FormattedText>
+                </Label>
 
                 <Label
                     Grid.Row="0"
@@ -179,11 +185,23 @@
             </CollectionView.ItemTemplate>
             <CollectionView.Footer>
                 <VerticalStackLayout Padding="8">
+                    <Label Text="平台订单金额明细" FontAttributes="Bold" />
+                    <Label Text="商品小计" /><Label Text="梯级价格优惠" /><Label Text="平台/店铺折扣" /><Label Text="礼品券抵扣" /><Label Text="积分抵扣" /><Label Text="运费" />
+                    <Label Text="各店铺分订单" FontAttributes="Bold" Margin="0,12,0,4" />
+                    <CollectionView ItemsSource="{Binding ShopOrders}" HeightRequest="180">
+                        <CollectionView.ItemTemplate><DataTemplate><VerticalStackLayout Padding="4"><Label Text="{Binding ShopId, StringFormat='店铺 {0}'}" FontAttributes="Bold" /><Label Text="{Binding Subtotal, StringFormat='小计：{0:N2}'}" /><Label Text="{Binding PayableAmount, StringFormat='应付：{0:N2}'}" TextColor="{StaticResource ImportantColor}" /></VerticalStackLayout></DataTemplate></CollectionView.ItemTemplate>
+                    </CollectionView>
                     <Label Style="{StaticResource OrderTotalStyle}" Text="TOTAL" />
                     <Label
                         Style="{StaticResource OrderTotalStyle}"
-                        Text="{Binding Order.Total, StringFormat='${0:N2}'}"
-                        TextColor="{StaticResource ImportantColor}" />
+                        TextColor="{StaticResource ImportantColor}">
+                        <Label.FormattedText>
+                            <FormattedString>
+                                <Span Text="{DynamicResource CurrencySymbol}" />
+                                <Span Text="{Binding Order.Total, StringFormat='{0:N2}'}" />
+                            </FormattedString>
+                        </Label.FormattedText>
+                    </Label>
                 </VerticalStackLayout>
             </CollectionView.Footer>
         </CollectionView>

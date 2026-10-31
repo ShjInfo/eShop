@@ -55,4 +55,6 @@ public class IdentityMockService : IIdentityService
 
         return Task.FromResult(Guid.NewGuid().ToString());
     }
+
+    public Task<bool> SendHeartbeatAsync(string errorReport = null, CancellationToken cancellationToken = default) => Task.FromResult(true);
 }

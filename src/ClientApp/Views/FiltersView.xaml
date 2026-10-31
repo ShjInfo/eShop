@@ -7,69 +7,44 @@
     xmlns:ios="clr-namespace:Microsoft.Maui.Controls.PlatformConfiguration.iOSSpecific;assembly=Microsoft.Maui.Controls"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
     x:DataType="viewmodels:CatalogViewModel"
-    BackgroundColor="#01FFFFFF"
+    BackgroundColor="#66000000"
     Shell.PresentationMode="ModalAnimated">
 
-    <Grid ColumnDefinitions="*, 2*, *" VerticalOptions="Center">
+    <Grid Padding="24" VerticalOptions="Center">
         <Border
-            Grid.Row="0"
-            Grid.Column="1"
-            Background="{AppThemeBinding Light={StaticResource LightBackgroundColor},
-                                         Dark={StaticResource DarkBackgroundColor}}">
+            BackgroundColor="{AppThemeBinding Light=White, Dark=#202020}"
+            HorizontalOptions="Center"
+            Padding="16"
+            Stroke="#CCCCCC"
+            StrokeShape="RoundRectangle 12"
+            WidthRequest="320">
             <Border.StrokeShape>
                 <RoundRectangle CornerRadius="8" />
             </Border.StrokeShape>
-            <VerticalStackLayout
-                Padding="8"
-                BackgroundColor="{AppThemeBinding Light={StaticResource LightBackgroundColor},
-                                                  Dark={StaticResource DarkBackgroundColor}}"
-                Spacing="8">
-                <!--  BRAND  -->
+            <VerticalStackLayout Spacing="12">
+                <Label FontAttributes="Bold" FontSize="18" Text="过滤器" />
                 <Picker
-                    Title="BRAND"
+                    BackgroundColor="Transparent"
+                    FontSize="14"
+                    HeightRequest="44"
+                    Title="品牌"
                     ios:Picker.UpdateMode="WhenFinished"
                     ItemDisplayBinding="{Binding Value.Brand, x:DataType=viewmodels:CatalogBrandSelectionViewModel}"
                     ItemsSource="{Binding Brands}"
                     SelectedItem="{Binding SelectedBrand, Mode=TwoWay}" />
-                <!--  TYPE  -->
                 <Picker
-                    Title="TYPE"
+                    BackgroundColor="Transparent"
+                    FontSize="14"
+                    HeightRequest="44"
+                    Title="类别"
                     ios:Picker.UpdateMode="WhenFinished"
                     ItemDisplayBinding="{Binding Value.Type, x:DataType=viewmodels:CatalogTypeSelectionViewModel}"
                     ItemsSource="{Binding Types}"
                     SelectedItem="{Binding SelectedType, Mode=TwoWay}" />
-                <Button Command="{Binding FilterCommand}" Text="Apply">
-                    <VisualStateManager.VisualStateGroups>
-                        <VisualStateGroup x:Name="CommonStates">
-                            <VisualState x:Name="Normal">
-                                <VisualState.Setters>
-                                    <Setter Property="Opacity" Value="1" />
-                                </VisualState.Setters>
-                            </VisualState>
-                            <VisualState x:Name="Disabled">
-                                <VisualState.Setters>
-                                    <Setter Property="Opacity" Value=".5" />
-                                </VisualState.Setters>
-                            </VisualState>
-                        </VisualStateGroup>
-                    </VisualStateManager.VisualStateGroups>
-                </Button>
-                <Button Command="{Binding ClearFilterCommand}" Text="Clear">
-                    <VisualStateManager.VisualStateGroups>
-                        <VisualStateGroup x:Name="CommonStates">
-                            <VisualState x:Name="Normal">
-                                <VisualState.Setters>
-                                    <Setter Property="Opacity" Value="1" />
-                                </VisualState.Setters>
-                            </VisualState>
-                            <VisualState x:Name="Disabled">
-                                <VisualState.Setters>
-                                    <Setter Property="Opacity" Value=".5" />
-                                </VisualState.Setters>
-                            </VisualState>
-                        </VisualStateGroup>
-                    </VisualStateManager.VisualStateGroups>
-                </Button>
+                <HorizontalStackLayout HorizontalOptions="End" Spacing="8">
+                    <Button Clicked="ClearClicked" Text="清除" />
+                    <Button Clicked="ApplyClicked" Text="应用" />
+                </HorizontalStackLayout>
             </VerticalStackLayout>
         </Border>
     </Grid>

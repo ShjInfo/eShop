@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="eShop.ClientApp.Views.AdminView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:models="clr-namespace:eShop.ClientApp.Models.Shops"
+    xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
+    x:DataType="viewmodels:FilterConfigurationViewModel"
+    Title="筛选器配置">
+    <Grid Padding="16" RowDefinitions="*,Auto,Auto" ColumnDefinitions="220,*" ColumnSpacing="16">
+        <VerticalStackLayout Grid.Row="0" Grid.Column="0" Spacing="8">
+            <Label FontAttributes="Bold" FontSize="20" Text="筛选分组" />
+            <HorizontalStackLayout Spacing="6">
+                <Button Command="{Binding LoadCommand}" Text="刷新" />
+                <Button Command="{Binding AddGroupCommand}" Text="新增" />
+            </HorizontalStackLayout>
+            <CollectionView ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup, Mode=TwoWay}">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:FilterGroupConfiguration">
+                        <Grid Padding="8" ColumnDefinitions="*,Auto">
+                            <Label Text="{Binding Title}" />
+                            <Label Grid.Column="1" Text="{Binding DisplayOrder}" />
+                        </Grid>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </VerticalStackLayout>
+        <ScrollView Grid.Row="0" Grid.Column="1">
+            <VerticalStackLayout IsVisible="{Binding HasSelection}" Spacing="8">
+                <Label FontAttributes="Bold" FontSize="20" Text="分组编辑" />
+                <Entry Placeholder="名称" Text="{Binding SelectedGroup.Name}" />
+                <Entry Placeholder="标题" Text="{Binding SelectedGroup.Title}" />
+                <Entry Placeholder="控件类型" Text="{Binding SelectedGroup.ControlType}" />
+                <Entry Keyboard="Numeric" Placeholder="显示顺序" Text="{Binding SelectedGroup.DisplayOrder}" />
+                <HorizontalStackLayout Spacing="8">
+                    <Label Text="启用" VerticalTextAlignment="Center" />
+                    <Switch IsToggled="{Binding SelectedGroup.IsEnabled}" />
+                </HorizontalStackLayout>
+                <HorizontalStackLayout Spacing="8">
+                    <Button Command="{Binding AddOptionCommand}" Text="新增选项" />
+                    <Button BackgroundColor="{StaticResource GreenColor}" Command="{Binding SaveGroupCommand}" Text="保存" TextColor="White" />
+                    <Button Command="{Binding DeleteGroupCommand}" Text="删除分组" />
+                </HorizontalStackLayout>
+                <Label FontAttributes="Bold" Text="选项" />
+                <CollectionView ItemsSource="{Binding SelectedGroup.Options}">
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="models:FilterOptionConfiguration">
+                            <Grid ColumnDefinitions="*,*,70,Auto,Auto" ColumnSpacing="6">
+                                <Entry Grid.Column="0" Placeholder="值" Text="{Binding Value}" />
+                                <Entry Grid.Column="1" Placeholder="显示文本" Text="{Binding Label}" />
+                                <Entry Grid.Column="2" Keyboard="Numeric" Text="{Binding DisplayOrder}" />
+                                <Switch Grid.Column="3" IsToggled="{Binding IsEnabled}" />
+                                <Button Grid.Column="4" Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:FilterConfigurationViewModel}}, Path=DeleteOptionCommand}" CommandParameter="{Binding .}" Text="删除" />
+                            </Grid>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+            </VerticalStackLayout>
+        </ScrollView>
+
+
+    </Grid>
+</ContentPage>

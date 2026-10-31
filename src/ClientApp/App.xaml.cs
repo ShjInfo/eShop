@@ -58,6 +58,8 @@ public partial class App : Application
     {
         base.OnStart();
 
+        await RestoreAuthenticatedSessionAsync();
+
         if (_settingsService.AllowGpsLocation && !_settingsService.UseFakeLocation)
         {
             await GetGpsLocation();
@@ -69,6 +71,36 @@ public partial class App : Application
         }
 
         OnResume();
+    }
+
+    private async Task RestoreAuthenticatedSessionAsync()
+    {
+        if (_settingsService.UseMocks)
+        {
+            // Mock mode represents a ready local debug session. Start at the
+            // catalog just like a successfully restored guest session.
+            _navigationService.SetAuthenticationState(true);
+            if (Shell.Current is AppShell mockShell) await mockShell.ShowMainCatalogAsync();
+            return;
+        }
+
+        try
+        {
+            var token = await _appEnvironmentService.IdentityService.GetAuthTokenAsync().ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(token)) return;
+
+            var user = await _appEnvironmentService.IdentityService.GetUserInfoAsync().ConfigureAwait(false);
+            // A newly issued guest token is also a valid startup session: it
+            // lets the catalog open immediately while keeping login available.
+            if (!user.IsGuest && !string.IsNullOrWhiteSpace(user.UserId))
+                _navigationService.SetAuthenticationState(true);
+            if (Shell.Current is AppShell shell)
+                await shell.ShowMainCatalogAsync();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[App] Silent session restore failed: {ex.Message}");
+        }
     }
 
     protected override void OnSleep()

@@ -1,7 +1,11 @@
-﻿
+
 namespace eShop.Identity.API;
 
-public class UsersSeed(ILogger<UsersSeed> logger, UserManager<ApplicationUser> userManager) : IDbSeeder<ApplicationDbContext>
+public class UsersSeed(
+    ILogger<UsersSeed> logger,
+    UserManager<ApplicationUser> userManager,
+    RoleManager<IdentityRole> roleManager,
+    IConfiguration configuration) : IDbSeeder<ApplicationDbContext>
 {
     public async Task SeedAsync(ApplicationDbContext context)
     {
@@ -17,16 +21,11 @@ public class UsersSeed(ILogger<UsersSeed> logger, UserManager<ApplicationUser> u
                 CardHolderName = "Alice Smith",
                 CardNumber = "XXXXXXXXXXXX1881",
                 CardType = 1,
-                City = "Redmond",
-                Country = "U.S.",
                 Expiration = "12/24",
                 Id = Guid.NewGuid().ToString(),
                 LastName = "Smith",
                 Name = "Alice",
                 PhoneNumber = "1234567890",
-                ZipCode = "98052",
-                State = "WA",
-                Street = "15703 NE 61st Ct",
                 SecurityNumber = "123"
             };
 
@@ -42,6 +41,7 @@ public class UsersSeed(ILogger<UsersSeed> logger, UserManager<ApplicationUser> u
                 logger.LogDebug("alice created");
             }
         }
+
         else
         {
             if (logger.IsEnabled(LogLevel.Debug))
@@ -62,16 +62,11 @@ public class UsersSeed(ILogger<UsersSeed> logger, UserManager<ApplicationUser> u
                 CardHolderName = "Bob Smith",
                 CardNumber = "XXXXXXXXXXXX1881",
                 CardType = 1,
-                City = "Redmond",
-                Country = "U.S.",
                 Expiration = "12/24",
                 Id = Guid.NewGuid().ToString(),
                 LastName = "Smith",
                 Name = "Bob",
                 PhoneNumber = "1234567890",
-                ZipCode = "98052",
-                State = "WA",
-                Street = "15703 NE 61st Ct",
                 SecurityNumber = "456"
             };
 
@@ -94,5 +89,166 @@ public class UsersSeed(ILogger<UsersSeed> logger, UserManager<ApplicationUser> u
                 logger.LogDebug("bob already exists");
             }
         }
+
+        if (!string.Equals(alice.Name, "Alice", StringComparison.Ordinal))
+        {
+            alice.Name = "Alice";
+            var updateResult = await userManager.UpdateAsync(alice);
+            if (!updateResult.Succeeded)
+                throw new InvalidOperationException(updateResult.Errors.First().Description);
+        }
+        await RemovePlatformAdminRoleAsync(alice);
+        await RemovePlatformAdminRoleAsync(bob);
+        foreach (var role in new[] { "Administrators", "ShopAdministrator", "Forum Moderators", "Registered", "Guests", "Vendors", "SalesManager", "AfterSale", "Accountant", "Cashier", "PlatformAdministrators" })
+            await EnsureRoleAsync(role);
+        var admin = await EnsureSystemAdminAsync();
+        await EnsurePlatformAdminRoleAsync(admin);
+        await EnsureUserRoleAsync(admin, "Registered");
+
+        await SeedShopOwnersAsync();
+    }
+
+    private async Task EnsurePlatformAdminRoleAsync(ApplicationUser user)
+    {
+        const string roleName = "PlatformAdministrators";
+        if (!await roleManager.RoleExistsAsync(roleName))
+        {
+            var roleResult = await roleManager.CreateAsync(new IdentityRole(roleName));
+            if (!roleResult.Succeeded)
+                throw new InvalidOperationException(roleResult.Errors.First().Description);
+        }
+
+        if (!await userManager.IsInRoleAsync(user, roleName))
+        {
+            var result = await userManager.AddToRoleAsync(user, roleName);
+            if (!result.Succeeded)
+                throw new InvalidOperationException(result.Errors.First().Description);
+        }
+    }
+
+    private async Task EnsureRoleAsync(string roleName)
+    {
+        if (await roleManager.RoleExistsAsync(roleName)) return;
+        var result = await roleManager.CreateAsync(new IdentityRole(roleName));
+        if (!result.Succeeded) throw new InvalidOperationException(result.Errors.First().Description);
+    }
+
+    private async Task EnsureUserRoleAsync(ApplicationUser user, string roleName)
+    {
+        if (!await userManager.IsInRoleAsync(user, roleName))
+            await userManager.AddToRoleAsync(user, roleName);
+    }
+
+    private async Task RemovePlatformAdminRoleAsync(ApplicationUser user)
+    {
+        const string roleName = "PlatformAdministrators";
+        if (await userManager.IsInRoleAsync(user, roleName))
+        {
+            var result = await userManager.RemoveFromRoleAsync(user, roleName);
+            if (!result.Succeeded)
+                throw new InvalidOperationException(result.Errors.First().Description);
+        }
+    }
+
+    private async Task<ApplicationUser> EnsureSystemAdminAsync()
+    {
+        var admin = await userManager.FindByNameAsync("admin");
+        if (admin is null)
+        {
+            admin = new ApplicationUser
+            {
+                UserName = "admin", Email = "admin@localhost", EmailConfirmed = true,
+                Name = "Admin", LastName = string.Empty,
+                CardHolderName = "Admin", CardNumber = "NOT_CONFIGURED", SecurityNumber = "000",
+                Expiration = "12/99", PhoneNumber = "00000000000"
+            };
+            var result = await userManager.CreateAsync(admin, "Pass123$");
+            if (!result.Succeeded) throw new InvalidOperationException(result.Errors.First().Description);
+        }
+        return admin;
+    }
+
+    private async Task SeedShopOwnersAsync()
+    {
+        var bindings = configuration.GetSection("ShopOwnerBindings").GetChildren().ToArray();
+        foreach (var binding in bindings)
+        {
+            var options = new ShopOwnerSeedOptions();
+            binding.Bind(options);
+            if (options.Enabled)
+                await SeedShopOwnerAsync(options);
+        }
+    }
+
+    private async Task SeedShopOwnerAsync(ShopOwnerSeedOptions options)
+    {
+        if (string.IsNullOrWhiteSpace(options.UserName)
+            || string.IsNullOrWhiteSpace(options.InitialPassword)
+            || options.GlobalPersonId == Guid.Empty)
+        {
+            throw new InvalidOperationException(
+                "ShopOwnerSeed requires UserName, InitialPassword and a non-empty GlobalPersonId.");
+        }
+
+        var owner = await userManager.FindByNameAsync(options.UserName);
+        if (owner is null)
+        {
+            owner = new ApplicationUser
+            {
+                UserName = options.UserName,
+                Email = options.Email,
+                EmailConfirmed = true,
+                CardHolderName = options.DisplayName,
+                CardNumber = "NOT_CONFIGURED",
+                CardType = 0,
+                Expiration = "12/99",
+                Id = Guid.NewGuid().ToString(),
+                LastName = string.Empty,
+                Name = options.DisplayName,
+                SecurityNumber = "000"
+            };
+
+            var createResult = await userManager.CreateAsync(owner, options.InitialPassword);
+            if (!createResult.Succeeded)
+                throw new InvalidOperationException(createResult.Errors.First().Description);
+        }
+
+        var ownerClaims = await userManager.GetClaimsAsync(owner);
+        var existingBindings = ownerClaims.Where(claim => claim.Type == "global_person_id").ToArray();
+        var expectedBinding = options.GlobalPersonId.ToString("D");
+        if (existingBindings.Length == 1
+            && string.Equals(existingBindings[0].Value, expectedBinding, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (existingBindings.Length != 0)
+        {
+            var removeResult = await userManager.RemoveClaimsAsync(owner, existingBindings);
+            if (!removeResult.Succeeded)
+                throw new InvalidOperationException(removeResult.Errors.First().Description);
+        }
+
+        var addResult = await userManager.AddClaimAsync(
+            owner,
+            new Claim("global_person_id", expectedBinding));
+        if (!addResult.Succeeded)
+            throw new InvalidOperationException(addResult.Errors.First().Description);
+
+        logger.LogInformation(
+            "Shop owner identity {UserName} is bound to global person {GlobalPersonId}.",
+            options.UserName,
+            options.GlobalPersonId);
+    }
+
+    private sealed class ShopOwnerSeedOptions
+    {
+        public bool Enabled { get; set; }
+        public string UserName { get; set; } = string.Empty;
+        public string InitialPassword { get; set; } = string.Empty;
+        public Guid GlobalPersonId { get; set; }
+        public string Email { get; set; } = "shop-owner@localhost";
+        public string DisplayName { get; set; } = "店主";
     }
 }
+

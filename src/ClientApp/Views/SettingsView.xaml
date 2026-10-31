@@ -9,7 +9,7 @@
     xmlns:converters="clr-namespace:eShop.ClientApp.Converters"
     xmlns:triggers="clr-namespace:eShop.ClientApp.Triggers"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
-    Title="SETTINGS"
+    Title="{DynamicResource SettingsTitle}"
     x:DataType="viewmodels:SettingsViewModel"
     Shell.FlyoutBehavior="Disabled"
     Shell.NavBarIsVisible="True"
@@ -91,6 +91,7 @@
     </ContentPage.Triggers>
 
     <!--  SETTINGS  -->
+    <ScrollView>
     <Grid x:Name="MockServices">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -102,14 +103,86 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+
+        <Border
+            Grid.Row="0"
+            Grid.ColumnSpan="2"
+            Margin="6"
+            Padding="12,8"
+            Stroke="{StaticResource SeparatorLineColor}"
+            StrokeShape="RoundRectangle 8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                    <Label Style="{StaticResource SettingsTitleStyle}" Text="{DynamicResource LanguageRegionTitle}" />
+                    <Label Style="{StaticResource SettingsDescriptionStyle}" Text="{DynamicResource LanguageRegionDescription}" />
+                </VerticalStackLayout>
+                <Picker
+                    Grid.Column="1"
+                    ItemDisplayBinding="{Binding Name}"
+                    ItemsSource="{Binding LanguageRegionOptions}"
+                    SelectedItem="{Binding SelectedLanguageRegion, Mode=TwoWay}"
+                    Title="{DynamicResource LanguageRegionTitle}"
+                    VerticalOptions="Center" />
+            </Grid>
+        </Border>
+
+        <Border
+            Grid.Row="1"
+            Grid.ColumnSpan="2"
+            Margin="6"
+            Padding="12,8"
+            Stroke="{StaticResource SeparatorLineColor}"
+            StrokeShape="RoundRectangle 8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                    <Label Style="{StaticResource SettingsTitleStyle}" Text="{DynamicResource CatalogBackgroundTitle}" />
+                    <Label Style="{StaticResource SettingsDescriptionStyle}" Text="{DynamicResource CatalogBackgroundDescription}" />
+                </VerticalStackLayout>
+                <Picker
+                    Grid.Column="1"
+                    ItemDisplayBinding="{Binding Name}"
+                    ItemsSource="{Binding CatalogBackgroundOptions}"
+                    SelectedItem="{Binding SelectedCatalogBackground, Mode=TwoWay}"
+                    Title="{DynamicResource BackgroundColorTitle}"
+                    VerticalOptions="Center" />
+            </Grid>
+        </Border>
+
+        <Border
+            Grid.Row="2"
+            Grid.ColumnSpan="2"
+            Margin="6"
+            Padding="12,8"
+            Stroke="{StaticResource SeparatorLineColor}"
+            StrokeShape="RoundRectangle 8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                    <Label Style="{StaticResource SettingsTitleStyle}" Text="{DynamicResource CurrencyTitle}" />
+                    <Label Style="{StaticResource SettingsDescriptionStyle}" Text="{DynamicResource CurrencyDescription}" />
+                </VerticalStackLayout>
+                <Picker
+                    Grid.Column="1"
+                    ItemDisplayBinding="{Binding Name}"
+                    ItemsSource="{Binding CurrencyOptions}"
+                    SelectedItem="{Binding SelectedCurrency, Mode=TwoWay}"
+                    Title="{DynamicResource CurrencyTitle}"
+                    VerticalOptions="Center" />
+            </Grid>
+        </Border>
+
         <!--  MOCK SERVICES  -->
-        <StackLayout Style="{StaticResource SettingsStackLayoutStyle}">
+        <StackLayout Grid.Row="3" Style="{StaticResource SettingsStackLayoutStyle}">
             <Label Style="{StaticResource SettingsTitleStyle}" Text="{Binding TitleUseAzureServices}" />
             <Label Style="{StaticResource SettingsDescriptionStyle}" Text="{Binding DescriptionUseAzureServices}" />
         </StackLayout>
         <!--  ON / OFF  -->
         <controls:ToggleButton
+            Grid.Row="3"
             Grid.Column="1"
             Checked="{Binding UseAzureServices, Mode=TwoWay}"
             CheckedImage="{StaticResource ToggleOnImageSource}"
@@ -118,7 +191,7 @@
             UnCheckedImage="{StaticResource ToggleOffImageSource}" />
         <!--  ENDPOINT  -->
         <StackLayout
-            Grid.Row="1"
+            Grid.Row="4"
             Grid.ColumnSpan="2"
             IsVisible="{Binding UseAzureServices}"
             Style="{StaticResource SettingsStackLayoutStyle}">
@@ -254,5 +327,30 @@
             IsVisible="{Binding UseFakeLocation, Converter={StaticResource InverseBoolConverter}}"
             CheckedImage="{StaticResource ToggleOnImageSource}"
             UnCheckedImage="{StaticResource ToggleOffImageSource}" />-->
+            <!--  MAP PRIVACY AUTHORIZATION  -->
+        <!--
+          撤回对高德地图 SDK 的隐私授权，对应《个人信息保护法》第十五条赋予的撤回同意权。
+          IsMapPrivacyConsentAvailable 只在 Android + 高德分支为 true，其余平台整个分区隐藏，
+          因此不会引用仅存在于 MAP_AMAP 下的类型。
+        -->
+        <StackLayout
+            Grid.Row="8"
+            Grid.ColumnSpan="2"
+            IsVisible="{Binding IsMapPrivacyConsentAvailable}"
+            Style="{StaticResource SettingsStackLayoutStyle}">
+            <Label Style="{StaticResource SettingsTitleStyle}" Text="{Binding TitleMapPrivacyConsent}" />
+            <Label Style="{StaticResource SettingsDescriptionStyle}" Text="{Binding DescriptionMapPrivacyConsent}" />
+            <Label
+                Margin="12,6"
+                Style="{StaticResource SettingsDescriptionStyle}"
+                Text="{Binding MapPrivacyConsentStatus}"
+                TextColor="{StaticResource GreenColor}" />
+            <Button
+                Margin="12,0"
+                Command="{Binding RevokeMapPrivacyConsentCommand}"
+                HorizontalOptions="Start"
+                Text="Revoke Authorization" />
+        </StackLayout>
     </Grid>
+    </ScrollView>
 </ContentPage>

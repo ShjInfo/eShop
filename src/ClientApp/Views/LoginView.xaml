@@ -14,7 +14,7 @@
     BackgroundColor="{StaticResource LightGrayColor}"
     Shell.FlyoutBehavior="Disabled"
     Shell.NavBarIsVisible="False"
-    Shell.TabBarIsVisible="False">
+    Shell.TabBarIsVisible="True">
     <ContentPage.Title>
         <OnPlatform x:TypeArguments="x:String">
             <On Platform="iOS, WinUI" Value="AdventureWorks" />
@@ -65,15 +65,18 @@
             Source="{StaticResource SettingsIconDarkImageSource}"
             VerticalOptions="Start" />
 
+        <VerticalStackLayout Grid.Row="2" Spacing="6" Margin="8">
         <Button
               Grid.Row="2"
               Grid.Column="0"
-              Margin="8"
+              Margin="0"
               BackgroundColor="Black"
               Command="{Binding SignInCommand}"
               CornerRadius="16"
               Text="Login"
               TextColor="White" />
+        <Button BackgroundColor="Transparent" Command="{Binding RegisterCommand}" Text="注册" TextColor="Black" />
+        </VerticalStackLayout>
 
         <ActivityIndicator
             HorizontalOptions="Center"

@@ -85,8 +85,14 @@
                 <!--  PRICE  -->
                 <Label
                     Grid.Column="0"
-                    Style="{StaticResource OrderItemUnitPriceStyle}"
-                    Text="{Binding UnitPrice, StringFormat='${0:N2}'}" />
+                    Style="{StaticResource OrderItemUnitPriceStyle}">
+                    <Label.FormattedText>
+                        <FormattedString>
+                            <Span Text="{DynamicResource CurrencySymbol}" />
+                            <Span Text="{Binding UnitPrice, StringFormat='{0:N2}'}" />
+                        </FormattedString>
+                    </Label.FormattedText>
+                </Label>
                 <!--  QUANTITY  -->
                 <Label
                     Grid.Column="1"
@@ -96,8 +102,14 @@
             <!--  TOTAL  -->
             <Label
                 Grid.Row="2"
-                Style="{StaticResource OrderTotalStyle}"
-                Text="{Binding Total, StringFormat='${0:N2}'}" />
+                Style="{StaticResource OrderTotalStyle}">
+                <Label.FormattedText>
+                    <FormattedString>
+                        <Span Text="{DynamicResource CurrencySymbol}" />
+                        <Span Text="{Binding Total, StringFormat='{0:N2}'}" />
+                    </FormattedString>
+                </Label.FormattedText>
+            </Label>
             <!--  DELETE BUTTON IF ON DESKTOP  -->
             <Button
                 Grid.Row="2"
@@ -118,9 +130,16 @@
                 HeightRequest="60"
                 HorizontalOptions="Fill"
                 HorizontalTextAlignment="Center"
-                Text="{Binding OldUnitPrice, StringFormat='Note that the price of this article changed in our Catalog. The old price when you originally added it to the basket was $ {0:N2}'}"
                 VerticalOptions="Fill"
-                VerticalTextAlignment="Center" />
+                VerticalTextAlignment="Center">
+                <Label.FormattedText>
+                    <FormattedString>
+                        <Span Text="Note that the price of this article changed in our Catalog. The old price when you originally added it to the basket was " />
+                        <Span Text="{DynamicResource CurrencySymbol}" />
+                        <Span Text="{Binding OldUnitPrice, StringFormat='{0:N2}'}" />
+                    </FormattedString>
+                </Label.FormattedText>
+            </Label>
         </Grid>
         <Grid
             Grid.Row="2"

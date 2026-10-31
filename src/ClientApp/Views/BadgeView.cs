@@ -18,11 +18,15 @@ public class BadgeView : Grid
             propertyChanged: OnLayoutPropertyChanged);
 
     public static BindableProperty FontSizeProperty =
-        BindableProperty.Create(nameof(FontSize), typeof(double), typeof(BadgeView), 10.0d,
+        BindableProperty.Create(nameof(FontSize), typeof(double), typeof(BadgeView), 8.0d,
             propertyChanged: OnLayoutPropertyChanged);
 
     public static BindableProperty BadgeColorProperty =
         BindableProperty.Create(nameof(BadgeColor), typeof(Color), typeof(BadgeView),
+            propertyChanged: OnLayoutPropertyChanged);
+
+    public static BindableProperty IsBadgeVisibleProperty =
+        BindableProperty.Create(nameof(IsBadgeVisible), typeof(bool), typeof(BadgeView), true,
             propertyChanged: OnLayoutPropertyChanged);
 
     private readonly Label _badgeIndicator;
@@ -34,8 +38,11 @@ public class BadgeView : Grid
         _badgeIndicator =
             new Label
             {
-                Padding = 4,
+                Padding = new Thickness(3, 0),
+                FontAutoScalingEnabled = false,
+                HeightRequest = 14,
                 HorizontalTextAlignment = TextAlignment.Center,
+                LineBreakMode = LineBreakMode.NoWrap,
                 VerticalTextAlignment = TextAlignment.Center
             };
 
@@ -47,6 +54,9 @@ public class BadgeView : Grid
                 StrokeShape = _borderShape,
                 Content = _badgeIndicator,
                 HorizontalOptions = LayoutOptions.End,
+                MinimumHeightRequest = 14,
+                MinimumWidthRequest = 14,
+                StrokeThickness = 0,
                 VerticalOptions = LayoutOptions.Start,
                 ZIndex = 10
             };
@@ -86,6 +96,12 @@ public class BadgeView : Grid
         set => SetValue(BadgeColorProperty, value);
     }
 
+    public bool IsBadgeVisible
+    {
+        get => (bool)GetValue(IsBadgeVisibleProperty);
+        set => SetValue(IsBadgeVisibleProperty, value);
+    }
+
     private static void OnLayoutPropertyChanged(BindableObject bindable, object oldValue, object newValue)
     {
         (bindable as BadgeView)?.UpdateLayout();
@@ -109,10 +125,6 @@ public class BadgeView : Grid
         _border.MinimumWidthRequest = _border.Height;
         _borderShape.CornerRadius = halfHeight;
 
-        if (Content is not null)
-        {
-            Content.Margin = halfHeight;
-        }
     }
 
     private void UpdateLayout()
@@ -128,6 +140,7 @@ public class BadgeView : Grid
         }
 
         _border.BackgroundColor = BadgeColor;
+        _border.IsVisible = IsBadgeVisible;
 
         _badgeIndicator.Text = Text;
         _badgeIndicator.TextColor = TextColor;

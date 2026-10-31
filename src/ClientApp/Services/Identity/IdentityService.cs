@@ -2,6 +2,10 @@ using eShop.ClientApp.Models.Token;
 using eShop.ClientApp.Models.User;
 using eShop.ClientApp.Services.Settings;
 using IdentityModel.OidcClient;
+using IdentityModel.Client;
+using eShop.ClientApp.Services.Diagnostics;
+using System.Text.Json;
+using System.Net.Http.Json;
 using IBrowser = IdentityModel.OidcClient.Browser.IBrowser;
 
 namespace eShop.ClientApp.Services.Identity;
@@ -11,17 +15,38 @@ public class IdentityService : IIdentityService
     private readonly IBrowser _browser;
     private readonly ISettingsService _settingsService;
     private readonly HttpMessageHandler _httpMessageHandler;
+    private readonly ClientErrorLogStore _errorLogStore;
 
-    public IdentityService(IBrowser browser, ISettingsService settingsService, HttpMessageHandler httpMessageHandler)
+    public IdentityService(IBrowser browser, ISettingsService settingsService, HttpMessageHandler httpMessageHandler, ClientErrorLogStore errorLogStore)
     {
         _browser = browser;
         _settingsService = settingsService;
         _httpMessageHandler = httpMessageHandler;
+        _errorLogStore = errorLogStore;
     }
 
     public async Task<bool> SignInAsync()
     {
-        var response = await GetClient().LoginAsync(new LoginRequest()).ConfigureAwait(false);
+        LoginResult response;
+        try
+        {
+            response = await GetClient().LoginAsync(new LoginRequest
+            {
+                FrontChannelExtraParameters = new Parameters
+                {
+                    { "machine_id", _settingsService.MachineId }
+                },
+                BackChannelExtraParameters = new Parameters
+                {
+                    { "machine_id", _settingsService.MachineId }
+                }
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Identity login failed: {ex}");
+            return false;
+        }
 
         if (response.IsError)
         {
@@ -44,20 +69,66 @@ public class IdentityService : IIdentityService
 
     public async Task<bool> SignOutAsync()
     {
-        var response = await GetClient().LogoutAsync(new LogoutRequest()).ConfigureAwait(false);
-
-        if (response.IsError)
+        var token = await GetAuthTokenAsync().ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(token))
         {
-            return false;
+            using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler);
+            var endpoint = $"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/account/logout";
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                using var response = await client.PostAsJsonAsync(endpoint, new { machineId = _settingsService.MachineId }, timeout.Token).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    await _settingsService.SetUserTokenAsync(default).ConfigureAwait(false);
+                    return false;
+                }
+
+                var result = await response.Content.ReadFromJsonAsync<LogoutResponse>(cancellationToken: timeout.Token).ConfigureAwait(false);
+                if (result?.Succeeded != true || result.Guest is null || string.IsNullOrWhiteSpace(result.Guest.Token))
+                {
+                    await _settingsService.SetUserTokenAsync(default).ConfigureAwait(false);
+                    return false;
+                }
+
+                await _settingsService.SetUserTokenAsync(new UserToken
+                {
+                    AccessToken = result.Guest.Token,
+                    RefreshToken = "guest",
+                    ExpiresAt = result.Guest.ExpiresAt
+                }).ConfigureAwait(false);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                await _errorLogStore.AddAsync(ex, "Identity.SignOut").ConfigureAwait(false);
+                await _settingsService.SetUserTokenAsync(default).ConfigureAwait(false);
+                return false;
+            }
         }
-
         await _settingsService.SetUserTokenAsync(default);
+        return true;
+    }
 
-        return !response.IsError;
+    private sealed class LogoutResponse
+    {
+        public bool Succeeded { get; init; }
+        public GuestResponse Guest { get; init; }
+    }
+
+    private sealed class GuestResponse
+    {
+        public string Id { get; init; }
+        public string Token { get; init; }
+        public DateTimeOffset ExpiresAt { get; init; }
     }
 
     public async Task<UserInfo> GetUserInfoAsync()
     {
+        if (_settingsService.UseMocks)
+        {
+            return new UserInfo { UserId = "debug-customer", PreferredUsername = "DebugCustomer", Name = "调试客户", IsGuest = false, Roles = new[] { "Registered" }, Email = "debug@example.local" };
+        }
         var authToken = await GetAuthTokenAsync().ConfigureAwait(false);
 
         if (string.IsNullOrEmpty(authToken))
@@ -65,12 +136,28 @@ public class IdentityService : IIdentityService
             return UserInfo.Default;
         }
 
-        var userInfoWithClaims = await GetClient().GetUserInfoAsync(authToken).ConfigureAwait(false);
+        // The local guest token marker is authoritative for the guest session.
+        // Some identity providers omit the Guests role and use an opaque subject.
+        var storedToken = await _settingsService.GetUserTokenAsync().ConfigureAwait(false);
+        var tokenIsGuest = string.Equals(storedToken?.RefreshToken, "guest", StringComparison.OrdinalIgnoreCase);
 
-        return
+        var userInfoWithClaims = await GetClient().GetUserInfoAsync(authToken).ConfigureAwait(false);
+        if (userInfoWithClaims.IsError || userInfoWithClaims.Claims is null)
+            return tokenIsGuest ? UserInfo.UpdateModel(new UserInfo { IsGuest = true, Roles = new[] { "Guests" } }) : UserInfo.Default;
+
+        var preferredUsername = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "preferred_username")?.Value;
+        var subject = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "sub")?.Value;
+        var isGuest = tokenIsGuest
+            || userInfoWithClaims.Claims.Any(c => c.Type.EndsWith("/role", StringComparison.OrdinalIgnoreCase) && string.Equals(c.Value, "Guests", StringComparison.OrdinalIgnoreCase))
+            || (preferredUsername?.EndsWith("-guest", StringComparison.OrdinalIgnoreCase) ?? false)
+            || (subject?.EndsWith("-guest", StringComparison.OrdinalIgnoreCase) ?? false);
+        return UserInfo.UpdateModel(
             new UserInfo
             {
-                UserId = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "sub")?.Value,
+                IsGuest = isGuest,
+                UserId = subject,
+                AddressId = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "address_id")?.Value,
+                Roles = userInfoWithClaims.Claims.Where(c => c.Type == "role" || c.Type.EndsWith("/role", StringComparison.OrdinalIgnoreCase)).Select(c => c.Value).Distinct().ToArray(),
                 Email = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "email")?.Value,
                 PhoneNumber = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "phone_number")?.Value,
                 Street = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "address_street")?.Value,
@@ -78,8 +165,7 @@ public class IdentityService : IIdentityService
                 State = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "address_state")?.Value,
                 ZipCode = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "address_zip_code")?.Value,
                 Country = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "address_country")?.Value,
-                PreferredUsername =
-                    userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "preferred_username")?.Value,
+                PreferredUsername = preferredUsername,
                 Name = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "name")?.Value,
                 LastName = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "last_name")?.Value,
                 CardNumber = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "card_number")?.Value,
@@ -92,7 +178,7 @@ public class IdentityService : IIdentityService
                 EmailVerified =
                     bool.Parse(userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "email_verified")?.Value ??
                                "false")
-            };
+            });
     }
     
     public async Task<string> GetAuthTokenAsync()
@@ -100,46 +186,80 @@ public class IdentityService : IIdentityService
         var userToken = await _settingsService.GetUserTokenAsync().ConfigureAwait(false);
 
         if (userToken is null)
-        {
-            return string.Empty;
-        }
+            return await SynchronizeSessionAsync().ConfigureAwait(false);
 
         if (userToken.ExpiresAt.Subtract(DateTimeOffset.Now).TotalMinutes > 5)
         {
             return userToken.AccessToken;
         }
 
-        var response = await GetClient().RefreshTokenAsync(userToken.RefreshToken).ConfigureAwait(false);
+        if (userToken.RefreshToken == "guest")
+            return await SynchronizeSessionAsync().ConfigureAwait(false);
 
-        if (response.IsError)
+        try
         {
+            var response = await GetClient().RefreshTokenAsync(userToken.RefreshToken).ConfigureAwait(false);
+            if (response.IsError) return string.Empty;
+
+            await _settingsService.SetUserTokenAsync(new UserToken { AccessToken = response.AccessToken, IdToken = response.IdentityToken, RefreshToken = response.RefreshToken, ExpiresAt = response.AccessTokenExpiration }).ConfigureAwait(false);
+            return response.AccessToken;
+        }
+        catch (Exception ex)
+        {
+            await _errorLogStore.AddAsync(ex, "Identity.GetAuthToken.RefreshToken").ConfigureAwait(false);
+            await _settingsService.SetUserTokenAsync(default).ConfigureAwait(false);
             return string.Empty;
         }
+    }
 
-        await _settingsService
-            .SetUserTokenAsync(
-                new UserToken
-                {
-                    AccessToken = response.AccessToken,
-                    IdToken = response.IdentityToken,
-                    RefreshToken = response.RefreshToken,
-                    ExpiresAt = response.AccessTokenExpiration
-                })
-            .ConfigureAwait(false);
+    public async Task<bool> SendHeartbeatAsync(string errorReport = null, CancellationToken cancellationToken = default)
+    {
+        var token = await GetAuthTokenAsync().ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(token)) return false;
+        using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler);
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        var endpoint = $"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/account/heartbeat";
+        try
+        {
+            using var content = new StringContent(System.Text.Json.JsonSerializer.Serialize(new { errorReport }), System.Text.Encoding.UTF8, "application/json");
+            using var response = await client.PostAsync(endpoint, content, cancellationToken).ConfigureAwait(false);
+            return response.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
 
-        return response.AccessToken;
+    private async Task<string> SynchronizeSessionAsync()
+    {
+        try
+        {
+        using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler);
+        var authority = string.IsNullOrWhiteSpace(_settingsService.IdentityEndpointBase) ? "https://localhost:5243" : _settingsService.IdentityEndpointBase.TrimEnd('/');
+        using var response = await client.PostAsJsonAsync($"{authority}/api/identity/account/session", new { machineId = _settingsService.MachineId }).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode) return string.Empty;
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+        var accessToken = document.RootElement.GetProperty("access_token").GetString();
+        var expiresIn = document.RootElement.TryGetProperty("expires_in", out var expires) ? expires.GetInt32() : 900;
+        if (string.IsNullOrWhiteSpace(accessToken)) return string.Empty;
+        await _settingsService.SetUserTokenAsync(new UserToken { AccessToken = accessToken, RefreshToken = "guest", ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(expiresIn) });
+        return accessToken;
+        }
+        catch (Exception ex)
+        {
+            await _errorLogStore.AddAsync(ex, "Identity.GetGuestToken").ConfigureAwait(false);
+            return string.Empty;
+        }
     }
 
     private OidcClient GetClient()
     {
         var options = new OidcClientOptions
         {
-            Authority = _settingsService.IdentityEndpointBase,
+            Authority = string.IsNullOrWhiteSpace(_settingsService.IdentityEndpointBase) ? "https://localhost:5243" : _settingsService.IdentityEndpointBase,
             ClientId = _settingsService.ClientId,
             ClientSecret = _settingsService.ClientSecret,
-            Scope = "openid profile basket orders offline_access",
-            RedirectUri = _settingsService.CallbackUri,
-            PostLogoutRedirectUri = _settingsService.CallbackUri,
+            Scope = "openid profile roles basket orders shops offline_access",
+            RedirectUri = OperatingSystem.IsWindows() ? "http://127.0.0.1:7890/" : _settingsService.CallbackUri,
+            PostLogoutRedirectUri = OperatingSystem.IsWindows() ? "http://127.0.0.1:7890/" : _settingsService.CallbackUri,
             Browser = _browser,
         };
 

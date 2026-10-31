@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="500" viewBox="0 0 1300 500" role="img" aria-labelledby="title desc">
+  <title id="title">佳庭源百货零售品牌商标第二版</title>
+  <desc id="desc">屋檐、购物袋和新叶组成图形，透视方格从图形根部延伸并托住佳庭源字标。</desc>
+
+  <defs>
+    <style>
+      .brand-name {
+        font-family: "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+        font-size: 150px;
+        font-weight: 700;
+        letter-spacing: 0;
+      }
+    </style>
+    <clipPath id="floor-clip">
+      <path d="M230 382 L1195 382 L1270 455 L34 455 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Compact graphic mark: home + retail bag + growing source leaf. -->
+  <g transform="translate(40 19) scale(.82)">
+    <path d="M40 202 L235 44 L430 202 L387 250 L235 126 L83 250 Z" fill="#C84032"/>
+    <path d="M105 198 H365 V404 C365 430 344 451 318 451 H152 C126 451 105 430 105 404 Z" fill="#F15A3F"/>
+    <path d="M165 252 C165 205 196 177 235 177 C274 177 305 205 305 252" fill="none" stroke="#FFF8ED" stroke-width="28" stroke-linecap="round"/>
+    <path d="M235 447 C235 362 272 296 342 265 C343 341 306 405 235 447 Z" fill="#24714E"/>
+    <path d="M235 447 C235 373 204 318 145 290 C140 357 171 414 235 447 Z" fill="#4B9668"/>
+    <path d="M235 447 C239 384 271 331 323 292" fill="none" stroke="#FFF8ED" stroke-width="12" stroke-linecap="round"/>
+  </g>
+
+  <!-- The wordmark sits closer to the symbol and shares the same visual base. -->
+  <text x="440" y="315" class="brand-name" fill="#25332D">佳庭源</text>
+
+  <!-- Perspective retail floor: converging lines bind the mark and wordmark. -->
+  <g clip-path="url(#floor-clip)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M34 455 H1270" stroke="#24714E" stroke-width="7"/>
+    <path d="M230 382 H1195" stroke="#C84032" stroke-width="8"/>
+    <path d="M188 398 H1212 M145 416 H1231 M93 435 H1250" stroke="#86A892" stroke-width="3"/>
+    <path d="M230 382 L34 455 M230 382 L286 455 M230 382 L518 455 M230 382 L750 455 M230 382 L982 455 M230 382 L1270 455" stroke="#86A892" stroke-width="3"/>
+  </g>
+
+  <!-- A short strong seam makes the leaf root and the floor read as one mark. -->
+  <path d="M233 385 V414" fill="none" stroke="#24714E" stroke-width="10" stroke-linecap="round"/>
+</svg>

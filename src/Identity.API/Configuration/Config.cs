@@ -1,4 +1,4 @@
-﻿namespace eShop.Identity.API.Configuration
+namespace eShop.Identity.API.Configuration
 {
     public class Config
     {
@@ -10,6 +10,14 @@
                 new ApiResource("orders", "Orders Service"),
                 new ApiResource("basket", "Basket Service"),
                 new ApiResource("webhooks", "Webhooks registration Service"),
+                new ApiResource("shops", "Shop Management Service")
+                {
+                    UserClaims = { "global_person_id" }
+                },
+                new ApiResource("platform-admin", "Platform Administration Service")
+                {
+                    UserClaims = { "global_person_id" }
+                },
             };
         }
 
@@ -22,6 +30,8 @@
                 new ApiScope("orders", "Orders Service"),
                 new ApiScope("basket", "Basket Service"),
                 new ApiScope("webhooks", "Webhooks registration Service"),
+                new ApiScope("shops", "Shop Management Service"),
+                new ApiScope("platform-admin", "Platform Administration Service"),
             };
         }
 
@@ -32,39 +42,43 @@
             return new List<IdentityResource>
             {
                 new IdentityResources.OpenId(),
-                new IdentityResources.Profile()
+                new IdentityResources.Profile(),
+                new IdentityResource("roles", "User roles", new[] { "role" })
             };
         }
 
         // client want to access resources (aka scopes)
         public static IEnumerable<Client> GetClients(IConfiguration configuration)
         {
-            return new List<Client>
+            var clients = new List<Client>
             {
                 new Client
                 {
                     ClientId = "maui",
                     ClientName = "eShop MAUI OpenId Client",
-                    AllowedGrantTypes = GrantTypes.Code,                    
+                    AllowedGrantTypes = new[] { GrantType.AuthorizationCode, "guest" },
                     //Used to retrieve the access token on the back channel.
                     ClientSecrets =
                     {
                         new Secret("secret".Sha256())
                     },
-                    RedirectUris = { configuration["MauiCallback"] },
+                    RedirectUris = { configuration["MauiCallback"], "http://127.0.0.1:7890/" },
                     RequireConsent = false,
                     RequirePkce = true,
-                    PostLogoutRedirectUris = { $"{configuration["MauiCallback"]}/Account/Redirecting" },
+                    PostLogoutRedirectUris = { $"{configuration["MauiCallback"]}/Account/Redirecting", "http://127.0.0.1:7890/" },
                     //AllowedCorsOrigins = { "http://eshopxamarin" },
                     AllowedScopes = new List<string>
                     {
                         IdentityServerConstants.StandardScopes.OpenId,
                         IdentityServerConstants.StandardScopes.Profile,
+                        "roles",
                         IdentityServerConstants.StandardScopes.OfflineAccess,
                         "orders",
                         "basket",
                         "mobileshoppingagg",
-                        "webhooks"
+                        "webhooks",
+                        "shops",
+                        "platform-admin"
                     },
                     //Allow requesting refresh tokens for long lived API access
                     AllowOfflineAccess = true,
@@ -100,6 +114,7 @@
                     {
                         IdentityServerConstants.StandardScopes.OpenId,
                         IdentityServerConstants.StandardScopes.Profile,
+                        "roles",
                         IdentityServerConstants.StandardScopes.OfflineAccess,
                         "orders",
                         "basket",
@@ -135,6 +150,7 @@
                     {
                         IdentityServerConstants.StandardScopes.OpenId,
                         IdentityServerConstants.StandardScopes.Profile,
+                        "roles",
                         IdentityServerConstants.StandardScopes.OfflineAccess,
                         "webhooks"
                     },
@@ -187,6 +203,18 @@
                     }
                 }
             };
+            if (string.Equals(configuration["ASPNETCORE_ENVIRONMENT"], "Development", StringComparison.OrdinalIgnoreCase))
+            {
+                clients.Add(new Client
+                {
+                    ClientId = "identity-integration",
+                    ClientName = "Identity integration tests",
+                    AllowedGrantTypes = GrantTypes.ResourceOwnerPassword,
+                    ClientSecrets = { new Secret("integration-secret".Sha256()) },
+                    AllowedScopes = { IdentityServerConstants.StandardScopes.OpenId, IdentityServerConstants.StandardScopes.Profile, "roles" }
+                });
+            }
+            return clients;
         }
     }
 }

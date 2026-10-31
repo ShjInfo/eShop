@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView
+    x:Class="eShop.ClientApp.Views.FilterDialogView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
+    x:Name="Root"
+    x:DataType="viewmodels:CatalogViewModel">
+    <VerticalStackLayout Padding="8" Spacing="8">
+        <Label FontAttributes="Bold" Text="品牌" />
+        <FlexLayout BindableLayout.ItemsSource="{Binding Brands}" Direction="Row" Wrap="Wrap">
+            <BindableLayout.ItemTemplate>
+                <DataTemplate x:DataType="viewmodels:CatalogBrandSelectionViewModel">
+                    <Button
+                        Margin="4"
+                        Command="{Binding Source={x:Reference Root}, Path=BindingContext.SelectCatalogBrandCommand}"
+                        CommandParameter="{Binding Value}"
+                        Style="{StaticResource TransparentButtonStyle}"
+                        Text="{Binding Value.Brand}" />
+                </DataTemplate>
+            </BindableLayout.ItemTemplate>
+        </FlexLayout>
+        <Label FontAttributes="Bold" Text="类别" />
+        <FlexLayout BindableLayout.ItemsSource="{Binding Types}" Direction="Row" Wrap="Wrap">
+            <BindableLayout.ItemTemplate>
+                <DataTemplate x:DataType="viewmodels:CatalogTypeSelectionViewModel">
+                    <Button
+                        Margin="4"
+                        Command="{Binding Source={x:Reference Root}, Path=BindingContext.SelectCatalogTypeCommand}"
+                        CommandParameter="{Binding Value}"
+                        Style="{StaticResource TransparentButtonStyle}"
+                        Text="{Binding Value.Type}" />
+                </DataTemplate>
+            </BindableLayout.ItemTemplate>
+        </FlexLayout>
+        <Button Command="{Binding ClearFilterCommand}" Text="清除" />
+    </VerticalStackLayout>
+</ContentView>

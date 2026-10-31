@@ -7,6 +7,9 @@ public class BasketItem : BindableObject
     public string Id { get; set; }
 
     public int ProductId { get; set; }
+    public Guid ProductKey { get; set; }
+    public Guid ShopKey { get; set; }
+    public int ShopId { get; set; }
 
     public string ProductName { get; set; }
 

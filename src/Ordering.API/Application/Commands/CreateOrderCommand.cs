@@ -24,6 +24,8 @@ public class CreateOrderCommand
 
     [DataMember]
     public string UserName { get; private set; }
+    [DataMember] public Guid? AddressId { get; private set; }
+    public void SetAddressId(Guid? addressId) => AddressId = addressId;
 
     [DataMember]
     public string City { get; private set; }

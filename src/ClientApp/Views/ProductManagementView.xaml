@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<views:ContentPageBase
+    x:Class="eShop.ClientApp.Views.ProductManagementView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:models="clr-namespace:eShop.ClientApp.Models.Catalog"
+    xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views"
+    x:DataType="viewmodels:ProductManagementViewModel"
+    Title="商品管理">
+    <Grid Padding="16" RowDefinitions="Auto,Auto,*" RowSpacing="12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <SearchBar
+                Placeholder="按名称、说明或商品 ID 查找"
+                SearchCommand="{Binding SearchCommand}"
+                Text="{Binding SearchText, Mode=TwoWay}" />
+            <Button
+                Grid.Column="1"
+                Command="{Binding AddCommand}"
+                Text="新增商品" />
+        </Grid>
+
+        <Label
+            Grid.Row="1"
+            FontSize="12"
+            Text="{Binding Products.Count, StringFormat='共 {0} 件商品'}"
+            TextColor="{StaticResource LightTextColor}" />
+
+        <Grid Grid.Row="2">
+            <CollectionView
+                EmptyView="暂无商品"
+                ItemsSource="{Binding Products}"
+                SelectionMode="None">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="models:CatalogItem">
+                        <Border
+                            Margin="0,0,0,10"
+                            Padding="10"
+                            Stroke="{StaticResource SeparatorLineColor}"
+                            StrokeShape="RoundRectangle 6">
+                            <Grid ColumnDefinitions="72,*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto">
+                                <Image
+                                    Grid.RowSpan="3"
+                                    Aspect="AspectFit"
+                                    HeightRequest="72"
+                                    Source="{Binding PictureUri}"
+                                    WidthRequest="72" />
+                                <Label
+                                    Grid.Column="1"
+                                    FontAttributes="Bold"
+                                    LineBreakMode="TailTruncation"
+                                    Text="{Binding Name}" />
+                                <Label
+                                    Grid.Row="1"
+                                    Grid.Column="1"
+                                    Text="{Binding Price, StringFormat='价格 {0:N2}'}" />
+                                <Label
+                                    Grid.Row="2"
+                                    Grid.Column="1"
+                                    FontSize="12"
+                                    Text="{Binding AvailableStock, StringFormat='库存 {0}'}"
+                                    TextColor="{StaticResource LightTextColor}" />
+                                <HorizontalStackLayout
+                                    Grid.RowSpan="3"
+                                    Grid.Column="2"
+                                    Spacing="6"
+                                    VerticalOptions="Center">
+                                    <Button
+                                        Command="{Binding EditCommand, Source={RelativeSource AncestorType={x:Type viewmodels:ProductManagementViewModel}}}"
+                                        CommandParameter="{Binding .}"
+                                        Padding="12,6"
+                                        Text="修改" />
+                                    <Button
+                                        BackgroundColor="#B42318"
+                                        Command="{Binding DeleteCommand, Source={RelativeSource AncestorType={x:Type viewmodels:ProductManagementViewModel}}}"
+                                        CommandParameter="{Binding .}"
+                                        Padding="12,6"
+                                        Text="删除"
+                                        TextColor="White" />
+                                </HorizontalStackLayout>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+            <ActivityIndicator
+                HorizontalOptions="Center"
+                IsRunning="{Binding IsBusy}"
+                IsVisible="{Binding IsBusy}"
+                VerticalOptions="Center" />
+        </Grid>
+    </Grid>
+</views:ContentPageBase>

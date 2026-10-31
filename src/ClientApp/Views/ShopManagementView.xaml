@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<views:ContentPageBase
+    x:Class="eShop.ClientApp.Views.ShopManagementView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views"
+    Title="{DynamicResource ShopManagementTitle}"
+    x:DataType="viewmodels:ShopManagementViewModel">
+    <Grid Margin="0" ColumnDefinitions="180,*">
+        <ScrollView Grid.Column="0" BackgroundColor="{StaticResource LightGrayColor}">
+            <VerticalStackLayout Padding="10,14" Spacing="4">
+                <Label Text="店铺管理" FontAttributes="Bold" FontSize="18" Margin="4,0,0,12" />
+                <Button Text="商品管理" Command="{Binding ManageProductsCommand}" /><Button Text="商品分类" Command="{Binding ManageCategoriesCommand}" /><Button Text="订单管理" Command="{Binding ManageOrdersCommand}" /><Button Text="支付分配" Command="{Binding ManagePaymentsCommand}" /><Button Text="退款退货" Command="{Binding ManageRefundsCommand}" /><Button Text="物流发货" Command="{Binding ManageShipmentsCommand}" /><Button Text="库存管理" Command="{Binding ManageInventoryCommand}" /><BoxView HeightRequest="1" Margin="0,8" Color="Gray" /><Button Text="折扣设置" Command="{Binding ManageDiscountsCommand}" /><Button Text="礼品券" Command="{Binding ManageGiftCardsCommand}" /><Button Text="积分规则" Command="{Binding ManageRewardsCommand}" /><Button Text="梯级价格" Command="{Binding ManageTierPricesCommand}" />
+            </VerticalStackLayout>
+        </ScrollView>
+        <ScrollView Grid.Column="1">
+        <VerticalStackLayout Margin="16,12" Spacing="8">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Padding="0,0,0,8">
+            <VerticalStackLayout Spacing="2">
+                <Label FontAttributes="Bold" FontSize="18" Text="{Binding ShopName}" />
+                <Label FontSize="12" Text="{Binding ShopDatabase}" TextColor="{StaticResource LightTextColor}" />
+            </VerticalStackLayout>
+            <Label Grid.Column="1" FontSize="12" Text="{Binding ConnectionStatus}" TextColor="{StaticResource LightTextColor}" VerticalOptions="Center" />
+        </Grid>
+        <Label Text="店铺类型" FontAttributes="Bold" />
+        <Picker Title="请选择店铺类型" ItemsSource="{Binding ShopCategories}" SelectedItem="{Binding SelectedShopCategory}" ItemDisplayBinding="{Binding Name}" />
+        <Button Text="保存店铺信息" Command="{Binding SaveShopCommand}" />
+        <Border
+            Padding="16,12"
+            Stroke="{StaticResource SeparatorLineColor}"
+            StrokeShape="RoundRectangle 8">
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer Command="{Binding ManageProductsCommand}" />
+            </Border.GestureRecognizers>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                    <Label FontAttributes="Bold" Text="{DynamicResource ProductManagementTitle}" />
+                    <Label FontSize="12" Text="{DynamicResource ProductManagementDescription}" TextColor="{StaticResource LightTextColor}" />
+                </VerticalStackLayout>
+                <Label Grid.Column="1" FontSize="22" Text="›" VerticalOptions="Center" />
+            </Grid>
+        </Border>
+        </VerticalStackLayout>
+        </ScrollView>
+    </Grid>
+</views:ContentPageBase>

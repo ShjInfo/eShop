@@ -33,9 +33,12 @@ public partial class CatalogContextSeed(
             logger.LogInformation("Seeded catalog with {NumBrands} brands", context.CatalogBrands.Count());
 
             context.CatalogTypes.RemoveRange(context.CatalogTypes);
-            await context.CatalogTypes.AddRangeAsync(sourceItems.Select(x => x.Type).Distinct()
+            var additionalTypes = new[] { "热销", "折价", "阶梯价", "日杂", "食品", "服装" };
+            await context.CatalogTypes.AddRangeAsync(sourceItems.Select(x => x.Type)
+                .Concat(additionalTypes)
+                .Distinct()
                 .Where(typeName => typeName != null)
-                .Select(typeName => new CatalogType(typeName!)));
+                .Select((typeName, index) => new CatalogType(typeName!) { DisplayOrder = index }));
             logger.LogInformation("Seeded catalog with {NumTypes} types", context.CatalogTypes.Count());
 
             await context.SaveChangesAsync();

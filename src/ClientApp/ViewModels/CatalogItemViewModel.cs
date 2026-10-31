@@ -42,6 +42,9 @@ public partial class CatalogItemViewModel : ViewModelBase
                 new BasketItem
                 {
                     ProductId = CatalogItem.Id,
+                    ProductKey = CatalogItem.ProductKey,
+                    ShopKey = CatalogItem.ShopKey,
+                    ShopId = CatalogItem.ShopId,
                     ProductName = CatalogItem.Name,
                     PictureUrl = CatalogItem.PictureUri,
                     UnitPrice = CatalogItem.Price,

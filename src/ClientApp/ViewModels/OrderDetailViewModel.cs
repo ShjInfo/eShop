@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using eShop.ClientApp.Models.Orders;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.AppEnvironment;
@@ -18,6 +19,7 @@ public partial class OrderDetailViewModel : ViewModelBase, IQueryAttributable
     [ObservableProperty] private int _orderNumber;
 
     [ObservableProperty] private string _orderStatusText;
+    public ObservableCollection<ShopOrderSummary> ShopOrders { get; } = new();
 
     public OrderDetailViewModel(
         IAppEnvironmentService appEnvironmentService,
@@ -37,6 +39,9 @@ public partial class OrderDetailViewModel : ViewModelBase, IQueryAttributable
                 Order = await _appEnvironmentService.OrderService.GetOrderAsync(OrderNumber);
                 IsSubmittedOrder = Order.OrderStatus.Equals("Submitted", StringComparison.OrdinalIgnoreCase);
                 OrderStatusText = Order.OrderStatus;
+                ShopOrders.Clear();
+                foreach (var group in Order.OrderItems.GroupBy(x => new { x.ShopId, x.ShopKey })) ShopOrders.Add(new ShopOrderSummary { ShopId = group.Key.ShopId, ShopKey = group.Key.ShopKey, Items = group.ToList() });
+                OnPropertyChanged(nameof(ShopOrders));
             });
     }
 
@@ -73,3 +78,4 @@ public partial class OrderDetailViewModel : ViewModelBase, IQueryAttributable
         }
     }
 }
+

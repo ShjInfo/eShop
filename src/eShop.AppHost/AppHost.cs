@@ -1,4 +1,4 @@
-﻿using System.IO.Pipes;
+using System.IO.Pipes;
 using eShop.AppHost;
 
 var builder = DistributedApplication.CreateBuilder(args);
@@ -18,12 +18,14 @@ var catalogDb = postgres.AddDatabase("catalogdb");
 var identityDb = postgres.AddDatabase("identitydb");
 var orderDb = postgres.AddDatabase("orderingdb");
 var webhooksDb = postgres.AddDatabase("webhooksdb");
+var shopDb = postgres.AddDatabase("shopdb");
 
 var launchProfileName = ShouldUseHttpForEndpoints() ? "http" : "https";
 
 // Services
 var identityApi = builder.AddDotnetProject("identity-api", "../Identity.API", o => o.LaunchProfileName = launchProfileName)
     .WithExternalHttpEndpoints()
+    .WithEnvironment("DevelopmentAuthentication__Enabled", "false")
     .WithReference(identityDb)
     .WithHttpHealthCheck("/health");
 
@@ -38,6 +40,32 @@ redis.WithParentRelationship(basketApi);
 var catalogApi = builder.AddDotnetProject("catalog-api", "../Catalog.API")
     .WithReference(rabbitMq).WaitFor(rabbitMq)
     .WithReference(catalogDb);
+
+var shopApi = builder.AddDotnetProject("shop-api", "../Shop.API", o => o.LaunchProfileName = launchProfileName)
+    .WithReference(shopDb)
+    .WithReference(catalogApi)
+    .WithExternalHttpEndpoints()
+    .WithEnvironment("Identity__Url", identityEndpoint)
+    .WithEnvironment("Identity__Audience", "shops")
+    .WithHttpHealthCheck("/health");
+
+// Administration services are independently deployable. They are included in
+// the full eShop AppHost so a development machine can run the platform and shop
+// back offices together with the public APIs.
+var platformAdminApi = builder.AddDotnetProject("platform-admin-api", "../PlatformAdmin.API")
+    .WithExternalHttpEndpoints()
+    .WithEnvironment("Identity__Url", identityEndpoint)
+    .WithEnvironment("Identity__Audience", "platform-admin")
+    .WithHttpHealthCheck("/health");
+
+var shopAdminApi = builder.AddDotnetProject("shop-admin-api", "../ShopAdmin.API")
+    .WithExternalHttpEndpoints()
+    .WithEnvironment("Identity__Url", identityEndpoint)
+    .WithEnvironment("Identity__Audience", "shops")
+    .WithHttpHealthCheck("/health");
+
+var platformAdminEndpoint = platformAdminApi.GetEndpoint(launchProfileName);
+platformAdminApi.WithEnvironment("ShopProvisioning__PlatformBaseUrl", platformAdminEndpoint);
 
 var orderingApi = builder.AddDotnetProject("ordering-api", "../Ordering.API")
     .WithReference(rabbitMq).WaitFor(rabbitMq)
@@ -61,7 +89,8 @@ var webHooksApi = builder.AddDotnetProject("webhooks-api", "../Webhooks.API")
 // Reverse proxies
 builder.AddYarp("mobile-bff")
     .WithExternalHttpEndpoints()
-    .ConfigureMobileBffRoutes(catalogApi, orderingApi, identityApi);
+    .WithHostPort(11632)
+    .ConfigureMobileBffRoutes(catalogApi, shopApi, shopAdminApi, platformAdminApi, orderingApi, identityApi);
 
 // Apps
 var webhooksClient = builder.AddDotnetProject("webhooksclient", "../WebhookClient", o => o.LaunchProfileName = launchProfileName)

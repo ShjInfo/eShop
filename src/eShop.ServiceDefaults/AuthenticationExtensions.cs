@@ -1,7 +1,12 @@
-﻿using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.AspNetCore.Authentication;
+using System.Security.Claims;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging;
+using System.Text.Encodings.Web;
 
 namespace eShop.ServiceDefaults;
 
@@ -30,6 +35,13 @@ public static class AuthenticationExtensions
         // prevent from mapping "sub" claim to nameidentifier.
         JsonWebTokenHandler.DefaultInboundClaimTypeMap.Remove("sub");
 
+        if (builder.Environment.IsDevelopment() && configuration.GetValue("DevelopmentAuthentication:Enabled", true))
+        {
+            services.AddAuthentication("Development").AddScheme<AuthenticationSchemeOptions, DevelopmentAuthenticationHandler>("Development", _ => { });
+            services.AddAuthorization();
+            return services;
+        }
+
         services.AddAuthentication().AddJwtBearer(options =>
         {
             var identityUrl = identitySection.GetRequiredValue("Url");
@@ -54,3 +66,22 @@ public static class AuthenticationExtensions
         return services;
     }
 }
+
+internal sealed class DevelopmentAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
+{
+    public DevelopmentAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder) : base(options, logger, encoder) { }
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var identity = new ClaimsIdentity("Development");
+        identity.AddClaim(new Claim("sub", "dev-user"));
+        identity.AddClaim(new Claim("global_person_id", "dev-user"));
+        identity.AddClaim(new Claim("preferred_username", "dev-user"));
+        identity.AddClaim(new Claim(ClaimTypes.Name, "Development User"));
+        identity.AddClaim(new Claim(ClaimTypes.Role, "Administrators"));
+        identity.AddClaim(new Claim(ClaimTypes.Role, "ShopAdministrator"));
+        identity.AddClaim(new Claim(ClaimTypes.Role, "Registered"));
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), "Development")));
+    }
+}
+
+

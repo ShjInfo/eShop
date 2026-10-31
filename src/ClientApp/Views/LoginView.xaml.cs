@@ -13,9 +13,7 @@ public partial class LoginView
 
     protected override void OnAppearing()
     {
-        var content = Content;
-        Content = null;
-        Content = content;
+        base.OnAppearing();
 
         _viewModel.InvalidateMock();
     }

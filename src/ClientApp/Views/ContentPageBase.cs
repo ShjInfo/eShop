@@ -18,6 +18,13 @@ public abstract class ContentPageBase : ContentPage
             return;
         }
 
-        await ivmb.InitializeAsyncCommand.ExecuteAsync(null);
+        try
+        {
+            await ivmb.InitializeAsyncCommand.ExecuteAsync(null);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Failed to initialize {GetType().Name}: {ex}");
+        }
     }
 }

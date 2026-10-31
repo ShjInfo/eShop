@@ -10,6 +10,8 @@ public class CatalogType
 
     public int Id { get; set; }
 
+    public int DisplayOrder { get; set; }
+
     [Required]
     public string Type { get; set; }
 }

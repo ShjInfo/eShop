@@ -5,6 +5,7 @@ using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.AppEnvironment;
 using eShop.ClientApp.Services.Location;
 using eShop.ClientApp.Services.Settings;
+using eShop.ClientApp.Services.Theme;
 using eShop.ClientApp.ViewModels.Base;
 using Location = eShop.ClientApp.Models.Location.Location;
 
@@ -26,6 +27,10 @@ public class SettingsViewModel : ViewModelBase
     private string _identityEndpoint;
     private double _latitude;
     private double _longitude;
+    private string _mapPrivacyConsentStatus = string.Empty;
+    private CatalogBackgroundOption _selectedCatalogBackground;
+    private CurrencyOption _selectedCurrency;
+    private LanguageRegionOption _selectedLanguageRegion;
 
     private bool _useAzureServices;
     private bool _useFakeLocation;
@@ -39,13 +44,53 @@ public class SettingsViewModel : ViewModelBase
         _locationService = locationService;
         _appEnvironmentService = appEnvironmentService;
 
+        CatalogBackgroundOptions =
+        [
+            new("跟随系统", CatalogAppearance.SystemColorValue),
+            new("白色", "#FFFFFF"),
+            new("浅灰", "#F3F4F6"),
+            new("浅蓝", "#EAF4FF"),
+            new("浅绿", "#EAF8F0")
+        ];
+        _selectedCatalogBackground = CatalogBackgroundOptions.FirstOrDefault(
+            option => string.Equals(
+                option.Value,
+                _settingsService.CatalogBackgroundColor,
+                StringComparison.OrdinalIgnoreCase)) ?? CatalogBackgroundOptions[0];
+
+        CurrencyOptions =
+        [
+            new("人民币 (¥)", "CNY", "¥"),
+            new("美元 ($)", "USD", "$"),
+            new("欧元 (€)", "EUR", "€"),
+            new("日元 (¥)", "JPY", "¥")
+        ];
+        _selectedCurrency = CurrencyOptions.FirstOrDefault(
+            option => string.Equals(option.Code, _settingsService.CurrencyCode, StringComparison.OrdinalIgnoreCase))
+            ?? CurrencyOptions[0];
+
+        LanguageRegionOptions =
+        [
+            new("跟随设备语言", LanguageRegionAppearance.SystemCode),
+            new("中文（中国大陆）", "zh-CN"),
+            new("中文（台湾）", "zh-TW"),
+            new("English (United States)", "en-US"),
+            new("日本語（日本）", "ja-JP")
+        ];
+        _selectedLanguageRegion = LanguageRegionOptions.FirstOrDefault(
+            option => string.Equals(
+                option.Code,
+                LanguageRegionAppearance.Normalize(_settingsService.LanguageRegionCode),
+                StringComparison.OrdinalIgnoreCase)) ?? LanguageRegionOptions[0];
+
         _useAzureServices = !_settingsService.UseMocks;
         _identityEndpoint = _settingsService.IdentityEndpointBase;
-        _latitude = double.Parse(_settingsService.Latitude, CultureInfo.CurrentCulture);
-        _longitude = double.Parse(_settingsService.Longitude, CultureInfo.CurrentCulture);
+        _latitude = double.Parse(_settingsService.Latitude, CultureInfo.InvariantCulture);
+        _longitude = double.Parse(_settingsService.Longitude, CultureInfo.InvariantCulture);
         _useFakeLocation = _settingsService.UseFakeLocation;
         _allowGpsLocation = _settingsService.AllowGpsLocation;
         _gpsWarningMessage = string.Empty;
+        _mapPrivacyConsentStatus = GetInitialMapConsentStatus();
 
         IdentityEndpoint =
             !string.IsNullOrEmpty(_settingsService.IdentityEndpointBase)
@@ -75,10 +120,63 @@ public class SettingsViewModel : ViewModelBase
 
         ToggleAllowGpsLocationCommand = new RelayCommand(ToggleAllowGpsLocation);
 
+        RevokeMapPrivacyConsentCommand = new RelayCommand(RevokeMapPrivacyConsent);
+
         UseAzureServices = !_settingsService.UseMocks;
     }
 
     public string TitleUseAzureServices => "Use Microservices/Containers from eShop";
+
+    public IReadOnlyList<CatalogBackgroundOption> CatalogBackgroundOptions { get; }
+
+    public IReadOnlyList<CurrencyOption> CurrencyOptions { get; }
+
+    public IReadOnlyList<LanguageRegionOption> LanguageRegionOptions { get; }
+
+    public LanguageRegionOption SelectedLanguageRegion
+    {
+        get => _selectedLanguageRegion;
+        set
+        {
+            if (value is null || !SetProperty(ref _selectedLanguageRegion, value))
+            {
+                return;
+            }
+
+            _settingsService.LanguageRegionCode = value.Code;
+            LanguageRegionAppearance.Apply(value.Code);
+        }
+    }
+
+    public CatalogBackgroundOption SelectedCatalogBackground
+    {
+        get => _selectedCatalogBackground;
+        set
+        {
+            if (value is null || !SetProperty(ref _selectedCatalogBackground, value))
+            {
+                return;
+            }
+
+            _settingsService.CatalogBackgroundColor = value.Value;
+            CatalogAppearance.Apply(value.Value);
+        }
+    }
+
+    public CurrencyOption SelectedCurrency
+    {
+        get => _selectedCurrency;
+        set
+        {
+            if (value is null || !SetProperty(ref _selectedCurrency, value))
+            {
+                return;
+            }
+
+            _settingsService.CurrencyCode = value.Code;
+            CurrencyAppearance.Apply(value.Code);
+        }
+    }
 
     public string DescriptionUseAzureServices => !UseAzureServices
         ? "Currently using mock services that are simulated objects that mimic the behavior of real services using a controlled approach. Toggle on to configure the use of microserivces/containers."
@@ -212,6 +310,38 @@ public class SettingsViewModel : ViewModelBase
 
     public ICommand ToggleAllowGpsLocationCommand { get; }
 
+    public ICommand RevokeMapPrivacyConsentCommand { get; }
+
+    /// <summary>
+    /// 是否显示「撤回地图隐私授权」入口。
+    ///
+    /// XAML 不支持预处理指令，因此该属性在所有构建下都存在，仅取值不同：
+    /// 只有 Android + 高德分支为 true。其余情形（Google 分支、iOS、Windows）返回 false，
+    /// 按钮自然隐藏，且不会引用仅存在于 MAP_AMAP 下的 MapPrivacyConsent 类型。
+    /// </summary>
+    public bool IsMapPrivacyConsentAvailable =>
+#if ANDROID && MAP_AMAP
+        true;
+#else
+        false;
+#endif
+
+    public string TitleMapPrivacyConsent => "Map Privacy Authorization";
+
+    public string DescriptionMapPrivacyConsent => IsMapPrivacyConsentAvailable
+        ? "Revoking will stop the Amap SDK from collecting location and device information. " +
+          "The map will no longer load until you consent again."
+        : string.Empty;
+
+    /// <summary>
+    /// 撤回结果反馈。撤回成功后置为提示文案，页面重新进入时刷新。
+    /// </summary>
+    public string MapPrivacyConsentStatus
+    {
+        get => _mapPrivacyConsentStatus;
+        set => SetProperty(ref _mapPrivacyConsentStatus, value);
+    }
+
     protected override async void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
@@ -253,6 +383,54 @@ public class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(DescriptionAllowGpsLocation));
     }
 
+    /// <summary>
+    /// 撤回对高德地图 SDK 的隐私授权。
+    ///
+    /// 对应《个人信息保护法》第十五条：个人有权撤回同意，且撤回不影响撤回前基于同意
+    /// 已进行的处理。撤回后清除本地同意记录，下次进入地图页会重新走隐私同意流程。
+    ///
+    /// 二次确认是必要的：撤回会导致地图功能立即不可用，避免误触。
+    /// </summary>
+    private async void RevokeMapPrivacyConsent()
+    {
+#if ANDROID && MAP_AMAP
+        if (!EShop.Maui.Amap.MapPrivacyConsent.HasConsented)
+        {
+            MapPrivacyConsentStatus = "You have not granted map privacy authorization yet.";
+            return;
+        }
+
+        var confirmed = await Application.Current!.Windows[0].Page!.DisplayAlertAsync(
+            "Revoke map authorization?",
+            "The map will no longer load until you consent again. " +
+            "This does not affect information already processed before revocation.",
+            "Revoke",
+            "Cancel").ConfigureAwait(true);
+
+        if (!confirmed)
+        {
+            return;
+        }
+
+        EShop.Maui.Amap.MapPrivacyConsent.RevokeConsent();
+
+        // 同时关闭定位开关：授权已撤回，不应继续保留定位意图，
+        // 否则设置页显示的状态与实际授权状态会不一致。
+        if (_allowGpsLocation)
+        {
+            _allowGpsLocation = false;
+            _settingsService.AllowGpsLocation = false;
+            OnPropertyChanged(nameof(AllowGpsLocation));
+            OnPropertyChanged(nameof(TitleAllowGpsLocation));
+            OnPropertyChanged(nameof(DescriptionAllowGpsLocation));
+        }
+
+        MapPrivacyConsentStatus = "Map privacy authorization revoked.";
+#else
+        await Task.CompletedTask.ConfigureAwait(false);
+#endif
+    }
+
     private void UpdateUseAzureServices()
     {
         // Save use mocks services to local storage
@@ -285,16 +463,29 @@ public class SettingsViewModel : ViewModelBase
         _settingsService.UseFakeLocation = _useFakeLocation;
     }
 
+    /// <summary>
+    /// 初始状态文案。刻意区分「从未授权」与「已授权」，让用户在撤回前就能看清当前状态，
+    /// 而不是点了按钮才知道原来没授权过。
+    /// </summary>
+    private static string GetInitialMapConsentStatus() =>
+#if ANDROID && MAP_AMAP
+        EShop.Maui.Amap.MapPrivacyConsent.HasConsented
+            ? "Current status: authorized."
+            : "Current status: not authorized.";
+#else
+        string.Empty;
+#endif
+
     private void UpdateLatitude()
     {
         // Update fake latitude (save to local storage)
-        _settingsService.Latitude = _latitude.ToString();
+        _settingsService.Latitude = _latitude.ToString(CultureInfo.InvariantCulture);
     }
 
     private void UpdateLongitude()
     {
         // Update fake longitude (save to local storage)
-        _settingsService.Longitude = _longitude.ToString();
+        _settingsService.Longitude = _longitude.ToString(CultureInfo.InvariantCulture);
     }
 
     private async Task UpdateAllowGpsLocation()

@@ -6,6 +6,8 @@ namespace eShop.Catalog.API.Model;
 
 public class CatalogItem
 {
+    public Guid ProductKey { get; set; } = Guid.NewGuid();
+    public Guid ShopKey { get; set; }
     public int Id { get; set; }
 
     [Required]
@@ -43,6 +45,12 @@ public class CatalogItem
     /// True if item is on reorder
     /// </summary>
     public bool OnReorder { get; set; }
+
+    public bool IsAvailable { get; set; } = true;
+
+    public DateTime? AvailableFrom { get; set; }
+
+    public DateTime? AvailableUntil { get; set; }
 
     public CatalogItem(string name) { Name = name; }
 

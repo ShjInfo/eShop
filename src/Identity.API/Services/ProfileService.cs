@@ -1,4 +1,4 @@
-﻿namespace eShop.Identity.API.Services
+namespace eShop.Identity.API.Services
 {
     public class ProfileService : IProfileService
     {
@@ -19,7 +19,7 @@
             if (user == null)
                 throw new ArgumentException("Invalid subject identifier");
 
-            var claims = GetClaimsFromUser(user);
+            var claims = await GetClaimsFromUserAsync(user);
             context.IssuedClaims = claims.ToList();
         }
 
@@ -52,47 +52,37 @@
             }
         }
 
-        private IEnumerable<Claim> GetClaimsFromUser(ApplicationUser user)
+        private async Task<IEnumerable<Claim>> GetClaimsFromUserAsync(ApplicationUser user)
         {
+            var roles = await _userManager.GetRolesAsync(user);
+            var isGuest = roles.Any(role => string.Equals(role, "Guests", StringComparison.OrdinalIgnoreCase));
             var claims = new List<Claim>
             {
                 new Claim(JwtClaimTypes.Subject, user.Id),
-                new Claim(JwtClaimTypes.PreferredUserName, user.UserName),
-                new Claim(JwtRegisteredClaimNames.UniqueName, user.UserName)
             };
+            if (!isGuest)
+            {
+                claims.Add(new Claim(JwtClaimTypes.PreferredUserName, user.UserName));
+                claims.Add(new Claim(JwtRegisteredClaimNames.UniqueName, user.UserName));
+            }
+            claims.AddRange(roles.Select(role => new Claim(JwtClaimTypes.Role, role)));
+            if (user.AddressId.HasValue)
+                claims.Add(new Claim("address_id", user.AddressId.Value.ToString("D")));
 
-            if (!string.IsNullOrWhiteSpace(user.Name))
-                claims.Add(new Claim("name", user.Name));
+            // A platform administrator binds this claim to the matching dbo.Person.PersonGuid.
+            // It is stable across username changes and is used by Shop.API for owner authorization.
+            var globalPersonClaim = (await _userManager.GetClaimsAsync(user))
+                .SingleOrDefault(claim => claim.Type == "global_person_id");
+            if (Guid.TryParse(globalPersonClaim?.Value, out var globalPersonId)
+                && globalPersonId != Guid.Empty)
+            {
+                claims.Add(new Claim("global_person_id", globalPersonId.ToString("D")));
+            }
 
-            if (!string.IsNullOrWhiteSpace(user.LastName))
-                claims.Add(new Claim("last_name", user.LastName));
-
-            if (!string.IsNullOrWhiteSpace(user.CardNumber))
-                claims.Add(new Claim("card_number", user.CardNumber));
-
-            if (!string.IsNullOrWhiteSpace(user.CardHolderName))
-                claims.Add(new Claim("card_holder", user.CardHolderName));
-
-            if (!string.IsNullOrWhiteSpace(user.SecurityNumber))
-                claims.Add(new Claim("card_security_number", user.SecurityNumber));
-
-            if (!string.IsNullOrWhiteSpace(user.Expiration))
-                claims.Add(new Claim("card_expiration", user.Expiration));
-
-            if (!string.IsNullOrWhiteSpace(user.City))
-                claims.Add(new Claim("address_city", user.City));
-
-            if (!string.IsNullOrWhiteSpace(user.Country))
-                claims.Add(new Claim("address_country", user.Country));
-
-            if (!string.IsNullOrWhiteSpace(user.State))
-                claims.Add(new Claim("address_state", user.State));
-
-            if (!string.IsNullOrWhiteSpace(user.Street))
-                claims.Add(new Claim("address_street", user.Street));
-
-            if (!string.IsNullOrWhiteSpace(user.ZipCode))
-                claims.Add(new Claim("address_zip_code", user.ZipCode));
+            var machineClaim = (await _userManager.GetClaimsAsync(user))
+                .SingleOrDefault(claim => claim.Type == "machine_id");
+            if (!string.IsNullOrWhiteSpace(machineClaim?.Value))
+                claims.Add(new Claim("machine_id", machineClaim.Value));
 
             if (_userManager.SupportsUserEmail)
             {
@@ -116,3 +106,4 @@
         }
     }
 }
+

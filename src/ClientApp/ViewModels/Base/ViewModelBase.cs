@@ -18,8 +18,7 @@ public abstract partial class ViewModelBase : ObservableObject, IViewModelBase
                 {
                     await IsBusyFor(InitializeAsync);
                     IsInitialized = true;
-                },
-                AsyncRelayCommandOptions.FlowExceptionsToTaskScheduler);
+                });
     }
 
     public bool IsBusy => Interlocked.Read(ref _isBusy) > 0;

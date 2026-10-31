@@ -1,5 +1,7 @@
 ﻿using ClientApp.UnitTests.Mocks;
 using eShop.ClientApp.Services.Identity;
+using CommunityToolkit.Mvvm.Messaging;
+using eShop.ClientApp.Messages;
 
 namespace ClientApp.UnitTests.ViewModels;
 
@@ -33,6 +35,118 @@ public class CatalogViewModelTests
     {
         var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService);
         Assert.IsNotNull(catalogViewModel.FilterCommand);
+    }
+
+    [TestMethod]
+    public void SearchCommandIsNotNullTest()
+    {
+        var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService);
+        Assert.IsNotNull(catalogViewModel.SearchCommand);
+    }
+
+    [TestMethod]
+    public async Task SearchCommandFiltersProductsByInputTextTest()
+    {
+        var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService);
+        await catalogViewModel.InitializeAsync();
+
+        catalogViewModel.BarcodeText = "轻羽";
+        catalogViewModel.SearchCommand.Execute(null);
+
+        Assert.HasCount(1, catalogViewModel.Products);
+        Assert.AreEqual("轻羽骑行头盔", catalogViewModel.Products[0].Name);
+    }
+
+    [TestMethod]
+    public async Task CatalogHeaderShowsDefaultShopAndGuestName()
+    {
+        var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService);
+
+        await catalogViewModel.InitializeAsync();
+
+        Assert.AreEqual("佳庭源", catalogViewModel.ShopName);
+        Assert.AreEqual("jiatingyuan_catalog.svg", catalogViewModel.ShopLogo);
+        Assert.AreEqual(string.Empty, catalogViewModel.CustomerName);
+        Assert.IsFalse(catalogViewModel.IsAuthenticated);
+    }
+
+    [TestMethod]
+    public async Task CatalogHeaderShowsSignedInCustomerAfterIdentitySwitch()
+    {
+        var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService);
+        await catalogViewModel.InitializeAsync();
+        await _appEnvironmentService.IdentityService.SignInAsync();
+
+        await catalogViewModel.RefreshHeaderAsync();
+
+        Assert.IsTrue(catalogViewModel.IsAuthenticated);
+        Assert.AreEqual("Sample", catalogViewModel.CustomerName);
+        Assert.AreEqual("退出登录", catalogViewModel.AccountActionText);
+    }
+
+    [TestMethod]
+    public async Task CatalogHeaderReturnsToGuestAfterSignOut()
+    {
+        var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService);
+        await catalogViewModel.InitializeAsync();
+        await _appEnvironmentService.IdentityService.SignInAsync();
+        await catalogViewModel.RefreshHeaderAsync();
+
+        await _appEnvironmentService.IdentityService.SignOutAsync();
+        await catalogViewModel.RefreshHeaderAsync();
+
+        Assert.IsFalse(catalogViewModel.IsAuthenticated);
+        Assert.AreEqual(string.Empty, catalogViewModel.CustomerName);
+        Assert.AreEqual("注册", catalogViewModel.AccountActionText);
+    }
+
+    [TestMethod]
+    public async Task EmptySearchRestoresProductsTest()
+    {
+        var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService);
+        await catalogViewModel.InitializeAsync();
+        var productCount = catalogViewModel.Products.Count;
+
+        catalogViewModel.BarcodeText = "轻羽";
+        catalogViewModel.SearchCommand.Execute(null);
+        catalogViewModel.BarcodeText = string.Empty;
+
+        Assert.HasCount(productCount, catalogViewModel.Products);
+    }
+
+    [TestMethod]
+    public async Task NoResultsAreRestoredWhenCatalogAppearsAgainTest()
+    {
+        var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService);
+        await catalogViewModel.InitializeAsync();
+        var originalProductCount = catalogViewModel.Products.Count;
+
+        catalogViewModel.BarcodeText = "no matching product";
+        catalogViewModel.SearchCommand.Execute(null);
+
+        Assert.IsEmpty(catalogViewModel.Products);
+
+        catalogViewModel.RestoreCatalogAfterNoResults();
+
+        Assert.HasCount(originalProductCount, catalogViewModel.Products);
+        Assert.AreEqual(string.Empty, catalogViewModel.BarcodeText);
+    }
+
+    [TestMethod]
+    public async Task ClearingUnmatchedSearchRestoresProductsImmediatelyTest()
+    {
+        var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService);
+        await catalogViewModel.InitializeAsync();
+        var originalProductCount = catalogViewModel.Products.Count;
+
+        catalogViewModel.BarcodeText = "no matching product";
+        catalogViewModel.SearchCommand.Execute(null);
+
+        Assert.IsEmpty(catalogViewModel.Products);
+
+        catalogViewModel.BarcodeText = string.Empty;
+
+        Assert.HasCount(originalProductCount, catalogViewModel.Products);
     }
 
     [TestMethod]
@@ -131,6 +245,62 @@ public class CatalogViewModelTests
         await catalogViewModel.InitializeAsync();
 
         Assert.IsTrue(invoked);
+    }
+
+    [TestMethod]
+    [DataRow(0, false, "0")]
+    [DataRow(1, true, "1")]
+    [DataRow(99, true, "99")]
+    [DataRow(100, true, "...")]
+    public void BasketBadgeFormatsCount(int count, bool isVisible, string expectedText)
+    {
+        var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService)
+        {
+            BadgeCount = count
+        };
+
+        Assert.AreEqual(isVisible, catalogViewModel.HasBasketItems);
+        Assert.AreEqual(expectedText, catalogViewModel.BasketBadgeText);
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public void NotificationCountMessageUpdatesCatalogHeaderBadge()
+    {
+        var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService);
+
+        WeakReferenceMessenger.Default.Send(new NotificationCountChangedMessage(3));
+
+        Assert.AreEqual(3, catalogViewModel.NotificationCount);
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public void NotificationCountCannotBecomeNegative()
+    {
+        var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService);
+
+        WeakReferenceMessenger.Default.Send(new NotificationCountChangedMessage(-1));
+
+        Assert.AreEqual(0, catalogViewModel.NotificationCount);
+        Assert.IsFalse(catalogViewModel.HasNotifications);
+        Assert.AreEqual("0", catalogViewModel.NotificationBadgeText);
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(1, "1")]
+    [DataRow(99, "99")]
+    [DataRow(100, "...")]
+    [DataRow(999, "...")]
+    public void NotificationBadgeFormatsCount(int count, string expectedText)
+    {
+        var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService);
+
+        WeakReferenceMessenger.Default.Send(new NotificationCountChangedMessage(count));
+
+        Assert.IsTrue(catalogViewModel.HasNotifications);
+        Assert.AreEqual(expectedText, catalogViewModel.NotificationBadgeText);
     }
 
     [TestMethod]

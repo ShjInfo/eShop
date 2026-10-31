@@ -38,7 +38,7 @@
             BackgroundColor="{StaticResource LightGrayColor}"
             ColumnDefinitions="40,*,40"
             ColumnSpacing="4"
-            RowDefinitions="auto,3,auto,auto"
+            RowDefinitions="auto,3,auto,auto,auto"
             RowSpacing="4">
             <Image
                 Grid.Row="0"
@@ -83,8 +83,26 @@
                 Grid.Row="2"
                 Grid.Column="0"
                 Grid.ColumnSpan="3"
-                HorizontalTextAlignment="End"
-                Text="{Binding Total, StringFormat='${0:N2}'}" />
+                HorizontalTextAlignment="End">
+                <Label.FormattedText>
+                    <FormattedString>
+                        <Span Text="{DynamicResource CurrencySymbol}" />
+                        <Span Text="{Binding Total, StringFormat='{0:N2}'}" />
+                    </FormattedString>
+                </Label.FormattedText>
+            </Label>
+            <VerticalStackLayout Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" IsVisible="{Binding IsDetailsVisible}" Spacing="2">
+                <Label Text="金额明细" FontAttributes="Bold" />
+                <Label Text="{Binding Subtotal, StringFormat='商品小计：{0:N2}'}" TextColor="Gray" />
+                <Label Text="{Binding TierPriceDiscount, StringFormat='梯级价格优惠：-{0:N2}'}" />
+                <Label Text="{Binding ShopDiscount, StringFormat='店铺折扣：-{0:N2}'}" />
+                <Label Text="{Binding PlatformDiscount, StringFormat='平台折扣：-{0:N2}'}" />
+                <Label Text="{Binding GiftCardAmount, StringFormat='礼品券抵扣：-{0:N2}'}" />
+                <Label Text="{Binding RewardPointsAmount, StringFormat='积分抵扣：-{0:N2}'}" />
+                <Label Text="{Binding FreightAmount, StringFormat='运费：{0:N2}'}" />
+                <Label Text="{Binding Total, StringFormat='最终应付：{0:N2}'}" FontAttributes="Bold" TextColor="{StaticResource ImportantColor}" />
+            </VerticalStackLayout>
+            <Button Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3" BackgroundColor="Transparent" Command="{Binding ToggleDetailsCommand}" Text="查看金额明细" TextColor="Black" />
             <Button
                 Grid.Row="2"
                 Grid.Column="0"

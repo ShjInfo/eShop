@@ -2,22 +2,19 @@
 
 public partial class ProfileView
 {
-    private readonly ProfileViewModel _viewModel;
-
     public ProfileView(ProfileViewModel viewModel)
     {
-        _viewModel = viewModel;
         BindingContext = viewModel;
         InitializeComponent();
     }
 
-    protected override void OnAppearing()
+    private void PasswordRevealPressed(object sender, EventArgs e)
     {
-        base.OnAppearing();
+        if (BindingContext is ProfileViewModel vm) vm.ShowPasswordCommand.Execute(null);
+    }
 
-        if (_viewModel.IsInitialized)
-        {
-            _viewModel.RefreshCommand.Execute(null);
-        }
+    private void PasswordRevealReleased(object sender, EventArgs e)
+    {
+        if (BindingContext is ProfileViewModel vm) vm.HidePasswordCommand.Execute(null);
     }
 }

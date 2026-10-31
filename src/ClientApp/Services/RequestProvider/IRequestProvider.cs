@@ -12,5 +12,12 @@ public interface IRequestProvider
 
     Task<TResult> PutAsync<TResult>(string uri, TResult data, string token = "", string header = "");
 
+    Task<TResult> PutStreamAsync<TResult>(
+        string uri,
+        Stream content,
+        string contentType,
+        IDictionary<string, string> headers = null,
+        string token = "");
+
     Task DeleteAsync(string uri, string token = "");
 }

@@ -17,11 +17,6 @@ public class OrderQueries(OrderingContext context)
             OrderNumber = order.Id,
             Date = order.OrderDate,
             Description = order.Description,
-            City = order.Address.City,
-            Country = order.Address.Country,
-            State = order.Address.State,
-            Street = order.Address.Street,
-            Zipcode = order.Address.ZipCode,
             Status = order.OrderStatus.ToString(),
             Total = order.GetTotal(),
             OrderItems = order.OrderItems.Select(oi => new Orderitem

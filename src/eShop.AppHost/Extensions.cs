@@ -1,4 +1,4 @@
-﻿using Aspire.Hosting.Dotnet;
+using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Foundry;
 using Aspire.Hosting.Lifecycle;
@@ -87,12 +87,16 @@ internal static class Extensions
 
     public static IResourceBuilder<YarpResource> ConfigureMobileBffRoutes(this IResourceBuilder<YarpResource> builder,
         IResourceBuilder<DotnetProjectResource> catalogApi,
+        IResourceBuilder<DotnetProjectResource> shopApi,
+        IResourceBuilder<DotnetProjectResource> shopAdminApi,
+        IResourceBuilder<DotnetProjectResource> platformAdminApi,
         IResourceBuilder<DotnetProjectResource> orderingApi,
         IResourceBuilder<DotnetProjectResource> identityApi)
     {
         return builder.WithConfiguration(yarp =>
         {
             var catalogCluster = yarp.AddCluster(catalogApi);
+            var shopCluster = yarp.AddCluster(shopApi);
 
             yarp.AddRoute("/catalog-api/api/catalog/items", catalogCluster)
                 .WithMatchRouteQueryParameter([new() { Name = "api-version", Values = ["1.0", "1", "2.0"], Mode = QueryParameterMatchMode.Exact }])
@@ -138,9 +142,29 @@ internal static class Extensions
                 .WithMatchRouteQueryParameter([new() { Name = "api-version", Values = ["1.0", "1", "2.0"], Mode = QueryParameterMatchMode.Exact }])
                 .WithTransformPathRemovePrefix("/catalog-api");
 
-            // Generic catalog catch-all route
-            yarp.AddRoute("/api/catalog/{*any}", catalogCluster)
-                .WithMatchRouteQueryParameter([new() { Name = "api-version", Values = ["1.0", "1", "2.0"], Mode = QueryParameterMatchMode.Exact }]);
+            // Generic catalog catch-all route must target Catalog API. Routing it to Shop API
+            // caused catalog requests to execute against the shop repository and return 500.
+            yarp.AddRoute("/api/catalog/{*any}", catalogCluster);
+
+            yarp.AddRoute("/api/shop", shopCluster);
+            yarp.AddRoute("/api/shop/{*any}", shopCluster);
+            // Dynamic catalog filter configuration is served by Shop.API.
+            yarp.AddRoute("/api/filter-config", shopCluster);
+            yarp.AddRoute("/api/platform/filter-config/{*any}", shopCluster);
+            yarp.AddRoute("/api/product-attributes/{*any}", shopCluster);
+            yarp.AddRoute("/api/checkout-attributes", shopCluster);
+            yarp.AddRoute("/api/pricing/{*any}", shopCluster);
+            yarp.AddRoute("/api/platform/product-attributes/{*any}", shopCluster);
+            yarp.AddRoute("/api/platform/product-combinations/{*any}", shopCluster);
+            yarp.AddRoute("/api/platform/checkout-attributes/{*any}", shopCluster);
+
+            var shopAdminCluster = yarp.AddCluster(shopAdminApi);
+            yarp.AddRoute("/shop-admin-api/{*any}", shopAdminCluster)
+                .WithTransformPathRemovePrefix("/shop-admin-api");
+
+            var platformAdminCluster = yarp.AddCluster(platformAdminApi);
+            yarp.AddRoute("/platform-admin-api/{*any}", platformAdminCluster)
+                .WithTransformPathRemovePrefix("/platform-admin-api");
 
             // Ordering routes
             yarp.AddRoute("/api/orders/{*any}", orderingApi.GetEndpoint("http"))
@@ -152,3 +176,6 @@ internal static class Extensions
         });
     }
 }
+
+
+

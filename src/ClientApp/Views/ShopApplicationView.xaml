@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase x:Class="eShop.ClientApp.Views.ShopApplicationView" xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:views="clr-namespace:eShop.ClientApp.Views" Title="申请店铺">
+    <ScrollView><VerticalStackLayout Margin="16,12" Spacing="12"><Label FontAttributes="Bold" FontSize="20" Text="申请自己的店铺" /><Label Text="填写店铺信息后提交申请，审核通过后即可进行店铺管理。" TextColor="{StaticResource LightTextColor}" /><Entry Placeholder="店铺名称" /><Entry Placeholder="联系人" /><Entry Placeholder="联系电话" /><Editor AutoSize="TextChanges" HeightRequest="100" Placeholder="申请说明" /><Button Text="提交申请" /></VerticalStackLayout></ScrollView>
+</views:ContentPageBase>

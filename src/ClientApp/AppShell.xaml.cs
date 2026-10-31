@@ -6,6 +6,10 @@ namespace eShop.ClientApp;
 public partial class AppShell : Shell
 {
     private readonly INavigationService _navigationService;
+    public bool IsAuthenticated { get; private set; }
+    public bool IsPlatformAdmin { get; private set; }
+    public bool IsShopAdmin { get; private set; }
+    public string AccountTabRoute => IsAuthenticated ? "Account" : "LoginAccount";
 
     public AppShell(INavigationService navigationService)
     {
@@ -13,6 +17,12 @@ public partial class AppShell : Shell
 
         InitializeRouting();
         InitializeComponent();
+        // CatalogView is the product landing page for both guest and signed-in sessions.
+        var main = Items.FirstOrDefault(item => item.Route == "Main");
+        if (main is not null)
+        {
+            CurrentItem = main;
+        }
     }
 
     protected override async void OnHandlerChanged()
@@ -25,6 +35,40 @@ public partial class AppShell : Shell
         }
     }
 
+    public void SetAuthenticationState(bool value)
+    {
+        IsAuthenticated = value;
+        var loginItem = Items.FirstOrDefault(item => item.Route == "Login");
+        if (loginItem is not null) loginItem.IsVisible = !value;
+        var mainItem = Items.FirstOrDefault(item => item.Route == "Main");
+        if (mainItem is not null) mainItem.IsVisible = true;
+        OnPropertyChanged(nameof(IsAuthenticated));
+    }
+
+    public Task ShowMainCatalogAsync()
+    {
+        return MainThread.InvokeOnMainThreadAsync(async () =>
+        {
+            var main = Items.FirstOrDefault(item => item.Route == "Main");
+            if (main is not null) CurrentItem = main;
+            await GoToAsync("//Main/Catalog");
+        });
+    }
+    public void SetPlatformAdmin(bool value)
+    {
+        if (IsPlatformAdmin == value) return;
+        IsPlatformAdmin = value;
+        OnPropertyChanged(nameof(IsPlatformAdmin));
+    }
+
+    public void SetShopAdmin(bool value)
+    {
+        if (IsShopAdmin == value) return;
+        IsShopAdmin = value;
+        OnPropertyChanged(nameof(IsShopAdmin));
+    }
+    public Task SelectAccountTabAsync() => GoToAsync("Registration");
+
     private static void InitializeRouting()
     {
         //Routing.RegisterRoute("Login", typeof(LoginView));
@@ -34,5 +78,6 @@ public partial class AppShell : Shell
         Routing.RegisterRoute("Settings", typeof(SettingsView));
         Routing.RegisterRoute("OrderDetail", typeof(OrderDetailView));
         Routing.RegisterRoute("Checkout", typeof(CheckoutView));
+        Routing.RegisterRoute("Registration", typeof(RegistrationView));
     }
 }

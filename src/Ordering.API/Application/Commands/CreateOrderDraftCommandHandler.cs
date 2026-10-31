@@ -56,4 +56,7 @@ public record OrderItemDTO
     public int Units { get; init; }
 
     public string PictureUrl { get; init; }
+    public string? AttributesJson { get; init; }
+    public string? CombinationJson { get; init; }
+    public string? PriceSnapshotJson { get; init; }
 }

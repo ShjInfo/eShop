@@ -5,6 +5,7 @@ class OrderEntityTypeConfiguration : IEntityTypeConfiguration<Order>
     public void Configure(EntityTypeBuilder<Order> orderConfiguration)
     {
         orderConfiguration.ToTable("orders");
+        orderConfiguration.Property(o => o.AddressId).HasColumnName("AddressId");
 
         orderConfiguration.Ignore(b => b.DomainEvents);
 
@@ -12,8 +13,7 @@ class OrderEntityTypeConfiguration : IEntityTypeConfiguration<Order>
             .UseHiLo("orderseq");
 
         //Address value object persisted as owned entity type supported since EF Core 2.0
-        orderConfiguration
-            .OwnsOne(o => o.Address);
+        orderConfiguration.Ignore(o => o.Address);
 
         orderConfiguration
             .Property(o => o.OrderStatus)

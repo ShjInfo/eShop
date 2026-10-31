@@ -11,4 +11,5 @@ public interface IIdentityService
     Task<UserInfo> GetUserInfoAsync();
 
     Task<string> GetAuthTokenAsync();
+    Task<bool> SendHeartbeatAsync(string errorReport = null, CancellationToken cancellationToken = default);
 }

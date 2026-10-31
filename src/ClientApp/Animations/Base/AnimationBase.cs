@@ -66,13 +66,21 @@ public abstract class AnimationBase : BindableObject
             {
                 _isRunning = true;
 
-                await InternalBegin()
-                    .ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted)
-                    .ConfigureAwait(false);
+                // MAUI can cancel an animation when its visual element is removed or
+                // replaced. Observe the task without awaiting its cancelled state so
+                // the cancellation does not surface as a first-chance debugger break.
+                var animationTask = InternalBegin();
+                await Task.WhenAny(animationTask).ConfigureAwait(false);
+
+                if (animationTask.IsFaulted)
+                {
+                    Debug.WriteLine($"Exception in animation {animationTask.Exception}");
+                }
             }
         }
-        catch (TaskCanceledException)
+        catch (OperationCanceledException)
         {
+            // Cancellation is expected when the target view leaves the visual tree.
         }
         catch (Exception ex)
         {

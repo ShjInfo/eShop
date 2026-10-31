@@ -7,6 +7,10 @@ public class MockNavigationService : INavigationService
         return Task.CompletedTask;
     }
 
+    public void SetAuthenticationState(bool isAuthenticated)
+    {
+    }
+
     public Task NavigateToAsync(string route, IDictionary<string, object>? routeParameters = null)
     {
         return Task.CompletedTask;

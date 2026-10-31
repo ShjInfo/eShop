@@ -1,4 +1,8 @@
-﻿using CommunityToolkit.Maui;
+﻿using BarcodeScanning;
+using CommunityToolkit.Maui;
+#if ANDROID && MAP_AMAP
+using EShop.Maui.Amap;
+#endif
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.AppEnvironment;
 using eShop.ClientApp.Services.Basket;
@@ -8,8 +12,10 @@ using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services.Location;
 using eShop.ClientApp.Services.OpenUrl;
 using eShop.ClientApp.Services.Order;
+using eShop.ClientApp.Services.Images;
 using eShop.ClientApp.Services.RequestProvider;
 using eShop.ClientApp.Services.Settings;
+using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Services.Theme;
 using eShop.ClientApp.Views;
 using IdentityModel.OidcClient;
@@ -31,6 +37,7 @@ public static class MauiProgram
                 {
                 })
             .UseMauiCommunityToolkit()
+            .UseBarcodeScanning()
             .ConfigureFonts(
                 fonts =>
                 {
@@ -45,8 +52,22 @@ public static class MauiProgram
                     essentials
                         .AddAppAction(AppActions.ViewProfileAction)
                         .OnAppAction(App.HandleAppActions);
+
+#if WINDOWS
+                    // MAUI Maps 的 Windows handler 使用 Azure Maps。Key 不写入仓库，
+                    // 从启动进程环境变量读取；未配置时仍可编译，但 Azure Maps 无法认证。
+                    var azureMapsKey = Environment.GetEnvironmentVariable("AZURE_MAPS_SUBSCRIPTION_KEY");
+                    if (!string.IsNullOrWhiteSpace(azureMapsKey))
+                    {
+                        essentials.UseMapServiceToken(azureMapsKey);
+                    }
+#endif
                 })
-#if !WINDOWS
+            // MAP_AMAP 下不注册官方 maps:Map 的 Handler：该分支的 MapView.Amap.xaml
+            // 不使用 maps:Map，而 UseMauiMaps 在 Android 上会连带要求 Google Maps
+            // 的 API_KEY 与 GMS 版本元数据，缺了会在运行时抛异常。
+            // 其余平台（iOS/MacCatalyst）与 Google 构建保持原样。
+#if !MAP_AMAP
             .UseMauiMaps()
 #endif
             .ConfigureHandlers()
@@ -58,6 +79,24 @@ public static class MauiProgram
 
     public static MauiAppBuilder ConfigureHandlers(this MauiAppBuilder mauiAppBuilder)
     {
+        Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping(
+            "CatalogSearchEntry",
+            (handler, view) =>
+            {
+                if (view is not Entry entry || !string.Equals(entry.ClassId, "CatalogSearchEntry", StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+#if ANDROID
+                handler.PlatformView.Background = null;
+#elif IOS || MACCATALYST
+                handler.PlatformView.BorderStyle = UIKit.UITextBorderStyle.None;
+#elif WINDOWS
+                handler.PlatformView.BorderThickness = new Microsoft.UI.Xaml.Thickness(0);
+#endif
+            });
+
 #if IOS || MACCATALYST
         mauiAppBuilder.ConfigureMauiHandlers(handlers =>
         {
@@ -66,11 +105,19 @@ public static class MauiProgram
         });
 #endif
 
+        // 高德分支：把跨平台 NativeMap 接到高德 Android MapView，
+        // 并把 Activity 生命周期转发给存活的 MapView（OpenGL 控件必须转发，
+        // 少调 OnResume 会白屏，少调 OnDestroy 会泄漏）。
+#if ANDROID && MAP_AMAP
+        mauiAppBuilder.UseAmapMap();
+#endif
+
         return mauiAppBuilder;
     }
 
     public static MauiAppBuilder RegisterAppServices(this MauiAppBuilder mauiAppBuilder)
     {
+        mauiAppBuilder.Services.AddSingleton<eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore>();
         mauiAppBuilder.Services.AddSingleton<ISettingsService, SettingsService>();
         mauiAppBuilder.Services.AddSingleton<INavigationService, MauiNavigationService>();
         mauiAppBuilder.Services.AddSingleton<IDialogService, DialogService>();
@@ -79,7 +126,7 @@ public static class MauiProgram
             sp =>
             {
                 var debugHttpHandler = sp.GetKeyedService<HttpMessageHandler>("DebugHttpMessageHandler");
-                return new RequestProvider(debugHttpHandler);
+                return new RequestProvider(debugHttpHandler, sp.GetRequiredService<eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore>());
             });
         mauiAppBuilder.Services.AddSingleton<IIdentityService, IdentityService>(
             sp =>
@@ -87,10 +134,14 @@ public static class MauiProgram
                 var browser = sp.GetRequiredService<IBrowser>();
                 var settingsService = sp.GetRequiredService<ISettingsService>();
                 var debugHttpHandler = sp.GetKeyedService<HttpMessageHandler>("DebugHttpMessageHandler");
-                return new IdentityService(browser, settingsService, debugHttpHandler);
+                return new IdentityService(browser, settingsService, debugHttpHandler, sp.GetRequiredService<eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore>());
             });
         mauiAppBuilder.Services.AddSingleton<IFixUriService, FixUriService>();
         mauiAppBuilder.Services.AddSingleton<ILocationService, LocationService>();
+        mauiAppBuilder.Services.AddSingleton<IImagePreparationService>(
+            _ => new ImagePreparationService(MediaPicker.Default));
+        mauiAppBuilder.Services.AddSingleton<IMediaPicker>(_ => MediaPicker.Default);
+        mauiAppBuilder.Services.AddSingleton<IShopService, ShopService>();
 
         mauiAppBuilder.Services.AddSingleton<ITheme, Theme>();
 
@@ -105,7 +156,7 @@ public static class MauiProgram
                 var aes =
                     new AppEnvironmentService(
                         new BasketMockService(), new BasketService(identityService, settingsService, fixUriService),
-                        new CatalogMockService(), new CatalogService(settingsService, requestProvider, fixUriService),
+                        new CatalogMockService(), new CatalogService(settingsService, requestProvider, fixUriService, identityService),
                         new OrderMockService(), new OrderService(identityService, settingsService, requestProvider),
                         new IdentityMockService(), identityService);
 
@@ -155,12 +206,17 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddSingleton<LoginViewModel>();
         mauiAppBuilder.Services.AddSingleton<BasketViewModel>();
         mauiAppBuilder.Services.AddSingleton<CatalogViewModel>();
-        mauiAppBuilder.Services.AddSingleton<CatalogItemViewModel>();
+        mauiAppBuilder.Services.AddTransient<CatalogItemViewModel>();
         mauiAppBuilder.Services.AddSingleton<MapViewModel>();
         mauiAppBuilder.Services.AddSingleton<ProfileViewModel>();
+        mauiAppBuilder.Services.AddTransient<RegistrationViewModel>();
 
         mauiAppBuilder.Services.AddTransient<CheckoutViewModel>();
         mauiAppBuilder.Services.AddTransient<OrderDetailViewModel>();
+        mauiAppBuilder.Services.AddTransient<MyOrdersViewModel>();
+        mauiAppBuilder.Services.AddTransient<ShopManagementViewModel>();
+        mauiAppBuilder.Services.AddTransient<ProductManagementViewModel>();
+        mauiAppBuilder.Services.AddTransient<ProductEditorViewModel>();
         mauiAppBuilder.Services.AddTransient<SettingsViewModel>();
 
         return mauiAppBuilder;
@@ -168,17 +224,27 @@ public static class MauiProgram
 
     public static MauiAppBuilder RegisterViews(this MauiAppBuilder mauiAppBuilder)
     {
-        mauiAppBuilder.Services.AddSingleton<CatalogItemView>();
-
         mauiAppBuilder.Services.AddTransient<BasketView>();
         mauiAppBuilder.Services.AddTransient<CatalogView>();
+        mauiAppBuilder.Services.AddTransient<CatalogItemView>();
         mauiAppBuilder.Services.AddTransient<CheckoutView>();
         mauiAppBuilder.Services.AddTransient<FiltersView>();
         mauiAppBuilder.Services.AddTransient<LoginView>();
+        mauiAppBuilder.Services.AddTransient<NotificationsView>();
         mauiAppBuilder.Services.AddTransient<OrderDetailView>();
+        mauiAppBuilder.Services.AddTransient<MyOrdersView>();
+        mauiAppBuilder.Services.AddTransient<ShopManagementView>();
+        mauiAppBuilder.Services.AddTransient<ProductManagementView>();
+        mauiAppBuilder.Services.AddTransient<ProductEditorView>();
+        // MapView 在两个分支下类名与构造函数签名完全一致，
+        // 由 csproj 按 UseAmapMap 决定编译哪份 XAML，此处注册代码无需区分。
         mauiAppBuilder.Services.AddTransient<MapView>();
         mauiAppBuilder.Services.AddTransient<ProfileView>();
         mauiAppBuilder.Services.AddTransient<SettingsView>();
+        mauiAppBuilder.Services.AddTransient<RegistrationView>();
+        mauiAppBuilder.Services.AddTransient<AdminView>();
+        mauiAppBuilder.Services.AddTransient<FilterConfigurationViewModel>();
+        mauiAppBuilder.Services.AddTransient<AppShell>();
 
         return mauiAppBuilder;
     }

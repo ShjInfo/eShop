@@ -1,0 +1,1 @@
+{"currencyCode":"CNY","subtotal":400,"tierPriceDiscountAmount":0,"discountAmount":0,"giftCardAmount":0,"rewardPointsAmount":10,"payableAmount":390,"shops":[{"shopKey":"11111111-1111-1111-1111-111111111111","subtotal":400,"tierPriceDiscountAmount":0,"discountAmount":0,"payableAmount":400}]}

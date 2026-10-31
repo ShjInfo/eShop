@@ -32,6 +32,9 @@
 
     <!--  Theme Colors  -->
     <Color x:Key="LightBackgroundColor">#FFFFFF</Color>
+    <Color x:Key="ShellBackgroundColor">#FFFFFF</Color>
+    <Color x:Key="CatalogBackgroundColor">#FFFFFF</Color>
+    <x:String x:Key="CurrencySymbol">¥</x:String>
     <Color x:Key="DarkBackgroundColor">#222222</Color>
     <Color x:Key="LightForegroundColor">#222222</Color>
     <Color x:Key="DarkForegroundColor">#FFFFFF</Color>
@@ -40,6 +43,20 @@
     <Color x:Key="LightSeparatorColor">#222222</Color>
     <Color x:Key="DarkSeparatorColor">#E7E7E7</Color>
     <Color x:Key="LightGrayColor">#eeeeee</Color>
+
+    <!--  NEUTRAL SURFACE / TEXT SCALE  -->
+    <!--  次级表面：嵌套区块（如地址编辑器）与卡片的层次区分  -->
+    <Color x:Key="SurfaceMutedColor">#F7F8FA</Color>
+    <!--  次要文字：说明、摘要、辅助提示  -->
+    <Color x:Key="TextSecondaryColor">#6B7280</Color>
+    <!--  弱化文字：占位、箭头、不可用项  -->
+    <Color x:Key="TextTertiaryColor">#9CA3AF</Color>
+    <!--  控件禁用态表面色  -->
+    <Color x:Key="DisabledSurfaceColor">#D1D5DB</Color>
+    <!--  强调色背景之上的柔和前景色  -->
+    <Color x:Key="OnAccentSoftColor">#D9F3E3</Color>
+    <!--  强调色背景之上的半透明叠加层  -->
+    <Color x:Key="OnAccentOverlayColor">#33FFFFFF</Color>
 
 
 </ResourceDictionary>

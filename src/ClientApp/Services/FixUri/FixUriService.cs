@@ -29,11 +29,14 @@ public class FixUriService : IFixUriService
 
         try
         {
-            if (!_settingsService.UseMocks && _settingsService.GatewayCatalogEndpointBase != _settingsService.DefaultEndpoint)
+            if (!_settingsService.UseMocks && !string.IsNullOrWhiteSpace(_settingsService.GatewayCatalogEndpointBase))
             {
                 foreach (var catalogItem in catalogItems)
                 {
-                    catalogItem.PictureUri = Path.Combine(_settingsService.GatewayCatalogEndpointBase, $"api/catalog/items/{catalogItem.Id}/pic?{ApiVersion}");
+                    var version = string.IsNullOrWhiteSpace(catalogItem.PictureFileName)
+                        ? catalogItem.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        : Uri.EscapeDataString(catalogItem.PictureFileName);
+                    catalogItem.PictureUri = $"{_settingsService.GatewayCatalogEndpointBase.TrimEnd('/')}/api/catalog/items/{catalogItem.Id}/pic?{ApiVersion}&v={version}";
                 }
             }
         }
