@@ -68,6 +68,22 @@
             <Setter Property="VerticalOptions" Value="Center" />
         </Style>
 
+        <!--  小号徽标：仅用于用户卡片的角色胶囊，不影响地址项复用的标准徽标  -->
+        <Style
+            x:Key="BadgeOnAccentSmallStyle"
+            BasedOn="{StaticResource BadgeOnAccentStyle}"
+            TargetType="Border">
+            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="StrokeShape" Value="RoundRectangle 7" />
+        </Style>
+
+        <Style
+            x:Key="BadgeTextSmallStyle"
+            BasedOn="{StaticResource BadgeTextStyle}"
+            TargetType="Label">
+            <Setter Property="FontSize" Value="9" />
+        </Style>
+
         <!--  =====  文字层次  =====  -->
         <Style x:Key="SectionTitleStyle" TargetType="Label">
             <Setter Property="FontAttributes" Value="Bold" />
@@ -288,10 +304,12 @@
                         <GradientStop Color="{StaticResource AccentColor}" Offset="1.0" />
                     </LinearGradientBrush>
                 </Border.Background>
+                <!--  两列布局：logo 固定最左、独立占列并垂直居中；右列三行。  -->
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
                     <!--
-                      头像位。当前 UserInfo 没有头像来源，先用图标占位；
-                      后续接入头像时只需把 Label 换成 Image，外层圆形容器与尺寸不变。
+                      头像位：双击触发 PickAvatarCommand 选图。
+                      未选图时显示占位图标，已选图（HasAvatar）时显示所选图片，
+                      圆形裁切由外层 Border 的 RoundRectangle 完成。
                     -->
                     <Border
                         WidthRequest="56"
@@ -300,52 +318,51 @@
                         StrokeShape="RoundRectangle 28"
                         StrokeThickness="0"
                         VerticalOptions="Center">
-                        <Label
-                            FontFamily="FontAwesome-Solid"
-                            FontSize="26"
-                            HorizontalOptions="Center"
-                            Text="{StaticResource ProfileIcon}"
-                            TextColor="{StaticResource WhiteColor}"
-                            VerticalOptions="Center" />
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding PickAvatarCommand}" NumberOfTapsRequired="2" />
+                        </Border.GestureRecognizers>
+                        <Grid>
+                            <Label
+                                FontFamily="FontAwesome-Solid"
+                                FontSize="26"
+                                HorizontalOptions="Center"
+                                IsVisible="{Binding HasAvatar, Converter={StaticResource InverseBoolConverter}}"
+                                Text="{StaticResource ProfileIcon}"
+                                TextColor="{StaticResource WhiteColor}"
+                                VerticalOptions="Center" />
+                            <Image
+                                Aspect="AspectFill"
+                                IsVisible="{Binding HasAvatar}"
+                                Source="{Binding AvatarPath}" />
+                        </Grid>
                     </Border>
 
                     <VerticalStackLayout
                         Grid.Column="1"
-                        Spacing="4"
+                        Spacing="2"
                         VerticalOptions="Center">
-                        <HorizontalStackLayout Spacing="2">
-                            <Label
-                                FontAttributes="Bold"
-                                FontSize="{StaticResource MidMediumSize}"
-                                Text="用户名："
-                                TextColor="{StaticResource WhiteColor}" />
-                            <Label
-                                FontSize="{StaticResource MidMediumSize}"
-                                LineBreakMode="TailTruncation"
-                                Text="{Binding AccountName}"
-                                TextColor="{StaticResource WhiteColor}" />
-                        </HorizontalStackLayout>
-                        <HorizontalStackLayout Spacing="2">
-                            <Label
-                                FontSize="{StaticResource MidMediumSize}"
-                                Text="昵称："
-                                TextColor="{StaticResource OnAccentSoftColor}" />
-                            <Label
-                                FontSize="{StaticResource MidMediumSize}"
-                                LineBreakMode="TailTruncation"
-                                Text="{Binding User.Name}"
-                                TextColor="{StaticResource OnAccentSoftColor}" />
-                        </HorizontalStackLayout>
-                        <!--  角色为空（含加载中）时整枚徽标隐藏，不留空胶囊  -->
+                        <!--  第一行：平台角色胶囊，小号、左对齐、置于昵称头顶；仅显示角色值，不带前缀  -->
                         <Border
                             HorizontalOptions="Start"
-                            IsVisible="{Binding PlatformRole, Converter={StaticResource IsNotNullOrEmptyConverter}}"
-                            Style="{StaticResource BadgeOnAccentStyle}">
-                            <HorizontalStackLayout Spacing="4">
-                                <Label Style="{StaticResource BadgeTextStyle}" Text="平台角色" />
-                                <Label Style="{StaticResource BadgeTextStyle}" Text="{Binding PlatformRole}" />
-                            </HorizontalStackLayout>
+                            IsVisible="{Binding IsLoadingIdentity, Converter={StaticResource InverseBoolConverter}}"
+                            Style="{StaticResource BadgeOnAccentSmallStyle}">
+                            <Label Style="{StaticResource BadgeTextSmallStyle}" Text="{Binding User.PlatformRole}" />
                         </Border>
+                        <!--  第二行：昵称，大一号、居中  -->
+                        <Label
+                            FontAttributes="Bold"
+                            FontSize="{StaticResource ExtraBigSize}"
+                            HorizontalOptions="Center"
+                            LineBreakMode="TailTruncation"
+                            Text="{Binding User.Name}"
+                            TextColor="{StaticResource WhiteColor}" />
+                        <!--  第三行：用户名，小字、居中  -->
+                        <Label
+                            FontSize="{StaticResource LittleSize}"
+                            HorizontalOptions="Center"
+                            LineBreakMode="TailTruncation"
+                            Text="{Binding AccountName}"
+                            TextColor="{StaticResource OnAccentSoftColor}" />
                     </VerticalStackLayout>
                 </Grid>
             </Border>
