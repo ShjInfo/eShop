@@ -26,6 +26,9 @@ public sealed class AccountRegistrationController(UserManager<ApplicationUser> u
         var user = string.IsNullOrWhiteSpace(subject) ? null : await users.FindByIdAsync(subject);
         if (user is null) return Unauthorized();
         var normalized = request.UserName.Trim();
+        var review = UsernameReviewPolicy.Review(normalized);
+        if (!review.Approved)
+            return UnprocessableEntity(new { message = review.Message });
         if (string.Equals(user.UserName, normalized, StringComparison.OrdinalIgnoreCase)) return Ok(new { userId = user.Id, message = "用户名未变化" });
         if (user.LastUsernameChangedAt.HasValue && DateTime.UtcNow < user.LastUsernameChangedAt.Value.AddYears(3))
             return Conflict($"用户名修改冷却至 {user.LastUsernameChangedAt.Value.AddYears(3):O}");

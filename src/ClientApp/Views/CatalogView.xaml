@@ -420,7 +420,7 @@
             x:Name="Products"
             Grid.Row="1"
             ItemSizingStrategy="MeasureFirstItem"
-            ItemsSource="{Binding Products, Mode=OneTime}"
+            ItemsSource="{Binding Products, Mode=OneWay}"
             RemainingItemsThreshold="4"
             RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}"
             SelectedItem="{Binding SelectedProduct, Mode=TwoWay}"
@@ -428,23 +428,6 @@
             SelectionChangedCommandParameter="{Binding SelectedItem, Source={RelativeSource Self}, x:DataType=CollectionView}"
             SelectionMode="Single"
             VerticalScrollBarVisibility="Never">
-            <!--<CollectionView.Header>
-                <Grid
-                    Padding="8"
-                    MinimumHeightRequest="200"
-                    RowDefinitions="*,Auto,Auto"
-                    RowSpacing="4">
-                    <Label
-                        Grid.Row="1"
-                        FontAttributes="Bold"
-                        FontSize="{StaticResource ExtraBigSize}"
-                        Text="Ready for a new adventure?" />
-                    <Label
-                        Grid.Row="2"
-                        FontSize="{StaticResource MediumSize}"
-                        Text="Start the season with the latest in clothing and equipment." />
-                </Grid>
-            </CollectionView.Header>-->
             <CollectionView.EmptyView>
                 <Label
                     HorizontalOptions="Center"

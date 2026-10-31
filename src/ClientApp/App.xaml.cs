@@ -43,9 +43,24 @@ public partial class App : Application
 
     private void InitApp()
     {
+        const string backendModeMigrationKey = "backend_mode_migration_v2";
+
         if (VersionTracking.IsFirstLaunchEver)
         {
-            _settingsService.UseMocks = true;
+            // Backend services are the normal runtime path. Keep mock data opt-in
+            // through the settings screen instead of enabling it on first launch.
+            _settingsService.UseMocks = false;
+        }
+
+        // Existing installations created by older builds persisted UseMocks=true.
+        // Migrate those users once so an upgrade starts against Identity and the
+        // other backend services without requiring a manual settings change.
+        if (!Preferences.Get(backendModeMigrationKey, false))
+        {
+            _settingsService.UseMocks = false;
+            if (_settingsService.IdentityEndpointBase.StartsWith("http://localhost:5223", StringComparison.OrdinalIgnoreCase))
+                _settingsService.IdentityEndpointBase = "https://localhost:5243";
+            Preferences.Set(backendModeMigrationKey, true);
         }
 
         if (!_settingsService.UseMocks)

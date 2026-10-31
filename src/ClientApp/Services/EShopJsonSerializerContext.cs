@@ -28,6 +28,10 @@ namespace eShop.ClientApp.Services;
 [JsonSerializable(typeof(Models.User.PasswordResetResponse))]
 [JsonSerializable(typeof(Models.User.ChangePasswordRequest))]
 [JsonSerializable(typeof(Models.User.ChangePasswordResponse))]
+[JsonSerializable(typeof(ViewModels.UpdateUsernameRequest))]
+[JsonSerializable(typeof(ViewModels.UpdateUsernameResponse))]
+[JsonSerializable(typeof(ViewModels.UpdateProfileRequest))]
+[JsonSerializable(typeof(ViewModels.UpdateProfileResponse))]
 internal partial class EShopJsonSerializerContext : JsonSerializerContext
 {
 }

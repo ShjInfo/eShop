@@ -55,8 +55,8 @@ public class RequestProvider(HttpMessageHandler _messageHandler, ClientErrorLogS
 
         return result;
         }
-        catch (HttpRequestException ex) { await _errorLogStore.AddAsync(ex, $"HTTP POST {uri}"); return default; }
-        catch (TaskCanceledException ex) { await _errorLogStore.AddAsync(ex, $"HTTP POST {uri}"); return default; }
+        catch (HttpRequestException ex) { await _errorLogStore.AddAsync(ex, $"HTTP POST {uri}"); throw; }
+        catch (TaskCanceledException ex) { await _errorLogStore.AddAsync(ex, $"HTTP POST {uri}"); throw; }
     }
 
     public async Task<bool> PostAsync<TRequest>(string uri, TRequest data, string token = "", string header = "")

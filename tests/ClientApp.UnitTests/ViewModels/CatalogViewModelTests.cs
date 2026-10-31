@@ -209,6 +209,23 @@ public class CatalogViewModelTests
     }
 
     [TestMethod]
+    public async Task ProductsAreAvailableAfterAsyncInitialization()
+    {
+        var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService);
+        var productsChanged = false;
+        catalogViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(CatalogViewModel.Products))
+                productsChanged = true;
+        };
+
+        await catalogViewModel.InitializeAsync();
+
+        Assert.IsTrue(productsChanged);
+        Assert.HasCount(5, catalogViewModel.Products);
+    }
+
+    [TestMethod]
     public async Task BrandsPropertyIsNotNullAfterViewModelInitializationTest()
     {
         var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService);

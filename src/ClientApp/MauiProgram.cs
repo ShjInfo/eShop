@@ -8,6 +8,7 @@ using eShop.ClientApp.Services.AppEnvironment;
 using eShop.ClientApp.Services.Basket;
 using eShop.ClientApp.Services.Catalog;
 using eShop.ClientApp.Services.FixUri;
+using eShop.ClientApp.Services.Feedback;
 using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services.Location;
 using eShop.ClientApp.Services.OpenUrl;
@@ -121,6 +122,7 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddSingleton<ISettingsService, SettingsService>();
         mauiAppBuilder.Services.AddSingleton<INavigationService, MauiNavigationService>();
         mauiAppBuilder.Services.AddSingleton<IDialogService, DialogService>();
+        mauiAppBuilder.Services.AddSingleton<IUserFeedbackService, UserFeedbackService>();
         mauiAppBuilder.Services.AddSingleton<IOpenUrlService, OpenUrlService>();
         mauiAppBuilder.Services.AddSingleton<IRequestProvider>(
             sp =>
@@ -218,6 +220,7 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddTransient<ProductManagementViewModel>();
         mauiAppBuilder.Services.AddTransient<ProductEditorViewModel>();
         mauiAppBuilder.Services.AddTransient<SettingsViewModel>();
+        mauiAppBuilder.Services.AddTransient<FeedbackOverlayViewModel>();
 
         return mauiAppBuilder;
     }

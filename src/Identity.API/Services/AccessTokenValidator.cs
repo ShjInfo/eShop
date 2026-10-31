@@ -9,8 +9,11 @@ namespace eShop.Identity.API.Services;
 
 public sealed class AccessTokenValidator(IConfiguration configuration)
 {
+    private const string DefaultIdentityUrl = "https://localhost:5243";
+    private string IdentityUrl => configuration["Identity:Url"] ?? DefaultIdentityUrl;
+
     private readonly IConfigurationManager<OpenIdConnectConfiguration> _configuration = new ConfigurationManager<OpenIdConnectConfiguration>(
-        $"{configuration["Identity:Url"] ?? "http://localhost:5223"}/.well-known/openid-configuration",
+        $"{configuration["Identity:Url"] ?? DefaultIdentityUrl}/.well-known/openid-configuration",
         new OpenIdConnectConfigurationRetriever(),
         new HttpDocumentRetriever(new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator }) { Timeout = TimeSpan.FromSeconds(10) }) { RequireHttps = false });
 
@@ -24,7 +27,7 @@ public sealed class AccessTokenValidator(IConfiguration configuration)
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKeys = metadata.SigningKeys,
                 ValidateIssuer = true,
-                ValidIssuers = [metadata.Issuer, configuration["Identity:Url"] ?? "http://localhost:5223"],
+                ValidIssuers = [metadata.Issuer, IdentityUrl],
                 ValidateAudience = false,
                 ValidateLifetime = true,
                 ClockSkew = TimeSpan.FromMinutes(1)

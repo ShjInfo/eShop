@@ -7,6 +7,7 @@ public class ServiceAuthenticationException : Exception
     }
 
     public ServiceAuthenticationException(string content)
+        : base(string.IsNullOrWhiteSpace(content) ? "服务认证失败。" : content)
     {
         Content = content;
     }

@@ -1,6 +1,6 @@
 namespace eShop.ClientApp.Views;
 
-public partial class AdminView : ContentPage
+public partial class AdminView : ContentPageBase
 {
     public AdminView() => InitializeComponent();
 

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
-<ContentPage
+<views:ContentPageBase
     x:Class="eShop.ClientApp.Views.SettingsView"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
@@ -9,6 +9,7 @@
     xmlns:converters="clr-namespace:eShop.ClientApp.Converters"
     xmlns:triggers="clr-namespace:eShop.ClientApp.Triggers"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views"
     Title="{DynamicResource SettingsTitle}"
     x:DataType="viewmodels:SettingsViewModel"
     Shell.FlyoutBehavior="Disabled"
@@ -353,4 +354,4 @@
         </StackLayout>
     </Grid>
     </ScrollView>
-</ContentPage>
+</views:ContentPageBase>

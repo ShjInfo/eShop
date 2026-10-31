@@ -10,9 +10,6 @@ namespace eShop.Identity.API.Controllers;
 [Authorize]
 public sealed class AccountPasswordController(UserManager<ApplicationUser> userManager) : ControllerBase
 {
-    [HttpPost("logout")]
-    public IActionResult Logout() => Ok(new { message = "已切换为游客状态。" });
-
     [HttpPost("change-password")]
     public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)
     {

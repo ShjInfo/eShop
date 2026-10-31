@@ -31,6 +31,7 @@ public partial class CatalogViewModel : ViewModelBase
     private readonly IShopService _shopService;
     public ObservableCollection<FilterGroupConfiguration> FilterGroups { get; } = new();
 
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasBasketItems))]
     [NotifyPropertyChangedFor(nameof(BasketBadgeText))]
@@ -414,6 +415,7 @@ public partial class CatalogViewModel : ViewModelBase
             HasMoreItems = false;
             _searchableProducts = products;
             RefreshProductNames();
+            OnPropertyChanged(nameof(Products));
             _searchReturnedNoResults = products.Length == 0;
         }
 
@@ -443,6 +445,9 @@ public partial class CatalogViewModel : ViewModelBase
             HasMoreItems = _products.Count < _totalItems && data.Count > 0;
             _searchableProducts = _products.ToArray();
             RefreshProductNames();
+            // Keep the binding valid even when a platform CollectionView does not
+            // observe the Reset notification from ObservableCollectionEx.
+            OnPropertyChanged(nameof(Products));
             _searchReturnedNoResults = replace && data.Count == 0;
         }
         finally { _isLoadingPage = false; }

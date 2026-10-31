@@ -1,6 +1,6 @@
 ﻿namespace eShop.ClientApp.Views;
 
-public partial class FiltersView : ContentPage
+public partial class FiltersView : ContentPageBase
 {
     private readonly CatalogViewModel _viewModel;
 

@@ -8,6 +8,7 @@ using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.AppEnvironment;
 using eShop.ClientApp.Services.RequestProvider;
 using eShop.ClientApp.Services.Settings;
+using eShop.ClientApp.Services.Feedback;
 using eShop.ClientApp.ViewModels.Base;
 using eShop.ClientApp.Views;
 using eShop.ClientApp.Messages;
@@ -25,6 +26,7 @@ public partial class ProfileViewModel : ViewModelBase
     private readonly IRequestProvider _requestProvider;
     private readonly ISettingsService _settingsService;
     private readonly IMediaPicker _mediaPicker;
+    private readonly IUserFeedbackService _feedbackService;
 
     [ObservableProperty] private UserInfo _user = UserInfo.Default;
     [ObservableProperty] private string _avatarPath;
@@ -81,8 +83,8 @@ public partial class ProfileViewModel : ViewModelBase
     [ObservableProperty] private bool _isCityPickerVisible;
     [ObservableProperty] private AddressBookEntry _editingAddress;
 
-    public ProfileViewModel(IAppEnvironmentService appEnvironmentService, IRequestProvider requestProvider, ISettingsService settingsService, INavigationService navigationService, IMediaPicker mediaPicker) : base(navigationService)
-    { _appEnvironmentService = appEnvironmentService; _requestProvider = requestProvider; _settingsService = settingsService; _mediaPicker = mediaPicker; }
+    public ProfileViewModel(IAppEnvironmentService appEnvironmentService, IRequestProvider requestProvider, ISettingsService settingsService, INavigationService navigationService, IMediaPicker mediaPicker, IUserFeedbackService feedbackService) : base(navigationService)
+    { _appEnvironmentService = appEnvironmentService; _requestProvider = requestProvider; _settingsService = settingsService; _mediaPicker = mediaPicker; _feedbackService = feedbackService; }
 
     private readonly List<ChinaRegionNode> _chinaRegions = new();
     public ObservableCollection<AddressBookEntry> Addresses { get; } = new();
@@ -205,24 +207,34 @@ public partial class ProfileViewModel : ViewModelBase
     [RelayCommand]
     private async Task SaveUsernameAsync()
     {
-        if (IsSavingUsername || string.IsNullOrWhiteSpace(EditableUsername)) return;
+        if (IsSavingUsername) return;
+        if (string.IsNullOrWhiteSpace(EditableUsername))
+        {
+            UsernameMessage = _feedbackService.Publish(FeedbackLevel.Warning, "用户名", "用户名不能为空。").Message;
+            return;
+        }
+        if (User.IsGuestIdentity)
+        {
+            UsernameMessage = _feedbackService.Publish(FeedbackLevel.Warning, "用户名", "请先登录后修改用户名。").Message;
+            return;
+        }
         IsSavingUsername = true;
         UsernameMessage = string.Empty;
         try
         {
             var token = await _appEnvironmentService.IdentityService.GetAuthTokenAsync();
             var endpoint = $"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/account/username";
-            await _requestProvider.PostAsync<UpdateUsernameRequest, UpdateUsernameResponse>(endpoint, new UpdateUsernameRequest(EditableUsername.Trim()), token);
+            var response = await _requestProvider.PostAsync<UpdateUsernameRequest, UpdateUsernameResponse>(endpoint, new UpdateUsernameRequest(EditableUsername.Trim()), token);
             User = UserInfo.UpdateModel(await _appEnvironmentService.IdentityService.GetUserInfoAsync());
             EditableUsername = User.PreferredUsername ?? string.Empty;
             OnPropertyChanged(nameof(DisplayName)); OnPropertyChanged(nameof(AccountName)); OnPropertyChanged(nameof(PlatformRole));
             WeakReferenceMessenger.Default.Send(new UserProfileUpdatedMessage());
-            UsernameMessage = "用户名已更新";
+            UsernameMessage = _feedbackService.Publish(FeedbackLevel.Success, "用户名", response?.Message ?? "用户名已更新").Message;
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[Profile] Save username failed: {ex}");
-            UsernameMessage = "用户名更新失败，请检查网络后重试。";
+            UsernameMessage = _feedbackService.PublishException(ex, "用户名更新失败", "用户名更新失败，请检查网络后重试。").Message;
         }
         finally { IsSavingUsername = false; }
     }
@@ -232,7 +244,7 @@ public partial class ProfileViewModel : ViewModelBase
     {
         if (IsSavingProfile || string.IsNullOrWhiteSpace(EditableNickname))
         {
-            ProfileMessage = "昵称不能为空。";
+            ProfileMessage = _feedbackService.Publish(FeedbackLevel.Warning, "个人资料", "昵称不能为空。").Message;
             return;
         }
 
@@ -242,7 +254,7 @@ public partial class ProfileViewModel : ViewModelBase
         {
             var token = await _appEnvironmentService.IdentityService.GetAuthTokenAsync();
             var endpoint = $"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/account/profile";
-            await _requestProvider.PostAsync<UpdateProfileRequest, UpdateProfileResponse>(
+            var response = await _requestProvider.PostAsync<UpdateProfileRequest, UpdateProfileResponse>(
                 endpoint,
                 new UpdateProfileRequest(EditableNickname.Trim(), EditableEmail?.Trim(), EditablePhoneNumber?.Trim()),
                 token);
@@ -255,31 +267,43 @@ public partial class ProfileViewModel : ViewModelBase
             OnPropertyChanged(nameof(AccountName));
             OnPropertyChanged(nameof(PlatformRole));
             WeakReferenceMessenger.Default.Send(new UserProfileUpdatedMessage());
-            ProfileMessage = "个人资料已更新";
+            ProfileMessage = _feedbackService.Publish(FeedbackLevel.Success, "个人资料", response?.Message ?? "个人资料已更新").Message;
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[Profile] Save profile failed: {ex}");
-            ProfileMessage = "个人资料更新失败，请检查网络后重试。";
+            ProfileMessage = _feedbackService.PublishException(ex, "个人资料更新失败", "个人资料更新失败，请检查网络后重试。").Message;
         }
         finally { IsSavingProfile = false; }
     }
     [RelayCommand] private async Task ResetCustomerPasswordAsync()
     {
         if (!IsPlatformAdmin || string.IsNullOrWhiteSpace(ResetUserId)) return;
-        var token = await _appEnvironmentService.IdentityService.GetAuthTokenAsync();
-        var uri = $"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/admin/users/{Uri.EscapeDataString(ResetUserId.Trim())}/reset-password";
-        var result = await _requestProvider.PostAsync<PasswordResetRequest, PasswordResetResponse>(uri, new PasswordResetRequest(ResetUserId.Trim(), string.IsNullOrWhiteSpace(ResetPassword) ? "123456" : ResetPassword), token);
-        ResetMessage = result?.Message ?? "密码复位失败";
+        try
+        {
+            var token = await _appEnvironmentService.IdentityService.GetAuthTokenAsync();
+            var uri = $"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/admin/users/{Uri.EscapeDataString(ResetUserId.Trim())}/reset-password";
+            var result = await _requestProvider.PostAsync<PasswordResetRequest, PasswordResetResponse>(uri, new PasswordResetRequest(ResetUserId.Trim(), string.IsNullOrWhiteSpace(ResetPassword) ? "123456" : ResetPassword), token);
+            ResetMessage = _feedbackService.Publish(result is null ? FeedbackLevel.Error : FeedbackLevel.Success, "密码复位", result?.Message ?? "密码复位失败").Message;
+        }
+        catch (Exception ex) { ResetMessage = _feedbackService.PublishException(ex, "密码复位失败", "密码复位失败，请稍后重试。").Message; }
     }
     [RelayCommand] private async Task ChangePasswordAsync()
     {
-        if (string.IsNullOrWhiteSpace(CurrentPassword) || string.IsNullOrWhiteSpace(NewPassword) || NewPassword != ConfirmPassword) { PasswordMessage = "请填写完整密码并确认两次输入一致。"; return; }
-        var token = await _appEnvironmentService.IdentityService.GetAuthTokenAsync();
-        var uri = $"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/account/change-password";
-        var result = await _requestProvider.PostAsync<ChangePasswordRequest, ChangePasswordResponse>(uri, new ChangePasswordRequest(CurrentPassword, NewPassword, ConfirmPassword), token);
-        PasswordMessage = result?.Message ?? "密码修改失败";
-        if (result is not null) CurrentPassword = NewPassword = ConfirmPassword = string.Empty;
+        if (string.IsNullOrWhiteSpace(CurrentPassword) || string.IsNullOrWhiteSpace(NewPassword) || NewPassword != ConfirmPassword)
+        {
+            PasswordMessage = _feedbackService.Publish(FeedbackLevel.Warning, "密码修改", "请填写完整密码并确认两次输入一致。").Message;
+            return;
+        }
+        try
+        {
+            var token = await _appEnvironmentService.IdentityService.GetAuthTokenAsync();
+            var uri = $"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/account/change-password";
+            var result = await _requestProvider.PostAsync<ChangePasswordRequest, ChangePasswordResponse>(uri, new ChangePasswordRequest(CurrentPassword, NewPassword, ConfirmPassword), token);
+            PasswordMessage = _feedbackService.Publish(result is null ? FeedbackLevel.Error : FeedbackLevel.Success, "密码修改", result?.Message ?? "密码修改失败").Message;
+            if (result is not null) CurrentPassword = NewPassword = ConfirmPassword = string.Empty;
+        }
+        catch (Exception ex) { PasswordMessage = _feedbackService.PublishException(ex, "密码修改失败", "密码修改失败，请稍后重试。").Message; }
     }
     [RelayCommand] private void AddAddress()
     {

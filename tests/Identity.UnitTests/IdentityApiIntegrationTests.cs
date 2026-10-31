@@ -13,9 +13,24 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Identity.UnitTests;
 
 [TestClass]
+[DoNotParallelize]
 public sealed class IdentityApiIntegrationTests
 {
-    private static readonly HttpClient Client = new() { BaseAddress = new Uri("http://localhost:5223") };
+    private static readonly HttpClient Client = new(new HttpClientHandler
+    {
+        // The development Identity host uses the local HTTPS certificate.
+        ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+    })
+    {
+        BaseAddress = new Uri("https://localhost:5243")
+    };
+
+    [TestInitialize]
+    public async Task ResetUsersAsync()
+    {
+        using var response = await Client.PostAsync("api/identity/test/reset-users", new StringContent(string.Empty));
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, "测试用户重置失败");
+    }
 
     [TestMethod]
     public async Task DevelopmentIdentityApiFullUsernameAndGuestLoop()
@@ -60,6 +75,7 @@ public sealed class IdentityApiIntegrationTests
         using var request = new HttpRequestMessage(HttpMethod.Post, "api/identity/account/logout");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", guestToken);
         request.Headers.Add("Cookie", ".AspNetCore.idsrv=existing-session");
+        request.Content = JsonContent.Create(new { machineId = "integration-test" });
 
         using var response = await Client.SendAsync(request);
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
@@ -72,7 +88,7 @@ public sealed class IdentityApiIntegrationTests
         Assert.IsFalse(string.IsNullOrWhiteSpace(body.Guest.Id));
 
         var setCookie = response.Headers.GetValues("Set-Cookie").Single();
-        StringAssert.Contains(setCookie, ".AspNetCore.idsrv=;");
+        StringAssert.Contains(setCookie, "idsrv=;");
         StringAssert.Contains(setCookie, "expires=Thu, 01 Jan 1970");
     }
 

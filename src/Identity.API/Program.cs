@@ -14,11 +14,19 @@ builder.Services.AddMigration<ApplicationDbContext, UsersSeed>();
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
         .AddEntityFrameworkStores<ApplicationDbContext>()
         .AddDefaultTokenProviders();
-builder.Services.AddAuthentication()
+builder.Services.AddAuthentication(options =>
+    {
+        options.DefaultAuthenticateScheme = "Bearer";
+        options.DefaultChallengeScheme = "Bearer";
+    })
     .AddJwtBearer("Bearer", options =>
     {
-        options.Authority = builder.Configuration["Identity:Url"] ?? "http://localhost:5223";
+        options.Authority = builder.Configuration["Identity:Url"] ?? "https://localhost:5243";
         options.RequireHttpsMetadata = false;
+        options.BackchannelHttpHandler = new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+        };
         options.TokenValidationParameters.ValidateAudience = false;
     });
 builder.Services.AddSingleton<eShop.Identity.API.Services.AccessTokenValidator>();
@@ -29,7 +37,9 @@ builder.Services.AddAuthorizationBuilder()
 
 builder.Services.AddIdentityServer(options =>
 {
-    //options.IssuerUri = "null";
+    // Keep the issuer stable when both the HTTP and HTTPS development listeners
+    // are enabled. Clients and token validators use the HTTPS endpoint.
+    options.IssuerUri = builder.Configuration["Identity:Url"] ?? "https://localhost:5243";
     options.Authentication.CookieLifetime = TimeSpan.FromHours(2);
 
     options.Events.RaiseErrorEvents = true;

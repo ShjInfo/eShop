@@ -1,11 +1,12 @@
 ﻿<?xml version="1.0" encoding="UTF-8" ?>
 
-<ContentPage
+<views:ContentPageBase
     x:Class="eShop.ClientApp.Views.FiltersView"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:ios="clr-namespace:Microsoft.Maui.Controls.PlatformConfiguration.iOSSpecific;assembly=Microsoft.Maui.Controls"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views"
     x:DataType="viewmodels:CatalogViewModel"
     BackgroundColor="#66000000"
     Shell.PresentationMode="ModalAnimated">
@@ -48,4 +49,4 @@
             </VerticalStackLayout>
         </Border>
     </Grid>
-</ContentPage>
+</views:ContentPageBase>

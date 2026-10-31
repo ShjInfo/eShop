@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage x:Class="eShop.ClientApp.Views.AdminView"
+<views:ContentPageBase x:Class="eShop.ClientApp.Views.AdminView"
              xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:views="clr-namespace:eShop.ClientApp.Views"
              Title="管理">
     <ScrollView>
         <VerticalStackLayout Padding="20" Spacing="12">
@@ -40,4 +41,4 @@
             <Button Text="保存属性组合" Clicked="OnSaveCombinationClicked" />
         </VerticalStackLayout>
     </ScrollView>
-</ContentPage>
+</views:ContentPageBase>

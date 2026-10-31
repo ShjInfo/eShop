@@ -3,25 +3,22 @@ using eShop.Identity.API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 namespace eShop.Identity.API.Controllers;
 
 [ApiController]
 [Route("api/identity/account")]
-public sealed class MachineBindingController(ApplicationDbContext db, ILogger<MachineBindingController> logger, IConfiguration configuration, eShop.Identity.API.Services.AccessTokenValidator tokenValidator) : ControllerBase
+public sealed class MachineBindingController(ApplicationDbContext db, ILogger<MachineBindingController> logger, IConfiguration configuration) : ControllerBase
 {
     [HttpPost("machine-binding")]
-    [AllowAnonymous]
+    [Authorize]
     public async Task<IActionResult> Bind([FromBody] MachineBindingRequest request, CancellationToken ct)
     {
-        var bearer = Request.Headers.Authorization.ToString();
-        if (!bearer.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return Unauthorized();
-        var token = bearer[7..].Trim();
-        var principal = await tokenValidator.ValidateAsync(token, ct);
-        if (principal is null) return Unauthorized();
-        var subject = principal.FindFirst("sub")?.Value;
+        var subject = User.FindFirst("sub")?.Value
+            ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(request.MachineId)) return Unauthorized();
-        var tokenMachineId = principal.FindFirst("machine_id")?.Value;
+        var tokenMachineId = User.FindFirst("machine_id")?.Value;
         if (!string.IsNullOrWhiteSpace(tokenMachineId) && !string.Equals(tokenMachineId, request.MachineId.Trim(), StringComparison.Ordinal))
             return Unauthorized();
         var now = DateTime.UtcNow;
