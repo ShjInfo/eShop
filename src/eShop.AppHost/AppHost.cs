@@ -1,7 +1,24 @@
 using System.IO.Pipes;
 using eShop.AppHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.EventLog;
 
 var builder = DistributedApplication.CreateBuilder(args);
+
+// AppHost 是开发期桌面进程。Windows 事件日志源 ".NET Runtime" 位于
+// HKLM 下且默认只授予 TrustedInstaller 写权限，未提权运行时（Medium 完整性级别）
+// 任何一条 Warning/Error 走 EventLog provider 都会抛 Win32 错误 5，而
+// LoggerFactory 会把这个异常抛回调用方，最终把真正的启动错误盖掉并直接终止进程。
+// 这里把该 provider 的日志级别过滤为 None，让 AppHost 只写控制台。
+// CA1416：调用点已由 OperatingSystem.IsWindows() 保护，但分析器无法穿透 lambda。
+#pragma warning disable CA1416
+if (OperatingSystem.IsWindows())
+{
+    builder.Services.AddLogging(logging =>
+        logging.AddFilter<EventLogLoggerProvider>(category: null, level: LogLevel.None));
+}
+#pragma warning restore CA1416
 
 builder.AddForwardedHeaders();
 
