@@ -10,7 +10,7 @@ namespace eShop.ClientApp.Services.RequestProvider;
 
 public class RequestProvider(HttpMessageHandler _messageHandler, ClientErrorLogStore _errorLogStore) : IRequestProvider
 {
-    private readonly Lazy<HttpClient> _httpClient =
+    private Lazy<HttpClient> _httpClient =
         new(() =>
             {
                 var httpClient = _messageHandler is not null ? new HttpClient(_messageHandler) : new HttpClient();
@@ -32,8 +32,24 @@ public class RequestProvider(HttpMessageHandler _messageHandler, ClientErrorLogS
 
         return result;
         }
+        catch (ObjectDisposedException ex)
+        {
+            ResetHttpClient();
+            await _errorLogStore.AddAsync(ex, $"HTTP GET reset {uri}");
+            return default;
+        }
         catch (HttpRequestException ex) { await _errorLogStore.AddAsync(ex, $"HTTP GET {uri}"); return default; }
         catch (TaskCanceledException ex) { await _errorLogStore.AddAsync(ex, $"HTTP GET {uri}"); return default; }
+    }
+
+    private void ResetHttpClient()
+    {
+        Interlocked.Exchange(ref _httpClient, new Lazy<HttpClient>(() =>
+        {
+            var httpClient = new HttpClient();
+            httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            return httpClient;
+        }, LazyThreadSafetyMode.ExecutionAndPublication));
     }
 
     public async Task<TResult?> PostAsync<TRequest, TResult>(string uri, TRequest data, string token = "", string header = "")
