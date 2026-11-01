@@ -188,6 +188,7 @@ public partial class CatalogViewModel : ViewModelBase
 
     public override async Task InitializeAsync()
     {
+        System.Diagnostics.Debug.WriteLine($"[CatalogRetry] InitializeAsync entered initialized={_initialized} loaded={_catalogLoaded}");
         if (_initialized)
         {
             return;
@@ -195,6 +196,7 @@ public partial class CatalogViewModel : ViewModelBase
 
         _initialized = true;
         _feedbackService.SetConnectionState(true);
+        System.Diagnostics.Debug.WriteLine("[CatalogRetry] Connection feedback shown; loading first catalog page");
         await IsBusyFor(
             async () =>
             {
@@ -202,11 +204,13 @@ public partial class CatalogViewModel : ViewModelBase
               {
                 // Get Catalog, Brands and Types
                 var products = await LoadFirstPageAsync();
+                System.Diagnostics.Debug.WriteLine($"[CatalogRetry] Catalog request completed products={products.Length}");
                 // Product data is the primary Catalog payload. Optional filter
                 // or header services must not make a usable catalog look offline.
                 _catalogLoaded = products.Length > 0;
                 if (!_catalogLoaded)
                 {
+                    System.Diagnostics.Debug.WriteLine("[CatalogRetry] Catalog returned zero products; scheduling retry");
                     throw new InvalidOperationException("Catalog returned no products while the backend is starting.");
                 }
                 if (_shopService is not null)
@@ -232,9 +236,11 @@ public partial class CatalogViewModel : ViewModelBase
                 _initializationAttempts = 0;
                 await RefreshHeaderAsync();
                 _feedbackService.SetConnectionState(false);
+                System.Diagnostics.Debug.WriteLine("[CatalogRetry] Catalog ready; connection feedback closed");
               }
               catch (Exception ex)
               {
+                System.Diagnostics.Debug.WriteLine($"[CatalogRetry] Initialization failed attempt={_initializationAttempts + 1}: {ex.GetType().Name}: {ex.Message}");
                 _feedbackService.SetConnectionState(false);
                 System.Diagnostics.Debug.WriteLine($"[Catalog] Initialization failed: {ex}");
                 if (_catalogLoaded && _products.Count > 0) return;
@@ -257,15 +263,18 @@ public partial class CatalogViewModel : ViewModelBase
     private async Task RetryUntilCatalogReadyAsync()
     {
         if (Interlocked.Exchange(ref _retryLoopRunning, 1) == 1) return;
+        System.Diagnostics.Debug.WriteLine("[CatalogRetry] Retry loop started");
         try
         {
             var delay = TimeSpan.FromSeconds(2);
             while (!_catalogLoaded)
             {
                 await Task.Delay(delay);
+                System.Diagnostics.Debug.WriteLine($"[CatalogRetry] Retrying after {delay.TotalSeconds:0}s");
                 _initialized = false;
                 _initializationAttempts = 0;
                 await InitializeAsync();
+                System.Diagnostics.Debug.WriteLine($"[CatalogRetry] Retry completed loaded={_catalogLoaded} products={_products.Count}");
                 if (_catalogLoaded) break;
                 delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
             }
@@ -277,6 +286,7 @@ public partial class CatalogViewModel : ViewModelBase
             {
                 _connectionDialogShown = false;
                 _feedbackService.SetConnectionState(false);
+                System.Diagnostics.Debug.WriteLine("[CatalogRetry] Retry loop finished; connection feedback closed");
             }
         }
     }
