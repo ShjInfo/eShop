@@ -73,6 +73,7 @@ public partial class CatalogViewModel : ViewModelBase
     private bool _catalogLoaded;
     private bool _searchReturnedNoResults;
     private bool _connectionDialogShown;
+    private int _retryLoopRunning;
     private int _initializationAttempts;
     private const int PageSize = 20;
     private int _pageIndex;
@@ -193,6 +194,7 @@ public partial class CatalogViewModel : ViewModelBase
         }
 
         _initialized = true;
+        _feedbackService.SetConnectionState(true);
         await IsBusyFor(
             async () =>
             {
@@ -202,7 +204,11 @@ public partial class CatalogViewModel : ViewModelBase
                 var products = await LoadFirstPageAsync();
                 // Product data is the primary Catalog payload. Optional filter
                 // or header services must not make a usable catalog look offline.
-                _catalogLoaded = true;
+                _catalogLoaded = products.Length > 0;
+                if (!_catalogLoaded)
+                {
+                    throw new InvalidOperationException("Catalog returned no products while the backend is starting.");
+                }
                 if (_shopService is not null)
                 {
                     FilterGroups.Clear();
@@ -225,6 +231,7 @@ public partial class CatalogViewModel : ViewModelBase
 
                 _initializationAttempts = 0;
                 await RefreshHeaderAsync();
+                _feedbackService.SetConnectionState(false);
               }
               catch (Exception ex)
               {
@@ -241,9 +248,37 @@ public partial class CatalogViewModel : ViewModelBase
                 {
                     _connectionDialogShown = true;
                     _feedbackService.Publish(FeedbackLevel.Error, "连接异常", "暂时无法连接后台，系统会在页面恢复或下次操作时重试。");
+                    _ = RetryUntilCatalogReadyAsync();
                 }
               }
             });
+    }
+
+    private async Task RetryUntilCatalogReadyAsync()
+    {
+        if (Interlocked.Exchange(ref _retryLoopRunning, 1) == 1) return;
+        try
+        {
+            var delay = TimeSpan.FromSeconds(2);
+            while (!_catalogLoaded)
+            {
+                await Task.Delay(delay);
+                _initialized = false;
+                _initializationAttempts = 0;
+                await InitializeAsync();
+                if (_catalogLoaded) break;
+                delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
+            }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _retryLoopRunning, 0);
+            if (_catalogLoaded)
+            {
+                _connectionDialogShown = false;
+                _feedbackService.SetConnectionState(false);
+            }
+        }
     }
 
     public async Task RefreshHeaderAsync()
