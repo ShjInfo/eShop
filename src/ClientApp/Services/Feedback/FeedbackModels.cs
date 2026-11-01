@@ -35,6 +35,10 @@ public sealed record FeedbackMessage(
 public interface IUserFeedbackService
 {
     ObservableCollection<FeedbackMessage> Messages { get; }
+    bool IsConnecting { get; }
+    string ConnectionMessage { get; }
+    event EventHandler? ConnectionChanged;
+    void SetConnectionState(bool isConnecting, string message = "正在连接服务器，请稍候...");
 
     FeedbackMessage Publish(FeedbackLevel level, string title, string message);
 
@@ -45,6 +49,9 @@ public interface IUserFeedbackService
 
 public sealed class UserFeedbackService : IUserFeedbackService
 {
+    public bool IsConnecting { get; private set; }
+    public string ConnectionMessage { get; private set; } = "正在连接服务器，请稍候...";
+    public event EventHandler? ConnectionChanged;
     public ObservableCollection<FeedbackMessage> Messages { get; } = new();
 
     public FeedbackMessage Publish(FeedbackLevel level, string title, string message)
@@ -79,6 +86,13 @@ public sealed class UserFeedbackService : IUserFeedbackService
     }
 
     public void Clear() => Messages.Clear();
+
+    public void SetConnectionState(bool isConnecting, string message = "正在连接服务器，请稍候...")
+    {
+        IsConnecting = isConnecting;
+        ConnectionMessage = message;
+        ConnectionChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     private static string? ExtractBackendMessage(string? raw)
     {

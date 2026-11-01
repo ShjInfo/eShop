@@ -9,6 +9,7 @@ using eShop.ClientApp.Services.AppEnvironment;
 using eShop.ClientApp.Services.Navigation;
 using eShop.ClientApp.Services.Settings;
 using eShop.ClientApp.Services.Shops;
+using eShop.ClientApp.Services.Feedback;
 using eShop.ClientApp.Models.Shops;
 using eShop.ClientApp.ViewModels.Base;
 
@@ -29,6 +30,7 @@ public partial class CatalogViewModel : ViewModelBase
     private IReadOnlyList<CatalogItem> _searchableProducts = Array.Empty<CatalogItem>();
     private readonly SemaphoreSlim _headerRefreshLock = new(1, 1);
     private readonly IShopService _shopService;
+    private readonly IUserFeedbackService _feedbackService;
     public ObservableCollection<FilterGroupConfiguration> FilterGroups { get; } = new();
 
 
@@ -97,12 +99,14 @@ public partial class CatalogViewModel : ViewModelBase
         IAppEnvironmentService appEnvironmentService,
         ISettingsService settingsService,
         INavigationService navigationService = null!,
-        IShopService? shopService = null)
+        IShopService? shopService = null,
+        IUserFeedbackService? feedbackService = null)
         : base(navigationService)
     {
         _appEnvironmentService = appEnvironmentService;
         _settingsService = settingsService;
         _shopService = shopService!;
+        _feedbackService = feedbackService ?? new UserFeedbackService();
 
         _products = new ObservableCollectionEx<CatalogItem>();
         _brands = new ObservableCollectionEx<CatalogBrandSelectionViewModel>();
@@ -224,7 +228,7 @@ public partial class CatalogViewModel : ViewModelBase
               }
               catch (Exception ex)
               {
-                IsConnecting = false;
+                _feedbackService.SetConnectionState(false);
                 System.Diagnostics.Debug.WriteLine($"[Catalog] Initialization failed: {ex}");
                 if (_catalogLoaded && _products.Count > 0) return;
                 if (++_initializationAttempts < 4)
@@ -236,7 +240,7 @@ public partial class CatalogViewModel : ViewModelBase
                 else if (!_connectionDialogShown)
                 {
                     _connectionDialogShown = true;
-                    _ = ShowConnectionDialogAsync();
+                    _feedbackService.Publish(FeedbackLevel.Error, "连接异常", "暂时无法连接后台，系统会在页面恢复或下次操作时重试。");
                 }
               }
             });
@@ -244,10 +248,10 @@ public partial class CatalogViewModel : ViewModelBase
 
     public async Task RefreshHeaderAsync()
     {
-        IsConnecting = true;
+        _feedbackService.SetConnectionState(true);
         if (!_catalogLoaded)
         {
-            IsConnecting = false;
+            _feedbackService.SetConnectionState(false);
             return;
         }
 
@@ -303,7 +307,7 @@ public partial class CatalogViewModel : ViewModelBase
         }
         finally
         {
-            IsConnecting = false;
+            _feedbackService.SetConnectionState(false);
             _headerRefreshLock.Release();
         }
     }

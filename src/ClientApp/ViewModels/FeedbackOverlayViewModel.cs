@@ -14,6 +14,7 @@ public sealed class FeedbackOverlayViewModel : ObservableObject
     }
 
     public ObservableCollection<FeedbackMessage> Messages => _feedbackService.Messages;
+    public IUserFeedbackService FeedbackService => _feedbackService;
 
     public void Dismiss(FeedbackMessage message)
     {

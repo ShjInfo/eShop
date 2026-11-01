@@ -30,8 +30,13 @@ public sealed class FeedbackOverlayView : Grid
 
         Children.Add(_messagesLayout);
         _viewModel.Messages.CollectionChanged += OnMessagesChanged;
+        _feedbackService.ConnectionChanged += OnConnectionChanged;
         Rebuild();
     }
+
+    private IUserFeedbackService _feedbackService => _viewModel.FeedbackService;
+
+    private void OnConnectionChanged(object? sender, EventArgs e) => MainThread.BeginInvokeOnMainThread(Rebuild);
 
     private void OnMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
         MainThread.BeginInvokeOnMainThread(Rebuild);
@@ -39,6 +44,22 @@ public sealed class FeedbackOverlayView : Grid
     private void Rebuild()
     {
         _messagesLayout.Children.Clear();
+        if (_feedbackService.IsConnecting)
+        {
+            _messagesLayout.Children.Add(new Border
+            {
+                BackgroundColor = Color.FromArgb("#F2FFFFFF"),
+                Stroke = Colors.SteelBlue,
+                StrokeThickness = 2,
+                StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(10) },
+                Padding = 12,
+                Content = new HorizontalStackLayout
+                {
+                    Spacing = 10,
+                    Children = { new ActivityIndicator { IsRunning = true }, new Label { Text = _feedbackService.ConnectionMessage, TextColor = Colors.Black, VerticalOptions = LayoutOptions.Center } }
+                }
+            });
+        }
         foreach (var feedback in _viewModel.Messages.Take(4).Where(message => !_dismissedMessages.Contains(message)))
         {
             var accent = feedback.Level switch
