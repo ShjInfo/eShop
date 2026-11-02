@@ -25,6 +25,15 @@ public sealed class AccountSessionController(eShop.Identity.API.Data.Application
                 var subject = jwt.Subject;
                 if (!string.IsNullOrWhiteSpace(subject) && jwt.ValidTo > DateTime.UtcNow)
                 {
+                    var existing = await db.Users.FindAsync(new object[] { subject }, cancellationToken);
+                    var machineId = request?.MachineId?.Trim();
+                    if (existing is not null)
+                    {
+                        if (!string.IsNullOrWhiteSpace(machineId)) existing.MachineId = machineId;
+                        existing.FirstActivedTime ??= DateTime.UtcNow;
+                        existing.LastActivityAt = DateTime.UtcNow;
+                        await db.SaveChangesAsync(cancellationToken);
+                    }
                     return Ok(new
                     {
                         access_token = accessToken,
