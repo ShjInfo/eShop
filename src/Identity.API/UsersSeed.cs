@@ -102,6 +102,8 @@ public class UsersSeed(
         foreach (var role in new[] { "Administrators", "ShopAdministrator", "Forum Moderators", "Registered", "Guests", "Vendors", "SalesManager", "AfterSale", "Accountant", "Cashier", "PlatformAdministrators" })
             await EnsureRoleAsync(role);
         var admin = await EnsureSystemAdminAsync();
+        await EnsureUserRoleAsync(alice, "Registered");
+        await EnsureUserRoleAsync(bob, "Registered");
         await EnsurePlatformAdminRoleAsync(admin);
         await EnsureUserRoleAsync(admin, "Registered");
 
@@ -136,7 +138,21 @@ public class UsersSeed(
     private async Task EnsureUserRoleAsync(ApplicationUser user, string roleName)
     {
         if (!await userManager.IsInRoleAsync(user, roleName))
-            await userManager.AddToRoleAsync(user, roleName);
+        {
+            var result = await userManager.AddToRoleAsync(user, roleName);
+            if (!result.Succeeded) throw new InvalidOperationException(result.Errors.First().Description);
+        }
+        if (roleName == "Registered" && await userManager.IsInRoleAsync(user, "Guests"))
+        {
+            var result = await userManager.RemoveFromRoleAsync(user, "Guests");
+            if (!result.Succeeded) throw new InvalidOperationException(result.Errors.First().Description);
+        }
+        if (roleName == "Registered" && user.GuestExpiresAt.HasValue)
+        {
+            user.GuestExpiresAt = null;
+            var result = await userManager.UpdateAsync(user);
+            if (!result.Succeeded) throw new InvalidOperationException(result.Errors.First().Description);
+        }
     }
 
     private async Task RemovePlatformAdminRoleAsync(ApplicationUser user)
@@ -213,6 +229,8 @@ public class UsersSeed(
                 throw new InvalidOperationException(createResult.Errors.First().Description);
         }
 
+        await EnsureUserRoleAsync(owner, "Registered");
+        await EnsureUserRoleAsync(owner, "ShopAdministrator");
         var ownerClaims = await userManager.GetClaimsAsync(owner);
         var existingBindings = ownerClaims.Where(claim => claim.Type == "global_person_id").ToArray();
         var expectedBinding = options.GlobalPersonId.ToString("D");
