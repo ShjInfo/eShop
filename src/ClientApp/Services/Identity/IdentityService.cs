@@ -72,7 +72,7 @@ public class IdentityService : IIdentityService
         var token = await GetAuthTokenAsync().ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(token))
         {
-            using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler);
+            using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler, disposeHandler: false);
             var endpoint = $"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/account/logout";
             try
             {
@@ -216,7 +216,7 @@ public class IdentityService : IIdentityService
     {
         var token = await GetAuthTokenAsync().ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(token)) return false;
-        using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler);
+        using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler, disposeHandler: false);
         client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
         var endpoint = $"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/account/heartbeat";
         try
@@ -232,7 +232,7 @@ public class IdentityService : IIdentityService
     {
         try
         {
-        using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler);
+        using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler, disposeHandler: false);
         var authority = string.IsNullOrWhiteSpace(_settingsService.IdentityEndpointBase) ? "https://localhost:5243" : _settingsService.IdentityEndpointBase.TrimEnd('/');
         using var response = await client.PostAsJsonAsync($"{authority}/api/identity/account/session", new { machineId = _settingsService.MachineId }).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode) return string.Empty;
@@ -271,3 +271,4 @@ public class IdentityService : IIdentityService
         return new OidcClient(options);
     }
 }
+

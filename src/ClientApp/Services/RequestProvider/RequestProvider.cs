@@ -13,7 +13,7 @@ public class RequestProvider(HttpMessageHandler _messageHandler, ClientErrorLogS
     private Lazy<HttpClient> _httpClient =
         new(() =>
             {
-                var httpClient = _messageHandler is not null ? new HttpClient(_messageHandler) : new HttpClient();
+                var httpClient = _messageHandler is not null ? new HttpClient(_messageHandler, disposeHandler: false) : new HttpClient();
                 httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
                 return httpClient;
             },
@@ -235,3 +235,4 @@ public class RequestProvider(HttpMessageHandler _messageHandler, ClientErrorLogS
         return JsonContent.Create(data, typeInfo);
     }
 }
+
