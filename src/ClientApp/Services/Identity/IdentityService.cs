@@ -100,6 +100,8 @@ public class IdentityService : IIdentityService
         {
             using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler, disposeHandler: false);
             var endpoint = $"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/account/logout";
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            client.DefaultRequestHeaders.TryAddWithoutValidation("X-Machine-Id", _settingsService.MachineId);
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
