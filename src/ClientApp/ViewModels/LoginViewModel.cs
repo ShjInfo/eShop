@@ -76,7 +76,7 @@ public partial class LoginViewModel : ViewModelBase
                 if (isAuthenticated)
                 {
                     NavigationService.SetAuthenticationState(true);
-                    await NavigationService.NavigateToAsync("//Main/Catalog");
+                    await Shell.Current.GoToAsync("//Main/Catalog");
                 }
             });
     }
@@ -94,7 +94,7 @@ public partial class LoginViewModel : ViewModelBase
                 if (loginSuccess)
                 {
                     NavigationService.SetAuthenticationState(true);
-                    await NavigationService.NavigateToAsync("//Main/Catalog");
+                    await Shell.Current.GoToAsync("//Main/Catalog");
                 }
             });
     }
