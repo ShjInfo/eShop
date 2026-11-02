@@ -66,6 +66,8 @@
             VerticalOptions="Start" />
 
         <VerticalStackLayout Grid.Row="2" Spacing="6" Margin="8">
+        <Entry Placeholder="用户名" Text="{Binding UserName.Value}" BackgroundColor="White" TextColor="Black" />
+        <Entry Placeholder="密码" IsPassword="True" Text="{Binding Password.Value}" BackgroundColor="White" TextColor="Black" />
         <Button
               Grid.Row="2"
               Grid.Column="0"
