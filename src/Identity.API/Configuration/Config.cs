@@ -56,7 +56,7 @@ namespace eShop.Identity.API.Configuration
                 {
                     ClientId = "maui",
                     ClientName = "eShop MAUI OpenId Client",
-                    AllowedGrantTypes = new[] { GrantType.AuthorizationCode, "guest" },
+                    AllowedGrantTypes = new[] { GrantType.AuthorizationCode, GrantType.ResourceOwnerPassword, "guest" },
                     //Used to retrieve the access token on the back channel.
                     ClientSecrets =
                     {
