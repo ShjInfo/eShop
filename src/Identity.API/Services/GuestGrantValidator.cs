@@ -20,7 +20,7 @@ public sealed class GuestGrantValidator(UserManager<ApplicationUser> userManager
             UserName = $"guest-{guestId}", Email = $"{guestId}@guest.local", EmailConfirmed = false,
             Name = "Guest", LastName = string.Empty, CardHolderName = "Guest", CardNumber = "NOT_CONFIGURED",
             SecurityNumber = "000", Expiration = "12/99", PhoneNumber = "00000000000"
-            , LastActivityAt = DateTime.UtcNow, GuestExpiresAt = DateTime.UtcNow.AddDays(3)
+            , MachineId = machineId, LastActivityAt = DateTime.UtcNow, FirstActivedTime = DateTime.UtcNow, GuestExpiresAt = DateTime.UtcNow.AddDays(3)
         };
         var createResult = await userManager.CreateAsync(guest);
         if (!createResult.Succeeded)

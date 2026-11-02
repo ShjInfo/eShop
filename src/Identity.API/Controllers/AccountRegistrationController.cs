@@ -79,10 +79,16 @@ public sealed class AccountRegistrationController(UserManager<ApplicationUser> u
         if (string.IsNullOrWhiteSpace(request.UserName) || string.IsNullOrWhiteSpace(request.Password)) return BadRequest("用户名和密码不能为空");
         if (request.Password != request.ConfirmPassword) return BadRequest("两次密码不一致");
         if (await users.FindByNameAsync(request.UserName.Trim()) is not null) return Conflict("用户名已存在");
-        var subject = User.FindFirst("sub")?.Value;
+        // JwtBearer 默认会把 "sub" 映射成 ClaimTypes.NameIdentifier，必须两种都查，
+        // 否则游客会话永远找不到当前用户，注册会新建账号而不是升级游客身份。
+        var subject = User.FindFirst("sub")?.Value
+            ?? User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value
+            ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         var existing = string.IsNullOrWhiteSpace(subject) ? null : await users.FindByIdAsync(subject);
         if (existing is not null && User.HasClaim("guest", "true"))
         {
+            existing.MachineId = Request.Headers["X-Machine-Id"].FirstOrDefault() ?? User.FindFirst("machine_id")?.Value ?? existing.MachineId;
+            existing.RegisteredAt = DateTime.UtcNow;
             existing.UserName = request.UserName.Trim(); existing.NormalizedUserName = request.UserName.Trim().ToUpperInvariant(); existing.Email = request.UserName.Trim(); existing.Name = request.UserName.Trim(); existing.LastActivityAt = DateTime.UtcNow; existing.GuestExpiresAt = null; existing.LastUsernameChangedAt = DateTime.UtcNow;
             var update = await users.UpdateAsync(existing);
             if (!update.Succeeded) return BadRequest(update.Errors.Select(x => x.Description));
@@ -94,7 +100,7 @@ public sealed class AccountRegistrationController(UserManager<ApplicationUser> u
             if (!password.Succeeded) return BadRequest(password.Errors.Select(x => x.Description));
             return Ok(new { userId = existing.Id, message = "注册成功，已保留游客购物车和客户身份" });
         }
-        var user = new ApplicationUser { UserName = request.UserName.Trim(), Email = request.UserName.Trim(), Name = request.UserName.Trim(), LastName = "", CardNumber = "NOT_CONFIGURED", SecurityNumber = "000", Expiration = "12/99", CardHolderName = request.UserName.Trim(), PhoneNumber = "00000000000", LastActivityAt = DateTime.UtcNow, LastUsernameChangedAt = DateTime.UtcNow };
+        var user = new ApplicationUser { UserName = request.UserName.Trim(), Email = request.UserName.Trim(), Name = request.UserName.Trim(), LastName = "", CardNumber = "NOT_CONFIGURED", SecurityNumber = "000", Expiration = "12/99", CardHolderName = request.UserName.Trim(), PhoneNumber = "00000000000", MachineId = Request.Headers["X-Machine-Id"].FirstOrDefault() ?? User.FindFirst("machine_id")?.Value, LastActivityAt = DateTime.UtcNow, RegisteredAt = DateTime.UtcNow, LastUsernameChangedAt = DateTime.UtcNow };
         var result = await users.CreateAsync(user, request.Password);
         if (!result.Succeeded) return BadRequest(result.Errors.Select(x => x.Description));
         await users.AddToRoleAsync(user, "Registered");
