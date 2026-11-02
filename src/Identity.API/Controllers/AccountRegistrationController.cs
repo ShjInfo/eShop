@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
 using eShop.Identity.API.Data;
 using eShop.Identity.API.Services;
 using System.ComponentModel.DataAnnotations;
@@ -84,10 +85,13 @@ public sealed class AccountRegistrationController(UserManager<ApplicationUser> u
         var subject = User.FindFirst("sub")?.Value
             ?? User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value
             ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var machineId = Request.Headers["X-Machine-Id"].FirstOrDefault() ?? User.FindFirst("machine_id")?.Value;
         var existing = string.IsNullOrWhiteSpace(subject) ? null : await users.FindByIdAsync(subject);
-        if (existing is not null && User.HasClaim("guest", "true"))
+        if (existing is null && !string.IsNullOrWhiteSpace(machineId))
+            existing = await db.Users.FirstOrDefaultAsync(x => x.MachineId == machineId && x.GuestExpiresAt != null);
+        if (existing is not null && (User.HasClaim("guest", "true") || existing.GuestExpiresAt != null))
         {
-            existing.MachineId = Request.Headers["X-Machine-Id"].FirstOrDefault() ?? User.FindFirst("machine_id")?.Value ?? existing.MachineId;
+            existing.MachineId = machineId ?? existing.MachineId;
             existing.RegisteredAt = DateTime.UtcNow;
             existing.UserName = request.UserName.Trim(); existing.NormalizedUserName = request.UserName.Trim().ToUpperInvariant(); existing.Email = request.UserName.Trim(); existing.Name = request.UserName.Trim(); existing.LastActivityAt = DateTime.UtcNow; existing.GuestExpiresAt = null; existing.LastUsernameChangedAt = DateTime.UtcNow;
             var update = await users.UpdateAsync(existing);

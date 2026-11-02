@@ -128,7 +128,7 @@ public static class MauiProgram
             sp =>
             {
                 var debugHttpHandler = sp.GetKeyedService<HttpMessageHandler>("DebugHttpMessageHandler");
-                return new RequestProvider(debugHttpHandler, sp.GetRequiredService<eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore>());
+                return new RequestProvider(debugHttpHandler, sp.GetRequiredService<eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore>(), sp.GetRequiredService<ISettingsService>());
             });
         mauiAppBuilder.Services.AddSingleton<IIdentityService, IdentityService>(
             sp =>

@@ -5,10 +5,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using eShop.ClientApp.Exceptions;
 using eShop.ClientApp.Services.Diagnostics;
+using eShop.ClientApp.Services.Settings;
 
 namespace eShop.ClientApp.Services.RequestProvider;
 
-public class RequestProvider(HttpMessageHandler _messageHandler, ClientErrorLogStore _errorLogStore) : IRequestProvider
+public class RequestProvider(HttpMessageHandler _messageHandler, ClientErrorLogStore _errorLogStore, ISettingsService _settingsService) : IRequestProvider
 {
     private Lazy<HttpClient> _httpClient =
         new(() =>
