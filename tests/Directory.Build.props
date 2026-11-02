@@ -7,9 +7,7 @@
 
   <!-- xUnit settings -->
   <PropertyGroup>
-    <!-- The Microsoft Testing Platform runner uses a server-mode named pipe;
-         restricted desktop sessions can deny that pipe before tests start. -->
-    <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
   </PropertyGroup>
 
 </Project>
