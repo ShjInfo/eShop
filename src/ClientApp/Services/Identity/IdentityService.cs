@@ -121,6 +121,10 @@ public class IdentityService : IIdentityService
                     RefreshToken = "guest",
                     ExpiresAt = result.Guest.ExpiresAt
                 }).ConfigureAwait(false);
+                // Logout returns a guest token, but this MachineId still belongs
+                // to a registered account. Keep the client-side state so Catalog
+                // offers Login instead of Registration.
+                HasRegisteredAccountForMachine = true;
                 return true;
             }
             catch (Exception ex)
