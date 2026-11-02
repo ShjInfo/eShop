@@ -173,6 +173,9 @@ public class RequestProvider(HttpMessageHandler _messageHandler, ClientErrorLogS
             !string.IsNullOrEmpty(token)
                 ? new AuthenticationHeaderValue("Bearer", token)
                 : null;
+        httpClient.DefaultRequestHeaders.Remove("X-Machine-Id");
+        if (!string.IsNullOrWhiteSpace(_settingsService.MachineId))
+            httpClient.DefaultRequestHeaders.TryAddWithoutValidation("X-Machine-Id", _settingsService.MachineId);
 
         return httpClient;
     }
