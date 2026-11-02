@@ -76,7 +76,12 @@ public class IdentityService : IIdentityService
             using var content = new FormUrlEncodedContent(new Dictionary<string,string> { ["client_id"] = _settingsService.ClientId, ["client_secret"] = _settingsService.ClientSecret, ["grant_type"] = "password", ["username"] = userName, ["password"] = password, ["scope"] = "openid profile roles offline_access orders basket shops" });
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             using var response = await client.PostAsync($"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/connect/token", content, timeout.Token);
-            if (!response.IsSuccessStatusCode) return false;
+            if (!response.IsSuccessStatusCode)
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                System.Diagnostics.Debug.WriteLine($"Credential login failed: {(int)response.StatusCode} {error}");
+                return false;
+            }
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             var access = json.RootElement.GetProperty("access_token").GetString();
             if (string.IsNullOrWhiteSpace(access)) return false;
