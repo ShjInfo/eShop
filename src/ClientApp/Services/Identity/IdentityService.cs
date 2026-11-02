@@ -12,6 +12,7 @@ namespace eShop.ClientApp.Services.Identity;
 
 public class IdentityService : IIdentityService
 {
+    private bool _sessionSynchronized;
     public bool HasRegisteredAccountForMachine { get; private set; }
     public void MarkRegisteredAccountForMachine() => HasRegisteredAccountForMachine = true;
     private readonly IBrowser _browser;
@@ -219,6 +220,12 @@ public class IdentityService : IIdentityService
 
         if (userToken.ExpiresAt.Subtract(DateTimeOffset.Now).TotalMinutes > 5)
         {
+            if (!_sessionSynchronized)
+            {
+                _sessionSynchronized = true;
+                var synchronizedToken = await SynchronizeSessionAsync(userToken.AccessToken).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(synchronizedToken)) return synchronizedToken;
+            }
             return userToken.AccessToken;
         }
 
@@ -257,12 +264,13 @@ public class IdentityService : IIdentityService
         catch { return false; }
     }
 
-    private async Task<string> SynchronizeSessionAsync()
+    private async Task<string> SynchronizeSessionAsync(string existingToken = "")
     {
         try
         {
         using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler, disposeHandler: false);
         var authority = string.IsNullOrWhiteSpace(_settingsService.IdentityEndpointBase) ? "https://localhost:5243" : _settingsService.IdentityEndpointBase.TrimEnd('/');
+        if (!string.IsNullOrWhiteSpace(existingToken)) client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", existingToken);
         using var response = await client.PostAsJsonAsync($"{authority}/api/identity/account/session", new { machineId = _settingsService.MachineId }).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode) return string.Empty;
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
