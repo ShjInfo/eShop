@@ -258,8 +258,8 @@ public class IdentityService : IIdentityService
             ClientId = _settingsService.ClientId,
             ClientSecret = _settingsService.ClientSecret,
             Scope = "openid profile roles basket orders shops offline_access",
-            RedirectUri = OperatingSystem.IsWindows() ? "http://127.0.0.1:7890/" : _settingsService.CallbackUri,
-            PostLogoutRedirectUri = OperatingSystem.IsWindows() ? "http://127.0.0.1:7890/" : _settingsService.CallbackUri,
+            RedirectUri = OperatingSystem.IsWindows() ? "http://127.0.0.1:7890/" : (string.IsNullOrWhiteSpace(_settingsService.CallbackUri) ? "maui://authcallback" : _settingsService.CallbackUri),
+            PostLogoutRedirectUri = OperatingSystem.IsWindows() ? "http://127.0.0.1:7890/" : (string.IsNullOrWhiteSpace(_settingsService.CallbackUri) ? "maui://authcallback" : _settingsService.CallbackUri),
             Browser = _browser,
         };
 

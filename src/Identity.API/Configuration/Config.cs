@@ -62,10 +62,10 @@ namespace eShop.Identity.API.Configuration
                     {
                         new Secret("secret".Sha256())
                     },
-                    RedirectUris = { configuration["MauiCallback"], "http://127.0.0.1:7890/" },
+                    RedirectUris = { string.IsNullOrWhiteSpace(configuration["MauiCallback"]) ? "maui://authcallback" : configuration["MauiCallback"]!, "http://127.0.0.1:7890/" },
                     RequireConsent = false,
                     RequirePkce = true,
-                    PostLogoutRedirectUris = { $"{configuration["MauiCallback"]}/Account/Redirecting", "http://127.0.0.1:7890/" },
+                    PostLogoutRedirectUris = { $"{(string.IsNullOrWhiteSpace(configuration["MauiCallback"]) ? "maui://authcallback" : configuration["MauiCallback"]!)}/Account/Redirecting", "http://127.0.0.1:7890/" },
                     //AllowedCorsOrigins = { "http://eshopxamarin" },
                     AllowedScopes = new List<string>
                     {
