@@ -5,86 +5,114 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:animations="clr-namespace:eShop.ClientApp.Animations"
-    xmlns:ios="clr-namespace:Microsoft.Maui.Controls.PlatformConfiguration.iOSSpecific;assembly=Microsoft.Maui.Controls"
     xmlns:triggers="clr-namespace:eShop.ClientApp.Triggers"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
     xmlns:views="clr-namespace:eShop.ClientApp.Views"
-    ios:Page.UseSafeArea="False"
     x:DataType="viewmodels:LoginViewModel"
-    BackgroundColor="{StaticResource LightGrayColor}"
     Shell.FlyoutBehavior="Disabled"
-    Shell.NavBarIsVisible="False"
-    Shell.TabBarIsVisible="True">
-    <ContentPage.Title>
-        <OnPlatform x:TypeArguments="x:String">
-            <On Platform="iOS, WinUI" Value="AdventureWorks" />
-        </OnPlatform>
-    </ContentPage.Title>
+    Shell.TabBarIsVisible="True"
+    Title="登录">
+
+    <!--
+      与注册页同一套骨架：导航栏承载页面标题（左上角）与右侧设置入口，
+      内容区只放品牌头、标题与表单，不再让齿轮单独悬浮在内容之上。
+      表单令牌（Auth*）见 AuthFormStyles.xaml，品牌头见 BrandLockupView.xaml。
+    -->
     <ContentPage.Resources>
         <ResourceDictionary>
 
-            <animations:StoryBoard x:Key="LoginAnimation" Target="{x:Reference LoginPanel}">
+            <animations:StoryBoard x:Key="LoginAnimation" Target="{x:Reference LoginForm}">
                 <animations:FadeInAnimation Direction="Up" Duration="1500" />
             </animations:StoryBoard>
 
         </ResourceDictionary>
     </ContentPage.Resources>
+
+    <!--  设置入口放在导航栏右侧，与左上角标题同一水平线  -->
+    <ContentPage.ToolbarItems>
+        <ToolbarItem
+            Command="{Binding SettingsCommand}"
+            IconImageSource="{StaticResource SettingsIconForTitleImageSource}"
+            Text="设置" />
+    </ContentPage.ToolbarItems>
+
     <ContentPage.Triggers>
         <EventTrigger Event="Appearing">
             <triggers:BeginAnimation Animation="{StaticResource LoginAnimation}" />
         </EventTrigger>
     </ContentPage.Triggers>
 
-    <Grid
-        x:Name="LoginPanel"
-        ColumnSpacing="0"
-        IgnoreSafeArea="True"
-        IsVisible="{Binding IsMock, Converter={StaticResource InverseBoolConverter}}"
-        RowDefinitions="*,Auto,Auto,120"
-        RowSpacing="0">
-        <Image
-            x:Name="Banner"
-            Aspect="AspectFill"
-            Grid.RowSpan="4"
-            Source="header.png" />
+    <Grid IsVisible="{Binding IsMock, Converter={StaticResource InverseBoolConverter}}">
 
-        <Image
-            Grid.Row="0"
-            Grid.Column="0"
-            Aspect="AspectFit"
-            WidthRequest="250"
-            HorizontalOptions="Center"
-            Source="logo_header.png"
-            VerticalOptions="Center" />
+        <!--  表单放进 ScrollView：软键盘弹出、横屏或小屏时仍可滚动到登录按钮  -->
+        <ScrollView>
+            <VerticalStackLayout
+                x:Name="LoginForm"
+                Padding="24"
+                Spacing="24">
 
-        <ImageButton
-            Grid.Row="0"
-            Margin="16,60"
-            Command="{Binding SettingsCommand}"
-            HorizontalOptions="End"
-            Source="{StaticResource SettingsIconDarkImageSource}"
-            VerticalOptions="Start" />
+                <views:BrandLockupView />
 
-        <VerticalStackLayout Grid.Row="2" Spacing="6" Margin="8">
-        <Entry Placeholder="用户名" Text="{Binding UserName.Value}" BackgroundColor="White" TextColor="Black" />
-        <Entry Placeholder="密码" IsPassword="True" Text="{Binding Password.Value}" BackgroundColor="White" TextColor="Black" />
-        <Button
-              Grid.Row="2"
-              Grid.Column="0"
-              Margin="0"
-              BackgroundColor="Black"
-              Command="{Binding SignInCommand}"
-              CornerRadius="16"
-              Text="Login"
-              TextColor="White" />
-        <Button BackgroundColor="Transparent" Command="{Binding RegisterCommand}" Text="没有账号？注册" TextColor="Black" />
-        </VerticalStackLayout>
+                <VerticalStackLayout Spacing="6">
+                    <Label Style="{StaticResource AuthTitleStyle}" Text="欢迎回来" />
+                    <Label Style="{StaticResource AuthSubtitleStyle}" Text="登录后可同步购物车、订单与收货地址" />
+                </VerticalStackLayout>
 
-        <ActivityIndicator
-            HorizontalOptions="Center"
-            IsRunning="{Binding IsBusy}"
-            IsVisible="{Binding IsBusy}"
-            VerticalOptions="Center"
-            Color="{StaticResource BlackColor}" />
+                <VerticalStackLayout Spacing="16">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Style="{StaticResource AuthFieldLabelStyle}" Text="用户名" />
+                        <Border Style="{StaticResource AuthInputBorderStyle}">
+                            <Entry
+                                ClearButtonVisibility="WhileEditing"
+                                Completed="OnUserNameCompleted"
+                                IsTextPredictionEnabled="False"
+                                Placeholder="请输入用户名"
+                                ReturnType="Next"
+                                SemanticProperties.Description="用户名"
+                                Style="{StaticResource AuthInputEntryStyle}"
+                                Text="{Binding UserName.Value}" />
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout Spacing="6">
+                        <Label Style="{StaticResource AuthFieldLabelStyle}" Text="密码" />
+                        <Border Style="{StaticResource AuthInputBorderStyle}">
+                            <Entry
+                                x:Name="PasswordEntry"
+                                IsPassword="True"
+                                Placeholder="请输入密码"
+                                ReturnCommand="{Binding SignInCommand}"
+                                ReturnType="Go"
+                                SemanticProperties.Description="密码"
+                                Style="{StaticResource AuthInputEntryStyle}"
+                                Text="{Binding Password.Value}" />
+                        </Border>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+
+                <VerticalStackLayout Spacing="12">
+                    <Button
+                        Command="{Binding SignInCommand}"
+                        SemanticProperties.Description="登录"
+                        Style="{StaticResource AuthPrimaryButtonStyle}"
+                        Text="登录" />
+                    <Label Text="{Binding Message}" TextColor="Red" HorizontalTextAlignment="Center" />
+
+                    <HorizontalStackLayout HorizontalOptions="Center" Spacing="4">
+                        <Label Style="{StaticResource AuthFooterTextStyle}" Text="还没有账号？" />
+                        <Button
+                            Command="{Binding RegisterCommand}"
+                            SemanticProperties.Description="立即注册"
+                            Style="{StaticResource AuthLinkButtonStyle}"
+                            Text="立即注册" />
+                    </HorizontalStackLayout>
+                </VerticalStackLayout>
+
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <Grid IsVisible="{Binding IsBusy}" Style="{StaticResource AuthBusyOverlayStyle}">
+            <ActivityIndicator IsRunning="{Binding IsBusy}" Style="{StaticResource AuthBusyIndicatorStyle}" />
+        </Grid>
     </Grid>
 </views:ContentPageBase>

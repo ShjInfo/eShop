@@ -15,6 +15,7 @@ public partial class LoginViewModel : ViewModelBase
     private readonly ISettingsService _settingsService;
 
     [ObservableProperty] private bool _isLogin;
+    [ObservableProperty] private string _message = string.Empty;
 
     [ObservableProperty] private bool _isMock;
 
@@ -93,9 +94,11 @@ public partial class LoginViewModel : ViewModelBase
 
                 if (loginSuccess)
                 {
+                    Message = string.Empty;
                     NavigationService.SetAuthenticationState(true);
                     await Shell.Current.GoToAsync("//Main/Catalog");
                 }
+                else Message = "登录失败，请检查用户名、密码及 Identity 服务状态。";
             });
     }
 
