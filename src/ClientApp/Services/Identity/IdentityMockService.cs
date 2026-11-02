@@ -12,6 +12,7 @@ public class IdentityMockService : IIdentityService
         _signedIn = true;
         return Task.FromResult(_signedIn);
     }
+    public Task<bool> SignInAsync(string userName, string password) => SignInAsync();
 
     public Task<bool> SignOutAsync()
     {

@@ -87,7 +87,9 @@ public partial class LoginViewModel : ViewModelBase
         await IsBusyFor(
             async () =>
             {
-                var loginSuccess = await _appEnvironmentService.IdentityService.SignInAsync();
+                var loginSuccess = !string.IsNullOrWhiteSpace(UserName.Value) && !string.IsNullOrWhiteSpace(Password.Value)
+                    ? await _appEnvironmentService.IdentityService.SignInAsync(UserName.Value, Password.Value)
+                    : await _appEnvironmentService.IdentityService.SignInAsync();
 
                 if (loginSuccess)
                 {

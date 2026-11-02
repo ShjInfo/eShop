@@ -68,6 +68,23 @@ public class IdentityService : IIdentityService
         return !response.IsError;
     }
 
+    public async Task<bool> SignInAsync(string userName, string password)
+    {
+        try
+        {
+            using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler);
+            using var content = new FormUrlEncodedContent(new Dictionary<string,string> { ["client_id"] = _settingsService.ClientId, ["client_secret"] = _settingsService.ClientSecret, ["grant_type"] = "password", ["username"] = userName, ["password"] = password, ["scope"] = "openid profile roles offline_access orders basket shops" });
+            using var response = await client.PostAsync($"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/connect/token", content);
+            if (!response.IsSuccessStatusCode) return false;
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var access = json.RootElement.GetProperty("access_token").GetString();
+            if (string.IsNullOrWhiteSpace(access)) return false;
+            await _settingsService.SetUserTokenAsync(new eShop.ClientApp.Models.Token.UserToken { AccessToken = access, RefreshToken = json.RootElement.TryGetProperty("refresh_token", out var refresh) ? refresh.GetString() ?? string.Empty : string.Empty, ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(json.RootElement.TryGetProperty("expires_in", out var exp) ? exp.GetInt32() : 3600) });
+            return true;
+        }
+        catch { return false; }
+    }
+
     public async Task<bool> SignOutAsync()
     {
         var token = await GetAuthTokenAsync().ConfigureAwait(false);
