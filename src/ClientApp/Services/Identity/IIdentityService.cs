@@ -7,6 +7,7 @@ public interface IIdentityService
     Task<bool> SignInAsync();
     Task<bool> SignInAsync(string userName, string password);
     bool HasRegisteredAccountForMachine { get; }
+    void MarkRegisteredAccountForMachine();
 
     Task<bool> SignOutAsync();
 

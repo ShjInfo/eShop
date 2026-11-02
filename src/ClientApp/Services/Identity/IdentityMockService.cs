@@ -5,6 +5,7 @@ namespace eShop.ClientApp.Services.Identity;
 public class IdentityMockService : IIdentityService
 {
     public bool HasRegisteredAccountForMachine => false;
+    public void MarkRegisteredAccountForMachine() { }
     private bool _signedIn;
 
     public Task<bool> SignInAsync()

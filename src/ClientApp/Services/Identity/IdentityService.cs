@@ -13,6 +13,7 @@ namespace eShop.ClientApp.Services.Identity;
 public class IdentityService : IIdentityService
 {
     public bool HasRegisteredAccountForMachine { get; private set; }
+    public void MarkRegisteredAccountForMachine() => HasRegisteredAccountForMachine = true;
     private readonly IBrowser _browser;
     private readonly ISettingsService _settingsService;
     private readonly HttpMessageHandler _httpMessageHandler;
