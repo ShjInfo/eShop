@@ -75,7 +75,7 @@
               CornerRadius="16"
               Text="Login"
               TextColor="White" />
-        <Button BackgroundColor="Transparent" Command="{Binding RegisterCommand}" Text="注册" TextColor="Black" />
+        <Button BackgroundColor="Transparent" Command="{Binding RegisterCommand}" Text="没有账号？注册" TextColor="Black" />
         </VerticalStackLayout>
 
         <ActivityIndicator
