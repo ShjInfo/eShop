@@ -52,6 +52,13 @@ public partial class RegistrationViewModel(
             var successMessage = string.IsNullOrWhiteSpace(result?.Message) ? "注册成功，请登录。" : result.Message.Trim();
             Message = successMessage;
             appEnvironment.IdentityService.MarkRegisteredAccountForMachine();
+            var signedIn = await appEnvironment.IdentityService.SignInAsync(UserName.Trim(), Password);
+            if (signedIn)
+            {
+                navigation.SetAuthenticationState(true);
+                await Shell.Current.GoToAsync("//Main/Catalog");
+                return;
+            }
             // 账号注册只创建凭据，不会建立登录会话：提示后回到上一页（通常是登录页），
             // 由用户用刚注册的账号完成一次身份登录。
             await dialog.ShowAlertAsync($"{successMessage}\n请使用刚注册的账号登录。", "注册成功", "确定");
