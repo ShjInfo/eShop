@@ -3,12 +3,13 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace eShop.Identity.API.Controllers;
 
 [ApiController]
 [Route("api/identity/account")]
-public sealed class AccountSessionController : ControllerBase
+public sealed class AccountSessionController(eShop.Identity.API.Data.ApplicationDbContext db) : ControllerBase
 {
     [HttpPost("session")]
     [AllowAnonymous]
@@ -39,6 +40,7 @@ public sealed class AccountSessionController : ControllerBase
             }
         }
 
+        var registeredForMachine = !string.IsNullOrWhiteSpace(request?.MachineId) && await db.Users.AnyAsync(x => x.MachineId == request.MachineId && x.RegisteredAt != null && x.GuestExpiresAt == null, cancellationToken);
         using var client = new HttpClient { BaseAddress = new Uri($"{Request.Scheme}://{Request.Host}") };
         using var content = new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -59,7 +61,7 @@ public sealed class AccountSessionController : ControllerBase
             return StatusCode(StatusCodes.Status502BadGateway, new { succeeded = false });
 
         var subjectId = new JwtSecurityTokenHandler().ReadJwtToken(token).Subject;
-        return Ok(new { access_token = token, expires_in = expiresIn, subject = subjectId, is_guest = true });
+        return Ok(new { access_token = token, expires_in = expiresIn, subject = subjectId, is_guest = true, registered_for_machine = registeredForMachine });
     }
 }
 

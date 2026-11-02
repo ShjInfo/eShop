@@ -133,7 +133,7 @@ public partial class CatalogViewModel : ViewModelBase
 
     public bool CanFilter => SelectedBrand is not null || SelectedType is not null;
 
-    public string AccountActionText => IsAuthenticated ? "退出登录" : "注册";
+    public string AccountActionText => IsAuthenticated ? "退出登录" : (_appEnvironmentService.IdentityService.HasRegisteredAccountForMachine ? "登录" : "注册");
 
     public void SetAuthenticationState(bool isAuthenticated)
     {
@@ -653,7 +653,7 @@ public partial class CatalogViewModel : ViewModelBase
         }
 
         NavigationService.SetAuthenticationState(false);
-        await NavigationService.NavigateToAsync("Registration");
+        await NavigationService.NavigateToAsync(_appEnvironmentService.IdentityService.HasRegisteredAccountForMachine ? "//Login" : "Registration");
     }
 }
 

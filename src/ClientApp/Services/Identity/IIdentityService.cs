@@ -5,6 +5,7 @@ namespace eShop.ClientApp.Services.Identity;
 public interface IIdentityService
 {
     Task<bool> SignInAsync();
+    bool HasRegisteredAccountForMachine { get; }
 
     Task<bool> SignOutAsync();
 

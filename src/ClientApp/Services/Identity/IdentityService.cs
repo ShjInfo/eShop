@@ -12,6 +12,7 @@ namespace eShop.ClientApp.Services.Identity;
 
 public class IdentityService : IIdentityService
 {
+    public bool HasRegisteredAccountForMachine { get; private set; }
     private readonly IBrowser _browser;
     private readonly ISettingsService _settingsService;
     private readonly HttpMessageHandler _httpMessageHandler;
@@ -239,6 +240,7 @@ public class IdentityService : IIdentityService
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
         var accessToken = document.RootElement.GetProperty("access_token").GetString();
         var expiresIn = document.RootElement.TryGetProperty("expires_in", out var expires) ? expires.GetInt32() : 900;
+        HasRegisteredAccountForMachine = document.RootElement.TryGetProperty("registered_for_machine", out var registered) && registered.GetBoolean();
         if (string.IsNullOrWhiteSpace(accessToken)) return string.Empty;
         await _settingsService.SetUserTokenAsync(new UserToken { AccessToken = accessToken, RefreshToken = "guest", ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(expiresIn) });
         return accessToken;

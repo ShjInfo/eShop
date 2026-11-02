@@ -8,6 +8,8 @@
         public DateTime? LastUsernameChangedAt { get; set; }
         public Guid? AddressId { get; set; }
         public DateTime? FirstActivedTime { get; set; }
+        public string MachineId { get; set; }
+        public DateTime? RegisteredAt { get; set; }
         public TimeSpan AccTimeSpan { get; set; } = TimeSpan.Zero;
         [Required]
         public string CardNumber { get; set; }
