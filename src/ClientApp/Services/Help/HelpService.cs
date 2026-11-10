@@ -1,0 +1,57 @@
+#nullable enable
+namespace eShop.ClientApp.Services.Help;
+
+public sealed class HelpService
+{
+    public HelpTopic Resolve(HelpContext context, int? statusCode = null) =>
+        ResolveError(context, statusCode)
+        ?? Find(SectionKey(context), context)
+        ?? Find(context.PageKey, context)
+        ?? Find(context.Role is null ? null : $"role/{context.Role}", context)
+        ?? HelpCatalog.Find(HelpKeys.General)!;
+
+    public HelpTopic? Find(string? key, HelpContext context)
+    {
+        var topic = HelpCatalog.Find(key);
+        return topic is not null && context.FeatureVersion >= topic.MinFeatureVersion
+            && (topic.Roles.Length == 0 || topic.Roles.Contains(context.Role, StringComparer.Ordinal))
+            ? topic : null;
+    }
+
+    public HelpTopic[] Related(HelpTopic topic, HelpContext context) =>
+        topic.RelatedKeys.Select(key => Find(key, context)).OfType<HelpTopic>().ToArray();
+
+    public HelpTopic ResolveFailure(HelpContext context, int? statusCode = null) =>
+        ResolveError(context, statusCode) ?? HelpCatalog.Find(HelpKeys.Validation)!;
+
+    public HelpTopic? WriteRestriction(HelpContext context, bool hasPermission, int minimumVersion,
+        bool requiresPeriod = false, bool allowClosedPeriod = false)
+    {
+        if (context.FeatureVersion < minimumVersion)
+            return Find(HelpKeys.FeatureUnavailable, context);
+        if (!hasPermission)
+            return Find(HelpKeys.ReadOnly, context);
+        if (context.WriteMode != 0)
+            return Find(HelpKeys.WritePaused, context);
+        if (requiresPeriod && context.PeriodStatus is null)
+            return Find(HelpKeys.PeriodMissing, context);
+        return !allowClosedPeriod && context.PeriodStatus == 1 ? Find(HelpKeys.PeriodClosed, context) : null;
+    }
+
+    private HelpTopic? ResolveError(HelpContext context, int? statusCode) =>
+        Find(context.ErrorCode, context)
+        ?? (context.ErrorCode?.StartsWith("untrusted_", StringComparison.Ordinal) == true
+            ? Find(HelpKeys.Untrusted, context) : null)
+        ?? Find(statusCode switch
+        {
+            400 => HelpKeys.Validation,
+            403 => HelpKeys.ReadOnly,
+            409 => HelpKeys.Conflict,
+            423 => HelpKeys.WritePaused,
+            503 => HelpKeys.Unavailable,
+            _ => null
+        }, context);
+
+    private static string? SectionKey(HelpContext context) =>
+        string.IsNullOrWhiteSpace(context.SectionKey) ? null : $"{context.PageKey}/{context.SectionKey}";
+}
