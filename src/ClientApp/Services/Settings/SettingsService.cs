@@ -10,6 +10,10 @@ public class SettingsService : ISettingsService
     #region Setting Constants
 
     private const string UserAccessToken = "user_token";
+#if WINDOWS
+    private string _sessionToken;
+    private bool _useSessionToken;
+#endif
     private const string IdUseMocks = "use_mocks";
     private const string IdIdentityBase = "url_base";
     private const string DefaultClientId = "maui";
@@ -40,40 +44,61 @@ public class SettingsService : ISettingsService
 
     public async Task SetUserTokenAsync(UserToken userToken)
     {
-        if (userToken is null)
-        {
-            SecureStorage.Remove(UserAccessToken);
-            return;
-        }
-
-        var serialized = JsonSerializer.Serialize(userToken, EShopJsonSerializerContext.Default.UserToken);
-        if (string.IsNullOrWhiteSpace(serialized))
-        {
-            SecureStorage.Remove(UserAccessToken);
-            return;
-        }
-
+        var serialized = userToken is null ? null : JsonSerializer.Serialize(userToken, EShopJsonSerializerContext.Default.UserToken);
         try
         {
-            await SecureStorage.SetAsync(UserAccessToken, serialized).ConfigureAwait(false);
-            Preferences.Remove(UserAccessToken);
+            if (string.IsNullOrEmpty(serialized))
+                SecureStorage.Remove(UserAccessToken);
+            else
+                await SecureStorage.SetAsync(UserAccessToken, serialized).ConfigureAwait(false);
+
+            if (Preferences.ContainsKey(UserAccessToken))
+                Preferences.Remove(UserAccessToken);
+#if WINDOWS
+            _useSessionToken = false;
+            _sessionToken = null;
+#endif
         }
+#if WINDOWS
+        catch (Exception error) when (error is UnauthorizedAccessException or IOException)
+        {
+            // An inaccessible local store must not abort a server-acknowledged session.
+            _sessionToken = serialized;
+            _useSessionToken = true;
+            System.Diagnostics.Debug.WriteLine(error);
+        }
+#endif
         catch (ArgumentException)
         {
-            // Windows unpackaged debugging may not have a valid SecureStorage broker.
-            Preferences.Set(UserAccessToken, serialized);
+            if (string.IsNullOrEmpty(serialized))
+                Preferences.Remove(UserAccessToken);
+            else
+                Preferences.Set(UserAccessToken, serialized);
         }
     }
 
     public async Task<UserToken> GetUserTokenAsync()
     {
+#if WINDOWS
+        if (_useSessionToken)
+            return DeserializeUserToken(_sessionToken);
+#endif
         string userToken;
         try { userToken = await SecureStorage.GetAsync(UserAccessToken).ConfigureAwait(false); }
         catch (ArgumentException) { userToken = Preferences.Get(UserAccessToken, string.Empty); }
+#if WINDOWS
+        catch (Exception error) when (error is UnauthorizedAccessException or IOException)
+        {
+            System.Diagnostics.Debug.WriteLine(error);
+            return default;
+        }
+#endif
         if (string.IsNullOrEmpty(userToken)) userToken = Preferences.Get(UserAccessToken, string.Empty);
-
-        return string.IsNullOrEmpty(userToken) ? default : JsonSerializer.Deserialize(userToken, EShopJsonSerializerContext.Default.UserToken);
+        return DeserializeUserToken(userToken);
     }
+
+    private static UserToken DeserializeUserToken(string userToken)
+        => string.IsNullOrEmpty(userToken) ? default : JsonSerializer.Deserialize(userToken, EShopJsonSerializerContext.Default.UserToken);
 
     public bool UseMocks
     {
