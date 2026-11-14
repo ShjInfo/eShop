@@ -9,12 +9,18 @@ namespace eShop.Identity.API.Controllers;
 
 [ApiController]
 [Route("api/identity/account")]
-public sealed class AccountSessionController(eShop.Identity.API.Data.ApplicationDbContext db) : ControllerBase
+public sealed class AccountSessionController(eShop.Identity.API.Data.ApplicationDbContext db,
+    eShop.Identity.API.Services.AccessTokenValidator validator, eShop.Identity.API.Services.SessionTokenIssuer issuer,
+    AccountSessionService sessions,GuestAccountService guests) : ControllerBase
 {
     [HttpPost("session")]
     [AllowAnonymous]
     public async Task<IActionResult> Synchronize([FromBody] SessionSyncRequest request, CancellationToken cancellationToken)
     {
+        Response.Headers.CacheControl="no-store";
+        var machine = request?.MachineId?.Trim();
+        // Device history is not an identity proof. Registration state comes from the verified account below.
+        var registeredForMachine = false;
         var bearer = Request.Headers.Authorization.ToString();
         if (bearer.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
         {
@@ -22,10 +28,14 @@ public sealed class AccountSessionController(eShop.Identity.API.Data.Application
             try
             {
                 var jwt = new JwtSecurityTokenHandler().ReadJwtToken(accessToken);
-                var subject = jwt.Subject;
-                if (!string.IsNullOrWhiteSpace(subject) && jwt.ValidTo > DateTime.UtcNow)
+                var principal = await validator.ValidateAsync(accessToken, cancellationToken);
+                var subject = principal?.FindFirst("sub")?.Value ?? principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (principal is not null && !string.IsNullOrWhiteSpace(subject) && jwt.ValidTo > DateTime.UtcNow)
                 {
                     var existing = await db.Users.FindAsync(new object[] { subject }, cancellationToken);
+                    if (existing is null || existing.LockoutEnd > DateTimeOffset.UtcNow
+                        || existing.GuestExpiresAt < DateTime.UtcNow)
+                        return Unauthorized(new { message = "会话已失效，请刷新登录。" });
                     var machineId = request?.MachineId?.Trim();
                     if (existing is not null)
                     {
@@ -34,44 +44,43 @@ public sealed class AccountSessionController(eShop.Identity.API.Data.Application
                         existing.LastActivityAt = DateTime.UtcNow;
                         await db.SaveChangesAsync(cancellationToken);
                     }
-                    return Ok(new
+                    var roles = await (from ur in db.UserRoles join r in db.Roles on ur.RoleId equals r.Id
+                        where ur.UserId == existing.Id select r.Name).ToArrayAsync(cancellationToken);
+                    if(!roles.Contains("Guests") && !principal.HasClaim(claim=>claim.Type==AccountPermissions.SessionClaim))
                     {
-                        access_token = accessToken,
-                        expires_in = Math.Max(1, (int)(jwt.ValidTo - DateTime.UtcNow).TotalSeconds),
-                        subject,
-                        is_guest = jwt.Claims.Any(c => c.Type == "guest" && c.Value.Equals("true", StringComparison.OrdinalIgnoreCase))
-                    });
+                        var migrated=await sessions.CreateAsync(existing,machineId,cancellationToken);
+                        return await SessionResult(migrated.AccessToken,migrated.ExpiresIn,existing,registeredForMachine,cancellationToken,migrated.ExpiresAt,migrated.RefreshToken);
+                    }
+                    var renewed = await issuer.IssueAsync(principal, existing.Id, roles);
+                    return await SessionResult(renewed.AccessToken, renewed.ExpiresIn, existing, registeredForMachine, cancellationToken, renewed.ExpiresAt);
                 }
             }
-            catch (ArgumentException)
+            catch (Exception exception) when (exception is ArgumentException or UnauthorizedAccessException)
             {
-                // Fall through and establish a new backend-owned guest session.
+                return Unauthorized(new { message = "会话已失效，请刷新登录。" });
             }
+            // Never silently use a MachineId to renew an expired or invalid account token.
+            return Unauthorized(new { message = "令牌已过期或无效，请使用刷新令牌续期。" });
         }
 
-        var registeredForMachine = !string.IsNullOrWhiteSpace(request?.MachineId) && await db.Users.AnyAsync(x => x.MachineId == request.MachineId && x.RegisteredAt != null && x.GuestExpiresAt == null, cancellationToken);
-        using var client = new HttpClient { BaseAddress = new Uri($"{Request.Scheme}://{Request.Host}") };
-        using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+        try
         {
-            ["grant_type"] = "guest",
-            ["client_id"] = "maui",
-            ["client_secret"] = "secret",
-            ["scope"] = "openid profile roles basket orders",
-            ["machine_id"] = request?.MachineId ?? "unidentified"
-        });
-        using var response = await client.PostAsync("/connect/token", content, cancellationToken);
-        if (!response.IsSuccessStatusCode)
-            return StatusCode((int)response.StatusCode, new { succeeded = false });
+            var guest=await guests.GetAsync(machine,request?.RequestId);
+            var issued=await sessions.CreateGuestAsync(guest,machine,cancellationToken);
+            return await SessionResult(issued.AccessToken,issued.ExpiresIn,guest,registeredForMachine,cancellationToken,issued.ExpiresAt);
+        }
+        catch(UnauthorizedAccessException){return Unauthorized(new{message="游客会话已失效。"});}
+    }
 
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        var token = document.RootElement.GetProperty("access_token").GetString();
-        var expiresIn = document.RootElement.TryGetProperty("expires_in", out var expires) ? expires.GetInt32() : 900;
-        if (string.IsNullOrWhiteSpace(token))
-            return StatusCode(StatusCodes.Status502BadGateway, new { succeeded = false });
-
-        var subjectId = new JwtSecurityTokenHandler().ReadJwtToken(token).Subject;
-        return Ok(new { access_token = token, expires_in = expiresIn, subject = subjectId, is_guest = true, registered_for_machine = registeredForMachine });
+    private async Task<IActionResult> SessionResult(string token, int expires, eShop.Identity.API.Models.ApplicationUser user, bool registered,
+        CancellationToken ct, DateTimeOffset? expiresAt = null,string refreshToken=null)
+    {
+        var roles = await (from ur in db.UserRoles join r in db.Roles on ur.RoleId equals r.Id where ur.UserId == user.Id select r.Name).ToArrayAsync(ct);
+        var guest = roles.Contains("Guests");
+        expiresAt ??= new DateTimeOffset(DateTime.SpecifyKind(new JwtSecurityTokenHandler().ReadJwtToken(token).ValidTo, DateTimeKind.Utc));
+        return Ok(new { access_token = token, refresh_token=refreshToken, expires_in = expires, expires_at = expiresAt, subject = user.Id, is_guest = guest, is_authenticated = !guest, registered_for_machine = registered || !guest,
+            customer = new { sub = user.Id, preferred_username = guest ? "" : user.UserName, name = user.Name, last_name = user.LastName, roles, isGuest = guest, email = user.Email, phone_number = user.PhoneNumber, email_verified = user.EmailConfirmed, phone_number_verified = user.PhoneNumberConfirmed } });
     }
 }
 
-public sealed record SessionSyncRequest(string MachineId);
+public sealed record SessionSyncRequest(string MachineId, string RequestId = null);

@@ -1,0 +1,532 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Dapper;
+using Npgsql;
+
+
+namespace eShop.Shop.API;
+
+internal static partial class ShopPos
+{
+    private const string ShiftColumns = "Id,ShiftKey,TerminalId,OpenedBy,OpeningCash,ClosedOnUtc,CountedCash,ExpectedCash";
+
+    internal static async Task<PosTerminal[]> TerminalsAsync(NpgsqlConnection db, string mode, CancellationToken ct) =>
+        (await db.QueryAsync<PosTerminal>(Cmd("""
+            SELECT Id,TerminalKey,Name,Mode,WarehouseId,TaxRate FROM dbo.PosTerminal WHERE Mode=@mode ORDER BY Id
+            """, new { mode }, null, ct))).ToArray();
+
+    internal static async Task<PosProduct[]> ProductsAsync(NpgsqlConnection db, string query, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(query) || query.Length > 128)
+            throw Invalid("请输入商品名称、货号或条码。");
+        return (await db.QueryAsync<PosProduct>(Cmd("""
+            SELECT Id,Gtin Barcode,Sku,Name,Price FROM dbo.Product
+            WHERE NOT Deleted AND (Gtin=@query OR Sku=@query OR strpos(lower(Name),lower(@query))>0)
+            ORDER BY (Gtin=@query) DESC NULLS LAST,(Sku=@query) DESC NULLS LAST,Id LIMIT 30
+            """, new { query = query.Trim() }, null, ct))).ToArray();
+    }
+
+    internal static async Task<PosActiveShift> ActiveAsync(NpgsqlConnection db, string mode, long terminal, Guid actor, bool owner, CancellationToken ct)
+    {
+        var latest = await db.QuerySingleOrDefaultAsync<PosShift>(Cmd("""
+            SELECT s.Id,s.ShiftKey,s.TerminalId,s.OpenedBy,s.OpeningCash,s.ClosedOnUtc,s.CountedCash,s.ExpectedCash
+            FROM dbo.PosShift s JOIN dbo.PosTerminal t ON t.Id=s.TerminalId
+            WHERE t.Mode=@mode AND t.Id=@terminal AND (@owner OR s.OpenedBy=@actor)
+            ORDER BY (s.ClosedOnUtc IS NULL) DESC,s.Id DESC LIMIT 1
+            """, new { mode, terminal, actor, owner }, null, ct));
+        return new(latest?.ClosedOnUtc is null ? latest : null, latest?.Id);
+    }
+
+    internal static async Task<PosShiftSummary> SummaryAsync(NpgsqlConnection db, string mode, long shift, Guid actor,
+        bool owner, CancellationToken ct, NpgsqlTransaction? tx = null) =>
+        await db.QuerySingleOrDefaultAsync<PosShiftSummary>(Cmd("""
+            SELECT s.Id,s.ClosedOnUtc,s.OpeningCash,s.CountedCash,COALESCE(s.ExpectedCash,s.OpeningCash+sales.cash-refunds.cash) ExpectedCash,
+                sales.cash CashSales,refunds.cash CashRefunds,sales.card CardSales,refunds.card CardRefunds,sales.qr QrSales,refunds.qr QrRefunds,
+                sales.manual ManualQrSales,refunds.manual ManualQrRefunds,
+                CASE WHEN s.ClosedOnUtc IS NULL THEN sales.manual-refunds.manual ELSE s.ExpectedQr END ExpectedQr,
+                s.CountedQr,s.QrDifference,(SELECT Note FROM dbo.PosShiftQrCheck WHERE ShiftId=s.Id ORDER BY Id DESC LIMIT 1) QrNote
+            FROM dbo.PosShift s JOIN dbo.PosTerminal t ON t.Id=s.TerminalId
+            CROSS JOIN LATERAL (
+                SELECT COALESCE(sum(p.Amount) FILTER (WHERE m.Method='Cash'),0) cash,
+                       COALESCE(sum(p.Amount) FILTER (WHERE m.Method='BankCard'),0) card,
+                       COALESCE(sum(p.Amount) FILTER (WHERE m.Method='AggregateQr'),0) qr,
+                       COALESCE(sum(p.Amount) FILTER (WHERE m.ConfirmedBy IS NOT NULL),0) manual
+                FROM dbo.ShopOrder o JOIN dbo.PosPayment p ON p.ShopOrderId=o.Id
+                JOIN dbo.PosPaymentTender m ON m.PaymentId=p.Id WHERE o.PosShiftId=s.Id
+            ) sales
+            CROSS JOIN LATERAL (
+                SELECT COALESCE(sum(r.Amount) FILTER (WHERE m.Method='Cash'),0) cash,
+                       COALESCE(sum(r.Amount) FILTER (WHERE m.Method='BankCard'),0) card,
+                       COALESCE(sum(r.Amount) FILTER (WHERE m.Method='AggregateQr'),0) qr,
+                       COALESCE(sum(r.Amount) FILTER (WHERE m.ConfirmedBy IS NOT NULL),0) manual
+                FROM dbo.PosRefund r JOIN dbo.PosPaymentTender m ON m.PaymentId=r.PaymentId WHERE r.ShiftId=s.Id
+            ) refunds
+            WHERE t.Mode=@mode AND s.Id=@shift AND (@owner OR s.OpenedBy=@actor)
+            """, new { mode, shift, actor, owner }, tx, ct))
+        ?? throw new ShopOperationException("班次不存在。", 404, "pos_shift_not_found");
+
+    internal static async Task<PosMember> MemberAsync(NpgsqlConnection db, string code, CancellationToken ct) =>
+        await db.QuerySingleOrDefaultAsync<PosMember>(Cmd("SELECT MemberCode Code,Balance FROM dbo.MemberPointAccount WHERE MemberCode=@code",
+            new { code = Code(code) }, null, ct)) ?? throw new ShopOperationException("会员不存在。", 404, "pos_member_not_found");
+
+    internal static Task<PosMember> RegisterMemberAsync(NpgsqlConnection db, Guid actor, string mode, string key,
+        PosMemberInput input, CancellationToken ct) => WriteAsync(db, actor, mode, "PosMember", key, input, async tx =>
+    {
+        var code = Code(input.Code);
+        var member = await db.QuerySingleOrDefaultAsync<PosMember>(Cmd("""
+            INSERT INTO dbo.MemberPointAccount(MemberCode) VALUES(@code)
+            ON CONFLICT DO NOTHING RETURNING MemberCode Code,Balance
+            """, new { code }, tx, ct)) ?? throw Conflict("会员编码已存在。", "pos_member_exists");
+        await Audit(db, tx, actor, "PosMember", Guid.NewGuid(), "Register", new { }, ct);
+        return member;
+    }, bindMode: false, ct);
+
+    internal static Task<PosCouponInfo> IssueCouponAsync(NpgsqlConnection db, Guid actor, string mode, string key,
+        PosCouponInput input, CancellationToken ct) => WriteAsync(db, actor, mode, "PosCoupon", key, input, async tx =>
+    {
+        if (!ValidMoney(input.Discount) || input.Discount == 0 || input.ExpiresOnUtc <= DateTimeOffset.UtcNow)
+            throw Invalid("优惠金额或有效期无效。");
+        var coupon = await db.QuerySingleOrDefaultAsync<PosCouponInfo>(Cmd("""
+            INSERT INTO dbo.PosCoupon(Code,Discount,ExpiresOnUtc) VALUES(@code,@Discount,@expires)
+            ON CONFLICT DO NOTHING RETURNING Code,Discount,ExpiresOnUtc
+            """, new { code = Code(input.Code), input.Discount, expires = input.ExpiresOnUtc.UtcDateTime }, tx, ct))
+            ?? throw Conflict("优惠券编码已存在。", "pos_coupon_exists");
+        await Audit(db, tx, actor, "PosCoupon", Guid.NewGuid(), "Issue", new { input.Discount, input.ExpiresOnUtc }, ct);
+        return coupon;
+    }, bindMode: false, ct);
+
+    internal static async Task<PosCouponInfo> QuoteCouponAsync(NpgsqlConnection db, string code, CancellationToken ct)
+    {
+        var coupon = (await FindCouponAsync(db, null, code, ct))!;
+        return new(coupon.Code, coupon.Discount, coupon.ExpiresOnUtc);
+    }
+
+    private static async Task<Coupon?> FindCouponAsync(NpgsqlConnection db, NpgsqlTransaction? tx, string? raw, CancellationToken ct)
+    {
+        if (raw is null)
+            return null;
+        var coupon = await db.QuerySingleOrDefaultAsync<Coupon>(Cmd("""
+            SELECT Id,Code,Discount,ExpiresOnUtc FROM dbo.PosCoupon WHERE Code=@code AND ExpiresOnUtc>clock_timestamp()
+            """ + (tx is null ? "" : " FOR UPDATE"), new { code = Code(raw) }, tx, ct));
+        if (coupon is null || await db.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM dbo.CouponRedemption WHERE CouponId=@Id)", coupon, tx, ct)))
+            throw Conflict("优惠券无效、已过期或已使用。", "pos_coupon_unavailable");
+        return coupon;
+    }
+
+    private static async Task<long?> FindMemberAsync(NpgsqlConnection db, NpgsqlTransaction tx, string? raw, CancellationToken ct)
+    {
+        if (raw is null)
+            return null;
+        return await db.ExecuteScalarAsync<long?>(Cmd("SELECT Id FROM dbo.MemberPointAccount WHERE MemberCode=@code",
+            new { code = Code(raw) }, tx, ct)) ?? throw new ShopOperationException("会员不存在。", 404, "pos_member_not_found");
+    }
+
+    private static async Task PostPointsAsync(NpgsqlConnection db, NpgsqlTransaction tx, long account, long order, Guid key,
+        long earned, long redeemed, CancellationToken ct)
+    {
+        if (earned == 0 && redeemed == 0)
+            return;
+        var args = new { account, order, key, earned, redeemed };
+        if (await db.ExecuteAsync(Cmd("""
+            UPDATE dbo.MemberPointAccount SET Balance=Balance+@earned-@redeemed
+            WHERE Id=@account AND (@redeemed<=0 OR Balance>=@redeemed)
+            """, args, tx, ct)) == 0)
+            throw Conflict("会员可用积分不足。", "pos_points_insufficient");
+        await db.ExecuteAsync(Cmd("""
+            INSERT INTO dbo.MemberPointTransaction(AccountId,ShopOrderId,EventKey,Earned,Redeemed)
+            VALUES(@account,@order,@key,@earned,@redeemed)
+            """, args, tx, ct));
+    }
+
+    private static string Code(string? raw)
+    {
+        var code = raw?.Trim().ToUpperInvariant();
+        if (code is not { Length: > 0 and <= 40 } || code.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch != '-'))
+            throw Invalid("编码仅支持 1 至 40 位英文字母、数字和连字符。");
+        return code;
+    }
+
+    private static long Points(decimal amount) => (long)decimal.Floor(amount);
+
+    private sealed record Coupon(long Id, string Code, decimal Discount, DateTime ExpiresOnUtc);
+
+    internal static Task<PosTerminal> RegisterAsync(NpgsqlConnection db, Guid actor, string mode, string key,
+        PosTerminalInput input, CancellationToken ct) => WriteAsync(db, actor, mode, "PosTerminal", key, input, async tx =>
+    {
+        if (input.TerminalKey == Guid.Empty || string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 120 ||
+            input.WarehouseId <= 0 || input.TaxRate is < 0 or > 1 || decimal.Round(input.TaxRate, 4) != input.TaxRate)
+            throw Invalid("终端名称、仓库或税率无效。");
+        var terminal = await db.QuerySingleOrDefaultAsync<PosTerminal>(Cmd("""
+            INSERT INTO dbo.PosTerminal(TerminalKey,Name,Mode,WarehouseId,TaxRate,CreatedBy)
+            SELECT @TerminalKey,@name,@mode,Id,@TaxRate,@actor FROM dbo.Warehouse WHERE Id=@WarehouseId AND IsActive
+            ON CONFLICT(TerminalKey) DO NOTHING RETURNING Id,TerminalKey,Name,Mode,WarehouseId,TaxRate
+            """, new { input.TerminalKey, name = input.Name.Trim(), mode, input.WarehouseId, input.TaxRate, actor }, tx, ct))
+            ?? throw Conflict("仓库不可用或终端键已使用。", "pos_terminal_unavailable");
+        await Audit(db, tx, actor, "PosTerminal", terminal.TerminalKey, "Register", terminal, ct);
+        return terminal;
+    }, bindMode: true, ct);
+
+    internal static Task<PosShift> OpenAsync(NpgsqlConnection db, Guid actor, string mode, string key,
+        PosOpenShift input, CancellationToken ct) => WriteAsync(db, actor, mode, "PosShiftOpen", key, input, async tx =>
+    {
+        if (input.ShiftKey == Guid.Empty || !ValidMoney(input.OpeningCash))
+            throw Invalid("班次键或备用金金额无效。");
+        var shift = await db.QuerySingleOrDefaultAsync<PosShift>(Cmd("""
+            INSERT INTO dbo.PosShift(ShiftKey,TerminalId,OpenedBy,OpeningCash)
+            SELECT @ShiftKey,t.Id,@actor,@OpeningCash FROM dbo.PosTerminal t JOIN dbo.Warehouse w ON w.Id=t.WarehouseId
+            WHERE t.Id=@TerminalId AND t.Mode=@mode AND w.IsActive
+            ON CONFLICT DO NOTHING RETURNING
+            """ + " " + ShiftColumns, new { input.ShiftKey, input.TerminalId, input.OpeningCash, actor, mode }, tx, ct))
+            ?? throw Conflict("终端不可用、已有开放班次或班次键已使用。", "pos_shift_unavailable");
+        await Audit(db, tx, actor, "PosShift", shift.ShiftKey, "Open", shift, ct);
+        return shift;
+    }, bindMode: false, ct);
+
+    internal static Task<PosShift> CloseAsync(NpgsqlConnection db, Guid actor, bool owner, string mode, string key,
+        long shiftId, PosCloseShift input, CancellationToken ct) =>
+        WriteAsync(db, actor, mode, "PosShiftClose", key, new { shiftId, input }, async tx =>
+        {
+            if (!ValidMoney(input.CountedCash))
+                throw Invalid("实点现金金额无效。");
+            await LockShift(db, tx, actor, owner, shiftId, mode, ct);
+            var summary = await SummaryAsync(db, mode, shiftId, actor, owner, ct, tx);
+            await SaveQrCheckAsync(db, tx, actor, shiftId, summary.ExpectedQr,
+                input.CountedQr ?? (summary.ExpectedQr == 0m ? 0m : null), input.Note, ct);
+            var shift = await db.QuerySingleAsync<PosShift>(Cmd("""
+                UPDATE dbo.PosShift s SET ClosedOnUtc=clock_timestamp(),ClosedBy=@actor,CountedCash=@CountedCash,
+                    ExpectedCash=s.OpeningCash+COALESCE((
+                        SELECT sum(p.Amount) FROM dbo.ShopOrder o JOIN dbo.PosPayment p ON p.ShopOrderId=o.Id
+                        JOIN dbo.PosPaymentTender t ON t.PaymentId=p.Id WHERE o.PosShiftId=s.Id AND t.Method='Cash'),0)
+                    -COALESCE((SELECT sum(r.Amount) FROM dbo.PosRefund r JOIN dbo.PosPaymentTender t ON t.PaymentId=r.PaymentId
+                        WHERE r.ShiftId=s.Id AND t.Method='Cash'),0)
+                WHERE s.Id=@shiftId RETURNING
+                """ + " " + ShiftColumns, new { shiftId, actor, input.CountedCash }, tx, ct));
+            await Audit(db, tx, actor, "PosShift", shift.ShiftKey, "Close", shift, ct);
+            return shift;
+        }, bindMode: false, ct);
+
+    internal static Task<PosShiftSummary> ReconcileQrAsync(NpgsqlConnection db, Guid actor, bool owner, string mode, string key,
+        long shiftId, PosQrReconcile input, CancellationToken ct) =>
+        WriteAsync(db, actor, mode, "PosShiftQrReconcile", key, new { shiftId, input }, async tx =>
+        {
+            await db.ExecuteAsync(Cmd("SELECT Id FROM dbo.PosShift WHERE Id=@shiftId FOR UPDATE", new { shiftId }, tx, ct));
+            var summary = await SummaryAsync(db, mode, shiftId, actor, owner, ct, tx);
+            if (summary.ClosedOnUtc is null)
+                throw Conflict("请先关班。", "pos_shift_open");
+            await SaveQrCheckAsync(db, tx, actor, shiftId, summary.ExpectedQr, input.CountedQr, input.Note, ct);
+            return await SummaryAsync(db, mode, shiftId, actor, owner, ct, tx);
+        }, bindMode: false, ct);
+
+    private static async Task SaveQrCheckAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid actor, long shiftId,
+        decimal expected, decimal? counted, string? rawNote, CancellationToken ct)
+    {
+        if (counted is not { } actual || !ValidMoney(actual))
+            throw Invalid("请填写商户应用的实点扫码金额。");
+        var difference = actual - expected;
+        var note = rawNote?.Trim();
+        if (note?.Length > 500 || (difference != 0 && string.IsNullOrWhiteSpace(note)))
+            throw Invalid("扫码金额有差异时须填写不超过 500 字符的说明。");
+        await db.ExecuteAsync(Cmd("""
+            UPDATE dbo.PosShift SET ExpectedQr=@expected,CountedQr=@actual,QrDifference=@difference WHERE Id=@shiftId;
+            INSERT INTO dbo.PosShiftQrCheck(ShiftId,CountedQr,Difference,Note,Actor)
+            VALUES(@shiftId,@actual,@difference,@note,@actor);
+            """, new { expected, actual, difference, note, actor, shiftId }, tx, ct));
+        var key = await db.ExecuteScalarAsync<Guid>(Cmd("SELECT ShiftKey FROM dbo.PosShift WHERE Id=@shiftId", new { shiftId }, tx, ct));
+        await Audit(db, tx, actor, "PosShift", key, "QrReconcile", new { expected, actual, difference, note }, ct);
+    }
+
+    internal static Task<PosReceipt> SellAsync(NpgsqlConnection db, Guid actor, bool owner, string mode, string key,
+        PosSaleInput input, bool sandboxEnabled, Func<CancellationToken, Task<bool>> checkOnline, CancellationToken ct,
+        Guid? confirmedAttempt = null) =>
+        WriteAsync(db, actor, mode, confirmedAttempt is null ? "PosSale" : "PosConfirmedSale", key, input, async tx =>
+        {
+            if (input.SaleKey != Guid.Empty)
+                await LockRequestAsync(db, tx, input.SaleKey, ct);
+            var attempt = confirmedAttempt is { } attemptKey
+                ? await LockConfirmedAttemptAsync(db, tx, attemptKey, ct) : null;
+            if (attempt is null && await db.ExecuteScalarAsync<bool>(Cmd("""
+                SELECT EXISTS(SELECT 1 FROM dbo.PosPaymentAttempt WHERE AttemptKey=@SaleKey)
+                """, new { input.SaleKey }, tx, ct)))
+                throw Conflict("此单须经渠道付款确认。", "pos_channel_not_confirmed");
+            if (input.SaleKey == Guid.Empty || input.Lines is not { Length: > 0 and <= 100 } || input.Lines.Any(line =>
+                    line is null || line.ProductId <= 0 || line.Quantity is <= 0 or > 100000 || line.Quantity != decimal.Truncate(line.Quantity)) ||
+                input.Lines.Select(line => line.ProductId).Distinct().Count() != input.Lines.Length ||
+                input.Tender is not { } tender || !ValidMoney(tender.Received) ||
+                (attempt is null ? tender.Provider is not ("Manual" or "Sandbox") : tender.Provider != "External") ||
+                input.RedeemPoints < 0 || (input.RedeemPoints > 0 && input.MemberCode is null))
+                throw Invalid("销售明细或支付参数无效。");
+            var manualQr = tender is { Provider: "Manual", Method: "AggregateQr" };
+            var kind = tender.Method switch { "Cash" => 0, "BankCard" => 1, "AggregateQr" => manualQr ? 1 : 3, _ => throw Invalid("支付方式无效。") };
+            var reference = manualQr ? ManualQrReference(tender.Reference) : null;
+            if (manualQr && (tender.QrId is not > 0 || tender.FundAccountId is not > 0))
+                throw Invalid("请先选择启用的商户收款码和对应银行账户。");
+            if (tender.Provider == "Sandbox" && !sandboxEnabled)
+                throw Conflict("此店铺尚未启用模拟支付。", "pos_sandbox_disabled");
+            if (attempt is null && mode == "local" && kind != 0 && !manualQr && !await checkOnline(ct))
+                throw Conflict("当前无法验证网络连接，请使用现金支付。", "pos_non_cash_unavailable");
+            var shift = await LockShift(db, tx, actor, owner, input.ShiftId, mode, ct);
+            if (manualQr)
+                await ShopPosQr.RequireSelectedAsync(db, tx, tender.QrId!.Value, tender.FundAccountId!.Value, ct);
+            var account = await LockFundAccount(db, tx, kind, tender.FundAccountId, ct);
+            var products = (await db.QueryAsync<Product>(Cmd("""
+                SELECT Id,ProductKey,Sku,Name,Price,TrackInventory FROM dbo.Product
+                WHERE Id=ANY(@ids) AND NOT Deleted ORDER BY Id FOR UPDATE
+                """, new { ids = input.Lines.Select(line => line.ProductId).ToArray() }, tx, ct))).ToDictionary(p => p.Id);
+            if (products.Count != input.Lines.Length)
+                throw new ShopOperationException("商品不存在或已删除。", 404, "product_not_found");
+            var member = await FindMemberAsync(db, tx, input.MemberCode, ct);
+            var coupon = await FindCouponAsync(db, tx, input.CouponCode, ct);
+            var subtotal = input.Lines.Sum(line => products[line.ProductId].Price * line.Quantity);
+            var couponDiscount = coupon?.Discount ?? 0;
+            var discount = couponDiscount + PosPointPolicy.Discount(input.RedeemPoints);
+            if (attempt is not null)
+            {
+                var snapshot = DecodeCheckout(attempt.Checkout);
+                if (couponDiscount != snapshot.CouponDiscount ||
+                    products.Any(entry => !snapshot.Prices.TryGetValue(entry.Key, out var price) || price != entry.Value.Price))
+                    throw Conflict("支付后商品价格或优惠已变化。", "pos_checkout_changed");
+            }
+            if (!ValidMoney(subtotal) || subtotal <= discount)
+                throw Conflict("销售金额必须高于优惠金额。", "pos_amount_mismatch");
+            var allocated = 0m;
+            var grossToDate = 0m;
+            var lines = input.Lines.OrderBy(line => line.ProductId).Select(line =>
+            {
+                var product = products[line.ProductId];
+                var gross = product.Price * line.Quantity;
+                grossToDate += gross;
+                var discountToDate = decimal.Round(discount * (grossToDate / subtotal), 4, MidpointRounding.AwayFromZero);
+                var lineDiscount = discountToDate - allocated;
+                allocated = discountToDate;
+                var amount = gross - lineDiscount;
+                return new SaleLine(product, line.Quantity, amount,
+                    decimal.Round(amount * shift.TaxRate / (1 + shift.TaxRate), 4, MidpointRounding.AwayFromZero), lineDiscount);
+            }).ToArray();
+            var amount = lines.Sum(line => line.Amount);
+            var tax = lines.Sum(line => line.Tax);
+            if (input.ExpectedAmount is { } expected && expected != amount ||
+                tender.Received < amount || (kind != 0 && tender.Received != amount))
+                throw Conflict("实收与应收不匹配，请重新核对商品和金额。", "pos_amount_mismatch");
+
+            var receipt = await ShopSales.NextNumberAsync(db, tx, "POS", ct);
+            var orderId = await db.QuerySingleOrDefaultAsync<long?>(Cmd("""
+                INSERT INTO dbo.ShopOrder(ShopOrderKey,OrderNumber,CurrencyCode,Subtotal,DiscountAmount,TaxAmount,PayableAmount,
+                    Channel,PosTerminalId,PosShiftId,ReceiptNumber,PaymentStatus,PosMemberId,PosRedeemedPoints)
+                VALUES(@SaleKey,@receipt,'CNY',@subtotal,@discount,@tax,@amount,'InStore',@TerminalId,@ShiftId,@receipt,2,@memberId,@RedeemPoints)
+                ON CONFLICT (ShopOrderKey) DO NOTHING RETURNING Id
+                """, new { input.SaleKey, receipt, subtotal, discount, amount, tax, shift.TerminalId, input.ShiftId, memberId = member, input.RedeemPoints }, tx, ct))
+                ?? throw Conflict("销售键已使用，请用原幂等键查询结果。", "duplicate_request");
+            var items = new List<ShopSalesDeliveryRequestLine>();
+            foreach (var line in lines)
+            {
+                var p = line.Product;
+                var item = await db.QuerySingleAsync<long>(Cmd("""
+                    INSERT INTO dbo.ShopOrderItem(ShopOrderId,ProductId,ProductKey,Sku,ProductName,UnitPrice,Quantity,
+                        TaxAmount,LineTotal,TrackInventorySnapshot,DiscountAmount)
+                    VALUES(@orderId,@Id,@ProductKey,@Sku,@Name,@Price,@Quantity,@Tax,@Amount,@TrackInventory,@Discount) RETURNING Id
+                    """, new { orderId, p.Id, p.ProductKey, p.Sku, p.Name, p.Price, line.Quantity, line.Tax, line.Amount, line.Discount,
+                        p.TrackInventory }, tx, ct));
+                if (p.TrackInventory)
+                    await db.ExecuteAsync(Cmd("""
+                        SELECT * FROM dbo.inventory_reserve(@orderId,@item,@Id,@WarehouseId,@Quantity,now()+interval '1 hour')
+                        """, new { orderId, item, p.Id, shift.WarehouseId, line.Quantity }, tx, ct));
+                items.Add(new(item, line.Quantity));
+            }
+
+            var funding = new ShopPostingRules.PosFunding(account, kind);
+            await ShopSales.DeliverPosAsync(db, tx, orderId, input.SaleKey, shift.WarehouseId, items.ToArray(), actor, funding, ct);
+            var paymentKey = Guid.NewGuid();
+            var fund = await ShopFunds.PostPosAsync(db, tx, actor, paymentKey, account, amount, refund: false, ct);
+            await db.ExecuteAsync(Cmd("""
+                WITH payment AS (
+                    INSERT INTO dbo.PosPayment(PaymentKey,ShopOrderId,Provider,Amount)
+                    VALUES(@paymentKey,@orderId,@Provider,@amount) RETURNING Id
+                )
+                INSERT INTO dbo.PosPaymentTender(PaymentId,Method,Received,ChangeDue,FundTransactionId,Reference,ConfirmedBy,ConfirmedOnUtc)
+                SELECT Id,@Method,@Received,@change,@fundId,@reference,
+                    CASE WHEN @manualQr THEN @actor END,CASE WHEN @manualQr THEN clock_timestamp() END FROM payment;
+                UPDATE dbo.ShopOrder SET OrderStatus=6,CompletedOnUtc=CURRENT_TIMESTAMP WHERE Id=@orderId;
+                """, new { paymentKey, orderId, tender.Provider, tender.Method, tender.Received, amount,
+                    change = tender.Received - amount, fundId = fund.Id, reference, manualQr, actor }, tx, ct));
+            if (coupon is not null)
+                await db.ExecuteAsync(Cmd("INSERT INTO dbo.CouponRedemption(CouponId,ShopOrderId,Discount) VALUES(@id,@orderId,@discount)",
+                    new { coupon.Id, orderId, discount = couponDiscount }, tx, ct));
+            if (member is { } accountId)
+                await PostPointsAsync(db, tx, accountId, orderId, input.SaleKey, Points(amount), input.RedeemPoints, ct);
+            if (attempt is not null)
+                await db.ExecuteAsync(Cmd("UPDATE dbo.PosPaymentAttempt SET State='Posted',ShopOrderId=@orderId WHERE AttemptKey=@AttemptKey",
+                    new { orderId, attempt.AttemptKey }, tx, ct));
+            await Audit(db, tx, actor, "PosSale", input.SaleKey, "Post", new { orderId, input.ShiftId, amount, tax, discount, memberId = member }, ct);
+            return await ReceiptAsync(db, orderId, mode, tx, ct);
+        }, bindMode: false, ct);
+
+    internal static Task<PosRefundResult> RefundAsync(NpgsqlConnection db, Guid actor, bool owner, string mode, string key,
+        long orderId, PosRefundInput input, Func<CancellationToken, Task<bool>> checkOnline, CancellationToken ct,
+        Guid? confirmedRefund = null) =>
+        WriteAsync(db, actor, mode, confirmedRefund is null ? "PosRefund" : "PosConfirmedRefund", key, new { orderId, input }, async tx =>
+        {
+            var refund = confirmedRefund is { } refundKey ? await LockConfirmedRefundAsync(db, tx, refundKey, orderId, ct) : null;
+            if (input.Lines is not { Length: > 0 and <= 100 } || input.Lines.Any(line => line is null) || input.Reason?.Length > 500)
+                throw Invalid("退货明细或原因无效。");
+            var shift = await LockShift(db, tx, actor, owner, input.ShiftId, mode, ct);
+            var paid = await db.QuerySingleOrDefaultAsync<Paid>(Cmd("""
+                SELECT p.Id,p.Amount,p.RefundedAmount,t.Method,f.FundAccountId,o.PosMemberId,o.PosRedeemedPoints,p.Provider,t.Reference
+                FROM dbo.ShopOrder o JOIN dbo.PosPayment p ON p.ShopOrderId=o.Id
+                JOIN dbo.PosPaymentTender t ON t.PaymentId=p.Id JOIN dbo.FundTransaction f ON f.Id=t.FundTransactionId
+                WHERE o.Id=@orderId AND o.Channel='InStore' AND o.PosTerminalId=@TerminalId FOR UPDATE OF o,p
+                """, new { orderId, shift.TerminalId }, tx, ct))
+                ?? throw new ShopOperationException("本终端的原销售单不存在。", 404, "pos_sale_not_found");
+            var kind = paid.Method switch { "Cash" => 0, "BankCard" => 1, _ => 3 };
+            var manualQr = paid is { Provider: "Manual", Method: "AggregateQr", Reference: not null };
+            var reference = manualQr ? ManualQrReference(input.Reference) : null;
+            if (manualQr)
+                kind = 1;
+            if ((paid.Provider == "External") != (refund is not null))
+                throw Conflict("渠道支付须经渠道确认后退款。", "pos_refund_requires_channel");
+            if (refund is null && mode == "local" && kind != 0 && !manualQr && !await checkOnline(ct))
+                throw Conflict("当前无法验证网络连接，无法退回非现金付款。", "pos_non_cash_unavailable");
+            var account = await LockFundAccount(db, tx, kind, paid.FundAccountId, ct, refund: true);
+            var result = await ShopSales.ReturnPosAsync(db, tx, orderId,
+                "POS:" + Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key))),
+                input, actor, new(account, kind), ct);
+            var amount = await db.ExecuteScalarAsync<decimal>(Cmd("""
+                SELECT COALESCE(-sum(Revenue),0) FROM dbo.shop_gross_profit_events(@orderId) WHERE EventKey=@ReturnKey
+                """, new { orderId, result.ReturnKey }, tx, ct));
+            if (refund is not null && amount != refund.Amount)
+                throw Conflict("渠道退款金额与原单应退金额不符。", "pos_channel_amount_mismatch");
+            if (amount <= 0 || amount > paid.Amount - paid.RefundedAmount)
+                throw Conflict("退款金额超过原付款余额或为零。", "pos_refund_exceeds_payment");
+            var fund = await ShopFunds.PostPosAsync(db, tx, actor, result.ReturnKey, account, amount, refund: true, ct);
+            if (paid.PosMemberId is { } memberId)
+            {
+                var before = paid.Amount - paid.RefundedAmount;
+                var after = before - amount;
+                var restored = Points(paid.PosRedeemedPoints * ((paid.RefundedAmount + amount) / paid.Amount))
+                    - Points(paid.PosRedeemedPoints * (paid.RefundedAmount / paid.Amount));
+                await PostPointsAsync(db, tx, memberId, orderId, result.ReturnKey, Points(after) - Points(before), -restored, ct);
+            }
+            var status = await db.QuerySingleAsync<string>(Cmd("""
+                INSERT INTO dbo.PosRefund(SalesReturnId,PaymentId,ShiftId,Amount,FundTransactionId,Reference)
+                VALUES(@returnId,@Id,@ShiftId,@amount,@fundId,@reference);
+                UPDATE dbo.PosPayment SET RefundedAmount=RefundedAmount+@amount WHERE Id=@Id RETURNING Status;
+                """, new { returnId = result.Id, paid.Id, input.ShiftId, amount, fundId = fund.Id, reference }, tx, ct));
+            await Audit(db, tx, actor, "PosSale", result.ReturnKey, "Refund", new { orderId, input.ShiftId, amount, reference }, ct);
+            if (refund is not null)
+                await db.ExecuteAsync(Cmd("UPDATE dbo.PosRefundRequest SET State='Posted',SalesReturnId=@id WHERE RefundKey=@RefundKey",
+                    new { result.Id, refund.RefundKey }, tx, ct));
+            return new PosRefundResult(result, amount, paid.RefundedAmount + amount, status);
+        }, bindMode: false, ct);
+
+    internal static async Task<PosReceipt> ReceiptAsync(NpgsqlConnection db, long orderId, string mode, NpgsqlTransaction? tx,
+        CancellationToken ct)
+    {
+        using var rows = await db.QueryMultipleAsync(Cmd("""
+            SELECT o.Id OrderId,o.ShopOrderKey SaleKey,o.ReceiptNumber,s.Name ShopName,t.Name Terminal,f.CreatedBy Cashier,
+                o.CreatedOnUtc,p.Amount,o.TaxAmount Tax,p.PaymentKey,p.Provider,m.Method,m.Received,m.ChangeDue,p.RefundedAmount,p.Status PaymentStatus,
+                o.DiscountAmount Discount,a.MemberCode,COALESCE(pt.Earned,0) PointsEarned,COALESCE(a.Balance,0) PointsBalance,c.Code CouponCode,
+                o.PosRedeemedPoints PointsRedeemed,m.Reference,
+                (m.Reference IS NOT NULL AND EXISTS(SELECT 1 FROM dbo.PosPaymentTender other
+                    WHERE other.Reference=m.Reference AND other.PaymentId<>m.PaymentId)) ReferenceRepeated
+            FROM dbo.ShopOrder o JOIN dbo.PosPayment p ON p.ShopOrderId=o.Id JOIN dbo.PosPaymentTender m ON m.PaymentId=p.Id
+            JOIN dbo.PosTerminal t ON t.Id=o.PosTerminalId JOIN dbo.FundTransaction f ON f.Id=m.FundTransactionId
+            LEFT JOIN dbo.MemberPointAccount a ON a.Id=o.PosMemberId
+            LEFT JOIN dbo.MemberPointTransaction pt ON pt.EventKey=o.ShopOrderKey AND pt.ShopOrderId=o.Id
+            LEFT JOIN dbo.CouponRedemption cr ON cr.ShopOrderId=o.Id LEFT JOIN dbo.PosCoupon c ON c.Id=cr.CouponId
+            CROSS JOIN dbo.ShopInstance s WHERE o.Id=@orderId AND o.Channel='InStore' AND t.Mode=@mode;
+            SELECT d.Id DeliveryItemId,i.ProductName,d.Quantity,d.UnitPrice,i.LineTotal Amount,i.DiscountAmount Discount FROM dbo.ShopOrderItem i
+            JOIN dbo.SalesDeliveryItem d ON d.ShopOrderItemId=i.Id WHERE i.ShopOrderId=@orderId ORDER BY i.Id;
+            """, new { orderId, mode }, tx, ct));
+        var header = await rows.ReadSingleOrDefaultAsync<ReceiptHeader>()
+            ?? throw new ShopOperationException("POS 销售单不存在。", 404, "pos_sale_not_found");
+        return new(header.OrderId, header.SaleKey, header.ReceiptNumber, header.ShopName, header.Terminal, header.Cashier,
+            header.CreatedOnUtc, header.Amount, header.Tax, header.PaymentKey, header.Provider, header.Method, header.Received,
+            header.ChangeDue, header.RefundedAmount, header.PaymentStatus, (await rows.ReadAsync<PosReceiptLine>()).ToArray(),
+            header.Discount, header.MemberCode, header.PointsEarned, header.PointsBalance, header.CouponCode, header.PointsRedeemed,
+            header.Reference, header.ReferenceRepeated);
+    }
+
+    private static async Task<T> WriteAsync<T>(NpgsqlConnection db, Guid actor, string mode, string operation,
+        string key, object input, Func<NpgsqlTransaction, Task<T>> write, bool bindMode, CancellationToken ct)
+    {
+        await using var tx = await db.BeginTransactionAsync(ct);
+        if (bindMode)
+            await db.ExecuteAsync(Cmd("SELECT Id FROM dbo.ShopInstance WHERE Id=1 FOR UPDATE", null, tx, ct));
+        ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db, tx, ct));
+        if (bindMode)
+            await db.ExecuteAsync(Cmd("UPDATE dbo.ShopInstance SET HostingMode=@mode WHERE Id=1 AND HostingMode IS NULL", new { mode }, tx, ct));
+        var authority = await db.ExecuteScalarAsync<string>(Cmd("SELECT HostingMode FROM dbo.ShopInstance WHERE Id=1", null, tx, ct));
+        if (authority != mode)
+            throw Conflict("当前接口与店铺 POS 承载方式不一致。", "pos_hosting_mode_mismatch");
+        var fingerprint = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { actor, mode, input })));
+        var args = new { operation, key, fingerprint };
+        var inserted = await db.ExecuteAsync(Cmd("""
+            INSERT INTO dbo.ShopOperationRequest(Operation,RequestKey,RequestHash) VALUES(@operation,@key,@fingerprint)
+            ON CONFLICT(Operation,RequestKey) DO NOTHING
+            """, args, tx, ct));
+        if (inserted == 0)
+        {
+            var replay = await db.QuerySingleAsync<Request>(Cmd("""
+                SELECT RequestHash,ResultJson::text ResultJson FROM dbo.ShopOperationRequest WHERE Operation=@operation AND RequestKey=@key
+                """, args, tx, ct));
+            if (replay.RequestHash != fingerprint)
+                throw Conflict("幂等键已用于不同的请求。", "duplicate_request");
+            await tx.CommitAsync(ct);
+            return JsonSerializer.Deserialize<T>(replay.ResultJson)!;
+        }
+
+        var result = await write(tx);
+        await db.ExecuteAsync(Cmd("""
+            UPDATE dbo.ShopOperationRequest SET ResultJson=CAST(@json AS jsonb) WHERE Operation=@operation AND RequestKey=@key
+            """, new { operation, key, json = JsonSerializer.Serialize(result) }, tx, ct));
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    private static async Task<ActiveShift> LockShift(NpgsqlConnection db, NpgsqlTransaction tx, Guid actor, bool owner,
+        long shiftId, string mode, CancellationToken ct)
+    {
+        var shift = await db.QuerySingleOrDefaultAsync<ActiveShift>(Cmd("""
+            SELECT s.TerminalId,s.OpenedBy,t.WarehouseId,t.TaxRate FROM dbo.PosShift s
+            JOIN dbo.PosTerminal t ON t.Id=s.TerminalId
+            WHERE s.Id=@shiftId AND s.ClosedOnUtc IS NULL AND t.Mode=@mode FOR UPDATE OF s
+            """, new { shiftId, mode }, tx, ct)) ?? throw Conflict("班次不存在或已关班。", "pos_shift_closed");
+        if (!owner && shift.OpenedBy != actor)
+            throw new ShopOperationException("仅能操作自己的班次。", 403, "forbidden");
+        return shift;
+    }
+
+    private static async Task<long> LockFundAccount(NpgsqlConnection db, NpgsqlTransaction tx, int kind,
+        long? accountId, CancellationToken ct, bool refund = false) =>
+        await db.QuerySingleOrDefaultAsync<long?>(Cmd("""
+            SELECT Id FROM dbo.FundAccount
+            WHERE IsActive AND (@accountId IS NULL OR Id=@accountId)
+                AND (Kind=@kind OR (@kind=3 AND Kind=2 AND (@accountId IS NULL OR @refund)))
+            ORDER BY (Kind=@kind) DESC,IsDefault DESC,Id LIMIT 1 FOR UPDATE
+            """, new { kind, accountId, refund }, tx, ct)) ?? throw Conflict("对应的资金账户不可用。", "pos_fund_account_unavailable");
+
+    private static Task Audit(NpgsqlConnection db, NpgsqlTransaction tx, Guid actor, string entity, Guid id,
+        string action, object data, CancellationToken ct) =>
+        ShopAuditWriter.WriteAsync(db, tx, entity, id, action, actor, null, data, ct);
+
+    private static CommandDefinition Cmd(string sql, object? args, NpgsqlTransaction? tx, CancellationToken ct) =>
+        new(sql, args, tx, cancellationToken: ct);
+
+    private static bool ValidMoney(decimal value) => value is >= 0 and < 100_000_000_000_000m && decimal.Round(value, 4) == value;
+    private static ShopOperationException Invalid(string message) => new(message, 400, "validation_error");
+    private static ShopOperationException Conflict(string message, string code) => new(message, 409, code);
+    private sealed record Request(string RequestHash, string ResultJson);
+    private sealed record ActiveShift(long TerminalId, Guid OpenedBy, long WarehouseId, decimal TaxRate);
+    private sealed record Product(long Id, Guid ProductKey, string? Sku, string Name, decimal Price, bool TrackInventory);
+    private sealed record SaleLine(Product Product, decimal Quantity, decimal Amount, decimal Tax, decimal Discount);
+    private sealed record Paid(long Id, decimal Amount, decimal RefundedAmount, string Method, long FundAccountId, long? PosMemberId,
+        long PosRedeemedPoints, string Provider, string? Reference);
+    private sealed record ReceiptHeader(long OrderId, Guid SaleKey, string ReceiptNumber, string ShopName, string Terminal,
+        Guid Cashier, DateTime CreatedOnUtc, decimal Amount, decimal Tax, Guid PaymentKey, string Provider, string Method, decimal Received,
+        decimal ChangeDue, decimal RefundedAmount, string PaymentStatus, decimal Discount, string? MemberCode,
+        long PointsEarned, long PointsBalance, string? CouponCode, long PointsRedeemed, string? Reference, bool ReferenceRepeated);
+
+    private static string ManualQrReference(string? raw) =>
+        raw?.Trim() is { Length: > 0 and <= 80 } value && !value.Any(char.IsControl)
+            ? value : throw Invalid("请填写 1 至 80 字符的商户到账或退款参考号。");
+}

@@ -18,7 +18,7 @@
 
         public async Task<bool> ValidateCredentials(ApplicationUser user, string password)
         {
-            return await _userManager.CheckPasswordAsync(user, password);
+            return !user.PasswordResetRequired && await _userManager.CheckPasswordAsync(user, password);
         }
 
         public Task SignIn(ApplicationUser user)

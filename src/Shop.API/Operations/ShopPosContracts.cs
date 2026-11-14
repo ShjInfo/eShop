@@ -1,0 +1,53 @@
+using System.Text.Json.Serialization;
+
+namespace eShop.Shop.API;
+
+internal sealed record PosQr(long Id, Guid QrKey, string Name, string Provider, string MerchantName, string AccountMask,
+    long FundAccountId, bool IsDefault, bool IsActive, long RowVersion, DateTime UpdatedOnUtc);
+internal sealed record PosQrWrite(Guid QrKey, string Name, string Provider, string MerchantName, string AccountMask,
+    long FundAccountId, byte[]? Image, string? Mime, bool IsDefault, bool IsActive = true, long RowVersion = 0);
+internal sealed record PosQrState(long RowVersion, bool Value);
+
+internal sealed record PosTerminalInput(Guid TerminalKey, string Name, long WarehouseId, decimal TaxRate = 0);
+internal sealed record PosTerminal(long Id, Guid TerminalKey, string Name, string Mode, long WarehouseId, decimal TaxRate);
+internal sealed record PosOpenShift(Guid ShiftKey, long TerminalId, decimal OpeningCash);
+internal sealed record PosCloseShift(decimal CountedCash,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? CountedQr = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Note = null);
+internal sealed record PosQrReconcile(decimal? CountedQr, string? Note);
+internal sealed record PosShift(long Id, Guid ShiftKey, long TerminalId, Guid OpenedBy, decimal OpeningCash,
+    DateTime? ClosedOnUtc, decimal? CountedCash, decimal? ExpectedCash);
+internal sealed record PosSaleLine(long ProductId, decimal Quantity);
+internal sealed record PosTenderInput(string Provider, string Method, decimal Received, long? FundAccountId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reference = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? QrId = null);
+internal sealed record PosSaleInput(Guid SaleKey, long ShiftId, PosSaleLine[] Lines, PosTenderInput Tender,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MemberCode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CouponCode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ExpectedAmount = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long RedeemPoints = 0);
+internal sealed record PosRefundInput(long ShiftId, ShopSalesReturnRequestLine[] Lines, string? Reason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reference = null);
+internal sealed record PosReceiptLine(long DeliveryItemId, string ProductName, decimal Quantity, decimal UnitPrice, decimal Amount,
+    decimal Discount = 0);
+internal sealed record PosReceipt(long OrderId, Guid SaleKey, string ReceiptNumber, string ShopName, string Terminal,
+    Guid Cashier, DateTime CreatedOnUtc, decimal Amount, decimal Tax, Guid PaymentKey, string Provider, string Method,
+    decimal Received, decimal ChangeDue, decimal RefundedAmount, string PaymentStatus, PosReceiptLine[] Lines,
+    decimal Discount = 0, string? MemberCode = null, long PointsEarned = 0, long PointsBalance = 0, string? CouponCode = null,
+    long PointsRedeemed = 0, string? Reference = null, bool ReferenceRepeated = false);
+internal sealed record PosRefundResult(ShopSalesReturn Return, decimal Amount, decimal RefundedAmount, string PaymentStatus);
+internal sealed record PosProduct(long Id, string? Barcode, string? Sku, string Name, decimal Price);
+internal sealed record PosMemberInput(string Code);
+internal sealed record PosMember(string Code, long Balance);
+internal sealed record PosCouponInput(string Code, decimal Discount, DateTimeOffset ExpiresOnUtc);
+internal sealed record PosCouponInfo(string Code, decimal Discount, DateTime ExpiresOnUtc);
+internal sealed record PosActiveShift(PosShift? Shift, long? LastShiftId = null);
+internal sealed record PosShiftSummary(long Id, DateTime? ClosedOnUtc, decimal OpeningCash, decimal? CountedCash,
+    decimal ExpectedCash, decimal CashSales, decimal CashRefunds, decimal CardSales, decimal CardRefunds, decimal QrSales, decimal QrRefunds,
+    decimal ManualQrSales, decimal ManualQrRefunds, decimal ExpectedQr, decimal? CountedQr, decimal? QrDifference, string? QrNote);
+
+internal static class PosPointPolicy
+{
+    internal const int PointsPerYuan = 100;
+    internal static decimal Discount(long points) => (decimal)points / PointsPerYuan;
+}

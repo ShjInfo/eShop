@@ -1,0 +1,46 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace eShop.Shop.API;
+
+internal static class ShopVoucherEndpoints
+{
+    internal static void MapShopVouchers(this RouteGroupBuilder group, Func<HttpContext, ShopOperationsRepository> repository)
+    {
+        group.MapGet("/vouchers", async Task<IResult> (HttpContext context) =>
+            await ShopAccountingEndpoints.ExecuteAsync(context, repository, false, (db, _, ct) =>
+            {
+                var query = context.Request.Query;
+                return ShopVouchers.ListAsync(db, Date(query, "from"), Date(query, "to"),
+                    ShopProcurementEndpoints.QueryNumber<int>(query, "status"), query["sourceType"].FirstOrDefault(),
+                    ShopProcurementEndpoints.QueryNumber<int>(query, "pageIndex") ?? 0,
+                    ShopProcurementEndpoints.QueryNumber<int>(query, "pageSize") ?? 20, ct);
+            }));
+        group.MapGet("/vouchers/{key:guid}", (HttpContext context, Guid key) =>
+            ShopAccountingEndpoints.ExecuteAsync(context, repository, false, (db, _, ct) => ShopVouchers.DetailAsync(db, key, ct)));
+        group.MapPost("/vouchers", async Task<IResult> (HttpContext context) =>
+            await ShopAccountingEndpoints.ExecuteAsync(context, repository, true, async (db, actor, ct) =>
+                await ShopVouchers.DraftAsync(db, actor, await ShopProcurementEndpoints.BodyAsync<ShopVoucherDraft>(context, ct, "凭证"), ct)));
+        group.MapPost("/vouchers/{key:guid}/post", (HttpContext context, Guid key) =>
+            ShopAccountingEndpoints.ExecuteAsync(context, repository, true, (db, actor, ct) =>
+                ShopVouchers.PostDraftAsync(db, actor, key, Key(context), ct)));
+        group.MapPost("/vouchers/{key:guid}/reverse", (HttpContext context, Guid key) =>
+            ShopAccountingEndpoints.ExecuteAsync(context, repository, true, async (db, actor, ct) =>
+                await ShopVouchers.ReverseAsync(db, actor, key, Key(context),
+                    await ShopProcurementEndpoints.BodyAsync<ShopVoucherReversal>(context, ct, "红冲"), ct)));
+    }
+
+    private static string Key(HttpContext context) =>
+        ShopProcurementEndpoints.Key(context) ?? throw ShopProcurement.Invalid("请提供 Idempotency-Key。");
+
+    private static DateOnly? Date(IQueryCollection query, string name)
+    {
+        if (!query.TryGetValue(name, out var value))
+            return null;
+        if (value.Count != 1 || !DateOnly.TryParseExact(value[0], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+            throw ShopProcurement.Invalid("凭证日期格式无效。");
+        return parsed;
+    }
+}

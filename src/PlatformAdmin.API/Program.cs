@@ -4,22 +4,91 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 
+eShop.Shop.API.ShopSchemaMigrator.ValidateResources(typeof(Program).Assembly);
+
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.AddDefaultAuthentication();
+builder.Services.AddOwnedResourceAuthorization();
 builder.Services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
-    options.TokenValidationParameters.ValidateAudience = true);
+{
+    options.TokenValidationParameters.ValidateAudience = true;
+    options.TokenValidationParameters.ValidAudiences = ["platform-admin", "shops"];
+});
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy("PlatformAdmin", policy => policy.RequireAuthenticatedUser().RequireClaim("scope", "platform-admin"));
+    .AddPolicy("PlatformAdmin", SystemAdministrator.ConfigurePolicy)
+    .AddPolicy("ShopApplicant", policy => policy.RequireAuthenticatedUser().RequireClaim("scope", "shops")
+        .RequireAssertion(context => context.User.IsInRole("Registered") && !context.User.IsInRole("Guests")));
+builder.Services.AddHttpClient("ShopOwnerAuthorization", client => client.Timeout = TimeSpan.FromSeconds(30));
+// One-time reset codes cannot safely be recovered by retrying the issuance request.
+#pragma warning disable EXTEXP0001
+builder.Services.AddHttpClient("CustomerPasswordReset", client => client.Timeout = TimeSpan.FromSeconds(30)).RemoveAllResilienceHandlers();
+#pragma warning restore EXTEXP0001
+builder.Services.AddHttpClient("ShopApplicantDirectory", client => client.Timeout = TimeSpan.FromSeconds(5));
+builder.Services.AddHttpClient("PlatformMessageAccess", client => client.Timeout = TimeSpan.FromSeconds(5));
+builder.Services.AddHttpClient("CurrencyReferenceRates",client=>client.Timeout=TimeSpan.FromSeconds(15));
+builder.Services.AddSingleton<EcbCurrencyRateProvider>();
 builder.Services.AddProblemDetails();
 builder.Services.AddSingleton<PlatformAdminRepository>();
 builder.Services.AddSingleton<ShopProvisioningService>();
+builder.Services.AddSingleton<HostedShopRuntime>();
+builder.Services.AddHostedService<HostedShopHealthWorker>();
+builder.Services.AddSingleton<SelfHostedProxy>();
+builder.Services.AddSingleton<SelfHostedPackage>();
+builder.Services.AddHostedService<ShopRuntimeStateWorker>();
 
 var app = builder.Build();
+await PlatformDatabase.InitializeAsync(builder.Configuration, CancellationToken.None);
+await app.Services.GetRequiredService<PlatformAdminRepository>().EnsureSystemAdministratorAsync(
+    SystemAdministrator.GetPersonGuid(builder.Configuration), CancellationToken.None);
 app.MapDefaultEndpoints();
 app.UseExceptionHandler();
 app.UseAuthentication();
+app.Use(PlatformAdminIdentityDiagnostics.CheckAsync);
 app.UseAuthorization();
+app.MapShopApplications();
+app.MapSelfHosting();
+app.MapHostedShops();
+app.MapNearbyShops();
+app.MapShopApplicationExtras();
+app.MapShopApplicationImages();
+app.MapShopAgreementSigning();
+app.MapPlatformMessages();
+app.MapShopCategoryManagement();
+app.MapProductTags();
+app.MapCurrencyDisplay();
+app.UseStaticFiles();
+
+app.MapGet("/api/shops/disabled-keys", async (PlatformAdminRepository repository, CancellationToken ct) =>
+    Results.Ok(await repository.GetDisabledShopKeysAsync(ct)));
+
+app.MapGet("/api/platform/shop-management", async (HttpContext context, PlatformAdminRepository repository, IHttpClientFactory clients, IConfiguration configuration, CancellationToken ct) =>
+{
+    if (!await IsPlatformAdminAsync(context, repository, ct)) return Results.Forbid();
+    context.Response.Headers.CacheControl = "no-store";
+    return Results.Ok(await ShopApplicantDirectory.ResolveShopsAsync(await repository.GetManagedShopsAsync(null, ct), context, clients, configuration, ct));
+}).RequireAuthorization("PlatformAdmin");
+
+app.MapGet("/api/platform/shop-management/{id:int}", async (int id, HttpContext context, PlatformAdminRepository repository, IHttpClientFactory clients, IConfiguration configuration, CancellationToken ct) =>
+{
+    if (!await IsPlatformAdminAsync(context, repository, ct)) return Results.Forbid();
+    context.Response.Headers.CacheControl = "no-store";
+    var shop = (await ShopApplicantDirectory.ResolveShopsAsync(await repository.GetManagedShopsAsync(id, ct), context, clients, configuration, ct)).SingleOrDefault();
+    return shop is null ? Results.NotFound(new { detail = "店铺不存在或已删除。" }) : Results.Ok(shop);
+}).RequireAuthorization("PlatformAdmin");
+
+app.MapPut("/api/platform/shop-management/{id:int}/status", async (int id, ChangeShopStatusRequest request, HttpContext context, PlatformAdminRepository repository, IHttpClientFactory clients, IConfiguration configuration, CancellationToken ct) =>
+{
+    if (!await IsPlatformAdminAsync(context, repository, ct)) return Results.Forbid();
+    var actor = Guid.Parse(context.User.FindFirst("global_person_id")!.Value);
+    try
+    {
+        var actorSubject = context.User.FindFirst("sub")?.Value ?? context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var shop = await repository.SetShopStatusAsync(id, request, actor, ct, actorSubject);
+        return Results.Ok((await ShopApplicantDirectory.ResolveShopsAsync([shop], context, clients, configuration, ct)).Single());
+    }
+    catch (ShopRegistrationException ex) { return Results.Problem(ex.Message, statusCode: ex.StatusCode); }
+}).RequireAuthorization("PlatformAdmin");
 
 app.MapGet("/api/platform/shops", async (HttpContext context, PlatformAdminRepository repository, CancellationToken cancellationToken) =>
 {
@@ -29,18 +98,28 @@ app.MapGet("/api/platform/shops", async (HttpContext context, PlatformAdminRepos
 })
     .RequireAuthorization("PlatformAdmin");
 
-app.MapGet("/api/platform/customers", async (HttpContext context, PlatformAdminRepository repository, CancellationToken cancellationToken) =>
-{
-    if (!await IsPlatformAdminAsync(context, repository, cancellationToken))
-        return context.User.Identity?.IsAuthenticated == true ? Results.Forbid() : Results.Unauthorized();
-    return Results.Ok(await repository.GetCustomersAsync(cancellationToken));
-}).RequireAuthorization("PlatformAdmin");
+app.MapGet("/api/platform/customers", IdentityCustomerDirectory.GetAsync).RequireAuthorization("PlatformAdmin");
+app.MapGet("/api/platform/customer-roles",IdentityCustomerDirectory.GetCustomerRolesAsync).RequireAuthorization("PlatformAdmin");
+app.MapPost("/api/platform/customers/accounts/{userId}/reset-password",IdentityCustomerDirectory.ResetPasswordAsync).RequireAuthorization("PlatformAdmin");
+app.MapGet("/api/platform/activity-logs",IdentityCustomerDirectory.GetActivitiesAsync).RequireAuthorization("PlatformAdmin");
+app.MapGet("/api/platform/logs",IdentityCustomerDirectory.GetLogsAsync).RequireAuthorization("PlatformAdmin");
+app.MapPut("/api/platform/customers/accounts/{userId}/status",IdentityCustomerDirectory.SetStatusAsync).RequireAuthorization("PlatformAdmin");
 
 app.MapPut("/api/platform/customers/{personGuid:guid}/status", async (Guid personGuid, CustomerStatusRequest request, HttpContext context, PlatformAdminRepository repository, CancellationToken cancellationToken) =>
 {
     if (!await IsPlatformAdminAsync(context, repository, cancellationToken))
         return context.User.Identity?.IsAuthenticated == true ? Results.Forbid() : Results.Unauthorized();
-    return await repository.SetCustomerStatusAsync(personGuid, request.Active, cancellationToken) ? Results.Ok() : Results.NotFound();
+    if(personGuid==SystemAdministrator.GetPersonGuid(context.RequestServices.GetRequiredService<IConfiguration>()))return Results.BadRequest(new{detail="系统管理员不能停用。"});
+    try
+    {
+        // Disable identity first; enable it last. A partial network failure must not leave access enabled by accident.
+        if(string.IsNullOrWhiteSpace(request.Reason)||request.Reason.Trim().Length>2000)return Results.BadRequest(new{detail="必须填写状态变更理由（1 至 2000 字）。"});
+        if(!request.Active)await IdentityAccountStatus.SynchronizeAsync(context,personGuid,false,cancellationToken,request.Reason,request.ExpectedActive,request.OperationId);
+        await repository.SetCustomerStatusAsync(personGuid,request.Active,cancellationToken);
+        if(request.Active)await IdentityAccountStatus.SynchronizeAsync(context,personGuid,true,cancellationToken,request.Reason,request.ExpectedActive,request.OperationId);
+        return Results.Ok();
+    }
+    catch(ShopRegistrationException ex){return Results.Problem(ex.Message,statusCode:ex.StatusCode);}
 }).RequireAuthorization("PlatformAdmin");
 
 app.MapDelete("/api/platform/customers/{personGuid:guid}", async (Guid personGuid, HttpContext context, PlatformAdminRepository repository, CancellationToken cancellationToken) =>
@@ -113,117 +192,3 @@ static async Task<bool> IsPlatformAdminAsync(HttpContext context, PlatformAdminR
     return Guid.TryParse(claim, out var globalPersonId)
         && await repository.IsPlatformAdminAsync(globalPersonId, cancellationToken);
 }
-
-public sealed class ShopProvisioningService(
-    IConfiguration configuration,
-    PlatformAdminRepository repository,
-    ILogger<ShopProvisioningService> logger,
-    IHostEnvironment environment)
-{
-    private readonly ConcurrentDictionary<int, Task> _running = new();
-
-    public async Task<ShopProvisioningStart> StartAsync(int shopId, CancellationToken cancellationToken)
-    {
-        var shop = await repository.GetShopAsync(shopId, cancellationToken)
-            ?? throw new ShopRegistrationException("店铺不存在。", 404);
-        if (shop.DatabaseProvisioningStatus == 2)
-            return new ShopProvisioningStart(shop.Id, shop.DatabaseProvisioningStatus, false, "分店数据库已经完成初始化。");
-        if (_running.ContainsKey(shopId))
-            return new ShopProvisioningStart(shop.Id, shop.DatabaseProvisioningStatus, false, "分店数据库正在初始化。");
-
-        var scriptPath = ResolveScriptPath(configuration["ShopProvisioning:ScriptPath"]);
-        if (!File.Exists(scriptPath))
-            throw new ShopRegistrationException($"找不到分店数据库初始化脚本：{scriptPath}", 503);
-        var platformBaseUrl = configuration["ShopProvisioning:PlatformBaseUrl"];
-        if (!Uri.TryCreate(platformBaseUrl, UriKind.Absolute, out var platformUri)
-            || platformUri.Scheme is not ("http" or "https"))
-            throw new ShopRegistrationException("请在服务端配置有效的 ShopProvisioning:PlatformBaseUrl。", 503);
-
-        if (!_running.TryAdd(shopId, Task.CompletedTask))
-            return new ShopProvisioningStart(shop.Id, shop.DatabaseProvisioningStatus, false, "分店数据库正在初始化。");
-
-        var task = RunAsync(shop, scriptPath, platformBaseUrl);
-        _ = task.ContinueWith(completedTask =>
-        {
-            _running.TryRemove(shopId, out var ignoredTask);
-        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        return new ShopProvisioningStart(shop.Id, shop.DatabaseProvisioningStatus, true, "已启动分店数据库初始化。");
-    }
-
-    private async Task RunAsync(PlatformShopSummary shop, string scriptPath, string platformBaseUrl)
-    {
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = configuration["ShopProvisioning:PowerShellCommand"] ?? "pwsh",
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-        startInfo.ArgumentList.Add("-NoProfile");
-        startInfo.ArgumentList.Add("-NonInteractive");
-        startInfo.ArgumentList.Add("-File");
-        startInfo.ArgumentList.Add(scriptPath);
-        startInfo.ArgumentList.Add("-Server");
-        startInfo.ArgumentList.Add(configuration["ShopProvisioning:Server"] ?? "localhost");
-        startInfo.ArgumentList.Add("-PlatformDatabaseName");
-        startInfo.ArgumentList.Add(configuration["ShopProvisioning:PlatformDatabaseName"] ?? "wjzc");
-        startInfo.ArgumentList.Add("-GlobalShopId");
-        startInfo.ArgumentList.Add(shop.Id.ToString());
-        startInfo.ArgumentList.Add("-DatabasePrefix");
-        startInfo.ArgumentList.Add(configuration["ShopProvisioning:DatabasePrefix"] ?? "wjzc_shop");
-        startInfo.ArgumentList.Add("-PlatformBaseUrl");
-        startInfo.ArgumentList.Add(platformBaseUrl);
-        var objectStorageRoot = configuration["ShopProvisioning:ObjectStorageRoot"];
-        if (!string.IsNullOrWhiteSpace(objectStorageRoot))
-        {
-            startInfo.ArgumentList.Add("-ObjectStorageRoot");
-            startInfo.ArgumentList.Add(objectStorageRoot);
-        }
-        if (shop.DatabaseProvisioningStatus is 1 or 3)
-            startInfo.ArgumentList.Add("-Resume");
-        startInfo.ArgumentList.Add("-Confirm:$false");
-
-        try
-        {
-            using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("无法启动 PowerShell 初始化进程。");
-            var outputTask = process.StandardOutput.ReadToEndAsync();
-            var errorTask = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            var output = await outputTask;
-            var error = await errorTask;
-            if (process.ExitCode != 0)
-            {
-                logger.LogError("Shop {ShopId} provisioning failed with exit code {ExitCode}: {Error}. Output: {Output}", shop.Id, process.ExitCode, error, output);
-                await repository.MarkProvisioningFailedAsync(shop.Id, CancellationToken.None);
-            }
-            else
-                logger.LogInformation("Shop {ShopId} provisioning completed: {Output}", shop.Id, output);
-        }
-        catch (Exception exception)
-        {
-            logger.LogError(exception, "Shop {ShopId} provisioning process failed to start or complete.", shop.Id);
-            await repository.MarkProvisioningFailedAsync(shop.Id, CancellationToken.None);
-        }
-    }
-
-    private string ResolveScriptPath(string? configuredPath)
-    {
-        if (!string.IsNullOrWhiteSpace(configuredPath))
-        {
-            var configuredCandidate = Path.IsPathRooted(configuredPath)
-                ? Path.GetFullPath(configuredPath)
-                : Path.GetFullPath(Path.Combine(environment.ContentRootPath, configuredPath));
-            if (File.Exists(configuredCandidate))
-                return configuredCandidate;
-        }
-
-        var publishedCandidate = Path.Combine(AppContext.BaseDirectory, "database", "Provision-ShopDatabase.ps1");
-        if (File.Exists(publishedCandidate))
-            return publishedCandidate;
-
-        return Path.GetFullPath(Path.Combine(environment.ContentRootPath, "../../docs/database/Provision-ShopDatabase.ps1"));
-    }
-}
-
-public sealed record ShopProvisioningStart(int ShopId, byte Status, bool Started, string Message);

@@ -3,10 +3,12 @@ namespace eShop.Identity.API.Services
     public class ProfileService : IProfileService
     {
         private readonly UserManager<ApplicationUser> _userManager;
+        private readonly AccountIdentityDirectory _directory;
 
-        public ProfileService(UserManager<ApplicationUser> userManager)
+        public ProfileService(UserManager<ApplicationUser> userManager, AccountIdentityDirectory directory = null)
         {
             _userManager = userManager;
+            _directory = directory;
         }
 
         public async Task GetProfileDataAsync(ProfileDataRequestContext context)
@@ -32,7 +34,7 @@ namespace eShop.Identity.API.Services
 
             context.IsActive = false;
 
-            if (user != null)
+            if (user != null && !user.PasswordResetRequired)
             {
                 if (_userManager.SupportsUserSecurityStamp)
                 {
@@ -60,19 +62,27 @@ namespace eShop.Identity.API.Services
             {
                 new Claim(JwtClaimTypes.Subject, user.Id),
             };
+            if (isGuest) claims.Add(new Claim("guest", "true"));
+            if (!string.IsNullOrWhiteSpace(user.SecurityStamp))
+                claims.Add(new Claim("security_stamp", user.SecurityStamp));
             if (!isGuest)
             {
                 claims.Add(new Claim(JwtClaimTypes.PreferredUserName, user.UserName));
                 claims.Add(new Claim(JwtRegisteredClaimNames.UniqueName, user.UserName));
             }
             claims.AddRange(roles.Select(role => new Claim(JwtClaimTypes.Role, role)));
+            if (!string.IsNullOrWhiteSpace(user.Name))
+                claims.Add(new Claim(JwtClaimTypes.Name, user.Name));
+            if (!string.IsNullOrWhiteSpace(user.LastName))
+                claims.Add(new Claim("last_name", user.LastName));
             if (user.AddressId.HasValue)
                 claims.Add(new Claim("address_id", user.AddressId.Value.ToString("D")));
 
             // A platform administrator binds this claim to the matching dbo.Person.PersonGuid.
             // It is stable across username changes and is used by Shop.API for owner authorization.
-            var globalPersonClaim = (await _userManager.GetClaimsAsync(user))
-                .SingleOrDefault(claim => claim.Type == "global_person_id");
+            var globalPersonClaim = _directory is null ? (await _userManager.GetClaimsAsync(user))
+                .SingleOrDefault(claim => claim.Type == "global_person_id")
+                : new Claim("global_person_id", (await _directory.EnsureAsync(user)).ToString("D"));
             if (Guid.TryParse(globalPersonClaim?.Value, out var globalPersonId)
                 && globalPersonId != Guid.Empty)
             {
@@ -88,7 +98,7 @@ namespace eShop.Identity.API.Services
             {
                 claims.AddRange(new[]
                 {
-                    new Claim(JwtClaimTypes.Email, user.Email),
+                    new Claim(JwtClaimTypes.Email, user.Email ?? string.Empty),
                     new Claim(JwtClaimTypes.EmailVerified, user.EmailConfirmed ? "true" : "false", ClaimValueTypes.Boolean)
                 });
             }

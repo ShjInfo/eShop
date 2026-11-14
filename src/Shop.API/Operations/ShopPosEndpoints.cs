@@ -1,0 +1,161 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace eShop.Shop.API;
+
+internal static class ShopPosEndpoints
+{
+    private static readonly HttpClient ConnectivityClient = new(new HttpClientHandler { AllowAutoRedirect = false })
+    {
+        Timeout = TimeSpan.FromSeconds(3)
+    };
+
+    internal static RouteGroupBuilder MapShopPos(this IEndpointRouteBuilder routes,
+        Func<HttpContext, ShopOperationsRepository> repository, bool hosted)
+    {
+        var mode = hosted ? "platform" : "local";
+        var group = routes.MapGroup("/api/shop/pos").RequireAuthorization();
+        group.MapGet("/payment-qrs", async Task<IResult> (HttpContext c, bool? usable) =>
+            await Run(c, false, (db, _, owner, ct) => ShopPosQr.ListAsync(db, owner && usable != true, ct)));
+        group.MapGet("/payment-qrs/{id:long}/image", (HttpContext c, long id) =>
+            Run(c, false, async (db, _, owner, ct) =>
+            {
+                var file = await ShopPosQr.ImageAsync(db, id, owner, ct);
+                c.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                return Results.File(file.Image, file.Mime);
+            }));
+        group.MapPost("/payment-qrs", async Task<IResult> (HttpContext c) => await Run(c, true, async (db, actor, _, ct) =>
+            await ShopPosQr.SaveAsync(db, actor, null, await ShopProcurementEndpoints.BodyAsync<PosQrWrite>(c, ct, "收款码"), ct)))
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(360_000));
+        group.MapPut("/payment-qrs/{id:long}", (HttpContext c, long id) => Run(c, true, async (db, actor, _, ct) =>
+            await ShopPosQr.SaveAsync(db, actor, id, await ShopProcurementEndpoints.BodyAsync<PosQrWrite>(c, ct, "收款码"), ct)))
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(360_000));
+        MapQrToggle("default", true);
+        MapQrToggle("active", false);
+        group.MapGet("/access", async Task<IResult> (HttpContext c) => await Run(c, false, (_, _, owner, _) => Task.FromResult(owner ? "Owner" : "Cashier")));
+        group.MapGet("/products", (HttpContext c, string query) => Run(c, false, (db, _, _, ct) => ShopPos.ProductsAsync(db, query, ct)));
+        group.MapGet("/terminals/{id:long}/shift", (HttpContext c, long id) =>
+            Run(c, false, (db, actor, owner, ct) => ShopPos.ActiveAsync(db, mode, id, actor, owner, ct)));
+        group.MapGet("/shifts/{id:long}/summary", (HttpContext c, long id) =>
+            Run(c, false, (db, actor, owner, ct) => ShopPos.SummaryAsync(db, mode, id, actor, owner, ct), reportRead: true));
+        group.MapGet("/members/{code}", (HttpContext c, string code) => Run(c, false, (db, _, _, ct) => ShopPos.MemberAsync(db, code, ct)));
+        group.MapPost("/members", async Task<IResult> (HttpContext c) => await Run(c, false, async (db, actor, _, ct) =>
+            await ShopPos.RegisterMemberAsync(db, actor, mode, Key(c),
+                await ShopProcurementEndpoints.BodyAsync<PosMemberInput>(c, ct, "会员"), ct)));
+        group.MapGet("/coupons/{code}", (HttpContext c, string code) => Run(c, false, (db, _, _, ct) => ShopPos.QuoteCouponAsync(db, code, ct)));
+        group.MapPost("/coupons", async Task<IResult> (HttpContext c) => await Run(c, true, async (db, actor, _, ct) =>
+            await ShopPos.IssueCouponAsync(db, actor, mode, Key(c),
+                await ShopProcurementEndpoints.BodyAsync<PosCouponInput>(c, ct, "优惠券"), ct)));
+        group.MapGet("/terminals", async Task<IResult> (HttpContext c) => await Run(c, false, (db, _, _, ct) => ShopPos.TerminalsAsync(db, mode, ct)));
+        group.MapPost("/terminals", async Task<IResult> (HttpContext c) => await Run(c, true, async (db, actor, _, ct) =>
+            await ShopPos.RegisterAsync(db, actor, mode, Key(c),
+                await ShopProcurementEndpoints.BodyAsync<PosTerminalInput>(c, ct, "POS 终端"), ct)));
+        group.MapPost("/shifts", async Task<IResult> (HttpContext c) => await Run(c, false, async (db, actor, _, ct) =>
+            await ShopPos.OpenAsync(db, actor, mode, Key(c),
+                await ShopProcurementEndpoints.BodyAsync<PosOpenShift>(c, ct, "开班"), ct)));
+        group.MapPost("/shifts/{id:long}/close", (HttpContext c, long id) => Run(c, false, async (db, actor, owner, ct) =>
+            await ShopPos.CloseAsync(db, actor, owner, mode, Key(c), id,
+                await ShopProcurementEndpoints.BodyAsync<PosCloseShift>(c, ct, "关班"), ct)));
+        group.MapPost("/shifts/{id:long}/qr-reconcile", (HttpContext c, long id) => Run(c, false, async (db, actor, owner, ct) =>
+            await ShopPos.ReconcileQrAsync(db, actor, owner, mode, Key(c), id,
+                await ShopProcurementEndpoints.BodyAsync<PosQrReconcile>(c, ct, "扫码对账"), ct)));
+        group.MapPost("/sales", async Task<IResult> (HttpContext c) => await Run(c, false, async (db, actor, owner, ct) =>
+        {
+            var configuration = c.RequestServices.GetRequiredService<IConfiguration>();
+            return await ShopPos.SellAsync(db, actor, owner, mode, Key(c),
+                await ShopProcurementEndpoints.BodyAsync<PosSaleInput>(c, ct, "POS 销售"),
+                configuration.GetValue<bool>("Pos:SandboxEnabled"), token => CheckOnlineAsync(configuration, token), ct);
+        }));
+        group.MapPost("/sales/{id:long}/returns", (HttpContext c, long id) => Run(c, false, async (db, actor, owner, ct) =>
+            await ShopPos.RefundAsync(db, actor, owner, mode, Key(c), id,
+                await ShopProcurementEndpoints.BodyAsync<PosRefundInput>(c, ct, "POS 退货"),
+                token => CheckOnlineAsync(c.RequestServices.GetRequiredService<IConfiguration>(), token), ct)));
+        group.MapGet("/sales/{id:long}/receipt", (HttpContext c, long id) =>
+            Run(c, false, (db, _, _, ct) => ShopPos.ReceiptAsync(db, id, mode, null, ct)));
+        group.MapGet("/sales/{id:long}/receipt.pdf", (HttpContext c, long id) =>
+            Run(c, false, async (db, _, _, ct) =>
+            {
+                var receipt = await ShopPos.ReceiptAsync(db, id, mode, null, ct);
+                using var pdf = new MemoryStream();
+                var rows = receipt.Lines.Select(line => new object?[] { line.ProductName, $"{line.Quantity:0.####}", line.UnitPrice, line.Discount, line.Amount }).ToList();
+                if (receipt.Reference is { } reference)
+                    rows.Add([$"手工扫码到账参考号 {reference}", null, null, null, null]);
+                PdfReportWriter.Write(pdf, new ReportDocument("门店零售小票", receipt.ReceiptNumber, receipt.CreatedOnUtc,
+                    ["商品", "数量", "单价", "优惠", "金额"], rows.Count, rows,
+                    [new("优惠", receipt.Discount), new("税额", receipt.Tax), new("实收", receipt.Received),
+                        new("找零", receipt.ChangeDue), new("合计", receipt.Amount)]), receipt.ShopName, ct);
+                return Results.File(pdf.ToArray(), "application/pdf", receipt.ReceiptNumber + ".pdf");
+            }));
+        return group;
+
+        void MapQrToggle(string route, bool setDefault) =>
+            group.MapPost("/payment-qrs/{id:long}/" + route, (HttpContext c, long id) =>
+                Run(c, true, async (db, actor, _, ct) => await ShopPosQr.ToggleAsync(db, actor, id, setDefault,
+                    await ShopProcurementEndpoints.BodyAsync<PosQrState>(c, ct, "收款码状态"), ct)));
+
+        async Task<IResult> Run<T>(HttpContext context, bool ownerOnly,
+            Func<NpgsqlConnection, Guid, bool, CancellationToken, Task<T>> action, bool reportRead = false)
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            if (!Guid.TryParse(context.User.FindFirst("global_person_id")?.Value, out var actor) || actor == Guid.Empty)
+                return Forbidden();
+
+            var ct = context.RequestAborted;
+            try
+            {
+                await using var db = await repository(context).OpenAsync(ct);
+                var role = await ShopStaffAuthorization.GetRoleAsync(db, actor, ct, exposeCashier: true);
+                var reportReader = reportRead && role is ("Viewer" or "Accountant");
+                if (role != "Owner" && !reportReader && (ownerOnly || role != "Cashier"))
+                    return Forbidden();
+                var result = await action(db, actor, role == "Owner" || reportReader, ct);
+                return result is IResult response ? response : Results.Ok(result);
+            }
+            catch (ShopOperationException error)
+            {
+                return Results.Problem(detail: error.Message, statusCode: error.StatusCode, type: error.Type);
+            }
+            catch (PostgresException error) when (error.MessageText == "insufficient_stock")
+            {
+                return Results.Problem(detail: "可用库存不足。", statusCode: 409, type: "insufficient_stock");
+            }
+            catch (NpgsqlException error) when (error.IsTransient && !ct.IsCancellationRequested)
+            {
+                return Results.Problem(detail: "POS 服务暂时不可用。", statusCode: 503, type: "platform_unavailable");
+            }
+        }
+    }
+
+    private static string Key(HttpContext context) =>
+        ShopProcurementEndpoints.Key(context) is { Length: > 0 and <= 160 } key && !string.IsNullOrWhiteSpace(key)
+            ? key : throw new ShopOperationException("需要有效的 Idempotency-Key。", 400, "validation_error");
+
+    private static IResult Forbidden() =>
+        Results.Problem(detail: "当前店铺角色无权执行 POS 操作。", statusCode: 403, type: "forbidden");
+
+    private static async Task<bool> CheckOnlineAsync(IConfiguration configuration, CancellationToken ct)
+    {
+        if (!Uri.TryCreate(configuration["Pos:ConnectivityProbeUrl"], UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps)
+            return false;
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            using var response = await ConnectivityClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            return response.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+}

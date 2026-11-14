@@ -43,6 +43,7 @@ public static partial class Extensions
         builder.AddDefaultHealthChecks();
 
         builder.ConfigureOpenTelemetry();
+        builder.AddPostgresErrorLogs();
 
         return builder;
     }

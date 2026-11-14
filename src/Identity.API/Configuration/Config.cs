@@ -7,16 +7,33 @@ namespace eShop.Identity.API.Configuration
         {
             return new List<ApiResource>
             {
-                new ApiResource("orders", "Orders Service"),
-                new ApiResource("basket", "Basket Service"),
-                new ApiResource("webhooks", "Webhooks registration Service"),
+                // Each resource declares the identity claims its callers rely on.
+                // Introspection answers are built from this surface, and a dropped
+                // global_person_id would make every downstream ownership check fail closed.
+                new ApiResource("orders", "Orders Service")
+                {
+                    Scopes = { "orders" },
+                    UserClaims = { "role", "global_person_id" }
+                },
+                new ApiResource("basket", "Basket Service")
+                {
+                    Scopes = { "basket" },
+                    UserClaims = { "role", "global_person_id" }
+                },
+                new ApiResource("webhooks", "Webhooks registration Service")
+                {
+                    Scopes = { "webhooks" },
+                    UserClaims = { "role", "global_person_id" }
+                },
                 new ApiResource("shops", "Shop Management Service")
                 {
-                    UserClaims = { "global_person_id" }
+                    Scopes = { "shops" },
+                    UserClaims = { "role", "global_person_id" }
                 },
                 new ApiResource("platform-admin", "Platform Administration Service")
                 {
-                    UserClaims = { "global_person_id" }
+                    Scopes = { "platform-admin" },
+                    UserClaims = { "role", "global_person_id" }
                 },
             };
         }

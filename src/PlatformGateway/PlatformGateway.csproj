@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <!-- These linked files are copied to the deployed wwwroot. Do not generate a development
+         static-web-assets manifest pointing at a nonexistent source wwwroot directory. -->
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+    <Platforms>AnyCPU;ARM32;x64;ARM64</Platforms>
+  </PropertyGroup>
+  <ItemGroup><PackageReference Include="Yarp.ReverseProxy" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../eShop.ServiceDefaults/eShop.ServiceDefaults.csproj" /></ItemGroup>
+  <ItemGroup><Content Include="../../map-mall/**/*" Link="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
+</Project>

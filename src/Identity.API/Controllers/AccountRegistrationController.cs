@@ -11,7 +11,7 @@ namespace eShop.Identity.API.Controllers;
 
 [ApiController]
 [Route("api/identity/account")]
-public sealed class AccountRegistrationController(UserManager<ApplicationUser> users, ApplicationDbContext db, AccessTokenValidator tokenValidator) : ControllerBase
+public sealed class AccountRegistrationController(UserManager<ApplicationUser> users, ApplicationDbContext db, AccessTokenValidator tokenValidator,ContactVerificationService contacts) : ControllerBase
 {
     [HttpPost("username")]
     [AllowAnonymous]
@@ -31,6 +31,7 @@ public sealed class AccountRegistrationController(UserManager<ApplicationUser> u
         if (!review.Approved)
             return UnprocessableEntity(new { message = review.Message });
         if (string.Equals(user.UserName, normalized, StringComparison.OrdinalIgnoreCase)) return Ok(new { userId = user.Id, message = "用户名未变化" });
+        if(string.Equals(user.UserName,SystemAdministrator.UserName,StringComparison.OrdinalIgnoreCase))return BadRequest("系统管理员账号名称不能修改。");
         if (user.LastUsernameChangedAt.HasValue && DateTime.UtcNow < user.LastUsernameChangedAt.Value.AddYears(3))
             return Conflict($"用户名修改冷却至 {user.LastUsernameChangedAt.Value.AddYears(3):O}");
         var other = await users.FindByNameAsync(normalized);
@@ -62,11 +63,16 @@ public sealed class AccountRegistrationController(UserManager<ApplicationUser> u
         var user = string.IsNullOrWhiteSpace(subject) ? null : await users.FindByIdAsync(subject);
         if (user is null) return Unauthorized();
 
+        var email=request.Email?.Trim()??"";
+        string phone;
+        try{phone=string.IsNullOrWhiteSpace(request.PhoneNumber)?"":request.PhoneNumber.Trim()==user.PhoneNumber
+            ?user.PhoneNumber:ContactVerificationService.Normalize("sms",request.PhoneNumber);}
+        catch(PasswordResetException ex){return BadRequest(new{detail=ex.Message});}
         user.Name = request.Nickname.Trim();
-        user.Email = request.Email?.Trim() ?? string.Empty;
-        user.PhoneNumber = request.PhoneNumber?.Trim() ?? string.Empty;
-        user.EmailConfirmed = false;
-        user.PhoneNumberConfirmed = false;
+        if(!string.Equals(user.Email,email,StringComparison.OrdinalIgnoreCase))user.EmailConfirmed=false;
+        if(user.PhoneNumber!=phone)user.PhoneNumberConfirmed=false;
+        user.Email=email;
+        user.PhoneNumber=phone;
 
         var result = await users.UpdateAsync(user);
         if (!result.Succeeded) return BadRequest(result.Errors.Select(x => x.Description));
@@ -76,6 +82,24 @@ public sealed class AccountRegistrationController(UserManager<ApplicationUser> u
     [HttpPost("register")]
     [AllowAnonymous]
     public async Task<IActionResult> Register(RegisterRequest request)
+    {
+        try
+        {
+            return await db.Database.CreateExecutionStrategy().ExecuteAsync(async()=>
+            {
+                db.ChangeTracker.Clear();
+                await using var tx=await db.Database.BeginTransactionAsync(HttpContext.RequestAborted);
+                await contacts.ConsumeRegistrationAsync("email",request.Email,request.EmailVerificationToken,HttpContext.RequestAborted);
+                await contacts.ConsumeRegistrationAsync("sms",request.PhoneNumber,request.PhoneVerificationToken,HttpContext.RequestAborted);
+                var result=await RegisterCoreAsync(request);
+                if(result is OkObjectResult)await tx.CommitAsync(HttpContext.RequestAborted);
+                return result;
+            });
+        }
+        catch(PasswordResetException ex){return StatusCode(ex.Status,new{detail=ex.Message});}
+    }
+
+    private async Task<IActionResult> RegisterCoreAsync(RegisterRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.UserName) || string.IsNullOrWhiteSpace(request.Password)) return BadRequest("用户名和密码不能为空");
         if (request.Password != request.ConfirmPassword) return BadRequest("两次密码不一致");
@@ -87,13 +111,13 @@ public sealed class AccountRegistrationController(UserManager<ApplicationUser> u
             ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         var machineId = Request.Headers["X-Machine-Id"].FirstOrDefault() ?? User.FindFirst("machine_id")?.Value;
         var existing = string.IsNullOrWhiteSpace(subject) ? null : await users.FindByIdAsync(subject);
-        if (existing is null && !string.IsNullOrWhiteSpace(machineId))
-            existing = await db.Users.FirstOrDefaultAsync(x => x.MachineId == machineId && x.GuestExpiresAt != null);
+        // A device id is not proof of account ownership. Only an authenticated guest can be upgraded.
         if (existing is not null && (User.HasClaim("guest", "true") || existing.GuestExpiresAt != null))
         {
             existing.MachineId = machineId ?? existing.MachineId;
             existing.RegisteredAt = DateTime.UtcNow;
-            existing.UserName = request.UserName.Trim(); existing.NormalizedUserName = request.UserName.Trim().ToUpperInvariant(); existing.Email = request.UserName.Trim(); existing.Name = request.UserName.Trim(); existing.LastActivityAt = DateTime.UtcNow; existing.GuestExpiresAt = null; existing.LastUsernameChangedAt = DateTime.UtcNow;
+            existing.UserName = request.UserName.Trim(); existing.NormalizedUserName = request.UserName.Trim().ToUpperInvariant(); existing.Name = request.UserName.Trim(); existing.LastActivityAt = DateTime.UtcNow; existing.GuestExpiresAt = null; existing.LastUsernameChangedAt = DateTime.UtcNow;
+            ApplyRegistrationContacts(existing,request);
             var update = await users.UpdateAsync(existing);
             if (!update.Succeeded) return BadRequest(update.Errors.Select(x => x.Description));
             db.UsernameHistories.Add(new UsernameHistory { UserId = existing.Id, UserName = existing.UserName, ChangedAt = DateTime.UtcNow });
@@ -102,17 +126,29 @@ public sealed class AccountRegistrationController(UserManager<ApplicationUser> u
             await users.AddToRoleAsync(existing, "Registered");
             var password = await users.AddPasswordAsync(existing, request.Password);
             if (!password.Succeeded) return BadRequest(password.Errors.Select(x => x.Description));
+            await new AccountIdentityDirectory(db,users).EnsureAsync(existing);
             return Ok(new { userId = existing.Id, message = "注册成功，已保留游客购物车和客户身份" });
         }
-        var user = new ApplicationUser { UserName = request.UserName.Trim(), Email = request.UserName.Trim(), Name = request.UserName.Trim(), LastName = "", CardNumber = "NOT_CONFIGURED", SecurityNumber = "000", Expiration = "12/99", CardHolderName = request.UserName.Trim(), PhoneNumber = "00000000000", MachineId = Request.Headers["X-Machine-Id"].FirstOrDefault() ?? User.FindFirst("machine_id")?.Value, LastActivityAt = DateTime.UtcNow, RegisteredAt = DateTime.UtcNow, LastUsernameChangedAt = DateTime.UtcNow };
+        var user = new ApplicationUser { UserName = request.UserName.Trim(), Name = request.UserName.Trim(), LastName = "", CardNumber = "NOT_CONFIGURED", SecurityNumber = "000", Expiration = "12/99", CardHolderName = request.UserName.Trim(), MachineId = Request.Headers["X-Machine-Id"].FirstOrDefault() ?? User.FindFirst("machine_id")?.Value, LastActivityAt = DateTime.UtcNow, RegisteredAt = DateTime.UtcNow, LastUsernameChangedAt = DateTime.UtcNow };
+        ApplyRegistrationContacts(user,request);
         var result = await users.CreateAsync(user, request.Password);
         if (!result.Succeeded) return BadRequest(result.Errors.Select(x => x.Description));
         await users.AddToRoleAsync(user, "Registered");
+        await new AccountIdentityDirectory(db,users).EnsureAsync(user);
         return Ok(new { userId = user.Id, message = "注册成功" });
+    }
+    private static void ApplyRegistrationContacts(ApplicationUser user,RegisterRequest request)
+    {
+        user.Email=string.IsNullOrWhiteSpace(request.Email)?"":request.Email.Trim();
+        user.PhoneNumber=string.IsNullOrWhiteSpace(request.PhoneNumber)?"":ContactVerificationService.Normalize("sms",request.PhoneNumber);
+        user.EmailConfirmed=!string.IsNullOrWhiteSpace(request.Email);
+        user.PhoneNumberConfirmed=!string.IsNullOrWhiteSpace(request.PhoneNumber);
     }
 }
 
-public sealed record RegisterRequest(string UserName, string Password, string ConfirmPassword);
+public sealed record RegisterRequest(string UserName, string Password, string ConfirmPassword,
+    [EmailAddress,MaxLength(254)]string Email=null,[MaxLength(30)]string PhoneNumber=null,
+    [MaxLength(128)]string EmailVerificationToken=null,[MaxLength(128)]string PhoneVerificationToken=null);
 public sealed record UpdateUsernameRequest(string UserName);
 public sealed record UpdateProfileRequest(string Nickname, string Email, string PhoneNumber);
 

@@ -1,0 +1,97 @@
+#nullable enable
+using System.Text.Json.Serialization;
+namespace eShop.StoreCommerce;
+
+public sealed record StoreAttributeInput(string Name, int Kind, string Values);
+public sealed record StoreAttributeDefinition(long Id, string Name, int Kind, string Values)
+{
+    public string KindText => Kind switch { 1 => "数字", 2 => "布尔", _ => "枚举" };
+    public string ValuesText => Kind == 2 ? "否；是" : Values;
+}
+
+public sealed record StoreReviewInput(string? Comment, int? Rating);
+public sealed record StoreReviewReplyInput(string Reply);
+public sealed record StoreProductReview(int ProductId, string ProductName, string Comment, int? Rating, DateTime UpdatedOnUtc,
+    Guid ReviewId = default, string? Reply = null)
+{
+    public string RatingText => Rating is { } rating ? $"{rating} / 5 分" : "未评分";
+    [JsonIgnore]
+    public DateTime UpdatedOnLocal => UpdatedOnUtc.ToLocalTime();
+    public bool HasReply => !string.IsNullOrEmpty(Reply);
+}
+public sealed record StoreReviewPage(StoreProductReview[] Items, bool HasNext)
+{
+    public int? PageIndex { get; init; }
+    public long TotalPages { get; init; }
+    public long TotalCount { get; init; }
+    public string? ProductName { get; init; }
+    public bool AllowsComments { get; init; }
+    public bool AllowsRatings { get; init; }
+    public StoreReviewInput? OwnReview { get; init; }
+}
+
+public sealed record StoreCartChange(int ProductId,int Quantity,long ExpectedRevision)
+{
+    public long? BundleId { get; init; }
+    public Guid[] AttributeValueIds { get; init; } = [];
+}
+public sealed record StoreCouponChange(string? Code, long ExpectedRevision);
+public sealed record StoreBundleComponent(int ProductId, string Name, int Quantity)
+{
+    [JsonIgnore]
+    internal bool TrackInventory { get; init; } = true;
+}
+public sealed record StoreBundleOption(long Id, string Name, decimal TotalPrice, int AvailableStock, StoreBundleComponent[] Components)
+{
+    public bool CanPurchase => AvailableStock > 0;
+    public string Contents => string.Join("、", Components.Select(item => $"{item.Name} × {item.Quantity}"));
+}
+public sealed record StoreShippingAddress(string Recipient,string Phone,string Address);
+public sealed record StoreCheckoutRequest(Guid RequestId,long Revision,decimal ExpectedTotal,StoreShippingAddress Shipping)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExpectedQuote { get; init; }
+}
+public sealed record StoreCartLine(int ProductId,Guid ProductKey,string Name,decimal UnitPrice,int Quantity,int AvailableStock,bool Published,bool Deleted,bool KeyMatches)
+{
+    public long? BundleId { get; init; }
+    public StoreBundleComponent[] Components { get; init; } = [];
+    public Guid[] AttributeValueIds { get; init; } = [];
+    public StoreSelectedAttribute[] Attributes { get; init; } = [];
+    public string? PricingProblem { get; init; }
+    public string AttributeText => string.Join("、", Attributes.Select(item => $"{item.Attribute}：{item.Value}"));
+    public bool AllowsCoupons { get; init; } = true;
+    [JsonIgnore]
+    internal bool TrackInventory { get; init; } = true;
+    public bool SharedStockShortage { get; init; }
+    public string Contents => string.Join("、", Components.Select(item => $"{item.Name} × {item.Quantity}"));
+    public decimal Total=>decimal.Round(UnitPrice*Quantity,2,MidpointRounding.AwayFromZero);
+    public string? Problem=>Deleted||!KeyMatches?"商品或套餐已失效，请移除后重选。":!Published?"商品或套餐中的商品已下架。":AvailableStock<Quantity||SharedStockShortage?"商品或套餐共用库存不足，请调整数量。":PricingProblem;
+}
+public sealed record StoreCart(long Revision,string CurrencyCode,List<StoreCartLine> Items)
+{
+    public string? CouponCode { get; init; }
+    public string? CouponProblem { get; init; }
+    public decimal CouponDiscount { get; init; }
+    public string? Quote { get; init; }
+    public decimal Subtotal=>decimal.Round(Items.Sum(x=>x.Total),2,MidpointRounding.AwayFromZero);
+    public decimal Total=>Subtotal-CouponDiscount;
+    public bool CanCheckout=>Items.Count>0&&CouponProblem is null&&Items.All(x=>x.Problem is null);
+}
+public sealed record StoreSelectedAttribute(Guid Id, string Attribute, string Value);
+public sealed record StoreOrderLine(int ProductId,string ProductName,decimal UnitPrice,int Quantity,decimal Total)
+{
+    public StoreBundleComponent[] Components { get; init; } = [];
+    public StoreSelectedAttribute[] Attributes { get; init; } = [];
+    public string AttributeText => string.Join("、", Attributes.Select(item => $"{item.Attribute}：{item.Value}"));
+    public string Contents => string.Join("、", Components.Select(item => $"{item.Name} × {item.Quantity}"));
+}
+public sealed record StoreOrder(Guid RequestId,string OrderNumber,decimal Total,string CurrencyCode,int OrderStatus,int PaymentStatus,DateTime CreatedOnUtc,string ShippingAddressJson)
+{
+    public List<StoreOrderLine> Items {get;init;}=[];
+    public string? CouponCode { get; init; }
+    public decimal CouponDiscount { get; init; }
+    public string StatusText=>OrderStatus==4?"已取消":PaymentStatus==0?"待付款，库存已预留":"支付状态待确认";
+    public bool CanCancel=>OrderStatus==1&&PaymentStatus==0;
+    public string ItemsText=>string.Join("\n",Items.Select(x=>$"{x.ProductName} × {x.Quantity}，{x.Total:N2}"));
+}

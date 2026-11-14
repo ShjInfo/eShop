@@ -14,6 +14,7 @@ public sealed class GuestGrantValidator(UserManager<ApplicationUser> userManager
     {
         var machineId = context.Request.Raw.Get("machine_id")?.Trim();
         if (string.IsNullOrWhiteSpace(machineId)) machineId = "unidentified";
+        // The compatibility grant must not turn a public request id into a login secret.
         var guestId = Guid.NewGuid().ToString("D");
         var guest = new ApplicationUser
         {

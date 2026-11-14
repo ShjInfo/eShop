@@ -9,8 +9,6 @@ namespace eShop.Identity.API.Controllers;
 [Route("api/identity/account")]
 public sealed class AccountHeartbeatController(ApplicationDbContext db) : ControllerBase
 {
-    private readonly ILogger<AccountHeartbeatController> _logger;
-    public AccountHeartbeatController(ApplicationDbContext db, ILogger<AccountHeartbeatController> logger) : this(db) => _logger = logger;
     private static readonly TimeSpan HeartbeatTimeout = TimeSpan.FromMinutes(5);
     [HttpPost("heartbeat")]
     [Authorize]
@@ -24,15 +22,26 @@ public sealed class AccountHeartbeatController(ApplicationDbContext db) : Contro
         var now = DateTime.UtcNow;
         if (!string.IsNullOrWhiteSpace(request?.ErrorReport))
         {
-            _logger.LogWarning("Client error report from {Subject}: {ErrorReport}", subject, request.ErrorReport);
-            db.ClientLogs.Add(new eShop.Identity.API.Models.ClientLog
+            if(request.ErrorReport.Length>2_000_000)return BadRequest(new{detail="错误报告过大，请分批上报。"});
+            List<ClientErrorReport> reports=null;
+            try{reports=System.Text.Json.JsonSerializer.Deserialize<List<ClientErrorReport>>(request.ErrorReport);}
+            catch(System.Text.Json.JsonException){}
+            if(reports?.Count>5)return BadRequest(new{detail="每批最多上报 5 条错误。"});
+            if(reports is null||reports.Count==0)reports=[new(DateTimeOffset.UtcNow,null,null,request.ErrorReport)];
+            foreach(var report in reports)
             {
-                LogLevelId = 40,
-                ShortMessage = "Client heartbeat error report",
-                FullMessage = request.ErrorReport,
-                PersonId = subject,
-                CreatedOnUtc = now
-            });
+                if(report is null)continue;
+                db.SystemLogs.Add(new eShop.Identity.API.Models.SystemLog
+                {
+                    LogLevelId = 40,
+                    ShortMessage = string.IsNullOrWhiteSpace(report.Source)?"Client heartbeat error report"
+                        :eShop.ServiceDefaults.LogPrivacy.Limit(eShop.ServiceDefaults.LogPrivacy.Redact($"[ClientApp] {report.Source}: {report.Message}"),4000),
+                    FullMessage = eShop.ServiceDefaults.LogPrivacy.Limit(eShop.ServiceDefaults.LogPrivacy.Redact(report.Details??report.Message??""),128000),
+                    PersonId = subject,
+                    IpAddress=HttpContext.Connection.RemoteIpAddress?.ToString(),PageUrl="ClientApp",
+                    CreatedOnUtc = report.Time==default||report.Time>DateTimeOffset.UtcNow.AddMinutes(5)?now:report.Time.UtcDateTime
+                });
+            }
         }
         if (user.FirstActivedTime is null)
         {
@@ -65,3 +74,4 @@ public sealed class AccountHeartbeatController(ApplicationDbContext db) : Contro
 }
 
 public sealed record HeartbeatRequest(string ErrorReport);
+public sealed record ClientErrorReport(DateTimeOffset Time,string Source,string Message,string Details);

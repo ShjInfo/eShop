@@ -1,34 +1,17 @@
 using Dapper;
-using Microsoft.Data.SqlClient;
+using Npgsql;
 
 namespace eShop.PlatformAdmin.API;
 
-public sealed class PlatformAdminRepository(IConfiguration configuration)
+public sealed partial class PlatformAdminRepository(IConfiguration configuration)
 {
     private readonly string _connectionString = configuration.GetConnectionString("platformdb")
         ?? throw new InvalidOperationException("Connection string 'platformdb' is required.");
 
-    public async Task<IReadOnlyList<PlatformCustomerSummary>> GetCustomersAsync(CancellationToken cancellationToken)
-    {
-        const string sql = """
-            SELECT p.Id, p.PersonGuid, p.Username, p.Email, p.Active, p.Deleted,
-              CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.Shop s WHERE s.OwnerId=p.Id)
-                 OR EXISTS (SELECT 1 FROM dbo.[Order] o WHERE o.PersonId=p.Id)
-                 OR EXISTS (SELECT 1 FROM dbo.PersonAddresses pa WHERE pa.Person_Id=p.Id)
-                 OR EXISTS (SELECT 1 FROM dbo.ShoppingCartItem sci WHERE sci.Customer_Id=p.Id)
-              THEN 1 ELSE 0 END) AS HasEntities
-            FROM dbo.Person p ORDER BY p.Id;
-            """;
-        await using var connection = new SqlConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
-        var rows = await connection.QueryAsync<PlatformCustomerSummary>(new CommandDefinition(sql, cancellationToken: cancellationToken));
-        return rows.AsList();
-    }
-
     public async Task<bool> SetCustomerStatusAsync(Guid personGuid, bool active, CancellationToken cancellationToken)
     {
-        const string sql = "UPDATE dbo.Person SET Active=@active, Deleted=0 WHERE PersonGuid=@personGuid AND LOWER(Username) <> N'admin';";
-        await using var connection = new SqlConnection(_connectionString);
+        const string sql = "UPDATE dbo.Person SET Active=@active, Deleted=false WHERE PersonGuid=@personGuid AND LOWER(Username) <> 'admin';";
+        await using var connection = new NpgsqlConnection(_connectionString);
         return await connection.ExecuteAsync(new CommandDefinition(sql, new { personGuid, active }, cancellationToken: cancellationToken)) > 0;
     }
 
@@ -36,17 +19,15 @@ public sealed class PlatformAdminRepository(IConfiguration configuration)
     {
         const string guardSql = """
             SELECT p.Id, p.PersonGuid,
-              CONVERT(bit, CASE WHEN p.IsSystemAccount=1 OR LOWER(p.Username)=N'admin'
-                OR EXISTS (SELECT 1 FROM dbo.PersonRoles pr JOIN dbo.CustomerRole r ON r.Id=pr.CustomerRole_Id WHERE pr.Person_Id=p.Id AND r.SystemName=N'PlatformAdministrators')
-              THEN 1 ELSE 0 END) AS IsSystemAccount,
-              CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.Shop s WHERE s.OwnerId=p.Id)
-                 OR EXISTS (SELECT 1 FROM dbo.[Order] o WHERE o.PersonId=p.Id)
-                 OR EXISTS (SELECT 1 FROM dbo.PersonAddresses pa WHERE pa.Person_Id=p.Id)
-                 OR EXISTS (SELECT 1 FROM dbo.ShoppingCartItem sci WHERE sci.Customer_Id=p.Id)
-              THEN 1 ELSE 0 END) AS HasEntities
+              CAST(CASE WHEN p.IsSystemAccount=true OR LOWER(p.Username)='admin'
+                OR EXISTS (SELECT 1 FROM dbo.PersonRoles pr JOIN dbo.CustomerRole r ON r.Id=pr.CustomerRole_Id WHERE pr.Person_Id=p.Id AND r.SystemName='PlatformAdministrators')
+              THEN 1 ELSE 0 END AS boolean) AS IsSystemAccount,
+              CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.Shop s WHERE s.OwnerId=p.Id)
+                 OR EXISTS (SELECT 1 FROM dbo.ShopApplication a WHERE a.OwnerGlobalPersonId=p.PersonGuid)
+              THEN 1 ELSE 0 END AS boolean) AS HasEntities
             FROM dbo.Person p WHERE p.PersonGuid=@personGuid;
             """;
-        await using var connection = new SqlConnection(_connectionString);
+        await using var connection = new NpgsqlConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
         var row = await connection.QuerySingleOrDefaultAsync<CustomerDeleteCheck>(new CommandDefinition(guardSql, new { personGuid }, cancellationToken: cancellationToken));
         if (row is null) return new CustomerDeleteResult(false, false, "客户不存在。");
@@ -69,13 +50,13 @@ public sealed class PlatformAdminRepository(IConfiguration configuration)
                 JOIN dbo.PersonRoles pr ON pr.Person_Id = p.Id
                 JOIN dbo.CustomerRole r ON r.Id = pr.CustomerRole_Id
                 WHERE p.PersonGuid = @globalPersonId
-                  AND p.Active = 1
-                  AND p.Deleted = 0
-                  AND r.Active = 1
-                  AND r.SystemName IN (N'Administrators', N'PlatformAdministrators')
-            ) THEN CONVERT(bit, 1) ELSE CONVERT(bit, 0) END;
+                  AND p.Active=true
+                  AND p.Deleted=false
+                  AND r.Active=true
+                  AND r.SystemName IN ('Administrators', 'PlatformAdministrators')
+            ) THEN CAST(1 AS boolean) ELSE CAST(0 AS boolean) END;
             """;
-        await using var connection = new SqlConnection(_connectionString);
+        await using var connection = new NpgsqlConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
         return await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
             sql, new { globalPersonId }, cancellationToken: cancellationToken));
@@ -86,11 +67,11 @@ public sealed class PlatformAdminRepository(IConfiguration configuration)
         const string sql = """
             SELECT Id, Name, OwnerId, ShopInstanceKey, DatabaseName,
                    DatabaseProvisioningStatus,
-                   CONVERT(bit, CASE WHEN (State & 1) <> 0 THEN 1 ELSE 0 END) AS IsRegistered
+                   CAST(CASE WHEN (State & 1) <> 0 THEN 1 ELSE 0 END AS boolean) AS IsRegistered
             FROM dbo.Shop
             ORDER BY Name, Id;
             """;
-        await using var connection = new SqlConnection(_connectionString);
+        await using var connection = new NpgsqlConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
         var rows = await connection.QueryAsync<PlatformShopSummary>(
             new CommandDefinition(sql, cancellationToken: cancellationToken));
@@ -102,11 +83,11 @@ public sealed class PlatformAdminRepository(IConfiguration configuration)
         const string sql = """
             SELECT Id, Name, OwnerId, ShopInstanceKey, DatabaseName,
                    DatabaseProvisioningStatus,
-                   CONVERT(bit, CASE WHEN (State & 1) <> 0 THEN 1 ELSE 0 END) AS IsRegistered
+                   CAST(CASE WHEN (State & 1) <> 0 THEN 1 ELSE 0 END AS boolean) AS IsRegistered
             FROM dbo.Shop
             WHERE Id = @shopId;
             """;
-        await using var connection = new SqlConnection(_connectionString);
+        await using var connection = new NpgsqlConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
         return await connection.QuerySingleOrDefaultAsync<PlatformShopSummary>(
             new CommandDefinition(sql, new { shopId }, cancellationToken: cancellationToken));
@@ -116,24 +97,40 @@ public sealed class PlatformAdminRepository(IConfiguration configuration)
     {
         ValidateRegistrationRequest(request);
 
-        await using var connection = new SqlConnection(_connectionString);
+        await using var connection = new NpgsqlConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
-        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
+        await using var transaction = (NpgsqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
 
         int shopId;
         try
         {
+            shopId = await RegisterShopInTransactionAsync(request, connection, transaction, cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+
+        return (await GetShopAsync(shopId, cancellationToken))
+            ?? throw new InvalidOperationException("店铺已创建，但读取新记录失败。");
+    }
+
+    private static async Task<int> RegisterShopInTransactionAsync(RegisterShopRequest request, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
+    {
             const string ownerSql = """
-                SELECT TOP (1) p.Id
+                SELECT p.Id
                 FROM dbo.Person p
                 JOIN dbo.PersonRoles pr ON pr.Person_Id = p.Id
                 JOIN dbo.CustomerRole r ON r.Id = pr.CustomerRole_Id
                 WHERE p.PersonGuid = @ownerGlobalPersonId
-                  AND p.Active = 1
-                  AND p.Deleted = 0
-                  AND NULLIF(LTRIM(RTRIM(p.Username)), N'') IS NOT NULL
-                  AND r.Active = 1
-                  AND r.SystemName = N'ShopAdministrators';
+                  AND p.Active=true
+                  AND p.Deleted=false
+                  AND NULLIF(LTRIM(RTRIM(p.Username)), '') IS NOT NULL
+                  AND r.Active=true
+                  AND r.SystemName = 'ShopAdministrators' LIMIT 1;
                 """;
             var ownerId = await connection.QuerySingleOrDefaultAsync<int?>(new CommandDefinition(
                 ownerSql, request, transaction, cancellationToken: cancellationToken));
@@ -142,10 +139,10 @@ public sealed class PlatformAdminRepository(IConfiguration configuration)
 
             const string referenceSql = """
                 SELECT
-                    CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.ShopCategory WHERE Id=@shopCategoryId AND Deleted=0) THEN 1 ELSE 0 END) AS ShopCategoryExists,
-                    CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.ShopStorage WHERE Id=@storageId) THEN 1 ELSE 0 END) AS ShopStorageExists,
-                    CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.Address WHERE Id=@addressId) THEN 1 ELSE 0 END) AS AddressExists,
-                    CONVERT(bit, CASE WHEN EXISTS (SELECT 1 FROM dbo.Store) THEN 1 ELSE 0 END) AS PlatformStoreExists;
+                    CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.ShopCategory WHERE Id=@shopCategoryId AND Deleted=false) THEN 1 ELSE 0 END AS boolean) AS ShopCategoryExists,
+                    CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.ShopStorage WHERE Id=@storageId) THEN 1 ELSE 0 END AS boolean) AS ShopStorageExists,
+                    CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.Address WHERE Id=@addressId) THEN 1 ELSE 0 END AS boolean) AS AddressExists,
+                    CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.Store) THEN 1 ELSE 0 END AS boolean) AS PlatformStoreExists;
                 """;
             var references = await connection.QuerySingleAsync<ReferenceChecks>(new CommandDefinition(
                 referenceSql, request, transaction, cancellationToken: cancellationToken));
@@ -159,15 +156,15 @@ public sealed class PlatformAdminRepository(IConfiguration configuration)
                 throw new ShopRegistrationException("平台 Store 尚未配置，无法注册分店。", 409);
 
             var lockResult = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-                "DECLARE @result int; EXEC @result = sys.sp_getapplock @Resource = N'PlatformAdmin.Shop.Url', @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 10000; SELECT @result;",
+                "SELECT 0 FROM pg_advisory_xact_lock(hashtextextended('PlatformAdmin.Shop.Url',0));",
                 transaction: transaction, cancellationToken: cancellationToken));
             if (lockResult < 0)
                 throw new ShopRegistrationException("店铺 URL 校验暂时无法获得数据库锁，请稍后重试。", 503);
 
             const string duplicateSql = """
-                SELECT TOP (1) Id, Name
+                SELECT Id, Name
                 FROM dbo.Shop
-                WHERE Url = @url;
+                WHERE Url = @url LIMIT 1;
                 """;
             var duplicate = await connection.QuerySingleOrDefaultAsync<DuplicateShop>(new CommandDefinition(
                 duplicateSql, new { url = request.Url.Trim() }, transaction, cancellationToken: cancellationToken));
@@ -175,17 +172,16 @@ public sealed class PlatformAdminRepository(IConfiguration configuration)
                 throw new ShopRegistrationException($"店铺 URL 已被店铺 #{duplicate.Id}（{duplicate.Name}）使用。", 409);
 
             const string insertSql = """
-                INSERT dbo.Shop
+                INSERT INTO dbo.Shop
                     (ShopInstanceKey, Name, State, OwnerId, ShopCategoryId, StorageId,
                      ShortDescription, FullDescription, Url, SslEnabled, SecureUrl, Hosts, AddressId,
                      DatabaseProvisioningStatus)
-                OUTPUT inserted.Id
                 VALUES
-                    (NEWID(), @name, 1, @ownerId, @shopCategoryId, @storageId,
+                    (gen_random_uuid(), @name, 1, @ownerId, @shopCategoryId, @storageId,
                      @shortDescription, @fullDescription, @url, @sslEnabled, @secureUrl, @hosts, @addressId,
-                     0);
+                     0) RETURNING Id;
                 """;
-            shopId = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            var shopId = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
                 insertSql, new
                 {
                     name = request.Name.Trim(),
@@ -201,22 +197,13 @@ public sealed class PlatformAdminRepository(IConfiguration configuration)
                     addressId = request.AddressId
                 }, transaction, cancellationToken: cancellationToken));
 
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch
-        {
-            await transaction.RollbackAsync(CancellationToken.None);
-            throw;
-        }
-
-        return (await GetShopAsync(shopId, cancellationToken))
-            ?? throw new InvalidOperationException("店铺已创建，但读取新记录失败。");
+            return shopId;
     }
 
     public async Task MarkProvisioningFailedAsync(int shopId, CancellationToken cancellationToken)
     {
         const string sql = "UPDATE dbo.Shop SET DatabaseProvisioningStatus=3 WHERE Id=@shopId;";
-        await using var connection = new SqlConnection(_connectionString);
+        await using var connection = new NpgsqlConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
         await connection.ExecuteAsync(new CommandDefinition(sql, new { shopId }, cancellationToken: cancellationToken));
     }
@@ -226,22 +213,22 @@ public sealed class PlatformAdminRepository(IConfiguration configuration)
         const string sql = """
             SELECT Id, ProductKey, TemplateKey, TemplateVersion, Name, Published
             FROM dbo.Product
-            WHERE ShopId IS NULL AND IsPlatformTemplate = 1 AND Deleted = 0
+            WHERE ShopId IS NULL AND IsPlatformTemplate=true AND Deleted=false
             ORDER BY Name, Id;
             """;
-        await using var connection = new SqlConnection(_connectionString);
+        await using var connection = new NpgsqlConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
         var rows = await connection.QueryAsync<PlatformTemplateSummary>(
             new CommandDefinition(sql, cancellationToken: cancellationToken));
         return rows.AsList();
     }
-    private static void ValidateRegistrationRequest(RegisterShopRequest request)
+    private static void ValidateRegistrationRequest(RegisterShopRequest request,bool requireAddress=true)
     {
         if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 400)
             throw new ShopRegistrationException("店铺名称不能为空且不能超过 400 个字符。", 400);
         if (request.OwnerGlobalPersonId == Guid.Empty)
             throw new ShopRegistrationException("OwnerGlobalPersonId 无效。", 400);
-        if (request.ShopCategoryId <= 0 || request.StorageId <= 0 || request.AddressId <= 0)
+        if (request.ShopCategoryId <= 0 || request.StorageId <= 0 || (requireAddress&&request.AddressId <= 0))
             throw new ShopRegistrationException("ShopCategoryId、StorageId 和 AddressId 必须为正整数。", 400);
         if (string.IsNullOrWhiteSpace(request.Url) || request.Url.Trim().Length > 400)
             throw new ShopRegistrationException("店铺 URL 不能为空且不能超过 400 个字符。", 400);

@@ -105,10 +105,20 @@ namespace IdentityServerHost.Quickstart.UI
                     return View(invalidVm);
                 }
 
+                var candidate=await _userManager.FindByNameAsync(model.Username);
+                if(candidate?.PasswordResetRequired==true)
+                {
+                    ModelState.AddModelError(string.Empty,"账号已要求密码复位，请在客户端登录页使用复位码设置新密码。");
+                    return View(await BuildLoginViewModelAsync(model));
+                }
                 var result = await _signInManager.PasswordSignInAsync(model.Username, model.Password, model.RememberLogin, lockoutOnFailure: true);
                 if (result.Succeeded)
                 {
                     var user = await _userManager.FindByNameAsync(model.Username);
+                    user.LastActivityAt = DateTime.UtcNow;
+                    user.FirstActivedTime ??= user.LastActivityAt;
+                    var activityResult = await _userManager.UpdateAsync(user);
+                    if (!activityResult.Succeeded) throw new InvalidOperationException("Unable to persist login activity.");
                     if (!string.IsNullOrWhiteSpace(machineId))
                     {
                         var existingMachineClaim = (await _userManager.GetClaimsAsync(user))

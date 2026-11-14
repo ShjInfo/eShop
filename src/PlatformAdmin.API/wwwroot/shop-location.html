@@ -1,0 +1,23 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>选择店铺位置</title><link rel="stylesheet" href="leaflet/leaflet.css">
+<style>html,body{height:100%;margin:0;font:16px sans-serif}body{display:flex;flex-direction:column}#map{flex:1}header{padding:12px}button{padding:8px;margin-left:12px}#error{color:#a22}</style></head>
+<body><header>拖动、缩放地图，点击店铺所在位置。<span id="position"></span><button id="confirm" disabled>确认选点</button><div id="error"></div></header><div id="map"></div>
+<script src="leaflet/leaflet.js"></script><script>
+'use strict';
+const query=new URLSearchParams(location.search);
+const readOnly=query.get('readonly')==='1';
+if(readOnly){document.getElementById('confirm').hidden=true;document.querySelector('header').firstChild.textContent='查看店铺位置。';}
+let lat=Number(query.get('lat')),lng=Number(query.get('lng'));
+let selected=query.has('lat')&&query.has('lng')&&Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180;
+if(!selected){lat=35;lng=105;}
+const map=L.map('map').setView([lat,lng],selected?15:4);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).on('tileerror',()=>document.getElementById('error').textContent='地图加载失败，请检查网络后重试。').addTo(map);
+let pin;
+function choose(a,b){lat=a;lng=b;if(pin)map.removeLayer(pin);pin=L.circleMarker([a,b],{radius:9,color:'#086b42'}).addTo(map);
+document.getElementById('position').textContent=a.toFixed(6)+', '+b.toFixed(6)+'（WGS84）';document.getElementById('confirm').disabled=readOnly;}
+map.on('click',e=>{if(!readOnly)choose(e.latlng.lat,e.latlng.wrap().lng);});
+if(selected)choose(lat,lng);
+document.getElementById('confirm').onclick=()=>{location.href='eshop-location://select?lat='+lat.toFixed(6)+'&lng='+lng.toFixed(6);};
+</script></body></html>

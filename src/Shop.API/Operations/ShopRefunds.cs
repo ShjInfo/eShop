@@ -1,0 +1,257 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Dapper;
+using Npgsql;
+
+namespace eShop.Shop.API;
+
+internal static class ShopRefunds
+{
+    private const string Operation = "PlatformRefund";
+    private static readonly Guid SystemRefundActor = new("63ce4f5b-ec64-47d5-a313-b58e53f31b9d");
+    private const string RefundColumns = """
+        RefundKey,ShopOrderId OrderId,SalesReturnId,Amount,ReceivableAmount,PrepaidAmount,FundTransactionId,OccurredOnUtc
+        """;
+
+    internal static async Task<ShopRefundResult> ApplyAsync(NpgsqlConnection db, ShopRefundConfirmation request,
+        CancellationToken ct)
+    {
+        await using var tx = await db.BeginTransactionAsync(ct);
+        var mode = await ShopOperationGate.EnsureWritableAsync(db, tx, ct);
+        if (!await db.ExecuteScalarAsync<bool>(Cmd("""
+            SELECT EXISTS(SELECT 1 FROM dbo.ShopInstance WHERE Id=1 AND ShopInstanceKey=@ShopKey)
+            """, request, tx, ct)))
+            throw Conflict("退款目标店铺不匹配。", "refund_shop_mismatch");
+
+        var occurred = Timestamp(request.OccurredOnUtc);
+        var paidOn = Timestamp(request.PaidOnUtc);
+        var key = request.RefundKey.ToString("D");
+        var fingerprint = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            request.ShopKey, request.PlatformShopOrderKey, request.ReturnKey, request.CurrencyCode, request.Status,
+            Amount = request.Amount.ToString("G29", CultureInfo.InvariantCulture),
+            PaidAmount = request.PaidAmount.ToString("G29", CultureInfo.InvariantCulture), paidOn, occurred
+        })));
+        var claim = new { operation = Operation, key, fingerprint };
+        if (await db.ExecuteAsync(Cmd("""
+            INSERT INTO dbo.ShopOperationRequest(Operation,RequestKey,RequestHash) VALUES(@operation,@key,@fingerprint)
+            ON CONFLICT(Operation,RequestKey) DO NOTHING
+            """, claim, tx, ct)) == 0)
+        {
+            var previous = await db.QuerySingleAsync<RequestRow>(Cmd("""
+                SELECT RequestHash,ResultJson::text ResultJson FROM dbo.ShopOperationRequest
+                WHERE Operation=@operation AND RequestKey=@key
+                """, claim, tx, ct));
+            if (previous.RequestHash != fingerprint)
+                throw Conflict("退款键已用于不同的确认。", "duplicate_request");
+            var result = JsonSerializer.Deserialize<ShopRefundResult>(previous.ResultJson)!;
+            await tx.CommitAsync(ct);
+            return result;
+        }
+
+        var order = await db.QuerySingleOrDefaultAsync<OrderRow>(Cmd("""
+            SELECT Id,CurrencyCode,PayableAmount,ConfirmedPaidAmount,RefundedAmount,PaidOnUtc,
+                   OrderStatus::int OrderStatus,(DeliveryStatus<>0 OR FulfillmentStatus<>0 OR EXISTS(
+                       SELECT 1 FROM dbo.SalesDelivery WHERE ShopOrderId=o.Id AND Status IN (1,2)
+                   )) HasDelivery
+            FROM dbo.ShopOrder o WHERE PlatformShopOrderKey=@PlatformShopOrderKey FOR UPDATE OF o
+            """, request, tx, ct)) ?? throw NotFound();
+        var mirrored = await MirroredPaidAsync(db, tx, request.PlatformShopOrderKey, ct);
+        if (order.CurrencyCode != request.CurrencyCode || request.PaidAmount > order.PayableAmount
+            || (mirrored > 0 && mirrored != request.PaidAmount)
+            || (order.PaidOnUtc is not null && (order.ConfirmedPaidAmount != request.PaidAmount || order.PaidOnUtc != paidOn)))
+            throw Conflict("原支付金额、时间或币种与订单不匹配。", "refund_payment_mismatch");
+        var totalRefunded = order.RefundedAmount + request.Amount;
+        if (totalRefunded > request.PaidAmount)
+            throw Conflict("累计退款超过已支付金额。", "refund_exceeds_paid");
+
+        ReturnRow? saleReturn = null;
+        if (request.ReturnKey is not null)
+        {
+            saleReturn = await db.QuerySingleOrDefaultAsync<ReturnRow>(Cmd("""
+                SELECT Id,RefundedAmount FROM dbo.SalesReturn
+                WHERE ReturnKey=@ReturnKey AND ShopOrderId=@orderId AND Status=1 FOR UPDATE
+                """, new { request.ReturnKey, orderId = order.Id }, tx, ct))
+                ?? throw Conflict("退款与已过账的本订单退货单不匹配。", "refund_return_mismatch");
+        }
+        else if (order.HasDelivery)
+        {
+            throw Conflict("已发货订单退款须关联已过账退货单。", "refund_return_required");
+        }
+
+        var gross = await DeliveryAmountAsync(db, tx, order.Id, ct);
+        var returnLimit = saleReturn is null ? 0m : await ReturnAmountAsync(db, tx, order.Id, saleReturn.Id, ct);
+        if (saleReturn is not null && saleReturn.RefundedAmount + request.Amount > returnLimit)
+            throw Conflict("累计退款超过该退货单金额。", "refund_exceeds_return");
+
+        var previousReceivableRefund = await ReceivableRefundAsync(db, tx, order.Id, ct);
+        var receivablePart = saleReturn is null ? 0m : request.Amount;
+        if (previousReceivableRefund + receivablePart > gross)
+            throw Conflict("退款超过已确认应收。", "refund_exceeds_receivable");
+
+        // A full unshipped refund closes the order and releases availability without an inventory ledger posting.
+        var cancel = saleReturn is null && !order.HasDelivery && totalRefunded == order.PayableAmount && order.OrderStatus != 4;
+        if (cancel)
+        {
+            if (order.OrderStatus is not (1 or 2) || !mode.InventoryEnabled)
+                throw Conflict("请先按原订单流程取消未交割订单。", "refund_cancel_required");
+            var reservations = await db.QueryAsync<Reservation>(Cmd("""
+                SELECT Id,ProductId FROM dbo.InventoryReservation WHERE ShopOrderId=@id AND Status=0
+                ORDER BY ProductId,WarehouseId,Id
+                """, new { order.Id }, tx, ct));
+            foreach (var reservation in reservations)
+                await db.ExecuteAsync(Cmd("SELECT dbo.inventory_release(@Id,@ProductId,'cancel')", reservation, tx, ct));
+        }
+
+        if (receivablePart > 0)
+            await db.ExecuteAsync(Cmd(
+                "SELECT ReceivableKey FROM dbo.AccountsReceivable WHERE ShopOrderId=@Id FOR UPDATE", order, tx, ct));
+        var account = await db.QuerySingleOrDefaultAsync<long?>(Cmd("""
+            SELECT Id FROM dbo.FundAccount WHERE Kind=2 AND IsDefault AND IsActive ORDER BY Id LIMIT 1
+            """, null, tx, ct)) ?? throw Conflict("缺少启用的默认平台钱包。", "refund_account_required");
+        var posting = await ShopFunds.PostRefundAsync(db, tx, SystemRefundActor, request.RefundKey, account, request.Amount, occurred, ct);
+        var args = new
+        {
+            request.RefundKey, orderId = order.Id, salesReturnId = saleReturn?.Id, request.Amount, receivablePart,
+            prepaidPart = request.Amount - receivablePart, fundId = posting.Id, occurred, request.PaidAmount,
+            paidOn, totalRefunded, cancel, returnLimit, request.ReturnKey
+        };
+        var response = await db.QuerySingleAsync<ShopRefundResult>(Cmd("""
+            INSERT INTO dbo.ShopRefund(RefundKey,ShopOrderId,SalesReturnId,Amount,ReceivableAmount,PrepaidAmount,FundTransactionId,OccurredOnUtc)
+            VALUES(@RefundKey,@orderId,@salesReturnId,@Amount,@receivablePart,@prepaidPart,@fundId,@occurred)
+            RETURNING
+            """ + " " + RefundColumns, args, tx, ct));
+        await db.ExecuteAsync(Cmd("""
+            UPDATE dbo.SalesReturn SET RefundKey=COALESCE(RefundKey,@RefundKey),
+                RefundedAmount=RefundedAmount+@Amount,RefundedOnUtc=GREATEST(RefundedOnUtc,@occurred),
+                RefundStatus=CASE WHEN RefundedAmount+@Amount=@returnLimit THEN 2 ELSE 1 END
+            WHERE Id=@salesReturnId;
+            UPDATE dbo.ShopOrder SET PaidOnUtc=@paidOn,ConfirmedPaidAmount=@PaidAmount,RefundedAmount=@totalRefunded,
+                PrepaidAmount=0,RefundStatus=CASE WHEN @totalRefunded=@PaidAmount THEN 2 ELSE 1 END,
+                OrderStatus=CASE WHEN @cancel THEN 4 ELSE OrderStatus END,UpdatedOnUtc=CURRENT_TIMESTAMP,
+                RowVersion=RowVersion+1
+            WHERE Id=@orderId;
+            """, args, tx, ct));
+        await ShopOpenItems.ReverseRefundAllocationsAsync(db, tx, SystemRefundActor, request.RefundKey,
+            order.Id, receivablePart, occurred, ct);
+        await RefreshReceivableAsync(db, tx, order.Id, ct);
+        await ShopPostingRules.RefundAsync(db, tx, SystemRefundActor, request.RefundKey, occurred, order.Id,
+            receivablePart, request.Amount - receivablePart, ct);
+        await ShopAuditWriter.WriteAsync(db, tx, "ShopRefund", request.RefundKey, "Post", SystemRefundActor, null,
+            new { order.Id, request.ReturnKey, request.Amount, ReceivableAmount = receivablePart,
+                PrepaidAmount = request.Amount - receivablePart, FundTransactionId = posting.Id, Cancelled = cancel }, ct);
+        await db.ExecuteAsync(Cmd("""
+            UPDATE dbo.ShopOperationRequest SET ResultJson=CAST(@json AS jsonb)
+            WHERE Operation=@operation AND RequestKey=@key
+            """, new { operation = Operation, key, json = JsonSerializer.Serialize(response) }, tx, ct));
+        await tx.CommitAsync(ct);
+        return response;
+    }
+
+    // The caller holds the order lock and commits this projection with the shipment or refund.
+    internal static async Task RefreshReceivableAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, CancellationToken ct)
+    {
+        var order = await db.QuerySingleAsync<ReceivableOrder>(Cmd("""
+            SELECT ShopOrderKey,PlatformShopOrderKey,CurrencyCode,PayableAmount,ConfirmedPaidAmount,RefundedAmount,PaidOnUtc
+            FROM dbo.ShopOrder WHERE Id=@orderId
+            """, new { orderId }, tx, ct));
+        if (order.CurrencyCode != "CNY")
+            return;
+        var gross = await DeliveryAmountAsync(db, tx, orderId, ct);
+        var refunded = await ReceivableRefundAsync(db, tx, orderId, ct);
+        var paid = order.ConfirmedPaidAmount;
+        if (order.PaidOnUtc is null)
+        {
+            var mirrored = await MirroredPaidAsync(db, tx, order.PlatformShopOrderKey, ct);
+            if (mirrored > 0 && mirrored <= order.PayableAmount)
+                paid = mirrored;
+        }
+        var paidNet = paid - order.RefundedAmount;
+        var settled = Math.Min(gross - refunded, paidNet);
+        if (gross > 0)
+            await db.ExecuteAsync(Cmd("""
+                INSERT INTO dbo.AccountsReceivable(SourceType,SourceId,ShopOrderId,Amount,RefundedAmount,SettledAmount,ProjectedSettledAmount,DueDate,Status)
+                SELECT 'SalesOrder',@ShopOrderKey,@orderId,@gross,@refunded,0,@settled,
+                    (min(DeliveredOnUtc) AT TIME ZONE 'UTC')::date,CASE WHEN @refunded=@gross THEN 3 WHEN @refunded>0 THEN 1 ELSE 0 END
+                FROM dbo.SalesDelivery WHERE ShopOrderId=@orderId AND Status=1
+                ON CONFLICT(ShopOrderId) DO UPDATE SET Amount=EXCLUDED.Amount,RefundedAmount=EXCLUDED.RefundedAmount,
+                    ProjectedSettledAmount=EXCLUDED.ProjectedSettledAmount,
+                    Status=CASE WHEN EXCLUDED.RefundedAmount>0 AND dbo.AccountsReceivable.SettledAmount+EXCLUDED.RefundedAmount>=EXCLUDED.Amount THEN 3
+                        WHEN dbo.AccountsReceivable.SettledAmount+EXCLUDED.RefundedAmount>=EXCLUDED.Amount THEN 2
+                        WHEN dbo.AccountsReceivable.SettledAmount>0 OR EXCLUDED.RefundedAmount>0 THEN 1 ELSE 0 END
+                """, new { order.ShopOrderKey, orderId, gross, refunded, settled }, tx, ct));
+        await db.ExecuteAsync(Cmd("""
+            UPDATE dbo.ShopOrder SET ConfirmedPaidAmount=@paid,PrepaidAmount=@prepaid WHERE Id=@orderId
+            """, new { orderId, paid, prepaid = paidNet - settled }, tx, ct));
+    }
+
+    internal static async Task<long> FindRefundOrderAsync(NpgsqlConnection db, Guid key, CancellationToken ct) =>
+        await db.QuerySingleOrDefaultAsync<long?>(new CommandDefinition(
+            "SELECT ShopOrderId FROM dbo.ShopRefund WHERE RefundKey=@key", new { key }, cancellationToken: ct))
+        ?? throw NotFound();
+
+    internal static async Task<ShopRefundAccount> ReadAsync(NpgsqlConnection db, long orderId, CancellationToken ct)
+    {
+        await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        var state = await db.QuerySingleOrDefaultAsync<AccountRow>(Cmd("""
+            SELECT o.ConfirmedPaidAmount PaidAmount,o.RefundedAmount,o.PrepaidAmount,
+                   COALESCE(a.Amount,0) ReceivableAmount,COALESCE(a.RefundedAmount,0) ReceivableRefunded,
+                   COALESCE(a.ProjectedSettledAmount,0) ReceivableSettled
+            FROM dbo.ShopOrder o LEFT JOIN dbo.AccountsReceivable a ON a.ShopOrderId=o.Id WHERE o.Id=@orderId
+            """, new { orderId }, tx, ct)) ?? throw NotFound();
+        var refunds = await db.QueryAsync<ShopRefundResult>(Cmd("SELECT " + RefundColumns
+            + " FROM dbo.ShopRefund WHERE ShopOrderId=@orderId ORDER BY OccurredOnUtc,RefundKey", new { orderId }, tx, ct));
+        await tx.CommitAsync(ct);
+        return new(orderId, state.PaidAmount, state.RefundedAmount, state.PrepaidAmount, state.ReceivableAmount,
+            state.ReceivableRefunded, state.ReceivableSettled, refunds.ToArray());
+    }
+
+    private static Task<decimal> DeliveryAmountAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, CancellationToken ct) =>
+        db.ExecuteScalarAsync<decimal>(Cmd("""
+            SELECT COALESCE(round(o.PayableAmount * sum(i.LineTotal * COALESCE(d.Quantity,0) / i.Quantity)
+                / NULLIF(sum(i.LineTotal),0),4),0)
+            FROM dbo.ShopOrder o JOIN dbo.ShopOrderItem i ON i.ShopOrderId=o.Id
+            LEFT JOIN LATERAL (
+                SELECT sum(di.Quantity) Quantity FROM dbo.SalesDeliveryItem di
+                JOIN dbo.SalesDelivery h ON h.Id=di.SalesDeliveryId
+                WHERE di.ShopOrderItemId=i.Id AND h.ShopOrderId=o.Id AND h.Status=1
+            ) d ON true
+            WHERE o.Id=@orderId GROUP BY o.Id
+            """, new { orderId }, tx, ct));
+
+    private static Task<decimal> ReturnAmountAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, long returnId, CancellationToken ct) =>
+        db.ExecuteScalarAsync<decimal>(Cmd("""
+            SELECT COALESCE(round(sum(i.LineTotal * r.Quantity/i.Quantity) *
+                LEAST(1,o.PayableAmount / NULLIF((SELECT sum(LineTotal) FROM dbo.ShopOrderItem WHERE ShopOrderId=o.Id),0)),4),0)
+            FROM dbo.SalesReturnItem r JOIN dbo.ShopOrderItem i ON i.Id=r.ShopOrderItemId
+            JOIN dbo.ShopOrder o ON o.Id=i.ShopOrderId WHERE r.SalesReturnId=@returnId AND o.Id=@orderId
+            GROUP BY o.Id
+            """, new { orderId, returnId }, tx, ct));
+
+    private static Task<decimal> ReceivableRefundAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, CancellationToken ct) =>
+        db.ExecuteScalarAsync<decimal>(Cmd("SELECT COALESCE(sum(ReceivableAmount),0) FROM dbo.ShopRefund WHERE ShopOrderId=@orderId",
+            new { orderId }, tx, ct));
+
+    private static Task<decimal> MirroredPaidAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid orderKey, CancellationToken ct) =>
+        db.ExecuteScalarAsync<decimal>(Cmd("""
+            SELECT COALESCE(sum(Amount),0) FROM dbo.PaymentAllocationMirror
+            WHERE PlatformShopOrderKey=@orderKey AND CurrencyCode='CNY' AND PaymentStatus=30
+            """, new { orderKey }, tx, ct));
+
+    private static DateTime Timestamp(DateTimeOffset value) => new(value.UtcTicks - value.UtcTicks % 10, DateTimeKind.Utc);
+    private static CommandDefinition Cmd(string sql, object? args, NpgsqlTransaction tx, CancellationToken ct) =>
+        new(sql, args, tx, cancellationToken: ct);
+    private static ShopOperationException Conflict(string detail, string type) => new(detail, 409, type);
+    private static ShopOperationException NotFound() => new("订单不存在。", 404, "not_found");
+
+    private sealed record RequestRow(string RequestHash, string ResultJson);
+    private sealed record OrderRow(long Id, string CurrencyCode, decimal PayableAmount,
+        decimal ConfirmedPaidAmount, decimal RefundedAmount, DateTime? PaidOnUtc, int OrderStatus, bool HasDelivery);
+    private sealed record ReturnRow(long Id, decimal RefundedAmount);
+    private sealed record Reservation(long Id, long ProductId);
+    private sealed record ReceivableOrder(Guid ShopOrderKey, Guid PlatformShopOrderKey, string CurrencyCode,
+        decimal PayableAmount, decimal ConfirmedPaidAmount, decimal RefundedAmount, DateTime? PaidOnUtc);
+    private sealed record AccountRow(decimal PaidAmount, decimal RefundedAmount, decimal PrepaidAmount,
+        decimal ReceivableAmount, decimal ReceivableRefunded, decimal ReceivableSettled);
+}

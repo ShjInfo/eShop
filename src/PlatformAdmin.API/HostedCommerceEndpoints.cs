@@ -1,0 +1,53 @@
+using System.Security.Claims;
+using eShop.StoreCommerce;
+
+namespace eShop.PlatformAdmin.API;
+public sealed record HostedCustomerOperation(bool History=false);
+public static class HostedCommerceEndpoints
+{
+    private static HostedShopCommerce Service(HttpContext c)=>(HostedShopCommerce)c.Items[typeof(HostedShopCommerce)]!;
+    private static string Subject(HttpContext c)=>c.User.FindFirst("sub")?.Value??c.User.FindFirst(ClaimTypes.NameIdentifier)?.Value??throw new ShopRegistrationException("请先登录。",401);
+    private static Guid? ReviewPerson(HttpContext c)
+        => Guid.TryParse(c.User.FindFirst("global_person_id")?.Value, out var person) && person != Guid.Empty ? person : null;
+    public static void MapHostedCommerce(this RouteGroupBuilder routes)
+    {
+        var attributes=routes.MapGroup("/api/attribute-definitions")
+            .WithMetadata(new HostedCustomerOperation(),new HostedManagementOperation());
+        attributes.MapGet("",async(HttpContext c,CancellationToken ct)=>
+            Results.Ok(await Service(c).GetAttributeDefinitionsAsync(ct)));
+        attributes.MapPost("",async(StoreAttributeInput input,HttpContext c,CancellationToken ct)=>
+            Results.Ok(await Service(c).SaveAttributeDefinitionAsync(null,input,ct)));
+        attributes.MapPut("/{id:long}",async(long id,StoreAttributeInput input,HttpContext c,CancellationToken ct)=>
+            Results.Ok(await Service(c).SaveAttributeDefinitionAsync(id,input,ct)));
+        attributes.MapDelete("/{id:long}",async(long id,HttpContext c,CancellationToken ct)=>
+            await Service(c).DeleteAttributeDefinitionAsync(id,ct) ? Results.NoContent() : Results.NotFound());
+        var cart=routes.MapGroup("/commerce").WithMetadata(new HostedCustomerOperation());
+        cart.MapGet("/cart",async(HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).GetCartAsync(Subject(c),ct)));
+        cart.MapPut("/cart",async(StoreCartChange request,HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).ChangeAsync(Subject(c),request,ct)));
+        cart.MapGet("/bundles",async(HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).GetBundlesAsync(ct)));
+        cart.MapGet("/products/{productId:int}/reviews",async(int productId,int? page,HttpContext c,CancellationToken ct)=>
+            Results.Ok(await Service(c).GetReviewsAsync(productId,ReviewPerson(c),page??0,ct)));
+        cart.MapPut("/products/{productId:int}/reviews",async(int productId,StoreReviewInput review,HttpContext c,CancellationToken ct)=>
+            ReviewPerson(c) is { } person
+                ? Results.Ok(await Service(c).SaveReviewAsync(productId,person,review,ct))
+                : Results.Problem("请使用注册账号登录后评价。",statusCode:403));
+        routes.MapGet("/api/reviews",async(int? page,string? productName,int? rating,bool? replied,DateTimeOffset? from,DateTimeOffset? until,bool? oldestFirst,int? pageSize,HttpContext c,CancellationToken ct)=>
+            Results.Ok(await Service(c).GetReviewsAsync(null,null,page??0,ct,productName,rating,replied,from,until,oldestFirst??false,pageSize??30)))
+            .WithMetadata(new HostedCustomerOperation(),new HostedManagementOperation());
+        routes.MapPut("/api/reviews/{reviewId:guid}/reply",async(Guid reviewId,StoreReviewReplyInput reply,HttpContext c,CancellationToken ct)=>
+            Results.Ok(await Service(c).SaveReviewReplyAsync(reviewId,reply,ct)))
+            .WithMetadata(new HostedCustomerOperation(),new HostedManagementOperation());
+        routes.MapDelete("/api/reviews/{reviewId:guid}/reply",async(Guid reviewId,HttpContext c,CancellationToken ct)=>
+            Results.Ok(await Service(c).DeleteReviewReplyAsync(reviewId,ct)))
+            .WithMetadata(new HostedCustomerOperation(),new HostedManagementOperation());
+        cart.MapPut("/cart/coupon",async(StoreCouponChange request,HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).ChangeCouponAsync(Subject(c),request,ct)));
+        cart.MapPost("/checkout",async(StoreCheckoutRequest request,HttpContext c,CancellationToken ct)=>
+        {
+            if(!Guid.TryParse(c.User.FindFirst("global_person_id")?.Value,out var person)||person==Guid.Empty)return Results.Problem("客户身份未完成同步，请重新登录后重试。",statusCode:403);
+            return Results.Ok(await Service(c).CheckoutAsync(Subject(c),person,request,ct));
+        });
+        var orders=routes.MapGroup("/commerce/orders").WithMetadata(new HostedCustomerOperation(true));
+        orders.MapGet("",async(HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).OrdersAsync(Subject(c),ct)));
+        orders.MapPost("/{id:guid}/cancel",async(Guid id,HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).CancelAsync(Subject(c),id,ct)));
+    }
+}

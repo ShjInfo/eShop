@@ -5,10 +5,23 @@ public class UsersSeed(
     ILogger<UsersSeed> logger,
     UserManager<ApplicationUser> userManager,
     RoleManager<IdentityRole> roleManager,
-    IConfiguration configuration) : IDbSeeder<ApplicationDbContext>
+    IConfiguration configuration,AccountIdentityDirectory directory,DatabaseAccountPermissions permissions) : IDbSeeder<ApplicationDbContext>
 {
     public async Task SeedAsync(ApplicationDbContext context)
     {
+        var validationSecret = configuration["Identity:IntrospectionSecret"];
+        if (!string.IsNullOrWhiteSpace(validationSecret))
+        {
+            var hash = validationSecret.Sha256();
+            var credential = await context.ApiValidationCredentials.FindAsync("account-validation");
+            if (credential is null || credential.SecretHash != hash)
+            {
+                if (credential is null) context.ApiValidationCredentials.Add(new() { Name = "account-validation", SecretHash = hash, Active = true });
+                else credential.SecretHash = hash;
+                context.AccountSecurityEvents.Add(new() { Kind = "api_credential_provisioned", Allowed = true, Details = "account-validation" });
+                await context.SaveChangesAsync();
+            }
+        }
         var alice = await userManager.FindByNameAsync("alice");
 
         if (alice == null)
@@ -106,8 +119,11 @@ public class UsersSeed(
         await EnsureUserRoleAsync(bob, "Registered");
         await EnsurePlatformAdminRoleAsync(admin);
         await EnsureUserRoleAsync(admin, "Registered");
+        await Services.SystemAdministratorBinding.EnsureAsync(userManager, admin,
+            eShop.ServiceDefaults.SystemAdministrator.GetPersonGuid(configuration));
 
         await SeedShopOwnersAsync();
+        await directory.EnsureAsync(admin,eShop.ServiceDefaults.SystemAdministrator.GetPersonGuid(configuration));
     }
 
     private async Task EnsurePlatformAdminRoleAsync(ApplicationUser user)
@@ -131,8 +147,10 @@ public class UsersSeed(
     private async Task EnsureRoleAsync(string roleName)
     {
         if (await roleManager.RoleExistsAsync(roleName)) return;
-        var result = await roleManager.CreateAsync(new IdentityRole(roleName));
+        var createdRole=new IdentityRole(roleName);
+        var result = await roleManager.CreateAsync(createdRole);
         if (!result.Succeeded) throw new InvalidOperationException(result.Errors.First().Description);
+        await permissions.InitializeNewRoleAsync(createdRole);
     }
 
     private async Task EnsureUserRoleAsync(ApplicationUser user, string roleName)
@@ -234,6 +252,14 @@ public class UsersSeed(
         var ownerClaims = await userManager.GetClaimsAsync(owner);
         var existingBindings = ownerClaims.Where(claim => claim.Type == "global_person_id").ToArray();
         var expectedBinding = options.GlobalPersonId.ToString("D");
+        var boundUsers = await userManager.GetUsersForClaimAsync(new Claim("global_person_id", expectedBinding));
+        if (boundUsers.Any(user => user.Id != owner.Id))
+        {
+            // An administrator may have deliberately transferred this binding since seeding.
+            // Startup must never reclaim an identity from another account.
+            logger.LogWarning("Skipped shop owner seed binding because the platform person is already associated with another account.");
+            return;
+        }
         if (existingBindings.Length == 1
             && string.Equals(existingBindings[0].Value, expectedBinding, StringComparison.OrdinalIgnoreCase))
         {
@@ -242,9 +268,8 @@ public class UsersSeed(
 
         if (existingBindings.Length != 0)
         {
-            var removeResult = await userManager.RemoveClaimsAsync(owner, existingBindings);
-            if (!removeResult.Succeeded)
-                throw new InvalidOperationException(removeResult.Errors.First().Description);
+            logger.LogWarning("Skipped shop owner seed binding because the account already has a person association. Startup must preserve approved owner identities.");
+            return;
         }
 
         var addResult = await userManager.AddClaimAsync(

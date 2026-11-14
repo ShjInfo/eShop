@@ -28,18 +28,38 @@ builder.Services.AddAuthentication(options =>
             ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
         };
         options.TokenValidationParameters.ValidateAudience = false;
+        options.TokenValidationParameters.ValidIssuers = [PublicIdentityEndpoint.GetIssuer(builder.Configuration),builder.Configuration["Identity:Url"]??"https://localhost:5243"];
+        options.Events = new Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var current=await context.HttpContext.RequestServices.GetRequiredService<AccountSessionAuthority>()
+                    .ProjectAsync(context.Principal!,context.HttpContext.RequestAborted);
+                if(current is null)context.Fail("账号或会话已失效。");else context.Principal=current;
+            }
+        };
     });
-builder.Services.AddSingleton<eShop.Identity.API.Services.AccessTokenValidator>();
+builder.Services.AddScoped<eShop.Identity.API.Services.AccessTokenValidator>();
+builder.Services.AddTransient<eShop.Identity.API.Services.SessionTokenIssuer>();
+builder.Services.AddScoped<AccountIdentityDirectory>();
+builder.Services.AddScoped<AccountSessionAuthority>();
+builder.Services.AddScoped<AccountSessionService>();
+builder.Services.AddScoped<PersistentAccountSessions>();
+builder.Services.AddScoped<GuestAccountService>();
+builder.Services.AddScoped<CustomerPasswordResetService>();
+builder.Services.AddContactRecovery();
+builder.Services.AddScoped<DatabaseAccountPermissions>();
+builder.Services.AddScoped<IAccountPermissionStore>(services=>services.GetRequiredService<DatabaseAccountPermissions>());
 
 
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy("PlatformAdmin", policy => policy.RequireAuthenticatedUser().RequireClaim("scope", "platform-admin"));
+    .AddPolicy("PlatformAdmin", eShop.ServiceDefaults.SystemAdministrator.ConfigurePolicy);
 
 builder.Services.AddIdentityServer(options =>
 {
     // Keep the issuer stable when both the HTTP and HTTPS development listeners
     // are enabled. Clients and token validators use the HTTPS endpoint.
-    options.IssuerUri = builder.Configuration["Identity:Url"] ?? "https://localhost:5243";
+    options.IssuerUri = eShop.Identity.API.Configuration.PublicIdentityEndpoint.GetIssuer(builder.Configuration);
     options.Authentication.CookieLifetime = TimeSpan.FromHours(2);
 
     options.Events.RaiseErrorEvents = true;
@@ -56,9 +76,24 @@ builder.Services.AddIdentityServer(options =>
 .AddInMemoryClients(Config.GetClients(builder.Configuration))
 .AddAspNetIdentity<ApplicationUser>()
 // TODO: Not recommended for production - you need to store your key material somewhere secure
-.AddDeveloperSigningCredential();
+.AddDeveloperSigningCredential()
+.AddOperationalStore<OperationalDbContext>(options =>
+{
+    options.ConfigureDbContext = db => db.UseNpgsql(builder.Configuration.GetConnectionString("identitydb"),
+        pg => pg.MigrationsHistoryTable("__OperationalMigrationsHistory"));
+})
+.AddServerSideSessions();
+
+builder.Services.AddTransient<IResourceStore, DatabaseResourceStore>();
+builder.Services.AddTransient<IEventSink, DatabaseIdentityEventSink>();
+builder.Services.AddTransient<Duende.IdentityServer.Validation.ICustomTokenValidator, DatabaseTokenValidator>();
+builder.Services.AddMigration<OperationalDbContext>(async (_, services) =>
+{
+    await services.GetRequiredService<PersistentAccountSessions>().MigrateAsync(CancellationToken.None);
+});
 
 builder.Services.AddTransient<IProfileService, ProfileService>();
+builder.Services.AddTransient<Duende.IdentityServer.Validation.ICustomTokenRequestValidator, eShop.Identity.API.Services.LoginActivityValidator>();
 builder.Services.AddTransient<Duende.IdentityServer.Validation.IExtensionGrantValidator, eShop.Identity.API.Services.GuestGrantValidator>();
 builder.Services.AddTransient<ILoginService<ApplicationUser>, EFLoginService>();
 builder.Services.AddTransient<IRedirectService, RedirectService>();
@@ -66,6 +101,7 @@ builder.Services.AddHostedService<eShop.Identity.API.Services.GuestCleanupServic
 
 var app = builder.Build();
 
+app.UsePublicIdentityEndpoint(builder.Configuration);
 app.MapDefaultEndpoints();
 
 app.UseStaticFiles();
@@ -74,6 +110,7 @@ app.UseStaticFiles();
 app.UseCookiePolicy(new CookiePolicyOptions { MinimumSameSitePolicy = SameSiteMode.Lax });
 app.UseMiddleware<eShop.Identity.API.Middleware.ExceptionLogMiddleware>();
 app.UseRouting();
+app.UseRateLimiter();
 app.UseIdentityServer();
 app.UseAuthorization();
 

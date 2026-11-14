@@ -1,0 +1,247 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Dapper;
+using Npgsql;
+using eShop.StoreCommerce;
+using eShop.Shop.API;
+
+namespace eShop.PlatformAdmin.API;
+
+public sealed partial class HostedShopCommerce(string connectionString)
+{
+    private static readonly ConcurrentDictionary<string,SemaphoreSlim> SchemaGates=new();
+    private static readonly ConcurrentDictionary<string,bool> Ready=new();
+    private async Task<NpgsqlConnection> OpenAsync(CancellationToken ct)
+    {
+        var connection=new NpgsqlConnection(connectionString);
+        try
+        {
+            await connection.OpenAsync(ct);
+            await eShop.Shop.API.ShopProductMetadata.EnsureAsync(connection,ct);
+            var gate=SchemaGates.GetOrAdd(connectionString,_=>new(1,1));
+            await gate.WaitAsync(ct);
+            try
+            {
+                if(!Ready.ContainsKey(connectionString))
+                {
+                    await using var tx=await connection.BeginTransactionAsync(ct);
+                    await connection.ExecuteAsync(new CommandDefinition("SELECT pg_advisory_xact_lock(751028904)",transaction:tx,cancellationToken:ct));
+                    using var stream=typeof(HostedShopCommerce).Assembly.GetManifestResourceStream("PlatformAdmin.API.HostedCommerce.Schema.sql")!;
+                    using var reader=new StreamReader(stream);
+                    await connection.ExecuteAsync(new CommandDefinition(await reader.ReadToEndAsync(ct),transaction:tx,cancellationToken:ct));
+                    await tx.CommitAsync(ct);Ready[connectionString]=true;
+                }
+            }
+            finally{gate.Release();}
+            return connection;
+        }
+        catch{await connection.DisposeAsync();throw;}
+    }
+    private static async Task<long> LockCartAsync(NpgsqlConnection db,NpgsqlTransaction tx,string subject,CancellationToken ct)
+    {
+        await db.ExecuteAsync(new CommandDefinition("INSERT INTO dbo.HostedCart(Subject) VALUES(@subject) ON CONFLICT DO NOTHING",new{subject},tx,cancellationToken:ct));
+        return await db.ExecuteScalarAsync<long>(new CommandDefinition("SELECT Revision FROM dbo.HostedCart WHERE Subject=@subject FOR UPDATE",new{subject},tx,cancellationToken:ct));
+    }
+    private static async Task<StoreCart> ReadAsync(NpgsqlConnection db,NpgsqlTransaction tx,string subject,long revision,CancellationToken ct,bool lockCoupon=false,bool? inventoryEnabled=null)
+    {
+        var shop = await db.QuerySingleOrDefaultAsync<CartShop>(new CommandDefinition("""
+            SELECT DefaultCurrencyCode,InventoryEnabled FROM dbo.ShopInstance WHERE Id=1 AND IsActive
+            """, transaction:tx,cancellationToken:ct))
+            ?? throw new ShopRegistrationException("店铺已停用。",423);
+        var useInventory = inventoryEnabled ?? shop.InventoryEnabled;
+        var rows=await db.QueryAsync<CartProduct>(new CommandDefinition("""
+            SELECT i.ProductId::int AS ProductId,i.ProductKey,COALESCE(p.Name,'商品已删除') AS Name,COALESCE(p.Price,0) AS UnitPrice,
+                i.Quantity,FLOOR(LEAST(COALESCE(p.StockQuantity,0),2147483647))::int AS AvailableStock,COALESCE(p.Published,false) AS Published,
+                COALESCE(p.Deleted,true) AS Deleted,COALESCE(p.ProductKey=i.ProductKey,false) AS KeyMatches,
+                COALESCE(p.TrackInventory,true) AS TrackInventory,
+                COALESCE((p.VariantConfiguration->>'AllowsCoupons')::boolean,true) AS AllowsCoupons,
+                p.VariantConfiguration::text VariantJson,to_json(i.AttributeValueIds)::text AttributeIdsJson
+            FROM dbo.HostedCartItem i LEFT JOIN dbo.Product p ON p.Id=i.ProductId WHERE i.Subject=@subject ORDER BY i.ProductId,i.SelectionKey;
+            """,new{subject},tx,cancellationToken:ct));
+        var quantities=rows.GroupBy(row=>row.ProductId).ToDictionary(group=>group.Key,group=>group.Sum(row=>row.Quantity));
+        var now=DateTimeOffset.UtcNow;
+        var items=rows.Select(row=>PriceProduct(row,quantities[row.ProductId],now,useInventory)).ToList();
+        await AddBundleLinesAsync(db,tx,subject,items,useInventory,ct);
+        return await PriceAsync(db,tx,subject,new(revision,shop.DefaultCurrencyCode,items),lockCoupon,ct);
+    }
+    public async Task<StoreCart> GetCartAsync(string subject,CancellationToken ct)
+    {
+        await using var db=await OpenAsync(ct);await using var tx=await db.BeginTransactionAsync(ct);
+        var revision=await LockCartAsync(db,tx,subject,ct);var cart=await ReadAsync(db,tx,subject,revision,ct);await tx.CommitAsync(ct);return cart;
+    }
+    public async Task<StoreCart> ChangeAsync(string subject,StoreCartChange change,CancellationToken ct)
+    {
+        if((change.BundleId is null ? change.ProductId<=0 : change.BundleId<=0||change.ProductId!=0)||change.Quantity is <0 or >999)throw new ShopRegistrationException("商品或数量无效，数量须为 0 至 999。",400);
+        var ids=change.AttributeValueIds??[];
+        if(ids.Length>100 || ids.Any(id=>id==Guid.Empty) || ids.Distinct().Count()!=ids.Length || (change.BundleId is not null && ids.Length>0))
+            throw new ShopRegistrationException("所选商品属性无效。",400);
+        ids=ids.Order().ToArray();
+        var selectionKey=SelectionKey(ids);
+        var args=new{subject,change.ProductId,change.Quantity,selectionKey,ids};
+        await using var db=await OpenAsync(ct);await using var tx=await db.BeginTransactionAsync(ct);
+        var revision=await LockCartAsync(db,tx,subject,ct);
+        if(change.ExpectedRevision!=revision)throw new ShopRegistrationException("购物车已变化，请刷新后重试。",409);
+        if (change.BundleId is { } bundleId)
+            return await ChangeBundleAsync(db,tx,subject,bundleId,change.Quantity,revision,ct);
+        var previous = await db.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT Quantity FROM dbo.HostedCartItem WHERE Subject=@subject AND ProductId=@ProductId AND SelectionKey=@selectionKey",
+            args,tx,cancellationToken:ct));
+        if(change.Quantity==0)await db.ExecuteAsync(new CommandDefinition("DELETE FROM dbo.HostedCartItem WHERE Subject=@subject AND ProductId=@ProductId AND SelectionKey=@selectionKey",args,tx,cancellationToken:ct));
+        else
+        {
+            var product=await db.QuerySingleOrDefaultAsync<SaleProduct>(new CommandDefinition("""
+                SELECT Id::int,ProductKey,Name,Price,StockQuantity,Published,Deleted,
+                    (TrackInventory OR NOT EXISTS(SELECT 1 FROM dbo.ShopInstance WHERE Id=1 AND InventoryEnabled)) AS ChecksStock
+                FROM dbo.Product WHERE Id=@ProductId FOR UPDATE
+                """,change,tx,cancellationToken:ct));
+            if(product is null||product.Deleted||!product.Published)throw new ShopRegistrationException("商品已下架或不存在，请刷新商品列表。",409);
+            var existingKey=await db.ExecuteScalarAsync<Guid?>(new CommandDefinition("SELECT ProductKey FROM dbo.HostedCartItem WHERE Subject=@subject AND ProductId=@ProductId AND SelectionKey=@selectionKey",args,tx,cancellationToken:ct));
+            if(existingKey.HasValue&&existingKey.Value!=product.ProductKey)throw new ShopRegistrationException("原购物车商品已失效，请先移除后重新选择。",409);
+            if(product.ChecksStock&&product.StockQuantity<change.Quantity&&change.Quantity>=previous)throw new ShopRegistrationException("商品库存不足，请减少数量。",409);
+            if(previous==0&&await db.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT ((SELECT COUNT(*) FROM dbo.HostedCartItem WHERE Subject=@subject)+(SELECT COUNT(*) FROM dbo.HostedCartBundle WHERE Subject=@subject))::int",
+                args,tx,cancellationToken:ct))>=100)throw new ShopRegistrationException("本店购物车最多保存 100 种商品。",400);
+            await db.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO dbo.HostedCartItem(Subject,ProductId,ProductKey,Quantity,SelectionKey,AttributeValueIds)
+                VALUES(@subject,@ProductId,@ProductKey,@Quantity,@selectionKey,@ids)
+                ON CONFLICT(Subject,ProductId,SelectionKey) DO UPDATE SET ProductKey=EXCLUDED.ProductKey,Quantity=EXCLUDED.Quantity;
+                UPDATE dbo.HostedCart SET Revision=Revision+1 WHERE Subject=@subject;
+                """,new{subject,change.ProductId,product.ProductKey,change.Quantity,selectionKey,ids},tx,cancellationToken:ct));
+        }
+        if(change.Quantity==0)await db.ExecuteAsync(new CommandDefinition("UPDATE dbo.HostedCart SET Revision=Revision+1 WHERE Subject=@subject",new{subject},tx,cancellationToken:ct));
+        var cart=await ReadAsync(db,tx,subject,revision+1,ct);
+        if(change.Quantity>0)
+        {
+            var line=cart.Items.Single(line=>line.BundleId is null&&line.ProductId==change.ProductId&&line.AttributeValueIds.SequenceEqual(ids));
+            if(line.PricingProblem is { } pricingProblem)throw new ShopRegistrationException(pricingProblem,409);
+            if(change.Quantity>previous&&line.SharedStockShortage)
+                throw new ShopRegistrationException("商品与套餐共用库存不足，请减少数量。",409);
+        }
+        await tx.CommitAsync(ct);return cart;
+    }
+    public async Task<StoreOrder> CheckoutAsync(string subject,Guid person,StoreCheckoutRequest request,CancellationToken ct)
+    {
+        if(request.RequestId==Guid.Empty||person==Guid.Empty||request.Shipping is null||string.IsNullOrWhiteSpace(request.Shipping.Recipient)
+            ||request.Shipping.Recipient.Length>100||string.IsNullOrWhiteSpace(request.Shipping.Phone)||request.Shipping.Phone.Length>50
+            ||string.IsNullOrWhiteSpace(request.Shipping.Address)||request.Shipping.Address.Length>1000)
+            throw new ShopRegistrationException("请填写收件人、联系电话及完整收货地址。",400);
+        var hash=SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request));
+        await using var db=await OpenAsync(ct);await using var tx=await db.BeginTransactionAsync(ct);
+        var writeState = await ShopOperationGate.EnsureWritableAsync(db,tx,ct);
+        await db.ExecuteAsync(new CommandDefinition("SELECT pg_advisory_xact_lock(hashtextextended(CAST(@RequestId AS text),751028905))",request,tx,cancellationToken:ct));
+        var revision=await LockCartAsync(db,tx,subject,ct);
+        var prior=await db.QuerySingleOrDefaultAsync<PriorRequest>(new CommandDefinition("SELECT Subject,RequestHash,ShopOrderId FROM dbo.HostedCheckoutRequest WHERE RequestId=@RequestId",request,tx,cancellationToken:ct));
+        if(prior is not null)
+        {
+            if(prior.Subject!=subject||!CryptographicOperations.FixedTimeEquals(prior.RequestHash,hash))throw new ShopRegistrationException("本次提交标识已使用，请刷新订单后重试。",409);
+            var existing=await ReadOrderAsync(db,tx,subject,request.RequestId,ct);await tx.CommitAsync(ct);return existing!;
+        }
+        if(revision!=request.Revision)throw new ShopRegistrationException("购物车已变化，请刷新结算金额后再提交。",409);
+        await LockCheckoutItemsAsync(db,tx,subject,ct);
+        var cart=await ReadAsync(db,tx,subject,revision,ct,lockCoupon:true,inventoryEnabled:writeState.InventoryEnabled);
+        if (cart.CouponProblem is { } couponProblem) throw new ShopRegistrationException(couponProblem,409);
+        if(cart.Items.FirstOrDefault(line=>line.PricingProblem is not null)?.PricingProblem is { } pricingProblem)
+            throw new ShopRegistrationException(pricingProblem,409);
+        if(!cart.CanCheckout)throw new ShopRegistrationException("购物车为空或商品已下架、库存不足，请刷新后修改。",409);
+        if(cart.Total!=request.ExpectedTotal
+            || ((request.ExpectedQuote is not null || cart.CouponCode is not null || cart.Items.Any(line => line.BundleId is not null || line.AttributeValueIds.Length>0))
+                && !string.Equals(cart.Quote,request.ExpectedQuote,StringComparison.Ordinal)))throw new ShopRegistrationException("商品价格已变化，请刷新并确认最新金额。",409);
+        await db.ExecuteAsync(new CommandDefinition("INSERT INTO dbo.Customer(GlobalPersonId) VALUES(@person) ON CONFLICT(GlobalPersonId) DO NOTHING",new{person},tx,cancellationToken:ct));
+        var customer=await db.ExecuteScalarAsync<long?>(new CommandDefinition("SELECT Id FROM dbo.Customer WHERE GlobalPersonId=@person AND Status=1",new{person},tx,cancellationToken:ct))
+            ??throw new ShopRegistrationException("当前客户不能在本店下单。",403);
+        var number="S"+request.RequestId.ToString("N").ToUpperInvariant();
+        var address=JsonSerializer.Serialize(request.Shipping);
+        var orderId=await db.ExecuteScalarAsync<long>(new CommandDefinition("""
+            INSERT INTO dbo.ShopOrder(ShopOrderKey,PlatformOrderGroupKey,PlatformShopOrderKey,CustomerId,GlobalPersonId,OrderNumber,
+                CurrencyCode,Subtotal,DiscountAmount,PayableAmount,OrderStatus,PaymentStatus,ShippingAddressJson)
+            VALUES(@RequestId,@RequestId,@RequestId,@customer,@person,@number,@CurrencyCode,@Subtotal,@CouponDiscount,@Total,1,0,@address) RETURNING Id;
+            """,new{request.RequestId,customer,person,number,cart.CurrencyCode,cart.Subtotal,cart.CouponDiscount,cart.Total,address},tx,cancellationToken:ct));
+        await SaveOrderItemsAsync(db,tx,orderId,cart.Items,writeState.InventoryEnabled,ct);
+        await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",request.RequestId,"Checkout",person,null,
+            new { OrderStatus = 1, InventoryEnabled = writeState.InventoryEnabled, LineCount = cart.Items.Count },ct);
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO dbo.HostedCheckoutRequest(RequestId,Subject,RequestHash,ShopOrderId,CouponCode) VALUES(@RequestId,@subject,@hash,@orderId,@CouponCode);
+            DELETE FROM dbo.HostedCartItem WHERE Subject=@subject;
+            DELETE FROM dbo.HostedCartBundle WHERE Subject=@subject;
+            UPDATE dbo.HostedCart SET CouponCode=NULL,Revision=Revision+1 WHERE Subject=@subject;
+            """,new{request.RequestId,subject,hash,orderId,cart.CouponCode},tx,cancellationToken:ct));
+        var result=await ReadOrderAsync(db,tx,subject,request.RequestId,ct);await tx.CommitAsync(ct);return result!;
+    }
+    private static async Task<StoreOrder?> ReadOrderAsync(NpgsqlConnection db,NpgsqlTransaction tx,string subject,Guid id,CancellationToken ct)
+    {
+        var order=await db.QuerySingleOrDefaultAsync<StoreOrder>(new CommandDefinition("""
+            SELECT r.RequestId,o.OrderNumber,o.PayableAmount AS Total,o.CurrencyCode,o.OrderStatus::int,o.PaymentStatus::int,o.CreatedOnUtc,o.ShippingAddressJson
+            FROM dbo.HostedCheckoutRequest r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE r.Subject=@subject AND r.RequestId=@id;
+            """,new{subject,id},tx,cancellationToken:ct));
+        if(order is null)return null;
+        var rows=await db.QueryAsync<OrderItem>(new CommandDefinition("""
+            SELECT COALESCE(i.ProductId,0)::int AS ProductId,i.ProductName,i.UnitPrice,i.Quantity::int,i.LineTotal AS Total,
+                COALESCE(i.BundleSnapshotJson,i.AttributeSnapshotJson) AS AttributeSnapshotJson
+            FROM dbo.ShopOrderItem i JOIN dbo.HostedCheckoutRequest r ON r.ShopOrderId=i.ShopOrderId WHERE r.Subject=@subject AND r.RequestId=@id ORDER BY i.Id;
+            """,new{subject,id},tx,cancellationToken:ct));
+        var items=rows.Select(row=>new StoreOrderLine(row.ProductId,row.ProductName,row.UnitPrice,row.Quantity,row.Total)
+        {
+            Components=row.ProductId==0 && row.AttributeSnapshotJson is { } snapshot
+                ? JsonSerializer.Deserialize<StoreBundleComponent[]>(snapshot) ?? [] : [],
+            Attributes=row.ProductId!=0 && row.AttributeSnapshotJson is { } attributes
+                ? JsonSerializer.Deserialize<StoreSelectedAttribute[]>(attributes) ?? [] : []
+        }).ToList();
+        var details=await db.QuerySingleAsync<OrderCoupon>(new CommandDefinition("""
+            SELECT r.CouponCode,o.DiscountAmount FROM dbo.HostedCheckoutRequest r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId
+            WHERE r.Subject=@subject AND r.RequestId=@id
+            """,new{subject,id},tx,cancellationToken:ct));
+        return order with{Items=items,CouponCode=details.CouponCode,CouponDiscount=details.DiscountAmount};
+    }
+    public async Task<List<StoreOrder>> OrdersAsync(string subject,CancellationToken ct)
+    {
+        await using var db=await OpenAsync(ct);await using var tx=await db.BeginTransactionAsync(ct);
+        var ids=await db.QueryAsync<Guid>(new CommandDefinition("SELECT RequestId FROM dbo.HostedCheckoutRequest WHERE Subject=@subject ORDER BY CreatedOnUtc DESC LIMIT 50",new{subject},tx,cancellationToken:ct));
+        var result=new List<StoreOrder>();foreach(var id in ids)result.Add((await ReadOrderAsync(db,tx,subject,id,ct))!);
+        await tx.CommitAsync(ct);return result;
+    }
+    public async Task<StoreOrder> CancelAsync(string subject,Guid id,CancellationToken ct)
+    {
+        await using var db=await OpenAsync(ct);await using var tx=await db.BeginTransactionAsync(ct);
+        var writeState = await ShopOperationGate.EnsureWritableAsync(db,tx,ct);
+        var order=await db.QuerySingleOrDefaultAsync<CancelOrder>(new CommandDefinition("""
+            SELECT o.Id,o.ShopOrderKey,o.GlobalPersonId,o.OrderStatus::int,o.PaymentStatus::int
+            FROM dbo.ShopOrder o JOIN dbo.HostedCheckoutRequest r ON r.ShopOrderId=o.Id
+            WHERE r.Subject=@subject AND r.RequestId=@id FOR UPDATE OF o;
+            """,new{subject,id},tx,cancellationToken:ct))??throw new ShopRegistrationException("订单不存在。",404);
+        if(order.OrderStatus!=4)
+        {
+            if(order.OrderStatus!=1||order.PaymentStatus!=0)throw InvalidCancellation("该订单当前不能取消，请联系店主。");
+            if (await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                SELECT EXISTS(SELECT 1 FROM dbo.OpeningOrderReview
+                    WHERE ShopOrderId=@Id AND Decision IN ('Ignore','AlreadyShipped'))
+                """, order, tx, cancellationToken:ct)))
+                throw InvalidCancellation("该历史订单不能在此取消，请联系店主。");
+            if (await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                SELECT EXISTS(
+                    SELECT 1 FROM dbo.SalesDelivery d
+                    JOIN dbo.SalesDeliveryItem i ON i.SalesDeliveryId=d.Id
+                    WHERE d.ShopOrderId=@Id AND d.Status IN (1,2))
+                """, order, tx, cancellationToken:ct)))
+                throw InvalidCancellation("订单已发货，不能整单取消。");
+            if (writeState.InventoryEnabled)
+                await ReleaseOrderStockAsync(db,tx,order.Id,ct);
+            else
+                await RestoreStockAsync(db,tx,order.Id,ct);
+            await db.ExecuteAsync(new CommandDefinition(
+                "UPDATE dbo.ShopOrder SET OrderStatus=4,UpdatedOnUtc=CURRENT_TIMESTAMP WHERE Id=@Id",
+                order,tx,cancellationToken:ct));
+            await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",order.ShopOrderKey,"Cancel",order.GlobalPersonId,
+                new { order.OrderStatus }, new { OrderStatus = 4, InventoryEnabled = writeState.InventoryEnabled },ct);
+        }
+        var result=await ReadOrderAsync(db,tx,subject,id,ct);await tx.CommitAsync(ct);return result!;
+    }
+    private sealed record SaleProduct(int Id,Guid ProductKey,string Name,decimal Price,decimal StockQuantity,bool Published,bool Deleted,bool ChecksStock);
+    private sealed record CartProduct(int ProductId,Guid ProductKey,string Name,decimal UnitPrice,int Quantity,
+        int AvailableStock,bool Published,bool Deleted,bool KeyMatches,bool TrackInventory,bool AllowsCoupons,string? VariantJson,string AttributeIdsJson);
+    private sealed record OrderItem(int ProductId,string ProductName,decimal UnitPrice,int Quantity,decimal Total,string? AttributeSnapshotJson);
+    private sealed record PriorRequest(string Subject,byte[] RequestHash,long ShopOrderId);
+    private sealed record OrderCoupon(string? CouponCode,decimal DiscountAmount);
+    private sealed record CartShop(string DefaultCurrencyCode,bool InventoryEnabled);
+    private sealed record CancelOrder(long Id,Guid ShopOrderKey,Guid? GlobalPersonId,int OrderStatus,int PaymentStatus);
+}
