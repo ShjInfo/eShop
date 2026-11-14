@@ -77,7 +77,7 @@ public partial class LoginViewModel : ViewModelBase
                 if (isAuthenticated)
                 {
                     NavigationService.SetAuthenticationState(true);
-                    await Shell.Current.GoToAsync("//Main/Catalog");
+                    await Shell.Current.GoToAsync("//Main/Map");
                 }
             });
     }
@@ -96,7 +96,7 @@ public partial class LoginViewModel : ViewModelBase
                 {
                     Message = string.Empty;
                     NavigationService.SetAuthenticationState(true);
-                    await Shell.Current.GoToAsync("//Main/Catalog");
+                    await Shell.Current.GoToAsync("//Main/Map");
                 }
                 else Message = "登录失败，请检查用户名、密码及 Identity 服务状态。";
             });

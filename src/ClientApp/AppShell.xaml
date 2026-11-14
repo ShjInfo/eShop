@@ -39,19 +39,15 @@
 
     <TabBar Route="Main">
         <ShellContent
+            Title="MAP"
+            ContentTemplate="{DataTemplate views:MapView}"
+            Icon="{StaticResource MapIconImageSource}"
+            Route="Map" />
+        <ShellContent
             Title="CATALOG"
             ContentTemplate="{DataTemplate views:CatalogView}"
             Icon="{StaticResource CatalogIconImageSource}"
             Route="Catalog" />
-        <ShellContent
-            Title="MAP"
-            ContentTemplate="{DataTemplate views:MapView}"
-            Icon="{StaticResource MapIconImageSource}"
-            IsVisible="{OnPlatform Android=True,
-                                   iOS=True,
-                                   MacCatalyst=True,
-                                   Default=False}"
-            Route="Map" />
         <ShellContent
             Title="我的"
             ContentTemplate="{DataTemplate views:ProfileView}"

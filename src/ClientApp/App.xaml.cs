@@ -95,7 +95,7 @@ public partial class App : Application
             // Mock mode represents a ready local debug session. Start at the
             // catalog just like a successfully restored guest session.
             _navigationService.SetAuthenticationState(true);
-            if (Shell.Current is AppShell mockShell) await mockShell.ShowMainCatalogAsync();
+            if (Shell.Current is AppShell mockShell) await mockShell.ShowMainMapAsync();
             return;
         }
 
@@ -110,7 +110,7 @@ public partial class App : Application
             if (!user.IsGuest && !string.IsNullOrWhiteSpace(user.UserId))
                 _navigationService.SetAuthenticationState(true);
             if (Shell.Current is AppShell shell)
-                await shell.ShowMainCatalogAsync();
+                await shell.ShowMainMapAsync();
         }
         catch (Exception ex)
         {

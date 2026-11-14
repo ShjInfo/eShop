@@ -56,7 +56,7 @@ public partial class RegistrationViewModel(
             if (signedIn)
             {
                 navigation.SetAuthenticationState(true);
-                await Shell.Current.GoToAsync("//Main/Catalog");
+                await Shell.Current.GoToAsync("//Main/Map");
                 return;
             }
             // 账号注册只创建凭据，不会建立登录会话：提示后回到上一页（通常是登录页），

@@ -11,11 +11,73 @@ public partial class MapView
     public MapView(MapViewModel viewModel)
     {
         BindingContext = viewModel;
+#if WINDOWS
+        Title = "地图";
+        Content = CreateWindowsContent();
+#else
         InitializeComponent();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+#endif
     }
 
+#if WINDOWS
+    private static View CreateWindowsContent()
+    {
+        var loading = new Label { Text = "正在加载附近店铺…" };
+        loading.SetBinding(IsVisibleProperty, nameof(MapViewModel.IsLoading));
+        var error = new Label { LineBreakMode = LineBreakMode.WordWrap };
+        error.SetBinding(IsVisibleProperty, nameof(MapViewModel.HasError));
+        error.SetBinding(Label.TextProperty, nameof(MapViewModel.Error));
+        var locate = new Button { Text = "定位到当前位置", HorizontalOptions = LayoutOptions.Start };
+        locate.SetBinding(Button.CommandProperty, nameof(MapViewModel.LocateCurrentPositionCommand));
+
+        var list = new CollectionView
+        {
+            EmptyView = "暂无附近店铺，请定位后刷新。",
+            ItemTemplate = new DataTemplate(() =>
+            {
+                var name = new Label { FontAttributes = FontAttributes.Bold };
+                name.SetBinding(Label.TextProperty, nameof(eShop.ClientApp.Services.Shops.NearbyShop.Name));
+                var distance = new Label();
+                distance.SetBinding(Label.TextProperty, new Binding(
+                    nameof(eShop.ClientApp.Services.Shops.NearbyShop.DistanceMeters), stringFormat: "{0} 米"));
+                var rating = new Label();
+                rating.SetBinding(Label.TextProperty, new Binding(
+                    nameof(eShop.ClientApp.Services.Shops.NearbyShop.Rating),
+                    stringFormat: "评分 {0:0.##}") { TargetNullValue = "暂无评分" });
+                var status = new Label { Text = "已打烊" };
+                var open = new DataTrigger(typeof(Label))
+                {
+                    Binding = new Binding(nameof(eShop.ClientApp.Services.Shops.NearbyShop.IsOpen)), Value = true
+                };
+                open.Setters.Add(new Setter { Property = Label.TextProperty, Value = "营业中" });
+                status.Triggers.Add(open);
+                return new VerticalStackLayout
+                {
+                    Padding = new Thickness(0, 8),
+                    Spacing = 4,
+                    Children = { name, new HorizontalStackLayout { Spacing = 12, Children = { distance, rating, status } } }
+                };
+            })
+        };
+        list.SetBinding(ItemsView.ItemsSourceProperty, nameof(MapViewModel.NearbyShops));
+        var header = new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children = { new Label { Text = "地图在 Windows 暂不可用，以下为附近店铺", LineBreakMode = LineBreakMode.WordWrap }, locate, loading, error }
+        };
+        var grid = new Grid
+        {
+            Padding = 16,
+            RowSpacing = 8,
+            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) }
+        };
+        grid.Add(header);
+        grid.Add(list, 0, 1);
+        return grid;
+    }
+#endif
     private void OnLoaded(object? sender, EventArgs e)
     {
         if (BindingContext is MapViewModel viewModel)

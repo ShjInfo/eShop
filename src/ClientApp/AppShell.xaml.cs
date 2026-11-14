@@ -45,13 +45,13 @@ public partial class AppShell : Shell
         OnPropertyChanged(nameof(IsAuthenticated));
     }
 
-    public Task ShowMainCatalogAsync()
+    public Task ShowMainMapAsync()
     {
         return MainThread.InvokeOnMainThreadAsync(async () =>
         {
             var main = Items.FirstOrDefault(item => item.Route == "Main");
             if (main is not null) CurrentItem = main;
-            await GoToAsync("//Main/Catalog");
+            await GoToAsync("//Main/Map");
         });
     }
     public void SetPlatformAdmin(bool value)
