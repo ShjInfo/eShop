@@ -112,7 +112,7 @@ public class UsersSeed(
         }
         await RemovePlatformAdminRoleAsync(alice);
         await RemovePlatformAdminRoleAsync(bob);
-        foreach (var role in new[] { "Administrators", "ShopAdministrator", "Forum Moderators", "Registered", "Guests", "Vendors", "SalesManager", "AfterSale", "Accountant", "Cashier", "PlatformAdministrators" })
+        foreach (var role in new[] { "Administrators", "ShopAdministrator", "Forum Moderators", "Registered", "Guests", "Vendors", "SalesManager", "AfterSale", "Accountant", "Cashier", "PlatformBuyers", "PlatformProcurementFinance", "PlatformAdministrators" })
             await EnsureRoleAsync(role);
         var admin = await EnsureSystemAdminAsync();
         await EnsureUserRoleAsync(alice, "Registered");

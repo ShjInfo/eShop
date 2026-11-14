@@ -449,3 +449,61 @@ WHERE s.CoverImageUrl IS NULL
       JOIN dbo.ShopApplicationImage i ON i.ApplicationId=a.Id AND i.Kind='storefront'
       WHERE a.ShopId=s.Id AND a.Status=2 AND a.HostingMode='platform'
   );
+CREATE SCHEMA IF NOT EXISTS groupbuy;
+CREATE TABLE IF NOT EXISTS groupbuy.cluster (
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL,
+ hub_type text NOT NULL CHECK (hub_type IN ('shop','captain')), hub_shop_id int REFERENCES dbo.shop(id),
+ captain text NOT NULL, latitude double precision NOT NULL, longitude double precision NOT NULL
+);
+CREATE TABLE IF NOT EXISTS groupbuy.member (
+ cluster_id bigint REFERENCES groupbuy.cluster(id), subject text NOT NULL,
+ shop_id int REFERENCES dbo.shop(id), role text NOT NULL CHECK (role IN ('leader','member','captain')),
+ joined_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(cluster_id,subject),
+ UNIQUE(cluster_id,shop_id), CHECK ((role='member')=(shop_id IS NOT NULL))
+);
+CREATE TABLE IF NOT EXISTS groupbuy.campaign (
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, cluster_id bigint NOT NULL REFERENCES groupbuy.cluster(id),
+ category text NOT NULL CHECK (category IN ('粮油','包材','酒水')), supplier_id bigint NOT NULL,
+ status int NOT NULL DEFAULT 0 CHECK(status BETWEEN 0 AND 6), open_at timestamptz NOT NULL,
+ cutoff_at timestamptz NOT NULL, delivery_at timestamptz NOT NULL,
+ reference_price numeric(18,2) NOT NULL CHECK(reference_price>0), fee_rate numeric(6,5) NOT NULL CHECK(fee_rate BETWEEN 0 AND .03),
+ published_at timestamptz, CHECK(open_at<cutoff_at AND cutoff_at<=delivery_at)
+);
+CREATE TABLE IF NOT EXISTS groupbuy.tier (
+ campaign_id bigint REFERENCES groupbuy.campaign(id), min_qty numeric(18,4) CHECK(min_qty>0),
+ unit_price numeric(18,2) NOT NULL CHECK(unit_price>0), PRIMARY KEY(campaign_id,min_qty)
+);
+CREATE TABLE IF NOT EXISTS groupbuy.commitment (
+ campaign_id bigint REFERENCES groupbuy.campaign(id), shop_id int REFERENCES dbo.shop(id),
+ qty numeric(18,4) NOT NULL CHECK(qty>0), unit_price numeric(18,2),
+ PRIMARY KEY(campaign_id,shop_id)
+);
+CREATE TABLE IF NOT EXISTS groupbuy.receipt (
+ campaign_id bigint, shop_id int, qty numeric(18,4) NOT NULL CHECK(qty>=0),
+ loss numeric(18,4) NOT NULL CHECK(loss>=0), confirmed_at timestamptz,
+ PRIMARY KEY(campaign_id,shop_id), FOREIGN KEY(campaign_id,shop_id) REFERENCES groupbuy.commitment
+);
+CREATE TABLE IF NOT EXISTS groupbuy.payment (
+ campaign_id bigint, shop_id int, reference text NOT NULL, amount numeric(18,2) NOT NULL CHECK(amount>0),
+ PRIMARY KEY(campaign_id,reference), FOREIGN KEY(campaign_id,shop_id) REFERENCES groupbuy.commitment
+);
+CREATE TABLE IF NOT EXISTS groupbuy.settlement (
+ campaign_id bigint, shop_id int, order_amount numeric(18,2) NOT NULL,
+ loss_amount numeric(18,2) NOT NULL, paid numeric(18,2) NOT NULL, amount numeric(18,2) NOT NULL,
+ savings numeric(18,2) NOT NULL, fee numeric(18,2) NOT NULL,
+ PRIMARY KEY(campaign_id,shop_id), FOREIGN KEY(campaign_id,shop_id) REFERENCES groupbuy.commitment
+);
+CREATE TABLE IF NOT EXISTS groupbuy.quote (
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, campaign_id bigint NOT NULL REFERENCES groupbuy.campaign,
+ supplier_id bigint NOT NULL, price numeric(18,2) NOT NULL CHECK(price>0), valid_until timestamptz NOT NULL,
+ review_status int NOT NULL DEFAULT 0 CHECK(review_status BETWEEN 0 AND 2), review_note text
+);
+CREATE TABLE IF NOT EXISTS groupbuy.notice (
+ campaign_id bigint NOT NULL REFERENCES groupbuy.campaign, kind text NOT NULL, audience text NOT NULL,
+ body text NOT NULL, sent_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(campaign_id,kind,audience)
+);
+CREATE TABLE IF NOT EXISTS groupbuy.audit (
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, campaign_id bigint NOT NULL REFERENCES groupbuy.campaign,
+ subject text NOT NULL, from_status int NOT NULL, to_status int NOT NULL, reason text,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
