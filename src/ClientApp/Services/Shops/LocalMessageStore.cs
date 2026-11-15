@@ -85,12 +85,20 @@ public sealed class LocalMessageStore(string root, bool isTemporary = false) : I
     {
         if(mailbox.Subject!=subject)throw new InvalidOperationException("不能跨账号保存私信。");
         await _gate.WaitAsync();
+        string? path = null;
         try
         {
-            var folder=Folder(subject,userName);Directory.CreateDirectory(folder);
-            var path=Path.Combine(folder,"mailbox.json");var temporary=path+".tmp";
+            var folder=Folder(subject,userName);
+            path=Path.Combine(folder,"mailbox.json");
+            Directory.CreateDirectory(folder);
+            var temporary=path+".tmp";
             await File.WriteAllBytesAsync(temporary,JsonSerializer.SerializeToUtf8Bytes(mailbox,EShopJsonSerializerContext.Default.LocalMailbox));
             File.Move(temporary,path,true);
+        }
+        catch (Exception error)
+        {
+            B3RuntimeDiagnostics.RecordSaveFailure(path, error);
+            throw;
         }
         finally{_gate.Release();}
     }
@@ -114,7 +122,12 @@ public sealed class MemoryLocalMessageStore : ILocalMessageStore
     private readonly Dictionary<string,LocalMailbox> _mailboxes=[];
     private readonly Dictionary<(string,Guid),MessageAttachmentFile> _files=[];
     public Task<LocalMailbox> LoadAsync(string subject,string name)=>Task.FromResult(_mailboxes.GetValueOrDefault(subject)??new LocalMailbox{Subject=subject});
-    public Task SaveAsync(string subject,string name,LocalMailbox mailbox){_mailboxes[subject]=mailbox;return Task.CompletedTask;}
+    public Task SaveAsync(string subject,string name,LocalMailbox mailbox)
+    {
+        B3RuntimeDiagnostics.RecordMemorySave();
+        _mailboxes[subject]=mailbox;
+        return Task.CompletedTask;
+    }
     public Task SaveFileAsync(string subject,string name,Guid id,MessageAttachmentFile file){_files[(subject,id)]=file;return Task.CompletedTask;}
     public Task<MessageAttachmentFile> LoadFileAsync(string subject,string name,MessageAttachmentInfo file)=>Task.FromResult(_files.GetValueOrDefault((subject,file.Id)));
 }
