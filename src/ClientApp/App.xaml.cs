@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+using eShop.ClientApp.Services.Feedback;
+using System.Diagnostics;
 using System.Globalization;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.AppEnvironment;
@@ -16,17 +17,19 @@ public partial class App : Application
     private readonly INavigationService _navigationService;
     private readonly ISettingsService _settingsService;
     private readonly ITheme _theme;
+    private readonly IUserFeedbackService _feedback;
 
     public App(
         ISettingsService settingsService, IAppEnvironmentService appEnvironmentService,
         INavigationService navigationService, ILocationService locationService,
-        ITheme theme)
+        ITheme theme, IUserFeedbackService feedback)
     {
         _settingsService = settingsService;
         _appEnvironmentService = appEnvironmentService;
         _navigationService = navigationService;
         _locationService = locationService;
         _theme = theme;
+        _feedback = feedback;
 
         InitializeComponent();
 
@@ -99,22 +102,33 @@ public partial class App : Application
             return;
         }
 
+        var identity = _appEnvironmentService.IdentityService;
+        _feedback.SetConnectionState(true, "正在恢复登录会话…");
         try
         {
-            var token = await _appEnvironmentService.IdentityService.GetAuthTokenAsync().ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(token)) return;
-
-            var user = await _appEnvironmentService.IdentityService.GetUserInfoAsync().ConfigureAwait(false);
-            // A newly issued guest token is also a valid startup session: it
-            // lets the catalog open immediately while keeping login available.
-            if (!user.IsGuest && !string.IsNullOrWhiteSpace(user.UserId))
-                _navigationService.SetAuthenticationState(true);
-            if (Shell.Current is AppShell shell)
-                await shell.ShowMainMapAsync();
+            await identity.RefreshSessionAsync();
+            var user = await identity.GetUserInfoAsync();
+            if (Shell.Current is AppShell shell) shell.ApplySession(user);
+            else _navigationService.SetAuthenticationState(!user.IsGuestIdentity && !string.IsNullOrWhiteSpace(user.UserId));
+            CommunityToolkit.Mvvm.Messaging.IMessengerExtensions.Send(
+                CommunityToolkit.Mvvm.Messaging.WeakReferenceMessenger.Default,
+                new eShop.ClientApp.Messages.UserProfileUpdatedMessage());
+            if (identity.RequiresSignIn)
+                _feedback.Publish(FeedbackLevel.Error, "登录已失效", "请重新登录。");
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[App] Silent session restore failed: {ex.Message}");
+            Debug.WriteLine($"[App] Session restore failed: {ex.GetType().Name}.");
+            if (identity.RequiresSignIn)
+            {
+                _navigationService.SetAuthenticationState(false);
+                _feedback.Publish(FeedbackLevel.Error, "登录已失效", "请重新登录。");
+            }
+            else _feedback.Publish(FeedbackLevel.Error, "暂时无法恢复会话", "请检查连接后重试。");
+        }
+        finally
+        {
+            _feedback.SetConnectionState(false);
         }
     }
 

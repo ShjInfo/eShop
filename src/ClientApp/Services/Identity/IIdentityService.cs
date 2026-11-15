@@ -16,6 +16,7 @@ public interface IIdentityService
         =>throw new NotSupportedException("联系方式验证码服务未配置。");
     Task<string> CompleteContactRecoveryAsync(CompleteContactRecovery request)
         =>throw new NotSupportedException("联系方式找回服务未配置。");
+    bool RequiresSignIn => false;
     bool HasRegisteredAccountForMachine { get; }
     void MarkRegisteredAccountForMachine();
 

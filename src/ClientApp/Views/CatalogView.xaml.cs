@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.Messaging;
+using CommunityToolkit.Mvvm.Messaging;
 using eShop.ClientApp.Messages;
 using eShop.ClientApp.ViewModels.Base;
 
@@ -8,7 +8,6 @@ public partial class CatalogView
 {
     private bool _openingScanner;
     private readonly CatalogViewModel _viewModel;
-    private DateTimeOffset _lastHeaderRefresh = DateTimeOffset.MinValue;
 
     public CatalogView(CatalogViewModel viewModel)
     {
@@ -109,6 +108,7 @@ public partial class CatalogView
         base.OnAppearing();
         try
         {
+            await _viewModel.RefreshHeaderAsync();
             await _viewModel.InitializeAsyncCommand.ExecuteAsync(null);
             var hasDynamicFilters = _viewModel.FilterGroups.Count > 0;
             DynamicFilterView.IsVisible = hasDynamicFilters;
@@ -120,11 +120,6 @@ public partial class CatalogView
         }
 
         _viewModel.RestoreCatalogAfterNoResults();
-        if (DateTimeOffset.UtcNow - _lastHeaderRefresh > TimeSpan.FromSeconds(30))
-        {
-            _lastHeaderRefresh = DateTimeOffset.UtcNow;
-            _ = _viewModel.RefreshHeaderAsync();
-        }
 
         WeakReferenceMessenger.Default
             .Register<CatalogView, ProductCountChangedMessage>(
@@ -140,7 +135,6 @@ public partial class CatalogView
                 });
         WeakReferenceMessenger.Default.Register<CatalogView, UserProfileUpdatedMessage>(this, (recipient, message) =>
         {
-            recipient._lastHeaderRefresh = DateTimeOffset.MinValue;
             _ = recipient._viewModel.RefreshHeaderAsync();
         });
 

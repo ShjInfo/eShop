@@ -208,9 +208,11 @@ public partial class ProfileViewModel : ViewModelBase
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[Profile] Unable to load identity: {ex}");
-            // A stored guest credential still represents a guest when the
-            // UserInfo endpoint is temporarily unavailable.
-            User = UserInfo.UpdateModel(new UserInfo { IsGuest = true, Roles = new[] { "Guests" } });
+            if (_appEnvironmentService.IdentityService.RequiresSignIn)
+            {
+                User = UserInfo.Default;
+                NavigationService.SetAuthenticationState(false);
+            }
         }
         var isGuest = User.IsGuestIdentity;
         // A guest has a role but no username. Keep the username field empty;

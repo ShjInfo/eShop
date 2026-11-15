@@ -51,6 +51,17 @@ public partial class AppShell : Shell
         OnPropertyChanged(nameof(IsAuthenticated));
     }
 
+    public void ApplySession(eShop.ClientApp.Models.User.UserInfo user)
+    {
+        var isAuthenticated = !user.IsGuestIdentity && !string.IsNullOrWhiteSpace(user.UserId);
+        SetAuthenticationState(isAuthenticated);
+        if (!isAuthenticated) return;
+
+        var tab = Services.Navigation.ManagementNavigationPolicy.GetTab(user.Roles);
+        SetPlatformAdmin(tab == Services.Navigation.ManagementTab.Maintenance);
+        SetShopAdmin(tab == Services.Navigation.ManagementTab.Operations);
+    }
+
     public Task ShowMainMapAsync()
     {
         return MainThread.InvokeOnMainThreadAsync(async () =>

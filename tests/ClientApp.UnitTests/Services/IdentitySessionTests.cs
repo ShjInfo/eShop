@@ -161,6 +161,38 @@ public class IdentitySessionTests
         await service.RefreshSessionAsync();
         Assert.AreEqual("guest", (await settings.GetUserTokenAsync())?.RefreshToken);
         Assert.IsTrue((await service.GetUserInfoAsync()).IsGuest);
+        Assert.IsTrue(service.RequiresSignIn);
+    }
+
+    [TestMethod]
+    public async Task ReopenedSessionRestoresStoredTokenAndShopRoleAfterTemporaryFailure()
+    {
+        var settings = await SettingsAsync(DateTimeOffset.UtcNow.AddHours(1));
+        var stored = await settings.GetUserTokenAsync();
+        var attempts = 0;
+        using var handler = new SessionHandler(request =>
+        {
+            Assert.AreEqual(stored.AccessToken, request.Headers.Authorization?.Parameter);
+            if (++attempts == 1)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            return Task.FromResult(Json(JsonSerializer.Serialize(new
+            {
+                access_token = "restored", expires_at = DateTimeOffset.UtcNow.AddHours(1),
+                is_guest = false, registered_for_machine = true,
+                customer = new { sub = "existing-subject", roles = new[] { "Registered", "ShopAdministrator" } }
+            })));
+        });
+        var reopened = Create(settings, handler);
+        await Assert.ThrowsExactlyAsync<HttpRequestException>(reopened.RefreshSessionAsync);
+        Assert.AreEqual(stored.RefreshToken, (await settings.GetUserTokenAsync()).RefreshToken);
+        Assert.IsFalse(reopened.RequiresSignIn);
+
+        await reopened.RefreshSessionAsync();
+        var user = await reopened.GetUserInfoAsync();
+        Assert.AreEqual("existing-subject", user.UserId);
+        Assert.AreEqual(eShop.ClientApp.Services.Navigation.ManagementTab.Operations,
+            eShop.ClientApp.Services.Navigation.ManagementNavigationPolicy.GetTab(user.Roles));
+        Assert.AreEqual(2, attempts);
     }
 
     [TestMethod]

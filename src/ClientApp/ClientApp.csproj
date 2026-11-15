@@ -44,6 +44,10 @@
     <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
 
+  <ItemGroup Condition="$(TargetFramework.Contains('-windows'))">
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.4" />
+  </ItemGroup>
+
   <!-- Windows App SDK native components must run in the same x64 process architecture. -->
   <PropertyGroup Condition="$(TargetFramework.Contains('-windows'))">
     <PlatformTarget>x64</PlatformTarget>

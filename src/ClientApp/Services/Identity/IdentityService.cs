@@ -16,6 +16,7 @@ public class IdentityService : IIdentityService
     private readonly SemaphoreSlim _sessionGate = new(1, 1);
     private string _sessionRequestId = Guid.NewGuid().ToString("D");
     // This is a local display preference only; the server never identifies an account by device history.
+    public bool RequiresSignIn { get; private set; }
     public bool HasRegisteredAccountForMachine { get; private set; }
     public void MarkRegisteredAccountForMachine() => HasRegisteredAccountForMachine = true;
     private readonly IBrowser _browser;
@@ -232,7 +233,7 @@ public class IdentityService : IIdentityService
         try { return await GetAuthTokenCoreAsync(forceSync: false).ConfigureAwait(false); }
         catch (Exception exception)
         {
-            await _errorLogStore.AddAsync(exception, "Identity.GetAuthToken").ConfigureAwait(false);
+            System.Diagnostics.Debug.WriteLine($"[Identity] Session lookup failed: {exception.GetType().Name}.");
             return string.Empty;
         }
         finally { _sessionGate.Release(); }
@@ -243,23 +244,23 @@ public class IdentityService : IIdentityService
         var stored = await _settingsService.GetUserTokenAsync().ConfigureAwait(false);
         if (stored is null || string.IsNullOrWhiteSpace(stored.AccessToken))
             return await SynchronizeSessionAsync().ConfigureAwait(false);
-        if (stored.ExpiresAt <= DateTimeOffset.UtcNow)
+        var registered = !string.Equals(stored.RefreshToken, "guest", StringComparison.Ordinal);
+        HasRegisteredAccountForMachine |= registered;
+        if (stored.ExpiresAt > DateTimeOffset.UtcNow)
         {
-            if (!await RenewAccessTokenAsync(stored).ConfigureAwait(false))
-                return await EstablishGuestSessionAsync().ConfigureAwait(false);
-            stored = await _settingsService.GetUserTokenAsync().ConfigureAwait(false);
-            forceSync = true;
+            if (!forceSync && _sessionSynchronized && stored.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(5))
+                return stored.AccessToken;
+            try { return await SynchronizeSessionAsync(stored.AccessToken).ConfigureAwait(false); }
+            catch (SessionAuthenticationException) { }
         }
-        if (!forceSync && _sessionSynchronized && stored.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(5))
-            return stored.AccessToken;
-        try { return await SynchronizeSessionAsync(stored.AccessToken).ConfigureAwait(false); }
+
+        if (!await RenewAccessTokenAsync(stored).ConfigureAwait(false))
+            return await EstablishGuestSessionAsync(registered).ConfigureAwait(false);
+        var renewed = await _settingsService.GetUserTokenAsync().ConfigureAwait(false);
+        try { return await SynchronizeSessionAsync(renewed.AccessToken).ConfigureAwait(false); }
         catch (SessionAuthenticationException)
         {
-            // The server is authoritative if the device's cached expiry or signing metadata is stale.
-            if (!await RenewAccessTokenAsync(stored).ConfigureAwait(false))
-                return await EstablishGuestSessionAsync().ConfigureAwait(false);
-            stored = await _settingsService.GetUserTokenAsync().ConfigureAwait(false);
-            return await SynchronizeSessionAsync(stored.AccessToken).ConfigureAwait(false);
+            return await EstablishGuestSessionAsync(registered).ConfigureAwait(false);
         }
     }
 
@@ -310,11 +311,12 @@ public class IdentityService : IIdentityService
         return true;
     }
 
-    private async Task<string> EstablishGuestSessionAsync()
+    private async Task<string> EstablishGuestSessionAsync(bool expiredAccount)
     {
         await _settingsService.SetUserTokenAsync(default).ConfigureAwait(false);
         _sessionSynchronized = false;
         _currentCustomer = null;
+        RequiresSignIn |= expiredAccount;
         return await SynchronizeSessionAsync().ConfigureAwait(false);
     }
 
@@ -360,6 +362,7 @@ public class IdentityService : IIdentityService
         var migratedRefresh=document.RootElement.TryGetProperty("refresh_token",out var sessionRefresh)?sessionRefresh.GetString():null;
         await _settingsService.SetUserTokenAsync(new UserToken { AccessToken = accessToken, RefreshToken = isGuest ? "guest" : migratedRefresh ?? stored?.RefreshToken ?? string.Empty, IdToken = isGuest ? null : stored?.IdToken, ExpiresAt = expiresAt });
         _currentCustomer = customer;
+        if (!isGuest) RequiresSignIn = false;
         _sessionSynchronized = true;
         HasRegisteredAccountForMachine |= document.RootElement.TryGetProperty("registered_for_machine", out var registered) && registered.GetBoolean();
         _sessionRequestId = Guid.NewGuid().ToString("D");
@@ -367,7 +370,7 @@ public class IdentityService : IIdentityService
         }
         catch (Exception ex) when (ex is not SessionAuthenticationException)
         {
-            await _errorLogStore.AddAsync(ex, "Identity.GetGuestToken").ConfigureAwait(false);
+            System.Diagnostics.Debug.WriteLine($"[Identity] Session synchronization failed: {ex.GetType().Name}.");
             return string.Empty;
         }
     }

@@ -11,8 +11,8 @@ public class SettingsService : ISettingsService
 
     private const string UserAccessToken = "user_token";
 #if WINDOWS
-    private string _sessionToken;
-    private bool _useSessionToken;
+    private const string SessionRegistryPath = @"Software\eShop\ClientApp\Session";
+    private const string MachineIdKey = "machine_id";
 #endif
     private const string IdUseMocks = "use_mocks";
     private const string IdIdentityBase = "url_base";
@@ -45,57 +45,70 @@ public class SettingsService : ISettingsService
     public async Task SetUserTokenAsync(UserToken userToken)
     {
         var serialized = userToken is null ? null : JsonSerializer.Serialize(userToken, EShopJsonSerializerContext.Default.UserToken);
+#if WINDOWS
+        using var session = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(SessionRegistryPath);
+        // A tombstone prevents a signed-out session from being restored from the legacy store.
+        session.SetValue(UserAccessToken, serialized is null ? Array.Empty<byte>() : ProtectToken(serialized));
+        await Task.CompletedTask.ConfigureAwait(false);
+#else
         try
         {
-            if (string.IsNullOrEmpty(serialized))
+            if (serialized is null)
                 SecureStorage.Remove(UserAccessToken);
             else
                 await SecureStorage.SetAsync(UserAccessToken, serialized).ConfigureAwait(false);
-
-            if (Preferences.ContainsKey(UserAccessToken))
-                Preferences.Remove(UserAccessToken);
-#if WINDOWS
-            _useSessionToken = false;
-            _sessionToken = null;
-#endif
+            Preferences.Remove(UserAccessToken);
         }
-#if WINDOWS
-        catch (Exception error) when (error is UnauthorizedAccessException or IOException)
-        {
-            // An inaccessible local store must not abort a server-acknowledged session.
-            _sessionToken = serialized;
-            _useSessionToken = true;
-            System.Diagnostics.Debug.WriteLine(error);
-        }
-#endif
         catch (ArgumentException)
         {
-            if (string.IsNullOrEmpty(serialized))
+            if (serialized is null)
                 Preferences.Remove(UserAccessToken);
             else
                 Preferences.Set(UserAccessToken, serialized);
         }
+#endif
     }
 
     public async Task<UserToken> GetUserTokenAsync()
     {
 #if WINDOWS
-        if (_useSessionToken)
-            return DeserializeUserToken(_sessionToken);
+        using var session = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(SessionRegistryPath);
+        if (session?.GetValue(UserAccessToken) is byte[] data)
+            return data.Length == 0 ? default : DeserializeUserToken(UnprotectToken(data));
 #endif
-        string userToken;
-        try { userToken = await SecureStorage.GetAsync(UserAccessToken).ConfigureAwait(false); }
-        catch (ArgumentException) { userToken = Preferences.Get(UserAccessToken, string.Empty); }
+        string serialized;
+        try
+        {
+            serialized = await SecureStorage.GetAsync(UserAccessToken).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(serialized)) serialized = Preferences.Get(UserAccessToken, string.Empty);
+        }
+        catch (ArgumentException)
+        {
+            serialized = Preferences.Get(UserAccessToken, string.Empty);
+        }
 #if WINDOWS
         catch (Exception error) when (error is UnauthorizedAccessException or IOException)
         {
-            System.Diagnostics.Debug.WriteLine(error);
+            // Old builds could only keep this session in memory when MAUI storage was unavailable.
+            System.Diagnostics.Debug.WriteLine("[Identity] Legacy Windows token storage unavailable.");
             return default;
         }
+        var migrated = DeserializeUserToken(serialized);
+        if (migrated is not null)
+            await SetUserTokenAsync(migrated).ConfigureAwait(false);
+        return migrated;
+#else
+        return DeserializeUserToken(serialized);
 #endif
-        if (string.IsNullOrEmpty(userToken)) userToken = Preferences.Get(UserAccessToken, string.Empty);
-        return DeserializeUserToken(userToken);
     }
+
+#if WINDOWS
+    private static byte[] ProtectToken(string value) => System.Security.Cryptography.ProtectedData.Protect(
+        System.Text.Encoding.UTF8.GetBytes(value), null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
+
+    private static string UnprotectToken(byte[] value) => System.Text.Encoding.UTF8.GetString(
+        System.Security.Cryptography.ProtectedData.Unprotect(value, null, System.Security.Cryptography.DataProtectionScope.CurrentUser));
+#endif
 
     private static UserToken DeserializeUserToken(string userToken)
         => string.IsNullOrEmpty(userToken) ? default : JsonSerializer.Deserialize(userToken, EShopJsonSerializerContext.Default.UserToken);
@@ -147,6 +160,16 @@ public class SettingsService : ISettingsService
     {
         get
         {
+#if WINDOWS
+            using var session = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(SessionRegistryPath);
+            if (session.GetValue(MachineIdKey) is string saved && !string.IsNullOrWhiteSpace(saved)) return saved;
+            string legacy;
+            try { legacy = Preferences.Get(MachineIdKey, string.Empty); }
+            catch (Exception error) when (error is UnauthorizedAccessException or IOException) { legacy = string.Empty; }
+            var id = string.IsNullOrWhiteSpace(legacy) ? Guid.NewGuid().ToString("N") : legacy;
+            session.SetValue(MachineIdKey, id);
+            return id;
+#else
             var id = Preferences.Get("machine_id", string.Empty);
             if (string.IsNullOrWhiteSpace(id))
             {
@@ -154,6 +177,7 @@ public class SettingsService : ISettingsService
                 Preferences.Set("machine_id", id);
             }
             return id;
+#endif
         }
     }
 

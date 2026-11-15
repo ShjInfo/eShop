@@ -281,12 +281,7 @@ public partial class CatalogViewModel : ViewModelBase
                 System.Diagnostics.Debug.WriteLine($"[CatalogRetry] Catalog request completed products={products.Length}");
                 // Product data is the primary Catalog payload. Optional filter
                 // or header services must not make a usable catalog look offline.
-                _catalogLoaded = products.Length > 0;
-                if (!_catalogLoaded)
-                {
-                    System.Diagnostics.Debug.WriteLine("[CatalogRetry] Catalog returned zero products; scheduling retry");
-                    throw new InvalidOperationException("Catalog returned no products while the backend is starting.");
-                }
+                _catalogLoaded = true;
                 if (_shopService is not null)
                 {
                     FilterGroups.Clear();
@@ -378,43 +373,42 @@ public partial class CatalogViewModel : ViewModelBase
         await _headerRefreshLock.WaitAsync();
         try
         {
-            var authToken = string.Empty;
+            var identity = _appEnvironmentService.IdentityService;
             try
             {
-                authToken = await _appEnvironmentService.IdentityService.GetAuthTokenAsync();
+                await identity.RefreshSessionAsync();
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[Catalog] Unable to read authentication state: {ex}");
+                System.Diagnostics.Debug.WriteLine($"[Catalog] Session recovery failed: {ex.GetType().Name}.");
+                if (identity.RequiresSignIn)
+                {
+                    IsAuthenticated = false;
+                    CustomerName = string.Empty;
+                    NavigationService?.SetAuthenticationState(false);
+                    OnPropertyChanged(nameof(AccountActionText));
+                }
+                return;
             }
 
-            var hasToken = !string.IsNullOrWhiteSpace(authToken);
-            IsAuthenticated = false;
-            // Guests have no username. Their role is shown only on the profile page.
-            CustomerName = string.Empty;
-
-            if (hasToken)
+            var userInfo = await identity.GetUserInfoAsync();
+            IsAuthenticated = !userInfo.IsGuestIdentity && !string.IsNullOrWhiteSpace(userInfo.UserId);
+            CustomerName = IsAuthenticated ? GetCustomerName(userInfo) : string.Empty;
+            if (Shell.Current is AppShell shell)
             {
-                try
+                shell.ApplySession(userInfo);
+                if (IsAuthenticated && ManagementNavigationPolicy.GetTab(userInfo.Roles) == ManagementTab.None && _shopRegistration is not null)
                 {
-                    var userInfo = await _appEnvironmentService.IdentityService.GetUserInfoAsync();
-                    IsAuthenticated = !userInfo.IsGuestIdentity && !string.IsNullOrWhiteSpace(userInfo.UserId);
-                    CustomerName = userInfo.IsGuest ? string.Empty : GetCustomerName(userInfo);
-                    (Shell.Current as AppShell)?.SetAuthenticationState(IsAuthenticated);
-                    var managementTab = ManagementNavigationPolicy.GetTab(userInfo.Roles);
-                    (Shell.Current as AppShell)?.SetPlatformAdmin(IsAuthenticated && managementTab == ManagementTab.Maintenance);
-                    (Shell.Current as AppShell)?.SetShopAdmin(IsAuthenticated && managementTab == ManagementTab.Operations);
-                    if (managementTab == ManagementTab.None && IsAuthenticated && _shopRegistration is not null)
+                    try
                     {
                         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                         var staff = await _shopRegistration.GetOperationsDirectoryAsync(timeout.Token);
-                        if (IsAuthenticated && staff.Count > 0)
-                            (Shell.Current as AppShell)?.SetShopAdmin(true, staffOnly: true);
+                        if (IsAuthenticated && staff.Count > 0) shell.SetShopAdmin(true, staffOnly: true);
                     }
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[Catalog] Unable to read customer name: {ex}");
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"[Catalog] Shop staff lookup failed: {ex.GetType().Name}.");
+                    }
                 }
             }
 
@@ -779,7 +773,8 @@ public partial class CatalogViewModel : ViewModelBase
         }
 
         NavigationService.SetAuthenticationState(false);
-        await NavigationService.NavigateToAsync(_appEnvironmentService.IdentityService.HasRegisteredAccountForMachine ? "//Login" : "Registration");
+        var identity = _appEnvironmentService.IdentityService;
+        await NavigationService.NavigateToAsync(identity.RequiresSignIn || identity.HasRegisteredAccountForMachine ? "//Login" : "Registration");
     }
 }
 
