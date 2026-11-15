@@ -10,5 +10,6 @@
 
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <PackageReference Include="Npgsql" />
   </ItemGroup>
 </Project>

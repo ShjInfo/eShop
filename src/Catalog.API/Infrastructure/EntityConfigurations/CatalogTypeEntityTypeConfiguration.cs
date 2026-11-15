@@ -7,6 +7,8 @@ class CatalogTypeEntityTypeConfiguration
     {
         builder.ToTable("CatalogType");
 
+        builder.HasOne<CatalogType>().WithMany().HasForeignKey(x=>x.ParentId).OnDelete(DeleteBehavior.Restrict);
+
         builder.Property(cb => cb.Type)
             .HasMaxLength(100);
     }

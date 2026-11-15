@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\eShop.AppHost\eShop.AppHost.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="..\..\src\Admin.AppHost\Admin.AppHost.csproj" IsAspireProjectResource="false" Aliases="AdminHost" />
   </ItemGroup>
 
 </Project>

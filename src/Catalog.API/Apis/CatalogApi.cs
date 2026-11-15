@@ -535,7 +535,8 @@ public static class CatalogApi
             Price = product.Price,
             AvailableStock = product.AvailableStock,
             RestockThreshold = product.RestockThreshold,
-            MaxStockThreshold = product.MaxStockThreshold
+            MaxStockThreshold = product.MaxStockThreshold,
+            Tags = product.Tags ?? []
         };
         item.Embedding = await services.CatalogAI.GetEmbeddingAsync(item);
 

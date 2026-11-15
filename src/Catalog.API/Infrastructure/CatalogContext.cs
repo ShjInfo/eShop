@@ -7,6 +7,7 @@
 /// </remarks>
 public class CatalogContext : DbContext
 {
+    public Guid[] DisabledShopKeys { get; set; } = [];
     public CatalogContext(DbContextOptions<CatalogContext> options, IConfiguration configuration) : base(options)
     {
     }
@@ -21,6 +22,7 @@ public class CatalogContext : DbContext
         builder.ApplyConfiguration(new CatalogBrandEntityTypeConfiguration());
         builder.ApplyConfiguration(new CatalogTypeEntityTypeConfiguration());
         builder.ApplyConfiguration(new CatalogItemEntityTypeConfiguration());
+        builder.Entity<CatalogItem>().HasQueryFilter(item => !DisabledShopKeys.Contains(item.ShopKey));
 
         // Add the outbox table to this context
         builder.UseIntegrationEventLogs();

@@ -74,6 +74,17 @@ namespace eShop.Catalog.API.Infrastructure.Migrations
                     b.Property<bool>("IsAvailable")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsPlatformTemplate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string[]>("Tags")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValueSql("'{}'::text[]");
+
                     b.Property<int>("MaxStockThreshold")
                         .HasColumnType("integer");
 
@@ -127,7 +138,10 @@ namespace eShop.Catalog.API.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<int?>("ParentId").HasColumnType("integer");
+
                     b.HasKey("Id");
+                    b.HasIndex("ParentId");
 
                     b.ToTable("CatalogType", (string)null);
                 });
@@ -180,6 +194,10 @@ namespace eShop.Catalog.API.Infrastructure.Migrations
                     b.Navigation("CatalogBrand");
 
                     b.Navigation("CatalogType");
+                });
+            modelBuilder.Entity("eShop.Catalog.API.Model.CatalogType", b =>
+                {
+                    b.HasOne("eShop.Catalog.API.Model.CatalogType", null).WithMany().HasForeignKey("ParentId").OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }

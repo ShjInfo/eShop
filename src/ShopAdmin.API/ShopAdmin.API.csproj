@@ -7,12 +7,22 @@
 
   <ItemGroup>
     <PackageReference Include="Dapper" />
-    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Npgsql" />
   </ItemGroup>
 
   <ItemGroup>
     <Compile Include="..\Shop.API\ShopCatalogModels.cs" Link="ShopCatalogModels.cs" />
+    <Compile Include="..\Shop.API\ShopProductMetadata.cs" Link="ShopProductMetadata.cs" />
     <Compile Include="..\Shop.API\ShopCatalogRepository.cs" Link="ShopCatalogRepository.cs" />
     <ProjectReference Include="..\eShop.ServiceDefaults\eShop.ServiceDefaults.csproj" />
+    <Compile Include="../Shop.API/ShopCatalogDeletion.cs" Link="ShopCatalogDeletion.cs" />
+    <Compile Include="../Shared/SupplierContracts.cs" Link="SupplierContracts.cs" />
+    <Compile Include="../Shop.API/ShopSuppliers.cs" Link="ShopSuppliers.cs" />
+    <Compile Include="../Shared/ShopSchemaMigrator.cs" Link="ShopSchemaMigrator.cs" />
+    <Compile Include="../Shared/ShopStockControlContracts.cs" Link="ShopStockControlContracts.cs" />
+    <Compile Include="../Shop.API/Operations/ShopOperationsRepository.cs" Link="Operations/ShopOperationsRepository.cs" />
+    <Compile Include="../Shop.API/Operations/ShopOperationGate.cs" Link="Operations/ShopOperationGate.cs" />
+    <Compile Include="../Shop.API/Operations/ShopAuditWriter.cs" Link="Operations/ShopAuditWriter.cs" />
+    <EmbeddedResource Include="../Shared/ShopSchema/*.sql" Link="Schema/%(Filename)%(Extension)" LogicalName="Shop.Schema.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

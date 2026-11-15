@@ -8,6 +8,8 @@ public class CatalogItem
 {
     public Guid ProductKey { get; set; } = Guid.NewGuid();
     public Guid ShopKey { get; set; }
+    public bool IsPlatformTemplate { get; set; }
+    public string[] Tags { get; set; } = [];
     public int Id { get; set; }
 
     [Required]

@@ -1,5 +1,6 @@
 using System.IO.Pipes;
 using eShop.AppHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.EventLog;
@@ -22,6 +23,12 @@ if (OperatingSystem.IsWindows())
 
 builder.AddForwardedHeaders();
 
+var gatewayPublicUrl = builder.Configuration["PlatformGateway:PublicUrl"]?.TrimEnd('/');
+var gatewayIdentityUrl = string.IsNullOrWhiteSpace(gatewayPublicUrl) ? null : $"{gatewayPublicUrl}/identity";
+// A service credential, not a user identity. Only its hash is accepted from the identity database.
+var introspectionSecret = builder.AddParameter("identity-introspection-secret",
+    () => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)), secret: true);
+
 // The Azure Container Apps environment is only needed for deployment. Registering
 // it during a local run makes Aspire start Kubernetes resource monitoring, which
 // can prevent the local dashboard and dependent services from becoming ready.
@@ -33,31 +40,42 @@ if (string.Equals(builder.Configuration["UseAzureContainerApps"], "true", String
 var redis = builder.AddRedis("redis");
 var rabbitMq = builder.AddRabbitMQ("eventbus")
     .WithLifetime(ContainerLifetime.Persistent);
+// A persistent container lifetime alone does not preserve data when the container is recreated.
+// Existing installations can pin their current volume via user secrets without moving any data.
+var postgresDataVolume = builder.Configuration["Postgres:DataVolume"];
 var postgres = builder.AddPostgres("postgres")
     .WithImage("ankane/pgvector")
     .WithImageTag("latest")
+    .WithDataVolume(string.IsNullOrWhiteSpace(postgresDataVolume) ? "eshop-postgres-data" : postgresDataVolume)
     .WithLifetime(ContainerLifetime.Persistent);
+
 
 var catalogDb = postgres.AddDatabase("catalogdb");
 var identityDb = postgres.AddDatabase("identitydb");
 var orderDb = postgres.AddDatabase("orderingdb");
 var webhooksDb = postgres.AddDatabase("webhooksdb");
 var shopDb = postgres.AddDatabase("shopdb");
+var platformDb = postgres.AddDatabase("platformdb");
 
 var launchProfileName = ShouldUseHttpForEndpoints() ? "http" : "https";
 
 // Services
 var identityApi = builder.AddDotnetProject("identity-api", "../Identity.API", o => o.LaunchProfileName = launchProfileName)
+    .WithEnvironment("Identity__IntrospectionSecret", introspectionSecret)
     .WithExternalHttpEndpoints()
     .WithEnvironment("DevelopmentAuthentication__Enabled", "false")
     .WithReference(identityDb)
+    .WaitFor(identityDb)
     .WithHttpHealthCheck("/health");
 
 var identityEndpoint = identityApi.GetEndpoint(launchProfileName);
+if (gatewayIdentityUrl is not null)
+    identityApi.WithEnvironment("Identity__PublicUrl", gatewayIdentityUrl);
     
 var basketApi = builder.AddDotnetProject("basket-api", "../Basket.API")
     .WithReference(redis)
     .WithReference(rabbitMq).WaitFor(rabbitMq)
+    .WithEnvironment("Identity__IntrospectionSecret", introspectionSecret)
     .WithEnvironment("Identity__Url", identityEndpoint);
 redis.WithParentRelationship(basketApi);
 
@@ -69,6 +87,7 @@ var shopApi = builder.AddDotnetProject("shop-api", "../Shop.API", o => o.LaunchP
     .WithReference(shopDb)
     .WithReference(catalogApi)
     .WithExternalHttpEndpoints()
+    .WithEnvironment("Identity__IntrospectionSecret", introspectionSecret)
     .WithEnvironment("Identity__Url", identityEndpoint)
     .WithEnvironment("Identity__Audience", "shops")
     .WithHttpHealthCheck("/health");
@@ -77,24 +96,36 @@ var shopApi = builder.AddDotnetProject("shop-api", "../Shop.API", o => o.LaunchP
 // the full eShop AppHost so a development machine can run the platform and shop
 // back offices together with the public APIs.
 var platformAdminApi = builder.AddDotnetProject("platform-admin-api", "../PlatformAdmin.API")
+    .WithReference(platformDb).WaitFor(platformDb)
     .WithExternalHttpEndpoints()
+    .WithEnvironment("Identity__IntrospectionSecret", introspectionSecret)
     .WithEnvironment("Identity__Url", identityEndpoint)
     .WithEnvironment("Identity__Audience", "platform-admin")
     .WithHttpHealthCheck("/health");
 
-var shopAdminApi = builder.AddDotnetProject("shop-admin-api", "../ShopAdmin.API")
+var shopAdminApi = builder.AddDotnetProject("shop-admin-api", "../ShopAdmin.API",
+        options => options.ExcludeLaunchProfile = launchProfileName == "http")
+    .WithReference(shopDb).WaitFor(shopDb)
     .WithExternalHttpEndpoints()
+    .WithEnvironment("Identity__IntrospectionSecret", introspectionSecret)
     .WithEnvironment("Identity__Url", identityEndpoint)
-    .WithEnvironment("Identity__Audience", "shops")
-    .WithHttpHealthCheck("/health");
+    .WithEnvironment("Identity__Audience", "shops");
+if (launchProfileName == "http") shopAdminApi.WithHttpEndpoint().WithEnvironment("ASPNETCORE_ENVIRONMENT", builder.Environment.EnvironmentName);
+shopAdminApi.WithHttpHealthCheck("/health");
+
 
 var platformAdminEndpoint = platformAdminApi.GetEndpoint(launchProfileName);
+shopApi.WithEnvironment("PlatformRegistry__Url",platformAdminApi.GetEndpoint("http"));
+shopAdminApi.WithEnvironment("PlatformRegistry__Url",platformAdminApi.GetEndpoint("http"));
+catalogApi.WithEnvironment("ShopStatus__PlatformBaseUrl", platformAdminApi.GetEndpoint("http"));
 platformAdminApi.WithEnvironment("ShopProvisioning__PlatformBaseUrl", platformAdminEndpoint);
 
 var orderingApi = builder.AddDotnetProject("ordering-api", "../Ordering.API")
+    .WithReference(catalogApi)
     .WithReference(rabbitMq).WaitFor(rabbitMq)
     .WithReference(orderDb).WaitFor(orderDb)
     .WithHttpHealthCheck("/health")
+    .WithEnvironment("Identity__IntrospectionSecret", introspectionSecret)
     .WithEnvironment("Identity__Url", identityEndpoint);
 
 builder.AddDotnetProject("order-processor", "../OrderProcessor")
@@ -108,13 +139,29 @@ builder.AddDotnetProject("payment-processor", "../PaymentProcessor")
 var webHooksApi = builder.AddDotnetProject("webhooks-api", "../Webhooks.API")
     .WithReference(rabbitMq).WaitFor(rabbitMq)
     .WithReference(webhooksDb)
+    .WithEnvironment("Identity__IntrospectionSecret", introspectionSecret)
     .WithEnvironment("Identity__Url", identityEndpoint);
 
 // Reverse proxies
 builder.AddYarp("mobile-bff")
     .WithExternalHttpEndpoints()
-    .WithHostPort(11632)
+    .WithHostPort(builder.Configuration.GetValue<int?>("MobileBff:Port") ?? 11632)
     .ConfigureMobileBffRoutes(catalogApi, shopApi, shopAdminApi, platformAdminApi, orderingApi, identityApi);
+
+// Stable loopback entry for the externally terminated HTTPS tunnel.
+var gatewayPort = builder.Configuration.GetValue<int?>("PlatformGateway:Port") ?? 8080;
+var gatewayListenUrl = $"http://127.0.0.1:{gatewayPort}";
+var platformGateway = builder.AddDotnetProject("platform-gateway", "../PlatformGateway", options => options.ExcludeLaunchProfile = true)
+    .WithHttpEndpoint(port: gatewayPort, targetPort: gatewayPort, isProxied: false)
+    .WithEnvironment("Urls", gatewayListenUrl)
+    .WithEnvironment("Gateway__PlatformUpstream", platformAdminApi.GetEndpoint("http"))
+    .WithEnvironment("Gateway__IdentityUpstream", identityApi.GetEndpoint("http"));
+if (gatewayIdentityUrl is not null)
+{
+    platformGateway.WithEnvironment("Gateway__PublicUrl", gatewayPublicUrl!);
+    platformAdminApi.WithEnvironment("SelfHosting__PublicUrl", gatewayPublicUrl!)
+        .WithEnvironment("SelfHosting__IdentityUrl", gatewayIdentityUrl);
+}
 
 // Apps
 var webhooksClient = builder.AddDotnetProject("webhooksclient", "../WebhookClient", o => o.LaunchProfileName = launchProfileName)
@@ -154,6 +201,15 @@ identityApi.WithEnvironment("BasketApiClient", basketApi.GetEndpoint("http"))
            .WithEnvironment("WebhooksApiClient", webHooksApi.GetEndpoint("http"))
            .WithEnvironment("WebhooksWebClient", webhooksClient.GetEndpoint(launchProfileName))
            .WithEnvironment("WebAppClient", webApp.GetEndpoint(launchProfileName));
+
+foreach (var resource in builder.Resources)
+{
+    foreach (var endpoint in resource.Annotations.OfType<Aspire.Hosting.ApplicationModel.EndpointAnnotation>())
+    {
+        if (builder.Configuration.GetValue<int?>($"Resources:{resource.Name}:{endpoint.Name}:port") is { } port)
+            endpoint.Port = port;
+    }
+}
 
 builder.Build().Run();
 

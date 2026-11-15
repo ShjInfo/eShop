@@ -2,6 +2,8 @@ using eShop.Shop.API;
 using eShop.ServiceDefaults;
 using Microsoft.AspNetCore.Mvc;
 
+ShopSchemaMigrator.ValidateResources(typeof(Program).Assembly);
+
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.AddNpgsqlDbContext<ShopDbContext>("shopdb");

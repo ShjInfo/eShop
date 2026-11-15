@@ -2,12 +2,12 @@ using System.Data;
 using System.Globalization;
 using System.Security.Cryptography;
 using Dapper;
-using Microsoft.Data.SqlClient;
+using Npgsql;
 using Microsoft.Extensions.Options;
 
 namespace eShop.Shop.API;
 
-public sealed class ShopCatalogRepository
+public sealed partial class ShopCatalogRepository
 {
     private const int MaximumImageLength = 25 * 1024 * 1024;
     private readonly string _connectionString;
@@ -23,7 +23,7 @@ public sealed class ShopCatalogRepository
     public async Task<ShopSummary?> GetShopAsync(CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT TOP (1) ShopInstanceKey, GlobalShopId, OwnerGlobalPersonId, Name,
+            SELECT ShopInstanceKey, GlobalShopId, OwnerGlobalPersonId, Name,
                            PlatformBaseUrl, DefaultCurrencyCode
             FROM dbo.ShopInstance WHERE Id = 1;
             """;
@@ -31,38 +31,47 @@ public sealed class ShopCatalogRepository
         return await connection.QuerySingleOrDefaultAsync<ShopSummary>(new CommandDefinition(sql, cancellationToken: cancellationToken));
     }
 
+    public async Task<eShop.ServiceDefaults.OwnedResource> GetOwnershipAsync(CancellationToken ct)
+    {
+        await using var connection = await OpenConnectionAsync(ct);
+        var person = await connection.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition(
+            "SELECT OwnerGlobalPersonId FROM dbo.ShopInstance WHERE Id=1 AND IsActive;", cancellationToken: ct));
+        return new(person, Active: person.HasValue);
+    }
     public async Task<bool> IsShopOwnerAsync(Guid globalPersonId, CancellationToken cancellationToken)
     {
         if (globalPersonId == Guid.Empty) return false;
-        const string sql = "SELECT COUNT_BIG(*) FROM dbo.ShopInstance WHERE Id=1 AND OwnerGlobalPersonId=@globalPersonId AND IsActive=1;";
-        await using var connection = await OpenConnectionAsync(cancellationToken);
-        return await connection.ExecuteScalarAsync<long>(new CommandDefinition(
-            sql, new { globalPersonId }, cancellationToken: cancellationToken)) == 1;
+        var owner = await GetOwnershipAsync(cancellationToken);
+        return owner.Active && owner.OwnerPersonGuid == globalPersonId;
     }
 
     public async Task<CatalogPage> GetItemsAsync(int pageIndex, int pageSize, string? name, bool includeUnpublished, CancellationToken cancellationToken)
     {
         const string countSql = """
-            SELECT COUNT_BIG(*) FROM dbo.Product
-            WHERE Deleted=0 AND (@includeUnpublished=1 OR Published=1) AND (@name IS NULL OR Name LIKE @name + N'%');
+            SELECT COUNT(*) FROM dbo.Product p
+            WHERE NOT Deleted AND (@includeUnpublished OR Published) AND (@name IS NULL OR Name LIKE @name || '%');
             """;
         const string itemsSql = """
-            SELECT s.ShopInstanceKey ShopKey, p.ProductKey, CONVERT(int,p.Id) Id, p.Name, COALESCE(p.ShortDescription,p.FullDescription) Description,
-                   p.Price, CONVERT(int,CASE WHEN p.StockQuantity > 2147483647 THEN 2147483647 ELSE p.StockQuantity END) AvailableStock,
-                   CONVERT(int,0) RestockThreshold, CONVERT(int,0) MaxStockThreshold, CONVERT(bit,0) OnReorder,
-                   CONVERT(int,1) CatalogBrandId, CONVERT(int,1) CatalogTypeId,
+            SELECT p.Published, s.ShopInstanceKey ShopKey, p.ProductKey, p.Id::int Id, p.Name, COALESCE(p.ShortDescription,p.FullDescription) Description,
+                   p.Price, p.StockQuantity AvailableQuantity, LEAST(p.StockQuantity,2147483647)::int AvailableStock,
+                   s.InventoryEnabled,
+                   0 RestockThreshold, 0 MaxStockThreshold, false OnReorder,
+                   p.CatalogBrandId,p.CatalogTypeId,p.CatalogBrandName,p.CatalogTypeName,p.Tags,COALESCE(p.Gtin,'') Barcode,p.VariantConfiguration::text VariantJson,
+                   COALESCE((SELECT sp.SupplierId FROM dbo.CatalogSupplierProduct sp WHERE sp.ProductId=p.Id AND sp.IsPrimary),0) SupplierId,
+                   COALESCE((SELECT cs.Name FROM dbo.CatalogSupplierProduct sp JOIN dbo.CatalogSupplier cs ON cs.Id=sp.SupplierId WHERE sp.ProductId=p.Id AND sp.IsPrimary),'') SupplierName,
                    image.ObjectKey PictureFileName
-            FROM dbo.Product p
-            OUTER APPLY (
-                SELECT TOP (1) a.ObjectKey
+            FROM dbo.Product p CROSS JOIN dbo.ShopInstance s
+            LEFT JOIN LATERAL (
+                SELECT a.ObjectKey
                 FROM dbo.ImageAsset a
-                WHERE a.OwnerType=N'Product' AND a.OwnerKey=p.ProductKey
-                  AND a.Variant IN (N'catalog',N'detail',N'thumbnail')
-                ORDER BY CASE a.Variant WHEN N'catalog' THEN 0 WHEN N'detail' THEN 1 ELSE 2 END, a.DisplayOrder
-            ) image
-            WHERE p.Deleted=0 AND (@includeUnpublished=1 OR p.Published=1) AND (@name IS NULL OR p.Name LIKE @name + N'%')
+                WHERE a.OwnerType='Product' AND a.OwnerKey=p.ProductKey
+                  AND a.Variant IN ('catalog','detail','thumbnail')
+                ORDER BY CASE a.Variant WHEN 'catalog' THEN 0 WHEN 'detail' THEN 1 ELSE 2 END, a.DisplayOrder
+                LIMIT 1
+            ) image ON TRUE
+            WHERE NOT p.Deleted AND (@includeUnpublished OR p.Published) AND (@name IS NULL OR p.Name LIKE @name || '%')
             ORDER BY p.Name, p.Id
-            OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
+            LIMIT @pageSize OFFSET @offset;
             """;
         var normalizedName = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
         var parameters = new { name = normalizedName, includeUnpublished, offset = pageIndex * pageSize, pageSize };
@@ -73,60 +82,36 @@ public sealed class ShopCatalogRepository
         return new CatalogPage(pageIndex, pageSize, count, items);
     }
 
-    public async Task<ShopCatalogItem?> GetItemAsync(int id, CancellationToken cancellationToken)
+    public async Task<ShopCatalogItem?> GetItemAsync(int id, CancellationToken cancellationToken, bool includeUnpublished = true)
+    {
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        return await ReadItemAsync(connection, null, id, cancellationToken, includeUnpublished);
+    }
+
+    private static async Task<ShopCatalogItem?> ReadItemAsync(NpgsqlConnection connection, NpgsqlTransaction? tx,
+        int id, CancellationToken cancellationToken, bool includeUnpublished = true)
     {
         const string sql = """
-            SELECT s.ShopInstanceKey ShopKey, p.ProductKey, CONVERT(int,p.Id) Id, p.Name, COALESCE(p.ShortDescription,p.FullDescription) Description,
-                   p.Price, CONVERT(int,CASE WHEN p.StockQuantity > 2147483647 THEN 2147483647 ELSE p.StockQuantity END) AvailableStock,
-                   CONVERT(int,0) RestockThreshold, CONVERT(int,0) MaxStockThreshold, CONVERT(bit,0) OnReorder,
-                   CONVERT(int,1) CatalogBrandId, CONVERT(int,1) CatalogTypeId,
+            SELECT p.Published, s.ShopInstanceKey ShopKey, p.ProductKey, p.Id::int Id, p.Name, COALESCE(p.ShortDescription,p.FullDescription) Description,
+                   p.Price, p.StockQuantity AvailableQuantity, LEAST(p.StockQuantity,2147483647)::int AvailableStock,
+                   s.InventoryEnabled,
+                   0 RestockThreshold, 0 MaxStockThreshold, false OnReorder,
+                   p.CatalogBrandId,p.CatalogTypeId,p.CatalogBrandName,p.CatalogTypeName,p.Tags,COALESCE(p.Gtin,'') Barcode,p.VariantConfiguration::text VariantJson,
+                   COALESCE((SELECT sp.SupplierId FROM dbo.CatalogSupplierProduct sp WHERE sp.ProductId=p.Id AND sp.IsPrimary),0) SupplierId,
+                   COALESCE((SELECT cs.Name FROM dbo.CatalogSupplierProduct sp JOIN dbo.CatalogSupplier cs ON cs.Id=sp.SupplierId WHERE sp.ProductId=p.Id AND sp.IsPrimary),'') SupplierName,
                    image.ObjectKey PictureFileName
-            FROM dbo.Product p
-            OUTER APPLY (
-                SELECT TOP (1) a.ObjectKey FROM dbo.ImageAsset a
-                WHERE a.OwnerType=N'Product' AND a.OwnerKey=p.ProductKey
-                ORDER BY CASE a.Variant WHEN N'catalog' THEN 0 WHEN N'detail' THEN 1 ELSE 2 END, a.DisplayOrder
-            ) image
-            WHERE p.Id=@id AND p.Deleted=0;
+            FROM dbo.Product p CROSS JOIN dbo.ShopInstance s
+            LEFT JOIN LATERAL (
+                SELECT a.ObjectKey FROM dbo.ImageAsset a
+                WHERE a.OwnerType='Product' AND a.OwnerKey=p.ProductKey
+                ORDER BY CASE a.Variant WHEN 'catalog' THEN 0 WHEN 'detail' THEN 1 ELSE 2 END, a.DisplayOrder
+                LIMIT 1
+            ) image ON TRUE
+            WHERE p.Id=@id AND NOT p.Deleted AND (@includeUnpublished OR p.Published);
             """;
-        await using var connection = await OpenConnectionAsync(cancellationToken);
-        var item = await connection.QuerySingleOrDefaultAsync<ShopCatalogItem>(new CommandDefinition(sql, new { id }, cancellationToken: cancellationToken));
+        var item = await connection.QuerySingleOrDefaultAsync<ShopCatalogItem>(new CommandDefinition(sql, new { id, includeUnpublished }, tx, cancellationToken: cancellationToken));
         if (item is not null) ApplyFacets([item]);
         return item;
-    }
-
-    public async Task<ShopCatalogItem> CreateItemAsync(ShopCatalogItem item, CancellationToken cancellationToken)
-    {
-        Validate(item);
-        const string sql = """
-            INSERT dbo.Product(Name,ShortDescription,Price,StockQuantity,TrackInventory,Published,Deleted)
-            OUTPUT CONVERT(int,inserted.Id)
-            VALUES(@Name,@Description,@Price,@AvailableStock,1,1,0);
-            """;
-        await using var connection = await OpenConnectionAsync(cancellationToken);
-        item.Id = await connection.ExecuteScalarAsync<int>(new CommandDefinition(sql, item, cancellationToken: cancellationToken));
-        return (await GetItemAsync(item.Id, cancellationToken))!;
-    }
-
-    public async Task<ShopCatalogItem?> UpdateItemAsync(int id, ShopCatalogItem item, CancellationToken cancellationToken)
-    {
-        Validate(item);
-        const string sql = """
-            UPDATE dbo.Product SET Name=@Name,ShortDescription=@Description,Price=@Price,
-                StockQuantity=@AvailableStock,UpdatedOnUtc=SYSUTCDATETIME()
-            WHERE Id=@Id AND Deleted=0;
-            """;
-        item.Id = id;
-        await using var connection = await OpenConnectionAsync(cancellationToken);
-        var affected = await connection.ExecuteAsync(new CommandDefinition(sql, item, cancellationToken: cancellationToken));
-        return affected == 0 ? null : await GetItemAsync(id, cancellationToken);
-    }
-
-    public async Task<bool> DeleteItemAsync(int id, CancellationToken cancellationToken)
-    {
-        const string sql = "UPDATE dbo.Product SET Deleted=1,Published=0,UpdatedOnUtc=SYSUTCDATETIME() WHERE Id=@id AND Deleted=0;";
-        await using var connection = await OpenConnectionAsync(cancellationToken);
-        return await connection.ExecuteAsync(new CommandDefinition(sql, new { id }, cancellationToken: cancellationToken)) != 0;
     }
 
     public async Task<ShopCatalogItem?> SaveImageAsync(int id, string variant, Stream content, string contentType, CancellationToken cancellationToken)
@@ -140,7 +125,7 @@ public sealed class ShopCatalogRepository
 
         await using var connection = await OpenConnectionAsync(cancellationToken);
         var identity = await connection.QuerySingleOrDefaultAsync<ProductImageIdentity>(new CommandDefinition(
-            "SELECT ProductKey FROM dbo.Product WHERE Id=@id AND Deleted=0;", new { id }, cancellationToken: cancellationToken));
+            "SELECT ProductKey FROM dbo.Product WHERE Id=@id AND NOT Deleted;", new { id }, cancellationToken: cancellationToken));
         if (identity is null) return null;
 
         var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
@@ -159,9 +144,9 @@ public sealed class ShopCatalogRepository
         await File.WriteAllBytesAsync(path, bytes, cancellationToken);
 
         const string sql = """
-            DELETE dbo.ImageAsset WHERE OwnerType=N'Product' AND OwnerKey=@ProductKey AND Variant=@variant;
-            INSERT dbo.ImageAsset(OwnerType,OwnerKey,StorageProvider,BucketName,ObjectKey,MimeType,Length,Variant,DisplayOrder,ContentHash)
-            VALUES(N'Product',@ProductKey,N'FileSystem',N'shop-media',@objectKey,@contentType,@length,@variant,0,@hash);
+            DELETE FROM dbo.ImageAsset WHERE OwnerType='Product' AND OwnerKey=@ProductKey AND Variant=@variant;
+            INSERT INTO dbo.ImageAsset(OwnerType,OwnerKey,StorageProvider,BucketName,ObjectKey,MimeType,Length,Variant,DisplayOrder,ContentHash)
+            VALUES('Product',@ProductKey,'FileSystem','shop-media',@objectKey,@contentType,@length,@variant,0,@hash);
             """;
         await connection.ExecuteAsync(new CommandDefinition(sql, new
         {
@@ -172,22 +157,22 @@ public sealed class ShopCatalogRepository
             length = (long)bytes.Length,
             hash
         }, cancellationToken: cancellationToken));
-        return await GetItemAsync(id, cancellationToken);
+        return await GetItemAsync(id, cancellationToken, includeUnpublished: true);
     }
 
     public async Task<ImageFile?> GetImageAsync(int id, CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT TOP (1) a.BucketName,a.ObjectKey,a.MimeType
+            SELECT a.BucketName,a.ObjectKey,a.MimeType
             FROM dbo.Product p
             CROSS JOIN dbo.ShopInstance s
             JOIN dbo.ImageAsset a ON
-                (a.OwnerType=N'Product' AND a.OwnerKey=p.ProductKey)
-                OR (a.OwnerType=N'Shop' AND a.OwnerKey=s.ShopInstanceKey)
-            WHERE p.Id=@id AND p.Deleted=0
-            ORDER BY CASE WHEN a.OwnerType=N'Product' THEN 0 ELSE 1 END,
-                     CASE a.Variant WHEN N'catalog' THEN 0 WHEN N'detail' THEN 1 WHEN N'thumbnail' THEN 2 ELSE 3 END,
-                     a.DisplayOrder;
+                (a.OwnerType='Product' AND a.OwnerKey=p.ProductKey)
+                OR (a.OwnerType='Shop' AND a.OwnerKey=s.ShopInstanceKey)
+            WHERE p.Id=@id AND NOT p.Deleted
+            ORDER BY CASE WHEN a.OwnerType='Product' THEN 0 ELSE 1 END,
+                     CASE a.Variant WHEN 'catalog' THEN 0 WHEN 'detail' THEN 1 WHEN 'thumbnail' THEN 2 ELSE 3 END,
+                     a.DisplayOrder LIMIT 1;
             """;
         await using var connection = await OpenConnectionAsync(cancellationToken);
         var image = await connection.QuerySingleOrDefaultAsync<ImageLocation>(new CommandDefinition(sql, new { id }, cancellationToken: cancellationToken));
@@ -196,11 +181,16 @@ public sealed class ShopCatalogRepository
         return File.Exists(path) ? new ImageFile(path, image.MimeType) : null;
     }
 
-    private async Task<SqlConnection> OpenConnectionAsync(CancellationToken cancellationToken)
+    private async Task<NpgsqlConnection> OpenConnectionAsync(CancellationToken cancellationToken)
     {
-        var connection = new SqlConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
-        return connection;
+        var connection = new NpgsqlConnection(_connectionString);
+        try
+        {
+            await connection.OpenAsync(cancellationToken);
+            await ShopProductMetadata.EnsureAsync(connection,cancellationToken);
+            return connection;
+        }
+        catch { await connection.DisposeAsync(); throw; }
     }
 
     private string GetStoragePath(string bucket, string objectKey)
@@ -216,16 +206,9 @@ public sealed class ShopCatalogRepository
     {
         foreach (var item in items)
         {
-            item.CatalogBrand = new CatalogBrand(1, "本店");
-            item.CatalogType = new CatalogType(1, "分店商品");
+            item.CatalogBrand = new CatalogBrand(item.CatalogBrandId, string.IsNullOrWhiteSpace(item.CatalogBrandName)?"本店":item.CatalogBrandName);
+            item.CatalogType = new CatalogType(item.CatalogTypeId, string.IsNullOrWhiteSpace(item.CatalogTypeName)?"分店商品":item.CatalogTypeName);
         }
-    }
-
-    private static void Validate(ShopCatalogItem item)
-    {
-        if (string.IsNullOrWhiteSpace(item.Name)) throw new ArgumentException("Product name is required.");
-        if (item.Price < 0) throw new ArgumentOutOfRangeException(nameof(item.Price));
-        if (item.AvailableStock < 0) throw new ArgumentOutOfRangeException(nameof(item.AvailableStock));
     }
 
     private static async Task<byte[]> ReadWithLimitAsync(Stream source, CancellationToken cancellationToken)

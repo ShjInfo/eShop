@@ -1,10 +1,12 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dotnet;
+using Npgsql;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.EventLog;
+using eShop.Admin.AppHost;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -23,8 +25,8 @@ if (OperatingSystem.IsWindows())
 
 var mode = AdminHostingModeExtensions.Parse(builder.Configuration["AdminHosting:Mode"]);
 var launchProfileName = UseHttpEndpoints() ? "http" : "https";
-var identityUrl = builder.Configuration["AdminHosting:IdentityUrl"]
-    ?? "https://localhost:5243";
+var identity = AdminIdentityConfiguration.Create(builder);
+IResourceBuilder<DotnetProjectResource>? platformResource=null;
 
 if (mode is AdminHostingMode.Platform or AdminHostingMode.Combined)
 {
@@ -33,11 +35,16 @@ if (mode is AdminHostingMode.Platform or AdminHostingMode.Combined)
             "../PlatformAdmin.API",
             options => options.LaunchProfileName = launchProfileName)
         .WithExternalHttpEndpoints()
-        .WithEnvironment("Identity__Url", identityUrl)
-        .WithEnvironment("Identity__Audience", "platform-admin")
         .WithHttpHealthCheck("/health");
+    if (builder.Configuration.GetValue<int?>("Resources:platform-admin-api:http:port") is { } platformHttpPort)
+        platformAdmin.WithEndpoint("http", endpoint => endpoint.Port = platformHttpPort);
+    identity.Apply(platformAdmin, "platform-admin");
 
     ApplyConnectionString(builder.Configuration, platformAdmin, "platformdb");
+    if(builder.Configuration.GetConnectionString("systemlogs") is {} platformLogs)
+        platformAdmin.WithEnvironment("ConnectionStrings__systemlogs",platformLogs);
+    platformResource=platformAdmin;
+    platformAdmin.WithEnvironment("ShopProvisioning__PlatformBaseUrl",platformAdmin.GetEndpoint(launchProfileName));
 }
 
 if (mode is AdminHostingMode.Shop or AdminHostingMode.Combined)
@@ -45,13 +52,22 @@ if (mode is AdminHostingMode.Shop or AdminHostingMode.Combined)
     var shopAdmin = builder.AddDotnetProject(
             "shop-admin-api",
             "../ShopAdmin.API",
-            options => options.LaunchProfileName = launchProfileName)
-        .WithExternalHttpEndpoints()
-        .WithEnvironment("Identity__Url", identityUrl)
-        .WithEnvironment("Identity__Audience", "shops")
-        .WithHttpHealthCheck("/health");
+            options =>
+            {
+                if (launchProfileName == "http") options.ExcludeLaunchProfile = true;
+                else options.LaunchProfileName = "ShopAdmin.API";
+            })
+        .WithExternalHttpEndpoints();
+    if (launchProfileName == "http") shopAdmin.WithHttpEndpoint().WithEnvironment("ASPNETCORE_ENVIRONMENT", builder.Environment.EnvironmentName);
+    shopAdmin.WithHttpHealthCheck("/health");
+    identity.Apply(shopAdmin, "shops");
 
     ApplyConnectionString(builder.Configuration, shopAdmin, "shopdb");
+    if(builder.Configuration.GetConnectionString("systemlogs") is {} shopLogs)
+        shopAdmin.WithEnvironment("ConnectionStrings__systemlogs",shopLogs);
+    if(platformResource is not null)shopAdmin.WithEnvironment("PlatformRegistry__Url",platformResource.GetEndpoint("http"));
+    else if(builder.Configuration["AdminHosting:PlatformBaseUrl"] is {} platformUrl)
+        shopAdmin.WithEnvironment("PlatformRegistry__Url",platformUrl);
 
     var storageRoot = builder.Configuration["AdminHosting:ShopStorageRoot"];
     if (!string.IsNullOrWhiteSpace(storageRoot))
@@ -68,10 +84,9 @@ static void ApplyConnectionString(
     string name)
 {
     var connectionString = configuration.GetConnectionString(name);
-    if (!string.IsNullOrWhiteSpace(connectionString))
-    {
-        resource.WithEnvironment($"ConnectionStrings__{name}", connectionString);
-    }
+    if (string.IsNullOrWhiteSpace(connectionString))throw new InvalidOperationException($"必须配置 PostgreSQL 连接字符串 ConnectionStrings:{name}。");
+    _=new NpgsqlConnectionStringBuilder(connectionString);
+    resource.WithEnvironment($"ConnectionStrings__{name}", connectionString);
 }
 
 static bool UseHttpEndpoints() =>

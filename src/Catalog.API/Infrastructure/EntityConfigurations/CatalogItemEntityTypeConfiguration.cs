@@ -6,6 +6,8 @@ class CatalogItemEntityTypeConfiguration
     public void Configure(EntityTypeBuilder<CatalogItem> builder)
     {
         builder.ToTable("Catalog");
+        builder.Property(ci => ci.IsPlatformTemplate).HasDefaultValue(false);
+        builder.Property(ci => ci.Tags).HasColumnType("text[]").HasDefaultValueSql("'{}'::text[]");
 
         builder.Property(ci => ci.Name)
             .HasMaxLength(50);

@@ -12,6 +12,8 @@ public class CatalogType
 
     public int DisplayOrder { get; set; }
 
+    public int? ParentId { get; set; }
+
     [Required]
     public string Type { get; set; }
 }

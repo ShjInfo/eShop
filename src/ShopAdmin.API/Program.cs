@@ -2,6 +2,8 @@ using eShop.ServiceDefaults;
 using eShop.Shop.API;
 using Microsoft.AspNetCore.Mvc;
 
+ShopSchemaMigrator.ValidateResources(typeof(Program).Assembly);
+
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.AddDefaultAuthentication();
