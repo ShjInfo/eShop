@@ -7,7 +7,7 @@ namespace eShop.ClientApp.Services.Shops;
 
 public sealed record GovernanceLedger(string Month, decimal Revenue, decimal Cost, decimal NetIncome,
     decimal? CoverageRate, int CoveredShops, int EligibleShops, decimal ServiceFeeRate, decimal FeeCap,
-    DateTimeOffset GeneratedAt);
+    DateTimeOffset GeneratedAt, string? SourceReference = null, DateTimeOffset? PublishedAt = null);
 
 public interface IGovernanceService
 {

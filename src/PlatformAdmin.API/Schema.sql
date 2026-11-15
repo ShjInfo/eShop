@@ -518,3 +518,69 @@ CREATE TABLE IF NOT EXISTS dbo.platform_pnl_monthly (
     source_reference text NOT NULL CHECK (length(trim(source_reference)) > 0),
     published_at timestamptz NOT NULL
 );
+
+ALTER TABLE dbo.platform_pnl_monthly ALTER COLUMN published_at DROP NOT NULL;
+CREATE TABLE IF NOT EXISTS dbo.platform_pnl_line (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    month_start date NOT NULL CHECK (extract(day FROM month_start) = 1),
+    category text NOT NULL CHECK (category IN ('revenue','cost')),
+    amount numeric(20,2) NOT NULL,
+    source_reference text NOT NULL CHECK (length(trim(source_reference)) > 0),
+    imported_at timestamptz NOT NULL DEFAULT now(),
+    imported_by text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_platform_pnl_line_batch ON dbo.platform_pnl_line(month_start,source_reference);
+CREATE TABLE IF NOT EXISTS dbo.platform_pnl_close_audit (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    month_start date NOT NULL CHECK (extract(day FROM month_start) = 1),
+    action text NOT NULL CHECK (action IN ('import','close','publish','reopen')),
+    actor text NOT NULL,
+    reason text,
+    before_state text NOT NULL,
+    after_state text NOT NULL,
+    transaction_id xid8 NOT NULL DEFAULT pg_current_xact_id(),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE OR REPLACE FUNCTION dbo.guard_published_platform_pnl() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.published_at IS NULL THEN
+        IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+        RETURN NEW;
+    END IF;
+    IF TG_OP = 'UPDATE' AND NEW.published_at IS NULL
+       AND (to_jsonb(NEW) - 'published_at') = (to_jsonb(OLD) - 'published_at')
+       AND EXISTS (
+           SELECT 1 FROM dbo.platform_pnl_close_audit
+           WHERE month_start=OLD.month_start AND action='reopen'
+             AND transaction_id=pg_current_xact_id()
+             AND before_state='published' AND after_state='closed'
+             AND length(trim(reason))>0
+       ) THEN RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'Published platform P&L must be reopened with audit before changes' USING ERRCODE='55000';
+END;
+$$;
+DROP TRIGGER IF EXISTS guard_published_platform_pnl ON dbo.platform_pnl_monthly;
+CREATE TRIGGER guard_published_platform_pnl BEFORE UPDATE OR DELETE ON dbo.platform_pnl_monthly
+FOR EACH ROW EXECUTE FUNCTION dbo.guard_published_platform_pnl();
+
+CREATE OR REPLACE FUNCTION dbo.guard_published_platform_pnl_line() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    month_key date;
+BEGIN
+    FOR month_key IN SELECT DISTINCT m FROM unnest(ARRAY[
+        CASE WHEN TG_OP <> 'INSERT' THEN OLD.month_start END,
+        CASE WHEN TG_OP <> 'DELETE' THEN NEW.month_start END
+    ]) AS touched(m) WHERE m IS NOT NULL ORDER BY m LOOP
+        PERFORM pg_advisory_xact_lock(751039, month_key - DATE '2000-01-01');
+        IF EXISTS (SELECT 1 FROM dbo.platform_pnl_monthly WHERE month_start=month_key AND published_at IS NOT NULL) THEN
+            RAISE EXCEPTION 'Published platform P&L lines are immutable' USING ERRCODE='55000';
+        END IF;
+    END LOOP;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS guard_published_platform_pnl_line ON dbo.platform_pnl_line;
+CREATE TRIGGER guard_published_platform_pnl_line BEFORE INSERT OR UPDATE OR DELETE ON dbo.platform_pnl_line
+FOR EACH ROW EXECUTE FUNCTION dbo.guard_published_platform_pnl_line();

@@ -5,16 +5,17 @@ using Npgsql;
 
 namespace eShop.PlatformAdmin.API;
 
-internal static class GovernanceLedgerEndpoints
+internal static partial class GovernanceLedgerEndpoints
 {
     private const decimal FeeCap = .03m;
-    private sealed record SourceRow(decimal Revenue, decimal Cost, int CoveredShops, int EligibleShops, decimal ServiceFeeRate);
+    private sealed record SourceRow(decimal Revenue, decimal Cost, int CoveredShops, int EligibleShops, decimal ServiceFeeRate, string SourceReference, DateTime PublishedAt);
 
     internal static void MapGovernanceLedger(this WebApplication app)
     {
         var ledger = app.MapGroup("/api/governance/ledger").RequireAuthorization();
         ledger.MapGet("", QueryAsync);
         ledger.MapGet("/export", QueryAsync);
+        MapCloseEndpoints(ledger);
     }
 
     private static async Task<IResult> QueryAsync(HttpContext context, IConfiguration configuration, string month,
@@ -29,7 +30,7 @@ internal static class GovernanceLedgerEndpoints
         await using var db = new NpgsqlConnection(configuration.GetConnectionString("platformdb"));
         var row = await db.QuerySingleOrDefaultAsync<SourceRow>(new CommandDefinition("""
             SELECT revenue,cost,covered_shops AS CoveredShops,eligible_shops AS EligibleShops,
-                   service_fee_rate AS ServiceFeeRate
+                   service_fee_rate AS ServiceFeeRate,source_reference AS SourceReference,published_at AS PublishedAt
             FROM dbo.platform_pnl_monthly WHERE month_start=@period AND published_at<=now()
             """, new { period }, cancellationToken:ct));
         if (row is null) return Results.Problem("该月平台账本尚未发布。", statusCode: 404);
@@ -39,7 +40,7 @@ internal static class GovernanceLedgerEndpoints
         if (!export) return Results.Ok(new
         {
             month, row.Revenue, row.Cost, netIncome = row.Revenue - row.Cost, coverageRate,
-            row.CoveredShops, row.EligibleShops, row.ServiceFeeRate, feeCap = FeeCap, generatedAt
+            row.CoveredShops, row.EligibleShops, row.ServiceFeeRate, feeCap = FeeCap, row.SourceReference, row.PublishedAt, generatedAt
         });
 
         static string Rate(decimal? rate) => rate.HasValue
@@ -49,6 +50,7 @@ internal static class GovernanceLedgerEndpoints
             ["月份", month], ["生成时间（UTC）", generatedAt.ToString("O", CultureInfo.InvariantCulture)],
             ["收入（元）", row.Revenue], ["成本（元）", row.Cost], ["净收益（元）", row.Revenue - row.Cost],
             ["覆盖店铺数", row.CoveredShops.ToString(CultureInfo.InvariantCulture)], ["应覆盖店铺数", row.EligibleShops.ToString(CultureInfo.InvariantCulture)],
+            ["数据来源", row.SourceReference], ["发布时间（UTC）", row.PublishedAt.ToString("O", CultureInfo.InvariantCulture)],
             ["覆盖率", Rate(coverageRate)], ["服务费率", Rate(row.ServiceFeeRate)], ["费率上限", Rate(FeeCap)]
         ];
         var exportRows = format == "pdf" ? rows[2..] : rows;

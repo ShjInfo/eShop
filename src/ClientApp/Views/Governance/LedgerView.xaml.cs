@@ -36,6 +36,7 @@ public partial class LedgerView : ContentPage
             var row = await _service.GetLedgerAsync(month, CancellationToken.None);
             var coverage = row.CoverageRate?.ToString("0.##%") ?? "不适用";
             Summary.Text = $"{row.Month}\n收入 {row.Revenue:N2} 元\n成本 {row.Cost:N2} 元\n净收益 {row.NetIncome:N2} 元\n覆盖率 {coverage}（{row.CoveredShops}/{row.EligibleShops}）\n服务费率 {row.ServiceFeeRate:0.##%}，上限 {row.FeeCap:0.##%}";
+            Summary.Text += $"\n数据来源：{row.SourceReference}\n发布时间（北京时间）：{row.PublishedAt?.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm:ss}";
             _loadedMonth = row.Month;
             PdfButton.IsEnabled = CsvButton.IsEnabled = true;
         }
