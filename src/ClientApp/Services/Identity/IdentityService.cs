@@ -13,6 +13,9 @@ namespace eShop.ClientApp.Services.Identity;
 public class IdentityService : IIdentityService
 {
     private bool _sessionSynchronized;
+    private readonly SemaphoreSlim _sessionGate = new(1, 1);
+    private string _sessionRequestId = Guid.NewGuid().ToString("D");
+    // This is a local display preference only; the server never identifies an account by device history.
     public bool HasRegisteredAccountForMachine { get; private set; }
     public void MarkRegisteredAccountForMachine() => HasRegisteredAccountForMachine = true;
     private readonly IBrowser _browser;
@@ -67,6 +70,7 @@ public class IdentityService : IIdentityService
                 })
             .ConfigureAwait(false);
 
+        await RefreshSessionAsync();
         return !response.IsError;
     }
 
@@ -74,10 +78,11 @@ public class IdentityService : IIdentityService
     {
         try
         {
-            using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler);
-            using var content = new FormUrlEncodedContent(new Dictionary<string,string> { ["client_id"] = _settingsService.ClientId, ["client_secret"] = _settingsService.ClientSecret, ["grant_type"] = "password", ["username"] = userName, ["password"] = password, ["scope"] = "openid profile roles offline_access orders basket shops" });
+            using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler, disposeHandler: false);
+            using var content = JsonContent.Create(new AccountLoginRequest(userName,password,_settingsService.MachineId),EShopJsonSerializerContext.Default.AccountLoginRequest);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            using var response = await client.PostAsync($"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/connect/token", content, timeout.Token);
+            client.DefaultRequestHeaders.TryAddWithoutValidation("X-Machine-Id", _settingsService.MachineId);
+            using var response = await client.PostAsync($"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/auth/login", content, timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
                 var error = await response.Content.ReadAsStringAsync();
@@ -87,7 +92,8 @@ public class IdentityService : IIdentityService
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             var access = json.RootElement.GetProperty("access_token").GetString();
             if (string.IsNullOrWhiteSpace(access)) return false;
-            await _settingsService.SetUserTokenAsync(new eShop.ClientApp.Models.Token.UserToken { AccessToken = access, RefreshToken = json.RootElement.TryGetProperty("refresh_token", out var refresh) ? refresh.GetString() ?? string.Empty : string.Empty, ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(json.RootElement.TryGetProperty("expires_in", out var exp) ? exp.GetInt32() : 3600) });
+            await _settingsService.SetUserTokenAsync(new eShop.ClientApp.Models.Token.UserToken { AccessToken = access, RefreshToken = json.RootElement.TryGetProperty("refresh_token", out var refresh) ? refresh.GetString() ?? string.Empty : string.Empty, ExpiresAt = json.RootElement.TryGetProperty("expires_at",out var expiry)?expiry.GetDateTimeOffset():DateTimeOffset.UtcNow.AddSeconds(json.RootElement.TryGetProperty("expires_in", out var exp) ? exp.GetInt32() : 900) });
+            await RefreshSessionAsync();
             return true;
         }
         catch { return false; }
@@ -128,7 +134,7 @@ public class IdentityService : IIdentityService
                 // Logout returns a guest token, but this MachineId still belongs
                 // to a registered account. Keep the client-side state so Catalog
                 // offers Login instead of Registration.
-                HasRegisteredAccountForMachine = true;
+                await RefreshSessionAsync();
                 return true;
             }
             catch (Exception ex)
@@ -140,6 +146,55 @@ public class IdentityService : IIdentityService
         }
         await _settingsService.SetUserTokenAsync(default);
         return true;
+    }
+
+    public async Task<string> CompletePasswordResetAsync(eShop.ClientApp.Models.Shops.CompleteCustomerPasswordReset request)
+    {
+        using var client=_httpMessageHandler is null?new HttpClient():new HttpClient(_httpMessageHandler,disposeHandler:false);
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var content=JsonContent.Create(request,EShopJsonSerializerContext.Default.CompleteCustomerPasswordReset);
+        using var response=await client.PostAsync($"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/auth/password-reset",content,timeout.Token);
+        using var body=JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
+        if(!response.IsSuccessStatusCode)
+            throw new InvalidOperationException(body.RootElement.TryGetProperty("detail",out var detail)?detail.GetString():"密码复位失败，请检查输入或联系管理员。");
+        return body.RootElement.GetProperty("message").GetString();
+    }
+
+    public Task<ContactCodeResult> RequestContactCodeAsync(ContactCodeRequest request,bool recovery)
+        =>PostContactAsync($"{(recovery?"recovery":"registration")}/send",request,
+            EShopJsonSerializerContext.Default.ContactCodeRequest,EShopJsonSerializerContext.Default.ContactCodeResult,false);
+    public Task<ContactCodeResult> RequestBindingCodeAsync(string channel)
+        =>PostContactAsync("binding/send",new BindingCodeRequest(channel),EShopJsonSerializerContext.Default.BindingCodeRequest,
+            EShopJsonSerializerContext.Default.ContactCodeResult,true);
+    public Task<ContactVerificationResult> VerifyContactCodeAsync(VerifyContactCode request,bool authenticated=false)
+        =>PostContactAsync("verify",request,EShopJsonSerializerContext.Default.VerifyContactCode,
+            EShopJsonSerializerContext.Default.ContactVerificationResult,authenticated);
+    public async Task<string> CompleteContactRecoveryAsync(CompleteContactRecovery request)
+        =>(await PostContactAsync("recovery/complete",request,EShopJsonSerializerContext.Default.CompleteContactRecovery,
+            EShopJsonSerializerContext.Default.CustomerPasswordRecoveryResult,false)).Message;
+
+    private async Task<TResponse> PostContactAsync<TRequest,TResponse>(string path,TRequest request,
+        System.Text.Json.Serialization.Metadata.JsonTypeInfo<TRequest> requestType,
+        System.Text.Json.Serialization.Metadata.JsonTypeInfo<TResponse> responseType,bool authenticated)
+    {
+        using var client=_httpMessageHandler is null?new HttpClient():new HttpClient(_httpMessageHandler,disposeHandler:false);
+        if(authenticated)
+        {
+            var token=await GetAuthTokenAsync();
+            if(string.IsNullOrWhiteSpace(token))throw new InvalidOperationException("请先登录后再验证联系方式。");
+            client.DefaultRequestHeaders.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",token);
+        }
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var content=JsonContent.Create(request,requestType);
+        using var response=await client.PostAsync($"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/contact/{path}",content,timeout.Token);
+        if(!response.IsSuccessStatusCode)
+        {
+            var message=response.StatusCode==System.Net.HttpStatusCode.TooManyRequests?"操作过于频繁，请稍后再试。":"验证码操作失败，请检查输入或稍后重试。";
+            try{using var data=JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));if(data.RootElement.TryGetProperty("detail",out var detail))message=detail.GetString()??message;}
+            catch(JsonException){}
+            throw new InvalidOperationException(message);
+        }
+        return await response.Content.ReadFromJsonAsync(responseType,timeout.Token)??throw new InvalidOperationException("服务未返回有效结果。");
     }
 
     private sealed class LogoutResponse
@@ -155,100 +210,115 @@ public class IdentityService : IIdentityService
         public DateTimeOffset ExpiresAt { get; init; }
     }
 
+    private UserInfo _currentCustomer;
     public async Task<UserInfo> GetUserInfoAsync()
     {
-        if (_settingsService.UseMocks)
-        {
-            return new UserInfo { UserId = "debug-customer", PreferredUsername = "DebugCustomer", Name = "调试客户", IsGuest = false, Roles = new[] { "Registered" }, Email = "debug@example.local" };
-        }
-        var authToken = await GetAuthTokenAsync().ConfigureAwait(false);
-
-        if (string.IsNullOrEmpty(authToken))
-        {
-            return UserInfo.Default;
-        }
-
-        // The local guest token marker is authoritative for the guest session.
-        // Some identity providers omit the Guests role and use an opaque subject.
-        var storedToken = await _settingsService.GetUserTokenAsync().ConfigureAwait(false);
-        var tokenIsGuest = string.Equals(storedToken?.RefreshToken, "guest", StringComparison.OrdinalIgnoreCase);
-
-        var userInfoWithClaims = await GetClient().GetUserInfoAsync(authToken).ConfigureAwait(false);
-        if (userInfoWithClaims.IsError || userInfoWithClaims.Claims is null)
-            return tokenIsGuest ? UserInfo.UpdateModel(new UserInfo { IsGuest = true, Roles = new[] { "Guests" } }) : UserInfo.Default;
-
-        var preferredUsername = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "preferred_username")?.Value;
-        var subject = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "sub")?.Value;
-        var isGuest = tokenIsGuest
-            || userInfoWithClaims.Claims.Any(c => c.Type.EndsWith("/role", StringComparison.OrdinalIgnoreCase) && string.Equals(c.Value, "Guests", StringComparison.OrdinalIgnoreCase))
-            || (preferredUsername?.EndsWith("-guest", StringComparison.OrdinalIgnoreCase) ?? false)
-            || (subject?.EndsWith("-guest", StringComparison.OrdinalIgnoreCase) ?? false);
-        return UserInfo.UpdateModel(
-            new UserInfo
-            {
-                IsGuest = isGuest,
-                UserId = subject,
-                AddressId = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "address_id")?.Value,
-                Roles = userInfoWithClaims.Claims.Where(c => c.Type == "role" || c.Type.EndsWith("/role", StringComparison.OrdinalIgnoreCase)).Select(c => c.Value).Distinct().ToArray(),
-                Email = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "email")?.Value,
-                PhoneNumber = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "phone_number")?.Value,
-                Street = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "address_street")?.Value,
-                Address = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "address_city")?.Value,
-                State = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "address_state")?.Value,
-                ZipCode = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "address_zip_code")?.Value,
-                Country = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "address_country")?.Value,
-                PreferredUsername = preferredUsername,
-                Name = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "name")?.Value,
-                LastName = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "last_name")?.Value,
-                CardNumber = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "card_number")?.Value,
-                CardHolder = userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "card_holder")?.Value,
-                CardSecurityNumber =
-                    userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "card_security_number")?.Value,
-                PhoneNumberVerified =
-                    bool.Parse(userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "phone_number_verified")
-                        ?.Value ?? "false"),
-                EmailVerified =
-                    bool.Parse(userInfoWithClaims.Claims.FirstOrDefault(c => c.Type == "email_verified")?.Value ??
-                               "false")
-            });
+        await GetAuthTokenAsync();
+        return _currentCustomer ?? UserInfo.Default;
     }
-    
-    public async Task<string> GetAuthTokenAsync()
+    public async Task RefreshSessionAsync()
     {
-        var userToken = await _settingsService.GetUserTokenAsync().ConfigureAwait(false);
-
-        if (userToken is null)
-            return await SynchronizeSessionAsync().ConfigureAwait(false);
-
-        if (userToken.ExpiresAt.Subtract(DateTimeOffset.Now).TotalMinutes > 5)
-        {
-            if (!_sessionSynchronized)
-            {
-                _sessionSynchronized = true;
-                var synchronizedToken = await SynchronizeSessionAsync(userToken.AccessToken).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(synchronizedToken)) return synchronizedToken;
-            }
-            return userToken.AccessToken;
-        }
-
-        if (userToken.RefreshToken == "guest")
-            return await SynchronizeSessionAsync().ConfigureAwait(false);
-
+        await _sessionGate.WaitAsync();
         try
         {
-            var response = await GetClient().RefreshTokenAsync(userToken.RefreshToken).ConfigureAwait(false);
-            if (response.IsError) return string.Empty;
-
-            await _settingsService.SetUserTokenAsync(new UserToken { AccessToken = response.AccessToken, IdToken = response.IdentityToken, RefreshToken = response.RefreshToken, ExpiresAt = response.AccessTokenExpiration }).ConfigureAwait(false);
-            return response.AccessToken;
+            var result = await GetAuthTokenCoreAsync(forceSync: true);
+            if (string.IsNullOrWhiteSpace(result)) throw new HttpRequestException("上线报告未收到有效回复。");
         }
-        catch (Exception ex)
+        finally { _sessionGate.Release(); }
+    }
+    public async Task<string> GetAuthTokenAsync()
+    {
+        await _sessionGate.WaitAsync().ConfigureAwait(false);
+        try { return await GetAuthTokenCoreAsync(forceSync: false).ConfigureAwait(false); }
+        catch (Exception exception)
         {
-            await _errorLogStore.AddAsync(ex, "Identity.GetAuthToken.RefreshToken").ConfigureAwait(false);
-            await _settingsService.SetUserTokenAsync(default).ConfigureAwait(false);
+            await _errorLogStore.AddAsync(exception, "Identity.GetAuthToken").ConfigureAwait(false);
             return string.Empty;
         }
+        finally { _sessionGate.Release(); }
     }
+
+    private async Task<string> GetAuthTokenCoreAsync(bool forceSync)
+    {
+        var stored = await _settingsService.GetUserTokenAsync().ConfigureAwait(false);
+        if (stored is null || string.IsNullOrWhiteSpace(stored.AccessToken))
+            return await SynchronizeSessionAsync().ConfigureAwait(false);
+        if (stored.ExpiresAt <= DateTimeOffset.UtcNow)
+        {
+            if (!await RenewAccessTokenAsync(stored).ConfigureAwait(false))
+                return await EstablishGuestSessionAsync().ConfigureAwait(false);
+            stored = await _settingsService.GetUserTokenAsync().ConfigureAwait(false);
+            forceSync = true;
+        }
+        if (!forceSync && _sessionSynchronized && stored.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(5))
+            return stored.AccessToken;
+        try { return await SynchronizeSessionAsync(stored.AccessToken).ConfigureAwait(false); }
+        catch (SessionAuthenticationException)
+        {
+            // The server is authoritative if the device's cached expiry or signing metadata is stale.
+            if (!await RenewAccessTokenAsync(stored).ConfigureAwait(false))
+                return await EstablishGuestSessionAsync().ConfigureAwait(false);
+            stored = await _settingsService.GetUserTokenAsync().ConfigureAwait(false);
+            return await SynchronizeSessionAsync(stored.AccessToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<bool> RenewAccessTokenAsync(UserToken stored)
+    {
+        if (string.IsNullOrWhiteSpace(stored.RefreshToken) || stored.RefreshToken == "guest") return false;
+        using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler, disposeHandler: false);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var authority = string.IsNullOrWhiteSpace(_settingsService.IdentityEndpointBase) ? "https://localhost:5243" : _settingsService.IdentityEndpointBase.TrimEnd('/');
+        if(stored.RefreshToken.StartsWith("eshop.rt.",StringComparison.Ordinal))
+        {
+            using var content=JsonContent.Create(new AccountRefreshRequest(stored.RefreshToken,_settingsService.MachineId),EShopJsonSerializerContext.Default.AccountRefreshRequest);
+            using var ownResponse=await client.PostAsync($"{authority}/api/identity/auth/refresh",content,timeout.Token).ConfigureAwait(false);
+            if(ownResponse.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Unauthorized)return false;
+            ownResponse.EnsureSuccessStatusCode();
+            using var ownJson=JsonDocument.Parse(await ownResponse.Content.ReadAsStringAsync(timeout.Token));
+            var body=ownJson.RootElement;
+            var access=body.GetProperty("access_token").GetString();
+            var refresh=body.GetProperty("refresh_token").GetString();
+            var expires=body.GetProperty("expires_at").GetDateTimeOffset();
+            if(string.IsNullOrWhiteSpace(access)||string.IsNullOrWhiteSpace(refresh)||expires<=DateTimeOffset.UtcNow)
+                throw new HttpRequestException("身份服务未返回有效的续期令牌。");
+            await _settingsService.SetUserTokenAsync(new UserToken{AccessToken=access,RefreshToken=refresh,IdToken=stored.IdToken,ExpiresAt=expires}).ConfigureAwait(false);
+            _sessionSynchronized=false;
+            return true;
+        }
+        // Existing credentials can finish their compatibility transition without changing account ids.
+        var response = await client.RequestRefreshTokenAsync(new RefreshTokenRequest
+        {
+            Address = $"{authority}/connect/token", ClientId = _settingsService.ClientId,
+            ClientSecret = _settingsService.ClientSecret, RefreshToken = stored.RefreshToken
+        }, timeout.Token).ConfigureAwait(false);
+        if (response.IsError)
+        {
+            if (response.Error == "invalid_grant") return false;
+            throw new HttpRequestException("登录续期暂时失败，请检查网络后重试。");
+        }
+        if (string.IsNullOrWhiteSpace(response.AccessToken) || response.ExpiresIn <= 0)
+            throw new HttpRequestException("身份服务未返回有效的续期令牌。");
+        await _settingsService.SetUserTokenAsync(new UserToken
+        {
+            AccessToken = response.AccessToken,
+            RefreshToken = string.IsNullOrWhiteSpace(response.RefreshToken) ? stored.RefreshToken : response.RefreshToken,
+            IdToken = string.IsNullOrWhiteSpace(response.IdentityToken) ? stored.IdToken : response.IdentityToken,
+            ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(response.ExpiresIn)
+        }).ConfigureAwait(false);
+        _sessionSynchronized = false;
+        return true;
+    }
+
+    private async Task<string> EstablishGuestSessionAsync()
+    {
+        await _settingsService.SetUserTokenAsync(default).ConfigureAwait(false);
+        _sessionSynchronized = false;
+        _currentCustomer = null;
+        return await SynchronizeSessionAsync().ConfigureAwait(false);
+    }
+
+    private sealed class SessionAuthenticationException : Exception { }
 
     public async Task<bool> SendHeartbeatAsync(string errorReport = null, CancellationToken cancellationToken = default)
     {
@@ -273,17 +343,29 @@ public class IdentityService : IIdentityService
         using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler, disposeHandler: false);
         var authority = string.IsNullOrWhiteSpace(_settingsService.IdentityEndpointBase) ? "https://localhost:5243" : _settingsService.IdentityEndpointBase.TrimEnd('/');
         if (!string.IsNullOrWhiteSpace(existingToken)) client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", existingToken);
-        using var response = await client.PostAsJsonAsync($"{authority}/api/identity/account/session", new { machineId = _settingsService.MachineId }).ConfigureAwait(false);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var response = await client.PostAsJsonAsync($"{authority}/api/identity/account/session", new { machineId = _settingsService.MachineId, requestId = _sessionRequestId }, timeout.Token).ConfigureAwait(false);
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized) throw new SessionAuthenticationException();
         if (!response.IsSuccessStatusCode) return string.Empty;
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
         var accessToken = document.RootElement.GetProperty("access_token").GetString();
         var expiresIn = document.RootElement.TryGetProperty("expires_in", out var expires) ? expires.GetInt32() : 900;
-        HasRegisteredAccountForMachine = document.RootElement.TryGetProperty("registered_for_machine", out var registered) && registered.GetBoolean();
+        var customer = JsonSerializer.Deserialize<UserInfo>(document.RootElement.GetProperty("customer").GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
         if (string.IsNullOrWhiteSpace(accessToken)) return string.Empty;
-        await _settingsService.SetUserTokenAsync(new UserToken { AccessToken = accessToken, RefreshToken = "guest", ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(expiresIn) });
+        var stored = await _settingsService.GetUserTokenAsync();
+        var isGuest = document.RootElement.GetProperty("is_guest").GetBoolean();
+        var expiresAt = document.RootElement.TryGetProperty("expires_at", out var expiry)
+            ? expiry.GetDateTimeOffset() : DateTimeOffset.UtcNow.AddSeconds(expiresIn);
+        if (expiresAt <= DateTimeOffset.UtcNow || customer is null) throw new HttpRequestException("身份服务返回了无效的会话结果。");
+        var migratedRefresh=document.RootElement.TryGetProperty("refresh_token",out var sessionRefresh)?sessionRefresh.GetString():null;
+        await _settingsService.SetUserTokenAsync(new UserToken { AccessToken = accessToken, RefreshToken = isGuest ? "guest" : migratedRefresh ?? stored?.RefreshToken ?? string.Empty, IdToken = isGuest ? null : stored?.IdToken, ExpiresAt = expiresAt });
+        _currentCustomer = customer;
+        _sessionSynchronized = true;
+        HasRegisteredAccountForMachine |= document.RootElement.TryGetProperty("registered_for_machine", out var registered) && registered.GetBoolean();
+        _sessionRequestId = Guid.NewGuid().ToString("D");
         return accessToken;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not SessionAuthenticationException)
         {
             await _errorLogStore.AddAsync(ex, "Identity.GetGuestToken").ConfigureAwait(false);
             return string.Empty;
@@ -297,7 +379,7 @@ public class IdentityService : IIdentityService
             Authority = string.IsNullOrWhiteSpace(_settingsService.IdentityEndpointBase) ? "https://localhost:5243" : _settingsService.IdentityEndpointBase,
             ClientId = _settingsService.ClientId,
             ClientSecret = _settingsService.ClientSecret,
-            Scope = "openid profile roles basket orders shops offline_access",
+            Scope = "openid profile roles basket orders shops platform-admin offline_access",
             RedirectUri = OperatingSystem.IsWindows() ? "http://127.0.0.1:7890/" : (string.IsNullOrWhiteSpace(_settingsService.CallbackUri) ? "maui://authcallback" : _settingsService.CallbackUri),
             PostLogoutRedirectUri = OperatingSystem.IsWindows() ? "http://127.0.0.1:7890/" : (string.IsNullOrWhiteSpace(_settingsService.CallbackUri) ? "maui://authcallback" : _settingsService.CallbackUri),
             Browser = _browser,
