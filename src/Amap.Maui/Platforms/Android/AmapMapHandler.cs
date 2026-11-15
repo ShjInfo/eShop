@@ -4,12 +4,14 @@ using System.Diagnostics;
 using Android.OS;
 using EShop.Maui.Amap;
 using Microsoft.Maui.Handlers;
+using Microsoft.Maui.Devices.Sensors;
 using AmapCore = Com.Amap.Api.Maps.AMap;
 using AmapMapView = Com.Amap.Api.Maps.MapView;
 using CameraUpdateFactory = Com.Amap.Api.Maps.CameraUpdateFactory;
 using LatLng = Com.Amap.Api.Maps.Model.LatLng;
 using MarkerOptions = Com.Amap.Api.Maps.Model.MarkerOptions;
 using NativeMarker = Com.Amap.Api.Maps.Model.Marker;
+using CameraPosition = Com.Amap.Api.Maps.Model.CameraPosition;
 
 namespace EShop.Maui.Amap;
 
@@ -44,6 +46,7 @@ public sealed class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
     private AmapCore? _map;
 
     private MarkerClickListener? _markerListener;
+    private CameraListener? _cameraListener;
 
     public AmapMapHandler()
         : base(Mapper, CommandMapper)
@@ -74,6 +77,8 @@ public sealed class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
         {
             _markerListener = new MarkerClickListener(this);
             _map.SetOnMarkerClickListener(_markerListener);
+            _cameraListener = new CameraListener(this);
+            _map.SetOnCameraChangeListener(_cameraListener);
         }
 
         AmapViewRegistry.Register(mapView);
@@ -87,6 +92,7 @@ public sealed class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
         if (_map is not null)
         {
             _map.SetOnMarkerClickListener(null!);
+            _map.SetOnCameraChangeListener(null!);
         }
 
         AmapViewRegistry.Unregister(platformView);
@@ -95,6 +101,8 @@ public sealed class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
 
         _map = null;
         _markerListener = null;
+        _cameraListener?.Dispose();
+        _cameraListener = null;
 
         base.DisconnectHandler(platformView);
     }
@@ -252,6 +260,18 @@ public sealed class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
             }
 
             return false;
+        }
+    }
+
+    private sealed class CameraListener(AmapMapHandler handler) : Java.Lang.Object, AmapCore.IOnCameraChangeListener
+    {
+        public void OnCameraChange(CameraPosition? position) { }
+
+        public void OnCameraChangeFinish(CameraPosition? position)
+        {
+            if (position?.Target is not { } center || handler.VirtualView is not NativeMap view) return;
+            var (latitude, longitude) = CoordinateConverter.Gcj02ToWgs84(center.Latitude, center.Longitude);
+            view.NotifyCameraIdle(new Location(latitude, longitude));
         }
     }
 }

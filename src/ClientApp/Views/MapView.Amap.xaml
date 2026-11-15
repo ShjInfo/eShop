@@ -24,6 +24,14 @@
          用 ContentView 而非 Grid：需要 Content 属性来整体替换内容。 -->
     <Grid>
         <ContentView x:Name="ContentHost" />
+        <VerticalStackLayout Margin="16" HorizontalOptions="Start" VerticalOptions="Start">
+            <Label Padding="8" BackgroundColor="{AppThemeBinding Light=White, Dark=#222222}"
+                   Text="{Binding QuotaHint}" IsVisible="{Binding HasQuota}" />
+            <Label Padding="8" BackgroundColor="{AppThemeBinding Light=White, Dark=#222222}"
+                   Text="{Binding Error}" IsVisible="{Binding HasError}" />
+        </VerticalStackLayout>
+        <Button Margin="16" HorizontalOptions="Start" VerticalOptions="End" Text="加载更多店铺"
+                IsVisible="{Binding HasMore}" Command="{Binding LoadMoreCommand}" />
         <Button
             Margin="16"
             Padding="14,10"

@@ -34,12 +34,25 @@ public partial class MapView
         _viewModel = viewModel;
 
         BindingContext = viewModel;
+        viewModel.PageCreated();
         InitializeComponent();
 
         // MapViewModel 是 Singleton 而本页是 Transient，订阅后不退订会让 ViewModel
         // 长期持有页面引用造成泄漏，因此 Loaded/Unloaded 成对处理。
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+    }
+
+    protected override void OnAppearing()
+    {
+        _viewModel.SetVisible(true);
+        base.OnAppearing();
+    }
+
+    protected override void OnDisappearing()
+    {
+        _viewModel.SetVisible(false);
+        base.OnDisappearing();
     }
 
     private void OnLoaded(object? sender, EventArgs e)
@@ -167,6 +180,7 @@ public partial class MapView
         };
 
         _mapControl.PinClicked += OnPinClicked;
+        _mapControl.CameraIdle += OnCameraIdle;
 
         // 先设属性再挂载：此时 Handler 尚未创建，属性变更不会触发原生调用；
         // 控件进入可视树时 Handler 会一次性把所有属性映射到原生视图，避免竞态。
@@ -195,11 +209,6 @@ public partial class MapView
         if (list is null || list.Count == 0)
         {
             _mapControl.Pins = Array.Empty<MapPin>();
-            if (_viewModel.MapCenter is not null)
-            {
-                CenterMap(_viewModel.MapCenter);
-            }
-
             return;
         }
 
@@ -216,7 +225,6 @@ public partial class MapView
             .ToList();
 
         _mapControl.Pins = pins;
-        _mapControl.Region = ComputeRegion(pins);
     }
 
     private void CenterMap(Location location)
@@ -226,27 +234,8 @@ public partial class MapView
             0.01);
     }
 
-    /// <summary>
-    /// 单点时以该点为中心、跨度 0.01，与原 Google 版 XAML 里硬编码的 MapSpan 保持一致，
-    /// 视觉缩放级别不会有明显跳变。多点时用包围盒粗略框定视野。
-    /// </summary>
-    private static MapRegion ComputeRegion(IReadOnlyList<MapPin> pins)
-    {
-        if (pins.Count == 1)
-        {
-            return MapRegion.FromCenter(pins[0].Location, 0.01);
-        }
-
-        var minLat = pins.Min(p => p.Location.Latitude);
-        var maxLat = pins.Max(p => p.Location.Latitude);
-        var minLon = pins.Min(p => p.Location.Longitude);
-        var maxLon = pins.Max(p => p.Location.Longitude);
-
-        return new MapRegion(
-            new GeoPoint((minLat + maxLat) / 2, (minLon + maxLon) / 2),
-            Math.Max(maxLat - minLat, 0.01),
-            Math.Max(maxLon - minLon, 0.01));
-    }
+    private void OnCameraIdle(object? sender, Location center) =>
+        _ = _viewModel.CameraIdleAsync(center.Latitude, center.Longitude);
 
     /// <summary>
     /// 与原 Google 版语义对齐：原来点击大头针调用 pin.Location.OpenMapsAsync() 唤起系统地图。

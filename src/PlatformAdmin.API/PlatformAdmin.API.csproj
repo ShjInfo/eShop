@@ -20,6 +20,8 @@
 
   <ItemGroup><Content Include="AgreementTemplate.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="Schema.sql" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="QuotaSchema.sql" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="PlatformAdmin.UnitTests" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="HostedCommerce.Schema.sql" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="StoreCommerceContracts.cs" /></ItemGroup>
   <ItemGroup>

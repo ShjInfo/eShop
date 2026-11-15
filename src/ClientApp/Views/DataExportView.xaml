@@ -12,6 +12,7 @@
             <Entry x:Name="FromDate" Placeholder="开始日期（可选，yyyy-MM-dd）" MaxLength="10" />
             <Entry x:Name="ToDate" Placeholder="结束日期（可选，yyyy-MM-dd）" MaxLength="10" />
             <Label Text="格式：CSV（UTF-8 BOM）" />
+            <Label x:Name="QuotaHint" />
             <HorizontalStackLayout Spacing="12">
                 <Button x:Name="CreateButton" Text="创建导出" Clicked="OnCreate" IsEnabled="False" />
                 <Button x:Name="RefreshButton" Text="刷新任务" Clicked="OnRefresh" />

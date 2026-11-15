@@ -22,6 +22,7 @@ public static class GatewayExtensions
         {
             new RouteConfig { RouteId = "identity", ClusterId = "identity", Match = new() { Path = "/identity/{**rest}" } },
             new RouteConfig { RouteId = "group-buying-pages", ClusterId = "platform", Match = new() { Path = "/group-buying/{**rest}" } },
+            new RouteConfig { RouteId = "quota-admin-pages", ClusterId = "platform", Match = new() { Path = "/admin/quotas/{**rest}" } },
             new RouteConfig { RouteId = "platform", ClusterId = "platform", Match = new() { Path = "/api/{**rest}" } },
             new RouteConfig { RouteId = "platform-alias", ClusterId = "platform", Match = new() { Path = "/platform-admin-api/{**rest}" },
                 Transforms = [new Dictionary<string, string> { ["PathRemovePrefix"] = "/platform-admin-api" }] }

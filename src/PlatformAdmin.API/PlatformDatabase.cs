@@ -23,6 +23,9 @@ public static class PlatformDatabase
         await using var stream = typeof(PlatformDatabase).Assembly.GetManifestResourceStream("PlatformAdmin.API.Schema.sql")!;
         using var reader = new StreamReader(stream);
         await connection.ExecuteAsync(new CommandDefinition(await reader.ReadToEndAsync(ct), transaction: transaction, cancellationToken: ct));
+        await using var quotaSchema = typeof(PlatformDatabase).Assembly.GetManifestResourceStream("PlatformAdmin.API.QuotaSchema.sql")!;
+        using var quotaReader = new StreamReader(quotaSchema);
+        await connection.ExecuteAsync(new CommandDefinition(await quotaReader.ReadToEndAsync(ct), transaction: transaction, cancellationToken: ct));
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO dbo.CustomerRole(Name,FreeShipping,TaxExempt,Active,IsSystemRole,SystemName)
             SELECT '平台管理员',false,false,true,true,'PlatformAdministrators'

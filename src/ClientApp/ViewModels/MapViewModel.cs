@@ -1,6 +1,8 @@
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.Shops;
+using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.ViewModels.Base;
+using Microsoft.Extensions.Logging;
 
 #nullable enable
 
@@ -13,7 +15,20 @@ public partial class MapViewModel : ViewModelBase
     private const int PageSize = 20;
 
     private readonly INearbyShopService? _nearby;
+    private readonly IIdentityService? _identity;
+    private readonly QuotaService? _quota;
+    private readonly ILogger<MapViewModel>? _logger;
+    private readonly Dictionary<QueryKey, (DateTimeOffset At, NearbyShopPage Page)> _cache = new();
+    private readonly record struct QueryKey(string User, int LatitudeCell, int LongitudeCell, int Radius, NearbySort Sort, int Skip);
     private CancellationTokenSource? _loadCts;
+    private CancellationTokenSource? _idleCts;
+    private CancellationTokenSource? _locationCts;
+    private QueryKey? _activeKey;
+    private DateTimeOffset _lastRequest;
+    private DateTimeOffset _lastLocation;
+    private string? _account;
+    private bool _visible = true;
+    private int _visibilityVersion;
     private Location? _queryCenter;
 
     [ObservableProperty] private IReadOnlyList<NearbyShop> _nearbyShops = Array.Empty<NearbyShop>();
@@ -41,11 +56,16 @@ public partial class MapViewModel : ViewModelBase
     [ObservableProperty] private NearbyShop? _selectedShop;
 
     [ObservableProperty] private int _total;
+    [ObservableProperty] private string _quotaHint = "";
 
-    public MapViewModel(INavigationService navigationService, INearbyShopService? nearby = null)
+    public MapViewModel(INavigationService navigationService, INearbyShopService? nearby = null,
+        IIdentityService? identity = null, QuotaService? quota = null, ILogger<MapViewModel>? logger = null)
         : base(navigationService)
     {
         _nearby = nearby;
+        _identity = identity;
+        _quota = quota;
+        _logger = logger;
     }
 
     public IReadOnlyList<int> RadiusOptions { get; } = [1000, 2000, 3000, 5000];
@@ -53,53 +73,134 @@ public partial class MapViewModel : ViewModelBase
     public IReadOnlyList<NearbySort> SortOptions { get; } = [NearbySort.Distance, NearbySort.Rating];
 
     public bool HasError => !string.IsNullOrWhiteSpace(Error);
+    public bool HasQuota => QuotaHint.Length > 0;
 
     public bool HasShops => NearbyShops.Count > 0;
+    public bool HasMore => NearbyShops.Count > 0 && NearbyShops.Count < Total;
 
     public event EventHandler? ManualRegionRequested;
 
     public override Task InitializeAsync() => LoadNearbyAsync();
 
-    partial void OnStoresChanged(IEnumerable<Store> value) => UpdateMapCenter();
+    partial void OnStoresChanged(IEnumerable<Store> value)
+    {
+        if (_queryCenter is null) UpdateMapCenter();
+    }
 
     partial void OnDefaultStoreLocationChanged(Location? value) => UpdateMapCenter();
 
     partial void OnErrorChanged(string? value) => OnPropertyChanged(nameof(HasError));
+    partial void OnQuotaHintChanged(string value) => OnPropertyChanged(nameof(HasQuota));
 
-    partial void OnNearbyShopsChanged(IReadOnlyList<NearbyShop> value) => OnPropertyChanged(nameof(HasShops));
+    partial void OnNearbyShopsChanged(IReadOnlyList<NearbyShop> value)
+    {
+        OnPropertyChanged(nameof(HasShops));
+        OnPropertyChanged(nameof(HasMore));
+    }
+
+    partial void OnTotalChanged(int value) => OnPropertyChanged(nameof(HasMore));
 
     private void UpdateMapCenter()
         => MapCenter = Stores.FirstOrDefault()?.Location ?? DefaultStoreLocation;
 
     [RelayCommand]
-    private async Task LoadNearbyAsync()
+    private Task LoadNearbyAsync() => QueryAsync(false);
+
+    [RelayCommand]
+    private Task LoadMoreAsync() => IsLoading || !HasMore
+        ? Task.CompletedTask : QueryAsync(true);
+
+    public void PageCreated() => _logger?.LogInformation("NearbyMap {Metric}", "page_created");
+
+    public void SetVisible(bool visible)
     {
+        if (_visible == visible) return;
+        _visible = visible;
+        _visibilityVersion++;
+        if (visible) return;
+        _loadCts?.Cancel();
+        _idleCts?.Cancel();
+        _locationCts?.Cancel();
+        IsLoading = false;
+        QuotaHint = "";
+    }
+
+    public async Task CameraIdleAsync(double latitude, double longitude)
+    {
+        if (!_visible) return;
+        _idleCts?.Cancel();
+        using var cts = new CancellationTokenSource();
+        _idleCts = cts;
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(500), cts.Token);
+            var center = new Location(latitude, longitude);
+            if (_queryCenter is { } previous && Location.CalculateDistance(previous, center, DistanceUnits.Kilometers) < 0.05)
+                return;
+            _queryCenter = center;
+            await LoadNearbyAsync();
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
+        finally { if (ReferenceEquals(_idleCts, cts)) _idleCts = null; }
+    }
+
+    private async Task QueryAsync(bool append)
+    {
+        if (!_visible) return;
         if (_nearby is null)
         {
             Error = "附近店铺服务未配置。";
             return;
         }
 
+        var visibility = _visibilityVersion;
+        var center = _queryCenter ?? CurrentLocation ?? MapCenter ?? new Location(FallbackLatitude, FallbackLongitude);
+        var radius = RadiusMeters;
+        var sort = SortMode;
+        var user = _identity is null ? "" : (await _identity.GetUserInfoAsync()).UserId ?? "";
+        if (!_visible || visibility != _visibilityVersion || radius != RadiusMeters || sort != SortMode ||
+            (_queryCenter is not null && !ReferenceEquals(_queryCenter, center))) return;
+        if (_account != user)
+        {
+            _account = user;
+            _cache.Clear();
+            NearbyShops = [];
+            Stores = [];
+            SelectedShop = null;
+            Total = 0;
+            append = false;
+        }
+
+        var skip = append ? NearbyShops.Count : 0;
+        var key = new QueryKey(user, (int)Math.Round(center.Latitude * 1000), (int)Math.Round(center.Longitude * 1000), radius, sort, skip);
+        if (_activeKey == key && _loadCts is { IsCancellationRequested: false }) return;
         _loadCts?.Cancel();
-        var cts = new CancellationTokenSource();
+        using var cts = new CancellationTokenSource();
         _loadCts = cts;
+        _activeKey = key;
+        _queryCenter = center;
+        MapCenter ??= center;
         IsLoading = true;
         Error = null;
         try
         {
-            var center = _queryCenter ?? CurrentLocation ?? MapCenter
-                ?? new Location(FallbackLatitude, FallbackLongitude);
-            _queryCenter = center;
-
-            var page = await _nearby.GetNearbyAsync(center.Latitude, center.Longitude, RadiusMeters,
-                null, SortMode, PageSize, 0, cts.Token);
-            if (cts.IsCancellationRequested)
+            if (!_cache.TryGetValue(key, out var cached) || DateTimeOffset.UtcNow - cached.At >= TimeSpan.FromSeconds(60))
             {
-                return;
+                var wait = TimeSpan.FromSeconds(2) - (DateTimeOffset.UtcNow - _lastRequest);
+                if (wait > TimeSpan.Zero) await Task.Delay(wait, cts.Token);
+                _lastRequest = DateTimeOffset.UtcNow;
+                _logger?.LogInformation("NearbyMap {Metric}", "nearby_request");
+                var page = await _nearby.GetNearbyAsync(center.Latitude, center.Longitude, radius,
+                    null, sort, PageSize, skip, cts.Token);
+                cts.Token.ThrowIfCancellationRequested();
+                if (_cache.Count >= 32) _cache.Clear();
+                cached = (DateTimeOffset.UtcNow, page);
+                _cache[key] = cached;
             }
-
-            Total = page.Total;
-            NearbyShops = page.Items ?? Array.Empty<NearbyShop>();
+            else _logger?.LogInformation("NearbyMap {Metric}", "cache_hit");
+            Total = cached.Page.Total;
+            var items = cached.Page.Items ?? [];
+            NearbyShops = append ? NearbyShops.Concat(items).DistinctBy(shop => shop.Id).ToArray() : items;
             ApplySort();
         }
         catch (OperationCanceledException)
@@ -107,16 +208,20 @@ public partial class MapViewModel : ViewModelBase
         }
         catch (Exception error)
         {
-            if (!cts.IsCancellationRequested)
-            {
-                Error = error.Message;
-            }
+            if (!cts.IsCancellationRequested) Error = error.Message;
         }
         finally
         {
-            if (!cts.IsCancellationRequested)
+            if (ReferenceEquals(_loadCts, cts))
             {
+                _loadCts = null;
+                _activeKey = null;
                 IsLoading = false;
+                if (_visible && _quota is not null)
+                {
+                    var hint = await _quota.LabelAsync("nearby");
+                    if (_visible && visibility == _visibilityVersion && _loadCts is null) QuotaHint = hint;
+                }
             }
         }
     }
@@ -143,6 +248,7 @@ public partial class MapViewModel : ViewModelBase
 
         SortMode = sort;
         ApplySort();
+        if (Total > NearbyShops.Count) _ = LoadNearbyAsync();
     }
 
     [RelayCommand]
@@ -153,6 +259,7 @@ public partial class MapViewModel : ViewModelBase
     {
         if (!IsLoading)
         {
+            _logger?.LogInformation("NearbyMap {Metric}", "retry");
             await LoadNearbyAsync();
         }
     }
@@ -200,12 +307,16 @@ public partial class MapViewModel : ViewModelBase
     [RelayCommand]
     private async Task LocateCurrentPositionAsync()
     {
-        if (IsLocating)
+        if (!_visible || IsLocating || DateTimeOffset.UtcNow - _lastLocation < TimeSpan.FromSeconds(30))
         {
             return;
         }
 
         IsLocating = true;
+        _lastLocation = DateTimeOffset.UtcNow;
+        using var cts = new CancellationTokenSource();
+        _locationCts = cts;
+        _logger?.LogInformation("NearbyMap {Metric}", "location_request");
         try
         {
             var permission = await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>();
@@ -221,20 +332,25 @@ public partial class MapViewModel : ViewModelBase
                 return;
             }
 
+            if (cts.IsCancellationRequested) return;
             var location = await Geolocation.GetLocationAsync(
-                new GeolocationRequest(GeolocationAccuracy.High, TimeSpan.FromSeconds(10)));
+                new GeolocationRequest(GeolocationAccuracy.High, TimeSpan.FromSeconds(10)), cts.Token);
             if (location is null)
             {
                 Error = "暂时无法获取当前位置，可手动选择区域后继续。";
                 return;
             }
 
+            if (cts.IsCancellationRequested ||
+                CurrentLocation is { } previous && Location.CalculateDistance(previous, location, DistanceUnits.Kilometers) < 0.05)
+                return;
             CurrentLocation = location;
             _queryCenter = location;
             IsShowingUser = true;
             MapCenter = location;
             await LoadNearbyAsync();
         }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
         catch (FeatureNotSupportedException)
         {
             Error = "此设备不支持定位，可手动选择区域。";
@@ -255,6 +371,7 @@ public partial class MapViewModel : ViewModelBase
         }
         finally
         {
+            _locationCts = null;
             IsLocating = false;
         }
     }

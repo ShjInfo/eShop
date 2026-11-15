@@ -217,6 +217,45 @@ public class MapViewModelTests
         => new(id, $"店{id}", "分类", "地址", 30.25, 120.16, distanceMeters, rating,
             true, 3000, false, null);
 
+    [TestMethod]
+    public async Task CameraBurstDebouncesAndReopensUseCachedFirstPage()
+    {
+        var nearby = new FakeNearbyShopService { Page = new NearbyShopPage(1, [Shop(1, 100)]) };
+        var vm = new MapViewModel(new MockNavigationService(), nearby);
+        await Task.WhenAll(Enumerable.Range(0, 50).Select(i => vm.CameraIdleAsync(30.25, 120.10 + i * 0.001)));
+        Assert.AreEqual(1, nearby.Calls);
+        Assert.AreEqual(120.149, nearby.LastLongitude, 1e-9);
+
+        for (var i = 0; i < 10; i++)
+        {
+            vm.SetVisible(false);
+            await vm.InitializeAsync();
+            vm.SetVisible(true);
+            await vm.InitializeAsync();
+        }
+        Assert.AreEqual(1, nearby.Calls);
+    }
+
+    [TestMethod]
+    public async Task SameKeyCoalescesAndNextPageAppends()
+    {
+        var first = new TaskCompletionSource<NearbyShopPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var nearby = new FakeNearbyShopService
+        {
+            OnRequest = (call, _) => call == 1 ? first.Task : Task.FromResult(new NearbyShopPage(21, [Shop(21, 210)]))
+        };
+        var vm = new MapViewModel(new MockNavigationService(), nearby);
+        var loading = vm.InitializeAsync();
+        await vm.InitializeAsync();
+        Assert.AreEqual(1, nearby.Calls);
+        first.SetResult(new NearbyShopPage(21, Enumerable.Range(1, 20).Select(i => Shop(i, i * 10)).ToArray()));
+        await loading;
+        Assert.AreEqual(20, vm.NearbyShops.Count);
+        await vm.LoadMoreCommand.ExecuteAsync(null);
+        Assert.AreEqual(20, nearby.LastSkip);
+        Assert.AreEqual(21, vm.NearbyShops.Count);
+    }
+
     private sealed class FakeNearbyShopService : INearbyShopService
     {
         public int Calls { get; private set; }
@@ -226,6 +265,7 @@ public class MapViewModelTests
         public double LastLongitude { get; private set; }
 
         public int LastRadius { get; private set; }
+        public int LastSkip { get; private set; }
 
         public NearbyShopPage Page { get; set; } = new(0, []);
 
@@ -240,6 +280,7 @@ public class MapViewModelTests
             LastLatitude = latitude;
             LastLongitude = longitude;
             LastRadius = radiusMeters;
+            LastSkip = skip;
             if (Fail is not null)
             {
                 throw Fail;

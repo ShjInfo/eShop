@@ -21,8 +21,8 @@ public static class NearbyShopEndpoints
             var sort = query.TryGetValue("sort", out var value) ? value.ToString() : "distance";
             if (sort is not ("distance" or "rating"))
                 return Results.BadRequest("排序方式须为 distance 或 rating。");
-            if (await PlatformMessageAccess.CheckAsync(context) is { } denied)
-                return denied;
+            if (!context.Items.ContainsKey(typeof(QuotaMiddleware)) &&
+                await PlatformMessageAccess.CheckAsync(context) is { } denied) return denied;
             context.Response.Headers.CacheControl = "no-store";
             return Results.Ok(await repository.GetNearbyShopsAsync(lat, lng, radius,
                 category == 0 ? null : category, sort == "rating", take, skip, ct));
@@ -38,7 +38,7 @@ public static class NearbyShopEndpoints
                     || (key == "categoryId" && raw.Count == 1 && raw[0] == "")
                     || int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out number);
             }
-        }).RequireAuthorization("ShopApplicant");
+        }).RequireAuthorization("ShopApplicant").WithMetadata(new Quota("nearby"));
     }
 }
 

@@ -27,14 +27,16 @@ public static class ShopDataExportEndpoints
         var routes = app.MapGroup("/api/shops/{id:int}/exports").RequireAuthorization();
         routes.MapPost("", async (int id, ShopDataExportRequest input, HttpContext context, ShopDataExports exports, CancellationToken ct) =>
         {
-            if (await AuthorizeAsync(id, context, ct) is { } denied) return denied;
+            if (!Equals(context.Items[typeof(QuotaMiddleware)], id) &&
+                await AuthorizeAsync(id, context, ct) is { } denied) return denied;
             return await exports.CreateAsync(id, Actor(context), input, ct);
-        });
+        }).WithMetadata(new Quota("export", "id"));
         routes.MapGet("", async (int id, HttpContext context, ShopDataExports exports, CancellationToken ct) =>
         {
-            if (await AuthorizeAsync(id, context, ct) is { } denied) return denied;
+            if (!Equals(context.Items[typeof(QuotaMiddleware)], id) &&
+                await AuthorizeAsync(id, context, ct) is { } denied) return denied;
             return await exports.ListAsync(id, Actor(context), ct);
-        });
+        }).WithMetadata(new Quota("export", "id", ReadOnly: true));
         routes.MapGet("/{taskId:guid}", async (int id, Guid taskId, HttpContext context, ShopDataExports exports, CancellationToken ct) =>
         {
             if (await AuthorizeAsync(id, context, ct) is { } denied) return denied;
@@ -61,7 +63,7 @@ public static class ShopDataExportEndpoints
         return await PlatformMessageAccess.CheckAsync(context);
     }
 
-    private static async Task<IResult?> AuthorizeAsync(int shopId, HttpContext context, CancellationToken ct) =>
+    internal static async Task<IResult?> AuthorizeAsync(int shopId, HttpContext context, CancellationToken ct) =>
         await CheckSessionAsync(context) ?? await AuthorizeShopAsync(shopId, context, ct);
 
     internal static async Task<IResult?> AuthorizeShopAsync(int shopId, HttpContext context, CancellationToken ct)

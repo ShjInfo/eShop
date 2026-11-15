@@ -53,6 +53,7 @@ public partial class DataExportView : ContentPage, IQueryAttributable
     {
         _lifetime?.Cancel();
         _authorized = false;
+        QuotaHint.Text = "";
         CreateButton.IsEnabled = false;
         BindableLayout.SetItemsSource(Tasks, null);
         base.OnDisappearing();
@@ -70,6 +71,8 @@ public partial class DataExportView : ContentPage, IQueryAttributable
         catch (Exception) { Status.Text = "导出请求未完成，请稍后重试。"; }
         finally
         {
+            if (!lifetime.IsCancellationRequested && _shopId == shopId)
+                QuotaHint.Text = await _service.QuotaLabelAsync(shopId);
             _busy = false;
             RefreshButton.IsEnabled = Tasks.IsEnabled = true;
             CreateButton.IsEnabled = _authorized;

@@ -163,6 +163,7 @@ internal static class Extensions
                 .WithTransformPathRemovePrefix("/shop-admin-api");
 
             var platformAdminCluster = yarp.AddCluster(platformAdminApi);
+            yarp.AddRoute("/admin/quotas/{*any}", platformAdminCluster);
             yarp.AddRoute("/platform-admin-api/{*any}", platformAdminCluster)
                 .WithTransformPathRemovePrefix("/platform-admin-api");
 

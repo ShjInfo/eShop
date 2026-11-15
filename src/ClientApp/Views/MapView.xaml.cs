@@ -8,9 +8,13 @@ namespace eShop.ClientApp.Views;
 
 public partial class MapView
 {
+    private readonly MapViewModel _viewModel;
+
     public MapView(MapViewModel viewModel)
     {
+        _viewModel = viewModel;
         BindingContext = viewModel;
+        viewModel.PageCreated();
 #if WINDOWS
         Title = "地图";
         Content = CreateWindowsContent();
@@ -18,7 +22,20 @@ public partial class MapView
         InitializeComponent();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+        MapControl.PropertyChanged += OnVisibleRegionChanged;
 #endif
+    }
+
+    protected override void OnAppearing()
+    {
+        _viewModel.SetVisible(true);
+        base.OnAppearing();
+    }
+
+    protected override void OnDisappearing()
+    {
+        _viewModel.SetVisible(false);
+        base.OnDisappearing();
     }
 
 #if WINDOWS
@@ -31,13 +48,19 @@ public partial class MapView
         error.SetBinding(Label.TextProperty, nameof(MapViewModel.Error));
         var locate = new Button { Text = "定位到当前位置", HorizontalOptions = LayoutOptions.Start };
         locate.SetBinding(Button.CommandProperty, nameof(MapViewModel.LocateCurrentPositionCommand));
+        var quota = new Label();
+        quota.SetBinding(Label.TextProperty, nameof(MapViewModel.QuotaHint));
+        quota.SetBinding(IsVisibleProperty, nameof(MapViewModel.HasQuota));
 
         var list = new CollectionView
         {
             EmptyView = "暂无附近店铺，请定位后刷新。",
+            RemainingItemsThreshold = 3,
             ItemTemplate = new DataTemplate(() =>
             {
                 var name = new Label { FontAttributes = FontAttributes.Bold };
+                var cover = new Image { WidthRequest = 72, HeightRequest = 48, Aspect = Aspect.AspectFill };
+                cover.SetBinding(Image.SourceProperty, nameof(eShop.ClientApp.Services.Shops.NearbyShop.CoverImageUrl));
                 name.SetBinding(Label.TextProperty, nameof(eShop.ClientApp.Services.Shops.NearbyShop.Name));
                 var distance = new Label();
                 distance.SetBinding(Label.TextProperty, new Binding(
@@ -57,15 +80,17 @@ public partial class MapView
                 {
                     Padding = new Thickness(0, 8),
                     Spacing = 4,
-                    Children = { name, new HorizontalStackLayout { Spacing = 12, Children = { distance, rating, status } } }
+                    Children = { new HorizontalStackLayout { Spacing = 12, Children = { cover, name } },
+                        new HorizontalStackLayout { Spacing = 12, Children = { distance, rating, status } } }
                 };
             })
         };
         list.SetBinding(ItemsView.ItemsSourceProperty, nameof(MapViewModel.NearbyShops));
+        list.SetBinding(ItemsView.RemainingItemsThresholdReachedCommandProperty, nameof(MapViewModel.LoadMoreCommand));
         var header = new VerticalStackLayout
         {
             Spacing = 8,
-            Children = { new Label { Text = "地图在 Windows 暂不可用，以下为附近店铺", LineBreakMode = LineBreakMode.WordWrap }, locate, loading, error }
+            Children = { new Label { Text = "地图在 Windows 暂不可用，以下为附近店铺", LineBreakMode = LineBreakMode.WordWrap }, locate, quota, loading, error }
         };
         var grid = new Grid
         {
@@ -78,6 +103,12 @@ public partial class MapView
         return grid;
     }
 #endif
+    private void OnVisibleRegionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(Map.VisibleRegion) && MapControl.VisibleRegion is { } region)
+            _ = _viewModel.CameraIdleAsync(region.Center.Latitude, region.Center.Longitude);
+    }
+
     private void OnLoaded(object? sender, EventArgs e)
     {
         if (BindingContext is MapViewModel viewModel)
@@ -97,7 +128,7 @@ public partial class MapView
 
     private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if ((e.PropertyName == nameof(MapViewModel.MapCenter) || e.PropertyName == nameof(MapViewModel.Stores)) &&
+        if (e.PropertyName == nameof(MapViewModel.MapCenter) &&
             BindingContext is MapViewModel viewModel)
         {
             MoveToView(viewModel);

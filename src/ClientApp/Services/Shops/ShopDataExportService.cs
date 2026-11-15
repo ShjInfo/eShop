@@ -20,21 +20,21 @@ internal sealed record ShopExportTask(Guid TaskId, string Type, string Status, i
     public bool CanDownload => Status == "succeeded" && DownloadedAt is null && ExpiresAt > DateTimeOffset.UtcNow;
 }
 
-public sealed class ShopDataExportService(HttpClient client, ISettingsService settings, IIdentityService identity)
+public sealed class ShopDataExportService(HttpClient client, ISettingsService settings, IIdentityService identity, QuotaService? quota = null)
 {
     private static string Tasks(int shopId) => $"/api/shops/{shopId}/exports";
     private sealed record Created(Guid TaskId);
 
     internal async Task<Guid> CreateAsync(int shopId, string type, DateOnly? from, DateOnly? to, CancellationToken ct)
     {
-        using var response = await SendAsync(HttpMethod.Post, Tasks(shopId), JsonContent.Create(new { type, from, to, format = "csv" }), ct);
+        using var response = await SendAsync(HttpMethod.Post, Tasks(shopId), JsonContent.Create(new { type, from, to, format = "csv" }), ct, shopId);
         return (await response.Content.ReadFromJsonAsync<Created>(cancellationToken: ct))?.TaskId
             ?? throw new InvalidDataException("未收到导出任务编号。");
     }
 
     internal async Task<ShopExportTask[]> ListAsync(int shopId, CancellationToken ct)
     {
-        using var response = await SendAsync(HttpMethod.Get, Tasks(shopId), null, ct);
+        using var response = await SendAsync(HttpMethod.Get, Tasks(shopId), null, ct, shopId);
         return await response.Content.ReadFromJsonAsync<ShopExportTask[]>(cancellationToken: ct) ?? [];
     }
 
@@ -60,7 +60,9 @@ public sealed class ShopDataExportService(HttpClient client, ISettingsService se
     internal Task<HttpResponseMessage> DownloadAsync(string path, CancellationToken ct) =>
         SendAsync(HttpMethod.Get, path, null, ct);
 
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, HttpContent? content, CancellationToken ct)
+    internal Task<string> QuotaLabelAsync(int shopId) => quota?.LabelAsync("export", shopId) ?? Task.FromResult("");
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, HttpContent? content, CancellationToken ct, int? shop = null)
     {
         var token = await identity.GetAuthTokenAsync();
         if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("请先登录店主账号。");
@@ -68,9 +70,12 @@ public sealed class ShopDataExportService(HttpClient client, ISettingsService se
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.TryAddWithoutValidation("X-Machine-Id", settings.MachineId);
         var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (shop.HasValue) quota?.Observe(response, "export", token, shop);
         if (response.IsSuccessStatusCode) return response;
         using (response)
         {
+            if (shop.HasValue && (int)response.StatusCode == 402)
+                throw new InvalidOperationException(QuotaService.UpgradeMessage);
             var message = response.StatusCode switch
             {
                 System.Net.HttpStatusCode.Unauthorized => "请重新登录店主账号。",
@@ -81,6 +86,10 @@ public sealed class ShopDataExportService(HttpClient client, ISettingsService se
             try
             {
                 using var json = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: ct);
+                if (shop.HasValue && (int)response.StatusCode == 429 && json?.RootElement.ValueKind == JsonValueKind.Object &&
+                    json.RootElement.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String &&
+                    code.GetString() == "quota_exceeded")
+                    throw new InvalidOperationException(QuotaService.UpgradeMessage);
                 if (json?.RootElement.ValueKind == JsonValueKind.Object &&
                     json.RootElement.TryGetProperty("detail", out var detail) && detail.ValueKind == JsonValueKind.String)
                     message = detail.GetString() ?? message;

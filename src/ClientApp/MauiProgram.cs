@@ -151,11 +151,13 @@ public static class MauiProgram
             client.Timeout = TimeSpan.FromSeconds(30);
             return new GovernanceService(client, sp.GetRequiredService<ISettingsService>(), sp.GetRequiredService<IIdentityService>());
         });
+        mauiAppBuilder.Services.AddSingleton<QuotaService>();
         mauiAppBuilder.Services.AddSingleton<ShopDataExportService>(sp =>
         {
             var handler = sp.GetKeyedService<HttpMessageHandler>("DebugHttpMessageHandler");
             var client = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
-            return new ShopDataExportService(client, sp.GetRequiredService<ISettingsService>(), sp.GetRequiredService<IIdentityService>());
+            return new ShopDataExportService(client, sp.GetRequiredService<ISettingsService>(), sp.GetRequiredService<IIdentityService>(),
+                sp.GetRequiredService<QuotaService>());
         });
         mauiAppBuilder.Services.AddTransient<DataExportView>();
         mauiAppBuilder.Services.AddTransient<eShop.ClientApp.Views.Governance.LedgerView>();
@@ -170,7 +172,8 @@ public static class MauiProgram
             var handler = sp.GetKeyedService<HttpMessageHandler>("DebugHttpMessageHandler");
             var client = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
             client.Timeout = TimeSpan.FromSeconds(30);
-            return new ShopRegistrationService(client, sp.GetRequiredService<ISettingsService>(), sp.GetRequiredService<IIdentityService>());
+            return new ShopRegistrationService(client, sp.GetRequiredService<ISettingsService>(), sp.GetRequiredService<IIdentityService>(),
+                quota: sp.GetRequiredService<QuotaService>());
         });
         mauiAppBuilder.Services.AddSingleton<IShopContext, ShopContext>();
         mauiAppBuilder.Services.AddSingleton<IShopRegistrationService>(sp => sp.GetRequiredService<ShopRegistrationService>());

@@ -15,7 +15,11 @@ builder.Services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.Authenticatio
 {
     options.TokenValidationParameters.ValidateAudience = true;
     options.TokenValidationParameters.ValidAudiences = ["platform-admin", "shops"];
-    options.Events.OnMessageReceived = GroupBuyingPages.ReadBrowserSession;
+    options.Events.OnMessageReceived = async context =>
+    {
+        await GroupBuyingPages.ReadBrowserSession(context);
+        await QuotaAdminPages.ReadBrowserSession(context);
+    };
 });
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("PlatformAdmin", SystemAdministrator.ConfigurePolicy)
@@ -38,6 +42,9 @@ builder.Services.AddSingleton<HostedShopRuntime>();
 builder.Services.AddHostedService<HostedShopHealthWorker>();
 builder.Services.AddHostedService<GroupBuyingReminder>();
 builder.Services.AddShopDataExports();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<QuotaRepository>();
+builder.Services.AddHostedService<QuotaCloseWorker>();
 builder.Services.AddSingleton<SelfHostedProxy>();
 builder.Services.AddSingleton<SelfHostedPackage>();
 builder.Services.AddHostedService<ShopRuntimeStateWorker>();
@@ -51,6 +58,8 @@ app.UseExceptionHandler();
 app.UseAuthentication();
 app.Use(PlatformAdminIdentityDiagnostics.CheckAsync);
 app.UseAuthorization();
+app.UseMiddleware<QuotaMiddleware>();
+app.MapQuotaAdminPages();
 app.MapShopApplications();
 app.MapSelfHosting();
 app.MapHostedShops();

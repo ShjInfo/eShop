@@ -1,6 +1,7 @@
 #nullable enable
 
 using System.Collections.ObjectModel;
+using Microsoft.Maui.Devices.Sensors;
 
 namespace EShop.Maui.Amap;
 
@@ -95,6 +96,10 @@ public class NativeMap : View, INativeMap
 
     /// <summary>用户点击标注点时触发。</summary>
     public event EventHandler<MapPinClickedEventArgs>? PinClicked;
+
+    public event EventHandler<Location>? CameraIdle;
+
+    internal void NotifyCameraIdle(Location center) => CameraIdle?.Invoke(this, center);
 
     public void NotifyPinClicked(MapPin pin) =>
         PinClicked?.Invoke(this, new MapPinClickedEventArgs(pin));

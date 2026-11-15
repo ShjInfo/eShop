@@ -10,7 +10,7 @@ using eShop.ClientApp.Services.Settings;
 namespace eShop.ClientApp.Services.Shops;
 
 public sealed partial class ShopRegistrationService(
-    HttpClient client, ISettingsService settings, IIdentityService identity,InstallationPackageCache installationCache=null) : IShopSupplierService, ICurrencySettingsService, IStoreCommerceService, IShopWorkspaceService, IHostedShopService, IShopRegistrationService, IShopApplicationService, IShopManagementService, ICustomerManagementService, IPlatformActivityService, IPlatformLogService, IPlatformMessageService, IShopApplicationLocationService, IShopReviewOptionsService, IShopInstallationService, IShopCategoryManagementService, IProductTagService, ICustomerRoleService, INearbyShopService
+    HttpClient client, ISettingsService settings, IIdentityService identity,InstallationPackageCache installationCache=null, QuotaService quota=null) : IShopSupplierService, ICurrencySettingsService, IStoreCommerceService, IShopWorkspaceService, IHostedShopService, IShopRegistrationService, IShopApplicationService, IShopManagementService, ICustomerManagementService, IPlatformActivityService, IPlatformLogService, IPlatformMessageService, IShopApplicationLocationService, IShopReviewOptionsService, IShopInstallationService, IShopCategoryManagementService, IProductTagService, ICustomerRoleService, INearbyShopService
 {
     public Task<eShop.Bundles.ShopBundle[]> GetBundlesAsync(int shopId, CancellationToken ct)
         => SendAsync(HttpMethod.Get, "", null, EShopJsonSerializerContext.Default.ShopBundleArray, ct, $"api/hosted-shops/{shopId}/api/bundles");
@@ -387,7 +387,7 @@ public sealed partial class ShopRegistrationService(
     public Task<PlatformShopSummary> GetShopAsync(int id, CancellationToken cancellationToken)
         => SendAsync(HttpMethod.Get, $"/{id}", null, EShopJsonSerializerContext.Default.PlatformShopSummary, cancellationToken);
 
-    public Task<NearbyShopPage> GetNearbyAsync(double latitude, double longitude, int radiusMeters,
+    public async Task<NearbyShopPage> GetNearbyAsync(double latitude, double longitude, int radiusMeters,
         string? category, NearbySort sort, int take, int skip, CancellationToken cancellationToken)
     {
         var query = $"?lat={latitude.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}"
@@ -396,8 +396,18 @@ public sealed partial class ShopRegistrationService(
             + $"&sort={(sort == NearbySort.Rating ? "rating" : "distance")}";
         if (!string.IsNullOrWhiteSpace(category))
             query += $"&categoryId={Uri.EscapeDataString(category)}";
-        return SendAsync(HttpMethod.Get, query, null,
+        var page = await SendAsync(HttpMethod.Get, query, null,
             EShopJsonSerializerContext.Default.NearbyShopPage, cancellationToken, "api/shops/nearby");
+        var gateway = settings.GatewayCatalogEndpointBase;
+        if (string.IsNullOrWhiteSpace(gateway)) gateway = LocalBackendEndpoints.Gateway;
+        return page with
+        {
+            Items = page.Items?.Select(shop => shop with
+            {
+                CoverImageUrl = shop.CoverImageUrl == $"/platform-admin-api/api/shops/{shop.Id}/cover"
+                    ? gateway.TrimEnd('/') + shop.CoverImageUrl : null
+            }).ToArray() ?? []
+        };
     }
 
     public Task<ShopProvisioningStart> ProvisionAsync(int id, CancellationToken cancellationToken)
@@ -423,6 +433,11 @@ public sealed partial class ShopRegistrationService(
         request.Headers.TryAddWithoutValidation("X-Machine-Id", settings.MachineId);
         var completion = readDownload is null ? HttpCompletionOption.ResponseContentRead : HttpCompletionOption.ResponseHeadersRead;
         using var response = await SendWithSessionRefreshAsync(request, token, cancellationToken, completion);
+        if (root == "api/shops/nearby")
+        {
+            quota?.Observe(response, "nearby", token);
+            if (QuotaService.RequiresUpgrade(response)) throw new InvalidOperationException(QuotaService.UpgradeMessage);
+        }
         if (response.StatusCode == HttpStatusCode.Unauthorized)
             throw new InvalidOperationException("登录会话续期后仍未通过验证，请重新登录。");
         if (!response.IsSuccessStatusCode)
