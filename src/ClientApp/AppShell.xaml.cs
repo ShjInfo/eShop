@@ -1,4 +1,4 @@
-﻿using eShop.ClientApp.Services;
+using eShop.ClientApp.Services;
 using eShop.ClientApp.Views;
 
 namespace eShop.ClientApp;
@@ -9,7 +9,7 @@ public partial class AppShell : Shell
     public bool IsAuthenticated { get; private set; }
     public bool IsPlatformAdmin { get; private set; }
     public bool IsShopAdmin { get; private set; }
-    public string AccountTabRoute => IsAuthenticated ? "Account" : "LoginAccount";
+    public bool ShopStaffOnly { get; private set; }
 
     public AppShell(INavigationService navigationService)
     {
@@ -61,10 +61,12 @@ public partial class AppShell : Shell
         OnPropertyChanged(nameof(IsPlatformAdmin));
     }
 
-    public void SetShopAdmin(bool value)
+    public void SetShopAdmin(bool value, bool staffOnly = false)
     {
-        if (IsShopAdmin == value) return;
+        if (IsShopAdmin == value && ShopStaffOnly == staffOnly) return;
         IsShopAdmin = value;
+        ShopStaffOnly = staffOnly;
+        OnPropertyChanged(nameof(ShopStaffOnly));
         OnPropertyChanged(nameof(IsShopAdmin));
     }
     public Task SelectAccountTabAsync() => GoToAsync("Registration");
@@ -80,9 +82,43 @@ public partial class AppShell : Shell
         Routing.RegisterRoute("OrderDetail", typeof(OrderDetailView));
         Routing.RegisterRoute("Checkout", typeof(CheckoutView));
         Routing.RegisterRoute("Registration", typeof(RegistrationView));
+        Routing.RegisterRoute("ShopBundles",typeof(ShopBundlesView));
+        Routing.RegisterRoute("ShopAttributeDefinitions",typeof(ShopAttributeDefinitionsView));
+        Routing.RegisterRoute("ShopProductReviews",typeof(ShopProductReviewsView));
+        Routing.RegisterRoute("ShopCoupons",typeof(ShopCouponsView));
+        Routing.RegisterRoute("ShopSuppliers",typeof(ShopSuppliersView));
+        Routing.RegisterRoute("CurrencySettings",typeof(CurrencySettingsView));
         Routing.RegisterRoute("GovernanceCommittee", typeof(eShop.ClientApp.Views.Governance.CommitteeView));
         Routing.RegisterRoute("GovernanceLedger", typeof(eShop.ClientApp.Views.Governance.LedgerView));
         Routing.RegisterRoute("ShopWorkspace", typeof(ShopWorkspaceView));
         Routing.RegisterRoute("DataExport", typeof(DataExportView));
+        Routing.RegisterRoute("ShopOperationsWorkspace", typeof(ShopOperationsView));
+        Routing.RegisterRoute("ShopPurchasingWorkspace", typeof(ShopPurchasingView));
+        Routing.RegisterRoute("ShopFinanceCashflow", typeof(ShopFinanceCashflowView));
+        Routing.RegisterRoute("ShopPos", typeof(ShopPosView));
+        Routing.RegisterRoute("ShopPaymentQr", typeof(ShopPaymentQrView));
+        Routing.RegisterRoute("ShopFinanceAnalysis", typeof(ShopFinanceAnalysisView));
+        Routing.RegisterRoute("ShopFinanceAccounting", typeof(ShopFinanceAccountingView));
+        Routing.RegisterRoute("ShopFinanceVouchers", typeof(ShopFinanceVouchersView));
+        Routing.RegisterRoute("ShopFinanceReports", typeof(ShopFinanceReportsView));
+        Routing.RegisterRoute("ShopFinancePeriodClose", typeof(ShopFinancePeriodCloseView));
+        Routing.RegisterRoute(Views.Help.HelpCenterPage.Route, typeof(Views.Help.HelpCenterPage));
+        Routing.RegisterRoute("ShopProductMetadata",typeof(ShopProductMetadataView));
+        Routing.RegisterRoute("ShopApplicationReview", typeof(ShopApplicationReviewView));
+        Routing.RegisterRoute("PlatformShopList", typeof(PlatformShopListView));
+        Routing.RegisterRoute("PlatformCustomerList", typeof(PlatformCustomerListView));
+        Routing.RegisterRoute("PlatformCustomerRole",typeof(PlatformCustomerRoleView));
+        Routing.RegisterRoute("PlatformShopCategory", typeof(PlatformShopCategoryView));
+        Routing.RegisterRoute("PlatformProductList",typeof(PlatformProductListView));
+        Routing.RegisterRoute("PlatformProductCategory",typeof(PlatformProductCategoryView));
+        Routing.RegisterRoute("PlatformProductTag",typeof(PlatformProductTagView));
+        Routing.RegisterRoute("PlatformProductBrand",typeof(PlatformProductBrandView));
+        Routing.RegisterRoute("PlatformActivityList", typeof(PlatformActivityListView));
+        Routing.RegisterRoute("AdminEditor", typeof(AdminView));
+        Routing.RegisterRoute("PlatformLogList", typeof(PlatformLogListView));
+        Routing.RegisterRoute("PlatformShopDetail", typeof(PlatformShopDetailView));
+        Routing.RegisterRoute("ShopAgreementAdmin", typeof(ShopAgreementAdminView));
+        Routing.RegisterRoute("MessageSettings", typeof(MessageSettingsView));
+        Routing.RegisterRoute("ShopRegistration", typeof(ShopRegistrationView));
     }
 }

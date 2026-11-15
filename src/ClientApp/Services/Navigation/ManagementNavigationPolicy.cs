@@ -20,7 +20,7 @@ public static class ManagementNavigationPolicy
 
     private static bool IsPlatformAdministrator(string role) => string.Equals(role, "PlatformAdministrators", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsShopAdministrator(string role) =>
+    public static bool IsShopAdministrator(string role) =>
         string.Equals(role, "ShopAdministrators", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(role, "ShopAdministrator", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(role, "shop_admin", StringComparison.OrdinalIgnoreCase);

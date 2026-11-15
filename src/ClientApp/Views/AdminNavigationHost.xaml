@@ -1,0 +1,323 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView x:Class="eShop.ClientApp.Views.AdminNavigationHost"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme"
+    xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels" x:DataType="vm:AdminNavigationViewModel">
+    <ContentView.Resources>
+        <!--
+          =====  以下两条隐式样式：取值必须保持原样，不要改  =====
+          它们没有 x:Key，会沿可视树级联到所有被 WrapChild 包进来的子页面。
+          实测（2026-11-06）有 102 个未显式指定 Style 的 Button/Label 依赖它们，
+          分布在 ShopApplicationReviewView(41)、PlatformShopDetailView(21)、PlatformShopListView(19)、
+          PlatformCustomerListView(6)、PlatformActivityListView(6)、PlatformLogListView(5)、ShopRegistrationView(4)。
+          改动取值等于顺手改了这 7 个页面的外观，超出侧栏美化的范围。
+          侧栏自身的控件一律用下方 Nav* 显式样式，不依赖这两条。
+        -->
+        <Style x:Key="NavigationButtonStyle" TargetType="Button">
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource WhiteColor}, Dark={StaticResource DarkSurfaceColor}}" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+            <Setter Property="BorderColor" Value="{StaticResource GreenColor}" /><Setter Property="BorderWidth" Value="1" />
+            <Setter Property="CornerRadius" Value="8" /><Setter Property="MinimumHeightRequest" Value="44" /><Setter Property="Padding" Value="8" /><Setter Property="FontSize" Value="14" />
+        </Style>
+        <Style TargetType="Button" BasedOn="{StaticResource NavigationButtonStyle}" />
+        <Style TargetType="Label">
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+            <Setter Property="LineBreakMode" Value="WordWrap" />
+        </Style>
+
+        <!--
+          =====  侧栏样式（Nav* 前缀，仅本文件使用）  =====
+          刻意保持在本页而不放进 AdminListStyles.xaml：侧栏全局只有一个实例，
+          这些样式没有任何复用方，提到全局字典只会白白增加键名负担。
+          AdminListStyles.xaml 的范围是「管理端列表页」，侧栏不属于它。
+
+          =====  四级视觉层级（自外向内，每级背景都不同）  =====
+            L0 侧栏面板   SurfaceMutedColor / DarkSurfaceColor（最深，是整个导航的底板）
+            L1 顶级项     浅色卡片、细边框；母项加粗并带展开箭头
+            L2 子项区     透明底，与侧栏底板融为一体，保留左侧导引线
+            L3 子项行     透明底、无边框和阴影，选中时转绿底白字
+          顶级项与子项的凸起/扁平形态对调，层级仍通过缩进、字重及导引线表达。
+
+          =====  为什么用 DataTrigger 而不用 VisualStateManager  =====
+          MAUI 里 VSM 的 Setter 与 DataTrigger 的 Setter 都会写成控件的本地值，谁后执行谁生效。
+          鼠标离开按钮时 VSM 会回到 Normal 态，若 Normal 态设了 BackgroundColor，
+          就会把 DataTrigger 刚设上的「选中绿底」盖掉，表现为选中项高亮时有时无。
+          因此导航按钮一律只用 DataTrigger，并且同时显式声明 IsSelected=True 与 False 两个分支
+          （只写 True 分支时，取消选中后没有任何东西把底色还原）。
+          代价是导航项没有悬浮/按下底色反馈 —— 相比选中态可能显示错误，这个取舍是值得的。
+        -->
+
+        <!--  L0 侧栏面板  -->
+        <Style x:Key="NavSidebarStyle" TargetType="Border">
+            <Setter Property="Padding" Value="8,10" />
+            <Setter Property="Stroke" Value="{StaticResource SeparatorLineColor}" />
+            <Setter Property="StrokeThickness" Value="1" />
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor}, Dark={StaticResource DarkSurfaceColor}}" />
+        </Style>
+
+        <!--  顶栏标题与角色说明  -->
+        <Style x:Key="NavHeaderTitleStyle" TargetType="Label">
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontAttributes" Value="Bold" />
+            <Setter Property="LineBreakMode" Value="TailTruncation" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+        </Style>
+
+        <Style x:Key="NavHeaderRoleStyle" TargetType="Label">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="LineBreakMode" Value="TailTruncation" />
+            <Setter Property="TextColor" Value="{StaticResource TextSecondaryColor}" />
+        </Style>
+
+        <!--
+          汉堡按钮：原先走隐式样式，是「白底 + 绿边 + 绿字」的实心块，
+          在顶栏里比它要控制的侧栏还抢眼。改成描边弱化，触控区做到 40×40。
+        -->
+        <Style x:Key="NavToggleIconButtonStyle" TargetType="Button">
+            <Setter Property="BackgroundColor" Value="Transparent" />
+            <Setter Property="BorderColor" Value="{StaticResource SeparatorLineColor}" />
+            <Setter Property="BorderWidth" Value="1" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="WidthRequest" Value="40" />
+            <Setter Property="HeightRequest" Value="40" />
+            <Setter Property="VerticalOptions" Value="Center" />
+        </Style>
+
+        <Style x:Key="NavSearchStyle" TargetType="SearchBar">
+            <Setter Property="BackgroundColor" Value="Transparent" />
+            <Setter Property="PlaceholderColor" Value="{StaticResource TextTertiaryColor}" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+
+        <Style x:Key="NavEmptyHintStyle" TargetType="Label">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="10,14" />
+            <Setter Property="TextColor" Value="{StaticResource TextTertiaryColor}" />
+            <Setter Property="HorizontalTextAlignment" Value="Center" />
+        </Style>
+
+        <!--
+          L1 母项 / 平级叶子项共用的基础样式。
+          两者靠 DataTrigger 区分：母项加粗，叶子项常规字重。
+          左内边距 30 是给展开箭头留位；窄栏下由 IsCompactDisplay 触发器去掉内边距。
+        -->
+        <Style x:Key="NavItemStyle" TargetType="Button">
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource WhiteColor}, Dark=#383838}" />
+            <Setter Property="BorderWidth" Value="1" />
+            <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource SeparatorLineColor}, Dark=#484848}" />
+            <Setter Property="Margin" Value="1,3,1,5" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontAttributes" Value="None" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="MinimumHeightRequest" Value="40" />
+            <Setter Property="Padding" Value="30,0,8,0" />
+        </Style>
+
+        <Style x:Key="NavGroupChevronStyle" TargetType="Label">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="LineBreakMode" Value="NoWrap" />
+            <Setter Property="HorizontalOptions" Value="Start" />
+            <Setter Property="VerticalOptions" Value="Center" />
+            <Setter Property="Margin" Value="11,0,0,0" />
+            <Setter Property="TextColor" Value="{StaticResource TextTertiaryColor}" />
+            <!--
+              箭头叠在按钮之上但设为输入透明，点击会穿透到下面的按钮，
+              因此整行（含箭头区）都可点，同时箭头颜色能独立于标题变化。
+            -->
+            <Setter Property="InputTransparent" Value="True" />
+        </Style>
+
+        <!--  L2 子项区：平贴底板，保留左侧导引线  -->
+        <Style x:Key="NavChildWellStyle" TargetType="Border">
+            <Setter Property="Padding" Value="7,6" />
+            <Setter Property="Margin" Value="12,2,0,4" />
+            <Setter Property="StrokeThickness" Value="0" />
+            <Setter Property="StrokeShape" Value="RoundRectangle 10" />
+            <Setter Property="BackgroundColor" Value="Transparent" />
+        </Style>
+
+        <Style x:Key="NavChildRailStyle" TargetType="BoxView">
+            <Setter Property="WidthRequest" Value="2" />
+            <Setter Property="CornerRadius" Value="1" />
+            <Setter Property="Color" Value="{StaticResource SeparatorLineColor}" />
+        </Style>
+
+        <!--  L3 子项行：透明、扁平，比母项矮且不加粗  -->
+        <Style x:Key="NavChildItemStyle" TargetType="Button">
+            <Setter Property="BackgroundColor" Value="Transparent" />
+            <Setter Property="BorderWidth" Value="0" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontAttributes" Value="None" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="MinimumHeightRequest" Value="36" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+
+        <!-- Label handles text alignment; Button retains whole-row keyboard/touch activation. -->
+        <Style x:Key="NavChildTextStyle" TargetType="Label">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontAttributes" Value="None" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+            <Setter Property="HorizontalTextAlignment" Value="Start" />
+            <Setter Property="VerticalTextAlignment" Value="Center" />
+            <Setter Property="Padding" Value="18,0,10,0" />
+            <Setter Property="InputTransparent" Value="True" />
+            <Setter Property="LineBreakMode" Value="WordWrap" />
+        </Style>
+    </ContentView.Resources>
+
+    <Grid RowDefinitions="Auto,*">
+
+        <!--  =====  顶栏：汉堡按钮 + 当前页标题 + 角色说明  =====  -->
+        <VerticalStackLayout Grid.Row="0" Spacing="0">
+            <Grid Padding="16,12" ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                <Button Text="☰" Clicked="OnToggleNavigationClicked" IsEnabled="{Binding IsAuthorized}"
+                    Style="{StaticResource NavToggleIconButtonStyle}"
+                    SemanticProperties.Description="{Binding ToggleDescription}" ToolTipProperties.Text="{Binding ToggleDescription}" />
+                <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                    <Label Text="{Binding CurrentTitle}" Style="{StaticResource NavHeaderTitleStyle}" />
+                    <Label Text="{Binding RoleDescription}" Style="{StaticResource NavHeaderRoleStyle}" />
+                    <Label Text="{Binding Caption,Source={x:Static money:CurrencyDisplayState.Current},x:DataType=money:CurrencyDisplayState}" FontSize="12" />
+                </VerticalStackLayout>
+            </Grid>
+            <BoxView HeightRequest="1" Color="{StaticResource SeparatorLineColor}" />
+        </VerticalStackLayout>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding SidebarColumnWidth}" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <ContentView Grid.Column="1" x:Name="EditorContainer" />
+            <BoxView Grid.ColumnSpan="2" ZIndex="1" BackgroundColor="{StaticResource ScrimColor}" IsVisible="{Binding ScrimVisible}">
+                <BoxView.GestureRecognizers><TapGestureRecognizer Tapped="OnDismissNavigationTapped" /></BoxView.GestureRecognizers>
+            </BoxView>
+
+            <!--  =====  侧栏（L0）  =====  -->
+            <Border Grid.ColumnSpan="{Binding SidebarColumnSpan}" ZIndex="2" HorizontalOptions="Start" WidthRequest="{Binding SidebarWidth}"
+                IsVisible="{Binding SidebarVisible}" Style="{StaticResource NavSidebarStyle}">
+                <Grid RowDefinitions="Auto,*" RowSpacing="10">
+                    <SearchBar Placeholder="搜索维护项目" Text="{Binding SearchText}" IsVisible="{Binding IsExpanded}" MaxLength="100"
+                        Style="{StaticResource NavSearchStyle}" />
+
+                    <ScrollView Grid.Row="1">
+                        <VerticalStackLayout Spacing="2" BindableLayout.ItemsSource="{Binding MenuItems}">
+                            <BindableLayout.EmptyView>
+                                <Label Text="没有匹配的维护项目" Style="{StaticResource NavEmptyHintStyle}" />
+                            </BindableLayout.EmptyView>
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AdminNavigationItem">
+                                    <VerticalStackLayout Spacing="0">
+
+                                        <!--
+                                          导航项本体。母项与叶子项共用同一个 Button（代码后置按 Button 类型识别点击），
+                                          靠 IsGroupHeader 触发器区分字重。
+                                        -->
+                                        <Grid>
+                                            <Button Text="{Binding DisplayTitle}" CommandParameter="{Binding Key}" Clicked="OnSectionClicked"
+                                                Style="{StaticResource NavItemStyle}"
+                                                SemanticProperties.Description="{Binding Title}" ToolTipProperties.Text="{Binding Title}">
+                                                <Button.Triggers>
+                                                    <!--  母项加粗，与子项、叶子项拉开字重层级  -->
+                                                    <DataTrigger TargetType="Button" Binding="{Binding IsGroupHeader}" Value="True">
+                                                        <Setter Property="FontAttributes" Value="Bold" />
+                                                    </DataTrigger>
+                                                    <!--  窄栏（约 64px）：去掉给箭头留的左内边距并居中，否则两字简称会顶出可视宽度  -->
+                                                    <DataTrigger TargetType="Button" Binding="{Binding IsCompactDisplay}" Value="True">
+                                                        <Setter Property="Padding" Value="0" />
+                                                    </DataTrigger>
+                                                    <!--
+                                                      选中态与还原态必须成对出现：
+                                                      只写 True 分支的话，取消选中后没有东西把底色改回来。
+                                                      母项的 IsSelected 恒为 false，不会命中这两条。
+                                                    -->
+                                                    <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                                        <Setter Property="BackgroundColor" Value="{StaticResource GreenColor}" />
+                                                        <Setter Property="TextColor" Value="{StaticResource WhiteColor}" />
+                                                        <Setter Property="FontAttributes" Value="Bold" />
+                                                    </DataTrigger>
+                                                    <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="False">
+                                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource WhiteColor}, Dark=#383838}" />
+                                                    </DataTrigger>
+                                                </Button.Triggers>
+                                            </Button>
+
+                                            <!--  展开箭头：仅母项显示，输入透明所以点击穿透到按钮，整行可点  -->
+                                            <Label Text="{Binding ChevronGlyph}" IsVisible="{Binding IsGroupHeader}"
+                                                Style="{StaticResource NavGroupChevronStyle}">
+                                                <Label.Triggers>
+                                                    <!--
+                                                      子树里有当前页时箭头转绿：折叠状态下也能看出
+                                                      「当前页就藏在这个组里」，不必逐个展开找。
+                                                    -->
+                                                    <DataTrigger TargetType="Label" Binding="{Binding HasActiveChild}" Value="True">
+                                                        <Setter Property="TextColor" Value="{StaticResource GreenColor}" />
+                                                    </DataTrigger>
+                                                </Label.Triggers>
+                                            </Label>
+                                        </Grid>
+
+                                        <!--
+                                          L2 子项区：仅母项展开时 HasChildren 为真，整块随之显隐。
+                                          透明底使子项平贴侧栏，左侧导引线保留归属提示。
+                                        -->
+                                        <Border IsVisible="{Binding HasChildren}" Style="{StaticResource NavChildWellStyle}">
+                                            <Grid ColumnDefinitions="2,*" ColumnSpacing="7">
+                                                <BoxView Style="{StaticResource NavChildRailStyle}">
+                                                    <BoxView.Triggers>
+                                                        <!--  导引线跟随「子树是否命中当前页」转绿，与箭头同色呼应  -->
+                                                        <DataTrigger TargetType="BoxView" Binding="{Binding HasActiveChild}" Value="True">
+                                                            <Setter Property="Color" Value="{StaticResource GreenColor}" />
+                                                        </DataTrigger>
+                                                    </BoxView.Triggers>
+                                                </BoxView>
+                                                <VerticalStackLayout Grid.Column="1" Spacing="3" BindableLayout.ItemsSource="{Binding Children}">
+                                                    <BindableLayout.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:AdminNavigationItem">
+                                                            <!--  L3 子项行：平贴侧栏  -->
+                                                            <Grid>
+                                                            <Button CommandParameter="{Binding Key}" Clicked="OnSectionClicked"
+                                                                Style="{StaticResource NavChildItemStyle}"
+                                                                SemanticProperties.Description="{Binding Title}" ToolTipProperties.Text="{Binding Title}">
+                                                                <Button.Triggers>
+                                                                    <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                                                        <Setter Property="BackgroundColor" Value="{StaticResource GreenColor}" />
+                                                                        <Setter Property="TextColor" Value="{StaticResource WhiteColor}" />
+                                                                        <Setter Property="FontAttributes" Value="Bold" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="False">
+                                                                        <Setter Property="BackgroundColor" Value="Transparent" />
+                                                                    </DataTrigger>
+                                                                </Button.Triggers>
+                                                            </Button>
+                                                            <Label Text="{Binding DisplayTitle}" Style="{StaticResource NavChildTextStyle}" AutomationProperties.IsInAccessibleTree="False">
+                                                                <Label.Triggers>
+                                                                    <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="True">
+                                                                        <Setter Property="TextColor" Value="{StaticResource WhiteColor}" />
+                                                                        <Setter Property="FontAttributes" Value="Bold" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="False">
+                                                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+                                                                        <Setter Property="FontAttributes" Value="None" />
+                                                                    </DataTrigger>
+                                                                </Label.Triggers>
+                                                            </Label>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </BindableLayout.ItemTemplate>
+                                                </VerticalStackLayout>
+                                            </Grid>
+                                        </Border>
+
+                                    </VerticalStackLayout>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </ScrollView>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</ContentView>
