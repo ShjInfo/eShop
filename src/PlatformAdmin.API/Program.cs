@@ -3,6 +3,7 @@ using eShop.ServiceDefaults;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 
 eShop.Shop.API.ShopSchemaMigrator.ValidateResources(typeof(Program).Assembly);
 
@@ -14,6 +15,7 @@ builder.Services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.Authenticatio
 {
     options.TokenValidationParameters.ValidateAudience = true;
     options.TokenValidationParameters.ValidAudiences = ["platform-admin", "shops"];
+    options.Events.OnMessageReceived = GroupBuyingPages.ReadBrowserSession;
 });
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("PlatformAdmin", SystemAdministrator.ConfigurePolicy)
@@ -29,6 +31,7 @@ builder.Services.AddHttpClient("PlatformMessageAccess", client => client.Timeout
 builder.Services.AddHttpClient("CurrencyReferenceRates",client=>client.Timeout=TimeSpan.FromSeconds(15));
 builder.Services.AddSingleton<EcbCurrencyRateProvider>();
 builder.Services.AddProblemDetails();
+builder.Services.AddDataProtection();
 builder.Services.AddSingleton<PlatformAdminRepository>();
 builder.Services.AddSingleton<ShopProvisioningService>();
 builder.Services.AddSingleton<HostedShopRuntime>();

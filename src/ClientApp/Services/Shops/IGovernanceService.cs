@@ -11,6 +11,9 @@ public sealed record GovernanceLedger(string Month, decimal Revenue, decimal Cos
     decimal? CoverageRate, int CoveredShops, int EligibleShops, decimal ServiceFeeRate, decimal FeeCap,
     DateTimeOffset GeneratedAt, string? SourceReference = null, DateTimeOffset? PublishedAt = null);
 
+public sealed record GroupBuyingLedger(decimal Procurement, decimal Savings,
+    [property: System.Text.Json.Serialization.JsonPropertyName("platform_fee")] decimal PlatformFee);
+
 public sealed record CommitteeProposal(long Id, string Title, string Category, string State, string? Outcome, string? Body, string? LedgerSource, DateOnly? LedgerMonth);
 public sealed record CommitteeTotals(int Eligible, int Participating, int Yes, int No, int Abstain);
 public sealed record CommitteeAudit(string Action, DateTimeOffset CreatedAt, string? BeforeState, string? AfterState);
@@ -27,6 +30,7 @@ public enum CommitteeAction { Open, Second, StartVoting, Close, Publish }
 
 public interface IGovernanceService
 {
+    Task<GroupBuyingLedger> GetGroupBuyingLedgerAsync(long clusterId, string month, CancellationToken ct);
     Task<GovernanceLedger> GetLedgerAsync(string month, CancellationToken ct);
     Task<byte[]> ExportLedgerAsync(string month, string format, CancellationToken ct);
     Task<CommitteeList> ListProposalsAsync(CancellationToken ct);
@@ -38,6 +42,17 @@ public interface IGovernanceService
 
 internal sealed class GovernanceService(HttpClient client, ISettingsService settings, IIdentityService identity) : IGovernanceService
 {
+    public async Task<GroupBuyingLedger> GetGroupBuyingLedgerAsync(long clusterId, string month, CancellationToken ct)
+    {
+        var gateway = settings.GatewayCatalogEndpointBase;
+        if (string.IsNullOrWhiteSpace(gateway)) gateway = LocalBackendEndpoints.Gateway;
+        using var response = await client.GetAsync(FormattableString.Invariant(
+            $"{gateway.TrimEnd('/')}/platform-admin-api/api/group-buying/public/ledger?clusterId={clusterId}&month={Uri.EscapeDataString(month)}"), ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<GroupBuyingLedger>(cancellationToken: ct)
+            ?? throw new InvalidDataException("集采账本数据为空。");
+    }
+
     public async Task<GovernanceLedger> GetLedgerAsync(string month, CancellationToken ct)
     {
         using var response = await GetAsync($"?month={Uri.EscapeDataString(month)}", ct);

@@ -19,25 +19,30 @@ internal static class GroupBuyingEndpoints
     internal static void MapGroupBuying(this WebApplication app)
     {
         var routes = app.MapGroup("/api/group-buying").RequireAuthorization();
-        routes.MapPost("/clusters", CreateClusterAsync);
-        routes.MapPut("/clusters/{clusterId:long}/members", AddMemberAsync);
-        routes.MapPost("/clusters/{clusterId:long}/campaigns", CreateCampaignAsync);
-        routes.MapPost("/campaigns/{id:long}/actions", ApplyAsync);
+        MapCommands(routes);
+        MapCommands(app.MapGroup("/group-buying/commands").RequireAuthorization());
         routes.MapGet("/clusters/{clusterId:long}/campaigns", ListAsync);
         routes.MapGet("/campaigns/{id:long}/reconciliation", ReconcileAsync);
         routes.MapGet("/campaigns/{id:long}/quotes", QuotesAsync);
         app.MapGet("/api/group-buying/public/ledger", LedgerAsync);
-        app.MapGet("/group-buying/ledger", LedgerPage).AllowAnonymous();
-        app.MapGet("/group-buying", GroupBuyingPages.Workspace).AllowAnonymous();
+        app.MapGroupBuyingPages();
     }
 
-    private static string Subject(HttpContext context) =>
+    private static void MapCommands(RouteGroupBuilder routes)
+    {
+        routes.MapPost("/clusters", CreateClusterAsync);
+        routes.MapPut("/clusters/{clusterId:long}/members", AddMemberAsync);
+        routes.MapPost("/clusters/{clusterId:long}/campaigns", CreateCampaignAsync);
+        routes.MapPost("/campaigns/{id:long}/actions", ApplyAsync);
+    }
+
+    internal static string Subject(HttpContext context) =>
         context.User.FindFirst("sub")?.Value ?? context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
     private static bool Admin(HttpContext context) => context.User.IsInRole("PlatformAdministrators");
     private static bool Buyer(HttpContext context) => context.User.IsInRole("PlatformBuyers");
     private static bool Finance(HttpContext context) => context.User.IsInRole("PlatformProcurementFinance");
     private static IResult Conflict(string detail) => Results.Problem(detail, statusCode: 409);
-    private static NpgsqlConnection Open(IConfiguration config) => new(config.GetConnectionString("platformdb"));
+    internal static NpgsqlConnection Open(IConfiguration config) => new(config.GetConnectionString("platformdb"));
 
     private static async Task<IResult> CreateClusterAsync(HttpContext context, IConfiguration config, ClusterInput input, CancellationToken ct)
     {
@@ -134,7 +139,7 @@ internal static class GroupBuyingEndpoints
         var allowed = input.Action switch
         {
             "quote" or "open" or "close" or "ship" => Buyer(context),
-            "review" => member?.Role == "leader",
+            "review" => Buyer(context) || member?.Role == "leader",
             "commit" or "confirm" => member?.Role == "member" && (input.ShopId is null || input.ShopId == member.ShopId),
             "arrive" or "receive" => member?.Role == "captain" && campaign.Captain == subject,
             "payment" or "settle" or "publish" => Finance(context),
@@ -237,16 +242,43 @@ internal static class GroupBuyingEndpoints
                 INSERT INTO groupbuy.audit(campaign_id,subject,from_status,to_status,reason) VALUES(@id,@subject,@status,@next,@Note)
                 """, new { id,subject,status,next,input.Note }, tx, cancellationToken: ct));
         }
-        if (notice is not null) await NotifyAsync(db,tx,campaign,notice,null,ct);
+        if (notice is not null)
+        {
+            var financeRecipients = notice == "分账完成"
+                ? await FinanceRecipientsAsync(context, config, ct)
+                : [];
+            if (financeRecipients is null)
+                return Results.Problem("财务收件人暂不可用，请稍后重试分账。", statusCode: 503);
+            await NotifyAsync(db,tx,campaign,notice,null,ct,financeRecipients);
+        }
         await tx.CommitAsync(ct);
         return Results.Ok(new { id, status = next });
     }
 
-    private static Task NotifyAsync(NpgsqlConnection db,NpgsqlTransaction tx,Campaign campaign,string kind,string? recipient,CancellationToken ct)
+    private static async Task<string[]?> FinanceRecipientsAsync(HttpContext context, IConfiguration config, CancellationToken ct)
+    {
+        var authority = config["Identity:Url"]?.TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(authority)) return null;
+        var clients = context.RequestServices.GetRequiredService<IHttpClientFactory>();
+        using var client = clients.CreateClient("PlatformMessageAccess");
+        using var request = new HttpRequestMessage(HttpMethod.Get, authority + "/api/identity/account/messaging-access/procurement-finance");
+        request.Headers.TryAddWithoutValidation("Authorization", context.Request.Headers.Authorization.ToString());
+        try
+        {
+            using var response = await client.SendAsync(request, ct);
+            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<string[]>(ct) : null;
+        }
+        catch (HttpRequestException) { return null; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+    }
+
+    private static Task NotifyAsync(NpgsqlConnection db,NpgsqlTransaction tx,Campaign campaign,string kind,string? recipient,CancellationToken ct,
+        string[]? financeRecipients = null)
         => db.ExecuteAsync(new CommandDefinition("""
             WITH recipients AS (
                 SELECT subject FROM groupbuy.member WHERE cluster_id=@ClusterId AND (@recipient IS NULL OR subject=@recipient)
                 UNION SELECT @recipient WHERE @recipient IS NOT NULL
+                UNION SELECT unnest(@financeRecipients::text[])
             ), added AS (
                 INSERT INTO groupbuy.notice(campaign_id,kind,audience,body)
                 SELECT @Id,@kind,subject,'集采活动 #' || @Id || '：' || @kind FROM recipients
@@ -254,7 +286,7 @@ internal static class GroupBuyingEndpoints
             ), messages AS (SELECT gen_random_uuid() AS id,audience,body FROM added)
             INSERT INTO dbo.PlatformPrivateMessage(Id,ThreadId,FromSubject,FromName,ToSubject,Subject,Text)
             SELECT id,id,'group-buying','平台集采',audience,@kind,body FROM messages
-            """, new { campaign.Id,campaign.ClusterId,kind,recipient },tx,cancellationToken:ct));
+            """, new { campaign.Id,campaign.ClusterId,kind,recipient,financeRecipients=financeRecipients ?? [] },tx,cancellationToken:ct));
 
     private static async Task<IResult> ListAsync(HttpContext context,IConfiguration config,long clusterId,CancellationToken ct)
     {
@@ -307,38 +339,7 @@ internal static class GroupBuyingEndpoints
             """,new {id},cancellationToken:ct)));
     }
 
-    private static IResult LedgerPage() => Results.Content("""
-        <!doctype html><html lang="zh-CN"><meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>集采月度公示</title>
-        <main><h1>集采月度公示</h1>
-        <form><label>簇编号 <input name="clusterId" type="number" min="1" required></label>
-        <label>月份 <input name="month" type="month" required></label>
-        <button>查询</button></form>
-        <dl><dt>采购额</dt><dd id="procurement">—</dd><dt>节省额</dt><dd id="savings">—</dd>
-        <dt>平台服务费</dt><dd id="platform_fee">—</dd></dl><p role="status"></p></main>
-        <script>
-        const form = document.querySelector('form');
-        const status = document.querySelector('[role=status]');
-        form.addEventListener('submit', async event => {
-          event.preventDefault();
-          const fields = ['procurement', 'savings', 'platform_fee'];
-          fields.forEach(key => document.getElementById(key).textContent = '—');
-          status.textContent = '正在查询';
-          try {
-            const response = await fetch('/api/group-buying/public/ledger?' + new URLSearchParams(new FormData(form)));
-            if (!response.ok) throw new Error();
-            const ledger = await response.json();
-            fields.forEach(key => document.getElementById(key).textContent = Number(ledger[key]).toFixed(2) + ' 元');
-            status.textContent = '';
-          } catch {
-            status.textContent = '查询失败，请检查簇编号和月份后重试。';
-          }
-        });
-        </script></html>
-        """, "text/html; charset=utf-8");
-
-    private static async Task<IResult> LedgerAsync(IConfiguration config,long clusterId,string month,CancellationToken ct)
+    internal static async Task<IResult> LedgerAsync(IConfiguration config,long clusterId,string month,CancellationToken ct)
     {
         if (!DateOnly.TryParseExact(month+"-01","yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture,
             System.Globalization.DateTimeStyles.None,out var period)) return Results.BadRequest();

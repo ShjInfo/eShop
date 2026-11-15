@@ -4,7 +4,7 @@ using System.Security.Claims;
 
 namespace eShop.PlatformAdmin.API;
 
-public sealed record PlatformMessage(Guid Id,Guid ThreadId,Guid? ReplyToMessageId,string Subject,string Text,string FromName,bool IsRead,bool IsIncoming,DateTime CreatedOnUtc,Guid? ApplicationId=null)
+public sealed record PlatformMessage(Guid Id,Guid ThreadId,Guid? ReplyToMessageId,string Subject,string Text,string FromName,bool IsRead,bool IsIncoming,DateTime CreatedOnUtc,Guid? ApplicationId=null,bool IsGroupBuying=false)
 { public IReadOnlyList<MessageAttachmentInfo> Attachments {get;set;}=[]; }
 public sealed record UnreadMessageCount(int Count);
 public sealed record ClearMessageInbox(Guid[]? Ids,bool ReadOnly=false);
@@ -15,7 +15,7 @@ public sealed partial class PlatformAdminRepository
 {
     private const string RecipientSql="(ToSubject=@subject OR (ToSubject IS NULL AND ToPersonGuid=@person))";
     private const string SenderSql="(FromSubject=@subject OR (FromSubject IS NULL AND FromPersonGuid=@person))";
-    private const string MessageSelect="SELECT Id,ThreadId,ReplyToMessageId,Subject,Text,FromName,IsRead,CAST(CASE WHEN "+RecipientSql+" THEN 1 ELSE 0 END AS boolean) IsIncoming,CreatedOnUtc,ApplicationId FROM dbo.PlatformPrivateMessage ";
+    private const string MessageSelect="SELECT Id,ThreadId,ReplyToMessageId,Subject,Text,FromName,IsRead,CAST(CASE WHEN "+RecipientSql+" THEN 1 ELSE 0 END AS boolean) IsIncoming,CreatedOnUtc,ApplicationId,coalesce(FromSubject='group-buying',false) AS IsGroupBuying FROM dbo.PlatformPrivateMessage ";
     public async Task<IReadOnlyList<PlatformMessage>> GetApplicationMessagesAsync(Guid applicationId,string subject,Guid? person,CancellationToken ct)
     {
         await using var connection=new NpgsqlConnection(_connectionString);
@@ -66,6 +66,7 @@ public sealed partial class PlatformAdminRepository
             if(existing.FromSubject!=subject||existing.ReplyToMessageId!=parentId||existing.Text!=body)throw new ShopRegistrationException("该回复已提交，请刷新会话后再操作。",409);
             await transaction.CommitAsync(ct);return;
         }
+        if(parent.FromSubject=="group-buying")throw new ShopRegistrationException("集采通知无需回复。",409);
         if(parent.FromSubject is null&&parent.FromPersonGuid is null)throw new ShopRegistrationException("原发送人身份缺失，暂不能回复。",409);
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO dbo.PlatformPrivateMessage(Id,ThreadId,ReplyToMessageId,ShopId,FromSubject,FromPersonGuid,FromName,ToSubject,ToPersonGuid,Subject,Text,ApplicationId)

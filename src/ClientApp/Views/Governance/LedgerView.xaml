@@ -5,12 +5,20 @@
              Title="平台公开月度账本">
     <ScrollView>
         <VerticalStackLayout Padding="20" Spacing="14">
+            <HorizontalStackLayout Spacing="12">
+                <Button x:Name="PlatformTab" Text="平台" IsEnabled="False" Clicked="OnTab" />
+                <Button x:Name="GroupBuyingTab" Text="集采" Clicked="OnTab" />
+            </HorizontalStackLayout>
+            <VerticalStackLayout x:Name="ClusterPanel" IsVisible="False" Spacing="6">
+                <Label Text="簇编号" />
+                <Entry x:Name="ClusterId" Placeholder="请输入簇编号" Keyboard="Numeric" TextChanged="OnClusterChanged" />
+            </VerticalStackLayout>
             <Label Text="账本月份" />
             <DatePicker x:Name="MonthPicker" Format="yyyy-MM" />
             <Button x:Name="QueryButton" Text="查询" Clicked="OnQuery" />
             <Label x:Name="Status" />
             <Label x:Name="Summary" LineBreakMode="WordWrap" />
-            <HorizontalStackLayout Spacing="12">
+            <HorizontalStackLayout x:Name="ExportPanel" Spacing="12">
                 <Button x:Name="PdfButton" Text="导出 PDF" IsEnabled="False" Clicked="OnExport" />
                 <Button x:Name="CsvButton" Text="导出 CSV" IsEnabled="False" Clicked="OnExport" />
             </HorizontalStackLayout>

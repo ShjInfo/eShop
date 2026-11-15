@@ -38,6 +38,25 @@ public sealed class AccountMessagingController(UserManager<ApplicationUser> user
         return Ok(new { Subject = recipient.Id, UserName = recipient.UserName });
     }
 
+    [HttpGet("procurement-finance")]
+    public async Task<IActionResult> ProcurementFinanceRecipients()
+    {
+        var access = await Check();
+        if (access is not NoContentResult) return access;
+        var subject = User.FindFirst("sub")?.Value ??
+            User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var actor = await users.FindByIdAsync(subject!);
+        const string role = "PlatformProcurementFinance";
+        if (actor is null || !await users.IsInRoleAsync(actor, role)) return Forbid("Bearer");
+
+        var recipients = new List<string>();
+        foreach (var user in await users.GetUsersInRoleAsync(role))
+            if (user.LockoutEnd <= DateTimeOffset.UtcNow || user.LockoutEnd is null)
+                if (await users.IsInRoleAsync(user, "Registered") && !await users.IsInRoleAsync(user, "Guests"))
+                    recipients.Add(user.Id);
+        return Ok(recipients);
+    }
+
     [HttpGet("contacts")]
     public async Task<IActionResult> Contacts()
     {
