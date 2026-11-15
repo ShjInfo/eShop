@@ -43,10 +43,18 @@ internal static class B3RuntimeDiagnostics
         WritePath("cache", () => FileSystem.CacheDirectory);
         WritePath("localApplicationData", () => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
         WritePath("temp", Path.GetTempPath);
+#if WINDOWS
+        B3TokenDiagnostics.RecordEnvironment();
+#endif
     });
 
     internal static void RecordCandidate(int index, string? path) => Record(() =>
-        Write($"candidate={index} path={path ?? "<null>"} exists={Directory.Exists(path)} attributes={Attributes(path)}"));
+    {
+        Write($"candidate={index} path={path ?? "<null>"} exists={Directory.Exists(path)} attributes={Attributes(path)}");
+#if WINDOWS
+        if (path is not null) B3TokenDiagnostics.RecordCandidate(index, path);
+#endif
+    });
 
     internal static void RecordCandidateFailure(int index, string? path, Exception error) => Record(() =>
         Write($"candidate={index} path={path ?? "<null>"} failed type={error.GetType().FullName} hr=0x{error.HResult:X8}"));
@@ -100,16 +108,18 @@ internal static class B3RuntimeDiagnostics
         catch (Exception error) { Debug.WriteLine($"B3 diagnosis failed: {error.GetType().FullName} 0x{error.HResult:X8}"); }
     }
 
-    private static void Write(string message)
+    internal static void WriteToken(string message) => Record(() => Write(message, "b3-token.log"));
+
+    private static void Write(string message, string fileName = FileName)
     {
         var line = $"{DateTimeOffset.Now:O} {message}";
         Debug.WriteLine(line);
         lock (Gate)
         {
-            try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, FileName), line + Environment.NewLine); }
+            try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, fileName), line + Environment.NewLine); }
             catch (Exception)
             {
-                File.AppendAllText(Path.Combine(Path.GetTempPath(), FileName), line + Environment.NewLine);
+                File.AppendAllText(Path.Combine(Path.GetTempPath(), fileName), line + Environment.NewLine);
             }
         }
     }
