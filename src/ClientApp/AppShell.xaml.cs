@@ -82,6 +82,8 @@ public partial class AppShell : Shell
         Routing.RegisterRoute("OrderDetail", typeof(OrderDetailView));
         Routing.RegisterRoute("Checkout", typeof(CheckoutView));
         Routing.RegisterRoute("Registration", typeof(RegistrationView));
+        Routing.RegisterRoute("ShopApplication", typeof(ShopApplicationView));
+        Routing.RegisterRoute("ShopApplicationResult", typeof(ShopApplicationResultView));
         Routing.RegisterRoute("ShopBundles",typeof(ShopBundlesView));
         Routing.RegisterRoute("ShopAttributeDefinitions",typeof(ShopAttributeDefinitionsView));
         Routing.RegisterRoute("ShopProductReviews",typeof(ShopProductReviewsView));

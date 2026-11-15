@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase
+    x:Class="eShop.ClientApp.Views.ShopApplicationResultView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:mct="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+    xmlns:models="clr-namespace:eShop.ClientApp.Models.Shops"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views"
+    xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
+    x:DataType="vm:ShopApplicationStatusViewModel"
+    Title="我的申请">
+    <ContentPage.Resources>
+        <mct:IsStringNotNullOrEmptyConverter x:Key="IsNotNullOrEmptyConverter" />
+        <Style x:Key="ApplicationResultButtonStyle" TargetType="Button">
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource WhiteColor}, Dark={StaticResource DarkSurfaceColor}}" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+            <Setter Property="BorderColor" Value="{StaticResource GreenColor}" />
+            <Setter Property="BorderWidth" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="MinimumHeightRequest" Value="48" />
+            <Setter Property="Padding" Value="16,12" />
+            <Setter Property="LineBreakMode" Value="WordWrap" />
+            <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
+            <Setter Property="VisualStateManager.VisualStateGroups">
+                <VisualStateGroupList>
+                    <VisualStateGroup Name="CommonStates">
+                        <VisualState Name="Normal">
+                            <VisualState.Setters>
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource WhiteColor}, Dark={StaticResource DarkSurfaceColor}}" />
+                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState Name="PointerOver">
+                            <VisualState.Setters>
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#F0FAF4, Dark=#1B3929}" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState Name="Pressed">
+                            <VisualState.Setters>
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E8F5EE, Dark=#17452E}" />
+                                <Setter Property="BorderWidth" Value="2" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState Name="Focused">
+                            <VisualState.Setters>
+                                <Setter Property="BorderWidth" Value="2" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState Name="Disabled">
+                            <VisualState.Setters>
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E5E7EB, Dark=#3A3A3A}" />
+                                <Setter Property="TextColor" Value="{AppThemeBinding Light=#4B5563, Dark=#D1D5DB}" />
+                                <Setter Property="BorderColor" Value="{StaticResource SeparatorLineColor}" />
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateGroupList>
+            </Setter>
+        </Style>
+        <Style x:Key="DetailStyle" TargetType="Label">
+            <Setter Property="FontSize" Value="{StaticResource LittleSize}" />
+            <Setter Property="TextColor" Value="{StaticResource TextSecondaryColor}" />
+            <Setter Property="LineBreakMode" Value="WordWrap" />
+        </Style>
+    </ContentPage.Resources>
+    <ScrollView>
+        <VerticalStackLayout MaximumWidthRequest="760" Padding="20" Spacing="16">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="我的申请" FontSize="{StaticResource BigSize}" FontAttributes="Bold" />
+                    <Label Text="查看店铺申请的审核结果与开通进度。" Style="{StaticResource DetailStyle}" />
+                </VerticalStackLayout>
+                <Button Style="{StaticResource ApplicationResultButtonStyle}" Grid.Column="1" Text="刷新状态" Command="{Binding RefreshCommand}" VerticalOptions="Center" />
+            </Grid>
+            <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}" />
+            <Label Text="{Binding Message}" IsVisible="{Binding Message, Converter={StaticResource IsNotNullOrEmptyConverter}}" LineBreakMode="WordWrap" />
+            <VerticalStackLayout Spacing="12" BindableLayout.ItemsSource="{Binding Applications}">
+                <BindableLayout.EmptyView>
+                    <Border Style="{StaticResource CardSurfaceStyle}" Padding="16">
+                        <Label Text="暂无申请记录。" Style="{StaticResource DetailStyle}" />
+                    </Border>
+                </BindableLayout.EmptyView>
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="models:ShopApplicationSummary">
+                        <Border Style="{StaticResource CardSurfaceStyle}" Padding="16">
+                            <VerticalStackLayout Spacing="10">
+                                <Label Text="{Binding Name}" FontSize="{StaticResource MediumSize}" FontAttributes="Bold" />
+                                <Label Text="{Binding StatusText}" FontAttributes="Bold" LineBreakMode="WordWrap" />
+                                <Button Style="{StaticResource ApplicationResultButtonStyle}" Text="检查店铺服务连接" IsVisible="{Binding CanCheckHostedService}" Clicked="OnCheckHostedServiceClicked" />
+                                <Button Style="{StaticResource ApplicationResultButtonStyle}" Text="进入我的店铺管理" IsVisible="{Binding CanCheckHostedService}" Clicked="OnOpenStoreClicked" />
+                                <Label Text="{Binding SubmittedAtText, StringFormat='提交时间：{0}'}" Style="{StaticResource DetailStyle}" />
+                                <Label Text="{Binding ContactName, StringFormat='联系人：{0}'}" Style="{StaticResource DetailStyle}" />
+                                <Label Text="{Binding Phone, StringFormat='联系电话：{0}'}" Style="{StaticResource DetailStyle}" />
+                                <Label Text="{Binding Description, StringFormat='店铺简介：{0}'}" Style="{StaticResource DetailStyle}" />
+                                <Button Style="{StaticResource ApplicationResultButtonStyle}" Text="下载通用安装包（所有店铺共用）" IsVisible="{Binding CanDownloadInstallation}" Clicked="OnDownloadCommonClicked" />
+                                <Button Style="{StaticResource ApplicationResultButtonStyle}" Text="领取本店配置文件" IsVisible="{Binding CanDownloadInstallation}" Clicked="OnDownloadConfigurationClicked" />
+                                <Button Style="{StaticResource ApplicationResultButtonStyle}" Text="查看店铺 Logo" CommandParameter="logo" IsVisible="{Binding HasLogo}" Clicked="OnViewImageClicked" />
+                                <Button Style="{StaticResource ApplicationResultButtonStyle}" Text="查看工商执照" CommandParameter="license" IsVisible="{Binding HasBusinessLicense}" Clicked="OnViewImageClicked" />
+                                <Button Style="{StaticResource ApplicationResultButtonStyle}" Text="查看门面照" CommandParameter="storefront" IsVisible="{Binding HasStorefront}" Clicked="OnViewImageClicked" />
+                                <Label Text="{Binding AgreementSigningText}" Style="{StaticResource DetailStyle}" />
+                                <Button Style="{StaticResource ApplicationResultButtonStyle}" Text="查看签署时协议原文" CommandParameter="source" IsVisible="{Binding HasAgreementSigning}" Clicked="OnViewAgreementArchiveClicked" />
+                                <Button Style="{StaticResource ApplicationResultButtonStyle}" Text="查看签名" CommandParameter="signature" IsVisible="{Binding HasAgreementSignature}" Clicked="OnViewAgreementArchiveClicked" />
+                                <Button Style="{StaticResource ApplicationResultButtonStyle}" Text="查看已签协议文件" CommandParameter="signed" IsVisible="{Binding HasSignedAgreementFile}" Clicked="OnViewAgreementArchiveClicked" />
+                                <Label Text="{Binding DetailsText}" Style="{StaticResource DetailStyle}" /><Label Text="{Binding ReviewText, StringFormat='审核说明：{0}'}" Style="{StaticResource DetailStyle}" />
+                                <Label Text="{Binding ShopId, StringFormat='店铺编号：{0}'}" IsVisible="{Binding HasRegisteredShop}" Style="{StaticResource DetailStyle}" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
+            <Button Style="{StaticResource ApplicationResultButtonStyle}" Text="{Binding ApplyButtonText}" Command="{Binding ApplyAgainCommand}" IsVisible="{Binding CanApplyAgain}" />
+        </VerticalStackLayout>
+    </ScrollView>
+</views:ContentPageBase>

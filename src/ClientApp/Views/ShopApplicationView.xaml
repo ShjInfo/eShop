@@ -1,4 +1,619 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<views:ContentPageBase x:Class="eShop.ClientApp.Views.ShopApplicationView" xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:views="clr-namespace:eShop.ClientApp.Views" Title="申请店铺">
-    <ScrollView><VerticalStackLayout Margin="16,12" Spacing="12"><Label FontAttributes="Bold" FontSize="20" Text="申请自己的店铺" /><Label Text="填写店铺信息后提交申请，审核通过后即可进行店铺管理。" TextColor="{StaticResource LightTextColor}" /><Entry Placeholder="店铺名称" /><Entry Placeholder="联系人" /><Entry Placeholder="联系电话" /><Editor AutoSize="TextChanges" HeightRequest="100" Placeholder="申请说明" /><Button Text="提交申请" /></VerticalStackLayout></ScrollView>
+<views:ContentPageBase
+    x:Class="eShop.ClientApp.Views.ShopApplicationView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:mct="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views"
+    xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
+    xmlns:models="clr-namespace:eShop.ClientApp.Models.Shops"
+    x:DataType="vm:ShopApplicationViewModel"
+    Title="申请店铺">
+
+    <!--
+      与 ShopRegistrationView / AuthFormStyles 共用同一套约定：
+      颜色引用 Colors.xaml（页面内不出现内联十六进制值），字号取 Styles.xaml 的尺寸令牌，
+      卡片外形复用 InteractionStyles.xaml 的 CardSurfaceStyle，输入控件统一为「描边容器 + 透明 Entry」，
+      深色主题下次要文字改用更亮的 TextTertiaryColor。申请进度在独立的结果页查看。
+    -->
+    <ContentPage.Resources>
+        <ResourceDictionary>
+
+            <mct:IsStringNotNullOrEmptyConverter x:Key="IsNotNullOrEmptyConverter" />
+            <mct:IsNotNullConverter x:Key="IsNotNullConverter" />
+
+            <!--  =====  文字层次  =====  -->
+            <Style x:Key="PageTitleStyle" TargetType="Label">
+                <Setter Property="FontAttributes" Value="Bold" />
+                <Setter Property="FontSize" Value="{StaticResource BigSize}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+            </Style>
+
+            <Style x:Key="PageSubtitleStyle" TargetType="Label">
+                <Setter Property="FontSize" Value="{StaticResource MidMediumSize}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryColor}, Dark={StaticResource TextTertiaryColor}}" />
+            </Style>
+
+            <Style x:Key="SectionTitleStyle" TargetType="Label">
+                <Setter Property="FontAttributes" Value="Bold" />
+                <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+                <Setter Property="VerticalOptions" Value="Center" />
+            </Style>
+
+            <Style x:Key="SubsectionTitleStyle" TargetType="Label">
+                <Setter Property="FontAttributes" Value="Bold" />
+                <Setter Property="FontSize" Value="{StaticResource MidMediumSize}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryColor}, Dark={StaticResource TextTertiaryColor}}" />
+            </Style>
+
+            <!--  字段名：紧贴其下的输入容器  -->
+            <Style x:Key="FieldLabelStyle" TargetType="Label">
+                <Setter Property="FontSize" Value="{StaticResource LittleSize}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryColor}, Dark={StaticResource TextTertiaryColor}}" />
+            </Style>
+
+            <Style
+                x:Key="SpacedFieldLabelStyle"
+                BasedOn="{StaticResource FieldLabelStyle}"
+                TargetType="Label">
+                <Setter Property="Margin" Value="0,8,0,0" />
+            </Style>
+
+            <Style x:Key="HintLabelStyle" TargetType="Label">
+                <Setter Property="FontSize" Value="{StaticResource LittleSize}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryColor}, Dark={StaticResource TextTertiaryColor}}" />
+                <Setter Property="LineBreakMode" Value="WordWrap" />
+            </Style>
+
+            <!--  =====  容器  =====  -->
+            <Style
+                x:Key="PanelCardStyle"
+                BasedOn="{StaticResource CardSurfaceStyle}"
+                TargetType="Border">
+                <Setter Property="Padding" Value="16" />
+            </Style>
+
+            <!--  页头徽标：品牌渐变圆底 + 白色店铺图标  -->
+            <Style x:Key="HeroBadgeStyle" TargetType="Border">
+                <Setter Property="WidthRequest" Value="64" />
+                <Setter Property="HeightRequest" Value="64" />
+                <Setter Property="StrokeThickness" Value="0" />
+                <Setter Property="StrokeShape" Value="RoundRectangle 32" />
+                <Setter Property="VerticalOptions" Value="Center" />
+                <Setter Property="Background">
+                    <Setter.Value>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="{StaticResource GreenColor}" Offset="0.0" />
+                            <GradientStop Color="{StaticResource AccentColor}" Offset="1.0" />
+                        </LinearGradientBrush>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!--  输入容器：底与描边由它提供，Entry / Editor 自身透明，避免两层边框  -->
+            <Style x:Key="FieldBorderStyle" TargetType="Border">
+                <Setter Property="HeightRequest" Value="48" />
+                <Setter Property="Padding" Value="12,0" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor}, Dark={StaticResource DarkSurfaceColor}}" />
+                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource SeparatorLineColor}, Dark={StaticResource DarkSurfaceColor}}" />
+                <Setter Property="StrokeThickness" Value="1" />
+                <Setter Property="StrokeShape" Value="RoundRectangle 8" />
+            </Style>
+
+            <Style x:Key="FieldEntryStyle" TargetType="Entry">
+                <Setter Property="BackgroundColor" Value="Transparent" />
+                <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
+                <Setter Property="HorizontalOptions" Value="Fill" />
+                <Setter Property="PlaceholderColor" Value="{StaticResource PlaceholderTextColor}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+                <Setter Property="VerticalOptions" Value="Center" />
+            </Style>
+
+            <Style x:Key="EditorBorderStyle" TargetType="Border">
+                <Setter Property="Padding" Value="12,8" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor}, Dark={StaticResource DarkSurfaceColor}}" />
+                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource SeparatorLineColor}, Dark={StaticResource DarkSurfaceColor}}" />
+                <Setter Property="StrokeThickness" Value="1" />
+                <Setter Property="StrokeShape" Value="RoundRectangle 8" />
+            </Style>
+
+            <Style x:Key="EditorStyle" TargetType="Editor">
+                <Setter Property="AutoSize" Value="TextChanges" />
+                <Setter Property="BackgroundColor" Value="Transparent" />
+                <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
+                <Setter Property="MinimumHeightRequest" Value="96" />
+                <Setter Property="PlaceholderColor" Value="{StaticResource PlaceholderTextColor}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+            </Style>
+
+            <!--  图片预览框：固定尺寸，未选图片时整块不显示  -->
+            <Style x:Key="PreviewBorderStyle" TargetType="Border">
+                <Setter Property="Padding" Value="6" />
+                <Setter Property="HorizontalOptions" Value="Start" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor}, Dark={StaticResource DarkBackgroundColor}}" />
+                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource SeparatorLineColor}, Dark={StaticResource DarkBackgroundColor}}" />
+                <Setter Property="StrokeThickness" Value="1" />
+                <Setter Property="StrokeShape" Value="RoundRectangle 8" />
+            </Style>
+
+            <!--  =====  操作  =====  -->
+            <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+                <Setter Property="BackgroundColor" Value="{StaticResource GreenColor}" />
+                <Setter Property="TextColor" Value="{StaticResource WhiteColor}" />
+                <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
+                <Setter Property="FontAttributes" Value="None" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="16,0" />
+                <Setter Property="MinimumHeightRequest" Value="44" />
+                <Setter Property="VisualStateManager.VisualStateGroups">
+                    <VisualStateGroupList>
+                        <VisualStateGroup Name="CommonStates">
+                            <VisualState Name="Normal" />
+                            <VisualState Name="Disabled">
+                                <VisualState.Setters>
+                                    <Setter Property="BackgroundColor" Value="{StaticResource DisabledSurfaceColor}" />
+                                    <Setter Property="TextColor" Value="{StaticResource TextSecondaryColor}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateGroupList>
+                </Setter>
+            </Style>
+
+            <!--  次操作：描边按钮；文字与描边统一用较深的 AccentColor，保证小字号可读  -->
+            <Style x:Key="GhostButtonStyle" TargetType="Button">
+                <Setter Property="BackgroundColor" Value="Transparent" />
+                <Setter Property="BorderColor" Value="{StaticResource AccentColor}" />
+                <Setter Property="BorderWidth" Value="1" />
+                <Setter Property="TextColor" Value="{StaticResource AccentColor}" />
+                <Setter Property="FontSize" Value="{StaticResource MidMediumSize}" />
+                <Setter Property="FontAttributes" Value="None" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="14,0" />
+                <Setter Property="MinimumHeightRequest" Value="40" />
+                <Setter Property="VisualStateManager.VisualStateGroups">
+                    <VisualStateGroupList>
+                        <VisualStateGroup Name="CommonStates">
+                            <VisualState Name="Normal" />
+                            <VisualState Name="Disabled">
+                                <VisualState.Setters>
+                                    <Setter Property="BackgroundColor" Value="Transparent" />
+                                    <Setter Property="BorderColor" Value="{StaticResource SeparatorLineColor}" />
+                                    <Setter Property="TextColor" Value="{StaticResource TextTertiaryColor}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateGroupList>
+                </Setter>
+            </Style>
+
+            <!--  文字链接：刷新分类和协议这类次要动作  -->
+            <Style x:Key="LinkButtonStyle" TargetType="Button">
+                <Setter Property="BackgroundColor" Value="Transparent" />
+                <Setter Property="BorderWidth" Value="0" />
+                <Setter Property="TextColor" Value="{StaticResource AccentColor}" />
+                <Setter Property="FontSize" Value="{StaticResource MidMediumSize}" />
+                <Setter Property="FontAttributes" Value="None" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="MinimumHeightRequest" Value="36" />
+                <Setter Property="HorizontalOptions" Value="Start" />
+                <Setter Property="VisualStateManager.VisualStateGroups">
+                    <VisualStateGroupList>
+                        <VisualStateGroup Name="CommonStates">
+                            <VisualState Name="Normal" />
+                            <VisualState Name="Disabled">
+                                <VisualState.Setters>
+                                    <Setter Property="BackgroundColor" Value="Transparent" />
+                                    <Setter Property="TextColor" Value="{StaticResource TextTertiaryColor}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateGroupList>
+                </Setter>
+            </Style>
+
+                    <Style x:Key="AutomaticIssueStyle" TargetType="Label">
+                <Setter Property="FontSize" Value="{StaticResource LittleSize}" />
+                <Setter Property="FontAttributes" Value="Bold" />
+                <Setter Property="LineBreakMode" Value="WordWrap" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource ValidationErrorTextColor}, Dark={StaticResource DarkValidationErrorTextColor}}" />
+            </Style>
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <ScrollView x:Name="ApplicationScroll">
+        <!--  宽屏限制阅读宽度，窄屏自动铺满；沿用原页面的 MaximumWidthRequest 组合  -->
+        <VerticalStackLayout
+            MaximumWidthRequest="760"
+            Padding="20"
+            Spacing="16">
+
+            <!--  =====  页头  =====  -->
+            <VerticalStackLayout Spacing="6">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                    <Border Style="{StaticResource HeroBadgeStyle}">
+                        <!--
+                          Material Symbols「storefront」（Apache-2.0），取自 google/material-design-icons。
+                          构建期由 MauiImage 把 SVG 栅格化成 PNG，所以这里必须引用 .png；
+                          纯装饰图形，读屏时跳过。
+                        -->
+                        <Image
+                            Aspect="AspectFit"
+                            AutomationProperties.IsInAccessibleTree="False"
+                            HeightRequest="38"
+                            Source="shop_storefront_badge.png"
+                            WidthRequest="38" />
+                    </Border>
+                    <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                        <Label Style="{StaticResource PageTitleStyle}" Text="申请自己的店铺" />
+                        <Label Style="{StaticResource PageSubtitleStyle}" Text="提交申请后由平台审核，审核通过后平台为您完成店主授权与店铺开通。" />
+                    </VerticalStackLayout>
+                </Grid>
+                <Label Style="{StaticResource HintLabelStyle}" Text="同一账号同时只能有一条待审核申请；开通后重新打开应用即可自动同步店铺管理权限。" />
+            </VerticalStackLayout>
+
+            <!--  =====  申请资料  =====  -->
+            <VerticalStackLayout Spacing="6">
+                <Label Text="暂时填不完整也可以保存草稿。保存到后台后，同一账号下次打开会恢复；只有点击“提交申请”才会进入审核。"
+                    Style="{StaticResource HintLabelStyle}" />
+                <Button Text="保存草稿到后台" IsEnabled="{Binding CanSaveDraft}" Clicked="OnSaveDraftClicked" Style="{StaticResource GhostButtonStyle}" />
+                <Label Text="{Binding DraftStatusText}" IsVisible="{Binding DraftStatusText, Converter={StaticResource IsNotNullOrEmptyConverter}}" LineBreakMode="WordWrap" />
+                <Label Text="有尚未保存的修改，请再次点击“保存草稿到后台”。" IsVisible="{Binding IsDraftDirty}" FontAttributes="Bold" LineBreakMode="WordWrap" />
+            </VerticalStackLayout>
+            <Border
+                IsEnabled="{Binding CanSubmit}"
+                Style="{StaticResource PanelCardStyle}">
+                <VerticalStackLayout Spacing="12">
+                    <Label Style="{StaticResource SectionTitleStyle}" Text="申请资料" />
+
+                    <Label Style="{StaticResource SubsectionTitleStyle}" Text="基本信息" />
+                    <VerticalStackLayout Spacing="6">
+                        <Label Style="{StaticResource FieldLabelStyle}" Text="店铺名称 *" />
+                        <Border Style="{StaticResource FieldBorderStyle}">
+                            <Entry
+                                MaxLength="400"
+                                Placeholder="请输入店铺名称"
+                                SemanticProperties.Description="店铺名称"
+                                Style="{StaticResource FieldEntryStyle}"
+                                Text="{Binding Name}" />
+                        </Border>
+                        <Label Text="{Binding NameIssue}" IsVisible="{Binding NameIssue, Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource AutomaticIssueStyle}" />
+
+                        <Label Style="{StaticResource SpacedFieldLabelStyle}" Text="联系人 *" />
+                        <Border Style="{StaticResource FieldBorderStyle}">
+                            <Entry
+                                MaxLength="200"
+                                Placeholder="请输入联系人姓名"
+                                SemanticProperties.Description="联系人"
+                                Style="{StaticResource FieldEntryStyle}"
+                                Text="{Binding ContactName}" />
+                        </Border>
+                        <Label Text="{Binding ContactNameIssue}" IsVisible="{Binding ContactNameIssue, Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource AutomaticIssueStyle}" />
+
+                        <Label Style="{StaticResource SpacedFieldLabelStyle}" Text="联系电话 *" />
+                        <Border Style="{StaticResource FieldBorderStyle}">
+                            <Entry
+                                Keyboard="Telephone"
+                                MaxLength="50"
+                                Placeholder="请输入联系电话"
+                                SemanticProperties.Description="联系电话"
+                                Style="{StaticResource FieldEntryStyle}"
+                                Text="{Binding Phone}" />
+                        </Border>
+                        <Label Text="{Binding PhoneIssue}" IsVisible="{Binding PhoneIssue, Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource AutomaticIssueStyle}" />
+                    </VerticalStackLayout>
+
+                    <Label Style="{StaticResource SubsectionTitleStyle}" Text="开店方式" />
+                    <VerticalStackLayout Spacing="6">
+                        <Label Style="{StaticResource FieldLabelStyle}" Text="店铺分类" />
+                        <Button
+                            Clicked="OnPickCategoryClicked"
+                            SemanticProperties.Description="选择店铺分类"
+                            Style="{StaticResource GhostButtonStyle}"
+                            Text="{Binding CategoryDisplayText}" />
+                        <Label Text="{Binding CategoryIdIssue}" IsVisible="{Binding CategoryIdIssue, Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource AutomaticIssueStyle}" />
+                        <Label
+                            IsVisible="{Binding OptionsMessage, Converter={StaticResource IsNotNullOrEmptyConverter}}"
+                            Style="{StaticResource HintLabelStyle}"
+                            Text="{Binding OptionsMessage}" />
+                        <Button
+                            Command="{Binding RefreshCommand}"
+                            SemanticProperties.Description="刷新分类和协议"
+                            Style="{StaticResource LinkButtonStyle}"
+                            Text="刷新分类和协议" />
+
+                        <Label Style="{StaticResource SpacedFieldLabelStyle}" Text="服务器承载方式 *" />
+                        <Picker
+                            ItemsSource="{Binding HostingOptions}"
+                            SelectedIndex="{Binding HostingIndex}"
+                            SemanticProperties.Description="服务器承载方式"
+                            Title="选择承载方式" />
+                        <Label Text="{Binding HostingIndexIssue}" IsVisible="{Binding HostingIndexIssue, Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource AutomaticIssueStyle}" />
+                        <Label Style="{StaticResource HintLabelStyle}" Text="自有主机需另行完成部署；平台服务器由平台审核后初始化。" />
+                        <VerticalStackLayout IsVisible="{Binding IsSelfHosted}" Spacing="6">
+                            <Label Style="{StaticResource FieldLabelStyle}" Text="对外访问网址（资料留存，可选）" />
+                            <Entry Text="{Binding ExternalUrl}" MaxLength="400" Keyboard="Url" Placeholder="例如 https://shop.example.com" />
+                            <Label Style="{StaticResource HintLabelStyle}" Text="已有对外访问网址可填写留档，没有则留空。平台统一走自身代理技术线路，不使用此网址访问店铺；内部标识由系统自动分配。" />
+                            <Label Text="{Binding ExternalUrlIssue}" IsVisible="{Binding ExternalUrlIssue, Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource AutomaticIssueStyle}" />
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+
+                    <Label Style="{StaticResource SubsectionTitleStyle}" Text="店铺位置（必选）" />
+                    <VerticalStackLayout Spacing="6">
+                        <Label Style="{StaticResource FieldLabelStyle}" Text="详细地址或位置说明" />
+                        <Border Style="{StaticResource FieldBorderStyle}">
+                            <Entry
+                                MaxLength="500"
+                                Placeholder="填写详细地址或位置说明"
+                                SemanticProperties.Description="店铺位置"
+                                Style="{StaticResource FieldEntryStyle}"
+                                Text="{Binding Location}" />
+                        </Border>
+                        <Label Text="{Binding LocationIssue}" IsVisible="{Binding LocationIssue, Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource AutomaticIssueStyle}" />
+                        <Label Style="{StaticResource HintLabelStyle}" Text="{Binding CoordinatesText}" />
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button
+                                Clicked="OnPickLocationClicked"
+                                SemanticProperties.Description="从地图选点"
+                                Style="{StaticResource GhostButtonStyle}"
+                                Text="从地图选点" />
+                            <Button
+                                Grid.Column="1"
+                                Command="{Binding ClearLocationCommand}"
+                                SemanticProperties.Description="清除位置"
+                                Style="{StaticResource GhostButtonStyle}"
+                                Text="清除位置" />
+                        </Grid>
+                    </VerticalStackLayout>
+
+                    <Label Style="{StaticResource SubsectionTitleStyle}" Text="店铺简介" />
+                    <VerticalStackLayout Spacing="6">
+                        <Border Style="{StaticResource EditorBorderStyle}">
+                            <Editor
+                                Placeholder="介绍店铺的主营内容、特色与营业时间"
+                                SemanticProperties.Description="店铺简介"
+                                Style="{StaticResource EditorStyle}"
+                                Text="{Binding Description}" />
+                        </Border>
+                        <Label Text="{Binding DescriptionIssue}" IsVisible="{Binding DescriptionIssue, Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource AutomaticIssueStyle}" />
+                        <Label Style="{StaticResource HintLabelStyle}" Text="可选，最多 4000 字。" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <!--  =====  店铺材料与协议  =====  -->
+            <Border
+                IsEnabled="{Binding CanSubmit}"
+                Style="{StaticResource PanelCardStyle}">
+                <VerticalStackLayout Spacing="12">
+                    <Label Style="{StaticResource SectionTitleStyle}" Text="店铺材料与协议" />
+
+                    <Label Style="{StaticResource SubsectionTitleStyle}" Text="店铺图片（可选）" />
+                    <Label Style="{StaticResource HintLabelStyle}" Text="支持 JPG、PNG，每张最多 5 MB。图片随申请提交，仅申请本人和平台管理员可查看。" />
+
+                    <VerticalStackLayout Spacing="6">
+                        <Label Style="{StaticResource FieldLabelStyle}" Text="店铺 Logo" />
+                        <Border IsVisible="{Binding Logo, Converter={StaticResource IsNotNullConverter}}" Style="{StaticResource PreviewBorderStyle}">
+                            <Image
+                                Aspect="AspectFit"
+                                HeightRequest="96"
+                                Source="{Binding LogoPreview}"
+                                WidthRequest="160" />
+                        </Border>
+                        <Label Style="{StaticResource HintLabelStyle}" Text="{Binding LogoFileName}" />
+                        <Label Text="{Binding LogoIssue}" IsVisible="{Binding LogoIssue, Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource AutomaticIssueStyle}" />
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button
+                                Clicked="OnPickImageClicked"
+                                CommandParameter="logo"
+                                SemanticProperties.Description="选择或更换店铺 Logo"
+                                Style="{StaticResource GhostButtonStyle}"
+                                Text="选择／更换" />
+                            <Button
+                                Grid.Column="1"
+                                Command="{Binding RemoveImageCommand}"
+                                CommandParameter="logo"
+                                SemanticProperties.Description="移除店铺 Logo"
+                                Style="{StaticResource GhostButtonStyle}"
+                                Text="移除" />
+                        </Grid>
+
+                        <Label Style="{StaticResource SpacedFieldLabelStyle}" Text="工商执照" />
+                        <Border IsVisible="{Binding BusinessLicense, Converter={StaticResource IsNotNullConverter}}" Style="{StaticResource PreviewBorderStyle}">
+                            <Image
+                                Aspect="AspectFit"
+                                HeightRequest="96"
+                                Source="{Binding LicensePreview}"
+                                WidthRequest="160" />
+                        </Border>
+                        <Label Style="{StaticResource HintLabelStyle}" Text="{Binding LicenseFileName}" />
+                        <Label Text="{Binding BusinessLicenseIssue}" IsVisible="{Binding BusinessLicenseIssue, Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource AutomaticIssueStyle}" />
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button
+                                Clicked="OnPickImageClicked"
+                                CommandParameter="license"
+                                SemanticProperties.Description="选择或更换工商执照"
+                                Style="{StaticResource GhostButtonStyle}"
+                                Text="选择／更换" />
+                            <Button
+                                Grid.Column="1"
+                                Command="{Binding RemoveImageCommand}"
+                                CommandParameter="license"
+                                SemanticProperties.Description="移除工商执照"
+                                Style="{StaticResource GhostButtonStyle}"
+                                Text="移除" />
+                        </Grid>
+
+                        <Label Style="{StaticResource SpacedFieldLabelStyle}" Text="实际店铺门面照" />
+                        <Border IsVisible="{Binding Storefront, Converter={StaticResource IsNotNullConverter}}" Style="{StaticResource PreviewBorderStyle}">
+                            <Image
+                                Aspect="AspectFit"
+                                HeightRequest="96"
+                                Source="{Binding StorefrontPreview}"
+                                WidthRequest="160" />
+                        </Border>
+                        <Label Style="{StaticResource HintLabelStyle}" Text="{Binding StorefrontFileName}" />
+                        <Label Text="{Binding StorefrontIssue}" IsVisible="{Binding StorefrontIssue, Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource AutomaticIssueStyle}" />
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button
+                                Clicked="OnPickImageClicked"
+                                CommandParameter="storefront"
+                                SemanticProperties.Description="选择或更换门面照"
+                                Style="{StaticResource GhostButtonStyle}"
+                                Text="选择／更换" />
+                            <Button
+                                Grid.Column="1"
+                                Command="{Binding RemoveImageCommand}"
+                                CommandParameter="storefront"
+                                SemanticProperties.Description="移除门面照"
+                                Style="{StaticResource GhostButtonStyle}"
+                                Text="移除" />
+                        </Grid>
+                    </VerticalStackLayout>
+
+                    <Label Style="{StaticResource SubsectionTitleStyle}" Text="平台协议" />
+                    <VerticalStackLayout Spacing="6">
+                        <Label Style="{StaticResource HintLabelStyle}" Text="{Binding AgreementName}" />
+                        <Label Text="{Binding AgreementVersionIssue}" IsVisible="{Binding AgreementVersionIssue, Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource HintLabelStyle}" />
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button
+                                Clicked="OnViewAgreementClicked"
+                                SemanticProperties.Description="查看平台协议"
+                                Style="{StaticResource GhostButtonStyle}"
+                                Text="查看协议" />
+                            <Button
+                                Grid.Column="1"
+                                Clicked="OnDownloadAgreementClicked"
+                                SemanticProperties.Description="下载平台协议"
+                                Style="{StaticResource GhostButtonStyle}"
+                                Text="下载协议" />
+                        </Grid>
+                        <Label Style="{StaticResource HintLabelStyle}" Text="签署留档（可选）：请先查看或下载当前协议。可在线手写签名，或上传已签字／盖章的 PDF、JPG、PNG 文件（最大 5 MB），也可同时提供。" />
+                    </VerticalStackLayout>
+
+                    <Label Style="{StaticResource SubsectionTitleStyle}" Text="签署留档（可选）" />
+                    <VerticalStackLayout Spacing="6">
+                        <Label Style="{StaticResource HintLabelStyle}" Text="可点击“保存草稿到后台”暂存未完成的签署资料。填写姓名、完成签名或上传文件并勾选确认后，点击“提交申请”正式留档。平台保存协议原文及版本、签署账号、姓名、时间、签名和已签文件，仅供申请本人及平台审核查阅。选择文件或保存签名仅录入本页，仍需保存草稿或提交申请才上传；当前模板仅供测试，正式协议发布后需重新签署。" />
+
+                        <Label Style="{StaticResource FieldLabelStyle}" Text="签署人姓名（签署时必填）" />
+                        <Border Style="{StaticResource FieldBorderStyle}">
+                            <Entry
+                                MaxLength="200"
+                                Placeholder="请输入签署人姓名"
+                                SemanticProperties.Description="协议签署人姓名"
+                                Style="{StaticResource FieldEntryStyle}"
+                                Text="{Binding AgreementSignerName}" />
+                        </Border>
+                        <Label Text="{Binding AgreementSignerNameIssue}" IsVisible="{Binding AgreementSignerNameIssue, Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource AutomaticIssueStyle}" />
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button
+                                Clicked="OnSignAgreementClicked"
+                                SemanticProperties.Description="手写签署协议"
+                                Style="{StaticResource GhostButtonStyle}"
+                                Text="手写签署协议" />
+                            <Button
+                                Grid.Column="1"
+                                Clicked="OnUploadSignedAgreementClicked"
+                                SemanticProperties.Description="上传或更换已签协议"
+                                Style="{StaticResource GhostButtonStyle}"
+                                Text="上传／更换" />
+                        </Grid>
+
+                        <Label Style="{StaticResource HintLabelStyle}" Text="{Binding SignatureStatus}" />
+                        <Label Text="{Binding AgreementFilesIssue}" IsVisible="{Binding AgreementFilesIssue, Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource AutomaticIssueStyle}" />
+
+                        <!--  签名是深色笔迹，垫白底保证深色主题下也能看清  -->
+                        <Border
+                            IsVisible="{Binding AgreementSignature, Converter={StaticResource IsNotNullConverter}}"
+                            Style="{StaticResource PreviewBorderStyle}">
+                            <Image
+                                Aspect="AspectFit"
+                                BackgroundColor="{StaticResource WhiteColor}"
+                                HeightRequest="96"
+                                Source="{Binding AgreementSignaturePreview}"
+                                WidthRequest="240" />
+                        </Border>
+
+                        <Label Style="{StaticResource HintLabelStyle}" Text="{Binding SignedAgreementFileName}" />
+
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <CheckBox
+                                IsChecked="{Binding AgreementConfirmed}"
+                                SemanticProperties.Description="我已阅读本版本协议，确认签署并提交平台留档"
+                                VerticalOptions="Center" />
+                            <Label
+                                Grid.Column="1"
+                                LineBreakMode="WordWrap"
+                                Text="我已阅读本版本协议，确认签署并提交平台留档。"
+                                VerticalOptions="Center" />
+                        </Grid>
+
+                        <Label Text="{Binding AgreementConfirmedIssue}" IsVisible="{Binding AgreementConfirmedIssue, Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource AutomaticIssueStyle}" />
+                        <Button
+                            Command="{Binding ClearAgreementSigningCommand}"
+                            SemanticProperties.Description="清除签署资料"
+                            Style="{StaticResource LinkButtonStyle}"
+                            Text="清除签署资料" />
+
+                        <Label
+                            IsVisible="{Binding AgreementSigningMessage, Converter={StaticResource IsNotNullOrEmptyConverter}}"
+                            Style="{StaticResource HintLabelStyle}"
+                            Text="{Binding AgreementSigningMessage}" />
+                        <Button Text="使用新版协议并重新签署" IsVisible="{Binding HasNewerAgreement}" Command="{Binding SwitchToLatestAgreementCommand}" Style="{StaticResource LinkButtonStyle}" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <Border Style="{StaticResource PanelCardStyle}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="后台自动检查" Style="{StaticResource SectionTitleStyle}" />
+                    <Label Text="{Binding AutomaticCheckStatus}" LineBreakMode="WordWrap" />
+                    <ActivityIndicator IsRunning="{Binding IsChecking}" IsVisible="{Binding IsChecking}" />
+                    <Button Text="立即检查资料" Command="{Binding CheckNowCommand}" Style="{StaticResource GhostButtonStyle}" />
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding AutomaticIssues}" Spacing="6">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="models:ShopApplicationIssue">
+                                <Label Text="{Binding DisplayText}" LineBreakMode="WordWrap" />
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                    <Label Text="自动检查仅检查资料完整性及系统规则，不代表管理员已审核通过；检查发现问题也可以先保存草稿。" Style="{StaticResource HintLabelStyle}" />
+                </VerticalStackLayout>
+            </Border>
+            <!--  =====  提交与运行状态  =====  -->
+            <VerticalStackLayout Spacing="6">
+                <Button Text="保存草稿到后台" IsEnabled="{Binding CanSaveDraft}" Clicked="OnSaveDraftClicked" Style="{StaticResource GhostButtonStyle}" />
+                <Label Text="{Binding DraftStatusText}" IsVisible="{Binding DraftStatusText, Converter={StaticResource IsNotNullOrEmptyConverter}}" LineBreakMode="WordWrap" />
+                <Border x:Name="SubmissionFeedback" Padding="12" Stroke="{StaticResource ErrorColor}" StrokeShape="RoundRectangle 8"
+                    IsVisible="{Binding Message, Converter={StaticResource IsNotNullOrEmptyConverter}}">
+                    <Label Text="{Binding Message}" FontAttributes="Bold" LineBreakMode="WordWrap"
+                        TextColor="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+                </Border>
+                <Label
+                    IsVisible="{Binding CanSubmit, Converter={StaticResource InverseBoolConverter}}"
+                    Style="{StaticResource HintLabelStyle}"
+                    Text="当前有正在处理的申请或正在提交，暂时不能再次提交。" />
+                <Button
+                    Clicked="OnSubmitApplicationClicked"
+                    IsEnabled="{Binding CanSubmit}"
+                    SemanticProperties.Description="提交申请"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    Text="{Binding SubmitButtonText}" />
+
+                <HorizontalStackLayout IsVisible="{Binding IsWorking}" Spacing="8">
+                    <ActivityIndicator
+                        HeightRequest="18"
+                        IsRunning="{Binding IsWorking}"
+                        WidthRequest="18" />
+                    <Label
+                        Style="{StaticResource HintLabelStyle}"
+                        Text="正在与服务器通信…"
+                        VerticalOptions="Center" />
+                </HorizontalStackLayout>
+            </VerticalStackLayout>
+
+        </VerticalStackLayout>
+    </ScrollView>
 </views:ContentPageBase>
