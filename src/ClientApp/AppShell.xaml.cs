@@ -38,6 +38,12 @@ public partial class AppShell : Shell
     public void SetAuthenticationState(bool value)
     {
         IsAuthenticated = value;
+        if (!value)
+        {
+            SetPlatformAdmin(false);
+            SetShopAdmin(false);
+        }
+
         var loginItem = Items.FirstOrDefault(item => item.Route == "Login");
         if (loginItem is not null) loginItem.IsVisible = !value;
         var mainItem = Items.FirstOrDefault(item => item.Route == "Main");

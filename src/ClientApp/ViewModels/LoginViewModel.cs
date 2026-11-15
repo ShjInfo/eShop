@@ -2,6 +2,7 @@ using System.Diagnostics;
 using CommunityToolkit.Mvvm.Messaging;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.AppEnvironment;
+using eShop.ClientApp.Services.Navigation;
 using eShop.ClientApp.Services.OpenUrl;
 using eShop.ClientApp.Services.Settings;
 using eShop.ClientApp.Validations;
@@ -175,8 +176,17 @@ public partial class LoginViewModel : ViewModelBase
                 if (loginSuccess)
                 {
                     Message = string.Empty;
-                    NavigationService.SetAuthenticationState(true);
-                    CommunityToolkit.Mvvm.Messaging.WeakReferenceMessenger.Default.Send(new eShop.ClientApp.Messages.UserProfileUpdatedMessage());
+                    var user = await _appEnvironmentService.IdentityService.GetUserInfoAsync();
+                    var isAuthenticated = !user.IsGuestIdentity && !string.IsNullOrWhiteSpace(user.UserId);
+                    NavigationService.SetAuthenticationState(isAuthenticated);
+                    if (Shell.Current is AppShell shell)
+                    {
+                        var tab = isAuthenticated ? ManagementNavigationPolicy.GetTab(user.Roles) : ManagementTab.None;
+                        shell.SetPlatformAdmin(tab == ManagementTab.Maintenance);
+                        shell.SetShopAdmin(tab == ManagementTab.Operations);
+                    }
+
+                    WeakReferenceMessenger.Default.Send(new eShop.ClientApp.Messages.UserProfileUpdatedMessage());
                     await Shell.Current.GoToAsync("//Main/Map");
                 }
                 else Message = "登录失败，请检查用户名、密码或账号状态；如客服已复位，请点击“提供一次性复位码”。";

@@ -507,28 +507,6 @@
                         </VerticalStackLayout>
                     </mct:Expander>
 
-            <!--  =====  平台管理员：客户账户操作  =====  -->
-            <Border IsVisible="{Binding IsPlatformAdmin}" Style="{StaticResource CardStyle}">
-                <VerticalStackLayout Spacing="8">
-                    <Label Style="{StaticResource SectionTitleStyle}" Text="平台管理员：客户账户操作" />
-                    <Label Style="{StaticResource HintLabelStyle}" Text="为客户账户复位登录密码，复位后请将新密码告知客户。" />
-                    <Label Style="{StaticResource FieldLabelStyle}" Text="客户用户名或用户 ID" />
-                    <Entry Placeholder="客户用户名或用户ID" Text="{Binding ResetUserId}" />
-                    <Label Style="{StaticResource FieldLabelStyle}" Text="复位密码" />
-                    <Entry Placeholder="复位密码" Text="{Binding ResetPassword}" />
-                    <Button
-                        Command="{Binding ResetCustomerPasswordCommand}"
-                        HorizontalOptions="Start"
-                        MinimumWidthRequest="140"
-                        Style="{StaticResource PrimaryButtonStyle}"
-                        Text="复位密码" />
-                    <Label
-                        IsVisible="{Binding ResetMessage, Converter={StaticResource IsNotNullOrEmptyConverter}}"
-                        Style="{StaticResource HintLabelStyle}"
-                        Text="{Binding ResetMessage}" />
-                </VerticalStackLayout>
-            </Border>
-
             <!--  =====  地址簿  =====  -->
             <mct:Expander>
                 <mct:Expander.Header>
