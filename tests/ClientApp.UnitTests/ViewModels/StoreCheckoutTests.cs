@@ -1,0 +1,176 @@
+using ClientApp.UnitTests.Mocks;
+using eShop.ClientApp.Services.Shops;
+using eShop.StoreCommerce;
+using eShop.ClientApp.Services.Identity;
+using eShop.ClientApp.Models.User;
+
+namespace ClientApp.UnitTests.ViewModels;
+[TestClass]
+public class StoreCheckoutTests
+{
+    [TestMethod]
+    public async Task SwitchingAccountClearsPrivateCheckoutStateBeforeAnySubmission()
+    {
+        var service=new Commerce();var identity=new Identity();
+        var vm=new StoreCheckoutViewModel(service,new Dialogs(),new MockNavigationService(),identity);await vm.InitializeAsync();
+        vm.Recipient="原客户";vm.Phone="1234567";vm.Address="原地址";identity.Subject="buyer-b";
+        await vm.SubmitCommand.ExecuteAsync(null);
+        Assert.AreEqual(0,service.Requests.Count);Assert.IsNull(vm.Cart);Assert.IsEmpty(vm.Orders);
+        Assert.AreEqual("",vm.Address);Assert.Contains("账号已切换",vm.Message);
+    }
+    [TestMethod]
+    public async Task SubmitValidatesAddressAndRetainsSameRequestAcrossUnknownOutcome()
+    {
+        var service=new Commerce{FailOnce=true};var dialogs=new Dialogs();
+        var vm=new StoreCheckoutViewModel(service,dialogs,new MockNavigationService());
+        vm.ApplyQueryAttributes(new Dictionary<string,object>{{"shopId",12}});await vm.InitializeAsync();
+        await vm.SubmitCommand.ExecuteAsync(null);Assert.AreEqual(0,service.Requests.Count);
+        vm.Recipient="客户";vm.Phone="1234567";vm.Address="收货地址";
+        await vm.SubmitCommand.ExecuteAsync(null);Assert.Contains("尚未确认",vm.Message);
+        Assert.AreEqual(1,service.Requests.Count);Assert.AreEqual(1,vm.Cart.Items.Count);
+        await vm.SubmitCommand.ExecuteAsync(null);Assert.AreEqual(2,service.Requests.Count);
+        Assert.AreEqual(service.Requests[0].RequestId,service.Requests[1].RequestId);
+        Assert.IsEmpty(vm.Cart.Items);Assert.Contains("待付款",vm.Receipt);Assert.AreEqual(12,service.LastShop);
+    }
+    [TestMethod]
+    public async Task DeclinedConfirmationKeepsCartAndDoesNotSubmit()
+    {
+        var service=new Commerce();var vm=new StoreCheckoutViewModel(service,new Dialogs{Confirm=false},new MockNavigationService());
+        await vm.InitializeAsync();vm.Recipient="客户";vm.Phone="1234567";vm.Address="收货地址";
+        await vm.SubmitCommand.ExecuteAsync(null);Assert.AreEqual(0,service.Requests.Count);Assert.AreEqual(1,vm.Cart.Items.Count);
+    }
+    [TestMethod]
+    public async Task CartCommandsUseCurrentStoreAndServerRevision()
+    {
+        var service=new Commerce();var vm=new StoreCheckoutViewModel(service,new Dialogs(),new MockNavigationService());await vm.InitializeAsync();
+        await vm.IncreaseCommand.ExecuteAsync(vm.Cart.Items[0]);Assert.AreEqual(7,service.Change!.ExpectedRevision);Assert.AreEqual(2,service.Change.Quantity);
+        await vm.RemoveCommand.ExecuteAsync(vm.Cart.Items[0]);Assert.AreEqual(0,service.Change.Quantity);Assert.AreEqual(12,service.LastShop);
+    }
+    [TestMethod]
+    public async Task BundleAndCouponUseServerQuoteAtCheckout()
+    {
+        var service=new Commerce();
+        var vm=new StoreCheckoutViewModel(service,new Dialogs(),new MockNavigationService());
+        await vm.InitializeAsync();
+        await vm.AddBundleCommand.ExecuteAsync(vm.Bundles.Single());
+        Assert.AreEqual(24L,service.Change!.BundleId);
+        Assert.AreEqual(0,service.Change.ProductId);
+        Assert.AreEqual(1,service.Change.Quantity);
+        await vm.IncreaseCommand.ExecuteAsync(vm.Cart.Items.Single(line=>line.BundleId==24));
+        Assert.AreEqual(2,service.Change.Quantity);
+        vm.CouponInput="SAVE";
+        await vm.ApplyCouponCommand.ExecuteAsync(null);
+        Assert.AreEqual(new StoreCouponChange("SAVE",9),service.CouponChange);
+        vm.Recipient="客户";vm.Phone="1234567";vm.Address="收货地址";
+        await vm.SubmitCommand.ExecuteAsync(null);
+        Assert.AreEqual("discounted-quote",service.Requests.Single().ExpectedQuote);
+        Assert.AreEqual(30m,service.Requests.Single().ExpectedTotal);
+    }
+    [TestMethod]
+    public async Task UnavailableCartStillLoadsOwnOrderHistory()
+    {
+        var service=new Commerce{CartUnavailable=true};var vm=new StoreCheckoutViewModel(service,new Dialogs(),new MockNavigationService());await vm.InitializeAsync();
+        Assert.IsNull(vm.Cart);Assert.AreEqual(1,vm.Orders.Count);Assert.IsFalse(vm.CanSubmit);
+    }
+    [TestMethod]
+    public async Task ProfileStoreOrdersCommandOpensCheckoutWithoutShopFilter()
+    {
+        var navigation = new CheckoutNavigation();
+        var environment = new ApplicationStatusTestEnvironment();
+        var status = new ShopApplicationStatusViewModel(null!, environment, navigation);
+        var profile = new ProfileViewModel(environment, null!, null!, navigation, null!, null!, status);
+
+        await profile.StoreOrdersCommand.ExecuteAsync(null);
+
+        Assert.AreEqual("StoreCheckout", navigation.Route);
+        Assert.IsNull(navigation.Parameters);
+    }
+
+    [TestMethod]
+    public async Task WorkspaceCartCommandOpensCheckoutWithCurrentShop()
+    {
+        var navigation = new CheckoutNavigation();
+        var workspace = new ShopWorkspaceViewModel(null!, new Dialogs(), navigation)
+        {
+            CurrentShop = new ShopDirectoryEntry(12, "本店", "分类", "位置", false)
+        };
+
+        await workspace.CartCommand.ExecuteAsync(null);
+
+        Assert.AreEqual("StoreCheckout", navigation.Route);
+        Assert.IsNotNull(navigation.Parameters);
+        Assert.AreEqual(12, navigation.Parameters["shopId"]);
+    }
+
+    private sealed class CheckoutNavigation : INavigationService
+    {
+        public string? Route { get; private set; }
+        public IDictionary<string, object>? Parameters { get; private set; }
+
+        public Task InitializeAsync() => Task.CompletedTask;
+        public void SetAuthenticationState(bool isAuthenticated) { }
+        public Task PopAsync() => Task.CompletedTask;
+
+        public Task NavigateToAsync(string route, IDictionary<string, object>? routeParameters = null)
+        {
+            Route = route;
+            Parameters = routeParameters;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class Dialogs:IDialogService
+    {
+        public bool Confirm=true;
+        public Task ShowAlertAsync(string message,string title,string buttonLabel)=>Task.CompletedTask;
+        public Task<bool> ShowConfirmationAsync(string message,string title,string accept,string cancel)=>Task.FromResult(Confirm);
+    }
+    private sealed class Identity:IIdentityService
+    {
+        public string Subject="buyer-a";
+        public bool HasRegisteredAccountForMachine=>true;
+        public void MarkRegisteredAccountForMachine(){}
+        public Task<UserInfo> GetUserInfoAsync()=>Task.FromResult(new UserInfo{UserId=Subject});
+        public Task<bool> SignInAsync()=>Task.FromResult(true);
+        public Task<bool> SignInAsync(string userName,string password)=>Task.FromResult(true);
+        public Task<bool> SignOutAsync()=>Task.FromResult(true);
+        public Task RefreshSessionAsync()=>Task.CompletedTask;
+        public Task<string> GetAuthTokenAsync()=>Task.FromResult("token");
+        public Task<bool> SendHeartbeatAsync(string? errorReport=null,CancellationToken cancellationToken=default)=>Task.FromResult(true);
+    }
+    private sealed class Commerce:IStoreCommerceService
+    {
+        public bool FailOnce,CartUnavailable;public int LastShop;public StoreCartChange? Change;
+        public StoreCouponChange? CouponChange;
+        public List<StoreCheckoutRequest> Requests=[];
+        private StoreCart _cart=new(7,"CNY",[new(3,Guid.NewGuid(),"店铺商品",10,1,5,true,false,true)]);
+        public Task<List<ShopDirectoryEntry>> GetCheckoutStoresAsync(CancellationToken ct)=>Task.FromResult(new List<ShopDirectoryEntry>{new(12,"本店","分类","位置",false)});
+        public Task<StoreCart> GetStoreCartAsync(int id,CancellationToken ct){LastShop=id;if(CartUnavailable)throw new InvalidOperationException("店铺已停用");return Task.FromResult(_cart);}
+        public Task<StoreCart> ChangeStoreCartAsync(int id,StoreCartChange change,CancellationToken ct)
+        {
+            LastShop=id;Change=change;
+            if(change.BundleId is not null)
+            {
+                var items=_cart.Items.Where(line=>line.BundleId is null).ToList();
+                items.Add(new(0,Guid.Empty,"套餐",12,change.Quantity,3,true,false,true){BundleId=change.BundleId});
+                _cart=_cart with{Revision=_cart.Revision+1,Items=items};
+            }
+            return Task.FromResult(_cart);
+        }
+        public Task<StoreBundleOption[]> GetStoreBundleOptionsAsync(int id,CancellationToken ct)
+            =>Task.FromResult<StoreBundleOption[]>([new(24,"套餐",12,3,[new(3,"商品",2)])]);
+        public Task<StoreCart> ChangeStoreCouponAsync(int id,StoreCouponChange change,CancellationToken ct)
+        {
+            CouponChange=change;
+            _cart=_cart with{Revision=_cart.Revision+1,CouponCode=change.Code,CouponDiscount=4,Quote="discounted-quote"};
+            return Task.FromResult(_cart);
+        }
+        public Task<StoreOrder> SubmitStoreOrderAsync(int id,StoreCheckoutRequest request,CancellationToken ct)
+        {
+            LastShop=id;Requests.Add(request);if(FailOnce){FailOnce=false;throw new HttpRequestException("连接中断");}
+            _cart=new(8,"CNY",[]);return Task.FromResult(new StoreOrder(request.RequestId,"S123",10,"CNY",1,0,DateTime.UtcNow,"{}"));
+        }
+        public Task<List<StoreOrder>> GetStoreOrdersAsync(int id,CancellationToken ct)=>Task.FromResult(new List<StoreOrder>{new(Guid.NewGuid(),"S123",10,"CNY",1,0,DateTime.UtcNow,"{}")});
+        public Task<StoreOrder> CancelStoreOrderAsync(int id,Guid requestId,CancellationToken ct)=>throw new NotSupportedException();
+    }
+}

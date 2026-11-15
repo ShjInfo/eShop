@@ -718,6 +718,17 @@
                 </Grid>
             </Border>
 
+            <Border Style="{StaticResource CardStyle}">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding StoreOrdersCommand}" />
+                </Border.GestureRecognizers>
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <Label Style="{StaticResource EntryIconStyle}" Text="{StaticResource ShopOperationsIcon}" />
+                    <Label Grid.Column="1" Style="{StaticResource EntryTitleStyle}" Text="店内结账" />
+                    <Label Grid.Column="2" Style="{StaticResource ChevronStyle}" />
+                </Grid>
+            </Border>
+
             <Button Text="商家委员会" Command="{Binding OpenGovernanceCommitteeCommand}" />
             <Button Text="平台公开月度账本" Command="{Binding OpenGovernanceLedgerCommand}" />
 

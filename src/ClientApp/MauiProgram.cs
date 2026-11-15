@@ -208,6 +208,8 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddTransient<CurrencySettingsView>();
         mauiAppBuilder.Services.AddSingleton<INearbyShopService>(sp => sp.GetRequiredService<ShopRegistrationService>());
         mauiAppBuilder.Services.AddSingleton<IStoreCommerceService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddTransient<StoreCheckoutViewModel>();
+        mauiAppBuilder.Services.AddTransient<StoreCheckoutView>();
         mauiAppBuilder.Services.AddTransient<ShopOperationsViewModel>();
         mauiAppBuilder.Services.AddTransient<ShopOperationsView>();
         mauiAppBuilder.Services.AddTransient<ShopPurchasingView>();

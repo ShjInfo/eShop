@@ -1,0 +1,139 @@
+using System.Collections.ObjectModel;
+using eShop.ClientApp.Services;
+using eShop.ClientApp.Services.Shops;
+using eShop.ClientApp.Services.Identity;
+using eShop.ClientApp.ViewModels.Base;
+using eShop.StoreCommerce;
+
+namespace eShop.ClientApp.ViewModels;
+public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialogService dialogs,INavigationService navigation,IIdentityService identity=null):ViewModelBase(navigation)
+{
+    private int? _requestedShop;
+    private CancellationTokenSource _lifetime=new();
+    private StoreCheckoutRequest _pending;
+    private string _subject;
+    public ObservableCollection<ShopDirectoryEntry> Shops {get;}=[];
+    public ObservableCollection<StoreOrder> Orders {get;}=[];
+    public ObservableCollection<StoreBundleOption> Bundles {get;}=[];
+    [ObservableProperty] private ShopDirectoryEntry _currentShop;
+    [ObservableProperty] private StoreCart _cart;
+    [ObservableProperty] private bool _isWorking;
+    [ObservableProperty] private string _message="";
+    [ObservableProperty] private string _receipt="";
+    [ObservableProperty] private string _recipient="";
+    [ObservableProperty] private string _phone="";
+    [ObservableProperty] private string _address="";
+    [ObservableProperty] private string _couponInput="";
+    public bool HasShop=>CurrentShop is not null;
+    public bool HasCart=>Cart is not null;
+    public bool CanSubmit=>!IsWorking&&Cart?.CanCheckout==true&&!string.IsNullOrWhiteSpace(Recipient)&&!string.IsNullOrWhiteSpace(Phone)&&!string.IsNullOrWhiteSpace(Address);
+    public string TotalText=>Cart is null?"":$"应付金额：{eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(Cart.Total,Cart.CurrencyCode)}";
+    partial void OnCartChanged(StoreCart value){OnPropertyChanged(nameof(HasCart));OnPropertyChanged(nameof(CanSubmit));OnPropertyChanged(nameof(TotalText));}
+    partial void OnCurrentShopChanged(ShopDirectoryEntry value)=>OnPropertyChanged(nameof(HasShop));
+    partial void OnIsWorkingChanged(bool value)=>OnPropertyChanged(nameof(CanSubmit));
+    partial void OnRecipientChanged(string value)=>OnPropertyChanged(nameof(CanSubmit));
+    partial void OnPhoneChanged(string value)=>OnPropertyChanged(nameof(CanSubmit));
+    partial void OnAddressChanged(string value)=>OnPropertyChanged(nameof(CanSubmit));
+    public override void ApplyQueryAttributes(IDictionary<string,object> query)=>_requestedShop=query.TryGetValue("shopId",out var id)?Convert.ToInt32(id):null;
+    public override Task InitializeAsync()
+    {
+        if(_lifetime.IsCancellationRequested){_lifetime.Dispose();_lifetime=new();}
+        return RunAsync(async ct=>
+        {
+            Cart=null;CurrentShop=null;Orders.Clear();Shops.Clear();Bundles.Clear();CouponInput="";
+            foreach(var shop in await service.GetCheckoutStoresAsync(ct))Shops.Add(shop);
+            var selected=_requestedShop.HasValue?Shops.FirstOrDefault(x=>x.Id==_requestedShop):Shops.Count==1?Shops[0]:null;
+            if(selected is not null){CurrentShop=selected;await LoadAsync(ct);}
+            else Message="请选择要查看购物车和订单的店铺。";
+        });
+    }
+    public void Stop()=>_lifetime.Cancel();
+    private async Task RunAsync(Func<CancellationToken,Task> action)
+    {
+        if(IsWorking)return;IsWorking=true;Message="";
+        try
+        {
+            if(identity is not null)
+            {
+                var user=await identity.GetUserInfoAsync();
+                if(string.IsNullOrWhiteSpace(user?.UserId)||user.IsGuest)throw new InvalidOperationException("请先使用注册客户账号登录。");
+                if(_subject is not null&&_subject!=user.UserId)
+                {
+                    _subject=user.UserId;_pending=null;Cart=null;CurrentShop=null;Orders.Clear();Shops.Clear();Bundles.Clear();Receipt=Recipient=Phone=Address=CouponInput="";
+                    throw new InvalidOperationException("账号已切换，已清除上一账号的结算信息，请重新加载店铺列表。");
+                }
+                _subject=user.UserId;
+            }
+            await action(_lifetime.Token);
+        }
+        catch(OperationCanceledException)when(_lifetime.IsCancellationRequested){}
+        catch(Exception ex){Message=ex.Message;}
+        finally{IsWorking=false;}
+    }
+    private async Task LoadAsync(CancellationToken ct)
+    {
+        if(CurrentShop is null)return;
+        Cart=null;Bundles.Clear();CouponInput="";
+        try
+        {
+            Cart=await service.GetStoreCartAsync(CurrentShop.Id,ct);
+            CouponInput=Cart.CouponCode??"";
+            foreach(var bundle in await service.GetStoreBundleOptionsAsync(CurrentShop.Id,ct))Bundles.Add(bundle);
+        }
+        catch(OperationCanceledException){throw;}
+        catch(Exception ex){Message="本店购物车暂不可用："+ex.Message;}
+        var orders=await service.GetStoreOrdersAsync(CurrentShop.Id,ct);ct.ThrowIfCancellationRequested();Orders.Clear();foreach(var order in orders)Orders.Add(order);
+    }
+    [RelayCommand] private Task OpenStoreAsync(ShopDirectoryEntry shop)=>RunAsync(async ct=>
+    {
+        if(shop is null)return;CurrentShop=shop;_pending=null;Receipt="";await LoadAsync(ct);
+    });
+    [RelayCommand] private Task RefreshAsync()=>RunAsync(LoadAsync);
+    private Task ChangeAsync(StoreCartLine line,int quantity)=>RunAsync(async ct=>
+    {
+        if(CurrentShop is null||Cart is null||line is null)return;
+        Cart=await service.ChangeStoreCartAsync(CurrentShop.Id,new(line.ProductId,quantity,Cart.Revision)
+        {BundleId=line.BundleId,AttributeValueIds=line.AttributeValueIds},ct);_pending=null;
+    });
+    [RelayCommand] private Task AddBundleAsync(StoreBundleOption bundle)=>RunAsync(async ct=>
+    {
+        if(CurrentShop is null||Cart is null||bundle?.CanPurchase!=true)return;
+        var quantity=(Cart.Items.FirstOrDefault(line=>line.BundleId==bundle.Id)?.Quantity??0)+1;
+        Cart=await service.ChangeStoreCartAsync(CurrentShop.Id,new(0,quantity,Cart.Revision){BundleId=bundle.Id},ct);
+        _pending=null;Message=$"「{bundle.Name}」已加入本店购物车。";
+    });
+    [RelayCommand] private Task ApplyCouponAsync()=>ChangeCouponAsync(CouponInput);
+    [RelayCommand] private Task RemoveCouponAsync()=>ChangeCouponAsync(null);
+    private Task ChangeCouponAsync(string code)=>RunAsync(async ct=>
+    {
+        if(CurrentShop is null||Cart is null)return;
+        Cart=await service.ChangeStoreCouponAsync(CurrentShop.Id,new(code,Cart.Revision),ct);
+        CouponInput=Cart.CouponCode??"";_pending=null;
+    });
+    [RelayCommand] private Task IncreaseAsync(StoreCartLine line)=>line is null?Task.CompletedTask:ChangeAsync(line,line.Quantity+1);
+    [RelayCommand] private Task DecreaseAsync(StoreCartLine line)=>line is null?Task.CompletedTask:ChangeAsync(line,Math.Max(0,line.Quantity-1));
+    [RelayCommand] private Task RemoveAsync(StoreCartLine line)=>ChangeAsync(line,0);
+    [RelayCommand] private Task SubmitAsync()=>RunAsync(async ct=>
+    {
+        if(CurrentShop is null||Cart?.CanCheckout!=true)return;
+        if(string.IsNullOrWhiteSpace(Recipient)||string.IsNullOrWhiteSpace(Phone)||string.IsNullOrWhiteSpace(Address)){Message="请填写收件人、联系电话和收货地址。";return;}
+        var request=_pending??new StoreCheckoutRequest(Guid.NewGuid(),Cart.Revision,Cart.Total,new(Recipient.Trim(),Phone.Trim(),Address.Trim())){ExpectedQuote=Cart.Quote};
+        if(!await dialogs.ShowConfirmationAsync($"店铺：{CurrentShop.Name}\n金额：{eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(request.ExpectedTotal,Cart.CurrencyCode)}\n收件人：{request.Shipping.Recipient}\n地址：{request.Shipping.Address}\n\n提交后生成待付款订单并预留库存，尚不会扣款。","确认下单","提交订单","返回修改"))return;
+        ct.ThrowIfCancellationRequested();_pending=request;
+        try
+        {
+            var order=await service.SubmitStoreOrderAsync(CurrentShop.Id,request,ct);
+            _pending=null;Receipt=$"订单 {order.OrderNumber} 已创建：{order.StatusText}，金额 {eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(order.Total,order.CurrencyCode)}。";
+            await LoadAsync(ct);
+        }
+        catch(Exception ex)when(ex is HttpRequestException or TaskCanceledException)
+        {Message="提交结果尚未确认，请刷新查看订单或再次点击提交；重试会使用同一提交标识，不会重复下单。";}
+        catch(InvalidOperationException ex){_pending=null;Message=ex.Message;await LoadAsync(ct);}
+    });
+    [RelayCommand] private Task CancelAsync(StoreOrder order)=>RunAsync(async ct=>
+    {
+        if(CurrentShop is null||order is null||!order.CanCancel)return;
+        if(!await dialogs.ShowConfirmationAsync($"取消订单 {order.OrderNumber} 并释放预留库存？","取消待付款订单","确认取消","保留订单"))return;
+        ct.ThrowIfCancellationRequested();await service.CancelStoreOrderAsync(CurrentShop.Id,order.RequestId,ct);await LoadAsync(ct);Message="订单已取消，库存已释放。";
+    });
+}
