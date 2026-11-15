@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views" xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
+    xmlns:models="clr-namespace:eShop.ClientApp.Models.Shops"
+    xmlns:mct="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+    x:Class="eShop.ClientApp.Views.PlatformLogListView" x:DataType="vm:PlatformLogListViewModel" Title="日志查看">
+    <views:ContentPageBase.Resources>
+        <!--
+          本页只保留「自己独有」的样式，其余全部引用 Resources/Styles/AdminListStyles.xaml。
+          改风格请改模板，不要在这里加同名本地定义 —— 本地定义会盖掉模板，页面之间就会漂移。
+
+          本页刻意不做固定表头表格，仍走卡片式：
+          摘要是 ShortMessage 且允许换到两行（MaxLines=2），塞进表格会让行高随内容变化，
+          破坏「各行等高」这个表格的前提；而级别色条贴在卡片左缘正好发挥作用，
+          表格里没有这条左缘可用。客户管理与平台活动两页的字段都是单行短文本，才适合表格化。
+        -->
+        <mct:IsStringNotNullOrEmptyConverter x:Key="IsNotNullOrEmptyConverter" />
+
+        <!--  日志摘要：本页唯一独有的样式，允许两行，是卡片里的主角  -->
+        <Style x:Key="LogHeadlineStyle" TargetType="Label">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="LineBreakMode" Value="TailTruncation" />
+            <Setter Property="MaxLines" Value="2" />
+            <Setter Property="VerticalOptions" Value="Center" />
+        </Style>
+    </views:ContentPageBase.Resources>
+
+    <Grid Padding="20,16" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="12">
+
+        <!--  =====  页头  =====  -->
+        <VerticalStackLayout Grid.Row="0" Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                    <Label Style="{StaticResource HintLabelStyle}" Text="{Binding PageText}" />
+                </VerticalStackLayout>
+                <Button Grid.Column="1" Margin="0" Command="{Binding RefreshCommand}" IsEnabled="{Binding IsLoading,Converter={StaticResource InverseBoolConverter}}"
+                    MinimumWidthRequest="88" Style="{StaticResource PrimaryButtonStyle}" Text="刷新" VerticalOptions="Center"
+                    SemanticProperties.Description="重新加载日志列表" />
+            </Grid>
+            <BoxView Color="{StaticResource SeparatorLineColor}" HeightRequest="1" />
+        </VerticalStackLayout>
+
+        <!--  =====  加载失败  =====  -->
+        <Border Grid.Row="1" IsVisible="{Binding ErrorMessage,Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource NoticePanelStyle}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="12,10">
+                <BoxView Color="{StaticResource ErrorColor}" Style="{StaticResource NoticeBarStyle}" />
+                <Label Grid.Column="1" FontSize="12" LineBreakMode="WordWrap" Text="{Binding ErrorMessage}" TextColor="{StaticResource ErrorColor}" VerticalOptions="Center" />
+            </Grid>
+        </Border>
+
+        <!--  =====  加载中  =====  -->
+        <ActivityIndicator Grid.Row="2" Color="{StaticResource ActivityIndicatorColor}" HeightRequest="24" HorizontalOptions="Center"
+            IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" WidthRequest="24" />
+
+        <!--  =====  操作说明  =====  -->
+        <Border Grid.Row="3" Style="{StaticResource NoticePanelStyle}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="12,10">
+                <BoxView Style="{StaticResource NoticeBarStyle}" />
+                <Label Grid.Column="1" Style="{StaticResource HintLabelStyle}" Text="按日志时间倒序显示，左侧色条标示级别。点击“展开”查看完整信息与 IP、页面地址等字段。" VerticalOptions="Center" />
+            </Grid>
+        </Border>
+
+        <!--  =====  列表 / 空状态  =====  -->
+        <Grid Grid.Row="4">
+            <!--  空状态：图标 + 标题 + 说明 + 重新加载，替代原先的一行裸文字  -->
+            <Border IsVisible="{Binding ShowEmpty}" Style="{StaticResource EmptyStateCardStyle}">
+                <VerticalStackLayout HorizontalOptions="Center" Spacing="8">
+                    <Label Style="{StaticResource EmptyStateIconStyle}" Text="{StaticResource CatalogIcon}" />
+                    <Label Style="{StaticResource EmptyStateTitleStyle}" Text="暂无日志记录" />
+                    <Label HorizontalTextAlignment="Center" Style="{StaticResource HintLabelStyle}" Text="当前范围内没有可显示的日志，可以重新加载一次。" />
+                    <Button Command="{Binding RefreshCommand}" HorizontalOptions="Center" Margin="0,6,0,0" MinimumWidthRequest="120"
+                        Style="{StaticResource GhostButtonStyle}" Text="重新加载" />
+                </VerticalStackLayout>
+            </Border>
+
+            <ScrollView IsVisible="{Binding ShowEmpty,Converter={StaticResource InverseBoolConverter}}" Orientation="Vertical">
+                <!--  宽屏下限宽，避免摘要被拉成一整行长文本  -->
+                <VerticalStackLayout BindableLayout.ItemsSource="{Binding Logs}" MaximumWidthRequest="{StaticResource CardListMaxWidth}" Spacing="10">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="models:PlatformLogRow">
+                            <Border Style="{StaticResource ListCardStyle}">
+                                <Grid ColumnDefinitions="Auto,*">
+
+                                    <!--
+                                      级别色条：调试灰 / 信息绿 / 警告琥珀 / 错误与严重红。
+                                      用模板的 AccentBarStyle，颜色由本页按 LevelKey 覆盖。
+                                    -->
+                                    <BoxView Style="{StaticResource AccentBarStyle}">
+                                        <BoxView.Triggers>
+                                            <DataTrigger TargetType="BoxView" Binding="{Binding LevelKey}" Value="Debug">
+                                                <Setter Property="Color" Value="{StaticResource TextTertiaryColor}" />
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="BoxView" Binding="{Binding LevelKey}" Value="Info">
+                                                <Setter Property="Color" Value="{StaticResource GreenColor}" />
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="BoxView" Binding="{Binding LevelKey}" Value="Warn">
+                                                <Setter Property="Color" Value="{StaticResource WarningColor}" />
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="BoxView" Binding="{Binding LevelKey}" Value="Error">
+                                                <Setter Property="Color" Value="{StaticResource ErrorColor}" />
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="BoxView" Binding="{Binding LevelKey}" Value="Fatal">
+                                                <Setter Property="Color" Value="{StaticResource ErrorColor}" />
+                                            </DataTrigger>
+                                        </BoxView.Triggers>
+                                    </BoxView>
+
+                                    <VerticalStackLayout Grid.Column="1">
+
+                                        <!--  摘要区：级别徽标 + 简要信息为主，账号与时间为辅  -->
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Padding="14,12">
+                                            <VerticalStackLayout Spacing="7">
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                    <!--  级别徽标：着色走 LevelKey 而非中文 LevelText，改措辞不会改坏配色  -->
+                                                    <Border Style="{StaticResource AccentBadgeStyle}">
+                                                        <Border.Triggers>
+                                                            <DataTrigger TargetType="Border" Binding="{Binding LevelKey}" Value="Debug">
+                                                                <Setter Property="Stroke" Value="{StaticResource TextTertiaryColor}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger TargetType="Border" Binding="{Binding LevelKey}" Value="Info">
+                                                                <Setter Property="Stroke" Value="{StaticResource GreenColor}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger TargetType="Border" Binding="{Binding LevelKey}" Value="Warn">
+                                                                <Setter Property="Stroke" Value="{StaticResource WarningColor}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger TargetType="Border" Binding="{Binding LevelKey}" Value="Error">
+                                                                <Setter Property="Stroke" Value="{StaticResource ErrorColor}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger TargetType="Border" Binding="{Binding LevelKey}" Value="Fatal">
+                                                                <Setter Property="Stroke" Value="{StaticResource ErrorColor}" />
+                                                                <Setter Property="BackgroundColor" Value="{StaticResource ErrorColor}" />
+                                                            </DataTrigger>
+                                                        </Border.Triggers>
+                                                        <Label Style="{StaticResource AccentBadgeTextStyle}" Text="{Binding LevelText}">
+                                                            <Label.Triggers>
+                                                                <DataTrigger TargetType="Label" Binding="{Binding LevelKey}" Value="Debug">
+                                                                    <Setter Property="TextColor" Value="{StaticResource TextTertiaryColor}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger TargetType="Label" Binding="{Binding LevelKey}" Value="Info">
+                                                                    <Setter Property="TextColor" Value="{StaticResource GreenColor}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger TargetType="Label" Binding="{Binding LevelKey}" Value="Warn">
+                                                                    <Setter Property="TextColor" Value="{StaticResource WarningColor}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger TargetType="Label" Binding="{Binding LevelKey}" Value="Error">
+                                                                    <Setter Property="TextColor" Value="{StaticResource ErrorColor}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger TargetType="Label" Binding="{Binding LevelKey}" Value="Fatal">
+                                                                    <Setter Property="TextColor" Value="{StaticResource WhiteColor}" />
+                                                                </DataTrigger>
+                                                            </Label.Triggers>
+                                                        </Label>
+                                                    </Border>
+                                                    <Label Grid.Column="1" Style="{StaticResource LogHeadlineStyle}" Text="{Binding ShortMessage}" />
+                                                </Grid>
+
+                                                <FlexLayout AlignItems="Center" Direction="Row" Wrap="Wrap">
+                                                    <Label FlexLayout.Basis="Auto" Margin="0,0,12,0" Style="{StaticResource RowMetaStyle}"
+                                                        Text="{Binding UserText,StringFormat='账号 {0}'}" />
+                                                    <Label FlexLayout.Basis="Auto" Style="{StaticResource RowMetaStyle}" Text="{Binding CreatedAtText}" />
+                                                </FlexLayout>
+                                            </VerticalStackLayout>
+
+                                            <Button Grid.Column="1" CommandParameter="{x:Reference LogExpander}" Clicked="OnToggleLogClicked" Margin="0"
+                                                MinimumWidthRequest="76" Style="{StaticResource GhostButtonStyle}" Text="展开" VerticalOptions="Start"
+                                                SemanticProperties.Description="展开或收起日志详情">
+                                                <Button.Triggers>
+                                                    <DataTrigger TargetType="Button" Binding="{Binding IsExpanded,Source={x:Reference LogExpander},x:DataType=mct:Expander}" Value="True">
+                                                        <Setter Property="Text" Value="收起" />
+                                                    </DataTrigger>
+                                                </Button.Triggers>
+                                            </Button>
+                                        </Grid>
+
+                                        <mct:Expander x:Name="LogExpander" ExpandedChanged="OnLogExpandedChanged">
+                                            <VerticalStackLayout Padding="14,0,14,14" Spacing="10">
+                                                <BoxView Color="{StaticResource SeparatorLineColor}" HeightRequest="1" />
+
+                                                <Label Style="{StaticResource DetailTitleStyle}" Text="完整信息" />
+                                                <Border Style="{StaticResource MessagePanelStyle}">
+                                                    <Label FontSize="13" LineBreakMode="WordWrap" Text="{Binding FullMessage,TargetNullValue='—'}" />
+                                                </Border>
+
+                                                <Label Style="{StaticResource DetailTitleStyle}" Text="详细字段" />
+                                                <!--  等宽胶囊流式排布，替代原先宽度参差的卡片  -->
+                                                <FlexLayout AlignContent="Start" AlignItems="Start" BindableLayout.ItemsSource="{Binding Details}" Direction="Row" Wrap="Wrap">
+                                                    <BindableLayout.ItemTemplate>
+                                                        <DataTemplate x:DataType="models:CustomerDetailPill">
+                                                            <Border FlexLayout.Basis="200" FlexLayout.Grow="1" Margin="0,0,8,8" Style="{StaticResource DetailPillStyle}">
+                                                                <VerticalStackLayout Spacing="3">
+                                                                    <Label Style="{StaticResource FieldCaptionStyle}" Text="{Binding Title}" />
+                                                                    <Label FontSize="13" LineBreakMode="WordWrap" Text="{Binding Text}" />
+                                                                </VerticalStackLayout>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </BindableLayout.ItemTemplate>
+                                                </FlexLayout>
+                                            </VerticalStackLayout>
+                                        </mct:Expander>
+
+                                    </VerticalStackLayout>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+            </ScrollView>
+        </Grid>
+
+        <!--
+          =====  分页栏  =====
+          整条横栏来自模板 PagingBarTemplate（见 AdminListStyles.xaml）。
+          宿主控件不要另设 BindingContext：模板里的 {Binding PageText} 等
+          解析的是继承来的页面 ViewModel，一旦覆盖就三个绑定全失效。
+        -->
+        <ContentView Grid.Row="5" ControlTemplate="{StaticResource PagingBarTemplate}" />
+    </Grid>
+</views:ContentPageBase>

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase x:Class="eShop.ClientApp.Views.ShopApplicationReviewView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views"
+    xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
+    xmlns:models="clr-namespace:eShop.ClientApp.Models.Shops"
+    x:DataType="vm:ShopApplicationReviewViewModel" Title="店铺申请审核">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="12" MaximumWidthRequest="760">
+            <Button Text="刷新申请列表" Command="{Binding ReloadApplicationsCommand}" />
+            <Picker Title="选择申请" ItemsSource="{Binding Applications}" SelectedItem="{Binding SelectedApplication}" IsEnabled="{Binding CanOperate}">
+                <Picker.ItemDisplayBinding><Binding Path="DisplayName" x:DataType="models:ShopApplicationSummary" /></Picker.ItemDisplayBinding>
+            </Picker>
+            <Border Padding="14" Stroke="{StaticResource SeparatorLineColor}" StrokeShape="RoundRectangle 8">
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="{Binding SelectedApplication.Name}" FontAttributes="Bold" />
+                    <Label Text="{Binding SelectedApplication.ApplicantDisplayName, StringFormat='店主（申请账号）：{0}'}" />
+                    <Button Text="汇总审核问题 / 写私信" Command="{Binding WriteReviewMessageCommand}" IsEnabled="{Binding CanWriteReviewMessage}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" MinimumHeightRequest="44" />
+                    <Label Text="本次申请的问题、位置修改说明统一归集，确认完整后只发送一封汇总私信；保存位置不会逐项发信。可在私信页编辑、发送并返回当前审核。" LineBreakMode="WordWrap" />
+                    <Label Text="{Binding SelectedApplication.ContactName, StringFormat='联系人：{0}'}" />
+                    <Label Text="{Binding SelectedApplication.Phone, StringFormat='联系电话：{0}'}" />
+                    <Label Text="{Binding SelectedApplication.Description}" />
+                    <Button Text="查看店铺 Logo" CommandParameter="logo" IsVisible="{Binding SelectedApplication.HasLogo}" Clicked="OnViewImageClicked" />
+                    <Button Text="查看工商执照" CommandParameter="license" IsVisible="{Binding SelectedApplication.HasBusinessLicense}" Clicked="OnViewImageClicked" />
+                    <Button Text="查看门面照" CommandParameter="storefront" IsVisible="{Binding SelectedApplication.HasStorefront}" Clicked="OnViewImageClicked" /><Label Text="{Binding SelectedApplication.DetailsText}" LineBreakMode="WordWrap" />
+                    <Label Text="{Binding LocationCoordinatesText}" FontAttributes="Bold" />
+                    <Button Text="查看 / 修改地图位置" Clicked="OnViewLocationClicked" IsEnabled="{Binding CanViewLocation}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" MinimumHeightRequest="44" />
+                    <Label Text="打开地图可查看当前选点。待审核申请可重新选点，填写修改说明后保存；位置修改记录会加入审核问题汇总，暂不发送私信。" LineBreakMode="WordWrap" />
+                    <VerticalStackLayout IsVisible="{Binding CanEditLocation}" Spacing="8">
+                        <Label Text="位置文字（可修改）" /><Entry Text="{Binding LocationText}" MaxLength="500" />
+                        <Label Text="位置修改说明 *（加入本次审核汇总）" />
+                        <Editor Text="{Binding LocationChangeReason}" MaxLength="2000" MinimumHeightRequest="90" AutoSize="TextChanges" />
+                        <Button Text="保存位置并归入审核汇总" Command="{Binding SaveLocationCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" MinimumHeightRequest="44" />
+                    </VerticalStackLayout>
+                    <Label Text="{Binding SelectedApplication.StatusText}" FontAttributes="Bold" />
+                    <Label Text="{Binding SelectedApplication.ShopId, StringFormat='已注册店铺：{0}'}" />
+                    <Label Text="{Binding SelectedApplication.ReviewText}" />
+                    <Label Text="{Binding SelectedApplication.AgreementSigningText}" />
+                    <Button Text="查看签署时协议原文" CommandParameter="source" IsVisible="{Binding SelectedApplication.HasAgreementSigning}" Clicked="OnViewAgreementArchiveClicked" />
+                    <Button Text="查看签名" CommandParameter="signature" IsVisible="{Binding SelectedApplication.HasAgreementSignature}" Clicked="OnViewAgreementArchiveClicked" />
+                    <Button Text="查看已签协议文件" CommandParameter="signed" IsVisible="{Binding SelectedApplication.HasSignedAgreementFile}" Clicked="OnViewAgreementArchiveClicked" />
+                </VerticalStackLayout>
+            </Border>
+            <Label Text="店主即当前申请账号。通过审核后，后台自动关联店主身份、注册店铺，并授予该申请人店铺管理权限。" LineBreakMode="WordWrap" />
+            <VerticalStackLayout Spacing="6" IsEnabled="{Binding CanEditReview}">
+                <Label Text="店铺名称 *" /><Entry Text="{Binding Name}" MaxLength="400" />
+                <Label Text="店铺分类 *" /><Button Text="{Binding CategoryDisplayText}" CommandParameter="category" Clicked="OnSelectReferenceClicked" />
+                <Label Text="仓储 *" /><Button Text="{Binding StorageDisplayText}" CommandParameter="storage" Clicked="OnSelectReferenceClicked" />
+                <Label Text="点击名称可搜索并选择已有分类和仓储；店铺地址沿用上方审核确认的位置。" />
+                <Label Text="店铺内部标识由系统自动分配；平台统一使用自身代理技术线路。申请中的对外线路仅供资料留存。" />
+                <Label Text="店铺简介（已带入申请内容）" /><Editor Text="{Binding ShortDescription}" MaxLength="4000" AutoSize="TextChanges" MinimumHeightRequest="80" />
+                <Label Text="审核说明（拒绝时必填）" /><Editor Text="{Binding ReviewNote}" MaxLength="2000" AutoSize="TextChanges" MinimumHeightRequest="80" />
+            </VerticalStackLayout>
+            <Button Text="{Binding ApproveButtonText}" Command="{Binding ApproveCommand}" />
+            <Button Text="拒绝申请" Command="{Binding RejectCommand}" />
+            <Button Text="{Binding InitializationButtonText}" Command="{Binding ContinueCommand}" />
+            <ActivityIndicator IsVisible="{Binding IsWorking}" IsRunning="{Binding IsWorking}" />
+            <Label Text="{Binding Message}" />
+            <Label Text="{Binding ErrorMessage}" TextColor="#B3261E" />
+        </VerticalStackLayout>
+    </ScrollView>
+</views:ContentPageBase>

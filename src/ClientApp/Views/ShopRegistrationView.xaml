@@ -1,0 +1,493 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase
+    x:Class="eShop.ClientApp.Views.ShopRegistrationView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:mct="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+    xmlns:models="clr-namespace:eShop.ClientApp.Models.Shops"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views"
+    xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
+    x:DataType="vm:ShopRegistrationViewModel"
+    Title="新建店铺">
+
+    <!--
+      本页样式令牌集中在此，与 ProfileView / AuthFormStyles 的约定保持一致：
+      颜色一律引用 Colors.xaml（页面内不再出现内联十六进制值），字号取 Styles.xaml 的尺寸令牌，
+      卡片外形复用 InteractionStyles.xaml 的 CardSurfaceStyle，间距取 6 / 12 / 16 三档。
+      输入控件统一为「描边容器 + 透明 Entry」，与登录 / 注册页的外观一致；
+      深色主题下次要文字改用更亮的 TextTertiaryColor，保证小字号可读。
+      所有绑定路径与重写前一致。
+    -->
+    <ContentPage.Resources>
+        <ResourceDictionary>
+
+            <mct:IsStringNotNullOrEmptyConverter x:Key="IsNotNullOrEmptyConverter" />
+
+            <!--  =====  文字层次  =====  -->
+            <Style x:Key="PageTitleStyle" TargetType="Label">
+                <Setter Property="FontAttributes" Value="Bold" />
+                <Setter Property="FontSize" Value="{StaticResource BigSize}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+            </Style>
+
+            <Style x:Key="PageSubtitleStyle" TargetType="Label">
+                <Setter Property="FontSize" Value="{StaticResource MidMediumSize}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryColor}, Dark={StaticResource TextTertiaryColor}}" />
+            </Style>
+
+            <Style x:Key="SectionTitleStyle" TargetType="Label">
+                <Setter Property="FontAttributes" Value="Bold" />
+                <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+                <Setter Property="VerticalOptions" Value="Center" />
+            </Style>
+
+            <Style x:Key="SubsectionTitleStyle" TargetType="Label">
+                <Setter Property="FontAttributes" Value="Bold" />
+                <Setter Property="FontSize" Value="{StaticResource MidMediumSize}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryColor}, Dark={StaticResource TextTertiaryColor}}" />
+            </Style>
+
+            <!--  字段名：紧贴其下的输入容器  -->
+            <Style x:Key="FieldLabelStyle" TargetType="Label">
+                <Setter Property="FontSize" Value="{StaticResource LittleSize}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryColor}, Dark={StaticResource TextTertiaryColor}}" />
+            </Style>
+
+            <!--  与上一字段拉开一档间距，让「字段 → 下一个字段」比「字段名 → 控件」更松  -->
+            <Style
+                x:Key="SpacedFieldLabelStyle"
+                BasedOn="{StaticResource FieldLabelStyle}"
+                TargetType="Label">
+                <Setter Property="Margin" Value="0,8,0,0" />
+            </Style>
+
+            <Style x:Key="HintLabelStyle" TargetType="Label">
+                <Setter Property="FontSize" Value="{StaticResource LittleSize}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryColor}, Dark={StaticResource TextTertiaryColor}}" />
+                <Setter Property="LineBreakMode" Value="WordWrap" />
+            </Style>
+
+            <!--  =====  容器  =====  -->
+            <!--  只读卡片：外形沿用 InteractionStyles.xaml，页面仅覆写内边距  -->
+            <Style
+                x:Key="PanelCardStyle"
+                BasedOn="{StaticResource CardSurfaceStyle}"
+                TargetType="Border">
+                <Setter Property="Padding" Value="16" />
+            </Style>
+
+            <!--  输入容器：底与描边由它提供，Entry / Editor 自身透明，避免两层边框  -->
+            <Style x:Key="FieldBorderStyle" TargetType="Border">
+                <Setter Property="HeightRequest" Value="48" />
+                <Setter Property="Padding" Value="12,0" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor}, Dark={StaticResource DarkSurfaceColor}}" />
+                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource SeparatorLineColor}, Dark={StaticResource DarkSurfaceColor}}" />
+                <Setter Property="StrokeThickness" Value="1" />
+                <Setter Property="StrokeShape" Value="RoundRectangle 8" />
+            </Style>
+
+            <Style x:Key="FieldEntryStyle" TargetType="Entry">
+                <Setter Property="BackgroundColor" Value="Transparent" />
+                <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
+                <Setter Property="HorizontalOptions" Value="Fill" />
+                <Setter Property="PlaceholderColor" Value="{StaticResource PlaceholderTextColor}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+                <Setter Property="VerticalOptions" Value="Center" />
+            </Style>
+
+            <Style x:Key="EditorBorderStyle" TargetType="Border">
+                <Setter Property="Padding" Value="12,8" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor}, Dark={StaticResource DarkSurfaceColor}}" />
+                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource SeparatorLineColor}, Dark={StaticResource DarkSurfaceColor}}" />
+                <Setter Property="StrokeThickness" Value="1" />
+                <Setter Property="StrokeShape" Value="RoundRectangle 8" />
+            </Style>
+
+            <Style x:Key="EditorStyle" TargetType="Editor">
+                <Setter Property="AutoSize" Value="TextChanges" />
+                <Setter Property="BackgroundColor" Value="Transparent" />
+                <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
+                <Setter Property="MinimumHeightRequest" Value="96" />
+                <Setter Property="PlaceholderColor" Value="{StaticResource PlaceholderTextColor}" />
+                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+            </Style>
+
+            <!--  卡片内的只读摘要块：用更暗的底与卡片本体拉开层次  -->
+            <Style x:Key="SummaryPanelStyle" TargetType="Border">
+                <Setter Property="Padding" Value="12,10" />
+                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor}, Dark={StaticResource DarkBackgroundColor}}" />
+                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource SeparatorLineColor}, Dark={StaticResource DarkBackgroundColor}}" />
+                <Setter Property="StrokeThickness" Value="1" />
+                <Setter Property="StrokeShape" Value="RoundRectangle 10" />
+            </Style>
+
+            <!--  步骤序号徽标  -->
+            <Style x:Key="StepBadgeStyle" TargetType="Border">
+                <Setter Property="WidthRequest" Value="22" />
+                <Setter Property="HeightRequest" Value="22" />
+                <Setter Property="BackgroundColor" Value="{StaticResource GreenColor}" />
+                <Setter Property="StrokeThickness" Value="0" />
+                <Setter Property="StrokeShape" Value="RoundRectangle 11" />
+                <Setter Property="VerticalOptions" Value="Start" />
+            </Style>
+
+            <Style x:Key="StepNumberStyle" TargetType="Label">
+                <Setter Property="FontAttributes" Value="Bold" />
+                <Setter Property="FontSize" Value="{StaticResource LittleSize}" />
+                <Setter Property="TextColor" Value="{StaticResource WhiteColor}" />
+                <Setter Property="HorizontalOptions" Value="Center" />
+                <Setter Property="VerticalOptions" Value="Center" />
+            </Style>
+
+            <!--  =====  操作  =====  -->
+            <!--  主操作：绿底白字，可用与禁用可区分  -->
+            <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+                <Setter Property="BackgroundColor" Value="{StaticResource GreenColor}" />
+                <Setter Property="TextColor" Value="{StaticResource WhiteColor}" />
+                <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
+                <Setter Property="FontAttributes" Value="None" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="16,0" />
+                <Setter Property="MinimumHeightRequest" Value="44" />
+                <Setter Property="VisualStateManager.VisualStateGroups">
+                    <VisualStateGroupList>
+                        <VisualStateGroup Name="CommonStates">
+                            <VisualState Name="Normal" />
+                            <VisualState Name="Disabled">
+                                <VisualState.Setters>
+                                    <Setter Property="BackgroundColor" Value="{StaticResource DisabledSurfaceColor}" />
+                                    <Setter Property="TextColor" Value="{StaticResource TextSecondaryColor}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateGroupList>
+                </Setter>
+            </Style>
+
+            <!--  次操作：描边按钮；文字与描边统一用较深的 AccentColor，保证小字号可读  -->
+            <Style x:Key="GhostButtonStyle" TargetType="Button">
+                <Setter Property="BackgroundColor" Value="Transparent" />
+                <Setter Property="BorderColor" Value="{StaticResource AccentColor}" />
+                <Setter Property="BorderWidth" Value="1" />
+                <Setter Property="TextColor" Value="{StaticResource AccentColor}" />
+                <Setter Property="FontSize" Value="{StaticResource MidMediumSize}" />
+                <Setter Property="FontAttributes" Value="None" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="14,0" />
+                <Setter Property="MinimumHeightRequest" Value="40" />
+                <Setter Property="VisualStateManager.VisualStateGroups">
+                    <VisualStateGroupList>
+                        <VisualStateGroup Name="CommonStates">
+                            <VisualState Name="Normal" />
+                            <VisualState Name="Disabled">
+                                <VisualState.Setters>
+                                    <Setter Property="BackgroundColor" Value="Transparent" />
+                                    <Setter Property="BorderColor" Value="{StaticResource SeparatorLineColor}" />
+                                    <Setter Property="TextColor" Value="{StaticResource TextTertiaryColor}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateGroupList>
+                </Setter>
+            </Style>
+
+            <!--  弱化的辅助动作：自动查询进行中才出现的「暂停」  -->
+            <Style x:Key="LinkButtonStyle" TargetType="Button">
+                <Setter Property="BackgroundColor" Value="Transparent" />
+                <Setter Property="BorderWidth" Value="0" />
+                <Setter Property="TextColor" Value="{StaticResource AccentColor}" />
+                <Setter Property="FontSize" Value="{StaticResource MidMediumSize}" />
+                <Setter Property="FontAttributes" Value="None" />
+                <Setter Property="Padding" Value="8,0" />
+                <Setter Property="MinimumHeightRequest" Value="32" />
+                <Setter Property="VisualStateManager.VisualStateGroups">
+                    <VisualStateGroupList>
+                        <VisualStateGroup Name="CommonStates">
+                            <VisualState Name="Normal" />
+                            <VisualState Name="Disabled">
+                                <VisualState.Setters>
+                                    <Setter Property="BackgroundColor" Value="Transparent" />
+                                    <Setter Property="TextColor" Value="{StaticResource TextTertiaryColor}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateGroupList>
+                </Setter>
+            </Style>
+
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <ScrollView>
+        <!--  宽屏限制阅读宽度，窄屏自动铺满；沿用原页面的 Fill + MaximumWidthRequest 组合  -->
+        <VerticalStackLayout
+            HorizontalOptions="Fill"
+            MaximumWidthRequest="760"
+            Padding="20"
+            Spacing="16">
+
+            <!--  =====  页头  =====  -->
+            <VerticalStackLayout Spacing="6">
+                <Label Style="{StaticResource PageSubtitleStyle}" Text="按 1 注册店铺、2 初始化数据库、3 确认可用的顺序完成开通。" />
+                <Label Style="{StaticResource HintLabelStyle}" Text="需要平台管理员权限；店主须已有启用的店铺管理员角色，分类、仓储与地址须预先建好。" />
+            </VerticalStackLayout>
+
+            <!--  =====  继续已有店铺  =====  -->
+            <Border Style="{StaticResource PanelCardStyle}">
+                <VerticalStackLayout Spacing="10">
+                    <Label Style="{StaticResource SectionTitleStyle}" Text="继续已有店铺" />
+                    <Label Style="{StaticResource HintLabelStyle}" Text="选择一家已注册的店铺继续初始化，或查看它当前的状态。" />
+                    <Label Style="{StaticResource FieldLabelStyle}" Text="已注册店铺" />
+                    <Picker
+                        IsEnabled="{Binding CanOperate}"
+                        ItemsSource="{Binding Shops}"
+                        SelectedItem="{Binding SelectedShop}"
+                        SemanticProperties.Description="已注册店铺"
+                        Title="请选择店铺">
+                        <Picker.ItemDisplayBinding>
+                            <Binding Path="DisplayName" x:DataType="models:PlatformShopSummary" />
+                        </Picker.ItemDisplayBinding>
+                    </Picker>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Button
+                            Command="{Binding ReloadShopsCommand}"
+                            Style="{StaticResource GhostButtonStyle}"
+                            Text="刷新店铺列表" />
+                        <Button
+                            Grid.Column="1"
+                            Command="{Binding LoadShopCommand}"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Text="查看所选店铺" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <!--  =====  1. 注册资料  =====  -->
+            <Border
+                IsEnabled="{Binding CanEdit}"
+                IsVisible="{Binding IsNewShop}"
+                Style="{StaticResource PanelCardStyle}">
+                <VerticalStackLayout Spacing="12">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Border Style="{StaticResource StepBadgeStyle}">
+                            <Label Style="{StaticResource StepNumberStyle}" Text="1" />
+                        </Border>
+                        <VerticalStackLayout Grid.Column="1" Spacing="2">
+                            <Label Style="{StaticResource SectionTitleStyle}" Text="注册资料" />
+                            <Label Style="{StaticResource HintLabelStyle}" Text="名称与访问标识注册后仍可修改；分类、仓储、地址须填平台已建好的 ID。" />
+                        </VerticalStackLayout>
+                    </Grid>
+
+                    <Label Style="{StaticResource SubsectionTitleStyle}" Text="店铺资料" />
+                    <VerticalStackLayout Spacing="6">
+                        <Label Style="{StaticResource FieldLabelStyle}" Text="店铺名称 *" />
+                        <Border Style="{StaticResource FieldBorderStyle}">
+                            <Entry
+                                MaxLength="400"
+                                Placeholder="例如：佳庭源分店"
+                                SemanticProperties.Description="店铺名称"
+                                Style="{StaticResource FieldEntryStyle}"
+                                Text="{Binding Name}" />
+                        </Border>
+
+                        <Label Style="{StaticResource SpacedFieldLabelStyle}" Text="店铺简介（可选）" />
+                        <Border Style="{StaticResource FieldBorderStyle}">
+                            <Entry
+                                Placeholder="一句话介绍这家店"
+                                SemanticProperties.Description="店铺简介"
+                                Style="{StaticResource FieldEntryStyle}"
+                                Text="{Binding ShortDescription}" />
+                        </Border>
+
+                        <Label Style="{StaticResource SpacedFieldLabelStyle}" Text="详细说明（可选）" />
+                        <Border Style="{StaticResource EditorBorderStyle}">
+                            <Editor
+                                Placeholder="经营范围、营业时间等补充信息"
+                                SemanticProperties.Description="详细说明"
+                                Style="{StaticResource EditorStyle}"
+                                Text="{Binding FullDescription}" />
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <Label Style="{StaticResource SubsectionTitleStyle}" Text="店主与关联资源" />
+                    <VerticalStackLayout Spacing="6">
+                        <Label Style="{StaticResource FieldLabelStyle}" Text="店主全局人员 ID *" />
+                        <Border Style="{StaticResource FieldBorderStyle}">
+                            <Entry
+                                Placeholder="已有店主的 GUID"
+                                SemanticProperties.Description="店主全局人员 ID"
+                                Style="{StaticResource FieldEntryStyle}"
+                                Text="{Binding OwnerGlobalPersonId}" />
+                        </Border>
+
+                        <Label Style="{StaticResource SpacedFieldLabelStyle}" Text="店铺分类 ID *" />
+                        <Border Style="{StaticResource FieldBorderStyle}">
+                            <Entry
+                                Keyboard="Numeric"
+                                Placeholder="已有分类的正整数 ID"
+                                SemanticProperties.Description="店铺分类 ID"
+                                Style="{StaticResource FieldEntryStyle}"
+                                Text="{Binding ShopCategoryId}" />
+                        </Border>
+
+                        <Label Style="{StaticResource SpacedFieldLabelStyle}" Text="仓储 ID *" />
+                        <Border Style="{StaticResource FieldBorderStyle}">
+                            <Entry
+                                Keyboard="Numeric"
+                                Placeholder="已有仓储的正整数 ID"
+                                SemanticProperties.Description="仓储 ID"
+                                Style="{StaticResource FieldEntryStyle}"
+                                Text="{Binding StorageId}" />
+                        </Border>
+
+                        <Label Style="{StaticResource SpacedFieldLabelStyle}" Text="地址 ID *" />
+                        <Border Style="{StaticResource FieldBorderStyle}">
+                            <Entry
+                                Keyboard="Numeric"
+                                Placeholder="已有地址的正整数 ID"
+                                SemanticProperties.Description="地址 ID"
+                                Style="{StaticResource FieldEntryStyle}"
+                                Text="{Binding AddressId}" />
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <Label Style="{StaticResource SubsectionTitleStyle}" Text="访问与安全" />
+                    <VerticalStackLayout Spacing="6">
+                        <Label Style="{StaticResource FieldLabelStyle}" Text="店铺访问地址或标识 *" />
+                        <Border Style="{StaticResource FieldBorderStyle}">
+                            <Entry
+                                MaxLength="400"
+                                Placeholder="例如：jiatingyuan-shop-1"
+                                SemanticProperties.Description="店铺访问地址或标识"
+                                Style="{StaticResource FieldEntryStyle}"
+                                Text="{Binding Url}" />
+                        </Border>
+
+                        <Grid
+                            Margin="0,8,0,0"
+                            ColumnDefinitions="*,Auto"
+                            ColumnSpacing="12">
+                            <VerticalStackLayout Spacing="2">
+                                <Label Text="启用 SSL" VerticalOptions="Center" />
+                                <Label Style="{StaticResource HintLabelStyle}" Text="启用后必须填写 https:// 开头的地址。" />
+                            </VerticalStackLayout>
+                            <Switch
+                                Grid.Column="1"
+                                IsToggled="{Binding SslEnabled}"
+                                SemanticProperties.Description="启用 SSL"
+                                VerticalOptions="Center" />
+                        </Grid>
+
+                        <Label Style="{StaticResource SpacedFieldLabelStyle}" Text="HTTPS 地址（启用 SSL 时必填）" />
+                        <Border Style="{StaticResource FieldBorderStyle}">
+                            <Entry
+                                Keyboard="Url"
+                                MaxLength="400"
+                                Placeholder="https://shop1.example.com"
+                                SemanticProperties.Description="HTTPS 地址"
+                                Style="{StaticResource FieldEntryStyle}"
+                                Text="{Binding SecureUrl}" />
+                        </Border>
+
+                        <Label Style="{StaticResource SpacedFieldLabelStyle}" Text="主机名（可选）" />
+                        <Border Style="{StaticResource FieldBorderStyle}">
+                            <Entry
+                                MaxLength="1000"
+                                Placeholder="shop1.example.com"
+                                SemanticProperties.Description="主机名"
+                                Style="{StaticResource FieldEntryStyle}"
+                                Text="{Binding Hosts}" />
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <Button
+                        Command="{Binding RegisterCommand}"
+                        SemanticProperties.Description="注册店铺"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Text="注册店铺" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!--  =====  2. 初始化数据库 / 3. 确认可用  =====  -->
+            <Border IsVisible="{Binding HasShop}" Style="{StaticResource PanelCardStyle}">
+                <VerticalStackLayout Spacing="12">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Border Style="{StaticResource StepBadgeStyle}">
+                            <Label Style="{StaticResource StepNumberStyle}" Text="2" />
+                        </Border>
+                        <VerticalStackLayout Grid.Column="1" Spacing="2">
+                            <Label Style="{StaticResource SectionTitleStyle}" Text="初始化数据库并确认可用" />
+                            <Label Style="{StaticResource HintLabelStyle}" Text="初始化在后台执行，状态会自动刷新；也可暂停自动查询，稍后手动查询。" />
+                        </VerticalStackLayout>
+                    </Grid>
+
+                    <Border Style="{StaticResource SummaryPanelStyle}">
+                        <VerticalStackLayout Spacing="4">
+                            <Label
+                                FontAttributes="Bold"
+                                FontSize="{StaticResource MediumSize}"
+                                LineBreakMode="TailTruncation"
+                                Text="{Binding CurrentShop.DisplayName}" />
+                            <Label
+                                LineBreakMode="CharacterWrap"
+                                Style="{StaticResource HintLabelStyle}"
+                                Text="{Binding CurrentShop.ShopInstanceKey, StringFormat='店铺实例：{0}'}" />
+                            <Label
+                                IsVisible="{Binding CurrentShop.DatabaseName, Converter={StaticResource IsNotNullOrEmptyConverter}}"
+                                Style="{StaticResource HintLabelStyle}"
+                                Text="{Binding CurrentShop.DatabaseName, StringFormat='数据库：{0}'}" />
+                            <Label
+                                FontAttributes="Bold"
+                                FontSize="{StaticResource MidMediumSize}"
+                                Text="{Binding CurrentShop.StatusText}" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <Button
+                        Command="{Binding ProvisionCommand}"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Text="{Binding ProvisionButtonText}" />
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Button
+                            Command="{Binding RefreshCommand}"
+                            Style="{StaticResource GhostButtonStyle}"
+                            Text="查询状态" />
+                        <Button
+                            Grid.Column="1"
+                            Command="{Binding NewShopCommand}"
+                            Style="{StaticResource GhostButtonStyle}"
+                            Text="填写另一家新店" />
+                    </Grid>
+
+                    <Button
+                        Command="{Binding StopWatchingCommand}"
+                        IsVisible="{Binding IsWatching}"
+                        Style="{StaticResource LinkButtonStyle}"
+                        Text="暂停自动查询" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!--  =====  运行状态与提示  =====  -->
+            <VerticalStackLayout Spacing="6">
+                <HorizontalStackLayout IsVisible="{Binding IsWorking}" Spacing="8">
+                    <ActivityIndicator
+                        HeightRequest="18"
+                        IsRunning="{Binding IsWorking}"
+                        WidthRequest="18" />
+                    <Label
+                        Style="{StaticResource HintLabelStyle}"
+                        Text="正在与服务器通信…"
+                        VerticalOptions="Center" />
+                </HorizontalStackLayout>
+                <Label LineBreakMode="WordWrap" Text="{Binding Message}" />
+                <Label
+                    IsVisible="{Binding ErrorMessage, Converter={StaticResource IsNotNullOrEmptyConverter}}"
+                    Style="{StaticResource ValidationErrorLabelStyle}"
+                    Text="{Binding ErrorMessage}" />
+            </VerticalStackLayout>
+
+        </VerticalStackLayout>
+    </ScrollView>
+</views:ContentPageBase>

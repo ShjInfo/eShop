@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
+    xmlns:models="clr-namespace:eShop.ClientApp.Models.Shops"
+    x:Class="eShop.ClientApp.Views.ShopCategorySelectionView" x:DataType="vm:ShopCategorySelectionViewModel" Title="选择店铺分类">
+    <ContentPage.Resources>
+        <Style TargetType="Label">
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource WhiteColor}, Dark={StaticResource DarkSurfaceColor}}" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+            <Setter Property="BorderColor" Value="{StaticResource GreenColor}" />
+            <Setter Property="BorderWidth" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="MinimumHeightRequest" Value="44" />
+            <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
+            <Setter Property="VisualStateManager.VisualStateGroups">
+                <VisualStateGroupList>
+                    <VisualStateGroup Name="CommonStates">
+                        <VisualState Name="Normal">
+                            <VisualState.Setters>
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource WhiteColor}, Dark={StaticResource DarkSurfaceColor}}" />
+                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState Name="PointerOver">
+                            <VisualState.Setters>
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor}, Dark={StaticResource DarkBackgroundColor}}" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState Name="Pressed">
+                            <VisualState.Setters>
+                                <Setter Property="BorderWidth" Value="2" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState Name="Focused">
+                            <VisualState.Setters>
+                                <Setter Property="BorderWidth" Value="2" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState Name="Disabled">
+                            <VisualState.Setters>
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource DisabledSurfaceColor}, Dark={StaticResource DarkSurfaceColor}}" />
+                                <Setter Property="TextColor" Value="{StaticResource TextSecondaryColor}" />
+                                <Setter Property="BorderColor" Value="{StaticResource SeparatorLineColor}" />
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateGroupList>
+            </Setter>
+        </Style>
+    </ContentPage.Resources>
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Padding="20" RowSpacing="12" MaximumWidthRequest="760">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <Label Text="{Binding SelectionTitle}" FontSize="24" FontAttributes="Bold" VerticalOptions="Center" />
+            <Button Grid.Column="1" Text="取消" Clicked="OnCancelClicked" />
+        </Grid>
+        <SearchBar Grid.Row="1" Placeholder="{Binding SearchPlaceholder}" Text="{Binding SearchText}" MaxLength="100"
+            TextColor="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}"
+            PlaceholderColor="{StaticResource TextSecondaryColor}" />
+        <Label Grid.Row="2" Text="{Binding PageText}" />
+        <ScrollView x:Name="CategoryScroll" Grid.Row="3">
+            <VerticalStackLayout Spacing="6" BindableLayout.ItemsSource="{Binding VisibleCategories}">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="models:ApplicationCategoryOption">
+                        <Button Text="{Binding Name}" CommandParameter="{Binding .}" Clicked="OnCategoryClicked" HorizontalOptions="Fill" MinimumHeightRequest="44" />
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
+        </ScrollView>
+        <Grid Grid.Row="4" ColumnDefinitions="*,*,*" ColumnSpacing="12">
+            <Button Text="上一页" Command="{Binding PreviousCommand}" />
+            <Button Grid.Column="1" Text="{Binding ClearText}" Clicked="OnClearClicked" />
+            <Button Grid.Column="2" Text="下一页" Command="{Binding NextCommand}" />
+        </Grid>
+    </Grid>
+</ContentPage>

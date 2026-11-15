@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views" xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels" xmlns:models="clr-namespace:eShop.ClientApp.Models.Shops"
+    x:Class="eShop.ClientApp.Views.PlatformShopDetailView" x:DataType="vm:PlatformShopDetailViewModel" Title="店铺详情">
+    <ScrollView>
+        <VerticalStackLayout Padding="24" Spacing="14" MaximumWidthRequest="1000">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                <Button Grid.Column="1" Text="返回列表" Clicked="OnBackClicked" />
+                <Button Grid.Column="2" Text="刷新" Command="{Binding RefreshCommand}" />
+            </Grid>
+            <ActivityIndicator IsVisible="{Binding IsLoading}" IsRunning="{Binding IsLoading}" />
+            <Label Text="{Binding ErrorMessage}" TextColor="{StaticResource ErrorColor}" LineBreakMode="WordWrap" />
+            <Label Text="{Binding Message}" LineBreakMode="WordWrap" />
+            <VerticalStackLayout Spacing="10" IsEnabled="{Binding CanEditStatus}">
+                <Label Text="状态" FontAttributes="Bold" />
+                <Picker Title="选择店铺状态" ItemsSource="{Binding StatusOptions}" SelectedIndex="{Binding SelectedStatusIndex}" />
+                <VerticalStackLayout IsVisible="{Binding ShowDisabledReason}" Spacing="6">
+                    <Label Text="停用原因 *（最多 2000 字）" />
+                    <Editor Text="{Binding DisabledReason}" Placeholder="请输入停用原因，提交后由平台保存。" MaxLength="2000" AutoSize="TextChanges" MinimumHeightRequest="100" />
+                </VerticalStackLayout>
+                <Button Text="提交" Command="{Binding SubmitStatusCommand}" />
+            </VerticalStackLayout>
+            <ActivityIndicator IsRunning="{Binding IsSaving}" IsVisible="{Binding IsSaving}" />
+            <VerticalStackLayout BindingContext="{Binding Shop}" x:DataType="models:ManagedShop" Spacing="12">
+                <Label Text="{Binding Name}" FontSize="22" FontAttributes="Bold" />
+                <Label Text="基本信息" FontAttributes="Bold" />
+                <Label Text="{Binding Id,StringFormat='店铺编号：{0}'}" />
+                <Label Text="{Binding OwnerName,StringFormat='所有人：{0}'}" />
+                <Label Text="{Binding CategoryName,StringFormat='分类：{0}'}" />
+                <Label Text="{Binding Address,StringFormat='地址：{0}'}" LineBreakMode="WordWrap" />
+                <Label Text="{Binding StatusText,StringFormat='当前状态：{0}'}" />
+                <Label Text="访问地址" FontAttributes="Bold" />
+                <Label Text="{Binding Url}" LineBreakMode="WordWrap" />
+                <Label Text="{Binding SecureUrl,StringFormat='HTTPS：{0}'}" LineBreakMode="WordWrap" />
+                <Label Text="店铺介绍" FontAttributes="Bold" />
+                <Label Text="{Binding ShortDescription}" LineBreakMode="WordWrap" />
+                <Label Text="{Binding FullDescription}" LineBreakMode="WordWrap" />
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</views:ContentPageBase>

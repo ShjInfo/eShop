@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views" xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
+    xmlns:models="clr-namespace:eShop.ClientApp.Models.Shops"
+    x:Class="eShop.ClientApp.Views.PlatformShopListView" x:DataType="vm:PlatformShopListViewModel" Title="店铺管理">
+    <Grid Padding="20" RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <Button Grid.Column="1" Text="刷新" Command="{Binding RefreshCommand}" />
+        </Grid>
+        <Label Grid.Row="1" Text="{Binding ErrorMessage}" TextColor="{StaticResource ErrorColor}" LineBreakMode="WordWrap" />
+        <ActivityIndicator Grid.Row="2" IsVisible="{Binding IsLoading}" IsRunning="{Binding IsLoading}" />
+        <Label Grid.Row="3" Text="{Binding Message}" LineBreakMode="WordWrap" />
+        <ScrollView Grid.Row="4" Orientation="Horizontal">
+            <Grid x:Name="Table" WidthRequest="1160" RowDefinitions="Auto,*" RowSpacing="4">
+                <Grid Padding="12" ColumnDefinitions="200,140,140,260,180,200" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceMutedColor},Dark={StaticResource DarkSurfaceColor}}">
+                    <Label Text="名称" FontAttributes="Bold" /><Label Grid.Column="1" Text="所有人" FontAttributes="Bold" />
+                    <Label Grid.Column="2" Text="分类" FontAttributes="Bold" /><Label Grid.Column="3" Text="地址" FontAttributes="Bold" />
+                    <Label Grid.Column="4" Text="状态" FontAttributes="Bold" /><Label Grid.Column="5" Text="操作" FontAttributes="Bold" />
+                </Grid>
+                <CollectionView Grid.Row="1" ItemsSource="{Binding Shops}" SelectionMode="None">
+                    <CollectionView.EmptyView><Label Text="暂无店铺。可点击刷新重新加载。" Margin="12,24" /></CollectionView.EmptyView>
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="models:ManagedShop">
+                            <Border Padding="12" Stroke="{StaticResource SeparatorLineColor}" StrokeThickness="1">
+                                <Grid ColumnDefinitions="200,140,140,260,180,200" MinimumHeightRequest="64">
+                                    <Label Text="{Binding Name}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                                    <Label Grid.Column="1" Text="{Binding OwnerName}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                                    <Label Grid.Column="2" Text="{Binding CategoryName}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                                    <Label Grid.Column="3" Text="{Binding Address}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                                    <VerticalStackLayout Grid.Column="4" VerticalOptions="Center">
+                                        <Label Text="{Binding StatusText}" IsVisible="{Binding ShowStatusLabel}" LineBreakMode="WordWrap" />
+                                        <Button Text="{Binding StatusText}" LineBreakMode="WordWrap" IsVisible="{Binding CanInitialize}" CommandParameter="{Binding .}" Clicked="OnInitializeClicked" />
+                                    </VerticalStackLayout>
+                                    <HorizontalStackLayout Grid.Column="5" Spacing="8" VerticalOptions="Center">
+                                        <Button Text="{Binding PrimaryActionText}" IsVisible="{Binding HasPrimaryAction}" CommandParameter="{Binding .}" Clicked="OnPrimaryActionClicked" />
+                                        <Button Text="详情" CommandParameter="{Binding .}" Clicked="OnDetailsClicked" />
+                                    </HorizontalStackLayout>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+            </Grid>
+        </ScrollView>
+    </Grid>
+</views:ContentPageBase>

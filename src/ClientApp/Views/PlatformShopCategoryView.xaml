@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views"
+    xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
+    xmlns:models="clr-namespace:eShop.ClientApp.Services.Shops"
+    x:Class="eShop.ClientApp.Views.PlatformShopCategoryView" x:DataType="vm:PlatformShopCategoryViewModel" Title="店铺分类">
+    <Grid Padding="16" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding HasSelection,Converter={StaticResource InverseBoolConverter}}">
+            <SearchBar Text="{Binding SearchText}" Placeholder="搜索分类名称或编号" />
+            <Button Grid.Column="1" Text="刷新" Command="{Binding RefreshCommand}" />
+        </Grid>
+        <VerticalStackLayout Grid.Row="1" Spacing="4">
+            <Label Text="{Binding Message}" />
+            <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}" />
+        </VerticalStackLayout>
+        <CollectionView Grid.Row="2" ItemsSource="{Binding VisibleNodes}" SelectionMode="None"
+            IsVisible="{Binding HasSelection,Converter={StaticResource InverseBoolConverter}}">
+            <CollectionView.EmptyView><Label Text="没有匹配的店铺分类。" /></CollectionView.EmptyView>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:ShopCategoryTreeNode">
+                    <Grid>
+                    <Border Padding="{Binding ContentPadding}" Margin="0,0,0,4" Stroke="{StaticResource SeparatorLineColor}">
+                        <Grid ColumnDefinitions="40,*" RowDefinitions="44,Auto" ColumnSpacing="4">
+                            <Button Text="{Binding Chevron}" Command="{Binding ToggleCommand}" IsVisible="{Binding HasChildren}"
+                                SemanticProperties.Description="{Binding ToggleDescription}" Padding="0" MinimumHeightRequest="40" />
+                            <Grid Grid.Column="1">
+                                <Button Command="{Binding EditCommand}" BackgroundColor="Transparent" BorderWidth="0"
+                                    SemanticProperties.Description="{Binding Category.Name}" />
+                                <Label Text="{Binding Category.Name}" HorizontalTextAlignment="Start" VerticalTextAlignment="Center"
+                                    FontAttributes="Bold" Padding="8,0" InputTransparent="True" AutomationProperties.IsInAccessibleTree="False" />
+                            </Grid>
+                            <Label Grid.Row="1" Grid.Column="1" Text="{Binding Category.Summary}" Style="{StaticResource AuthFieldLabelStyle}" />
+                        </Grid>
+                    </Border>
+                    <views:ShopCategoryTreeConnections Node="{Binding .}" InputTransparent="True" AutomationProperties.IsInAccessibleTree="False"
+                        LineColor="{AppThemeBinding Light={StaticResource TextSecondaryColor},Dark={StaticResource DarkFontColor}}" />
+                    </Grid>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+        <ScrollView Grid.Row="2" IsVisible="{Binding HasSelection}">
+            <VerticalStackLayout Spacing="12" IsEnabled="{Binding IsWorking,Converter={StaticResource InverseBoolConverter}}">
+                <Label Text="{Binding SelectedCategory.Summary}" />
+                <Label Text="分类名称 *" /><Entry Text="{Binding CategoryName}" MaxLength="200" />
+                <Label Text="分类说明" /><Editor Text="{Binding Description}" MaxLength="4000" HeightRequest="120" />
+                <Label Text="排序（数字越小越靠前）" /><Entry Text="{Binding DisplayOrder}" Keyboard="Numeric" />
+                <HorizontalStackLayout Spacing="12"><Label Text="发布到开店申请选项" VerticalOptions="Center" /><Switch IsToggled="{Binding Published}" /></HorizontalStackLayout>
+                <Label Text="发布状态不改变已有店铺的分类关联；已删除的历史分类不会出现在开店申请选项中。" Style="{StaticResource AuthFieldLabelStyle}" />
+                <Button Text="保存修改" Command="{Binding SaveCommand}" Style="{StaticResource AuthPrimaryButtonStyle}" />
+                <Button Text="返回分类树" Command="{Binding CancelEditCommand}" />
+            </VerticalStackLayout>
+        </ScrollView>
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" IsVisible="{Binding HasSelection,Converter={StaticResource InverseBoolConverter}}">
+            <Button Text="全部展开" Command="{Binding ExpandAllCommand}" />
+            <Label Grid.Column="1" Text="{Binding TreeSummary}" HorizontalTextAlignment="Center" VerticalOptions="Center" />
+            <Button Grid.Column="2" Text="全部折叠" Command="{Binding CollapseAllCommand}" />
+        </Grid>
+    </Grid>
+</views:ContentPageBase>

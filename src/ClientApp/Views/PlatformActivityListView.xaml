@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views" xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
+    xmlns:models="clr-namespace:eShop.ClientApp.Models.Shops"
+    xmlns:mct="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+    x:Class="eShop.ClientApp.Views.PlatformActivityListView" x:DataType="vm:PlatformActivityListViewModel" Title="平台活动">
+    <views:ContentPageBase.Resources>
+        <!--
+          本页只保留「自己独有」的样式，其余全部引用 Resources/Styles/AdminListStyles.xaml。
+          改风格请改模板，不要在这里加同名本地定义 —— 本地定义会盖掉模板，页面之间就会漂移。
+        -->
+        <mct:IsStringNotNullOrEmptyConverter x:Key="IsNotNullOrEmptyConverter" />
+
+        <!--
+          =====  表格列宽（本页独有，唯一真源）  =====
+          表头行与数据行是两个各自独立测量的 Grid，列宽必须字面完全一致，否则任何测量差异
+          都会让表头与数据错位。这里用资源承载列定义，两处引用同一个键，从机制上避免只改一处。
+          对齐约定的完整说明见 AdminListStyles.xaml 末尾。
+          要点：列宽只能用「固定值 + 星号」，不能用 Auto —— Auto 会让两个 Grid 各自按自己的
+          内容测量（表头是「状态变更」四个字，数据是徽标），宽度不同必然错位。
+          列顺序：活动类型 / 操作人与对象 / 状态变更 / 活动时间 / 操作
+          末列 88 是为「展开 / 收起」按钮（MinimumWidthRequest=76）留的固定宽度。
+        -->
+        <x:String x:Key="ActivityColumnDefinitions">1.5*,1.6*,140,160,88</x:String>
+
+        <!--
+          操作人 → 操作对象 之间的箭头。
+          活动记录的本质是「谁对谁做了什么」，用箭头把叙事关系显式表达出来，
+          比原来把操作人和操作对象拆成两个并列字段更容易读。
+        -->
+        <Style x:Key="ArrowStyle" TargetType="Label">
+            <Setter Property="Text" Value="→" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextColor" Value="{StaticResource TextTertiaryColor}" />
+            <Setter Property="VerticalOptions" Value="Center" />
+        </Style>
+    </views:ContentPageBase.Resources>
+
+    <Grid Padding="20,16" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="12">
+
+        <!--  =====  页头  =====  -->
+        <VerticalStackLayout Grid.Row="0" Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                    <Label Style="{StaticResource HintLabelStyle}" Text="{Binding PageText}" />
+                </VerticalStackLayout>
+                <Button Grid.Column="1" Margin="0" Command="{Binding RefreshCommand}" IsEnabled="{Binding IsLoading,Converter={StaticResource InverseBoolConverter}}"
+                    MinimumWidthRequest="88" Style="{StaticResource PrimaryButtonStyle}" Text="刷新" VerticalOptions="Center"
+                    SemanticProperties.Description="重新加载平台活动列表" />
+            </Grid>
+            <BoxView Color="{StaticResource SeparatorLineColor}" HeightRequest="1" />
+        </VerticalStackLayout>
+
+        <!--  =====  加载失败  =====  -->
+        <Border Grid.Row="1" IsVisible="{Binding ErrorMessage,Converter={StaticResource IsNotNullOrEmptyConverter}}" Style="{StaticResource NoticePanelStyle}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="12,10">
+                <BoxView Color="{StaticResource ErrorColor}" Style="{StaticResource NoticeBarStyle}" />
+                <Label Grid.Column="1" FontSize="12" LineBreakMode="WordWrap" Text="{Binding ErrorMessage}" TextColor="{StaticResource ErrorColor}" VerticalOptions="Center" />
+            </Grid>
+        </Border>
+
+        <!--  =====  加载中  =====  -->
+        <ActivityIndicator Grid.Row="2" Color="{StaticResource ActivityIndicatorColor}" HeightRequest="24" HorizontalOptions="Center"
+            IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" WidthRequest="24" />
+
+        <!--  =====  操作说明  =====  -->
+        <Border Grid.Row="3" Style="{StaticResource NoticePanelStyle}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="12,10">
+                <BoxView Style="{StaticResource NoticeBarStyle}" />
+                <Label Grid.Column="1" Style="{StaticResource HintLabelStyle}" Text="按活动时间倒序显示。「状态变更」列的红色表示停用类操作。点击“展开”查看说明、变更理由与完整字段。" VerticalOptions="Center" />
+            </Grid>
+        </Border>
+
+        <!--  =====  表格 / 空状态  =====  -->
+        <Grid Grid.Row="4">
+
+            <!--  空状态：图标 + 标题 + 说明 + 重新加载，替代原先的一行裸文字  -->
+            <Border IsVisible="{Binding ShowEmpty}" Style="{StaticResource EmptyStateCardStyle}">
+                <VerticalStackLayout HorizontalOptions="Center" Spacing="8">
+                    <Label Style="{StaticResource EmptyStateIconStyle}" Text="{StaticResource PlatformMaintenanceIcon}" />
+                    <Label Style="{StaticResource EmptyStateTitleStyle}" Text="暂无平台活动记录" />
+                    <Label HorizontalTextAlignment="Center" Style="{StaticResource HintLabelStyle}" Text="当前范围内没有可显示的活动，可以重新加载一次。" />
+                    <Button Command="{Binding RefreshCommand}" HorizontalOptions="Center" Margin="0,6,0,0" MinimumWidthRequest="120"
+                        Style="{StaticResource GhostButtonStyle}" Text="重新加载" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!--
+              表格外框：表头固定在滚动区之外，数据行在其下方滚动。
+              表头与数据行必须同处这一个容器 —— 只有共享同一个宽度基准，两边的列才会对齐。
+            -->
+            <Border IsVisible="{Binding ShowEmpty,Converter={StaticResource InverseBoolConverter}}" MaximumWidthRequest="{StaticResource TableMaxWidth}"
+                Style="{StaticResource TableContainerStyle}" VerticalOptions="Start">
+                <Grid RowDefinitions="Auto,*">
+
+                    <!--
+                      =====  固定表头  =====
+                      列定义、列间距、内边距全部引用与数据行相同的资源键，两处不可能写歪。
+                    -->
+                    <Border Grid.Row="0" Style="{StaticResource TableHeaderBarStyle}">
+                        <VerticalStackLayout Spacing="0">
+                            <Grid ColumnDefinitions="{StaticResource ActivityColumnDefinitions}" ColumnSpacing="{StaticResource TableColumnSpacing}"
+                                Padding="{StaticResource TableRowPadding}">
+                                <Label Grid.Column="0" Style="{StaticResource TableHeaderCellStyle}" Text="活动类型" />
+                                <Label Grid.Column="1" Style="{StaticResource TableHeaderCellStyle}" Text="操作人 → 操作对象" />
+                                <Label Grid.Column="2" Style="{StaticResource TableHeaderCellStyle}" Text="状态变更" />
+                                <Label Grid.Column="3" Style="{StaticResource TableHeaderCellStyle}" Text="活动时间" />
+                                <Label Grid.Column="4" Style="{StaticResource TableHeaderCellStyle}" Text="操作" />
+                            </Grid>
+                            <BoxView Color="{StaticResource SeparatorLineColor}" HeightRequest="1" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!--  =====  数据行  =====  -->
+                    <ScrollView Grid.Row="1" Orientation="Vertical">
+                        <!--  Spacing 0：行与行紧贴，靠每行底部的分隔线区分，读起来是一张表而非一叠卡片  -->
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding Activities}" Spacing="0">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="models:PlatformActivityRow">
+                                    <VerticalStackLayout Spacing="0">
+
+                                        <!--  摘要行：字段名已提到表头，这里每格只剩值，行高压到一行  -->
+                                        <Grid ColumnDefinitions="{StaticResource ActivityColumnDefinitions}" ColumnSpacing="{StaticResource TableColumnSpacing}"
+                                            Padding="{StaticResource TableRowPadding}">
+
+                                            <Label Grid.Column="0" Style="{StaticResource RowTitleStyle}" Text="{Binding ActivityName}" />
+
+                                            <!--  操作人 → 操作对象 的叙事行  -->
+                                            <FlexLayout Grid.Column="1" AlignItems="Center" Direction="Row" JustifyContent="Start" Wrap="NoWrap">
+                                                <Label FlexLayout.Basis="Auto" FlexLayout.Shrink="1" Margin="0,0,4,0" Style="{StaticResource RowMetaStyle}" Text="{Binding ActorText}" />
+                                                <Label FlexLayout.Basis="Auto" Margin="0,0,4,0" Style="{StaticResource ArrowStyle}" />
+                                                <Label FlexLayout.Basis="Auto" FlexLayout.Shrink="1" Style="{StaticResource RowMetaStyle}" Text="{Binding TargetText}" />
+                                            </FlexLayout>
+
+                                            <!--
+                                              状态变更：仅在真的有变更时出现徽标。
+                                              原先固定显示一行「状态变更：—」，多数记录并没有状态变更，属于视觉噪音；
+                                              现在无变更时只留一个弱化破折号，有变更时用颜色标出方向（启用绿 / 停用红）。
+                                              着色走 StateChangeKey 而非中文 StateChangeText：
+                                              改显示措辞不会连带改坏配色。
+                                            -->
+                                            <Grid Grid.Column="2">
+                                                <Label IsVisible="{Binding HasStateChange,Converter={StaticResource InverseBoolConverter}}" Style="{StaticResource RowMetaStyle}"
+                                                    Text="—" TextColor="{StaticResource TextTertiaryColor}" />
+                                                <Border IsVisible="{Binding HasStateChange}" Style="{StaticResource AccentBadgeStyle}">
+                                                    <Border.Triggers>
+                                                        <DataTrigger TargetType="Border" Binding="{Binding StateChangeKey}" Value="Activated">
+                                                            <Setter Property="Stroke" Value="{StaticResource GreenColor}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger TargetType="Border" Binding="{Binding StateChangeKey}" Value="Deactivated">
+                                                            <Setter Property="Stroke" Value="{StaticResource ErrorColor}" />
+                                                            <!--  停用是不可逆性更高的动作，用实底红让它在一列徽标里最跳  -->
+                                                            <Setter Property="BackgroundColor" Value="{StaticResource ErrorColor}" />
+                                                        </DataTrigger>
+                                                    </Border.Triggers>
+                                                    <Label Style="{StaticResource AccentBadgeTextStyle}" Text="{Binding StateChangeText}">
+                                                        <Label.Triggers>
+                                                            <DataTrigger TargetType="Label" Binding="{Binding StateChangeKey}" Value="Activated">
+                                                                <Setter Property="TextColor" Value="{StaticResource GreenColor}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger TargetType="Label" Binding="{Binding StateChangeKey}" Value="Deactivated">
+                                                                <Setter Property="TextColor" Value="{StaticResource WhiteColor}" />
+                                                            </DataTrigger>
+                                                        </Label.Triggers>
+                                                    </Label>
+                                                </Border>
+                                            </Grid>
+
+                                            <Label Grid.Column="3" Style="{StaticResource TableCellStyle}" Text="{Binding CreatedAtText}" />
+
+                                            <Button Grid.Column="4" CommandParameter="{x:Reference ActivityExpander}" Clicked="OnToggleActivityClicked" Margin="0"
+                                                MinimumWidthRequest="76" Style="{StaticResource GhostButtonStyle}" Text="展开" VerticalOptions="Center"
+                                                SemanticProperties.Description="展开或收起活动详情">
+                                                <Button.Triggers>
+                                                    <DataTrigger TargetType="Button" Binding="{Binding IsExpanded,Source={x:Reference ActivityExpander},x:DataType=mct:Expander}" Value="True">
+                                                        <Setter Property="Text" Value="收起" />
+                                                    </DataTrigger>
+                                                </Button.Triggers>
+                                            </Button>
+                                        </Grid>
+
+                                        <!--  以下区块横跨整行，不参与表格分列  -->
+                                        <mct:Expander x:Name="ActivityExpander" ExpandedChanged="OnActivityExpandedChanged">
+                                            <VerticalStackLayout Padding="14,0,14,12" Spacing="10">
+                                                <BoxView Color="{StaticResource SeparatorLineColor}" HeightRequest="1" />
+
+                                                <!--  活动说明与变更理由：内容为空时整块隐藏，不留空面板  -->
+                                                <VerticalStackLayout IsVisible="{Binding Comment,Converter={StaticResource IsNotNullOrEmptyConverter}}" Spacing="6">
+                                                    <Label Style="{StaticResource DetailTitleStyle}" Text="活动说明" />
+                                                    <Border Style="{StaticResource MessagePanelStyle}">
+                                                        <Label FontSize="13" LineBreakMode="WordWrap" Text="{Binding Comment}" />
+                                                    </Border>
+                                                </VerticalStackLayout>
+
+                                                <VerticalStackLayout IsVisible="{Binding Reason,Converter={StaticResource IsNotNullOrEmptyConverter}}" Spacing="6">
+                                                    <Label Style="{StaticResource DetailTitleStyle}" Text="变更理由" />
+                                                    <Border Style="{StaticResource MessagePanelStyle}">
+                                                        <Label FontSize="13" LineBreakMode="WordWrap" Text="{Binding Reason}" />
+                                                    </Border>
+                                                </VerticalStackLayout>
+
+                                                <Label Style="{StaticResource DetailTitleStyle}" Text="详细字段" />
+                                                <!--  等宽胶囊流式排布，替代原先宽度参差的卡片  -->
+                                                <FlexLayout AlignContent="Start" AlignItems="Start" BindableLayout.ItemsSource="{Binding Details}" Direction="Row" Wrap="Wrap">
+                                                    <BindableLayout.ItemTemplate>
+                                                        <DataTemplate x:DataType="models:CustomerDetailPill">
+                                                            <Border FlexLayout.Basis="200" FlexLayout.Grow="1" Margin="0,0,8,8" Style="{StaticResource DetailPillStyle}">
+                                                                <VerticalStackLayout Spacing="3">
+                                                                    <Label Style="{StaticResource FieldCaptionStyle}" Text="{Binding Title}" />
+                                                                    <Label FontSize="13" LineBreakMode="WordWrap" Text="{Binding Text}" />
+                                                                </VerticalStackLayout>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </BindableLayout.ItemTemplate>
+                                                </FlexLayout>
+                                            </VerticalStackLayout>
+                                        </mct:Expander>
+
+                                        <!--  行分隔线：替代原先每行独立的圆角描边卡片  -->
+                                        <BoxView Color="{StaticResource SeparatorLineColor}" HeightRequest="1" Margin="14,0" />
+                                    </VerticalStackLayout>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </ScrollView>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!--
+          =====  分页栏  =====
+          整条横栏来自模板 PagingBarTemplate（见 AdminListStyles.xaml）。
+          宿主控件不要另设 BindingContext：模板里的 {Binding PageText} 等
+          解析的是继承来的页面 ViewModel，一旦覆盖就三个绑定全失效。
+        -->
+        <ContentView Grid.Row="5" ControlTemplate="{StaticResource PagingBarTemplate}" />
+    </Grid>
+</views:ContentPageBase>
