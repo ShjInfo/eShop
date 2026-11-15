@@ -180,11 +180,13 @@ internal static class CommitteeEndpoints
         if(ReadGuard(c) is {} denied)return denied;
         await using var db=Connection(config);
         var subject=Subject(c);
-        var privileged=Admin(c) || await IsMember(db,null,subject,ct);
+        var admin=Admin(c);
+        c.Response.Headers["X-Committee-Member"] = await IsMember(db,null,subject,ct) ? "true" : "false";
+        c.Response.Headers.CacheControl = "no-store";
         return Results.Ok(await db.QueryAsync(new CommandDefinition("""
-            SELECT id,title,category,state,outcome FROM committee.proposal WHERE (state <> 'draft' OR @privileged)
+            SELECT id,title,category,state,outcome FROM committee.proposal WHERE (state <> 'draft' OR @admin OR author=@subject)
             ORDER BY id DESC LIMIT 100
-            """,new {privileged},cancellationToken:ct)));
+            """,new {admin,subject},cancellationToken:ct)));
     }
 
     private static async Task<IResult> DetailAsync(HttpContext c,IConfiguration config,long id,CancellationToken ct)
@@ -196,8 +198,8 @@ internal static class CommitteeEndpoints
         var admin=Admin(c);
         var proposal=await db.QuerySingleOrDefaultAsync(new CommandDefinition("""
             SELECT id,title,body,category,state,outcome,to_char(ledger_month,'YYYY-MM-DD') AS "ledgerMonth",ledger_source AS "ledgerSource"
-            FROM committee.proposal WHERE id=@id AND (state<>'draft' OR @admin OR @member)
-            """,new {id,admin,member},cancellationToken:ct));
+            FROM committee.proposal WHERE id=@id AND (state<>'draft' OR @admin OR author=@subject)
+            """,new {id,admin,subject},cancellationToken:ct));
         if(proposal is null)return Results.NotFound();
         var timeline=await db.QueryAsync(new CommandDefinition("""
             SELECT action,CASE WHEN action<>'vote' THEN actor END actor,created_at AS "createdAt",
@@ -206,6 +208,21 @@ internal static class CommitteeEndpoints
             """,new {id},cancellationToken:ct));
         var state = (string)((IDictionary<string, object>)proposal)["state"];
         var totals = state is "closed" or "published" ? await Count(db,null,id,ct) : null;
-        return Results.Ok(new {proposal,totals,timeline,canVote=member,canManage=admin});
+        var permissions=await db.QuerySingleAsync<(bool IsAuthor, bool Seconded, bool Voted, bool Elector, bool HasActiveSecond)>(new CommandDefinition($"""
+            SELECT author=@subject,
+                   EXISTS(SELECT 1 FROM committee.second WHERE proposal_id=@id AND subject=@subject),
+                   EXISTS(SELECT 1 FROM committee.vote WHERE proposal_id=@id AND subject=@subject),
+                   EXISTS(SELECT 1 FROM committee.elector WHERE proposal_id=@id AND subject=@subject),
+                   EXISTS(SELECT 1 FROM committee.second s JOIN committee.member m USING(subject)
+                          WHERE s.proposal_id=@id AND {ActiveTerm})
+            FROM committee.proposal WHERE id=@id
+            """,new {id,subject},cancellationToken:ct));
+        var canSecond=state=="open" && member && !permissions.IsAuthor && !permissions.Seconded;
+        // Keep the legacy canVote field intact while exposing electorate eligibility to the workbench.
+        c.Response.Headers["X-Committee-Elector"] = permissions.Elector ? "true" : "false";
+        c.Response.Headers["X-Committee-Active-Second"] = permissions.HasActiveSecond ? "true" : "false";
+        c.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new {proposal,totals,timeline,canVote=member,canManage=admin,
+            isMember=member,canSecond,hasVoted=permissions.Voted});
     }
 }

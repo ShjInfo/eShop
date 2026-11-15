@@ -4,15 +4,38 @@
              x:Class="eShop.ClientApp.Views.Governance.CommitteeView" Title="商家委员会">
     <ScrollView>
         <VerticalStackLayout Padding="20" Spacing="12">
-            <Button Text="刷新提案" Clicked="OnRefresh" />
+            <HorizontalStackLayout Spacing="12">
+                <Button x:Name="RefreshButton" Text="刷新提案" Clicked="OnRefresh" />
+                <Button x:Name="NewButton" Text="新建提案" IsVisible="False" Clicked="OnToggleCreate" />
+            </HorizontalStackLayout>
+            <VerticalStackLayout x:Name="CreatePanel" IsVisible="False" Spacing="8">
+                <Label Text="提案标题" />
+                <Entry x:Name="DraftTitle" MaxLength="200" Placeholder="请输入标题" />
+                <Label Text="提案正文" />
+                <Editor x:Name="DraftBody" MaxLength="20000" MinimumHeightRequest="100" Placeholder="请输入正文" />
+                <Picker x:Name="Category" Title="提案类别" SelectedIndexChanged="OnCategoryChanged" />
+                <VerticalStackLayout x:Name="LedgerMonthPanel" IsVisible="False" Spacing="4">
+                    <Label Text="账本月份" />
+                    <Entry x:Name="LedgerMonth" Placeholder="yyyy-MM" MaxLength="7" />
+                </VerticalStackLayout>
+                <Button Text="创建草稿" HorizontalOptions="Start" Clicked="OnCreate" />
+            </VerticalStackLayout>
             <Picker x:Name="Proposals" Title="选择提案" ItemDisplayBinding="{Binding Title}"
                     SelectedIndexChanged="OnSelect" />
-            <Label x:Name="Status" />
+            <Label x:Name="Status" LineBreakMode="WordWrap" />
             <Label x:Name="Details" LineBreakMode="WordWrap" />
+            <FlexLayout x:Name="Actions" Wrap="Wrap" AlignItems="Center">
+                <Button x:Name="SecondButton" Text="附议" IsVisible="False" Clicked="OnSecond" />
+                <Button x:Name="OpenButton" Text="开启附议" IsVisible="False" Clicked="OnOpen" />
+                <Button x:Name="StartButton" Text="开始投票" IsVisible="False" Clicked="OnStartVoting" />
+                <Button x:Name="CloseButton" Text="关闭投票" IsVisible="False" Clicked="OnClose" />
+                <Button x:Name="PublishButton" Text="公示" IsVisible="False" Clicked="OnPublish" />
+            </FlexLayout>
             <HorizontalStackLayout x:Name="Votes" IsVisible="False" Spacing="12">
-                <Button Text="赞成" CommandParameter="yes" Clicked="OnVote" />
-                <Button Text="反对" CommandParameter="no" Clicked="OnVote" />
-                <Button Text="弃权" CommandParameter="abstain" Clicked="OnVote" />
+                <Button x:Name="YesButton" Text="赞成" CommandParameter="yes" Clicked="OnVote" />
+                <Button x:Name="NoButton" Text="反对" CommandParameter="no" Clicked="OnVote" />
+                <Button x:Name="AbstainButton" Text="弃权" CommandParameter="abstain" Clicked="OnVote" />
+                <Label x:Name="VotedLabel" Text="已投票" IsVisible="False" VerticalOptions="Center" />
             </HorizontalStackLayout>
             <Label x:Name="Timeline" LineBreakMode="WordWrap" />
         </VerticalStackLayout>
