@@ -732,13 +732,16 @@
                 </Grid>
             </Border>
 
-            <Border IsVisible="{Binding CanApplyShop}" Style="{StaticResource CardStyle}">
+            <Border IsVisible="{Binding CanApplyShop}" IsEnabled="{Binding ShopApplicationStatus.CanOperate}" Style="{StaticResource InteractiveCardStyle}">
                 <Border.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding ApplyShopCommand}" />
                 </Border.GestureRecognizers>
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                     <Label Style="{StaticResource EntryIconStyle}" Text="{StaticResource AddIcon}" />
-                    <Label Grid.Column="1" Style="{StaticResource EntryTitleStyle}" Text="申请自己的店铺" />
+                    <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                        <Label Style="{StaticResource EntryTitleStyle}" Text="{Binding ShopApplicationStatus.EntryTitle}" />
+                        <Label Text="{Binding ShopApplicationStatus.Message}" IsVisible="{Binding ShopApplicationStatus.Message, Converter={StaticResource IsNotNullOrEmptyConverter}}" FontSize="12" TextColor="{StaticResource TextSecondaryColor}" />
+                    </VerticalStackLayout>
                     <Label Grid.Column="2" Style="{StaticResource ChevronStyle}" />
                 </Grid>
             </Border>
