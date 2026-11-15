@@ -1,4 +1,4 @@
-﻿namespace eShop.ClientApp.Views;
+namespace eShop.ClientApp.Views;
 
 public partial class LoginView
 {
@@ -8,7 +8,6 @@ public partial class LoginView
     {
         BindingContext = _viewModel = viewModel;
         InitializeComponent();
-        //BannerScroll.ScrollToAsync(0, BannerScroll.ContentSize.Height, false);
     }
 
     protected override void OnAppearing()
@@ -16,5 +15,11 @@ public partial class LoginView
         base.OnAppearing();
 
         _viewModel.InvalidateMock();
+    }
+
+    // 键盘上的“下一项”：输入完用户名直接跳到密码框，键盘不必收起再点一次。
+    private void OnUserNameCompleted(object sender, EventArgs e)
+    {
+        if(_viewModel.IsPasswordRecovery)ResetCodeEntry.Focus();else PasswordEntry.Focus();
     }
 }
