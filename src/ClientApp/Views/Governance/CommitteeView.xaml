@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="eShop.ClientApp.Views.Governance.CommitteeView" Title="商家委员会">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="12">
+            <Button Text="刷新提案" Clicked="OnRefresh" />
+            <Picker x:Name="Proposals" Title="选择提案" ItemDisplayBinding="{Binding Title}"
+                    SelectedIndexChanged="OnSelect" />
+            <Label x:Name="Status" />
+            <Label x:Name="Details" LineBreakMode="WordWrap" />
+            <HorizontalStackLayout x:Name="Votes" IsVisible="False" Spacing="12">
+                <Button Text="赞成" CommandParameter="yes" Clicked="OnVote" />
+                <Button Text="反对" CommandParameter="no" Clicked="OnVote" />
+                <Button Text="弃权" CommandParameter="abstain" Clicked="OnVote" />
+            </HorizontalStackLayout>
+            <Label x:Name="Timeline" LineBreakMode="WordWrap" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

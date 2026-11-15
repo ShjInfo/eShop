@@ -584,3 +584,33 @@ $$;
 DROP TRIGGER IF EXISTS guard_published_platform_pnl_line ON dbo.platform_pnl_line;
 CREATE TRIGGER guard_published_platform_pnl_line BEFORE INSERT OR UPDATE OR DELETE ON dbo.platform_pnl_line
 FOR EACH ROW EXECUTE FUNCTION dbo.guard_published_platform_pnl_line();
+
+CREATE SCHEMA IF NOT EXISTS committee;
+CREATE TABLE IF NOT EXISTS committee.member (
+    subject text NOT NULL, starts_on date NOT NULL, ends_on date NOT NULL,
+    PRIMARY KEY(subject, starts_on), CHECK(starts_on < ends_on)
+);
+CREATE TABLE IF NOT EXISTS committee.proposal (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, title text NOT NULL, body text NOT NULL,
+    category text NOT NULL CHECK(category IN ('rule','budget','fee')), author text NOT NULL,
+    ledger_month date, ledger_source text, ledger_published_at timestamptz,
+    state text NOT NULL DEFAULT 'draft' CHECK(state IN ('draft','open','voting','closed','published')),
+    outcome text CHECK(outcome IN ('passed','rejected')),
+    CHECK ((state IN ('closed','published')) = (outcome IS NOT NULL)),
+    CHECK ((category='rule') = (ledger_month IS NULL))
+);
+CREATE TABLE IF NOT EXISTS committee.second (
+    proposal_id bigint REFERENCES committee.proposal(id), subject text NOT NULL, PRIMARY KEY(proposal_id,subject)
+);
+CREATE TABLE IF NOT EXISTS committee.elector (
+    proposal_id bigint REFERENCES committee.proposal(id), subject text NOT NULL, PRIMARY KEY(proposal_id,subject)
+);
+CREATE TABLE IF NOT EXISTS committee.vote (
+    proposal_id bigint, subject text NOT NULL, choice text NOT NULL CHECK(choice IN ('yes','no','abstain')),
+    PRIMARY KEY(proposal_id,subject), FOREIGN KEY(proposal_id,subject) REFERENCES committee.elector
+);
+CREATE TABLE IF NOT EXISTS committee.audit (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, proposal_id bigint REFERENCES committee.proposal(id),
+    actor text NOT NULL, action text NOT NULL, before_state text, after_state text,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
