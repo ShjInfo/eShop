@@ -614,3 +614,29 @@ CREATE TABLE IF NOT EXISTS committee.audit (
     actor text NOT NULL, action text NOT NULL, before_state text, after_state text,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS dbo.shop_data_export (
+    id uuid PRIMARY KEY,
+    shop_id int NOT NULL REFERENCES dbo.shop(id),
+    owner_id uuid NOT NULL,
+    kind text NOT NULL CHECK(kind IN ('orders','customers')),
+    date_from date,
+    date_to date,
+    status text NOT NULL CHECK(status IN ('queued','running','succeeded','failed','expired')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    expires_at timestamptz,
+    downloaded_at timestamptz,
+    row_count int,
+    error text,
+    token_hash bytea UNIQUE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_shop_data_export_active
+    ON dbo.shop_data_export(shop_id) WHERE status IN ('queued','running');
+CREATE INDEX IF NOT EXISTS ix_shop_data_export_shop_time ON dbo.shop_data_export(shop_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS dbo.shop_data_export_audit (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    task_id uuid NOT NULL REFERENCES dbo.shop_data_export(id),
+    event text NOT NULL CHECK(event IN ('export-created','export-downloaded','export-expired')),
+    actor uuid,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE(task_id,event)
+);

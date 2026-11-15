@@ -48,10 +48,14 @@ public sealed class HostedShopRuntime(IConfiguration configuration, PlatformAdmi
         var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?> {
             ["ConnectionStrings:shopdb"]=new NpgsqlConnectionStringBuilder(configuration.GetConnectionString("platformdb")){Database=shop.DatabaseName}.ConnectionString
         }).Build();
-        var root=Path.GetFullPath(configuration["ShopProvisioning:StorageRoot"]??Path.Combine(AppContext.BaseDirectory,"hosted-shop-storage"));
-        var directory=Path.Combine(root,shopId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var directory=StorageDirectory(configuration,shopId);
         Directory.CreateDirectory(directory);
         return new ShopCatalogRepository(config,environment,Options.Create(new ShopStorageOptions{Root=directory}));
+    }
+    internal static string StorageDirectory(IConfiguration configuration, int shopId)
+    {
+        var root=Path.GetFullPath(configuration["ShopProvisioning:StorageRoot"]??Path.Combine(AppContext.BaseDirectory,"hosted-shop-storage"));
+        return Path.Combine(root,shopId.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 }
 

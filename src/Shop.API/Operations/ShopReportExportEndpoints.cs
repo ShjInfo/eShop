@@ -92,18 +92,21 @@ internal static class ShopReportExportEndpoints
         }
     }
 
-    private static FileStream OpenTemporaryFile()
+    private static FileStream OpenTemporaryFile() =>
+        CreatePrivateExportFile(Path.Combine(Path.GetTempPath(), $"eshop-report-{Guid.NewGuid():N}.tmp"), deleteOnClose: true);
+
+    internal static FileStream CreatePrivateExportFile(string path, bool deleteOnClose = false)
     {
         var options = new FileStreamOptions
         {
             Mode = FileMode.CreateNew,
             Access = FileAccess.ReadWrite,
             Share = FileShare.None,
-            Options = FileOptions.Asynchronous | FileOptions.DeleteOnClose
+            Options = FileOptions.Asynchronous | (deleteOnClose ? FileOptions.DeleteOnClose : FileOptions.None)
         };
         if (!OperatingSystem.IsWindows())
             options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        return new FileStream(Path.Combine(Path.GetTempPath(), $"eshop-report-{Guid.NewGuid():N}.tmp"), options);
+        return new FileStream(path, options);
     }
 
     private static ShopOperationException Unavailable() =>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:shops="clr-namespace:eShop.ClientApp.Services.Shops"
+             x:Class="eShop.ClientApp.Views.DataExportView" Title="数据导出">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="12">
+            <Label x:Name="ShopName" FontSize="20" FontAttributes="Bold" />
+            <Label Text="文件含顾客联系方式，请妥善保管；链接 24 小时有效，只能由本店店主使用一次。"
+                   FontAttributes="Bold" LineBreakMode="WordWrap" />
+            <Picker x:Name="TypePicker" Title="导出类型" />
+            <Entry x:Name="FromDate" Placeholder="开始日期（可选，yyyy-MM-dd）" MaxLength="10" />
+            <Entry x:Name="ToDate" Placeholder="结束日期（可选，yyyy-MM-dd）" MaxLength="10" />
+            <Label Text="格式：CSV（UTF-8 BOM）" />
+            <HorizontalStackLayout Spacing="12">
+                <Button x:Name="CreateButton" Text="创建导出" Clicked="OnCreate" IsEnabled="False" />
+                <Button x:Name="RefreshButton" Text="刷新任务" Clicked="OnRefresh" />
+            </HorizontalStackLayout>
+            <Label x:Name="Status" LineBreakMode="WordWrap" />
+            <VerticalStackLayout x:Name="Tasks" Spacing="8">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="shops:ShopExportTask">
+                        <Border Padding="12">
+                            <VerticalStackLayout Spacing="5">
+                                <Label Text="{Binding Title}" FontAttributes="Bold" />
+                                <Label Text="{Binding Description}" />
+                                <Label Text="{Binding Dates}" />
+                                <Label Text="{Binding Error}" />
+                                <HorizontalStackLayout IsVisible="{Binding CanDownload}" Spacing="10">
+                                    <Button Text="下载" CommandParameter="{Binding .}" Clicked="OnDownload" />
+                                    <Button Text="复制链接" CommandParameter="{Binding .}" Clicked="OnCopy" />
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
