@@ -308,6 +308,7 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddSingleton<MapViewModel>();
         mauiAppBuilder.Services.AddSingleton<ProfileViewModel>();
         mauiAppBuilder.Services.AddTransient<RegistrationViewModel>();
+        mauiAppBuilder.Services.AddSingleton<ShopApplicationStatusViewModel>();
 
         mauiAppBuilder.Services.AddTransient<CheckoutViewModel>();
         mauiAppBuilder.Services.AddTransient<OrderDetailViewModel>();
