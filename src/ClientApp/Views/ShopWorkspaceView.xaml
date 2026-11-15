@@ -1,0 +1,551 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme"
+ xmlns:views="clr-namespace:eShop.ClientApp.Views" xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels" xmlns:suppliers="clr-namespace:eShop.Suppliers" xmlns:shop="clr-namespace:eShop.ClientApp.Services.Shops"
+ xmlns:operations="clr-namespace:eShop.Shop.API" xmlns:catalog="clr-namespace:eShop.ClientApp.Models.Catalog"
+ x:Class="eShop.ClientApp.Views.ShopWorkspaceView" x:DataType="vm:ShopWorkspaceViewModel" Title="店铺与商品">
+ <ContentPage.Resources>
+  <Style x:Key="Action" TargetType="Button">
+   <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=White, Dark=#26332B}" />
+   <Setter Property="TextColor" Value="{AppThemeBinding Light=#183D28, Dark=White}" />
+   <Setter Property="BorderColor" Value="#26834A"/><Setter Property="BorderWidth" Value="1"/>
+   <Setter Property="CornerRadius" Value="8"/><Setter Property="MinimumHeightRequest" Value="44"/>
+  </Style>
+ </ContentPage.Resources>
+ <Grid>
+ <ScrollView x:Name="LegacyWorkspace"><VerticalStackLayout Padding="20" Spacing="12" MaximumWidthRequest="900">
+  <Label Text="店铺与商品" FontSize="24" FontAttributes="Bold"/>
+  <Button Text="重新加载店铺列表" Style="{StaticResource Action}" Command="{Binding InitializeAsyncCommand}"/>
+  <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>
+  <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
+  <VerticalStackLayout BindableLayout.ItemsSource="{Binding Shops}" Spacing="8">
+   <BindableLayout.ItemTemplate><DataTemplate x:DataType="shop:ShopDirectoryEntry">
+    <Border Padding="12" Stroke="#26834A" StrokeShape="RoundRectangle 8"><VerticalStackLayout Spacing="6">
+     <Label Text="{Binding Name}" FontAttributes="Bold"/><Label Text="{Binding CategoryName}"/><Label Text="{Binding Address}"/>
+     <Button Text="进入店铺" Style="{StaticResource Action}" Command="{Binding OpenShopCommand,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" CommandParameter="{Binding .}"/>
+    </VerticalStackLayout></Border>
+   </DataTemplate></BindableLayout.ItemTemplate>
+  </VerticalStackLayout>
+  <VerticalStackLayout IsVisible="{Binding HasShop}" Spacing="12">
+   <Label Text="{Binding CurrentShop.Name}" FontSize="22" FontAttributes="Bold"/>
+   <Button Text="数据导出" Style="{StaticResource Action}" Command="{Binding OpenDataExportCommand}" IsVisible="{Binding CanManage}" />
+   <Button Text="本店购物车 / 结算 / 我的订单" Style="{StaticResource Action}" Command="{Binding CartCommand}"/>
+   <SearchBar Text="{Binding SearchText}" Placeholder="按商品名称搜索" SearchCommand="{Binding RefreshCommand}"/>
+   <Button Text="查询 / 刷新商品" Style="{StaticResource Action}" Command="{Binding RefreshCommand}"/>
+   <Button Text="新增商品" Style="{StaticResource Action}" Command="{Binding AddCommand}" IsVisible="{Binding CanManage}"/>
+   <Border x:Name="ProductEditor" Padding="16" Stroke="#26834A" IsVisible="{Binding IsEditing}"><VerticalStackLayout Spacing="10">
+    <Label Text="商品编辑" FontAttributes="Bold"/>
+    <Button Text="从平台模板复制" Style="{StaticResource Action}" Command="{Binding OpenPlatformTemplatesCommand}" IsVisible="{Binding CanCopyPlatformTemplate}"/>
+    <Border Padding="12" Stroke="LightGray" IsVisible="{Binding IsTemplatePickerVisible}">
+     <VerticalStackLayout Spacing="8">
+      <Label Text="选择平台商品模板" FontAttributes="Bold"/>
+      <Label Text="复制名称、说明、价格、分类、品牌和标签，保存时一并复制图片；库存设为 0，默认下架。"/>
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+       <SearchBar Placeholder="搜索平台模板名称" Text="{Binding TemplateSearchText}" SearchCommand="{Binding SearchPlatformTemplatesCommand}"/>
+       <Button Grid.Column="1" Text="查询" Style="{StaticResource Action}" Command="{Binding SearchPlatformTemplatesCommand}"/>
+      </Grid>
+      <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>
+      <Label Text="{Binding TemplateMessage}"/>
+      <VerticalStackLayout BindableLayout.ItemsSource="{Binding PlatformTemplates}" Spacing="6">
+       <BindableLayout.ItemTemplate><DataTemplate x:DataType="catalog:CatalogItem">
+        <Border Padding="10" Stroke="LightGray"><Grid ColumnDefinitions="80,*" ColumnSpacing="12">
+         <Image Source="{Binding PictureUri, Converter={StaticResource ProductPictureSource}}" WidthRequest="80" HeightRequest="80" Aspect="AspectFit" VerticalOptions="Start"
+                SemanticProperties.Description="{Binding Name,StringFormat='{0} 商品图片'}"/>
+         <VerticalStackLayout Grid.Column="1" Spacing="4">
+         <Label Text="{Binding Name}" FontAttributes="Bold"/>
+         <Label Text="{money:Money Price, Prefix='价格：'}"/>
+         <Label Text="{Binding CatalogType.Type,StringFormat='分类：{0}'}"/>
+         <Label Text="{Binding CatalogBrand.Brand,StringFormat='品牌：{0}'}"/>
+         <Label Text="{Binding TagsText,StringFormat='标签：{0}'}"/>
+         <Button Text="复制到商品表单" Style="{StaticResource Action}" Clicked="OnCopyPlatformTemplateClicked"/>
+         </VerticalStackLayout>
+        </Grid></Border>
+       </DataTemplate></BindableLayout.ItemTemplate>
+      </VerticalStackLayout>
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+       <Button Text="上一页" Style="{StaticResource Action}" Command="{Binding PreviousPlatformTemplatesCommand}" IsEnabled="{Binding CanPreviousTemplatePage}"/>
+       <Label Grid.Column="1" Text="{Binding TemplatePageText}" VerticalOptions="Center"/>
+       <Button Grid.Column="2" Text="下一页" Style="{StaticResource Action}" Command="{Binding NextPlatformTemplatesCommand}" IsEnabled="{Binding CanNextTemplatePage}"/>
+      </Grid>
+      <Button Text="关闭模板选择" Style="{StaticResource Action}" Command="{Binding ClosePlatformTemplatesCommand}"/>
+     </VerticalStackLayout>
+    </Border>
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+     <Label Text="商品图片" FontAttributes="Bold" VerticalOptions="Center"/>
+     <HorizontalStackLayout Grid.Column="1" Spacing="6">
+      <Label Text="显示图片编辑" VerticalOptions="Center"/>
+      <Switch x:Name="ImageEditingVisibilitySwitch" IsToggled="{Binding IsImageEditingVisible}" IsEnabled="{Binding CanEditMetadata}" SemanticProperties.Description="显示或隐藏商品图片编辑区域"/>
+     </HorizontalStackLayout>
+    </Grid>
+    <Label Text="{Binding EditorImages.Count,StringFormat='已选图片：{0} 张'}"/>
+    <Label Text="{Binding ImageMessage}" LineBreakMode="WordWrap"/>
+    <VerticalStackLayout x:Name="ImageEditingArea" IsVisible="{Binding IsImageEditingVisible}" Spacing="8">
+    <Image Source="{Binding EditorPhoto}" IsVisible="{Binding HasEditorPhoto}" HeightRequest="160" Aspect="AspectFit" HorizontalOptions="Start">
+     <Image.GestureRecognizers><TapGestureRecognizer Tapped="OnProductImageTapped"/></Image.GestureRecognizers>
+    </Image>
+    <Button Text="添加商品图片（可多选）" Style="{StaticResource Action}" IsEnabled="{Binding CanEditImages}" Clicked="OnChooseEditorPhotoClicked"/>
+    <Label Text="最多 20 张，每张不超过 10 MB；可设置主图，保存商品后上传。支持 JPG、PNG、WebP、GIF、BMP。" FontSize="12"/>
+    <Label Text="按住图片拖到另一张图片的位置可调整顺序，保存商品后生效。" FontSize="12"/>
+    <Label Text="点击图片可放大预览。" FontSize="12"/>
+    <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding EditorImages}" IsEnabled="{Binding CanEditImages}">
+     <BindableLayout.ItemTemplate><DataTemplate x:DataType="vm:ProductEditorImage">
+      <Border Padding="8" Margin="0,0,8,8" Stroke="LightGray" WidthRequest="180">
+       <Border.GestureRecognizers>
+        <DropGestureRecognizer AllowDrop="True" DragOver="OnImageDragOver" DragLeave="OnImageDragLeave" Drop="OnImageDrop"/>
+       </Border.GestureRecognizers>
+       <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsDropTarget}" Value="True">
+        <Setter Property="Stroke" Value="#26834A"/><Setter Property="StrokeThickness" Value="2"/>
+       </DataTrigger></Border.Triggers>
+       <VerticalStackLayout Spacing="6">
+       <Label Text="{Binding Position,StringFormat='第 {0} 张'}" HorizontalTextAlignment="Center"/>
+       <Image Source="{Binding Source}" HeightRequest="100" Aspect="AspectFit">
+        <Image.GestureRecognizers>
+         <TapGestureRecognizer Tapped="OnProductImageTapped"/>
+         <DragGestureRecognizer CanDrag="True" DragStarting="OnImageDragStarting" DropCompleted="OnImageDragCompleted"/>
+        </Image.GestureRecognizers>
+       </Image>
+       <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+        <Button Text="前移" Style="{StaticResource Action}" IsEnabled="{Binding CanMovePrevious}" Clicked="OnMovePhotoPreviousClicked"/>
+        <Button Grid.Column="1" Text="后移" Style="{StaticResource Action}" IsEnabled="{Binding CanMoveNext}" Clicked="OnMovePhotoNextClicked"/>
+       </Grid>
+       <Button Text="{Binding PrimaryText}" Style="{StaticResource Action}" Clicked="OnSetPrimaryPhotoClicked"/>
+       <Button Text="更换此图" Style="{StaticResource Action}" Clicked="OnReplaceEditorPhotoClicked"/>
+       <Button Text="删除此图" Style="{StaticResource Action}" Clicked="OnDeleteEditorPhotoClicked"/>
+      </VerticalStackLayout></Border>
+     </DataTemplate></BindableLayout.ItemTemplate>
+    </FlexLayout>
+
+    <Button Text="重新加载图片" Style="{StaticResource Action}" Command="{Binding LoadEditorGalleryCommand}" IsEnabled="{Binding CanEditMetadata}"/>
+    </VerticalStackLayout>
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+     <Label Text="商品分类" VerticalOptions="Center"/>
+     <HorizontalStackLayout Grid.Column="1" Spacing="6">
+      <Label Text="显示分类树" VerticalOptions="Center"/>
+      <Switch x:Name="CategoryTreeVisibilitySwitch" IsToggled="{Binding IsCategoryTreeVisible}" IsEnabled="{Binding CanEditMetadata}" SemanticProperties.Description="显示或隐藏商品分类树"/>
+     </HorizontalStackLayout>
+    </Grid>
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+     <Label Text="{Binding SelectedCategoryChoice.Path,TargetNullValue='未选择分类',StringFormat='已选分类：{0}'}" VerticalOptions="Center" LineBreakMode="WordWrap"/>
+     <Button Grid.Column="1" Text="清除" Style="{StaticResource Action}" Command="{Binding ClearCategoryCommand}" IsEnabled="{Binding CanEditMetadata}" IsVisible="{Binding IsCategoryTreeVisible}"/>
+     <Button Grid.Column="2" Text="刷新分类" Style="{StaticResource Action}" Command="{Binding LoadMetadataOptionsCommand}" IsEnabled="{Binding CanEditMetadata}" IsVisible="{Binding IsCategoryTreeVisible}"/>
+    </Grid>
+    <CollectionView IsVisible="{Binding IsCategoryTreeVisible}" x:Name="EditorCategoryTree" ItemsSource="{Binding EditorCategoryRows}" SelectionMode="None" HeightRequest="220" IsEnabled="{Binding CanEditMetadata}">
+     <CollectionView.EmptyView><Label Text="暂无本店分类，可先在商品分类页面新增或从平台复制。" Padding="8"/></CollectionView.EmptyView>
+     <CollectionView.ItemTemplate><DataTemplate x:DataType="vm:ProductCategoryTreeRow">
+      <Border Padding="6" Margin="{Binding Indent}" Stroke="LightGray">
+       <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E8F2FF,Dark=#23405A}"/></DataTrigger></Border.Triggers>
+       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+        <Button Text="{Binding ToggleText}" IsEnabled="{Binding HasChildren}" WidthRequest="40" Clicked="OnEditorCategoryToggleClicked"/>
+        <Label Grid.Column="1" Text="{Binding Category.Name}" VerticalOptions="Center" LineBreakMode="WordWrap" ToolTipProperties.Text="{Binding Category.Path}">
+         <Label.GestureRecognizers><TapGestureRecognizer Tapped="OnEditorCategoryTapped"/></Label.GestureRecognizers>
+        </Label>
+        <Button Grid.Column="2" Text="{Binding SelectionText}" Clicked="OnEditorCategorySelectClicked"/>
+       </Grid>
+      </Border>
+     </DataTemplate></CollectionView.ItemTemplate>
+    </CollectionView>
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+     <Label Text="商品品牌" VerticalOptions="Center"/>
+     <HorizontalStackLayout Grid.Column="1" Spacing="6">
+      <Label Text="显示品牌选择" VerticalOptions="Center"/>
+      <Switch x:Name="BrandSelectionVisibilitySwitch" IsToggled="{Binding IsBrandSelectionVisible}" IsEnabled="{Binding CanEditMetadata}" SemanticProperties.Description="显示或隐藏品牌选择区域"/>
+     </HorizontalStackLayout>
+    </Grid>
+    <Label Text="{Binding ProductBrandName,StringFormat='已选品牌：{0}'}" LineBreakMode="WordWrap"/>
+    <Grid x:Name="BrandSelectionArea" IsVisible="{Binding IsBrandSelectionVisible}" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+     <Picker x:Name="BrandPicker" Title="选择店铺商品品牌" ItemsSource="{Binding BrandOptions}" SelectedItem="{Binding ProductBrandName}" IsEnabled="{Binding CanEditMetadata}"/>
+     <Button Grid.Column="1" Text="清除" Style="{StaticResource Action}" Command="{Binding ClearBrandCommand}" IsEnabled="{Binding CanEditMetadata}"/>
+    </Grid>
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+     <Label Text="商品标签（可多选）" VerticalOptions="Center"/>
+     <HorizontalStackLayout Grid.Column="1" Spacing="6">
+      <Label Text="显示标签选择" VerticalOptions="Center"/>
+      <Switch x:Name="TagSelectionVisibilitySwitch" IsToggled="{Binding IsTagSelectionVisible}" IsEnabled="{Binding CanEditMetadata}" SemanticProperties.Description="显示或隐藏标签选择区域"/>
+     </HorizontalStackLayout>
+    </Grid>
+    <FlexLayout x:Name="TagSelectionArea" IsVisible="{Binding IsTagSelectionVisible}" Wrap="Wrap" BindableLayout.ItemsSource="{Binding TagOptions}" IsEnabled="{Binding CanEditMetadata}">
+     <BindableLayout.ItemTemplate><DataTemplate x:DataType="vm:ProductTagChoice">
+      <HorizontalStackLayout Spacing="4" Margin="0,0,12,4">
+       <CheckBox IsChecked="{Binding IsSelected}"/>
+       <Label Text="{Binding Name}" VerticalOptions="Center"/>
+      </HorizontalStackLayout>
+     </DataTemplate></BindableLayout.ItemTemplate>
+    </FlexLayout>
+    <Label Text="{Binding ProductTagsText,StringFormat='标签：{0}'}"/>
+    <HorizontalStackLayout Spacing="8">
+     <Button Text="清除标签" Style="{StaticResource Action}" Command="{Binding ClearTagsCommand}" IsEnabled="{Binding CanEditMetadata}" IsVisible="{Binding IsTagSelectionVisible}"/>
+     <Button Text="重新加载选项" Style="{StaticResource Action}" Command="{Binding LoadMetadataOptionsCommand}" IsEnabled="{Binding CanEditMetadata}"/>
+    </HorizontalStackLayout>
+    <Label Text="{Binding MetadataMessage}" LineBreakMode="WordWrap"/>
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+     <Label Text="商品供货商" VerticalOptions="Center"/>
+     <HorizontalStackLayout Grid.Column="1" Spacing="6">
+      <Label Text="显示供货商选择" VerticalOptions="Center"/>
+      <Switch x:Name="SupplierSelectionVisibilitySwitch" IsToggled="{Binding IsSupplierSelectionVisible}" IsEnabled="{Binding CanEditMetadata}" SemanticProperties.Description="显示或隐藏供货商选择区域"/>
+     </HorizontalStackLayout>
+    </Grid>
+    <Label Text="{Binding SelectedSupplier.Name,StringFormat='已选供货商：{0}',TargetNullValue='未选择'}" LineBreakMode="WordWrap"/>
+    <VerticalStackLayout x:Name="SupplierSelectionArea" IsVisible="{Binding IsSupplierSelectionVisible}" Spacing="6">
+    <Picker x:Name="SupplierPicker" Title="选择本店供货商" ItemsSource="{Binding SupplierOptions}" SelectedItem="{Binding SelectedSupplier}" ItemDisplayBinding="{Binding Name, x:DataType=suppliers:SupplierOption}" IsEnabled="{Binding CanEditMetadata}"/>
+    <Label Text="选择主要供货商，其他已有供货关系可在供货商页面管理。" FontSize="12"/>
+    </VerticalStackLayout>
+    <Label Text="{Binding SupplierMessage}" LineBreakMode="WordWrap"/>
+    <Label Text="商品条码"/>
+    <Entry x:Name="BarcodeEntry" Placeholder="输入商品条码（选填，最多 50 个字符）" Text="{Binding Barcode}" MaxLength="50"/>
+    <Entry x:Name="ProductNameEntry" Placeholder="商品名称" Text="{Binding ProductName}" MaxLength="400"/>
+    <Editor Placeholder="商品说明" Text="{Binding Description}" AutoSize="TextChanges" MinimumHeightRequest="80"/>
+    <Label Text="基础售价"/><Entry Text="{money:Money Price, Edit=True}" Keyboard="Numeric"/>
+    <Label Text="按当前显示币种输入，保存时换算为 CNY 基础价格。" FontSize="12"/>
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+     <Label Text="商品属性、组合与价格设置" VerticalOptions="Center"/>
+     <HorizontalStackLayout Grid.Column="1" Spacing="6">
+      <Label Text="显示属性与价格编辑" VerticalOptions="Center"/>
+      <Switch IsToggled="{Binding IsVariantEditorVisible}" IsEnabled="{Binding CanEditMetadata}" SemanticProperties.Description="显示属性与价格编辑"/>
+     </HorizontalStackLayout>
+    </Grid>
+    <VerticalStackLayout IsVisible="{Binding IsVariantEditorVisible}" IsEnabled="{Binding CanEditMetadata}" Spacing="8">
+     <Label Text="按购买数量设置阶梯价" FontAttributes="Bold"/>
+     <Label Text="达到多个门槛时使用最高门槛的单价。未达到任何门槛时使用基础售价。" LineBreakMode="WordWrap"/>
+     <Button Text="添加阶梯价" Style="{StaticResource Action}" Command="{Binding AddQuantityPriceCommand}"/>
+     <VerticalStackLayout BindableLayout.ItemsSource="{Binding QuantityPrices}" Spacing="6">
+      <BindableLayout.ItemTemplate><DataTemplate x:DataType="vm:ProductQuantityPriceDraft">
+       <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="6">
+        <VerticalStackLayout><Label Text="起购数量" FontSize="12"/><Entry Text="{Binding MinimumQuantity}" Keyboard="Numeric"/></VerticalStackLayout>
+        <VerticalStackLayout Grid.Column="1"><Label Text="阶梯单价" FontSize="12"/><Entry Text="{money:Money UnitPrice, Edit=True}"/></VerticalStackLayout>
+        <Button Grid.Column="2" Text="删除" Command="{Binding RemoveQuantityPriceCommand,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" CommandParameter="{Binding .}"/>
+       </Grid>
+      </DataTemplate></BindableLayout.ItemTemplate>
+     </VerticalStackLayout>
+     <Grid ColumnDefinitions="Auto,*,*" ColumnSpacing="8">
+      <Label Text="试算购买数量" VerticalOptions="Center"/>
+      <Entry Grid.Column="1" Text="{Binding PreviewQuantity}" Keyboard="Numeric"/>
+      <Label Grid.Column="2" Text="{money:Money PreviewBasePrice, Prefix='当前单价：'}" VerticalOptions="Center"/>
+     </Grid>
+     <Grid ColumnDefinitions="*,Auto">
+      <Label Text="限时优惠价" FontAttributes="Bold" VerticalOptions="Center"/>
+      <Switch Grid.Column="1" IsToggled="{Binding HasOffer}" SemanticProperties.Description="启用限时优惠价"/>
+     </Grid>
+     <VerticalStackLayout IsVisible="{Binding HasOffer}" Spacing="6">
+      <Picker Title="优惠计价方式" ItemsSource="{Binding OfferDiscountModes}" SelectedIndex="{Binding OfferDiscountMode}"/>
+      <VerticalStackLayout IsVisible="{Binding IsPercentageOffer}">
+       <Label Text="减价百分比（填 20 表示减 20%，即八折）"/>
+       <Entry Text="{Binding OfferPercentage}" Keyboard="Numeric"/>
+      </VerticalStackLayout>
+      <VerticalStackLayout IsVisible="{Binding IsFixedAmountOffer}">
+       <Label Text="每件减价金额（按店铺币种输入）"/>
+       <Entry Text="{money:Money OfferAmount, Edit=True}" Keyboard="Numeric"/>
+      </VerticalStackLayout>
+      <Label Text="按本机时区填写。优惠从开始时刻起生效，到结束时刻停止。" LineBreakMode="WordWrap"/>
+      <Grid ColumnDefinitions="Auto,*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+       <Label Text="优惠开始" VerticalOptions="Center"/>
+       <DatePicker Grid.Column="1" Date="{Binding OfferStartDate}" Format="yyyy-MM-dd"/>
+       <TimePicker Grid.Column="2" Time="{Binding OfferStartTime}" Format="HH:mm"/>
+       <Label Grid.Row="1" Text="优惠结束" VerticalOptions="Center"/>
+       <DatePicker Grid.Row="1" Grid.Column="1" Date="{Binding OfferEndDate}" Format="yyyy-MM-dd"/>
+       <TimePicker Grid.Row="1" Grid.Column="2" Time="{Binding OfferEndTime}" Format="HH:mm"/>
+       <Label Grid.Row="2" Text="试算时间" VerticalOptions="Center"/>
+       <DatePicker Grid.Row="2" Grid.Column="1" Date="{Binding OfferPreviewDate}" Format="yyyy-MM-dd"/>
+       <TimePicker Grid.Row="2" Grid.Column="2" Time="{Binding OfferPreviewTime}" Format="HH:mm"/>
+      </Grid>
+      <Label Text="{money:Money PreviewOfferPrice, Prefix='试算单价：'}"/>
+      <Label Text="优惠在阶梯价和属性组合加减价之后计算，每件最低为零。" LineBreakMode="WordWrap"/>
+     </VerticalStackLayout>
+     <Grid ColumnDefinitions="*,Auto">
+      <Label Text="允许使用优惠券" FontAttributes="Bold" VerticalOptions="Center"/>
+      <Switch Grid.Column="1" IsToggled="{Binding AllowsCoupons}" SemanticProperties.Description="允许使用优惠券"/>
+     </Grid>
+     <Label Text="商品属性与组合" FontAttributes="Bold"/>
+     <Label Text="枚举选项用「；」分隔，例如蓝色；黑色。多个选项保存后拆成独立的值，每个属性在组合中可选一个值。" LineBreakMode="WordWrap"/>
+     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <Picker Title="选择本店商品属性" ItemsSource="{Binding AttributeDefinitions}" SelectedItem="{Binding SelectedAttributeDefinition}"
+              ItemDisplayBinding="{Binding Name}" IsEnabled="{Binding CanEditMetadata}"/>
+      <Button Grid.Column="1" Text="关联属性" Command="{Binding AttachAttributeDefinitionCommand}"/>
+      <Button Grid.Column="2" Text="刷新属性" Command="{Binding ReloadAttributeDefinitionsCommand}"/>
+     </Grid>
+     <Label Text="{Binding AttributeDefinitionMessage}" LineBreakMode="WordWrap"/>
+     <Button Text="添加自定义属性值" Style="{StaticResource Action}" Command="{Binding AddVariantValueCommand}"/>
+     <VerticalStackLayout BindableLayout.ItemsSource="{Binding VariantValues}" Spacing="6">
+      <BindableLayout.ItemTemplate><DataTemplate x:DataType="vm:ProductVariantValueDraft">
+       <Grid ColumnDefinitions="*,*,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+        <Entry Placeholder="属性名" Text="{Binding Attribute}" MaxLength="200" IsReadOnly="{Binding IsLinked}"/>
+        <VerticalStackLayout Grid.Column="1" Spacing="4">
+         <Picker Title="属性类别" ItemsSource="{Binding Kinds}" SelectedIndex="{Binding Kind}" IsEnabled="{Binding IsCustom}"/>
+         <Entry IsVisible="{Binding IsEnum}" Placeholder="例如蓝色；黑色" Text="{Binding Value}"/>
+         <Entry IsVisible="{Binding IsNumber}" Placeholder="数字值" Text="{Binding Value}" Keyboard="Numeric"/>
+         <HorizontalStackLayout IsVisible="{Binding IsBoolean}" Spacing="4">
+          <Label Text="否 / 是" VerticalOptions="Center"/>
+          <Switch IsToggled="{Binding BooleanValue}" SemanticProperties.Description="属性值，关闭为否，打开为是"/>
+         </HorizontalStackLayout>
+        </VerticalStackLayout>
+        <VerticalStackLayout Grid.Column="2"><Label Text="属性加减价" FontSize="12"/><Entry Text="{money:Money Adjustment, Edit=True}"/></VerticalStackLayout>
+        <HorizontalStackLayout Grid.Column="3"><CheckBox IsChecked="{Binding IsSelected}"/><Label Text="加入组合" VerticalOptions="Center"/></HorizontalStackLayout>
+        <Button Grid.Column="4" Text="删除" Command="{Binding RemoveVariantValueCommand,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" CommandParameter="{Binding .}"/>
+        <FlexLayout Grid.Row="1" Grid.ColumnSpan="5" IsVisible="{Binding IsLinked}" Wrap="Wrap" AlignItems="Center">
+         <CheckBox IsChecked="{Binding Settings.Required}" SemanticProperties.Description="此商品的该属性必填"/>
+         <Label Text="必填" VerticalOptions="Center" Margin="0,0,12,0"/>
+         <Picker Title="显示控件" ItemsSource="{Binding Settings.Controls}" SelectedIndex="{Binding Settings.Control}" Margin="0,0,8,0"/>
+         <Button Text="新增选项" Command="{Binding AddLinkedAttributeValueCommand,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" CommandParameter="{Binding .}"/>
+        </FlexLayout>
+       </Grid>
+      </DataTemplate></BindableLayout.ItemTemplate>
+     </VerticalStackLayout>
+     <Label Text="组合单价 = 当前数量对应单价 + 属性值加减价之和 + 组合加减价。减价填写负数。" LineBreakMode="WordWrap"/>
+     <Button Text="添加所选组合" Style="{StaticResource Action}" Command="{Binding AddVariantCombinationCommand}"/>
+     <VerticalStackLayout BindableLayout.ItemsSource="{Binding VariantCombinations}" Spacing="6">
+      <BindableLayout.ItemTemplate><DataTemplate x:DataType="vm:ProductVariantCombinationDraft">
+       <Grid ColumnDefinitions="2*,*,*,Auto" ColumnSpacing="6">
+        <Label Text="{Binding Description}" VerticalOptions="Center" LineBreakMode="WordWrap"/>
+        <VerticalStackLayout Grid.Column="1"><Label Text="组合加减价" FontSize="12"/><Entry Text="{money:Money Adjustment, Edit=True}"/></VerticalStackLayout>
+        <Label Grid.Column="2" Text="{money:Money EffectivePrice, Prefix='组合试算单价：'}" VerticalOptions="Center"/>
+        <Button Grid.Column="3" Text="删除" Command="{Binding RemoveVariantCombinationCommand,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" CommandParameter="{Binding .}"/>
+       </Grid>
+      </DataTemplate></BindableLayout.ItemTemplate>
+     </VerticalStackLayout>
+     <Label Text="{Binding VariantMessage}" LineBreakMode="WordWrap"/>
+    </VerticalStackLayout>
+    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" IsEnabled="{Binding CanEditMetadata}">
+     <CheckBox IsChecked="{Binding AllowsComments}" SemanticProperties.Description="允许评论"/>
+     <Label Grid.Column="1" Text="允许评论" VerticalOptions="Center"/>
+     <Label Grid.Column="2" Text="显示评论设置" VerticalOptions="Center"/>
+     <Switch Grid.Column="3" IsToggled="{Binding IsCommentSettingsVisible}" SemanticProperties.Description="显示评论设置"/>
+    </Grid>
+    <Border IsVisible="{Binding IsCommentSettingsVisible}" IsEnabled="{Binding CanEditMetadata}" Padding="8" Stroke="LightGray">
+     <HorizontalStackLayout Spacing="8" IsEnabled="{Binding AllowsComments}">
+      <CheckBox IsChecked="{Binding AllowsRatings}" SemanticProperties.Description="允许打分"/>
+      <Label Text="允许打分" VerticalOptions="Center"/>
+     </HorizontalStackLayout>
+    </Border>
+    <Label Text="{Binding InventorySummary}"/>
+    <VerticalStackLayout BindableLayout.ItemsSource="{Binding WarehouseStock}">
+     <BindableLayout.ItemTemplate><DataTemplate x:DataType="x:String">
+      <Label Text="{Binding .}"/>
+     </DataTemplate></BindableLayout.ItemTemplate>
+    </VerticalStackLayout>
+    <HorizontalStackLayout IsVisible="{Binding AvailableQuantityVisible}" Spacing="8">
+     <Button Text="刷新库存明细" Command="{Binding RefreshProductStockCommand}"/>
+     <Button Text="库存调整" Command="{Binding OpenInventoryAdjustmentCommand}"/>
+    </HorizontalStackLayout>
+    <Button Text="期初库存核对" IsVisible="{Binding PurchaseFieldsVisible}" Command="{Binding OpenProductOpeningCommand}"/>
+    <VerticalStackLayout IsVisible="{Binding PurchaseFieldsVisible}" IsEnabled="{Binding CanEditMetadata}" Spacing="6">
+     <Label Text="{Binding PurchaseReadiness}" LineBreakMode="WordWrap"/>
+     <Label Text="采购单位"/><Entry Text="{Binding PurchaseUnit}" MaxLength="20"/>
+     <Label Text="采购税率（例如 0.13）"/><Entry Text="{Binding PurchaseTaxRate}" Keyboard="Numeric"/>
+     <HorizontalStackLayout Spacing="8">
+      <Label Text="采购价含税" VerticalOptions="Center"/>
+      <Switch IsToggled="{Binding PriceIncludesTax}" SemanticProperties.Description="采购价含税"/>
+     </HorizontalStackLayout>
+     <Label Text="默认仓库"/>
+     <Picker ItemsSource="{Binding PurchaseWarehouses}" SelectedItem="{Binding PurchaseWarehouse}" ItemDisplayBinding="{Binding Name, x:DataType=operations:ShopWarehouseDto}"/>
+     <Label Text="供应商 SKU"/><Entry Text="{Binding SupplierSku}" MaxLength="80"/>
+     <Label Text="采购价"/><Entry Text="{Binding PurchasePrice}" Keyboard="Numeric"/>
+     <Label Text="最小起订量"/><Entry Text="{Binding MinOrderQuantity}" Keyboard="Numeric"/>
+     <Label Text="采购提前期（天）"/><Entry Text="{Binding LeadTimeDays}" Keyboard="Numeric"/>
+    </VerticalStackLayout>
+    <Button Text="读取商品效期设置" IsVisible="{Binding ExpirySettingsAvailable}" IsEnabled="{Binding CanEditMetadata}"
+            Command="{Binding LoadExpirySettingsCommand}"/>
+    <VerticalStackLayout IsVisible="{Binding ExpirySettingsVisible}" IsEnabled="{Binding CanEditMetadata}" Spacing="6">
+     <HorizontalStackLayout Spacing="8"><Label Text="生鲜或保质期商品" VerticalOptions="Center"/>
+      <Switch IsToggled="{Binding ProductIsPerishable}"/>
+     </HorizontalStackLayout>
+     <Label Text="默认保质期（天）"/><Entry Text="{Binding ProductShelfLifeDays}" Keyboard="Numeric"/>
+     <Label Text="提前提醒（天）"/><Entry Text="{Binding ProductExpiryWarningDays}" Keyboard="Numeric"/>
+     <Label Text="紧急提醒（天）"/><Entry Text="{Binding ProductExpiryCriticalDays}" Keyboard="Numeric"/>
+     <Button Text="保存效期设置" Command="{Binding SaveExpirySettingsCommand}"/>
+    </VerticalStackLayout>
+    <HorizontalStackLayout Spacing="12"><Label Text="上架销售" VerticalOptions="Center"/><Switch IsToggled="{Binding Published}"/></HorizontalStackLayout>
+    <Button Text="保存商品" Style="{StaticResource Action}" Command="{Binding SaveCommand}" IsEnabled="{Binding CanEditMetadata}"/>
+    <Button Text="取消编辑" Style="{StaticResource Action}" Command="{Binding CancelEditCommand}"/>
+   </VerticalStackLayout></Border>
+   <Label Text="{Binding PageText}"/>
+   <VerticalStackLayout BindableLayout.ItemsSource="{Binding Products}" Spacing="10">
+    <BindableLayout.ItemTemplate><DataTemplate x:DataType="shop:ShopProduct">
+     <Border Padding="12" Stroke="#8BA695" StrokeShape="RoundRectangle 8"><VerticalStackLayout Spacing="8">
+      <Image Source="{Binding Photo}" IsVisible="{Binding HasPhoto}" HeightRequest="120" Aspect="AspectFit"/>
+      <Label Text="{Binding Name}" FontAttributes="Bold"/><Label Text="{money:Money Price, Prefix='价格：'}"/>
+      <Label Text="{Binding DisplayQuantity,StringFormat='库存：{0:0.####}'}"/><Label Text="{Binding StatusText}"/>
+      <Button Text="查看详情" Style="{StaticResource Action}" Command="{Binding DetailsCommand,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" CommandParameter="{Binding .}"/>
+      <Button Text="商品评价" IsVisible="{Binding IsCustomerBrowse,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" Style="{StaticResource Action}" Clicked="OnProductReviewsClicked"/>
+      <Button Text="加入购物车" IsEnabled="{Binding CanPurchase}" IsVisible="{Binding IsCustomerBrowse,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" Style="{StaticResource Action}" Command="{Binding AddToCartCommand,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" CommandParameter="{Binding .}"/>
+      <HorizontalStackLayout Spacing="10" IsVisible="{Binding CanManage,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}">
+       <Button Text="编辑" Style="{StaticResource Action}" Clicked="OnEditProductClicked"/>
+       <Button Text="{Binding PublicationActionText}" Style="{StaticResource Action}" Clicked="OnTogglePublicationClicked"/>
+       <Button Text="删除" Style="{StaticResource Action}" Clicked="OnDeleteProductClicked"/>
+       <Button Text="上传商品图片" Style="{StaticResource Action}" Clicked="OnUploadPhotoClicked"/>
+      </HorizontalStackLayout>
+     </VerticalStackLayout></Border>
+    </DataTemplate></BindableLayout.ItemTemplate>
+   </VerticalStackLayout>
+   <HorizontalStackLayout Spacing="12"><Button Text="上一页" Style="{StaticResource Action}" Command="{Binding PreviousCommand}"/><Button Text="下一页" Style="{StaticResource Action}" Command="{Binding NextCommand}"/></HorizontalStackLayout>
+  </VerticalStackLayout>
+ </VerticalStackLayout></ScrollView>
+ <Grid x:Name="ProductListWorkspace" IsVisible="False" Padding="16" RowSpacing="12"
+       RowDefinitions="Auto,Auto,*,Auto">
+  <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+    <SearchBar Placeholder="搜索商品名称" Text="{Binding SearchText}" SearchCommand="{Binding RefreshCommand}"/>
+    <Picker x:Name="PublicationFilterPicker" Grid.Column="1" SemanticProperties.Description="商品状态筛选" WidthRequest="150"
+            SelectedIndex="{Binding PublicationFilterIndex,Mode=OneWay}" SelectedIndexChanged="OnPublicationFilterChanged"
+            IsVisible="{Binding CanManage}" IsEnabled="{Binding CanFilterProducts}">
+     <Picker.Items><x:String>全部状态</x:String><x:String>已上架</x:String><x:String>已下架</x:String></Picker.Items>
+    </Picker>
+    <Button Grid.Column="2" Text="刷新" Style="{StaticResource Action}" Command="{Binding RefreshCommand}"/>
+    <Button Grid.Column="3" Text="新增商品" Style="{StaticResource Action}" Command="{Binding AddCommand}" IsVisible="{Binding CanManage}"/>
+  </Grid>
+  <VerticalStackLayout Grid.Row="1" Spacing="4">
+   <Button Text="数据导出" Style="{StaticResource Action}" Command="{Binding OpenDataExportCommand}"
+           IsVisible="{Binding CanManage}" HorizontalOptions="Start" />
+   <HorizontalStackLayout IsVisible="{Binding HasLinkedProduct}" Spacing="10">
+    <Label Text="{Binding LinkedProductText}" VerticalOptions="Center"/>
+    <Button Text="取消商品定位" Command="{Binding ClearLinkedProductCommand}"/>
+   </HorizontalStackLayout>
+   <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12" IsVisible="{Binding CanManage}">
+    <Picker x:Name="CategoryFilterPicker" StyleId="categories" SemanticProperties.Description="商品分类筛选，默认显示全部分类" ItemsSource="{Binding FilterCategoryOptions}" ItemDisplayBinding="{Binding DisplayName,x:DataType=vm:ProductFilterChoice}"
+            SelectedItem="{Binding CategoryFilter,Mode=OneWay}" SelectedIndexChanged="OnMetadataFilterChanged" IsEnabled="{Binding CanFilterProducts}"/>
+    <Picker Grid.Column="1" x:Name="BrandFilterPicker" StyleId="brands" SemanticProperties.Description="商品品牌筛选，默认显示全部品牌" ItemsSource="{Binding FilterBrandOptions}" ItemDisplayBinding="{Binding DisplayName,x:DataType=vm:ProductFilterChoice}"
+            SelectedItem="{Binding BrandFilter,Mode=OneWay}" SelectedIndexChanged="OnMetadataFilterChanged" IsEnabled="{Binding CanFilterProducts}"/>
+    <Picker Grid.Column="2" x:Name="TagFilterPicker" StyleId="tags" SemanticProperties.Description="商品标签筛选，默认显示全部标签" ItemsSource="{Binding FilterTagOptions}" ItemDisplayBinding="{Binding DisplayName,x:DataType=vm:ProductFilterChoice}"
+            SelectedItem="{Binding TagFilter,Mode=OneWay}" SelectedIndexChanged="OnMetadataFilterChanged" IsEnabled="{Binding CanFilterProducts}"/>
+    <Picker Grid.Column="3" x:Name="SupplierFilterPicker" SemanticProperties.Description="商品供货商筛选，默认显示全部供货商" ItemsSource="{Binding FilterSupplierOptions}" ItemDisplayBinding="{Binding Name,x:DataType=suppliers:SupplierOption}"
+            SelectedItem="{Binding SupplierFilter,Mode=OneWay}" SelectedIndexChanged="OnSupplierFilterChanged" IsEnabled="{Binding CanFilterProducts}"/>
+   </Grid>
+   <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
+   <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>
+  </VerticalStackLayout>
+  <CollectionView x:Name="ProductManagementList" Grid.Row="2" ItemsSource="{Binding Products}" SelectionMode="None">
+   <CollectionView.Triggers><DataTrigger TargetType="CollectionView" Binding="{Binding IsEditing}" Value="True"><Setter Property="IsVisible" Value="False"/></DataTrigger></CollectionView.Triggers>
+   <CollectionView.EmptyView><Label Text="暂无匹配的商品。" Padding="12"/></CollectionView.EmptyView>
+   <CollectionView.ItemTemplate><DataTemplate x:DataType="shop:ShopProduct">
+    <Border Padding="12" Margin="0,0,0,6" Stroke="LightGray">
+     <Grid RowDefinitions="Auto,Auto" RowSpacing="12">
+      <Grid StyleId="ProductSummary" ColumnDefinitions="56,2*,Auto,2*,Auto" ColumnSpacing="16" MinimumHeightRequest="44">
+       <Grid WidthRequest="56" HeightRequest="56" VerticalOptions="Center">
+        <Label Text="暂无图片" FontSize="10" HorizontalTextAlignment="Center" VerticalTextAlignment="Center">
+         <Label.Triggers><DataTrigger TargetType="Label" Binding="{Binding HasPhoto}" Value="True"><Setter Property="IsVisible" Value="False"/></DataTrigger></Label.Triggers>
+        </Label>
+        <Image Source="{Binding Photo}" IsVisible="{Binding HasPhoto}" WidthRequest="56" HeightRequest="56" Aspect="AspectFit"
+               SemanticProperties.Description="{Binding Name,StringFormat='{0} 商品缩略图'}" SemanticProperties.Hint="点击打开预览" ToolTipProperties.Text="点击打开预览">
+         <Image.GestureRecognizers><TapGestureRecognizer Tapped="OnListProductImageTapped"/></Image.GestureRecognizers>
+        </Image>
+       </Grid>
+       <Label Grid.Column="1" Text="{Binding Name}" FontAttributes="Bold" FontSize="14" LineBreakMode="WordWrap" VerticalOptions="Center"/>
+       <Label Grid.Column="2" Text="{money:Money Price, Prefix='价格：'}" VerticalOptions="Center"/>
+       <Label Grid.Column="3" Text="{Binding TagsText,StringFormat='标签：{0}'}" FontSize="12" LineBreakMode="WordWrap" VerticalOptions="Center"/>
+       <Button Grid.Column="4" Text="{Binding DetailsButtonText}" Style="{StaticResource Action}" Clicked="OnProductDetailsClicked" VerticalOptions="Center"/>
+      </Grid>
+     <Grid Grid.Row="1" StyleId="ProductDetails" IsVisible="{Binding IsExpanded}" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="12">
+      <Grid Grid.Row="0" Grid.Column="0" MinimumWidthRequest="160" HeightRequest="160" HorizontalOptions="Start" VerticalOptions="Start">
+       <Label Text="暂无图片" FontSize="12" HorizontalTextAlignment="Center" VerticalTextAlignment="Center">
+        <Label.Triggers><DataTrigger TargetType="Label" Binding="{Binding HasPhoto}" Value="True"><Setter Property="IsVisible" Value="False"/></DataTrigger></Label.Triggers>
+       </Label>
+       <Image Source="{Binding Photo}" IsVisible="{Binding HasPhoto}" WidthRequest="160" HeightRequest="160" Aspect="AspectFit" HorizontalOptions="Start"
+              SemanticProperties.Description="{Binding Name,StringFormat='{0} 商品图片'}"/>
+      </Grid>
+      <Label Grid.Row="0" Grid.Column="1" Text="{Binding Description,StringFormat='说明：{0}'}" FontSize="12" LineBreakMode="WordWrap" VerticalOptions="Start"/>
+      <VerticalStackLayout Grid.Row="1" Grid.Column="0" MinimumWidthRequest="160" Spacing="6">
+       <Label Text="{Binding Id,StringFormat='编号：{0}'}" FontSize="12"/>
+       <Label Text="{Binding DisplayQuantity,StringFormat='库存：{0:0.####}'}" FontSize="12"/>
+       <Label Text="{Binding StatusText}" FontSize="12"/>
+      </VerticalStackLayout>
+      <VerticalStackLayout Grid.Row="1" Grid.Column="1" Spacing="6">
+       <Label Text="{Binding CatalogTypeName,StringFormat='分类：{0}'}" FontSize="12" LineBreakMode="WordWrap"/>
+       <Label Text="{Binding CatalogBrandName,StringFormat='品牌：{0}'}" FontSize="12" LineBreakMode="WordWrap"/>
+      <Label Text="{Binding SupplierName,StringFormat='供货商：{0}',TargetNullValue='供货商：未设置'}" FontSize="12" LineBreakMode="WordWrap">
+       <Label.Triggers><DataTrigger TargetType="Label" Binding="{Binding SupplierName}" Value=""><Setter Property="Text" Value="供货商：未设置"/></DataTrigger></Label.Triggers>
+      </Label>
+      <Label Text="{Binding Barcode,StringFormat='商品条码：{0}',TargetNullValue='商品条码：未填写'}" FontSize="12" LineBreakMode="WordWrap">
+       <Label.Triggers><DataTrigger TargetType="Label" Binding="{Binding Barcode}" Value=""><Setter Property="Text" Value="商品条码：未填写"/></DataTrigger></Label.Triggers>
+      </Label>
+      </VerticalStackLayout>
+      <FlexLayout Grid.Row="2" Grid.Column="1" Wrap="Wrap" JustifyContent="End">
+       <Button Text="编辑" Style="{StaticResource Action}" Margin="0,0,8,4" IsVisible="{Binding CanManage,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" Clicked="OnEditProductClicked"/>
+       <Button Text="{Binding PublicationActionText}" Style="{StaticResource Action}" Margin="0,0,8,4" IsVisible="{Binding CanManage,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" Clicked="OnTogglePublicationClicked"/>
+       <Button Text="删除" Style="{StaticResource Action}" Margin="0,0,8,4" IsVisible="{Binding CanManage,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" Clicked="OnDeleteProductClicked"/>
+      </FlexLayout>
+     </Grid>
+     </Grid>
+    </Border>
+   </DataTemplate></CollectionView.ItemTemplate>
+  </CollectionView>
+  <ScrollView x:Name="ProductEditorScroll" Grid.Row="2" IsVisible="{Binding IsEditing}"><ContentView x:Name="ProductEditorSlot"/></ScrollView>
+  <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+   <Button Text="上一页" Style="{StaticResource Action}" Command="{Binding PreviousCommand}" IsEnabled="{Binding CanPreviousPage}"/>
+   <Label Grid.Column="1" Text="{Binding ManagementPageText}" VerticalOptions="Center"/>
+   <Button Grid.Column="2" Text="下一页" Style="{StaticResource Action}" Command="{Binding NextCommand}" IsEnabled="{Binding CanNextPage}"/>
+  </Grid>
+ </Grid>
+ <Grid IsVisible="{Binding IsPurchaseAttributePickerVisible}" BackgroundColor="#A0000000" ZIndex="90" Padding="20">
+  <Border Padding="16" MaximumWidthRequest="550" MaximumHeightRequest="650" HorizontalOptions="Center"
+          VerticalOptions="Center" BackgroundColor="{AppThemeBinding Light=White,Dark=#26332B}" Stroke="#26834A">
+   <ScrollView><VerticalStackLayout Spacing="10">
+    <Label Text="{Binding PurchaseProductName}" FontSize="20" FontAttributes="Bold"/>
+    <Label Text="请选择商品属性。阶梯价和优惠会在购物车中按数量计算。" LineBreakMode="WordWrap"/>
+    <VerticalStackLayout BindableLayout.ItemsSource="{Binding PurchaseAttributeChoices}" Spacing="8">
+     <BindableLayout.ItemTemplate><DataTemplate x:DataType="vm:PurchaseAttributeChoice">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+       <Label Text="{Binding Title}" VerticalOptions="Center"/>
+       <Picker Grid.Column="1" IsVisible="{Binding IsDropdown}" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}"
+               ItemDisplayBinding="{Binding DisplayText, x:DataType=vm:PurchaseAttributeOption}"/>
+       <VerticalStackLayout Grid.Column="1" IsVisible="{Binding IsRadio}" BindableLayout.ItemsSource="{Binding Options}"
+                            RadioButtonGroup.GroupName="{Binding RadioGroup}" RadioButtonGroup.SelectedValue="{Binding Selected}">
+        <BindableLayout.ItemTemplate><DataTemplate x:DataType="vm:PurchaseAttributeOption">
+         <RadioButton Content="{Binding DisplayText}" Value="{Binding .}"/>
+        </DataTemplate></BindableLayout.ItemTemplate>
+       </VerticalStackLayout>
+       <VerticalStackLayout Grid.Column="1" IsVisible="{Binding IsNumber}">
+        <Entry Text="{Binding Number}" Keyboard="Numeric" Placeholder="输入数字，可留空"/>
+        <Label Text="{Binding AvailableValues, StringFormat='可选值：{0}'}" LineBreakMode="WordWrap"/>
+       </VerticalStackLayout>
+       <VerticalStackLayout Grid.Column="1" IsVisible="{Binding IsBoolean}">
+        <HorizontalStackLayout Spacing="4">
+         <CheckBox IsChecked="{Binding IncludeBoolean}" SemanticProperties.Description="选择此布尔属性"/>
+         <Label Text="选择此项" VerticalOptions="Center"/>
+         <Label Text="否 / 是" VerticalOptions="Center"/>
+         <Switch IsToggled="{Binding BooleanValue}" IsEnabled="{Binding IncludeBoolean}" SemanticProperties.Description="关闭为否，打开为是"/>
+        </HorizontalStackLayout>
+        <Label Text="{Binding AvailableValues, StringFormat='可选值：{0}'}"/>
+       </VerticalStackLayout>
+      </Grid>
+     </DataTemplate></BindableLayout.ItemTemplate>
+    </VerticalStackLayout>
+    <Label Text="购买数量"/>
+    <Entry Text="{Binding PurchaseQuantity}" Keyboard="Numeric"/>
+    <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
+    <HorizontalStackLayout Spacing="8">
+     <Button Text="加入购物车" Style="{StaticResource Action}" Command="{Binding ConfirmPurchaseAttributesCommand}"/>
+     <Button Text="取消" Style="{StaticResource Action}" Command="{Binding ClosePurchaseAttributesCommand}"/>
+    </HorizontalStackLayout>
+   </VerticalStackLayout></ScrollView>
+  </Border>
+ </Grid>
+ <Grid IsVisible="{Binding IsImagePreviewVisible}" BackgroundColor="#F2111111" ZIndex="100"
+       Padding="16" RowSpacing="12" RowDefinitions="Auto,*,Auto">
+  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+   <Label Text="{Binding PreviewCaption}" TextColor="White" FontAttributes="Bold" LineBreakMode="WordWrap" VerticalOptions="Center"/>
+   <Button Grid.Column="1" Text="关闭预览" Command="{Binding CloseImagePreviewCommand}"/>
+  </Grid>
+  <Grid x:Name="ImagePreviewViewport" Grid.Row="1" IsClippedToBounds="True">
+   <Image Source="{Binding PreviewPhoto}" Aspect="AspectFit" AnchorX="0.5" AnchorY="0.5" HorizontalOptions="Fill" VerticalOptions="Fill" Scale="{Binding PreviewZoom}"
+          TranslationX="{Binding PreviewOffsetX}" TranslationY="{Binding PreviewOffsetY}"
+          SemanticProperties.Description="{Binding PreviewCaption}">
+    <Image.GestureRecognizers>
+     <TapGestureRecognizer NumberOfTapsRequired="2" Command="{Binding TogglePreviewZoomCommand}"/>
+     <PanGestureRecognizer PanUpdated="OnPreviewPanUpdated"/>
+    </Image.GestureRecognizers>
+   </Image>
+  </Grid>
+  <VerticalStackLayout Grid.Row="2" Spacing="8">
+   <ActivityIndicator IsRunning="{Binding IsPreviewLoading}" IsVisible="{Binding IsPreviewLoading}" Color="White"/>
+   <Label Text="{Binding PreviewMessage}" TextColor="White" HorizontalTextAlignment="Center"/>
+   <HorizontalStackLayout Spacing="12" HorizontalOptions="Center">
+    <Button Text="上一张" Command="{Binding PreviousPreviewImageCommand}" IsEnabled="{Binding CanPreviousPreviewImage}"/>
+    <Label Text="{Binding PreviewPosition}" TextColor="White" VerticalOptions="Center"/>
+    <Button Text="下一张" Command="{Binding NextPreviewImageCommand}" IsEnabled="{Binding CanNextPreviewImage}"/>
+   </HorizontalStackLayout>
+   <Label Text="双击放大/还原，鼠标滚轮以指针位置为中心缩放，放大后可拖动查看；← / → 切换图片，Esc 关闭预览。" TextColor="White" HorizontalTextAlignment="Center"/>
+   <HorizontalStackLayout Spacing="12" HorizontalOptions="Center">
+    <Button Text="缩小" Command="{Binding ZoomImageOutCommand}"/>
+    <Button Text="还原" Command="{Binding ResetImagePreviewCommand}"/>
+    <Button Text="放大" Command="{Binding ZoomImageInCommand}"/>
+   </HorizontalStackLayout>
+  </VerticalStackLayout>
+ </Grid>
+ </Grid>
+</views:ContentPageBase>
