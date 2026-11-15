@@ -321,6 +321,8 @@ public partial class ProfileViewModel : ViewModelBase
     private void SaveAddresses() => Preferences.Set(SavedAddressesKey, JsonSerializer.Serialize(Addresses));
     private void ClearAddressDraft() { AddressName = RecipientName = AddressPhone = AddressStreet = AddressCity = AddressState = AddressZipCode = AddressCountry = string.Empty; }
     [RelayCommand] private Task ViewOrdersAsync() => NavigationService.NavigateToAsync("MyOrders");
+    [RelayCommand] private Task OpenGovernanceCommitteeAsync() => NavigationService.NavigateToAsync("GovernanceCommittee");
+    [RelayCommand] private Task OpenGovernanceLedgerAsync() => NavigationService.NavigateToAsync("GovernanceLedger");
     [RelayCommand] private Task ViewAddressOrdersAsync(AddressBookEntry address) => address is null || !address.HasOrders ? Task.CompletedTask : NavigationService.NavigateToAsync("MyOrders", new Dictionary<string, object> { ["Address"] = address.Id.ToString() });
     [RelayCommand] private Task ManageShopAsync() => NavigationService.NavigateToAsync("ShopManagement");
     [RelayCommand] private Task ApplyShopAsync() => NavigationService.NavigateToAsync("ShopApplication");
