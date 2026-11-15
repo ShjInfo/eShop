@@ -507,3 +507,14 @@ CREATE TABLE IF NOT EXISTS groupbuy.audit (
  subject text NOT NULL, from_status int NOT NULL, to_status int NOT NULL, reason text,
  created_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS dbo.platform_pnl_monthly (
+    month_start date PRIMARY KEY CHECK (extract(day from month_start) = 1),
+    revenue numeric(20,2) NOT NULL,
+    cost numeric(20,2) NOT NULL,
+    covered_shops integer NOT NULL CHECK (covered_shops >= 0),
+    eligible_shops integer NOT NULL CHECK (eligible_shops >= covered_shops),
+    service_fee_rate numeric(9,6) NOT NULL CHECK (service_fee_rate BETWEEN 0 AND 0.03),
+    source_reference text NOT NULL CHECK (length(trim(source_reference)) > 0),
+    published_at timestamptz NOT NULL
+);

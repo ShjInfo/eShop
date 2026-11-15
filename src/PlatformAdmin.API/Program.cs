@@ -52,6 +52,7 @@ app.MapSelfHosting();
 app.MapHostedShops();
 app.MapNearbyShops();
 app.MapGroupBuying();
+app.MapGovernanceLedger();
 app.MapShopApplicationExtras();
 app.MapShopApplicationImages();
 app.MapShopAgreementSigning();
