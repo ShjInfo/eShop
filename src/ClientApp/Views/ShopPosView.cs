@@ -1,0 +1,590 @@
+using System.ComponentModel;
+using System.Globalization;
+using eShop.ClientApp.Services.Pos;
+using eShop.ClientApp.Services.Shops;
+using eShop.Shop.API;
+using ApiReceipt = eShop.Shop.API.PosReceipt;
+using Receipt = eShop.ClientApp.Services.Pos.PosReceipt;
+
+namespace eShop.ClientApp.Views;
+
+public sealed class ShopPosView : ShopFinancePage
+{
+    private readonly Picker _terminal = new() { AutomationId = "PosTerminal" };
+    private readonly Entry _terminalName = Input("PosTerminalName");
+    private readonly Entry _warehouse = Input("PosWarehouse", true);
+    private readonly Entry _tax = Input("PosTax", true);
+    private readonly Entry _reportShift = Input("PosReportShift", true);
+    private readonly Entry _qrCount = Input("PosQrCount", true);
+    private readonly Entry _qrNote = Input("PosQrNote");
+    private readonly Entry _cash = Input("PosCashCount", true);
+    private readonly Entry _barcode = Input("PosBarcode");
+    private readonly Entry _member = Input("PosMember");
+    private readonly Entry _coupon = Input("PosCoupon");
+    private readonly Entry _discount = Input("PosDiscount", true);
+    private readonly Entry _redeemPoints = Input("PosRedeemPoints", true);
+    private readonly Entry _received = Input("PosReceived", true);
+    private readonly Entry _receiptId = Input("PosReceiptId", true);
+    private readonly Entry _returnQuantity = Input("PosReturnQuantity", true);
+    private readonly Entry _printer = Input("PosPrinterName");
+    private readonly Picker _paper = new() { ItemsSource = new[] { "80 mm", "58 mm" }, SelectedIndex = 0 };
+    private readonly Picker _hardware = new() { ItemsSource = new[] { "模拟器", "Windows RAW" }, SelectedIndex = 0, AutomationId = "PosHardware" };
+    private readonly Picker _method = new() { ItemsSource = new[] { "现金", "银行卡", "手工扫码" }, SelectedIndex = 0, AutomationId = "PosMethod" };
+    private readonly Picker _provider = new() { ItemsSource = new[] { "Manual", "Sandbox" }, SelectedIndex = 0, AutomationId = "PosProvider" };
+    private readonly Picker _returnLine = new() { AutomationId = "PosReturnLine" };
+    private readonly VerticalStackLayout _matches = new() { Spacing = 4 };
+    private readonly VerticalStackLayout _cartPanel = new() { Spacing = 4 };
+    private readonly VerticalStackLayout _receiptPanel = new() { Spacing = 4 };
+    private readonly VerticalStackLayout _summaryPanel = new() { Spacing = 4 };
+    private readonly Label _shiftStatus = Text("", "PosShiftStatus");
+    private readonly Label _memberStatus = Text("", "PosMemberStatus");
+    private readonly Label _couponStatus = Text("", "PosCouponStatus");
+    private readonly Label _total = Text("", "PosTotal");
+    private readonly Dictionary<long, (PosProduct Product, int Quantity)> _cart = [];
+    private readonly Dictionary<string, (string Fingerprint, Guid Key)> _pending = [];
+    private PosShift _shift;
+    private long? _lastShift;
+    private PosMember _selectedMember;
+    private PosCouponInfo _selectedCoupon;
+    private ApiReceipt _receipt;
+    private IReceiptPrinter _printerDevice;
+    private PosHardwareOptions _printerOptions;
+    private bool _loadingTerminals;
+
+    public ShopPosView(ShopRegistrationService service, IShopService direct)
+        : base(service, direct, "shop-pos", "门店 POS")
+    {
+        _terminal.ItemDisplayBinding = new Binding(nameof(PosTerminal.Name));
+        _returnLine.ItemDisplayBinding = new Binding(nameof(eShop.Shop.API.PosReceiptLine.ProductName));
+        _terminal.SelectedIndexChanged += async (_, _) =>
+        {
+            if (!_loadingTerminals)
+                await RunAsync(async ct => { _lastShift = null; ResetSale(); await LoadShiftAsync(ct); });
+        };
+        _barcode.Completed += async (_, _) => await RunAsync(ct => FindAsync(true, ct));
+        _member.TextChanged += (_, _) => { _selectedMember = null; _memberStatus.Text = ""; _redeemPoints.Text = ""; };
+        _redeemPoints.TextChanged += (_, _) => RenderCart();
+        _coupon.TextChanged += (_, _) => { _selectedCoupon = null; _couponStatus.Text = ""; RenderCart(); };
+    }
+
+    protected override void ResetShop()
+    {
+        _loadingTerminals = true;
+        _terminal.ItemsSource = null;
+        _loadingTerminals = false;
+        _shift = null;
+        _lastShift = null;
+        _pending.Clear();
+        _cash.Text = _reportShift.Text = _qrCount.Text = _qrNote.Text = _receiptId.Text = _returnQuantity.Text = "";
+        ResetSale();
+    }
+
+    private void ResetSale()
+    {
+        _cart.Clear();
+        _matches.Children.Clear();
+        _summaryPanel.Children.Clear();
+        _receipt = null;
+        _receiptPanel.Children.Clear();
+        _returnLine.ItemsSource = null;
+        _member.Text = _coupon.Text = _barcode.Text = _received.Text = _redeemPoints.Text = "";
+        _shiftStatus.Text = "";
+        RenderCart();
+    }
+
+    protected override async Task LoadPageAsync(int page, CancellationToken ct)
+    {
+        if (FeatureVersion >= 19 && Role is ("Viewer" or "Accountant"))
+        {
+            Editor.Children.Add(Pair(Field("班次 ID", _reportShift),
+                Action("查看班次 X/Z", "PosShiftSummary", token => ShowSummaryAsync(Positive(_reportShift.Text, "班次 ID"), token))));
+            Editor.Children.Add(_summaryPanel);
+            return;
+        }
+        if (FeatureVersion < 17 || !HasInventory || Role is not ("Owner" or "Cashier"))
+        {
+            Message("当前店铺或角色无法使用 POS。POS 仅向店主和收银员开放。");
+            return;
+        }
+
+        var terminals = await Get<PosTerminal[]>("/pos/terminals", ct);
+        ct.ThrowIfCancellationRequested();
+        var selected = SelectedTerminal?.Id;
+        _loadingTerminals = true;
+        _terminal.ItemsSource = terminals;
+        _terminal.SelectedItem = terminals.FirstOrDefault(row => row.Id == selected) ?? terminals.FirstOrDefault();
+        _loadingTerminals = false;
+        if (_shiftStatus.Parent is Layout oldShift) oldShift.Children.Remove(_shiftStatus);
+        Editor.Children.Add(Pair(Field("终端", _terminal), _shiftStatus));
+        if (Role == "Owner" && CanWrite)
+        {
+            Editor.Children.Add(Pair(Field("新终端名称", _terminalName), Field("仓库 ID", _warehouse)));
+            Editor.Children.Add(Pair(Field("税率（小数）", _tax), Action("登记终端", "PosRegisterTerminal", RegisterTerminalAsync)));
+        }
+        Editor.Children.Add(Field("备用金或实点现金", _cash));
+        Editor.Children.Add(Field("实点手工扫码", _qrCount));
+        Editor.Children.Add(Field("扫码差异说明", _qrNote));
+        Editor.Children.Add(Pair(WriteAction("开班", "PosOpenShift", OpenAsync), WriteAction("关班", "PosCloseShift", CloseAsync)));
+        Editor.Children.Add(Pair(Action("查看班次 X/Z", "PosShiftSummary", SummaryAsync),
+            WriteAction("关班后扫码对账", "PosQrReconcile", ReconcileQrAsync)));
+        Editor.Children.Add(_summaryPanel);
+        Editor.Children.Add(Heading("购物车"));
+        Editor.Children.Add(Pair(Field("商品条码、货号或名称", _barcode), Action("查找商品", "PosFindProduct", ct => FindAsync(false, ct))));
+        Editor.Children.Add(_matches);
+        Editor.Children.Add(_cartPanel);
+        Editor.Children.Add(Pair(Field("会员码", _member), Action("查询会员", "PosFindMember", ct => MemberAsync(false, ct))));
+        Editor.Children.Add(WriteAction("登记会员", "PosRegisterMember", ct => MemberAsync(true, ct)));
+        Editor.Children.Add(_memberStatus);
+        Editor.Children.Add(Field($"抵扣积分（{PosPointPolicy.PointsPerYuan} 分抵 1 元）", _redeemPoints));
+        Editor.Children.Add(Pair(Field("优惠券码", _coupon), Action("应用优惠券", "PosApplyCoupon", ApplyCouponAsync)));
+        if (Role == "Owner" && CanWrite)
+            Editor.Children.Add(Pair(Field("券面额（有效期 7 天）", _discount), Action("发行单次券", "PosIssueCoupon", IssueCouponAsync)));
+        Editor.Children.Add(_couponStatus);
+        Editor.Children.Add(_total);
+        Editor.Children.Add(WriteAction("结算", "PosPay", PayAsync));
+        Editor.Children.Add(Heading("小票与退货"));
+        Editor.Children.Add(Pair(Field("原单 ID", _receiptId), Action("查询小票", "PosReadReceipt", ReadReceiptAsync)));
+        Editor.Children.Add(_receiptPanel);
+        Editor.Children.Add(Pair(Field("退货行", _returnLine), Field("退货数量", _returnQuantity)));
+        Editor.Children.Add(WriteAction("原单退货", "PosRefund", RefundAsync));
+        Editor.Children.Add(Heading("小票打印与钱箱"));
+        Editor.Children.Add(Pair(Field("设备", _hardware), Field("纸宽", _paper)));
+        Editor.Children.Add(Field("Windows 打印机名称", _printer));
+        Editor.Children.Add(Pair(Action("打印小票", "PosPrint", PrintAsync), WriteAction("测试钱箱", "PosDrawer", DrawerAsync)));
+        Editor.Children.Add(Action("保存小票 PDF", "PosSavePdf", SavePdfAsync));
+        await LoadShiftAsync(ct);
+    }
+
+    private PosTerminal SelectedTerminal => _terminal.SelectedItem as PosTerminal;
+
+    private async Task LoadShiftAsync(CancellationToken ct)
+    {
+        _shift = null;
+        if (SelectedTerminal is { } terminal)
+        {
+            var state = await Get<PosActiveShift>($"/pos/terminals/{terminal.Id}/shift", ct);
+            _shift = state.Shift;
+            _lastShift = state.LastShiftId;
+        }
+        ct.ThrowIfCancellationRequested();
+        _shiftStatus.Text = _shift is null ? "未开班" : $"营业中 · 班次 #{_shift.Id}";
+        if (_shift is not null)
+            _lastShift = _shift.Id;
+    }
+
+    private Button WriteAction(string title, string id, Func<CancellationToken, Task> action)
+    {
+        var button = Action(title, id, action);
+        button.IsEnabled = CanWrite;
+        return button;
+    }
+
+    private async Task RegisterTerminalAsync(CancellationToken ct)
+    {
+        var warehouse = Positive(_warehouse.Text, "仓库 ID");
+        var tax = Amount(_tax.Text, "税率", allowEmpty: true);
+        var key = OperationKey("terminal", $"{_terminalName.Text}|{warehouse}|{tax}");
+        var terminal = await Post<PosTerminalInput, PosTerminal>("/pos/terminals",
+            new(key, _terminalName.Text ?? "", warehouse, tax), key.ToString("N"), ct);
+        _pending.Remove("terminal");
+        await RefreshAsync(ct);
+        _terminal.SelectedItem = _terminal.ItemsSource.OfType<PosTerminal>().First(row => row.Id == terminal.Id);
+        Message("终端已登记。");
+    }
+
+    private async Task OpenAsync(CancellationToken ct)
+    {
+        var terminal = SelectedTerminal ?? throw new FormatException("请先选择终端。");
+        var opening = Amount(_cash.Text, "备用金", allowEmpty: true);
+        var key = OperationKey("open", $"{terminal.Id}|{opening}");
+        _shift = await Post<PosOpenShift, PosShift>("/pos/shifts", new(key, terminal.Id, opening), key.ToString("N"), ct);
+        _pending.Remove("open");
+        _lastShift = _shift.Id;
+        _shiftStatus.Text = $"营业中 · 班次 #{_shift.Id}";
+        Message("开班成功。");
+    }
+
+    private async Task CloseAsync(CancellationToken ct)
+    {
+        var shift = RequireShift();
+        var counted = Amount(_cash.Text, "实点现金");
+        var qr = ReadQrCheck(allowMissing: true);
+        var key = OperationKey("close", $"{shift}|{counted}|{qr.CountedQr}|{qr.Note}");
+        await Post<PosCloseShift, PosShift>($"/pos/shifts/{shift}/close", new(counted, qr.CountedQr, qr.Note), key.ToString("N"), ct);
+        _pending.Remove("close");
+        _shift = null;
+        _shiftStatus.Text = $"已关班 · 班次 #{shift}";
+        await SummaryAsync(ct);
+        Message("关班成功。");
+    }
+
+    private PosQrReconcile ReadQrCheck(bool allowMissing = false) => new(
+        allowMissing && string.IsNullOrWhiteSpace(_qrCount.Text) ? null : Amount(_qrCount.Text, "实点手工扫码"),
+        _qrNote.Text?.Trim());
+
+    private async Task ReconcileQrAsync(CancellationToken ct)
+    {
+        var shift = _lastShift ?? throw new FormatException("当前终端没有可对账的班次。");
+        var qr = ReadQrCheck();
+        var key = OperationKey("qr-reconcile", $"{shift}|{qr.CountedQr}|{qr.Note}");
+        await Post<PosQrReconcile, PosShiftSummary>($"/pos/shifts/{shift}/qr-reconcile", qr, key.ToString("N"), ct);
+        _pending.Remove("qr-reconcile");
+        await SummaryAsync(ct);
+        Message("扫码对账已记录。");
+    }
+
+    private Task SummaryAsync(CancellationToken ct) =>
+        ShowSummaryAsync(_lastShift ?? throw new FormatException("当前终端没有可查看的班次。"), ct);
+
+    private async Task ShowSummaryAsync(long shift, CancellationToken ct)
+    {
+        var row = await Get<PosShiftSummary>($"/pos/shifts/{shift}/summary", ct);
+        _summaryPanel.Children.Clear();
+        _summaryPanel.Children.Add(Text($"{(row.ClosedOnUtc.HasValue ? "Z 关班" : "X 班中")} · 班次 #{row.Id}\n"
+            + $"备用金 {Money(row.OpeningCash)} · 现金销售/退款 {Money(row.CashSales)} / {Money(row.CashRefunds)}\n"
+            + $"银行卡 {Money(row.CardSales)} / {Money(row.CardRefunds)} · 扫码 {Money(row.QrSales)} / {Money(row.QrRefunds)}\n"
+            + $"应点 {Money(row.ExpectedCash)} · 实点 {row.CountedCash?.ToString("0.0000") ?? "—"}"
+            + (row.CountedCash is { } cash ? $" · 差异 {Money(cash - row.ExpectedCash)}" : ""), "PosShiftTotals"));
+        var qr = Text($"手工扫码销售 / 退款 {Money(row.ManualQrSales)} / {Money(row.ManualQrRefunds)}\n"
+            + $"应点 {Money(row.ExpectedQr)} · 实点 {row.CountedQr?.ToString("0.0000") ?? "—"}"
+            + (row.QrDifference is { } difference ? $" · 差异 {Money(difference)}" : "")
+            + (string.IsNullOrWhiteSpace(row.QrNote) ? "" : $"\n说明 {row.QrNote}"), "PosShiftQrTotals");
+        if (row.QrDifference is not null and not 0)
+            qr.FontAttributes = FontAttributes.Bold;
+        _summaryPanel.Children.Add(qr);
+    }
+
+    private async Task FindAsync(bool scanner, CancellationToken ct)
+    {
+        var query = PosBarcode.Normalize(_barcode.Text);
+        var found = await Get<PosProduct[]>("/pos/products?query=" + Uri.EscapeDataString(query), ct);
+        ct.ThrowIfCancellationRequested();
+        _matches.Children.Clear();
+        var exact = found.Where(item => item.Barcode == query || item.Sku == query).ToArray();
+        if (scanner && exact.Length == 1)
+        {
+            AddProduct(exact[0]);
+            _barcode.Text = "";
+            _barcode.Focus();
+            return;
+        }
+        if (found.Length == 0)
+            Message("未找到商品。");
+        foreach (var item in found)
+            _matches.Children.Add(Action($"添加 {item.Name} · {Money(item.Price)}", $"PosProduct{item.Id}",
+                _ => { AddProduct(item); return Task.CompletedTask; }));
+    }
+
+    private void AddProduct(PosProduct item)
+    {
+        _cart[item.Id] = (item, _cart.TryGetValue(item.Id, out var row) ? row.Quantity + 1 : 1);
+        RenderCart();
+    }
+
+    private void RenderCart()
+    {
+        _cartPanel.Children.Clear();
+        foreach (var item in _cart.Values)
+            _cartPanel.Children.Add(Pair(Text($"{item.Product.Name} × {item.Quantity} · {Money(item.Product.Price * item.Quantity)}"),
+                Action("减一件", $"PosRemove{item.Product.Id}", _ =>
+                {
+                    if (item.Quantity == 1) _cart.Remove(item.Product.Id);
+                    else _cart[item.Product.Id] = (item.Product, item.Quantity - 1);
+                    RenderCart();
+                    return Task.CompletedTask;
+                })));
+        _total.Text = $"商品合计 {Money(Subtotal)} · 优惠 {Money(Discount)} · 应收 {Money(Subtotal - Discount)}";
+    }
+
+    private decimal Subtotal => _cart.Values.Sum(item => item.Quantity * item.Product.Price);
+    private decimal Discount => CouponDiscount + (long.TryParse(_redeemPoints.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var points)
+        ? PosPointPolicy.Discount(points) : 0);
+    private decimal CouponDiscount => _selectedCoupon?.Discount ?? 0;
+
+    private async Task MemberAsync(bool create, CancellationToken ct)
+    {
+        var code = PosBarcode.Normalize(_member.Text);
+        if (create)
+        {
+            var key = OperationKey("member", code);
+            _selectedMember = await Post<PosMemberInput, PosMember>("/pos/members", new(code), key.ToString("N"), ct);
+            _pending.Remove("member");
+        }
+        else
+            _selectedMember = await Get<PosMember>("/pos/members/" + Uri.EscapeDataString(code), ct);
+        _memberStatus.Text = $"会员 {_selectedMember.Code} · 积分 {_selectedMember.Balance}";
+    }
+
+    private async Task ApplyCouponAsync(CancellationToken ct)
+    {
+        var code = PosBarcode.Normalize(_coupon.Text);
+        _selectedCoupon = await Get<PosCouponInfo>("/pos/coupons/" + Uri.EscapeDataString(code), ct);
+        _couponStatus.Text = $"已应用优惠券 · 抵扣 {Money(CouponDiscount)}";
+        RenderCart();
+    }
+
+    private async Task IssueCouponAsync(CancellationToken ct)
+    {
+        var code = PosBarcode.Normalize(_coupon.Text);
+        var discount = Amount(_discount.Text, "券面额");
+        var key = OperationKey("coupon", $"{code}|{discount}");
+        var expiry = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(8), TimeSpan.Zero);
+        await Post<PosCouponInput, PosCouponInfo>("/pos/coupons", new(code, discount, expiry), key.ToString("N"), ct);
+        _pending.Remove("coupon");
+        await ApplyCouponAsync(ct);
+    }
+
+    private async Task PayAsync(CancellationToken ct)
+    {
+        var shift = RequireShift();
+        var points = string.IsNullOrWhiteSpace(_redeemPoints.Text) ? 0 : Positive(_redeemPoints.Text, "抵扣积分");
+        if (points > 0 && (_selectedMember is null || _selectedMember.Balance < points))
+            throw new FormatException("请确认会员及可用积分。");
+        var total = Subtotal - Discount;
+        if (_cart.Count == 0 || total <= 0)
+            throw new FormatException("请添加商品，并检查优惠金额。");
+        if ((!string.IsNullOrWhiteSpace(_member.Text) && _selectedMember is null) ||
+            (!string.IsNullOrWhiteSpace(_coupon.Text) && _selectedCoupon is null))
+            throw new FormatException("请先确认会员和优惠券。");
+        var choice = await DisplayActionSheetAsync($"应收 {Money(total)} · 选择付款方式", "取消", null,
+            "现金", "银行卡", "手工扫码");
+        ct.ThrowIfCancellationRequested();
+        _method.SelectedIndex = Array.IndexOf(new[] { "现金", "银行卡", "手工扫码" }, choice);
+        if (_method.SelectedIndex < 0) return;
+        var method = (PosPaymentMethod)_method.SelectedIndex;
+        var provider = await DisplayActionSheetAsync("付款记录方式", "取消", null, "Manual", "Sandbox");
+        ct.ThrowIfCancellationRequested();
+        _provider.SelectedIndex = Array.IndexOf(new[] { "Manual", "Sandbox" }, provider);
+        if (_provider.SelectedIndex < 0) return;
+        var lines = _cart.Values.OrderBy(row => row.Product.Id)
+            .Select(row => new PosSaleLine(row.Product.Id, row.Quantity)).ToArray();
+        var received = total;
+        PosQr qr = null;
+        string reference = null;
+        if (method == PosPaymentMethod.Cash)
+        {
+            var cash = await DisplayPromptAsync("现金收款", $"应收 {Money(total)}", "确认收款", "取消",
+                keyboard: Keyboard.Numeric, initialValue: string.IsNullOrWhiteSpace(_received.Text) ? Money(total) : _received.Text);
+            if (cash is null)
+                return;
+            received = Amount(cash, "实收");
+        }
+        if (provider == "Manual" && method == PosPaymentMethod.AggregateQr)
+        {
+            var draft = new PosSaleInput(Guid.Empty, shift, lines, new(provider, method.ToString(), total),
+                _selectedMember?.Code, _selectedCoupon?.Code, total, points);
+            var draftKey = OperationKey("qr-draft", ShopRegistrationService.OperationFingerprint(draft));
+            var confirmation = await ConfirmManualQrAsync(total, draftKey, ct);
+            if (confirmation is null)
+                return;
+            (qr, reference, received) = confirmation.Value;
+        }
+        ct.ThrowIfCancellationRequested();
+        _received.Text = Money(received);
+        var request = new PosSaleInput(Guid.Empty, shift,
+            lines,
+            new(provider, method.ToString(), received, qr?.FundAccountId, reference, qr?.Id),
+            _selectedMember?.Code, _selectedCoupon?.Code, total, points);
+        var key = OperationKey("sale", ShopRegistrationService.OperationFingerprint(request));
+        var receipt = await Post<PosSaleInput, ApiReceipt>("/pos/sales", request with { SaleKey = key }, key.ToString("N"), ct);
+        _pending.Remove("sale");
+        _pending.Remove("qr-draft");
+        _cart.Clear();
+        _coupon.Text = _member.Text = _received.Text = _redeemPoints.Text = "";
+        RenderCart();
+        ShowReceipt(receipt);
+        Message($"销售已入账 · 找零 {Money(receipt.ChangeDue)}" + (receipt.ReferenceRepeated ? " · 此参考号已在本店使用，请核对。" : ""));
+    }
+
+    private async Task<(PosQr Qr, string Reference, decimal Received)?> ConfirmManualQrAsync(decimal total, Guid draftKey, CancellationToken ct)
+    {
+        var qrs = await Get<PosQr[]>("/pos/payment-qrs?usable=true", ct);
+        if (qrs.Length == 0)
+            throw new FormatException("本店没有启用的商户收款码。");
+        var options = qrs.Select(qr => $"{qr.Name} · {qr.AccountMask} · #{qr.Id}").ToArray();
+        var selected = qrs.Length == 1 ? 0 : Array.IndexOf(options,
+            await DisplayActionSheetAsync("选择本店商户收款码", "取消", null, options));
+        if (selected < 0)
+            return null;
+        var qr = qrs[selected];
+        var image = await DownloadPosQr(qr.Id, ct);
+        var reference = new Entry { MaxLength = 80, AutomationId = "PosQrReference" };
+        var amount = Input("PosQrAmount", true);
+        var result = new TaskCompletionSource<(PosQr, string, decimal)?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var confirm = new Button { Text = "确认已收款", IsEnabled = false, AutomationId = "PosQrConfirm" };
+        var cancel = new Button { Text = "取消" };
+        var error = Text("");
+        var panel = new ScrollView { WidthRequest = 460, HeightRequest = 560,
+            HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center, Content = new VerticalStackLayout { Padding = 24, Spacing = 8, Children =
+            {
+                Heading($"应收 {Money(total)}"),
+                Text($"待确认单 {draftKey.ToString("N")[..12].ToUpperInvariant()} · 班次 #{RequireShift()}"),
+                Text($"{qr.MerchantName} · 尾号 {qr.AccountMask}"),
+                new Image { Source = ImageSource.FromStream(() => new MemoryStream(image, writable: false)),
+                    WidthRequest = 230, HeightRequest = 230, HorizontalOptions = LayoutOptions.Start },
+                Text("请在本店商户应用核对实际到账。顾客截图不能作为收款依据。"),
+                Field("商户到账参考号", reference), Field("实际到账金额", amount), error, Pair(confirm, cancel)
+            } }
+        };
+        panel.SetAppThemeColor(BackgroundColorProperty, Colors.White, Color.FromArgb("#202020"));
+        var overlay = new Grid { BackgroundColor = Color.FromArgb("#80000000"), Children = { panel } };
+        reference.TextChanged += (_, _) => confirm.IsEnabled = !string.IsNullOrWhiteSpace(reference.Text);
+        confirm.Clicked += (_, _) =>
+        {
+            if (!decimal.TryParse(amount.Text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var actual) || actual != total)
+            {
+                error.Text = "实际到账金额须与本单应收一致。";
+                return;
+            }
+            if (reference.Text?.Trim() is not { Length: > 0 and <= 80 } entered || entered.Any(char.IsControl))
+            {
+                error.Text = "请填写 1–80 字符的到账参考号。";
+                return;
+            }
+            result.TrySetResult((qr, entered, actual));
+        };
+        cancel.Clicked += (_, _) => result.TrySetResult(null);
+        using var registration = ct.Register(() => result.TrySetCanceled(ct));
+        PageSurface.Children.Add(overlay);
+        try { return await result.Task; }
+        finally { PageSurface.Children.Remove(overlay); }
+    }
+
+    private async Task ReadReceiptAsync(CancellationToken ct)
+    {
+        var id = Positive(_receiptId.Text, "原单 ID");
+        ShowReceipt(await Get<ApiReceipt>($"/pos/sales/{id}/receipt", ct));
+    }
+
+    private void ShowReceipt(ApiReceipt receipt)
+    {
+        _receipt = receipt;
+        _receiptId.Text = receipt.OrderId.ToString(CultureInfo.InvariantCulture);
+        _returnLine.ItemsSource = receipt.Lines;
+        _returnLine.SelectedIndex = receipt.Lines.Length > 0 ? 0 : -1;
+        _receiptPanel.Children.Clear();
+        _receiptPanel.Children.Add(Heading($"{receipt.ShopName} · {receipt.ReceiptNumber}"));
+        _receiptPanel.Children.Add(Text($"{receipt.Terminal} · {receipt.CreatedOnUtc:yyyy-MM-dd HH:mm} UTC"));
+        foreach (var line in receipt.Lines)
+            _receiptPanel.Children.Add(Text($"{line.ProductName} × {line.Quantity} · {Money(line.Amount)}"));
+        _receiptPanel.Children.Add(Text($"优惠 {Money(receipt.Discount)} · 税 {Money(receipt.Tax)} · 合计 {Money(receipt.Amount)}\n"
+            + $"{(receipt.Reference is null ? receipt.Method : "手工扫码")} · 实收 {Money(receipt.Received)} · 找零 {Money(receipt.ChangeDue)} · 累计退款 {Money(receipt.RefundedAmount)}"
+            + (receipt.Reference is { } reference ? $"\n到账参考号 {reference}" : ""),
+            "PosReceiptTotals"));
+        if (receipt.MemberCode is not null)
+            _receiptPanel.Children.Add(Text($"会员 {receipt.MemberCode} · 本单积 {receipt.PointsEarned} · 抵扣积分 {receipt.PointsRedeemed} · 当前积分 {receipt.PointsBalance}", "PosReceiptPoints"));
+    }
+
+    private async Task RefundAsync(CancellationToken ct)
+    {
+        var receipt = _receipt ?? throw new FormatException("请先查询原单。");
+        var line = _returnLine.SelectedItem as eShop.Shop.API.PosReceiptLine ?? throw new FormatException("请选择退货商品。");
+        var quantity = Positive(_returnQuantity.Text, "退货数量");
+        string reference = null;
+        if (receipt.Reference is not null)
+        {
+            reference = await DisplayPromptAsync("手工扫码退款", "请先在商户应用原路退回，再填写退款参考号。", "登记退款", "取消", maxLength: 80);
+            if (reference is null)
+                return;
+            if (string.IsNullOrWhiteSpace(reference))
+                throw new FormatException("请填写退款参考号。");
+        }
+        var request = new PosRefundInput(RequireShift(), [new(line.DeliveryItemId, quantity)], "门店原单退货", reference);
+        var key = OperationKey("refund", $"{receipt.OrderId}|{ShopRegistrationService.OperationFingerprint(request)}");
+        var refund = await Post<PosRefundInput, PosRefundResult>($"/pos/sales/{receipt.OrderId}/returns", request, key.ToString("N"), ct);
+        _pending.Remove("refund");
+        await ReadReceiptAsync(ct);
+        Message($"退款已入账 · {Money(refund.Amount)}");
+    }
+
+    private async Task PrintAsync(CancellationToken ct)
+    {
+        var source = _receipt ?? throw new FormatException("请先查询或生成小票。");
+        var memberCode = source.MemberCode is { } member ? "***" + member[^Math.Min(3, member.Length)..] : null;
+        var receipt = new Receipt(source.ShopName, source.ReceiptNumber, source.Terminal,
+            source.Cashier.ToString("N")[..8], source.CreatedOnUtc,
+            source.Lines.Select(line => new eShop.ClientApp.Services.Pos.PosReceiptLine(
+                line.ProductName, line.Quantity, line.UnitPrice, line.Amount, line.Discount)).ToArray(),
+            source.Amount + source.Discount, source.Discount, source.Tax, source.Amount,
+            [new(Enum.Parse<PosPaymentMethod>(source.Method), source.Amount, source.ChangeDue, source.Reference)],
+            source.ChangeDue, memberCode, source.PointsEarned, source.PointsBalance, source.CouponCode, source.PointsRedeemed);
+        try
+        {
+            var printer = Printer();
+            await printer.PrintAsync(receipt, ct);
+            Message(printer is FakeReceiptPrinter fake ? $"模拟小票已生成 · {fake.Prints[^1].Length} 字节" : "小票已发送到 Windows 打印队列。");
+        }
+        catch (Exception error) when (error is ArgumentException or Win32Exception or InvalidOperationException)
+        {
+            Message($"打印失败 · {error.Message}");
+        }
+    }
+
+    private async Task SavePdfAsync(CancellationToken ct)
+    {
+        var source = _receipt ?? throw new FormatException("请先查询或生成小票。");
+        using var content = new MemoryStream(await DownloadReceipt(source.OrderId, ct));
+        var result = await CommunityToolkit.Maui.Storage.FileSaver.Default.SaveAsync(source.ReceiptNumber + ".pdf", content, ct);
+        Message(result.IsSuccessful ? "小票 PDF 已保存。" : "小票 PDF 未保存。");
+    }
+
+    private async Task DrawerAsync(CancellationToken ct)
+    {
+        try
+        {
+            var printer = Printer();
+            await printer.OpenDrawerAsync(CashDrawerReason.Test, ct);
+            Message(printer is FakeReceiptPrinter ? "已记录模拟钱箱脉冲。" : "钱箱脉冲已发送。");
+        }
+        catch (Exception error) when (error is ArgumentException or Win32Exception or InvalidOperationException)
+        {
+            Message($"钱箱操作失败 · {error.Message}");
+        }
+    }
+
+    private IReceiptPrinter Printer()
+    {
+        var real = _hardware.SelectedIndex == 1;
+        var options = new PosHardwareOptions(real ? "WindowsSpooler" : "Fake", _printer.Text ?? "",
+            _paper.SelectedIndex == 1 ? 58 : 80, real ? "PrinterPulse" : "Fake");
+        options.Validate();
+        if (_printerOptions != options)
+        {
+            _printerOptions = options;
+            var renderer = new EscPosReceiptRenderer(options);
+            _printerDevice = real ? new WindowsPosPrinter(options.PrinterName, renderer) : new FakeReceiptPrinter(renderer);
+        }
+        return _printerDevice;
+    }
+
+    private Guid OperationKey(string operation, string fingerprint)
+    {
+        if (_pending.TryGetValue(operation, out var prior) && prior.Fingerprint == fingerprint)
+            return prior.Key;
+        var key = Guid.NewGuid();
+        _pending[operation] = (fingerprint, key);
+        return key;
+    }
+
+    private long RequireShift() => _shift?.Id ?? throw new FormatException("请先开班。");
+
+    private static Entry Input(string id, bool numeric = false) => new() { AutomationId = id, Keyboard = numeric ? Keyboard.Numeric : Keyboard.Default };
+
+    private new static VerticalStackLayout Field(string label, View input)
+    {
+        if (input.Parent is Layout previous)
+            previous.Children.Remove(input);
+        return ShopFinancePage.Field(label, input);
+    }
+
+    private static long Positive(string value, string field) =>
+        long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0
+            ? parsed : throw new FormatException($"{field}必须为正整数。");
+
+    private static decimal Amount(string value, string field, bool allowEmpty = false)
+    {
+        if (allowEmpty && string.IsNullOrWhiteSpace(value)) return 0;
+        return decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed) && parsed >= 0
+            ? parsed : throw new FormatException($"{field}必须为非负金额。");
+    }
+}

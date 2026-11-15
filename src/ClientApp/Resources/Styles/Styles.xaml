@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8" ?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <?xaml-comp compile="true" ?>
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
@@ -216,6 +216,7 @@
     </Style>
 
     <Style x:Key="EntryStyle" TargetType="{x:Type Entry}">
+        <Setter Property="PlaceholderColor" Value="{StaticResource PlaceholderTextColor}" />
         <Setter Property="FontFamily" Value="PlusJakartaSans-Regular" />
         <Setter Property="FontSize" Value="{StaticResource LargeSize}" />
         <Setter Property="HorizontalOptions" Value="FillAndExpand" />
@@ -246,7 +247,7 @@
     <Style x:Key="WinUIEntryStyle" TargetType="{x:Type Entry}">
         <Setter Property="FontFamily" Value="PlusJakartaSans-Regular" />
         <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource BlackColor}, Dark=White}" />
-        <Setter Property="PlaceholderColor" Value="{AppThemeBinding Light={StaticResource BlackColor}, Dark=White}" />
+        <Setter Property="PlaceholderColor" Value="{StaticResource PlaceholderTextColor}" />
         <Setter Property="FontSize" Value="{StaticResource LargeSize}" />
         <Setter Property="HorizontalOptions" Value="FillAndExpand" />
         <Setter Property="FontAttributes" Value="Bold" />
@@ -260,6 +261,8 @@
     </Style>
 
     <!--  IMPLICIT STYLES  -->
+    <Style TargetType="Editor" ApplyToDerivedTypes="True"><Setter Property="PlaceholderColor" Value="{StaticResource PlaceholderTextColor}" /></Style>
+    <Style TargetType="SearchBar" ApplyToDerivedTypes="True"><Setter Property="PlaceholderColor" Value="{StaticResource PlaceholderTextColor}" /></Style>
     <Style
         ApplyToDerivedTypes="True"
         CanCascade="True"
@@ -294,7 +297,7 @@
         CanCascade="True"
         TargetType="Entry">
         <Setter Property="TextColor" Value="{AppThemeBinding Dark={StaticResource DarkFontColor}, Light={StaticResource LightFontColor}}" />
-        <Setter Property="PlaceholderColor" Value="{AppThemeBinding Dark={StaticResource DarkFontColor}, Light={StaticResource LightFontColor}}" />
+        <Setter Property="PlaceholderColor" Value="{StaticResource PlaceholderTextColor}" />
         <Setter Property="BackgroundColor" Value="{AppThemeBinding Dark={StaticResource DarkBackgroundColor}, Light={StaticResource LightBackgroundColor}}" />
     </Style>
 

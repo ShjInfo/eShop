@@ -1,4 +1,4 @@
-﻿using BarcodeScanning;
+using BarcodeScanning;
 using CommunityToolkit.Maui;
 #if ANDROID && MAP_AMAP
 using EShop.Maui.Amap;
@@ -164,6 +164,81 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddSingleton<IShopWorkspaceService>(sp => sp.GetRequiredService<ShopRegistrationService>());
         mauiAppBuilder.Services.AddTransient<ShopWorkspaceViewModel>();
         mauiAppBuilder.Services.AddTransient<ShopWorkspaceView>();
+
+        mauiAppBuilder.Services.AddSingleton<ShopRegistrationService>(sp =>
+        {
+            var handler = sp.GetKeyedService<HttpMessageHandler>("DebugHttpMessageHandler");
+            var client = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+            client.Timeout = TimeSpan.FromSeconds(30);
+            return new ShopRegistrationService(client, sp.GetRequiredService<ISettingsService>(), sp.GetRequiredService<IIdentityService>());
+        });
+        mauiAppBuilder.Services.AddSingleton<IShopContext, ShopContext>();
+        mauiAppBuilder.Services.AddSingleton<IShopRegistrationService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddSingleton<IShopManagementService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddSingleton<ICustomerManagementService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddSingleton<ICustomerRoleService>(sp=>sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddTransient<PlatformCustomerRoleView>();
+        mauiAppBuilder.Services.AddSingleton<IPlatformActivityService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddSingleton<IPlatformLogService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddSingleton<IShopInstallationService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddSingleton<IShopReviewOptionsService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddSingleton<IShopCategoryManagementService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddTransient<PlatformShopCategoryViewModel>();
+        mauiAppBuilder.Services.AddTransient<PlatformShopCategoryView>();
+        mauiAppBuilder.Services.AddTransient<PlatformProductListView>();
+        mauiAppBuilder.Services.AddTransient<PlatformProductCategoryView>();
+        mauiAppBuilder.Services.AddTransient<PlatformProductTagView>();
+        mauiAppBuilder.Services.AddTransient<PlatformProductBrandView>();
+        mauiAppBuilder.Services.AddSingleton<IProductTagService>(sp=>sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddSingleton<IShopApplicationLocationService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddSingleton<IShopApplicationService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddSingleton<IShopSupplierService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddTransient<ShopSuppliersViewModel>();
+        mauiAppBuilder.Services.AddTransient<ShopSuppliersView>();
+        mauiAppBuilder.Services.AddTransient<ShopCouponsViewModel>();
+        mauiAppBuilder.Services.AddTransient<ShopCouponsView>();
+        mauiAppBuilder.Services.AddTransient<ShopProductReviewsViewModel>();
+        mauiAppBuilder.Services.AddTransient<ShopProductReviewsView>();
+        mauiAppBuilder.Services.AddTransient<ShopAttributeDefinitionsViewModel>();
+        mauiAppBuilder.Services.AddTransient<ShopAttributeDefinitionsView>();
+        mauiAppBuilder.Services.AddTransient<ShopBundlesViewModel>();
+        mauiAppBuilder.Services.AddTransient<ShopBundlesView>();
+        mauiAppBuilder.Services.AddSingleton<ICurrencySettingsService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddTransient<CurrencySettingsViewModel>();
+        mauiAppBuilder.Services.AddTransient<CurrencySettingsView>();
+        mauiAppBuilder.Services.AddSingleton<INearbyShopService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddSingleton<IStoreCommerceService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddTransient<ShopOperationsViewModel>();
+        mauiAppBuilder.Services.AddTransient<ShopOperationsView>();
+        mauiAppBuilder.Services.AddTransient<ShopPurchasingView>();
+        mauiAppBuilder.Services.AddTransient<ShopFinanceCashflowView>();
+        mauiAppBuilder.Services.AddTransient<ShopPosView>();
+        mauiAppBuilder.Services.AddTransient<ShopPaymentQrView>();
+        mauiAppBuilder.Services.AddTransient<ShopFinanceAnalysisView>();
+        mauiAppBuilder.Services.AddTransient<ShopFinanceAccountingView>();
+        mauiAppBuilder.Services.AddTransient<ShopFinanceVouchersView>();
+        mauiAppBuilder.Services.AddTransient<ShopFinanceReportsView>();
+        mauiAppBuilder.Services.AddTransient<ShopFinancePeriodCloseView>();
+        mauiAppBuilder.Services.AddSingleton<Services.Help.HelpService>();
+        mauiAppBuilder.Services.AddTransient<Views.Help.HelpCenterPage>();
+        mauiAppBuilder.Services.AddTransient<ShopProductMetadataViewModel>();
+        mauiAppBuilder.Services.AddTransient<ShopProductMetadataView>();
+        mauiAppBuilder.Services.AddTransient<ShopRegistrationViewModel>();
+        mauiAppBuilder.Services.AddTransient<PlatformShopListViewModel>();
+        mauiAppBuilder.Services.AddTransient<PlatformCustomerListViewModel>();
+        mauiAppBuilder.Services.AddTransient<PlatformCustomerListView>();
+        mauiAppBuilder.Services.AddTransient<PlatformActivityListViewModel>();
+        mauiAppBuilder.Services.AddTransient<PlatformActivityListView>();
+        mauiAppBuilder.Services.AddTransient<PlatformLogListViewModel>();
+        mauiAppBuilder.Services.AddTransient<PlatformLogListView>();
+        mauiAppBuilder.Services.AddTransient<PlatformShopDetailViewModel>();
+        mauiAppBuilder.Services.AddTransient<PlatformShopListView>();
+        mauiAppBuilder.Services.AddTransient<PlatformShopDetailView>();
+        mauiAppBuilder.Services.AddTransient<ShopApplicationReviewViewModel>();
+        mauiAppBuilder.Services.AddTransient<ShopApplicationReviewView>();
+        mauiAppBuilder.Services.AddTransient<ShopAgreementAdminView>();
+        mauiAppBuilder.Services.AddTransient<MessageSettingsView>();
+        mauiAppBuilder.Services.AddTransient<ShopRegistrationView>();
 
         mauiAppBuilder.Services.AddSingleton<ITheme, Theme>();
 

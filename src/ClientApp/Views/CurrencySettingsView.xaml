@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+ xmlns:views="clr-namespace:eShop.ClientApp.Views" xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels" xmlns:currency="clr-namespace:eShop.CurrencyDisplay"
+ x:Class="eShop.ClientApp.Views.CurrencySettingsView" x:DataType="vm:CurrencySettingsViewModel" Title="货币设定">
+ <ScrollView><VerticalStackLayout Padding="20" Spacing="12" MaximumWidthRequest="1100">
+  <Label Text="货币设定" FontSize="24" FontAttributes="Bold"/>
+  <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
+  <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>
+  <Button Text="刷新配置" Command="{Binding RefreshCommand}" IsEnabled="{Binding CanEdit}"/>
+  <VerticalStackLayout IsVisible="{Binding IsShop}" IsEnabled="{Binding CanSelectCurrency}" Spacing="10">
+   <Label Text="显示币种" FontAttributes="Bold"/>
+   <Picker x:Name="ShopCurrencyPicker" ItemsSource="{Binding CurrencyOptions}" ItemDisplayBinding="{Binding Name,x:DataType=currency:DisplayCurrency}" SelectedItem="{Binding SelectedCurrency,Mode=TwoWay}" SelectedIndexChanged="OnCurrencyChanged" Title="请选择币种"/>
+   <Label Text="选定后立即保存，整个店铺后台按该币种换算显示。商品基础价格、订单原币种与库存不变。"/>
+   <Label Text="{Binding ShopCurrencyMode}"/>
+   <Button Text="使用平台默认币种" Command="{Binding UsePlatformDefaultCommand}"/>
+  </VerticalStackLayout>
+  <VerticalStackLayout IsVisible="{Binding IsPlatform}" IsEnabled="{Binding CanEdit}" Spacing="12">
+   <Label Text="平台显示币种" FontAttributes="Bold"/>
+   <Picker ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding DisplayName,x:DataType=vm:CurrencyEditorRow}" SelectedItem="{Binding SelectedPlatformCurrency}" Title="请选择平台显示币种"/>
+   <Label Text="换算基准：1 CNY = 下方汇率对应的币种金额。汇率由管理员维护；CNY 必须启用且汇率为 1。"/>
+   <Label Text="常用币种已预置。未填写汇率的币种保持停用，填写汇率并启用、保存后可供店铺选择。"/>
+   <Button Text="补充常用币种" Command="{Binding AddCommonCurrenciesCommand}"/>
+   <Button Text="一键获取最新汇率" Command="{Binding FetchLatestRatesCommand}"/>
+   <Label Text="获取最新工作日参考汇率并回填表单，可继续手动编辑；点击保存后生效。"/>
+   <Label Text="{Binding LatestRatesInfo}"/>
+   <Button Text="增加币种" Command="{Binding AddCurrencyCommand}"/>
+   <VerticalStackLayout BindableLayout.ItemsSource="{Binding Currencies}" Spacing="10">
+    <BindableLayout.ItemTemplate><DataTemplate x:DataType="vm:CurrencyEditorRow">
+     <Border Padding="12" Stroke="Gray"><VerticalStackLayout Spacing="8">
+      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+       <VerticalStackLayout><Label Text="币种代码"/><Entry Text="{Binding Code}" Placeholder="例如 USD" MaxLength="3"/></VerticalStackLayout>
+       <VerticalStackLayout Grid.Column="1"><Label Text="名称"/><Entry Text="{Binding Name}" Placeholder="币种名称" MaxLength="100"/></VerticalStackLayout>
+       <VerticalStackLayout Grid.Column="2"><Label Text="符号"/><Entry Text="{Binding Symbol}" Placeholder="例如 $" MaxLength="16"/></VerticalStackLayout>
+      </Grid>
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="12">
+       <VerticalStackLayout><Label Text="汇率（1 CNY 对应的金额）"/><Entry Text="{Binding Rate}" Keyboard="Numeric" Placeholder="待设置，启用前必填"/></VerticalStackLayout>
+       <VerticalStackLayout Grid.Column="1"><Label Text="小数位（0—4）"/><Entry Text="{Binding DecimalPlaces}" Keyboard="Numeric" WidthRequest="100"/></VerticalStackLayout>
+       <VerticalStackLayout Grid.Column="2"><Label Text="可用"/><Switch IsToggled="{Binding Enabled}"/></VerticalStackLayout>
+       <Button Grid.Column="3" Text="移除此行" Clicked="OnRemoveCurrencyClicked"/>
+      </Grid>
+     </VerticalStackLayout></Border>
+    </DataTemplate></BindableLayout.ItemTemplate>
+   </VerticalStackLayout>
+   <Button Text="保存币种、汇率和平台显示币种" Command="{Binding SavePlatformCommand}"/>
+  </VerticalStackLayout>
+ </VerticalStackLayout></ScrollView>
+</views:ContentPageBase>

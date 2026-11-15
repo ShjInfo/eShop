@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+ xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+ xmlns:views="clr-namespace:eShop.ClientApp.Views"
+ xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
+ xmlns:commerce="clr-namespace:eShop.StoreCommerce"
+ x:Class="eShop.ClientApp.Views.ShopProductReviewsView" x:DataType="vm:ShopProductReviewsViewModel" Title="商品评价">
+ <ScrollView x:Name="ReviewScroll">
+  <VerticalStackLayout Padding="16" Spacing="10">
+   <Label Text="商品评价" FontSize="22" FontAttributes="Bold"/>
+   <Label Text="{Binding ProductName}"/>
+   <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
+   <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>
+   <Grid IsVisible="{Binding IsManagement}" ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+    <SearchBar Text="{Binding ProductNameFilter}" Placeholder="按商品名称搜索" MaxLength="400" SearchCommand="{Binding RefreshCommand}"/>
+    <Picker Grid.Column="1" Title="评分" ItemsSource="{Binding RatingFilters}" SelectedIndex="{Binding RatingFilterIndex}"/>
+    <Picker Grid.Column="2" Title="全部回复状态" ItemsSource="{Binding ReplyFilters}" SelectedIndex="{Binding ReplyFilterIndex}"/>
+    <HorizontalStackLayout Grid.Column="3" Spacing="8">
+     <Button Text="筛选" Command="{Binding RefreshCommand}"/>
+     <Button Text="重置筛选" Command="{Binding ResetFiltersCommand}"/>
+    </HorizontalStackLayout>
+    <FlexLayout Grid.Row="1" Grid.ColumnSpan="4" Wrap="Wrap" AlignItems="Center">
+     <HorizontalStackLayout Spacing="6" Margin="0,0,12,0">
+      <Label Text="开始日期" VerticalOptions="Center"/>
+      <DatePicker Date="{Binding ReviewStartDate}" Format="yyyy-MM-dd" SemanticProperties.Description="评价开始日期"/>
+     </HorizontalStackLayout>
+     <HorizontalStackLayout Spacing="6" Margin="0,0,12,0">
+      <Label Text="结束日期" VerticalOptions="Center"/>
+      <DatePicker Date="{Binding ReviewEndDate}" Format="yyyy-MM-dd" SemanticProperties.Description="评价结束日期"/>
+     </HorizontalStackLayout>
+     <Button Text="清除日期" Command="{Binding ClearReviewDatesCommand}" Margin="0,0,12,0"/>
+     <Picker Title="最新优先" ItemsSource="{Binding TimeSortOptions}" SelectedIndex="{Binding TimeSortIndex}"
+             SemanticProperties.Description="按评价时间排序"/>
+    </FlexLayout>
+   </Grid>
+   <Button Text="刷新" Command="{Binding RefreshCommand}" HorizontalOptions="Start"/>
+   <Border x:Name="ReplyEditor" IsVisible="{Binding IsReplyEditorVisible}" Padding="12">
+    <VerticalStackLayout Spacing="8">
+     <Label Text="店铺回复" FontAttributes="Bold"/>
+     <Editor Text="{Binding ReplyDraft}" Placeholder="填写店铺回复" MaxLength="2000" MinimumHeightRequest="80" AutoSize="TextChanges"/>
+     <HorizontalStackLayout Spacing="8">
+      <Button Text="保存回复" Command="{Binding SaveReplyCommand}"/>
+      <Button Text="取消" Command="{Binding CancelReplyCommand}"/>
+     </HorizontalStackLayout>
+    </VerticalStackLayout>
+   </Border>
+   <Border IsVisible="{Binding CanComment}" Padding="12">
+    <VerticalStackLayout Spacing="8">
+     <Label Text="我的评价" FontAttributes="Bold"/>
+     <Editor Text="{Binding Comment}" Placeholder="填写商品评论" MaxLength="2000" MinimumHeightRequest="80" AutoSize="TextChanges"/>
+     <Picker IsVisible="{Binding CanRate}" Title="选择评分" ItemsSource="{Binding Scores}" SelectedIndex="{Binding ScoreIndex}"/>
+     <Button Text="保存评价" Command="{Binding SaveCommand}" HorizontalOptions="Start"/>
+    </VerticalStackLayout>
+   </Border>
+   <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Items}">
+    <BindableLayout.EmptyView><Label Text="暂无商品评价。"/></BindableLayout.EmptyView>
+    <BindableLayout.ItemTemplate>
+     <DataTemplate x:DataType="commerce:StoreProductReview">
+      <Border Padding="12">
+       <VerticalStackLayout Spacing="4">
+        <Label Text="{Binding ProductName}" FontAttributes="Bold"/>
+        <Label Text="{Binding RatingText}"/>
+        <Label Text="{Binding UpdatedOnLocal, StringFormat='评价时间：{0:yyyy-MM-dd HH:mm:ss}'}"
+               IsVisible="{Binding IsManagement, Source={RelativeSource AncestorType={x:Type vm:ShopProductReviewsViewModel}}}"/>
+        <Label Text="{Binding Comment}" LineBreakMode="WordWrap"/>
+        <Label Text="{Binding Reply, StringFormat='店铺回复：{0}'}" IsVisible="{Binding HasReply}" LineBreakMode="WordWrap"/>
+        <HorizontalStackLayout Spacing="8"
+                IsVisible="{Binding IsManagement, Source={RelativeSource AncestorType={x:Type vm:ShopProductReviewsViewModel}}}">
+         <Button Text="回复 / 编辑回复" Clicked="OnReplyClicked"/>
+         <Button Text="删除回复" IsVisible="{Binding HasReply}" Clicked="OnDeleteReplyClicked"/>
+        </HorizontalStackLayout>
+       </VerticalStackLayout>
+      </Border>
+     </DataTemplate>
+    </BindableLayout.ItemTemplate>
+   </VerticalStackLayout>
+   <HorizontalStackLayout Spacing="8">
+    <Label Text="{Binding PageSummary}" IsVisible="{Binding IsManagement}" VerticalOptions="Center"/>
+    <Button Text="上一页" IsVisible="{Binding HasPrevious}" Command="{Binding PreviousCommand}"/>
+    <Button Text="下一页" IsVisible="{Binding HasNext}" Command="{Binding NextCommand}"/>
+   </HorizontalStackLayout>
+   <VerticalStackLayout IsVisible="{Binding IsManagement}" Spacing="4">
+    <HorizontalStackLayout Spacing="8">
+     <Label Text="每页条数" VerticalOptions="Center"/>
+     <Picker ItemsSource="{Binding PageSizes}" SelectedIndex="{Binding PageSizeIndex, Mode=OneWay}"
+             SelectedIndexChanged="OnPageSizeChanged" SemanticProperties.Description="每页显示评价条数"/>
+    </HorizontalStackLayout>
+    <HorizontalStackLayout Spacing="8">
+     <Entry Text="{Binding JumpPage}" Placeholder="输入页码" Keyboard="Numeric" WidthRequest="100"
+            ReturnCommand="{Binding JumpToPageCommand}"/>
+     <Button Text="跳转" Command="{Binding JumpToPageCommand}"/>
+    </HorizontalStackLayout>
+    <Label Text="{Binding JumpPageError}" LineBreakMode="WordWrap"/>
+   </VerticalStackLayout>
+  </VerticalStackLayout>
+ </ScrollView>
+</views:ContentPageBase>

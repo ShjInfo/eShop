@@ -1,14 +1,24 @@
-﻿<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8" ?>
 
 <Application
     x:Class="eShop.ClientApp.App"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:converters="clr-namespace:eShop.ClientApp.Converters"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
     <Application.Resources>
         <ResourceDictionary>
+            <converters:ProductPictureSourceConverter x:Key="ProductPictureSource" />
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Resources/Styles/Colors.xaml" />
                 <ResourceDictionary Source="Resources/Styles/Styles.xaml" />
+                <ResourceDictionary Source="Resources/Styles/AuthFormStyles.xaml" />
+                <!--  悬浮 / 点击的交互反馈样式：InteractiveRowStyle、InteractiveCardStyle、CardSurfaceStyle  -->
+                <ResourceDictionary Source="Resources/Styles/InteractionStyles.xaml" />
+                <!--
+                  管理端列表页共用模板：页头、表格、卡片、提示条、空状态、分页栏与按钮语义。
+                  必须排在 InteractionStyles.xaml 之后 —— TableContainerStyle 等基于 CardSurfaceStyle。
+                -->
+                <ResourceDictionary Source="Resources/Styles/AdminListStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

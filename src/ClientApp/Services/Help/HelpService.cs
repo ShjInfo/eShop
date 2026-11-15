@@ -13,10 +13,30 @@ public sealed class HelpService
     public HelpTopic? Find(string? key, HelpContext context)
     {
         var topic = HelpCatalog.Find(key);
-        return topic is not null && context.FeatureVersion >= topic.MinFeatureVersion
-            && (topic.Roles.Length == 0 || topic.Roles.Contains(context.Role, StringComparer.Ordinal))
+        return topic is not null && (context.IsCatalog || (context.FeatureVersion >= topic.MinFeatureVersion
+            && (topic.Roles.Length == 0 || topic.Roles.Contains(context.Role, StringComparer.Ordinal))))
             ? topic : null;
     }
+
+    public HelpTopic[] Search(HelpContext context, HelpCategory category, string? query)
+    {
+        var tokens = (query ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return HelpCatalog.All.Where(topic => InCategory(topic.Key, category, context.IsCatalog) && Find(topic.Key, context) is not null
+            && tokens.All(token => topic.Title.Contains(token, StringComparison.OrdinalIgnoreCase)
+                || topic.Summary.Contains(token, StringComparison.OrdinalIgnoreCase)
+                || topic.Keywords.Any(keyword => keyword.Contains(token, StringComparison.OrdinalIgnoreCase))))
+            .ToArray();
+    }
+
+    private static bool InCategory(string key, HelpCategory category, bool isCatalog) => category switch
+    {
+        HelpCategory.Glossary => key.StartsWith("term/", StringComparison.Ordinal),
+        HelpCategory.Guides => key.StartsWith("guide/", StringComparison.Ordinal),
+        HelpCategory.Pages when isCatalog => key is HelpKeys.General or HelpKeys.Cashflow or HelpKeys.Analysis
+            or HelpKeys.Accounting or HelpKeys.Vouchers or HelpKeys.Reports or HelpKeys.Close,
+        HelpCategory.Pages => key == HelpKeys.General || key.StartsWith("shop-finance-", StringComparison.Ordinal),
+        _ => false
+    };
 
     public HelpTopic[] Related(HelpTopic topic, HelpContext context) =>
         topic.RelatedKeys.Select(key => Find(key, context)).OfType<HelpTopic>().ToArray();

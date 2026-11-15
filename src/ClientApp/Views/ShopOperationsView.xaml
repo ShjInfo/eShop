@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views"
+    xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
+    x:Class="eShop.ClientApp.Views.ShopOperationsView" x:DataType="vm:ShopOperationsViewModel">
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="10">
+            <Picker Title="选择店铺" ItemsSource="{Binding Shops}" SelectedItem="{Binding SelectedShop}" ItemDisplayBinding="{Binding DisplayName, x:DataType={x:Null}}" />
+            <HorizontalStackLayout Spacing="8">
+                <Button Text="刷新" Command="{Binding RefreshCommand}" />
+                <ActivityIndicator IsRunning="{Binding Working}" IsVisible="{Binding Working}" />
+            </HorizontalStackLayout>
+            <Label Text="{Binding ModeNotice}" />
+            <Label Text="{Binding Message}" SemanticProperties.Description="操作结果" />
+
+            <VerticalStackLayout IsVisible="{Binding IsInventory}" Spacing="6">
+                <Picker Title="选择仓库" ItemsSource="{Binding Warehouses}" SelectedItem="{Binding Warehouse}" ItemDisplayBinding="{Binding Name, x:DataType={x:Null}}" />
+                <Button Text="清除仓库筛选" Clicked="OnClearWarehouse" HorizontalOptions="Start" />
+                <Entry Placeholder="按商品名称或 SKU 搜索" Text="{Binding Search}" />
+                <HorizontalStackLayout Spacing="8">
+                    <CheckBox IsChecked="{Binding LowStock}" />
+                    <Label Text="仅低库存" VerticalOptions="Center" />
+                </HorizontalStackLayout>
+                <Entry Placeholder="商品编号（也可从余额列表选择）" Text="{Binding ProductNumber}" Keyboard="Numeric" />
+                <FlexLayout Wrap="Wrap" Direction="Row">
+                    <Button Text="查库存余额" Command="{Binding BalancesCommand}" Margin="0,0,8,4" />
+                    <Button Text="查商品流水" Command="{Binding LedgerCommand}" Margin="0,0,8,4" />
+                    <Button Text="查库存预留" Command="{Binding ReservationsCommand}" Margin="0,0,8,4" />
+                </FlexLayout>
+            </VerticalStackLayout>
+
+            <VerticalStackLayout IsVisible="{Binding IsOrders}" Spacing="6">
+                <Entry Placeholder="订单号搜索" Text="{Binding Search}" />
+                <Picker Title="订单状态" ItemsSource="{x:Static vm:ShopOperationsViewModel.OrderFilters}" SelectedItem="{Binding OrderFilter}" ItemDisplayBinding="{Binding Label, x:DataType={x:Null}}" />
+                <Picker Title="付款状态" ItemsSource="{x:Static vm:ShopOperationsViewModel.PaymentFilters}" SelectedItem="{Binding PaymentFilter}" ItemDisplayBinding="{Binding Label, x:DataType={x:Null}}" />
+                <Picker Title="发货状态" ItemsSource="{x:Static vm:ShopOperationsViewModel.DeliveryFilters}" SelectedItem="{Binding DeliveryFilter}" ItemDisplayBinding="{Binding Label, x:DataType={x:Null}}" />
+                <Button Text="查询订单" Command="{Binding FilterCommand}" HorizontalOptions="Start" />
+            </VerticalStackLayout>
+
+            <CollectionView ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Single" HeightRequest="220">
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ShopOperationRow">
+                        <Label Padding="8" Text="{Binding Text}" />
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+            <FlexLayout Wrap="Wrap" Direction="Row">
+                <Button Text="上一页" Command="{Binding PreviousCommand}" IsEnabled="{Binding CanPrevious}" Margin="0,0,8,4" />
+                <Label Text="{Binding PageLabel}" Margin="0,8,8,4" />
+                <Button Text="下一页" Command="{Binding NextCommand}" IsEnabled="{Binding CanNext}" Margin="0,0,8,4" />
+                <Button Text="打开选中记录" Command="{Binding OpenSelectedCommand}" Margin="0,0,8,4" />
+            </FlexLayout>
+
+            <VerticalStackLayout IsVisible="{Binding IsInventory}" Spacing="6">
+                <VerticalStackLayout IsVisible="{Binding ShowWrites}" IsEnabled="{Binding CanWrite}" Spacing="6">
+                    <Label Text="库存调整" FontAttributes="Bold" />
+                    <Label Text="使用上方选中的仓库与商品。增加填正数，减少填负数，最多四位小数。" />
+                    <Entry Placeholder="调整数量" Text="{Binding AdjustQuantity}" Keyboard="Numeric" />
+                    <Entry Placeholder="入库单位成本（增加库存时必填）" Text="{Binding UnitCost}" Keyboard="Numeric" />
+                    <Entry Placeholder="调整备注" Text="{Binding Remark}" MaxLength="500" />
+                    <Button Text="提交库存调整" Command="{Binding AdjustCommand}" IsEnabled="{Binding CanWrite}" HorizontalOptions="Start" />
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+
+            <VerticalStackLayout IsVisible="{Binding HasDetail}" Spacing="6">
+                <Label Text="{Binding OrderHeading}" FontAttributes="Bold" />
+                <Label Text="商品行（已发、已退、可发）" />
+                <Picker Title="选择订单商品行" ItemsSource="{Binding SaleLines}" SelectedItem="{Binding SaleLine}" ItemDisplayBinding="{Binding Text, x:DataType={x:Null}}" />
+                <Label Text="原发货记录" />
+                <Picker Title="选择原发货行" ItemsSource="{Binding DeliveryLines}" SelectedItem="{Binding DeliveryLine}" ItemDisplayBinding="{Binding Text, x:DataType={x:Null}}" />
+                <VerticalStackLayout IsVisible="{Binding ShowWrites}" IsEnabled="{Binding CanWrite}" Spacing="6">
+                    <Label Text="登记发货" FontAttributes="Bold" />
+                    <Picker Title="发货仓库" ItemsSource="{Binding Warehouses}" SelectedItem="{Binding Warehouse}" ItemDisplayBinding="{Binding Name, x:DataType={x:Null}}" />
+                    <Entry Placeholder="发货数量（正整数件或套）" Text="{Binding DeliveryQuantity}" Keyboard="Numeric" />
+                    <Entry Placeholder="物流承运商" Text="{Binding Carrier}" MaxLength="80" />
+                    <Entry Placeholder="物流单号" Text="{Binding Tracking}" MaxLength="100" />
+                    <Button Text="登记发货" Command="{Binding DeliverCommand}" IsEnabled="{Binding CanDeliver}" HorizontalOptions="Start" />
+                    <Button Text="发齐后完成订单" Command="{Binding CompleteCommand}" IsEnabled="{Binding CanComplete}" HorizontalOptions="Start" />
+                    <Label Text="登记退货" FontAttributes="Bold" />
+                    <Entry Placeholder="退货数量（正整数件或套）" Text="{Binding ReturnQuantity}" Keyboard="Numeric" />
+                    <Entry Placeholder="退货原因" Text="{Binding ReturnReason}" MaxLength="500" />
+                    <Button Text="按原发货行登记退货" Command="{Binding ReturnCommand}" IsEnabled="{Binding CanWrite}" HorizontalOptions="Start" />
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</views:ContentPageBase>

@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<?xaml-comp compile="true" ?>
+
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
+
+    <!--
+      登录 / 注册这类「单列表单页」共用的样式令牌。
+      两个页面各存一份同名样式迟早会走样，因此集中在此；页面只保留自己的布局与动画。
+      品牌字标见 Views/BrandLockupView.xaml（以文作图，两页共用同一个视图）。
+      间距取 6 / 12 / 16 / 24 四档，圆角统一为控件 8，颜色一律引用 Colors.xaml。
+    -->
+
+    <!--  =====  文字层次  =====  -->
+    <Style x:Key="AuthTitleStyle" TargetType="Label">
+        <Setter Property="FontAttributes" Value="Bold" />
+        <Setter Property="FontSize" Value="{StaticResource BigSize}" />
+        <Setter Property="HorizontalOptions" Value="Center" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+    </Style>
+
+    <!--  标题下的说明：讲清这一步能得到什么，而不是重复页面名  -->
+    <Style x:Key="AuthSubtitleStyle" TargetType="Label">
+        <Setter Property="FontSize" Value="{StaticResource MidMediumSize}" />
+        <Setter Property="HorizontalTextAlignment" Value="Center" />
+        <Setter Property="TextColor" Value="{StaticResource TextSecondaryColor}" />
+    </Style>
+
+    <!--  字段名与字段下方的小字说明共用：只靠 Placeholder 时，输入后就看不出这行是什么  -->
+    <Style x:Key="AuthFieldLabelStyle" TargetType="Label">
+        <Setter Property="FontSize" Value="{StaticResource LittleSize}" />
+        <Setter Property="TextColor" Value="{StaticResource TextSecondaryColor}" />
+    </Style>
+
+    <!--  表单底部的辅助行文字，与 AuthLinkButtonStyle 并排使用  -->
+    <Style x:Key="AuthFooterTextStyle" TargetType="Label">
+        <Setter Property="FontSize" Value="{StaticResource MidMediumSize}" />
+        <Setter Property="TextColor" Value="{StaticResource TextSecondaryColor}" />
+        <Setter Property="VerticalTextAlignment" Value="Center" />
+    </Style>
+
+    <!--  =====  输入  =====  -->
+    <Style x:Key="AuthInputBorderStyle" TargetType="Border">
+        <Setter Property="HeightRequest" Value="52" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor}, Dark={StaticResource DarkSurfaceColor}}" />
+        <Setter Property="Stroke" Value="{StaticResource SeparatorLineColor}" />
+        <Setter Property="StrokeThickness" Value="1" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 8" />
+    </Style>
+
+    <!--  Entry 自身透明，底与描边统一由外层 Border 提供，避免两层边框叠加  -->
+    <Style x:Key="AuthInputEntryStyle" TargetType="Entry">
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
+        <Setter Property="HorizontalOptions" Value="Fill" />
+        <Setter Property="PlaceholderColor" Value="{StaticResource PlaceholderTextColor}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
+        <Setter Property="VerticalOptions" Value="Center" />
+    </Style>
+
+    <!--  =====  操作  =====  -->
+    <!--  主操作：整宽、绿底白字，最小触控高度 48  -->
+    <Style x:Key="AuthPrimaryButtonStyle" TargetType="Button">
+        <Setter Property="BackgroundColor" Value="{StaticResource GreenColor}" />
+        <Setter Property="FontAttributes" Value="None" />
+        <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
+        <Setter Property="MinimumHeightRequest" Value="48" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="TextColor" Value="{StaticResource WhiteColor}" />
+        <Setter Property="VisualStateManager.VisualStateGroups">
+            <VisualStateGroupList>
+                <VisualStateGroup Name="CommonStates">
+                    <VisualState Name="Normal" />
+                    <VisualState Name="Disabled">
+                        <VisualState.Setters>
+                            <Setter Property="TextColor" Value="{StaticResource TextSecondaryColor}" />
+                        </VisualState.Setters>
+                    </VisualState>
+                </VisualStateGroup>
+            </VisualStateGroupList>
+        </Setter>
+    </Style>
+
+    <!--  次操作：登录 / 注册互相切换，收敛为一个可点区域  -->
+    <Style x:Key="AuthLinkButtonStyle" TargetType="Button">
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="BorderWidth" Value="0" />
+        <Setter Property="FontAttributes" Value="None" />
+        <Setter Property="FontSize" Value="{StaticResource MidMediumSize}" />
+        <Setter Property="MinimumHeightRequest" Value="44" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="TextColor" Value="{StaticResource GreenColor}" />
+        <Setter Property="VisualStateManager.VisualStateGroups">
+            <VisualStateGroupList>
+                <VisualStateGroup Name="CommonStates">
+                    <VisualState Name="Normal" />
+                    <VisualState Name="Disabled">
+                        <VisualState.Setters>
+                            <Setter Property="TextColor" Value="{StaticResource TextTertiaryColor}" />
+                        </VisualState.Setters>
+                    </VisualState>
+                </VisualStateGroup>
+            </VisualStateGroupList>
+        </Setter>
+    </Style>
+
+    <!--  =====  忙碌遮罩  =====  -->
+    <!--  遮罩覆盖整页：压暗内容，并拦截加载期间的重复提交  -->
+    <Style x:Key="AuthBusyOverlayStyle" TargetType="Grid">
+        <Setter Property="BackgroundColor" Value="{StaticResource ScrimColor}" />
+    </Style>
+
+    <Style x:Key="AuthBusyIndicatorStyle" TargetType="ActivityIndicator">
+        <Setter Property="Color" Value="{StaticResource WhiteColor}" />
+        <Setter Property="HeightRequest" Value="40" />
+        <Setter Property="WidthRequest" Value="40" />
+        <Setter Property="HorizontalOptions" Value="Center" />
+        <Setter Property="VerticalOptions" Value="Center" />
+    </Style>
+
+</ResourceDictionary>

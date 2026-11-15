@@ -5,6 +5,8 @@ namespace eShop.ClientApp.Services.Shops;
 public interface IShopService
 {
     Task<ShopConnectionInfo> GetCurrentShopAsync(CancellationToken cancellationToken = default);
+    Task<ShopConnectionInfo> GetDirectShopAsync(CancellationToken cancellationToken = default)
+        => GetCurrentShopAsync(cancellationToken);
     Task<IReadOnlyList<ShopCategoryOption>> GetShopCategoriesAsync(CancellationToken cancellationToken = default);
     Task UpdateCurrentShopAsync(string name, long? shopCategoryId, CancellationToken cancellationToken = default);
     Task<PricingQuoteResult> GetPricingQuoteAsync(PricingQuoteRequest request, CancellationToken cancellationToken = default);

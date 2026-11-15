@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+ xmlns:views="clr-namespace:eShop.ClientApp.Views" xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels" xmlns:shop="clr-namespace:eShop.ClientApp.Services.Shops" xmlns:catalog="clr-namespace:eShop.ClientApp.Models.Catalog"
+ x:Class="eShop.ClientApp.Views.ShopProductMetadataView" x:DataType="vm:ShopProductMetadataViewModel" Title="{Binding Title}">
+ <Grid Padding="16" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+  <VerticalStackLayout Spacing="8">
+   <Picker Title="选择店铺" ItemsSource="{Binding Shops}" ItemDisplayBinding="{Binding Name,x:DataType=shop:ShopDirectoryEntry}"
+           SelectedItem="{Binding CurrentShop,Mode=OneWay}" IsVisible="{Binding HasMultipleShops}" SelectedIndexChanged="OnShopChanged">
+    <Picker.Triggers><DataTrigger TargetType="Picker" Binding="{Binding IsWorking}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger></Picker.Triggers>
+   </Picker>
+   <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+    <SearchBar Placeholder="搜索名称" Text="{Binding SearchText}" SearchCommand="{Binding RefreshCommand}"/>
+    <Button Grid.Column="1" Text="刷新" Command="{Binding RefreshCommand}"/>
+    <Button Grid.Column="2" Text="新增" Command="{Binding AddCommand}" IsEnabled="{Binding CanManage}"/>
+    <Button Grid.Column="3" Text="从平台复制" Command="{Binding OpenPlatformCategoriesCommand}" IsVisible="{Binding IsCategoryPage}" IsEnabled="{Binding CanManage}"/>
+   </Grid>
+  </VerticalStackLayout>
+  <VerticalStackLayout Grid.Row="1" Spacing="4">
+   <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
+   <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>
+   <Border Padding="12" Stroke="LightGray" IsVisible="{Binding IsPlatformCategoryPickerVisible}"><VerticalStackLayout Spacing="8">
+    <Label Text="从平台复制商品分类" FontAttributes="Bold"/>
+    <Label Text="复制所选分类及全部子分类，保留树形结构；同名分类自动添加副本后缀，后续编辑不会影响平台。" FontSize="12" LineBreakMode="WordWrap"/>
+    <CollectionView x:Name="PlatformCategoryTree" ItemsSource="{Binding PlatformCategoryRows}" SelectionMode="None" HeightRequest="220" IsEnabled="{Binding CanManage}">
+     <CollectionView.EmptyView><Label Text="暂无可选择的平台分类，请重新加载。" Padding="8"/></CollectionView.EmptyView>
+     <CollectionView.ItemTemplate><DataTemplate x:DataType="vm:PlatformCategoryTreeRow">
+      <Border Padding="6" Margin="{Binding Indent}" Stroke="LightGray">
+       <Border.Triggers><DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True"><Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E8F2FF,Dark=#23405A}"/></DataTrigger></Border.Triggers>
+       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+        <Button Text="{Binding ToggleText}" IsEnabled="{Binding HasChildren}" WidthRequest="40" Clicked="OnPlatformCategoryToggleClicked"/>
+        <Label Grid.Column="1" Text="{Binding Category.Type}" VerticalOptions="Center" LineBreakMode="WordWrap" ToolTipProperties.Text="{Binding Category.DisplayPath}">
+         <Label.GestureRecognizers><TapGestureRecognizer Tapped="OnPlatformCategoryTapped"/></Label.GestureRecognizers>
+        </Label>
+        <Button Grid.Column="2" Text="{Binding SelectionText}" Clicked="OnPlatformCategorySelectClicked"/>
+       </Grid>
+      </Border>
+     </DataTemplate></CollectionView.ItemTemplate>
+    </CollectionView>
+    <Label Text="{Binding SelectedPlatformCategory.DisplayPath,StringFormat='已选分类：{0}',TargetNullValue='请选择分类'}" FontSize="12" LineBreakMode="WordWrap"/>
+    <Label Text="{Binding PlatformCopySummary}" FontSize="12" LineBreakMode="WordWrap"/>
+    <Picker Title="复制到父级分类" ItemsSource="{Binding ParentCategoryOptions}" SelectedItem="{Binding CopyParentCategory}" ItemDisplayBinding="{Binding Name,x:DataType=vm:ShopCategoryParentChoice}" IsEnabled="{Binding CanManage}"/>
+    <Entry Placeholder="本店根分类名称" Text="{Binding CopiedCategoryName}" MaxLength="400" IsEnabled="{Binding CanManage}"/>
+    <HorizontalStackLayout Spacing="8">
+     <Button Text="复制到本店" Command="{Binding CopyPlatformCategoryCommand}" IsEnabled="{Binding CanManage}"/>
+     <Button Text="重新加载平台分类" Command="{Binding OpenPlatformCategoriesCommand}" IsEnabled="{Binding CanManage}"/>
+     <Button Text="取消" Command="{Binding ClosePlatformCategoriesCommand}" IsEnabled="{Binding CanManage}"/>
+    </HorizontalStackLayout>
+   </VerticalStackLayout></Border>
+   <Border Padding="12" Stroke="LightGray" IsVisible="{Binding IsEditing}"><VerticalStackLayout Spacing="8">
+    <Label Text="{Binding EditorTitle}" FontAttributes="Bold"/>
+    <Picker Title="父级分类" IsVisible="{Binding IsCategoryPage}" ItemsSource="{Binding ParentCategoryOptions}" SelectedItem="{Binding SelectedParentCategory}" ItemDisplayBinding="{Binding Name,x:DataType=vm:ShopCategoryParentChoice}" IsEnabled="{Binding CanManage}"/>
+    <Entry Placeholder="名称" Text="{Binding EditName}" MaxLength="400"/>
+    <Label Text="编辑名称会同步更新商品关联；删除资料只解除关联，不会删除商品。" FontSize="12" LineBreakMode="WordWrap"/>
+    <HorizontalStackLayout Spacing="8">
+     <Button Text="保存" Command="{Binding SaveCommand}" IsEnabled="{Binding CanManage}"/>
+     <Button Text="取消" Command="{Binding CancelEditCommand}"/>
+    </HorizontalStackLayout>
+   </VerticalStackLayout></Border>
+  </VerticalStackLayout>
+  <CollectionView Grid.Row="2" ItemsSource="{Binding CategoryRows}" SelectionMode="None" IsVisible="{Binding IsCategoryPage}" IsEnabled="{Binding CanManage}">
+   <CollectionView.ItemTemplate><DataTemplate x:DataType="vm:ShopCategoryTreeRow">
+    <Border Padding="10" Margin="{Binding Indent}" Stroke="LightGray">
+     <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+      <Button Text="{Binding ToggleText}" IsEnabled="{Binding HasChildren}" Clicked="OnCategoryToggleClicked" WidthRequest="44"/>
+      <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+       <Label Text="{Binding Category.Name}" FontAttributes="Bold"/>
+       <Label Text="{Binding Category.ProductCount,StringFormat='关联商品：{0} 件'}" FontSize="12"/>
+      </VerticalStackLayout>
+      <Button Grid.Column="2" Text="新增子分类" Clicked="OnCategoryAddChildClicked"/>
+      <Button Grid.Column="3" Text="编辑" Clicked="OnCategoryEditClicked"/>
+      <Button Grid.Column="4" Text="删除" Clicked="OnCategoryDeleteClicked"/>
+     </Grid>
+    </Border>
+   </DataTemplate></CollectionView.ItemTemplate>
+  </CollectionView>
+  <CollectionView Grid.Row="2" ItemsSource="{Binding Items}" SelectionMode="None">
+   <CollectionView.Triggers><DataTrigger TargetType="CollectionView" Binding="{Binding IsCategoryPage}" Value="True"><Setter Property="IsVisible" Value="False"/></DataTrigger></CollectionView.Triggers>
+   <CollectionView.ItemTemplate><DataTemplate x:DataType="shop:ShopMetadataFacet">
+    <Border Padding="12" Margin="0,0,0,6" Stroke="LightGray"><VerticalStackLayout Spacing="6">
+     <Label Text="{Binding Name}" FontAttributes="Bold" LineBreakMode="WordWrap"/>
+     <Label Text="{Binding ProductCount,StringFormat='关联商品：{0} 件'}" FontSize="12"/>
+     <HorizontalStackLayout Spacing="8">
+      <Button Text="编辑" Clicked="OnEditClicked"/>
+      <Button Text="删除" Clicked="OnDeleteClicked"/>
+     </HorizontalStackLayout>
+    </VerticalStackLayout></Border>
+   </DataTemplate></CollectionView.ItemTemplate>
+  </CollectionView>
+  <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+   <Button Text="上一页" Command="{Binding PreviousCommand}" IsEnabled="{Binding CanPrevious}"><Button.Triggers><DataTrigger TargetType="Button" Binding="{Binding IsCategoryPage}" Value="True"><Setter Property="IsVisible" Value="False"/></DataTrigger></Button.Triggers></Button>
+   <Label Grid.Column="1" Text="{Binding PageText}" VerticalOptions="Center"/>
+   <Button Grid.Column="2" Text="下一页" Command="{Binding NextCommand}" IsEnabled="{Binding CanNext}"/>
+  </Grid>
+ </Grid>
+</views:ContentPageBase>

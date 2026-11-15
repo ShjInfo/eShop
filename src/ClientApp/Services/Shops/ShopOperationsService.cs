@@ -23,9 +23,23 @@ public sealed partial class ShopRegistrationService
     public Task<T> GetOperationAsync<T>(ShopOperationsTarget shop, string path, CancellationToken ct) =>
         SendOperationAsync<T>(shop, HttpMethod.Get, path, null, null, ct);
 
+    internal Task<byte[]> DownloadReceiptAsync(ShopOperationsTarget shop, long order, CancellationToken ct) =>
+        SendAsync<byte[]>(HttpMethod.Get, $"/pos/sales/{order}/receipt.pdf", null, null, ct,
+            shop.Direct ? "api/shop" : $"api/hosted-shops/{shop.Id}/api/shop", shop.Direct, shopOperation: true,
+            readDownload: (response, token) => response.Content.ReadAsByteArrayAsync(token));
+
+    public Task<TResult> PostOperationAsync<TRequest, TResult>(ShopOperationsTarget shop, string path,
+        TRequest body, string key, CancellationToken ct) =>
+        SendOperationAsync<TResult>(shop, HttpMethod.Post, path,
+            body is null ? null : JsonContent.Create(body, OperationsJson<TRequest>()), key, ct);
+
     public Task<TResult> PutOperationAsync<TRequest, TResult>(ShopOperationsTarget shop, string path,
         TRequest body, string key, CancellationToken ct) =>
         SendOperationAsync<TResult>(shop, HttpMethod.Put, path, JsonContent.Create(body, OperationsJson<TRequest>()), key, ct);
+
+    public Task<List<ShopDirectoryEntry>> GetOperationsDirectoryAsync(CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, "?operations=true", null, EShopJsonSerializerContext.Default.ListShopDirectoryEntry,
+            ct, "api/shops/directory");
 
     private Task<T> SendOperationAsync<T>(ShopOperationsTarget shop, HttpMethod method, string path,
         HttpContent body, string key, CancellationToken ct)
@@ -34,16 +48,116 @@ public sealed partial class ShopRegistrationService
         return SendAsync(method, path, body, OperationsJson<T>(), ct, root, shop.Direct, key, shopOperation: true);
     }
 
+    internal static string OperationFingerprint<T>(T value) => JsonSerializer.Serialize(value, OperationsJson<T>());
+
     private static JsonTypeInfo<T> OperationsJson<T>() =>
         (JsonTypeInfo<T>)ShopOperationsJsonContext.Default.GetTypeInfo(typeof(T));
 }
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(PosTerminal[]))]
+[JsonSerializable(typeof(PosQr[]))]
+[JsonSerializable(typeof(PosQr))]
+[JsonSerializable(typeof(PosQrWrite))]
+[JsonSerializable(typeof(PosQrState))]
+[JsonSerializable(typeof(PosTerminal))]
+[JsonSerializable(typeof(PosTerminalInput))]
+[JsonSerializable(typeof(PosShift))]
+[JsonSerializable(typeof(PosOpenShift))]
+[JsonSerializable(typeof(PosCloseShift))]
+[JsonSerializable(typeof(PosQrReconcile))]
+[JsonSerializable(typeof(PosShiftSummary))]
+[JsonSerializable(typeof(PosActiveShift))]
+[JsonSerializable(typeof(PosProduct[]))]
+[JsonSerializable(typeof(PosSaleInput))]
+[JsonSerializable(typeof(PosReceipt))]
+[JsonSerializable(typeof(PosRefundInput))]
+[JsonSerializable(typeof(PosRefundResult))]
+[JsonSerializable(typeof(PosMember))]
+[JsonSerializable(typeof(PosMemberInput))]
+[JsonSerializable(typeof(PosCouponInfo))]
+[JsonSerializable(typeof(PosCouponInput))]
 [JsonSerializable(typeof(ShopCapabilitiesDto))]
+[JsonSerializable(typeof(ShopFinanceRole))]
 [JsonSerializable(typeof(ShopProductExpirySettings))]
+[JsonSerializable(typeof(ShopInventoryReportPage<ShopExpiryRow>))]
+[JsonSerializable(typeof(ShopFundAccount[]))]
+[JsonSerializable(typeof(ShopFundBalance[]))]
+[JsonSerializable(typeof(ShopFundAccountCreate))]
+[JsonSerializable(typeof(ShopFundAccountUpdate))]
+[JsonSerializable(typeof(ShopFundAccountToggle))]
+[JsonSerializable(typeof(ShopFundPost))]
+[JsonSerializable(typeof(ShopFundReverse))]
+[JsonSerializable(typeof(ShopFundTransaction))]
+[JsonSerializable(typeof(ShopFundTransactionPage))]
+[JsonSerializable(typeof(ShopSettlementPage))]
+[JsonSerializable(typeof(ShopSettlementSummary))]
+[JsonSerializable(typeof(ShopSettlementDetail))]
+[JsonSerializable(typeof(ShopSettlementResolution))]
+[JsonSerializable(typeof(ShopSettlementCollectionResolution))]
+[JsonSerializable(typeof(ShopSettlementCollection))]
+[JsonSerializable(typeof(ShopRefundAccount))]
+[JsonSerializable(typeof(ShopGrossProfitPage<ShopGrossProfitOrder>))]
+[JsonSerializable(typeof(ShopGrossProfitPage<ShopGrossProfitProduct>))]
+[JsonSerializable(typeof(ShopGrossProfitPage<ShopGrossProfitCustomer>))]
+[JsonSerializable(typeof(ShopGrossProfitDetail))]
+[JsonSerializable(typeof(ShopAccountingAccount[]))]
+[JsonSerializable(typeof(ShopAccountingAccountNode[]))]
+[JsonSerializable(typeof(ShopAccountingPeriod[]))]
+[JsonSerializable(typeof(ShopAccountingPeriod))]
+[JsonSerializable(typeof(ShopAccountMapping[]))]
+[JsonSerializable(typeof(ShopAccountMapping))]
+[JsonSerializable(typeof(ShopAccountMappingUpdate))]
+[JsonSerializable(typeof(ShopAccountingOpeningBalances))]
+[JsonSerializable(typeof(ShopAccountingOpeningUpdate))]
+[JsonSerializable(typeof(ShopVoucherPage))]
+[JsonSerializable(typeof(ShopVoucherDraft))]
+[JsonSerializable(typeof(ShopVoucherDetail))]
+[JsonSerializable(typeof(ShopVoucherReversal))]
+[JsonSerializable(typeof(ShopLedgerPage))]
+[JsonSerializable(typeof(ShopTrialBalance))]
+[JsonSerializable(typeof(ShopIncomeStatement))]
+[JsonSerializable(typeof(ShopBalanceSheet))]
+[JsonSerializable(typeof(ShopCashFlowStatement))]
+[JsonSerializable(typeof(ShopSalesChannelRow[]))]
+[JsonSerializable(typeof(ShopPeriodCloseStatus))]
+[JsonSerializable(typeof(ShopPeriodReopenRequest))]
 [JsonSerializable(typeof(ShopWarehouseDto[]))]
+[JsonSerializable(typeof(ShopInventoryBalancePage))]
 [JsonSerializable(typeof(ShopProductPurchaseDetails))]
 [JsonSerializable(typeof(ShopProductPurchaseReadiness))]
 [JsonSerializable(typeof(ShopInventoryReconciliation))]
 [JsonSerializable(typeof(ShopOpeningLine[]))]
+[JsonSerializable(typeof(ShopInventoryLedgerPage))]
+[JsonSerializable(typeof(ShopInventoryReservationPage))]
+[JsonSerializable(typeof(ShopInventoryAdjustmentRequest))]
+[JsonSerializable(typeof(ShopInventoryAdjustmentResult))]
+[JsonSerializable(typeof(ShopSalesPage<ShopSalesOrder>))]
+[JsonSerializable(typeof(ShopSalesPage<ShopSalesReturn>))]
+[JsonSerializable(typeof(ShopSalesOrderDetail))]
+[JsonSerializable(typeof(ShopSalesDeliveryRequest))]
+[JsonSerializable(typeof(ShopSalesDeliveryResult))]
+[JsonSerializable(typeof(ShopSalesReturnRequest))]
+[JsonSerializable(typeof(ShopSalesReturn))]
+[JsonSerializable(typeof(ShopSalesCompletionResult))]
+[JsonSerializable(typeof(ShopPurchaseOrderPage))]
+[JsonSerializable(typeof(ShopPurchaseOrder))]
+[JsonSerializable(typeof(ShopPurchaseOrderCreateRequest))]
+[JsonSerializable(typeof(ShopPurchaseOrderUpdateRequest))]
+[JsonSerializable(typeof(ShopPurchaseOrderTransitionRequest))]
+[JsonSerializable(typeof(ShopGoodsReceipt))]
+[JsonSerializable(typeof(ShopGoodsReceiptCreateRequest))]
+[JsonSerializable(typeof(ShopPurchaseReturn))]
+[JsonSerializable(typeof(ShopPurchaseReturnCreateRequest))]
+[JsonSerializable(typeof(ShopStocktakeCreateRequest))]
+[JsonSerializable(typeof(ShopStocktakeDocument))]
+[JsonSerializable(typeof(ShopStockTransferCreateRequest))]
+[JsonSerializable(typeof(ShopStockTransferDocument))]
+[JsonSerializable(typeof(ShopInventoryReportPage<ShopPurchasingOption>))]
+[JsonSerializable(typeof(ShopInventoryReportPage<ShopPurchasingDocument>))]
+[JsonSerializable(typeof(ShopInventoryReportPage<ShopPayableRow>))]
+[JsonSerializable(typeof(ShopInventoryReportPage<ShopStockSummaryRow>))]
+[JsonSerializable(typeof(ShopInventoryReportPage<ShopStockMovementRow>))]
+[JsonSerializable(typeof(ShopInventoryReportPage<ShopLowStockRow>))]
+[JsonSerializable(typeof(ShopInventoryReportPage<ShopStockAgeRow>))]
 internal partial class ShopOperationsJsonContext : JsonSerializerContext;

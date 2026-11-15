@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+ xmlns:views="clr-namespace:eShop.ClientApp.Views" xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels" xmlns:suppliers="clr-namespace:eShop.Suppliers"
+ x:Class="eShop.ClientApp.Views.ShopSuppliersView" x:DataType="vm:ShopSuppliersViewModel" Title="供货商">
+ <Grid Padding="16" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="10">
+  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+   <SearchBar Placeholder="搜索商家、联系人、电话或供应商品" Text="{Binding SearchText}" SearchCommand="{Binding RefreshCommand}" IsEnabled="{Binding CanManage}"/>
+   <Button Grid.Column="1" Text="刷新" Command="{Binding RefreshCommand}" IsEnabled="{Binding CanManage}"/>
+   <Button Grid.Column="2" Text="新增供货商" Command="{Binding AddCommand}" IsEnabled="{Binding CanManage}"/>
+  </Grid>
+  <VerticalStackLayout Grid.Row="1"><Label Text="{Binding Message}"/><ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/></VerticalStackLayout>
+  <Grid Grid.Row="2" ColumnDefinitions="2*,*,*,3*,90" ColumnSpacing="12" Padding="12,0">
+   <Label Text="商家名称" FontAttributes="Bold"/><Label Grid.Column="1" Text="联系人" FontAttributes="Bold"/><Label Grid.Column="2" Text="联系电话" FontAttributes="Bold"/><Label Grid.Column="3" Text="供应商品" FontAttributes="Bold"/><Label Grid.Column="4" Text="操作" FontAttributes="Bold"/>
+  </Grid>
+  <CollectionView x:Name="SupplierList" Grid.Row="3" ItemsSource="{Binding Items}" IsEnabled="{Binding CanManage}" SelectionMode="None">
+   <CollectionView.EmptyView><Label Text="暂无供货商，可点击“新增供货商”录入。" Padding="12"/></CollectionView.EmptyView>
+   <CollectionView.ItemTemplate><DataTemplate x:DataType="vm:SupplierEditorRow">
+    <Border Padding="12" Margin="0,0,0,8" Stroke="Gray"><Grid ColumnDefinitions="2*,*,*,3*,90" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
+     <Label Text="{Binding Name}" FontAttributes="Bold" LineBreakMode="WordWrap"/><Label Grid.Column="1" Text="{Binding Contact}"/><Label Grid.Column="2" Text="{Binding Phone}"/>
+     <FlexLayout Grid.Column="3" Wrap="Wrap" BindableLayout.ItemsSource="{Binding Products}">
+      <BindableLayout.EmptyView><Label Text="未关联商品"/></BindableLayout.EmptyView>
+      <BindableLayout.ItemTemplate><DataTemplate x:DataType="suppliers:SupplierProductRef"><Button Text="{Binding Name}" TextColor="Green" BackgroundColor="Transparent" Padding="4" LineBreakMode="WordWrap" Clicked="OnProductClicked"/></DataTemplate></BindableLayout.ItemTemplate>
+     </FlexLayout>
+     <VerticalStackLayout Grid.Column="4" Spacing="6" VerticalOptions="Start">
+      <Button Text="{Binding DetailText}" Clicked="OnDetailsClicked"/>
+      <Button Text="删除" TextColor="Red" Clicked="OnDeleteClicked"/>
+     </VerticalStackLayout>
+     <VerticalStackLayout Grid.Row="1" Grid.ColumnSpan="5" IsVisible="{Binding IsExpanded}" Spacing="12">
+      <Label Text="供货商资料" FontSize="18" FontAttributes="Bold"/>
+      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+       <VerticalStackLayout><Label Text="商家名称"/><Entry Text="{Binding Name}" MaxLength="200"/></VerticalStackLayout>
+       <VerticalStackLayout Grid.Column="1"><Label Text="联系人"/><Entry Text="{Binding Contact}" MaxLength="100"/></VerticalStackLayout>
+       <VerticalStackLayout Grid.Column="2"><Label Text="联系电话"/><Entry Text="{Binding Phone}" MaxLength="50" Keyboard="Telephone"/></VerticalStackLayout>
+      </Grid>
+      <Label Text="采购财务资料" FontAttributes="Bold"/>
+      <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10">
+       <Entry Placeholder="税号" Text="{Binding TaxId}" MaxLength="30"/>
+       <Entry Grid.Column="1" Placeholder="开户银行" Text="{Binding BankName}" MaxLength="200"/>
+       <Entry Grid.Column="2" Placeholder="银行账号" Text="{Binding BankAccount}" MaxLength="80"/>
+       <Entry Grid.Row="1" Placeholder="账期（天）" Text="{Binding PaymentTerms}" Keyboard="Numeric"/>
+       <Entry Grid.Row="1" Grid.Column="1" Placeholder="信用额度" Text="{Binding CreditLimit}" Keyboard="Numeric"/>
+       <HorizontalStackLayout Grid.Row="1" Grid.Column="2"><Label Text="启用供货商" VerticalOptions="Center"/><Switch IsToggled="{Binding Active}"/></HorizontalStackLayout>
+       <Entry Grid.Row="2" Placeholder="地址" Text="{Binding Address}" MaxLength="500"/>
+       <Entry Grid.Row="2" Grid.Column="1" Placeholder="邮箱" Text="{Binding Email}" MaxLength="200" Keyboard="Email"/>
+      </Grid>
+      <Label Text="供应的本店商品" FontAttributes="Bold"/><Label Text="{Binding SelectedProductsText}"/>
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10"><SearchBar Text="{Binding ProductSearch}" Placeholder="搜索本店已有商品" SearchButtonPressed="OnProductSearch"/><Button Grid.Column="1" Text="搜索商品" Clicked="OnSearchProductsClicked"/></Grid>
+      <VerticalStackLayout BindableLayout.ItemsSource="{Binding ProductOptions}" Spacing="2">
+       <BindableLayout.EmptyView><Label Text="暂无匹配商品。"/></BindableLayout.EmptyView>
+       <BindableLayout.ItemTemplate><DataTemplate x:DataType="vm:SupplierProductChoice"><HorizontalStackLayout Spacing="8"><CheckBox IsChecked="{Binding IsSelected}"/><Label Text="{Binding Name}" VerticalOptions="Center"/></HorizontalStackLayout></DataTemplate></BindableLayout.ItemTemplate>
+      </VerticalStackLayout>
+      <HorizontalStackLayout Spacing="12"><Button Text="上一页商品" IsEnabled="{Binding CanPreviousProducts}" Clicked="OnPreviousProductsClicked"/><Label Text="{Binding ProductPageText}" VerticalOptions="Center"/><Button Text="下一页商品" IsEnabled="{Binding CanNextProducts}" Clicked="OnNextProductsClicked"/></HorizontalStackLayout>
+      <Label Text="资质材料" FontSize="18" FontAttributes="Bold"/>
+      <Label Text="可编辑说明，上传或更换 PDF、JPEG、PNG、WebP 材料，每份最多 10 MB。新供货商请先保存资料再上传。"/>
+      <VerticalStackLayout BindableLayout.ItemsSource="{Binding Qualifications}" Spacing="12">
+       <BindableLayout.ItemTemplate><DataTemplate x:DataType="vm:SupplierQualificationEditor"><Border Padding="10" Stroke="LightGray"><VerticalStackLayout Spacing="6">
+        <Label Text="{Binding Title}" FontAttributes="Bold"/><Editor Text="{Binding Notes}" Placeholder="证号、有效期或材料说明" MaxLength="4000" AutoSize="TextChanges" MinimumHeightRequest="70"/>
+        <Label Text="{Binding DocumentText}"/><HorizontalStackLayout Spacing="10"><Button Text="{Binding UploadText}" Clicked="OnUploadDocumentClicked"/><Button Text="查看材料" IsVisible="{Binding HasDocument}" Clicked="OnOpenDocumentClicked"/></HorizontalStackLayout>
+       </VerticalStackLayout></Border></DataTemplate></BindableLayout.ItemTemplate>
+      </VerticalStackLayout>
+      <Label Text="客户评价" FontAttributes="Bold"/><Editor Text="{Binding CustomerReviews}" Placeholder="录入客户反馈与评价记录" MaxLength="8000" AutoSize="TextChanges" MinimumHeightRequest="90"/>
+      <HorizontalStackLayout Spacing="12"><Button Text="保存供货商资料" Clicked="OnSaveClicked"/><Button Text="取消编辑" Clicked="OnCancelClicked"/></HorizontalStackLayout>
+     </VerticalStackLayout>
+    </Grid></Border>
+   </DataTemplate></CollectionView.ItemTemplate>
+  </CollectionView>
+  <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto"><Button Text="上一页" Command="{Binding PreviousCommand}" IsEnabled="{Binding CanPrevious}"/><Label Grid.Column="1" Text="{Binding PageText}" HorizontalTextAlignment="Center" VerticalOptions="Center"/><Button Grid.Column="2" Text="下一页" Command="{Binding NextCommand}" IsEnabled="{Binding CanNext}"/></Grid>
+ </Grid>
+</views:ContentPageBase>

@@ -9,13 +9,15 @@ public sealed class HelpHint : Grid
     private readonly HelpButton _button;
     private readonly HelpService _service;
     private readonly Func<HelpContext> _getContext;
+    private readonly bool _includeAction;
 
     public string HelpTopicKey { get; }
 
-    public HelpHint(HelpSheet sheet, HelpService service, Func<HelpContext> getContext, string helpTopicKey)
+    public HelpHint(HelpSheet sheet, HelpService service, Func<HelpContext> getContext, string helpTopicKey, bool includeAction = false)
     {
         _service = service;
         _getContext = getContext;
+        _includeAction = includeAction;
         HelpTopicKey = helpTopicKey;
         _button = new HelpButton(sheet, service, getContext, helpTopicKey, automationId: "HelpFieldButton");
         ColumnSpacing = 8;
@@ -30,7 +32,8 @@ public sealed class HelpHint : Grid
     {
         var topic = _service.Find(HelpTopicKey, _getContext());
         IsVisible = topic is not null;
-        _hint.Text = topic?.Summary ?? "";
+        var action = _includeAction ? topic?.Blocks.OfType<HelpParagraph>().FirstOrDefault()?.Text : null;
+        _hint.Text = action is null ? topic?.Summary ?? "" : $"{topic!.Summary}{Environment.NewLine}{action}";
         SemanticProperties.SetDescription(_button, topic is null ? "查看字段帮助" : $"查看{topic.Title}帮助");
     }
 }

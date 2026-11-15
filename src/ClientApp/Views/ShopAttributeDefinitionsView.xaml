@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+ xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+ xmlns:views="clr-namespace:eShop.ClientApp.Views"
+ xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
+ xmlns:shop="clr-namespace:eShop.ClientApp.Services.Shops"
+ xmlns:commerce="clr-namespace:eShop.StoreCommerce"
+ x:Class="eShop.ClientApp.Views.ShopAttributeDefinitionsView" x:DataType="vm:ShopAttributeDefinitionsViewModel" Title="商品属性">
+ <ScrollView x:Name="AttributeScroll">
+  <VerticalStackLayout Padding="16" Spacing="10">
+   <Label Text="商品属性" FontSize="22" FontAttributes="Bold"/>
+   <Label Text="{Binding CurrentShop.Name}"/>
+   <FlexLayout BindableLayout.ItemsSource="{Binding Shops}" Wrap="Wrap">
+    <BindableLayout.ItemTemplate>
+     <DataTemplate x:DataType="shop:ShopDirectoryEntry">
+      <Button Text="{Binding Name}" Clicked="OnShopClicked" Margin="0,0,8,4"/>
+     </DataTemplate>
+    </BindableLayout.ItemTemplate>
+   </FlexLayout>
+   <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
+   <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>
+   <HorizontalStackLayout Spacing="8">
+    <Button Text="新建属性" Command="{Binding AddCommand}"/>
+    <Button Text="刷新" Command="{Binding RefreshCommand}"/>
+   </HorizontalStackLayout>
+   <Border x:Name="AttributeEditor" IsVisible="{Binding IsEditing}" Padding="12">
+    <VerticalStackLayout Spacing="8">
+     <Entry Text="{Binding Name}" Placeholder="属性名称" MaxLength="200"/>
+     <Picker Title="属性类别" ItemsSource="{Binding Kinds}" SelectedIndex="{Binding Kind}"/>
+     <Editor IsVisible="{Binding ShowValues}" Text="{Binding Values}" Placeholder="选项用「；」分隔，例如红色；蓝色或 10；20" AutoSize="TextChanges"/>
+     <Label Text="布尔选项为「否」「是」。" IsVisible="False">
+      <Label.Triggers><DataTrigger TargetType="Label" Binding="{Binding ShowValues}" Value="False"><Setter Property="IsVisible" Value="True"/></DataTrigger></Label.Triggers>
+     </Label>
+     <HorizontalStackLayout Spacing="8">
+      <Button Text="保存属性" Command="{Binding SaveCommand}"/>
+      <Button Text="取消" Command="{Binding CancelEditCommand}"/>
+     </HorizontalStackLayout>
+    </VerticalStackLayout>
+   </Border>
+   <VerticalStackLayout BindableLayout.ItemsSource="{Binding Items}" Spacing="8">
+    <BindableLayout.EmptyView><Label Text="暂无商品属性。"/></BindableLayout.EmptyView>
+    <BindableLayout.ItemTemplate>
+     <DataTemplate x:DataType="commerce:StoreAttributeDefinition">
+      <Border Padding="12">
+       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <VerticalStackLayout>
+         <Label Text="{Binding Name}" FontAttributes="Bold"/>
+         <Label Text="{Binding KindText}"/>
+         <Label Text="{Binding ValuesText}" LineBreakMode="WordWrap"/>
+        </VerticalStackLayout>
+        <Button Grid.Column="1" Text="编辑" Clicked="OnEditClicked"/>
+        <Button Grid.Column="2" Text="删除" Clicked="OnDeleteClicked"/>
+       </Grid>
+      </Border>
+     </DataTemplate>
+    </BindableLayout.ItemTemplate>
+   </VerticalStackLayout>
+  </VerticalStackLayout>
+ </ScrollView>
+</views:ContentPageBase>

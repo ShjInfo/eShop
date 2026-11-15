@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+ xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+ xmlns:views="clr-namespace:eShop.ClientApp.Views"
+ xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
+ xmlns:coupons="clr-namespace:eShop.Coupons"
+ xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme"
+ x:Class="eShop.ClientApp.Views.ShopCouponsView" x:DataType="vm:ShopCouponsViewModel" Title="优惠券管理">
+ <ScrollView>
+  <VerticalStackLayout Padding="16" Spacing="12">
+   <Label Text="优惠券管理" FontSize="22" FontAttributes="Bold"/>
+   <Label Text="{Binding CurrentShop.Name}"/>
+   <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
+   <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>
+   <VerticalStackLayout Spacing="12" IsEnabled="{Binding CanManage}">
+    <HorizontalStackLayout Spacing="8">
+     <Button Text="新增优惠券" Command="{Binding EditCommand}"/>
+     <Button Text="刷新" Command="{Binding RefreshCommand}"/>
+    </HorizontalStackLayout>
+    <Border Padding="12" IsVisible="{Binding IsEditing}">
+     <VerticalStackLayout Spacing="8">
+      <Label Text="券码"/>
+      <Entry Text="{Binding Code}" MaxLength="50" Placeholder="英文字母、数字、连字符或下划线"/>
+      <Label Text="优惠券名称"/>
+      <Entry Text="{Binding Name}" MaxLength="100"/>
+      <Picker Title="优惠方式" ItemsSource="{Binding DiscountModes}" SelectedIndex="{Binding DiscountMode}"/>
+      <VerticalStackLayout IsVisible="{Binding IsPercentage}">
+       <Label Text="减价百分比（填 20 表示减 20%）"/>
+       <Entry Text="{Binding Percentage}" Keyboard="Numeric"/>
+      </VerticalStackLayout>
+      <VerticalStackLayout IsVisible="{Binding IsFixedAmount}">
+       <Label Text="减价金额（店铺币种）"/>
+       <Entry Text="{money:Money Amount, Edit=True}" Keyboard="Numeric"/>
+      </VerticalStackLayout>
+      <HorizontalStackLayout Spacing="8">
+       <Label Text="启用" VerticalOptions="Center"/>
+       <Switch IsToggled="{Binding Enabled}" SemanticProperties.Description="启用优惠券"/>
+      </HorizontalStackLayout>
+      <HorizontalStackLayout Spacing="8">
+       <Button Text="保存" Command="{Binding SaveCommand}"/>
+       <Button Text="取消" Command="{Binding CancelEditCommand}"/>
+      </HorizontalStackLayout>
+     </VerticalStackLayout>
+    </Border>
+    <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Coupons}">
+     <BindableLayout.EmptyView><Label Text="暂无优惠券。"/></BindableLayout.EmptyView>
+     <BindableLayout.ItemTemplate>
+      <DataTemplate x:DataType="coupons:ShopCoupon">
+       <Border Padding="12">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+         <VerticalStackLayout Spacing="4">
+          <Label Text="{Binding Name}" FontAttributes="Bold"/>
+          <Label Text="{Binding Code, StringFormat='券码：{0}'}"/>
+          <Label Text="{Binding Discount, StringFormat='减 {0}%'}" IsVisible="{Binding IsPercentage}"/>
+          <Label Text="{money:Money Discount, Prefix='减 '}">
+           <Label.Triggers><DataTrigger TargetType="Label" Binding="{Binding IsPercentage}" Value="True"><Setter Property="IsVisible" Value="False"/></DataTrigger></Label.Triggers>
+          </Label>
+          <Label Text="已停用">
+           <Label.Triggers><DataTrigger TargetType="Label" Binding="{Binding Enabled}" Value="True"><Setter Property="Text" Value="已启用"/></DataTrigger></Label.Triggers>
+          </Label>
+         </VerticalStackLayout>
+         <Button Grid.Column="1" Text="编辑" Clicked="OnEditClicked" VerticalOptions="Center"/>
+         <Button Grid.Column="2" Text="删除" Clicked="OnDeleteClicked" VerticalOptions="Center"/>
+        </Grid>
+       </Border>
+      </DataTemplate>
+     </BindableLayout.ItemTemplate>
+    </VerticalStackLayout>
+   </VerticalStackLayout>
+  </VerticalStackLayout>
+ </ScrollView>
+</views:ContentPageBase>

@@ -13,7 +13,15 @@ public sealed record HelpWarning(string Text) : HelpBlock;
 public sealed record HelpExample(string Text) : HelpBlock;
 
 public sealed record HelpContext(string PageKey, string? SectionKey, string? Role, int FeatureVersion,
-    int WriteMode, int? PeriodStatus, string? ErrorCode);
+    int WriteMode, int? PeriodStatus, string? ErrorCode)
+{
+    public static HelpContext Unselected { get; } = new(HelpKeys.General, null, null, 0, 0, null, null)
+    {
+        IsCatalog = true
+    };
+
+    internal bool IsCatalog { get; private init; }
+}
 
 public static class HelpRoles
 {
@@ -24,3 +32,5 @@ public static class HelpRoles
     public const string Purchaser = "Purchaser";
     public const string Warehouse = "Warehouse";
 }
+
+public enum HelpCategory { Pages, Glossary, Guides }

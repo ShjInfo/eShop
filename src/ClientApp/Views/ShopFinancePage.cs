@@ -1,0 +1,385 @@
+using System.Globalization;
+using System.Net;
+using eShop.ClientApp.Services.Shops;
+using eShop.ClientApp.Services.Help;
+using eShop.ClientApp.Views.Help;
+using eShop.ClientApp.Services.Theme;
+using eShop.Shop.API;
+
+namespace eShop.ClientApp.Views;
+
+public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
+{
+    protected const int PageSize = 12;
+    private readonly ShopRegistrationService _service;
+    private readonly IShopService _direct;
+    private readonly string _section;
+    private readonly Picker _shops = new() { Title = "选择店铺", AutomationId = "FinanceShop" };
+    private readonly Label _notice = new() { AutomationId = "FinanceAccess" };
+    private readonly Label _message = new() { AutomationId = "FinanceMessage" };
+    private readonly Label _page = new();
+    private readonly Button _previous;
+    private readonly Button _next;
+    private readonly ScrollView _scroll;
+    private readonly HelpService _help = new();
+    private readonly HelpSheet _helpSheet;
+    private readonly Label _helpSummary = new() { AutomationId = "FinanceHelpSummary" };
+    private readonly VerticalStackLayout _errorHelp = new();
+    private string _helpSection;
+    private int? _helpPeriodStatus;
+    private AdminNavigationHost _navigation;
+    private CancellationTokenSource _scope = new();
+    private ShopOperationsTarget _shop;
+    private ShopCapabilitiesDto _capability;
+    private (int? Shop, bool Direct) _route;
+    private bool _visible;
+    private bool _choosingShop;
+    private bool _busy;
+    private int _pageIndex;
+
+    protected ShopFinancePage(ShopRegistrationService service, IShopService direct, string section, string title, bool paginated = true)
+    {
+        _service = service;
+        _direct = direct;
+        _section = section;
+        Title = title;
+        _helpSheet = new HelpSheet(_help);
+        var titleLabel = Heading(title);
+        SemanticProperties.SetHeadingLevel(titleLabel, SemanticHeadingLevel.Level1);
+        var header = new Grid
+        {
+            ColumnSpacing = 8,
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }
+        };
+        header.Add(titleLabel, 0, 0);
+        header.Add(new HelpButton(_helpSheet, _help, () => CurrentHelpContext), 1, 0);
+        _shops.ItemDisplayBinding = new Binding(nameof(ShopOperationsTarget.DisplayName));
+        _shops.SelectedIndexChanged += (_, _) =>
+        {
+            if (_visible && !_choosingShop)
+                SelectShop(_shops.SelectedItem as ShopOperationsTarget);
+        };
+        _previous = Action("上一页", "FinancePrevious", ct => LoadAsync(_pageIndex - 1, ct));
+        _next = Action("下一页", "FinanceNext", ct => LoadAsync(_pageIndex + 1, ct));
+        var query = Action("查询 / 刷新", "FinanceRefresh", async ct =>
+        {
+            await ReadAccessAsync(ct);
+            await LoadAsync(0, ct);
+        });
+        _scroll = new ScrollView
+        {
+            Content = new VerticalStackLayout
+            {
+                Padding = 16, Spacing = 10,
+                Children =
+                {
+                    header, _helpSummary, Field("店铺", _shops), _notice, _message, _errorHelp, Filters, query, Editor, Rows,
+                    new HorizontalStackLayout { IsVisible = paginated, Spacing = 8, Children = { _previous, _page, _next } }, Detail
+                }
+            }
+        };
+        PageSurface.Children.Add(_scroll);
+        PageSurface.Children.Add(_helpSheet);
+        Content = PageSurface;
+        RefreshHelp();
+        PageResult(0, 0);
+    }
+
+    internal HelpContext CurrentHelpContext =>
+        new(_section, _helpSection, Role, FeatureVersion, _capability?.WriteMode ?? 0, _helpPeriodStatus, null);
+
+    protected void SetHelpSection(string section)
+    {
+        if (_helpSection == section)
+            return;
+        _helpSection = section;
+        _helpSheet.Close();
+        RefreshHelp();
+    }
+
+    protected void SetHelpPeriod(int? status) => _helpPeriodStatus = status;
+
+
+
+    protected void AddWriteHelp(Layout target, bool allowed, int version, bool requiresPeriod = false, bool allowClosed = false)
+    {
+        var topic = _help.WriteRestriction(CurrentHelpContext, allowed, version, requiresPeriod, allowClosed);
+        if (topic is not null)
+            AddHelp(target, topic.Key, includeAction: true);
+    }
+
+    protected void AddHelp(Layout target, string key, bool includeAction = false)
+    {
+        var hint = new HelpHint(_helpSheet, _help, () => CurrentHelpContext, key, includeAction);
+        if (hint.IsVisible)
+            target.Children.Add(hint);
+    }
+
+    private void RefreshHelp() => _helpSummary.Text = _help.Resolve(CurrentHelpContext).Summary;
+
+    private async Task ShowFailureHelp(string code, int? status = null)
+    {
+        var context = CurrentHelpContext with { ErrorCode = code };
+        if (status is 401 or 403)
+            context = context with { Role = null, FeatureVersion = 0 };
+        _errorHelp.Children.Add(new HelpErrorCard(_helpSheet, _help, context, status));
+        await _scroll.ScrollToAsync(_errorHelp, ScrollToPosition.MakeVisible, false);
+    }
+
+    protected sealed class HelpValidationException(string code, string message) : FormatException(message)
+    {
+        public string Code { get; } = code;
+    }
+
+    internal int? ShopId => _shop?.Id ?? _route.Shop;
+    internal bool DirectShop => _shop?.Direct ?? _route.Direct;
+    protected string Role { get; private set; }
+    protected bool CanWrite => _capability is { WriteMode: 0 };
+    protected bool HasInventory => _capability is { InventoryEnabled: true };
+    protected int FeatureVersion => _capability?.FeatureVersion ?? 0;
+    protected VerticalStackLayout Filters { get; } = new() { Spacing = 7 };
+    protected VerticalStackLayout Rows { get; } = new() { Spacing = 7 };
+    protected VerticalStackLayout Editor { get; } = new() { Spacing = 7 };
+    protected VerticalStackLayout Detail { get; } = new() { Spacing = 7 };
+
+    public void ApplyQueryAttributes(IDictionary<string, object> query)
+    {
+        var shop = query.TryGetValue("shopId", out var id) && int.TryParse(id?.ToString(), out var parsed) ? (int?)parsed : null;
+        var direct = query.TryGetValue("direct", out var value) && bool.TryParse(value?.ToString(), out var enabled) && enabled;
+        var changed = _route != (shop, direct);
+        _route = (shop, direct);
+        if (_navigation is null)
+        {
+            AdminNavigationHost.WrapChild(this, _section);
+            _navigation = (AdminNavigationHost)Content;
+        }
+        if (changed && _visible)
+            Reload();
+    }
+
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        _visible = true;
+        Reload();
+    }
+
+    protected Grid PageSurface { get; } = new();
+
+    protected override void OnDisappearing()
+    {
+        _visible = false;
+        _helpSheet.Close();
+        _scope.Cancel();
+        base.OnDisappearing();
+    }
+
+    private void Renew()
+    {
+        _scope.Cancel();
+        _scope.Dispose();
+        _scope = new();
+        _busy = false;
+    }
+
+    private void Reload()
+    {
+        Renew();
+        Reset(null);
+        _choosingShop = true;
+        _shops.ItemsSource = null;
+        _choosingShop = false;
+        var route = _route;
+        _ = RunAsync(async ct =>
+        {
+            ShopOperationsTarget[] shops;
+            if (route.Direct)
+            {
+                var local = await _direct.GetDirectShopAsync(ct);
+                shops = [new(local.GlobalShopId, local.Name, true)];
+            }
+            else
+                shops = (await _service.GetOperationsDirectoryAsync(ct))
+                    .Select(row => new ShopOperationsTarget(row.Id, row.Name, false)).ToArray();
+            ct.ThrowIfCancellationRequested();
+            var preferred = route.Shop ?? CurrencyDisplayState.Current.LastShopId;
+            var selected = shops.FirstOrDefault(shop => shop.Id == preferred) ?? (shops.Length == 1 ? shops[0] : null);
+            _choosingShop = true;
+            _shops.ItemsSource = shops;
+            _shops.SelectedItem = selected;
+            _choosingShop = false;
+            Reset(selected);
+            if (selected is null)
+                _notice.Text = shops.Length == 0 ? "当前账号没有可访问的店铺。" : "请选择店铺。";
+            else
+                await OpenShopAsync(ct);
+        });
+    }
+
+    private void SelectShop(ShopOperationsTarget shop)
+    {
+        Renew();
+        Reset(shop);
+        if (shop is not null)
+            _ = RunAsync(OpenShopAsync);
+    }
+
+    private void Reset(ShopOperationsTarget shop)
+    {
+        _shop = shop;
+        Role = null;
+        _capability = null;
+        _helpSheet.Close();
+        _errorHelp.Children.Clear();
+        _helpSection = null;
+        _helpPeriodStatus = null;
+        _notice.Text = _message.Text = "";
+        ClearContent();
+        ResetShop();
+        RefreshHelp();
+    }
+
+    private async Task OpenShopAsync(CancellationToken ct)
+    {
+        await ReadAccessAsync(ct);
+        await LoadAsync(0, ct);
+    }
+
+    private async Task ReadAccessAsync(CancellationToken ct)
+    {
+        if (_shop is null)
+            return;
+        var capability = await Get<ShopCapabilitiesDto>("/capabilities", ct);
+        var role = capability.FeatureVersion >= 9 ? (await Get<ShopFinanceRole>("/funds/access", ct)).Role : null;
+        ct.ThrowIfCancellationRequested();
+        if (Role != role || FeatureVersion != capability.FeatureVersion || _capability?.WriteMode != capability.WriteMode)
+            _helpSheet.Close();
+        _capability = capability;
+        Role = role;
+        RefreshHelp();
+        _notice.Text = role is null ? "该店铺尚未启用财务功能。" :
+            $"当前角色：{role}" + (capability.WriteMode == 0 ? "" : " · 维护模式 · 只读。维护结束后刷新再操作。");
+    }
+
+    private async Task LoadAsync(int pageIndex, CancellationToken ct)
+    {
+        if (_shop is null || Role is null || pageIndex < 0)
+            return;
+        ClearContent();
+        _helpPeriodStatus = null;
+        await LoadPageAsync(pageIndex, ct);
+        ct.ThrowIfCancellationRequested();
+
+    }
+
+    private void ClearContent()
+    {
+        Rows.Children.Clear();
+        Detail.Children.Clear();
+        Editor.Children.Clear();
+        PageResult(0, 0);
+    }
+
+    protected abstract Task LoadPageAsync(int pageIndex, CancellationToken ct);
+    protected abstract void ResetShop();
+    protected Task RefreshAsync(CancellationToken ct) => LoadAsync(0, ct);
+
+    protected Button Action(string text, string id, Func<CancellationToken, Task> work)
+    {
+        var button = new Button { Text = text, AutomationId = id, HorizontalOptions = LayoutOptions.Start };
+        button.Clicked += async (_, _) => await RunAsync(work);
+        return button;
+    }
+
+    protected async Task RunAsync(Func<CancellationToken, Task> work)
+    {
+        if (!_visible || _busy)
+            return;
+        var ct = _scope.Token;
+        _busy = true;
+        _errorHelp.Children.Clear();
+        _message.Text = "";
+        try { await work(ct); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (ShopOperationsRequestException error) when (!ct.IsCancellationRequested)
+        {
+            _message.Text = error.Status switch
+            {
+                HttpStatusCode.Conflict => $"409 · {error.Message}",
+                (HttpStatusCode)423 => "423 · 店铺维护中，请刷新后重试。",
+                HttpStatusCode.ServiceUnavailable => "503 · 服务暂不可用，请重试。",
+                HttpStatusCode.Forbidden => "403 · 当前角色无权执行此操作。",
+                _ => error.Message
+            };
+            if ((int)error.Status == 423 && _capability is { } cap)
+            {
+                _capability = cap with { WriteMode = 2 };
+                _notice.Text = $"当前角色：{Role} · 维护模式 · 只读";
+                ClearContent();
+            }
+            await ShowFailureHelp(error.ProblemType, (int)error.Status);
+        }
+        catch (FormatException error) when (!ct.IsCancellationRequested)
+        {
+            _message.Text = error.Message;
+            await ShowFailureHelp((error as HelpValidationException)?.Code ?? HelpKeys.Validation, 400);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            _message.Text = "财务数据暂不可用，请重试。";
+            await ShowFailureHelp(HelpKeys.Unavailable, 503);
+        }
+        catch (Exception) when (ct.IsCancellationRequested) { }
+        finally { if (!ct.IsCancellationRequested) _busy = false; }
+    }
+
+    protected void Message(string message) => _message.Text = message;
+    protected async Task ShowDetailAsync(CancellationToken ct)
+    {
+        await Task.Yield();
+        ct.ThrowIfCancellationRequested();
+        await _scroll.ScrollToAsync(Detail, ScrollToPosition.Start, false);
+    }
+    protected void PageResult(int index, long total)
+    {
+        _pageIndex = index;
+        _previous.IsEnabled = index > 0;
+        _next.IsEnabled = ((long)index + 1) * PageSize < total;
+        _page.Text = total == 0 ? "暂无记录 · 可调整条件后查询" : $"第 {index + 1} 页 · 共 {total} 条";
+    }
+
+    protected Task<T> Get<T>(string path, CancellationToken ct) => _service.GetOperationAsync<T>(_shop, path, ct);
+    protected Task<byte[]> DownloadReceipt(long order, CancellationToken ct) => _service.DownloadReceiptAsync(_shop, order, ct);
+    protected Task<byte[]> DownloadPosQr(long id, CancellationToken ct) => _service.DownloadPosQrAsync(_shop, id, ct);
+    private protected Task<ShopReportDownload> DownloadReport(ShopReportFilter filter, ShopReportFormat format, CancellationToken ct) =>
+        _service.DownloadReportAsync(_shop, filter, format, ct);
+    protected Task<TResult> Post<TRequest, TResult>(string path, TRequest body, string key, CancellationToken ct) =>
+        _service.PostOperationAsync<TRequest, TResult>(_shop, path, body, key, ct);
+    protected Task<TResult> Put<TRequest, TResult>(string path, TRequest body, CancellationToken ct) =>
+        _service.PutOperationAsync<TRequest, TResult>(_shop, path, body, null, ct);
+    protected static string Paging(int page) => $"?pageIndex={page}&pageSize={PageSize}";
+    protected static string Param(string name, string value) =>
+        string.IsNullOrWhiteSpace(value) ? "" : $"&{name}={Uri.EscapeDataString(value.Trim())}";
+    protected static string Number(long? value) => value?.ToString(CultureInfo.InvariantCulture);
+    protected static string Money(decimal value) => value.ToString("0.0000", CultureInfo.InvariantCulture);
+    protected static string MoneyOrMissing(decimal? value) => value.HasValue ? Money(value.Value) : "待核实";
+    protected static Label Heading(string text) => new() { Text = text, FontAttributes = FontAttributes.Bold, FontSize = 18 };
+    protected static Label Text(string text, string id = null) => new() { Text = text, AutomationId = id };
+    protected static VerticalStackLayout Field(string label, View input)
+    {
+        SemanticProperties.SetDescription(input, label);
+        return new VerticalStackLayout { Spacing = 2, Children = { Text(label), input } };
+    }
+
+    protected static Grid Pair(View left, View right)
+    {
+        var grid = new Grid
+        {
+            ColumnSpacing = 12,
+            ColumnDefinitions = new() { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }
+        };
+        grid.Add(left, 0, 0);
+        grid.Add(right, 1, 0);
+        return grid;
+    }
+}

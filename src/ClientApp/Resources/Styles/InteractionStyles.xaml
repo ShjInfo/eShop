@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<?xaml-comp compile="true" ?>
+
+<!--
+  =====  交互反馈风格（悬浮 / 点击）  =====
+  把「可点击面板」的反馈集中成一组可直接引用的样式，页面不必再各写一份：
+
+    Border Style = InteractiveRowStyle    列表行、折叠面板标题行
+    Border Style = InteractiveCardStyle   整块可点击的入口卡片
+    Border Style = CardSurfaceStyle       只读卡片，仅共用外形
+
+  每个交互样式包含三部分：
+    1. 面板自身的形状（内边距 / 圆角 / 描边），与非交互卡片共用同一套视觉；
+    2. InteractionFeedback.IsEnabled = True —— Style 不能直接给 Behaviors 集合赋值，
+       因此用附加属性当桥，把 InteractionFeedbackBehavior 挂到面板上；
+    3. InteractionStates 三个状态：行为只负责切换状态，颜色仍引用 Colors.xaml 的令牌。
+
+  状态名 Normal / Hover / Pressed 与 InteractionFeedbackBehavior 的常量一一对应；
+  缩放幅度、时长、点击信号的来源都在行为里统一维护，换面板不需要改样式。
+
+  悬浮态叠加「抬升阴影」（见下方 HoverElevationShadow），按下态换成更小更近的阴影，
+  读起来就是面板被托起、再按下去；阴影半径控制在卡片内边距以内，避免溢出卡片边缘。
+
+  实底卡片与透明行式的反馈手法不同：行式面板用叠加底色（半透明强调色铺在卡片底上），
+  实底卡片则点亮描边，避免把它的白/深色底替换成半透明色。
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:behaviors="clr-namespace:eShop.ClientApp.Behaviors">
+
+    <!--
+      =====  抬升阴影  =====
+      悬浮时把面板「托起来」：阴影偏下、半径略大；按下态换成更小更近的阴影，形成压下去的对比。
+      颜色取 BlackColor，浓度由 Shadow.Opacity 控制，深浅主题共用同一份定义；
+      半径控制在卡片内边距以内，避免阴影越过卡片边缘。
+    -->
+    <SolidColorBrush x:Key="ElevationShadowBrush" Color="{StaticResource BlackColor}" />
+
+    <Shadow
+        x:Key="HoverElevationShadow"
+        Brush="{StaticResource ElevationShadowBrush}"
+        Offset="0,3"
+        Opacity="0.16"
+        Radius="10" />
+
+    <Shadow
+        x:Key="PressedElevationShadow"
+        Brush="{StaticResource ElevationShadowBrush}"
+        Offset="0,1"
+        Opacity="0.10"
+        Radius="4" />
+
+    <!--  卡片外形：白 / 深底 + 细描边 + 12 圆角，交互与非交互卡片共用  -->
+    <Style x:Key="CardSurfaceStyle" TargetType="Border">
+        <Setter Property="Padding" Value="12,10" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource WhiteColor}, Dark={StaticResource DarkBackgroundColor}}" />
+        <Setter Property="Stroke" Value="{StaticResource SeparatorLineColor}" />
+        <Setter Property="StrokeThickness" Value="1" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 12" />
+    </Style>
+
+    <!--
+      行式面板：卡片里的一行（折叠面板标题、列表行）。
+      内边距 8 配合外边距 -8：文字位置与普通行完全一致，
+      但悬停底色会比文字行略宽、略高，形成一条圆角胶囊，同时把点击区抬高到接近 48。
+    -->
+    <Style x:Key="InteractiveRowStyle" TargetType="Border">
+        <Setter Property="Padding" Value="8" />
+        <Setter Property="Margin" Value="-8,0" />
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="StrokeThickness" Value="0" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 8" />
+        <Setter Property="behaviors:InteractionFeedback.IsEnabled" Value="True" />
+        <Setter Property="VisualStateManager.VisualStateGroups">
+            <VisualStateGroupList>
+                <VisualStateGroup Name="InteractionStates">
+                    <VisualState Name="Normal">
+                        <VisualState.Setters>
+                            <Setter Property="BackgroundColor" Value="Transparent" />
+                            <Setter Property="Shadow" Value="{x:Null}" />
+                        </VisualState.Setters>
+                    </VisualState>
+                    <VisualState Name="Hover">
+                        <VisualState.Setters>
+                            <Setter Property="BackgroundColor" Value="{StaticResource HoverOverlayColor}" />
+                            <Setter Property="Shadow" Value="{StaticResource HoverElevationShadow}" />
+                        </VisualState.Setters>
+                    </VisualState>
+                    <VisualState Name="Pressed">
+                        <VisualState.Setters>
+                            <Setter Property="BackgroundColor" Value="{StaticResource PressedOverlayColor}" />
+                            <Setter Property="Shadow" Value="{StaticResource PressedElevationShadow}" />
+                        </VisualState.Setters>
+                    </VisualState>
+                </VisualStateGroup>
+            </VisualStateGroupList>
+        </Setter>
+    </Style>
+
+    <!--  整块入口卡片：外框亮起来表示可点，配合行为里的轻微放大与回弹  -->
+    <Style
+        x:Key="InteractiveCardStyle"
+        BasedOn="{StaticResource CardSurfaceStyle}"
+        TargetType="Border">
+        <Setter Property="behaviors:InteractionFeedback.IsEnabled" Value="True" />
+        <Setter Property="VisualStateManager.VisualStateGroups">
+            <VisualStateGroupList>
+                <VisualStateGroup Name="InteractionStates">
+                    <VisualState Name="Normal">
+                        <VisualState.Setters>
+                            <Setter Property="Stroke" Value="{StaticResource SeparatorLineColor}" />
+                            <Setter Property="Shadow" Value="{x:Null}" />
+                        </VisualState.Setters>
+                    </VisualState>
+                    <VisualState Name="Hover">
+                        <VisualState.Setters>
+                            <Setter Property="Stroke" Value="{StaticResource GreenColor}" />
+                            <Setter Property="Shadow" Value="{StaticResource HoverElevationShadow}" />
+                        </VisualState.Setters>
+                    </VisualState>
+                    <VisualState Name="Pressed">
+                        <VisualState.Setters>
+                            <Setter Property="Stroke" Value="{StaticResource AccentColor}" />
+                            <Setter Property="Shadow" Value="{StaticResource PressedElevationShadow}" />
+                        </VisualState.Setters>
+                    </VisualState>
+                </VisualStateGroup>
+            </VisualStateGroupList>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

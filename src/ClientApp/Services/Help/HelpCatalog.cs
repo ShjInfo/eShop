@@ -3,12 +3,11 @@ using static eShop.ClientApp.Services.Help.HelpRoles;
 
 namespace eShop.ClientApp.Services.Help;
 
-public static class HelpCatalog
+public static partial class HelpCatalog
 {
     private static readonly string[] AccountingStaff = [Owner, Accountant];
     private static readonly string[] ReportReaders = [Owner, Accountant, Viewer];
     private static readonly string[] FundReaders = [Owner, Accountant, Viewer, Cashier];
-    private static readonly string[] Purchasing = [Owner, Purchaser, Warehouse];
     private static readonly string[] Stock = [Owner, Warehouse];
 
     private static readonly HelpTopic[] Topics =
@@ -17,7 +16,7 @@ public static class HelpCatalog
             "选择与手头单据相同的店铺，核对日期和状态，再查询或重试。"),
         Page(HelpKeys.Cashflow, "资金流怎么用", "核对收付款、退款和平台到账记录。", 9, FundReaders,
             ["选择店铺、账户和日期。", "按流水来源核对金额和状态。", "遇到差异时查看对应业务单据。"],
-            [HelpKeys.Allocation, HelpKeys.Aging, HelpKeys.Difference]),
+            [HelpKeys.Allocation, HelpKeys.Aging, HelpKeys.Difference, HelpKeys.Refunds]),
         Page(HelpKeys.Analysis, "经营分析怎么用", "按订单、商品或客户查看净收入、净成本和毛利。", 12, ReportReaders,
             ["选择店铺和日期范围。", "按订单、商品或客户汇总。", "打开明细，核对发货和退货。"],
             [HelpKeys.GrossProfit]),
@@ -28,19 +27,27 @@ public static class HelpCatalog
             ["按月份、来源或状态筛选。", "打开凭证核对科目及借贷。", "录入手工凭证时先保存草稿，再检查并过账。"],
             [HelpKeys.DebitCredit, HelpKeys.VoucherDate, HelpKeys.Auxiliary]),
         Page(HelpKeys.Reports, "核算报表怎么用", "用同一个月份核对总账、明细账、试算和三张报表。", 13, ReportReaders,
-            ["选择店铺和月份。", "先核对试算的借贷合计。", "切换报表并从科目下钻到明细。", "按需要打开明细对应的凭证。"]),
+            ["选择店铺和月份。", "先核对试算的借贷合计。", "切换报表并从科目下钻到明细。", "按需要打开明细对应的凭证。"], [HelpKeys.ReportAuxiliary, HelpKeys.ReportExport]),
         Page(HelpKeys.Close, "月结怎么用", "结账前要检查凭证、库存和应收应付。", 15, AccountingStaff,
             ["选中要结账的月份并查询。", "依次处理七项检查中的未通过项。", "由店主确认结账，完成后该期间为只读。"], [HelpKeys.CloseOrReopen]),
         Note(HelpKeys.CloseOrReopen, "店主结账与重开", "七项检查通过后，店主可以结账。",
             "确需重开时核对后续已结账期间，填写原因并确认。重开会留下审计记录。", 15, [Owner], HelpKeys.Close),
-        Page(HelpKeys.Receiving, "采购收货怎么用", "到货后按采购单录入实收数量并入库。", 8, Purchasing,
-            ["打开已审核的采购单。", "核对仓库、商品和实收数量。", "由有权限的人员确认入库，核对库存与暂估应付。"]),
-        Page(HelpKeys.PurchaseReturns, "采购退货怎么用", "将退回供应商的商品关联到原收货单。", 8, Purchasing,
-            ["选择已过账的原收货单。", "核对可退数量及原仓库。", "确认过账后复核库存和应付冲减。"]),
+        Page(HelpKeys.Receiving, "采购收货怎么用", "到货后按采购单录入实收数量并入库。", 8, Stock,
+            ["打开已审核或部分收货的采购单。", "核对仓库、商品和实收数量，保存收货草稿。", "过账后核对库存和暂估应付。"], [HelpKeys.ReceiptFields]),
+        Page(HelpKeys.PurchaseReturns, "采购退货怎么用", "将退回供应商的商品关联到原收货单。", 8, Stock,
+            ["从已过账的原收货单发起退货。", "核对可退数量及原仓库，保存退货草稿。", "过账后复核库存出库和暂估应付冲减。"], [HelpKeys.ReturnFields]),
         Page(HelpKeys.Stocktake, "库存盘点怎么用", "将现场实数和系统库存比较。", 8, Stock,
-            ["选择盘点仓库和商品。", "录入实数并复核差异。", "由有权限的人员审核和过账。"]),
+            ["选择盘点仓库和商品，保存实盘数量。", "在草稿中核对账面、实盘及差异。", "核对后过账。盘点期间库存已变动时，请重新盘点。"], [HelpKeys.StocktakeFields]),
         Page(HelpKeys.Transfer, "库存调拨怎么用", "记录商品从一个仓库移到另一个仓库。", 8, Stock,
-            ["核对调出与调入仓库。", "确认数量并记录调出。", "到货后确认调入，核对在途与结存。"]),
+            ["选择不同的源仓和目标仓。", "核对源仓可用数量，保存调拨草稿。", "一次过账同时记入源仓出库和目标仓入库。"], [HelpKeys.TransferFields]),
+        Note(HelpKeys.ReceiptFields, "收货数量和批次", "实收数量不能超过采购行剩余数量。",
+            "只填本次到货的行。批次、生产日期和有效期按实物填写，可留空。", 8, Stock, HelpKeys.Receiving),
+        Note(HelpKeys.ReturnFields, "原收货行和可退数量", "退货从原仓库出库，沿用原收货成本。",
+            "按原收货行填写本次退货数量，先核对已有退货记录和剩余可退数量。", 8, Stock, HelpKeys.PurchaseReturns),
+        Note(HelpKeys.StocktakeFields, "实盘数量和盘盈成本", "实盘填写现场数到的总量，可以填零。",
+            "保存后核对实盘与账面差异。盘盈单位成本留空时使用当前均价。", 8, Stock, HelpKeys.Stocktake),
+        Note(HelpKeys.TransferFields, "源仓、目标仓和调拨量", "源仓和目标仓须不同，调拨量须大于零。",
+            "按源仓可用量填写。过账后在库存变动中核对两边的数量和金额。", 8, Stock, HelpKeys.Transfer),
         Note(HelpKeys.Opening, "期初余额", "启用系统前已经存在的科目余额。",
             "逐项核对余额，借贷合计必须相等。保存整套期初会生成新的期初版本。", 13, AccountingStaff, HelpKeys.Accounting),
         Note(HelpKeys.Period, "会计期间", "按自然月组织凭证和报表。",
@@ -60,7 +67,7 @@ public static class HelpCatalog
         Note(HelpKeys.Aging, "账龄", "按到期天数查看还没结清的应收或应付。",
             "核对截止日、逾期区间、贷项与合计，再定位对应未清项。", 15, ReportReaders, HelpKeys.Cashflow),
         Note(HelpKeys.Difference, "结算差异", "比较平台应结金额和实际到账金额。",
-            "核对平台回单、退款和佣金，确认差异前记录依据。", 11, ReportReaders, HelpKeys.Cashflow),
+            "对照平台回单、退款和佣金。由有权限的同事确认差异并记录依据。", 11, [Owner, Accountant, Cashier], HelpKeys.Cashflow),
         Note(HelpKeys.GrossProfit, "净毛利口径", "净毛利等于净销售收入减净出库成本。",
             "按发货确认收入和成本。退货扣减收入，并按原出库成本冲回。", 12, ReportReaders, HelpKeys.Analysis),
         Note(HelpKeys.RoleOwner, "店主操作帮助", "管理本店单据和账务。",
@@ -75,7 +82,7 @@ public static class HelpCatalog
             "核对采购单和数量，并按店铺分工安排复核。", roles: [Purchaser]),
         Note(HelpKeys.RoleWarehouse, "仓管操作帮助", "核对实物库存和货物进出记录。",
             "按实际仓库核对数量和单据，并按店铺分工办理过账。", roles: [Warehouse]),
-        Note(HelpKeys.ReadOnly, "当前角色只能查看", "本页写入需要对应操作权限。",
+        Note(HelpKeys.ReadOnly, "当前角色无权执行此操作", "当前角色没有所需权限。",
             "核对所选店铺和角色，需要操作时请联系有权限的同事。"),
         Note(HelpKeys.FeatureUnavailable, "当前店铺尚未启用功能", "所选店铺暂不支持该操作。",
             "核对店铺是否选对，必要时请店主确认功能启用状态。"),
@@ -110,7 +117,20 @@ public static class HelpCatalog
         Note(HelpKeys.Conflict, "当前状态与操作冲突", "单据可能已经处理，或数据版本已变化。",
             "刷新原单据并检查处理结果，确认仍需提交后再操作。"),
         Note(HelpKeys.Unavailable, "服务暂时不可用", "这次请求未获得确定的处理结果。",
-            "先查询原单据。页面仍保留本次操作时，可按原内容重试。")
+            "先查询原单据。页面仍保留本次操作时，可按原内容重试。"),
+        Note(HelpKeys.OverReceipt, "超过采购剩余数量", "本次收货数量超过采购行剩余量。",
+            "刷新采购单，核对其他收货记录，按最新剩余量修正本次数量。", 8, Stock),
+        Note(HelpKeys.OverReturn, "超过原收货可退数量", "本次退货数量超过原收货行可退量。",
+            "刷新原收货单和退货记录，按最新可退数量修正本次退货。", 8, Stock),
+        Note(HelpKeys.StocktakeStale, "盘点期间库存已变动", "库存已变化，原盘点草稿不能过账。",
+            "刷新库存，重新清点并新建盘点草稿，核对差异后再过账。", 8, Stock),
+        Note(HelpKeys.InsufficientStock, "可用库存不足", "本次出库需要的库存超过当前可用量。",
+            "核对源仓或原收货仓的可用量和其他出库记录，再按实际数量处理。", 8, Stock),
+        Note(HelpKeys.WarehouseInactive, "仓库已停用", "单据引用的仓库当前不可用。",
+            "刷新仓库清单，请店主核对仓库状态后再处理原单据。", 8, Stock),
+        Note(HelpKeys.TransferMismatch, "调拨库存记录不一致", "调出与调入记录的数量或金额无法对应。",
+            "先查询原调拨单和两仓库存变动，交由店主核对处理结果。", 8, Stock),
+        .. FinanceTopics()
     ];
 
     private static readonly IReadOnlyDictionary<string, HelpTopic> ByKey =

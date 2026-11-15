@@ -91,7 +91,7 @@ public sealed class HelpSheet : ContentView
                 case HelpHeading heading:
                     AddHeading(heading.Text);
                     break;
-                case HelpParagraph paragraph:
+                case HelpParagraph paragraph when paragraph.Text != topic.Summary:
                     _body.Children.Add(new Label { Text = paragraph.Text });
                     break;
                 case HelpSteps steps:

@@ -1,0 +1,446 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<?xaml-comp compile="true" ?>
+
+<!--
+  =====  管理端列表页共用样式（模板）  =====
+  平台维护下的几个列表页（客户管理 / 日志查看 / 平台活动）结构高度一致：
+  页头 → 提示条 → 加载态 → 固定表头表格或卡片列表 → 分页栏。
+  此前每页各写一份样式，改一处风格要同步三处，且已经出现细微漂移（字号 14/15/16 混用）。
+  这里把它们收拢成一套可直接引用的模板，与 InteractionStyles.xaml 的分工是：
+      InteractionStyles.xaml   面板的形状与「可点击」反馈（悬浮 / 按下）
+      AdminListStyles.xaml     列表页的排版骨架、文字层次、按钮语义、表格结构
+
+  颜色一律引用 Colors.xaml 的令牌，本文件内不出现内联十六进制值。
+  合并顺序要求：必须在 InteractionStyles.xaml 之后（本文件的 TableContainerStyle 基于 CardSurfaceStyle）。
+
+  页面用法：
+      1. 引用现成 Style，删掉页面 Resources 里的同名本地定义；
+      2. 表格类页面在页面内定义自己的列宽资源（列数各页不同，不适合全局化），
+         表头 Grid 与数据行 Grid 必须引用同一个键，详见文件末尾「固定表头表格的对齐约定」。
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels.Base">
+
+    <!--
+      =====  尺寸令牌  =====
+      集中在此，避免各页对「一行多高、列表多宽」各写一个数。
+    -->
+    <!--  表格行的左右内边距：表头与数据行必须用同一个值，否则首末列横向错位  -->
+    <Thickness x:Key="TableRowPadding">14,10</Thickness>
+    <!--  表格列间距，同上，表头与数据行共用  -->
+    <x:Double x:Key="TableColumnSpacing">10</x:Double>
+    <!--  列表整体限宽：宽屏下不让一行被拉成超长文本，也保证星号列有可预期的宽度  -->
+    <x:Double x:Key="TableMaxWidth">1120</x:Double>
+    <!--  卡片列表的限宽，与表格一致  -->
+    <x:Double x:Key="CardListMaxWidth">1120</x:Double>
+    <!--  空状态卡片限宽：居中一块，不随窗口拉满  -->
+    <x:Double x:Key="EmptyStateMaxWidth">420</x:Double>
+
+    <!--
+      =====  文字层次  =====
+      三档：页面标题 / 行标题 / 行内次要信息，加上表头与单元格两种表格专用字阶。
+      行标题原先三页分别是 16、15、14，这里统一为 15 —— 模板的意义就在于同层信息同字号。
+    -->
+    <Style x:Key="PageTitleStyle" TargetType="Label">
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="FontAttributes" Value="Bold" />
+        <Setter Property="VerticalOptions" Value="Center" />
+    </Style>
+
+    <!--  行标题：客户名、活动类型这类「这条记录是什么」  -->
+    <Style x:Key="RowTitleStyle" TargetType="Label">
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontAttributes" Value="Bold" />
+        <Setter Property="LineBreakMode" Value="TailTruncation" />
+        <Setter Property="VerticalOptions" Value="Center" />
+    </Style>
+
+    <!--  行内次要信息：操作人、时间、账号等元信息  -->
+    <Style x:Key="RowMetaStyle" TargetType="Label">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryColor},Dark={StaticResource DarkFontColor}}" />
+        <Setter Property="LineBreakMode" Value="TailTruncation" />
+        <Setter Property="VerticalOptions" Value="Center" />
+    </Style>
+
+    <!--  页面级说明与提示文字  -->
+    <Style x:Key="HintLabelStyle" TargetType="Label">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryColor},Dark={StaticResource DarkFontColor}}" />
+        <Setter Property="LineBreakMode" Value="WordWrap" />
+    </Style>
+
+    <!--  字段名：紧跟其下是对应的值或输入控件（展开区、表单里用）  -->
+    <Style x:Key="FieldCaptionStyle" TargetType="Label">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryColor},Dark={StaticResource DarkFontColor}}" />
+        <Setter Property="LineBreakMode" Value="WordWrap" />
+    </Style>
+
+    <!--  展开区 / 卡片内的小节标题  -->
+    <Style x:Key="DetailTitleStyle" TargetType="Label">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontAttributes" Value="Bold" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryColor},Dark={StaticResource DarkFontColor}}" />
+    </Style>
+
+    <!--
+      =====  表格  =====
+      固定表头 + 滚动数据行。表头在滚动区之外，数据行在 ScrollView 之内。
+    -->
+    <!--  表格外框：表头与数据行同处这一个容器，共享同一宽度基准，两边的列才可能对齐  -->
+    <Style
+        x:Key="TableContainerStyle"
+        BasedOn="{StaticResource CardSurfaceStyle}"
+        TargetType="Border">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 12" />
+    </Style>
+
+    <!--  表头条：浅底，与数据区在视觉上分开  -->
+    <Style x:Key="TableHeaderBarStyle" TargetType="Border">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="StrokeThickness" Value="0" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor},Dark={StaticResource DarkSurfaceColor}}" />
+    </Style>
+
+    <!--  表头单元格：比数据弱一档，加粗小字，左对齐与数据列对齐  -->
+    <Style x:Key="TableHeaderCellStyle" TargetType="Label">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontAttributes" Value="Bold" />
+        <Setter Property="LineBreakMode" Value="TailTruncation" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryColor},Dark={StaticResource DarkFontColor}}" />
+        <Setter Property="VerticalOptions" Value="Center" />
+    </Style>
+
+    <!--
+      数据单元格：单行截断。
+      必须截断而不是换行 —— 否则某行内容长就把整行顶高，表格的行高不再一致，读起来不像表。
+    -->
+    <Style x:Key="TableCellStyle" TargetType="Label">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="LineBreakMode" Value="TailTruncation" />
+        <Setter Property="VerticalOptions" Value="Center" />
+    </Style>
+
+    <!--
+      =====  卡片列表  =====
+      不适合表格化的页面（如日志：摘要可能两行、字段语义长短悬殊）仍走卡片式。
+    -->
+    <Style
+        x:Key="ListCardStyle"
+        BasedOn="{StaticResource CardSurfaceStyle}"
+        TargetType="Border">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 16" />
+    </Style>
+
+    <!--
+      卡片左缘的语义色条：默认中性色，页面用 DataTrigger 按自己的语义键覆盖 Color。
+      作用是让「扫一眼就知道哪几条要紧」成为可能，不必逐行读文字。
+    -->
+    <Style x:Key="AccentBarStyle" TargetType="BoxView">
+        <Setter Property="WidthRequest" Value="3" />
+        <Setter Property="Color" Value="{StaticResource SeparatorLineColor}" />
+    </Style>
+
+    <!--
+      语义徽标：描边式胶囊，默认中性色，页面用 DataTrigger 按语义键覆盖 Stroke / BackgroundColor。
+      文字色由配套的 AccentBadgeTextStyle 用同样的 DataTrigger 覆盖，两者的 Value 必须一致。
+    -->
+    <Style x:Key="AccentBadgeStyle" TargetType="Border">
+        <Setter Property="Padding" Value="8,3" />
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="Stroke" Value="{StaticResource SeparatorLineColor}" />
+        <Setter Property="StrokeThickness" Value="1" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 9" />
+        <Setter Property="VerticalOptions" Value="Center" />
+        <Setter Property="HorizontalOptions" Value="Start" />
+    </Style>
+
+    <Style x:Key="AccentBadgeTextStyle" TargetType="Label">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontAttributes" Value="Bold" />
+        <Setter Property="LineBreakMode" Value="NoWrap" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryColor},Dark={StaticResource DarkFontColor}}" />
+        <Setter Property="VerticalOptions" Value="Center" />
+    </Style>
+
+    <!--
+      状态色点：8px 圆点，默认绿（启用），页面用 DataTrigger 改红（停用）。
+      表格化后横向空间紧张，文字徽标要吃掉约 42px；色点只占约 14px，
+      同时仍保留「已存盘状态」与「下拉框里尚未提交的待选状态」的区分。
+    -->
+    <Style x:Key="StatusDotStyle" TargetType="BoxView">
+        <Setter Property="WidthRequest" Value="8" />
+        <Setter Property="HeightRequest" Value="8" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Color" Value="{StaticResource GreenColor}" />
+        <Setter Property="VerticalOptions" Value="Center" />
+    </Style>
+
+    <!--
+      =====  面板  =====
+    -->
+    <!--  左侧带强调竖条的提示条：页面说明、加载失败共用外形，竖条颜色区分语义  -->
+    <Style x:Key="NoticePanelStyle" TargetType="Border">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="StrokeThickness" Value="0" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 10" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor},Dark={StaticResource DarkSurfaceColor}}" />
+    </Style>
+
+    <Style x:Key="NoticeBarStyle" TargetType="BoxView">
+        <Setter Property="WidthRequest" Value="3" />
+        <Setter Property="Color" Value="{StaticResource GreenColor}" />
+    </Style>
+
+    <!--  卡片内的次级面板：内联表单（如状态变更理由）  -->
+    <Style x:Key="InsetPanelStyle" TargetType="Border">
+        <Setter Property="Padding" Value="14" />
+        <Setter Property="Stroke" Value="{StaticResource SeparatorLineColor}" />
+        <Setter Property="StrokeThickness" Value="1" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 12" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor},Dark={StaticResource DarkSurfaceColor}}" />
+    </Style>
+
+    <!--  展开区里承载正文（完整日志、活动说明）的面板，与下方的字段胶囊区分开  -->
+    <Style
+        x:Key="MessagePanelStyle"
+        BasedOn="{StaticResource InsetPanelStyle}"
+        TargetType="Border">
+        <Setter Property="Padding" Value="12,10" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 10" />
+    </Style>
+
+    <!--
+      展开区的字段胶囊外形。
+      注意 FlexLayout.Basis / FlexLayout.Grow 是附加属性，留在页面的内联设置里 ——
+      各页希望的列数不同（三列还是四列），不适合在此固化。
+    -->
+    <Style x:Key="DetailPillStyle" TargetType="Border">
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="MaximumWidthRequest" Value="360" />
+        <Setter Property="Stroke" Value="{StaticResource SeparatorLineColor}" />
+        <Setter Property="StrokeThickness" Value="1" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 10" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor},Dark={StaticResource DarkSurfaceColor}}" />
+    </Style>
+
+    <!--  =====  空状态  =====  -->
+    <Style x:Key="EmptyStateCardStyle" TargetType="Border">
+        <Setter Property="Padding" Value="28,32" />
+        <Setter Property="MaximumWidthRequest" Value="{StaticResource EmptyStateMaxWidth}" />
+        <Setter Property="Margin" Value="0,16,0,0" />
+        <Setter Property="VerticalOptions" Value="Start" />
+        <Setter Property="Stroke" Value="{StaticResource SeparatorLineColor}" />
+        <Setter Property="StrokeThickness" Value="1" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 16" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource WhiteColor},Dark={StaticResource DarkBackgroundColor}}" />
+    </Style>
+
+    <Style x:Key="EmptyStateIconStyle" TargetType="Label">
+        <Setter Property="FontFamily" Value="FontAwesome-Solid" />
+        <Setter Property="FontSize" Value="30" />
+        <Setter Property="HorizontalOptions" Value="Center" />
+        <Setter Property="TextColor" Value="{StaticResource TextTertiaryColor}" />
+    </Style>
+
+    <Style x:Key="EmptyStateTitleStyle" TargetType="Label">
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontAttributes" Value="Bold" />
+        <Setter Property="HorizontalOptions" Value="Center" />
+    </Style>
+
+    <!--  =====  分页栏  =====  -->
+    <Style x:Key="PagingBarStyle" TargetType="Border">
+        <Setter Property="Padding" Value="14,10" />
+        <Setter Property="Stroke" Value="{StaticResource SeparatorLineColor}" />
+        <Setter Property="StrokeThickness" Value="1" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 10" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor},Dark={StaticResource DarkSurfaceColor}}" />
+    </Style>
+
+    <Style x:Key="PagingInfoStyle" TargetType="Label">
+        <Setter Property="Margin" Value="0,4,12,4" />
+        <Setter Property="VerticalOptions" Value="Center" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource TextSecondaryColor},Dark={StaticResource DarkFontColor}}" />
+        <Setter Property="LineBreakMode" Value="WordWrap" />
+    </Style>
+
+    <!--
+      =====  分页栏模板（整条横栏）  =====
+      页面只需一行即可在列表底端得到完整的分页栏：
+
+          <ContentView Grid.Row="5" ControlTemplate="{StaticResource PagingBarTemplate}" />
+
+      绑定契约由 IPagedListViewModel 强制（而非靠注释约定）：
+          PageText         string             「共 N 条 · 第 X / Y 页」
+          PreviousCommand  IAsyncRelayCommand  CanExecute 返回「能否上一页」
+          NextCommand      IAsyncRelayCommand  CanExecute 返回「能否下一页」
+      接入页面的 ViewModel 必须实现该接口。模板上的 x:DataType 指向它，
+      三个绑定因此受编译期检查：成员名写错或漏实现，XamlC 会报 XC0045
+      「Property ... not found on IPagedListViewModel」。
+      实测行为（2026-11-06）：该诊断本身是警告，但本仓库根目录 Directory.Build.props
+      设了 TreatWarningsAsErrors=true，所以在项目默认构建下它就是**错误**、构建失败；
+      只有在显式传 -p:TreatWarningsAsErrors=false 时才退化为警告。
+      无论哪种，都比运行时静默空白、翻页按钮点了没反应要好排查得多。
+
+      两个要点：
+      1. 模板里的 {Binding ...} 解析的是「使用该模板的控件所继承的 BindingContext」，
+         即页面的 ViewModel，而不是宿主控件自己的属性。宿主控件不要另设 BindingContext，
+         否则会覆盖继承来的页面上下文，三个绑定全部失效。
+         （TemplateBinding 才是绑宿主控件属性，这里要的不是它。）
+      2. 按钮不必写 IsEnabled：RelayCommand 的 CanExecute 会自动驱动按钮的启用态。
+         因此 CanExecute 里要把 IsLoading 也算进去（加载中禁止翻页），
+         否则连点会并发翻页。
+    -->
+    <ControlTemplate x:Key="PagingBarTemplate" x:DataType="vm:IPagedListViewModel">
+        <Border Style="{StaticResource PagingBarStyle}">
+            <FlexLayout AlignItems="Center" Direction="Row" JustifyContent="SpaceBetween" Wrap="Wrap">
+                <Label Style="{StaticResource PagingInfoStyle}" Text="{Binding PageText}" />
+                <HorizontalStackLayout Spacing="8">
+                    <Button Command="{Binding PreviousCommand}" Margin="0" MinimumWidthRequest="88" Style="{StaticResource GhostButtonStyle}" Text="上一页" />
+                    <Button Command="{Binding NextCommand}" Margin="0" MinimumWidthRequest="88" Style="{StaticResource GhostButtonStyle}" Text="下一页" />
+                </HorizontalStackLayout>
+            </FlexLayout>
+        </Border>
+    </ControlTemplate>
+
+    <!--
+      =====  按钮语义  =====
+      四级：主操作实底 / 次操作描边 / 弱操作文字链接 / 表格行内更紧凑的文字链接。
+      管理端页面嵌在 AdminNavigationHost 里，那里有一条隐式 Button 样式（灰白扁平），
+      不显式给样式的话所有按钮都会落到它上面，主次不分 —— 这也是本页样式必须显式引用的原因。
+    -->
+    <!--  主操作：绿底白字，一页通常只有一个（刷新 / 提交）  -->
+    <Style x:Key="PrimaryButtonStyle" TargetType="Button">
+        <Setter Property="BackgroundColor" Value="{StaticResource GreenColor}" />
+        <Setter Property="TextColor" Value="{StaticResource WhiteColor}" />
+        <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
+        <Setter Property="FontAttributes" Value="None" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="BorderWidth" Value="0" />
+        <Setter Property="Padding" Value="16,0" />
+        <Setter Property="MinimumHeightRequest" Value="44" />
+        <Setter Property="VisualStateManager.VisualStateGroups">
+            <VisualStateGroupList>
+                <VisualStateGroup Name="CommonStates">
+                    <VisualState Name="Normal" />
+                    <VisualState Name="Disabled">
+                        <VisualState.Setters>
+                            <Setter Property="BackgroundColor" Value="{StaticResource DisabledSurfaceColor}" />
+                            <Setter Property="TextColor" Value="{StaticResource TextSecondaryColor}" />
+                        </VisualState.Setters>
+                    </VisualState>
+                </VisualStateGroup>
+            </VisualStateGroupList>
+        </Setter>
+    </Style>
+
+    <!--  次操作：绿色描边，用于刷新以外的常规动作（展开 / 收起、翻页、重新加载）  -->
+    <Style x:Key="GhostButtonStyle" TargetType="Button">
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="BorderColor" Value="{StaticResource GreenColor}" />
+        <Setter Property="BorderWidth" Value="1" />
+        <Setter Property="TextColor" Value="{StaticResource GreenColor}" />
+        <Setter Property="FontSize" Value="{StaticResource MidMediumSize}" />
+        <Setter Property="FontAttributes" Value="None" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="14,0" />
+        <Setter Property="MinimumHeightRequest" Value="36" />
+        <Setter Property="VisualStateManager.VisualStateGroups">
+            <VisualStateGroupList>
+                <VisualStateGroup Name="CommonStates">
+                    <VisualState Name="Normal" />
+                    <VisualState Name="Disabled">
+                        <VisualState.Setters>
+                            <Setter Property="BackgroundColor" Value="Transparent" />
+                            <Setter Property="BorderColor" Value="{StaticResource SeparatorLineColor}" />
+                            <Setter Property="TextColor" Value="{StaticResource TextTertiaryColor}" />
+                        </VisualState.Setters>
+                    </VisualState>
+                </VisualStateGroup>
+            </VisualStateGroupList>
+        </Setter>
+    </Style>
+
+    <!--  弱操作：文字链接，用于取消这类可逆的辅助动作，保留足够的点击高度  -->
+    <Style x:Key="LinkButtonStyle" TargetType="Button">
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="BorderWidth" Value="0" />
+        <Setter Property="TextColor" Value="{StaticResource GreenColor}" />
+        <Setter Property="FontSize" Value="{StaticResource MidMediumSize}" />
+        <Setter Property="FontAttributes" Value="None" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="MinimumHeightRequest" Value="36" />
+        <Setter Property="VisualStateManager.VisualStateGroups">
+            <VisualStateGroupList>
+                <VisualStateGroup Name="CommonStates">
+                    <VisualState Name="Normal" />
+                    <VisualState Name="Disabled">
+                        <VisualState.Setters>
+                            <Setter Property="BackgroundColor" Value="Transparent" />
+                            <Setter Property="TextColor" Value="{StaticResource TextTertiaryColor}" />
+                        </VisualState.Setters>
+                    </VisualState>
+                </VisualStateGroup>
+            </VisualStateGroupList>
+        </Setter>
+    </Style>
+
+    <!--
+      表格行内的紧凑链接：低频动作（如密码复位）。
+      与 LinkButtonStyle 分开 —— 那个要撑起 36px 的表单点击区，
+      放进单行表格会把行高顶高，抵消掉表格化省下的空间。
+    -->
+    <Style
+        x:Key="RowLinkButtonStyle"
+        BasedOn="{StaticResource LinkButtonStyle}"
+        TargetType="Button">
+        <Setter Property="FontSize" Value="{StaticResource LittleSize}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinimumHeightRequest" Value="22" />
+    </Style>
+
+    <!--
+      =====  输入控件  =====
+      表格里的下拉框要压高度（38 而非默认），否则单行表格的行高被它决定。
+    -->
+    <Style x:Key="TablePickerStyle" TargetType="Picker">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="MinimumHeightRequest" Value="38" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor},Dark={StaticResource DarkSurfaceColor}}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor},Dark={StaticResource DarkFontColor}}" />
+        <Setter Property="TitleColor" Value="{StaticResource TextTertiaryColor}" />
+    </Style>
+
+    <Style x:Key="ReasonEditorStyle" TargetType="Editor">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="MinimumHeightRequest" Value="88" />
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource WhiteColor},Dark={StaticResource DarkBackgroundColor}}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor},Dark={StaticResource DarkFontColor}}" />
+    </Style>
+
+    <!--
+      =====  固定表头表格的对齐约定（照抄即可）  =====
+      表头在滚动区之外、数据行在滚动区之内，是两个各自独立测量的 Grid，
+      MAUI 不会自动同步它们的列宽，而滚动条是否占布局宽度还随平台变化（Windows / Android 不同）。
+      手写两份列定义极易错位，且错位只在某些窗口宽度下出现，很难复现。因此：
+
+      1. 列宽、列间距、内边距都提取成资源键，表头 Grid 与数据行 Grid 各引用一次。
+         间距与内边距用本文件的 TableColumnSpacing / TableRowPadding，
+         列宽各页自己定义（列数不同），写法（末列给操作按钮留固定宽度，不要写 Auto）：
+             <x:String x:Key="XxxColumnDefinitions">1.8*,140,160,160,1.4*,88</x:String>
+         x:String 给 ColumnDefinitions 这种写法 MAUI 的类型转换器认，Windows 与 Android 双目标均可编译通过。
+      2. 列宽只能用「固定值 + 星号」，绝对不能用 Auto。
+         Auto 会让两个 Grid 各自按自己的内容测量：表头是「注册时间」四个字，
+         数据是「2026-11-06 14:23:05」，宽度天然不同，必然错位。
+         星号列在两个 Grid 里分到的剩余空间相同，因此能对齐。
+      3. 表头与数据行必须放进同一个容器 Border（TableContainerStyle），共享同一宽度基准。
+      4. 表头行的左右内边距必须与数据行一致，否则首末列会整体横向偏移。
+    -->
+</ResourceDictionary>
