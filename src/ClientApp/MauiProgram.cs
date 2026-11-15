@@ -160,6 +160,10 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddTransient<DataExportView>();
         mauiAppBuilder.Services.AddTransient<eShop.ClientApp.Views.Governance.LedgerView>();
         mauiAppBuilder.Services.AddTransient<eShop.ClientApp.Views.Governance.CommitteeView>();
+        mauiAppBuilder.Services.AddSingleton<IPlatformMessageService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddSingleton<IShopWorkspaceService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddTransient<ShopWorkspaceViewModel>();
+        mauiAppBuilder.Services.AddTransient<ShopWorkspaceView>();
 
         mauiAppBuilder.Services.AddSingleton<ITheme, Theme>();
 
@@ -224,6 +228,7 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddSingleton<LoginViewModel>();
         mauiAppBuilder.Services.AddSingleton<BasketViewModel>();
         mauiAppBuilder.Services.AddSingleton<CatalogViewModel>();
+        mauiAppBuilder.Services.AddTransient<NotificationsViewModel>();
         mauiAppBuilder.Services.AddTransient<CatalogItemViewModel>();
         mauiAppBuilder.Services.AddSingleton<MapViewModel>();
         mauiAppBuilder.Services.AddSingleton<ProfileViewModel>();

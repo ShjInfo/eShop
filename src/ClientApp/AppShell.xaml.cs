@@ -76,11 +76,13 @@ public partial class AppShell : Shell
         Routing.RegisterRoute("ViewCatalogItem", typeof(CatalogItemView));
         Routing.RegisterRoute("Basket", typeof(BasketView));
         Routing.RegisterRoute("Settings", typeof(SettingsView));
+        Routing.RegisterRoute("Notifications", typeof(NotificationsView));
         Routing.RegisterRoute("OrderDetail", typeof(OrderDetailView));
         Routing.RegisterRoute("Checkout", typeof(CheckoutView));
         Routing.RegisterRoute("Registration", typeof(RegistrationView));
         Routing.RegisterRoute("GovernanceCommittee", typeof(eShop.ClientApp.Views.Governance.CommitteeView));
         Routing.RegisterRoute("GovernanceLedger", typeof(eShop.ClientApp.Views.Governance.LedgerView));
+        Routing.RegisterRoute("ShopWorkspace", typeof(ShopWorkspaceView));
         Routing.RegisterRoute("DataExport", typeof(DataExportView));
     }
 }

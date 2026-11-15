@@ -19,7 +19,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <MauiEnableXamlCBindingWithSourceCompilation>true</MauiEnableXamlCBindingWithSourceCompilation>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
-    <NoWarn>$(NoWarn);XC0103;XC0618</NoWarn>
+    <!-- Linked shop contracts carry nullable annotations. The legacy client compiles without a nullable context. -->
+    <NoWarn>$(NoWarn);XC0103;XC0618;CS8632</NoWarn>
 
     <!-- Display name -->
     <ApplicationTitle>AdventureWorks</ApplicationTitle>
@@ -267,6 +268,7 @@
     <PackageReference Include="Microsoft.Maui.Controls.Maps" Version="10.0.90" />
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
     <PackageReference Include="CommunityToolkit.Maui" Version="15.0.1" />
+    <PackageReference Include="Plugin.Maui.Audio" Version="4.0.0" />
     <PackageReference Include="IdentityModel" Version="7.0.0" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
   </ItemGroup>
@@ -350,4 +352,10 @@
     <CodesignEntitlements>Platforms\iOS\Entitlements.plist</CodesignEntitlements>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Compile Include="../Shared/ShopOperationsContracts.cs" Link="Models/ShopOperationsContracts.cs" />
+    <Compile Include="../Shared/ShopStockControlContracts.cs" Link="Models/ShopStockControlContracts.cs" />
+  </ItemGroup>
+  <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="Models/StoreCommerceContracts.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../Shared/SupplierContracts.cs" Link="SupplierContracts.cs" /></ItemGroup>
 </Project>
