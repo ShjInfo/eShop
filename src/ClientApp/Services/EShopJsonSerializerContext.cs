@@ -10,6 +10,16 @@ namespace eShop.ClientApp.Services;
 [JsonSourceGenerationOptions(
     PropertyNameCaseInsensitive = true,
     NumberHandling = JsonNumberHandling.AllowReadingFromString)]
+[JsonSerializable(typeof(AccountLoginRequest))]
+[JsonSerializable(typeof(AccountRefreshRequest))]
+[JsonSerializable(typeof(CompleteCustomerPasswordReset))]
+[JsonSerializable(typeof(CustomerPasswordRecoveryResult))]
+[JsonSerializable(typeof(Models.User.ContactCodeRequest))]
+[JsonSerializable(typeof(Models.User.BindingCodeRequest))]
+[JsonSerializable(typeof(Models.User.ContactCodeResult))]
+[JsonSerializable(typeof(Models.User.VerifyContactCode))]
+[JsonSerializable(typeof(Models.User.ContactVerificationResult))]
+[JsonSerializable(typeof(Models.User.CompleteContactRecovery))]
 [JsonSerializable(typeof(eShop.ClientApp.Services.Shops.ShopReviewOptions))]
 [JsonSerializable(typeof(List<eShop.ClientApp.Services.Shops.ManagedShopCategory>))]
 [JsonSerializable(typeof(eShop.ClientApp.Services.Shops.UpdateShopCategory))]
