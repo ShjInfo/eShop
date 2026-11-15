@@ -159,6 +159,7 @@ public partial class LoginViewModel : ViewModelBase
                 {
                     NavigationService.SetAuthenticationState(true);
                     await Shell.Current.GoToAsync("//Main/Map");
+                    (Shell.Current as AppShell)?.RemoveCatalogRegistrationPages();
                 }
             });
     }
@@ -188,6 +189,7 @@ public partial class LoginViewModel : ViewModelBase
 
                     WeakReferenceMessenger.Default.Send(new eShop.ClientApp.Messages.UserProfileUpdatedMessage());
                     await Shell.Current.GoToAsync("//Main/Map");
+                    (Shell.Current as AppShell)?.RemoveCatalogRegistrationPages();
                 }
                 else Message = "登录失败，请检查用户名、密码或账号状态；如客服已复位，请点击“提供一次性复位码”。";
             });

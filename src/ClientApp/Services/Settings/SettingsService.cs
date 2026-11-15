@@ -13,6 +13,10 @@ public class SettingsService : ISettingsService
 #if WINDOWS
     private const string SessionRegistryPath = @"Software\eShop\ClientApp\Session";
     private const string MachineIdKey = "machine_id";
+    private const string SignedOut = "-";
+    private const int CredentialNotFound = unchecked((int)0x80070490);
+    private static readonly string SessionVaultResource = $"eShop.ClientApp.Session/{Environment.MachineName}";
+    private static readonly object MachineIdGate = new();
 #endif
     private const string IdUseMocks = "use_mocks";
     private const string IdIdentityBase = "url_base";
@@ -46,9 +50,7 @@ public class SettingsService : ISettingsService
     {
         var serialized = userToken is null ? null : JsonSerializer.Serialize(userToken, EShopJsonSerializerContext.Default.UserToken);
 #if WINDOWS
-        using var session = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(SessionRegistryPath);
-        // A tombstone prevents a signed-out session from being restored from the legacy store.
-        session.SetValue(UserAccessToken, serialized is null ? Array.Empty<byte>() : ProtectToken(serialized));
+        WriteSessionValue(UserAccessToken, serialized is null ? SignedOut : Convert.ToBase64String(ProtectToken(serialized)));
         await Task.CompletedTask.ConfigureAwait(false);
 #else
         try
@@ -72,9 +74,16 @@ public class SettingsService : ISettingsService
     public async Task<UserToken> GetUserTokenAsync()
     {
 #if WINDOWS
-        using var session = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(SessionRegistryPath);
-        if (session?.GetValue(UserAccessToken) is byte[] data)
-            return data.Length == 0 ? default : DeserializeUserToken(UnprotectToken(data));
+        var protectedToken = ReadSessionValue(UserAccessToken);
+        if (protectedToken is not null)
+            return protectedToken == SignedOut ? default : DeserializeUserToken(UnprotectToken(Convert.FromBase64String(protectedToken)));
+
+        if (ReadLegacyRegistryValue(UserAccessToken) is byte[] data)
+        {
+            var previousToken = data.Length == 0 ? default : DeserializeUserToken(UnprotectToken(data));
+            await SetUserTokenAsync(previousToken).ConfigureAwait(false);
+            return previousToken;
+        }
 #endif
         string serialized;
         try
@@ -103,6 +112,37 @@ public class SettingsService : ISettingsService
     }
 
 #if WINDOWS
+    private static string ReadSessionValue(string name)
+    {
+        try
+        {
+            var credential = new Windows.Security.Credentials.PasswordVault().Retrieve(SessionVaultResource, name);
+            credential.RetrievePassword();
+            return credential.Password;
+        }
+        catch (Exception error) when (error.HResult == CredentialNotFound)
+        {
+            return null;
+        }
+    }
+
+    private static void WriteSessionValue(string name, string value) =>
+        new Windows.Security.Credentials.PasswordVault().Add(
+            new Windows.Security.Credentials.PasswordCredential(SessionVaultResource, name, value));
+
+    private static object ReadLegacyRegistryValue(string name)
+    {
+        try
+        {
+            using var session = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(SessionRegistryPath);
+            return session?.GetValue(name);
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            return null;
+        }
+    }
+
     private static byte[] ProtectToken(string value) => System.Security.Cryptography.ProtectedData.Protect(
         System.Text.Encoding.UTF8.GetBytes(value), null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
 
@@ -161,14 +201,22 @@ public class SettingsService : ISettingsService
         get
         {
 #if WINDOWS
-            using var session = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(SessionRegistryPath);
-            if (session.GetValue(MachineIdKey) is string saved && !string.IsNullOrWhiteSpace(saved)) return saved;
-            string legacy;
-            try { legacy = Preferences.Get(MachineIdKey, string.Empty); }
-            catch (Exception error) when (error is UnauthorizedAccessException or IOException) { legacy = string.Empty; }
-            var id = string.IsNullOrWhiteSpace(legacy) ? Guid.NewGuid().ToString("N") : legacy;
-            session.SetValue(MachineIdKey, id);
-            return id;
+            lock (MachineIdGate)
+            {
+                var id = ReadSessionValue(MachineIdKey);
+                if (!string.IsNullOrWhiteSpace(id)) return id;
+
+                id = ReadLegacyRegistryValue(MachineIdKey) as string;
+                if (string.IsNullOrWhiteSpace(id))
+                {
+                    try { id = Preferences.Get(MachineIdKey, string.Empty); }
+                    catch (Exception error) when (error is UnauthorizedAccessException or IOException) { }
+                }
+
+                if (string.IsNullOrWhiteSpace(id)) id = Guid.NewGuid().ToString("N");
+                WriteSessionValue(MachineIdKey, id);
+                return id;
+            }
 #else
             var id = Preferences.Get("machine_id", string.Empty);
             if (string.IsNullOrWhiteSpace(id))

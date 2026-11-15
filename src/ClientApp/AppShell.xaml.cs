@@ -71,6 +71,18 @@ public partial class AppShell : Shell
             await GoToAsync("//Main/Map");
         });
     }
+    internal void RemoveCatalogRegistrationPages()
+    {
+        var catalog = Items.FirstOrDefault(item => item.Route == "Main")?.Items
+            .FirstOrDefault(section => section.Items.Any(content => content.Route == "Catalog"));
+        if (catalog is null) return;
+
+        // The inactive tab keeps its own stack when login navigates to Map.
+        var registrationPages = catalog.Navigation.NavigationStack.OfType<RegistrationView>().ToArray();
+        foreach (var page in registrationPages)
+            catalog.Navigation.RemovePage(page);
+    }
+
     public void SetPlatformAdmin(bool value)
     {
         if (IsPlatformAdmin == value) return;
