@@ -147,7 +147,13 @@ public partial class NotificationsViewModel : ViewModelBase
         try
         {
             if(_mailbox is null||!await IsSameAccountAsync()){ErrorMessage="请正常登录后保存草稿。";return;}
-            await SaveDraftLocallyAsync();Message="草稿已保存到当前账号的本地信箱。";
+            await SaveDraftLocallyAsync();
+            Message = _local switch
+            {
+                MemoryLocalMessageStore => "草稿仅保留在本次运行中，关闭应用后会丢失。",
+                LocalMessageStore { IsTemporary: true } => "草稿已保存到临时目录，系统清理缓存后可能丢失。",
+                _ => "草稿已保存到当前账号的本地信箱。"
+            };
         }
         catch(Exception ex){ErrorMessage="草稿本地保存失败："+ex.Message;}
     }

@@ -306,6 +306,9 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddSingleton<BasketViewModel>();
         mauiAppBuilder.Services.AddSingleton<CatalogViewModel>();
         mauiAppBuilder.Services.AddTransient<NotificationsViewModel>();
+        mauiAppBuilder.Services.AddSingleton<ILocalMessageStore>(services =>
+            LocalMessageStorePath.CreateStore(LocalMessageStorePath.Resolve(
+                services.GetRequiredService<ILogger<LocalMessageStore>>())));
         mauiAppBuilder.Services.AddTransient<CatalogItemViewModel>();
         mauiAppBuilder.Services.AddSingleton<MapViewModel>();
         mauiAppBuilder.Services.AddSingleton<ProfileViewModel>();

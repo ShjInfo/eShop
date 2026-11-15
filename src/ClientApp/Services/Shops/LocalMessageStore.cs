@@ -31,8 +31,10 @@ public interface ILocalMessageStore
     Task<string> PrepareOpenFileAsync(string subject,string userName,MessageAttachmentInfo info,MessageAttachmentFile file);
 }
 
-public sealed class LocalMessageStore(string root) : ILocalMessageStore
+public sealed class LocalMessageStore(string root, bool isTemporary = false) : ILocalMessageStore
 {
+    public bool IsTemporary { get; } = isTemporary;
+
     public Task RemoveFileAsync(string subject,string userName,Guid id)
     {
         var folder=Path.Combine(Folder(subject,userName),"attachments");var path=Path.Combine(folder,id.ToString("N"));
