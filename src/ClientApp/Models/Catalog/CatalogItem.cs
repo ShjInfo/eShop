@@ -6,6 +6,7 @@ public class CatalogItem
     public Guid ShopKey { get; set; }
     public int Id { get; set; }
     public int ShopId { get; set; }
+    public string[] Tags { get; set; } = [];
     public string Name { get; set; }
     
     public string Description { get; set; }

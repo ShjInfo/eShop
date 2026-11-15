@@ -358,4 +358,14 @@
   </ItemGroup>
   <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="Models/StoreCommerceContracts.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shared/SupplierContracts.cs" Link="SupplierContracts.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../Shared/CurrencyDisplayContracts.cs" Link="CurrencyDisplayContracts.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../Shared/ShopCoupon.cs" Link="ShopCoupon.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../Shared/ShopBundle.cs" Link="ShopBundle.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../ShopHost.Agent/Contracts.cs" Link="Models/shops/SelfHostingContracts.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/ShopCapabilityContracts.cs" Link="Models/ShopCapabilityContracts.cs" />
+    <Compile Include="../Shared/ShopOpeningContracts.cs" Link="Models/ShopOpeningContracts.cs" />
+  </ItemGroup>
 </Project>
