@@ -260,10 +260,10 @@
                                         </Grid>
 
                                         <!--
-                                          L2 子项区：仅母项展开时 HasChildren 为真，整块随之显隐。
+                                          L2 子项区：整块随分组展开状态显隐，保留已有子项。
                                           透明底使子项平贴侧栏，左侧导引线保留归属提示。
                                         -->
-                                        <Border IsVisible="{Binding HasChildren}" Style="{StaticResource NavChildWellStyle}">
+                                        <Border IsVisible="{Binding HasVisibleChildren}" Style="{StaticResource NavChildWellStyle}">
                                             <Grid ColumnDefinitions="2,*" ColumnSpacing="7">
                                                 <BoxView Style="{StaticResource NavChildRailStyle}">
                                                     <BoxView.Triggers>

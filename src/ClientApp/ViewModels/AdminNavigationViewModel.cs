@@ -23,10 +23,15 @@ public partial class AdminNavigationItem(string key,string title,string compactT
     // 窄栏（收起态，约 64px）只显示两字简称，此时不能沿用展开态的左内边距与左对齐，
     // 否则文字会顶出可视宽度。由 ViewModel 统一按 IsExpanded 下发，界面只管照做。
     [ObservableProperty] private bool _isCompactDisplay;
-    public bool HasChildren=>Children.Count>0;
+    public bool HasVisibleChildren => IsGroupHeader && IsGroupExpanded && Children.Count > 0;
     public string ChevronGlyph=>IsGroupExpanded?"▾":"▸";
-    partial void OnIsGroupExpandedChanged(bool value)=>OnPropertyChanged(nameof(ChevronGlyph));
-    partial void OnChildrenChanged(IReadOnlyList<AdminNavigationItem> value)=>OnPropertyChanged(nameof(HasChildren));
+    partial void OnIsGroupHeaderChanged(bool value) => OnPropertyChanged(nameof(HasVisibleChildren));
+    partial void OnIsGroupExpandedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ChevronGlyph));
+        OnPropertyChanged(nameof(HasVisibleChildren));
+    }
+    partial void OnChildrenChanged(IReadOnlyList<AdminNavigationItem> value) => OnPropertyChanged(nameof(HasVisibleChildren));
 }
 
 public sealed class AdminNavigationExpansionState
@@ -309,10 +314,10 @@ public partial class AdminNavigationViewModel : ObservableObject
             var accordionOpen=IsShopGroupExpanded||query.Length>0;
             // 展开箭头改由 ChevronGlyph 单独绑定，标题文字不再掺入图形符号。
             shopGroup.DisplayTitle=IsExpanded ? shopGroup.Title : shopGroup.CompactTitle;
-            // 收起态（窄栏 64px）只显示顶层紧凑项，不渲染子树 —— 否则整棵树会挤进 64px 宽里。
+            // 折叠只隐藏子树，保留当前 WinUI 导航元素。
             shopGroup.IsGroupHeader=IsExpanded;
             shopGroup.IsGroupExpanded=accordionOpen;
-            shopGroup.Children=(IsExpanded&&accordionOpen) ? shops : Array.Empty<AdminNavigationItem>();
+            SetChildren(shopGroup, shops);
             // 母项自己不指向任何页面，所以 IsSelected 恒为 false；
             // 「子树里有当前页」由 HasActiveChild 表达，判断仍基于全部项，
             // 这样即便搜索把子项过滤掉了，母项照样能提示命中。
@@ -327,7 +332,7 @@ public partial class AdminNavigationViewModel : ObservableObject
             _productTemplateGroup.DisplayTitle=IsExpanded?"商品模板":"模板";
             _productTemplateGroup.IsGroupHeader=IsExpanded;
             _productTemplateGroup.IsGroupExpanded=open;
-            _productTemplateGroup.Children=IsExpanded&&open?templates:Array.Empty<AdminNavigationItem>();
+            SetChildren(_productTemplateGroup, templates);
             _productTemplateGroup.IsSelected=false;
             _productTemplateGroup.HasActiveChild=_items.Any(item=>item.Group=="商品模板"&&item.Key==SelectedKey);
             menu.Add(_productTemplateGroup);
@@ -339,7 +344,7 @@ public partial class AdminNavigationViewModel : ObservableObject
             _systemMaintenanceGroup.DisplayTitle=IsExpanded?"系统维护":"系统";
             _systemMaintenanceGroup.IsGroupHeader=IsExpanded;
             _systemMaintenanceGroup.IsGroupExpanded=open;
-            _systemMaintenanceGroup.Children=IsExpanded&&open?maintenance:Array.Empty<AdminNavigationItem>();
+            SetChildren(_systemMaintenanceGroup, maintenance);
             _systemMaintenanceGroup.IsSelected=false;
             _systemMaintenanceGroup.HasActiveChild=_items.Any(item=>item.Group=="系统维护"&&item.Key==SelectedKey);
             menu.Add(_systemMaintenanceGroup);
@@ -351,7 +356,7 @@ public partial class AdminNavigationViewModel : ObservableObject
             _customerGroup.DisplayTitle=IsExpanded?"客户管理":"客户";
             _customerGroup.IsGroupHeader=IsExpanded;
             _customerGroup.IsGroupExpanded=open;
-            _customerGroup.Children=IsExpanded&&open?customers:Array.Empty<AdminNavigationItem>();
+            SetChildren(_customerGroup, customers);
             _customerGroup.IsSelected=false;
             _customerGroup.HasActiveChild=_items.Any(item=>item.Group=="客户管理"&&item.Key==SelectedKey);
             menu.Add(_customerGroup);
@@ -364,7 +369,7 @@ public partial class AdminNavigationViewModel : ObservableObject
             _shopProductGroup.IsGroupHeader=IsExpanded;
             _shopProductGroup.IsGroupExpanded=open;
             _shopProductGroup.IsCompactDisplay=!IsExpanded;
-            _shopProductGroup.Children=IsExpanded&&open?products:Array.Empty<AdminNavigationItem>();
+            SetChildren(_shopProductGroup, products);
             _shopProductGroup.IsSelected=false;
             _shopProductGroup.HasActiveChild=_items.Any(item=>item.Group=="商品管理"&&item.Key==SelectedKey);
             menu.Add(_shopProductGroup);
@@ -377,7 +382,7 @@ public partial class AdminNavigationViewModel : ObservableObject
             _shopOrderGroup.IsGroupHeader=IsExpanded;
             _shopOrderGroup.IsGroupExpanded=open;
             _shopOrderGroup.IsCompactDisplay=!IsExpanded;
-            _shopOrderGroup.Children=IsExpanded&&open?orders:Array.Empty<AdminNavigationItem>();
+            SetChildren(_shopOrderGroup, orders);
             _shopOrderGroup.IsSelected=false;
             _shopOrderGroup.HasActiveChild=_items.Any(item=>item.Group=="订单管理"&&item.Key==SelectedKey);
             menu.Add(_shopOrderGroup);
@@ -390,7 +395,7 @@ public partial class AdminNavigationViewModel : ObservableObject
             _shopFinanceGroup.IsGroupHeader=IsExpanded;
             _shopFinanceGroup.IsGroupExpanded=open;
             _shopFinanceGroup.IsCompactDisplay=!IsExpanded;
-            _shopFinanceGroup.Children=IsExpanded&&open?finance:Array.Empty<AdminNavigationItem>();
+            SetChildren(_shopFinanceGroup, finance);
             _shopFinanceGroup.IsSelected=false;
             _shopFinanceGroup.HasActiveChild=_items.Any(item=>item.Group=="财务管理"&&item.Key==SelectedKey);
             menu.Add(_shopFinanceGroup);
@@ -403,7 +408,7 @@ public partial class AdminNavigationViewModel : ObservableObject
             _shopCustomerGroup.IsGroupHeader=IsExpanded;
             _shopCustomerGroup.IsGroupExpanded=open;
             _shopCustomerGroup.IsCompactDisplay=!IsExpanded;
-            _shopCustomerGroup.Children=IsExpanded&&open?shopCustomers:Array.Empty<AdminNavigationItem>();
+            SetChildren(_shopCustomerGroup, shopCustomers);
             _shopCustomerGroup.IsSelected=false;
             _shopCustomerGroup.HasActiveChild=_items.Any(item=>item.Group=="店铺客户管理"&&item.Key==SelectedKey);
             menu.Add(_shopCustomerGroup);
@@ -416,14 +421,22 @@ public partial class AdminNavigationViewModel : ObservableObject
             _shopPromotionGroup.IsGroupHeader=IsExpanded;
             _shopPromotionGroup.IsGroupExpanded=open;
             _shopPromotionGroup.IsCompactDisplay=!IsExpanded;
-            _shopPromotionGroup.Children=IsExpanded&&open?promotions:Array.Empty<AdminNavigationItem>();
+            SetChildren(_shopPromotionGroup, promotions);
             _shopPromotionGroup.IsSelected=false;
             _shopPromotionGroup.HasActiveChild=_items.Any(item=>item.Group=="促销活动"&&item.Key==SelectedKey);
             menu.Add(_shopPromotionGroup);
         }
         menu.AddRange(items.Where(item=>item.Group!="店铺管理"&&item.Group!="商品模板"&&item.Group!="系统维护"&&item.Group!="客户管理"&&item.Group!="商品管理"&&item.Group!="订单管理"&&item.Group!="财务管理"&&item.Group!="店铺客户管理"&&item.Group!="促销活动"));
-        MenuItems=menu;
+        // Do not replace the layout containing the button that is handling Clicked.
+        if (!MenuItems.SequenceEqual(menu))
+            MenuItems = menu;
     }
+    private static void SetChildren(AdminNavigationItem group, IReadOnlyList<AdminNavigationItem> children)
+    {
+        if (!group.Children.SequenceEqual(children))
+            group.Children = children;
+    }
+
     private void NotifySelection()
     {
         foreach(var name in new[]{nameof(CurrentTitle),nameof(ShowCheckout),nameof(ShowProductAttributes),nameof(ShowCombinations),nameof(ShowShopSection)})OnPropertyChanged(name);

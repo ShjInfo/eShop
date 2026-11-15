@@ -65,7 +65,8 @@ public class CatalogViewModelTests
         await catalogViewModel.InitializeAsync();
 
         Assert.AreEqual("佳庭源", catalogViewModel.ShopName);
-        Assert.AreEqual("jiatingyuan_catalog.svg", catalogViewModel.ShopLogo);
+        // MauiImage converts the source SVG to a PNG used by the runtime Image control.
+        Assert.AreEqual("jiatingyuan_catalog.png", catalogViewModel.ShopLogo);
         Assert.AreEqual(string.Empty, catalogViewModel.CustomerName);
         Assert.IsFalse(catalogViewModel.IsAuthenticated);
     }
@@ -246,7 +247,7 @@ public class CatalogViewModelTests
     }
 
     [TestMethod]
-    public async Task SettingBadgeCountPropertyShouldRaisePropertyChanged()
+    public void SettingBadgeCountPropertyShouldRaisePropertyChanged()
     {
         bool invoked = false;
 
@@ -259,7 +260,7 @@ public class CatalogViewModelTests
                 invoked = true;
             }
         };
-        await catalogViewModel.InitializeAsync();
+        catalogViewModel.BadgeCount = 1;
 
         Assert.IsTrue(invoked);
     }

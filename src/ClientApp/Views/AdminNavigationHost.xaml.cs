@@ -6,12 +6,38 @@ namespace eShop.ClientApp.Views;
 // Keep navigation outside each editor so its original binding context and controls survive toggling.
 public partial class AdminNavigationHost : ContentView
 {
-    private static readonly AdminNavigationExpansionState ExpansionState = new(
-        (key, fallback) => Preferences.Default.Get(key, fallback),
-        (key, value) => Preferences.Default.Set(key, value));
+    private const string SidebarExpandedPreference = "AdminSidebarExpanded";
+    private static bool? _desktopSidebarExpanded;
+    private static readonly AdminNavigationExpansionState ExpansionState = new(ReadPreference, SavePreference);
+
+    private static bool DesktopSidebarExpanded =>
+        _desktopSidebarExpanded ?? ReadPreference(SidebarExpandedPreference, true);
+
+    private static bool ReadPreference(string key, bool fallback)
+    {
+        try { return Preferences.Default.Get(key, fallback); }
+        catch (Exception error) when (IsPreferenceUnavailable(error))
+        {
+            System.Diagnostics.Debug.WriteLine($"Unable to read navigation preference {key}: {error}");
+            return fallback;
+        }
+    }
+
+    private static void SavePreference(string key, bool value)
+    {
+        try { Preferences.Default.Set(key, value); }
+        catch (Exception error) when (IsPreferenceUnavailable(error))
+        {
+            System.Diagnostics.Debug.WriteLine($"Unable to save navigation preference {key}: {error}");
+        }
+    }
+
+    private static bool IsPreferenceUnavailable(Exception error) =>
+        error is UnauthorizedAccessException or IOException ||
+        error is System.Runtime.InteropServices.COMException { HResult: unchecked((int)0x80070005) };
 
     internal static AdminNavigationViewModel CreateNavigation()
-        => new(Preferences.Default.Get("AdminSidebarExpanded", true), ExpansionState);
+        => new(DesktopSidebarExpanded, ExpansionState);
 
     private readonly ContentPage _owner;
     private readonly AdminNavigationViewModel _navigation;
@@ -109,7 +135,7 @@ public partial class AdminNavigationHost : ContentView
         _navigation.RestoreGroupExpansion();
         var shell = Shell.Current as AppShell;
         _navigation.ConfigureAccess(shell?.IsPlatformAdmin == true, shell?.IsShopAdmin == true, shell?.ShopStaffOnly == true);
-        _navigation.RestoreExpanded(Preferences.Default.Get("AdminSidebarExpanded", true));
+        _navigation.RestoreExpanded(DesktopSidebarExpanded);
         if (_currentSection is not null)
             _navigation.SetCurrentSection(_currentSection, revealGroup: false);
         _navigation.SetViewport(Width);
@@ -119,7 +145,10 @@ public partial class AdminNavigationHost : ContentView
     {
         _navigation.ToggleSidebar();
         if (!_navigation.IsNarrow)
-            Preferences.Default.Set("AdminSidebarExpanded", _navigation.IsExpanded);
+        {
+            _desktopSidebarExpanded = _navigation.IsExpanded;
+            SavePreference(SidebarExpandedPreference, _navigation.IsExpanded);
+        }
     }
 
     private void OnDismissNavigationTapped(object sender, TappedEventArgs e) => _navigation.CloseOverlay();

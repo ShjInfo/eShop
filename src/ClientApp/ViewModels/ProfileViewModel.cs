@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -20,7 +20,7 @@ namespace eShop.ClientApp.ViewModels;
 
 public partial class ProfileViewModel : ViewModelBase
 {
-    private const string SavedAddressesKey = "profile_addresses";
+    private string _addressCustomerId;
     private const string SavedAvatarPathKey = "profile_avatar_path";
     private readonly IAppEnvironmentService _appEnvironmentService;
     private readonly IRequestProvider _requestProvider;
@@ -53,9 +53,47 @@ public partial class ProfileViewModel : ViewModelBase
     [ObservableProperty] private string _usernameMessage;
     [ObservableProperty] private bool _isSavingProfile;
     [ObservableProperty] private string _profileMessage;
-    [ObservableProperty] private string _resetUserId;
-    [ObservableProperty] private string _resetPassword = "123456";
-    [ObservableProperty] private string _resetMessage;
+    [ObservableProperty] private string _contactVerificationCode="";
+    [ObservableProperty] private string _contactVerificationMessage="";
+    [ObservableProperty] private bool _isVerifyingContact;
+    private Guid _contactVerificationChallenge;
+
+    [RelayCommand] private Task VerifyEmailAsync()=>SendContactVerificationAsync("email");
+    [RelayCommand] private Task VerifyPhoneAsync()=>SendContactVerificationAsync("sms");
+    private async Task SendContactVerificationAsync(string channel)
+    {
+        if(IsVerifyingContact)return;
+        var editable=channel=="email"?EditableEmail:EditablePhoneNumber;
+        var saved=channel=="email"?User.Email:User.PhoneNumber;
+        if(string.IsNullOrWhiteSpace(saved)||!string.Equals(editable?.Trim(),saved?.Trim(),StringComparison.OrdinalIgnoreCase))
+        {ContactVerificationMessage="请先保存当前邮箱或手机号，再发送验证。";return;}
+        IsVerifyingContact=true;
+        try
+        {
+            var result=await _appEnvironmentService.IdentityService.RequestBindingCodeAsync(channel);
+            _contactVerificationChallenge=result.ChallengeId;ContactVerificationCode="";ContactVerificationMessage=result.Message;
+        }
+        catch(Exception ex){ContactVerificationMessage=ex is HttpRequestException or TaskCanceledException?"验证码服务暂不可用，请稍后重试。":ex.Message;}
+        finally{IsVerifyingContact=false;}
+    }
+
+    [RelayCommand]
+    private async Task ConfirmContactVerificationAsync()
+    {
+        if(IsVerifyingContact)return;
+        if(_contactVerificationChallenge==Guid.Empty||string.IsNullOrWhiteSpace(ContactVerificationCode))
+        {ContactVerificationMessage="请先发送并填写验证码。";return;}
+        IsVerifyingContact=true;
+        try
+        {
+            var result=await _appEnvironmentService.IdentityService.VerifyContactCodeAsync(new(_contactVerificationChallenge,ContactVerificationCode.Trim()),true);
+            _contactVerificationChallenge=Guid.Empty;ContactVerificationCode="";ContactVerificationMessage=result.Message;
+            await _appEnvironmentService.IdentityService.RefreshSessionAsync();
+            User=UserInfo.UpdateModel(await _appEnvironmentService.IdentityService.GetUserInfoAsync());
+        }
+        catch(Exception ex){ContactVerificationMessage=ex is HttpRequestException or TaskCanceledException?"验证结果暂未确认，请稍后刷新个人资料。":ex.Message;}
+        finally{IsVerifyingContact=false;}
+    }
     [ObservableProperty] private string _currentPassword;
     [ObservableProperty] private string _newPassword;
     [ObservableProperty] private string _confirmPassword;
@@ -83,8 +121,32 @@ public partial class ProfileViewModel : ViewModelBase
     [ObservableProperty] private bool _isCityPickerVisible;
     [ObservableProperty] private AddressBookEntry _editingAddress;
 
-    public ProfileViewModel(IAppEnvironmentService appEnvironmentService, IRequestProvider requestProvider, ISettingsService settingsService, INavigationService navigationService, IMediaPicker mediaPicker, IUserFeedbackService feedbackService) : base(navigationService)
-    { _appEnvironmentService = appEnvironmentService; _requestProvider = requestProvider; _settingsService = settingsService; _mediaPicker = mediaPicker; _feedbackService = feedbackService; }
+    public ShopApplicationStatusViewModel ShopApplicationStatus { get; }
+
+    public ProfileViewModel(IAppEnvironmentService appEnvironmentService, IRequestProvider requestProvider, ISettingsService settingsService, INavigationService navigationService, IMediaPicker mediaPicker, IUserFeedbackService feedbackService, ShopApplicationStatusViewModel shopApplicationStatus) : base(navigationService)
+    {
+        ShopApplicationStatus = shopApplicationStatus;
+        ShopApplicationStatus.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ShopApplicationStatus.HasApplications)) OnPropertyChanged(nameof(CanApplyShop));
+        };
+        _appEnvironmentService = appEnvironmentService; _requestProvider = requestProvider; _settingsService = settingsService; _mediaPicker = mediaPicker; _feedbackService = feedbackService;
+        WeakReferenceMessenger.Default.Register<ProfileViewModel, UserProfileUpdatedMessage>(this, (recipient, message) =>
+        {
+            _ = MainThread.InvokeOnMainThreadAsync(async () =>
+            {
+            var current = await recipient._appEnvironmentService.IdentityService.GetUserInfoAsync();
+            recipient.ShopApplicationStatus.ResetForUser(current);
+            if (current.UserId == recipient._addressCustomerId) return;
+            recipient.Addresses.Clear();
+            recipient.SelectedAddress = null;
+            recipient.EditingAddress = null;
+            recipient.ClearAddressDraft();
+            recipient._addressCustomerId = null;
+            recipient.IsInitialized = false;
+            });
+        });
+    }
 
     private readonly List<ChinaRegionNode> _chinaRegions = new();
     public ObservableCollection<AddressBookEntry> Addresses { get; } = new();
@@ -96,7 +158,7 @@ public partial class ProfileViewModel : ViewModelBase
     public string PlatformRole => IsLoadingIdentity || string.IsNullOrWhiteSpace(User.UserId) ? string.Empty : User.PlatformRole;
     public string AddressText => string.Join(", ", new[] { User.Street, User.Address, User.State, User.ZipCode, User.Country }.Where(x => !string.IsNullOrWhiteSpace(x)));
     public string MaskedCardNumber => string.IsNullOrWhiteSpace(User.CardNumber) ? string.Empty : User.CardNumber.Length <= 4 ? User.CardNumber : $"•••• •••• •••• {User.CardNumber[^4..]}";
-    public bool CanApplyShop => !IsShopManager;
+    public bool CanApplyShop => !IsShopManager || ShopApplicationStatus.HasApplications;
     public bool IsPlatformAdmin => User.Roles.Any(role => role.Contains("Admin", StringComparison.OrdinalIgnoreCase));
     public string SelectedProvinceName => SelectedProvince?.Name ?? "请选择省";
     public string SelectedCityName => SelectedCity?.Name ?? "请选择市";
@@ -109,14 +171,37 @@ public partial class ProfileViewModel : ViewModelBase
 
     public override async Task InitializeAsync()
     {
-        if (IsInitialized) return;
+        var current = await _appEnvironmentService.IdentityService.GetUserInfoAsync();
+        ShopApplicationStatus.ResetForUser(current);
+        if (IsInitialized && _addressCustomerId == current.UserId)
+        {
+            await ShopApplicationStatus.InitializeAsync();
+            return;
+        }
+        Addresses.Clear(); SelectedAddress = null; EditingAddress = null; ClearAddressDraft();
+        _addressCustomerId = current.UserId;
         AvatarPath = Preferences.Get(SavedAvatarPathKey, string.Empty);
         IsLoadingIdentity = true;
         OnPropertyChanged(nameof(PlatformRole));
         await LoadChinaRegionsAsync();
         try
         {
+            await _appEnvironmentService.IdentityService.RefreshSessionAsync();
             User = UserInfo.UpdateModel(await _appEnvironmentService.IdentityService.GetUserInfoAsync());
+            var isAuthenticated = !User.IsGuestIdentity && !string.IsNullOrWhiteSpace(User.UserId);
+            NavigationService.SetAuthenticationState(isAuthenticated);
+            if (Shell.Current is AppShell shell)
+            {
+                var managementTab = Services.Navigation.ManagementNavigationPolicy.GetTab(User.Roles);
+                shell.SetPlatformAdmin(isAuthenticated && managementTab == Services.Navigation.ManagementTab.Maintenance);
+                if (isAuthenticated && managementTab == Services.Navigation.ManagementTab.Operations)
+                    shell.SetShopAdmin(true);
+                else if (!isAuthenticated || managementTab == Services.Navigation.ManagementTab.Maintenance || !shell.ShopStaffOnly)
+                    shell.SetShopAdmin(false);
+                var catalog = shell.Handler?.MauiContext?.Services.GetService(typeof(CatalogViewModel)) as CatalogViewModel;
+                catalog?.SetAuthenticationState(isAuthenticated);
+            }
+            _addressCustomerId = User.UserId;
             if (string.IsNullOrWhiteSpace(User.UserId) && !User.IsGuestIdentity)
                 User = UserInfo.UpdateModel(new UserInfo { IsGuest = true, Roles = new[] { "Guests" } });
         }
@@ -137,9 +222,10 @@ public partial class ProfileViewModel : ViewModelBase
         SelectedCountry = CountryOptions.FirstOrDefault(x => x.Name == User.Country) ?? CountryOptions[0];
         SelectedProvince = ProvinceOptions.FirstOrDefault(x => x.Name == User.State);
         SelectedCity = CityOptions.FirstOrDefault(x => x.Name == User.Address);
-        IsShopManager = User.Roles.Any(role => role.Equals("ShopManager", StringComparison.OrdinalIgnoreCase) || role.Equals("Admin", StringComparison.OrdinalIgnoreCase) || role.Equals("店铺管理员", StringComparison.OrdinalIgnoreCase));
+        IsShopManager = User.Roles.Any(eShop.ClientApp.Services.Navigation.ManagementNavigationPolicy.IsShopAdministrator);
         IsLoadingIdentity = false;
         OnPropertyChanged(nameof(DisplayName)); OnPropertyChanged(nameof(AccountName)); OnPropertyChanged(nameof(PlatformRole)); OnPropertyChanged(nameof(AddressText)); OnPropertyChanged(nameof(MaskedCardNumber)); OnPropertyChanged(nameof(CanApplyShop));
+        await ShopApplicationStatus.InitializeAsync();
         // Orders are secondary profile data; do not block identity rendering on them.
         var orders = Array.Empty<eShop.ClientApp.Models.Orders.Order>();
         try
@@ -149,9 +235,9 @@ public partial class ProfileViewModel : ViewModelBase
         }
         catch { }
         Addresses.Clear();
-        var saved = Preferences.Get(SavedAddressesKey, string.Empty);
-        if (!string.IsNullOrWhiteSpace(saved))
-            foreach (var address in JsonSerializer.Deserialize<List<AddressBookEntry>>(saved) ?? []) { address.HasOrders = orders.Any(order => order.AddressId == address.Id); Addresses.Add(address); }
+        var token = await _appEnvironmentService.IdentityService.GetAuthTokenAsync();
+        var addresses = await _requestProvider.GetAsync<List<AddressBookEntry>>($"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/account/addresses", token);
+        foreach (var address in addresses ?? []) { address.HasOrders = orders.Any(order => order.AddressId == address.Id); Addresses.Add(address); }
     }
 
     [RelayCommand]
@@ -225,6 +311,7 @@ public partial class ProfileViewModel : ViewModelBase
             var token = await _appEnvironmentService.IdentityService.GetAuthTokenAsync();
             var endpoint = $"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/account/username";
             var response = await _requestProvider.PostAsync<UpdateUsernameRequest, UpdateUsernameResponse>(endpoint, new UpdateUsernameRequest(EditableUsername.Trim()), token);
+            await _appEnvironmentService.IdentityService.RefreshSessionAsync();
             User = UserInfo.UpdateModel(await _appEnvironmentService.IdentityService.GetUserInfoAsync());
             EditableUsername = User.PreferredUsername ?? string.Empty;
             OnPropertyChanged(nameof(DisplayName)); OnPropertyChanged(nameof(AccountName)); OnPropertyChanged(nameof(PlatformRole));
@@ -259,6 +346,7 @@ public partial class ProfileViewModel : ViewModelBase
                 new UpdateProfileRequest(EditableNickname.Trim(), EditableEmail?.Trim(), EditablePhoneNumber?.Trim()),
                 token);
 
+            await _appEnvironmentService.IdentityService.RefreshSessionAsync();
             User = UserInfo.UpdateModel(await _appEnvironmentService.IdentityService.GetUserInfoAsync());
             EditableNickname = User.Name ?? string.Empty;
             EditableEmail = User.Email ?? string.Empty;
@@ -275,18 +363,6 @@ public partial class ProfileViewModel : ViewModelBase
             ProfileMessage = _feedbackService.PublishException(ex, "个人资料更新失败", "个人资料更新失败，请检查网络后重试。").Message;
         }
         finally { IsSavingProfile = false; }
-    }
-    [RelayCommand] private async Task ResetCustomerPasswordAsync()
-    {
-        if (!IsPlatformAdmin || string.IsNullOrWhiteSpace(ResetUserId)) return;
-        try
-        {
-            var token = await _appEnvironmentService.IdentityService.GetAuthTokenAsync();
-            var uri = $"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/admin/users/{Uri.EscapeDataString(ResetUserId.Trim())}/reset-password";
-            var result = await _requestProvider.PostAsync<PasswordResetRequest, PasswordResetResponse>(uri, new PasswordResetRequest(ResetUserId.Trim(), string.IsNullOrWhiteSpace(ResetPassword) ? "123456" : ResetPassword), token);
-            ResetMessage = _feedbackService.Publish(result is null ? FeedbackLevel.Error : FeedbackLevel.Success, "密码复位", result?.Message ?? "密码复位失败").Message;
-        }
-        catch (Exception ex) { ResetMessage = _feedbackService.PublishException(ex, "密码复位失败", "密码复位失败，请稍后重试。").Message; }
     }
     [RelayCommand] private async Task ChangePasswordAsync()
     {
@@ -305,27 +381,44 @@ public partial class ProfileViewModel : ViewModelBase
         }
         catch (Exception ex) { PasswordMessage = _feedbackService.PublishException(ex, "密码修改失败", "密码修改失败，请稍后重试。").Message; }
     }
-    [RelayCommand] private void AddAddress()
+    [RelayCommand] private async Task AddAddress()
     {
         if (string.IsNullOrWhiteSpace(AddressStreet)) return;
         if (EditingAddress is not null) { var changed = HasAddressChanged(EditingAddress); if (EditingAddress.HasOrders && changed) { var newName = !string.IsNullOrWhiteSpace(AddressName) && !string.Equals(AddressName.Trim(), EditingAddress.Name, StringComparison.OrdinalIgnoreCase) ? AddressName.Trim() : UniqueAddressName(EditingAddress.Name); Addresses.Add(CreateAddress(newName)); } else UpdateAddress(EditingAddress); EditingAddress = null; } else { Addresses.Add(CreateAddress(AddressName?.Trim())); }
-        SaveAddresses(); ClearAddressDraft(); IsAddressEditorVisible = false;
+        if (await SaveAddressesAsync()) { ClearAddressDraft(); IsAddressEditorVisible = false; }
     }
     [RelayCommand] private void EditAddress(AddressBookEntry address) { if (address is null) return; EditingAddress = address; IsAddressEditorVisible = true; AddressName = address.Name; RecipientName = address.RecipientName; AddressPhone = address.Phone; AddressStreet = address.Street; AddressCity = address.City; AddressState = address.State; AddressZipCode = address.ZipCode; AddressCountry = address.Country; SelectedCountry = CountryOptions.FirstOrDefault(x => x.Name == address.Country) ?? CountryOptions[0]; SelectedProvince = ProvinceOptions.FirstOrDefault(x => x.Name == address.State); SelectedCity = CityOptions.FirstOrDefault(x => x.Name == address.City); SelectedCounty = CountyOptions.FirstOrDefault(x => x.Name == address.County); }
-    [RelayCommand] private void DeleteAddress(AddressBookEntry address) { if (address is null || address.HasOrders) return; Addresses.Remove(address); if (address.IsDefault && Addresses.Count > 0) Addresses[0].IsDefault = true; SaveAddresses(); }
-    [RelayCommand] private void SetDefaultAddress(AddressBookEntry address) { if (address is null) return; foreach (var item in Addresses) item.IsDefault = item == address; SaveAddresses(); }
+    [RelayCommand] private async Task DeleteAddress(AddressBookEntry address) { if (address is null || address.HasOrders) return; Addresses.Remove(address); if (address.IsDefault && Addresses.Count > 0) Addresses[0].IsDefault = true; await SaveAddressesAsync(); }
+    [RelayCommand] private async Task SetDefaultAddress(AddressBookEntry address) { if (address is null) return; foreach (var item in Addresses) item.IsDefault = item == address; await SaveAddressesAsync(); }
     private AddressBookEntry CreateAddress(string name) => new() { Name = name, RecipientName = RecipientName?.Trim(), Phone = AddressPhone?.Trim(), Street = AddressStreet.Trim(), City = SelectedCity?.Name ?? AddressCity?.Trim(), County = SelectedCounty?.Name, State = SelectedProvince?.Name ?? AddressState?.Trim(), ZipCode = AddressZipCode?.Trim(), Country = SelectedCountry?.Name ?? AddressCountry?.Trim(), IsDefault = Addresses.Count == 0 };
     private bool HasAddressChanged(AddressBookEntry address) => !string.Equals(address.Phone, AddressPhone?.Trim(), StringComparison.OrdinalIgnoreCase) || !string.Equals(address.Street, AddressStreet?.Trim(), StringComparison.OrdinalIgnoreCase) || !string.Equals(address.City, SelectedCity?.Name ?? AddressCity?.Trim(), StringComparison.OrdinalIgnoreCase) || !string.Equals(address.County, SelectedCounty?.Name, StringComparison.OrdinalIgnoreCase) || !string.Equals(address.State, SelectedProvince?.Name ?? AddressState?.Trim(), StringComparison.OrdinalIgnoreCase) || !string.Equals(address.ZipCode, AddressZipCode?.Trim(), StringComparison.OrdinalIgnoreCase) || !string.Equals(address.Country, SelectedCountry?.Name ?? AddressCountry?.Trim(), StringComparison.OrdinalIgnoreCase);
     private void UpdateAddress(AddressBookEntry address) { address.RecipientName = RecipientName?.Trim(); address.Phone = AddressPhone?.Trim(); address.Street = AddressStreet.Trim(); address.City = SelectedCity?.Name ?? AddressCity?.Trim(); address.County = SelectedCounty?.Name; address.State = SelectedProvince?.Name ?? AddressState?.Trim(); address.ZipCode = AddressZipCode?.Trim(); address.Country = SelectedCountry?.Name ?? AddressCountry?.Trim(); address.OnChanged(); }
     private string UniqueAddressName(string name) { var baseName = string.IsNullOrWhiteSpace(name) ? "地址" : name; var used = Addresses.Select(x => x.Name).Where(x => x is not null && x.StartsWith(baseName + "(", StringComparison.OrdinalIgnoreCase)).Select(x => int.TryParse(x[(baseName.Length + 1)..].TrimEnd(')'), out var n) ? n : 0).ToHashSet(); var number = 1; while (used.Contains(number)) number++; return $"{baseName}({number})"; }
-    private void SaveAddresses() => Preferences.Set(SavedAddressesKey, JsonSerializer.Serialize(Addresses));
+    private async Task<bool> SaveAddressesAsync()
+    {
+        try
+        {
+        var user = await _appEnvironmentService.IdentityService.GetUserInfoAsync();
+        if (user.UserId != _addressCustomerId) { Addresses.Clear(); throw new InvalidOperationException("客户已切换，请重新打开地址簿"); }
+        var token = await _appEnvironmentService.IdentityService.GetAuthTokenAsync();
+        await _requestProvider.PutAsync($"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/account/addresses", Addresses.ToList(), token);
+        return true;
+        }
+        catch (Exception ex)
+        {
+            _feedbackService.PublishException(ex, "地址保存失败", "地址未保存，请确认当前客户后重试。");
+            return false;
+        }
+    }
     private void ClearAddressDraft() { AddressName = RecipientName = AddressPhone = AddressStreet = AddressCity = AddressState = AddressZipCode = AddressCountry = string.Empty; }
     [RelayCommand] private Task ViewOrdersAsync() => NavigationService.NavigateToAsync("MyOrders");
+    [RelayCommand] private Task ViewAddressOrdersAsync(AddressBookEntry address) => address is null || !address.HasOrders ? Task.CompletedTask : NavigationService.NavigateToAsync("MyOrders", new Dictionary<string, object> { ["Address"] = address.Id.ToString() });
+    [RelayCommand] private Task ManageShopAsync() => NavigationService.NavigateToAsync("ShopWorkspace",new Dictionary<string,object>{{"manage",true}});
     [RelayCommand] private Task OpenGovernanceCommitteeAsync() => NavigationService.NavigateToAsync("GovernanceCommittee");
     [RelayCommand] private Task OpenGovernanceLedgerAsync() => NavigationService.NavigateToAsync("GovernanceLedger");
-    [RelayCommand] private Task ViewAddressOrdersAsync(AddressBookEntry address) => address is null || !address.HasOrders ? Task.CompletedTask : NavigationService.NavigateToAsync("MyOrders", new Dictionary<string, object> { ["Address"] = address.Id.ToString() });
-    [RelayCommand] private Task ManageShopAsync() => NavigationService.NavigateToAsync("ShopManagement");
-    [RelayCommand] private Task ApplyShopAsync() => NavigationService.NavigateToAsync("ShopApplication");
+    [RelayCommand] private Task BrowseShopsAsync() => NavigationService.NavigateToAsync("ShopWorkspace",new Dictionary<string,object>{{"manage",false}});
+    [RelayCommand] private Task StoreOrdersAsync()=>NavigationService.NavigateToAsync("StoreCheckout");
+    [RelayCommand] private Task ApplyShopAsync() => ShopApplicationStatus.OpenCommand.ExecuteAsync(null);
     [RelayCommand] private Task OpenSettingsAsync() => NavigationService.NavigateToAsync("Settings");
 }
 
