@@ -9,6 +9,8 @@ namespace eShop.ClientApp.Views;
 public partial class MapView
 {
     private readonly MapViewModel _viewModel;
+    private bool _mapSubscribed;
+    private bool _mapInitialized;
 
     public MapView(MapViewModel viewModel)
     {
@@ -39,7 +41,7 @@ public partial class MapView
     }
 
 #if WINDOWS
-    private static View CreateWindowsContent()
+    private View CreateWindowsContent()
     {
         var loading = new Label { Text = "正在加载附近店铺…" };
         loading.SetBinding(IsVisibleProperty, nameof(MapViewModel.IsLoading));
@@ -55,6 +57,7 @@ public partial class MapView
         var list = new CollectionView
         {
             EmptyView = "暂无附近店铺，请定位后刷新。",
+            SelectionMode = SelectionMode.Single,
             RemainingItemsThreshold = 3,
             ItemTemplate = new DataTemplate(() =>
             {
@@ -85,6 +88,14 @@ public partial class MapView
                 };
             })
         };
+        list.SelectionChanged += (_, args) =>
+        {
+            if (args.CurrentSelection.FirstOrDefault() is Services.Shops.NearbyShop shop)
+            {
+                _viewModel.SelectShopCommand.Execute(shop);
+                list.SelectedItem = null;
+            }
+        };
         list.SetBinding(ItemsView.ItemsSourceProperty, nameof(MapViewModel.NearbyShops));
         list.SetBinding(ItemsView.RemainingItemsThresholdReachedCommandProperty, nameof(MapViewModel.LoadMoreCommand));
         var header = new VerticalStackLayout
@@ -96,10 +107,11 @@ public partial class MapView
         {
             Padding = 16,
             RowSpacing = 8,
-            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) }
+            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto) }
         };
         grid.Add(header);
         grid.Add(list, 0, 1);
+        grid.Add(new MapShopPreview(), 0, 2);
         return grid;
     }
 #endif
@@ -111,18 +123,24 @@ public partial class MapView
 
     private void OnLoaded(object? sender, EventArgs e)
     {
-        if (BindingContext is MapViewModel viewModel)
+        if (!_mapSubscribed)
         {
-            viewModel.PropertyChanged += ViewModel_PropertyChanged;
-            MoveToView(viewModel);
+            _viewModel.PropertyChanged += ViewModel_PropertyChanged;
+            _mapSubscribed = true;
+            if (!_mapInitialized)
+            {
+                _mapInitialized = true;
+                MoveToView(_viewModel);
+            }
         }
     }
 
     private void OnUnloaded(object? sender, EventArgs e)
     {
-        if (BindingContext is MapViewModel viewModel)
+        if (_mapSubscribed)
         {
-            viewModel.PropertyChanged -= ViewModel_PropertyChanged;
+            _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
+            _mapSubscribed = false;
         }
     }
 
@@ -160,15 +178,17 @@ public partial class MapView
         MapControl.MoveToRegion(MapSpan.FromCenterAndRadius(center, Distance.FromKilometers(radiusKm)));
     }
 
-    private async void Pin_MarkerClicked(Object sender, PinClickedEventArgs e)
+    private void OnMapClicked(object? sender, MapClickedEventArgs e) => _viewModel.ClearShopCommand.Execute(null);
+
+    private void Pin_MarkerClicked(object sender, PinClickedEventArgs e)
     {
         e.HideInfoWindow = true;
 
-        if (sender is not Pin pin)
-        {
-            return;
-        }
-
-        await pin.Location.OpenMapsAsync();
+        if (sender is not Pin { BindingContext: Store store } ||
+            _viewModel.SelectPin(store.ShopId) is not { } center) return;
+        var region = MapControl.VisibleRegion;
+        MapControl.MoveToRegion(region is null
+            ? MapSpan.FromCenterAndRadius(center, Distance.FromKilometers(0.5))
+            : new MapSpan(center, region.LatitudeDegrees, region.LongitudeDegrees));
     }
 }

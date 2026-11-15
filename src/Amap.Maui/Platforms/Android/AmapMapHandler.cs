@@ -79,6 +79,7 @@ public sealed class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
             _map.SetOnMarkerClickListener(_markerListener);
             _cameraListener = new CameraListener(this);
             _map.SetOnCameraChangeListener(_cameraListener);
+            _map.SetOnMapClickListener(_cameraListener);
         }
 
         AmapViewRegistry.Register(mapView);
@@ -93,6 +94,7 @@ public sealed class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
         {
             _map.SetOnMarkerClickListener(null!);
             _map.SetOnCameraChangeListener(null!);
+            _map.SetOnMapClickListener(null!);
         }
 
         AmapViewRegistry.Unregister(platformView);
@@ -263,9 +265,15 @@ public sealed class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
         }
     }
 
-    private sealed class CameraListener(AmapMapHandler handler) : Java.Lang.Object, AmapCore.IOnCameraChangeListener
+    private sealed class CameraListener(AmapMapHandler handler) : Java.Lang.Object,
+        AmapCore.IOnCameraChangeListener, AmapCore.IOnMapClickListener
     {
         public void OnCameraChange(CameraPosition? position) { }
+
+        public void OnMapClick(LatLng? position)
+        {
+            if (handler.VirtualView is NativeMap view) view.NotifyMapTapped();
+        }
 
         public void OnCameraChangeFinish(CameraPosition? position)
         {

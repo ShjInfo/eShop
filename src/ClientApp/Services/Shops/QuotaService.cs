@@ -16,6 +16,18 @@ public sealed class QuotaService(IIdentityService identity)
 
     public static bool RequiresUpgrade(HttpResponseMessage response) => (int)response.StatusCode is 429 or 402;
 
+    internal static QuotaExceededException CreateUpgradeError(HttpResponseMessage response)
+    {
+        if (response.Headers.TryGetValues("X-Quota-Reset", out var dates) &&
+            DateTimeOffset.TryParse(dates.FirstOrDefault(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var reset) &&
+            reset > DateTimeOffset.UtcNow)
+            return new QuotaExceededException(reset);
+
+        var offset = TimeSpan.FromHours(8);
+        var local = DateTimeOffset.UtcNow.ToOffset(offset);
+        return new QuotaExceededException(new DateTimeOffset(local.Year, local.Month, 1, 0, 0, 0, offset).AddMonths(1));
+    }
+
     internal void Observe(HttpResponseMessage response, string metric, string token, int? shop = null)
     {
         if (Read("X-Quota-Metric") != metric ||
@@ -47,4 +59,9 @@ public sealed class QuotaService(IIdentityService identity)
     }
 
     private static string Key(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+}
+
+public sealed class QuotaExceededException(DateTimeOffset reset) : InvalidOperationException(QuotaService.UpgradeMessage)
+{
+    public DateTimeOffset Reset { get; } = reset;
 }

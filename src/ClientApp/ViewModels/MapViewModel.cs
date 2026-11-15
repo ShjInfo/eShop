@@ -18,6 +18,7 @@ public partial class MapViewModel : ViewModelBase
     private readonly IIdentityService? _identity;
     private readonly QuotaService? _quota;
     private readonly ILogger<MapViewModel>? _logger;
+    private readonly IFeaturedProductService? _featured;
     private readonly Dictionary<QueryKey, (DateTimeOffset At, NearbyShopPage Page)> _cache = new();
     private readonly record struct QueryKey(string User, int LatitudeCell, int LongitudeCell, int Radius, NearbySort Sort, int Skip);
     private CancellationTokenSource? _loadCts;
@@ -27,6 +28,7 @@ public partial class MapViewModel : ViewModelBase
     private DateTimeOffset _lastRequest;
     private DateTimeOffset _lastLocation;
     private string? _account;
+    private DateTimeOffset _nearbyPausedUntil;
     private bool _visible = true;
     private int _visibilityVersion;
     private Location? _queryCenter;
@@ -59,13 +61,15 @@ public partial class MapViewModel : ViewModelBase
     [ObservableProperty] private string _quotaHint = "";
 
     public MapViewModel(INavigationService navigationService, INearbyShopService? nearby = null,
-        IIdentityService? identity = null, QuotaService? quota = null, ILogger<MapViewModel>? logger = null)
+        IIdentityService? identity = null, QuotaService? quota = null, ILogger<MapViewModel>? logger = null,
+        IFeaturedProductService? featured = null)
         : base(navigationService)
     {
         _nearby = nearby;
         _identity = identity;
         _quota = quota;
         _logger = logger;
+        _featured = featured;
     }
 
     public IReadOnlyList<int> RadiusOptions { get; } = [1000, 2000, 3000, 5000];
@@ -121,6 +125,7 @@ public partial class MapViewModel : ViewModelBase
         _loadCts?.Cancel();
         _idleCts?.Cancel();
         _locationCts?.Cancel();
+        CloseFeatured();
         IsLoading = false;
         QuotaHint = "";
     }
@@ -135,6 +140,10 @@ public partial class MapViewModel : ViewModelBase
         {
             await Task.Delay(TimeSpan.FromMilliseconds(500), cts.Token);
             var center = new Location(latitude, longitude);
+            if (_selectedCameraCenter is { } selected &&
+                Location.CalculateDistance(selected, center, DistanceUnits.Kilometers) < 0.05)
+                return;
+            _selectedCameraCenter = null;
             if (_queryCenter is { } previous && Location.CalculateDistance(previous, center, DistanceUnits.Kilometers) < 0.05)
                 return;
             _queryCenter = center;
@@ -144,7 +153,7 @@ public partial class MapViewModel : ViewModelBase
         finally { if (ReferenceEquals(_idleCts, cts)) _idleCts = null; }
     }
 
-    private async Task QueryAsync(bool append)
+    private async Task QueryAsync(bool append, bool explicitRetry = false)
     {
         if (!_visible) return;
         if (_nearby is null)
@@ -163,12 +172,20 @@ public partial class MapViewModel : ViewModelBase
         if (_account != user)
         {
             _account = user;
+            _nearbyPausedUntil = default;
             _cache.Clear();
             NearbyShops = [];
             Stores = [];
             SelectedShop = null;
             Total = 0;
             append = false;
+        }
+        var paused = _nearbyPausedUntil > DateTimeOffset.UtcNow;
+        if (paused && !explicitRetry)
+        {
+            QuotaHint = "";
+            Error = QuotaService.UpgradeMessage;
+            return;
         }
 
         var skip = append ? NearbyShops.Count : 0;
@@ -184,7 +201,7 @@ public partial class MapViewModel : ViewModelBase
         Error = null;
         try
         {
-            if (!_cache.TryGetValue(key, out var cached) || DateTimeOffset.UtcNow - cached.At >= TimeSpan.FromSeconds(60))
+            if (!_cache.TryGetValue(key, out var cached) || DateTimeOffset.UtcNow - cached.At >= TimeSpan.FromSeconds(60) || paused)
             {
                 var wait = TimeSpan.FromSeconds(2) - (DateTimeOffset.UtcNow - _lastRequest);
                 if (wait > TimeSpan.Zero) await Task.Delay(wait, cts.Token);
@@ -193,6 +210,7 @@ public partial class MapViewModel : ViewModelBase
                 var page = await _nearby.GetNearbyAsync(center.Latitude, center.Longitude, radius,
                     null, sort, PageSize, skip, cts.Token);
                 cts.Token.ThrowIfCancellationRequested();
+                _nearbyPausedUntil = default;
                 if (_cache.Count >= 32) _cache.Clear();
                 cached = (DateTimeOffset.UtcNow, page);
                 _cache[key] = cached;
@@ -206,6 +224,12 @@ public partial class MapViewModel : ViewModelBase
         catch (OperationCanceledException)
         {
         }
+        catch (QuotaExceededException error) when (!cts.IsCancellationRequested)
+        {
+            _nearbyPausedUntil = error.Reset;
+            QuotaHint = "";
+            Error = error.Message;
+        }
         catch (Exception error)
         {
             if (!cts.IsCancellationRequested) Error = error.Message;
@@ -217,7 +241,7 @@ public partial class MapViewModel : ViewModelBase
                 _loadCts = null;
                 _activeKey = null;
                 IsLoading = false;
-                if (_visible && _quota is not null)
+                if (_visible && _quota is not null && _nearbyPausedUntil <= DateTimeOffset.UtcNow)
                 {
                     var hint = await _quota.LabelAsync("nearby");
                     if (_visible && visibility == _visibilityVersion && _loadCts is null) QuotaHint = hint;
@@ -260,7 +284,7 @@ public partial class MapViewModel : ViewModelBase
         if (!IsLoading)
         {
             _logger?.LogInformation("NearbyMap {Metric}", "retry");
-            await LoadNearbyAsync();
+            await QueryAsync(false, explicitRetry: true);
         }
     }
 
@@ -269,6 +293,7 @@ public partial class MapViewModel : ViewModelBase
 
     public void SetCenter(double latitude, double longitude)
     {
+        _selectedCameraCenter = null;
         _queryCenter = new Location(latitude, longitude);
         CurrentLocation = null;
         MapCenter = _queryCenter;
@@ -299,6 +324,7 @@ public partial class MapViewModel : ViewModelBase
 
     private static Store ToStore(NearbyShop shop) => new()
     {
+        ShopId = shop.Id,
         Location = new Location(shop.Latitude, shop.Longitude),
         Address = shop.Address,
         Description = $"{shop.Name} · {shop.DistanceMeters} 米"
@@ -345,6 +371,7 @@ public partial class MapViewModel : ViewModelBase
                 CurrentLocation is { } previous && Location.CalculateDistance(previous, location, DistanceUnits.Kilometers) < 0.05)
                 return;
             CurrentLocation = location;
+            _selectedCameraCenter = null;
             _queryCenter = location;
             IsShowingUser = true;
             MapCenter = location;
@@ -379,6 +406,7 @@ public partial class MapViewModel : ViewModelBase
 
 public record Store
 {
+    public int ShopId { get; init; }
     public required Location Location { get; init; }
     public string Address { get; init; } = string.Empty;
     public string Description { get; init; } = string.Empty;

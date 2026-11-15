@@ -75,7 +75,7 @@ public sealed class ShopDataExportService(HttpClient client, ISettingsService se
         using (response)
         {
             if (shop.HasValue && (int)response.StatusCode == 402)
-                throw new InvalidOperationException(QuotaService.UpgradeMessage);
+                throw QuotaService.CreateUpgradeError(response);
             var message = response.StatusCode switch
             {
                 System.Net.HttpStatusCode.Unauthorized => "请重新登录店主账号。",
@@ -89,7 +89,7 @@ public sealed class ShopDataExportService(HttpClient client, ISettingsService se
                 if (shop.HasValue && (int)response.StatusCode == 429 && json?.RootElement.ValueKind == JsonValueKind.Object &&
                     json.RootElement.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String &&
                     code.GetString() == "quota_exceeded")
-                    throw new InvalidOperationException(QuotaService.UpgradeMessage);
+                    throw QuotaService.CreateUpgradeError(response);
                 if (json?.RootElement.ValueKind == JsonValueKind.Object &&
                     json.RootElement.TryGetProperty("detail", out var detail) && detail.ValueKind == JsonValueKind.String)
                     message = detail.GetString() ?? message;

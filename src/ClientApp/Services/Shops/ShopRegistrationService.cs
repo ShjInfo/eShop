@@ -436,7 +436,7 @@ public sealed partial class ShopRegistrationService(
         if (root == "api/shops/nearby")
         {
             quota?.Observe(response, "nearby", token);
-            if (QuotaService.RequiresUpgrade(response)) throw new InvalidOperationException(QuotaService.UpgradeMessage);
+            if (QuotaService.RequiresUpgrade(response)) throw QuotaService.CreateUpgradeError(response);
         }
         if (response.StatusCode == HttpStatusCode.Unauthorized)
             throw new InvalidOperationException("登录会话续期后仍未通过验证，请重新登录。");

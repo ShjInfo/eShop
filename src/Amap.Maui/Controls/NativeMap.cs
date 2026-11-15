@@ -98,8 +98,10 @@ public class NativeMap : View, INativeMap
     public event EventHandler<MapPinClickedEventArgs>? PinClicked;
 
     public event EventHandler<Location>? CameraIdle;
+    public event EventHandler? MapTapped;
 
     internal void NotifyCameraIdle(Location center) => CameraIdle?.Invoke(this, center);
+    internal void NotifyMapTapped() => MapTapped?.Invoke(this, EventArgs.Empty);
 
     public void NotifyPinClicked(MapPin pin) =>
         PinClicked?.Invoke(this, new MapPinClickedEventArgs(pin));

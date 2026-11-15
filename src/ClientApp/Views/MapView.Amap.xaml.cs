@@ -181,6 +181,7 @@ public partial class MapView
 
         _mapControl.PinClicked += OnPinClicked;
         _mapControl.CameraIdle += OnCameraIdle;
+        _mapControl.MapTapped += OnMapTapped;
 
         // 先设属性再挂载：此时 Handler 尚未创建，属性变更不会触发原生调用；
         // 控件进入可视树时 Handler 会一次性把所有属性映射到原生视图，避免竞态。
@@ -237,22 +238,12 @@ public partial class MapView
     private void OnCameraIdle(object? sender, Location center) =>
         _ = _viewModel.CameraIdleAsync(center.Latitude, center.Longitude);
 
-    /// <summary>
-    /// 与原 Google 版语义对齐：原来点击大头针调用 pin.Location.OpenMapsAsync() 唤起系统地图。
-    /// 国内设备没有 GMS 时 geo: intent 会失败，故改为按厂商 scheme 唤起，未装客户端时降级到 H5。
-    /// </summary>
-    private async void OnPinClicked(object? sender, MapPinClickedEventArgs e)
+    private void OnMapTapped(object? sender, EventArgs e) => _viewModel.ClearShopCommand.Execute(null);
+
+    private void OnPinClicked(object? sender, MapPinClickedEventArgs e)
     {
         e.Handled = true;
-
-        try
-        {
-            await ExternalMapLauncher.OpenPinAsync(e.Pin.Location, e.Pin.Label, e.Pin.Address).ConfigureAwait(true);
-        }
-        catch (Exception ex)
-        {
-            // async void 里未捕获的异常会直接终止进程，必须在此兜住。
-            System.Diagnostics.Debug.WriteLine($"[AMAP] 唤起外部地图失败：{ex}");
-        }
+        if (e.Pin.Tag is Store store && _viewModel.SelectPin(store.ShopId) is { } center)
+            CenterMap(center);
     }
 }

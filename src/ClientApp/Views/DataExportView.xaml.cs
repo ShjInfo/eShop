@@ -11,6 +11,7 @@ public partial class DataExportView : ContentPage, IQueryAttributable
     private CancellationTokenSource? _lifetime;
     private bool _busy;
     private bool _authorized;
+    private DateTimeOffset? _quotaPausedUntil;
 
     public DataExportView(ShopDataExportService service)
     {
@@ -22,7 +23,9 @@ public partial class DataExportView : ContentPage, IQueryAttributable
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
-        _shopId = ShopContext.ReadShopId(query);
+        var shop = ShopContext.ReadShopId(query);
+        if (_shopId != shop) _quotaPausedUntil = null;
+        _shopId = shop;
         ShopName.Text = query.TryGetValue("shopName", out var name) ? name?.ToString() : $"店铺 #{_shopId}";
     }
 
@@ -37,7 +40,8 @@ public partial class DataExportView : ContentPage, IQueryAttributable
             await RunAsync(RefreshAsync);
             var ct = lifetime.Token;
             while (await timer.WaitForNextTickAsync(ct))
-                if (BindableLayout.GetItemsSource(Tasks) is ShopExportTask[] rows &&
+                if (!(_quotaPausedUntil > DateTimeOffset.UtcNow) &&
+                    BindableLayout.GetItemsSource(Tasks) is ShopExportTask[] rows &&
                     rows.Any(row => row.Status is "queued" or "running"))
                     await RunAsync(RefreshAsync);
         }
@@ -67,12 +71,17 @@ public partial class DataExportView : ContentPage, IQueryAttributable
         Status.Text = "";
         try { await action(shopId, lifetime.Token); }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (QuotaExceededException error)
+        {
+            _quotaPausedUntil = error.Reset;
+            Status.Text = error.Message;
+        }
         catch (InvalidOperationException error) { Status.Text = error.Message; }
         catch (Exception) { Status.Text = "导出请求未完成，请稍后重试。"; }
         finally
         {
             if (!lifetime.IsCancellationRequested && _shopId == shopId)
-                QuotaHint.Text = await _service.QuotaLabelAsync(shopId);
+                QuotaHint.Text = _quotaPausedUntil > DateTimeOffset.UtcNow ? "" : await _service.QuotaLabelAsync(shopId);
             _busy = false;
             RefreshButton.IsEnabled = Tasks.IsEnabled = true;
             CreateButton.IsEnabled = _authorized;

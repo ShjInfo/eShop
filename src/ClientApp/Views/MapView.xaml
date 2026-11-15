@@ -9,10 +9,13 @@
     xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
     Title="地图"
     x:DataType="vm:MapViewModel">
-    <Grid>
+    <Grid RowDefinitions="Auto,*">
+    <views:MapShopPreview />
+    <Grid Grid.Row="1">
         <maps:Map
             x:Name="MapControl"
             IsScrollEnabled="True"
+            MapClicked="OnMapClicked"
             IsShowingUser="{Binding IsShowingUser}"
             IsZoomEnabled="True"
             ItemsSource="{Binding Stores, Mode=OneWay}">
@@ -43,5 +46,6 @@
             Command="{Binding LocateCurrentPositionCommand}"
             IsEnabled="{Binding IsLocating, Converter={StaticResource InverseBoolConverter}}"
             Text="定位到当前位置" />
+    </Grid>
     </Grid>
 </views:ContentPageBase>

@@ -218,6 +218,106 @@ public class MapViewModelTests
             true, 3000, false, null);
 
     [TestMethod]
+    public async Task TenPinSelectionsReusePreviewAndOpenProductWithBothRouteKeys()
+    {
+        var navigation = new PreviewNavigation();
+        var nearby = new FakeNearbyShopService { Page = new NearbyShopPage(10, Enumerable.Range(1, 10).Select(id => Shop(id, id * 50)).ToArray()) };
+        var featured = new PreviewProducts();
+        var vm = new MapViewModel(navigation, nearby, featured: featured);
+        await vm.InitializeAsync();
+        for (var id = 1; id <= 10; id++)
+        {
+            Assert.IsNotNull(vm.SelectPin(id));
+            Assert.AreEqual(id, vm.SelectedShop?.Id);
+            Assert.IsTrue(vm.HasSelectedShop);
+        }
+        Assert.AreEqual(0, featured.Calls);
+        Assert.AreEqual(1, nearby.Calls);
+        await vm.OpenFeaturedCommand.ExecuteAsync(null);
+        Assert.HasCount(6, vm.FeaturedRows);
+        await vm.OpenFeaturedProductCommand.ExecuteAsync(vm.FeaturedRows[0]);
+        Assert.AreEqual("ShopWorkspace", navigation.Route);
+        Assert.AreEqual(10, navigation.Query!["shopId"]);
+        Assert.AreEqual(1, navigation.Query["productId"]);
+        vm.ClearShopCommand.Execute(null);
+        Assert.IsFalse(vm.HasSelectedShop);
+        Assert.IsFalse(vm.FeaturedOpen);
+    }
+
+    [TestMethod]
+    public async Task EmptyAndFailedRecommendationsLeaveShopCardUsable()
+    {
+        var navigation = new PreviewNavigation();
+        var featured = new PreviewProducts { Items = [] };
+        var vm = new MapViewModel(navigation, featured: featured);
+        vm.SelectShopCommand.Execute(Shop(1, 100));
+        await vm.OpenFeaturedCommand.ExecuteAsync(null);
+        Assert.AreEqual("暂无推荐。", vm.FeaturedStatus);
+        Assert.IsTrue(vm.HasSelectedShop);
+
+        vm.SelectShopCommand.Execute(Shop(2, 150));
+        featured.Fail = new HttpRequestException("failed");
+        await vm.OpenFeaturedCommand.ExecuteAsync(null);
+        Assert.AreEqual("暂无推荐。", vm.FeaturedStatus);
+        Assert.IsTrue(vm.HasSelectedShop);
+        await vm.OpenShopCommand.ExecuteAsync(null);
+        Assert.AreEqual(2, navigation.Query!["shopId"]);
+        Assert.IsFalse(navigation.Query.ContainsKey("productId"));
+    }
+
+    [TestMethod]
+    public async Task QuotaReplySuppressesAutomaticRequestsButPermitsOneExplicitRequest()
+    {
+        var nearby = new FakeNearbyShopService { Fail = new QuotaExceededException(DateTimeOffset.UtcNow.AddHours(1)) };
+        var vm = new MapViewModel(new MockNavigationService(), nearby);
+        await vm.InitializeAsync();
+        Assert.AreEqual(QuotaService.UpgradeMessage, vm.Error);
+        vm.SetVisible(false);
+        vm.SetVisible(true);
+        await vm.InitializeAsync();
+        await vm.CameraIdleAsync(31, 121);
+        await vm.SetRadiusCommand.ExecuteAsync(2000);
+        Assert.AreEqual(1, nearby.Calls);
+        Assert.AreEqual("", vm.QuotaHint);
+        nearby.Fail = null;
+        await vm.RetryCommand.ExecuteAsync(null);
+        Assert.AreEqual(2, nearby.Calls);
+        Assert.IsFalse(vm.HasError);
+    }
+
+    private sealed class PreviewNavigation : INavigationService
+    {
+        internal string? Route { get; private set; }
+        internal IDictionary<string, object>? Query { get; private set; }
+        public Task InitializeAsync() => Task.CompletedTask;
+        public void SetAuthenticationState(bool isAuthenticated) { }
+        public Task PopAsync() => Task.CompletedTask;
+        public Task NavigateToAsync(string route, IDictionary<string, object>? routeParameters = null)
+        {
+            Route = route;
+            Query = routeParameters;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class PreviewProducts : IFeaturedProductService
+    {
+        internal int Calls { get; private set; }
+        internal Exception? Fail { get; set; }
+        internal FeaturedProduct[] Items { get; set; } = Enumerable.Range(1, 8)
+            .Select(id => new FeaturedProduct(id, $"推荐 {id}", id, "CNY", "")).ToArray();
+
+        public Task<FeaturedProduct[]> GetFeaturedAsync(int shopId, CancellationToken ct)
+        {
+            Calls++;
+            return Fail is { } error ? Task.FromException<FeaturedProduct[]>(error) : Task.FromResult(Items);
+        }
+
+        public Task<byte[]?> GetFeaturedPhotoAsync(int shopId, FeaturedProduct product, CancellationToken ct) =>
+            Task.FromResult<byte[]?>(null);
+    }
+
+    [TestMethod]
     public async Task CameraBurstDebouncesAndReopensUseCachedFirstPage()
     {
         var nearby = new FakeNearbyShopService { Page = new NearbyShopPage(1, [Shop(1, 100)]) };
