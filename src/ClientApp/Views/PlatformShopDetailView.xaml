@@ -25,6 +25,7 @@
                 <Label Text="{Binding Name}" FontSize="22" FontAttributes="Bold" />
                 <Label Text="基本信息" FontAttributes="Bold" />
                 <Label Text="{Binding Id,StringFormat='店铺编号：{0}'}" />
+                <Button Text="审核联系方式" Clicked="OnContactReviewClicked" />
                 <Label Text="{Binding OwnerName,StringFormat='所有人：{0}'}" />
                 <Label Text="{Binding CategoryName,StringFormat='分类：{0}'}" />
                 <Label Text="{Binding Address,StringFormat='地址：{0}'}" LineBreakMode="WordWrap" />

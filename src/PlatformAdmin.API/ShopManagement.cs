@@ -29,6 +29,9 @@ public sealed record ManagedShop
     public decimal? Rating { get; init; }
     public string? CoverImageUrl { get; init; }
     public string? Announcement { get; init; }
+    internal string? Phone { get; init; }
+    internal string? WeChatId { get; init; }
+    internal string? WeChatQrUrl { get; init; }
     internal double? DirectoryLatitude { get; init; }
     internal double? DirectoryLongitude { get; init; }
     public int State { get; init; }
@@ -64,7 +67,11 @@ public sealed partial class PlatformAdminRepository
                 s.ShopCategoryId,COALESCE(NULLIF(c.Name,''),'分类信息缺失') AS CategoryName,
                 s.AddressId,COALESCE(NULLIF(LTRIM(RTRIM(CONCAT(a.City,' ',a.Address1,' ',a.Address2))),''),'地址未填写') AS Address,
                 s.State,s.DatabaseProvisioningStatus,s.DatabaseName,s.Url,s.SslEnabled,s.SecureUrl,s.ShortDescription,s.FullDescription,
-                s.IsDisabled,s.DisabledReason,s.StatusRevision,s.StatusChangedOnUtc,s.OwnerSubject,s.IsOpen,s.DeliveryRadiusMeters,s.SupportsPickup,s.Rating,s.CoverImageUrl,s.Announcement
+                s.IsDisabled,s.DisabledReason,s.StatusRevision,s.StatusChangedOnUtc,s.OwnerSubject,s.IsOpen,s.DeliveryRadiusMeters,s.SupportsPickup,s.Rating,s.CoverImageUrl,s.Announcement,
+                CASE WHEN s.showphone THEN s.phone END Phone,
+                CASE WHEN s.showwechat THEN s.wechatid END WeChatId,
+                CASE WHEN s.showwechat AND s.wechatqr IS NOT NULL
+                     THEN '/platform-admin-api/api/shops/'||s.id||'/contact/qr' END WeChatQrUrl
             FROM dbo.Shop s
             LEFT JOIN dbo.Person p ON p.Id=s.OwnerId
             LEFT JOIN dbo.ShopCategory c ON c.Id=s.ShopCategoryId

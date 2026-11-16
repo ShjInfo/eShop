@@ -188,6 +188,7 @@ public partial class MapView
         _mapControl.CameraIdle += OnCameraIdle;
         _mapControl.MapTapped += OnMapTapped;
         _mapControl.InfoWindowAction += OnInfoWindowAction;
+        _mapControl.InfoWindowContact += async (_, kind) => await OpenContactAsync(kind);
 
         // 先设属性再挂载：此时 Handler 尚未创建，属性变更不会触发原生调用；
         // 控件进入可视树时 Handler 会一次性把所有属性映射到原生视图，避免竞态。
@@ -254,7 +255,9 @@ public partial class MapView
         var shop = _viewModel.SelectedShop;
         var pin = shop is null ? null : map.Pins.FirstOrDefault(item => item.Tag is Store store && store.ShopId == shop.Id);
         map.ShowInfoWindow(pin, shop is null ? null : new MapPinDetails(shop.Name,
-            $"{shop.DistanceMeters} 米  {_viewModel.SelectedRating}  {_viewModel.SelectedBusinessHours}", shop.CoverImageUrl));
+            $"{shop.DistanceMeters} 米  {_viewModel.SelectedRating}  {_viewModel.SelectedBusinessHours}", shop.CoverImageUrl,
+            !string.IsNullOrWhiteSpace(shop.Phone),
+            !string.IsNullOrWhiteSpace(shop.WeChatId) || !string.IsNullOrWhiteSpace(shop.WeChatQrUrl), HasCoordinates(shop)));
     }
 
     private async void OnInfoWindowAction(object? sender, bool openProducts)

@@ -27,6 +27,7 @@
   </VerticalStackLayout>
   <VerticalStackLayout IsVisible="{Binding HasShop}" Spacing="12">
    <Label Text="{Binding CurrentShop.Name}" FontSize="22" FontAttributes="Bold"/>
+   <Button Text="店铺联系方式" Style="{StaticResource Action}" Clicked="OnContactSettingsClicked" IsVisible="{Binding CanManage}"/>
    <Button Text="数据导出" Style="{StaticResource Action}" Command="{Binding OpenDataExportCommand}" IsVisible="{Binding CanManage}" />
    <Button Text="本店购物车 / 结算 / 我的订单" Style="{StaticResource Action}" Command="{Binding CartCommand}"/>
    <SearchBar Text="{Binding SearchText}" Placeholder="按商品名称搜索" SearchCommand="{Binding RefreshCommand}"/>

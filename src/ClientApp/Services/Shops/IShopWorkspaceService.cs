@@ -6,7 +6,7 @@ public sealed record ShopDirectoryEntry(
     decimal? Rating = null, bool IsOpen = true,
     int? DeliveryRadiusMeters = null, bool SupportsPickup = false,
     string? CoverImageUrl = null,
-    string? Announcement = null);
+    string? Announcement = null, string? Phone = null, string? WeChatId = null, string? WeChatQrUrl = null);
 public sealed record ShopProductPage(int PageIndex,int PageSize,long Count,List<ShopProduct> Data);
 public sealed record ShopMetadataFacet(string Name,long ProductCount,long Id=0,long? ParentId=null,string Path="",int Depth=0)
 {public string DisplayPath=>string.IsNullOrWhiteSpace(Path)?Name:Path;}

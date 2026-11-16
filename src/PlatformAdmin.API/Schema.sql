@@ -641,3 +641,27 @@ CREATE TABLE IF NOT EXISTS dbo.shop_data_export_audit (
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE(task_id,event)
 );
+ALTER TABLE dbo.shop ADD COLUMN IF NOT EXISTS phone text;
+ALTER TABLE dbo.shop ADD COLUMN IF NOT EXISTS wechatid text;
+ALTER TABLE dbo.shop ADD COLUMN IF NOT EXISTS wechatqr bytea;
+ALTER TABLE dbo.shop ADD COLUMN IF NOT EXISTS showphone boolean NOT NULL DEFAULT false;
+ALTER TABLE dbo.shop ADD COLUMN IF NOT EXISTS showwechat boolean NOT NULL DEFAULT false;
+
+CREATE TABLE IF NOT EXISTS dbo.shop_contact_pending (
+    shop_id integer PRIMARY KEY REFERENCES dbo.shop(id) ON DELETE CASCADE,
+    revision uuid NOT NULL,
+    phone text,
+    wechat_id text,
+    qr bytea,
+    show_phone boolean NOT NULL,
+    show_wechat boolean NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS dbo.shop_contact_audit (
+    shop_id integer NOT NULL REFERENCES dbo.shop(id) ON DELETE CASCADE,
+    actor text NOT NULL,
+    action text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_shop_contact_audit_rate
+    ON dbo.shop_contact_audit (shop_id,actor,created_at);

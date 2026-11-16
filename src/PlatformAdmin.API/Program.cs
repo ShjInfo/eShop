@@ -66,6 +66,7 @@ app.MapSelfHosting();
 app.MapHostedShops();
 app.MapShopDataExports();
 app.MapNearbyShops();
+app.MapShopContacts();
 app.MapFeaturedProducts();
 app.MapGroupBuying();
 app.MapGovernanceLedger();

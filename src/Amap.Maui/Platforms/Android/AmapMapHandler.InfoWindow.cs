@@ -49,6 +49,9 @@ public sealed partial class AmapMapHandler
         private ImageView? _cover;
         private TextView? _name;
         private TextView? _summary;
+        private Android.Widget.Button? _phone;
+        private Android.Widget.Button? _wechat;
+        private Android.Widget.Button? _navigate;
         private string? _coverUrl;
         private CancellationTokenSource? _coverRequest;
 
@@ -62,6 +65,10 @@ public sealed partial class AmapMapHandler
             _root ??= CreateView();
             _name!.Text = details?.Name;
             _summary!.Text = details?.Summary;
+            _phone!.Visibility = details?.HasPhone == true ? ViewStates.Visible : ViewStates.Gone;
+            _wechat!.Visibility = details?.HasWechat == true ? ViewStates.Visible : ViewStates.Gone;
+            _navigate!.Enabled = details?.CanNavigate == true;
+            _navigate.ContentDescription = _navigate.Enabled ? "导航" : "暂无坐标";
             if (_coverUrl == details?.CoverUrl) return;
 
             _coverRequest?.Cancel();
@@ -108,6 +115,13 @@ public sealed partial class AmapMapHandler
             summary.SetTextColor(Color.Rgb(59, 72, 64));
             text.AddView(summary);
 
+            var contact = new LinearLayout(context);
+            contact.SetGravity(GravityFlags.End);
+            body.AddView(contact);
+            _phone = AddContact("电话", "phone");
+            _wechat = AddContact("微信", "wechat");
+            _navigate = AddContact("导航", "nav");
+
             var actions = new LinearLayout(context);
             actions.SetGravity(GravityFlags.End);
             body.AddView(actions);
@@ -115,6 +129,14 @@ public sealed partial class AmapMapHandler
             AddAction("关闭", false);
             root.AddView(new BubblePointer(context), new LinearLayout.LayoutParams(Dp(24), Dp(10)));
             return root;
+
+            Android.Widget.Button AddContact(string title, string kind)
+            {
+                var button = new Android.Widget.Button(context) { Text = title, TextSize = 12 };
+                button.Click += (_, _) => (handler.VirtualView as NativeMap)?.NotifyInfoWindowContact(kind);
+                contact.AddView(button);
+                return button;
+            }
 
             void AddAction(string title, bool openProducts)
             {

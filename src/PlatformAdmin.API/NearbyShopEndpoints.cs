@@ -46,7 +46,8 @@ public sealed record NearbyShopPage(int Total, NearbyShopEntry[] Items);
 
 public sealed record NearbyShopEntry(int Id, string Name, string CategoryName, string Address,
     double Latitude, double Longitude, int DistanceMeters, decimal? Rating, bool IsOpen,
-    int DeliveryRadiusMeters, bool SupportsPickup, string? CoverImageUrl);
+    int DeliveryRadiusMeters, bool SupportsPickup, string? CoverImageUrl,
+    string? Phone = null, string? WeChatId = null, string? WeChatQrUrl = null);
 
 public sealed partial class PlatformAdminRepository
 {
@@ -63,7 +64,11 @@ public sealed partial class PlatformAdminRepository
                 COALESCE(NULLIF(TRIM(CONCAT(a.City,' ',a.Address1,' ',a.Address2)),''),'地址未填写') Address,
                 l.Latitude,l.Longitude,0 DistanceMeters,s.Rating,s.IsOpen,s.DeliveryRadiusMeters,s.SupportsPickup,
                 CASE WHEN s.CoverImageUrl='/platform-admin-api/api/shops/' || s.Id || '/cover'
-                     THEN s.CoverImageUrl END CoverImageUrl
+                     THEN s.CoverImageUrl END CoverImageUrl,
+                CASE WHEN s.showphone THEN s.phone END Phone,
+                CASE WHEN s.showwechat THEN s.wechatid END WeChatId,
+                CASE WHEN s.showwechat AND s.wechatqr IS NOT NULL
+                    THEN '/platform-admin-api/api/shops/'||s.id||'/contact/qr' END WeChatQrUrl
             FROM dbo.Shop s
             JOIN latest l ON l.ShopId=s.Id AND l.Status=2 AND l.HostingMode='platform'
             JOIN dbo.Person p ON p.Id=s.OwnerId AND p.Active AND NOT p.Deleted

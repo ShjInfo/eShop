@@ -3,6 +3,11 @@ public partial class ShopWorkspaceView:ContentPageBase, IQueryAttributable
 {
     public ShopWorkspaceView(ShopWorkspaceViewModel viewModel){BindingContext=viewModel;InitializeComponent();}
     private bool _navigationAttached;
+    private async void OnContactSettingsClicked(object sender, EventArgs e)
+    {
+        if (BindingContext is ShopWorkspaceViewModel { CanManage: true, CurrentShop: { } shop })
+            await ShopContactSettingsPage.OpenAsync(this, shop.Id, review: false);
+    }
     private void OnEditorCategoryToggleClicked(object sender,EventArgs e)
     {if(BindingContext is ShopWorkspaceViewModel vm&&sender is Button {BindingContext:ProductCategoryTreeRow row})vm.ToggleEditorCategoryCommand.Execute(row);}
     private void OnEditorCategorySelectClicked(object sender,EventArgs e)

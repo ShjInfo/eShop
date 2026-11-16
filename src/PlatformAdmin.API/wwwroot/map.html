@@ -86,7 +86,14 @@ function openBubble(entry) {
     const actions = element('div', 'actions');
     actions.append(button('主营产品', () => send('open', {shopId: shop.id})),
         button('关闭', () => send('clear')));
-    view.append(summary, actions);
+    const contact = element('div', 'actions');
+    if (shop.phone) contact.append(button('电话', () => send('contact', {shopId: shop.id, kind: 'phone'})));
+    if (shop.wechat) contact.append(button('微信', () => send('contact', {shopId: shop.id, kind: 'wechat'})));
+    const nav = button('导航', () => send('contact', {shopId: shop.id, kind: 'nav'}));
+    nav.disabled = !shop.canNavigate;
+    if (nav.disabled) nav.title = '暂无坐标';
+    contact.append(nav);
+    view.append(summary, contact, actions);
     popup.setContent(view);
     popup.open(map, entry.pin.getPosition());
 }

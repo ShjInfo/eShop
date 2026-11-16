@@ -39,16 +39,14 @@ public static class ExternalMapLauncher
 
         try
         {
-            await Launcher.Default.OpenAsync(uri).ConfigureAwait(false);
+            if (await Launcher.Default.CanOpenAsync(uri).ConfigureAwait(false)
+                && await Launcher.Default.OpenAsync(uri).ConfigureAwait(false)) return;
         }
         catch (Exception)
         {
-            // Android 11+ 有包可见性限制：若 manifest 的 <queries> 未声明目标 App，
-            // 客户端 scheme 会抛 ActivityNotFoundException。此时降级到 H5，保证功能不断。
-            await Launcher.Default
-                .OpenAsync(BuildWebFallbackUri(wgs84, name))
-                .ConfigureAwait(false);
+            // 地图应用可能在检查之后被卸载，继续使用网页。
         }
+        await Launcher.Default.OpenAsync(BuildWebFallbackUri(wgs84, name)).ConfigureAwait(false);
     }
 
     private static Uri BuildUri(GeoPoint wgs84, string name)
@@ -64,7 +62,7 @@ public static class ExternalMapLauncher
         var gcj = CoordinateConverter.FromWgs84(wgs84.Latitude, wgs84.Longitude, CoordinateSystem.Gcj02);
 
         return new Uri(
-            $"{scheme}://viewMap?sourceApplication={SourceApplication}&poiname={encodedName}&lat={gcj.Latitude.ToString("R")}&lon={gcj.Longitude.ToString("R")}&dev=0");
+            FormattableString.Invariant($"{scheme}://viewMap?sourceApplication={SourceApplication}&poiname={encodedName}&lat={gcj.Latitude:R}&lon={gcj.Longitude:R}&dev=0"));
     }
 
     /// <summary>
@@ -78,7 +76,7 @@ public static class ExternalMapLauncher
 
         // 注意高德 H5 的 position 参数顺序是「经度,纬度」，与客户端 scheme 相反，容易写错。
         return new Uri(
-            $"https://uri.amap.com/marker?position={gcj.Longitude.ToString("R")},{gcj.Latitude.ToString("R")}&name={encodedName}&coordinate=gaode&callnative=1");
+            FormattableString.Invariant($"https://uri.amap.com/marker?position={gcj.Longitude:R},{gcj.Latitude:R}&name={encodedName}&coordinate=gaode&callnative=1"));
     }
 
     private static string Format(GeoPoint wgs84, CoordinateSystem target)

@@ -55,7 +55,10 @@ public static class HostedShopEndpoints
                 if(operations==true&&!await HasOperationsAccessAsync(context,shop.Id,actor,ct))continue;
                 result.Add(new(shop.Id,shop.Name,shop.CategoryName,shop.Address,manage,
                     shop.DirectoryLatitude,shop.DirectoryLongitude, Rating: shop.Rating, IsOpen: shop.IsOpen,
-                    DeliveryRadiusMeters: shop.DeliveryRadiusMeters, SupportsPickup: shop.SupportsPickup, CoverImageUrl: shop.CoverImageUrl, Announcement: shop.Announcement));
+                    DeliveryRadiusMeters: shop.DeliveryRadiusMeters, SupportsPickup: shop.SupportsPickup, CoverImageUrl: shop.CoverImageUrl, Announcement: shop.Announcement,
+                    Phone: shop.ApplicationStatus == 2 && !shop.IsDisabled ? shop.Phone : null,
+                    WeChatId: shop.ApplicationStatus == 2 && !shop.IsDisabled ? shop.WeChatId : null,
+                    WeChatQrUrl: shop.ApplicationStatus == 2 && !shop.IsDisabled ? shop.WeChatQrUrl : null));
             }
             return Results.Ok(result);
         }).RequireAuthorization("ShopApplicant");
@@ -219,5 +222,5 @@ public sealed record ShopDirectoryEntry(
     decimal? Rating = null, bool IsOpen = true,
     int? DeliveryRadiusMeters = null, bool SupportsPickup = false,
     string? CoverImageUrl = null,
-    string? Announcement = null);
+    string? Announcement = null, string? Phone = null, string? WeChatId = null, string? WeChatQrUrl = null);
 public sealed record HostedManagementOperation;

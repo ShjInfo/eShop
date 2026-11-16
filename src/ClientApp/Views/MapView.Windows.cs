@@ -110,6 +110,9 @@ public partial class MapView
                 await _viewModel.OpenFeaturedCommand.ExecuteAsync(null);
                 await SyncWindowsMapAsync();
                 break;
+            case "contact" when values["shopId"] == _viewModel.SelectedShop?.Id.ToString(CultureInfo.InvariantCulture):
+                await OpenContactAsync(values["kind"] ?? "");
+                break;
             case "fold":
                 _viewModel.CloseFeaturedCommand.Execute(null);
                 break;
@@ -150,7 +153,10 @@ public partial class MapView
         {
             var location = CoordinateConverter.Wgs84ToGcj02(shop.Latitude, shop.Longitude);
             return new WebMapShop(shop.Id, shop.Name, location.Latitude, location.Longitude,
-                shop.DistanceMeters, shop.Rating, shop.IsOpen, shop.CoverImageUrl);
+                shop.DistanceMeters, shop.Rating, shop.IsOpen, shop.CoverImageUrl,
+                !string.IsNullOrWhiteSpace(shop.Phone),
+                !string.IsNullOrWhiteSpace(shop.WeChatId) || !string.IsNullOrWhiteSpace(shop.WeChatQrUrl),
+                HasCoordinates(shop));
         }).ToArray();
         var center = _viewModel.MapCenter is { } point
             ? CoordinateConverter.Wgs84ToGcj02(point.Latitude, point.Longitude)
@@ -174,7 +180,7 @@ public partial class MapView
 }
 
 internal sealed record WebMapShop(int Id, string Name, double Lat, double Lng, int Distance, decimal? Rating,
-    bool Open, string? Cover);
+    bool Open, string? Cover, bool Phone, bool Wechat, bool CanNavigate);
 internal sealed record WebMapProduct(int Id, string Name, string? Picture);
 internal sealed record WebMapState(int? ShopId, bool FeaturedOpen, string Status, WebMapProduct[] Products,
     double? Lat, double? Lng, string Quota, string? Error, bool HasMore);

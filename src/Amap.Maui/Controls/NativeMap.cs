@@ -97,6 +97,7 @@ public class NativeMap : View, INativeMap
     public MapPin? InfoWindowPin { get; private set; }
     public MapPinDetails? InfoWindowDetails { get; private set; }
     public event EventHandler<bool>? InfoWindowAction;
+    public event EventHandler<string>? InfoWindowContact;
 
     public void ShowInfoWindow(MapPin? pin, MapPinDetails? details = null)
     {
@@ -106,6 +107,7 @@ public class NativeMap : View, INativeMap
     }
 
     internal void NotifyInfoWindowAction(bool openProducts) => InfoWindowAction?.Invoke(this, openProducts);
+    internal void NotifyInfoWindowContact(string action) => InfoWindowContact?.Invoke(this, action);
 
     /// <summary>用户点击标注点时触发。</summary>
     public event EventHandler<MapPinClickedEventArgs>? PinClicked;
@@ -137,4 +139,5 @@ public sealed class MapPinClickedEventArgs(MapPin pin) : EventArgs
     public bool Handled { get; set; }
 }
 
-public sealed record MapPinDetails(string Name, string Summary, string? CoverUrl);
+public sealed record MapPinDetails(string Name, string Summary, string? CoverUrl,
+    bool HasPhone = false, bool HasWechat = false, bool CanNavigate = false);

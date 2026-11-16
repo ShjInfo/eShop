@@ -9,6 +9,11 @@ public partial class PlatformShopDetailView : ContentPageBase
         AdminNavigationHost.WrapChild(this, "applications", true);
     }
     private async void OnBackClicked(object sender, EventArgs e) => await Shell.Current.GoToAsync("..");
+    private async void OnContactReviewClicked(object sender, EventArgs e)
+    {
+        if (BindingContext is PlatformShopDetailViewModel { Shop: { Id: > 0 } shop })
+            await ShopContactSettingsPage.OpenAsync(this, shop.Id, review: true);
+    }
     protected override void OnDisappearing()
     {
         (BindingContext as PlatformShopDetailViewModel)?.Stop();
