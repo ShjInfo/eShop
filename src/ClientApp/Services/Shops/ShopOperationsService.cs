@@ -71,6 +71,7 @@ public sealed partial class ShopRegistrationService
 [JsonSerializable(typeof(PosProduct[]))]
 [JsonSerializable(typeof(PosSaleInput))]
 [JsonSerializable(typeof(PosSaleScope))]
+[JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(PosReceipt))]
 [JsonSerializable(typeof(PosRefundInput))]
 [JsonSerializable(typeof(PosRefundResult))]

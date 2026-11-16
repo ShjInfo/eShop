@@ -42,6 +42,11 @@ public sealed class ShopPosView : ShopFinancePage
     private readonly Label _couponStatus = Text("", "PosCouponStatus");
     private readonly Label _total = Text("", "PosTotal");
     private readonly Dictionary<long, (PosProduct Product, int Quantity)> _cart = [];
+    private readonly Dictionary<long, decimal> _overrides = new();
+    private string[] _permissions = [];
+    private bool CanRefund => _permissions.Contains("pos.refund", StringComparer.Ordinal);
+    private bool CanOverride => _permissions.Contains("pos.price_override", StringComparer.Ordinal);
+    private bool CanClose => _permissions.Contains("pos.close", StringComparer.Ordinal);
     private readonly Queue<string> _scans = new();
     private readonly Dictionary<string, PosProduct> _knownBarcodes = new(StringComparer.Ordinal);
     private readonly PosCashQueue _cashQueue = new(Path.Combine(FileSystem.AppDataDirectory, "PosCashQueue"));
@@ -130,6 +135,7 @@ public sealed class ShopPosView : ShopFinancePage
         _lastShift = null;
         _pending.Clear();
         _saleScope = null;
+        _permissions = [];
         _syncRequested = false;
         _knownBarcodes.Clear();
         _scans.Clear();
@@ -140,6 +146,7 @@ public sealed class ShopPosView : ShopFinancePage
     private void ResetSale()
     {
         _cart.Clear();
+        _overrides.Clear();
         _matches.Children.Clear();
         _scanStatus.Text = "";
         _summaryPanel.Children.Clear();
@@ -170,7 +177,12 @@ public sealed class ShopPosView : ShopFinancePage
         ct.ThrowIfCancellationRequested();
         if (session.ShopId != CurrentOperationsShop.Id)
             throw new FormatException("当前 POS 返回的店铺与入口不一致。");
+        var permissions = FeatureVersion >= 26 ? await Get<string[]>("/pos/permissions", ct) : [];
+        ct.ThrowIfCancellationRequested();
         _saleScope = session;
+        _permissions = permissions;
+        if (!CanOverride) _overrides.Clear();
+        RenderCart();
         var terminals = await Get<PosTerminal[]>("/pos/terminals", ct);
         ct.ThrowIfCancellationRequested();
         var selected = SelectedTerminal?.Id;
@@ -186,11 +198,15 @@ public sealed class ShopPosView : ShopFinancePage
             Editor.Children.Add(Pair(Field("税率（小数）", _tax), Action("登记终端", "PosRegisterTerminal", RegisterTerminalAsync)));
         }
         Editor.Children.Add(Field("备用金或实点现金", _cash));
-        Editor.Children.Add(Field("实点手工扫码", _qrCount));
-        Editor.Children.Add(Field("扫码差异说明", _qrNote));
-        Editor.Children.Add(Pair(WriteAction("开班", "PosOpenShift", OpenAsync), WriteAction("关班", "PosCloseShift", CloseAsync)));
-        Editor.Children.Add(Pair(Action("查看班次 X/Z", "PosShiftSummary", SummaryAsync),
-            WriteAction("关班后扫码对账", "PosQrReconcile", ReconcileQrAsync)));
+        Editor.Children.Add(WriteAction("开班", "PosOpenShift", OpenAsync));
+        Editor.Children.Add(Action("查看班次 X/Z", "PosShiftSummary", SummaryAsync));
+        if (CanClose)
+        {
+            Editor.Children.Add(Field("实点手工扫码", _qrCount));
+            Editor.Children.Add(Field("扫码差异说明", _qrNote));
+            Editor.Children.Add(Pair(WriteAction("关班", "PosCloseShift", CloseAsync),
+                WriteAction("关班后扫码对账", "PosQrReconcile", ReconcileQrAsync)));
+        }
         Editor.Children.Add(_summaryPanel);
         Editor.Children.Add(Heading("购物车"));
         var find = Action("查找商品", "PosFindProduct", ct => FindAsync(_barcode.Text, false, ct));
@@ -215,7 +231,7 @@ public sealed class ShopPosView : ShopFinancePage
         Editor.Children.Add(_memberStatus);
         Editor.Children.Add(Field($"抵扣积分（{PosPointPolicy.PointsPerYuan} 分抵 1 元）", _redeemPoints));
         Editor.Children.Add(Pair(Field("优惠券码", _coupon), Action("应用优惠券", "PosApplyCoupon", ApplyCouponAsync)));
-        if (Role == "Owner" && CanWrite)
+        if (CanOverride && CanWrite)
             Editor.Children.Add(Pair(Field("券面额（有效期 7 天）", _discount), Action("发行单次券", "PosIssueCoupon", IssueCouponAsync)));
         Editor.Children.Add(_couponStatus);
         Editor.Children.Add(_total);
@@ -224,8 +240,11 @@ public sealed class ShopPosView : ShopFinancePage
         Editor.Children.Add(Heading("小票与退货"));
         Editor.Children.Add(Pair(Field("原单 ID", _receiptId), Action("查询小票", "PosReadReceipt", ReadReceiptAsync)));
         Editor.Children.Add(_receiptPanel);
-        Editor.Children.Add(Pair(Field("退货行", _returnLine), Field("退货数量", _returnQuantity)));
-        Editor.Children.Add(WriteAction("原单退货", "PosRefund", RefundAsync));
+        if (CanRefund)
+        {
+            Editor.Children.Add(Pair(Field("退货行", _returnLine), Field("退货数量", _returnQuantity)));
+            Editor.Children.Add(WriteAction("原单退货", "PosRefund", RefundAsync));
+        }
         Editor.Children.Add(Heading("小票打印与钱箱"));
         Editor.Children.Add(Pair(Field("设备", _hardware), Field("纸宽", _paper)));
         Editor.Children.Add(Field("Windows 打印机名称", _printer));
@@ -433,18 +452,39 @@ public sealed class ShopPosView : ShopFinancePage
     {
         _cartPanel.Children.Clear();
         foreach (var item in _cart.Values)
-            _cartPanel.Children.Add(Pair(Text($"{item.Product.Name} × {item.Quantity} · {Money(item.Product.Price * item.Quantity)}"),
-                Action("减一件", $"PosRemove{item.Product.Id}", _ =>
+        {
+            var remove = Action("减一件", $"PosRemove{item.Product.Id}", _ =>
+            {
+                if (item.Quantity == 1)
                 {
-                    if (item.Quantity == 1) _cart.Remove(item.Product.Id);
-                    else _cart[item.Product.Id] = (item.Product, item.Quantity - 1);
-                    RenderCart();
-                    return Task.CompletedTask;
-                })));
+                    _cart.Remove(item.Product.Id);
+                    _overrides.Remove(item.Product.Id);
+                }
+                else _cart[item.Product.Id] = (item.Product, item.Quantity - 1);
+                RenderCart();
+                return Task.CompletedTask;
+            });
+            View actions = remove;
+            if (CanOverride)
+                actions = Pair(remove, WriteAction("改价", $"PosPriceOverride{item.Product.Id}", ct => OverridePriceAsync(item.Product, ct)));
+            _cartPanel.Children.Add(Pair(Text($"{item.Product.Name} × {item.Quantity} · {Money(UnitPrice(item.Product) * item.Quantity)}"), actions));
+        }
         _total.Text = $"商品合计 {Money(Subtotal)} · 优惠 {Money(Discount)} · 应收 {Money(Subtotal - Discount)}";
     }
 
-    private decimal Subtotal => _cart.Values.Sum(item => item.Quantity * item.Product.Price);
+    private async Task OverridePriceAsync(PosProduct product, CancellationToken ct)
+    {
+        var price = await DisplayPromptAsync("改价", $"设置 {product.Name} 的本单单价。留空恢复商品单价。",
+            "应用", "取消", keyboard: Keyboard.Numeric, initialValue: Money(UnitPrice(product)));
+        ct.ThrowIfCancellationRequested();
+        if (price is null) return;
+        if (string.IsNullOrWhiteSpace(price)) _overrides.Remove(product.Id);
+        else _overrides[product.Id] = Amount(price, "单价");
+        RenderCart();
+    }
+
+    private decimal UnitPrice(PosProduct product) => _overrides.GetValueOrDefault(product.Id, product.Price);
+    private decimal Subtotal => _cart.Values.Sum(item => item.Quantity * UnitPrice(item.Product));
     private decimal Discount => CouponDiscount + (long.TryParse(_redeemPoints.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var points)
         ? PosPointPolicy.Discount(points) : 0);
     private decimal CouponDiscount => _selectedCoupon?.Discount ?? 0;
@@ -505,7 +545,8 @@ public sealed class ShopPosView : ShopFinancePage
         _provider.SelectedIndex = Array.IndexOf(new[] { "Manual", "Sandbox" }, provider);
         if (_provider.SelectedIndex < 0) return;
         var lines = _cart.Values.OrderBy(row => row.Product.Id)
-            .Select(row => new PosSaleLine(row.Product.Id, row.Quantity)).ToArray();
+            .Select(row => new PosSaleLine(row.Product.Id, row.Quantity,
+                _overrides.TryGetValue(row.Product.Id, out var price) ? price : null)).ToArray();
         var received = total;
         PosQr qr = null;
         string reference = null;
@@ -537,7 +578,7 @@ public sealed class ShopPosView : ShopFinancePage
         request = request with { SaleKey = key };
         var direct = CurrentOperationsShop.Direct;
         var queueable = request.Tender is { Provider: "Manual", Method: "Cash" } &&
-            request.MemberCode is null && request.CouponCode is null && request.RedeemPoints == 0;
+            request.MemberCode is null && request.CouponCode is null && request.RedeemPoints == 0 && _overrides.Count == 0;
         if (queueable)
         {
             await _cashQueue.StoreAsync(request, direct, ct);
@@ -578,6 +619,7 @@ public sealed class ShopPosView : ShopFinancePage
         _pending.Remove("sale");
         _pending.Remove("qr-draft");
         _cart.Clear();
+        _overrides.Clear();
         _coupon.Text = _member.Text = _received.Text = _redeemPoints.Text = "";
         RenderCart();
     }

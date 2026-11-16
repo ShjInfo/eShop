@@ -40,6 +40,8 @@ internal static class ShopPosEndpoints
         group.MapGet("/access", async Task<IResult> (HttpContext c) => await Run(c, false, (_, _, owner, _) => Task.FromResult(owner ? "Owner" : "Cashier")));
         group.MapGet("/session", async Task<IResult> (HttpContext c) =>
             await Run(c, false, (db, actor, _, ct) => SaleScopeAsync(db, actor, ct)));
+        group.MapGet("/permissions", async Task<IResult> (HttpContext c) => await Run(c, false, async (db, actor, owner, ct) =>
+            await ShopStaffAuthorization.PosPermissionsAsync(db, actor, owner ? "Owner" : "Cashier", ct)));
         group.MapGet("/products", (HttpContext c, string query) => Run(c, false, (db, _, _, ct) => ShopPos.ProductsAsync(db, query, ct)));
         group.MapGet("/terminals/{id:long}/shift", (HttpContext c, long id) =>
             Run(c, false, (db, actor, owner, ct) => ShopPos.ActiveAsync(db, mode, id, actor, owner, ct)));
@@ -50,9 +52,9 @@ internal static class ShopPosEndpoints
             await ShopPos.RegisterMemberAsync(db, actor, mode, Key(c),
                 await ShopProcurementEndpoints.BodyAsync<PosMemberInput>(c, ct, "会员"), ct)));
         group.MapGet("/coupons/{code}", (HttpContext c, string code) => Run(c, false, (db, _, _, ct) => ShopPos.QuoteCouponAsync(db, code, ct)));
-        group.MapPost("/coupons", async Task<IResult> (HttpContext c) => await Run(c, true, async (db, actor, _, ct) =>
+        group.MapPost("/coupons", async Task<IResult> (HttpContext c) => await Run(c, false, async (db, actor, _, ct) =>
             await ShopPos.IssueCouponAsync(db, actor, mode, Key(c),
-                await ShopProcurementEndpoints.BodyAsync<PosCouponInput>(c, ct, "优惠券"), ct)));
+                await ShopProcurementEndpoints.BodyAsync<PosCouponInput>(c, ct, "优惠券"), ct), permission: ShopStaffAuthorization.PriceOverride));
         group.MapGet("/terminals", async Task<IResult> (HttpContext c) => await Run(c, false, (db, _, _, ct) => ShopPos.TerminalsAsync(db, mode, ct)));
         group.MapPost("/terminals", async Task<IResult> (HttpContext c) => await Run(c, true, async (db, actor, _, ct) =>
             await ShopPos.RegisterAsync(db, actor, mode, Key(c),
@@ -62,23 +64,30 @@ internal static class ShopPosEndpoints
                 await ShopProcurementEndpoints.BodyAsync<PosOpenShift>(c, ct, "开班"), ct)));
         group.MapPost("/shifts/{id:long}/close", (HttpContext c, long id) => Run(c, false, async (db, actor, owner, ct) =>
             await ShopPos.CloseAsync(db, actor, owner, mode, Key(c), id,
-                await ShopProcurementEndpoints.BodyAsync<PosCloseShift>(c, ct, "关班"), ct)));
+                await ShopProcurementEndpoints.BodyAsync<PosCloseShift>(c, ct, "关班"), ct), permission: ShopStaffAuthorization.Close));
         group.MapPost("/shifts/{id:long}/qr-reconcile", (HttpContext c, long id) => Run(c, false, async (db, actor, owner, ct) =>
             await ShopPos.ReconcileQrAsync(db, actor, owner, mode, Key(c), id,
-                await ShopProcurementEndpoints.BodyAsync<PosQrReconcile>(c, ct, "扫码对账"), ct)));
+                await ShopProcurementEndpoints.BodyAsync<PosQrReconcile>(c, ct, "扫码对账"), ct), permission: ShopStaffAuthorization.Close));
         group.MapPost("/sales", async Task<IResult> (HttpContext c) => await Run(c, false, async (db, actor, owner, ct) =>
         {
             var configuration = c.RequestServices.GetRequiredService<IConfiguration>();
             var sale = await ShopProcurementEndpoints.BodyAsync<PosSaleInput>(c, ct, "POS 销售");
             if (sale.Scope is { } scope && scope != await SaleScopeAsync(db, actor, ct))
                 throw new ShopOperationException("此单属于其他店铺或收银员。", 403, "forbidden");
+            if (sale.Lines?.Any(line => line?.OverridePrice is not null) == true &&
+                !(await ShopStaffAuthorization.PosPermissionsAsync(db, actor, owner ? "Owner" : "Cashier", ct))
+                    .Contains(ShopStaffAuthorization.PriceOverride))
+            {
+                await ShopStaffAuthorization.AuditPosDeniedAsync(db, actor, actor, ShopStaffAuthorization.PriceOverride, Route(c), ct);
+                throw new ShopOperationException("当前收银员没有改价权限。", 403, "forbidden");
+            }
             return await ShopPos.SellAsync(db, actor, owner, mode, Key(c), sale,
                 configuration.GetValue<bool>("Pos:SandboxEnabled"), token => CheckOnlineAsync(configuration, token), ct);
         }));
         group.MapPost("/sales/{id:long}/returns", (HttpContext c, long id) => Run(c, false, async (db, actor, owner, ct) =>
             await ShopPos.RefundAsync(db, actor, owner, mode, Key(c), id,
                 await ShopProcurementEndpoints.BodyAsync<PosRefundInput>(c, ct, "POS 退货"),
-                token => CheckOnlineAsync(c.RequestServices.GetRequiredService<IConfiguration>(), token), ct)));
+                token => CheckOnlineAsync(c.RequestServices.GetRequiredService<IConfiguration>(), token), ct), permission: ShopStaffAuthorization.Refund));
         group.MapGet("/sales/{id:long}/receipt", (HttpContext c, long id) =>
             Run(c, false, (db, _, _, ct) => ShopPos.ReceiptAsync(db, id, mode, null, ct)));
         group.MapGet("/sales/{id:long}/receipt.pdf", (HttpContext c, long id) =>
@@ -95,6 +104,21 @@ internal static class ShopPosEndpoints
                         new("找零", receipt.ChangeDue), new("合计", receipt.Amount)]), receipt.ShopName, ct);
                 return Results.File(pdf.ToArray(), "application/pdf", receipt.ReceiptNumber + ".pdf");
             }));
+        var staff = routes.MapGroup("/api/shops/{id:int}/staff").RequireAuthorization();
+        if (hosted)
+            ShopOperationsEndpoints.AddHostedMetadata(staff);
+        staff.MapGet("/permissions", (HttpContext c, int id) => Run(c, true, async (db, actor, _, ct) =>
+        {
+            await RequireShopAsync(db, id, actor, actor, c, ct);
+            return await ShopStaffAuthorization.ListPosStaffAsync(db, actor, ct);
+        }, permission: "staff.permissions"));
+        staff.MapPut("/{userId:guid}/permissions", (HttpContext c, int id, Guid userId) => Run(c, true, async (db, actor, _, ct) =>
+        {
+            await RequireShopAsync(db, id, actor, userId, c, ct);
+            var change = await ShopProcurementEndpoints.BodyAsync<PosStaffPermissionChange>(c, ct, "店员权限");
+            return await ShopStaffAuthorization.SetPosPermissionsAsync(db, id, actor, userId, change.Permissions, ct);
+        }, permission: "staff.permissions"));
+
         return group;
 
         void MapQrToggle(string route, bool setDefault) =>
@@ -103,7 +127,7 @@ internal static class ShopPosEndpoints
                     await ShopProcurementEndpoints.BodyAsync<PosQrState>(c, ct, "收款码状态"), ct)));
 
         async Task<IResult> Run<T>(HttpContext context, bool ownerOnly,
-            Func<NpgsqlConnection, Guid, bool, CancellationToken, Task<T>> action, bool reportRead = false)
+            Func<NpgsqlConnection, Guid, bool, CancellationToken, Task<T>> action, bool reportRead = false, string? permission = null)
         {
             context.Response.Headers.CacheControl = "no-store";
             if (!Guid.TryParse(context.User.FindFirst("global_person_id")?.Value, out var actor) || actor == Guid.Empty)
@@ -115,8 +139,14 @@ internal static class ShopPosEndpoints
                 await using var db = await repository(context).OpenAsync(ct);
                 var role = await ShopStaffAuthorization.GetRoleAsync(db, actor, ct, exposeCashier: true);
                 var reportReader = reportRead && role is ("Viewer" or "Accountant");
-                if (!reportReader && (!ShopStaffAuthorization.CanUsePos(role) || (ownerOnly && role != "Owner")))
+                if ((!reportReader && !ShopStaffAuthorization.CanUsePos(role)) || (ownerOnly && role != "Owner") ||
+                    (permission is not null and not "staff.permissions" &&
+                        !(await ShopStaffAuthorization.PosPermissionsAsync(db, actor, role, ct)).Contains(permission)))
+                {
+                    var target = Guid.TryParse(context.Request.RouteValues["userId"]?.ToString(), out var userId) ? userId : actor;
+                    await ShopStaffAuthorization.AuditPosDeniedAsync(db, actor, target, permission ?? ShopStaffAuthorization.Cashier, Route(context), ct);
                     return Forbidden();
+                }
                 var result = await action(db, actor, role == "Owner" || reportReader, ct);
                 return result is IResult response ? response : Results.Ok(result);
             }
@@ -134,6 +164,17 @@ internal static class ShopPosEndpoints
             }
         }
     }
+
+    private static async Task RequireShopAsync(NpgsqlConnection db, int id, Guid actor, Guid target, HttpContext context, CancellationToken ct)
+    {
+        if (id == (await SaleScopeAsync(db, actor, ct)).ShopId)
+            return;
+        await ShopStaffAuthorization.AuditPosDeniedAsync(db, actor, target, "staff.permissions", Route(context), ct, id);
+        throw new ShopOperationException("无权管理其他店铺的权限。", 403, "forbidden");
+    }
+
+    private static string Route(HttpContext context) =>
+        $"{context.Request.Method} {(context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText}";
 
     private static string Key(HttpContext context) =>
         ShopProcurementEndpoints.Key(context) is { Length: > 0 and <= 160 } key && !string.IsNullOrWhiteSpace(key)

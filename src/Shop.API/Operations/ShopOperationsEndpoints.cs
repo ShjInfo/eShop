@@ -94,7 +94,7 @@ public static class ShopOperationsEndpoints
         }
     }
 
-    private static void AddHostedMetadata(RouteGroupBuilder routes, bool maintenanceGroup = false)
+    internal static void AddHostedMetadata(RouteGroupBuilder routes, bool maintenanceGroup = false)
     {
         ((IEndpointConventionBuilder)routes).Finally(endpoint =>
         {

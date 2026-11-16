@@ -277,6 +277,21 @@ internal static partial class ShopPos
                 throw new ShopOperationException("商品不存在或已删除。", 404, "product_not_found");
             var member = await FindMemberAsync(db, tx, input.MemberCode, ct);
             var coupon = await FindCouponAsync(db, tx, input.CouponCode, ct);
+            var priceOverrides = input.Lines.Where(line => line.OverridePrice.HasValue).ToArray();
+            if (priceOverrides.Any(line => !ValidMoney(line.OverridePrice!.Value)))
+                throw Invalid("改价金额无效。");
+            if (priceOverrides.Length > 0)
+            {
+                if (attempt is not null)
+                    throw Invalid("渠道订单不能在确认后改价。");
+                var changes = priceOverrides.Select(line => new
+                {
+                    line.ProductId, Original = products[line.ProductId].Price, Price = line.OverridePrice!.Value
+                }).ToArray();
+                foreach (var change in changes)
+                    products[change.ProductId] = products[change.ProductId] with { Price = change.Price };
+                await Audit(db, tx, actor, "PosSale", input.SaleKey, "PriceOverride", changes, ct);
+            }
             var subtotal = input.Lines.Sum(line => products[line.ProductId].Price * line.Quantity);
             var couponDiscount = coupon?.Discount ?? 0;
             var discount = couponDiscount + PosPointPolicy.Discount(input.RedeemPoints);

@@ -17,7 +17,10 @@ internal sealed record PosCloseShift(decimal CountedCash,
 internal sealed record PosQrReconcile(decimal? CountedQr, string? Note);
 internal sealed record PosShift(long Id, Guid ShiftKey, long TerminalId, Guid OpenedBy, decimal OpeningCash,
     DateTime? ClosedOnUtc, decimal? CountedCash, decimal? ExpectedCash);
-internal sealed record PosSaleLine(long ProductId, decimal Quantity);
+internal sealed record PosSaleLine(long ProductId, decimal Quantity,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? OverridePrice = null);
+internal sealed record PosStaffPermissionChange(string[] Permissions);
+internal sealed record PosStaffPermissionRow(Guid UserId, string? DisplayName, string Role, string[] Permissions);
 internal sealed record PosSaleScope(int ShopId, Guid Cashier);
 internal sealed record PosTenderInput(string Provider, string Method, decimal Received, long? FundAccountId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reference = null,
