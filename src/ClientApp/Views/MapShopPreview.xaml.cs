@@ -21,13 +21,13 @@ public partial class MapShopPreview : ContentView
             return;
         }
 
-        FeaturedDrawer.TranslationX = Width > 0 ? Width : 260;
+        FeaturedDrawer.TranslationX = FeaturedDrawer.WidthRequest;
         await FeaturedDrawer.TranslateToAsync(0, 0, 220, Easing.CubicOut);
     }
 
-    private async void OnProductClicked(object? sender, EventArgs e)
+    private async void OnProductTapped(object? sender, TappedEventArgs e)
     {
-        if (BindingContext is MapViewModel viewModel && sender is Button { CommandParameter: FeaturedProductRow row })
+        if (BindingContext is MapViewModel viewModel && e.Parameter is FeaturedProductRow row)
             await viewModel.OpenFeaturedProductCommand.ExecuteAsync(row);
     }
 }

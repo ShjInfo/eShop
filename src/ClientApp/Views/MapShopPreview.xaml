@@ -4,7 +4,7 @@
              xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
              x:Class="eShop.ClientApp.Views.MapShopPreview"
              x:DataType="vm:MapViewModel" IsVisible="{Binding HasSelectedShop}">
-    <VerticalStackLayout Spacing="8" Padding="8">
+    <Grid Padding="8" IsClippedToBounds="True">
         <Border Padding="10" Stroke="{AppThemeBinding Light=#CDD9D2, Dark=#566860}"
                 BackgroundColor="{AppThemeBinding Light=#F2F8F3, Dark=#1D2922}" StrokeShape="RoundRectangle 12">
             <Grid ColumnDefinitions="68,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="6">
@@ -24,30 +24,33 @@
             </Grid>
         </Border>
         <Border x:Name="FeaturedDrawer" IsVisible="{Binding FeaturedOpen}" Padding="10"
+                HorizontalOptions="End" WidthRequest="272" ZIndex="1"
                 Stroke="{AppThemeBinding Light=#CDD9D2, Dark=#566860}"
                 BackgroundColor="{AppThemeBinding Light=#FAFCFA, Dark=#1D2922}" StrokeShape="RoundRectangle 12">
-            <VerticalStackLayout Spacing="6">
+            <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
                 <Grid ColumnDefinitions="*,Auto">
                     <Label Text="主营产品" FontAttributes="Bold" FontSize="17" VerticalOptions="Center" />
                     <Button Grid.Column="1" Text="收起" Command="{Binding CloseFeaturedCommand}" />
                 </Grid>
-                <Label Text="{Binding FeaturedStatus}" />
-                <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Default">
+                <Label Grid.Row="1" Text="{Binding FeaturedStatus}" VerticalOptions="Center" />
+                <ScrollView Grid.Row="1" Orientation="Horizontal" HorizontalScrollBarVisibility="Default"
+                            IsVisible="{Binding HasFeaturedProducts}">
                     <HorizontalStackLayout Spacing="10" BindableLayout.ItemsSource="{Binding FeaturedRows}">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="vm:FeaturedProductRow">
-                                <VerticalStackLayout WidthRequest="108" Spacing="4">
-                                    <Image HeightRequest="50" Aspect="AspectFill" Source="{Binding Picture}" />
-                                    <Button Text="{Binding Product.Name}" LineBreakMode="TailTruncation"
-                                            CommandParameter="{Binding .}" Clicked="OnProductClicked" />
-                                    <Label Text="{Binding PriceLabel}" HorizontalTextAlignment="Center" />
+                                <VerticalStackLayout WidthRequest="104" Spacing="4" AutomationProperties.IsInAccessibleTree="True"
+                                                     SemanticProperties.Description="{Binding Product.Name}">
+                                    <VerticalStackLayout.GestureRecognizers>
+                                        <TapGestureRecognizer CommandParameter="{Binding .}" Tapped="OnProductTapped" />
+                                    </VerticalStackLayout.GestureRecognizers>
+                                    <Image HeightRequest="64" Aspect="AspectFill" Source="{Binding Picture}" />
+                                    <Label Text="{Binding Product.Name}" LineBreakMode="TailTruncation" />
                                 </VerticalStackLayout>
                             </DataTemplate>
                         </BindableLayout.ItemTemplate>
                     </HorizontalStackLayout>
                 </ScrollView>
-                <Button Text="进入店铺主页" HorizontalOptions="End" Command="{Binding OpenShopCommand}" />
-            </VerticalStackLayout>
+            </Grid>
         </Border>
-    </VerticalStackLayout>
+    </Grid>
 </ContentView>

@@ -8,10 +8,13 @@ public partial class MapViewModel
     private CancellationTokenSource? _featuredCts;
     private Location? _selectedCameraCenter;
 
-    [ObservableProperty] private IReadOnlyList<FeaturedProductRow> _featuredRows = [];
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFeaturedProducts))]
+    private IReadOnlyList<FeaturedProductRow> _featuredRows = [];
     [ObservableProperty] private bool _featuredOpen;
     [ObservableProperty] private string _featuredStatus = "";
 
+    public bool HasFeaturedProducts => FeaturedRows.Count != 0;
     public bool HasSelectedShop => SelectedShop is not null;
     public string SelectedRating => SelectedShop?.Rating is { } rating ? $"评分 {rating:0.##}" : "暂无评分";
     public string SelectedBusinessHours => SelectedShop?.IsOpen == true ? "营业中" : "已打烊";
@@ -53,8 +56,8 @@ public partial class MapViewModel
     private async Task OpenFeaturedAsync()
     {
         if (!_visible || FeaturedOpen || SelectedShop is not { } shop) return;
-        FeaturedOpen = true;
         FeaturedStatus = "正在加载推荐商品…";
+        FeaturedOpen = true;
         using var cts = new CancellationTokenSource();
         _featuredCts = cts;
         try
@@ -70,7 +73,7 @@ public partial class MapViewModel
         catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
         catch (Exception)
         {
-            if (!cts.IsCancellationRequested) FeaturedStatus = "暂无推荐。";
+            if (!cts.IsCancellationRequested) FeaturedStatus = "推荐商品暂不可用。";
         }
         finally { if (ReferenceEquals(_featuredCts, cts)) _featuredCts = null; }
     }
@@ -90,25 +93,21 @@ public partial class MapViewModel
     }
 
     [RelayCommand]
-    private Task OpenShopAsync() => NavigateToShopAsync(null);
-
-    [RelayCommand]
-    private Task OpenFeaturedProductAsync(FeaturedProductRow? row) =>
-        row is not null && FeaturedRows.Contains(row) ? NavigateToShopAsync(row.Product.Id) : Task.CompletedTask;
-
-    private Task NavigateToShopAsync(int? productId)
+    private Task OpenFeaturedProductAsync(FeaturedProductRow? row)
     {
-        if (SelectedShop is not { } shop) return Task.CompletedTask;
-        var query = new Dictionary<string, object> { ["shopId"] = shop.Id };
-        if (productId.HasValue) query["productId"] = productId.Value;
-        // This customer-browse route already consumes both keys. B6b owns the future storefront route.
-        return NavigationService.NavigateToAsync("ShopWorkspace", query);
+        if (SelectedShop is not { } shop || !FeaturedOpen || row is null || !FeaturedRows.Contains(row))
+            return Task.CompletedTask;
+
+        return NavigationService.NavigateToAsync("//Main/Catalog", new Dictionary<string, object>
+        {
+            ["shopId"] = shop.Id,
+            ["productId"] = row.Product.Id
+        });
     }
 }
 
 public partial class FeaturedProductRow(FeaturedProduct product) : ObservableObject
 {
     public FeaturedProduct Product { get; } = product;
-    public string PriceLabel => $"{Product.Price:0.##} {Product.Currency}";
     [ObservableProperty] private ImageSource? _picture;
 }

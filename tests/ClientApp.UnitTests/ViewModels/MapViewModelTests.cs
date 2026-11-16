@@ -235,8 +235,15 @@ public class MapViewModelTests
         Assert.AreEqual(1, nearby.Calls);
         await vm.OpenFeaturedCommand.ExecuteAsync(null);
         Assert.HasCount(6, vm.FeaturedRows);
+        Assert.IsTrue(vm.FeaturedOpen);
+        Assert.IsTrue(vm.HasFeaturedProducts);
+        Assert.IsNull(navigation.Route);
+        vm.CloseFeaturedCommand.Execute(null);
+        Assert.IsFalse(vm.FeaturedOpen);
+        Assert.IsTrue(vm.HasSelectedShop);
+        await vm.OpenFeaturedCommand.ExecuteAsync(null);
         await vm.OpenFeaturedProductCommand.ExecuteAsync(vm.FeaturedRows[0]);
-        Assert.AreEqual("ShopWorkspace", navigation.Route);
+        Assert.AreEqual("//Main/Catalog", navigation.Route);
         Assert.AreEqual(10, navigation.Query!["shopId"]);
         Assert.AreEqual(1, navigation.Query["productId"]);
         vm.ClearShopCommand.Execute(null);
@@ -258,11 +265,13 @@ public class MapViewModelTests
         vm.SelectShopCommand.Execute(Shop(2, 150));
         featured.Fail = new HttpRequestException("failed");
         await vm.OpenFeaturedCommand.ExecuteAsync(null);
-        Assert.AreEqual("暂无推荐。", vm.FeaturedStatus);
+        Assert.AreEqual("推荐商品暂不可用。", vm.FeaturedStatus);
         Assert.IsTrue(vm.HasSelectedShop);
-        await vm.OpenShopCommand.ExecuteAsync(null);
-        Assert.AreEqual(2, navigation.Query!["shopId"]);
-        Assert.IsFalse(navigation.Query.ContainsKey("productId"));
+        Assert.IsFalse(vm.HasFeaturedProducts);
+        Assert.IsNull(navigation.Route);
+        vm.ClearShopCommand.Execute(null);
+        Assert.IsFalse(vm.FeaturedOpen);
+        Assert.IsFalse(vm.HasSelectedShop);
     }
 
     [TestMethod]

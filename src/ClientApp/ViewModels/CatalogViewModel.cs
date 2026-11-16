@@ -38,6 +38,9 @@ public partial class CatalogViewModel : ViewModelBase
     private readonly IShopWorkspaceService? _shopDirectory;
     private readonly IStoreCommerceService? _storeCommerce;
     private int? _requestedShopId;
+    private int? _requestedProductId;
+    private int? _linkedProductId;
+    private bool _selectingLinkedShop;
     private int _pageRequest;
     private int? _publishedShopId;
     private readonly IUserFeedbackService _feedbackService;
@@ -228,12 +231,20 @@ public partial class CatalogViewModel : ViewModelBase
     public IReadOnlyList<CatalogTypeSelectionViewModel> Types => _types;
 
     public override void ApplyQueryAttributes(IDictionary<string, object> query)
-        => _requestedShopId = ShopContext.ReadShopId(query);
+    {
+        _requestedShopId = ShopContext.ReadShopId(query);
+        _requestedProductId = query.TryGetValue("productId", out var value) &&
+            int.TryParse(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture), out var id) && id > 0
+            ? id
+            : null;
+    }
 
     private async void OnShopChanged(object? sender, EventArgs args)
     {
         if (_shopContext?.CurrentShop is { } shop) ShopName = shop.Name;
         ClearShopProducts();
+        if (_selectingLinkedShop) return;
+        _linkedProductId = null;
         try { await Task.WhenAll(LoadFirstPageAsync(), RefreshBasketCountAsync()); }
         catch (Exception error) { System.Diagnostics.Debug.WriteLine(error); }
     }
@@ -253,7 +264,17 @@ public partial class CatalogViewModel : ViewModelBase
         if (_requestedShopId is int requestedShop && _shopContext is not null)
         {
             _requestedShopId = null;
-            await _shopContext.SetShopAsync(requestedShop);
+            _linkedProductId = _requestedProductId;
+            _requestedProductId = null;
+            _selectingLinkedShop = true;
+            try
+            {
+                await _shopContext.SetShopAsync(requestedShop);
+            }
+            finally { _selectingLinkedShop = false; }
+
+            if (_shopContext.CurrentShopId == requestedShop)
+                await Task.WhenAll(LoadFirstPageAsync(), RefreshBasketCountAsync());
         }
         if (_shopContext?.CurrentShopId is int shopId)
         {
@@ -523,6 +544,7 @@ public partial class CatalogViewModel : ViewModelBase
     [RelayCommand]
     private async Task SearchAsync()
     {
+        _linkedProductId = null;
         await LoadFirstPageAsync();
     }
 
@@ -615,8 +637,11 @@ public partial class CatalogViewModel : ViewModelBase
     private async Task<CatalogRoot> LoadShopPageAsync(int shopId, int pageIndex, string? search)
     {
         var directory = _shopDirectory ?? throw new InvalidOperationException("店铺目录服务未配置。");
-        var page = await directory.GetStoreProductsAsync(shopId, false, pageIndex, search, CancellationToken.None,
-            null, SelectedType?.Type, SelectedBrand?.Brand, null);
+        var page = _linkedProductId is int productId
+            ? await directory.GetStoreProductsAsync(shopId, false, pageIndex, null, CancellationToken.None,
+                null, null, null, null, productId)
+            : await directory.GetStoreProductsAsync(shopId, false, pageIndex, search, CancellationToken.None,
+                null, SelectedType?.Type, SelectedBrand?.Brand, null);
         return new CatalogRoot
         {
             PageIndex = page.PageIndex, PageSize = page.PageSize, Count = (int)Math.Min(int.MaxValue, page.Count),
