@@ -6,6 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:animations="clr-namespace:eShop.ClientApp.Animations"
     xmlns:mct="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+    xmlns:models="clr-namespace:eShop.ClientApp.Models.Catalog"
     xmlns:templates="clr-namespace:eShop.ClientApp.Views.Templates"
     xmlns:triggers="clr-namespace:eShop.ClientApp.Triggers"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
@@ -26,14 +27,14 @@
                 Grid.Column="0"
                 Aspect="AspectFit"
                 HeightRequest="36"
-                Source="{Binding ShopLogo}"
+                Source="{Binding ShopLogo}" IsVisible="{Binding IsPlatformMode}"
                 VerticalOptions="Center"
                 WidthRequest="36" />
             <Label
                 Grid.Column="1"
                 FontAttributes="Bold"
                 FontSize="16"
-                Text="{Binding ShopName}"
+                Text="{Binding PlatformName}" IsVisible="{Binding IsPlatformMode}"
                 VerticalTextAlignment="Center" />
             <Label
                 Grid.Column="3"
@@ -112,10 +113,23 @@
             <triggers:BeginAnimation Animation="{StaticResource ProductsAnimation}" />
         </EventTrigger>
     </ContentPage.Triggers>
-    <Grid
-        ColumnSpacing="0"
-        RowDefinitions="Auto,*"
-        RowSpacing="0">
+    <Grid RowDefinitions="Auto,*">
+        <Grid IsVisible="{Binding IsShopMode}" ColumnDefinitions="64,*,Auto" RowDefinitions="Auto,Auto,Auto"
+              ColumnSpacing="10" RowSpacing="3" Padding="12,8">
+            <Image Grid.RowSpan="3" Source="{Binding ShopCover}" Aspect="AspectFill"
+                   WidthRequest="64" HeightRequest="48" VerticalOptions="Start"
+                   SemanticProperties.Description="店铺封面" />
+            <Label Grid.Column="1" FontSize="18" FontAttributes="Bold" Text="{Binding ShopName}"
+                   LineBreakMode="TailTruncation" VerticalOptions="Center" />
+            <Button Grid.Column="2" Text="返回平台主页" Command="{Binding ReturnToPlatformCommand}" />
+            <Label Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" IsVisible="{Binding HasShopAnnouncement}"
+                   Text="{Binding ShopAnnouncement}" MaxLines="3" LineBreakMode="TailTruncation" />
+            <VerticalStackLayout Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2">
+                <Label Text="{Binding ShopStatus}" />
+                <Label Text="{Binding FocusMessage}" SemanticProperties.Description="{Binding FocusMessage}" />
+            </VerticalStackLayout>
+        </Grid>
+        <Grid Grid.Row="1" ColumnSpacing="0" RowDefinitions="Auto,*" RowSpacing="0">
         <Grid
             x:Name="SearchArea"
             Grid.Row="0"
@@ -431,15 +445,23 @@
             <CollectionView.EmptyView>
                 <Label
                     HorizontalOptions="Center"
-                    Text="NO PRODUCTS FOUND"
+                    Text="{Binding EmptyCatalogText}"
                     VerticalOptions="Center" />
             </CollectionView.EmptyView>
             <CollectionView.ItemsLayout>
                 <GridItemsLayout Orientation="Vertical" Span="{OnIdiom 2, Desktop=4}" />
             </CollectionView.ItemsLayout>
             <CollectionView.ItemTemplate>
-                <DataTemplate>
-                    <templates:ProductTemplate />
+                <DataTemplate x:DataType="models:CatalogItem">
+                    <Border StrokeThickness="2" Stroke="Transparent" StrokeShape="RoundRectangle 8">
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsRouteFocused}" Value="True">
+                                <Setter Property="Stroke" Value="{AppThemeBinding Light=#176549, Dark=#72D0A2}" />
+                                <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E4F5EB, Dark=#17382A}" />
+                            </DataTrigger>
+                        </Border.Triggers>
+                        <templates:ProductTemplate />
+                    </Border>
                 </DataTemplate>
             </CollectionView.ItemTemplate>
         </CollectionView>
@@ -459,5 +481,6 @@
             Grid.RowSpan="2"
             IsVisible="False"
             ZIndex="100" />
+        </Grid>
     </Grid>
 </views:ContentPageBase>

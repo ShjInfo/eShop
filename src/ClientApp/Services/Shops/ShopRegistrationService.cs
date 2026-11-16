@@ -137,8 +137,17 @@ public sealed partial class ShopRegistrationService(
         =>SendAsync(HttpMethod.Get,"/orders",null,EShopJsonSerializerContext.Default.ListStoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<eShop.StoreCommerce.StoreOrder> CancelStoreOrderAsync(int shopId,Guid requestId,CancellationToken ct)
         =>SendAsync(HttpMethod.Post,$"/orders/{requestId}/cancel",null,EShopJsonSerializerContext.Default.StoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
-    public Task<List<ShopDirectoryEntry>> GetStoreDirectoryAsync(bool owned,CancellationToken ct)
-        =>SendAsync(HttpMethod.Get,$"?owned={owned.ToString().ToLowerInvariant()}",null,EShopJsonSerializerContext.Default.ListShopDirectoryEntry,ct,"api/shops/directory");
+    public async Task<List<ShopDirectoryEntry>> GetStoreDirectoryAsync(bool owned,CancellationToken ct)
+    {
+        var entries = await SendAsync(HttpMethod.Get, $"?owned={owned.ToString().ToLowerInvariant()}", null,
+            EShopJsonSerializerContext.Default.ListShopDirectoryEntry, ct, "api/shops/directory");
+        return entries.Select(shop => shop with
+        {
+            CoverImageUrl = shop.CoverImageUrl == $"/platform-admin-api/api/shops/{shop.Id}/cover"
+                ? PublicUrl($"api/shops/{shop.Id}/cover")
+                : null
+        }).ToList();
+    }
     public Task<ShopMetadataFacetPage> GetShopMetadataAsync(int shopId,string kind,string search,int pageIndex,int pageSize,CancellationToken ct)
         =>SendAsync(HttpMethod.Get,$"?search={Uri.EscapeDataString(search??"")}&pageIndex={pageIndex}&pageSize={pageSize}",null,
             EShopJsonSerializerContext.Default.ShopMetadataFacetPage,ct,$"api/hosted-shops/{shopId}/api/catalog/metadata/{Uri.EscapeDataString(kind)}");

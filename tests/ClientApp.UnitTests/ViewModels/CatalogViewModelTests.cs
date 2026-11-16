@@ -1,4 +1,4 @@
-﻿using ClientApp.UnitTests.Mocks;
+using ClientApp.UnitTests.Mocks;
 using eShop.ClientApp.Services.Identity;
 using CommunityToolkit.Mvvm.Messaging;
 using eShop.ClientApp.Messages;
@@ -58,13 +58,15 @@ public class CatalogViewModelTests
     }
 
     [TestMethod]
-    public async Task CatalogHeaderShowsDefaultShopAndGuestName()
+    public async Task CatalogHeaderShowsPlatformBrandAndGuestName()
     {
         var catalogViewModel = new CatalogViewModel(_appEnvironmentService, _navigationService);
 
         await catalogViewModel.InitializeAsync();
 
-        Assert.AreEqual("佳庭源", catalogViewModel.ShopName);
+        Assert.AreEqual("佳庭源", catalogViewModel.PlatformName);
+        Assert.AreEqual("", catalogViewModel.ShopName);
+        Assert.IsTrue(catalogViewModel.IsPlatformMode);
         // MauiImage converts the source SVG to a PNG used by the runtime Image control.
         Assert.AreEqual("jiatingyuan_catalog.png", catalogViewModel.ShopLogo);
         Assert.AreEqual(string.Empty, catalogViewModel.CustomerName);

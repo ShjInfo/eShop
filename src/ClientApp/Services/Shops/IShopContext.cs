@@ -9,6 +9,7 @@ public interface IShopContext
     ShopDirectoryEntry? CurrentShop { get; }
     event EventHandler? ShopChanged;
     Task SetShopAsync(int shopId);
+    void ClearShop();
 }
 
 public sealed class ShopContext(IShopWorkspaceService directory) : IShopContext
@@ -29,6 +30,14 @@ public sealed class ShopContext(IShopWorkspaceService directory) : IShopContext
         var shop = shops.FirstOrDefault(entry => entry.Id == shopId)
             ?? throw new InvalidOperationException("本店当前不可访问。");
         CurrentShop = shop;
+        ShopChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void ClearShop()
+    {
+        Interlocked.Increment(ref _selection);
+        if (CurrentShop is null) return;
+        CurrentShop = null;
         ShopChanged?.Invoke(this, EventArgs.Empty);
     }
 

@@ -55,7 +55,7 @@ public static class HostedShopEndpoints
                 if(operations==true&&!await HasOperationsAccessAsync(context,shop.Id,actor,ct))continue;
                 result.Add(new(shop.Id,shop.Name,shop.CategoryName,shop.Address,manage,
                     shop.DirectoryLatitude,shop.DirectoryLongitude, Rating: shop.Rating, IsOpen: shop.IsOpen,
-                    DeliveryRadiusMeters: shop.DeliveryRadiusMeters, SupportsPickup: shop.SupportsPickup, CoverImageUrl: shop.CoverImageUrl));
+                    DeliveryRadiusMeters: shop.DeliveryRadiusMeters, SupportsPickup: shop.SupportsPickup, CoverImageUrl: shop.CoverImageUrl, Announcement: shop.Announcement));
             }
             return Results.Ok(result);
         }).RequireAuthorization("ShopApplicant");
@@ -218,5 +218,6 @@ public sealed record ShopDirectoryEntry(
     double? Latitude = null, double? Longitude = null,
     decimal? Rating = null, bool IsOpen = true,
     int? DeliveryRadiusMeters = null, bool SupportsPickup = false,
-    string? CoverImageUrl = null);
+    string? CoverImageUrl = null,
+    string? Announcement = null);
 public sealed record HostedManagementOperation;

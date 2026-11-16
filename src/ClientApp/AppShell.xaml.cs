@@ -35,6 +35,14 @@ public partial class AppShell : Shell
         }
     }
 
+    protected override void OnNavigating(ShellNavigatingEventArgs args)
+    {
+        base.OnNavigating(args);
+        if (!args.Cancelled && args.Source is ShellNavigationSource.ShellSectionChanged or ShellNavigationSource.ShellItemChanged &&
+            CurrentItem?.CurrentItem?.CurrentItem is { Route: "Catalog", Content: CatalogView page })
+            page.ReturnToPlatform();
+    }
+
     public void SetAuthenticationState(bool value)
     {
         IsAuthenticated = value;

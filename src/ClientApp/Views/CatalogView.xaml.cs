@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using eShop.ClientApp.Models.Catalog;
 using CommunityToolkit.Mvvm.Messaging;
 using eShop.ClientApp.Messages;
 using eShop.ClientApp.ViewModels.Base;
@@ -15,6 +17,7 @@ public partial class CatalogView
         BindingContext = _viewModel = viewModel;
 
         InitializeComponent();
+        Loaded += (_, _) => AttachCatalogTab();
         Scanner.BarcodeDetected += value => viewModel.BarcodeText = value;
         Scanner.CameraError += async ex =>
         {
@@ -106,6 +109,9 @@ public partial class CatalogView
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        _viewModel.PropertyChanged -= OnCatalogChanged;
+        _viewModel.PropertyChanged += OnCatalogChanged;
+        AttachCatalogTab();
         try
         {
             await _viewModel.RefreshHeaderAsync();
@@ -154,6 +160,8 @@ public partial class CatalogView
 
     protected override void OnDisappearing()
     {
+        _viewModel.PropertyChanged -= OnCatalogChanged;
+        DetachCatalogTab();
         base.OnDisappearing();
 
         Scanner.Close();
@@ -162,4 +170,39 @@ public partial class CatalogView
         WeakReferenceMessenger.Default.Unregister<UserProfileUpdatedMessage>(this);
     }
 
+    internal bool ReturnToPlatform()
+    {
+        if (!_viewModel.IsShopMode) return false;
+        _ = _viewModel.ReturnToPlatformCommand.ExecuteAsync(null);
+        return true;
+    }
+
+    protected override bool OnBackButtonPressed() => ReturnToPlatform() || base.OnBackButtonPressed();
+
+    private void OnCatalogChanged(object sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(CatalogViewModel.FocusedProduct) &&
+            _viewModel.FocusedProduct is CatalogItem product)
+        {
+            _ = Dispatcher.DispatchAsync(async () =>
+            {
+                if (!ReferenceEquals(_viewModel.FocusedProduct, product)) return;
+                // Let the native collection measure any row just appended by the ID lookup.
+                await Task.Delay(150);
+                if (!ReferenceEquals(_viewModel.FocusedProduct, product)) return;
+                Products.ScrollTo(product, position: ScrollToPosition.Start, animate: false);
+                await _viewModel.ExpireFocusAsync(product);
+            });
+        }
+        else if (args.PropertyName == nameof(CatalogViewModel.Products) && Products.ItemsSource is not null &&
+                 _displayedScope != _viewModel.CatalogScopeRevision && _viewModel.Products.Count > 0)
+        {
+            _displayedScope = _viewModel.CatalogScopeRevision;
+            Dispatcher.Dispatch(() => Products.ScrollTo(0, position: ScrollToPosition.Start, animate: false));
+        }
+    }
+
+    private int _displayedScope;
+    partial void AttachCatalogTab();
+    partial void DetachCatalogTab();
 }

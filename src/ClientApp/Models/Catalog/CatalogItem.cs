@@ -1,7 +1,16 @@
 namespace eShop.ClientApp.Models.Catalog;
 
-public class CatalogItem
+public class CatalogItem : ObservableObject
 {
+    private bool _isRouteFocused;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsRouteFocused
+    {
+        get => _isRouteFocused;
+        set => SetProperty(ref _isRouteFocused, value);
+    }
+
     public Guid ProductKey { get; set; }
     public Guid ShopKey { get; set; }
     public int Id { get; set; }

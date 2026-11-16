@@ -101,6 +101,9 @@ public static class MauiProgram
 #if IOS || MACCATALYST
         mauiAppBuilder.ConfigureMauiHandlers(handlers =>
         {
+#if ANDROID
+            handlers.AddHandler<AppShell, Platforms.Android.CatalogShellRenderer>();
+#endif
             handlers.AddHandler<Microsoft.Maui.Controls.CollectionView, Microsoft.Maui.Controls.Handlers.Items2.CollectionViewHandler2>();
             handlers.AddHandler<Microsoft.Maui.Controls.CarouselView, Microsoft.Maui.Controls.Handlers.Items2.CarouselViewHandler2>();
         });

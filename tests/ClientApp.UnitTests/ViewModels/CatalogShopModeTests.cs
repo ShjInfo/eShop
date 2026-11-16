@@ -1,0 +1,145 @@
+using System.Reflection;
+using ClientApp.UnitTests.Mocks;
+using eShop.ClientApp.Services.Identity;
+using eShop.ClientApp.Services.Shops;
+using eShop.StoreCommerce;
+
+namespace ClientApp.UnitTests.ViewModels;
+
+[TestClass]
+public class CatalogShopModeTests
+{
+    [TestMethod]
+    public async Task ShopLinkLoadsHeaderAndScopeAndReturnRestoresPlatform()
+    {
+        var (vm, context, calls, cartCalls) = Create();
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = "21" });
+        await vm.InitializeAsync();
+        Assert.IsTrue(vm.IsShopMode);
+        Assert.AreEqual("店铺 21", vm.ShopName);
+        Assert.AreEqual("https://localhost/cover", vm.ShopCover);
+        Assert.AreEqual("本周公告", vm.ShopAnnouncement);
+        Assert.IsTrue(vm.HasShopAnnouncement);
+        Assert.IsTrue(vm.Products.All(row => row.ShopId == 21));
+        Assert.AreEqual(3, vm.BadgeCount);
+
+        vm.BarcodeText = "本店";
+        await vm.SearchCommand.ExecuteAsync(null);
+        Assert.AreEqual((21, "本店", (int?)null), calls.Last());
+
+        await vm.ReturnToPlatformCommand.ExecuteAsync(null);
+        Assert.IsNull(context.CurrentShopId);
+        Assert.IsTrue(vm.IsPlatformMode);
+        Assert.AreEqual("", vm.ShopName);
+        Assert.IsFalse(vm.HasShopAnnouncement);
+        Assert.AreEqual("", vm.BarcodeText);
+        Assert.AreNotEqual(3, vm.BadgeCount);
+        Assert.IsTrue(vm.Products.All(row => row.ShopId != 21));
+        Assert.IsTrue(cartCalls.All(id => id == 21));
+    }
+
+    [TestMethod]
+    public async Task ProductOutsideFirstPageIsAddedAndFocusedWithoutReplacingTheList()
+    {
+        var (vm, _, calls, _) = Create();
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = 21, ["productId"] = "99" });
+        await vm.InitializeAsync();
+        Assert.HasCount(2, vm.Products);
+        Assert.AreEqual(99, vm.FocusedProduct?.Id);
+        Assert.IsTrue(vm.FocusedProduct?.IsRouteFocused);
+        Assert.AreEqual((21, (string?)null, (int?)99), calls.Last());
+        Assert.IsTrue(vm.HasMoreItems);
+
+        await vm.ReturnToPlatformCommand.ExecuteAsync(null);
+        Assert.IsNull(vm.FocusedProduct);
+    }
+
+    [TestMethod]
+    public async Task MissingProductAndEmptyShopKeepCatalogAndSwitchCart()
+    {
+        var (vm, context, _, cartCalls) = Create();
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = 21, ["productId"] = 10 });
+        await vm.InitializeAsync();
+        Assert.AreEqual("商品可能已下架。", vm.FocusMessage);
+        Assert.HasCount(1, vm.Products);
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = 22 });
+        await vm.InitializeAsync();
+        Assert.AreEqual(22, context.CurrentShopId);
+        Assert.HasCount(0, vm.Products);
+        Assert.AreEqual("本店暂无商品。", vm.EmptyCatalogText);
+        Assert.IsFalse(vm.HasShopAnnouncement);
+        CollectionAssert.AreEqual(new[] { 21, 22 }, cartCalls);
+    }
+
+    [TestMethod]
+    public async Task ClearShopInvalidatesAnUnfinishedDirectoryLookup()
+    {
+        var gate = new TaskCompletionSource<List<ShopDirectoryEntry>>();
+        var services = Substitution<IShopWorkspaceService>((method, args) => gate.Task);
+        var context = new ShopContext(services);
+        var pending = context.SetShopAsync(21);
+        context.ClearShop();
+        gate.SetResult([new(21, "迟到店铺", "", "", false)]);
+        await pending;
+        Assert.IsNull(context.CurrentShopId);
+    }
+
+    private static (CatalogViewModel Vm, ShopContext Context, List<(int, string?, int?)> Calls, List<int> CartCalls) Create()
+    {
+        var calls = new List<(int, string?, int?)>();
+        var cartCalls = new List<int>();
+        var directory = Substitution<IShopWorkspaceService>((method, args) =>
+        {
+            if (method.Name == nameof(IShopWorkspaceService.GetStoreDirectoryAsync))
+                return Task.FromResult<List<ShopDirectoryEntry>>([
+                    new(21, "店铺 21", "", "", false, CoverImageUrl: "https://localhost/cover", Announcement: "本周公告"),
+                    new(22, "店铺 22", "", "", false)
+                ]);
+            if (method.Name != nameof(IShopWorkspaceService.GetStoreProductsAsync))
+                throw new NotSupportedException(method.Name);
+
+            var id = (int)args[0]!;
+            var product = (int?)args[9];
+            calls.Add((id, args[3] as string, product));
+            var data = id != 21 ? [] : product switch
+            {
+                null => new List<ShopProduct> {new() {Id = 1, Name = "本店"}},
+                99 => new List<ShopProduct> {new() {Id = 99, Name = "焦点商品"}},
+                _ => []
+            };
+            return Task.FromResult(new ShopProductPage(0, 20, product is null && id == 21 ? 24 : data.Count, data));
+        });
+        var commerce = Substitution<IStoreCommerceService>((method, args) =>
+        {
+            if (method.Name != nameof(IStoreCommerceService.GetStoreCartAsync))
+                throw new NotSupportedException(method.Name);
+            var id = (int)args[0]!;
+            cartCalls.Add(id);
+            return Task.FromResult(new StoreCart(0, "CNY", id == 21
+                ? [new(1, Guid.Empty, "本店", 1m, 3, 10, true, false, true)]
+                : []));
+        });
+        var basket = new BasketMockService();
+        var catalog = new CatalogMockService();
+        var order = new OrderMockService();
+        var identity = new IdentityMockService();
+        var environment = new AppEnvironmentService(basket, basket, catalog, catalog, order, order, identity, identity);
+        environment.UpdateDependencies(true);
+        var context = new ShopContext(directory);
+        return (new CatalogViewModel(environment, null!, new MockNavigationService(), shopContext: context,
+            shopDirectory: directory, storeCommerce: commerce), context, calls, cartCalls);
+    }
+
+    private static T Substitution<T>(Func<MethodInfo, object?[], object?> invoke) where T : class
+    {
+        var service = DispatchProxy.Create<T, ServiceDouble>();
+        ((ServiceDouble)(object)service).Call = invoke;
+        return service;
+    }
+
+    public class ServiceDouble : DispatchProxy
+    {
+        internal Func<MethodInfo, object?[], object?> Call { get; set; } = null!;
+        protected override object? Invoke(MethodInfo? method, object?[]? args) => Call(method!, args ?? []);
+    }
+}
