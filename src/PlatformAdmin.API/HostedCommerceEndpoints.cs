@@ -40,6 +40,14 @@ public static class HostedCommerceEndpoints
         routes.MapDelete("/api/reviews/{reviewId:guid}/reply",async(Guid reviewId,HttpContext c,CancellationToken ct)=>
             Results.Ok(await Service(c).DeleteReviewReplyAsync(reviewId,ct)))
             .WithMetadata(new HostedCustomerOperation(),new HostedManagementOperation());
+        cart.MapGet("/coupons",async(HttpContext c,CancellationToken ct)=>
+            ReviewPerson(c) is { } person
+                ? Results.Ok(await Service(c).ReadClaimedCouponsAsync(person,ct))
+                : Results.Problem("请使用已同步的注册账号查询。",statusCode:403));
+        cart.MapPost("/coupons/claim",async(StoreCouponClaim request,HttpContext c,CancellationToken ct)=>
+            ReviewPerson(c) is { } person
+                ? Results.Ok(await Service(c).ClaimCouponAsync(person,request,ct))
+                : Results.Problem("请使用已同步的注册账号领取。",statusCode:403));
         cart.MapPut("/cart/coupon",async(StoreCouponChange request,HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).ChangeCouponAsync(Subject(c),request,ct)));
         cart.MapPost("/checkout",async(StoreCheckoutRequest request,HttpContext c,CancellationToken ct)=>
         {

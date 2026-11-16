@@ -116,6 +116,7 @@ public sealed partial class ShopRegistrationService
 [JsonSerializable(typeof(PosMember))]
 [JsonSerializable(typeof(PosMemberInput))]
 [JsonSerializable(typeof(PosCouponInfo))]
+[JsonSerializable(typeof(PosCouponQuote))]
 [JsonSerializable(typeof(PosCouponInput))]
 [JsonSerializable(typeof(ShopCapabilitiesDto))]
 [JsonSerializable(typeof(ShopFinanceRole))]

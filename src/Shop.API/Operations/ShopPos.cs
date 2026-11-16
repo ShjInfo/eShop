@@ -112,7 +112,7 @@ internal static partial class ShopPos
         if (raw is null)
             return null;
         var coupon = await db.QuerySingleOrDefaultAsync<Coupon>(Cmd("""
-            SELECT Id,Code,Discount,ExpiresOnUtc FROM dbo.PosCoupon WHERE Code=@code AND ExpiresOnUtc>clock_timestamp()
+            SELECT Id,Code,Discount,ExpiresOnUtc,NULL::uuid GrantKey FROM dbo.PosCoupon WHERE Code=@code AND ExpiresOnUtc>clock_timestamp()
             """ + (tx is null ? "" : " FOR UPDATE"), new { code = Code(raw) }, tx, ct));
         if (coupon is null || await db.ExecuteScalarAsync<bool>(Cmd(
             "SELECT EXISTS (SELECT 1 FROM dbo.CouponRedemption WHERE CouponId=@Id)", coupon, tx, ct)))
@@ -149,7 +149,10 @@ internal static partial class ShopPos
 
     private static long Points(decimal amount) => (long)decimal.Floor(amount);
 
-    private sealed record Coupon(long Id, string Code, decimal Discount, DateTime ExpiresOnUtc);
+    private sealed record Coupon(long Id, string Code, decimal Discount, DateTime ExpiresOnUtc, Guid? GrantKey = null)
+    {
+        internal HashSet<long>? EligibleProducts { get; init; }
+    }
 
     internal static Task<PosTerminal> RegisterAsync(NpgsqlConnection db, Guid actor, string mode, string key,
         PosTerminalInput input, CancellationToken ct) => WriteAsync(db, actor, mode, "PosTerminal", key, input, async tx =>
@@ -448,7 +451,6 @@ internal static partial class ShopPos
                 var enrolled = await GetOrEnrollMemberAsync(db, tx, phonePerson, ct);
                 member = await FindMemberAsync(db, tx, enrolled.MemberCode, ct);
             }
-            var coupon = await FindCouponAsync(db, tx, input.CouponCode, ct);
             var priceOverrides = input.Lines.Where(line => line.OverridePrice.HasValue).ToArray();
             if (priceOverrides.Any(line => !ValidMoney(line.OverridePrice!.Value)))
                 throw Invalid("改价金额无效。");
@@ -464,6 +466,10 @@ internal static partial class ShopPos
                     products[change.ProductId] = products[change.ProductId] with { Price = change.Price };
                 await Audit(db, tx, actor, "PosSale", input.SaleKey, "PriceOverride", changes, ct);
             }
+            var coupon = LooksLikeGrant(input.CouponCode)
+                ? await FindClaimedCouponAsync(db, tx, input.CouponCode!, member, input.Lines,
+                    products.ToDictionary(entry => entry.Key, entry => entry.Value.Price), ct)
+                : await FindCouponAsync(db, tx, input.CouponCode, ct);
             var subtotal = input.Lines.Sum(line => products[line.ProductId].Price * line.Quantity);
             var couponDiscount = coupon?.Discount ?? 0;
             var discount = couponDiscount + PosPointPolicy.Discount(input.RedeemPoints);
@@ -476,14 +482,24 @@ internal static partial class ShopPos
             }
             if (!ValidMoney(subtotal) || subtotal <= discount)
                 throw Conflict("销售金额必须高于优惠金额。", "pos_amount_mismatch");
+            var couponScope = coupon?.EligibleProducts;
+            var couponBase = couponScope is null ? subtotal : input.Lines.Where(line => couponScope.Contains(line.ProductId))
+                .Sum(line => products[line.ProductId].Price * line.Quantity);
             var allocated = 0m;
             var grossToDate = 0m;
+            var applicableToDate = 0m;
             var lines = input.Lines.OrderBy(line => line.ProductId).Select(line =>
             {
                 var product = products[line.ProductId];
                 var gross = product.Price * line.Quantity;
                 grossToDate += gross;
-                var discountToDate = decimal.Round(discount * (grossToDate / subtotal), 4, MidpointRounding.AwayFromZero);
+                if (couponScope is null || couponScope.Contains(line.ProductId))
+                    applicableToDate += gross;
+                var discountToDate = couponScope is null
+                    ? decimal.Round(discount * (grossToDate / subtotal), 4, MidpointRounding.AwayFromZero)
+                    : decimal.Round(couponDiscount * applicableToDate / couponBase, 4, MidpointRounding.AwayFromZero)
+                      + decimal.Round((discount - couponDiscount) * (grossToDate - couponDiscount * applicableToDate / couponBase) /
+                          (subtotal - couponDiscount), 4, MidpointRounding.AwayFromZero);
                 var lineDiscount = discountToDate - allocated;
                 allocated = discountToDate;
                 var amount = gross - lineDiscount;
@@ -533,7 +549,9 @@ internal static partial class ShopPos
                 UPDATE dbo.ShopOrder SET OrderStatus=6,CompletedOnUtc=CURRENT_TIMESTAMP WHERE Id=@orderId;
                 """, new { paymentKey, orderId, tender.Provider, tender.Method, tender.Received, amount,
                     change = tender.Received - amount, fundId = fund.Id, reference, manualQr, actor }, tx, ct));
-            if (coupon is not null)
+            if (coupon?.GrantKey is { } grant)
+                await ConsumeClaimedCouponAsync(db, tx, grant, orderId, actor, couponDiscount, ct);
+            else if (coupon is not null)
                 await db.ExecuteAsync(Cmd("INSERT INTO dbo.CouponRedemption(CouponId,ShopOrderId,Discount) VALUES(@id,@orderId,@discount)",
                     new { coupon.Id, orderId, discount = couponDiscount }, tx, ct));
             if (member is { } accountId)
@@ -595,6 +613,8 @@ internal static partial class ShopPos
                 VALUES(@returnId,@Id,@ShiftId,@amount,@fundId,@reference);
                 UPDATE dbo.PosPayment SET RefundedAmount=RefundedAmount+@amount WHERE Id=@Id RETURNING Status;
                 """, new { returnId = result.Id, paid.Id, input.ShiftId, amount, fundId = fund.Id, reference }, tx, ct));
+            if (paid.RefundedAmount + amount == paid.Amount)
+                await RestoreClaimedCouponAsync(db, tx, orderId, actor, ct);
             await Audit(db, tx, actor, "PosSale", result.ReturnKey, "Refund", new { orderId, input.ShiftId, amount, reference }, ct);
             if (refund is not null)
                 await db.ExecuteAsync(Cmd("UPDATE dbo.PosRefundRequest SET State='Posted',SalesReturnId=@id WHERE RefundKey=@RefundKey",
@@ -608,7 +628,7 @@ internal static partial class ShopPos
         using var rows = await db.QueryMultipleAsync(Cmd("""
             SELECT o.Id OrderId,o.ShopOrderKey SaleKey,o.ReceiptNumber,s.Name ShopName,t.Name Terminal,f.CreatedBy Cashier,
                 o.CreatedOnUtc,p.Amount,o.TaxAmount Tax,p.PaymentKey,p.Provider,m.Method,m.Received,m.ChangeDue,p.RefundedAmount,p.Status PaymentStatus,
-                o.DiscountAmount Discount,a.MemberCode,COALESCE(pt.Earned,0) PointsEarned,COALESCE(a.Balance,0) PointsBalance,c.Code CouponCode,
+                o.DiscountAmount Discount,a.MemberCode,COALESCE(pt.Earned,0) PointsEarned,COALESCE(a.Balance,0) PointsBalance,COALESCE(c.Code,'G-'||upper(replace(gu.GrantKey::text,'-',''))) CouponCode,
                 o.PosRedeemedPoints PointsRedeemed,m.Reference,
                 (m.Reference IS NOT NULL AND EXISTS(SELECT 1 FROM dbo.PosPaymentTender other
                     WHERE other.Reference=m.Reference AND other.PaymentId<>m.PaymentId)) ReferenceRepeated,
@@ -618,6 +638,7 @@ internal static partial class ShopPos
             JOIN dbo.PosTerminal t ON t.Id=o.PosTerminalId JOIN dbo.FundTransaction f ON f.Id=m.FundTransactionId
             LEFT JOIN dbo.MemberPointAccount a ON a.Id=o.PosMemberId
             LEFT JOIN dbo.MemberPointTransaction pt ON pt.EventKey=o.ShopOrderKey AND pt.ShopOrderId=o.Id
+            LEFT JOIN dbo.ShopCouponGrantUse gu ON gu.OrderId=o.Id
             LEFT JOIN dbo.CouponRedemption cr ON cr.ShopOrderId=o.Id LEFT JOIN dbo.PosCoupon c ON c.Id=cr.CouponId
             CROSS JOIN dbo.ShopInstance s WHERE o.Id=@orderId AND o.Channel='InStore' AND t.Mode=@mode;
             SELECT d.Id DeliveryItemId,i.ProductName,d.Quantity,d.UnitPrice,i.LineTotal Amount,i.DiscountAmount Discount FROM dbo.ShopOrderItem i

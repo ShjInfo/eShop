@@ -82,6 +82,10 @@ internal sealed record PosReorderPoint(decimal? Quantity);
 internal sealed record PosMemberInput(string Code);
 internal sealed record PosMember(string Code, long Balance);
 internal sealed record PosCouponInput(string Code, decimal Discount, DateTimeOffset ExpiresOnUtc);
+internal sealed record PosCouponQuote(string Code, string? MemberCode, PosSaleLine[] Lines);
+internal sealed record PosCouponCampaign(string Code, string Name, bool IsPercentage, decimal Discount, int? AllowedShopId,
+    long[] ProductIds, int[] CategoryIds, decimal MinimumAmount, int MinimumUnits, int ClaimLimit,
+    DateTimeOffset StartsOnUtc, DateTimeOffset ExpiresOnUtc);
 internal sealed record PosCouponInfo(string Code, decimal Discount, DateTime ExpiresOnUtc);
 internal sealed record PosActiveShift(PosShift? Shift, long? LastShiftId = null);
 internal sealed record PosShiftSummary(long Id, DateTime? ClosedOnUtc, decimal OpeningCash, decimal? CountedCash,

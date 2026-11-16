@@ -129,6 +129,11 @@ public sealed partial class ShopRegistrationService(
         =>SendAsync(HttpMethod.Put,"/cart",JsonContent.Create(change,EShopJsonSerializerContext.Default.StoreCartChange),EShopJsonSerializerContext.Default.StoreCart,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<eShop.StoreCommerce.StoreBundleOption[]> GetStoreBundleOptionsAsync(int shopId,CancellationToken ct)
         =>SendAsync(HttpMethod.Get,"/bundles",null,EShopJsonSerializerContext.Default.StoreBundleOptionArray,ct,$"api/hosted-shops/{shopId}/commerce");
+    public Task<eShop.StoreCommerce.StoreCouponGrant[]> GetClaimedCouponsAsync(int shopId,CancellationToken ct)
+        =>SendAsync(HttpMethod.Get,"/coupons",null,EShopJsonSerializerContext.Default.StoreCouponGrantArray,ct,$"api/hosted-shops/{shopId}/commerce");
+    public Task<eShop.StoreCommerce.StoreCouponGrant> ClaimStoreCouponAsync(int shopId,eShop.StoreCommerce.StoreCouponClaim claim,CancellationToken ct)
+        =>SendAsync(HttpMethod.Post,"/coupons/claim",JsonContent.Create(claim,EShopJsonSerializerContext.Default.StoreCouponClaim),
+            EShopJsonSerializerContext.Default.StoreCouponGrant,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<eShop.StoreCommerce.StoreCart> ChangeStoreCouponAsync(int shopId,eShop.StoreCommerce.StoreCouponChange change,CancellationToken ct)
         =>SendAsync(HttpMethod.Put,"/cart/coupon",JsonContent.Create(change,EShopJsonSerializerContext.Default.StoreCouponChange),EShopJsonSerializerContext.Default.StoreCart,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<eShop.StoreCommerce.StoreOrder> SubmitStoreOrderAsync(int shopId,eShop.StoreCommerce.StoreCheckoutRequest request,CancellationToken ct)

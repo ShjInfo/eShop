@@ -767,7 +767,14 @@ public sealed partial class ShopPosView : ShopFinancePage
     private async Task ApplyCouponAsync(CancellationToken ct)
     {
         var code = PosBarcode.Normalize(_coupon.Text);
-        _selectedCoupon = await Get<PosCouponInfo>("/pos/coupons/" + Uri.EscapeDataString(code), ct);
+        _selectedCoupon = null;
+        RenderCart();
+        _selectedCoupon = code.Length == 34 && code.StartsWith("G-", StringComparison.OrdinalIgnoreCase) &&
+            Guid.TryParseExact(code.AsSpan(2), "N", out _)
+            ? await Post<PosCouponQuote, PosCouponInfo>("/pos/coupons/quote",
+                new(code, _selectedMember?.Code, _cart.Values.Select(row => new PosSaleLine(row.Product.Id, row.Quantity)).ToArray()),
+                Guid.NewGuid().ToString("N"), ct)
+            : await Get<PosCouponInfo>("/pos/coupons/" + Uri.EscapeDataString(code), ct);
         _couponStatus.Text = $"已应用优惠券 · 抵扣 {Money(CouponDiscount)}";
         RenderCart();
     }

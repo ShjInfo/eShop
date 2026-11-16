@@ -36,6 +36,8 @@ public sealed record StoreCartChange(int ProductId,int Quantity,long ExpectedRev
     public Guid[] AttributeValueIds { get; init; } = [];
 }
 public sealed record StoreCouponChange(string? Code, long ExpectedRevision);
+public sealed record StoreCouponClaim(string Code, Guid RequestKey);
+public sealed record StoreCouponGrant(string Code, DateTime ExpiresOnUtc);
 public sealed record StoreBundleComponent(int ProductId, string Name, int Quantity)
 {
     [JsonIgnore]

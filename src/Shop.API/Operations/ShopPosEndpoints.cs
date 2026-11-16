@@ -59,6 +59,12 @@ internal static class ShopPosEndpoints
         group.MapPost("/members", async Task<IResult> (HttpContext c) => await Run(c, false, async (db, actor, _, ct) =>
             await ShopPos.RegisterMemberAsync(db, actor, mode, Key(c),
                 await ShopProcurementEndpoints.BodyAsync<PosMemberInput>(c, ct, "会员"), ct)));
+        group.MapPost("/coupons/quote", async Task<IResult> (HttpContext c) => await Run(c, false, async (db, _, _, ct) =>
+            await ShopPos.QuoteClaimedCouponAsync(db,
+                await ShopProcurementEndpoints.BodyAsync<PosCouponQuote>(c, ct, "优惠券试算"), ct)));
+        group.MapPost("/coupons/campaigns", async Task<IResult> (HttpContext c) => await Run(c, true, async (db, actor, _, ct) =>
+            await ShopPos.CreateCouponCampaignAsync(db, actor, mode, Key(c),
+                await ShopProcurementEndpoints.BodyAsync<PosCouponCampaign>(c, ct, "领券活动"), ct)));
         group.MapGet("/coupons/{code}", (HttpContext c, string code) => Run(c, false, (db, _, _, ct) => ShopPos.QuoteCouponAsync(db, code, ct)));
         group.MapPost("/coupons", async Task<IResult> (HttpContext c) => await Run(c, false, async (db, actor, _, ct) =>
             await ShopPos.IssueCouponAsync(db, actor, mode, Key(c),

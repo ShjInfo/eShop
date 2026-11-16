@@ -65,7 +65,9 @@ internal static partial class ShopPos
         if (sale.RedeemPoints > 0 && (member is null ||
             await db.ExecuteScalarAsync<long>(Cmd("SELECT dbo.member_point_available(@member)", new { member }, tx, ct)) < sale.RedeemPoints))
             throw Conflict("会员可用积分不足。", "pos_points_insufficient");
-        var coupon = await FindCouponAsync(db, tx, sale.CouponCode, ct);
+        var coupon = LooksLikeGrant(sale.CouponCode)
+            ? await FindClaimedCouponAsync(db, tx, sale.CouponCode!, member, sale.Lines, products, ct)
+            : await FindCouponAsync(db, tx, sale.CouponCode, ct);
         var couponDiscount = coupon?.Discount ?? 0;
         var amount = sale.Lines.Sum(line => products[line.ProductId] * line.Quantity) - couponDiscount - PosPointPolicy.Discount(sale.RedeemPoints);
         if (amount != request.Amount)

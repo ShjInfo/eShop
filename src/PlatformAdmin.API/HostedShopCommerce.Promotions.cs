@@ -104,7 +104,7 @@ public sealed partial class HostedShopCommerce
         if (code is not null)
         {
             var coupon = await db.QuerySingleOrDefaultAsync<CartCoupon>(new CommandDefinition(
-                "SELECT IsPercentage,Discount FROM dbo.ShopCoupon WHERE Code=@code AND Enabled" + (lockCoupon ? " FOR SHARE" : ""),
+                "SELECT IsPercentage,Discount FROM dbo.ShopCoupon c WHERE Code=@code AND Enabled AND NOT EXISTS(SELECT 1 FROM dbo.ShopCouponClaimRule r WHERE r.CouponId=c.Id)" + (lockCoupon ? " FOR SHARE" : ""),
                 new { code }, tx, cancellationToken: ct));
             var eligible = cart.Items.Where(line => line.AllowsCoupons && line.Problem is null).Sum(line => line.Total);
             var problem = coupon is null ? "优惠券已停用或不存在，请移除后重试。"
@@ -121,6 +121,20 @@ public sealed partial class HostedShopCommerce
             Lines = cart.Items.Select(line => new { line.ProductId, line.ProductKey, line.BundleId, line.Name, line.UnitPrice, line.Quantity, line.Components, line.Attributes })
         };
         return cart with { Quote = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(quote))) };
+    }
+
+    public async Task<StoreCouponGrant[]> ReadClaimedCouponsAsync(Guid person,CancellationToken ct)
+    {
+        await using var db=await OpenAsync(ct);
+        return (await ShopPos.ReadClaimedCouponsAsync(db,person,ct))
+            .Select(grant=>new StoreCouponGrant(grant.Code,grant.ExpiresOnUtc)).ToArray();
+    }
+
+    public async Task<StoreCouponGrant> ClaimCouponAsync(Guid person, StoreCouponClaim request, CancellationToken ct)
+    {
+        await using var db=await OpenAsync(ct);
+        var grant=await ShopPos.ClaimCouponAsync(db,person,request.Code,request.RequestKey,ct);
+        return new(grant.Code,grant.ExpiresOnUtc);
     }
 
     public async Task<StoreCart> ChangeCouponAsync(string subject, StoreCouponChange change, CancellationToken ct)

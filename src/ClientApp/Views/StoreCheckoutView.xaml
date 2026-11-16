@@ -63,6 +63,11 @@
      <Button Grid.Column="2" Text="移除优惠券" Style="{StaticResource Action}" Command="{Binding RemoveCouponCommand}"/>
     </Grid>
     <Entry Text="{Binding PointInput}" Placeholder="积分抵扣（100 分抵 1 元，可留空）" Keyboard="Numeric" MaxLength="16" AutomationId="StoreCheckoutPoints"/>
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+     <Entry Text="{Binding CampaignCode}" Placeholder="输入活动码领取 POS 券" MaxLength="50"/>
+     <Button Grid.Column="1" Text="领取 POS 券" Style="{StaticResource Action}" Command="{Binding ClaimCouponCommand}"/>
+     <Button Grid.Column="2" Text="我的 POS 券" Style="{StaticResource Action}" Command="{Binding ViewClaimedCouponsCommand}"/>
+    </Grid>
     <Label Text="{Binding Cart.CouponProblem}" LineBreakMode="WordWrap"/>
     <Label Text="{money:Money Cart.Subtotal, SourceCurrencyPath=Cart.CurrencyCode, Prefix='商品小计：'}"/>
     <Label Text="{money:Money Cart.CouponDiscount, SourceCurrencyPath=Cart.CurrencyCode, Prefix='优惠券减免：'}"/>

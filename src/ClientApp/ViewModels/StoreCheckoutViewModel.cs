@@ -12,6 +12,8 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     private CancellationTokenSource _lifetime=new();
     private StoreCheckoutRequest _pending;
     private string _subject;
+    private (int ShopId,string Code,Guid Key)? _pendingClaim;
+    [ObservableProperty] private string _campaignCode="";
     public ObservableCollection<ShopDirectoryEntry> Shops {get;}=[];
     public ObservableCollection<StoreOrder> Orders {get;}=[];
     public ObservableCollection<StoreBundleOption> Bundles {get;}=[];
@@ -62,7 +64,7 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
                 if(string.IsNullOrWhiteSpace(user?.UserId)||user.IsGuest)throw new InvalidOperationException("请先使用注册客户账号登录。");
                 if(_subject is not null&&_subject!=user.UserId)
                 {
-                    _subject=user.UserId;_pending=null;Cart=null;CurrentShop=null;Orders.Clear();Shops.Clear();Bundles.Clear();Receipt=Recipient=Phone=Address=CouponInput=PointInput="";
+                    _subject=user.UserId;_pending=null;_pendingClaim=null;Cart=null;CurrentShop=null;Orders.Clear();Shops.Clear();Bundles.Clear();Receipt=Recipient=Phone=Address=CouponInput=PointInput="";
                     throw new InvalidOperationException("账号已切换，已清除上一账号的结算信息，请重新加载店铺列表。");
                 }
                 _subject=user.UserId;
@@ -76,7 +78,7 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     private async Task LoadAsync(CancellationToken ct)
     {
         if(CurrentShop is null)return;
-        Cart=null;Bundles.Clear();CouponInput=PointInput="";
+        Cart=null;Bundles.Clear();CouponInput=PointInput=CampaignCode="";
         try
         {
             Cart=await service.GetStoreCartAsync(CurrentShop.Id,ct);
@@ -104,6 +106,25 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
         var quantity=(Cart.Items.FirstOrDefault(line=>line.BundleId==bundle.Id)?.Quantity??0)+1;
         Cart=await service.ChangeStoreCartAsync(CurrentShop.Id,new(0,quantity,Cart.Revision){BundleId=bundle.Id},ct);
         _pending=null;Message=$"「{bundle.Name}」已加入本店购物车。";
+    });
+    [RelayCommand] private Task ViewClaimedCouponsAsync()=>RunAsync(async ct=>
+    {
+        if(CurrentShop is null)return;
+        var grants=await service.GetClaimedCouponsAsync(CurrentShop.Id,ct);
+        var detail=grants.Length==0 ? "暂无可用 POS 券。" :
+            string.Join("\n",grants.Select(grant=>$"{grant.Code} · {grant.ExpiresOnUtc.ToLocalTime():yyyy-MM-dd HH:mm} 到期"));
+        await dialogs.ShowAlertAsync(detail,"本店可用 POS 券","确定");
+    });
+    [RelayCommand] private Task ClaimCouponAsync()=>RunAsync(async ct=>
+    {
+        if(CurrentShop is null || string.IsNullOrWhiteSpace(CampaignCode))return;
+        var code=CampaignCode.Trim().ToUpperInvariant();
+        if(_pendingClaim is not { } prior || prior.ShopId!=CurrentShop.Id || prior.Code!=code)
+            _pendingClaim=(CurrentShop.Id,code,Guid.NewGuid());
+        var grant=await service.ClaimStoreCouponAsync(CurrentShop.Id,new(code,_pendingClaim.Value.Key),ct);
+        await dialogs.ShowAlertAsync($"到本店 POS 出示会员码和券码 {grant.Code}。","领券成功", "确定");
+        Message=$"本店 POS 券码 {grant.Code}";
+        _pendingClaim=null;
     });
     [RelayCommand] private Task ApplyCouponAsync()=>ChangeCouponAsync(CouponInput);
     [RelayCommand] private Task RemoveCouponAsync()=>ChangeCouponAsync(null);
