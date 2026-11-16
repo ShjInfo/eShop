@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Dapper;
 
 namespace eShop.Shop.API;
 
@@ -37,6 +38,8 @@ internal static class ShopPosEndpoints
         MapQrToggle("default", true);
         MapQrToggle("active", false);
         group.MapGet("/access", async Task<IResult> (HttpContext c) => await Run(c, false, (_, _, owner, _) => Task.FromResult(owner ? "Owner" : "Cashier")));
+        group.MapGet("/session", async Task<IResult> (HttpContext c) =>
+            await Run(c, false, (db, actor, _, ct) => SaleScopeAsync(db, actor, ct)));
         group.MapGet("/products", (HttpContext c, string query) => Run(c, false, (db, _, _, ct) => ShopPos.ProductsAsync(db, query, ct)));
         group.MapGet("/terminals/{id:long}/shift", (HttpContext c, long id) =>
             Run(c, false, (db, actor, owner, ct) => ShopPos.ActiveAsync(db, mode, id, actor, owner, ct)));
@@ -66,8 +69,10 @@ internal static class ShopPosEndpoints
         group.MapPost("/sales", async Task<IResult> (HttpContext c) => await Run(c, false, async (db, actor, owner, ct) =>
         {
             var configuration = c.RequestServices.GetRequiredService<IConfiguration>();
-            return await ShopPos.SellAsync(db, actor, owner, mode, Key(c),
-                await ShopProcurementEndpoints.BodyAsync<PosSaleInput>(c, ct, "POS 销售"),
+            var sale = await ShopProcurementEndpoints.BodyAsync<PosSaleInput>(c, ct, "POS 销售");
+            if (sale.Scope is { } scope && scope != await SaleScopeAsync(db, actor, ct))
+                throw new ShopOperationException("此单属于其他店铺或收银员。", 403, "forbidden");
+            return await ShopPos.SellAsync(db, actor, owner, mode, Key(c), sale,
                 configuration.GetValue<bool>("Pos:SandboxEnabled"), token => CheckOnlineAsync(configuration, token), ct);
         }));
         group.MapPost("/sales/{id:long}/returns", (HttpContext c, long id) => Run(c, false, async (db, actor, owner, ct) =>
@@ -110,7 +115,7 @@ internal static class ShopPosEndpoints
                 await using var db = await repository(context).OpenAsync(ct);
                 var role = await ShopStaffAuthorization.GetRoleAsync(db, actor, ct, exposeCashier: true);
                 var reportReader = reportRead && role is ("Viewer" or "Accountant");
-                if (role != "Owner" && !reportReader && (ownerOnly || role != "Cashier"))
+                if (!reportReader && (!ShopStaffAuthorization.CanUsePos(role) || (ownerOnly && role != "Owner")))
                     return Forbidden();
                 var result = await action(db, actor, role == "Owner" || reportReader, ct);
                 return result is IResult response ? response : Results.Ok(result);
@@ -133,6 +138,13 @@ internal static class ShopPosEndpoints
     private static string Key(HttpContext context) =>
         ShopProcurementEndpoints.Key(context) is { Length: > 0 and <= 160 } key && !string.IsNullOrWhiteSpace(key)
             ? key : throw new ShopOperationException("需要有效的 Idempotency-Key。", 400, "validation_error");
+
+    private static async Task<PosSaleScope> SaleScopeAsync(NpgsqlConnection db, Guid actor, CancellationToken ct)
+    {
+        var shopId = await db.QuerySingleAsync<int>(new CommandDefinition(
+            "SELECT GlobalShopId FROM dbo.ShopInstance WHERE Id=1", cancellationToken: ct));
+        return new(shopId, actor);
+    }
 
     private static IResult Forbidden() =>
         Results.Problem(detail: "当前店铺角色无权执行 POS 操作。", statusCode: 403, type: "forbidden");

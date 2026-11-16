@@ -127,6 +127,8 @@
             <VerticalStackLayout Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2">
                 <Label Text="{Binding ShopStatus}" />
                 <Label Text="{Binding FocusMessage}" SemanticProperties.Description="{Binding FocusMessage}" />
+                <Button Text="前台收银" AutomationId="CatalogShopPos" IsVisible="{Binding CanOpenPos}"
+                        HorizontalOptions="Start" Command="{Binding OpenPosCommand}" />
             </VerticalStackLayout>
         </Grid>
         <Grid Grid.Row="1" ColumnSpacing="0" RowDefinitions="Auto,*" RowSpacing="0">

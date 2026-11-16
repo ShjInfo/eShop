@@ -427,7 +427,8 @@ internal static partial class ShopPos
                 o.DiscountAmount Discount,a.MemberCode,COALESCE(pt.Earned,0) PointsEarned,COALESCE(a.Balance,0) PointsBalance,c.Code CouponCode,
                 o.PosRedeemedPoints PointsRedeemed,m.Reference,
                 (m.Reference IS NOT NULL AND EXISTS(SELECT 1 FROM dbo.PosPaymentTender other
-                    WHERE other.Reference=m.Reference AND other.PaymentId<>m.PaymentId)) ReferenceRepeated
+                    WHERE other.Reference=m.Reference AND other.PaymentId<>m.PaymentId)) ReferenceRepeated,
+                s.GlobalShopId ShopId,o.PosShiftId ShiftId
             FROM dbo.ShopOrder o JOIN dbo.PosPayment p ON p.ShopOrderId=o.Id JOIN dbo.PosPaymentTender m ON m.PaymentId=p.Id
             JOIN dbo.PosTerminal t ON t.Id=o.PosTerminalId JOIN dbo.FundTransaction f ON f.Id=m.FundTransactionId
             LEFT JOIN dbo.MemberPointAccount a ON a.Id=o.PosMemberId
@@ -443,7 +444,7 @@ internal static partial class ShopPos
             header.CreatedOnUtc, header.Amount, header.Tax, header.PaymentKey, header.Provider, header.Method, header.Received,
             header.ChangeDue, header.RefundedAmount, header.PaymentStatus, (await rows.ReadAsync<PosReceiptLine>()).ToArray(),
             header.Discount, header.MemberCode, header.PointsEarned, header.PointsBalance, header.CouponCode, header.PointsRedeemed,
-            header.Reference, header.ReferenceRepeated);
+            header.Reference, header.ReferenceRepeated) { ShopId = header.ShopId, ShiftId = header.ShiftId };
     }
 
     private static async Task<T> WriteAsync<T>(NpgsqlConnection db, Guid actor, string mode, string operation,
@@ -524,7 +525,8 @@ internal static partial class ShopPos
     private sealed record ReceiptHeader(long OrderId, Guid SaleKey, string ReceiptNumber, string ShopName, string Terminal,
         Guid Cashier, DateTime CreatedOnUtc, decimal Amount, decimal Tax, Guid PaymentKey, string Provider, string Method, decimal Received,
         decimal ChangeDue, decimal RefundedAmount, string PaymentStatus, decimal Discount, string? MemberCode,
-        long PointsEarned, long PointsBalance, string? CouponCode, long PointsRedeemed, string? Reference, bool ReferenceRepeated);
+        long PointsEarned, long PointsBalance, string? CouponCode, long PointsRedeemed, string? Reference, bool ReferenceRepeated,
+        int ShopId, long ShiftId);
 
     private static string ManualQrReference(string? raw) =>
         raw?.Trim() is { Length: > 0 and <= 80 } value && !value.Any(char.IsControl)

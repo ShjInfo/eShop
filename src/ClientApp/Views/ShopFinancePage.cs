@@ -137,6 +137,10 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     protected bool CanWrite => _capability is { WriteMode: 0 };
     protected bool HasInventory => _capability is { InventoryEnabled: true };
     protected int FeatureVersion => _capability?.FeatureVersion ?? 0;
+    protected ShopOperationsTarget CurrentOperationsShop => _shop;
+    protected virtual bool PinExplicitShop => false;
+    protected bool HasExplicitShop => _route.Shop.HasValue;
+    protected virtual void OnOperationCompleted() { }
     protected VerticalStackLayout Filters { get; } = new() { Spacing = 7 };
     protected VerticalStackLayout Rows { get; } = new() { Spacing = 7 };
     protected VerticalStackLayout Editor { get; } = new() { Spacing = 7 };
@@ -144,7 +148,9 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
-        var shop = query.TryGetValue("shopId", out var id) && int.TryParse(id?.ToString(), out var parsed) ? (int?)parsed : null;
+        int? shop = null;
+        if (query.TryGetValue("shopId", out var id))
+            shop = int.TryParse(id?.ToString(), out var parsed) ? parsed : PinExplicitShop ? 0 : null;
         var direct = query.TryGetValue("direct", out var value) && bool.TryParse(value?.ToString(), out var enabled) && enabled;
         var changed = _route != (shop, direct);
         _route = (shop, direct);
@@ -203,14 +209,18 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
                     .Select(row => new ShopOperationsTarget(row.Id, row.Name, false)).ToArray();
             ct.ThrowIfCancellationRequested();
             var preferred = route.Shop ?? CurrencyDisplayState.Current.LastShopId;
-            var selected = shops.FirstOrDefault(shop => shop.Id == preferred) ?? (shops.Length == 1 ? shops[0] : null);
+            var pinned = PinExplicitShop && route.Shop.HasValue;
+            if (pinned) shops = shops.Where(shop => shop.Id == route.Shop).ToArray();
+            var selected = shops.FirstOrDefault(shop => shop.Id == preferred) ?? (!pinned && shops.Length == 1 ? shops[0] : null);
             _choosingShop = true;
             _shops.ItemsSource = shops;
             _shops.SelectedItem = selected;
+            _shops.IsEnabled = !pinned;
             _choosingShop = false;
             Reset(selected);
             if (selected is null)
-                _notice.Text = shops.Length == 0 ? "当前账号没有可访问的店铺。" : "请选择店铺。";
+                _notice.Text = pinned ? "当前账号无权访问指定店铺的前台收银。"
+                    : shops.Length == 0 ? "当前账号没有可访问的店铺。" : "请选择店铺。";
             else
                 await OpenShopAsync(ct);
         });
@@ -330,7 +340,14 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
             await ShowFailureHelp(HelpKeys.Unavailable, 503);
         }
         catch (Exception) when (ct.IsCancellationRequested) { }
-        finally { if (!ct.IsCancellationRequested) _busy = false; }
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                _busy = false;
+                OnOperationCompleted();
+            }
+        }
     }
 
     protected void Message(string message) => _message.Text = message;

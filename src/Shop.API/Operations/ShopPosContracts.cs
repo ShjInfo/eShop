@@ -18,6 +18,7 @@ internal sealed record PosQrReconcile(decimal? CountedQr, string? Note);
 internal sealed record PosShift(long Id, Guid ShiftKey, long TerminalId, Guid OpenedBy, decimal OpeningCash,
     DateTime? ClosedOnUtc, decimal? CountedCash, decimal? ExpectedCash);
 internal sealed record PosSaleLine(long ProductId, decimal Quantity);
+internal sealed record PosSaleScope(int ShopId, Guid Cashier);
 internal sealed record PosTenderInput(string Provider, string Method, decimal Received, long? FundAccountId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reference = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? QrId = null);
@@ -25,7 +26,8 @@ internal sealed record PosSaleInput(Guid SaleKey, long ShiftId, PosSaleLine[] Li
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MemberCode = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CouponCode = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ExpectedAmount = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long RedeemPoints = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long RedeemPoints = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PosSaleScope? Scope = null);
 internal sealed record PosRefundInput(long ShiftId, ShopSalesReturnRequestLine[] Lines, string? Reason,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reference = null);
 internal sealed record PosReceiptLine(long DeliveryItemId, string ProductName, decimal Quantity, decimal UnitPrice, decimal Amount,
@@ -34,7 +36,11 @@ internal sealed record PosReceipt(long OrderId, Guid SaleKey, string ReceiptNumb
     Guid Cashier, DateTime CreatedOnUtc, decimal Amount, decimal Tax, Guid PaymentKey, string Provider, string Method,
     decimal Received, decimal ChangeDue, decimal RefundedAmount, string PaymentStatus, PosReceiptLine[] Lines,
     decimal Discount = 0, string? MemberCode = null, long PointsEarned = 0, long PointsBalance = 0, string? CouponCode = null,
-    long PointsRedeemed = 0, string? Reference = null, bool ReferenceRepeated = false);
+    long PointsRedeemed = 0, string? Reference = null, bool ReferenceRepeated = false)
+{
+    public int ShopId { get; init; }
+    public long ShiftId { get; init; }
+}
 internal sealed record PosRefundResult(ShopSalesReturn Return, decimal Amount, decimal RefundedAmount, string PaymentStatus);
 internal sealed record PosProduct(long Id, string? Barcode, string? Sku, string Name, decimal Price);
 internal sealed record PosMemberInput(string Code);

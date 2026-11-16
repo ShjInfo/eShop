@@ -5,6 +5,8 @@ namespace eShop.Shop.API;
 
 public static class ShopStaffAuthorization
 {
+    public static bool CanUsePos(string? role) => role is "Owner" or "Cashier";
+
     public static Task<bool> IsOwnerAsync(NpgsqlConnection db, Guid personId, CancellationToken ct) =>
         db.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS (

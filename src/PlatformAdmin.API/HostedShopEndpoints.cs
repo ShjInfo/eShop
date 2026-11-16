@@ -17,18 +17,18 @@ public static class HostedShopEndpoints
         _ => false
     };
 
-    private static async Task<bool> HasOperationsAccessAsync(HttpContext context,int id,Guid actor,CancellationToken ct)
+    private static async Task<string?> GetDirectoryRoleAsync(HttpContext context,int id,Guid actor,CancellationToken ct)
     {
         try
         {
             var runtime=context.RequestServices.GetRequiredService<HostedShopRuntime>();
             var catalog=await runtime.OpenAsync(id,ct);
             await using var db=await new ShopOperationsRepository(catalog.ConnectionString).OpenAsync(ct);
-            return await ShopStaffAuthorization.GetRoleAsync(db,actor,ct) is not null;
+            return await ShopStaffAuthorization.GetRoleAsync(db,actor,ct,exposeCashier:true);
         }
         catch(Exception error) when(error is NpgsqlException or InvalidDataException or ShopRegistrationException)
         {
-            return false;
+            return null;
         }
     }
 
@@ -36,15 +36,15 @@ public static class HostedShopEndpoints
 
     public static void MapHostedShops(this WebApplication app)
     {
-        app.MapGet("/api/shops/directory",async(bool? owned,bool? history,bool? operations,HttpContext context,PlatformAdminRepository repository,CancellationToken ct)=>
+        app.MapGet("/api/shops/directory",async(bool? owned,bool? history,bool? operations,int? shopId,HttpContext context,PlatformAdminRepository repository,CancellationToken ct)=>
         {
             if(await PlatformMessageAccess.CheckAsync(context) is {} denied)return denied;
             context.Response.Headers.CacheControl="no-store";
             var result=new List<ShopDirectoryEntry>();
-            var actor=Guid.Empty;
-            if(operations==true&&(!Guid.TryParse(context.User.FindFirst("global_person_id")?.Value,out actor)||actor==Guid.Empty))
+            Guid.TryParse(context.User.FindFirst("global_person_id")?.Value,out var actor);
+            if(operations==true&&actor==Guid.Empty)
                 return Results.Forbid();
-            foreach(var shop in await repository.GetManagedShopsAsync(null,ct))
+            foreach(var shop in await repository.GetManagedShopsAsync(shopId,ct))
             {
                 if(shop.HostingMode=="self"||shop.ApplicationStatus is 0 or 1 or 3)continue;
                 if(history==true?string.IsNullOrEmpty(shop.DatabaseName):shop.IsDisabled||shop.DatabaseProvisioningStatus!=2)continue;
@@ -52,13 +52,16 @@ public static class HostedShopEndpoints
                 if(!resource.Active&&history!=true)continue;
                 var manage=(await context.RequestServices.GetRequiredService<IAuthorizationService>().AuthorizeAsync(context.User,resource,OwnershipRequirement.Shop)).Succeeded;
                 if(owned==true&&!manage)continue;
-                if(operations==true&&!await HasOperationsAccessAsync(context,shop.Id,actor,ct))continue;
+                var role = actor != Guid.Empty && (shopId.HasValue || operations == true)
+                    ? await GetDirectoryRoleAsync(context,shop.Id,actor,ct) : null;
+                if(operations==true&&role is null)continue;
                 result.Add(new(shop.Id,shop.Name,shop.CategoryName,shop.Address,manage,
                     shop.DirectoryLatitude,shop.DirectoryLongitude, Rating: shop.Rating, IsOpen: shop.IsOpen,
                     DeliveryRadiusMeters: shop.DeliveryRadiusMeters, SupportsPickup: shop.SupportsPickup, CoverImageUrl: shop.CoverImageUrl, Announcement: shop.Announcement,
                     Phone: shop.ApplicationStatus == 2 && !shop.IsDisabled ? shop.Phone : null,
                     WeChatId: shop.ApplicationStatus == 2 && !shop.IsDisabled ? shop.WeChatId : null,
-                    WeChatQrUrl: shop.ApplicationStatus == 2 && !shop.IsDisabled ? shop.WeChatQrUrl : null));
+                    WeChatQrUrl: shop.ApplicationStatus == 2 && !shop.IsDisabled ? shop.WeChatQrUrl : null,
+                    IsStaff: ShopStaffAuthorization.CanUsePos(role)));
             }
             return Results.Ok(result);
         }).RequireAuthorization("ShopApplicant");
@@ -222,5 +225,6 @@ public sealed record ShopDirectoryEntry(
     decimal? Rating = null, bool IsOpen = true,
     int? DeliveryRadiusMeters = null, bool SupportsPickup = false,
     string? CoverImageUrl = null,
-    string? Announcement = null, string? Phone = null, string? WeChatId = null, string? WeChatQrUrl = null);
+    string? Announcement = null, string? Phone = null, string? WeChatId = null, string? WeChatQrUrl = null,
+    bool IsStaff = false);
 public sealed record HostedManagementOperation;

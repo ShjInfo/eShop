@@ -25,11 +25,9 @@ public sealed class ShopContext(IShopWorkspaceService directory) : IShopContext
         var selection = Interlocked.Increment(ref _selection);
         if (shopId == CurrentShopId) return;
 
-        var shops = await directory.GetStoreDirectoryAsync(false, CancellationToken.None);
+        var shop = await directory.GetStoreDirectoryEntryAsync(shopId, CancellationToken.None);
         if (selection != Interlocked.Read(ref _selection)) return;
-        var shop = shops.FirstOrDefault(entry => entry.Id == shopId)
-            ?? throw new InvalidOperationException("本店当前不可访问。");
-        CurrentShop = shop;
+        CurrentShop = shop ?? throw new InvalidOperationException("本店当前不可访问。");
         ShopChanged?.Invoke(this, EventArgs.Empty);
     }
 

@@ -12,7 +12,8 @@ public class CatalogShopModeTests
     [TestMethod]
     public async Task ShopLinkLoadsHeaderAndScopeAndReturnRestoresPlatform()
     {
-        var (vm, context, calls, cartCalls) = Create();
+        var routes = new List<(string Route, int Shop)>();
+        var (vm, context, calls, cartCalls) = Create(routes);
         vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = "21" });
         await vm.InitializeAsync();
         Assert.IsTrue(vm.IsShopMode);
@@ -20,6 +21,9 @@ public class CatalogShopModeTests
         Assert.AreEqual("https://localhost/cover", vm.ShopCover);
         Assert.AreEqual("本周公告", vm.ShopAnnouncement);
         Assert.IsTrue(vm.HasShopAnnouncement);
+        Assert.IsTrue(vm.CanOpenPos);
+        await vm.OpenPosCommand.ExecuteAsync(null);
+        Assert.AreEqual(("ShopPos", 21), routes.Single());
         Assert.IsTrue(vm.Products.All(row => row.ShopId == 21));
         Assert.AreEqual(3, vm.BadgeCount);
 
@@ -30,6 +34,9 @@ public class CatalogShopModeTests
         await vm.ReturnToPlatformCommand.ExecuteAsync(null);
         Assert.IsNull(context.CurrentShopId);
         Assert.IsTrue(vm.IsPlatformMode);
+        Assert.IsFalse(vm.CanOpenPos);
+        await vm.OpenPosCommand.ExecuteAsync(null);
+        Assert.HasCount(1, routes);
         Assert.AreEqual("", vm.ShopName);
         Assert.IsFalse(vm.HasShopAnnouncement);
         Assert.AreEqual("", vm.BarcodeText);
@@ -65,6 +72,7 @@ public class CatalogShopModeTests
         vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = 22 });
         await vm.InitializeAsync();
         Assert.AreEqual(22, context.CurrentShopId);
+        Assert.IsFalse(vm.CanOpenPos);
         Assert.HasCount(0, vm.Products);
         Assert.AreEqual("本店暂无商品。", vm.EmptyCatalogText);
         Assert.IsFalse(vm.HasShopAnnouncement);
@@ -74,27 +82,27 @@ public class CatalogShopModeTests
     [TestMethod]
     public async Task ClearShopInvalidatesAnUnfinishedDirectoryLookup()
     {
-        var gate = new TaskCompletionSource<List<ShopDirectoryEntry>>();
+        var gate = new TaskCompletionSource<ShopDirectoryEntry?>();
         var services = Substitution<IShopWorkspaceService>((method, args) => gate.Task);
         var context = new ShopContext(services);
         var pending = context.SetShopAsync(21);
         context.ClearShop();
-        gate.SetResult([new(21, "迟到店铺", "", "", false)]);
+        gate.SetResult(new(21, "迟到店铺", "", "", false));
         await pending;
         Assert.IsNull(context.CurrentShopId);
     }
 
-    private static (CatalogViewModel Vm, ShopContext Context, List<(int, string?, int?)> Calls, List<int> CartCalls) Create()
+    private static (CatalogViewModel Vm, ShopContext Context, List<(int, string?, int?)> Calls, List<int> CartCalls)
+        Create(List<(string Route, int Shop)>? routes = null)
     {
         var calls = new List<(int, string?, int?)>();
         var cartCalls = new List<int>();
         var directory = Substitution<IShopWorkspaceService>((method, args) =>
         {
-            if (method.Name == nameof(IShopWorkspaceService.GetStoreDirectoryAsync))
-                return Task.FromResult<List<ShopDirectoryEntry>>([
-                    new(21, "店铺 21", "", "", false, CoverImageUrl: "https://localhost/cover", Announcement: "本周公告"),
-                    new(22, "店铺 22", "", "", false)
-                ]);
+            if (method.Name == nameof(IShopWorkspaceService.GetStoreDirectoryEntryAsync))
+                return Task.FromResult<ShopDirectoryEntry?>((int)args[0]! == 21
+                    ? new(21, "店铺 21", "", "", false, CoverImageUrl: "https://localhost/cover", Announcement: "本周公告", IsStaff: true)
+                    : new(22, "店铺 22", "", "", false));
             if (method.Name != nameof(IShopWorkspaceService.GetStoreProductsAsync))
                 throw new NotSupportedException(method.Name);
 
@@ -126,7 +134,13 @@ public class CatalogShopModeTests
         var environment = new AppEnvironmentService(basket, basket, catalog, catalog, order, order, identity, identity);
         environment.UpdateDependencies(true);
         var context = new ShopContext(directory);
-        return (new CatalogViewModel(environment, null!, new MockNavigationService(), shopContext: context,
+        var navigation = routes is null ? new MockNavigationService() : Substitution<INavigationService>((method, args) =>
+        {
+            if (method.Name == nameof(INavigationService.NavigateToAsync))
+                routes.Add(((string)args[0]!, (int)((IDictionary<string, object>)args[1]!)["shopId"]));
+            return Task.CompletedTask;
+        });
+        return (new CatalogViewModel(environment, null!, navigation, shopContext: context,
             shopDirectory: directory, storeCommerce: commerce), context, calls, cartCalls);
     }
 

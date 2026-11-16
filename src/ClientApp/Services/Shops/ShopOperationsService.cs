@@ -70,6 +70,7 @@ public sealed partial class ShopRegistrationService
 [JsonSerializable(typeof(PosActiveShift))]
 [JsonSerializable(typeof(PosProduct[]))]
 [JsonSerializable(typeof(PosSaleInput))]
+[JsonSerializable(typeof(PosSaleScope))]
 [JsonSerializable(typeof(PosReceipt))]
 [JsonSerializable(typeof(PosRefundInput))]
 [JsonSerializable(typeof(PosRefundResult))]

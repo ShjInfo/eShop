@@ -37,10 +37,16 @@ public sealed class ShopPosView : ShopFinancePage
     private readonly VerticalStackLayout _receiptPanel = new() { Spacing = 4 };
     private readonly VerticalStackLayout _summaryPanel = new() { Spacing = 4 };
     private readonly Label _shiftStatus = Text("", "PosShiftStatus");
+    private readonly Label _scanStatus = Text("", "PosScanStatus");
     private readonly Label _memberStatus = Text("", "PosMemberStatus");
     private readonly Label _couponStatus = Text("", "PosCouponStatus");
     private readonly Label _total = Text("", "PosTotal");
     private readonly Dictionary<long, (PosProduct Product, int Quantity)> _cart = [];
+    private readonly Queue<string> _scans = new();
+    private readonly Dictionary<string, PosProduct> _knownBarcodes = new(StringComparer.Ordinal);
+    private readonly PosCashQueue _cashQueue = new(Path.Combine(FileSystem.AppDataDirectory, "PosCashQueue"));
+    private PosSaleScope _saleScope;
+    private bool _syncRequested;
     private readonly Dictionary<string, (string Fingerprint, Guid Key)> _pending = [];
     private PosShift _shift;
     private long? _lastShift;
@@ -61,10 +67,54 @@ public sealed class ShopPosView : ShopFinancePage
             if (!_loadingTerminals)
                 await RunAsync(async ct => { _lastShift = null; ResetSale(); await LoadShiftAsync(ct); });
         };
-        _barcode.Completed += async (_, _) => await RunAsync(ct => FindAsync(true, ct));
+        _barcode.Completed += async (_, _) =>
+        {
+            if (_saleScope is null || string.IsNullOrWhiteSpace(_barcode.Text)) return;
+            _scans.Enqueue(_barcode.Text);
+            _barcode.Text = "";
+            _barcode.Focus();
+            await RunAsync(ScanAsync);
+        };
         _member.TextChanged += (_, _) => { _selectedMember = null; _memberStatus.Text = ""; _redeemPoints.Text = ""; };
         _redeemPoints.TextChanged += (_, _) => RenderCart();
         _coupon.TextChanged += (_, _) => { _selectedCoupon = null; _couponStatus.Text = ""; RenderCart(); };
+    }
+
+    protected override bool PinExplicitShop => true;
+
+    protected override void OnAppearing()
+    {
+        Connectivity.Current.ConnectivityChanged += OnConnectivityChanged;
+        base.OnAppearing();
+    }
+
+    protected override void OnDisappearing()
+    {
+        Connectivity.Current.ConnectivityChanged -= OnConnectivityChanged;
+        base.OnDisappearing();
+    }
+
+    private void OnConnectivityChanged(object sender, ConnectivityChangedEventArgs args)
+    {
+        if (args.NetworkAccess != NetworkAccess.Internet) return;
+        Dispatcher.Dispatch(() =>
+        {
+            if (_saleScope is null) return;
+            _syncRequested = true;
+            _ = RunAsync(RunRequestedSyncAsync);
+        });
+    }
+
+    protected override void OnOperationCompleted()
+    {
+        if (_scans.Count > 0) _ = RunAsync(ScanAsync);
+        else if (_syncRequested) _ = RunAsync(RunRequestedSyncAsync);
+    }
+
+    private Task RunRequestedSyncAsync(CancellationToken ct)
+    {
+        _syncRequested = false;
+        return SyncCashAsync(ct);
     }
 
     protected override void ResetShop()
@@ -75,6 +125,10 @@ public sealed class ShopPosView : ShopFinancePage
         _shift = null;
         _lastShift = null;
         _pending.Clear();
+        _saleScope = null;
+        _syncRequested = false;
+        _knownBarcodes.Clear();
+        _scans.Clear();
         _cash.Text = _reportShift.Text = _qrCount.Text = _qrNote.Text = _receiptId.Text = _returnQuantity.Text = "";
         ResetSale();
     }
@@ -83,6 +137,7 @@ public sealed class ShopPosView : ShopFinancePage
     {
         _cart.Clear();
         _matches.Children.Clear();
+        _scanStatus.Text = "";
         _summaryPanel.Children.Clear();
         _receipt = null;
         _receiptPanel.Children.Clear();
@@ -94,7 +149,7 @@ public sealed class ShopPosView : ShopFinancePage
 
     protected override async Task LoadPageAsync(int page, CancellationToken ct)
     {
-        if (FeatureVersion >= 19 && Role is ("Viewer" or "Accountant"))
+        if (!HasExplicitShop && FeatureVersion >= 19 && Role is ("Viewer" or "Accountant"))
         {
             Editor.Children.Add(Pair(Field("班次 ID", _reportShift),
                 Action("查看班次 X/Z", "PosShiftSummary", token => ShowSummaryAsync(Positive(_reportShift.Text, "班次 ID"), token))));
@@ -107,6 +162,11 @@ public sealed class ShopPosView : ShopFinancePage
             return;
         }
 
+        var session = await Get<PosSaleScope>("/pos/session", ct);
+        ct.ThrowIfCancellationRequested();
+        if (session.ShopId != CurrentOperationsShop.Id)
+            throw new FormatException("当前 POS 返回的店铺与入口不一致。");
+        _saleScope = session;
         var terminals = await Get<PosTerminal[]>("/pos/terminals", ct);
         ct.ThrowIfCancellationRequested();
         var selected = SelectedTerminal?.Id;
@@ -129,7 +189,8 @@ public sealed class ShopPosView : ShopFinancePage
             WriteAction("关班后扫码对账", "PosQrReconcile", ReconcileQrAsync)));
         Editor.Children.Add(_summaryPanel);
         Editor.Children.Add(Heading("购物车"));
-        Editor.Children.Add(Pair(Field("商品条码、货号或名称", _barcode), Action("查找商品", "PosFindProduct", ct => FindAsync(false, ct))));
+        Editor.Children.Add(Pair(Field("商品条码、货号或名称", _barcode), Action("查找商品", "PosFindProduct", ct => FindAsync(_barcode.Text, false, ct))));
+        Editor.Children.Add(_scanStatus);
         Editor.Children.Add(_matches);
         Editor.Children.Add(_cartPanel);
         Editor.Children.Add(Pair(Field("会员码", _member), Action("查询会员", "PosFindMember", ct => MemberAsync(false, ct))));
@@ -142,6 +203,7 @@ public sealed class ShopPosView : ShopFinancePage
         Editor.Children.Add(_couponStatus);
         Editor.Children.Add(_total);
         Editor.Children.Add(WriteAction("结算", "PosPay", PayAsync));
+        Editor.Children.Add(Action("同步待入账现金单", "PosSyncCash", SyncCashAsync));
         Editor.Children.Add(Heading("小票与退货"));
         Editor.Children.Add(Pair(Field("原单 ID", _receiptId), Action("查询小票", "PosReadReceipt", ReadReceiptAsync)));
         Editor.Children.Add(_receiptPanel);
@@ -153,6 +215,7 @@ public sealed class ShopPosView : ShopFinancePage
         Editor.Children.Add(Pair(Action("打印小票", "PosPrint", PrintAsync), WriteAction("测试钱箱", "PosDrawer", DrawerAsync)));
         Editor.Children.Add(Action("保存小票 PDF", "PosSavePdf", SavePdfAsync));
         await LoadShiftAsync(ct);
+        await SyncCashAsync(ct);
     }
 
     private PosTerminal SelectedTerminal => _terminal.SelectedItem as PosTerminal;
@@ -207,6 +270,9 @@ public sealed class ShopPosView : ShopFinancePage
     private async Task CloseAsync(CancellationToken ct)
     {
         var shift = RequireShift();
+        await SyncCashAsync(ct);
+        if ((await _cashQueue.ReadAsync(_saleScope, CurrentOperationsShop.Direct, ct)).Any(sale => sale.ShiftId == shift))
+            throw new FormatException("该班次仍有现金单待入账，请先同步再关班。");
         var counted = Amount(_cash.Text, "实点现金");
         var qr = ReadQrCheck(allowMissing: true);
         var key = OperationKey("close", $"{shift}|{counted}|{qr.CountedQr}|{qr.Note}");
@@ -254,22 +320,39 @@ public sealed class ShopPosView : ShopFinancePage
         _summaryPanel.Children.Add(qr);
     }
 
-    private async Task FindAsync(bool scanner, CancellationToken ct)
+    private async Task ScanAsync(CancellationToken ct)
     {
-        var query = PosBarcode.Normalize(_barcode.Text);
-        var found = await Get<PosProduct[]>("/pos/products?query=" + Uri.EscapeDataString(query), ct);
+        while (_scans.TryDequeue(out var code))
+            await FindAsync(code, true, ct);
+    }
+
+    private async Task FindAsync(string code, bool scanner, CancellationToken ct)
+    {
+        var query = PosBarcode.Normalize(code);
+        PosProduct[] found;
+        try
+        {
+            found = await Get<PosProduct[]>("/pos/products?query=" + Uri.EscapeDataString(query), ct);
+        }
+        catch (Exception error) when (scanner && IsTemporary(error, ct))
+        {
+            found = _knownBarcodes.TryGetValue(query, out var cached) ? [cached] : [];
+        }
         ct.ThrowIfCancellationRequested();
         _matches.Children.Clear();
+        _scanStatus.Text = "";
         var exact = found.Where(item => item.Barcode == query || item.Sku == query).ToArray();
         if (scanner && exact.Length == 1)
         {
+            _knownBarcodes[query] = exact[0];
             AddProduct(exact[0]);
-            _barcode.Text = "";
-            _barcode.Focus();
             return;
         }
-        if (found.Length == 0)
-            Message("未找到商品。");
+        _knownBarcodes.Remove(query);
+        if (found.Length == 0 || scanner && exact.Length == 0)
+            _scanStatus.Text = "未找到商品。";
+        else if (scanner && exact.Length > 1)
+            _scanStatus.Text = "条码匹配多个商品，请手工选择。";
         foreach (var item in found)
             _matches.Children.Add(Action($"添加 {item.Name} · {Money(item.Price)}", $"PosProduct{item.Id}",
                 _ => { AddProduct(item); return Task.CompletedTask; }));
@@ -384,17 +467,81 @@ public sealed class ShopPosView : ShopFinancePage
         var request = new PosSaleInput(Guid.Empty, shift,
             lines,
             new(provider, method.ToString(), received, qr?.FundAccountId, reference, qr?.Id),
-            _selectedMember?.Code, _selectedCoupon?.Code, total, points);
+            _selectedMember?.Code, _selectedCoupon?.Code, total, points, _saleScope);
         var key = OperationKey("sale", ShopRegistrationService.OperationFingerprint(request));
-        var receipt = await Post<PosSaleInput, ApiReceipt>("/pos/sales", request with { SaleKey = key }, key.ToString("N"), ct);
+        request = request with { SaleKey = key };
+        var direct = CurrentOperationsShop.Direct;
+        var queueable = request.Tender is { Provider: "Manual", Method: "Cash" } &&
+            request.MemberCode is null && request.CouponCode is null && request.RedeemPoints == 0;
+        if (queueable)
+        {
+            await _cashQueue.StoreAsync(request, direct, ct);
+            if (Connectivity.Current.NetworkAccess == NetworkAccess.None)
+            {
+                MarkCashPending();
+                return;
+            }
+        }
+        ApiReceipt receipt;
+        try { receipt = await SendSaleAsync(request, ct); }
+        catch (Exception error) when (queueable && IsTemporary(error, ct))
+        {
+            MarkCashPending();
+            return;
+        }
+        catch (ShopOperationsRequestException error) when (queueable && !ct.IsCancellationRequested &&
+            (int)error.Status is >= 400 and < 500)
+        {
+            _cashQueue.Complete(request, direct);
+            throw;
+        }
+        if (queueable) _cashQueue.Complete(request, direct);
+        ct.ThrowIfCancellationRequested();
+        CompleteCheckout();
+        ShowReceipt(receipt);
+        Message($"销售已入账 · 找零 {Money(receipt.ChangeDue)}" + (receipt.ReferenceRepeated ? " · 此参考号已在本店使用，请核对。" : ""));
+    }
+
+    private void MarkCashPending()
+    {
+        CompleteCheckout();
+        Message("现金单已保存到本机，等待联网入账。请勿重复开单。");
+    }
+
+    private void CompleteCheckout()
+    {
         _pending.Remove("sale");
         _pending.Remove("qr-draft");
         _cart.Clear();
         _coupon.Text = _member.Text = _received.Text = _redeemPoints.Text = "";
         RenderCart();
-        ShowReceipt(receipt);
-        Message($"销售已入账 · 找零 {Money(receipt.ChangeDue)}" + (receipt.ReferenceRepeated ? " · 此参考号已在本店使用，请核对。" : ""));
     }
+
+    private Task<ApiReceipt> SendSaleAsync(PosSaleInput sale, CancellationToken ct) =>
+        Post<PosSaleInput, ApiReceipt>("/pos/sales", sale, sale.SaleKey.ToString("N"), ct);
+
+    private async Task SyncCashAsync(CancellationToken ct)
+    {
+        if (_saleScope is not { } scope) return;
+        var direct = CurrentOperationsShop.Direct;
+        var queued = await _cashQueue.ReadAsync(scope, direct, ct);
+        foreach (var sale in queued)
+        {
+            ct.ThrowIfCancellationRequested();
+            try { await SendSaleAsync(sale, ct); }
+            catch (Exception error) when (IsTemporary(error, ct))
+            {
+                Message("仍有现金单待联网入账，请勿重复开单。");
+                return;
+            }
+            _cashQueue.Complete(sale, direct);
+        }
+        if (queued.Count > 0) Message($"已同步 {queued.Count} 笔现金单。");
+    }
+
+    private static bool IsTemporary(Exception error, CancellationToken ct) => !ct.IsCancellationRequested &&
+        (error is HttpRequestException or OperationCanceledException ||
+         error is ShopOperationsRequestException response && (int)response.Status >= 500);
 
     private async Task<(PosQr Qr, string Reference, decimal Received)?> ConfirmManualQrAsync(decimal total, Guid draftKey, CancellationToken ct)
     {

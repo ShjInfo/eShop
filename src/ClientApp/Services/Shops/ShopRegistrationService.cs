@@ -137,9 +137,13 @@ public sealed partial class ShopRegistrationService(
         =>SendAsync(HttpMethod.Get,"/orders",null,EShopJsonSerializerContext.Default.ListStoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<eShop.StoreCommerce.StoreOrder> CancelStoreOrderAsync(int shopId,Guid requestId,CancellationToken ct)
         =>SendAsync(HttpMethod.Post,$"/orders/{requestId}/cancel",null,EShopJsonSerializerContext.Default.StoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
-    public async Task<List<ShopDirectoryEntry>> GetStoreDirectoryAsync(bool owned,CancellationToken ct)
+    public Task<List<ShopDirectoryEntry>> GetStoreDirectoryAsync(bool owned,CancellationToken ct) =>
+        ReadDirectoryAsync($"?owned={owned.ToString().ToLowerInvariant()}", ct);
+    public async Task<ShopDirectoryEntry> GetStoreDirectoryEntryAsync(int shopId, CancellationToken ct) =>
+        (await ReadDirectoryAsync($"?shopId={shopId}", ct)).FirstOrDefault(row => row.Id == shopId);
+    private async Task<List<ShopDirectoryEntry>> ReadDirectoryAsync(string query, CancellationToken ct)
     {
-        var entries = await SendAsync(HttpMethod.Get, $"?owned={owned.ToString().ToLowerInvariant()}", null,
+        var entries = await SendAsync(HttpMethod.Get, query, null,
             EShopJsonSerializerContext.Default.ListShopDirectoryEntry, ct, "api/shops/directory");
         return entries.Select(shop => shop with
         {

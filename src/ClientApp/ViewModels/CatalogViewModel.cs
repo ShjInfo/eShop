@@ -77,6 +77,13 @@ public partial class CatalogViewModel : ViewModelBase
     [ObservableProperty] private string _shopName = "";
     public bool IsShopMode => _shopContext?.CurrentShopId is not null;
     public bool IsPlatformMode => !IsShopMode;
+    public bool CanOpenPos => _shopContext?.CurrentShop is { IsStaff: true };
+
+    [RelayCommand]
+    private Task OpenPosAsync() =>
+        _shopContext?.CurrentShop is { IsStaff: true } shop
+            ? NavigationService.NavigateToAsync("ShopPos", new Dictionary<string, object> { ["shopId"] = shop.Id })
+            : Task.CompletedTask;
     public string PlatformName => "佳庭源";
     public string ShopCover => _shopContext?.CurrentShop?.CoverImageUrl ?? ShopLogo;
     public string? ShopAnnouncement => _shopContext?.CurrentShop?.Announcement;
@@ -260,6 +267,7 @@ public partial class CatalogViewModel : ViewModelBase
         ShopName = _shopContext?.CurrentShop?.Name ?? "";
         ShopStatus = _shopContext?.CurrentShop is { IsOpen: false } ? "本店当前已打烊。" : "";
         OnPropertyChanged(nameof(IsShopMode));
+        OnPropertyChanged(nameof(CanOpenPos));
         OnPropertyChanged(nameof(IsPlatformMode));
         OnPropertyChanged(nameof(ShopCover));
         OnPropertyChanged(nameof(ShopAnnouncement));
