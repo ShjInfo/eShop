@@ -36,7 +36,6 @@ public class SettingsService : ISettingsService
     private const string IdCurrencyCode = "currency_code";
     private const string IdLanguageRegionCode = "language_region_code";
     private readonly bool UseMocksDefault = false;
-    private string LocalServiceHost => DeviceInfo.Platform == DevicePlatform.Android ? "10.0.2.2" : "localhost";
     private readonly bool UseFakeLocationDefault = false;
     private readonly bool AllowGpsLocationDefault = false;
     private readonly double FakeLatitudeDefault = 47.604610d;
@@ -237,13 +236,13 @@ public class SettingsService : ISettingsService
 
     public string IdentityEndpointBase
     {
-        get => Preferences.Get(IdIdentityBase, $"https://{LocalServiceHost}:5243");
+        get => ReadLocalEndpoint(IdIdentityBase, LocalBackendEndpoints.Identity);
         set => Preferences.Set(IdIdentityBase, value);
     }
 
     public string GatewayCatalogEndpointBase
     {
-        get => Preferences.Get(IdGatewayShoppingBase, $"http://{LocalServiceHost}:11632");
+        get => ReadLocalEndpoint(IdGatewayShoppingBase, LocalBackendEndpoints.Gateway);
         set => Preferences.Set(IdGatewayShoppingBase, value);
     }
 
@@ -255,15 +254,18 @@ public class SettingsService : ISettingsService
     
     public string GatewayOrdersEndpointBase
     {
-        get => Preferences.Get(IdGatewayOrdersBase, $"http://{LocalServiceHost}:11632");
+        get => ReadLocalEndpoint(IdGatewayOrdersBase, LocalBackendEndpoints.Gateway);
         set => Preferences.Set(IdGatewayOrdersBase, value);
     }
 
     public string GatewayBasketEndpointBase
     {
-        get => Preferences.Get(IdGatewayBasketBase, $"http://{LocalServiceHost}:5221");
+        get => ReadLocalEndpoint(IdGatewayBasketBase, LocalBackendEndpoints.Basket);
         set => Preferences.Set(IdGatewayBasketBase, value);
     }
+
+    private static string ReadLocalEndpoint(string key, string fallback) =>
+        LocalBackendEndpoints.ResolveSavedDefault(Preferences.Get(key, fallback), fallback);
 
     public bool UseFakeLocation
     {
