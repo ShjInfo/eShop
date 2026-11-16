@@ -8,7 +8,7 @@ using Receipt = eShop.ClientApp.Services.Pos.PosReceipt;
 
 namespace eShop.ClientApp.Views;
 
-public sealed class ShopPosView : ShopFinancePage
+public sealed partial class ShopPosView : ShopFinancePage
 {
     private readonly Picker _terminal = new() { AutomationId = "PosTerminal" };
     private readonly Entry _terminalName = Input("PosTerminalName");
@@ -81,7 +81,7 @@ public sealed class ShopPosView : ShopFinancePage
         _terminal.SelectedIndexChanged += async (_, _) =>
         {
             if (!_loadingTerminals)
-                await RunAsync(async ct => { _lastShift = null; ResetSale(); await LoadShiftAsync(ct); });
+                await RunAsync(async ct => { _lastShift = null; ResetSale(); await LoadShiftAsync(ct); await RefreshStockPanelsAsync(ct); });
         };
         _barcode.Completed += async (_, _) => await SubmitBarcodeAsync();
         _member.TextChanged += (_, _) => { _selectedMember = null; _memberStatus.Text = ""; _redeemPoints.Text = ""; };
@@ -148,6 +148,9 @@ public sealed class ShopPosView : ShopFinancePage
         _permissions = [];
         _syncRequested = false;
         _knownBarcodes.Clear();
+        _usingStockCache = false;
+        _stockPanel.Children.Clear();
+        _reviewPanel.Children.Clear();
         _scans.Clear();
         _dayInitialized = false;
         _dayPanel.Children.Clear();
@@ -224,6 +227,8 @@ public sealed class ShopPosView : ShopFinancePage
                 WriteAction("关班后扫码对账", "PosQrReconcile", ReconcileQrAsync)));
         }
         Editor.Children.Add(_summaryPanel);
+        if (FeatureVersion >= 29)
+            AddStockPanels();
         Editor.Children.Add(Heading("购物车"));
         var find = Action("查找商品", "PosFindProduct", ct => FindAsync(_barcode.Text, false, ct));
         var barcodeField = Field("商品条码、货号或名称", _barcode);
@@ -274,6 +279,7 @@ public sealed class ShopPosView : ShopFinancePage
         Editor.Children.Add(Action("保存小票 PDF", "PosSavePdf", SavePdfAsync));
         await LoadShiftAsync(ct);
         await SyncCashAsync(ct);
+        await RefreshStockPanelsAsync(ct);
     }
 
     private PosTerminal SelectedTerminal => _terminal.SelectedItem as PosTerminal;
@@ -361,8 +367,8 @@ public sealed class ShopPosView : ShopFinancePage
     private async Task EnsureCashSyncedAsync(long shift, CancellationToken ct)
     {
         await SyncCashAsync(ct);
-        if ((await _cashQueue.ReadAsync(_saleScope, CurrentOperationsShop.Direct, ct)).Any(sale => sale.ShiftId == shift))
-            throw new FormatException("该班次仍有现金单待入账，请先同步再关班。");
+        if ((await OutstandingCashAsync(ct)).Any(sale => sale.ShiftId == shift))
+            throw new FormatException("该班次仍有待入账或待核对的现金单，请先处理再关班。");
     }
 
     private async Task<PosCloseShift> ConfirmDrawerAsync(long shift, string title, CancellationToken ct)
@@ -625,16 +631,30 @@ public sealed class ShopPosView : ShopFinancePage
         PosProduct[] found;
         try
         {
-            found = await Get<PosProduct[]>("/pos/products?query=" + Uri.EscapeDataString(query), ct);
+            var path = "/pos/products?query=" + Uri.EscapeDataString(query);
+            if (FeatureVersion >= 29 && SelectedTerminal is { } terminal)
+                path += $"&terminalId={terminal.Id}";
+            found = await Get<PosProduct[]>(path, ct);
+            _usingStockCache = false;
+            if (FeatureVersion >= 29 && SelectedTerminal is { } onlineTerminal)
+                await _stockCache.RememberAsync(_saleScope, CurrentOperationsShop.Direct, onlineTerminal.Id, found, ct);
         }
-        catch (Exception error) when (scanner && IsTemporary(error, ct))
+        catch (Exception error) when ((scanner || FeatureVersion >= 29) && IsTemporary(error, ct))
         {
-            found = _knownBarcodes.TryGetValue(query, out var cached) ? [cached] : [];
+            if (FeatureVersion >= 29 && SelectedTerminal is { } cachedTerminal)
+            {
+                _usingStockCache = true;
+                found = (await _stockCache.MatchAsync(_saleScope, CurrentOperationsShop.Direct, cachedTerminal.Id, query, ct))
+                    .Select(row => row.Product).ToArray();
+            }
+            else
+                found = _knownBarcodes.TryGetValue(query, out var cached) ? [cached] : [];
         }
         ct.ThrowIfCancellationRequested();
         _matches.Children.Clear();
-        _scanStatus.Text = "";
-        var exact = found.Where(item => item.Barcode == query || item.Sku == query).ToArray();
+        _scanStatus.Text = _usingStockCache ? "离线库存缓存可能过期，补传时由服务器复核。" : "";
+        var exact = found.Where(item => string.Equals(item.Barcode, query, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(item.Sku, query, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (scanner && exact.Length == 1)
         {
             _knownBarcodes[query] = exact[0];
@@ -643,7 +663,7 @@ public sealed class ShopPosView : ShopFinancePage
         }
         _knownBarcodes.Remove(query);
         if (found.Length == 0 || scanner && exact.Length == 0)
-            _scanStatus.Text = "未找到商品。";
+            _scanStatus.Text = _usingStockCache ? "离线库存缓存可能过期；缓存中未找到匹配商品。" : "未找到商品。";
         else if (scanner && exact.Length > 1)
             _scanStatus.Text = "条码匹配多个商品，请手工选择。";
         foreach (var item in found)
@@ -654,6 +674,8 @@ public sealed class ShopPosView : ShopFinancePage
     private void AddProduct(PosProduct item)
     {
         _cart[item.Id] = (item, _cart.TryGetValue(item.Id, out var row) ? row.Quantity + 1 : 1);
+        if (!_usingStockCache && item.ReorderPoint > 0 && item.Available is { } quantity && quantity < item.ReorderPoint)
+            _scanStatus.Text = $"低库存 · {item.Name} · 可用 {quantity:0.####}，阈值 {item.ReorderPoint:0.####}";
         RenderCart();
     }
 
@@ -756,6 +778,14 @@ public sealed class ShopPosView : ShopFinancePage
         var lines = _cart.Values.OrderBy(row => row.Product.Id)
             .Select(row => new PosSaleLine(row.Product.Id, row.Quantity,
                 _overrides.TryGetValue(row.Product.Id, out var price) ? price : null)).ToArray();
+        var stockOffline = FeatureVersion >= 29 && (_usingStockCache || Connectivity.Current.NetworkAccess == NetworkAccess.None);
+        if (stockOffline)
+        {
+            if (method != PosPaymentMethod.Cash || provider != "Manual" || _selectedMember is not null || _selectedCoupon is not null ||
+                !string.IsNullOrWhiteSpace(_customerPhone.Text) || points > 0 || _overrides.Count != 0)
+                throw new FormatException("离线只支持无会员、无优惠、原价的手工现金单。");
+            await EnsureOfflineStockAsync(lines, ct);
+        }
         var received = total;
         PosQr qr = null;
         string reference = null;
@@ -795,7 +825,7 @@ public sealed class ShopPosView : ShopFinancePage
         if (queueable)
         {
             await _cashQueue.StoreAsync(request, direct, ct);
-            if (Connectivity.Current.NetworkAccess == NetworkAccess.None)
+            if (stockOffline || Connectivity.Current.NetworkAccess == NetworkAccess.None)
             {
                 MarkCashPending();
                 return;
@@ -808,6 +838,14 @@ public sealed class ShopPosView : ShopFinancePage
             MarkCashPending();
             return;
         }
+        catch (ShopOperationsRequestException error) when (queueable && !ct.IsCancellationRequested && IsStockConflict(error))
+        {
+            _cashQueue.FlagStockConflict(request, direct);
+            CompleteCheckout();
+            await RefreshReviewPanelAsync(ct);
+            Message("可用库存不足，现金单已转入待核对。");
+            return;
+        }
         catch (ShopOperationsRequestException error) when (queueable && !ct.IsCancellationRequested &&
             (int)error.Status is >= 400 and < 500)
         {
@@ -815,9 +853,11 @@ public sealed class ShopPosView : ShopFinancePage
             throw;
         }
         if (queueable) _cashQueue.Complete(request, direct);
+        await DebitStockCacheAsync(request, ct);
         ct.ThrowIfCancellationRequested();
         CompleteCheckout();
         ShowReceipt(receipt);
+        await RefreshStockPanelsAsync(ct);
         Message($"销售已入账 · 找零 {Money(receipt.ChangeDue)}" + (receipt.ReferenceRepeated ? " · 此参考号已在本店使用，请核对。" : ""));
     }
 
@@ -833,7 +873,7 @@ public sealed class ShopPosView : ShopFinancePage
         _pending.Remove("qr-draft");
         _cart.Clear();
         _overrides.Clear();
-        _coupon.Text = _member.Text = _received.Text = _redeemPoints.Text = "";
+        _coupon.Text = _member.Text = _received.Text = _redeemPoints.Text = _customerPhone.Text = "";
         RenderCart();
     }
 
@@ -845,18 +885,33 @@ public sealed class ShopPosView : ShopFinancePage
         if (_saleScope is not { } scope) return;
         var direct = CurrentOperationsShop.Direct;
         var queued = await _cashQueue.ReadAsync(scope, direct, ct);
+        var posted = 0;
+        var conflicts = 0;
         foreach (var sale in queued)
         {
             ct.ThrowIfCancellationRequested();
             try { await SendSaleAsync(sale, ct); }
+            catch (ShopOperationsRequestException error) when (!ct.IsCancellationRequested && IsStockConflict(error))
+            {
+                _cashQueue.FlagStockConflict(sale, direct);
+                conflicts++;
+                continue;
+            }
             catch (Exception error) when (IsTemporary(error, ct))
             {
-                Message("仍有现金单待联网入账，请勿重复开单。");
+                await RefreshReviewPanelAsync(ct);
+                Message($"仍有现金单待联网入账。本次已同步 {posted} 笔，待核对 {conflicts} 笔。");
                 return;
             }
             _cashQueue.Complete(sale, direct);
+            await DebitStockCacheAsync(sale, ct);
+            posted++;
         }
-        if (queued.Count > 0) Message($"已同步 {queued.Count} 笔现金单。");
+        if (queued.Count > 0)
+        {
+            await RefreshStockPanelsAsync(ct);
+            Message($"已同步 {posted} 笔现金单，{conflicts} 笔库存不足转入待核对。");
+        }
     }
 
     private static bool IsTemporary(Exception error, CancellationToken ct) => !ct.IsCancellationRequested &&
@@ -968,6 +1023,7 @@ public sealed class ShopPosView : ShopFinancePage
         var refund = await Post<PosRefundInput, PosRefundResult>($"/pos/sales/{receipt.OrderId}/returns", request, key.ToString("N"), ct);
         _pending.Remove("refund");
         await ReadReceiptAsync(ct);
+        await RefreshStockPanelsAsync(ct);
         Message($"退款已入账 · {Money(refund.Amount)}");
     }
 

@@ -15,15 +15,20 @@ internal static partial class ShopPos
             SELECT Id,TerminalKey,Name,Mode,WarehouseId,TaxRate FROM dbo.PosTerminal WHERE Mode=@mode ORDER BY Id
             """, new { mode }, null, ct))).ToArray();
 
-    internal static async Task<PosProduct[]> ProductsAsync(NpgsqlConnection db, string query, CancellationToken ct)
+    internal static async Task<PosProduct[]> ProductsAsync(NpgsqlConnection db, string mode, string query, long? terminalId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(query) || query.Length > 128)
             throw Invalid("请输入商品名称、货号或条码。");
         return (await db.QueryAsync<PosProduct>(Cmd("""
-            SELECT Id,Gtin Barcode,Sku,Name,Price FROM dbo.Product
-            WHERE NOT Deleted AND (Gtin=@query OR Sku=@query OR strpos(lower(Name),lower(@query))>0)
-            ORDER BY (Gtin=@query) DESC NULLS LAST,(Sku=@query) DESC NULLS LAST,Id LIMIT 30
-            """, new { query = query.Trim() }, null, ct))).ToArray();
+            SELECT p.Id,p.Gtin Barcode,p.Sku,p.Name,p.Price,p.TrackInventory,
+                CASE WHEN p.TrackInventory THEN COALESCE(b.QuantityAvailable,0) END Available,
+                COALESCE(b.ReorderPoint,0) ReorderPoint
+            FROM dbo.Product p LEFT JOIN dbo.InventoryBalance b ON b.ProductId=p.Id AND b.WarehouseId=
+                CASE WHEN @terminalId IS NULL THEN (SELECT Id FROM dbo.Warehouse WHERE IsDefault AND IsActive)
+                     ELSE (SELECT WarehouseId FROM dbo.PosTerminal WHERE Id=@terminalId AND Mode=@mode) END
+            WHERE NOT p.Deleted AND (p.Gtin=@query OR p.Sku=@query OR strpos(lower(p.Name),lower(@query))>0)
+            ORDER BY (p.Gtin=@query) DESC NULLS LAST,(p.Sku=@query) DESC NULLS LAST,p.Id LIMIT 30
+            """, new { query = query.Trim(), mode, terminalId }, null, ct))).ToArray();
     }
 
     internal static async Task<PosActiveShift> ActiveAsync(NpgsqlConnection db, string mode, long terminal, Guid actor, bool owner, CancellationToken ct)
@@ -506,10 +511,6 @@ internal static partial class ShopPos
                     VALUES(@orderId,@Id,@ProductKey,@Sku,@Name,@Price,@Quantity,@Tax,@Amount,@TrackInventory,@Discount) RETURNING Id
                     """, new { orderId, p.Id, p.ProductKey, p.Sku, p.Name, p.Price, line.Quantity, line.Tax, line.Amount, line.Discount,
                         p.TrackInventory }, tx, ct));
-                if (p.TrackInventory)
-                    await db.ExecuteAsync(Cmd("""
-                        SELECT * FROM dbo.inventory_reserve(@orderId,@item,@Id,@WarehouseId,@Quantity,now()+interval '1 hour')
-                        """, new { orderId, item, p.Id, shift.WarehouseId, line.Quantity }, tx, ct));
                 items.Add(new(item, line.Quantity));
             }
 

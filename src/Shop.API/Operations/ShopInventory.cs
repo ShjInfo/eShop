@@ -30,7 +30,7 @@ public static class ShopInventory
             WHERE NOT p.Deleted AND (@warehouseId IS NULL OR b.WarehouseId=@warehouseId)
               AND (@search IS NULL OR strpos(lower(p.Name),lower(@search))>0
                    OR strpos(lower(p.Sku),lower(@search))>0)
-              AND (NOT @lowStock OR (b.ReorderPoint>0 AND b.QuantityAvailable<=b.ReorderPoint))
+              AND (NOT @lowStock OR (b.ReorderPoint>0 AND b.QuantityAvailable<b.ReorderPoint))
             """;
         using var result = await db.QueryMultipleAsync(new CommandDefinition(
             "SELECT count(*) " + predicate + "; SELECT " + BalanceColumns + " " + predicate +

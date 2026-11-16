@@ -42,6 +42,7 @@ public static class ShopOperationsEndpoints
         MapOperations(group, _ => Repository(), hosted: false);
         group.MapPosCustomerOrders(_ => Repository());
         app.MapShopRefundCallback(CallbackRepositoryAsync);
+        app.MapStockPayment(CallbackRepositoryAsync);
         app.MapShopSettlementCallback(CallbackRepositoryAsync);
         async Task<ShopOperationsRepository> CallbackRepositoryAsync(HttpContext context, CancellationToken ct)
         {

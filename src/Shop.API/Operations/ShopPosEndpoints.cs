@@ -42,7 +42,14 @@ internal static class ShopPosEndpoints
             await Run(c, false, (db, actor, _, ct) => SaleScopeAsync(db, actor, ct)));
         group.MapGet("/permissions", async Task<IResult> (HttpContext c) => await Run(c, false, async (db, actor, owner, ct) =>
             await ShopStaffAuthorization.PosPermissionsAsync(db, actor, owner ? "Owner" : "Cashier", ct)));
-        group.MapGet("/products", (HttpContext c, string query) => Run(c, false, (db, _, _, ct) => ShopPos.ProductsAsync(db, query, ct)));
+        group.MapGet("/products", (HttpContext c, string query, long? terminalId) =>
+            Run(c, false, (db, _, _, ct) => ShopPos.ProductsAsync(db, mode, query, terminalId, ct)));
+        group.MapGet("/terminals/{terminalId:long}/low-stock", (HttpContext c, long terminalId) =>
+            Run(c, false, (db, _, _, ct) => ShopPos.ReadLowStockAsync(db, mode, terminalId, ct)));
+        group.MapPut("/terminals/{terminalId:long}/products/{productId:long}/reorder-point",
+            (HttpContext c, long terminalId, long productId) => Run(c, true, async (db, actor, _, ct) =>
+                await ShopPos.SetReorderPointAsync(db, actor, mode, Key(c), terminalId, productId,
+                    await ShopProcurementEndpoints.BodyAsync<PosReorderPoint>(c, ct, "补货阈值"), ct)));
         group.MapGet("/terminals/{id:long}/shift", (HttpContext c, long id) =>
             Run(c, false, (db, actor, owner, ct) => ShopPos.ActiveAsync(db, mode, id, actor, owner, ct)));
         group.MapGet("/shifts/{id:long}/summary", (HttpContext c, long id) =>

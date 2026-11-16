@@ -16,7 +16,10 @@ public sealed partial class HostedShopCommerce
     private const string BundleColumns = """
         SELECT b.Id BundleId,b.Name BundleName,b.TotalPrice,{0} CartQuantity,
             p.Id::int ProductId,p.Name ProductName,l.Quantity ComponentQuantity,
-            FLOOR(LEAST(p.StockQuantity,2147483647))::int AvailableStock,
+            FLOOR(LEAST(CASE WHEN (SELECT InventoryEnabled FROM dbo.ShopInstance WHERE Id=1)
+                THEN COALESCE((SELECT b.QuantityAvailable FROM dbo.InventoryBalance b JOIN dbo.Warehouse w ON w.Id=b.WarehouseId
+                    WHERE b.ProductId=p.Id AND w.IsDefault AND w.IsActive),0)
+                ELSE p.StockQuantity END,2147483647))::int AvailableStock,
             (p.Published AND NOT p.Deleted) Available,
             COALESCE((p.VariantConfiguration->>'AllowsCoupons')::boolean,true) AllowsCoupons,p.TrackInventory
         """;
@@ -218,9 +221,11 @@ public sealed partial class HostedShopCommerce
         if (!inventoryEnabled)
         {
             foreach (var group in demand)
-                await db.ExecuteAsync(new CommandDefinition("""
-                    UPDATE dbo.Product SET StockQuantity=StockQuantity-@Quantity,UpdatedOnUtc=CURRENT_TIMESTAMP WHERE Id=@ProductId
-                    """, new { ProductId = group.Key, Quantity = group.Sum(part => part.Quantity) }, tx, cancellationToken: ct));
+                if (await db.ExecuteAsync(new CommandDefinition("""
+                    UPDATE dbo.Product SET StockQuantity=StockQuantity-@Quantity,UpdatedOnUtc=CURRENT_TIMESTAMP
+                    WHERE Id=@ProductId AND StockQuantity>=@Quantity
+                    """, new { ProductId = group.Key, Quantity = group.Sum(part => part.Quantity) }, tx, cancellationToken: ct)) == 0)
+                    throw new ShopRegistrationException("商品库存不足，请减少数量。",409);
             return;
         }
 
@@ -228,7 +233,7 @@ public sealed partial class HostedShopCommerce
             return;
 
         var warehouseId = await db.ExecuteScalarAsync<long?>(new CommandDefinition("""
-            SELECT Id FROM dbo.Warehouse WHERE IsDefault ORDER BY Id LIMIT 1
+            SELECT Id FROM dbo.Warehouse WHERE IsDefault AND IsActive ORDER BY Id LIMIT 1
             """, transaction: tx, cancellationToken: ct));
         if (warehouseId is null)
         {
@@ -241,7 +246,8 @@ public sealed partial class HostedShopCommerce
             try
             {
                 await db.ExecuteAsync(new CommandDefinition("""
-                    SELECT * FROM dbo.inventory_reserve(@orderId,NULL,@productId,@warehouseId,@quantity,NULL)
+                    SELECT * FROM dbo.inventory_reserve(@orderId,NULL,@productId,@warehouseId,@quantity,
+                        (SELECT StockPaymentDeadline FROM dbo.ShopOrder WHERE Id=@orderId))
                     """, new { orderId, productId = group.Key, warehouseId, quantity = group.Sum(part => part.Quantity) },
                     tx, cancellationToken: ct));
             }

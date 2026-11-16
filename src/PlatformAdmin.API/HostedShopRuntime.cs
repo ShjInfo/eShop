@@ -100,6 +100,19 @@ public sealed class HostedShopHealthWorker(IConfiguration configuration,Platform
                 await using var connection=new NpgsqlConnection(configuration.GetConnectionString("platformdb"));
                 await connection.ExecuteAsync(new CommandDefinition("UPDATE dbo.Shop SET DatabaseProvisioningStatus=3 WHERE Id=@Id AND DatabaseProvisioningStatus=2",new{shop.Id},cancellationToken:ct));
                 logger.LogError(ex,"Hosted shop {ShopId} health check failed; initialization retry required",shop.Id);
+                continue;
+            }
+            try
+            {
+                await using var db = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(configuration.GetConnectionString("platformdb"))
+                    { Database = shop.DatabaseName }.ConnectionString);
+                await db.OpenAsync(ct);
+                await ShopOnlineStock.ExpireOrdersAsync(db, 32, ct);
+            }
+            catch (ShopOperationException error) when (error.StatusCode == 423) { }
+            catch (Exception error) when (!ct.IsCancellationRequested)
+            {
+                logger.LogWarning(error, "Hosted shop {ShopId} stock expiration will retry", shop.Id);
             }
         }
     }

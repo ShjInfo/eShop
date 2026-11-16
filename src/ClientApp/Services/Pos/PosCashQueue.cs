@@ -40,12 +40,18 @@ internal sealed class PosCashQueue(string root)
         finally { File.Delete(temp); }
     }
 
-    internal async Task<IReadOnlyList<PosSaleInput>> ReadAsync(PosSaleScope scope, bool direct, CancellationToken ct)
+    internal Task<IReadOnlyList<PosSaleInput>> ReadAsync(PosSaleScope scope, bool direct, CancellationToken ct) =>
+        ReadFilesAsync(scope, direct, ".json", ct);
+
+    internal Task<IReadOnlyList<PosSaleInput>> ReadReviewsAsync(PosSaleScope scope, bool direct, CancellationToken ct) =>
+        ReadFilesAsync(scope, direct, ".review", ct);
+
+    private async Task<IReadOnlyList<PosSaleInput>> ReadFilesAsync(PosSaleScope scope, bool direct, string extension, CancellationToken ct)
     {
         var directory = DirectoryFor(scope, direct);
         if (!Directory.Exists(directory)) return [];
         var items = new List<PosSaleInput>();
-        foreach (var file in Directory.EnumerateFiles(directory, "*.json").OrderBy(File.GetCreationTimeUtc))
+        foreach (var file in Directory.EnumerateFiles(directory, "*" + extension).OrderBy(File.GetCreationTimeUtc))
         {
             try
             {
@@ -60,10 +66,27 @@ internal sealed class PosCashQueue(string root)
         return items;
     }
 
-    internal void Complete(PosSaleInput sale, bool direct) =>
-        File.Delete(Path.Combine(DirectoryFor(sale.Scope!, direct), sale.SaleKey.ToString("N") + ".json"));
+    internal void Complete(PosSaleInput sale, bool direct) => File.Delete(SalePath(sale, direct, ".json"));
+
+    internal void FlagStockConflict(PosSaleInput sale, bool direct)
+    {
+        var pending = SalePath(sale, direct, ".json");
+        var review = SalePath(sale, direct, ".review");
+        try { File.Move(pending, review); }
+        catch (IOException) when (File.Exists(review)) { File.Delete(pending); }
+    }
+
+    internal void CompleteReview(PosSaleInput sale, bool direct) =>
+        File.Delete(SalePath(sale, direct, ".review"));
+
+    internal void RecordReturnedCash(PosSaleInput sale, bool direct) =>
+        File.Move(SalePath(sale, direct, ".review"), SalePath(sale, direct, ".returned"));
+
+    private string SalePath(PosSaleInput sale, bool direct, string extension) =>
+        Path.Combine(DirectoryFor(sale.Scope!, direct), sale.SaleKey.ToString("N") + extension);
 }
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(PosSaleInput))]
+[JsonSerializable(typeof(PosCachedProduct))]
 internal partial class PosQueueJson : JsonSerializerContext;

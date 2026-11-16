@@ -112,6 +112,8 @@ public static class ShopSales
     {
         if (order.OrderStatus == 6)
             throw InvalidState("已完成订单不能继续发货。");
+        if (order.AwaitingStockPayment)
+            throw InvalidState("订单库存预留尚未确认支付。");
         var warehouseId = request.WarehouseId;
         var orderId = order.Id;
         var active = await db.ExecuteScalarAsync<bool?>(new CommandDefinition(
@@ -141,11 +143,14 @@ public static class ShopSales
             work.AddRange(Expand(item, line.Quantity));
         }
 
-        var reservations = (await db.QueryAsync<HeldReservation>(new CommandDefinition("""
-            SELECT Id,ProductId,WarehouseId,Quantity FROM dbo.InventoryReservation
-            WHERE ShopOrderId=@orderId AND Status=0
+        var reservations = funding is not null ? new Dictionary<long, HeldReservation>() :
+            (await db.QueryAsync<HeldReservation>(new CommandDefinition("""
+            SELECT r.Id,r.ProductId,r.WarehouseId,COALESCE(c.QuantityRemaining,r.Quantity) Quantity,
+                c.ReservationId IS NOT NULL Prepaid
+            FROM dbo.InventoryReservation r LEFT JOIN dbo.OnlineStockCommit c ON c.ReservationId=r.Id
+            WHERE r.ShopOrderId=@orderId AND (r.Status=0 OR c.QuantityRemaining>0)
             """, new { orderId }, tx, cancellationToken: ct))).ToDictionary(row => row.ProductId);
-        foreach (var demand in work.GroupBy(line => line.ProductId))
+        foreach (var demand in funding is null ? work.GroupBy(line => line.ProductId) : [])
         {
             if (!reservations.TryGetValue(demand.Key, out var held) ||
                 held.WarehouseId != warehouseId || held.Quantity < demand.Sum(line => line.Quantity))
@@ -180,11 +185,8 @@ public static class ShopSales
         foreach (var line in work.OrderBy(line => line.ProductId).ThenBy(line => line.OrderItemId))
         {
             var lineKey = Guid.NewGuid();
-            var posted = await db.QuerySingleAsync<Posting>(new CommandDefinition("""
-                SELECT cost_used AS UnitCost,abs(amount) AS CostAmount
-                FROM dbo.inventory_consume(@reservationId,@ProductId,@Quantity,@deliveryKey,@lineKey,@actor)
-                """, new { reservationId = reservations[line.ProductId].Id, line.ProductId, line.Quantity, deliveryKey, lineKey, actor },
-                tx, cancellationToken: ct));
+            var posted = await PostDeliveryStockAsync(db, tx, line, warehouseId, deliveryKey, lineKey, actor,
+                funding is null ? reservations[line.ProductId] : null, ct);
             await db.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO dbo.SalesDeliveryLine(LineKey,SalesDeliveryId,SalesDeliveryItemId,ShopOrderItemId,ProductId,
                     Quantity,UnitCost,CostAmount)
@@ -220,6 +222,46 @@ public static class ShopSales
         var details = await ReadDeliveriesAsync(db, tx, orderId, ct);
         return new(header.Id, deliveryKey, number, deliveryStatus, header.DeliveredOnUtc,
             details.Where(row => row.DeliveryId == header.Id).ToArray());
+    }
+
+    private static Task<Posting> PostDeliveryStockAsync(NpgsqlConnection db, NpgsqlTransaction tx, DeliveryComponent line,
+        long warehouseId, Guid deliveryKey, Guid lineKey, Guid actor, HeldReservation? reservation, CancellationToken ct)
+    {
+        var sql = reservation switch
+        {
+            null => """
+                SELECT cost_used UnitCost,abs(amount) CostAmount
+                FROM dbo.inventory_pos_sale(@ProductId,@warehouseId,@Quantity,@deliveryKey,@lineKey,@actor)
+                """,
+            { Prepaid: true } => """
+                WITH allocation AS MATERIALIZED (
+                    SELECT -dbo.inventory_outflow_amount(CostRemaining,QuantityRemaining,@Quantity) Cost
+                    FROM dbo.OnlineStockCommit WHERE ReservationId=@reservationId FOR UPDATE
+                )
+                UPDATE dbo.OnlineStockCommit c SET QuantityRemaining=c.QuantityRemaining-@Quantity,
+                    CostRemaining=c.CostRemaining-a.Cost
+                FROM allocation a WHERE c.ReservationId=@reservationId AND c.QuantityRemaining>=@Quantity
+                RETURNING round(a.Cost/@Quantity,4) UnitCost,a.Cost CostAmount
+                """,
+            _ => """
+                SELECT cost_used UnitCost,abs(amount) CostAmount
+                FROM dbo.inventory_consume(@reservationId,@ProductId,@Quantity,@deliveryKey,@lineKey,@actor)
+                """
+        };
+        return db.QuerySingleAsync<Posting>(new CommandDefinition(sql,
+            new { reservationId = reservation?.Id, line.ProductId, line.Quantity, warehouseId, deliveryKey, lineKey, actor },
+            tx, cancellationToken: ct));
+    }
+
+    internal static async Task<Dictionary<long, decimal>> TrackedDemandAsync(NpgsqlConnection db, NpgsqlTransaction tx,
+        long orderId, CancellationToken ct)
+    {
+        var items = await db.QueryAsync<FulfilmentItem>(new CommandDefinition("""
+            SELECT Id,ProductId,IsBundle,Quantity,UnitPrice,BundleSnapshotJson,TrackInventorySnapshot,0::numeric Delivered
+            FROM dbo.ShopOrderItem WHERE ShopOrderId=@orderId
+            """, new { orderId }, tx, cancellationToken: ct));
+        return items.SelectMany(item => Expand(item, item.Quantity)).GroupBy(item => item.ProductId)
+            .ToDictionary(group => group.Key, group => group.Sum(item => item.Quantity));
     }
 
     public static Task<ShopSalesReturn> ReturnAsync(NpgsqlConnection db, long orderId, string? key,
@@ -375,7 +417,8 @@ public static class ShopSales
         var order = await db.QuerySingleOrDefaultAsync<LockedOrder>(new CommandDefinition("""
             SELECT o.Id,o.ShopOrderKey,o.OrderStatus::int AS OrderStatus,o.DeliveryStatus::int AS DeliveryStatus,
                 EXISTS(SELECT 1 FROM dbo.OpeningOrderReview r
-                    WHERE r.ShopOrderId=o.Id AND r.Decision IN ('Ignore','AlreadyShipped')) AS Excluded
+                    WHERE r.ShopOrderId=o.Id AND r.Decision IN ('Ignore','AlreadyShipped')) AS Excluded,
+                (o.StockPaymentDeadline IS NOT NULL AND o.PaymentStatus<>2) AwaitingStockPayment
             FROM dbo.ShopOrder o WHERE o.Id=@orderId AND o.Channel='Platform' FOR UPDATE OF o
             """, new { orderId }, tx, cancellationToken: ct)) ?? throw NotFound("订单不存在。");
         if (order.Excluded || order.OrderStatus is 4 or 8 or 9)
@@ -474,7 +517,7 @@ public static class ShopSales
     internal static Task<ShopSalesDeliveryResult> DeliverPosAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId,
         Guid orderKey, long warehouseId, ShopSalesDeliveryRequestLine[] items, Guid actor, ShopPostingRules.PosFunding funding,
         CancellationToken ct) =>
-        DeliverCoreAsync(db, tx, new(orderId, orderKey, 0, 0, false), $"POS:{orderKey:N}",
+        DeliverCoreAsync(db, tx, new(orderId, orderKey, 0, 0, false, false), $"POS:{orderKey:N}",
             new(warehouseId, null, null, items), NormalizeLines(items.Select(item => new QuantityLine(item.OrderItemId, item.Quantity))),
             actor, ct, funding);
 
@@ -482,11 +525,11 @@ public static class ShopSales
         string key, PosRefundInput input, Guid actor, ShopPostingRules.PosFunding funding, CancellationToken ct) =>
         ReturnCoreAsync(db, tx, orderId, key, input.Reason,
             NormalizeLines(input.Lines.Select(item => new QuantityLine(item.DeliveryItemId, item.Quantity))), actor, ct, funding);
-    private sealed record LockedOrder(long Id, Guid ShopOrderKey, int OrderStatus, int DeliveryStatus, bool Excluded);
+    private sealed record LockedOrder(long Id, Guid ShopOrderKey, int OrderStatus, int DeliveryStatus, bool Excluded, bool AwaitingStockPayment);
     private sealed record RequestRow(string RequestHash, string ResultJson);
     private sealed record FulfilmentItem(long Id, long? ProductId, bool IsBundle, decimal Quantity, decimal UnitPrice,
         string? BundleSnapshotJson, bool? TrackInventorySnapshot, decimal Delivered);
-    private sealed record HeldReservation(long Id, long ProductId, long WarehouseId, decimal Quantity);
+    private sealed record HeldReservation(long Id, long ProductId, long WarehouseId, decimal Quantity, bool Prepaid);
     private sealed record BundlePart(long ProductId, decimal Quantity, bool? TrackInventory);
     private sealed record DeliveryComponent(long OrderItemId, long ProductId, decimal Quantity);
     private sealed record OriginComponent(long Id, long SalesDeliveryItemId, long ProductId, decimal Quantity,

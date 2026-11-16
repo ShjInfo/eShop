@@ -67,7 +67,10 @@ internal sealed record PosReceipt(long OrderId, Guid SaleKey, string ReceiptNumb
     public string? ClaimCode { get; init; }
 }
 internal sealed record PosRefundResult(ShopSalesReturn Return, decimal Amount, decimal RefundedAmount, string PaymentStatus);
-internal sealed record PosProduct(long Id, string? Barcode, string? Sku, string Name, decimal Price);
+internal sealed record PosProduct(long Id, string? Barcode, string? Sku, string Name, decimal Price,
+    bool? TrackInventory = null, decimal? Available = null, decimal ReorderPoint = 0);
+internal sealed record PosLowStock(long ProductId, string Name, decimal Available, decimal ReorderPoint);
+internal sealed record PosReorderPoint(decimal? Quantity);
 internal sealed record PosMemberInput(string Code);
 internal sealed record PosMember(string Code, long Balance);
 internal sealed record PosCouponInput(string Code, decimal Discount, DateTimeOffset ExpiresOnUtc);

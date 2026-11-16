@@ -90,7 +90,7 @@ internal static class ShopRefunds
         if (previousReceivableRefund + receivablePart > gross)
             throw Conflict("退款超过已确认应收。", "refund_exceeds_receivable");
 
-        // A full unshipped refund closes the order and releases availability without an inventory ledger posting.
+        // A full unshipped refund closes the order, reversing any payment-time stock deduction.
         var cancel = saleReturn is null && !order.HasDelivery && totalRefunded == order.PayableAmount && order.OrderStatus != 4;
         if (cancel)
         {
@@ -102,6 +102,7 @@ internal static class ShopRefunds
                 """, new { order.Id }, tx, ct));
             foreach (var reservation in reservations)
                 await db.ExecuteAsync(Cmd("SELECT dbo.inventory_release(@Id,@ProductId,'cancel')", reservation, tx, ct));
+            await ShopOnlineStock.RestoreUnshippedAsync(db, tx, order.Id, request.RefundKey, SystemRefundActor, ct);
         }
 
         if (receivablePart > 0)

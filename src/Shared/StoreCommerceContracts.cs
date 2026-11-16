@@ -91,7 +91,14 @@ public sealed record StoreOrder(Guid RequestId,string OrderNumber,decimal Total,
     public List<StoreOrderLine> Items {get;init;}=[];
     public string? CouponCode { get; init; }
     public decimal CouponDiscount { get; init; }
-    public string StatusText=>OrderStatus==4?"已取消":PaymentStatus==0?"待付款，库存已预留":"支付状态待确认";
+    public DateTime? StockPaymentDeadline { get; init; }
+    public string StatusText => OrderStatus == 4 ? "已取消" : PaymentStatus switch
+    {
+        0 when StockPaymentDeadline is { } deadline => $"待付款，库存预留至 {deadline.ToLocalTime():HH:mm}",
+        0 => "待付款，库存已预留",
+        2 => "已支付",
+        _ => "支付状态待确认"
+    };
     public bool CanCancel=>OrderStatus==1&&PaymentStatus==0;
     public string ItemsText=>string.Join("\n",Items.Select(x=>$"{x.ProductName} × {x.Quantity}，{x.Total:N2}"));
 }

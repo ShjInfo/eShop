@@ -52,13 +52,16 @@ public sealed partial class HostedShopCommerce(string connectionString)
         var useInventory = inventoryEnabled ?? shop.InventoryEnabled;
         var rows=await db.QueryAsync<CartProduct>(new CommandDefinition("""
             SELECT i.ProductId::int AS ProductId,i.ProductKey,COALESCE(p.Name,'商品已删除') AS Name,COALESCE(p.Price,0) AS UnitPrice,
-                i.Quantity,FLOOR(LEAST(COALESCE(p.StockQuantity,0),2147483647))::int AS AvailableStock,COALESCE(p.Published,false) AS Published,
+                i.Quantity,FLOOR(LEAST(CASE WHEN @useInventory THEN COALESCE(b.QuantityAvailable,0)
+                    ELSE COALESCE(p.StockQuantity,0) END,2147483647))::int AS AvailableStock,COALESCE(p.Published,false) AS Published,
                 COALESCE(p.Deleted,true) AS Deleted,COALESCE(p.ProductKey=i.ProductKey,false) AS KeyMatches,
                 COALESCE(p.TrackInventory,true) AS TrackInventory,
                 COALESCE((p.VariantConfiguration->>'AllowsCoupons')::boolean,true) AS AllowsCoupons,
                 p.VariantConfiguration::text VariantJson,to_json(i.AttributeValueIds)::text AttributeIdsJson
-            FROM dbo.HostedCartItem i LEFT JOIN dbo.Product p ON p.Id=i.ProductId WHERE i.Subject=@subject ORDER BY i.ProductId,i.SelectionKey;
-            """,new{subject},tx,cancellationToken:ct));
+            FROM dbo.HostedCartItem i LEFT JOIN dbo.Product p ON p.Id=i.ProductId
+            LEFT JOIN dbo.InventoryBalance b ON b.ProductId=p.Id AND b.WarehouseId=(SELECT Id FROM dbo.Warehouse WHERE IsDefault AND IsActive)
+            WHERE i.Subject=@subject ORDER BY i.ProductId,i.SelectionKey;
+            """,new{subject,useInventory},tx,cancellationToken:ct));
         var quantities=rows.GroupBy(row=>row.ProductId).ToDictionary(group=>group.Key,group=>group.Sum(row=>row.Quantity));
         var now=DateTimeOffset.UtcNow;
         var items=rows.Select(row=>PriceProduct(row,quantities[row.ProductId],now,useInventory)).ToList();
@@ -91,9 +94,12 @@ public sealed partial class HostedShopCommerce(string connectionString)
         else
         {
             var product=await db.QuerySingleOrDefaultAsync<SaleProduct>(new CommandDefinition("""
-                SELECT Id::int,ProductKey,Name,Price,StockQuantity,Published,Deleted,
-                    (TrackInventory OR NOT EXISTS(SELECT 1 FROM dbo.ShopInstance WHERE Id=1 AND InventoryEnabled)) AS ChecksStock
-                FROM dbo.Product WHERE Id=@ProductId FOR UPDATE
+                SELECT p.Id::int,p.ProductKey,p.Name,p.Price,
+                    CASE WHEN s.InventoryEnabled THEN COALESCE(b.QuantityAvailable,0) ELSE p.StockQuantity END StockQuantity,
+                    p.Published,p.Deleted,(p.TrackInventory OR NOT s.InventoryEnabled) ChecksStock
+                FROM dbo.Product p CROSS JOIN dbo.ShopInstance s LEFT JOIN dbo.InventoryBalance b
+                    ON b.ProductId=p.Id AND b.WarehouseId=(SELECT Id FROM dbo.Warehouse WHERE IsDefault AND IsActive)
+                WHERE p.Id=@ProductId FOR UPDATE OF p
                 """,change,tx,cancellationToken:ct));
             if(product is null||product.Deleted||!product.Published)throw new ShopRegistrationException("商品已下架或不存在，请刷新商品列表。",409);
             var existingKey=await db.ExecuteScalarAsync<Guid?>(new CommandDefinition("SELECT ProductKey FROM dbo.HostedCartItem WHERE Subject=@subject AND ProductId=@ProductId AND SelectionKey=@selectionKey",args,tx,cancellationToken:ct));
@@ -127,7 +133,9 @@ public sealed partial class HostedShopCommerce(string connectionString)
             ||string.IsNullOrWhiteSpace(request.Shipping.Address)||request.Shipping.Address.Length>1000)
             throw new ShopRegistrationException("请填写收件人、联系电话及完整收货地址。",400);
         var hash=SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request));
-        await using var db=await OpenAsync(ct);await using var tx=await db.BeginTransactionAsync(ct);
+        await using var db=await OpenAsync(ct);
+        await ShopOnlineStock.ExpireOrdersAsync(db, 8, ct);
+        await using var tx=await db.BeginTransactionAsync(ct);
         var writeState = await ShopOperationGate.EnsureWritableAsync(db,tx,ct);
         await db.ExecuteAsync(new CommandDefinition("SELECT pg_advisory_xact_lock(hashtextextended(CAST(@RequestId AS text),751028905))",request,tx,cancellationToken:ct));
         var revision=await LockCartAsync(db,tx,subject,ct);
@@ -154,9 +162,10 @@ public sealed partial class HostedShopCommerce(string connectionString)
         var address=JsonSerializer.Serialize(request.Shipping);
         var orderId=await db.ExecuteScalarAsync<long>(new CommandDefinition("""
             INSERT INTO dbo.ShopOrder(ShopOrderKey,PlatformOrderGroupKey,PlatformShopOrderKey,CustomerId,GlobalPersonId,OrderNumber,
-                CurrencyCode,Subtotal,DiscountAmount,PayableAmount,OrderStatus,PaymentStatus,ShippingAddressJson)
-            VALUES(@RequestId,@RequestId,@RequestId,@customer,@person,@number,@CurrencyCode,@Subtotal,@CouponDiscount,@Total,1,0,@address) RETURNING Id;
-            """,new{request.RequestId,customer,person,number,cart.CurrencyCode,cart.Subtotal,cart.CouponDiscount,cart.Total,address},tx,cancellationToken:ct));
+                CurrencyCode,Subtotal,DiscountAmount,PayableAmount,OrderStatus,PaymentStatus,ShippingAddressJson,StockPaymentDeadline)
+            VALUES(@RequestId,@RequestId,@RequestId,@customer,@person,@number,@CurrencyCode,@Subtotal,@CouponDiscount,@Total,1,0,@address,
+                CASE WHEN @InventoryEnabled THEN clock_timestamp()+interval '15 minutes' END) RETURNING Id;
+            """,new{request.RequestId,customer,person,number,cart.CurrencyCode,cart.Subtotal,cart.CouponDiscount,cart.Total,address,writeState.InventoryEnabled},tx,cancellationToken:ct));
         await SaveOrderItemsAsync(db,tx,orderId,cart.Items,writeState.InventoryEnabled,ct);
         await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",request.RequestId,"Checkout",person,null,
             new { OrderStatus = 1, InventoryEnabled = writeState.InventoryEnabled, LineCount = cart.Items.Count },ct);
@@ -188,10 +197,10 @@ public sealed partial class HostedShopCommerce(string connectionString)
                 ? JsonSerializer.Deserialize<StoreSelectedAttribute[]>(attributes) ?? [] : []
         }).ToList();
         var details=await db.QuerySingleAsync<OrderCoupon>(new CommandDefinition("""
-            SELECT r.CouponCode,o.DiscountAmount FROM dbo.HostedCheckoutRequest r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId
+            SELECT r.CouponCode,o.DiscountAmount,o.StockPaymentDeadline FROM dbo.HostedCheckoutRequest r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId
             WHERE r.Subject=@subject AND r.RequestId=@id
             """,new{subject,id},tx,cancellationToken:ct));
-        return order with{Items=items,CouponCode=details.CouponCode,CouponDiscount=details.DiscountAmount};
+        return order with{Items=items,CouponCode=details.CouponCode,CouponDiscount=details.DiscountAmount,StockPaymentDeadline=details.StockPaymentDeadline};
     }
     public async Task<List<StoreOrder>> OrdersAsync(string subject,CancellationToken ct)
     {
@@ -241,7 +250,7 @@ public sealed partial class HostedShopCommerce(string connectionString)
         int AvailableStock,bool Published,bool Deleted,bool KeyMatches,bool TrackInventory,bool AllowsCoupons,string? VariantJson,string AttributeIdsJson);
     private sealed record OrderItem(int ProductId,string ProductName,decimal UnitPrice,int Quantity,decimal Total,string? AttributeSnapshotJson);
     private sealed record PriorRequest(string Subject,byte[] RequestHash,long ShopOrderId);
-    private sealed record OrderCoupon(string? CouponCode,decimal DiscountAmount);
+    private sealed record OrderCoupon(string? CouponCode,decimal DiscountAmount,DateTime? StockPaymentDeadline);
     private sealed record CartShop(string DefaultCurrencyCode,bool InventoryEnabled);
     private sealed record CancelOrder(long Id,Guid ShopOrderKey,Guid? GlobalPersonId,int OrderStatus,int PaymentStatus);
 }

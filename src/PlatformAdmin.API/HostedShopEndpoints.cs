@@ -88,6 +88,7 @@ public static class HostedShopEndpoints
         var hosted=app.MapGroup("/api/hosted-shops/{shopId:int}");
         var callbacks = app.MapGroup("/api/hosted-shops/{shopId:int}");
         callbacks.MapShopRefundCallback(CallbackRepositoryAsync);
+        callbacks.MapStockPayment(CallbackRepositoryAsync);
         callbacks.MapShopSettlementCallback(CallbackRepositoryAsync);
         static async Task<ShopOperationsRepository> CallbackRepositoryAsync(HttpContext context, CancellationToken ct)
         {
