@@ -464,9 +464,25 @@ public sealed class ShopPosView : ShopFinancePage
     {
         var day = SelectedDay();
         using var stream = new MemoryStream(await DownloadPos($"/pos/days/{day}/csv", ct));
-        var result = await CommunityToolkit.Maui.Storage.FileSaver.Default.SaveAsync($"pos-day-{day}.csv", stream, ct);
+        var fileName = $"pos-day-{day}.csv";
+#if ANDROID
+        // The picker returns a content URI, which need not have a filesystem path.
+        var activity = Microsoft.Maui.ApplicationModel.Platform.CurrentActivity as MainActivity
+            ?? throw new FormatException("无法打开系统文件选择器。");
+        try
+        {
+            if (await activity.SavePosCsvAsync(fileName, stream, ct))
+                Message("CSV 已保存。");
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            throw new FormatException("CSV 保存失败，请重试。", error);
+        }
+#else
+        var result = await CommunityToolkit.Maui.Storage.FileSaver.Default.SaveAsync(fileName, stream, ct);
         if (result.IsSuccessful) Message("CSV 已保存。");
         else if (result.Exception is not OperationCanceledException) throw new FormatException("CSV 保存失败，请重试。");
+#endif
     }
 
     private async Task SaveDayCutAsync(CancellationToken ct)
