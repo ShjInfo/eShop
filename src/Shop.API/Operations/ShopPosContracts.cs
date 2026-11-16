@@ -9,7 +9,11 @@ internal sealed record PosQrWrite(Guid QrKey, string Name, string Provider, stri
 internal sealed record PosQrState(long RowVersion, bool Value);
 
 internal sealed record PosTerminalInput(Guid TerminalKey, string Name, long WarehouseId, decimal TaxRate = 0);
-internal sealed record PosTerminal(long Id, Guid TerminalKey, string Name, string Mode, long WarehouseId, decimal TaxRate);
+internal sealed record PosTerminal(long Id, Guid TerminalKey, string Name, string Mode, long WarehouseId, decimal TaxRate)
+{
+    [JsonIgnore]
+    public string DisplayName => $"{Name} · #{Id}";
+}
 internal sealed record PosOpenShift(Guid ShiftKey, long TerminalId, decimal OpeningCash);
 internal sealed record PosCloseShift(decimal? CountedCash,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? CountedQr = null,
@@ -50,6 +54,10 @@ internal sealed record PosSaleInput(Guid SaleKey, long ShiftId, PosSaleLine[] Li
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CustomerPhone { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? TerminalId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? TerminalKey { get; init; }
 }
 internal sealed record PosRefundInput(long ShiftId, ShopSalesReturnRequestLine[] Lines, string? Reason,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reference = null);

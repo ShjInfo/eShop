@@ -406,7 +406,7 @@ internal static partial class ShopPos
 
     internal static Task<PosReceipt> SellAsync(NpgsqlConnection db, Guid actor, bool owner, string mode, string key,
         PosSaleInput input, bool sandboxEnabled, Func<CancellationToken, Task<bool>> checkOnline, CancellationToken ct,
-        Guid? confirmedAttempt = null, Func<string, CancellationToken, Task<Guid?>>? resolvePhone = null) =>
+        Guid? confirmedAttempt = null, Func<string, CancellationToken, Task<Guid?>>? resolvePhone = null, Action? onReplay = null) =>
         WriteAsync(db, actor, mode, confirmedAttempt is null ? "PosSale" : "PosConfirmedSale", key, input, async tx =>
         {
             if (input.SaleKey != Guid.Empty)
@@ -433,7 +433,9 @@ internal static partial class ShopPos
                 throw Conflict("此店铺尚未启用模拟支付。", "pos_sandbox_disabled");
             if (attempt is null && mode == "local" && kind != 0 && !manualQr && !await checkOnline(ct))
                 throw Conflict("当前无法验证网络连接，请使用现金支付。", "pos_non_cash_unavailable");
-            var shift = await LockShift(db, tx, actor, owner, input.ShiftId, mode, ct);
+            var shift = await LockShift(db, tx, actor, owner && input.TerminalId is null, input.ShiftId, mode, ct);
+            if (input.TerminalId.HasValue && (input.TerminalId != shift.TerminalId || input.TerminalKey != shift.TerminalKey))
+                throw Conflict("终端编号或登记标识与该班次不一致。", "pos_terminal_mismatch");
             if (manualQr)
                 await ShopPosQr.RequireSelectedAsync(db, tx, tender.QrId!.Value, tender.FundAccountId!.Value, ct);
             var account = await LockFundAccount(db, tx, kind, tender.FundAccountId, ct);
@@ -537,9 +539,9 @@ internal static partial class ShopPos
             if (attempt is not null)
                 await db.ExecuteAsync(Cmd("UPDATE dbo.PosPaymentAttempt SET State='Posted',ShopOrderId=@orderId WHERE AttemptKey=@AttemptKey",
                     new { orderId, attempt.AttemptKey }, tx, ct));
-            await Audit(db, tx, actor, "PosSale", input.SaleKey, "Post", new { orderId, input.ShiftId, amount, tax, discount, memberId = member }, ct);
+            await Audit(db, tx, actor, "PosSale", input.SaleKey, "Post", new { orderId, input.ShiftId, shift.TerminalId, amount, tax, discount, memberId = member }, ct);
             return await ReceiptAsync(db, orderId, mode, tx, ct);
-        }, bindMode: false, ct);
+        }, bindMode: false, ct, onReplay);
 
     internal static Task<PosRefundResult> RefundAsync(NpgsqlConnection db, Guid actor, bool owner, string mode, string key,
         long orderId, PosRefundInput input, Func<CancellationToken, Task<bool>> checkOnline, CancellationToken ct,
@@ -633,7 +635,7 @@ internal static partial class ShopPos
     }
 
     private static async Task<T> WriteAsync<T>(NpgsqlConnection db, Guid actor, string mode, string operation,
-        string key, object input, Func<NpgsqlTransaction, Task<T>> write, bool bindMode, CancellationToken ct)
+        string key, object input, Func<NpgsqlTransaction, Task<T>> write, bool bindMode, CancellationToken ct, Action? onReplay = null)
     {
         await using var tx = await db.BeginTransactionAsync(ct);
         if (bindMode)
@@ -658,6 +660,7 @@ internal static partial class ShopPos
             if (replay.RequestHash != fingerprint)
                 throw Conflict("幂等键已用于不同的请求。", "duplicate_request");
             await tx.CommitAsync(ct);
+            onReplay?.Invoke();
             return JsonSerializer.Deserialize<T>(replay.ResultJson)!;
         }
 
@@ -673,7 +676,7 @@ internal static partial class ShopPos
         long shiftId, string mode, CancellationToken ct)
     {
         var shift = await db.QuerySingleOrDefaultAsync<ActiveShift>(Cmd("""
-            SELECT s.TerminalId,s.OpenedBy,t.WarehouseId,t.TaxRate FROM dbo.PosShift s
+            SELECT s.TerminalId,s.OpenedBy,t.WarehouseId,t.TaxRate,t.TerminalKey FROM dbo.PosShift s
             JOIN dbo.PosTerminal t ON t.Id=s.TerminalId
             WHERE s.Id=@shiftId AND s.ClosedOnUtc IS NULL AND t.Mode=@mode FOR UPDATE OF s
             """, new { shiftId, mode }, tx, ct)) ?? throw Conflict("班次不存在或已关班。", "pos_shift_closed");
@@ -702,7 +705,7 @@ internal static partial class ShopPos
     private static ShopOperationException Invalid(string message) => new(message, 400, "validation_error");
     private static ShopOperationException Conflict(string message, string code) => new(message, 409, code);
     private sealed record Request(string RequestHash, string ResultJson);
-    private sealed record ActiveShift(long TerminalId, Guid OpenedBy, long WarehouseId, decimal TaxRate);
+    private sealed record ActiveShift(long TerminalId, Guid OpenedBy, long WarehouseId, decimal TaxRate, Guid TerminalKey);
     private sealed record Product(long Id, Guid ProductKey, string? Sku, string Name, decimal Price, bool TrackInventory);
     private sealed record SaleLine(Product Product, decimal Quantity, decimal Amount, decimal Tax, decimal Discount);
     private sealed record Paid(long Id, decimal Amount, decimal RefundedAmount, string Method, long FundAccountId, long? PosMemberId,

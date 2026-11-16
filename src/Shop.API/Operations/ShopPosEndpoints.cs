@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Dapper;
 
@@ -99,6 +100,12 @@ internal static class ShopPosEndpoints
         {
             var configuration = c.RequestServices.GetRequiredService<IConfiguration>();
             var sale = await ShopProcurementEndpoints.BodyAsync<PosSaleInput>(c, ct, "POS 销售");
+            var key = Key(c);
+            var log = c.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Shop.Pos.Sync");
+            if ((sale.TerminalId.HasValue || sale.TerminalKey.HasValue) &&
+                (sale.TerminalId is not > 0 || sale.TerminalKey is null || sale.TerminalKey == Guid.Empty ||
+                 sale.Scope is null || key != sale.SaleKey.ToString("N")))
+                throw new ShopOperationException("终端现金单的店铺、终端或幂等键无效。", 400, "validation_error");
             if (sale.Scope is { } scope && scope != await SaleScopeAsync(db, actor, ct))
                 throw new ShopOperationException("此单属于其他店铺或收银员。", 403, "forbidden");
             if (sale.Lines?.Any(line => line?.OverridePrice is not null) == true &&
@@ -108,9 +115,18 @@ internal static class ShopPosEndpoints
                 await ShopStaffAuthorization.AuditPosDeniedAsync(db, actor, actor, ShopStaffAuthorization.PriceOverride, Route(c), ct);
                 throw new ShopOperationException("当前收银员没有改价权限。", 403, "forbidden");
             }
-            return await ShopPos.SellAsync(db, actor, owner, mode, Key(c), sale,
-                configuration.GetValue<bool>("Pos:SandboxEnabled"), token => CheckOnlineAsync(configuration, token), ct,
-                resolvePhone: (phone, token) => ShopPosPhoneResolver.ResolveAsync(c, phone, token));
+            try
+            {
+                return await ShopPos.SellAsync(db, actor, owner, mode, key, sale,
+                    configuration.GetValue<bool>("Pos:SandboxEnabled"), token => CheckOnlineAsync(configuration, token), ct,
+                    resolvePhone: (phone, token) => ShopPosPhoneResolver.ResolveAsync(c, phone, token),
+                    onReplay: () => log.LogInformation("Replayed POS sale {SaleKey} from terminal {TerminalId}", sale.SaleKey, sale.TerminalId));
+            }
+            catch (ShopOperationException error) when (error.StatusCode == 409)
+            {
+                log.LogInformation("POS sale {SaleKey} from terminal {TerminalId} conflicted: {ProblemType}", sale.SaleKey, sale.TerminalId, error.Type);
+                throw;
+            }
         }));
         group.MapPost("/sales/{id:long}/returns", (HttpContext c, long id) => Run(c, false, async (db, actor, owner, ct) =>
             await ShopPos.RefundAsync(db, actor, owner, mode, Key(c), id,
