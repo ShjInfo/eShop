@@ -40,6 +40,7 @@ public static class ShopOperationsEndpoints
         ShopOperationsRepository Repository() => new(app.Configuration.GetConnectionString("shopdb")
             ?? throw new InvalidOperationException("Connection string 'shopdb' is required."));
         MapOperations(group, _ => Repository(), hosted: false);
+        group.MapPosCustomerOrders(_ => Repository());
         app.MapShopRefundCallback(CallbackRepositoryAsync);
         app.MapShopSettlementCallback(CallbackRepositoryAsync);
         async Task<ShopOperationsRepository> CallbackRepositoryAsync(HttpContext context, CancellationToken ct)

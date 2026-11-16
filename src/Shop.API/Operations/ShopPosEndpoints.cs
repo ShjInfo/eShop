@@ -102,7 +102,8 @@ internal static class ShopPosEndpoints
                 throw new ShopOperationException("当前收银员没有改价权限。", 403, "forbidden");
             }
             return await ShopPos.SellAsync(db, actor, owner, mode, Key(c), sale,
-                configuration.GetValue<bool>("Pos:SandboxEnabled"), token => CheckOnlineAsync(configuration, token), ct);
+                configuration.GetValue<bool>("Pos:SandboxEnabled"), token => CheckOnlineAsync(configuration, token), ct,
+                resolvePhone: (phone, token) => ShopPosPhoneResolver.ResolveAsync(c, phone, token));
         }));
         group.MapPost("/sales/{id:long}/returns", (HttpContext c, long id) => Run(c, false, async (db, actor, owner, ct) =>
             await ShopPos.RefundAsync(db, actor, owner, mode, Key(c), id,
@@ -121,7 +122,7 @@ internal static class ShopPosEndpoints
                 PdfReportWriter.Write(pdf, new ReportDocument("门店零售小票", receipt.ReceiptNumber, receipt.CreatedOnUtc,
                     ["商品", "数量", "单价", "优惠", "金额"], rows.Count, rows,
                     [new("优惠", receipt.Discount), new("税额", receipt.Tax), new("实收", receipt.Received),
-                        new("找零", receipt.ChangeDue), new("合计", receipt.Amount)]), receipt.ShopName, ct);
+                        new("找零", receipt.ChangeDue), new("合计", receipt.Amount)]), receipt.ShopName, ct, receipt.ClaimCode);
                 return Results.File(pdf.ToArray(), "application/pdf", receipt.ReceiptNumber + ".pdf");
             }));
         var staff = routes.MapGroup("/api/shops/{id:int}/staff").RequireAuthorization();

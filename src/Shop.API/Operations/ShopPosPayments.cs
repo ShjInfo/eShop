@@ -34,7 +34,7 @@ internal static partial class ShopPos
         PosChannelCheckout request, CancellationToken ct)
     {
         var sale = request.Sale;
-        if (sale.SaleKey == Guid.Empty || sale.Tender is not { Method: "BankCard" or "AggregateQr" } ||
+        if (sale.CustomerPhone is not null || sale.SaleKey == Guid.Empty || sale.Tender is not { Method: "BankCard" or "AggregateQr" } ||
             sale.Lines is not { Length: > 0 and <= 100 } || sale.Lines.Any(line =>
                 line is null || line.OverridePrice.HasValue || line.ProductId <= 0 || line.Quantity is <= 0 or > 100000 || decimal.Truncate(line.Quantity) != line.Quantity) ||
             sale.Lines.Select(line => line.ProductId).Distinct().Count() != sale.Lines.Length ||

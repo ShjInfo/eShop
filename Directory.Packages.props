@@ -4,6 +4,7 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="QRCoder" Version="1.7.0" />
     <!-- Version together with Aspire -->
     <PackageVersion Include="Aspire.Hosting.Dotnet" Version="13.6.0-preview.1.26479.8" />
     <PackageVersion Include="Aspire.Hosting.Azure.AppContainers" Version="13.6.0" />

@@ -100,7 +100,8 @@ public sealed record PosReceipt(
     long PointsEarned = 0,
     long PointsBalance = 0,
     string? CouponCode = null,
-    long PointsRedeemed = 0);
+    long PointsRedeemed = 0,
+    string? ClaimCode = null);
 
 public interface IReceiptRenderer
 {

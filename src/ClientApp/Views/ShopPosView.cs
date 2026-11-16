@@ -29,6 +29,7 @@ public sealed class ShopPosView : ShopFinancePage
     private readonly Entry _cash = Input("PosCashCount", true);
     private readonly Entry _barcode = Input("PosBarcode");
     private readonly Entry _member = Input("PosMember");
+    private readonly Entry _customerPhone = Input("PosCustomerPhone");
     private readonly Entry _coupon = Input("PosCoupon");
     private readonly Entry _discount = Input("PosDiscount", true);
     private readonly Entry _redeemPoints = Input("PosRedeemPoints", true);
@@ -165,6 +166,7 @@ public sealed class ShopPosView : ShopFinancePage
         _receipt = null;
         _receiptPanel.Children.Clear();
         _returnLine.ItemsSource = null;
+        _customerPhone.Text = "";
         _member.Text = _coupon.Text = _barcode.Text = _received.Text = _redeemPoints.Text = "";
         _shiftStatus.Text = "";
         RenderCart();
@@ -242,6 +244,12 @@ public sealed class ShopPosView : ShopFinancePage
         Editor.Children.Add(_cartPanel);
         Editor.Children.Add(Pair(Field("会员码", _member), Action("查询会员", "PosFindMember", ct => MemberAsync(false, ct))));
         Editor.Children.Add(WriteAction("登记会员", "PosRegisterMember", ct => MemberAsync(true, ct)));
+        if (FeatureVersion >= 28)
+        {
+            Editor.Children.Add(Text($"获取本店会员码时使用店铺编号 {CurrentOperationsShop.Id}"));
+            _customerPhone.Keyboard = Keyboard.Telephone;
+            Editor.Children.Add(Field("已验证顾客手机号（会员码优先，可留空）", _customerPhone));
+        }
         Editor.Children.Add(_memberStatus);
         Editor.Children.Add(Field($"抵扣积分（{PosPointPolicy.PointsPerYuan} 分抵 1 元）", _redeemPoints));
         Editor.Children.Add(Pair(Field("优惠券码", _coupon), Action("应用优惠券", "PosApplyCoupon", ApplyCouponAsync)));
@@ -599,7 +607,16 @@ public sealed class ShopPosView : ShopFinancePage
     private async Task ScanAsync(CancellationToken ct)
     {
         while (_scans.TryDequeue(out var code))
+        {
+            if (FeatureVersion >= 28 && code.Length == 32 && code.StartsWith("M-", StringComparison.OrdinalIgnoreCase)
+                && code.AsSpan(2).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0)
+            {
+                _member.Text = code.ToUpperInvariant();
+                await MemberAsync(false, ct);
+                continue;
+            }
             await FindAsync(code, true, ct);
+        }
     }
 
     private async Task FindAsync(string code, bool scanner, CancellationToken ct)
@@ -765,12 +782,16 @@ public sealed class ShopPosView : ShopFinancePage
         var request = new PosSaleInput(Guid.Empty, shift,
             lines,
             new(provider, method.ToString(), received, qr?.FundAccountId, reference, qr?.Id),
-            _selectedMember?.Code, _selectedCoupon?.Code, total, points, _saleScope);
+            _selectedMember?.Code, _selectedCoupon?.Code, total, points, _saleScope)
+        {
+            CustomerPhone = FeatureVersion >= 28 && !string.IsNullOrWhiteSpace(_customerPhone.Text)
+                ? _customerPhone.Text.Trim() : null
+        };
         var key = OperationKey("sale", ShopRegistrationService.OperationFingerprint(request));
         request = request with { SaleKey = key };
         var direct = CurrentOperationsShop.Direct;
         var queueable = request.Tender is { Provider: "Manual", Method: "Cash" } &&
-            request.MemberCode is null && request.CouponCode is null && request.RedeemPoints == 0 && _overrides.Count == 0;
+            request.MemberCode is null && request.CustomerPhone is null && request.CouponCode is null && request.RedeemPoints == 0 && _overrides.Count == 0;
         if (queueable)
         {
             await _cashQueue.StoreAsync(request, direct, ct);
@@ -917,6 +938,13 @@ public sealed class ShopPosView : ShopFinancePage
             + $"{(receipt.Reference is null ? receipt.Method : "手工扫码")} · 实收 {Money(receipt.Received)} · 找零 {Money(receipt.ChangeDue)} · 累计退款 {Money(receipt.RefundedAmount)}"
             + (receipt.Reference is { } reference ? $"\n到账参考号 {reference}" : ""),
             "PosReceiptTotals"));
+        if (receipt.ClaimCode is { } claim)
+        {
+            var image = QRCoder.PngByteQRCodeHelper.GetQRCode(claim, QRCoder.QRCodeGenerator.ECCLevel.M, 6);
+            _receiptPanel.Children.Add(Text("顾客在「我的订单」扫码认领，有效期 30 天"));
+            _receiptPanel.Children.Add(new Image { Source = ImageSource.FromStream(() => new MemoryStream(image)),
+                WidthRequest = 164, HeightRequest = 164, HorizontalOptions = LayoutOptions.Start });
+        }
         if (receipt.MemberCode is not null)
             _receiptPanel.Children.Add(Text($"会员 {receipt.MemberCode} · 本单积 {receipt.PointsEarned} · 抵扣积分 {receipt.PointsRedeemed} · 当前积分 {receipt.PointsBalance}", "PosReceiptPoints"));
     }
@@ -953,7 +981,7 @@ public sealed class ShopPosView : ShopFinancePage
                 line.ProductName, line.Quantity, line.UnitPrice, line.Amount, line.Discount)).ToArray(),
             source.Amount + source.Discount, source.Discount, source.Tax, source.Amount,
             [new(Enum.Parse<PosPaymentMethod>(source.Method), source.Amount, source.ChangeDue, source.Reference)],
-            source.ChangeDue, memberCode, source.PointsEarned, source.PointsBalance, source.CouponCode, source.PointsRedeemed);
+            source.ChangeDue, memberCode, source.PointsEarned, source.PointsBalance, source.CouponCode, source.PointsRedeemed, source.ClaimCode);
         try
         {
             var printer = Printer();

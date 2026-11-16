@@ -20,7 +20,7 @@ internal static class PdfReportWriter
             GlobalFontSettings.FontResolver ??= new ReportFontResolver();
     }
 
-    internal static void Write(Stream destination, ReportDocument report, string shopName, CancellationToken ct)
+    internal static void Write(Stream destination, ReportDocument report, string shopName, CancellationToken ct, string? claimCode = null)
     {
         ct.ThrowIfCancellationRequested();
         using var pdf = new PdfDocument();
@@ -38,6 +38,7 @@ internal static class PdfReportWriter
             if (index == 0)
                 layout.WriteEmpty();
             layout.WriteTotals();
+            if (claimCode is not null) layout.WriteClaim(claimCode);
             layout.FinishPages(ct);
         }
         ct.ThrowIfCancellationRequested();
@@ -189,6 +190,26 @@ internal static class PdfReportWriter
                     Margin + _contentWidth - 170, _y + CellInset, 170 - CellPadding, right: true);
                 EndRow(RowHeight);
             }
+        }
+
+        internal void WriteClaim(string code)
+        {
+            const double imageSize = 96;
+            if (_y + imageSize + 48 > _pageHeight - FooterSpace)
+                StartPage();
+            DrawLine("顾客可在「我的订单」扫描小票二维码认领", Ink, Margin, _y + 12, _contentWidth);
+            DrawLine(code, Ink, Margin, _y + 26, _contentWidth);
+            using var matrix = QRCoder.QRCodeGenerator.GenerateQrCode(code, QRCoder.QRCodeGenerator.ECCLevel.M);
+            var module = imageSize / matrix.ModuleMatrix.Count;
+            _graphics.DrawRectangle(XBrushes.White, Margin, _y + 42, imageSize, imageSize);
+            for (var row = 0; row < matrix.ModuleMatrix.Count; row++)
+            {
+                var pixels = matrix.ModuleMatrix[row];
+                for (var column = 0; column < pixels.Length; column++)
+                    if (pixels[column])
+                        _graphics.DrawRectangle(XBrushes.Black, Margin + column * module, _y + 42 + row * module, module, module);
+            }
+            _y += imageSize + 48;
         }
 
         internal void FinishPages(CancellationToken ct)

@@ -46,7 +46,11 @@ internal sealed record PosSaleInput(Guid SaleKey, long ShiftId, PosSaleLine[] Li
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CouponCode = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ExpectedAmount = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long RedeemPoints = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PosSaleScope? Scope = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PosSaleScope? Scope = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CustomerPhone { get; init; }
+}
 internal sealed record PosRefundInput(long ShiftId, ShopSalesReturnRequestLine[] Lines, string? Reason,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reference = null);
 internal sealed record PosReceiptLine(long DeliveryItemId, string ProductName, decimal Quantity, decimal UnitPrice, decimal Amount,
@@ -59,6 +63,8 @@ internal sealed record PosReceipt(long OrderId, Guid SaleKey, string ReceiptNumb
 {
     public int ShopId { get; init; }
     public long ShiftId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ClaimCode { get; init; }
 }
 internal sealed record PosRefundResult(ShopSalesReturn Return, decimal Amount, decimal RefundedAmount, string PaymentStatus);
 internal sealed record PosProduct(long Id, string? Barcode, string? Sku, string Name, decimal Price);
@@ -73,6 +79,18 @@ internal sealed record PosShiftSummary(long Id, DateTime? ClosedOnUtc, decimal O
 {
     public PosShiftCloseSnapshot? CloseSnapshot { get; init; }
 }
+
+public sealed record PosMemberIdentity(string MemberCode);
+public sealed record PosOrderClaim(Guid Code);
+public sealed record PosCustomerReview(string Comment, int? Rating);
+public sealed record PosCustomerOrderRow(int ShopId, Guid SaleKey, string ShopName, string ReceiptNumber,
+    DateTime CreatedOnUtc, decimal Amount, decimal RefundedAmount, string PaymentStatus, string Method)
+{
+    public string Channel => "POS";
+}
+public sealed record PosCustomerOrderItem(long? ProductId, string ProductName, decimal Quantity, decimal UnitPrice, decimal Amount);
+public sealed record PosCustomerOrderDetail(PosCustomerOrderRow Order, Guid Cashier, long ShiftId, PosCustomerOrderItem[] Items);
+public sealed record PosCustomerOrderPage(PosCustomerOrderRow[] Orders, int UnavailableShops, bool HasNext);
 
 internal static class PosPointPolicy
 {

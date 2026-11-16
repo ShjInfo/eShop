@@ -401,7 +401,7 @@ internal static partial class ShopPos
 
     internal static Task<PosReceipt> SellAsync(NpgsqlConnection db, Guid actor, bool owner, string mode, string key,
         PosSaleInput input, bool sandboxEnabled, Func<CancellationToken, Task<bool>> checkOnline, CancellationToken ct,
-        Guid? confirmedAttempt = null) =>
+        Guid? confirmedAttempt = null, Func<string, CancellationToken, Task<Guid?>>? resolvePhone = null) =>
         WriteAsync(db, actor, mode, confirmedAttempt is null ? "PosSale" : "PosConfirmedSale", key, input, async tx =>
         {
             if (input.SaleKey != Guid.Empty)
@@ -495,6 +495,7 @@ internal static partial class ShopPos
                 ON CONFLICT (ShopOrderKey) DO NOTHING RETURNING Id
                 """, new { input.SaleKey, receipt, subtotal, discount, amount, tax, shift.TerminalId, input.ShiftId, memberId = member, input.RedeemPoints }, tx, ct))
                 ?? throw Conflict("销售键已使用，请用原幂等键查询结果。", "duplicate_request");
+            await BindPosCustomerAsync(db, tx, input, orderId, member, actor, resolvePhone, ct);
             var items = new List<ShopSalesDeliveryRequestLine>();
             foreach (var line in lines)
             {
@@ -606,7 +607,8 @@ internal static partial class ShopPos
                 o.PosRedeemedPoints PointsRedeemed,m.Reference,
                 (m.Reference IS NOT NULL AND EXISTS(SELECT 1 FROM dbo.PosPaymentTender other
                     WHERE other.Reference=m.Reference AND other.PaymentId<>m.PaymentId)) ReferenceRepeated,
-                s.GlobalShopId ShopId,o.PosShiftId ShiftId
+                s.GlobalShopId ShopId,o.PosShiftId ShiftId,
+                CASE WHEN o.GlobalPersonId IS NULL AND o.PosClaimExpiresUtc>now() THEN o.PosClaimToken END ClaimToken
             FROM dbo.ShopOrder o JOIN dbo.PosPayment p ON p.ShopOrderId=o.Id JOIN dbo.PosPaymentTender m ON m.PaymentId=p.Id
             JOIN dbo.PosTerminal t ON t.Id=o.PosTerminalId JOIN dbo.FundTransaction f ON f.Id=m.FundTransactionId
             LEFT JOIN dbo.MemberPointAccount a ON a.Id=o.PosMemberId
@@ -622,7 +624,11 @@ internal static partial class ShopPos
             header.CreatedOnUtc, header.Amount, header.Tax, header.PaymentKey, header.Provider, header.Method, header.Received,
             header.ChangeDue, header.RefundedAmount, header.PaymentStatus, (await rows.ReadAsync<PosReceiptLine>()).ToArray(),
             header.Discount, header.MemberCode, header.PointsEarned, header.PointsBalance, header.CouponCode, header.PointsRedeemed,
-            header.Reference, header.ReferenceRepeated) { ShopId = header.ShopId, ShiftId = header.ShiftId };
+            header.Reference, header.ReferenceRepeated)
+        {
+            ShopId = header.ShopId, ShiftId = header.ShiftId,
+            ClaimCode = header.ClaimToken is { } token ? $"ESHOP-POS:{header.ShopId}:{token:N}" : null
+        };
     }
 
     private static async Task<T> WriteAsync<T>(NpgsqlConnection db, Guid actor, string mode, string operation,
@@ -704,7 +710,7 @@ internal static partial class ShopPos
         Guid Cashier, DateTime CreatedOnUtc, decimal Amount, decimal Tax, Guid PaymentKey, string Provider, string Method, decimal Received,
         decimal ChangeDue, decimal RefundedAmount, string PaymentStatus, decimal Discount, string? MemberCode,
         long PointsEarned, long PointsBalance, string? CouponCode, long PointsRedeemed, string? Reference, bool ReferenceRepeated,
-        int ShopId, long ShiftId);
+        int ShopId, long ShiftId, Guid? ClaimToken);
 
     private static string ManualQrReference(string? raw) =>
         raw?.Trim() is { Length: > 0 and <= 80 } value && !value.Any(char.IsControl)

@@ -65,9 +65,28 @@ public sealed class EscPosReceiptRenderer : IReceiptRenderer
         if (!string.IsNullOrWhiteSpace(receipt.CouponCode))
             WriteLine(output, "优惠券 " + receipt.CouponCode);
         WriteLine(output, new string('-', _options.Columns));
+        if (!string.IsNullOrEmpty(receipt.ClaimCode))
+        {
+            WriteLine(output, "打开我的订单扫码认领", center: true);
+            WriteClaimQr(output, receipt.ClaimCode);
+            WriteWrapped(output, receipt.ClaimCode);
+        }
         WriteLine(output, "谢谢惠顾", center: true);
         Write(output, Cut);
         return output.ToArray();
+    }
+
+    private static void WriteClaimQr(Stream output, string code)
+    {
+        var payload = Encoding.ASCII.GetBytes(code);
+        var size = payload.Length + 3;
+        Write(output, [0x1B, 0x61, 1]); // Center the QR symbol.
+        Write(output, [0x1D, 0x28, 0x6B, 4, 0, 49, 65, 50, 0]); // QR model 2.
+        Write(output, [0x1D, 0x28, 0x6B, 3, 0, 49, 67, 5]); // Module size.
+        Write(output, [0x1D, 0x28, 0x6B, 3, 0, 49, 69, 49]); // ECC M.
+        Write(output, [0x1D, 0x28, 0x6B, (byte)size, (byte)(size >> 8), 49, 80, 48]);
+        Write(output, payload);
+        Write(output, [0x1D, 0x28, 0x6B, 3, 0, 49, 81, 48, 0x0A, 0x1B, 0x61, 0]);
     }
 
     public static byte[] OpenCashDrawer() => DrawerPulse;

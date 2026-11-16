@@ -1,0 +1,252 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using Dapper;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace eShop.Shop.API;
+
+internal static partial class ShopPos
+{
+    private const string CustomerOrdersFrom = """
+        FROM dbo.ShopOrder o JOIN dbo.PosPayment p ON p.ShopOrderId=o.Id
+        JOIN dbo.PosPaymentTender t ON t.PaymentId=p.Id CROSS JOIN dbo.ShopInstance s
+        WHERE o.PosCustomerEnabled AND o.GlobalPersonId=@person
+        """;
+    private const string CustomerOrderColumns = """
+        s.GlobalShopId ShopId,o.ShopOrderKey SaleKey,s.Name ShopName,o.ReceiptNumber,
+        o.CreatedOnUtc,p.Amount,p.RefundedAmount,p.Status PaymentStatus,t.Method
+        """;
+
+    private static async Task BindPosCustomerAsync(NpgsqlConnection db, NpgsqlTransaction tx, PosSaleInput input,
+        long orderId, long? member, Guid actor, Func<string, CancellationToken, Task<Guid?>>? resolvePhone, CancellationToken ct)
+    {
+        Guid? person = member is { } memberId
+            ? await db.ExecuteScalarAsync<Guid?>(Cmd("SELECT PersonId FROM dbo.MemberPointAccount WHERE Id=@memberId", new { memberId }, tx, ct))
+            : null;
+        var source = "Member";
+        if (person is null && !string.IsNullOrWhiteSpace(input.CustomerPhone))
+        {
+            var phone = input.CustomerPhone.Trim();
+            if (phone.Length > 32 || phone.Any(c => !(char.IsAsciiDigit(c) || c is '+' or ' ' or '-' or '(' or ')')))
+                throw Invalid("手机号格式无效。");
+            person = resolvePhone is null ? null : await resolvePhone(phone, ct);
+            source = "VerifiedPhone";
+        }
+        var customer = person is { } id ? await CustomerIdAsync(db, tx, id, ct) : null;
+        var claim = customer.HasValue ? (Guid?)null : Guid.NewGuid();
+        await db.ExecuteAsync(Cmd("""
+            UPDATE dbo.ShopOrder SET PosCustomerEnabled=true,CustomerId=@customer,GlobalPersonId=@person,PosClaimToken=@claim,
+                PosClaimExpiresUtc=CASE WHEN @claim IS NOT NULL THEN now()+interval '30 days' END
+            WHERE Id=@orderId
+            """, new { orderId, person = customer.HasValue ? person : null, customer, claim }, tx, ct));
+        if (customer.HasValue)
+            await Audit(db, tx, actor, "PosSale", input.SaleKey, "BindCustomer", new { orderId, person, source }, ct);
+    }
+
+    private static async Task<long?> CustomerIdAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid person, CancellationToken ct)
+    {
+        await db.ExecuteAsync(Cmd("INSERT INTO dbo.Customer(GlobalPersonId) VALUES(@person) ON CONFLICT(GlobalPersonId) DO NOTHING",
+            new { person }, tx, ct));
+        return await db.ExecuteScalarAsync<long?>(Cmd("SELECT Id FROM dbo.Customer WHERE GlobalPersonId=@person AND Status=1",
+            new { person }, tx, ct));
+    }
+
+    internal static async Task<PosMemberIdentity> EnrollPosMemberAsync(NpgsqlConnection db, Guid person, CancellationToken ct)
+    {
+        await using var tx = await db.BeginTransactionAsync(ct);
+        ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db, tx, ct));
+        var existing = await db.ExecuteScalarAsync<string?>(Cmd(
+            "SELECT MemberCode FROM dbo.MemberPointAccount WHERE PersonId=@person", new { person }, tx, ct));
+        if (existing is not null)
+            return new(existing);
+        // Serialize enrollment for the same person so concurrent retries keep the code.
+        var code = "M-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(15));
+        var stored = await db.ExecuteScalarAsync<string>(Cmd("""
+            INSERT INTO dbo.MemberPointAccount(MemberCode,PersonId) VALUES(@code,@person)
+            ON CONFLICT(PersonId) WHERE PersonId IS NOT NULL DO UPDATE SET PersonId=EXCLUDED.PersonId
+            RETURNING MemberCode
+            """, new { code, person }, tx, ct));
+        await tx.CommitAsync(ct);
+        return new(stored!);
+    }
+
+    internal static async Task<PosCustomerOrderRow[]> CustomerOrdersAsync(NpgsqlConnection db, Guid person,
+        DateTimeOffset? before, Guid beforeKey, int beforeShop, int take, CancellationToken ct) =>
+        (await db.QueryAsync<PosCustomerOrderRow>(Cmd(
+            "SELECT " + CustomerOrderColumns + " " + CustomerOrdersFrom + """
+               AND (CAST(@at AS timestamptz) IS NULL OR
+                    (o.CreatedOnUtc,o.ShopOrderKey,s.GlobalShopId)<(@at,@beforeKey,@beforeShop))
+              ORDER BY o.CreatedOnUtc DESC,o.ShopOrderKey DESC LIMIT @take
+            """, new { person, at = before?.UtcDateTime, beforeKey, beforeShop, take }, null, ct))).ToArray();
+
+    internal static async Task<PosCustomerOrderDetail?> CustomerOrderAsync(NpgsqlConnection db, Guid person, Guid saleKey, CancellationToken ct)
+    {
+        // Both result sets independently enforce ownership. The first is the source of current refund status.
+        using var result = await db.QueryMultipleAsync(Cmd(
+            "SELECT " + CustomerOrderColumns + " " + CustomerOrdersFrom + " AND o.ShopOrderKey=@saleKey;" + """
+            SELECT f.CreatedBy Cashier,o.PosShiftId ShiftId FROM dbo.ShopOrder o JOIN dbo.PosPayment p ON p.ShopOrderId=o.Id
+            JOIN dbo.PosPaymentTender t ON t.PaymentId=p.Id JOIN dbo.FundTransaction f ON f.Id=t.FundTransactionId
+            WHERE o.PosCustomerEnabled AND o.GlobalPersonId=@person AND o.ShopOrderKey=@saleKey;
+            SELECT i.ProductId,i.ProductName,i.Quantity,i.UnitPrice,i.LineTotal Amount FROM dbo.ShopOrderItem i
+            JOIN dbo.ShopOrder o ON o.Id=i.ShopOrderId
+            WHERE o.PosCustomerEnabled AND o.GlobalPersonId=@person AND o.ShopOrderKey=@saleKey ORDER BY i.Id;
+            """, new { person, saleKey }, null, ct));
+        var order = await result.ReadSingleOrDefaultAsync<PosCustomerOrderRow>();
+        if (order is null)
+            return null;
+        var shift = await result.ReadSingleAsync<CustomerShift>();
+        return new(order, shift.Cashier, shift.ShiftId, (await result.ReadAsync<PosCustomerOrderItem>()).ToArray());
+    }
+
+    private sealed record CustomerShift(Guid Cashier, long ShiftId);
+
+    internal static async Task<Guid> ClaimCustomerOrderAsync(NpgsqlConnection db, Guid person, Guid code, CancellationToken ct)
+    {
+        // Commit the attempt separately; misses and rolled-back claims consume the same quota.
+        var attempts = await db.ExecuteScalarAsync<int>(Cmd("""
+            INSERT INTO dbo.PosClaimThrottle AS throttle(PersonId,WindowStart,Attempts) VALUES(@person,clock_timestamp(),1)
+            ON CONFLICT(PersonId) DO UPDATE SET
+                Attempts=CASE WHEN throttle.WindowStart<=clock_timestamp()-interval '1 minute' THEN 1 ELSE LEAST(throttle.Attempts+1,9) END,
+                WindowStart=CASE WHEN throttle.WindowStart<=clock_timestamp()-interval '1 minute' THEN clock_timestamp() ELSE throttle.WindowStart END
+            RETURNING Attempts
+            """, new { person }, null, ct));
+        if (attempts > 8)
+            throw new ShopOperationException("认领操作过于频繁，请稍后重试。", 429, "pos_claim_rate_limited");
+
+        await using var tx = await db.BeginTransactionAsync(ct);
+        ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db, tx, ct));
+        var customer = await CustomerIdAsync(db, tx, person, ct)
+            ?? throw new ShopOperationException("顾客账户当前不可用。", 403, "forbidden");
+        var orderKey = await db.ExecuteScalarAsync<Guid?>(Cmd("""
+            UPDATE dbo.ShopOrder SET CustomerId=@customer,GlobalPersonId=@person
+            WHERE PosClaimToken=@code AND PosClaimExpiresUtc>clock_timestamp() AND GlobalPersonId IS NULL
+            RETURNING ShopOrderKey
+            """, new { code, person, customer }, tx, ct))
+            ?? throw Conflict("该小票无法认领，可能已认领或过期。", "pos_claim_unavailable");
+        await Audit(db, tx, person, "PosSale", orderKey, "ClaimCustomer", new { person }, ct);
+        await tx.CommitAsync(ct);
+        return orderKey;
+    }
+
+    internal static async Task SavePosCustomerReviewAsync(NpgsqlConnection db, Guid person, Guid saleKey, long productId,
+        PosCustomerReview input, CancellationToken ct)
+    {
+        var comment = input.Comment?.Trim() ?? "";
+        if (comment.Length > 2000 || comment.Contains('\0') || input.Rating is < 1 or > 5 || (comment.Length == 0 && input.Rating is null))
+            throw Invalid("请填写评论或选择 1 至 5 分，评论最多 2000 字。");
+        await using var tx = await db.BeginTransactionAsync(ct);
+        ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db, tx, ct));
+        var product = await db.QuerySingleOrDefaultAsync<ReviewPolicy>(Cmd("""
+            SELECT COALESCE((p.VariantConfiguration->>'AllowsComments')::boolean,false) AllowsComments,
+                COALESCE((p.VariantConfiguration->>'AllowsRatings')::boolean,false) AllowsRatings
+            FROM dbo.Product p WHERE p.Id=@productId AND NOT p.Deleted AND EXISTS(
+                SELECT 1 FROM dbo.ShopOrderItem i JOIN dbo.ShopOrder o ON o.Id=i.ShopOrderId
+                JOIN dbo.PosPayment paid ON paid.ShopOrderId=o.Id
+                WHERE o.PosCustomerEnabled AND o.GlobalPersonId=@person AND o.ShopOrderKey=@saleKey
+                    AND i.ProductId=p.Id AND paid.RefundedAmount<paid.Amount)
+            FOR SHARE OF p
+            """, new { productId, person, saleKey }, tx, ct))
+            ?? throw new ShopOperationException("找不到可评价的商品订单。", 404, "pos_review_not_found");
+        if (!product.AllowsComments || input.Rating.HasValue && !product.AllowsRatings)
+            throw Conflict("该商品未开放评论或打分。", "pos_review_disabled");
+        await db.ExecuteAsync(Cmd("""
+            INSERT INTO dbo.HostedProductReview AS review(ProductId,PersonId,Comment,Rating)
+            VALUES(@productId,@person,@comment,@Rating)
+            ON CONFLICT(ProductId,PersonId) DO UPDATE SET Comment=EXCLUDED.Comment,
+                Rating=CASE WHEN @AllowsRatings THEN EXCLUDED.Rating ELSE review.Rating END,UpdatedOnUtc=CURRENT_TIMESTAMP
+            """, new { productId, person, comment, input.Rating, product.AllowsRatings }, tx, ct));
+        await tx.CommitAsync(ct);
+    }
+
+    private sealed record ReviewPolicy(bool AllowsComments, bool AllowsRatings);
+}
+
+internal static class PosCustomerEndpoints
+{
+    internal static Guid? Customer(HttpContext c) =>
+        c.User.IsInRole("Registered") && !c.User.IsInRole("Guests")
+        && Guid.TryParse(c.User.FindFirst("global_person_id")?.Value, out var person) && person != Guid.Empty ? person : null;
+
+    internal static RouteGroupBuilder MapPosCustomerOrders(this IEndpointRouteBuilder routes,
+        Func<HttpContext, ShopOperationsRepository> repository)
+    {
+        var group = routes.MapGroup("/api/shop/pos-customer").RequireAuthorization();
+        group.AddEndpointFilter(async (invocation, next) =>
+        {
+            if (Customer(invocation.HttpContext) is null) return Results.Forbid();
+            invocation.HttpContext.Response.Headers.CacheControl = "no-store";
+            try { return await next(invocation); }
+            catch (ShopOperationException error) { return Results.Problem(error.Message, statusCode: error.StatusCode, type: error.Type); }
+        });
+        group.MapGet("/orders", async (HttpContext c, DateTimeOffset? before, Guid? beforeKey, int? beforeShop, int? take, CancellationToken ct) =>
+        {
+            await using var db = await repository(c).OpenAsync(ct);
+            return Results.Ok(await ShopPos.CustomerOrdersAsync(db, Customer(c)!.Value, before, beforeKey ?? Guid.Empty,
+                beforeShop ?? 0, Math.Clamp(take ?? 30, 1, 51), ct));
+        });
+        group.MapGet("/orders/{saleKey:guid}", async (HttpContext c, Guid saleKey, CancellationToken ct) =>
+        {
+            await using var db = await repository(c).OpenAsync(ct);
+            return await ShopPos.CustomerOrderAsync(db, Customer(c)!.Value, saleKey, ct) is { } order ? Results.Ok(order) : Results.NotFound();
+        });
+        group.MapPost("/claim", async (HttpContext c, PosOrderClaim input, CancellationToken ct) =>
+        {
+            await using var db = await repository(c).OpenAsync(ct);
+            return Results.Ok(await ShopPos.ClaimCustomerOrderAsync(db, Customer(c)!.Value, input.Code, ct));
+        });
+        group.MapPost("/member", async (HttpContext c, CancellationToken ct) =>
+        {
+            await using var db = await repository(c).OpenAsync(ct);
+            return Results.Ok(await ShopPos.EnrollPosMemberAsync(db, Customer(c)!.Value, ct));
+        });
+        group.MapPut("/orders/{saleKey:guid}/products/{productId:long}/review",
+            async (HttpContext c, Guid saleKey, long productId, PosCustomerReview input, CancellationToken ct) =>
+            {
+                await using var db = await repository(c).OpenAsync(ct);
+                await ShopPos.SavePosCustomerReviewAsync(db, Customer(c)!.Value, saleKey, productId, input, ct);
+                return Results.NoContent();
+            });
+        return group;
+    }
+}
+
+internal static class ShopPosPhoneResolver
+{
+    private static readonly HttpClient Client = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    });
+    internal static async Task<Guid?> ResolveAsync(HttpContext context, string phone, CancellationToken ct)
+    {
+        var services = context.RequestServices;
+        var config = services.GetRequiredService<IConfiguration>();
+        var key = config["PosCustomerLookup:Key"];
+        if (string.IsNullOrWhiteSpace(key) || key.Length < 32 ||
+            !Uri.TryCreate(config["PosCustomerLookup:IdentityUrl"], UriKind.Absolute, out var authority)
+            || authority.Scheme is not ("http" or "https"))
+            throw new ShopOperationException("手机号验证服务暂不可用，可清空手机号并使用小票认领。", 503, "pos_identity_unavailable");
+        using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(authority, "/api/identity/internal/pos-customer"))
+        { Content = JsonContent.Create(new { phone }) };
+        message.Headers.Add("X-Pos-Customer-Key", key);
+        try
+        {
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            budget.CancelAfter(TimeSpan.FromSeconds(3));
+            using var response = await Client.SendAsync(message, budget.Token);
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
+                return null;
+            if (response.IsSuccessStatusCode)
+                return await response.Content.ReadFromJsonAsync<Guid>(ct) is var person && person != Guid.Empty ? person : null;
+        }
+        catch (HttpRequestException) { }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+        throw new ShopOperationException("手机号验证服务暂不可用，可清空手机号并使用小票认领。", 503, "pos_identity_unavailable");
+    }
+}

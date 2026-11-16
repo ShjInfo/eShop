@@ -1,0 +1,136 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.Json;
+using eShop.SelfHosting;
+using eShop.Shop.API;
+
+namespace eShop.PlatformAdmin.API;
+
+internal static class PlatformPosCustomerOrders
+{
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+
+    internal static void MapPlatformPosCustomerOrders(this WebApplication app)
+    {
+        var group = app.MapGroup("/api/pos-orders").RequireAuthorization("ShopApplicant");
+        group.AddEndpointFilter(async (call, next) =>
+        {
+            var c = call.HttpContext;
+            c.Response.Headers.CacheControl = "no-store";
+            if (PosCustomerEndpoints.Customer(c) is null) return Results.Forbid();
+            try
+            {
+                if (await PlatformMessageAccess.CheckAsync(c) is { } denied) return denied;
+                return await next(call);
+            }
+            catch (ShopOperationException error) { return Results.Problem(error.Message, statusCode: error.StatusCode, type: error.Type); }
+            catch (ShopRegistrationException error) { return Results.Problem(error.Message, statusCode: error.StatusCode); }
+            catch (Exception error) when (IsUnavailable(error, c.RequestAborted))
+            { return Results.Problem("店铺订单暂不可用，请稍后重试。", statusCode: 503); }
+        });
+        group.MapGet("", async (HttpContext c, DateTimeOffset? before, Guid? beforeKey, int? beforeShop,
+            PlatformAdminRepository repo, HostedShopRuntime runtime, CancellationToken ct) =>
+        {
+            if (before.HasValue != beforeKey.HasValue || before.HasValue != beforeShop.HasValue)
+                return Results.BadRequest();
+            const int take = 30;
+            var rows = new ConcurrentBag<PosCustomerOrderRow>();
+            var unavailable = 0;
+            var shops = (await repo.GetManagedShopsAsync(null, ct)).Where(HasOrderHistory);
+            await Parallel.ForEachAsync(shops, new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = 6 }, async (shop, token) =>
+            {
+                try
+                {
+                    PosCustomerOrderRow[] result;
+                    if (shop.HostingMode == "self")
+                    {
+                        var query = before is { } at
+                            ? FormattableString.Invariant($"&before={Uri.EscapeDataString(at.ToString("O", CultureInfo.InvariantCulture))}&beforeKey={beforeKey:D}&beforeShop={beforeShop}") : "";
+                        var reply = await ForwardAsync(c, shop.Id, "GET", $"/orders?take={take + 1}{query}", null, token);
+                        if (reply.Status != 200) { Interlocked.Increment(ref unavailable); return; }
+                        result = JsonSerializer.Deserialize<PosCustomerOrderRow[]>(reply.Body, WebJson) ?? [];
+                    }
+                    else
+                    {
+                        await using var db = await HistoryRepositoryAsync(runtime, shop.Id, token);
+                        result = await ShopPos.CustomerOrdersAsync(db, PosCustomerEndpoints.Customer(c)!.Value, before,
+                            beforeKey ?? Guid.Empty, beforeShop ?? 0, take + 1, token);
+                    }
+                    foreach (var row in result.Where(x => x.ShopId == shop.Id)) rows.Add(row);
+                }
+                catch (Exception error) when (IsUnavailable(error, token)) { Interlocked.Increment(ref unavailable); }
+            });
+            var ordered = rows.OrderByDescending(row => row.CreatedOnUtc).ThenByDescending(row => row.SaleKey)
+                .ThenByDescending(row => row.ShopId).Take(take + 1).ToArray();
+            return Results.Ok(new PosCustomerOrderPage(ordered.Take(take).ToArray(), unavailable, ordered.Length > take));
+        }).Produces<PosCustomerOrderPage>();
+        group.MapGet("/{shopId:int}/{key:guid}", async (int shopId, Guid key, HttpContext c,
+            PlatformAdminRepository repo, HostedShopRuntime runtime, CancellationToken ct) =>
+        {
+            var shop = await FindAsync(repo, shopId, ct);
+            if (shop.HostingMode == "self")
+                return Reply(await ForwardAsync(c, shopId, "GET", $"/orders/{key:D}", null, ct));
+            await using var db = await HistoryRepositoryAsync(runtime, shopId, ct);
+            return await ShopPos.CustomerOrderAsync(db, PosCustomerEndpoints.Customer(c)!.Value, key, ct) is { } order
+                ? Results.Ok(order) : Results.NotFound();
+        });
+        group.MapPost("/{shopId:int}/claim", async (int shopId, PosOrderClaim input, HttpContext c,
+            PlatformAdminRepository repo, HostedShopRuntime runtime, CancellationToken ct) =>
+        {
+            var shop = await FindAsync(repo, shopId, ct);
+            if (shop.HostingMode == "self")
+                return Reply(await ForwardAsync(c, shopId, "POST", "/claim", input, ct));
+            await using var db = await HistoryRepositoryAsync(runtime, shopId, ct);
+            return Results.Ok(await ShopPos.ClaimCustomerOrderAsync(db, PosCustomerEndpoints.Customer(c)!.Value, input.Code, ct));
+        });
+        group.MapPost("/{shopId:int}/member", async (int shopId, HttpContext c,
+            PlatformAdminRepository repo, HostedShopRuntime runtime, CancellationToken ct) =>
+        {
+            var shop = await FindAsync(repo, shopId, ct);
+            if (shop.HostingMode == "self")
+                return Reply(await ForwardAsync(c, shopId, "POST", "/member", null, ct));
+            await using var db = await HistoryRepositoryAsync(runtime, shopId, ct);
+            return Results.Ok(await ShopPos.EnrollPosMemberAsync(db, PosCustomerEndpoints.Customer(c)!.Value, ct));
+        });
+        group.MapPut("/{shopId:int}/{key:guid}/products/{productId:long}/review",
+            async (int shopId, Guid key, long productId, PosCustomerReview input, HttpContext c,
+                PlatformAdminRepository repo, HostedShopRuntime runtime, CancellationToken ct) =>
+            {
+                var shop = await FindAsync(repo, shopId, ct);
+                if (shop.HostingMode == "self")
+                    return Reply(await ForwardAsync(c, shopId, "PUT", $"/orders/{key:D}/products/{productId}/review", input, ct));
+                await using var db = await HistoryRepositoryAsync(runtime, shopId, ct);
+                await ShopPos.SavePosCustomerReviewAsync(db, PosCustomerEndpoints.Customer(c)!.Value, key, productId, input, ct);
+                return Results.NoContent();
+            });
+    }
+
+    private static bool HasOrderHistory(ManagedShop shop) => shop.HostingMode == "self"
+        ? shop.ApplicationStatus == 2 && !shop.IsDisabled
+        : shop.DatabaseName is not null && shop.DatabaseProvisioningStatus == 2;
+
+    private static async Task<ManagedShop> FindAsync(PlatformAdminRepository repo, int id, CancellationToken ct) =>
+        (await repo.GetManagedShopsAsync(id, ct)).SingleOrDefault(HasOrderHistory)
+        ?? throw new ShopRegistrationException("店铺订单暂不可用。", 404);
+
+    private static async Task<Npgsql.NpgsqlConnection> HistoryRepositoryAsync(HostedShopRuntime runtime, int id, CancellationToken ct) =>
+        await new ShopOperationsRepository(await runtime.HistoryConnectionAsync(id, ct)).OpenAsync(ct);
+
+    private static async Task<AgentReply> ForwardAsync(HttpContext c, int shopId, string method,
+        string path, object? input, CancellationToken ct)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(TimeSpan.FromSeconds(5));
+        return await c.RequestServices.GetRequiredService<SelfHostedProxy>().ForwardAsync(shopId, new AgentJob(Guid.NewGuid(), method, "/api/shop/pos-customer" + path,
+            c.Request.Headers.Authorization.ToString(), input is null ? null : "application/json",
+            input is null ? [] : JsonSerializer.SerializeToUtf8Bytes(input, WebJson)), budget.Token);
+    }
+
+    private static IResult Reply(AgentReply reply) => reply.Status is 200 or 204
+        ? reply.Status == 204 ? Results.NoContent() : Results.Bytes(reply.Body, "application/json")
+        : Results.Problem("店铺暂无法完成该订单操作。", statusCode: reply.Status is 400 or 403 or 404 or 409 or 423 or 429 ? reply.Status : 503);
+
+    private static bool IsUnavailable(Exception error, CancellationToken ct) =>
+        error is Npgsql.NpgsqlException or InvalidDataException or IOException or TimeoutException or ShopRegistrationException or JsonException
+            || error is OperationCanceledException && !ct.IsCancellationRequested;
+}

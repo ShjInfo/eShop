@@ -23,6 +23,27 @@ public sealed partial class ShopRegistrationService
     public Task<T> GetOperationAsync<T>(ShopOperationsTarget shop, string path, CancellationToken ct) =>
         SendOperationAsync<T>(shop, HttpMethod.Get, path, null, null, ct);
 
+    public Task<PosCustomerOrderPage> GetPosCustomerOrdersAsync(PosCustomerOrderRow after, CancellationToken ct)
+    {
+        var query = after is null ? "" : FormattableString.Invariant(
+            $"?before={Uri.EscapeDataString(after.CreatedOnUtc.ToUniversalTime().ToString("O"))}&beforeKey={after.SaleKey:D}&beforeShop={after.ShopId}");
+        return SendAsync(HttpMethod.Get, query, null, OperationsJson<PosCustomerOrderPage>(), ct, "api/pos-orders", shopOperation: true);
+    }
+
+    public Task<PosCustomerOrderDetail> GetPosCustomerOrderAsync(int shop, Guid key, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, $"/{shop}/{key:D}", null, OperationsJson<PosCustomerOrderDetail>(), ct, "api/pos-orders", shopOperation: true);
+
+    public Task<Guid> ClaimPosCustomerOrderAsync(int shop, Guid code, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, $"/{shop}/claim", JsonContent.Create(new PosOrderClaim(code), OperationsJson<PosOrderClaim>()),
+            OperationsJson<Guid>(), ct, "api/pos-orders", shopOperation: true);
+
+    public Task<PosMemberIdentity> GetPosMemberCodeAsync(int shop, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, $"/{shop}/member", null, OperationsJson<PosMemberIdentity>(), ct, "api/pos-orders", shopOperation: true);
+
+    public Task SavePosCustomerReviewAsync(int shop, Guid key, long product, PosCustomerReview input, CancellationToken ct) =>
+        SendAsync(HttpMethod.Put, $"/{shop}/{key:D}/products/{product}/review", JsonContent.Create(input, OperationsJson<PosCustomerReview>()),
+            OperationsJson<Guid>(), ct, "api/pos-orders", shopOperation: true);
+
     internal Task<byte[]> DownloadReceiptAsync(ShopOperationsTarget shop, long order, CancellationToken ct) =>
         DownloadPosAsync(shop, $"/pos/sales/{order}/receipt.pdf", ct);
 
@@ -81,6 +102,12 @@ public sealed partial class ShopRegistrationService
 [JsonSerializable(typeof(PosSaleScope))]
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(PosReceipt))]
+[JsonSerializable(typeof(PosCustomerOrderPage))]
+[JsonSerializable(typeof(PosCustomerOrderDetail))]
+[JsonSerializable(typeof(PosMemberIdentity))]
+[JsonSerializable(typeof(PosOrderClaim))]
+[JsonSerializable(typeof(PosCustomerReview))]
+[JsonSerializable(typeof(Guid))]
 [JsonSerializable(typeof(PosRefundInput))]
 [JsonSerializable(typeof(PosRefundResult))]
 [JsonSerializable(typeof(PosMember))]

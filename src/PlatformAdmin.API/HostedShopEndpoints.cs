@@ -36,6 +36,7 @@ public static class HostedShopEndpoints
 
     public static void MapHostedShops(this WebApplication app)
     {
+        app.MapPlatformPosCustomerOrders();
         app.MapGet("/api/shops/directory",async(bool? owned,bool? history,bool? operations,int? shopId,HttpContext context,PlatformAdminRepository repository,CancellationToken ct)=>
         {
             if(await PlatformMessageAccess.CheckAsync(context) is {} denied)return denied;
