@@ -91,7 +91,7 @@ internal sealed record PosShiftSummary(long Id, DateTime? ClosedOnUtc, decimal O
     public PosShiftCloseSnapshot? CloseSnapshot { get; init; }
 }
 
-public sealed record PosMemberIdentity(string MemberCode);
+public sealed record PosMemberIdentity(string MemberCode, long Balance = 0);
 public sealed record PosOrderClaim(Guid Code);
 public sealed record PosCustomerReview(string Comment, int? Rating);
 public sealed record PosCustomerOrderRow(int ShopId, Guid SaleKey, string ShopName, string ReceiptNumber,

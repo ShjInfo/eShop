@@ -158,6 +158,7 @@ internal static class ShopOnlineStock
                     UpdatedOnUtc=clock_timestamp(),RowVersion=RowVersion+1 WHERE Id=@Id
                 """, new { order.Id, input.Amount, paidOn = NormalizePaidAt(input) }, tx, ct));
             await ShopRefunds.RefreshReceivableAsync(db, tx, order.Id, ct);
+            await ShopPos.EarnOnlinePointsAsync(db, tx, order.Id, input.PaymentKey, input.Amount, ct);
         }
         else if (order.OrderStatus == 1 && order.PaymentStatus == 0)
             await ExpireLockedAsync(db, tx, order.Id, input.OrderKey, ct);

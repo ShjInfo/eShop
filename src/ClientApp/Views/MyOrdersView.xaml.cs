@@ -74,6 +74,7 @@ public partial class MyOrdersView
             panel.Children.Add(new Image { Source = ImageSource.FromStream(() => new MemoryStream(png)),
                 WidthRequest = 220, HeightRequest = 220, HorizontalOptions = LayoutOptions.Center });
             panel.Children.Add(new Label { Text = member.MemberCode, HorizontalTextAlignment = TextAlignment.Center });
+            panel.Children.Add(new Label { Text = $"本店积分 {member.Balance}", HorizontalTextAlignment = TextAlignment.Center });
             var copy = PosButton("复制会员码");
             copy.Clicked += async (_, _) => await Clipboard.Default.SetTextAsync(member.MemberCode);
             panel.Children.Add(copy);

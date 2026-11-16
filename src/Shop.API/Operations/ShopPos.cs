@@ -446,6 +446,14 @@ internal static partial class ShopPos
             if (products.Count != input.Lines.Length)
                 throw new ShopOperationException("商品不存在或已删除。", 404, "product_not_found");
             var member = await FindMemberAsync(db, tx, input.MemberCode, ct);
+            var hasLinkedMember = member is { } memberId && await db.ExecuteScalarAsync<bool>(Cmd(
+                "SELECT PersonId IS NOT NULL FROM dbo.MemberPointAccount WHERE Id=@memberId", new { memberId }, tx, ct));
+            var verifiedPhone = hasLinkedMember ? null : await VerifyPosPhoneAsync(input.CustomerPhone, resolvePhone, ct);
+            if (member is null && verifiedPhone is { } phonePerson && (await CustomerIdAsync(db, tx, phonePerson, ct)).HasValue)
+            {
+                var enrolled = await GetOrEnrollMemberAsync(db, tx, phonePerson, ct);
+                member = await FindMemberAsync(db, tx, enrolled.MemberCode, ct);
+            }
             var coupon = await FindCouponAsync(db, tx, input.CouponCode, ct);
             var priceOverrides = input.Lines.Where(line => line.OverridePrice.HasValue).ToArray();
             if (priceOverrides.Any(line => !ValidMoney(line.OverridePrice!.Value)))
@@ -502,7 +510,7 @@ internal static partial class ShopPos
                 ON CONFLICT (ShopOrderKey) DO NOTHING RETURNING Id
                 """, new { input.SaleKey, receipt, subtotal, discount, amount, tax, shift.TerminalId, input.ShiftId, memberId = member, input.RedeemPoints }, tx, ct))
                 ?? throw Conflict("销售键已使用，请用原幂等键查询结果。", "duplicate_request");
-            await BindPosCustomerAsync(db, tx, input, orderId, member, actor, resolvePhone, ct);
+            await BindPosCustomerAsync(db, tx, input, orderId, member, actor, verifiedPhone, ct);
             var items = new List<ShopSalesDeliveryRequestLine>();
             foreach (var line in lines)
             {

@@ -24,20 +24,13 @@ internal static partial class ShopPos
         """;
 
     private static async Task BindPosCustomerAsync(NpgsqlConnection db, NpgsqlTransaction tx, PosSaleInput input,
-        long orderId, long? member, Guid actor, Func<string, CancellationToken, Task<Guid?>>? resolvePhone, CancellationToken ct)
+        long orderId, long? member, Guid actor, Guid? verifiedPhone, CancellationToken ct)
     {
-        Guid? person = member is { } memberId
+        Guid? person = input.MemberCode is not null && member is { } memberId
             ? await db.ExecuteScalarAsync<Guid?>(Cmd("SELECT PersonId FROM dbo.MemberPointAccount WHERE Id=@memberId", new { memberId }, tx, ct))
             : null;
-        var source = "Member";
-        if (person is null && !string.IsNullOrWhiteSpace(input.CustomerPhone))
-        {
-            var phone = input.CustomerPhone.Trim();
-            if (phone.Length > 32 || phone.Any(c => !(char.IsAsciiDigit(c) || c is '+' or ' ' or '-' or '(' or ')')))
-                throw Invalid("手机号格式无效。");
-            person = resolvePhone is null ? null : await resolvePhone(phone, ct);
-            source = "VerifiedPhone";
-        }
+        var source = person.HasValue ? "Member" : "VerifiedPhone";
+        person ??= verifiedPhone;
         var customer = person is { } id ? await CustomerIdAsync(db, tx, id, ct) : null;
         var claim = customer.HasValue ? (Guid?)null : Guid.NewGuid();
         await db.ExecuteAsync(Cmd("""
@@ -47,6 +40,15 @@ internal static partial class ShopPos
             """, new { orderId, person = customer.HasValue ? person : null, customer, claim }, tx, ct));
         if (customer.HasValue)
             await Audit(db, tx, actor, "PosSale", input.SaleKey, "BindCustomer", new { orderId, person, source }, ct);
+    }
+
+    private static async Task<Guid?> VerifyPosPhoneAsync(string? raw, Func<string, CancellationToken, Task<Guid?>>? resolvePhone, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var phone = raw.Trim();
+        if (phone.Length > 32 || phone.Any(c => !(char.IsAsciiDigit(c) || c is '+' or ' ' or '-' or '(' or ')')))
+            throw Invalid("手机号格式无效。");
+        return resolvePhone is null ? null : await resolvePhone(phone, ct);
     }
 
     private static async Task<long?> CustomerIdAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid person, CancellationToken ct)
@@ -61,20 +63,55 @@ internal static partial class ShopPos
     {
         await using var tx = await db.BeginTransactionAsync(ct);
         ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db, tx, ct));
-        var existing = await db.ExecuteScalarAsync<string?>(Cmd(
-            "SELECT MemberCode FROM dbo.MemberPointAccount WHERE PersonId=@person", new { person }, tx, ct));
+        var member = await GetOrEnrollMemberAsync(db, tx, person, ct);
+        await tx.CommitAsync(ct);
+        return member;
+    }
+
+    private static async Task<PosMemberIdentity> GetOrEnrollMemberAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid person, CancellationToken ct)
+    {
+        var existing = await db.QuerySingleOrDefaultAsync<PosMemberIdentity>(Cmd(
+            "SELECT MemberCode,Balance FROM dbo.MemberPointAccount WHERE PersonId=@person", new { person }, tx, ct));
         if (existing is not null)
-            return new(existing);
+            return existing;
         // Serialize enrollment for the same person so concurrent retries keep the code.
         var code = "M-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(15));
-        var stored = await db.ExecuteScalarAsync<string>(Cmd("""
+        return await db.QuerySingleAsync<PosMemberIdentity>(Cmd("""
             INSERT INTO dbo.MemberPointAccount(MemberCode,PersonId) VALUES(@code,@person)
             ON CONFLICT(PersonId) WHERE PersonId IS NOT NULL DO UPDATE SET PersonId=EXCLUDED.PersonId
-            RETURNING MemberCode
+            RETURNING MemberCode,Balance
             """, new { code, person }, tx, ct));
-        await tx.CommitAsync(ct);
-        return new(stored!);
     }
+
+    internal static async Task EarnOnlinePointsAsync(NpgsqlConnection db, NpgsqlTransaction tx, long order, Guid payment, decimal paid, CancellationToken ct)
+    {
+        var earned = Points(paid);
+        if (earned == 0) return;
+        var person = await db.ExecuteScalarAsync<Guid?>(Cmd(
+            "SELECT GlobalPersonId FROM dbo.ShopOrder WHERE Id=@order", new { order }, tx, ct));
+        if (person is null) return;
+        var member = await GetOrEnrollMemberAsync(db, tx, person.Value, ct);
+        var account = (await FindMemberAsync(db, tx, member.MemberCode, ct))!.Value;
+        await PostPointsAsync(db, tx, account, order, payment, earned, 0, ct);
+        await Audit(db, tx, person.Value, "OnlineLoyalty", payment, "Earn", new { order, earned }, ct);
+    }
+
+    internal static async Task ReverseOnlinePointsAsync(NpgsqlConnection db, NpgsqlTransaction tx, long order,
+        Guid refund, decimal previouslyRefunded, decimal totalRefunded, Guid actor, CancellationToken ct)
+    {
+        var original = await db.QuerySingleOrDefaultAsync<OnlinePointCredit>(Cmd("""
+            SELECT t.AccountId,p.PaidAmount FROM dbo.OnlineStockPayment p
+            JOIN dbo.MemberPointTransaction t ON t.EventKey=p.PaymentKey AND t.ShopOrderId=p.ShopOrderId
+            WHERE p.ShopOrderId=@order AND p.Status='Applied'
+            """, new { order }, tx, ct));
+        if (original is null) return;
+        var earned = Points(original.PaidAmount - totalRefunded) - Points(original.PaidAmount - previouslyRefunded);
+        if (earned == 0) return;
+        await PostPointsAsync(db, tx, original.AccountId, order, refund, earned, 0, ct);
+        await Audit(db, tx, actor, "OnlineLoyalty", refund, "ReverseEarn", new { order, earned }, ct);
+    }
+
+    private sealed record OnlinePointCredit(long AccountId, decimal PaidAmount);
 
     internal static async Task<PosCustomerOrderRow[]> CustomerOrdersAsync(NpgsqlConnection db, Guid person,
         DateTimeOffset? before, Guid beforeKey, int beforeShop, int take, CancellationToken ct) =>

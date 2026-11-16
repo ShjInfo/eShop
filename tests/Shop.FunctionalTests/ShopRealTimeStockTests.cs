@@ -97,6 +97,7 @@ public sealed partial class ShopOperationsRouteTests
         await ExpectAsync(client, HttpMethod.Post, callback, Owner, HttpStatusCode.Unauthorized, paidInput);
         Assert.AreEqual("Applied", (await Confirm(paidInput)).Status);
         Assert.AreEqual("Applied", (await Confirm(paidInput)).Status);
+        Assert.AreEqual(10L, await db.ExecuteScalarAsync<long>("SELECT Balance FROM dbo.MemberPointAccount WHERE PersonId IS NOT NULL"));
         Assert.AreEqual(new StockBalance(2, 0, 2, 6), await StockAsync(db, product));
         await Read<ShopSalesDeliveryResult>(HttpMethod.Post, deliveryPath, Owner, delivery, "shipped");
         Assert.AreEqual(new StockBalance(2, 0, 2, 6), await StockAsync(db, product));
@@ -127,6 +128,8 @@ public sealed partial class ShopOperationsRouteTests
             refundable.Total, "CNY", "Succeeded", paidInput.PaidAt, paidInput.PaidAt);
         await ShopRefunds.ApplyAsync(db, refund, Ct);
         await ShopRefunds.ApplyAsync(db, refund, Ct);
+        Assert.AreEqual(10L, await db.ExecuteScalarAsync<long>("SELECT Balance FROM dbo.MemberPointAccount WHERE PersonId IS NOT NULL"));
+        Assert.AreEqual(3, await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.MemberPointTransaction"));
         Assert.AreEqual(new StockBalance(2, 0, 2, 6), await StockAsync(db, product));
 
         async Task<StockCheckout> Checkout()
