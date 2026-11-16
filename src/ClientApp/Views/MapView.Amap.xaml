@@ -22,9 +22,7 @@
     x:DataType="vm:MapViewModel">
     <!-- 隐私同意界面 / 地图控件 / 拒绝提示，三者按同意状态择一填入此容器。
          用 ContentView 而非 Grid：需要 Content 属性来整体替换内容。 -->
-    <Grid RowDefinitions="Auto,*">
-    <views:MapShopPreview />
-    <Grid Grid.Row="1">
+    <Grid>
         <ContentView x:Name="ContentHost" />
         <VerticalStackLayout Margin="16" HorizontalOptions="Start" VerticalOptions="Start">
             <Label Padding="8" BackgroundColor="{AppThemeBinding Light=White, Dark=#222222}"
@@ -42,6 +40,8 @@
             Command="{Binding LocateCurrentPositionCommand}"
             IsEnabled="{Binding IsLocating, Converter={StaticResource InverseBoolConverter}}"
             Text="定位到当前位置" />
-    </Grid>
+        <Grid IsVisible="{Binding FeaturedOpen}" HorizontalOptions="End" VerticalOptions="End" Margin="0,0,8,105" ZIndex="2">
+            <views:MapShopPreview ShowShopCard="False" />
+        </Grid>
     </Grid>
 </views:ContentPageBase>

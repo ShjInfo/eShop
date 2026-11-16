@@ -52,6 +52,7 @@ public partial class MapView
     protected override void OnDisappearing()
     {
         _viewModel.SetVisible(false);
+        _viewModel.ClearShopCommand.Execute(null);
         base.OnDisappearing();
     }
 
@@ -100,6 +101,10 @@ public partial class MapView
         if (e.PropertyName == nameof(MapViewModel.Stores))
         {
             ProjectStores(_viewModel.Stores);
+        }
+        else if (e.PropertyName == nameof(MapViewModel.SelectedShop))
+        {
+            UpdateInfoWindow();
         }
         else if (e.PropertyName == nameof(MapViewModel.IsShowingUser) && _mapControl is not null)
         {
@@ -182,6 +187,7 @@ public partial class MapView
         _mapControl.PinClicked += OnPinClicked;
         _mapControl.CameraIdle += OnCameraIdle;
         _mapControl.MapTapped += OnMapTapped;
+        _mapControl.InfoWindowAction += OnInfoWindowAction;
 
         // 先设属性再挂载：此时 Handler 尚未创建，属性变更不会触发原生调用；
         // 控件进入可视树时 Handler 会一次性把所有属性映射到原生视图，避免竞态。
@@ -209,6 +215,7 @@ public partial class MapView
         var list = stores?.ToList();
         if (list is null || list.Count == 0)
         {
+            _mapControl.ShowInfoWindow(null);
             _mapControl.Pins = Array.Empty<MapPin>();
             return;
         }
@@ -226,6 +233,7 @@ public partial class MapView
             .ToList();
 
         _mapControl.Pins = pins;
+        UpdateInfoWindow();
     }
 
     private void CenterMap(Location location)
@@ -240,10 +248,24 @@ public partial class MapView
 
     private void OnMapTapped(object? sender, EventArgs e) => _viewModel.ClearShopCommand.Execute(null);
 
+    private void UpdateInfoWindow()
+    {
+        if (_mapControl is not { } map) return;
+        var shop = _viewModel.SelectedShop;
+        var pin = shop is null ? null : map.Pins.FirstOrDefault(item => item.Tag is Store store && store.ShopId == shop.Id);
+        map.ShowInfoWindow(pin, shop is null ? null : new MapPinDetails(shop.Name,
+            $"{shop.DistanceMeters} 米  {_viewModel.SelectedRating}  {_viewModel.SelectedBusinessHours}", shop.CoverImageUrl));
+    }
+
+    private async void OnInfoWindowAction(object? sender, bool openProducts)
+    {
+        if (openProducts) await _viewModel.OpenFeaturedCommand.ExecuteAsync(null);
+        else _viewModel.ClearShopCommand.Execute(null);
+    }
+
     private void OnPinClicked(object? sender, MapPinClickedEventArgs e)
     {
         e.Handled = true;
-        if (e.Pin.Tag is Store store && _viewModel.SelectPin(store.ShopId) is { } center)
-            CenterMap(center);
+        if (e.Pin.Tag is Store store) _viewModel.SelectPin(store.ShopId);
     }
 }

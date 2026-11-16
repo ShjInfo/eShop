@@ -12,14 +12,14 @@ public partial class MapView
     private bool _mapSubscribed;
     private bool _mapInitialized;
 
-    public MapView(MapViewModel viewModel)
+    public MapView(MapViewModel viewModel, Services.Shops.IShopApplicationService shops)
     {
         _viewModel = viewModel;
         BindingContext = viewModel;
         viewModel.PageCreated();
 #if WINDOWS
         Title = "地图";
-        Content = CreateWindowsContent();
+        Content = CreateWindowsMap(shops.PublicUrl("map.html"));
 #else
         InitializeComponent();
         Loaded += OnLoaded;
@@ -32,11 +32,17 @@ public partial class MapView
     {
         _viewModel.SetVisible(true);
         base.OnAppearing();
+#if WINDOWS
+        SubscribeWindowsMap();
+#endif
     }
 
     protected override void OnDisappearing()
     {
         _viewModel.SetVisible(false);
+#if WINDOWS
+        UnsubscribeWindowsMap();
+#endif
         base.OnDisappearing();
     }
 
@@ -101,7 +107,7 @@ public partial class MapView
         var header = new VerticalStackLayout
         {
             Spacing = 8,
-            Children = { new Label { Text = "地图在 Windows 暂不可用，以下为附近店铺", LineBreakMode = LineBreakMode.WordWrap }, locate, quota, loading, error }
+            Children = { new Label { Text = "Windows 地图待开通，以下为附近店铺", LineBreakMode = LineBreakMode.WordWrap }, locate, quota, loading, error }
         };
         var grid = new Grid
         {

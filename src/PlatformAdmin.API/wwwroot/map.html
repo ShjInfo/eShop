@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>附近店铺地图</title>
+<style>
+:root{color-scheme:light dark;font:15px system-ui,sans-serif;color:#182820;background:#eef3ef}
+body{margin:0;overflow:hidden}
+#map{position:absolute;inset:0}
+#toolbar{position:absolute;left:16px;top:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:calc(100% - 32px)}
+#quota,#message,button{padding:8px 12px;border:1px solid #cbd8cf;border-radius:7px;color:inherit;background:#fff}
+button{font:inherit;cursor:pointer}
+[hidden]{display:none!important}
+.bubble{position:relative;width:260px;padding:12px;background:#fff;border:1px solid #cbd8cf;border-radius:10px;box-shadow:0 3px 14px #0003}
+.bubble::after{content:"";position:absolute;bottom:-8px;left:calc(50% - 8px);width:14px;height:14px;background:#fff;border:solid #cbd8cf;border-width:0 1px 1px 0;transform:rotate(45deg)}
+.summary{display:flex;align-items:center;gap:10px}
+.summary img{width:65px;height:49px;object-fit:cover;border-radius:5px;background:#eef3ef}
+.summary strong{display:block;margin-bottom:4px}
+.detail{font-size:13px;color:#415248}
+.actions{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}
+#drawer{position:absolute;top:88px;right:16px;width:min(276px,calc(100% - 32px));max-height:calc(100% - 112px);overflow:auto;box-sizing:border-box;padding:12px;background:#fff;border:1px solid #cbd8cf;border-radius:10px;box-shadow:0 4px 16px #0003;animation:slide .22s ease-out}
+#drawer header{display:flex;justify-content:space-between;align-items:center}
+#products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.product{display:flex;flex-direction:column;gap:4px;cursor:pointer;padding:4px;border-radius:5px}
+.product:hover,.product:focus-visible{background:#edf5ef;outline:2px solid #326c48}
+.product img{width:100%;height:72px;object-fit:cover;border-radius:5px;background:#eef3ef}
+@keyframes slide{from{transform:translateX(calc(100% + 16px))}to{transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){#drawer{animation:none}}
+</style>
+</head>
+<body>
+<div id="map" aria-label="附近店铺地图"></div>
+<div id="toolbar" hidden>
+    <span id="quota" hidden></span><span id="message" role="status" hidden></span>
+    <button id="locate" type="button">定位到当前位置</button>
+    <button id="more" type="button" hidden>加载更多店铺</button>
+</div>
+<aside id="drawer" aria-label="主营产品" hidden>
+    <header><strong>主营产品</strong><button id="fold" type="button">收起</button></header>
+    <p id="status" role="status" hidden></p><div id="products"></div>
+</aside>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const send = (action, data = {}) => { location.href = 'eshop-map://' + action + '?' + new URLSearchParams(data); };
+let map, popup, selected, lastCenter, lastProducts;
+const markers = new Map();
+
+function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+}
+function button(label, callback) {
+    const node = element('button', '', label);
+    node.type = 'button';
+    node.onclick = callback;
+    return node;
+}
+function sameOriginImage(value) {
+    if (!value) return null;
+    try {
+        const url = new URL(value, location.href);
+        return url.origin === location.origin && /^(http|https):$/.test(url.protocol) ? url.href : null;
+    } catch { return null; }
+}
+function openBubble(entry) {
+    const shop = entry.shop;
+    const view = element('section', 'bubble');
+    view.addEventListener('click', event => event.stopPropagation());
+    const summary = element('div', 'summary');
+    const cover = sameOriginImage(shop.cover);
+    if (cover) {
+        const picture = element('img');
+        picture.alt = '';
+        picture.src = cover;
+        summary.append(picture);
+    }
+    const texts = element('div');
+    texts.append(element('strong', '', shop.name), element('span', 'detail',
+        shop.distance + ' 米 · ' + (shop.rating == null ? '暂无评分' : '评分 ' + shop.rating)
+        + ' · ' + (shop.open ? '营业中' : '已打烊')));
+    summary.append(texts);
+    const actions = element('div', 'actions');
+    actions.append(button('主营产品', () => send('open', {shopId: shop.id})),
+        button('关闭', () => send('clear')));
+    view.append(summary, actions);
+    popup.setContent(view);
+    popup.open(map, entry.pin.getPosition());
+}
+window.eshopSetShops = shops => {
+    if (!map) return;
+    const ids = new Set(shops.map(shop => shop.id));
+    for (const [id, entry] of markers) {
+        if (!ids.has(id)) {
+            map.remove(entry.pin);
+            markers.delete(id);
+            if (selected === id) { popup.close(); selected = null; }
+        }
+    }
+    for (const shop of shops) {
+        const entry = markers.get(shop.id);
+        if (entry) {
+            if (entry.shop.lat !== shop.lat || entry.shop.lng !== shop.lng)
+                entry.pin.setPosition([shop.lng, shop.lat]);
+            if (selected === shop.id && JSON.stringify(entry.shop) !== JSON.stringify(shop)) {
+                entry.shop = shop;
+                openBubble(entry);
+            }
+            entry.shop = shop;
+            continue;
+        }
+        const pin = new AMap.Marker({position: [shop.lng, shop.lat], title: shop.name, bubble: false});
+        pin.on('click', () => send('pin', {shopId: shop.id}));
+        markers.set(shop.id, {pin, shop});
+        map.add(pin);
+    }
+};
+window.eshopSetMapState = state => {
+    if (!map) return;
+    if (state.lat != null && state.lng != null) {
+        const centerKey = state.lng + ',' + state.lat;
+        if (lastCenter !== centerKey) {
+            lastCenter = centerKey;
+            map.setCenter([state.lng, state.lat]);
+        }
+    }
+    const entry = markers.get(state.shopId);
+    if (selected !== state.shopId) {
+        popup.close();
+        selected = entry ? state.shopId : null;
+        if (entry) openBubble(entry);
+    }
+    const open = state.featuredOpen && !!entry;
+    byId('drawer').hidden = !open;
+    byId('status').hidden = !state.status;
+    byId('status').textContent = state.status || '';
+    const selection = open ? JSON.stringify([selected, state.products]) : '';
+    if (selection !== lastProducts) {
+        lastProducts = selection;
+        byId('products').replaceChildren(...(open ? state.products.map(product => {
+            const tile = element('div', 'product');
+            tile.tabIndex = 0;
+            const go = () => send('product', {shopId: entry.shop.id, productId: product.id});
+            tile.onclick = go;
+            tile.onkeydown = event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    go();
+                }
+            };
+            const picture = element('img');
+            picture.alt = '';
+            if (/^data:image\/(webp|png|jpeg|gif);base64,/.test(product.picture || '')) picture.src = product.picture;
+            tile.append(picture, element('span', '', product.name));
+            return tile;
+        }) : []));
+    }
+    byId('quota').textContent = state.quota || '';
+    byId('quota').hidden = !state.quota;
+    byId('message').textContent = state.error || '';
+    byId('message').hidden = !state.error;
+    byId('more').hidden = !state.hasMore;
+};
+
+async function start() {
+    const timeout = setTimeout(() => send('unavailable'), 12000);
+    try {
+        const response = await fetch('./map-config', {cache:'no-store'});
+        if (!response.ok) throw new Error('map unavailable');
+        const config = await response.json();
+        if (!config.key) throw new Error('map key unavailable');
+        if (config.securityJsCode) window._AMapSecurityConfig = {securityJsCode: config.securityJsCode};
+        await new Promise((resolve, reject) => {
+            const script = element('script');
+            script.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(config.key);
+            script.onload = resolve;
+            script.onerror = reject;
+            document.head.append(script);
+        });
+        map = new AMap.Map('map', {viewMode: '2D', zoom: 15, center: [120.1675, 30.248]});
+        popup = new AMap.InfoWindow({isCustom: true, anchor: 'bottom-center', offset: new AMap.Pixel(0, -30),
+            autoMove: false, closeWhenClickMap: false});
+        map.on('click', () => send('clear'));
+        let idleTimer;
+        function notifyIdle() {
+            clearTimeout(idleTimer);
+            idleTimer = setTimeout(() => {
+                const point = map.getCenter();
+                send('camera', {lat: point.getLat(), lng: point.getLng()});
+            }, 200);
+        }
+        map.on('moveend', notifyIdle);
+        map.on('zoomend', notifyIdle);
+        map.on('error', () => { clearTimeout(timeout); send('unavailable'); });
+        map.on('complete', () => {
+            clearTimeout(timeout);
+            byId('toolbar').hidden = false;
+            send('ready');
+        });
+    } catch {
+        clearTimeout(timeout);
+        send('unavailable');
+    }
+}
+byId('fold').onclick = () => send('fold');
+byId('locate').onclick = () => send('locate');
+byId('more').onclick = () => send('more');
+start();
+</script>
+</body>
+</html>

@@ -388,5 +388,9 @@
     <Compile Include="../Shared/ShopOpenItemContracts.cs" Link="Models/ShopOpenItemContracts.cs" />
     <Compile Include="../Shared/ShopReportContracts.cs" Link="Models/ShopReportContracts.cs" />
   </ItemGroup>
+  <ItemGroup Condition="$(TargetFramework.Contains('-windows'))">
+    <Compile Include="..\Amap.Maui\Services\CoordinateConverter.cs" Link="Services\Maps\CoordinateConverter.cs" />
+    <Compile Include="..\Amap.Maui\Services\MapProviderKind.cs" Link="Services\Maps\MapProviderKind.cs" />
+  </ItemGroup>
 </Project>
 

@@ -5,6 +5,15 @@ namespace eShop.ClientApp.Views;
 
 public partial class MapShopPreview : ContentView
 {
+    public static readonly BindableProperty ShowShopCardProperty =
+        BindableProperty.Create(nameof(ShowShopCard), typeof(bool), typeof(MapShopPreview), true);
+
+    public bool ShowShopCard
+    {
+        get => (bool)GetValue(ShowShopCardProperty);
+        set => SetValue(ShowShopCardProperty, value);
+    }
+
     public MapShopPreview()
     {
         InitializeComponent();

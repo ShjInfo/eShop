@@ -84,7 +84,10 @@ public partial class MapViewModel
         {
             var bytes = await _featured!.GetFeaturedPhotoAsync(shopId, row.Product, ct);
             if (!ct.IsCancellationRequested && bytes is { Length: > 0 })
+            {
+                row.PhotoBytes = bytes;
                 row.Picture = ImageSource.FromStream(() => new MemoryStream(bytes, writable: false));
+            }
         }
         catch (Exception error) when (error is HttpRequestException or IOException or InvalidOperationException or OperationCanceledException)
         {
@@ -109,5 +112,6 @@ public partial class MapViewModel
 public partial class FeaturedProductRow(FeaturedProduct product) : ObservableObject
 {
     public FeaturedProduct Product { get; } = product;
+    internal byte[]? PhotoBytes { get; set; }
     [ObservableProperty] private ImageSource? _picture;
 }

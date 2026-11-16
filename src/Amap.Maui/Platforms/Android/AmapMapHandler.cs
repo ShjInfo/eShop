@@ -22,12 +22,13 @@ namespace EShop.Maui.Amap;
 /// 硬绑 Google Maps SDK，没有 provider 抽象层，无法通过换 Key 切到高德，
 /// 因此只能自带 View + Handler。本类仅在 MAP_AMAP 编译符号下参与构建。
 /// </summary>
-public sealed class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
+public sealed partial class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
 {
     public static IPropertyMapper<INativeMap, AmapMapHandler> Mapper =
         new PropertyMapper<INativeMap, AmapMapHandler>(ViewHandler.ViewMapper)
         {
             [nameof(INativeMap.Pins)] = MapPins,
+            [nameof(NativeMap.InfoWindowPin)] = (handler, _) => handler.UpdateInfoWindow(),
             [nameof(INativeMap.Region)] = MapRegion,
             [nameof(INativeMap.IsScrollEnabled)] = MapIsScrollEnabled,
             [nameof(INativeMap.IsZoomEnabled)] = MapIsZoomEnabled,
@@ -38,7 +39,7 @@ public sealed class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
         new(ViewHandler.ViewCommandMapper);
 
     /// <summary>原生 Marker 反查业务 Pin，点击事件需要还原成跨平台对象。</summary>
-    private readonly Dictionary<NativeMarker, MapPin> _markerToPin = new();
+    private readonly Dictionary<string, MapPin> _markerToPin = new();
 
     /// <summary>业务 Pin 对应的原生 Marker，重建标注时用于逐个 Remove。</summary>
     private readonly Dictionary<MapPin, NativeMarker> _pinToMarker = new();
@@ -80,6 +81,8 @@ public sealed class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
             _cameraListener = new CameraListener(this);
             _map.SetOnCameraChangeListener(_cameraListener);
             _map.SetOnMapClickListener(_cameraListener);
+            _infoWindow = new ShopInfoWindowAdapter(this);
+            _map.SetInfoWindowAdapter(_infoWindow);
         }
 
         AmapViewRegistry.Register(mapView);
@@ -95,11 +98,15 @@ public sealed class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
             _map.SetOnMarkerClickListener(null!);
             _map.SetOnCameraChangeListener(null!);
             _map.SetOnMapClickListener(null!);
+            _map.SetInfoWindowAdapter(null);
         }
 
         AmapViewRegistry.Unregister(platformView);
 
+        _shownMarker = null;
         ClearMarkers();
+        _infoWindow?.Dispose();
+        _infoWindow = null;
 
         _map = null;
         _markerListener = null;
@@ -117,6 +124,8 @@ public sealed class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
             return;
         }
 
+        handler._shownMarker?.HideInfoWindow();
+        handler._shownMarker = null;
         handler.ClearMarkers();
 
         foreach (var pin in virtualView.Pins)
@@ -149,9 +158,11 @@ public sealed class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
                 continue;
             }
 
-            handler._markerToPin[marker] = pin;
+            if (marker.Id is { } id) handler._markerToPin[id] = pin;
             handler._pinToMarker[pin] = marker;
         }
+
+        handler.UpdateInfoWindow();
     }
 
     private static void MapRegion(AmapMapHandler handler, INativeMap virtualView)
@@ -252,9 +263,11 @@ public sealed class AmapMapHandler : ViewHandler<INativeMap, AmapMapView>
 
         public bool OnMarkerClick(NativeMarker? marker)
         {
-            if (marker is not null && _handler._markerToPin.TryGetValue(marker, out var pin))
+
+            if (marker?.Id is { } id && _handler._markerToPin.TryGetValue(id, out var pin))
             {
                 _handler.VirtualView.NotifyPinClicked(pin);
+                _handler.PanToFitInfoWindow(marker);
 
                 // 返回 true 表示事件已消费，高德不再弹默认信息窗，
                 // 与原 Google 版 e.HideInfoWindow = true 的行为对齐。

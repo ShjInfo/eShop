@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
-             x:Class="eShop.ClientApp.Views.MapShopPreview"
+             xmlns:views="clr-namespace:eShop.ClientApp.Views" xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
+             x:Class="eShop.ClientApp.Views.MapShopPreview" x:Name="Preview"
              x:DataType="vm:MapViewModel" IsVisible="{Binding HasSelectedShop}">
     <Grid Padding="8" IsClippedToBounds="True">
-        <Border Padding="10" Stroke="{AppThemeBinding Light=#CDD9D2, Dark=#566860}"
+        <Border IsVisible="{Binding ShowShopCard, Source={x:Reference Preview}, x:DataType=views:MapShopPreview}" Padding="10" Stroke="{AppThemeBinding Light=#CDD9D2, Dark=#566860}"
                 BackgroundColor="{AppThemeBinding Light=#F2F8F3, Dark=#1D2922}" StrokeShape="RoundRectangle 12">
             <Grid ColumnDefinitions="68,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="6">
                 <Image Grid.RowSpan="2" WidthRequest="68" HeightRequest="54" VerticalOptions="Center"

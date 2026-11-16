@@ -78,6 +78,14 @@ app.MapShopCategoryManagement();
 app.MapProductTags();
 app.MapCurrencyDisplay();
 app.UseStaticFiles();
+app.MapGet("/map-config", (HttpContext context, IConfiguration config) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    var key = config["AmapWeb:Key"];
+    return string.IsNullOrWhiteSpace(key)
+        ? Results.NotFound()
+        : Results.Ok(new { key, securityJsCode = config["AmapWeb:BrowserSecurityCode"] });
+}).AllowAnonymous();
 
 app.MapGet("/api/shops/disabled-keys", async (PlatformAdminRepository repository, CancellationToken ct) =>
     Results.Ok(await repository.GetDisabledShopKeysAsync(ct)));

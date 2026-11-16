@@ -94,6 +94,19 @@ public class NativeMap : View, INativeMap
         set => SetValue(IsShowingUserProperty, value);
     }
 
+    public MapPin? InfoWindowPin { get; private set; }
+    public MapPinDetails? InfoWindowDetails { get; private set; }
+    public event EventHandler<bool>? InfoWindowAction;
+
+    public void ShowInfoWindow(MapPin? pin, MapPinDetails? details = null)
+    {
+        InfoWindowPin = pin;
+        InfoWindowDetails = details;
+        Handler?.UpdateValue(nameof(InfoWindowPin));
+    }
+
+    internal void NotifyInfoWindowAction(bool openProducts) => InfoWindowAction?.Invoke(this, openProducts);
+
     /// <summary>用户点击标注点时触发。</summary>
     public event EventHandler<MapPinClickedEventArgs>? PinClicked;
 
@@ -123,3 +136,5 @@ public sealed class MapPinClickedEventArgs(MapPin pin) : EventArgs
     /// <summary>置为 true 可阻止默认的「唤起外部地图 App」行为。</summary>
     public bool Handled { get; set; }
 }
+
+public sealed record MapPinDetails(string Name, string Summary, string? CoverUrl);
