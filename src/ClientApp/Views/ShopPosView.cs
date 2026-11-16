@@ -56,6 +56,7 @@ public sealed class ShopPosView : ShopFinancePage
     private IReceiptPrinter _printerDevice;
     private PosHardwareOptions _printerOptions;
     private bool _loadingTerminals;
+    private BarcodeScannerView _cameraScanner;
 
     public ShopPosView(ShopRegistrationService service, IShopService direct)
         : base(service, direct, "shop-pos", "门店 POS")
@@ -67,14 +68,7 @@ public sealed class ShopPosView : ShopFinancePage
             if (!_loadingTerminals)
                 await RunAsync(async ct => { _lastShift = null; ResetSale(); await LoadShiftAsync(ct); });
         };
-        _barcode.Completed += async (_, _) =>
-        {
-            if (_saleScope is null || string.IsNullOrWhiteSpace(_barcode.Text)) return;
-            _scans.Enqueue(_barcode.Text);
-            _barcode.Text = "";
-            _barcode.Focus();
-            await RunAsync(ScanAsync);
-        };
+        _barcode.Completed += async (_, _) => await SubmitBarcodeAsync();
         _member.TextChanged += (_, _) => { _selectedMember = null; _memberStatus.Text = ""; _redeemPoints.Text = ""; };
         _redeemPoints.TextChanged += (_, _) => RenderCart();
         _coupon.TextChanged += (_, _) => { _selectedCoupon = null; _couponStatus.Text = ""; RenderCart(); };
@@ -90,8 +84,17 @@ public sealed class ShopPosView : ShopFinancePage
 
     protected override void OnDisappearing()
     {
+        _cameraScanner?.Close();
         Connectivity.Current.ConnectivityChanged -= OnConnectivityChanged;
         base.OnDisappearing();
+    }
+
+    protected override bool OnBackButtonPressed()
+    {
+        if (_cameraScanner?.IsVisible != true)
+            return base.OnBackButtonPressed();
+        _cameraScanner.Close();
+        return true;
     }
 
     private void OnConnectivityChanged(object sender, ConnectivityChangedEventArgs args)
@@ -119,6 +122,7 @@ public sealed class ShopPosView : ShopFinancePage
 
     protected override void ResetShop()
     {
+        _cameraScanner?.Close();
         _loadingTerminals = true;
         _terminal.ItemsSource = null;
         _loadingTerminals = false;
@@ -189,7 +193,20 @@ public sealed class ShopPosView : ShopFinancePage
             WriteAction("关班后扫码对账", "PosQrReconcile", ReconcileQrAsync)));
         Editor.Children.Add(_summaryPanel);
         Editor.Children.Add(Heading("购物车"));
-        Editor.Children.Add(Pair(Field("商品条码、货号或名称", _barcode), Action("查找商品", "PosFindProduct", ct => FindAsync(_barcode.Text, false, ct))));
+        var find = Action("查找商品", "PosFindProduct", ct => FindAsync(_barcode.Text, false, ct));
+        var barcodeField = Field("商品条码、货号或名称", _barcode);
+        if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
+        {
+            var actions = new HorizontalStackLayout { Spacing = 4, Children =
+                { find, Action("扫一扫", "PosCameraScan", OpenBarcodeCameraAsync) } };
+            var barcodeRow = new Grid { ColumnSpacing = 8, ColumnDefinitions =
+                { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
+            barcodeRow.Add(barcodeField);
+            barcodeRow.Add(actions, 1, 0);
+            Editor.Children.Add(barcodeRow);
+        }
+        else
+            Editor.Children.Add(Pair(barcodeField, find));
         Editor.Children.Add(_scanStatus);
         Editor.Children.Add(_matches);
         Editor.Children.Add(_cartPanel);
@@ -318,6 +335,54 @@ public sealed class ShopPosView : ShopFinancePage
         if (row.QrDifference is not null and not 0)
             qr.FontAttributes = FontAttributes.Bold;
         _summaryPanel.Children.Add(qr);
+    }
+
+    private async Task SubmitBarcodeAsync()
+    {
+        if (_saleScope is null || string.IsNullOrWhiteSpace(_barcode.Text))
+            return;
+        _scans.Enqueue(_barcode.Text);
+        _barcode.Text = "";
+        _barcode.Focus();
+        await RunAsync(ScanAsync);
+    }
+
+    private async Task OpenBarcodeCameraAsync(CancellationToken ct)
+    {
+        if (_saleScope is null || _cameraScanner?.IsVisible == true)
+            return;
+
+        var granted = await BarcodeScanning.Methods.AskForRequiredPermissionAsync();
+        ct.ThrowIfCancellationRequested();
+        if (!granted)
+        {
+            _scanStatus.Text = "相机权限未开启。可在系统设置中允许相机，或继续手动输入。";
+            var useGallery = await DisplayAlertAsync("需要相机权限", _scanStatus.Text, "从相册选择", "继续输入");
+            ct.ThrowIfCancellationRequested();
+            if (!useGallery)
+            {
+                _barcode.Focus();
+                return;
+            }
+        }
+
+        if (_cameraScanner is null)
+        {
+            _cameraScanner = new BarcodeScannerView { IsVisible = false, ZIndex = 100 };
+            _cameraScanner.BarcodeDetected += async value =>
+            {
+                _barcode.Text = value;
+                await SubmitBarcodeAsync();
+            };
+            _cameraScanner.CameraError += async _ => await DisplayAlertAsync("扫码",
+                "无法使用相机或读取图片。可从相册选择图片，或取消后手动输入。", "确定");
+            _cameraScanner.ImageBarcodeNotFound += async () => await DisplayAlertAsync("扫码",
+                "图片中未找到条码，请换一张图片。", "确定");
+            PageSurface.Children.Add(_cameraScanner);
+        }
+
+        _barcode.Unfocus();
+        _cameraScanner.Open(useCamera: granted);
     }
 
     private async Task ScanAsync(CancellationToken ct)
