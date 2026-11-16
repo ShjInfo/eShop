@@ -367,13 +367,14 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
 
     protected Task<T> Get<T>(string path, CancellationToken ct) => _service.GetOperationAsync<T>(_shop, path, ct);
     protected Task<byte[]> DownloadReceipt(long order, CancellationToken ct) => _service.DownloadReceiptAsync(_shop, order, ct);
+    protected Task<byte[]> DownloadPos(string path, CancellationToken ct) => _service.DownloadPosAsync(_shop, path, ct);
     protected Task<byte[]> DownloadPosQr(long id, CancellationToken ct) => _service.DownloadPosQrAsync(_shop, id, ct);
     private protected Task<ShopReportDownload> DownloadReport(ShopReportFilter filter, ShopReportFormat format, CancellationToken ct) =>
         _service.DownloadReportAsync(_shop, filter, format, ct);
     protected Task<TResult> Post<TRequest, TResult>(string path, TRequest body, string key, CancellationToken ct) =>
         _service.PostOperationAsync<TRequest, TResult>(_shop, path, body, key, ct);
-    protected Task<TResult> Put<TRequest, TResult>(string path, TRequest body, CancellationToken ct) =>
-        _service.PutOperationAsync<TRequest, TResult>(_shop, path, body, null, ct);
+    protected Task<TResult> Put<TRequest, TResult>(string path, TRequest body, CancellationToken ct, string key = null) =>
+        _service.PutOperationAsync<TRequest, TResult>(_shop, path, body, key, ct);
     protected static string Paging(int page) => $"?pageIndex={page}&pageSize={PageSize}";
     protected static string Param(string name, string value) =>
         string.IsNullOrWhiteSpace(value) ? "" : $"&{name}={Uri.EscapeDataString(value.Trim())}";

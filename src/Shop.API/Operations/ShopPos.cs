@@ -37,14 +37,14 @@ internal static partial class ShopPos
         return new(latest?.ClosedOnUtc is null ? latest : null, latest?.Id);
     }
 
-    internal static async Task<PosShiftSummary> SummaryAsync(NpgsqlConnection db, string mode, long shift, Guid actor,
+    private static async Task<PosShiftSummary> ReadShiftSummaryAsync(NpgsqlConnection db, string mode, long shift, Guid actor,
         bool owner, CancellationToken ct, NpgsqlTransaction? tx = null) =>
         await db.QuerySingleOrDefaultAsync<PosShiftSummary>(Cmd("""
             SELECT s.Id,s.ClosedOnUtc,s.OpeningCash,s.CountedCash,COALESCE(s.ExpectedCash,s.OpeningCash+sales.cash-refunds.cash) ExpectedCash,
                 sales.cash CashSales,refunds.cash CashRefunds,sales.card CardSales,refunds.card CardRefunds,sales.qr QrSales,refunds.qr QrRefunds,
                 sales.manual ManualQrSales,refunds.manual ManualQrRefunds,
                 CASE WHEN s.ClosedOnUtc IS NULL THEN sales.manual-refunds.manual ELSE s.ExpectedQr END ExpectedQr,
-                s.CountedQr,s.QrDifference,(SELECT Note FROM dbo.PosShiftQrCheck WHERE ShiftId=s.Id ORDER BY Id DESC LIMIT 1) QrNote
+                COALESCE(checks.CountedQr,s.CountedQr) CountedQr,COALESCE(checks.Difference,s.QrDifference) QrDifference,checks.Note QrNote
             FROM dbo.PosShift s JOIN dbo.PosTerminal t ON t.Id=s.TerminalId
             CROSS JOIN LATERAL (
                 SELECT COALESCE(sum(p.Amount) FILTER (WHERE m.Method='Cash'),0) cash,
@@ -61,6 +61,7 @@ internal static partial class ShopPos
                        COALESCE(sum(r.Amount) FILTER (WHERE m.ConfirmedBy IS NOT NULL),0) manual
                 FROM dbo.PosRefund r JOIN dbo.PosPaymentTender m ON m.PaymentId=r.PaymentId WHERE r.ShiftId=s.Id
             ) refunds
+            LEFT JOIN LATERAL (SELECT CountedQr,Difference,Note FROM dbo.PosShiftQrCheck WHERE ShiftId=s.Id ORDER BY Id DESC LIMIT 1) checks ON true
             WHERE t.Mode=@mode AND s.Id=@shift AND (@owner OR s.OpenedBy=@actor)
             """, new { mode, shift, actor, owner }, tx, ct))
         ?? throw new ShopOperationException("班次不存在。", 404, "pos_shift_not_found");
@@ -167,55 +168,218 @@ internal static partial class ShopPos
         return terminal;
     }, bindMode: true, ct);
 
+    internal static async Task<PosShiftSummary> SummaryAsync(NpgsqlConnection db, string mode, long shift,
+        Guid actor, bool owner, CancellationToken ct)
+    {
+        var summary = await ReadShiftSummaryAsync(db, mode, shift, actor, owner, ct);
+        var json = await db.QuerySingleOrDefaultAsync<string>(Cmd("""
+            SELECT Snapshot::text FROM dbo.PosShiftCloseSnapshot WHERE ShiftId=@shift
+            """, new { shift }, null, ct));
+        return json is null ? summary : summary with { CloseSnapshot = JsonSerializer.Deserialize<PosShiftCloseSnapshot>(json) };
+    }
+
     internal static Task<PosShift> OpenAsync(NpgsqlConnection db, Guid actor, string mode, string key,
         PosOpenShift input, CancellationToken ct) => WriteAsync(db, actor, mode, "PosShiftOpen", key, input, async tx =>
     {
+        await LockPosCalendarAsync(db, tx, ct);
+        return await OpenShiftAsync(db, tx, actor, actor, mode, input, null, null, ct);
+    }, bindMode: false, ct);
+
+    private static async Task<PosShift> OpenShiftAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid actor, Guid cashier, string mode,
+        PosOpenShift input, long? previousShift, string? openingReason, CancellationToken ct)
+    {
         if (input.ShiftKey == Guid.Empty || !ValidMoney(input.OpeningCash))
             throw Invalid("班次键或备用金金额无效。");
+        var day = (await DayCutAsync(db, ct, tx)).BusinessDay.ToDateTime(TimeOnly.MinValue);
+        if (await db.ExecuteScalarAsync<bool>(Cmd("""
+            SELECT EXISTS(SELECT 1 FROM dbo.PosDayCloseSnapshot WHERE BusinessDay=@day)
+            """, new { day }, tx, ct)))
+            throw Conflict("本营业日已日结，请在下一营业日开班。", "pos_day_closed");
         var shift = await db.QuerySingleOrDefaultAsync<PosShift>(Cmd("""
-            INSERT INTO dbo.PosShift(ShiftKey,TerminalId,OpenedBy,OpeningCash)
-            SELECT @ShiftKey,t.Id,@actor,@OpeningCash FROM dbo.PosTerminal t JOIN dbo.Warehouse w ON w.Id=t.WarehouseId
+            INSERT INTO dbo.PosShift(ShiftKey,TerminalId,OpenedBy,OpeningCash,BusinessDay)
+            SELECT @ShiftKey,t.Id,@cashier,@OpeningCash,@day FROM dbo.PosTerminal t JOIN dbo.Warehouse w ON w.Id=t.WarehouseId
             WHERE t.Id=@TerminalId AND t.Mode=@mode AND w.IsActive
             ON CONFLICT DO NOTHING RETURNING
-            """ + " " + ShiftColumns, new { input.ShiftKey, input.TerminalId, input.OpeningCash, actor, mode }, tx, ct))
+            """ + " " + ShiftColumns, new { input.ShiftKey, input.TerminalId, input.OpeningCash, cashier, mode, day }, tx, ct))
             ?? throw Conflict("终端不可用、已有开放班次或班次键已使用。", "pos_shift_unavailable");
-        await Audit(db, tx, actor, "PosShift", shift.ShiftKey, "Open", shift, ct);
+        await AuditPosCloseAsync(db, tx, actor, "PosShift", shift.ShiftKey, "Open", new { shift, day, previousShift, openingReason }, ct);
         return shift;
-    }, bindMode: false, ct);
+    }
 
     internal static Task<PosShift> CloseAsync(NpgsqlConnection db, Guid actor, bool owner, string mode, string key,
         long shiftId, PosCloseShift input, CancellationToken ct) =>
         WriteAsync(db, actor, mode, "PosShiftClose", key, new { shiftId, input }, async tx =>
+            (await CloseShiftAsync(db, tx, actor, owner, mode, shiftId, input, ct)).Shift, bindMode: false, ct);
+
+    internal static Task<PosShiftHandoverResult> HandoverAsync(NpgsqlConnection db, Guid actor, bool owner, string mode,
+        string key, long shiftId, PosShiftHandover input, CancellationToken ct) =>
+        WriteAsync(db, actor, mode, "PosShiftHandover", key, new { shiftId, input }, async tx =>
         {
-            if (!ValidMoney(input.CountedCash))
-                throw Invalid("实点现金金额无效。");
-            await LockShift(db, tx, actor, owner, shiftId, mode, ct);
-            var summary = await SummaryAsync(db, mode, shiftId, actor, owner, ct, tx);
-            await SaveQrCheckAsync(db, tx, actor, shiftId, summary.ExpectedQr,
-                input.CountedQr ?? (summary.ExpectedQr == 0m ? 0m : null), input.Note, ct);
-            var shift = await db.QuerySingleAsync<PosShift>(Cmd("""
-                UPDATE dbo.PosShift s SET ClosedOnUtc=clock_timestamp(),ClosedBy=@actor,CountedCash=@CountedCash,
-                    ExpectedCash=s.OpeningCash+COALESCE((
-                        SELECT sum(p.Amount) FROM dbo.ShopOrder o JOIN dbo.PosPayment p ON p.ShopOrderId=o.Id
-                        JOIN dbo.PosPaymentTender t ON t.PaymentId=p.Id WHERE o.PosShiftId=s.Id AND t.Method='Cash'),0)
-                    -COALESCE((SELECT sum(r.Amount) FROM dbo.PosRefund r JOIN dbo.PosPaymentTender t ON t.PaymentId=r.PaymentId
-                        WHERE r.ShiftId=s.Id AND t.Method='Cash'),0)
-                WHERE s.Id=@shiftId RETURNING
-                """ + " " + ShiftColumns, new { shiftId, actor, input.CountedCash }, tx, ct));
-            await Audit(db, tx, actor, "PosShift", shift.ShiftKey, "Close", shift, ct);
-            return shift;
+            if (input.Close is null)
+                throw Invalid("请填写交接班实点金额。");
+            var opening = input.OpeningCash ?? input.Close.CountedCash ?? throw Invalid("请填写实点现金。");
+            var reason = ValidateDifferenceReason(input.OpeningReason, opening != input.Close.CountedCash);
+            await LockPosCalendarAsync(db, tx, ct);
+            var cashier = input.NextCashier ?? actor;
+            if (cashier != actor && !ShopStaffAuthorization.CanUsePos(
+                    await ShopStaffAuthorization.GetRoleAsync(db, cashier, ct, exposeCashier: true, tx: tx)))
+                throw Invalid("接班人必须是本店可收银的店员。");
+            var (shift, snapshot) = await CloseShiftAsync(db, tx, actor, owner, mode, shiftId, input.Close, ct);
+            var opened = await OpenShiftAsync(db, tx, actor, cashier, mode, new(input.NextShiftKey, shift.TerminalId, opening),
+                shiftId, reason, ct);
+            return new PosShiftHandoverResult(snapshot, opened);
         }, bindMode: false, ct);
+
+    private static async Task<(PosShift Shift, PosShiftCloseSnapshot Snapshot)> CloseShiftAsync(NpgsqlConnection db,
+        NpgsqlTransaction tx, Guid actor, bool owner, string mode, long shiftId, PosCloseShift input, CancellationToken ct)
+    {
+        if (input.CountedCash is not { } cashCount || !ValidMoney(cashCount) || input.CountedQr is not { } qrCount || !ValidMoney(qrCount)
+            || input.CountedCard is not { } cardCount || !ValidMoney(cardCount))
+            throw Invalid("请填写有效的实点现金、扫码和银行卡金额。");
+        await LockShift(db, tx, actor, owner, shiftId, mode, ct);
+        var summary = await ReadShiftSummaryAsync(db, mode, shiftId, actor, owner, ct, tx);
+        var cash = new PosDrawerAmount(summary.ExpectedCash, cashCount);
+        var qr = new PosDrawerAmount(summary.QrSales - summary.QrRefunds, qrCount);
+        var card = new PosDrawerAmount(summary.CardSales - summary.CardRefunds, cardCount);
+        var reason = ValidateDifferenceReason(input.Note, cash.Difference != 0 || qr.Difference != 0 || card.Difference != 0);
+        var shift = await db.QuerySingleAsync<PosShift>(Cmd("""
+            UPDATE dbo.PosShift SET ClosedOnUtc=clock_timestamp(),ClosedBy=@actor,CountedCash=@counted,
+                ExpectedCash=@expected,ExpectedQr=@manualExpected
+            WHERE Id=@shiftId RETURNING
+            """ + " " + ShiftColumns, new { shiftId, actor, counted = cash.Counted, expected = cash.Expected, manualExpected = summary.ExpectedQr }, tx, ct));
+        var day = DateOnly.ParseExact(await db.QuerySingleAsync<string>(Cmd("SELECT BusinessDay::text FROM dbo.PosShift WHERE Id=@shiftId", new { shiftId }, tx, ct)), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var snapshot = new PosShiftCloseSnapshot(shift.Id, shift.TerminalId, day, shift.ClosedOnUtc!.Value, shift.OpeningCash, cash, qr, card, reason);
+        await db.ExecuteAsync(Cmd("""
+            INSERT INTO dbo.PosShiftCloseSnapshot(ShiftId,Snapshot) VALUES(@shiftId,CAST(@json AS jsonb))
+            """, new { shiftId, json = JsonSerializer.Serialize(snapshot) }, tx, ct));
+        await AuditPosCloseAsync(db, tx, actor, "PosShift", shift.ShiftKey, "Close", snapshot, ct);
+        return (shift, snapshot);
+    }
+
+    private static string? ValidateDifferenceReason(string? text, bool required)
+    {
+        var reason = text?.Trim();
+        if (reason?.Length > 500 || (required && string.IsNullOrEmpty(reason)))
+            throw Invalid("实点或交接金额有差异时须填写不超过 500 字符的原因。");
+        return string.IsNullOrEmpty(reason) ? null : reason;
+    }
+
+    // Open, handover, cutover changes and daily close share a lock. Sale and refund are serialized
+    // against shift close by LockShift and can only post to open shifts.
+    private static Task LockPosCalendarAsync(NpgsqlConnection db, NpgsqlTransaction tx, CancellationToken ct) =>
+        db.ExecuteAsync(Cmd("SELECT pg_advisory_xact_lock(7270385226702756027)", null, tx, ct));
+
+    internal static async Task<PosDayCut> DayCutAsync(NpgsqlConnection db, CancellationToken ct, NpgsqlTransaction? tx = null)
+    {
+        var row = await db.QuerySingleAsync<PosDayCutRow>(Cmd("""
+            SELECT extract(epoch FROM PosDayCut)::numeric CutoverSeconds,
+                ((clock_timestamp() AT TIME ZONE 'Asia/Shanghai') - (PosDayCut - time '00:00'))::date::text BusinessDay
+            FROM dbo.ShopInstance WHERE Id=1
+            """, null, tx, ct));
+        return new(new TimeOnly((long)(row.CutoverSeconds * TimeSpan.TicksPerSecond)),
+            DateOnly.ParseExact(row.BusinessDay, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    private sealed record PosDayCutRow(decimal CutoverSeconds, string BusinessDay);
+
+    internal static Task<PosDayCut> SetDayCutAsync(NpgsqlConnection db, Guid actor, string mode, string key, PosDayCutChange input,
+        CancellationToken ct) => WriteAsync(db, actor, mode, "PosDayCut", key, input, async tx =>
+    {
+        await LockPosCalendarAsync(db, tx, ct);
+        var before = await DayCutAsync(db, ct, tx);
+        await db.ExecuteAsync(Cmd("UPDATE dbo.ShopInstance SET PosDayCut=time '00:00' + (@seconds * interval '1 second') WHERE Id=1",
+            new { seconds = input.Cutover.Ticks / (double)TimeSpan.TicksPerSecond }, tx, ct));
+        var after = await DayCutAsync(db, ct, tx);
+        await Audit(db, tx, actor, "PosDay", Guid.Empty, "SetDayCut", new { before, after }, ct);
+        return after;
+    }, bindMode: true, ct);
+
+    internal static async Task<PosDaySnapshot> ReadDayAsync(NpgsqlConnection db, DateOnly day, CancellationToken ct,
+        NpgsqlTransaction? tx = null) =>
+        await FindDayAsync(db, day, tx, ct) ?? throw new ShopOperationException("该营业日尚未日结。", 404, "pos_day_not_closed");
+
+    private static async Task<PosDaySnapshot?> FindDayAsync(NpgsqlConnection db, DateOnly day, NpgsqlTransaction? tx, CancellationToken ct)
+    {
+        var json = await db.QuerySingleOrDefaultAsync<string>(Cmd("""
+            SELECT Snapshot::text FROM dbo.PosDayCloseSnapshot WHERE BusinessDay=@day
+            """, new { day = day.ToDateTime(TimeOnly.MinValue) }, tx, ct));
+        return json is null ? null : JsonSerializer.Deserialize<PosDaySnapshot>(json);
+    }
+
+    internal static Task<PosDaySnapshot> CloseDayAsync(NpgsqlConnection db, Guid actor, string mode, string key, DateOnly day,
+        CancellationToken ct) => WriteAsync(db, actor, mode, "PosDayClose", key, day, async tx =>
+    {
+        await LockPosCalendarAsync(db, tx, ct);
+        if (await FindDayAsync(db, day, tx, ct) is { } previous)
+            return previous;
+        if (day > (await DayCutAsync(db, ct, tx)).BusinessDay)
+            throw Invalid("不能日结未来的营业日。");
+        var sqlDay = new { day = day.ToDateTime(TimeOnly.MinValue) };
+        var counts = await db.QuerySingleAsync<PosDayShiftCounts>(Cmd("""
+            SELECT count(*) Shifts,count(*) FILTER (WHERE f.ShiftId IS NULL) LegacyShifts,
+                count(*) FILTER (WHERE s.ClosedOnUtc IS NULL) OpenShifts
+            FROM dbo.PosShift s LEFT JOIN dbo.PosShiftCloseSnapshot f ON f.ShiftId=s.Id
+            WHERE s.BusinessDay=@day
+            """, sqlDay, tx, ct));
+        if (counts.OpenShifts != 0)
+            throw Conflict("营业日还有未关班的班次。", "pos_day_shifts_open");
+        if (counts.Shifts == 0)
+            throw Conflict("营业日没有班次。", "pos_day_no_shifts");
+        var tenders = (await db.QueryAsync<PosDayTender>(Cmd("""
+            WITH shifts AS (
+                SELECT s.Id,f.Snapshot FROM dbo.PosShift s
+                LEFT JOIN dbo.PosShiftCloseSnapshot f ON f.ShiftId=s.Id WHERE s.BusinessDay=@day
+            ), sales AS (
+                SELECT m.Method,count(*) Orders,sum(p.Amount) Sales FROM shifts s JOIN dbo.ShopOrder o ON o.PosShiftId=s.Id
+                JOIN dbo.PosPayment p ON p.ShopOrderId=o.Id JOIN dbo.PosPaymentTender m ON m.PaymentId=p.Id GROUP BY m.Method
+            ), refunds AS (
+                SELECT m.Method,count(*) Returns,sum(r.Amount) Refunds FROM shifts s JOIN dbo.PosRefund r ON r.ShiftId=s.Id
+                JOIN dbo.PosPaymentTender m ON m.PaymentId=r.PaymentId GROUP BY m.Method
+            )
+            SELECT methods.Method,COALESCE(sales.Orders,0) Orders,COALESCE(sales.Sales,0) Sales,
+                COALESCE(refunds.Returns,0) Returns,COALESCE(refunds.Refunds,0) Refunds,
+                COALESCE((SELECT sum((Snapshot->methods.Drawer->>'Difference')::numeric) FROM shifts),0) Difference
+            FROM (VALUES ('Cash','Cash'),('AggregateQr','Qr'),('BankCard','Card')) methods(Method,Drawer)
+            LEFT JOIN sales ON sales.Method=methods.Method LEFT JOIN refunds ON refunds.Method=methods.Method
+            """, sqlDay, tx, ct))).ToArray();
+        var at = await db.ExecuteScalarAsync<DateTime>(Cmd("SELECT clock_timestamp()", null, tx, ct));
+        var snapshot = new PosDaySnapshot(day, counts.Shifts, counts.LegacyShifts, at, tenders);
+        await db.ExecuteAsync(Cmd("""
+            INSERT INTO dbo.PosDayCloseSnapshot(BusinessDay,Snapshot) VALUES(@day,CAST(@json AS jsonb))
+            """, new { sqlDay.day, json = JsonSerializer.Serialize(snapshot) }, tx, ct));
+        var shifts = (await db.QueryAsync<PosDayShiftAudit>(Cmd("""
+            SELECT s.Id ShiftId,s.TerminalId,f.Snapshot->>'Reason' Reason
+            FROM dbo.PosShift s LEFT JOIN dbo.PosShiftCloseSnapshot f ON f.ShiftId=s.Id
+            WHERE s.BusinessDay=@day ORDER BY s.Id
+            """, sqlDay, tx, ct))).ToArray();
+        await AuditPosCloseAsync(db, tx, actor, "PosDay", Guid.Empty, "Close", new { report = snapshot, shifts }, ct);
+        return snapshot;
+    }, bindMode: false, ct);
+
+    private static async Task AuditPosCloseAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid actor,
+        string entity, Guid key, string action, object snapshot, CancellationToken ct)
+    {
+        var shopId = await db.ExecuteScalarAsync<int>(Cmd("SELECT GlobalShopId FROM dbo.ShopInstance WHERE Id=1", null, tx, ct));
+        await Audit(db, tx, actor, entity, key, action, new { shopId, snapshot }, ct);
+    }
+
+    private sealed record PosDayShiftCounts(long Shifts, long LegacyShifts, long OpenShifts);
+    private sealed record PosDayShiftAudit(long ShiftId, long TerminalId, string? Reason);
 
     internal static Task<PosShiftSummary> ReconcileQrAsync(NpgsqlConnection db, Guid actor, bool owner, string mode, string key,
         long shiftId, PosQrReconcile input, CancellationToken ct) =>
         WriteAsync(db, actor, mode, "PosShiftQrReconcile", key, new { shiftId, input }, async tx =>
         {
             await db.ExecuteAsync(Cmd("SELECT Id FROM dbo.PosShift WHERE Id=@shiftId FOR UPDATE", new { shiftId }, tx, ct));
-            var summary = await SummaryAsync(db, mode, shiftId, actor, owner, ct, tx);
+            var summary = await ReadShiftSummaryAsync(db, mode, shiftId, actor, owner, ct, tx);
             if (summary.ClosedOnUtc is null)
                 throw Conflict("请先关班。", "pos_shift_open");
+            if (await db.ExecuteScalarAsync<bool>(Cmd("""
+                SELECT EXISTS(SELECT 1 FROM dbo.PosShiftCloseSnapshot WHERE ShiftId=@shiftId)
+                """, new { shiftId }, tx, ct)))
+                throw Conflict("关班快照已冻结。", "pos_shift_closed");
             await SaveQrCheckAsync(db, tx, actor, shiftId, summary.ExpectedQr, input.CountedQr, input.Note, ct);
-            return await SummaryAsync(db, mode, shiftId, actor, owner, ct, tx);
+            return await ReadShiftSummaryAsync(db, mode, shiftId, actor, owner, ct, tx);
         }, bindMode: false, ct);
 
     private static async Task SaveQrCheckAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid actor, long shiftId,
@@ -228,7 +392,6 @@ internal static partial class ShopPos
         if (note?.Length > 500 || (difference != 0 && string.IsNullOrWhiteSpace(note)))
             throw Invalid("扫码金额有差异时须填写不超过 500 字符的说明。");
         await db.ExecuteAsync(Cmd("""
-            UPDATE dbo.PosShift SET ExpectedQr=@expected,CountedQr=@actual,QrDifference=@difference WHERE Id=@shiftId;
             INSERT INTO dbo.PosShiftQrCheck(ShiftId,CountedQr,Difference,Note,Actor)
             VALUES(@shiftId,@actual,@difference,@note,@actor);
             """, new { expected, actual, difference, note, actor, shiftId }, tx, ct));

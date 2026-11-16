@@ -65,6 +65,26 @@ internal static class ShopPosEndpoints
         group.MapPost("/shifts/{id:long}/close", (HttpContext c, long id) => Run(c, false, async (db, actor, owner, ct) =>
             await ShopPos.CloseAsync(db, actor, owner, mode, Key(c), id,
                 await ShopProcurementEndpoints.BodyAsync<PosCloseShift>(c, ct, "关班"), ct), permission: ShopStaffAuthorization.Close));
+        group.MapPost("/shifts/{id:long}/handover", (HttpContext c, long id) => Run(c, false, async (db, actor, owner, ct) =>
+            await ShopPos.HandoverAsync(db, actor, owner, mode, Key(c), id,
+                await ShopProcurementEndpoints.BodyAsync<PosShiftHandover>(c, ct, "交接班"), ct), permission: ShopStaffAuthorization.Close));
+        group.MapGet("/day-cut", async Task<IResult> (HttpContext c) =>
+            await Run(c, false, (db, _, _, ct) => ShopPos.DayCutAsync(db, ct), permission: ShopStaffAuthorization.Close));
+        group.MapPut("/day-cut", async Task<IResult> (HttpContext c) => await Run(c, true, async (db, actor, _, ct) =>
+            await ShopPos.SetDayCutAsync(db, actor, mode, Key(c),
+                await ShopProcurementEndpoints.BodyAsync<PosDayCutChange>(c, ct, "日切时间"), ct), permission: ShopStaffAuthorization.Close));
+        group.MapPost("/days/{day}", (HttpContext c, DateOnly day) => Run(c, false, (db, actor, _, ct) =>
+            ShopPos.CloseDayAsync(db, actor, mode, Key(c), day, ct), permission: ShopStaffAuthorization.Close));
+        group.MapGet("/days/{day}", (HttpContext c, DateOnly day) => Run(c, false, (db, _, _, ct) =>
+            ShopPos.ReadDayAsync(db, day, ct), permission: ShopStaffAuthorization.Close));
+        group.MapGet("/days/{day}/csv", (HttpContext c, DateOnly day) => Run(c, false, async (db, _, _, ct) =>
+        {
+            var report = await ShopPos.ReadDayAsync(db, day, ct);
+            var csv = new System.Text.StringBuilder("BusinessDay,Shifts,LegacyShifts,Method,Orders,Sales,Returns,Refunds,Net,Difference\r\n");
+            foreach (var row in report.Tenders)
+                csv.Append(FormattableString.Invariant($"{day:yyyy-MM-dd},{report.Shifts},{report.LegacyShifts},{row.Method},{row.Orders},{row.Sales:0.0000},{row.Returns},{row.Refunds:0.0000},{row.Net:0.0000},{row.Difference:0.0000}\r\n"));
+            return Results.File(System.Text.Encoding.UTF8.GetBytes(csv.ToString()), "text/csv; charset=utf-8", $"pos-day-{day:yyyy-MM-dd}.csv");
+        }, permission: ShopStaffAuthorization.Close));
         group.MapPost("/shifts/{id:long}/qr-reconcile", (HttpContext c, long id) => Run(c, false, async (db, actor, owner, ct) =>
             await ShopPos.ReconcileQrAsync(db, actor, owner, mode, Key(c), id,
                 await ShopProcurementEndpoints.BodyAsync<PosQrReconcile>(c, ct, "扫码对账"), ct), permission: ShopStaffAuthorization.Close));

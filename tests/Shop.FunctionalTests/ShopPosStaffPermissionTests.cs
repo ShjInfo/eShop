@@ -44,7 +44,7 @@ public sealed partial class ShopOperationsRouteTests
         var viewer = list.EnumerateArray().Single(item => item.GetProperty("userId").GetGuid() == Viewer);
         Assert.IsEmpty(viewer.GetProperty("permissions").EnumerateArray());
         await Read(HttpMethod.Put, update, Owner, new { permissions = new[] { "pos.refund", "pos.price_override", "pos.close" } });
-        Assert.AreEqual(4, (await Permissions(cashier)).Length);
+        Assert.HasCount(4, await Permissions(cashier));
 
         var warehouse = await db.ExecuteScalarAsync<long>("SELECT Id FROM dbo.Warehouse WHERE IsDefault");
         var product = await db.ExecuteScalarAsync<long>("INSERT INTO dbo.Product(Name,Price,TrackInventory) VALUES('F1 fixture',10,true) RETURNING Id");
@@ -69,7 +69,7 @@ public sealed partial class ShopOperationsRouteTests
         var returnPath = pos + $"/sales/{orderId}/returns";
         var refund = new { shiftId, lines = new[] { new { deliveryItemId = sale.GetProperty("lines")[0].GetProperty("deliveryItemId").GetInt64(), quantity = 1 } } };
         await Read(HttpMethod.Post, returnPath, cashier, refund, "refund");
-        await Read(HttpMethod.Post, pos + $"/shifts/{shiftId}/close", cashier, new { countedCash = 0 }, "close");
+        await Read(HttpMethod.Post, pos + $"/shifts/{shiftId}/close", cashier, new { countedCash = 0, countedQr = 0, countedCard = 0 }, "close");
         await Read(HttpMethod.Put, update, Owner, new { permissions = Array.Empty<string>() });
         CollectionAssert.AreEqual(new[] { "pos.cashier" }, await Permissions(cashier));
         await ExpectAsync(client, HttpMethod.Post, returnPath, cashier, HttpStatusCode.Forbidden, refund, "refund");

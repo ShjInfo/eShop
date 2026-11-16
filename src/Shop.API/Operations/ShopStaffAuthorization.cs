@@ -107,7 +107,8 @@ public static class ShopStaffAuthorization
             )
             """, new { personId }, cancellationToken: ct));
 
-    public static Task<string?> GetRoleAsync(NpgsqlConnection db, Guid personId, CancellationToken ct, bool exposeCashier = false) =>
+    public static Task<string?> GetRoleAsync(NpgsqlConnection db, Guid personId, CancellationToken ct, bool exposeCashier = false,
+        NpgsqlTransaction? tx = null) =>
         db.QuerySingleOrDefaultAsync<string>(new CommandDefinition("""
             SELECT CASE WHEN s.OwnerGlobalPersonId=@personId THEN 'Owner'
                 WHEN staff.Role IN ('Accountant','Warehouse','Purchaser') THEN staff.Role
@@ -115,7 +116,7 @@ public static class ShopStaffAuthorization
                 WHEN staff.Role IN ('Viewer','Cashier') THEN 'Viewer' END
             FROM dbo.ShopInstance s LEFT JOIN dbo.ShopStaff staff ON staff.GlobalPersonId=@personId AND staff.IsActive
             WHERE s.Id=1
-            """, new { personId, exposeCashier }, cancellationToken: ct));
+            """, new { personId, exposeCashier }, transaction: tx, cancellationToken: ct));
 
     public static Task<bool> HasRoleAsync(NpgsqlConnection db, Guid personId, string role, CancellationToken ct) =>
         role switch

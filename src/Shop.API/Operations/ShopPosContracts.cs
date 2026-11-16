@@ -11,9 +11,25 @@ internal sealed record PosQrState(long RowVersion, bool Value);
 internal sealed record PosTerminalInput(Guid TerminalKey, string Name, long WarehouseId, decimal TaxRate = 0);
 internal sealed record PosTerminal(long Id, Guid TerminalKey, string Name, string Mode, long WarehouseId, decimal TaxRate);
 internal sealed record PosOpenShift(Guid ShiftKey, long TerminalId, decimal OpeningCash);
-internal sealed record PosCloseShift(decimal CountedCash,
+internal sealed record PosCloseShift(decimal? CountedCash,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? CountedQr = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Note = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Note = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? CountedCard = null);
+internal sealed record PosShiftHandover(Guid NextShiftKey, PosCloseShift Close, decimal? OpeningCash, string? OpeningReason, Guid? NextCashier = null);
+internal sealed record PosShiftHandoverResult(PosShiftCloseSnapshot Closed, PosShift Opened);
+internal sealed record PosShiftCloseSnapshot(long ShiftId, long TerminalId, DateOnly BusinessDay, DateTime ClosedOnUtc,
+    decimal OpeningCash, PosDrawerAmount Cash, PosDrawerAmount Qr, PosDrawerAmount Card, string? Reason);
+internal sealed record PosDrawerAmount(decimal Expected, decimal Counted)
+{
+    public decimal Difference => Counted - Expected;
+}
+internal sealed record PosDayCut(TimeOnly Cutover, DateOnly BusinessDay);
+internal sealed record PosDayCutChange(TimeOnly Cutover);
+internal sealed record PosDayTender(string Method, long Orders, decimal Sales, long Returns, decimal Refunds, decimal Difference)
+{
+    public decimal Net => Sales - Refunds;
+}
+internal sealed record PosDaySnapshot(DateOnly BusinessDay, long Shifts, long LegacyShifts, DateTime ClosedOnUtc, PosDayTender[] Tenders);
 internal sealed record PosQrReconcile(decimal? CountedQr, string? Note);
 internal sealed record PosShift(long Id, Guid ShiftKey, long TerminalId, Guid OpenedBy, decimal OpeningCash,
     DateTime? ClosedOnUtc, decimal? CountedCash, decimal? ExpectedCash);
@@ -53,7 +69,10 @@ internal sealed record PosCouponInfo(string Code, decimal Discount, DateTime Exp
 internal sealed record PosActiveShift(PosShift? Shift, long? LastShiftId = null);
 internal sealed record PosShiftSummary(long Id, DateTime? ClosedOnUtc, decimal OpeningCash, decimal? CountedCash,
     decimal ExpectedCash, decimal CashSales, decimal CashRefunds, decimal CardSales, decimal CardRefunds, decimal QrSales, decimal QrRefunds,
-    decimal ManualQrSales, decimal ManualQrRefunds, decimal ExpectedQr, decimal? CountedQr, decimal? QrDifference, string? QrNote);
+    decimal ManualQrSales, decimal ManualQrRefunds, decimal ExpectedQr, decimal? CountedQr, decimal? QrDifference, string? QrNote)
+{
+    public PosShiftCloseSnapshot? CloseSnapshot { get; init; }
+}
 
 internal static class PosPointPolicy
 {

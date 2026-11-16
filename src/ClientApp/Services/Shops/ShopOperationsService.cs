@@ -24,7 +24,10 @@ public sealed partial class ShopRegistrationService
         SendOperationAsync<T>(shop, HttpMethod.Get, path, null, null, ct);
 
     internal Task<byte[]> DownloadReceiptAsync(ShopOperationsTarget shop, long order, CancellationToken ct) =>
-        SendAsync<byte[]>(HttpMethod.Get, $"/pos/sales/{order}/receipt.pdf", null, null, ct,
+        DownloadPosAsync(shop, $"/pos/sales/{order}/receipt.pdf", ct);
+
+    internal Task<byte[]> DownloadPosAsync(ShopOperationsTarget shop, string path, CancellationToken ct) =>
+        SendAsync<byte[]>(HttpMethod.Get, path, null, null, ct,
             shop.Direct ? "api/shop" : $"api/hosted-shops/{shop.Id}/api/shop", shop.Direct, shopOperation: true,
             readDownload: (response, token) => response.Content.ReadAsByteArrayAsync(token));
 
@@ -65,6 +68,11 @@ public sealed partial class ShopRegistrationService
 [JsonSerializable(typeof(PosShift))]
 [JsonSerializable(typeof(PosOpenShift))]
 [JsonSerializable(typeof(PosCloseShift))]
+[JsonSerializable(typeof(PosShiftHandover))]
+[JsonSerializable(typeof(PosShiftHandoverResult))]
+[JsonSerializable(typeof(PosDaySnapshot))]
+[JsonSerializable(typeof(PosDayCut))]
+[JsonSerializable(typeof(PosDayCutChange))]
 [JsonSerializable(typeof(PosQrReconcile))]
 [JsonSerializable(typeof(PosShiftSummary))]
 [JsonSerializable(typeof(PosActiveShift))]

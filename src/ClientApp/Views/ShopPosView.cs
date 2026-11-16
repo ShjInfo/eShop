@@ -17,6 +17,15 @@ public sealed class ShopPosView : ShopFinancePage
     private readonly Entry _reportShift = Input("PosReportShift", true);
     private readonly Entry _qrCount = Input("PosQrCount", true);
     private readonly Entry _qrNote = Input("PosQrNote");
+    private readonly Entry _countedCash = Input("PosCountedCash", true);
+    private readonly Entry _countedCard = Input("PosCountedCard", true);
+    private readonly Entry _nextOpening = Input("PosNextOpening", true);
+    private readonly Entry _nextReason = Input("PosNextOpeningReason");
+    private readonly Entry _nextCashier = Input("PosNextCashier");
+    private readonly Entry _cutover = Input("PosDayCut");
+    private readonly DatePicker _businessDay = new() { AutomationId = "PosBusinessDay" };
+    private readonly VerticalStackLayout _dayPanel = new() { Spacing = 4 };
+    private bool _dayInitialized;
     private readonly Entry _cash = Input("PosCashCount", true);
     private readonly Entry _barcode = Input("PosBarcode");
     private readonly Entry _member = Input("PosMember");
@@ -139,6 +148,9 @@ public sealed class ShopPosView : ShopFinancePage
         _syncRequested = false;
         _knownBarcodes.Clear();
         _scans.Clear();
+        _dayInitialized = false;
+        _dayPanel.Children.Clear();
+        _countedCash.Text = _countedCard.Text = _nextOpening.Text = _nextReason.Text = _nextCashier.Text = _cutover.Text = "";
         _cash.Text = _reportShift.Text = _qrCount.Text = _qrNote.Text = _receiptId.Text = _returnQuantity.Text = "";
         ResetSale();
     }
@@ -197,10 +209,12 @@ public sealed class ShopPosView : ShopFinancePage
             Editor.Children.Add(Pair(Field("新终端名称", _terminalName), Field("仓库 ID", _warehouse)));
             Editor.Children.Add(Pair(Field("税率（小数）", _tax), Action("登记终端", "PosRegisterTerminal", RegisterTerminalAsync)));
         }
-        Editor.Children.Add(Field("备用金或实点现金", _cash));
+        Editor.Children.Add(Field(FeatureVersion >= 27 ? "开班期初现金" : "备用金或实点现金", _cash));
         Editor.Children.Add(WriteAction("开班", "PosOpenShift", OpenAsync));
         Editor.Children.Add(Action("查看班次 X/Z", "PosShiftSummary", SummaryAsync));
-        if (CanClose)
+        if (CanClose && FeatureVersion >= 27)
+            await AddDrawerControlsAsync(ct);
+        else if (CanClose)
         {
             Editor.Children.Add(Field("实点手工扫码", _qrCount));
             Editor.Children.Add(Field("扫码差异说明", _qrNote));
@@ -266,7 +280,7 @@ public sealed class ShopPosView : ShopFinancePage
             _lastShift = state.LastShiftId;
         }
         ct.ThrowIfCancellationRequested();
-        _shiftStatus.Text = _shift is null ? "未开班" : $"营业中 · 班次 #{_shift.Id}";
+        ShowCurrentShift();
         if (_shift is not null)
             _lastShift = _shift.Id;
     }
@@ -299,25 +313,182 @@ public sealed class ShopPosView : ShopFinancePage
         _shift = await Post<PosOpenShift, PosShift>("/pos/shifts", new(key, terminal.Id, opening), key.ToString("N"), ct);
         _pending.Remove("open");
         _lastShift = _shift.Id;
-        _shiftStatus.Text = $"营业中 · 班次 #{_shift.Id}";
+        ShowCurrentShift();
         Message("开班成功。");
+    }
+
+    private void ShowCurrentShift() => _shiftStatus.Text = _shift is null ? "未开班" :
+        $"营业中 · 班次 #{_shift.Id} · 收银员 {_shift.OpenedBy}";
+
+    private async Task AddDrawerControlsAsync(CancellationToken ct)
+    {
+        var calendar = await Get<PosDayCut>("/pos/day-cut", ct);
+        ct.ThrowIfCancellationRequested();
+        if (!_dayInitialized)
+        {
+            _businessDay.Date = calendar.BusinessDay.ToDateTime(TimeOnly.MinValue);
+            _dayInitialized = true;
+        }
+        Editor.Children.Add(Heading("关班与交接班"));
+        Editor.Children.Add(Pair(Field("实点现金", _countedCash), Field("实点扫码", _qrCount)));
+        Editor.Children.Add(Pair(Field("实点银行卡", _countedCard), Field("差异原因（有差异时必填）", _qrNote)));
+        Editor.Children.Add(WriteAction("关班", "PosCloseShift", CloseAsync));
+        Editor.Children.Add(Pair(Field("新班期初现金（留空承接实点）", _nextOpening), Field("调整期初原因", _nextReason)));
+        Editor.Children.Add(Field("接班人 ID（留空为本人）", _nextCashier));
+        Editor.Children.Add(WriteAction("交接班", "PosHandover", HandoverAsync));
+        Editor.Children.Add(Heading("营业日日结"));
+        Editor.Children.Add(Field("营业日", _businessDay));
+        Editor.Children.Add(Pair(WriteAction("生成日结", "PosDayClose", token => ShowDayAsync(true, token)),
+            Action("查看日结", "PosDayRead", token => ShowDayAsync(false, token))));
+        Editor.Children.Add(Action("导出 CSV", "PosDayCsv", ExportDayAsync));
+        if (Role == "Owner")
+        {
+            _cutover.Text = calendar.Cutover.ToString("HH:mm", CultureInfo.InvariantCulture);
+            Editor.Children.Add(Pair(Field("营业日切换时间（北京时间 HH:mm）", _cutover),
+                WriteAction("保存日切时间", "PosSaveDayCut", SaveDayCutAsync)));
+        }
+        Editor.Children.Add(_dayPanel);
+    }
+
+    private async Task EnsureCashSyncedAsync(long shift, CancellationToken ct)
+    {
+        await SyncCashAsync(ct);
+        if ((await _cashQueue.ReadAsync(_saleScope, CurrentOperationsShop.Direct, ct)).Any(sale => sale.ShiftId == shift))
+            throw new FormatException("该班次仍有现金单待入账，请先同步再关班。");
+    }
+
+    private async Task<PosCloseShift> ConfirmDrawerAsync(long shift, string title, CancellationToken ct)
+    {
+        await EnsureCashSyncedAsync(shift, ct);
+        var input = new PosCloseShift(Amount(_countedCash.Text, "实点现金"), Amount(_qrCount.Text, "实点扫码"),
+            _qrNote.Text?.Trim(), Amount(_countedCard.Text, "实点银行卡"));
+        var current = await Get<PosShiftSummary>($"/pos/shifts/{shift}/summary", ct);
+        ct.ThrowIfCancellationRequested();
+        var cash = new PosDrawerAmount(current.ExpectedCash, input.CountedCash.Value);
+        var qr = new PosDrawerAmount(current.QrSales - current.QrRefunds, input.CountedQr.Value);
+        var card = new PosDrawerAmount(current.CardSales - current.CardRefunds, input.CountedCard.Value);
+        if ((cash.Difference != 0 || qr.Difference != 0 || card.Difference != 0) && string.IsNullOrWhiteSpace(input.Note))
+            throw new FormatException("存在差异，请先填写差异原因。");
+        var ok = await DisplayAlertAsync(title, $"{DrawerLine("现金", cash)}\n{DrawerLine("扫码", qr)}\n{DrawerLine("银行卡", card)}"
+            + (string.IsNullOrWhiteSpace(input.Note) ? "" : $"\n原因 {input.Note}"), "确认", "取消");
+        ct.ThrowIfCancellationRequested();
+        return ok ? input : null;
     }
 
     private async Task CloseAsync(CancellationToken ct)
     {
         var shift = RequireShift();
-        await SyncCashAsync(ct);
-        if ((await _cashQueue.ReadAsync(_saleScope, CurrentOperationsShop.Direct, ct)).Any(sale => sale.ShiftId == shift))
-            throw new FormatException("该班次仍有现金单待入账，请先同步再关班。");
+        if (FeatureVersion >= 27)
+        {
+            var input = await ConfirmDrawerAsync(shift, "确认关班", ct);
+            if (input is null) return;
+            var fingerprint = ShopRegistrationService.OperationFingerprint(input);
+            var requestKey = OperationKey("close", $"{shift}|{fingerprint}");
+            await Post<PosCloseShift, PosShift>($"/pos/shifts/{shift}/close", input, requestKey.ToString("N"), ct);
+            await ShowClosedAsync(shift, ct);
+            return;
+        }
+        await EnsureCashSyncedAsync(shift, ct);
         var counted = Amount(_cash.Text, "实点现金");
         var qr = ReadQrCheck(allowMissing: true);
         var key = OperationKey("close", $"{shift}|{counted}|{qr.CountedQr}|{qr.Note}");
         await Post<PosCloseShift, PosShift>($"/pos/shifts/{shift}/close", new(counted, qr.CountedQr, qr.Note), key.ToString("N"), ct);
+        await ShowClosedAsync(shift, ct);
+    }
+
+    private async Task ShowClosedAsync(long shift, CancellationToken ct)
+    {
         _pending.Remove("close");
         _shift = null;
         _shiftStatus.Text = $"已关班 · 班次 #{shift}";
         await SummaryAsync(ct);
         Message("关班成功。");
+    }
+
+    private async Task HandoverAsync(CancellationToken ct)
+    {
+        var shift = RequireShift();
+        decimal? opening = string.IsNullOrWhiteSpace(_nextOpening.Text) ? null : Amount(_nextOpening.Text, "新班期初现金");
+        Guid? cashier = null;
+        if (!string.IsNullOrWhiteSpace(_nextCashier.Text))
+        {
+            if (!Guid.TryParse(_nextCashier.Text, out var parsed) || parsed == Guid.Empty)
+                throw new FormatException("接班人 ID 无效。");
+            cashier = parsed;
+        }
+        var close = await ConfirmDrawerAsync(shift, "确认交接班", ct);
+        if (close is null) return;
+        var reason = _nextReason.Text?.Trim();
+        var input = new PosShiftHandover(Guid.Empty, close, opening, reason, cashier);
+        var key = OperationKey("handover", $"{shift}|{ShopRegistrationService.OperationFingerprint(input)}");
+        var result = await Post<PosShiftHandover, PosShiftHandoverResult>($"/pos/shifts/{shift}/handover",
+            input with { NextShiftKey = key }, key.ToString("N"), ct);
+        _pending.Remove("handover");
+        var next = result.Opened;
+        _lastShift = next.Id;
+        _shift = next.OpenedBy == _saleScope.Cashier ? next : null;
+        _countedCash.Text = _countedCard.Text = _qrCount.Text = _qrNote.Text = _nextOpening.Text = _nextReason.Text = _nextCashier.Text = "";
+        _shiftStatus.Text = $"已交接 · 新班次 #{next.Id} · 收银员 {next.OpenedBy}";
+        RenderDrawer(result.Closed);
+        Message("交接班成功。");
+    }
+
+    private string SelectedDay() => _businessDay.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+        ?? throw new FormatException("请选择营业日。");
+
+    private async Task ShowDayAsync(bool close, CancellationToken ct)
+    {
+        var day = SelectedDay();
+        if (close && !await DisplayAlertAsync("确认日结", $"生成 {day} 的只读快照。日结后该营业日停止开班。", "日结", "取消"))
+            return;
+        ct.ThrowIfCancellationRequested();
+        var path = $"/pos/days/{day}";
+        var row = close ? await Post<object, PosDaySnapshot>(path, null, OperationKey("day-close", day).ToString("N"), ct)
+            : await Get<PosDaySnapshot>(path, ct);
+        if (close) _pending.Remove("day-close");
+        _dayPanel.Children.Clear();
+        _dayPanel.Children.Add(Text($"{row.BusinessDay:yyyy-MM-dd} · 班次 {row.Shifts} · 订单 {row.Tenders.Sum(t => t.Orders)}"
+            + $" · 销售 {Money(row.Tenders.Sum(t => t.Sales))} · 退款 {Money(row.Tenders.Sum(t => t.Refunds))}"
+            + $" · 差异合计 {Money(row.Tenders.Sum(t => t.Difference))}", "PosDayTotals"));
+        foreach (var tender in row.Tenders)
+        {
+            var name = tender.Method switch { "Cash" => "现金", "AggregateQr" => "扫码", _ => "银行卡" };
+            _dayPanel.Children.Add(Text($"{name} · 销售 {Money(tender.Sales)} · 退款 {Money(tender.Refunds)}"
+                + $" · 净额 {Money(tender.Net)} · 差异 {Money(tender.Difference)}"));
+        }
+        if (row.LegacyShifts != 0)
+            _dayPanel.Children.Add(Text($"含 {row.LegacyShifts} 个旧版班次，差异合计仅包含有完整关班快照的班次。"));
+    }
+
+    private async Task ExportDayAsync(CancellationToken ct)
+    {
+        var day = SelectedDay();
+        using var stream = new MemoryStream(await DownloadPos($"/pos/days/{day}/csv", ct));
+        var result = await CommunityToolkit.Maui.Storage.FileSaver.Default.SaveAsync($"pos-day-{day}.csv", stream, ct);
+        if (result.IsSuccessful) Message("CSV 已保存。");
+        else if (result.Exception is not OperationCanceledException) throw new FormatException("CSV 保存失败，请重试。");
+    }
+
+    private async Task SaveDayCutAsync(CancellationToken ct)
+    {
+        if (!TimeOnly.TryParseExact(_cutover.Text, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var cutover))
+            throw new FormatException("日切时间请填写 HH:mm。");
+        var key = OperationKey("day-cut", cutover.ToString("HH:mm", CultureInfo.InvariantCulture));
+        var calendar = await Put<PosDayCutChange, PosDayCut>("/pos/day-cut", new(cutover), ct, key.ToString("N"));
+        _pending.Remove("day-cut");
+        _businessDay.Date = calendar.BusinessDay.ToDateTime(TimeOnly.MinValue);
+        Message("日切时间已保存，对新开班次生效。");
+    }
+
+    private static string DrawerLine(string name, PosDrawerAmount amount) =>
+        $"{name} · 应点 {Money(amount.Expected)} · 实点 {Money(amount.Counted)} · 差异 {Money(amount.Difference)}";
+
+    private void RenderDrawer(PosShiftCloseSnapshot drawer)
+    {
+        _summaryPanel.Children.Clear();
+        _summaryPanel.Children.Add(Text($"Z 关班 · 班次 #{drawer.ShiftId} · 营业日 {drawer.BusinessDay:yyyy-MM-dd}\n"
+            + $"{DrawerLine("现金", drawer.Cash)}\n{DrawerLine("扫码", drawer.Qr)}\n{DrawerLine("银行卡", drawer.Card)}"
+            + (drawer.Reason is null ? "" : $"\n原因 {drawer.Reason}"), "PosDrawerSnapshot"));
     }
 
     private PosQrReconcile ReadQrCheck(bool allowMissing = false) => new(
@@ -341,6 +512,11 @@ public sealed class ShopPosView : ShopFinancePage
     private async Task ShowSummaryAsync(long shift, CancellationToken ct)
     {
         var row = await Get<PosShiftSummary>($"/pos/shifts/{shift}/summary", ct);
+        if (row.CloseSnapshot is { } drawer)
+        {
+            RenderDrawer(drawer);
+            return;
+        }
         _summaryPanel.Children.Clear();
         _summaryPanel.Children.Add(Text($"{(row.ClosedOnUtc.HasValue ? "Z 关班" : "X 班中")} · 班次 #{row.Id}\n"
             + $"备用金 {Money(row.OpeningCash)} · 现金销售/退款 {Money(row.CashSales)} / {Money(row.CashRefunds)}\n"
