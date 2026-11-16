@@ -245,7 +245,12 @@ public sealed partial class ShopPosView : ShopFinancePage
         Editor.Children.Add(_scanStatus);
         Editor.Children.Add(_matches);
         Editor.Children.Add(_cartPanel);
-        Editor.Children.Add(Pair(Field("会员码", _member), Action("查询会员", "PosFindMember", ct => MemberAsync(false, ct))));
+        var findMember = Action("查询会员", "PosFindMember", ct => MemberAsync(false, ct));
+        View memberActions = findMember;
+        if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
+            memberActions = new HorizontalStackLayout { Spacing = 8, Children =
+                { findMember, Action("扫会员码", "PosScanMember", ct => OpenBarcodeCameraAsync(ct, member: true)) } };
+        Editor.Children.Add(Pair(Field("会员码", _member), memberActions));
         Editor.Children.Add(WriteAction("登记会员", "PosRegisterMember", ct => MemberAsync(true, ct)));
         if (FeatureVersion >= 28)
         {
@@ -569,7 +574,11 @@ public sealed partial class ShopPosView : ShopFinancePage
         await RunAsync(ScanAsync);
     }
 
-    private async Task OpenBarcodeCameraAsync(CancellationToken ct)
+    private bool _scanMember;
+
+    private Task OpenBarcodeCameraAsync(CancellationToken ct) => OpenBarcodeCameraAsync(ct, member: false);
+
+    private async Task OpenBarcodeCameraAsync(CancellationToken ct, bool member)
     {
         if (_saleScope is null || _cameraScanner?.IsVisible == true)
             return;
@@ -578,6 +587,12 @@ public sealed partial class ShopPosView : ShopFinancePage
         ct.ThrowIfCancellationRequested();
         if (!granted)
         {
+            if (member)
+            {
+                await DisplayAlertAsync("需要相机权限", "请在系统设置中允许相机，或继续手输会员码。", "继续输入");
+                if (!ct.IsCancellationRequested) _member.Focus();
+                return;
+            }
             _scanStatus.Text = "相机权限未开启。可在系统设置中允许相机，或继续手动输入。";
             var useGallery = await DisplayAlertAsync("需要相机权限", _scanStatus.Text, "从相册选择", "继续输入");
             ct.ThrowIfCancellationRequested();
@@ -593,6 +608,19 @@ public sealed partial class ShopPosView : ShopFinancePage
             _cameraScanner = new BarcodeScannerView { IsVisible = false, ZIndex = 100 };
             _cameraScanner.BarcodeDetected += async value =>
             {
+                if (_scanMember)
+                {
+                    var code = PosBarcode.Normalize(value);
+                    if (!IsLinkedMemberCode(code))
+                    {
+                        _memberStatus.Text = "未识别到店铺会员码，请重扫或手动输入。";
+                        _member.Focus();
+                        return;
+                    }
+                    _member.Text = code.ToUpperInvariant();
+                    await RunAsync(token => MemberAsync(false, token));
+                    return;
+                }
                 _barcode.Text = value;
                 await SubmitBarcodeAsync();
             };
@@ -603,7 +631,9 @@ public sealed partial class ShopPosView : ShopFinancePage
             PageSurface.Children.Add(_cameraScanner);
         }
 
-        _barcode.Unfocus();
+        _scanMember = member;
+        if (member) _member.Unfocus();
+        else _barcode.Unfocus();
         _cameraScanner.Open(useCamera: granted);
     }
 
@@ -611,8 +641,7 @@ public sealed partial class ShopPosView : ShopFinancePage
     {
         while (_scans.TryDequeue(out var code))
         {
-            if (FeatureVersion >= 28 && code.Length == 32 && code.StartsWith("M-", StringComparison.OrdinalIgnoreCase)
-                && code.AsSpan(2).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0)
+            if (FeatureVersion >= 28 && IsLinkedMemberCode(code))
             {
                 _member.Text = code.ToUpperInvariant();
                 await MemberAsync(false, ct);
@@ -621,6 +650,10 @@ public sealed partial class ShopPosView : ShopFinancePage
             await FindAsync(code, true, ct);
         }
     }
+
+    private static bool IsLinkedMemberCode(string code) =>
+        code.Length == 32 && code.StartsWith("M-", StringComparison.OrdinalIgnoreCase) &&
+        code.AsSpan(2).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0;
 
     private async Task FindAsync(string code, bool scanner, CancellationToken ct)
     {

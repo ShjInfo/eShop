@@ -63,7 +63,7 @@ internal static partial class ShopPos
             throw Invalid("付款商品不存在。");
         var member = await FindMemberAsync(db, tx, sale.MemberCode, ct);
         if (sale.RedeemPoints > 0 && (member is null ||
-            await db.ExecuteScalarAsync<long>(Cmd("SELECT Balance FROM dbo.MemberPointAccount WHERE Id=@member", new { member }, tx, ct)) < sale.RedeemPoints))
+            await db.ExecuteScalarAsync<long>(Cmd("SELECT dbo.member_point_available(@member)", new { member }, tx, ct)) < sale.RedeemPoints))
             throw Conflict("会员可用积分不足。", "pos_points_insufficient");
         var coupon = await FindCouponAsync(db, tx, sale.CouponCode, ct);
         var couponDiscount = coupon?.Discount ?? 0;

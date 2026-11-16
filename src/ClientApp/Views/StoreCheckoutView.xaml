@@ -62,10 +62,11 @@
      <Button Grid.Column="1" Text="使用优惠券" Style="{StaticResource Action}" Command="{Binding ApplyCouponCommand}"/>
      <Button Grid.Column="2" Text="移除优惠券" Style="{StaticResource Action}" Command="{Binding RemoveCouponCommand}"/>
     </Grid>
+    <Entry Text="{Binding PointInput}" Placeholder="积分抵扣（100 分抵 1 元，可留空）" Keyboard="Numeric" MaxLength="16" AutomationId="StoreCheckoutPoints"/>
     <Label Text="{Binding Cart.CouponProblem}" LineBreakMode="WordWrap"/>
     <Label Text="{money:Money Cart.Subtotal, SourceCurrencyPath=Cart.CurrencyCode, Prefix='商品小计：'}"/>
     <Label Text="{money:Money Cart.CouponDiscount, SourceCurrencyPath=Cart.CurrencyCode, Prefix='优惠券减免：'}"/>
-    <Label Text="{money:Money Cart.Total, SourceCurrencyPath=Cart.CurrencyCode, Prefix='应付金额：'}" FontSize="20" FontAttributes="Bold"/>
+    <Label Text="{Binding TotalText}" FontSize="20" FontAttributes="Bold"/>
     <Label Text="当前运费为 0，提交时将重新核对价格、优惠券和库存。"/>
     <Entry Text="{Binding Recipient}" Placeholder="收件人（必填）" MaxLength="100"/>
     <Entry Text="{Binding Phone}" Placeholder="联系电话（必填）" Keyboard="Telephone" MaxLength="50"/>

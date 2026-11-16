@@ -24,10 +24,13 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     [ObservableProperty] private string _phone="";
     [ObservableProperty] private string _address="";
     [ObservableProperty] private string _couponInput="";
+    [ObservableProperty] private string _pointInput="";
     public bool HasShop=>CurrentShop is not null;
     public bool HasCart=>Cart is not null;
     public bool CanSubmit=>!IsWorking&&Cart?.CanCheckout==true&&!string.IsNullOrWhiteSpace(Recipient)&&!string.IsNullOrWhiteSpace(Phone)&&!string.IsNullOrWhiteSpace(Address);
-    public string TotalText=>Cart is null?"":$"应付金额：{eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(Cart.Total,Cart.CurrencyCode)}";
+    public string TotalText=>Cart is null?"":$"应付金额：{eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(
+        Cart.Total-(Cart.CurrencyCode=="CNY" && long.TryParse(PointInput,out var points) && points>0 && points/100m<Cart.Total ? points/100m : 0),Cart.CurrencyCode)}";
+    partial void OnPointInputChanged(string value)=>OnPropertyChanged(nameof(TotalText));
     partial void OnCartChanged(StoreCart value){OnPropertyChanged(nameof(HasCart));OnPropertyChanged(nameof(CanSubmit));OnPropertyChanged(nameof(TotalText));}
     partial void OnCurrentShopChanged(ShopDirectoryEntry value)=>OnPropertyChanged(nameof(HasShop));
     partial void OnIsWorkingChanged(bool value)=>OnPropertyChanged(nameof(CanSubmit));
@@ -59,7 +62,7 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
                 if(string.IsNullOrWhiteSpace(user?.UserId)||user.IsGuest)throw new InvalidOperationException("请先使用注册客户账号登录。");
                 if(_subject is not null&&_subject!=user.UserId)
                 {
-                    _subject=user.UserId;_pending=null;Cart=null;CurrentShop=null;Orders.Clear();Shops.Clear();Bundles.Clear();Receipt=Recipient=Phone=Address=CouponInput="";
+                    _subject=user.UserId;_pending=null;Cart=null;CurrentShop=null;Orders.Clear();Shops.Clear();Bundles.Clear();Receipt=Recipient=Phone=Address=CouponInput=PointInput="";
                     throw new InvalidOperationException("账号已切换，已清除上一账号的结算信息，请重新加载店铺列表。");
                 }
                 _subject=user.UserId;
@@ -73,7 +76,7 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     private async Task LoadAsync(CancellationToken ct)
     {
         if(CurrentShop is null)return;
-        Cart=null;Bundles.Clear();CouponInput="";
+        Cart=null;Bundles.Clear();CouponInput=PointInput="";
         try
         {
             Cart=await service.GetStoreCartAsync(CurrentShop.Id,ct);
@@ -117,7 +120,12 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     {
         if(CurrentShop is null||Cart?.CanCheckout!=true)return;
         if(string.IsNullOrWhiteSpace(Recipient)||string.IsNullOrWhiteSpace(Phone)||string.IsNullOrWhiteSpace(Address)){Message="请填写收件人、联系电话和收货地址。";return;}
-        var request=_pending??new StoreCheckoutRequest(Guid.NewGuid(),Cart.Revision,Cart.Total,new(Recipient.Trim(),Phone.Trim(),Address.Trim())){ExpectedQuote=Cart.Quote};
+        var points=0L;
+        if(_pending is null && !string.IsNullOrWhiteSpace(PointInput) &&
+            (!long.TryParse(PointInput,out points) || points<0 || (points>0 && (Cart.CurrencyCode!="CNY" || points/100m>=Cart.Total))))
+        {Message="请输入有效的积分数。每 100 分抵 1 元，需保留正数待付款金额。";return;}
+        var request=_pending??new StoreCheckoutRequest(Guid.NewGuid(),Cart.Revision,Cart.Total-points/100m,
+            new(Recipient.Trim(),Phone.Trim(),Address.Trim())){ExpectedQuote=Cart.Quote,RedeemPoints=points};
         if(!await dialogs.ShowConfirmationAsync($"店铺：{CurrentShop.Name}\n金额：{eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(request.ExpectedTotal,Cart.CurrencyCode)}\n收件人：{request.Shipping.Recipient}\n地址：{request.Shipping.Address}\n\n提交后生成待付款订单并预留库存，尚不会扣款。","确认下单","提交订单","返回修改"))return;
         ct.ThrowIfCancellationRequested();_pending=request;
         try

@@ -152,7 +152,11 @@ public sealed partial class HostedShopCommerce(string connectionString)
         if(cart.Items.FirstOrDefault(line=>line.PricingProblem is not null)?.PricingProblem is { } pricingProblem)
             throw new ShopRegistrationException(pricingProblem,409);
         if(!cart.CanCheckout)throw new ShopRegistrationException("购物车为空或商品已下架、库存不足，请刷新后修改。",409);
-        if(cart.Total!=request.ExpectedTotal
+        var pointDiscount=PosPointPolicy.Discount(request.RedeemPoints);
+        if(request.RedeemPoints<0 || (request.RedeemPoints>0 && (!writeState.InventoryEnabled ||
+            cart.CurrencyCode!="CNY" || pointDiscount>=cart.Total)))
+            throw new ShopRegistrationException("积分抵扣无效。请保留正数待付款金额。",409);
+        if(cart.Total-pointDiscount!=request.ExpectedTotal
             || ((request.ExpectedQuote is not null || cart.CouponCode is not null || cart.Items.Any(line => line.BundleId is not null || line.AttributeValueIds.Length>0))
                 && !string.Equals(cart.Quote,request.ExpectedQuote,StringComparison.Ordinal)))throw new ShopRegistrationException("商品价格已变化，请刷新并确认最新金额。",409);
         await db.ExecuteAsync(new CommandDefinition("INSERT INTO dbo.Customer(GlobalPersonId) VALUES(@person) ON CONFLICT(GlobalPersonId) DO NOTHING",new{person},tx,cancellationToken:ct));
@@ -165,8 +169,14 @@ public sealed partial class HostedShopCommerce(string connectionString)
                 CurrencyCode,Subtotal,DiscountAmount,PayableAmount,OrderStatus,PaymentStatus,ShippingAddressJson,StockPaymentDeadline)
             VALUES(@RequestId,@RequestId,@RequestId,@customer,@person,@number,@CurrencyCode,@Subtotal,@CouponDiscount,@Total,1,0,@address,
                 CASE WHEN @InventoryEnabled THEN clock_timestamp()+interval '15 minutes' END) RETURNING Id;
-            """,new{request.RequestId,customer,person,number,cart.CurrencyCode,cart.Subtotal,cart.CouponDiscount,cart.Total,address,writeState.InventoryEnabled},tx,cancellationToken:ct));
+            """,new{request.RequestId,customer,person,number,cart.CurrencyCode,cart.Subtotal,CouponDiscount=cart.CouponDiscount+pointDiscount,Total=cart.Total-pointDiscount,address,writeState.InventoryEnabled},tx,cancellationToken:ct));
         await SaveOrderItemsAsync(db,tx,orderId,cart.Items,writeState.InventoryEnabled,ct);
+        if(request.RedeemPoints>0)
+        {
+            try { await ShopPos.RedeemOnlinePointsAsync(db,tx,person,orderId,request.RedeemPoints,ct); }
+            catch(ShopOperationException ex) when(ex.Type=="pos_points_insufficient")
+            { throw new ShopRegistrationException(ex.Message,ex.StatusCode); }
+        }
         await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",request.RequestId,"Checkout",person,null,
             new { OrderStatus = 1, InventoryEnabled = writeState.InventoryEnabled, LineCount = cart.Items.Count },ct);
         await db.ExecuteAsync(new CommandDefinition("""
@@ -197,10 +207,13 @@ public sealed partial class HostedShopCommerce(string connectionString)
                 ? JsonSerializer.Deserialize<StoreSelectedAttribute[]>(attributes) ?? [] : []
         }).ToList();
         var details=await db.QuerySingleAsync<OrderCoupon>(new CommandDefinition("""
-            SELECT r.CouponCode,o.DiscountAmount,o.StockPaymentDeadline FROM dbo.HostedCheckoutRequest r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId
+            SELECT r.CouponCode,o.DiscountAmount-COALESCE(p.Points,0)/100.0 DiscountAmount,o.StockPaymentDeadline,
+                COALESCE(p.Points,0) PointsRedeemed
+            FROM dbo.HostedCheckoutRequest r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId
+            LEFT JOIN dbo.OnlinePointRedemption p ON p.ShopOrderId=o.Id
             WHERE r.Subject=@subject AND r.RequestId=@id
             """,new{subject,id},tx,cancellationToken:ct));
-        return order with{Items=items,CouponCode=details.CouponCode,CouponDiscount=details.DiscountAmount,StockPaymentDeadline=details.StockPaymentDeadline};
+        return order with{Items=items,CouponCode=details.CouponCode,CouponDiscount=details.DiscountAmount,StockPaymentDeadline=details.StockPaymentDeadline,PointsRedeemed=details.PointsRedeemed};
     }
     public async Task<List<StoreOrder>> OrdersAsync(string subject,CancellationToken ct)
     {
@@ -237,6 +250,7 @@ public sealed partial class HostedShopCommerce(string connectionString)
                 await ReleaseOrderStockAsync(db,tx,order.Id,ct);
             else
                 await RestoreStockAsync(db,tx,order.Id,ct);
+            await ShopPos.RestoreOnlinePointsAsync(db,tx,order.Id,1,ct);
             await db.ExecuteAsync(new CommandDefinition(
                 "UPDATE dbo.ShopOrder SET OrderStatus=4,UpdatedOnUtc=CURRENT_TIMESTAMP WHERE Id=@Id",
                 order,tx,cancellationToken:ct));
@@ -250,7 +264,7 @@ public sealed partial class HostedShopCommerce(string connectionString)
         int AvailableStock,bool Published,bool Deleted,bool KeyMatches,bool TrackInventory,bool AllowsCoupons,string? VariantJson,string AttributeIdsJson);
     private sealed record OrderItem(int ProductId,string ProductName,decimal UnitPrice,int Quantity,decimal Total,string? AttributeSnapshotJson);
     private sealed record PriorRequest(string Subject,byte[] RequestHash,long ShopOrderId);
-    private sealed record OrderCoupon(string? CouponCode,decimal DiscountAmount,DateTime? StockPaymentDeadline);
+    private sealed record OrderCoupon(string? CouponCode,decimal DiscountAmount,DateTime? StockPaymentDeadline,long PointsRedeemed);
     private sealed record CartShop(string DefaultCurrencyCode,bool InventoryEnabled);
     private sealed record CancelOrder(long Id,Guid ShopOrderKey,Guid? GlobalPersonId,int OrderStatus,int PaymentStatus);
 }

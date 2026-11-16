@@ -71,7 +71,7 @@ internal static partial class ShopPos
     private static async Task<PosMemberIdentity> GetOrEnrollMemberAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid person, CancellationToken ct)
     {
         var existing = await db.QuerySingleOrDefaultAsync<PosMemberIdentity>(Cmd(
-            "SELECT MemberCode,Balance FROM dbo.MemberPointAccount WHERE PersonId=@person", new { person }, tx, ct));
+            "SELECT MemberCode,dbo.member_point_expire(Id) Balance FROM dbo.MemberPointAccount WHERE PersonId=@person", new { person }, tx, ct));
         if (existing is not null)
             return existing;
         // Serialize enrollment for the same person so concurrent retries keep the code.
@@ -111,6 +111,39 @@ internal static partial class ShopPos
         await Audit(db, tx, actor, "OnlineLoyalty", refund, "ReverseEarn", new { order, earned }, ct);
     }
 
+    internal static async Task RedeemOnlinePointsAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid person,
+        long order, long points, CancellationToken ct)
+    {
+        var account = await db.ExecuteScalarAsync<long?>(Cmd(
+            "SELECT Id FROM dbo.MemberPointAccount WHERE PersonId=@person", new { person }, tx, ct))
+            ?? throw Conflict("会员可用积分不足。", "pos_points_insufficient");
+        var key = Guid.NewGuid();
+        await PostPointsAsync(db, tx, account, order, key, 0, points, ct);
+        await db.ExecuteAsync(Cmd("""
+            INSERT INTO dbo.OnlinePointRedemption(ShopOrderId,AccountId,Points) VALUES(@order,@account,@points)
+            """, new { order, account, points }, tx, ct));
+        await Audit(db, tx, person, "OnlineLoyalty", key, "Redeem", new { order, points }, ct);
+    }
+
+    internal static async Task RestoreOnlinePointsAsync(NpgsqlConnection db, NpgsqlTransaction tx, long order,
+        decimal fraction, CancellationToken ct)
+    {
+        var restoration = await db.QuerySingleOrDefaultAsync<PointRestoration>(Cmd("""
+            WITH prior AS (
+                SELECT AccountId,Restored,GREATEST(0,floor(Points*@fraction)::bigint-Restored) Credit
+                FROM dbo.OnlinePointRedemption WHERE ShopOrderId=@order FOR UPDATE
+            )
+            UPDATE dbo.OnlinePointRedemption d SET Restored=d.Restored+prior.Credit FROM prior
+            WHERE d.ShopOrderId=@order AND prior.Credit>0 RETURNING prior.AccountId,prior.Credit
+            """, new { order, fraction }, tx, ct));
+        if (restoration is null) return;
+        var key = Guid.NewGuid();
+        await PostPointsAsync(db, tx, restoration.AccountId, order, key, 0, -restoration.Credit, ct);
+        await ShopAuditWriter.WriteAsync(db, tx, "OnlineLoyalty", key, "Restore", null, null,
+            new { order, restoration.Credit }, ct);
+    }
+
+    private sealed record PointRestoration(long AccountId, long Credit);
     private sealed record OnlinePointCredit(long AccountId, decimal PaidAmount);
 
     internal static async Task<PosCustomerOrderRow[]> CustomerOrdersAsync(NpgsqlConnection db, Guid person,

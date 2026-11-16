@@ -72,7 +72,7 @@ internal static partial class ShopPos
         ?? throw new ShopOperationException("班次不存在。", 404, "pos_shift_not_found");
 
     internal static async Task<PosMember> MemberAsync(NpgsqlConnection db, string code, CancellationToken ct) =>
-        await db.QuerySingleOrDefaultAsync<PosMember>(Cmd("SELECT MemberCode Code,Balance FROM dbo.MemberPointAccount WHERE MemberCode=@code",
+        await db.QuerySingleOrDefaultAsync<PosMember>(Cmd("SELECT MemberCode Code,dbo.member_point_available(Id) Balance FROM dbo.MemberPointAccount WHERE MemberCode=@code",
             new { code = Code(code) }, null, ct)) ?? throw new ShopOperationException("会员不存在。", 404, "pos_member_not_found");
 
     internal static Task<PosMember> RegisterMemberAsync(NpgsqlConnection db, Guid actor, string mode, string key,
@@ -128,21 +128,15 @@ internal static partial class ShopPos
             new { code = Code(raw) }, tx, ct)) ?? throw new ShopOperationException("会员不存在。", 404, "pos_member_not_found");
     }
 
-    private static async Task PostPointsAsync(NpgsqlConnection db, NpgsqlTransaction tx, long account, long order, Guid key,
+    internal static async Task PostPointsAsync(NpgsqlConnection db, NpgsqlTransaction tx, long account, long order, Guid key,
         long earned, long redeemed, CancellationToken ct)
     {
         if (earned == 0 && redeemed == 0)
             return;
         var args = new { account, order, key, earned, redeemed };
-        if (await db.ExecuteAsync(Cmd("""
-            UPDATE dbo.MemberPointAccount SET Balance=Balance+@earned-@redeemed
-            WHERE Id=@account AND (@redeemed<=0 OR Balance>=@redeemed)
-            """, args, tx, ct)) == 0)
-            throw Conflict("会员可用积分不足。", "pos_points_insufficient");
-        await db.ExecuteAsync(Cmd("""
-            INSERT INTO dbo.MemberPointTransaction(AccountId,ShopOrderId,EventKey,Earned,Redeemed)
-            VALUES(@account,@order,@key,@earned,@redeemed)
-            """, args, tx, ct));
+        if (!await db.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT dbo.member_point_post(@account,@order,@key,@earned,@redeemed)", args, tx, ct)))
+            throw Conflict("会员可用积分不足。若退款形成积分欠额，新积分会优先抵扣。", "pos_points_insufficient");
     }
 
     private static string Code(string? raw)

@@ -202,6 +202,7 @@ internal static class ShopOnlineStock
         await db.ExecuteAsync(Cmd("""
             UPDATE dbo.ShopOrder SET OrderStatus=4,UpdatedOnUtc=clock_timestamp(),RowVersion=RowVersion+1 WHERE Id=@orderId
             """, new { orderId }, tx, ct));
+        await ShopPos.RestoreOnlinePointsAsync(db, tx, orderId, 1, ct);
         await ShopAuditWriter.WriteAsync(db, tx, "ShopOrder", orderKey, "StockReservationExpired", null, null, new { orderId }, ct);
     }
 

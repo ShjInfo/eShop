@@ -51,6 +51,8 @@ public sealed record StoreCheckoutRequest(Guid RequestId,long Revision,decimal E
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ExpectedQuote { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long RedeemPoints { get; init; }
 }
 public sealed record StoreCartLine(int ProductId,Guid ProductKey,string Name,decimal UnitPrice,int Quantity,int AvailableStock,bool Published,bool Deleted,bool KeyMatches)
 {
@@ -92,6 +94,7 @@ public sealed record StoreOrder(Guid RequestId,string OrderNumber,decimal Total,
     public string? CouponCode { get; init; }
     public decimal CouponDiscount { get; init; }
     public DateTime? StockPaymentDeadline { get; init; }
+    public long PointsRedeemed { get; init; }
     public string StatusText => OrderStatus == 4 ? "已取消" : PaymentStatus switch
     {
         0 when StockPaymentDeadline is { } deadline => $"待付款，库存预留至 {deadline.ToLocalTime():HH:mm}",

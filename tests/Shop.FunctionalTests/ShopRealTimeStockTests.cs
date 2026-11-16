@@ -132,12 +132,18 @@ public sealed partial class ShopOperationsRouteTests
         Assert.AreEqual(3, await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.MemberPointTransaction"));
         Assert.AreEqual(new StockBalance(2, 0, 2, 6), await StockAsync(db, product));
 
-        async Task<StockCheckout> Checkout()
+        var pointOrder = await Checkout(10);
+        Assert.AreEqual(9.90m, pointOrder.Total);
+        Assert.AreEqual(0L, await db.ExecuteScalarAsync<long>("SELECT Balance FROM dbo.MemberPointAccount WHERE PersonId IS NOT NULL"));
+        await Read<StockCheckout>(HttpMethod.Post, prefix + $"/commerce/orders/{pointOrder.RequestId}/cancel", customer);
+        Assert.AreEqual(10L, await db.ExecuteScalarAsync<long>("SELECT Balance FROM dbo.MemberPointAccount WHERE PersonId IS NOT NULL"));
+
+        async Task<StockCheckout> Checkout(long points = 0)
         {
             var cart = await Read<StockCart>(HttpMethod.Get, cartPath, customer);
             var changed = await Read<StockCart>(HttpMethod.Put, cartPath, customer, new { productId = (int)product, quantity = 1, expectedRevision = cart.Revision });
             return await Read<StockCheckout>(HttpMethod.Post, prefix + "/commerce/checkout", customer,
-                new { requestId = Guid.NewGuid(), revision = changed.Revision, expectedTotal = 10,
+                new { requestId = Guid.NewGuid(), revision = changed.Revision, expectedTotal = 10 - points / 100m, redeemPoints = points,
                     shipping = new { recipient = "F4 fixture", phone = "13000000000", address = "fixture" } });
         }
 
