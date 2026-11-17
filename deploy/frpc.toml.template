@@ -1,0 +1,26 @@
+serverAddr = "{{ .Envs.ESHOP_FRPS_HOST }}"
+serverPort = 7000
+auth.method = "token"
+auth.token = "{{ .Envs.ESHOP_FRP_TOKEN }}"
+transport.tls.enable = true
+
+[[proxies]]
+name = "eshop-platform-gateway"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 8080
+remotePort = 8080
+
+[[proxies]]
+name = "eshop-mobile-bff"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 11632
+remotePort = 11632
+
+[[proxies]]
+name = "eshop-basket"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 5221
+remotePort = 5221
