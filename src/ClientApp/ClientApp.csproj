@@ -1,4 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <EshopApiBase Condition="'$(EshopApiBase)' == ''">https://m.jieshanghui.cn</EshopApiBase>
+    <EshopIdentityBase Condition="'$(EshopIdentityBase)' == ''">https://jieshanghui.cn/identity</EshopIdentityBase>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Release'">
+    <AssemblyMetadata Include="EshopApiBase" Value="$(EshopApiBase)" />
+    <AssemblyMetadata Include="EshopIdentityBase" Value="$(EshopIdentityBase)" />
+  </ItemGroup>
+
 
   <PropertyGroup>
     <TargetFrameworks>net10.0-android;net10.0-ios;net10.0-maccatalyst;net10.0</TargetFrameworks>
@@ -395,4 +404,3 @@
     <Compile Include="..\Amap.Maui\Controls\MapPrimitives.cs" Link="Services\Maps\MapPrimitives.cs" />
   </ItemGroup>
 </Project>
-
