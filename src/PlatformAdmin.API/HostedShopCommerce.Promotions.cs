@@ -169,7 +169,7 @@ public sealed partial class HostedShopCommerce
             """, new { subject }, tx, cancellationToken: ct));
     }
 
-    private static async Task<StoreCart> ChangeBundleAsync(NpgsqlConnection db, NpgsqlTransaction tx, string subject,
+    private async Task<StoreCart> ChangeBundleAsync(NpgsqlConnection db, NpgsqlTransaction tx, string subject,
         long bundleId, int quantity, long revision, CancellationToken ct)
     {
         var args = new { subject, bundleId, quantity };

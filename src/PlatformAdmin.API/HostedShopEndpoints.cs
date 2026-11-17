@@ -178,7 +178,8 @@ public static class HostedShopEndpoints
                 {
                     var catalog=await runtime.OpenAsync(id,ct);
                     context.Items[typeof(ShopCatalogRepository)]=catalog;
-                    if(customerOperation is not null)context.Items[typeof(HostedShopCommerce)]=new HostedShopCommerce(catalog.ConnectionString);
+                    if(customerOperation is not null)context.Items[typeof(HostedShopCommerce)]=
+                        new HostedShopCommerce(catalog.ConnectionString, HostedCheckoutPayment.BaseUrl(context) is not null);
                 }
                 return await next(invocation);
             }

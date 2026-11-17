@@ -13,6 +13,7 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     private int? _requestedShop;
     private CancellationTokenSource _lifetime=new();
     private StoreCheckoutRequest _pending;
+    private (int ShopId, Guid OrderId)? _receiptOrder;
     private string _subject;
     private (int ShopId,string Code,Guid Key)? _pendingClaim;
     [ObservableProperty] private string _campaignCode="";
@@ -37,7 +38,10 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     public string TotalText=>Cart is null?"":$"应付金额：{eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(
         Cart.Total-(Cart.CurrencyCode=="CNY" && long.TryParse(PointInput,out var points) && points>0 && points/100m<Cart.Total ? points/100m : 0),Cart.CurrencyCode)}";
     partial void OnPointInputChanged(string value)=>OnPropertyChanged(nameof(TotalText));
-    partial void OnCartChanged(StoreCart value){OnPropertyChanged(nameof(HasCart));OnPropertyChanged(nameof(CanSubmit));OnPropertyChanged(nameof(TotalText));}
+    public string CheckoutPaymentHint=>Cart?.HasPaymentCashier==true
+        ?"提交后生成待付款订单并打开收银台。付款前将预留库存，可在下方取消订单。"
+        :"本次仅生成待付款订单，不会扣款。订单将预留库存，可在下方取消；正式支付稍后开放。";
+    partial void OnCartChanged(StoreCart value){OnPropertyChanged(nameof(HasCart));OnPropertyChanged(nameof(CanSubmit));OnPropertyChanged(nameof(TotalText));OnPropertyChanged(nameof(CheckoutPaymentHint));}
     partial void OnCurrentShopChanged(ShopDirectoryEntry value)=>OnPropertyChanged(nameof(HasShop));
     partial void OnIsWorkingChanged(bool value)=>OnPropertyChanged(nameof(CanSubmit));
     partial void OnRecipientChanged(string value)=>OnPropertyChanged(nameof(CanSubmit));
@@ -53,7 +57,7 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
             foreach(var shop in await service.GetCheckoutStoresAsync(ct))Shops.Add(shop);
             var selected=_requestedShop.HasValue?Shops.FirstOrDefault(x=>x.Id==_requestedShop):Shops.Count==1?Shops[0]:null;
             if(selected is not null){CurrentShop=selected;await LoadAsync(ct);}
-            else Message="请选择要查看购物车和订单的店铺。";
+            else { ClearReceipt(); Message="请选择要查看购物车和订单的店铺。"; }
         });
     }
     public void Stop()=>_lifetime.Cancel();
@@ -68,7 +72,7 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
                 if(string.IsNullOrWhiteSpace(user?.UserId)||user.IsGuest)throw new InvalidOperationException("请先使用注册客户账号登录。");
                 if(_subject is not null&&_subject!=user.UserId)
                 {
-                    _subject=user.UserId;_pending=null;_pendingClaim=null;Cart=null;CurrentShop=null;Orders.Clear();Shops.Clear();Bundles.Clear();Receipt=Recipient=Phone=Address=CouponInput=PointInput=TaskGrantCode=TaskInviteCode="";
+                    _subject=user.UserId;_pending=null;_pendingClaim=null;Cart=null;CurrentShop=null;Orders.Clear();Shops.Clear();Bundles.Clear();ClearReceipt();Recipient=Phone=Address=CouponInput=PointInput=TaskGrantCode=TaskInviteCode="";
                     throw new InvalidOperationException("账号已切换，已清除上一账号的结算信息，请重新加载店铺列表。");
                 }
                 _subject=user.UserId;
@@ -92,10 +96,19 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
         catch(OperationCanceledException){throw;}
         catch(Exception ex){Message="本店购物车暂不可用："+ex.Message;}
         var orders=await service.GetStoreOrdersAsync(CurrentShop.Id,ct);ct.ThrowIfCancellationRequested();Orders.Clear();foreach(var order in orders)Orders.Add(order);
+        if(_receiptOrder is { } tracked && tracked.ShopId==CurrentShop.Id)
+            UpdateReceipt(orders.FirstOrDefault(order=>order.RequestId==tracked.OrderId));
+        else
+            ClearReceipt();
     }
+    private void ClearReceipt(){_receiptOrder=null;Receipt="";}
+    private void UpdateReceipt(StoreOrder order)=>Receipt=order is null?""
+        :$"订单 {order.OrderNumber}：{order.StatusText}，金额 {eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(order.Total,order.CurrencyCode)}。";
     [RelayCommand] private Task OpenStoreAsync(ShopDirectoryEntry shop)=>RunAsync(async ct=>
     {
-        if(shop is null)return;CurrentShop=shop;_pending=null;Receipt="";await LoadAsync(ct);
+        if(shop is null)return;
+        if(CurrentShop?.Id!=shop.Id)ClearReceipt();
+        CurrentShop=shop;_pending=null;await LoadAsync(ct);
     });
     [RelayCommand] private Task RefreshAsync()=>RunAsync(LoadAsync);
     private Task ChangeAsync(StoreCartLine line,int quantity)=>RunAsync(async ct=>
@@ -200,7 +213,8 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
         {Message="提交结果尚未确认，请刷新查看订单或再次点击提交；重试会使用同一提交标识，不会重复下单。";return;}
         catch(InvalidOperationException ex){_pending=null;Message=ex.Message;await LoadAsync(ct);return;}
         _pending=null;
-        Receipt=$"订单 {order.OrderNumber} 已创建：{order.StatusText}，金额 {eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(order.Total,order.CurrencyCode)}。";
+        _receiptOrder=(CurrentShop.Id,order.RequestId);
+        UpdateReceipt(order);
         await OpenPaymentAsync(order,ct);
         await LoadAsync(ct);
     });

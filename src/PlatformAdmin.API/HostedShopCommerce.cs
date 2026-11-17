@@ -8,7 +8,7 @@ using eShop.Shop.API;
 
 namespace eShop.PlatformAdmin.API;
 
-public sealed partial class HostedShopCommerce(string connectionString)
+public sealed partial class HostedShopCommerce(string connectionString, bool cashierConfigured = false)
 {
     private static readonly ConcurrentDictionary<string,SemaphoreSlim> SchemaGates=new();
     private static readonly ConcurrentDictionary<string,bool> Ready=new();
@@ -43,7 +43,7 @@ public sealed partial class HostedShopCommerce(string connectionString)
         await db.ExecuteAsync(new CommandDefinition("INSERT INTO dbo.HostedCart(Subject) VALUES(@subject) ON CONFLICT DO NOTHING",new{subject},tx,cancellationToken:ct));
         return await db.ExecuteScalarAsync<long>(new CommandDefinition("SELECT Revision FROM dbo.HostedCart WHERE Subject=@subject FOR UPDATE",new{subject},tx,cancellationToken:ct));
     }
-    private static async Task<StoreCart> ReadAsync(NpgsqlConnection db,NpgsqlTransaction tx,string subject,long revision,CancellationToken ct,bool lockCoupon=false,bool? inventoryEnabled=null)
+    private async Task<StoreCart> ReadAsync(NpgsqlConnection db,NpgsqlTransaction tx,string subject,long revision,CancellationToken ct,bool lockCoupon=false,bool? inventoryEnabled=null)
     {
         var shop = await db.QuerySingleOrDefaultAsync<CartShop>(new CommandDefinition("""
             SELECT DefaultCurrencyCode,InventoryEnabled FROM dbo.ShopInstance WHERE Id=1 AND IsActive
@@ -66,7 +66,11 @@ public sealed partial class HostedShopCommerce(string connectionString)
         var now=DateTimeOffset.UtcNow;
         var items=rows.Select(row=>PriceProduct(row,quantities[row.ProductId],now,useInventory)).ToList();
         await AddBundleLinesAsync(db,tx,subject,items,useInventory,ct);
-        return await PriceAsync(db,tx,subject,new(revision,shop.DefaultCurrencyCode,items),lockCoupon,ct);
+        var cart = new StoreCart(revision,shop.DefaultCurrencyCode,items)
+        {
+            HasPaymentCashier = cashierConfigured && useInventory
+        };
+        return await PriceAsync(db,tx,subject,cart,lockCoupon,ct);
     }
     public async Task<StoreCart> GetCartAsync(string subject,CancellationToken ct)
     {

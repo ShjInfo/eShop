@@ -25,6 +25,27 @@ public class StoreCheckoutTests
         Assert.HasCount(1,service.Requests);
     }
 
+    [TestMethod]
+    [DataRow(2, 2, "已支付")]
+    [DataRow(4, 0, "已取消")]
+    public async Task RefreshedReceiptUsesTheSameStatusAsItsOrderCard(int orderStatus,int paymentStatus,string status)
+    {
+        var service=new Commerce { PaymentUrl="http://127.0.0.1:5680/pay/fixture" };
+        var vm=new StoreCheckoutViewModel(service,new Dialogs(),new MockNavigationService(),openUrl:new TestUrlLauncher());
+        await vm.InitializeAsync();
+        Assert.Contains("打开收银台",vm.CheckoutPaymentHint);
+        Assert.DoesNotContain("正式支付稍后开放",vm.CheckoutPaymentHint);
+        vm.Recipient="客户";vm.Phone="1234567";vm.Address="收货地址";
+        await vm.SubmitCommand.ExecuteAsync(null);
+        Assert.Contains("待付款",vm.Receipt);
+        service.OrderStatus=orderStatus;
+        service.PaymentStatus=paymentStatus;
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.AreEqual(status,vm.Orders.Single().StatusText);
+        Assert.Contains($"订单 S123：{status}",vm.Receipt);
+        Assert.DoesNotContain("待付款",vm.Receipt);
+    }
+
     private sealed class TestUrlLauncher : IOpenUrlService
     {
         public List<string> Opened { get; } = [];
@@ -46,6 +67,7 @@ public class StoreCheckoutTests
         var service=new Commerce{FailOnce=true};var dialogs=new Dialogs();
         var vm=new StoreCheckoutViewModel(service,dialogs,new MockNavigationService());
         vm.ApplyQueryAttributes(new Dictionary<string,object>{{"shopId",12}});await vm.InitializeAsync();
+        Assert.Contains("正式支付稍后开放",vm.CheckoutPaymentHint);
         await vm.SubmitCommand.ExecuteAsync(null);Assert.AreEqual(0,service.Requests.Count);
         vm.Recipient="客户";vm.Phone="1234567";vm.Address="收货地址";
         await vm.SubmitCommand.ExecuteAsync(null);Assert.Contains("尚未确认",vm.Message);
@@ -163,12 +185,13 @@ public class StoreCheckoutTests
     private sealed class Commerce:IStoreCommerceService
     {
         public string? PaymentUrl;
+        public int OrderStatus=1,PaymentStatus;
         public bool FailOnce,CartUnavailable;public int LastShop;public StoreCartChange? Change;
         public StoreCouponChange? CouponChange;
         public List<StoreCheckoutRequest> Requests=[];
         private StoreCart _cart=new(7,"CNY",[new(3,Guid.NewGuid(),"店铺商品",10,1,5,true,false,true)]);
         public Task<List<ShopDirectoryEntry>> GetCheckoutStoresAsync(CancellationToken ct)=>Task.FromResult(new List<ShopDirectoryEntry>{new(12,"本店","分类","位置",false)});
-        public Task<StoreCart> GetStoreCartAsync(int id,CancellationToken ct){LastShop=id;if(CartUnavailable)throw new InvalidOperationException("店铺已停用");return Task.FromResult(_cart);}
+        public Task<StoreCart> GetStoreCartAsync(int id,CancellationToken ct){LastShop=id;if(CartUnavailable)throw new InvalidOperationException("店铺已停用");return Task.FromResult(_cart with{HasPaymentCashier=PaymentUrl is not null});}
         public Task<StoreCart> ChangeStoreCartAsync(int id,StoreCartChange change,CancellationToken ct)
         {
             LastShop=id;Change=change;
@@ -193,10 +216,10 @@ public class StoreCheckoutTests
             LastShop=id;Requests.Add(request);if(FailOnce){FailOnce=false;throw new HttpRequestException("连接中断");}
             _cart=new(8,"CNY",[]);return Task.FromResult(PaymentOrder(request.RequestId));
         }
-        private StoreOrder PaymentOrder(Guid id)=>new(id,"S123",10,"CNY",1,0,DateTime.UtcNow,"{}")
+        private StoreOrder PaymentOrder(Guid id)=>new(id,"S123",10,"CNY",OrderStatus,PaymentStatus,DateTime.UtcNow,"{}")
             {PayUrl=PaymentUrl,CanResumePayment=PaymentUrl is not null};
         public Task<StoreOrder> ResumeStorePaymentAsync(int id,Guid requestId,CancellationToken ct)=>Task.FromResult(PaymentOrder(requestId));
-        public Task<List<StoreOrder>> GetStoreOrdersAsync(int id,CancellationToken ct)=>Task.FromResult(new List<StoreOrder>{PaymentOrder(Guid.NewGuid())});
+        public Task<List<StoreOrder>> GetStoreOrdersAsync(int id,CancellationToken ct)=>Task.FromResult(new List<StoreOrder>{PaymentOrder(Requests.LastOrDefault()?.RequestId??Guid.Empty)});
         public Task<StoreOrder> CancelStoreOrderAsync(int id,Guid requestId,CancellationToken ct)=>throw new NotSupportedException();
     }
 }

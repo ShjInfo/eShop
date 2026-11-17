@@ -89,6 +89,7 @@ public sealed record StoreCartLine(int ProductId,Guid ProductKey,string Name,dec
 }
 public sealed record StoreCart(long Revision,string CurrencyCode,List<StoreCartLine> Items)
 {
+    public bool HasPaymentCashier { get; init; }
     public string? CouponCode { get; init; }
     public string? CouponProblem { get; init; }
     public decimal CouponDiscount { get; init; }
