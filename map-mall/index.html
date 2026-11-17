@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>淘街 · 地图导航版淘宝（Demo）</title>
+<meta name="description" content="以地图导航与定位为特色的本地生活电商原型：附近好货、配送圈、到店自提、路线导航。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff5000'/%3E%3Ccircle cx='16' cy='14' r='5' fill='%23fff'/%3E%3Cpath d='M16 28l6-10H10z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+
+<!-- ============ 顶栏 ============ -->
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">淘</div>
+    <div class="brand-txt">
+      <b>淘街</b>
+      <span>MAP COMMERCE</span>
+    </div>
+  </div>
+
+  <button class="city" type="button">📍 杭州 · 西湖区 ▾</button>
+
+  <div class="search">
+    <div class="search-box">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+        <circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.6-3.6"></path>
+      </svg>
+      <input id="searchInput" type="text" autocomplete="off" spellcheck="false"
+             placeholder="搜门店、商品或地点，如「盒马」「湖滨银泰」">
+      <button class="search-go" id="searchGo" type="button">搜索</button>
+    </div>
+    <div class="suggest" id="suggest"></div>
+  </div>
+
+  <nav class="nav">
+    <a class="navlink" href="#">首页</a>
+    <a class="navlink on" href="#">地图逛逛</a>
+    <a class="navlink" href="#">我的订单</a>
+    <a class="navlink" href="download/">下载 App</a>
+  </nav>
+
+  <div class="actions">
+    <button class="icon-btn" id="btnLocate" type="button" title="定位到我的位置">📍</button>
+    <button class="icon-btn" id="btnCart" type="button" title="购物车">
+      🛒<span class="badge zero" id="cartCount">0</span>
+    </button>
+  </div>
+</header>
+
+<!-- ============ 主区 ============ -->
+<main class="stage">
+
+  <!-- 地图 -->
+  <section class="mapwrap">
+    <canvas id="map"></canvas>
+    <div id="markers"></div>
+
+    <div class="map-ui chips" id="chips"></div>
+
+    <div class="map-ui hint" id="hint">拖动地图 · 滚轮缩放 · 点击门店查看详情与导航</div>
+
+    <div class="map-ui radius" id="radiusSwitch"></div>
+
+    <div class="map-ui zoombar">
+      <button type="button" id="mapZoomIn" title="放大">＋</button>
+      <button type="button" id="mapZoomOut" title="缩小">−</button>
+      <div class="z-sep"></div>
+      <button type="button" id="btnRecenter" title="回到我的位置">🎯</button>
+      <button type="button" id="btnReset" title="重置视野">⌂</button>
+    </div>
+
+    <div class="map-ui scale">
+      <div class="scale-line" id="scaleLine"></div>
+      <div class="scale-text" id="scaleText">200 m</div>
+    </div>
+  </section>
+
+  <!-- 侧栏 -->
+  <aside class="side">
+    <div class="side-head">
+      <div class="side-title">
+        <h2>附近好货</h2>
+        <span class="count" id="listCount">0 家</span>
+        <span class="live"><i></i>实时库存</span>
+      </div>
+      <div class="loc-line">
+        <i>📍</i>
+        <span>送至 <b id="userLabel">凤起路 · 中山北路口</b></span>
+      </div>
+      <div class="sortbar" id="sortTabs">
+        <button type="button" class="on" data-sort="distance">离我最近</button>
+        <button type="button" data-sort="rating">评分优先</button>
+        <button type="button" data-sort="sales">销量优先</button>
+        <span class="hint-txt" id="listHint"></span>
+      </div>
+    </div>
+
+    <div class="side-list" id="storeList"></div>
+
+    <!-- 门店详情 -->
+    <div class="detail" id="detail">
+      <div id="detailBody"></div>
+    </div>
+  </aside>
+</main>
+
+<!-- ============ 购物车 ============ -->
+<div class="cartbar" id="cartBar">
+  <span class="cb-ico">🛒</span>
+  <div class="cb-txt">
+    <b><span id="cartBarCount">0</span> 件商品</b>
+    <span>同城配送 · 预计 30 分钟内送达</span>
+  </div>
+  <div class="cb-total" id="cartBarTotal">¥0</div>
+  <button class="cb-go" type="button">去结算</button>
+</div>
+
+<div class="cart-drawer" id="cartDrawer">
+  <div class="cd-head">
+    <h3>购物车</h3>
+    <button type="button" id="btnCartClose">✕</button>
+  </div>
+  <div id="cartItems"></div>
+  <div class="cd-foot">
+    <div class="row"><span>商品合计</span><b id="cartSum">¥0</b></div>
+    <div class="row"><span>同城配送费</span><b>¥0（满 99 免运费）</b></div>
+    <div class="row total"><span>应付</span><b id="cartBarTotal2">¥0</b></div>
+    <button class="btn-big" type="button" id="btnCheckout">提交订单</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="errbar" id="errbar"></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/map.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
