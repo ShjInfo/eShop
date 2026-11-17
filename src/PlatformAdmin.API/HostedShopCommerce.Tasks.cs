@@ -107,20 +107,24 @@ public sealed partial class HostedShopCommerce
         await using var db=await OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
         ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db,tx,ct));
+        await db.ExecuteAsync(new CommandDefinition("SELECT Id FROM dbo.ShopTask WHERE Code=@code FOR UPDATE",
+            new {code},tx,cancellationToken:ct));
         var coupon=await db.ExecuteScalarAsync<long?>(new CommandDefinition("""
             SELECT r.CouponId FROM dbo.ShopCouponClaimRule r JOIN dbo.ShopCoupon c ON c.Id=r.CouponId
-            WHERE c.Code=@coupon FOR UPDATE OF r
+            WHERE c.Code=@coupon
             """,new {coupon=input.CouponCode?.Trim().ToUpperInvariant()},tx,cancellationToken:ct))
             ??throw new ShopRegistrationException("活动券模板不存在。",404);
         var id=await db.ExecuteScalarAsync<long?>(new CommandDefinition("""
             INSERT INTO dbo.ShopTask(Code,Name,Kind,Threshold,Period,CouponId,Enabled)
             VALUES(@code,@name,@Kind,@Threshold,@Period,@coupon,@Enabled)
-            ON CONFLICT(Code) DO UPDATE SET Name=EXCLUDED.Name,Enabled=EXCLUDED.Enabled
-            WHERE dbo.ShopTask.Kind=EXCLUDED.Kind AND dbo.ShopTask.Period=EXCLUDED.Period
-                AND dbo.ShopTask.Threshold=EXCLUDED.Threshold AND dbo.ShopTask.CouponId=EXCLUDED.CouponId
+            ON CONFLICT(Code) DO UPDATE SET Name=EXCLUDED.Name,Enabled=EXCLUDED.Enabled,Kind=EXCLUDED.Kind,
+                Period=EXCLUDED.Period,Threshold=EXCLUDED.Threshold,CouponId=EXCLUDED.CouponId
+            WHERE (dbo.ShopTask.Kind=EXCLUDED.Kind AND dbo.ShopTask.Period=EXCLUDED.Period
+                AND dbo.ShopTask.Threshold=EXCLUDED.Threshold AND dbo.ShopTask.CouponId=EXCLUDED.CouponId)
+                OR NOT EXISTS(SELECT 1 FROM dbo.ShopTaskProgress p WHERE p.TaskId=dbo.ShopTask.Id)
             RETURNING Id
             """,new {code,name,input.Kind,input.Threshold,input.Period,coupon,input.Enabled},tx,cancellationToken:ct))
-            ??throw new ShopRegistrationException("任务规则已存在。请停用旧任务并用新编码发布新规则。",409);
+            ??throw new ShopRegistrationException("任务已有顾客进度。可改名或停用，修改奖励和达标规则请新建任务。",409);
         await tx.CommitAsync(ct);
         return id;
     }

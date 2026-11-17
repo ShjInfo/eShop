@@ -90,6 +90,7 @@
     <Label Text="本次仅生成待付款订单，不会扣款。订单将预留库存，可在下方取消；正式支付稍后开放。" LineBreakMode="WordWrap"/>
     <Button Text="确认金额并提交待付款订单" Style="{StaticResource Action}" Command="{Binding SubmitCommand}" IsEnabled="{Binding CanSubmit}"/>
    </VerticalStackLayout>
+   <Button Text="管理任务与券模板" Style="{StaticResource Action}" IsVisible="{Binding CurrentShop.CanManage}" Clicked="OnManageTasksClicked"/>
    <Label Text="我的本店订单（最近 50 笔）" FontSize="20" FontAttributes="Bold"/>
    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Orders}" Spacing="10">
     <BindableLayout.EmptyView><Label Text="暂无本店订单。"/></BindableLayout.EmptyView>

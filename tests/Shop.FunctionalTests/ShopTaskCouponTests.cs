@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Dapper;
 using eShop.Shop.API;
 using Microsoft.AspNetCore.TestHost;
@@ -29,6 +30,8 @@ public sealed partial class ShopOperationsRouteTests
         await Campaign("TWICE","order_count",2,"weekly",0);
         await Campaign("REVIEW","review",1,"monthly",0);
         await Campaign("INVITE","invite",1,"once",0);
+        await Send(HttpMethod.Post,root+"/api/tasks",Owner,new {code="TWICE",name="消费两次",kind="order_count",threshold=3,period="weekly",couponCode="TWICE",enabled=true});
+        await Send(HttpMethod.Post,root+"/api/tasks",Owner,new {code="TWICE",name="消费两次",kind="order_count",threshold=2,period="weekly",couponCode="TWICE",enabled=true});
         await Send(HttpMethod.Post,root+"/commerce/tasks/sign-in",member);
         await Send(HttpMethod.Post,root+"/commerce/tasks/sign-in",member);
         await Send(HttpMethod.Post,root+"/commerce/tasks/sign-in",other);
@@ -36,6 +39,31 @@ public sealed partial class ShopOperationsRouteTests
         var stats=await Send(HttpMethod.Get,root+"/api/tasks/statistics",Owner);
         Assert.AreEqual(1L,stats.EnumerateArray().Single(row=>row.GetProperty("code").GetString()=="DAILY").GetProperty("issued").GetInt64());
         Assert.AreEqual(1,(await Send(HttpMethod.Get,root+"/commerce/tasks/wallet",member)).GetArrayLength());
+        using(var denied=await SendAsync(client,HttpMethod.Get,root+"/api/tasks/templates",member,null))
+            Assert.AreEqual(HttpStatusCode.Forbidden,denied.StatusCode);
+        var ownerTasks=await Send(HttpMethod.Get,root+"/api/tasks",Owner);
+        Assert.IsTrue(ownerTasks.EnumerateArray().Any(row=>row.GetProperty("task").GetProperty("code").GetString()=="DAILY"));
+        var templates=await Send(HttpMethod.Get,root+"/api/tasks/templates",Owner);
+        var daily=templates.EnumerateArray().Single(row=>row.GetProperty("template").GetProperty("code").GetString()=="DAILY");
+        var edit=JsonNode.Parse(daily.GetProperty("template").GetRawText())!;
+        edit["name"]="停发但保留已发券";
+        edit["totalLimit"]=5;
+        edit["issuanceEnabled"]=false;
+        using(var deniedWrite=await SendAsync(client,HttpMethod.Put,root+"/api/tasks/templates/DAILY",member,edit))
+            Assert.AreEqual(HttpStatusCode.Forbidden,deniedWrite.StatusCode);
+        await Send(HttpMethod.Put,root+"/api/tasks/templates/DAILY",Owner,edit);
+        var third=Guid.NewGuid();
+        await Send(HttpMethod.Post,root+"/commerce/tasks/sign-in",third);
+        Assert.AreEqual(1,await Grants("DAILY"));
+        await Send(HttpMethod.Post,root+"/api/tasks",Owner,new {code="DAILY",name="停用签到",kind="sign_in",threshold=1,period="daily",couponCode="DAILY",enabled=false});
+        edit["issuanceEnabled"]=true;
+        await Send(HttpMethod.Put,root+"/api/tasks/templates/DAILY",Owner,edit);
+        await Send(HttpMethod.Post,root+"/commerce/tasks/sign-in",Guid.NewGuid());
+        Assert.AreEqual(1,await Grants("DAILY"));
+        edit["issuanceEnabled"]=false;
+        await Send(HttpMethod.Put,root+"/api/tasks/templates/DAILY",Owner,edit);
+        var existing=(await Send(HttpMethod.Get,root+"/commerce/tasks/wallet",member)).EnumerateArray().Single();
+        Assert.AreEqual("unused",existing.GetProperty("status").GetString());
         Assert.AreEqual(0,(await Send(HttpMethod.Get,root+"/commerce/tasks/wallet",other)).GetArrayLength());
         Assert.AreEqual(0,(await Send(HttpMethod.Get,"/api/hosted-shops/2/commerce/tasks/wallet",member)).GetArrayLength());
 
@@ -60,7 +88,7 @@ public sealed partial class ShopOperationsRouteTests
         await Event("review",review);
         Assert.AreEqual(1,await Grants("REVIEW"));
         var wallet=await Send(HttpMethod.Get,root+"/commerce/tasks/wallet",member);
-        var grant=wallet.EnumerateArray().Single(row=>row.GetProperty("taskName").GetString()=="DAILY").GetProperty("code").GetString();
+        var grant=wallet.EnumerateArray().Single(row=>row.GetProperty("taskName").GetString()=="停用签到").GetProperty("code").GetString();
         var cart=await Send(HttpMethod.Get,root+"/commerce/cart",member);
         cart=await Send(HttpMethod.Put,root+"/commerce/cart",member,new {productId=product,quantity=1,expectedRevision=cart.GetProperty("revision").GetInt64()});
         var revision=cart.GetProperty("revision").GetInt64();
@@ -95,7 +123,11 @@ public sealed partial class ShopOperationsRouteTests
             """,new {code});
         async Task Campaign(string code,string kind,decimal threshold,string period,int limit)
         {
-            await Send(HttpMethod.Post,root+"/api/shop/pos/coupons/campaigns",Owner,
+            if(code=="DAILY")
+                await Send(HttpMethod.Post,root+"/api/tasks/templates",Owner,new {code,name=code,isPercentage=false,discount=2,
+                    minimumAmount=0,minimumUnits=1,claimLimit=4,totalLimit=limit,products="",categories="",startsOnUtc=now.AddHours(-1),
+                    expiresOnUtc=now.AddHours(1),issuanceEnabled=true,stackable=false});
+            else await Send(HttpMethod.Post,root+"/api/shop/pos/coupons/campaigns",Owner,
                 new PosCouponCampaign(code,code,false,2,1,[],[],0,1,4,now.AddHours(-1),now.AddHours(1)) {TotalLimit=limit},code);
             await Send(HttpMethod.Post,root+"/api/tasks",Owner,new {code,name=code,kind,threshold,period,couponCode=code,enabled=true});
         }

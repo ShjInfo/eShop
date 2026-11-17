@@ -53,6 +53,14 @@ public static class HostedCommerceEndpoints
         cart.MapGet("/tasks/wallet",async(HttpContext c,CancellationToken ct)=>ReviewPerson(c) is { } person
             ? Results.Ok(await Service(c).TaskWalletAsync(person,ct)) : Results.Forbid());
         var managementTasks=routes.MapGroup("/api/tasks").WithMetadata(new HostedCustomerOperation(),new HostedManagementOperation());
+        managementTasks.MapGet("",async(HttpContext c,CancellationToken ct)=>
+            Results.Ok(await Service(c).OwnerTasksAsync(ct)));
+        managementTasks.MapGet("/templates",async(HttpContext c,CancellationToken ct)=>
+            Results.Ok(await Service(c).OwnerCouponTemplatesAsync(ct)));
+        managementTasks.MapPost("/templates",async(StoreCouponTemplate request,HttpContext c,CancellationToken ct)=>
+            Results.Ok(await Service(c).SaveCouponTemplateAsync(null,request,ct)));
+        managementTasks.MapPut("/templates/{code}",async(string code,StoreCouponTemplate request,HttpContext c,CancellationToken ct)=>
+            Results.Ok(await Service(c).SaveCouponTemplateAsync(code,request,ct)));
         managementTasks.MapPost("",async(StoreTaskInput request,HttpContext c,CancellationToken ct)=>
             Results.Ok(await Service(c).SaveTaskAsync(request,ct)));
         managementTasks.MapGet("/statistics",async(HttpContext c,CancellationToken ct)=>

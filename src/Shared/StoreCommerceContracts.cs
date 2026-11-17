@@ -38,6 +38,11 @@ public sealed record StoreCartChange(int ProductId,int Quantity,long ExpectedRev
 public sealed record StoreCouponChange(string? Code, long ExpectedRevision);
 public sealed record StoreCouponClaim(string Code, Guid RequestKey);
 public sealed record StoreCouponGrant(string Code, DateTime ExpiresOnUtc);
+public sealed record StoreOwnerTask(StoreTaskInput Task,long Issued,long Used,long Expired);
+public sealed record StoreCouponTemplate(string Code,string Name,bool IsPercentage,decimal Discount,decimal MinimumAmount,
+    int MinimumUnits,int ClaimLimit,int TotalLimit,string Products,string Categories,DateTimeOffset StartsOnUtc,
+    DateTimeOffset ExpiresOnUtc,bool IssuanceEnabled,bool Stackable);
+public sealed record StoreOwnerCoupon(StoreCouponTemplate Template,long Issued,long Used,long Expired);
 public sealed record StoreTaskInput(string Code,string Name,string Kind,decimal Threshold,string Period,string CouponCode,bool Enabled=true);
 public sealed record StoreTaskStatus(string Code,string Name,string Kind,decimal Threshold,string Period,string Reward,decimal Progress,DateTime? CompletedOnUtc,bool SoldOut);
 public sealed record StoreTaskStatistics(string Code,string Name,bool Enabled,long Issued,long Used,long Expired)

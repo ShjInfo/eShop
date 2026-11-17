@@ -46,7 +46,7 @@ internal static partial class ShopPos
             SELECT c.Id,r.ClaimLimit,r.ExpiresOnUtc,s.GlobalShopId ShopId
             FROM dbo.ShopCoupon c JOIN dbo.ShopCouponClaimRule r ON r.CouponId=c.Id CROSS JOIN dbo.ShopInstance s
             WHERE upper(c.Code)=@code AND s.Id=1 AND s.GlobalShopId>0 AND c.Enabled
-                AND NOT EXISTS(SELECT 1 FROM dbo.ShopTask t WHERE t.CouponId=r.CouponId)
+                AND r.IssuanceEnabled AND NOT EXISTS(SELECT 1 FROM dbo.ShopTask t WHERE t.CouponId=r.CouponId)
                 AND (r.AllowedShopId IS NULL OR r.AllowedShopId=s.GlobalShopId)
                 AND statement_timestamp()>=r.StartsOnUtc AND statement_timestamp()<r.ExpiresOnUtc
             FOR UPDATE OF r
