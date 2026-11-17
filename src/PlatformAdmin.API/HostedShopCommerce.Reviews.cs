@@ -90,6 +90,13 @@ public sealed partial class HostedShopCommerce
                 UpdatedOnUtc=CURRENT_TIMESTAMP
             RETURNING ProductId::int,@Name AS ProductName,Comment,Rating,UpdatedOnUtc,ReviewId,Reply
             """, new { productId, person, comment, input.Rating, product.Name, product.AllowsRatings }, tx, cancellationToken: ct));
+        await db.ExecuteAsync(new CommandDefinition("""
+            SELECT dbo.shop_task_event('review',purchase.ShopOrderKey::text,@person,clock_timestamp(),0)
+            FROM (SELECT o.ShopOrderKey FROM dbo.ShopOrder o WHERE o.GlobalPersonId=@person AND o.PaymentStatus=2
+                AND o.RefundStatus<>2
+                AND EXISTS(SELECT 1 FROM dbo.ShopOrderItem i WHERE i.ShopOrderId=o.Id AND i.ProductId=@productId)
+                ORDER BY o.Id DESC LIMIT 1) purchase
+            """, new { person,productId },tx,cancellationToken:ct));
         await tx.CommitAsync(ct);
         return result;
     }

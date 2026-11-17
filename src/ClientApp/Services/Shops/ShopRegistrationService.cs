@@ -129,6 +129,18 @@ public sealed partial class ShopRegistrationService(
         =>SendAsync(HttpMethod.Put,"/cart",JsonContent.Create(change,EShopJsonSerializerContext.Default.StoreCartChange),EShopJsonSerializerContext.Default.StoreCart,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<eShop.StoreCommerce.StoreBundleOption[]> GetStoreBundleOptionsAsync(int shopId,CancellationToken ct)
         =>SendAsync(HttpMethod.Get,"/bundles",null,EShopJsonSerializerContext.Default.StoreBundleOptionArray,ct,$"api/hosted-shops/{shopId}/commerce");
+    public Task<Guid> CreateTaskInviteAsync(int shopId,CancellationToken ct)
+        =>SendAsync(HttpMethod.Post,"/tasks/invite",null,EShopJsonSerializerContext.Default.Guid,ct,$"api/hosted-shops/{shopId}/commerce");
+    public Task<bool> BindTaskInviteAsync(int shopId,Guid code,CancellationToken ct)
+        =>SendAsync(HttpMethod.Post,$"/tasks/invite/{code:D}",null,EShopJsonSerializerContext.Default.Boolean,ct,$"api/hosted-shops/{shopId}/commerce");
+    public Task<eShop.StoreCommerce.StoreTaskStatus[]> GetTasksAsync(int shopId,bool signIn,CancellationToken ct)
+        =>SendAsync(signIn?HttpMethod.Post:HttpMethod.Get,signIn?"/tasks/sign-in":"/tasks",null,
+            EShopJsonSerializerContext.Default.StoreTaskStatusArray,ct,$"api/hosted-shops/{shopId}/commerce");
+    public Task<eShop.StoreCommerce.StoreTaskCoupon[]> GetTaskWalletAsync(int shopId,CancellationToken ct)
+        =>SendAsync(HttpMethod.Get,"/tasks/wallet",null,EShopJsonSerializerContext.Default.StoreTaskCouponArray,ct,$"api/hosted-shops/{shopId}/commerce");
+    public Task<decimal> QuoteTaskCouponAsync(int shopId,eShop.StoreCommerce.StoreTaskCouponQuote quote,CancellationToken ct)
+        =>SendAsync(HttpMethod.Post,"/tasks/quote",JsonContent.Create(quote,EShopJsonSerializerContext.Default.StoreTaskCouponQuote),
+            EShopJsonSerializerContext.Default.Decimal,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<eShop.StoreCommerce.StoreCouponGrant[]> GetClaimedCouponsAsync(int shopId,CancellationToken ct)
         =>SendAsync(HttpMethod.Get,"/coupons",null,EShopJsonSerializerContext.Default.StoreCouponGrantArray,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<eShop.StoreCommerce.StoreCouponGrant> ClaimStoreCouponAsync(int shopId,eShop.StoreCommerce.StoreCouponClaim claim,CancellationToken ct)

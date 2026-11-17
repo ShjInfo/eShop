@@ -40,6 +40,23 @@ public static class HostedCommerceEndpoints
         routes.MapDelete("/api/reviews/{reviewId:guid}/reply",async(Guid reviewId,HttpContext c,CancellationToken ct)=>
             Results.Ok(await Service(c).DeleteReviewReplyAsync(reviewId,ct)))
             .WithMetadata(new HostedCustomerOperation(),new HostedManagementOperation());
+        cart.MapGet("/tasks",async(HttpContext c,CancellationToken ct)=>ReviewPerson(c) is { } person
+            ? Results.Ok(await Service(c).ListTasksAsync(person,ct)) : Results.Forbid());
+        cart.MapPost("/tasks/sign-in",async(HttpContext c,CancellationToken ct)=>ReviewPerson(c) is { } person
+            ? Results.Ok(await Service(c).SignInTaskAsync(person,ct)) : Results.Forbid());
+        cart.MapPost("/tasks/quote",async(StoreTaskCouponQuote request,HttpContext c,CancellationToken ct)=>ReviewPerson(c) is { } person
+            ? Results.Ok(await Service(c).QuoteTaskCouponAsync(Subject(c),person,request,ct)) : Results.Forbid());
+        cart.MapPost("/tasks/invite",async(HttpContext c,CancellationToken ct)=>ReviewPerson(c) is { } person
+            ? Results.Ok(await Service(c).CreateTaskInviteAsync(person,ct)) : Results.Forbid());
+        cart.MapPost("/tasks/invite/{code:guid}",async(Guid code,HttpContext c,CancellationToken ct)=>ReviewPerson(c) is { } person
+            ? Results.Ok(await Service(c).BindTaskInviteAsync(person,code,ct)) : Results.Forbid());
+        cart.MapGet("/tasks/wallet",async(HttpContext c,CancellationToken ct)=>ReviewPerson(c) is { } person
+            ? Results.Ok(await Service(c).TaskWalletAsync(person,ct)) : Results.Forbid());
+        var managementTasks=routes.MapGroup("/api/tasks").WithMetadata(new HostedCustomerOperation(),new HostedManagementOperation());
+        managementTasks.MapPost("",async(StoreTaskInput request,HttpContext c,CancellationToken ct)=>
+            Results.Ok(await Service(c).SaveTaskAsync(request,ct)));
+        managementTasks.MapGet("/statistics",async(HttpContext c,CancellationToken ct)=>
+            Results.Ok(await Service(c).TaskStatisticsAsync(ct)));
         cart.MapGet("/coupons",async(HttpContext c,CancellationToken ct)=>
             ReviewPerson(c) is { } person
                 ? Results.Ok(await Service(c).ReadClaimedCouponsAsync(person,ct))

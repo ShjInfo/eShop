@@ -38,6 +38,14 @@ public sealed record StoreCartChange(int ProductId,int Quantity,long ExpectedRev
 public sealed record StoreCouponChange(string? Code, long ExpectedRevision);
 public sealed record StoreCouponClaim(string Code, Guid RequestKey);
 public sealed record StoreCouponGrant(string Code, DateTime ExpiresOnUtc);
+public sealed record StoreTaskInput(string Code,string Name,string Kind,decimal Threshold,string Period,string CouponCode,bool Enabled=true);
+public sealed record StoreTaskStatus(string Code,string Name,string Kind,decimal Threshold,string Period,string Reward,decimal Progress,DateTime? CompletedOnUtc,bool SoldOut);
+public sealed record StoreTaskStatistics(string Code,string Name,bool Enabled,long Issued,long Used,long Expired)
+{
+    public decimal RedemptionRate => Issued==0 ? 0 : (decimal)Used/Issued;
+}
+public sealed record StoreTaskCouponQuote(string Code,long Revision);
+public sealed record StoreTaskCoupon(string Code,string TaskName,string CouponName,DateTime ExpiresOnUtc,string Status);
 public sealed record StoreBundleComponent(int ProductId, string Name, int Quantity)
 {
     [JsonIgnore]
@@ -55,6 +63,8 @@ public sealed record StoreCheckoutRequest(Guid RequestId,long Revision,decimal E
     public string? ExpectedQuote { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long RedeemPoints { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GrantCode { get; init; }
 }
 public sealed record StoreCartLine(int ProductId,Guid ProductKey,string Name,decimal UnitPrice,int Quantity,int AvailableStock,bool Published,bool Deleted,bool KeyMatches)
 {

@@ -68,6 +68,17 @@
      <Button Grid.Column="1" Text="领取 POS 券" Style="{StaticResource Action}" Command="{Binding ClaimCouponCommand}"/>
      <Button Grid.Column="2" Text="我的 POS 券" Style="{StaticResource Action}" Command="{Binding ViewClaimedCouponsCommand}"/>
     </Grid>
+    <HorizontalStackLayout Spacing="8">
+     <Button Text="店铺任务" Style="{StaticResource Action}" Command="{Binding ViewTasksCommand}"/>
+     <Button Text="今日签到" Style="{StaticResource Action}" Command="{Binding CheckInCommand}"/>
+     <Button Text="任务券包" Style="{StaticResource Action}" Command="{Binding ViewTaskWalletCommand}"/>
+    </HorizontalStackLayout>
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+     <Entry Text="{Binding TaskInviteCode}" Placeholder="输入本店邀请码" MaxLength="36"/>
+     <Button Grid.Column="1" Text="绑定邀请" Style="{StaticResource Action}" Command="{Binding BindTaskInviteCommand}"/>
+     <Button Grid.Column="2" Text="我的邀请码" Style="{StaticResource Action}" Command="{Binding CreateTaskInviteCommand}"/>
+    </Grid>
+    <Entry Text="{Binding TaskGrantCode}" Placeholder="输入任务券码，下单前重新试算" MaxLength="34"/>
     <Label Text="{Binding Cart.CouponProblem}" LineBreakMode="WordWrap"/>
     <Label Text="{money:Money Cart.Subtotal, SourceCurrencyPath=Cart.CurrencyCode, Prefix='商品小计：'}"/>
     <Label Text="{money:Money Cart.CouponDiscount, SourceCurrencyPath=Cart.CurrencyCode, Prefix='优惠券减免：'}"/>

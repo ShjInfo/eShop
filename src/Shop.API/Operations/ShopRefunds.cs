@@ -139,6 +139,8 @@ internal static class ShopRefunds
         await RefreshReceivableAsync(db, tx, order.Id, ct);
         await ShopPos.ReverseOnlinePointsAsync(db, tx, order.Id, request.RefundKey, order.RefundedAmount, totalRefunded, SystemRefundActor, ct);
         await ShopPos.RestoreOnlinePointsAsync(db, tx, order.Id, totalRefunded / request.PaidAmount, ct);
+        if(totalRefunded==request.PaidAmount)
+            await ShopPos.RestoreClaimedCouponAsync(db,tx,order.Id,SystemRefundActor,ct);
         await ShopPostingRules.RefundAsync(db, tx, SystemRefundActor, request.RefundKey, occurred, order.Id,
             receivablePart, request.Amount - receivablePart, ct);
         await ShopAuditWriter.WriteAsync(db, tx, "ShopRefund", request.RefundKey, "Post", SystemRefundActor, null,

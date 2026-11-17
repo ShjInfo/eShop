@@ -85,7 +85,13 @@ internal sealed record PosCouponInput(string Code, decimal Discount, DateTimeOff
 internal sealed record PosCouponQuote(string Code, string? MemberCode, PosSaleLine[] Lines);
 internal sealed record PosCouponCampaign(string Code, string Name, bool IsPercentage, decimal Discount, int? AllowedShopId,
     long[] ProductIds, int[] CategoryIds, decimal MinimumAmount, int MinimumUnits, int ClaimLimit,
-    DateTimeOffset StartsOnUtc, DateTimeOffset ExpiresOnUtc);
+    DateTimeOffset StartsOnUtc, DateTimeOffset ExpiresOnUtc)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int TotalLimit { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Stackable { get; init; }
+}
 internal sealed record PosCouponInfo(string Code, decimal Discount, DateTime ExpiresOnUtc);
 internal sealed record PosActiveShift(PosShift? Shift, long? LastShiftId = null);
 internal sealed record PosShiftSummary(long Id, DateTime? ClosedOnUtc, decimal OpeningCash, decimal? CountedCash,

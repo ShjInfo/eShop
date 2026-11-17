@@ -14,7 +14,7 @@ internal static partial class ShopPos
             !ValidMoney(campaign.MinimumAmount) || campaign.MinimumUnits<=0 || campaign.ClaimLimit is <1 or >100 ||
             campaign.ProductIds is null || campaign.ProductIds.Any(id => id<=0) ||
             campaign.CategoryIds is null || campaign.CategoryIds.Any(id => id<=0) ||
-            campaign.AllowedShopId is <=0 || campaign.ExpiresOnUtc<=campaign.StartsOnUtc)
+            campaign.TotalLimit<0 || campaign.AllowedShopId is <=0 || campaign.ExpiresOnUtc<=campaign.StartsOnUtc)
             throw Invalid("活动范围、门槛、有效期或优惠金额无效。");
         var id = await db.ExecuteScalarAsync<long?>(Cmd("""
             INSERT INTO dbo.ShopCoupon(Code,Name,IsPercentage,Discount,Enabled)
@@ -24,10 +24,10 @@ internal static partial class ShopPos
             ?? throw Conflict("活动码已存在。", "duplicate_request");
         await db.ExecuteAsync(Cmd("""
             INSERT INTO dbo.ShopCouponClaimRule(CouponId,AllowedShopId,ProductIds,CategoryIds,MinimumAmount,
-                MinimumUnits,ClaimLimit,StartsOnUtc,ExpiresOnUtc)
-            VALUES(@id,@AllowedShopId,@ProductIds,@CategoryIds,@MinimumAmount,@MinimumUnits,@ClaimLimit,@starts,@expires)
+                MinimumUnits,ClaimLimit,StartsOnUtc,ExpiresOnUtc,TotalLimit,Stackable)
+            VALUES(@id,@AllowedShopId,@ProductIds,@CategoryIds,@MinimumAmount,@MinimumUnits,@ClaimLimit,@starts,@expires,@TotalLimit,@Stackable)
             """, new { id, campaign.AllowedShopId, campaign.ProductIds, campaign.CategoryIds, campaign.MinimumAmount,
-                campaign.MinimumUnits, campaign.ClaimLimit, starts = campaign.StartsOnUtc.UtcDateTime,
+                campaign.MinimumUnits, campaign.ClaimLimit, campaign.TotalLimit, campaign.Stackable, starts = campaign.StartsOnUtc.UtcDateTime,
                 expires = campaign.ExpiresOnUtc.UtcDateTime }, tx, ct));
         await Audit(db, tx, actor, "CouponCampaign", Guid.NewGuid(), "Create", new { id, code }, ct);
         return id;
@@ -46,6 +46,7 @@ internal static partial class ShopPos
             SELECT c.Id,r.ClaimLimit,r.ExpiresOnUtc,s.GlobalShopId ShopId
             FROM dbo.ShopCoupon c JOIN dbo.ShopCouponClaimRule r ON r.CouponId=c.Id CROSS JOIN dbo.ShopInstance s
             WHERE upper(c.Code)=@code AND s.Id=1 AND s.GlobalShopId>0 AND c.Enabled
+                AND NOT EXISTS(SELECT 1 FROM dbo.ShopTask t WHERE t.CouponId=r.CouponId)
                 AND (r.AllowedShopId IS NULL OR r.AllowedShopId=s.GlobalShopId)
                 AND statement_timestamp()>=r.StartsOnUtc AND statement_timestamp()<r.ExpiresOnUtc
             FOR UPDATE OF r
@@ -64,6 +65,11 @@ internal static partial class ShopPos
             SELECT count(*)::int FROM dbo.ShopCouponGrant WHERE CouponId=@Id AND PersonId=@person
             """, new { rule.Id, person }, tx, ct)) >= rule.ClaimLimit)
             throw Conflict("已达到此活动每人领用上限。", "coupon_person_limit");
+        if (await db.ExecuteAsync(Cmd("""
+            UPDATE dbo.ShopCouponClaimRule SET IssuedCount=IssuedCount+1 WHERE CouponId=@Id
+                AND (TotalLimit=0 OR IssuedCount<TotalLimit)
+            """, new { rule.Id }, tx, ct))==0)
+            throw Conflict("活动券已领完。","coupon_total_limit");
         var grant = await db.ExecuteScalarAsync<Guid>(Cmd("""
             INSERT INTO dbo.ShopCouponGrant(RequestKey,CouponId,PersonId,ShopId)
             VALUES(@requestKey,@Id,@person,@ShopId) RETURNING GrantKey
@@ -106,7 +112,7 @@ internal static partial class ShopPos
             JOIN dbo.ShopInstance s ON s.Id=1 AND s.GlobalShopId=g.ShopId
             WHERE g.GrantKey=@key AND g.UsedOrderId IS NULL AND c.Enabled AND (r.AllowedShopId IS NULL OR r.AllowedShopId=s.GlobalShopId)
                 AND statement_timestamp()>=r.StartsOnUtc AND statement_timestamp()<r.ExpiresOnUtc
-            """ + (tx is null ? "" : " FOR SHARE OF r,c"), new { key, account }, tx, ct))
+            """ + (tx is null ? "" : " FOR UPDATE OF r FOR SHARE OF c"), new { key, account }, tx, ct))
             ?? throw Conflict("此券不适用于本店或会员，或已使用、过期。", "coupon_grant_unavailable");
         var eligible = (await db.QueryAsync<long>(Cmd("""
             SELECT Id FROM dbo.Product WHERE Id=ANY(@ids) AND NOT Deleted
@@ -142,7 +148,7 @@ internal static partial class ShopPos
         return new(coupon.Code, coupon.Discount, coupon.ExpiresOnUtc);
     }
 
-    private static async Task ConsumeClaimedCouponAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid grant, long orderId,
+    internal static async Task ConsumeClaimedCouponAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid grant, long orderId,
         Guid actor, decimal discount, CancellationToken ct)
     {
         if (await db.ExecuteAsync(Cmd("""
@@ -157,7 +163,7 @@ internal static partial class ShopPos
         await Audit(db, tx, actor, "CouponGrant", grant, "Use", new { orderId, discount }, ct);
     }
 
-    private static async Task RestoreClaimedCouponAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, Guid actor, CancellationToken ct)
+    internal static async Task RestoreClaimedCouponAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, Guid actor, CancellationToken ct)
     {
         var grant = await db.ExecuteScalarAsync<Guid?>(Cmd("""
             UPDATE dbo.ShopCouponGrant SET UsedOrderId=NULL WHERE UsedOrderId=@orderId RETURNING GrantKey
@@ -166,6 +172,21 @@ internal static partial class ShopPos
         await db.ExecuteAsync(Cmd("UPDATE dbo.ShopCouponGrantUse SET RestoredOnUtc=clock_timestamp() WHERE OrderId=@orderId",
             new { orderId }, tx, ct));
         await Audit(db, tx, actor, "CouponGrant", grant.Value, "Restore", new { orderId }, ct);
+    }
+
+    internal static async Task<(Guid Key,decimal Discount)> QuoteOnlineGrantAsync(NpgsqlConnection db,NpgsqlTransaction? tx,
+        Guid person,string code,PosSaleLine[] lines,IReadOnlyDictionary<long,decimal> prices,CancellationToken ct)
+    {
+        var account=await db.ExecuteScalarAsync<long?>(Cmd("SELECT Id FROM dbo.MemberPointAccount WHERE PersonId=@person",
+            new {person},tx,ct));
+        if(account is null && tx is not null && LooksLikeGrant(code))
+        {
+            var member=await GetOrEnrollMemberAsync(db,tx,person,ct);
+            account=await FindMemberAsync(db,tx,member.MemberCode,ct);
+        }
+        if(!LooksLikeGrant(code))throw Invalid("领券码无效。");
+        var coupon=await FindClaimedCouponAsync(db,tx,code,account,lines,prices,ct);
+        return (coupon.GrantKey!.Value,coupon.Discount);
     }
 
     private sealed record ClaimRule(long Id, int ClaimLimit, DateTime ExpiresOnUtc, int ShopId);

@@ -159,6 +159,9 @@ internal static class ShopOnlineStock
                 """, new { order.Id, input.Amount, paidOn = NormalizePaidAt(input) }, tx, ct));
             await ShopRefunds.RefreshReceivableAsync(db, tx, order.Id, ct);
             await ShopPos.EarnOnlinePointsAsync(db, tx, order.Id, input.PaymentKey, input.Amount, ct);
+            await db.ExecuteAsync(Cmd("""
+                SELECT dbo.shop_task_payment(@Id,@at)
+                """, new { order.Id, at = NormalizePaidAt(input) }, tx, ct));
         }
         else if (order.OrderStatus == 1 && order.PaymentStatus == 0)
             await ExpireLockedAsync(db, tx, order.Id, input.OrderKey, ct);
@@ -203,6 +206,9 @@ internal static class ShopOnlineStock
             UPDATE dbo.ShopOrder SET OrderStatus=4,UpdatedOnUtc=clock_timestamp(),RowVersion=RowVersion+1 WHERE Id=@orderId
             """, new { orderId }, tx, ct));
         await ShopPos.RestoreOnlinePointsAsync(db, tx, orderId, 1, ct);
+        var person = await db.ExecuteScalarAsync<Guid?>(Cmd("SELECT GlobalPersonId FROM dbo.ShopOrder WHERE Id=@orderId",new {orderId},tx,ct));
+        if(person is { } owner)
+            await ShopPos.RestoreClaimedCouponAsync(db,tx,orderId,owner,ct);
         await ShopAuditWriter.WriteAsync(db, tx, "ShopOrder", orderKey, "StockReservationExpired", null, null, new { orderId }, ct);
     }
 

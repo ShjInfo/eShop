@@ -14,6 +14,8 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     private string _subject;
     private (int ShopId,string Code,Guid Key)? _pendingClaim;
     [ObservableProperty] private string _campaignCode="";
+    [ObservableProperty] private string _taskGrantCode="";
+    [ObservableProperty] private string _taskInviteCode="";
     public ObservableCollection<ShopDirectoryEntry> Shops {get;}=[];
     public ObservableCollection<StoreOrder> Orders {get;}=[];
     public ObservableCollection<StoreBundleOption> Bundles {get;}=[];
@@ -64,7 +66,7 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
                 if(string.IsNullOrWhiteSpace(user?.UserId)||user.IsGuest)throw new InvalidOperationException("请先使用注册客户账号登录。");
                 if(_subject is not null&&_subject!=user.UserId)
                 {
-                    _subject=user.UserId;_pending=null;_pendingClaim=null;Cart=null;CurrentShop=null;Orders.Clear();Shops.Clear();Bundles.Clear();Receipt=Recipient=Phone=Address=CouponInput=PointInput="";
+                    _subject=user.UserId;_pending=null;_pendingClaim=null;Cart=null;CurrentShop=null;Orders.Clear();Shops.Clear();Bundles.Clear();Receipt=Recipient=Phone=Address=CouponInput=PointInput=TaskGrantCode=TaskInviteCode="";
                     throw new InvalidOperationException("账号已切换，已清除上一账号的结算信息，请重新加载店铺列表。");
                 }
                 _subject=user.UserId;
@@ -78,7 +80,7 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     private async Task LoadAsync(CancellationToken ct)
     {
         if(CurrentShop is null)return;
-        Cart=null;Bundles.Clear();CouponInput=PointInput=CampaignCode="";
+        Cart=null;Bundles.Clear();CouponInput=PointInput=CampaignCode=TaskGrantCode=TaskInviteCode="";
         try
         {
             Cart=await service.GetStoreCartAsync(CurrentShop.Id,ct);
@@ -107,6 +109,40 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
         Cart=await service.ChangeStoreCartAsync(CurrentShop.Id,new(0,quantity,Cart.Revision){BundleId=bundle.Id},ct);
         _pending=null;Message=$"「{bundle.Name}」已加入本店购物车。";
     });
+    [RelayCommand] private Task CreateTaskInviteAsync()=>RunAsync(async ct=>
+    {
+        if(CurrentShop is null)return;
+        var code=await service.CreateTaskInviteAsync(CurrentShop.Id,ct);
+        await dialogs.ShowAlertAsync($"邀请码 {code:D}。受邀人请在本店首单付款前绑定。","本店邀请","确定");
+    });
+    [RelayCommand] private Task BindTaskInviteAsync()=>RunAsync(async ct=>
+    {
+        if(CurrentShop is null)return;
+        if(!Guid.TryParse(TaskInviteCode,out var code)){Message="请输入有效邀请码。";return;}
+        await service.BindTaskInviteAsync(CurrentShop.Id,code,ct);
+        TaskInviteCode="";
+        Message="邀请码已绑定，完成本店首单付款后计入邀请任务。";
+    });
+    [RelayCommand] private Task ViewTasksAsync()=>ReadTasksAsync(false);
+    [RelayCommand] private Task CheckInAsync()=>ReadTasksAsync(true);
+    private Task ReadTasksAsync(bool signIn)=>RunAsync(async ct=>
+    {
+        if(CurrentShop is null)return;
+        var tasks=await service.GetTasksAsync(CurrentShop.Id,signIn,ct);
+        var summary=tasks.Length==0?"本店暂无任务。":string.Join("\n",tasks.Select(item=>
+            $"{item.Name} · {item.Progress:0.####}/{item.Threshold:0.####} · {item.Reward} · {(item.CompletedOnUtc.HasValue?"已发券":item.SoldOut?"券已发完":"进行中")}"));
+        await dialogs.ShowAlertAsync(summary,"本店任务","确定");
+    });
+
+    [RelayCommand] private Task ViewTaskWalletAsync()=>RunAsync(async ct=>
+    {
+        if(CurrentShop is null)return;
+        var coupons=await service.GetTaskWalletAsync(CurrentShop.Id,ct);
+        var summary=coupons.Length==0?"暂无任务券。":string.Join("\n",coupons.Select(coupon=>
+            $"{coupon.TaskName} · {coupon.CouponName} · {coupon.Status switch { "unused"=>"可用","used"=>"已用","expired"=>"过期",_=>"不可用" }}\n{coupon.Code}"));
+        await dialogs.ShowAlertAsync(summary,"本店任务券包","确定");
+    });
+
     [RelayCommand] private Task ViewClaimedCouponsAsync()=>RunAsync(async ct=>
     {
         if(CurrentShop is null)return;
@@ -141,12 +177,16 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     {
         if(CurrentShop is null||Cart?.CanCheckout!=true)return;
         if(string.IsNullOrWhiteSpace(Recipient)||string.IsNullOrWhiteSpace(Phone)||string.IsNullOrWhiteSpace(Address)){Message="请填写收件人、联系电话和收货地址。";return;}
+        var grantCode=string.IsNullOrWhiteSpace(TaskGrantCode)?null:TaskGrantCode.Trim();
+        var grantDiscount=_pending is null && grantCode is not null
+            ? await service.QuoteTaskCouponAsync(CurrentShop.Id,new(grantCode,Cart.Revision),ct) : 0;
+        var chargeable=Cart.Total-grantDiscount;
         var points=0L;
         if(_pending is null && !string.IsNullOrWhiteSpace(PointInput) &&
-            (!long.TryParse(PointInput,out points) || points<0 || (points>0 && (Cart.CurrencyCode!="CNY" || points/100m>=Cart.Total))))
+            (!long.TryParse(PointInput,out points) || points<0 || (points>0 && (Cart.CurrencyCode!="CNY" || points/100m>=chargeable))))
         {Message="请输入有效的积分数。每 100 分抵 1 元，需保留正数待付款金额。";return;}
-        var request=_pending??new StoreCheckoutRequest(Guid.NewGuid(),Cart.Revision,Cart.Total-points/100m,
-            new(Recipient.Trim(),Phone.Trim(),Address.Trim())){ExpectedQuote=Cart.Quote,RedeemPoints=points};
+        var request=_pending??new StoreCheckoutRequest(Guid.NewGuid(),Cart.Revision,chargeable-points/100m,
+            new(Recipient.Trim(),Phone.Trim(),Address.Trim())){ExpectedQuote=Cart.Quote,RedeemPoints=points,GrantCode=grantCode};
         if(!await dialogs.ShowConfirmationAsync($"店铺：{CurrentShop.Name}\n金额：{eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(request.ExpectedTotal,Cart.CurrencyCode)}\n收件人：{request.Shipping.Recipient}\n地址：{request.Shipping.Address}\n\n提交后生成待付款订单并预留库存，尚不会扣款。","确认下单","提交订单","返回修改"))return;
         ct.ThrowIfCancellationRequested();_pending=request;
         try

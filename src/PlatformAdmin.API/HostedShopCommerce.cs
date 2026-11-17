@@ -152,11 +152,15 @@ public sealed partial class HostedShopCommerce(string connectionString)
         if(cart.Items.FirstOrDefault(line=>line.PricingProblem is not null)?.PricingProblem is { } pricingProblem)
             throw new ShopRegistrationException(pricingProblem,409);
         if(!cart.CanCheckout)throw new ShopRegistrationException("购物车为空或商品已下架、库存不足，请刷新后修改。",409);
+        var grant= request.GrantCode is { } grantCode
+            ? await QuoteTaskGrantAsync(db,tx,person,grantCode,cart,ct) : ((Guid Key,decimal Discount)?)null;
+        var couponDiscount=cart.CouponDiscount+(grant?.Discount??0);
+        var pricedTotal=cart.Subtotal-couponDiscount;
         var pointDiscount=PosPointPolicy.Discount(request.RedeemPoints);
         if(request.RedeemPoints<0 || (request.RedeemPoints>0 && (!writeState.InventoryEnabled ||
-            cart.CurrencyCode!="CNY" || pointDiscount>=cart.Total)))
+            cart.CurrencyCode!="CNY" || pointDiscount>=pricedTotal)))
             throw new ShopRegistrationException("积分抵扣无效。请保留正数待付款金额。",409);
-        if(cart.Total-pointDiscount!=request.ExpectedTotal
+        if(pricedTotal<=0 || pricedTotal-pointDiscount!=request.ExpectedTotal
             || ((request.ExpectedQuote is not null || cart.CouponCode is not null || cart.Items.Any(line => line.BundleId is not null || line.AttributeValueIds.Length>0))
                 && !string.Equals(cart.Quote,request.ExpectedQuote,StringComparison.Ordinal)))throw new ShopRegistrationException("商品价格已变化，请刷新并确认最新金额。",409);
         await db.ExecuteAsync(new CommandDefinition("INSERT INTO dbo.Customer(GlobalPersonId) VALUES(@person) ON CONFLICT(GlobalPersonId) DO NOTHING",new{person},tx,cancellationToken:ct));
@@ -169,8 +173,10 @@ public sealed partial class HostedShopCommerce(string connectionString)
                 CurrencyCode,Subtotal,DiscountAmount,PayableAmount,OrderStatus,PaymentStatus,ShippingAddressJson,StockPaymentDeadline)
             VALUES(@RequestId,@RequestId,@RequestId,@customer,@person,@number,@CurrencyCode,@Subtotal,@CouponDiscount,@Total,1,0,@address,
                 CASE WHEN @InventoryEnabled THEN clock_timestamp()+interval '15 minutes' END) RETURNING Id;
-            """,new{request.RequestId,customer,person,number,cart.CurrencyCode,cart.Subtotal,CouponDiscount=cart.CouponDiscount+pointDiscount,Total=cart.Total-pointDiscount,address,writeState.InventoryEnabled},tx,cancellationToken:ct));
+            """,new{request.RequestId,customer,person,number,cart.CurrencyCode,cart.Subtotal,CouponDiscount=couponDiscount+pointDiscount,Total=pricedTotal-pointDiscount,address,writeState.InventoryEnabled},tx,cancellationToken:ct));
         await SaveOrderItemsAsync(db,tx,orderId,cart.Items,writeState.InventoryEnabled,ct);
+        if(grant is { } voucher)
+            await ShopPos.ConsumeClaimedCouponAsync(db,tx,voucher.Key,orderId,person,voucher.Discount,ct);
         if(request.RedeemPoints>0)
         {
             try { await ShopPos.RedeemOnlinePointsAsync(db,tx,person,orderId,request.RedeemPoints,ct); }
@@ -184,7 +190,7 @@ public sealed partial class HostedShopCommerce(string connectionString)
             DELETE FROM dbo.HostedCartItem WHERE Subject=@subject;
             DELETE FROM dbo.HostedCartBundle WHERE Subject=@subject;
             UPDATE dbo.HostedCart SET CouponCode=NULL,Revision=Revision+1 WHERE Subject=@subject;
-            """,new{request.RequestId,subject,hash,orderId,cart.CouponCode},tx,cancellationToken:ct));
+            """,new{request.RequestId,subject,hash,orderId,CouponCode=request.GrantCode??cart.CouponCode},tx,cancellationToken:ct));
         var result=await ReadOrderAsync(db,tx,subject,request.RequestId,ct);await tx.CommitAsync(ct);return result!;
     }
     private static async Task<StoreOrder?> ReadOrderAsync(NpgsqlConnection db,NpgsqlTransaction tx,string subject,Guid id,CancellationToken ct)
@@ -251,6 +257,8 @@ public sealed partial class HostedShopCommerce(string connectionString)
             else
                 await RestoreStockAsync(db,tx,order.Id,ct);
             await ShopPos.RestoreOnlinePointsAsync(db,tx,order.Id,1,ct);
+            if(order.GlobalPersonId is { } person)
+                await ShopPos.RestoreClaimedCouponAsync(db,tx,order.Id,person,ct);
             await db.ExecuteAsync(new CommandDefinition(
                 "UPDATE dbo.ShopOrder SET OrderStatus=4,UpdatedOnUtc=CURRENT_TIMESTAMP WHERE Id=@Id",
                 order,tx,cancellationToken:ct));

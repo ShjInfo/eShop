@@ -559,6 +559,9 @@ internal static partial class ShopPos
             if (attempt is not null)
                 await db.ExecuteAsync(Cmd("UPDATE dbo.PosPaymentAttempt SET State='Posted',ShopOrderId=@orderId WHERE AttemptKey=@AttemptKey",
                     new { orderId, attempt.AttemptKey }, tx, ct));
+            await db.ExecuteAsync(Cmd("""
+                SELECT dbo.shop_task_payment(@orderId,clock_timestamp())
+                """, new { orderId }, tx, ct));
             await Audit(db, tx, actor, "PosSale", input.SaleKey, "Post", new { orderId, input.ShiftId, shift.TerminalId, amount, tax, discount, memberId = member }, ct);
             return await ReceiptAsync(db, orderId, mode, tx, ct);
         }, bindMode: false, ct, onReplay);

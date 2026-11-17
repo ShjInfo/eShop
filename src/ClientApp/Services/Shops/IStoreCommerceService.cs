@@ -6,6 +6,16 @@ public interface IStoreCommerceService
     Task<StoreCart> GetStoreCartAsync(int shopId,CancellationToken ct);
     Task<StoreCart> ChangeStoreCartAsync(int shopId,StoreCartChange change,CancellationToken ct);
     Task<StoreBundleOption[]> GetStoreBundleOptionsAsync(int shopId,CancellationToken ct);
+    Task<Guid> CreateTaskInviteAsync(int shopId,CancellationToken ct) =>
+        Task.FromException<Guid>(new NotSupportedException("当前店铺未开放邀请。"));
+    Task<bool> BindTaskInviteAsync(int shopId,Guid code,CancellationToken ct) =>
+        Task.FromException<bool>(new NotSupportedException("当前店铺未开放邀请。"));
+    Task<StoreTaskStatus[]> GetTasksAsync(int shopId,bool signIn,CancellationToken ct) =>
+        Task.FromException<StoreTaskStatus[]>(new NotSupportedException("当前店铺未开放任务。"));
+    Task<StoreTaskCoupon[]> GetTaskWalletAsync(int shopId,CancellationToken ct) =>
+        Task.FromException<StoreTaskCoupon[]>(new NotSupportedException("当前店铺未开放任务券包。"));
+    Task<decimal> QuoteTaskCouponAsync(int shopId,StoreTaskCouponQuote quote,CancellationToken ct) =>
+        Task.FromException<decimal>(new NotSupportedException("当前店铺未开放任务券。"));
     Task<StoreCouponGrant[]> GetClaimedCouponsAsync(int shopId,CancellationToken ct) =>
         Task.FromException<StoreCouponGrant[]>(new NotSupportedException("当前店铺不支持查询活动券。"));
     Task<StoreCouponGrant> ClaimStoreCouponAsync(int shopId,StoreCouponClaim claim,CancellationToken ct) =>

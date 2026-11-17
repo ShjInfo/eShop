@@ -231,6 +231,9 @@ internal static partial class ShopPos
             ON CONFLICT(ProductId,PersonId) DO UPDATE SET Comment=EXCLUDED.Comment,
                 Rating=CASE WHEN @AllowsRatings THEN EXCLUDED.Rating ELSE review.Rating END,UpdatedOnUtc=CURRENT_TIMESTAMP
             """, new { productId, person, comment, input.Rating, product.AllowsRatings }, tx, ct));
+        await db.ExecuteAsync(Cmd("""
+            SELECT dbo.shop_task_event('review',CAST(@saleKey AS text),@person,clock_timestamp(),0)
+            """,new {saleKey,person},tx,ct));
         await tx.CommitAsync(ct);
     }
 
