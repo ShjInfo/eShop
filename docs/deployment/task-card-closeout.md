@@ -44,11 +44,26 @@
 - 一个任务一个 commit，提交信息中文，附**可复核**的命令输出（不接受自述"已完成"）。
 - 不要动 `artifacts/`、`bin/`、`obj/`。
 
+**权限前提**：执行者具备本机管理员权限与服务器 root SSH。因此 T1b / T2 / T3 / T4 / T6 一律自己执行，不等人工。只有两处需要外部账号，有就做、没有就**停下来要**：
+
+1. 新网互联域名控制台（改 NS）；
+2. Cloudflare 账号（建 zone、生成 API Token）。
+
+凭据只用即弃，不得写进仓库、日志、PR 或任何持久文件。
+
+**护栏（权限越大越要守）**：
+
+- 生产变更前先备份 `/etc/nginx`、`/etc/letsencrypt`、`crontab -l`；
+- 不改云厂商安全组、不改 UFW（本卡不涉及端口变更）；
+- 不重启整机，只用 `nginx -s reload`、`systemctl restart|reload <单个单元>` 这类最小动作；
+- 域名商后台只动 NS 与 DNS 记录，不动注册信息、实名、联系人；
+- 每完成一个 T 立刻跑该 T 的验收命令，不通过先回滚，不要连做三步再一起验。
+
 ---
 
 ## 4. 任务清单
 
-### T1　DNS-01 能力落地（本卡前置，含人工步骤）
+### T1　DNS-01 能力落地（本卡前置）
 
 **判定路径**：域名在新网互联（`ns11/ns12.xincache.com`）。先确认能否改 NS：
 
@@ -60,11 +75,14 @@ dig @ns11.xincache.com jieshanghui.cn NS +short
 - **退路：留新网**，每次续期手工加 `_acme-challenge` TXT（一年两次，接受人工成本）。
 - 不推荐：华为云 DNS（certbot 插件是社区的，出问题不好查）。
 
-需要**人工执行**（编程工具无域名商账号）：
+**T1a　账号侧动作**（有登录态就自己做，没有就停下来要凭据，不要绕过）：
 
-1. 新网后台把 NS 改为 Cloudflare 给的两个 NS；
-2. Cloudflare 建 zone，确认 DNS 记录完整（A：`@`、`www`、`m`、`grpc` → `1.94.227.232`，全是 DNS only / 灰云，不要开代理）；
-3. 生成 API Token：权限 `Zone.DNS:Edit`，限定该 zone。
+1. Cloudflare 建 zone（域名 `jieshanghui.cn`），拿到分配的两个 NS；
+2. 在新网后台把 NS 改为那两个（只改 NS，不动注册信息、实名、联系人）；
+3. Cloudflare 里补全记录：A `@` / `www` / `m` / `grpc` → `1.94.227.232`，**全部 DNS only（灰云）**，不要开代理；
+4. Cloudflare 生成 API Token：权限 `Zone.DNS:Edit`，只授权该 zone。
+
+**T1b　服务器侧**（你自己做）：
 
 **执行**：
 
@@ -168,9 +186,9 @@ dotnet build src\ClientApp\ClientApp.csproj -c Release -f net10.0-windows10.0.19
 
 > 陷阱：增量构建会跳过 XamlC 给出**假通过**。判断前必须加 `-t:Rebuild`。
 
-### T6　守护与自恢复（含人工步骤）
+### T6　守护与自恢复
 
-1. 人工（管理员终端）：
+1. 用管理员权限执行：
    ```powershell
    cd D:\netmaui\eShop
    powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\install-autostart.ps1
@@ -231,9 +249,9 @@ src/ClientApp/Views/*.xaml                            # T5-3 补 x:DataType
 
 ## 8. 交付
 
-1. 按 T1–T6 分 commit（T1/T6 里的人工步骤记进 PR 描述，不算 commit）。
+1. 按 T1–T6 分 commit（T1a 里若因缺凭据没做的部分，记进 PR 描述，不算 commit）。
 2. PR 描述附第 5 节 9 条的**实际命令输出**，不是"已验证"。
-3. 单独列一节「本次新增的人工运维动作」：证书续期现在走 DNS-01、Cloudflare Token 存哪、失效了怎么换。
+3. 单独列一节「本次新增的运维动作」：证书续期现在走 DNS-01、Cloudflare Token 存哪、失效了怎么换。
 4. 明确写出回滚方式：Nginx 配置、证书、站点目录各自的还原路径。
 
 ---
