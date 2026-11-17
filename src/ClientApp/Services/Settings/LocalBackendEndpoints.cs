@@ -6,10 +6,11 @@ internal static class LocalBackendEndpoints
 {
     private static readonly string PublishedIdentity = ReadBuildEndpoint("EshopIdentityBase");
     private static readonly string PublishedGateway = ReadBuildEndpoint("EshopApiBase");
+    private static readonly string PublishedBasket = ReadBuildEndpoint("EshopBasketBase");
 
     public static string Identity => PublishedIdentity ?? $"https://{PlatformHost}:5243";
     public static string Gateway => PublishedGateway ?? $"http://{PlatformHost}:11632";
-    public static string Basket => $"http://{PlatformHost}:5221";
+    public static string Basket => PublishedBasket ?? $"http://{PlatformHost}:5221";
 
     public static string ResolveSavedDefault(string saved, string fallback) =>
         UseAndroidDeviceLoopback &&

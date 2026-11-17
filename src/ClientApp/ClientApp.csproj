@@ -2,10 +2,12 @@
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <EshopApiBase Condition="'$(EshopApiBase)' == ''">https://m.jieshanghui.cn</EshopApiBase>
     <EshopIdentityBase Condition="'$(EshopIdentityBase)' == ''">https://jieshanghui.cn/identity</EshopIdentityBase>
+    <EshopBasketBase Condition="'$(EshopBasketBase)' == ''">https://grpc.jieshanghui.cn</EshopBasketBase>
   </PropertyGroup>
   <ItemGroup Condition="'$(Configuration)' == 'Release'">
     <AssemblyMetadata Include="EshopApiBase" Value="$(EshopApiBase)" />
     <AssemblyMetadata Include="EshopIdentityBase" Value="$(EshopIdentityBase)" />
+    <AssemblyMetadata Include="EshopBasketBase" Value="$(EshopBasketBase)" />
   </ItemGroup>
 
 
