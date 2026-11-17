@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <IsPublishable>false</IsPublishable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Shared/ShopFinanceCallbackSignatures.cs" Link="Contracts/CallbackSignatures.cs" />
+    <Compile Include="../../src/Shared/ShopRefundContracts.cs" Link="Contracts/RefundContracts.cs" />
+    <Compile Include="../../src/Shared/ShopSettlementContracts.cs" Link="Contracts/SettlementContracts.cs" />
+  </ItemGroup>
+</Project>
