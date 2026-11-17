@@ -146,7 +146,7 @@ while ($true) {
     Write-Host $banner
 
     Set-Location -LiteralPath $repoRoot
-    & dotnet run --project $project -c $Configuration 2>&1 | Tee-Object -LiteralPath $logPath -Append
+    & dotnet run --project $project -c $Configuration 2>&1 | Tee-Object -FilePath $logPath -Append
     $exitCode = $LASTEXITCODE
 
     $ended = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
