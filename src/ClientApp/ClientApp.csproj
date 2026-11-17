@@ -1,5 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <EshopVersionCode Condition="'$(EshopVersionCode)' == ''">100</EshopVersionCode>
+    <EshopVersionName Condition="'$(EshopVersionName)' == ''">1.0.0</EshopVersionName>
+  </PropertyGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="EshopVersionCode" Value="$(EshopVersionCode)" />
+    <AssemblyMetadata Include="EshopVersionName" Value="$(EshopVersionName)" />
     <InternalsVisibleTo Include="ClientApp.UnitTests" />
   </ItemGroup>
 
@@ -54,8 +60,9 @@
     <ApplicationId Condition="$(TargetFramework.Contains('-windows'))">9a85b8a9-4da5-4a12-8e7f-43c05ab266d6</ApplicationId>
 
     <!-- Versions -->
-    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>$(EshopVersionName)</ApplicationDisplayVersion>
+    <ApplicationVersion>$(EshopVersionCode)</ApplicationVersion>
+    <FileVersion>$(EshopVersionName).$(EshopVersionCode)</FileVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
     <!-- BarcodeScanning.Native.Maui 3.1.0 depends on AndroidX Lifecycle 2.11,
@@ -85,11 +92,12 @@
     <RuntimeIdentifiers>android-arm;android-arm64;android-x86;android-x64</RuntimeIdentifiers>
   </PropertyGroup>
 
-  <!-- Debugging the Windows target directly avoids the MSIX deployment gate in
-       solution formats (such as .slnx) that do not carry Deploy mappings. -->
-  <PropertyGroup Condition="$(TargetFramework.Contains('-windows')) and '$(Configuration)' == 'Debug'">
+  <PropertyGroup Condition="$(TargetFramework.Contains('-windows'))">
     <WindowsPackageType>None</WindowsPackageType>
   </PropertyGroup>
+  <ItemGroup Condition="$(TargetFramework.Contains('-windows'))">
+    <MauiAsset Include="..\..\deploy\windows-updater\apply.ps1" LogicalName="apply-update.ps1" />
+  </ItemGroup>
 
   <!--
     ============================== 地图厂商开关 ==============================

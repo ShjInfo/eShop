@@ -78,6 +78,7 @@
       <span>⬇</span><span>下载 Android 版</span>
     </a>
     <div class="sub" id="fileInfo">正在读取版本信息…</div>
+    <div class="sub" id="androidNotes" hidden></div>
 
     <a class="btn ghost" id="copyBtn" href="#" role="button">复制下载地址</a>
 
@@ -104,6 +105,15 @@
     <code id="shaText">—</code>
   </section>
 
+  <section id="windowsRelease" hidden>
+    <h2>Windows 版</h2>
+    <a class="btn" id="windowsDownload" download>下载 Windows 版</a>
+    <p class="sub" id="windowsInfo"></p>
+    <p class="sub" id="windowsNotes" hidden></p>
+    <p>首次安装请完整解压到 <code>%LOCALAPPDATA%\Jieshanghui\ClientApp\current</code>，然后运行 <code>ClientApp.exe</code>。</p>
+    <code id="windowsSha"></code>
+  </section>
+
   <section class="ios">
     <h2>iOS</h2>
     <p style="font-size:13px;color:var(--muted);margin:0">
@@ -123,25 +133,57 @@
     return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB';
   };
 
-  fetch('version.json', { cache: 'no-store' })
-    .then(function (r) { return r.ok ? r.json() : null; })
+  function manifest(name) {
+    return fetch(name, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('manifest unavailable');
+      return r.json();
+    });
+  }
+
+  function packageUrl(value) {
+    if (!value) throw new Error('missing URL');
+    var url = new URL(value, location.href);
+    if (url.protocol !== 'https:' || url.username || url.password) throw new Error('invalid URL');
+    return url;
+  }
+
+  function showNotes(id, notes) {
+    if (!notes) return;
+    var item = document.getElementById(id);
+    item.textContent = notes;
+    item.hidden = false;
+  }
+
+  manifest('version-android.json').catch(function () { return manifest('version.json'); })
     .then(function (v) {
       if (!v) throw new Error('no manifest');
       document.getElementById('verPill').textContent = '版本 ' + (v.version || '—');
       document.getElementById('sizePill').textContent = '大小 ' + fmtSize(v.size);
       document.getElementById('datePill').textContent = '更新 ' + (v.publishedAt || '—');
       document.getElementById('shaText').textContent = v.sha256 || '—';
-      document.getElementById('fileInfo').textContent = v.file || '';
-      if (v.file) {
-        var a = document.getElementById('downloadBtn');
-        a.href = v.file;
-        a.setAttribute('download', v.file);
-      }
+      var url = packageUrl(v.apkUrl || v.file);
+      var file = url.pathname.split('/').pop();
+      document.getElementById('fileInfo').textContent = file;
+      var a = document.getElementById('downloadBtn');
+      a.href = url.href;
+      a.setAttribute('download', file);
+      showNotes('androidNotes', v.notes);
     })
     .catch(function () {
       document.getElementById('fileInfo').textContent = '尚未发布安装包，请联系管理员。';
       document.getElementById('shaText').textContent = '—';
     });
+
+  manifest('version-windows.json').then(function (v) {
+    var url = packageUrl(v.zipUrl);
+    var button = document.getElementById('windowsDownload');
+    button.href = url.href;
+    button.setAttribute('download', url.pathname.split('/').pop());
+    document.getElementById('windowsInfo').textContent = '版本 ' + v.version + ' · ' + fmtSize(v.size) + ' · ' + v.publishedAt;
+    document.getElementById('windowsSha').textContent = v.sha256 || '';
+    showNotes('windowsNotes', v.notes);
+    document.getElementById('windowsRelease').hidden = false;
+  }).catch(function () { /* Android remains available. */ });
 
   document.getElementById('copyBtn').addEventListener('click', function (e) {
     e.preventDefault();

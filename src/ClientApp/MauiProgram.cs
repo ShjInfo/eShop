@@ -355,6 +355,7 @@ public static class MauiProgram
         // 由 csproj 按 UseAmapMap 决定编译哪份 XAML，此处注册代码无需区分。
         mauiAppBuilder.Services.AddTransient<MapView>();
         mauiAppBuilder.Services.AddTransient<ProfileView>();
+        mauiAppBuilder.Services.AddSingleton<eShop.ClientApp.Services.Updates.AppUpdateService>();
         mauiAppBuilder.Services.AddTransient<SettingsView>();
         mauiAppBuilder.Services.AddTransient<RegistrationView>();
         mauiAppBuilder.Services.AddTransient<AdminView>();

@@ -1,10 +1,22 @@
-﻿namespace eShop.ClientApp.Views;
+using eShop.ClientApp.Services.Updates;
+
+namespace eShop.ClientApp.Views;
 
 public partial class SettingsView : ContentPageBase
 {
-    public SettingsView(SettingsViewModel viewModel)
+    private readonly AppUpdateService _updates;
+
+    public SettingsView(SettingsViewModel viewModel, AppUpdateService updates)
     {
+        _updates = updates;
         BindingContext = viewModel;
         InitializeComponent();
+        UpdateSettings.IsVisible = updates.IsSupported;
+        InstalledVersion.Text = $"当前版本 {updates.CurrentVersion}";
+    }
+
+    private async void OnCheckUpdateClicked(object sender, EventArgs e)
+    {
+        await _updates.PresentAsync(this, manual: true);
     }
 }

@@ -108,6 +108,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <Border
@@ -352,6 +353,10 @@
                 HorizontalOptions="Start"
                 Text="Revoke Authorization" />
         </StackLayout>
+        <Grid x:Name="UpdateSettings" Grid.Row="9" Grid.ColumnSpan="2" Margin="12,14,12,0" ColumnDefinitions="*,Auto">
+            <Label x:Name="InstalledVersion" VerticalOptions="Center" />
+            <Button Grid.Column="1" Text="检查更新" Clicked="OnCheckUpdateClicked" />
+        </Grid>
     </Grid>
     </ScrollView>
 </views:ContentPageBase>

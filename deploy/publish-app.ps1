@@ -1,38 +1,17 @@
-﻿<#
-.SYNOPSIS
-    打包 Android 客户端，生成可直接上传的下载目录（APK + version.json + 页面）。
-
-.DESCRIPTION
-    产出放到 <仓库>\dist\download\，里面四样东西：
-        index.html            下载页（仓库里 map-mall\download\index.html 的副本）
-        clientapp-<版本>.apk  带版本号的安装包
-        clientapp-latest.apk  固定名字，页面默认链这个
-        version.json          版本/大小/SHA-256，页面启动时读它
-
-    签名走环境变量（csproj 里已经接好）：
-        ESHOP_ANDROID_KEYSTORE   keystore 路径
-        ESHOP_ANDROID_STOREPASS  店铺密码
-        ESHOP_ANDROID_KEYALIAS   别名
-        ESHOP_ANDROID_KEYPASS    密钥密码（不填则复用店铺密码）
-
-    缺签名变量时 Release 包装不上，脚本会直接拒绝执行。
-
-.EXAMPLE
-    $env:ESHOP_ANDROID_KEYSTORE = 'D:\netmaui\eShop\eshop-release.keystore'
-    $env:ESHOP_ANDROID_STOREPASS = '***'
-    $env:ESHOP_ANDROID_KEYALIAS  = 'eshop'
-    .\deploy\publish-app.ps1 -Version 1.0.3
-
-.EXAMPLE
-    # 已经 publish 过，只想重新生成下载目录
-    .\deploy\publish-app.ps1 -Version 1.0.3 -SkipBuild
-#>
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][string]$Version,
-    [int]$VersionCode = 0,
+    [ValidateSet('android','windows','both')][string]$Platform = 'android',
+    [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
+    [Parameter(Mandatory)][ValidateRange(1,65534)][int]$VersionCode,
+    [ValidateRange(1,65534)][int]$MinVersionCode = 1,
+    [string]$Notes = '',
     [string]$OutputDir,
     [string]$RuntimeIdentifier = 'android-arm64',
+    [string]$AndroidApk,
+    [string]$WindowsPublishDir,
+    [string]$AndroidSdkDirectory,
+    [string]$JavaSdkDirectory,
+    [uri]$DownloadBase = 'https://jieshanghui.cn/download/',
     [string]$ApiBase = 'https://m.jieshanghui.cn',
     [string]$IdentityBase = 'https://jieshanghui.cn/identity',
     [string]$BasketBase = 'https://grpc.jieshanghui.cn',
@@ -41,95 +20,158 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$project = Join-Path $repo 'src\ClientApp\ClientApp.csproj'
+if (!$OutputDir) { $OutputDir = Join-Path $repo 'dist\download' }
+$OutputDir = [IO.Path]::GetFullPath($OutputDir)
+if (!$DownloadBase.IsAbsoluteUri -or $DownloadBase.Scheme -ne 'https' -or
+    !$DownloadBase.AbsolutePath.EndsWith('/') -or $DownloadBase.Query -or $DownloadBase.Fragment -or $DownloadBase.UserInfo) {
+    throw 'DownloadBase 必须是 HTTPS 目录地址。'
+}
+$release = [version]$Version
+if ($release.ToString() -cne $Version -or ($Version.Split('.') | Where-Object { [int]$_ -gt 65534 })) {
+    throw '版本名须为 major.minor.patch，各段不超过 65534。'
+}
+if ($MinVersionCode -gt $VersionCode) { throw '最低版本代码不能超过本次发布代码。' }
+$platforms = if ($Platform -eq 'both') { 'android','windows' } else { $Platform }
+$null = [IO.Directory]::CreateDirectory($OutputDir)
+$lock = [IO.File]::Open((Join-Path $OutputDir '.publish.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+$buildRoot = Join-Path ([IO.Path]::GetTempPath()) "eshop-publish-$([guid]::NewGuid())"
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$project = Join-Path $repoRoot 'src\ClientApp\ClientApp.csproj'
-if ([string]::IsNullOrWhiteSpace($OutputDir)) { $OutputDir = Join-Path $repoRoot 'dist\download' }
-
-Write-Host "仓库      : $repoRoot"
-Write-Host "版本      : $Version"
-Write-Host "ABI       : $RuntimeIdentifier"
-Write-Host "API 基址  : $ApiBase"
-Write-Host "身份服务  : $IdentityBase"
-Write-Host "购物车    : $BasketBase"
-Write-Host "输出目录  : $OutputDir"
-
-if (-not $SkipBuild) {
-    $missing = @()
-    foreach ($name in 'ESHOP_ANDROID_KEYSTORE', 'ESHOP_ANDROID_STOREPASS', 'ESHOP_ANDROID_KEYALIAS') {
-        if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) { $missing += $name }
+function Write-Manifest($name, $manifest) {
+    $target = Join-Path $OutputDir $name
+    $temporary = "$target.$([guid]::NewGuid()).tmp"
+    try {
+        [IO.File]::WriteAllText($temporary, ($manifest | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+        if ([IO.File]::Exists($target)) { [IO.File]::Replace($temporary, $target, "$temporary.bak") }
+        else { [IO.File]::Move($temporary, $target) }
+    } finally {
+        [IO.File]::Delete($temporary)
+        [IO.File]::Delete("$temporary.bak")
     }
-    if ($missing.Count -gt 0) {
-        throw "缺少签名环境变量：$($missing -join '、')。Release 包不签名在真机上装不上，先设置再跑（见本脚本 .EXAMPLE）。"
+}
+
+try {
+    foreach ($target in $platforms) {
+        $prior = Join-Path $OutputDir "version-$target.json"
+        $legacy = $target -eq 'android' -and !(Test-Path -LiteralPath $prior)
+        if ($legacy) { $prior = Join-Path $OutputDir 'version.json' }
+        if (Test-Path -LiteralPath $prior) {
+            $last = Get-Content -Raw -LiteralPath $prior | ConvertFrom-Json
+            $lastCode = if ($legacy -and !$last.PSObject.Properties['versionCode']) { 1 } else { [int]$last.versionCode }
+            if ($release -le [version]$last.version -or $VersionCode -le $lastCode) {
+                throw "$target 版本名和版本代码都必须递增。已有 $($last.version) ($lastCode)。"
+            }
+        }
+    }
+    $null = [IO.Directory]::CreateDirectory($buildRoot)
+    $buildProps = @("-p:EshopVersionName=$Version", "-p:EshopVersionCode=$VersionCode",
+        "-p:EshopApiBase=$ApiBase", "-p:EshopIdentityBase=$IdentityBase", "-p:EshopBasketBase=$BasketBase")
+    $packages = @{}
+    foreach ($target in $platforms) {
+        if ($target -eq 'android') {
+            if (!$AndroidSdkDirectory) {
+                $x86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+                $AndroidSdkDirectory = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT,
+                    (Join-Path $env:LOCALAPPDATA 'Android\Sdk'), (Join-Path $x86 'Android\android-sdk')) |
+                    Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ 'build-tools')) } | Select-Object -First 1
+            }
+            if (!$AndroidSdkDirectory) { throw '请指定 -AndroidSdkDirectory。' }
+            if (!$SkipBuild) {
+                foreach ($envName in 'ESHOP_ANDROID_KEYSTORE','ESHOP_ANDROID_STOREPASS','ESHOP_ANDROID_KEYALIAS') {
+                    if (![Environment]::GetEnvironmentVariable($envName)) { throw "缺少签名环境变量 $envName。" }
+                }
+                $out = Join-Path $buildRoot 'android'
+                $map = if ($RuntimeIdentifier -in 'android-x86','android-x64') { 'Google' } else { 'Amap' }
+                & dotnet publish $project -c Release -f net10.0-android -o $out @buildProps "-p:RuntimeIdentifier=$RuntimeIdentifier" "-p:MapProvider=$map" "-p:AndroidSdkDirectory=$AndroidSdkDirectory" -p:AndroidPackageFormats=apk
+                if ($LASTEXITCODE -ne 0) { throw 'Android 发布构建失败。' }
+                $AndroidApk = Join-Path $out 'com.companyname.eshop-Signed.apk'
+            }
+            if (!$AndroidApk -or !(Test-Path -LiteralPath $AndroidApk -PathType Leaf)) { throw '缺少签名 APK；-SkipBuild 需指定 -AndroidApk。' }
+            $tools = Get-ChildItem -LiteralPath (Join-Path $AndroidSdkDirectory 'build-tools') -Directory |
+                Where-Object { (Test-Path (Join-Path $_.FullName 'aapt.exe')) -and (Test-Path (Join-Path $_.FullName 'lib\apksigner.jar')) } |
+                Sort-Object Name -Descending | Select-Object -First 1
+            if (!$tools) { throw '找不到 aapt 和 apksigner。' }
+            $metadata = & (Join-Path $tools.FullName 'aapt.exe') dump badging $AndroidApk
+            if ($LASTEXITCODE -ne 0 -or !($metadata -cmatch "^package: name='com\.companyname\.eshop' versionCode='$VersionCode' versionName='$([regex]::Escape($Version))'")) {
+                throw 'APK 包名、版本名称或版本代码与清单不符。'
+            }
+            if (!$JavaSdkDirectory) { $JavaSdkDirectory = $env:JAVA_HOME }
+            if (!$JavaSdkDirectory) {
+                $bundledJava = Join-Path $env:ProgramFiles 'Android\openjdk'
+                $JavaSdkDirectory = Get-ChildItem -LiteralPath $bundledJava -Directory -ErrorAction SilentlyContinue |
+                    Where-Object { Test-Path (Join-Path $_.FullName 'bin\java.exe') } |
+                    Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
+            }
+            $java = if ($JavaSdkDirectory) { Join-Path $JavaSdkDirectory 'bin\java.exe' }
+                else { Get-Command java.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source }
+            if (!$java -or !(Test-Path -LiteralPath $java)) { throw '找不到 Java，请指定 -JavaSdkDirectory。' }
+            $signature = & $java -jar (Join-Path $tools.FullName 'lib\apksigner.jar') verify --print-certs $AndroidApk
+            if ($LASTEXITCODE -ne 0 -or !($signature -match 'certificate SHA-256 digest:')) { throw 'APK 签名验证失败。' }
+            if ($signature -match 'certificate DN:.*CN=Android Debug') { throw '调试签名不能用于发版。' }
+            $packages[$target] = @{ Path = (Resolve-Path -LiteralPath $AndroidApk).Path; Name = "clientapp-$Version.apk"; UrlKey = 'apkUrl' }
+        } else {
+            if (!$SkipBuild) {
+                $WindowsPublishDir = Join-Path $buildRoot 'windows'
+                & dotnet publish $project -c Release -f net10.0-windows10.0.19041.0 -r win-x64 -o $WindowsPublishDir @buildProps -p:WindowsAppSDKSelfContained=true --self-contained true
+                if ($LASTEXITCODE -ne 0) { throw 'Windows 发布构建失败。' }
+            }
+            if (!$WindowsPublishDir) { throw '-SkipBuild 需指定 -WindowsPublishDir。' }
+            $exe = Get-Item -LiteralPath (Join-Path $WindowsPublishDir 'ClientApp.exe')
+            if ([version]$exe.VersionInfo.FileVersion -ne [version]"$Version.$VersionCode" -or
+                !(Test-Path -LiteralPath (Join-Path $WindowsPublishDir 'ClientApp.dll'))) {
+                throw 'Windows 发布目录不完整，或 exe 的 FileVersion 与清单不符。'
+            }
+            $fileName = "clientapp-win-$Version.zip"
+            $zip = Join-Path $buildRoot $fileName
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [IO.Compression.ZipFile]::CreateFromDirectory($WindowsPublishDir, $zip)
+            $packages[$target] = @{ Path = $zip; Name = $fileName; UrlKey = 'zipUrl' }
+        }
     }
 
-    $codeArg = if ($VersionCode -gt 0) { "-p:ApplicationVersion=$VersionCode" } else { '-p:ApplicationVersion=1' }
-    $publishArgs = @(
-        'publish', $project,
-        '-f', 'net10.0-android',
-        '-c', 'Release',
-        "-p:RuntimeIdentifier=$RuntimeIdentifier",
-        '-p:MapProvider=Amap',
-        "-p:ApplicationDisplayVersion=$Version",
-        $codeArg,
-        "-p:EshopApiBase=$ApiBase",
-        "-p:EshopIdentityBase=$IdentityBase",
-        "-p:EshopBasketBase=$BasketBase"
-    )
-    Write-Host ''
-    Write-Host "执行：dotnet $($publishArgs -join ' ')"
-    & dotnet @publishArgs
-    if ($LASTEXITCODE -ne 0) { throw "dotnet publish 失败，退出码 $LASTEXITCODE。" }
+    foreach ($target in $platforms) {
+        $package = $packages[$target]
+        $dest = Join-Path $OutputDir $package.Name
+        $package.Hash = (Get-FileHash -LiteralPath $package.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ((Test-Path -LiteralPath $dest) -and (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -ine $package.Hash) {
+            throw "版本包同名但内容不同：$dest"
+        }
+    }
+    foreach ($target in $platforms) {
+        $package = $packages[$target]
+        $dest = Join-Path $OutputDir $package.Name
+        $temporary = "$dest.$([guid]::NewGuid()).tmp"
+        try {
+            if (!(Test-Path -LiteralPath $dest)) {
+                [IO.File]::Copy($package.Path, $temporary)
+                [IO.File]::Move($temporary, $dest)
+            }
+        } finally { [IO.File]::Delete($temporary) }
+        $manifest = [ordered]@{
+            version = $Version; versionCode = $VersionCode; minVersionCode = $MinVersionCode
+            size = (Get-Item -LiteralPath $dest).Length
+            sha256 = $package.Hash
+            publishedAt = (Get-Date).ToString('yyyy-MM-dd'); notes = $Notes
+        }
+        $manifest[$package.UrlKey] = [uri]::new($DownloadBase, $package.Name).AbsoluteUri
+        Write-Manifest "version-$target.json" $manifest
+        if ($target -eq 'android') {
+            Copy-Item -LiteralPath $dest -Destination (Join-Path $OutputDir 'clientapp-latest.apk') -Force
+            $manifest['file'] = $package.Name
+            $manifest['latest'] = 'clientapp-latest.apk'
+            Write-Manifest 'version.json' $manifest
+        }
+        $manifest | ConvertTo-Json
+    }
+    Copy-Item -LiteralPath (Join-Path $repo 'map-mall\download\index.html') -Destination $OutputDir -Force
+    Write-Host "发布文件已生成：$OutputDir"
+} finally {
+    $lock.Dispose()
+    if (Test-Path -LiteralPath $buildRoot) {
+        $resolved = (Resolve-Path -LiteralPath $buildRoot).Path
+        if ($resolved -eq $buildRoot -and [IO.Path]::GetFileName($resolved) -like 'eshop-publish-*') {
+            Remove-Item -LiteralPath $resolved -Recurse -Force
+        }
+    }
 }
-
-# 找 publish 出来的 apk：优先 *-Signed.apk
-$publishDir = Join-Path $repoRoot "artifacts\bin\ClientApp\release_net10.0-android\$RuntimeIdentifier\publish"
-if (-not (Test-Path -LiteralPath $publishDir)) {
-    $publishDir = Join-Path $repoRoot "artifacts\bin\ClientApp\release_net10.0-android\publish"
-}
-if (-not (Test-Path -LiteralPath $publishDir)) { throw "找不到 publish 输出目录：$publishDir" }
-
-$apks = @(Get-ChildItem -LiteralPath $publishDir -Filter '*.apk' -File -ErrorAction SilentlyContinue)
-if ($apks.Count -eq 0) { throw "在 $publishDir 下没有找到 apk。" }
-$apk = ($apks | Where-Object { $_.Name -match 'Signed' } | Select-Object -First 1)
-if (-not $apk) { $apk = $apks | Sort-Object Length -Descending | Select-Object -First 1 }
-if ($apk.Name -notmatch 'Signed') {
-    Write-Warning "用的是未签名包 $($apk.Name)，真机可能装不上。"
-}
-
-New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
-$versioned = Join-Path $OutputDir "clientapp-$Version.apk"
-$latest = Join-Path $OutputDir 'clientapp-latest.apk'
-Copy-Item -LiteralPath $apk.FullName -Destination $versioned -Force
-Copy-Item -LiteralPath $apk.FullName -Destination $latest -Force
-
-$pageSource = Join-Path $repoRoot 'map-mall\download\index.html'
-if (Test-Path -LiteralPath $pageSource) {
-    Copy-Item -LiteralPath $pageSource -Destination (Join-Path $OutputDir 'index.html') -Force
-}
-
-$sha = (Get-FileHash -LiteralPath $versioned -Algorithm SHA256).Hash.ToLowerInvariant()
-$size = (Get-Item -LiteralPath $versioned).Length
-$manifest = [ordered]@{
-    version     = $Version
-    file        = "clientapp-$Version.apk"
-    latest      = 'clientapp-latest.apk'
-    size        = $size
-    sha256      = $sha
-    publishedAt = (Get-Date).ToString('yyyy-MM-dd')
-    minAndroid  = '8.0'
-    apiBase     = $ApiBase
-}
-$jsonPath = Join-Path $OutputDir 'version.json'
-[IO.File]::WriteAllText($jsonPath, ($manifest | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
-
-Write-Host ''
-Write-Host "完成，产出在：$OutputDir"
-Get-ChildItem -LiteralPath $OutputDir -File | Select-Object Name, @{n = 'Size'; e = { '{0:N0} KB' -f ($_.Length / 1KB) } } | Format-Table -AutoSize
-Write-Host "SHA-256 : $sha"
-Write-Host ''
-Write-Host '上传到服务器（先确认站点根目录：nginx -T | grep -E "root|server_name"）：'
-Write-Host "  scp -r `"$OutputDir`"/* root@1.94.227.232:/www/wwwroot/jieshanghui.cn/download/"
-Write-Host '  ssh root@1.94.227.232 "chmod -R a+r /www/wwwroot/jieshanghui.cn/download && nginx -t && nginx -s reload"'
-Write-Host ''
-Write-Host '上传后打开 https://jieshanghui.cn/download/ 验证：版本号、大小、SHA-256 与上面一致，且能下载到底。'

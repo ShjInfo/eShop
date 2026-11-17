@@ -18,11 +18,13 @@ public partial class App : Application
     private readonly ISettingsService _settingsService;
     private readonly ITheme _theme;
     private readonly IUserFeedbackService _feedback;
+    private readonly eShop.ClientApp.Services.Updates.AppUpdateService _updates;
 
     public App(
         ISettingsService settingsService, IAppEnvironmentService appEnvironmentService,
         INavigationService navigationService, ILocationService locationService,
-        ITheme theme, IUserFeedbackService feedback)
+        ITheme theme, IUserFeedbackService feedback,
+        eShop.ClientApp.Services.Updates.AppUpdateService updates)
     {
         _settingsService = settingsService;
         _appEnvironmentService = appEnvironmentService;
@@ -30,6 +32,7 @@ public partial class App : Application
         _locationService = locationService;
         _theme = theme;
         _feedback = feedback;
+        _updates = updates;
 
         InitializeComponent();
 
@@ -76,6 +79,7 @@ public partial class App : Application
     {
         base.OnStart();
 
+        _ = CheckForUpdatesAsync();
         await RestoreAuthenticatedSessionAsync();
 
         if (_settingsService.AllowGpsLocation && !_settingsService.UseFakeLocation)
@@ -89,6 +93,16 @@ public partial class App : Application
         }
 
         OnResume();
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        try
+        {
+            if (Windows.FirstOrDefault()?.Page is { } page)
+                await _updates.PresentAsync(page);
+        }
+        catch (Exception ex) { Debug.WriteLine($"[AppUpdate] {ex}"); }
     }
 
     private async Task RestoreAuthenticatedSessionAsync()
