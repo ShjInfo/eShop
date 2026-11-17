@@ -92,6 +92,7 @@ public static class ShopCatalogGalleryEndpoints
     }
     public static void MapShopCatalogGallery(this WebApplication app)
     {
+        app.MapDirectStorefront();
         app.MapGet("/api/catalog/items/{id:int}/images",async(int id,HttpContext c,ShopCatalogRepository r,IAuthorizationService a,CancellationToken ct)=>
             await Authorized(c,r,a,ct,async()=>Results.Ok(await r.GetGalleryAsync(id,ct)))).RequireAuthorization();
         app.MapPut("/api/catalog/items/{id:int}/images/{key:guid}",async(int id,Guid key,HttpContext c,ShopCatalogRepository r,IAuthorizationService a,CancellationToken ct)=>

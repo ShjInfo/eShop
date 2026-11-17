@@ -168,7 +168,7 @@ public sealed partial class ShopCatalogRepository
             CROSS JOIN dbo.ShopInstance s
             JOIN dbo.ImageAsset a ON
                 (a.OwnerType='Product' AND a.OwnerKey=p.ProductKey)
-                OR (a.OwnerType='Shop' AND a.OwnerKey=s.ShopInstanceKey)
+                OR (a.OwnerType='Shop' AND a.OwnerKey=s.ShopInstanceKey AND a.Variant NOT IN ('storefront-logo','storefront-cover'))
             WHERE p.Id=@id AND NOT p.Deleted
             ORDER BY CASE WHEN a.OwnerType='Product' THEN 0 ELSE 1 END,
                      CASE a.Variant WHEN 'catalog' THEN 0 WHEN 'detail' THEN 1 WHEN 'thumbnail' THEN 2 ELSE 3 END,

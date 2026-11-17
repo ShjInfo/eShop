@@ -31,10 +31,11 @@
                                         <Label Text="{Binding StatusText}" IsVisible="{Binding ShowStatusLabel}" LineBreakMode="WordWrap" />
                                         <Button Text="{Binding StatusText}" LineBreakMode="WordWrap" IsVisible="{Binding CanInitialize}" CommandParameter="{Binding .}" Clicked="OnInitializeClicked" />
                                     </VerticalStackLayout>
-                                    <HorizontalStackLayout Grid.Column="5" Spacing="8" VerticalOptions="Center">
+                                    <FlexLayout Grid.Column="5" Wrap="Wrap" AlignItems="Center" VerticalOptions="Center">
                                         <Button Text="{Binding PrimaryActionText}" IsVisible="{Binding HasPrimaryAction}" CommandParameter="{Binding .}" Clicked="OnPrimaryActionClicked" />
                                         <Button Text="详情" CommandParameter="{Binding .}" Clicked="OnDetailsClicked" />
-                                    </HorizontalStackLayout>
+                                        <Button Text="装修审核" CommandParameter="{Binding .}" Clicked="OnStorefrontModerationClicked" />
+                                    </FlexLayout>
                                 </Grid>
                             </Border>
                         </DataTemplate>

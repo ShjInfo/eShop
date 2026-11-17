@@ -91,6 +91,35 @@ public static class HostedShopEndpoints
         callbacks.MapStockPayment(CallbackRepositoryAsync);
         callbacks.MapElectronicReceipts(CallbackRepositoryAsync);
         callbacks.MapShopSettlementCallback(CallbackRepositoryAsync);
+        callbacks.MapStorefrontRead(OpenStorefrontAsync);
+        var storefrontOwner = app.MapGroup("/api/hosted-shops/{shopId:int}").RequireAuthorization("ShopApplicant");
+        storefrontOwner.AddEndpointFilter(async (invocation, next) =>
+            await PlatformMessageAccess.CheckAsync(invocation.HttpContext) is { } denied ? denied : await next(invocation));
+        storefrontOwner.MapStorefrontOwner(OpenStorefrontAsync);
+        var moderation = app.MapGroup("/api/platform/shop-management/{shopId:int}/storefront").RequireAuthorization("PlatformAdmin");
+        moderation.MapGet("", async Task<IResult> (HttpContext c) => await RunModeration(c,
+            async (repo, _, ct) => Results.Ok(await repo.ReadStorefrontAsync(true, ct))));
+        moderation.MapGet("/images/{key:guid}", async (HttpContext c, Guid key) => await RunModeration(c,
+            async (repo, _, ct) => await repo.ReadStorefrontImageAsync(key, true, ct) is { } image
+                ? Results.File(image.Bytes, image.MimeType) : Results.NotFound()));
+        moderation.MapPut("", async Task<IResult> (HttpContext c) => await RunModeration(c,
+            async (repo, actor, ct) => Results.Ok(await repo.ModerateStorefrontAsync(actor,
+                await ShopProcurementEndpoints.BodyAsync<StorefrontModeration>(c, ct, "装修审核"), ct))));
+        static Task<IResult> RunModeration(HttpContext c,
+            Func<ShopCatalogRepository,Guid,CancellationToken,Task<IResult>> action) => ShopStorefrontEndpoints.Run(c, async ct =>
+        {
+            if (await PlatformMessageAccess.CheckAsync(c) is { } denied) return denied;
+            var platform = c.RequestServices.GetRequiredService<PlatformAdminRepository>();
+            if (!Guid.TryParse(c.User.FindFirst("global_person_id")?.Value, out var actor) ||
+                !await platform.IsPlatformAdminAsync(actor, ct)) return Results.Forbid();
+            return await action(await OpenStorefrontAsync(c, ct), actor, ct);
+        });
+        static async Task<ShopCatalogRepository> OpenStorefrontAsync(HttpContext c, CancellationToken ct)
+        {
+            var id = int.Parse(c.Request.RouteValues["shopId"]!.ToString()!, System.Globalization.CultureInfo.InvariantCulture);
+            try { return await c.RequestServices.GetRequiredService<HostedShopRuntime>().OpenAsync(id, ct); }
+            catch (ShopRegistrationException error) { throw new ShopOperationException(error.Message, error.StatusCode, "shop_unavailable"); }
+        }
         static async Task<ShopOperationsRepository> CallbackRepositoryAsync(HttpContext context, CancellationToken ct)
         {
             var id = int.Parse(context.Request.RouteValues["shopId"]!.ToString()!,

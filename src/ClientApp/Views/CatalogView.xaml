@@ -7,6 +7,7 @@
     xmlns:animations="clr-namespace:eShop.ClientApp.Animations"
     xmlns:mct="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
     xmlns:models="clr-namespace:eShop.ClientApp.Models.Catalog"
+    xmlns:shops="clr-namespace:eShop.ClientApp.Services.Shops"
     xmlns:templates="clr-namespace:eShop.ClientApp.Views.Templates"
     xmlns:triggers="clr-namespace:eShop.ClientApp.Triggers"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
@@ -114,21 +115,44 @@
         </EventTrigger>
     </ContentPage.Triggers>
     <Grid RowDefinitions="Auto,*">
-        <Grid IsVisible="{Binding IsShopMode}" ColumnDefinitions="64,*,Auto" RowDefinitions="Auto,Auto,Auto"
+        <Grid IsVisible="{Binding IsShopMode}" ColumnDefinitions="56,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto"
               ColumnSpacing="10" RowSpacing="3" Padding="12,8">
-            <Image Grid.RowSpan="3" Source="{Binding ShopCover}" Aspect="AspectFill"
-                   WidthRequest="64" HeightRequest="48" VerticalOptions="Start"
-                   SemanticProperties.Description="店铺封面" />
-            <Label Grid.Column="1" FontSize="18" FontAttributes="Bold" Text="{Binding ShopName}"
+            <Grid Grid.ColumnSpan="3" HeightRequest="72" BackgroundColor="{Binding StorefrontAccent}">
+                <Image Source="{Binding StorefrontCover}" Aspect="AspectFill" SemanticProperties.Description="店铺封面" />
+            </Grid>
+            <Grid Grid.Row="1" HeightRequest="48" WidthRequest="48" BackgroundColor="{Binding StorefrontAccent}">
+                <Label Text="{Binding ShopInitial}" IsVisible="{Binding UseShopInitial}" TextColor="White" FontSize="21"
+                       HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+                <Image Source="{Binding StorefrontLogo}" Aspect="AspectFill" SemanticProperties.Description="店铺 Logo" />
+            </Grid>
+            <Label Grid.Row="1" Grid.Column="1" FontSize="18" FontAttributes="Bold" Text="{Binding ShopName}"
                    LineBreakMode="TailTruncation" VerticalOptions="Center" />
-            <Button Grid.Column="2" Text="返回平台主页" Command="{Binding ReturnToPlatformCommand}" />
-            <Label Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" IsVisible="{Binding HasShopAnnouncement}"
+            <Button Grid.Row="1" Grid.Column="2" Text="返回平台主页" Command="{Binding ReturnToPlatformCommand}" />
+            <Label Grid.Row="2" Grid.ColumnSpan="3" IsVisible="{Binding HasShopAnnouncement}"
                    Text="{Binding ShopAnnouncement}" MaxLines="3" LineBreakMode="TailTruncation" />
-            <VerticalStackLayout Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2">
+            <VerticalStackLayout Grid.Row="3" Grid.ColumnSpan="3">
                 <Label Text="{Binding ShopStatus}" />
                 <Label Text="{Binding FocusMessage}" SemanticProperties.Description="{Binding FocusMessage}" />
-                <Button Text="前台收银" AutomationId="CatalogShopPos" IsVisible="{Binding CanOpenPos}"
-                        HorizontalOptions="Start" Command="{Binding OpenPosCommand}" />
+                <HorizontalStackLayout Spacing="8">
+                    <Button Text="前台收银" AutomationId="CatalogShopPos" IsVisible="{Binding CanOpenPos}"
+                            Command="{Binding OpenPosCommand}" />
+                    <Button Text="装修" AutomationId="CatalogStorefrontEdit" IsVisible="{Binding CanEditStorefront}"
+                            Clicked="OpenStorefrontEditor" />
+                </HorizontalStackLayout>
+                            BackgroundColor="#155E63" TextColor="White"
+            </VerticalStackLayout>
+            <VerticalStackLayout Grid.Row="4" Grid.ColumnSpan="3" IsVisible="{Binding HasFeaturedProducts}" Spacing="3">
+                <Label Text="推荐商品" FontAttributes="Bold" />
+                <ScrollView Orientation="Horizontal">
+                    <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding FeaturedProducts}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="shops:StorefrontProduct">
+                                <Button Text="{Binding Display}" CommandParameter="{Binding .}" Clicked="OpenFeaturedProduct"
+                                        BackgroundColor="#155E63" TextColor="White" />
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </HorizontalStackLayout>
+                </ScrollView>
             </VerticalStackLayout>
         </Grid>
         <Grid Grid.Row="1" ColumnSpacing="0" RowDefinitions="Auto,*" RowSpacing="0">

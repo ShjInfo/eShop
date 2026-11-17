@@ -8,6 +8,21 @@ namespace eShop.ClientApp.Views;
 
 public partial class CatalogView
 {
+    private async void OpenStorefrontEditor(object sender, EventArgs args)
+    {
+        if (!_viewModel.CanEditStorefront || _viewModel.StorefrontShop is not { } shop ||
+            Handler?.MauiContext?.Services is not { } services) return;
+        var service = services.GetRequiredService<Services.Shops.ShopRegistrationService>();
+        var images = services.GetRequiredService<Services.Images.IImagePreparationService>();
+        await Navigation.PushAsync(new ShopStorefrontEditor(shop.Id, shop.Name, service, images));
+    }
+
+    private async void OpenFeaturedProduct(object sender, EventArgs args)
+    {
+        if (sender is Button { CommandParameter: Services.Shops.StorefrontProduct product })
+            await _viewModel.OpenFeaturedCommand.ExecuteAsync(product);
+    }
+
     private bool _openingScanner;
     private readonly CatalogViewModel _viewModel;
 

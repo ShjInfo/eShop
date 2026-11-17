@@ -86,8 +86,64 @@ public partial class CatalogViewModel : ViewModelBase
             : Task.CompletedTask;
     public string PlatformName => "佳庭源";
     public string ShopCover => _shopContext?.CurrentShop?.CoverImageUrl ?? ShopLogo;
-    public string? ShopAnnouncement => _shopContext?.CurrentShop?.Announcement;
+    private StorefrontView? _storefront;
+    private long _storefrontRequest;
+    public bool CanEditStorefront => _shopContext?.CurrentShop is { CanManage: true } && _shopRegistration is not null;
+    internal ShopDirectoryEntry? StorefrontShop => _shopContext?.CurrentShop;
+    public string ShopInitial => string.IsNullOrEmpty(ShopName) ? "店" : System.Globalization.StringInfo.GetNextTextElement(ShopName);
+    public ImageSource? StorefrontLogo => StorefrontImage(_storefront?.LogoKey, null);
+    public ImageSource? StorefrontCover => StorefrontImage(_storefront?.CoverKey,
+        _storefront is null || _storefront.Revision == Guid.Empty ? _shopContext?.CurrentShop?.CoverImageUrl : null);
+    public bool UseShopInitial => _storefront?.LogoKey is null;
+    public Color StorefrontAccent => Color.FromArgb(_storefront?.ThemeColor ?? "#155E63");
+    public IReadOnlyList<StorefrontProduct> FeaturedProducts => _storefront?.Featured ?? [];
+    public bool HasFeaturedProducts => FeaturedProducts.Count > 0;
+    public string? ShopAnnouncement => _storefront is null || _storefront.Revision == Guid.Empty
+        ? _shopContext?.CurrentShop?.Announcement : _storefront.Announcement;
     public bool HasShopAnnouncement => !string.IsNullOrWhiteSpace(ShopAnnouncement);
+
+    private ImageSource? StorefrontImage(Guid? key, string? legacy)
+    {
+        var url = key is { } image && _shopContext?.CurrentShopId is { } id
+            ? _shopRegistration?.StorefrontImageUrl(id, image) : legacy;
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            ? new UriImageSource { Uri = uri, CachingEnabled = true, CacheValidity = TimeSpan.FromMinutes(5) } : null;
+    }
+
+    [RelayCommand]
+    private Task OpenFeaturedAsync(StorefrontProduct product) => _shopContext?.CurrentShopId is int shop
+        ? FocusShopProductAsync(shop, product.Id) : Task.CompletedTask;
+
+    private async Task RefreshStorefrontAsync()
+    {
+        if (_shopRegistration is null || _shopContext?.CurrentShopId is not int shop) return;
+        var request = ++_storefrontRequest;
+        try
+        {
+            var storefront = await _shopRegistration.ReadStorefrontAsync(shop, false, CancellationToken.None);
+            if (request != _storefrontRequest || _shopContext.CurrentShopId != shop) return;
+            _storefront = storefront;
+            NotifyStorefront();
+        }
+        catch (Exception error) when (error is ShopOperationsRequestException or HttpRequestException)
+        {
+            System.Diagnostics.Debug.WriteLine(error);
+        }
+    }
+
+    private void NotifyStorefront()
+    {
+        OnPropertyChanged(nameof(CanEditStorefront));
+        OnPropertyChanged(nameof(ShopInitial));
+        OnPropertyChanged(nameof(StorefrontLogo));
+        OnPropertyChanged(nameof(StorefrontCover));
+        OnPropertyChanged(nameof(UseShopInitial));
+        OnPropertyChanged(nameof(StorefrontAccent));
+        OnPropertyChanged(nameof(FeaturedProducts));
+        OnPropertyChanged(nameof(HasFeaturedProducts));
+        OnPropertyChanged(nameof(ShopAnnouncement));
+        OnPropertyChanged(nameof(HasShopAnnouncement));
+    }
     public string EmptyCatalogText => string.IsNullOrWhiteSpace(ShopStatus)
         ? (IsShopMode ? "本店暂无商品。" : "NO PRODUCTS FOUND")
         : ShopStatus;
@@ -264,14 +320,15 @@ public partial class CatalogViewModel : ViewModelBase
 
     private void OnShopChanged(object? sender, EventArgs args)
     {
+        ++_storefrontRequest;
+        _storefront = null;
         ShopName = _shopContext?.CurrentShop?.Name ?? "";
         ShopStatus = _shopContext?.CurrentShop is { IsOpen: false } ? "本店当前已打烊。" : "";
         OnPropertyChanged(nameof(IsShopMode));
         OnPropertyChanged(nameof(CanOpenPos));
         OnPropertyChanged(nameof(IsPlatformMode));
         OnPropertyChanged(nameof(ShopCover));
-        OnPropertyChanged(nameof(ShopAnnouncement));
-        OnPropertyChanged(nameof(HasShopAnnouncement));
+        NotifyStorefront();
         ClearShopProducts();
         if (!_selectingLinkedShop) _shopReload = ReloadScopeAsync(null);
     }
@@ -318,7 +375,7 @@ public partial class CatalogViewModel : ViewModelBase
         var currentShop = _shopContext?.CurrentShopId;
         try
         {
-            await Task.WhenAll(LoadFirstPageAsync(), RefreshBasketCountAsync());
+            await Task.WhenAll(LoadFirstPageAsync(), RefreshBasketCountAsync(), RefreshStorefrontAsync());
             if (currentShop != _shopContext?.CurrentShopId) return;
             if (currentShop is null)
             {
@@ -365,6 +422,7 @@ public partial class CatalogViewModel : ViewModelBase
         if (_shopContext?.CurrentShopId is int shopId)
         {
             if (_publishedShopId != shopId && !_isLoadingPage) await ReloadScopeAsync(null);
+            else await RefreshStorefrontAsync();
             return;
         }
         System.Diagnostics.Debug.WriteLine($"[CatalogRetry] InitializeAsync entered initialized={_initialized} loaded={_catalogLoaded}");
