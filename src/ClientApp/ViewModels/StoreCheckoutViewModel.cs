@@ -15,6 +15,13 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     private StoreCheckoutRequest _pending;
     private (int ShopId, Guid OrderId)? _receiptOrder;
     private string _subject;
+    private string _verifiedPickupCode;
+    private int? _verifiedPickupShop;
+    [ObservableProperty] private string _pickupEntryInput="";
+    [ObservableProperty] private string _pickupBarcodeInput="";
+    [ObservableProperty] private bool _pickup;
+    public bool CanScanCamera=>OperatingSystem.IsAndroid()||OperatingSystem.IsIOS();
+    public bool RequiresShipping=>!Pickup;
     private (int ShopId,string Code,Guid Key)? _pendingClaim;
     [ObservableProperty] private string _campaignCode="";
     [ObservableProperty] private string _taskGrantCode="";
@@ -34,7 +41,9 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     [ObservableProperty] private string _pointInput="";
     public bool HasShop=>CurrentShop is not null;
     public bool HasCart=>Cart is not null;
-    public bool CanSubmit=>!IsWorking&&Cart?.CanCheckout==true&&!string.IsNullOrWhiteSpace(Recipient)&&!string.IsNullOrWhiteSpace(Phone)&&!string.IsNullOrWhiteSpace(Address);
+    public bool CanSubmit=>!IsWorking&&Cart?.CanCheckout==true&&(Pickup?!string.IsNullOrWhiteSpace(_verifiedPickupCode):
+        !string.IsNullOrWhiteSpace(Recipient)&&!string.IsNullOrWhiteSpace(Phone)&&!string.IsNullOrWhiteSpace(Address));
+    partial void OnPickupChanged(bool value){_pending=null;OnPropertyChanged(nameof(RequiresShipping));OnPropertyChanged(nameof(CanSubmit));}
     public string TotalText=>Cart is null?"":$"应付金额：{eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(
         Cart.Total-(Cart.CurrencyCode=="CNY" && long.TryParse(PointInput,out var points) && points>0 && points/100m<Cart.Total ? points/100m : 0),Cart.CurrencyCode)}";
     partial void OnPointInputChanged(string value)=>OnPropertyChanged(nameof(TotalText));
@@ -56,8 +65,8 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
             Cart=null;CurrentShop=null;Orders.Clear();Shops.Clear();Bundles.Clear();CouponInput="";
             foreach(var shop in await service.GetCheckoutStoresAsync(ct))Shops.Add(shop);
             var selected=_requestedShop.HasValue?Shops.FirstOrDefault(x=>x.Id==_requestedShop):Shops.Count==1?Shops[0]:null;
-            if(selected is not null){CurrentShop=selected;await LoadAsync(ct);}
-            else { ClearReceipt(); Message="请选择要查看购物车和订单的店铺。"; }
+            if(selected is not null){if(_verifiedPickupShop!=selected.Id)ClearPickup();CurrentShop=selected;await LoadAsync(ct);}
+            else { ClearReceipt();ClearPickup(); Message="请选择要查看购物车和订单的店铺。"; }
         });
     }
     public void Stop()=>_lifetime.Cancel();
@@ -72,7 +81,7 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
                 if(string.IsNullOrWhiteSpace(user?.UserId)||user.IsGuest)throw new InvalidOperationException("请先使用注册客户账号登录。");
                 if(_subject is not null&&_subject!=user.UserId)
                 {
-                    _subject=user.UserId;_pending=null;_pendingClaim=null;Cart=null;CurrentShop=null;Orders.Clear();Shops.Clear();Bundles.Clear();ClearReceipt();Recipient=Phone=Address=CouponInput=PointInput=TaskGrantCode=TaskInviteCode="";
+                    _subject=user.UserId;_pending=null;_pendingClaim=null;Cart=null;CurrentShop=null;Orders.Clear();Shops.Clear();Bundles.Clear();ClearReceipt();ClearPickup();Recipient=Phone=Address=CouponInput=PointInput=TaskGrantCode=TaskInviteCode="";
                     throw new InvalidOperationException("账号已切换，已清除上一账号的结算信息，请重新加载店铺列表。");
                 }
                 _subject=user.UserId;
@@ -107,10 +116,42 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     [RelayCommand] private Task OpenStoreAsync(ShopDirectoryEntry shop)=>RunAsync(async ct=>
     {
         if(shop is null)return;
-        if(CurrentShop?.Id!=shop.Id)ClearReceipt();
+        if(CurrentShop?.Id!=shop.Id){ClearReceipt();ClearPickup();}
         CurrentShop=shop;_pending=null;await LoadAsync(ct);
     });
     [RelayCommand] private Task RefreshAsync()=>RunAsync(LoadAsync);
+    [RelayCommand] private Task EnterPickupAsync()=>RunAsync(async ct=>
+    {
+        var code=PickupEntryInput.Trim();
+        var parts=code.Split(':');
+        if(parts is not ["STORE",var shopText,_]||!int.TryParse(shopText,out var id)||
+            Shops.FirstOrDefault(shop=>shop.Id==id) is not { } shop)
+        {Message="请扫描有效的本店入口码。";return;}
+        await service.ValidatePickupEntryAsync(id,new(code),ct);
+        if(CurrentShop?.Id!=id)ClearReceipt();
+        CurrentShop=shop;
+        _pending=null;_verifiedPickupCode=code;_verifiedPickupShop=id;Pickup=true;
+        await LoadAsync(ct);
+        Message="已进入本店扫码购。";
+    });
+    [RelayCommand] private Task ScanPickupProductAsync()=>RunAsync(async ct=>
+    {
+        if(CurrentShop is null||Cart is null||_verifiedPickupCode is null)
+        {Message="请先验证店铺入口码。";return;}
+        var found=await service.FindPickupProductAsync(CurrentShop.Id,new(_verifiedPickupCode,PickupBarcodeInput),ct);
+        var line=Cart.Items.FirstOrDefault(item=>item.ProductId==found.ProductId&&item.BundleId is null&&item.AttributeValueIds.Length==0);
+        Cart=await service.ChangeStoreCartAsync(CurrentShop.Id,new(found.ProductId,(line?.Quantity??0)+1,Cart.Revision),ct);
+        _pending=null;PickupBarcodeInput="";
+        Message="已加入本店购物车。";
+    });
+    private void ClearPickup(){_verifiedPickupCode=null;_verifiedPickupShop=null;PickupEntryInput=PickupBarcodeInput="";Pickup=false;}
+    [RelayCommand] private Task CancelPaidPickupAsync(StoreOrder order)=>RunAsync(async ct=>
+    {
+        if(CurrentShop is null||order?.CanCancelPickup!=true)return;
+        if(!await dialogs.ShowConfirmationAsync("取消自提并原路退款？","取消自提","确认","返回"))return;
+        await service.CancelPaidPickupAsync(CurrentShop.Id,order.RequestId,ct);
+        await LoadAsync(ct);
+    });
     private Task ChangeAsync(StoreCartLine line,int quantity)=>RunAsync(async ct=>
     {
         if(CurrentShop is null||Cart is null||line is null)return;
@@ -191,7 +232,8 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     [RelayCommand] private Task SubmitAsync()=>RunAsync(async ct=>
     {
         if(CurrentShop is null||Cart?.CanCheckout!=true)return;
-        if(string.IsNullOrWhiteSpace(Recipient)||string.IsNullOrWhiteSpace(Phone)||string.IsNullOrWhiteSpace(Address)){Message="请填写收件人、联系电话和收货地址。";return;}
+        if(Pickup&&_verifiedPickupCode is null){Message="请先验证店铺入口码。";return;}
+        if(!Pickup&&(string.IsNullOrWhiteSpace(Recipient)||string.IsNullOrWhiteSpace(Phone)||string.IsNullOrWhiteSpace(Address))){Message="请填写收件人、联系电话和收货地址。";return;}
         var grantCode=string.IsNullOrWhiteSpace(TaskGrantCode)?null:TaskGrantCode.Trim();
         var grantDiscount=_pending is null && grantCode is not null
             ? await service.QuoteTaskCouponAsync(CurrentShop.Id,new(grantCode,Cart.Revision),ct) : 0;
@@ -201,8 +243,11 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
             (!long.TryParse(PointInput,out points) || points<0 || (points>0 && (Cart.CurrencyCode!="CNY" || points/100m>=chargeable))))
         {Message="请输入有效的积分数。每 100 分抵 1 元，需保留正数待付款金额。";return;}
         var request=_pending??new StoreCheckoutRequest(Guid.NewGuid(),Cart.Revision,chargeable-points/100m,
-            new(Recipient.Trim(),Phone.Trim(),Address.Trim())){ExpectedQuote=Cart.Quote,RedeemPoints=points,GrantCode=grantCode};
-        if(!await dialogs.ShowConfirmationAsync($"店铺：{CurrentShop.Name}\n金额：{eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(request.ExpectedTotal,Cart.CurrencyCode)}\n收件人：{request.Shipping.Recipient}\n地址：{request.Shipping.Address}\n\n提交后生成待付款订单并预留库存，配置收银台的店铺将打开付款页面。","确认下单","提交订单","返回修改"))return;
+            new(Recipient.Trim(),Phone.Trim(),Address.Trim())){ExpectedQuote=Cart.Quote,RedeemPoints=points,GrantCode=grantCode,
+                Pickup=Pickup,PickupEntryCode=Pickup?_verifiedPickupCode:null};
+        var fulfilment=request.Pickup?"到店自提，付款后向店员出示提货码。"
+            :$"收件人：{request.Shipping.Recipient}\n地址：{request.Shipping.Address}";
+        if(!await dialogs.ShowConfirmationAsync($"店铺：{CurrentShop.Name}\n金额：{eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(request.ExpectedTotal,Cart.CurrencyCode)}\n{fulfilment}\n\n提交后生成待付款订单并预留库存，配置收银台的店铺将打开付款页面。","确认下单","提交订单","返回修改"))return;
         ct.ThrowIfCancellationRequested();_pending=request;
         StoreOrder order;
         try

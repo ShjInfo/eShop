@@ -11,6 +11,7 @@ namespace eShop.ClientApp.Views;
 public sealed partial class ShopPosView : ShopFinancePage
 {
     private readonly Picker _terminal = new() { AutomationId = "PosTerminal" };
+    private readonly Entry _pickupCode = Input("PosPickupCode");
     private readonly Entry _terminalName = Input("PosTerminalName");
     private readonly Entry _warehouse = Input("PosWarehouse", true);
     private readonly Entry _tax = Input("PosTax", true);
@@ -210,6 +211,14 @@ public sealed partial class ShopPosView : ShopFinancePage
             Preferences.Default.Set(TerminalPreference, activeTerminal.TerminalKey.ToString("N"));
         if (_shiftStatus.Parent is Layout oldShift) oldShift.Children.Remove(_shiftStatus);
         Editor.Children.Add(Pair(Field("终端", _terminal), _shiftStatus));
+        if(FeatureVersion>=38 && !CurrentOperationsShop.Direct && CanWrite &&
+            _permissions.Contains("pos.cashier",StringComparer.Ordinal))
+        {
+            Editor.Children.Add(Heading("核销自提"));
+            Editor.Children.Add(Pair(Field("提货码",_pickupCode),WriteAction("确认核销","PosRedeemPickup",RedeemPickupAsync)));
+            if(OperatingSystem.IsAndroid()||OperatingSystem.IsIOS())
+                Editor.Children.Add(Action("扫提货码","PosScanPickup",ct=>OpenBarcodeCameraAsync(ct,member:false,pickup:true)));
+        }
         if (Role == "Owner" && CanWrite)
         {
             Editor.Children.Add(Pair(Field("新终端名称", _terminalName), Field("仓库 ID", _warehouse)));
@@ -581,12 +590,13 @@ public sealed partial class ShopPosView : ShopFinancePage
     }
 
     private bool _scanMember;
+    private bool _scanPickup;
 
     private Task OpenBarcodeCameraAsync(CancellationToken ct) => OpenBarcodeCameraAsync(ct, member: false);
 
-    private async Task OpenBarcodeCameraAsync(CancellationToken ct, bool member)
+    private async Task OpenBarcodeCameraAsync(CancellationToken ct, bool member,bool pickup=false)
     {
-        if (_saleScope is null || _cameraScanner?.IsVisible == true)
+        if ((!pickup&&_saleScope is null) || _cameraScanner?.IsVisible == true)
             return;
 
         var granted = await BarcodeScanning.Methods.AskForRequiredPermissionAsync();
@@ -604,7 +614,8 @@ public sealed partial class ShopPosView : ShopFinancePage
             ct.ThrowIfCancellationRequested();
             if (!useGallery)
             {
-                _barcode.Focus();
+                if(pickup)_pickupCode.Focus();
+                else _barcode.Focus();
                 return;
             }
         }
@@ -614,6 +625,12 @@ public sealed partial class ShopPosView : ShopFinancePage
             _cameraScanner = new BarcodeScannerView { IsVisible = false, ZIndex = 100 };
             _cameraScanner.BarcodeDetected += async value =>
             {
+                if(_scanPickup)
+                {
+                    _pickupCode.Text=value;
+                    await RunAsync(RedeemPickupAsync);
+                    return;
+                }
                 if (_scanMember)
                 {
                     var code = PosBarcode.Normalize(value);
@@ -638,9 +655,21 @@ public sealed partial class ShopPosView : ShopFinancePage
         }
 
         _scanMember = member;
+        _scanPickup = pickup;
         if (member) _member.Unfocus();
+        else if(pickup)_pickupCode.Unfocus();
         else _barcode.Unfocus();
         _cameraScanner.Open(useCamera: granted);
+    }
+
+    private async Task RedeemPickupAsync(CancellationToken ct)
+    {
+        if(SelectedTerminal is not { } terminal)
+            throw new InvalidOperationException("请选择本店终端。");
+        var receipt=await Post<PosPickupInput,PosPickupResult>("/pos/pickup/redeem",
+            new(_pickupCode.Text??"",terminal.Id),null,ct);
+        _pickupCode.Text="";
+        ShowElectronicReceipt(receipt.OrderNumber,_posService.ElectronicReceiptUrl(CurrentOperationsShop,receipt.ElectronicToken));
     }
 
     private async Task ScanAsync(CancellationToken ct)
@@ -1039,15 +1068,18 @@ public sealed partial class ShopPosView : ShopFinancePage
             WidthRequest=200,HeightRequest=200,HorizontalOptions=LayoutOptions.Start };
     }
 
-    private void OpenElectronicReceipt(ApiReceipt receipt)
+    private void OpenElectronicReceipt(ApiReceipt receipt)=>
+        ShowElectronicReceipt($"{receipt.ShopName} · {receipt.ReceiptNumber}",ElectronicUrl(receipt));
+
+    private void ShowElectronicReceipt(string caption,string url)
     {
         CloseElectronicReceipt();
         var close=new Button { Text="关闭",AutomationId="PosCloseElectronicReceipt" };
         close.Clicked+=(_,_)=>CloseElectronicReceipt();
         var panel=new Border { Padding=24, Margin=20,HorizontalOptions=LayoutOptions.Center,VerticalOptions=LayoutOptions.Center,
             Content=new VerticalStackLayout {Spacing=12,Children={Heading("电子小票"),
-                Text($"{receipt.ShopName} · {receipt.ReceiptNumber}"),Text("顾客可用手机相机扫码查看小票与申请发票。"),
-                ElectronicQr(ElectronicUrl(receipt)),close}} };
+                Text(caption),Text("顾客可用手机相机扫码查看小票与申请发票。"),
+                ElectronicQr(url),close}} };
         panel.SetAppThemeColor(BackgroundColorProperty,Colors.White,Color.FromArgb("#26332B"));
         _electronicReceiptOverlay=new Grid {BackgroundColor=Color.FromArgb("#99000000"),ZIndex=110,Children={panel}};
         PageSurface.Children.Add(_electronicReceiptOverlay);

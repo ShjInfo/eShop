@@ -103,7 +103,25 @@ public static class ShopSales
         var lines = NormalizeLines(request.Lines.Select(line => new QuantityLine(line.OrderItemId, line.Quantity)));
         return ExecuteWriteAsync(db, orderId, key, "SalesDelivery",
             new { orderId, request.WarehouseId, request.Carrier, request.TrackingNumber, lines },
-            (tx, order, requestKey) => DeliverCoreAsync(db, tx, order, requestKey, request, lines, actor, ct), ct);
+            async (tx, order, requestKey) =>
+            {
+                if (await db.ExecuteScalarAsync<bool>(new CommandDefinition(
+                    "SELECT EXISTS(SELECT 1 FROM dbo.StorePickup WHERE OrderId=@orderId)", new { orderId }, tx, cancellationToken: ct)))
+                    throw InvalidState("到店自提订单必须由店员核销。");
+                return await DeliverCoreAsync(db, tx, order, requestKey, request, lines, actor, ct);
+            }, ct);
+    }
+
+    internal static async Task PostPickupAsync(NpgsqlConnection db,NpgsqlTransaction tx,long orderId,
+        Guid orderKey,long warehouseId,Guid actor,CancellationToken ct)
+    {
+        var lines = (await db.QueryAsync<QuantityLine>(new CommandDefinition("""
+            SELECT Id,Quantity FROM dbo.ShopOrderItem WHERE ShopOrderId=@orderId ORDER BY Id
+            """, new { orderId },tx,cancellationToken:ct))).ToArray();
+        var request = new ShopSalesDeliveryRequest(warehouseId,"到店自提",null,
+            lines.Select(line=>new ShopSalesDeliveryRequestLine(line.Id,line.Quantity)).ToArray());
+        await DeliverCoreAsync(db,tx,new(orderId,orderKey,2,0,false,false),$"Pickup:{orderKey:N}",
+            request,lines,actor,ct);
     }
 
     private static async Task<ShopSalesDeliveryResult> DeliverCoreAsync(NpgsqlConnection db, NpgsqlTransaction tx,

@@ -100,7 +100,12 @@ internal sealed class Gateway(GatewaySettings settings, HttpClient client, ILogg
         {
             if (!payments.TryGetValue(id, out var payment)) return Results.NotFound();
             if (payment.Refunds.TryGetValue(refund.RefundId, out var prior))
-                return prior.Request == refund ? Results.Ok(new { eventId = prior.EventId }) : Results.Conflict("Refund details differ.");
+            {
+                if(prior.Request!=refund)return Results.Conflict("Refund details differ.");
+                var existing=events[prior.EventId];
+                if(!existing.Delivered)Schedule(existing,DeliveryOptions.Default,false);
+                return Results.Ok(new { eventId = prior.EventId });
+            }
             if (payment.PaidAt is not { } paid || payment.PlatformStatus != "Applied" ||
                 refund.Amount > payment.Input.Amount - payment.Refunded)
                 return Results.Conflict("Payment must be applied and the refund cannot exceed the remaining amount.");
@@ -247,6 +252,7 @@ internal sealed class Gateway(GatewaySettings settings, HttpClient client, ILogg
         lock (gate)
         {
             callback.Attempts.Add($"{sentAt:HH:mm:ss} attempt {delivery.Attempt + 1} · {outcome} {platformStatus}");
+            callback.Delivered |= success;
             if (platformStatus is "Applied" or "RefundRequired" ||
                 (callback.Payment.PaidAt is null && platformStatus is "failed" or "canceled" or "expired"))
                 callback.Payment.PlatformStatus = platformStatus;
@@ -348,6 +354,7 @@ internal sealed class Gateway(GatewaySettings settings, HttpClient client, ILogg
     private sealed record Callback(Guid Id, Payment Payment, string Kind, string Path, byte[] Body)
     {
         public List<string> Attempts { get; } = [];
+        public bool Delivered { get; set; }
     }
     private sealed record Delivery(Callback Event, bool BadSignature, bool Stale, int Attempt);
 }

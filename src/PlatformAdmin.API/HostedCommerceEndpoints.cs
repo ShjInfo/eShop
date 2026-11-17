@@ -23,6 +23,28 @@ public static class HostedCommerceEndpoints
             await Service(c).DeleteAttributeDefinitionAsync(id,ct) ? Results.NoContent() : Results.NotFound());
         var cart=routes.MapGroup("/commerce").WithMetadata(new HostedCustomerOperation());
         cart.MapGet("/cart",async(HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).GetCartAsync(Subject(c),ct)));
+        cart.MapPost("/pickup/entry",async(int shopId,StorePickupEntry request,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
+        {
+            await RequirePickupOpenAsync(repo,shopId,ct);
+            return Results.Ok(await Service(c).ValidatePickupEntryAsync(request,ct));
+        });
+        cart.MapPost("/pickup/entry/rotate",async(int shopId,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
+        {
+            await RequirePickupOpenAsync(repo,shopId,ct);
+            return ReviewPerson(c) is { } actor
+                ? Results.Ok(await Service(c).RotatePickupEntryAsync(actor,ct)) : Results.Forbid();
+        });
+        cart.MapPost("/pickup/product",async(int shopId,StorePickupBarcode request,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
+        {
+            await RequirePickupOpenAsync(repo,shopId,ct);
+            return Results.Ok(await Service(c).FindPickupProductAsync(request,ct));
+        });
+        cart.MapPost("/pickup/{id:guid}/cancel",async(Guid id,HttpContext c,CancellationToken ct)=>
+        {
+            var gateway=HostedCheckoutPayment.BaseUrl(c)
+                ?? throw new ShopRegistrationException("退款网关暂不可用。",503);
+            return Results.Ok(await Service(c).RequestPickupRefundAsync(Subject(c),id,gateway,ct));
+        });
         cart.MapPut("/cart",async(StoreCartChange request,HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).ChangeAsync(Subject(c),request,ct)));
         cart.MapGet("/bundles",async(HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).GetBundlesAsync(ct)));
         cart.MapGet("/products/{productId:int}/reviews",async(int productId,int? page,HttpContext c,CancellationToken ct)=>
@@ -74,9 +96,10 @@ public static class HostedCommerceEndpoints
                 ? Results.Ok(await Service(c).ClaimCouponAsync(person,request,ct))
                 : Results.Problem("请使用已同步的注册账号领取。",statusCode:403));
         cart.MapPut("/cart/coupon",async(StoreCouponChange request,HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).ChangeCouponAsync(Subject(c),request,ct)));
-        cart.MapPost("/checkout",async(int shopId,StoreCheckoutRequest request,HttpContext c,ILogger<HostedShopCommerce> logger,CancellationToken ct)=>
+        cart.MapPost("/checkout",async(int shopId,StoreCheckoutRequest request,HttpContext c,ILogger<HostedShopCommerce> logger,PlatformAdminRepository repo,CancellationToken ct)=>
         {
             if(!Guid.TryParse(c.User.FindFirst("global_person_id")?.Value,out var person)||person==Guid.Empty)return Results.Problem("客户身份未完成同步，请重新登录后重试。",statusCode:403);
+            if(request.Pickup)await RequirePickupOpenAsync(repo,shopId,ct);
             var gateway=HostedCheckoutPayment.BaseUrl(c);
             var shop=Service(c);
             var order=await shop.CheckoutAsync(Subject(c),person,request,ct);
@@ -96,5 +119,11 @@ public static class HostedCommerceEndpoints
                 .Select(order=>HostedCheckoutPayment.MarkPayable(order,gateway)).ToList());
         });
         orders.MapPost("/{id:guid}/cancel",async(Guid id,HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).CancelAsync(Subject(c),id,ct)));
+    }
+
+    private static async Task RequirePickupOpenAsync(PlatformAdminRepository repo,int shopId,CancellationToken ct)
+    {
+        if(!await repo.PickupIsOpenAsync(shopId,ct))
+            throw new ShopRegistrationException("本店当前未开放扫码自提。",403);
     }
 }

@@ -6,21 +6,35 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Dapper;
+using System.Threading.RateLimiting;
 
 namespace eShop.Shop.API;
 
 internal static class ShopPosEndpoints
 {
+    private static readonly PartitionedRateLimiter<(Guid Actor,string Shop)> PickupLimiter =
+        PartitionedRateLimiter.Create<(Guid Actor,string Shop),(Guid Actor,string Shop)>(key =>
+            RateLimitPartition.GetFixedWindowLimiter(key,_=>new FixedWindowRateLimiterOptions
+            { PermitLimit=20,Window=TimeSpan.FromMinutes(1),AutoReplenishment=true }));
     private static readonly HttpClient ConnectivityClient = new(new HttpClientHandler { AllowAutoRedirect = false })
     {
         Timeout = TimeSpan.FromSeconds(3)
     };
 
     internal static RouteGroupBuilder MapShopPos(this IEndpointRouteBuilder routes,
-        Func<HttpContext, ShopOperationsRepository> repository, bool hosted)
+        Func<HttpContext, ShopOperationsRepository> repository, bool hosted,
+        Func<HttpContext,CancellationToken,Task<bool>>? pickupOpen=null)
     {
         var mode = hosted ? "platform" : "local";
         var group = routes.MapGroup("/api/shop/pos").RequireAuthorization();
+        if (hosted && pickupOpen is not null)
+            group.MapPost("/pickup/redeem", (HttpContext c,PosPickupInput request) =>
+                Run(c,false,async(db,actor,_,ct)=>
+                {
+                    using var lease=PickupLimiter.AttemptAcquire((actor,c.Request.RouteValues["shopId"]?.ToString()??""));
+                    if(!lease.IsAcquired)throw new ShopOperationException("核销操作过于频繁。",429,"pickup_rate_limited");
+                    return await ShopPickup.RedeemAsync(db,actor,request,await pickupOpen(c,ct),ct);
+                },permission:ShopStaffAuthorization.Cashier));
         group.MapGet("/loss/rules", async Task<IResult> (HttpContext c) =>
             await Run(c, false, (db, _, _, ct) => ShopPos.GetLossRulesAsync(db, ct)));
         group.MapPut("/loss/rules", async Task<IResult> (HttpContext c) =>

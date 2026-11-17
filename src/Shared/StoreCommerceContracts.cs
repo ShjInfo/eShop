@@ -62,6 +62,9 @@ public sealed record StoreBundleOption(long Id, string Name, decimal TotalPrice,
     public string Contents => string.Join("、", Components.Select(item => $"{item.Name} × {item.Quantity}"));
 }
 public sealed record StoreShippingAddress(string Recipient,string Phone,string Address);
+public sealed record StorePickupEntry(string Code);
+public sealed record StorePickupBarcode(string EntryCode,string Barcode);
+public sealed record StorePickupProduct(int ProductId);
 public sealed record StoreCheckoutRequest(Guid RequestId,long Revision,decimal ExpectedTotal,StoreShippingAddress Shipping)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -70,6 +73,10 @@ public sealed record StoreCheckoutRequest(Guid RequestId,long Revision,decimal E
     public long RedeemPoints { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? GrantCode { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PickupEntryCode { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Pickup { get; init; }
 }
 public sealed record StoreCartLine(int ProductId,Guid ProductKey,string Name,decimal UnitPrice,int Quantity,int AvailableStock,bool Published,bool Deleted,bool KeyMatches)
 {
@@ -114,8 +121,21 @@ public sealed record StoreOrder(Guid RequestId,string OrderNumber,decimal Total,
     public DateTime? StockPaymentDeadline { get; init; }
     public string? PayUrl { get; init; }
     public bool CanResumePayment { get; init; }
+    public string? PickupStatus { get; init; }
+    public string? PickupCode { get; init; }
+    public string? ElectronicReceiptToken { get; init; }
+    public bool HasPickupCode => PickupCode is not null;
+    public bool HasElectronicReceipt => ElectronicReceiptToken is not null;
+    public bool CanCancelPickup => PickupStatus == "ready";
     public long PointsRedeemed { get; init; }
-    public string StatusText => OrderStatus == 4 ? "已取消" : PaymentStatus switch
+    public string StatusText => PickupStatus switch
+    {
+        "ready" => "待核销",
+        "completed" => "已完成",
+        "refund_pending" => "退款处理中",
+        _ => PaymentText
+    };
+    private string PaymentText => OrderStatus == 4 ? "已取消" : PaymentStatus switch
     {
         0 when StockPaymentDeadline is { } deadline => $"待付款，库存预留至 {deadline.ToLocalTime():HH:mm}",
         0 => "待付款，库存已预留",

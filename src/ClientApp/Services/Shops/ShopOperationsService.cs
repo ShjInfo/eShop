@@ -89,6 +89,8 @@ public sealed partial class ShopRegistrationService
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(PosTerminal[]))]
+[JsonSerializable(typeof(PosPickupInput))]
+[JsonSerializable(typeof(PosPickupResult))]
 [JsonSerializable(typeof(PosQr[]))]
 [JsonSerializable(typeof(PosQr))]
 [JsonSerializable(typeof(PosQrWrite))]

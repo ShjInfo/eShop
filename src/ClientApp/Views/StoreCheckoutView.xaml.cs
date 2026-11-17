@@ -2,6 +2,8 @@ namespace eShop.ClientApp.Views;
 public partial class StoreCheckoutView:ContentPageBase
 {
     private readonly eShop.ClientApp.Services.Shops.ShopRegistrationService _shops;
+    private BarcodeScannerView _pickupScanner;
+    private Func<string,Task> _scanResult;
     public StoreCheckoutView(StoreCheckoutViewModel viewModel,eShop.ClientApp.Services.Shops.ShopRegistrationService shops)
     {
         _shops=shops;
@@ -19,5 +21,70 @@ public partial class StoreCheckoutView:ContentPageBase
         if (BindingContext is StoreCheckoutViewModel vm && sender is Button { BindingContext: eShop.StoreCommerce.StoreBundleOption bundle })
             await vm.AddBundleCommand.ExecuteAsync(bundle);
     }
-    protected override void OnDisappearing(){(BindingContext as StoreCheckoutViewModel)?.Stop();base.OnDisappearing();}
+
+    private async void OnScanPickupEntry(object sender,EventArgs e)
+    {
+        if(BindingContext is StoreCheckoutViewModel vm)
+            await OpenScannerAsync(async value=>{vm.PickupEntryInput=value;await vm.EnterPickupCommand.ExecuteAsync(null);});
+    }
+
+    private async void OnScanPickupProduct(object sender,EventArgs e)
+    {
+        if(BindingContext is StoreCheckoutViewModel vm)
+            await OpenScannerAsync(async value=>{vm.PickupBarcodeInput=value;await vm.ScanPickupProductCommand.ExecuteAsync(null);});
+    }
+
+    private async Task OpenScannerAsync(Func<string,Task> result)
+    {
+        if(!OperatingSystem.IsAndroid()&&!OperatingSystem.IsIOS())return;
+        var granted=await BarcodeScanning.Methods.AskForRequiredPermissionAsync();
+        if(!granted&&!await DisplayAlertAsync("相机权限未开启","可以从相册选择二维码或条码，也可手动输入。","选图","手动输入"))
+            return;
+        if(_pickupScanner is null)
+        {
+            _pickupScanner=new BarcodeScannerView {IsVisible=false,ZIndex=100};
+            _pickupScanner.BarcodeDetected+=async code=>{if(_scanResult is { } handler)await handler(code);};
+            _pickupScanner.ImageBarcodeNotFound+=async()=>await DisplayAlertAsync("扫码","图片中未找到条码。","确定");
+            _pickupScanner.CameraError+=async _=>await DisplayAlertAsync("扫码","相机暂不可用，可选图或手动输入。","确定");
+            CheckoutSurface.Children.Add(_pickupScanner);
+        }
+        _scanResult=result;
+        _pickupScanner.Open(granted);
+    }
+
+    private async void OnRotatePickupEntry(object sender,EventArgs e)
+    {
+        if(BindingContext is not StoreCheckoutViewModel {CurrentShop:{ } shop})return;
+        if(!await DisplayAlertAsync("更换入口码","更换后旧入口码失效。","更换","返回"))return;
+        try {await ShowCodeAsync("店铺入口码",(await _shops.RotatePickupEntryAsync(shop.Id,CancellationToken.None)).Code);}
+        catch(Exception error){await DisplayAlertAsync("更换入口码",error.Message,"确定");}
+    }
+
+    private async void OnShowPickupCode(object sender,EventArgs e)
+    {
+        if(sender is Button {BindingContext:eShop.StoreCommerce.StoreOrder {PickupCode:{ } code}})
+            await ShowCodeAsync("向店员出示提货码",code);
+    }
+
+    private async void OnShowPickupReceipt(object sender,EventArgs e)
+    {
+        if(BindingContext is StoreCheckoutViewModel {CurrentShop:{ } shop} &&
+            sender is Button {BindingContext:eShop.StoreCommerce.StoreOrder {ElectronicReceiptToken:{ } token}})
+            await Launcher.Default.OpenAsync(new Uri(_shops.PublicUrl($"api/hosted-shops/{shop.Id}/r#{token}")));
+    }
+
+    private async Task ShowCodeAsync(string title,string code)
+    {
+        using var data=QRCoder.QRCodeGenerator.GenerateQrCode(code,QRCoder.QRCodeGenerator.ECCLevel.M);
+        using var qr=new QRCoder.PngByteQRCode(data);
+        var bytes=qr.GetGraphic(8);
+        var close=new Button {Text="关闭"};
+        var page=new ContentPage {Content=new VerticalStackLayout {Padding=24,Spacing=12,Children=
+            {new Label {Text=title,FontSize=22},new Image {Source=ImageSource.FromStream(()=>new MemoryStream(bytes)),HeightRequest=240},
+             new Label {Text=code,LineBreakMode=LineBreakMode.CharacterWrap},close}}};
+        close.Clicked+=async(_,_)=>await Navigation.PopModalAsync();
+        await Navigation.PushModalAsync(page);
+    }
+
+    protected override void OnDisappearing(){_pickupScanner?.Close();(BindingContext as StoreCheckoutViewModel)?.Stop();base.OnDisappearing();}
 }

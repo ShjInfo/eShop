@@ -66,6 +66,26 @@ internal static partial class ShopPos
     internal static async Task<object> ReadElectronicReceiptAsync(NpgsqlConnection db,string? token,CancellationToken ct)
     {
         var link=await FindElectronicReceiptAsync(db,null,token,ct);
+        if(link.Mode=="pickup")
+        {
+            var header=await db.QuerySingleAsync<PickupReceiptHeader>(Cmd("""
+                SELECT o.OrderNumber ReceiptNumber,s.Name ShopName,t.Name Terminal,o.CreatedOnUtc,
+                       p.CompletedBy Cashier,o.Subtotal,o.PayableAmount Amount,o.DiscountAmount Discount,
+                       o.RefundedAmount,o.PaymentStatus::int PaymentStatus
+                FROM dbo.StorePickup p JOIN dbo.ShopOrder o ON o.Id=p.OrderId
+                JOIN dbo.PosTerminal t ON t.Id=p.TerminalId CROSS JOIN dbo.ShopInstance s
+                WHERE p.OrderId=@OrderId AND s.Id=1
+                """,link,null,ct));
+            var lines=await db.QueryAsync<PickupReceiptLine>(Cmd("""
+                SELECT ProductName,Quantity,UnitPrice,LineTotal Amount
+                FROM dbo.ShopOrderItem WHERE ShopOrderId=@OrderId ORDER BY Id
+                """,link,null,ct));
+            return new {header.ReceiptNumber,header.ShopName,header.Terminal,header.CreatedOnUtc,
+                Cashier=header.Cashier.ToString("N")[..8],header.Subtotal,header.Amount,header.Discount,
+                header.RefundedAmount,PaymentStatus=header.PaymentStatus==2?"Paid":"Pending",
+                Method="线上支付",Received=header.Amount,Tax=0,ChangeDue=0,Lines=lines,
+                InvoiceStatus=await db.ExecuteScalarAsync<string?>(Cmd("SELECT Status FROM dbo.PosInvoiceRequest WHERE OrderId=@OrderId",link,null,ct))};
+        }
         var receipt=await ReceiptAsync(db,link.OrderId,link.Mode,null,ct);
         return new
         {
@@ -94,7 +114,9 @@ internal static partial class ShopPos
         await ShopOperationGate.EnsureWritableAsync(db,tx,ct);
         var link=await FindElectronicReceiptAsync(db,tx,input.Token,ct);
         var amount=await db.ExecuteScalarAsync<decimal>(Cmd("""
-            SELECT p.Amount-p.RefundedAmount FROM dbo.PosPayment p WHERE ShopOrderId=@OrderId FOR UPDATE
+            SELECT COALESCE(p.Amount-p.RefundedAmount,o.ConfirmedPaidAmount-o.RefundedAmount)
+            FROM dbo.ShopOrder o LEFT JOIN dbo.PosPayment p ON p.ShopOrderId=o.Id
+            WHERE o.Id=@OrderId FOR UPDATE OF o
             """,link,tx,ct));
         if(amount<=0)throw Conflict("全额退款的小票不能申请发票。","invoice_amount_unavailable");
         var key=await db.ExecuteScalarAsync<Guid?>(Cmd("""
@@ -112,13 +134,20 @@ internal static partial class ShopPos
         if(token is not {Length:64}||token.AsSpan().IndexOfAnyExcept("0123456789abcdef")>=0)
             throw new ShopOperationException("小票链接无效或已失效。",404,"receipt_not_found");
         return await db.QuerySingleOrDefaultAsync<ElectronicReceiptLink>(Cmd("""
-            SELECT r.OrderId,t.Mode FROM dbo.PosElectronicReceipt r JOIN dbo.ShopOrder o ON o.Id=r.OrderId
-            JOIN dbo.PosTerminal t ON t.Id=o.PosTerminalId
+            SELECT r.OrderId,COALESCE(t.Mode,'pickup') Mode FROM dbo.PosElectronicReceipt r JOIN dbo.ShopOrder o ON o.Id=r.OrderId
+            LEFT JOIN dbo.PosTerminal t ON t.Id=o.PosTerminalId LEFT JOIN dbo.StorePickup pickup ON pickup.OrderId=o.Id
             WHERE r.Token=@token AND r.RevokedOnUtc IS NULL AND r.ExpiresOnUtc>clock_timestamp()
+              AND (t.Id IS NOT NULL OR pickup.CompletedAt IS NOT NULL)
             """+(tx is null?"":" FOR SHARE OF r"),new {token},tx,ct))
             ??throw new ShopOperationException("小票链接无效或已失效。",404,"receipt_not_found");
     }
     private sealed record ElectronicReceiptLink(long OrderId,string Mode);
+    private sealed record PickupReceiptHeader(string ReceiptNumber,string ShopName,string Terminal,DateTime CreatedOnUtc,
+        Guid Cashier,decimal Subtotal,decimal Amount,decimal Discount,decimal RefundedAmount,int PaymentStatus);
+    private sealed record PickupReceiptLine(string ProductName,decimal Quantity,decimal UnitPrice,decimal Amount)
+    {
+        public decimal Discount=>0;
+    }
 }
 
 internal static class ShopElectronicReceiptEndpoints

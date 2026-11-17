@@ -173,6 +173,7 @@ internal static class ShopOnlineStock
             await db.ExecuteAsync(Cmd("""
                 UPDATE dbo.ShopOrder SET OrderStatus=2,PaymentStatus=2,PaidOnUtc=@paidOn,ConfirmedPaidAmount=@Amount,
                     UpdatedOnUtc=clock_timestamp(),RowVersion=RowVersion+1 WHERE Id=@Id
+                ; UPDATE dbo.StorePickup SET ExpiresAt=clock_timestamp()+interval '24 hours' WHERE OrderId=@Id
                 """, new { order.Id, input.Amount, paidOn = NormalizePaidAt(input) }, tx, ct));
             await ShopRefunds.RefreshReceivableAsync(db, tx, order.Id, ct);
             await ShopPos.EarnOnlinePointsAsync(db, tx, order.Id, input.PaymentKey, input.Amount, ct);

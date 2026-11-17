@@ -2,6 +2,14 @@ using eShop.StoreCommerce;
 namespace eShop.ClientApp.Services.Shops;
 public interface IStoreCommerceService
 {
+    Task<StorePickupEntry> ValidatePickupEntryAsync(int shop,StorePickupEntry request,CancellationToken ct)
+        => throw new NotSupportedException();
+    Task<StorePickupEntry> RotatePickupEntryAsync(int shop,CancellationToken ct)
+        => throw new NotSupportedException();
+    Task<StorePickupProduct> FindPickupProductAsync(int shop,StorePickupBarcode request,CancellationToken ct)
+        => throw new NotSupportedException();
+    Task<StoreOrder> CancelPaidPickupAsync(int shop,Guid id,CancellationToken ct)
+        => throw new NotSupportedException();
     Task<List<ShopDirectoryEntry>> GetCheckoutStoresAsync(CancellationToken ct);
     Task<StoreCart> GetStoreCartAsync(int shopId,CancellationToken ct);
     Task<StoreCart> ChangeStoreCartAsync(int shopId,StoreCartChange change,CancellationToken ct);

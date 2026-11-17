@@ -1,0 +1,209 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Dapper;
+using eShop.Shop.API;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Npgsql;
+
+namespace Shop.FunctionalTests;
+
+public sealed partial class ShopOperationsRouteTests
+{
+    [TestMethod]
+    public Task HostedScanToPayPickupAndRefundReconcile() => WithShopsAsync(async fixture =>
+    {
+        var executable=Environment.GetEnvironmentVariable("ESHOP_TEST_MOCKPAY_DLL");
+        if(string.IsNullOrWhiteSpace(executable)) Assert.Inconclusive("Set ESHOP_TEST_MOCKPAY_DLL.");
+        await using var host=await OpenHostedAsync(fixture,loopback:true);
+        host.Services.GetRequiredService<IHostEnvironment>().EnvironmentName=Environments.Development;
+        var settings=host.Services.GetRequiredService<IConfiguration>();
+        var secret=Guid.NewGuid().ToString("N");
+        settings["StockPayments:ShopSecret"]=secret;
+        settings["RefundCallbacks:ShopSecret"]=secret;
+        settings["RefundCallbacks:RequireEventEnvelope"]="true";
+        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback,0);
+        listener.Start();
+        var gateway=new Uri($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}");
+        listener.Stop();
+        settings["Payments:Gateway:BaseUrl"]=gateway.AbsoluteUri;
+
+        using var api=new HttpClient{BaseAddress=new Uri(host.Urls.Single())};
+        using var pay=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){BaseAddress=gateway};
+        await using var db=new NpgsqlConnection(fixture.FirstShop);
+        await using var platform=new NpgsqlConnection(fixture.Platform);
+        await db.OpenAsync(Ct);
+        await platform.ExecuteAsync("UPDATE dbo.Shop SET SupportsPickup=true WHERE Id IN (1,2)");
+        var (product,warehouse)=await SeedRealTimeProductAsync(db,10);
+        var cashier=Guid.NewGuid();
+        var buyer=Guid.NewGuid();
+        const string barcode="6901234567892";
+        await db.ExecuteAsync("""
+            UPDATE dbo.Product SET Gtin=@barcode WHERE Id=@product;
+            INSERT INTO dbo.ShopStaff(GlobalPersonId,Role) VALUES(@cashier,'Cashier');
+            INSERT INTO dbo.ShopCoupon(Code,Name,IsPercentage,Discount,Enabled)
+            VALUES('PICKUP10','自提验收券',true,10,true)
+            """,new{product,barcode,cashier});
+        var start=new ProcessStartInfo("dotnet"){UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true,CreateNoWindow=true};
+        start.ArgumentList.Add(executable!);
+        start.Environment["DOTNET_ENVIRONMENT"]="Development";
+        start.Environment["ASPNETCORE_ENVIRONMENT"]="Development";
+        start.Environment["MockPay__BaseUrl"]=gateway.AbsoluteUri;
+        start.Environment["MockPay__CallbackOrigin"]=host.Urls.Single();
+        start.Environment["MockPay__Secret"]=secret;
+        using var process=Process.Start(start)!;
+        var stdout=process.StandardOutput.ReadToEndAsync(Ct);
+        var stderr=process.StandardError.ReadToEndAsync(Ct);
+
+        const string root="/api/hosted-shops/1";
+        const string commerce=root+"/commerce";
+        const string pos=root+"/api/shop/pos";
+        try
+        {
+            await Wait(async()=>
+            {
+                if(process.HasExited)throw new InvalidOperationException(await stderr);
+                try{using var ready=await pay.GetAsync("/admin",Ct);return ready.IsSuccessStatusCode;}
+                catch(HttpRequestException){return false;}
+            });
+            var entry=(await Read(HttpMethod.Post,commerce+"/pickup/entry/rotate",Owner)).GetProperty("code").GetString()!;
+            var secondEntry=(await Read(HttpMethod.Post,commerce+"/pickup/entry/rotate",Owner)).GetProperty("code").GetString()!;
+            await Expect(HttpMethod.Post,commerce+"/pickup/entry",buyer,HttpStatusCode.Forbidden,new{code=entry});
+            await Expect(HttpMethod.Post,commerce+"/pickup/entry/rotate",Viewer,HttpStatusCode.Forbidden);
+            await Expect(HttpMethod.Post,"/api/hosted-shops/2/commerce/pickup/entry",buyer,HttpStatusCode.Forbidden,new{code=secondEntry});
+            await Read(HttpMethod.Post,commerce+"/pickup/entry",buyer,new{code=secondEntry});
+            await Expect(HttpMethod.Post,commerce+"/pickup/product",buyer,HttpStatusCode.NotFound,new{entryCode=secondEntry,barcode="unknown"});
+            var terminal=(await Read(HttpMethod.Post,pos+"/terminals",Owner,new PosTerminalInput(Guid.NewGuid(),"Pickup",warehouse),"pickup-terminal"))
+                .GetProperty("id").GetInt64();
+
+            var first=await Checkout(3);
+            Assert.AreEqual(new StockBalance(10,3,7,30),await StockAsync(db,product));
+            Assert.IsFalse(first.TryGetProperty("pickupCode",out var codeBefore)&&codeBefore.ValueKind==JsonValueKind.String);
+            await Pay(first);
+            var ready=await Order(first);
+            Assert.AreEqual("ready",ready.GetProperty("pickupStatus").GetString());
+            var code=ready.GetProperty("pickupCode").GetString()!;
+            Assert.AreEqual(new StockBalance(7,0,7,21),await StockAsync(db,product));
+            var redemption=new PosPickupInput(code,terminal);
+            await Expect(HttpMethod.Post,pos+"/pickup/redeem",Viewer,HttpStatusCode.Forbidden,redemption);
+            await Expect(HttpMethod.Post,pos+"/pickup/redeem",buyer,HttpStatusCode.Forbidden,redemption);
+            await Expect(HttpMethod.Post,pos+"/pickup/redeem",cashier,HttpStatusCode.Forbidden,redemption with{Code=code.Replace("PICKUP:1:","PICKUP:2:")});
+            await platform.ExecuteAsync("UPDATE dbo.Shop SET IsOpen=false WHERE Id=1");
+            await Expect(HttpMethod.Post,pos+"/pickup/redeem",cashier,HttpStatusCode.Conflict,redemption);
+            await platform.ExecuteAsync("UPDATE dbo.Shop SET IsOpen=true WHERE Id=1");
+            var results=await Task.WhenAll(Enumerable.Range(0,2).Select(_=>
+                SendAsync(api,HttpMethod.Post,pos+"/pickup/redeem",cashier,redemption)));
+            using var a=results[0];
+            using var b=results[1];
+            var winner=results.Single(response=>response.StatusCode==HttpStatusCode.OK);
+            Assert.AreEqual(HttpStatusCode.Conflict,results.Single(response=>response!=winner).StatusCode);
+            var receipt=(await winner.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("electronicToken").GetString();
+            using var readReceipt=await api.PostAsJsonAsync(root+"/r/read",new{token=receipt},Ct);
+            Assert.AreEqual(HttpStatusCode.OK,readReceipt.StatusCode,await readReceipt.Content.ReadAsStringAsync(Ct));
+            var receiptData=await readReceipt.Content.ReadFromJsonAsync<JsonElement>(Ct);
+            Assert.AreEqual(30m,receiptData.GetProperty("amount").GetDecimal());
+            Assert.AreEqual("completed",(await Order(first)).GetProperty("pickupStatus").GetString());
+            await Expect(HttpMethod.Post,commerce+$"/pickup/{Id(first)}/cancel",buyer,HttpStatusCode.Conflict);
+            Assert.AreEqual(new StockBalance(7,0,7,21),await StockAsync(db,product));
+            Assert.AreEqual(1,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.SalesDelivery"));
+
+            var canceled=await Checkout(1,10);
+            Assert.AreEqual(9.90m,canceled.GetProperty("total").GetDecimal());
+            await Pay(canceled);
+            Assert.AreEqual(6m,(await StockAsync(db,product)).OnHand);
+            await Read(HttpMethod.Post,commerce+$"/pickup/{Id(canceled)}/cancel",buyer);
+            await Wait(async()=> (await Order(canceled)).GetProperty("pickupStatus").GetString()=="closed");
+            await Read(HttpMethod.Post,commerce+$"/pickup/{Id(canceled)}/cancel",buyer);
+            Assert.AreEqual(7m,(await StockAsync(db,product)).OnHand);
+
+            var expiring=await Checkout(1,coupon:"PICKUP10");
+            Assert.AreEqual(9m,expiring.GetProperty("total").GetDecimal());
+            await Pay(expiring);
+            await db.ExecuteAsync("""
+                UPDATE dbo.StorePickup p SET ExpiresAt=clock_timestamp()-interval '1 second'
+                FROM dbo.ShopOrder o WHERE o.Id=p.OrderId AND o.ShopOrderKey=@id
+                """,new{id=Id(expiring)});
+            var commerceType=AppDomain.CurrentDomain.GetAssemblies()
+                .Single(assembly=>assembly.GetName().Name=="PlatformAdmin.API").GetType("eShop.PlatformAdmin.API.HostedShopCommerce")!;
+            var dispatch=commerceType.GetMethod("ProcessPickupRefundsAsync",BindingFlags.Static|BindingFlags.NonPublic)!;
+            await (Task)dispatch.Invoke(null,[db,gateway,Ct,null])!;
+            await Wait(async()=>(await Order(expiring)).GetProperty("pickupStatus").GetString()=="closed");
+            Assert.AreEqual(new StockBalance(7,0,7,21),await StockAsync(db,product));
+            Assert.AreEqual(2,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.ShopRefund"));
+            Assert.AreEqual(2,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.InventoryLedger WHERE SourceType='SalesReturn'"));
+            Console.WriteLine("Pickup: initial 10, reserved 3, paid 7 on hand, redeem 7, cancel and expiry each restored 1, final 7/0/7.");
+            Console.WriteLine("Electronic receipt: paid pickup CNY 30.00, single delivery, two refunds and two stock-return ledger entries.");
+
+            async Task<JsonElement> Checkout(int quantity,long points=0,string? coupon=null)
+            {
+                var cart=await Read(HttpMethod.Get,commerce+"/cart",buyer);
+                for(var count=1;count<=quantity;count++)
+                {
+                    var match=await Read(HttpMethod.Post,commerce+"/pickup/product",buyer,new{entryCode=secondEntry,barcode});
+                    cart=await Read(HttpMethod.Put,commerce+"/cart",buyer,
+                        new{productId=match.GetProperty("productId").GetInt32(),quantity=count,expectedRevision=cart.GetProperty("revision").GetInt64()});
+                }
+                if(coupon is not null)
+                    cart=await Read(HttpMethod.Put,commerce+"/cart/coupon",buyer,new{code=coupon,expectedRevision=cart.GetProperty("revision").GetInt64()});
+                var request=new{requestId=Guid.NewGuid(),revision=cart.GetProperty("revision").GetInt64(),
+                    expectedTotal=cart.GetProperty("total").GetDecimal()-points/100m,
+                    expectedQuote=cart.GetProperty("quote").GetString(),redeemPoints=points,pickup=true,pickupEntryCode=secondEntry};
+                await Expect(HttpMethod.Post,commerce+"/checkout",buyer,HttpStatusCode.Forbidden,
+                    new{request.requestId,request.revision,request.expectedTotal,pickup=true});
+                return await Read(HttpMethod.Post,commerce+"/checkout",buyer,request);
+            }
+
+            async Task Pay(JsonElement order)
+            {
+                var url=order.GetProperty("payUrl").GetString()!;
+                var page=await pay.GetStringAsync(url,Ct);
+                var token=Regex.Match(page,"name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
+                Assert.IsFalse(string.IsNullOrWhiteSpace(token));
+                using var form=new FormUrlEncodedContent(new Dictionary<string,string>{
+                    ["__RequestVerificationToken"]=WebUtility.HtmlDecode(token),["outcome"]="success",["delay"]="0",["copies"]="2"
+                });
+                using var confirmed=await pay.PostAsync(url+"/confirm",form,Ct);
+                Assert.AreEqual(HttpStatusCode.Redirect,confirmed.StatusCode,await confirmed.Content.ReadAsStringAsync(Ct));
+                await Wait(async()=>(await Order(order)).GetProperty("pickupStatus").GetString()=="ready");
+            }
+
+            async Task<JsonElement> Order(JsonElement order)=>
+                (await Read(HttpMethod.Get,commerce+"/orders",buyer)).EnumerateArray().Single(item=>Id(item)==Id(order));
+        }
+        finally
+        {
+            if(!process.HasExited)process.Kill();
+            await process.WaitForExitAsync(Ct);
+            Console.WriteLine(await stdout);
+            Console.WriteLine(await stderr);
+        }
+
+        async Task<JsonElement> Read(HttpMethod method,string route,Guid actor,object? input=null,string? requestKey=null)
+        {
+            using var response=await SendAsync(api,method,route,actor,input,requestKey);
+            Assert.AreEqual(HttpStatusCode.OK,response.StatusCode,await response.Content.ReadAsStringAsync(Ct));
+            return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        }
+        async Task Expect(HttpMethod method,string route,Guid actor,HttpStatusCode status,object? input=null)
+        {
+            using var response=await SendAsync(api,method,route,actor,input);
+            Assert.AreEqual(status,response.StatusCode,await response.Content.ReadAsStringAsync(Ct));
+        }
+        static Guid Id(JsonElement order)=>order.GetProperty("requestId").GetGuid();
+        async Task Wait(Func<Task<bool>> condition)
+        {
+            var until=DateTime.UtcNow.AddSeconds(15);
+            while(!await condition())
+            {
+                Assert.IsTrue(DateTime.UtcNow<until,"Timed out waiting for pickup event.");
+                await Task.Delay(120,Ct);
+            }
+        }
+    });
+}

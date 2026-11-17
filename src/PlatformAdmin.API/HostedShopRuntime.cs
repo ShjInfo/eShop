@@ -59,7 +59,7 @@ public sealed class HostedShopRuntime(IConfiguration configuration, PlatformAdmi
     }
 }
 
-public sealed class HostedShopHealthWorker(IConfiguration configuration,PlatformAdminRepository repository,ShopProvisioningService provisioning,ILogger<HostedShopHealthWorker> logger):BackgroundService
+public sealed class HostedShopHealthWorker(IConfiguration configuration,PlatformAdminRepository repository,ShopProvisioningService provisioning,ILogger<HostedShopHealthWorker> logger,IHostEnvironment? environment=null):BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -108,6 +108,10 @@ public sealed class HostedShopHealthWorker(IConfiguration configuration,Platform
                     { Database = shop.DatabaseName }.ConnectionString);
                 await db.OpenAsync(ct);
                 await ShopOnlineStock.ExpireOrdersAsync(db, 32, ct);
+                if(environment is not null && HostedCheckoutPayment.ReadBaseUrl(configuration,environment) is { } gateway &&
+                    await db.ExecuteScalarAsync<bool>(new CommandDefinition("SELECT EXISTS(SELECT 1 FROM dbo.StorePickup WHERE ExpiresAt IS NOT NULL AND CompletedAt IS NULL)",
+                        cancellationToken:ct)))
+                    await HostedShopCommerce.ProcessPickupRefundsAsync(db,gateway,ct);
             }
             catch (ShopOperationException error) when (error.StatusCode == 423) { }
             catch (Exception error) when (!ct.IsCancellationRequested)

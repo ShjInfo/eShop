@@ -132,9 +132,9 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
     }
     public async Task<StoreOrder> CheckoutAsync(string subject,Guid person,StoreCheckoutRequest request,CancellationToken ct)
     {
-        if(request.RequestId==Guid.Empty||person==Guid.Empty||request.Shipping is null||string.IsNullOrWhiteSpace(request.Shipping.Recipient)
+        if(request.RequestId==Guid.Empty||person==Guid.Empty||(!request.Pickup&&(request.Shipping is null||string.IsNullOrWhiteSpace(request.Shipping.Recipient)
             ||request.Shipping.Recipient.Length>100||string.IsNullOrWhiteSpace(request.Shipping.Phone)||request.Shipping.Phone.Length>50
-            ||string.IsNullOrWhiteSpace(request.Shipping.Address)||request.Shipping.Address.Length>1000)
+            ||string.IsNullOrWhiteSpace(request.Shipping.Address)||request.Shipping.Address.Length>1000)))
             throw new ShopRegistrationException("请填写收件人、联系电话及完整收货地址。",400);
         var hash=SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request));
         await using var db=await OpenAsync(ct);
@@ -150,6 +150,12 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
             var existing=await ReadOrderAsync(db,tx,subject,request.RequestId,ct);await tx.CommitAsync(ct);return existing!;
         }
         if(revision!=request.Revision)throw new ShopRegistrationException("购物车已变化，请刷新结算金额后再提交。",409);
+        if(request.Pickup)
+        {
+            if(!writeState.InventoryEnabled||!cashierConfigured)
+                throw new ShopRegistrationException("本店自提结账暂不可用。",409);
+            await RequirePickupEntryAsync(db,tx,request.PickupEntryCode,ct);
+        }
         await LockCheckoutItemsAsync(db,tx,subject,ct);
         var cart=await ReadAsync(db,tx,subject,revision,ct,lockCoupon:true,inventoryEnabled:writeState.InventoryEnabled);
         if (cart.CouponProblem is { } couponProblem) throw new ShopRegistrationException(couponProblem,409);
@@ -171,7 +177,7 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
         var customer=await db.ExecuteScalarAsync<long?>(new CommandDefinition("SELECT Id FROM dbo.Customer WHERE GlobalPersonId=@person AND Status=1",new{person},tx,cancellationToken:ct))
             ??throw new ShopRegistrationException("当前客户不能在本店下单。",403);
         var number="S"+request.RequestId.ToString("N").ToUpperInvariant();
-        var address=JsonSerializer.Serialize(request.Shipping);
+        var address=request.Pickup ? "{}" : JsonSerializer.Serialize(request.Shipping);
         var orderId=await db.ExecuteScalarAsync<long>(new CommandDefinition("""
             INSERT INTO dbo.ShopOrder(ShopOrderKey,PlatformOrderGroupKey,PlatformShopOrderKey,CustomerId,GlobalPersonId,OrderNumber,
                 CurrencyCode,Subtotal,DiscountAmount,PayableAmount,OrderStatus,PaymentStatus,ShippingAddressJson,StockPaymentDeadline)
@@ -179,6 +185,9 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
                 CASE WHEN @InventoryEnabled THEN clock_timestamp()+interval '15 minutes' END) RETURNING Id;
             """,new{request.RequestId,customer,person,number,cart.CurrencyCode,cart.Subtotal,CouponDiscount=couponDiscount+pointDiscount,Total=pricedTotal-pointDiscount,address,writeState.InventoryEnabled},tx,cancellationToken:ct));
         await SaveOrderItemsAsync(db,tx,orderId,cart.Items,writeState.InventoryEnabled,ct);
+        if(request.Pickup)
+            await db.ExecuteAsync(new CommandDefinition("INSERT INTO dbo.StorePickup(OrderId,Token) VALUES(@orderId,@token)",
+                new {orderId,token=ShopPickup.Token()},tx,cancellationToken:ct));
         if(grant is { } voucher)
             await ShopPos.ConsumeClaimedCouponAsync(db,tx,voucher.Key,orderId,person,voucher.Discount,ct);
         if(request.RedeemPoints>0)
@@ -223,7 +232,8 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
             LEFT JOIN dbo.OnlinePointRedemption p ON p.ShopOrderId=o.Id
             WHERE r.Subject=@subject AND r.RequestId=@id
             """,new{subject,id},tx,cancellationToken:ct));
-        return order with{Items=items,CouponCode=details.CouponCode,CouponDiscount=details.DiscountAmount,StockPaymentDeadline=details.StockPaymentDeadline,PointsRedeemed=details.PointsRedeemed};
+        order=order with{Items=items,CouponCode=details.CouponCode,CouponDiscount=details.DiscountAmount,StockPaymentDeadline=details.StockPaymentDeadline,PointsRedeemed=details.PointsRedeemed};
+        return await ReadPickupAsync(db,tx,order,id,ct);
     }
     public async Task<List<StoreOrder>> OrdersAsync(string subject,CancellationToken ct)
     {

@@ -195,7 +195,9 @@ public static class HostedShopEndpoints
             }
         });
         hosted.MapHostedShopOperations(c=>new ShopOperationsRepository(Catalog(c).ConnectionString),
-            (c,_)=>Task.FromResult(c.Items.ContainsKey(VerifiedMaintenanceAdministrator)));
+            (c,_)=>Task.FromResult(c.Items.ContainsKey(VerifiedMaintenanceAdministrator)),
+            (c,ct)=>c.RequestServices.GetRequiredService<PlatformAdminRepository>()
+                .PickupIsOpenAsync(int.Parse(c.Request.RouteValues["shopId"]!.ToString()!),ct));
         routes.MapHostedCommerce();
         routes.MapGroup("/api/bundles").WithMetadata(new HostedManagementOperation()).MapBundleOperations(Catalog);
         routes.MapGroup("/api/coupons").WithMetadata(new HostedManagementOperation()).MapCouponOperations(Catalog);

@@ -9,6 +9,8 @@ internal sealed record PosQrWrite(Guid QrKey, string Name, string Provider, stri
 internal sealed record PosQrState(long RowVersion, bool Value);
 
 internal sealed record PosTerminalInput(Guid TerminalKey, string Name, long WarehouseId, decimal TaxRate = 0);
+internal sealed record PosPickupInput(string? Code, long TerminalId);
+internal sealed record PosPickupResult(string OrderNumber, string ElectronicToken);
 internal sealed record PosTerminal(long Id, Guid TerminalKey, string Name, string Mode, long WarehouseId, decimal TaxRate)
 {
     [JsonIgnore]

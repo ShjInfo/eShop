@@ -150,6 +150,14 @@ public sealed partial class ShopRegistrationService(
         =>SendAsync(HttpMethod.Put,"/cart/coupon",JsonContent.Create(change,EShopJsonSerializerContext.Default.StoreCouponChange),EShopJsonSerializerContext.Default.StoreCart,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<eShop.StoreCommerce.StoreOrder> SubmitStoreOrderAsync(int shopId,eShop.StoreCommerce.StoreCheckoutRequest request,CancellationToken ct)
         =>SendAsync(HttpMethod.Post,"/checkout",JsonContent.Create(request,EShopJsonSerializerContext.Default.StoreCheckoutRequest),EShopJsonSerializerContext.Default.StoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
+    public Task<eShop.StoreCommerce.StorePickupEntry> ValidatePickupEntryAsync(int shop,eShop.StoreCommerce.StorePickupEntry request,CancellationToken ct)
+        =>SendAsync(HttpMethod.Post,"/pickup/entry",JsonContent.Create(request,EShopJsonSerializerContext.Default.StorePickupEntry),EShopJsonSerializerContext.Default.StorePickupEntry,ct,$"api/hosted-shops/{shop}/commerce");
+    public Task<eShop.StoreCommerce.StorePickupEntry> RotatePickupEntryAsync(int shop,CancellationToken ct)
+        =>SendAsync(HttpMethod.Post,"/pickup/entry/rotate",null,EShopJsonSerializerContext.Default.StorePickupEntry,ct,$"api/hosted-shops/{shop}/commerce");
+    public Task<eShop.StoreCommerce.StorePickupProduct> FindPickupProductAsync(int shop,eShop.StoreCommerce.StorePickupBarcode request,CancellationToken ct)
+        =>SendAsync(HttpMethod.Post,"/pickup/product",JsonContent.Create(request,EShopJsonSerializerContext.Default.StorePickupBarcode),EShopJsonSerializerContext.Default.StorePickupProduct,ct,$"api/hosted-shops/{shop}/commerce");
+    public Task<eShop.StoreCommerce.StoreOrder> CancelPaidPickupAsync(int shop,Guid id,CancellationToken ct)
+        =>SendAsync(HttpMethod.Post,$"/pickup/{id:D}/cancel",null,EShopJsonSerializerContext.Default.StoreOrder,ct,$"api/hosted-shops/{shop}/commerce");
     public Task<eShop.StoreCommerce.StoreOrder> ResumeStorePaymentAsync(int shopId,Guid requestId,CancellationToken ct)
         =>SendAsync(HttpMethod.Post,$"/payment/{requestId}",null,EShopJsonSerializerContext.Default.StoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<List<eShop.StoreCommerce.StoreOrder>> GetStoreOrdersAsync(int shopId,CancellationToken ct)

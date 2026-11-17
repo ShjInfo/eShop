@@ -56,11 +56,13 @@ public static class ShopOperationsEndpoints
 
     public static void MapHostedShopOperations(this RouteGroupBuilder routes,
         Func<HttpContext, ShopOperationsRepository> repository,
-        Func<HttpContext, CancellationToken, Task<bool>>? verifyPlatformAdministrator = null) =>
-        MapOperations(routes, repository, hosted: true, verifyPlatformAdministrator);
+        Func<HttpContext, CancellationToken, Task<bool>>? verifyPlatformAdministrator = null,
+        Func<HttpContext, CancellationToken, Task<bool>>? pickupOpen = null) =>
+        MapOperations(routes, repository, hosted: true, verifyPlatformAdministrator,pickupOpen);
 
     private static void MapOperations(IEndpointRouteBuilder routes, Func<HttpContext, ShopOperationsRepository> repository,
-        bool hosted, Func<HttpContext, CancellationToken, Task<bool>>? verifyPlatformAdministrator = null)
+        bool hosted, Func<HttpContext, CancellationToken, Task<bool>>? verifyPlatformAdministrator = null,
+        Func<HttpContext, CancellationToken, Task<bool>>? pickupOpen = null)
     {
         var inventory = routes.MapShopInventory(repository);
         var opening = routes.MapShopOpeningStock(repository);
@@ -75,7 +77,7 @@ public static class ShopOperationsEndpoints
         var refunds = routes.MapShopRefundRead(repository);
         var settlements = routes.MapShopSettlements(repository);
         var grossProfit = routes.MapShopGrossProfit(repository);
-        var pos = routes.MapShopPos(repository, hosted);
+        var pos = routes.MapShopPos(repository, hosted,pickupOpen);
         var maintenance = routes.MapShopMaintenance(repository, verifyPlatformAdministrator);
         if (hosted)
         {

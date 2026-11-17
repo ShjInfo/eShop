@@ -8,19 +8,33 @@
    <Setter Property="BorderWidth" Value="1"/><Setter Property="CornerRadius" Value="8"/><Setter Property="MinimumHeightRequest" Value="44"/>
   </Style>
  </ContentPage.Resources>
- <ScrollView><VerticalStackLayout Padding="20" Spacing="12" MaximumWidthRequest="900">
+ <Grid x:Name="CheckoutSurface"><ScrollView><VerticalStackLayout Padding="20" Spacing="12" MaximumWidthRequest="900">
   <Label Text="店铺购物车与订单" FontSize="24" FontAttributes="Bold"/>
   <Label Text="商品按店铺分别结算，购物车保存在当前账号下。"/>
   <Button Text="重新加载店铺列表" Style="{StaticResource Action}" Command="{Binding InitializeAsyncCommand}"/>
   <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>
   <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
   <Label Text="{Binding Receipt}" LineBreakMode="WordWrap" FontAttributes="Bold"/>
+  <Entry Text="{Binding PickupEntryInput}" Placeholder="店铺入口码" AutomationId="PickupEntryCode"/>
+  <HorizontalStackLayout Spacing="8">
+   <Button Text="验证入口码" Command="{Binding EnterPickupCommand}" Style="{StaticResource Action}"/>
+   <Button Text="扫店铺入口码" IsVisible="{Binding CanScanCamera}" Clicked="OnScanPickupEntry" Style="{StaticResource Action}"/>
+  </HorizontalStackLayout>
   <VerticalStackLayout BindableLayout.ItemsSource="{Binding Shops}" Spacing="8"><BindableLayout.ItemTemplate>
    <DataTemplate x:DataType="shop:ShopDirectoryEntry"><Button Text="{Binding Name}" Style="{StaticResource Action}" Command="{Binding OpenStoreCommand,Source={RelativeSource AncestorType={x:Type vm:StoreCheckoutViewModel}}, x:DataType=vm:StoreCheckoutViewModel}" CommandParameter="{Binding .}"/></DataTemplate>
   </BindableLayout.ItemTemplate></VerticalStackLayout>
   <VerticalStackLayout IsVisible="{Binding HasShop}" Spacing="12">
    <Label Text="{Binding CurrentShop.Name}" FontSize="22" FontAttributes="Bold"/>
    <Button Text="刷新购物车与订单" Style="{StaticResource Action}" Command="{Binding RefreshCommand}"/>
+   <Button Text="更换入口码并显示二维码" IsVisible="{Binding CurrentShop.CanManage}" Clicked="OnRotatePickupEntry" Style="{StaticResource Action}"/>
+   <HorizontalStackLayout Spacing="8"><Label Text="到店自提" VerticalOptions="Center"/><Switch IsToggled="{Binding Pickup}" AutomationId="CheckoutPickup"/></HorizontalStackLayout>
+   <VerticalStackLayout Spacing="8" IsVisible="{Binding Pickup}">
+    <Entry Text="{Binding PickupBarcodeInput}" Placeholder="商品条码" AutomationId="PickupProductBarcode" ReturnCommand="{Binding ScanPickupProductCommand}"/>
+    <HorizontalStackLayout Spacing="8">
+     <Button Text="按条码加购" Command="{Binding ScanPickupProductCommand}" Style="{StaticResource Action}"/>
+     <Button Text="扫商品条码" IsVisible="{Binding CanScanCamera}" Clicked="OnScanPickupProduct" Style="{StaticResource Action}"/>
+    </HorizontalStackLayout>
+   </VerticalStackLayout>
    <VerticalStackLayout IsVisible="{Binding HasCart}" Spacing="10">
     <VerticalStackLayout BindableLayout.ItemsSource="{Binding Bundles}" Spacing="8">
      <BindableLayout.ItemTemplate>
@@ -84,9 +98,11 @@
     <Label Text="{money:Money Cart.CouponDiscount, SourceCurrencyPath=Cart.CurrencyCode, Prefix='优惠券减免：'}"/>
     <Label Text="{Binding TotalText}" FontSize="20" FontAttributes="Bold"/>
     <Label Text="当前运费为 0，提交时将重新核对价格、优惠券和库存。"/>
+    <VerticalStackLayout IsVisible="{Binding RequiresShipping}" Spacing="8">
     <Entry Text="{Binding Recipient}" Placeholder="收件人（必填）" MaxLength="100"/>
     <Entry Text="{Binding Phone}" Placeholder="联系电话（必填）" Keyboard="Telephone" MaxLength="50"/>
     <Editor Text="{Binding Address}" Placeholder="完整收货地址（必填）" MaxLength="1000" MinimumHeightRequest="80" AutoSize="TextChanges"/>
+    </VerticalStackLayout>
     <Label Text="{Binding CheckoutPaymentHint}" LineBreakMode="WordWrap"/>
     <Button Text="确认金额并提交待付款订单" Style="{StaticResource Action}" Command="{Binding SubmitCommand}" IsEnabled="{Binding CanSubmit}"/>
    </VerticalStackLayout>
@@ -108,10 +124,13 @@
        </VerticalStackLayout></DataTemplate></BindableLayout.ItemTemplate>
       </VerticalStackLayout>
        <Button Text="继续付款" Style="{StaticResource Action}" IsVisible="{Binding CanResumePayment}" Command="{Binding ResumePaymentCommand,Source={RelativeSource AncestorType={x:Type vm:StoreCheckoutViewModel}}, x:DataType=vm:StoreCheckoutViewModel}" CommandParameter="{Binding .}"/>
+       <Button Text="出示提货码" Style="{StaticResource Action}" IsVisible="{Binding HasPickupCode}" Clicked="OnShowPickupCode"/>
+       <Button Text="取消自提并退款" Style="{StaticResource Action}" IsVisible="{Binding CanCancelPickup}" Command="{Binding CancelPaidPickupCommand,Source={RelativeSource AncestorType={x:Type vm:StoreCheckoutViewModel}}, x:DataType=vm:StoreCheckoutViewModel}" CommandParameter="{Binding .}"/>
+       <Button Text="查看电子小票" Style="{StaticResource Action}" IsVisible="{Binding HasElectronicReceipt}" Clicked="OnShowPickupReceipt"/>
        <Button Text="取消订单，释放库存" Style="{StaticResource Action}" IsVisible="{Binding CanCancel}" Command="{Binding CancelCommand,Source={RelativeSource AncestorType={x:Type vm:StoreCheckoutViewModel}}, x:DataType=vm:StoreCheckoutViewModel}" CommandParameter="{Binding .}"/>
      </VerticalStackLayout></Border>
     </DataTemplate></BindableLayout.ItemTemplate>
    </VerticalStackLayout>
   </VerticalStackLayout>
- </VerticalStackLayout></ScrollView>
+ </VerticalStackLayout></ScrollView></Grid>
 </views:ContentPageBase>
