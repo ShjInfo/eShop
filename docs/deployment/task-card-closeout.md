@@ -63,6 +63,46 @@
 
 ## 4. 任务清单
 
+### T0　登录 500（最高优先级，2026-11-17 22:55 实测）
+
+`GET /identity/connect/authorize` 对任何未登录请求返回 **500**：
+
+```
+System.ArgumentNullException: Value cannot be null. (Parameter 'redirectUrl')
+  at Duende.IdentityServer.Endpoints.Results.LoginPageResult..ctor(...)
+```
+
+根因：Duende IdentityServer 7 不再为 `UserInteraction` 提供默认地址，而
+`src/Identity.API/Program.cs` 的 `AddIdentityServer(options => { ... })` 里没有设置 `LoginUrl`，
+需要交互时 `LoginPageResult` 拿到 null 直接抛异常。回归起点是 `f8d06dc`（11-15 PostgreSQL baseline）。
+
+修复（`src/Identity.API/Program.cs`，`AddIdentityServer` 内）：
+
+```csharp
+// Duende 7 取消了对交互页地址的默认值，缺 LoginUrl 时 authorize 直接 500。
+options.UserInteraction.LoginUrl = "/Account/Login";
+options.UserInteraction.LogoutUrl = "/Account/Logout";
+```
+
+路径不带 `/identity` 前缀：网关已剥掉前缀，身份服务自身路由就是 `/Account/Login`
+（实测 `/identity/Account/Login` 与 `/identity/Account/Logout` 均 200）。
+
+**验收**：
+
+```bash
+CH=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
+curl -sk -o /dev/null -w '%{http_code} %{redirect_url}\n' \
+  "https://jieshanghui.cn/identity/connect/authorize?client_id=maui&response_type=code&scope=openid%20profile%20roles%20basket%20orders%20shops%20platform-admin%20offline_access&redirect_uri=maui%3A%2F%2Fauthcallback&state=x&nonce=x&code_challenge=$CH&code_challenge_method=S256"
+# 期望：302 https://jieshanghui.cn/identity/Account/Login?ReturnUrl=...
+```
+
+再在手机 Release 包上走一遍：系统浏览器打开登录页 → 输入账号密码 → 跳回 App → 能取到用户信息。
+
+**现状（供对照）**：已实测通的链路是 `/gateway/health` 200、OIDC discovery 200（issuer 正确）、
+`/identity/Account/Login` 200、`/catalog-api/...` 200。只有 authorize 这一步 500。
+
+---
+
 ### T1　DNS-01 能力落地（本卡前置）
 
 **判定路径**：域名在新网互联（`ns11/ns12.xincache.com`）。先确认能否改 NS：
