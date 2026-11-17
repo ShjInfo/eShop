@@ -7,11 +7,15 @@ param(
     [string]$Notes = '',
     [string]$OutputDir,
     [string]$RuntimeIdentifier = 'android-arm64',
+    [ValidatePattern('^com\.companyname\.eshop(?:\.[a-z][a-z0-9_]*)*$')]
+    [string]$AndroidApplicationId = 'com.companyname.eshop',
     [string]$AndroidApk,
     [string]$WindowsPublishDir,
     [string]$AndroidSdkDirectory,
     [string]$JavaSdkDirectory,
     [uri]$DownloadBase = 'https://jieshanghui.cn/download/',
+    [uri]$UpdateManifestBase,
+    [string]$AndroidTestCertificateSha256,
     [string]$ApiBase = 'https://m.jieshanghui.cn',
     [string]$IdentityBase = 'https://jieshanghui.cn/identity',
     [string]$BasketBase = 'https://grpc.jieshanghui.cn',
@@ -24,9 +28,21 @@ $repo = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $repo 'src\ClientApp\ClientApp.csproj'
 if (!$OutputDir) { $OutputDir = Join-Path $repo 'dist\download' }
 $OutputDir = [IO.Path]::GetFullPath($OutputDir)
-if (!$DownloadBase.IsAbsoluteUri -or $DownloadBase.Scheme -ne 'https' -or
-    !$DownloadBase.AbsolutePath.EndsWith('/') -or $DownloadBase.Query -or $DownloadBase.Fragment -or $DownloadBase.UserInfo) {
-    throw 'DownloadBase 必须是 HTTPS 目录地址。'
+foreach ($base in @($DownloadBase, $UpdateManifestBase)) {
+    if ($null -eq $base) { continue }
+    if (!$base.IsAbsoluteUri -or $base.Scheme -ne 'https' -or !$base.Host -or
+        !$base.AbsolutePath.EndsWith('/') -or $base.Query -or $base.Fragment -or $base.UserInfo) {
+        throw 'DownloadBase 和 UpdateManifestBase 必须是 HTTPS 目录地址。'
+    }
+}
+if (!$DownloadBase) { throw 'DownloadBase 不能为空。' }
+if ($SkipBuild -and $UpdateManifestBase) { throw 'UpdateManifestBase 是构建属性，不能与 -SkipBuild 一起使用。' }
+if ($AndroidTestCertificateSha256 -and
+    ($SkipBuild -or $Platform -ne 'android' -or $AndroidApplicationId -ne 'com.companyname.eshop.updateacceptance' -or
+     $AndroidTestCertificateSha256 -notmatch '^[a-fA-F0-9]{64}$' -or !$UpdateManifestBase -or
+     $DownloadBase.Host -ne 'localhost' -or $UpdateManifestBase.Host -ne 'localhost' -or
+     $DownloadBase.Port -ne $UpdateManifestBase.Port)) {
+    throw '专用证书仅用于独立验收包和同一 localhost HTTPS 端口。'
 }
 $release = [version]$Version
 if ($release.ToString() -cne $Version -or ($Version.Split('.') | Where-Object { [int]$_ -gt 65534 })) {
@@ -67,6 +83,8 @@ try {
     $null = [IO.Directory]::CreateDirectory($buildRoot)
     $buildProps = @("-p:EshopVersionName=$Version", "-p:EshopVersionCode=$VersionCode",
         "-p:EshopApiBase=$ApiBase", "-p:EshopIdentityBase=$IdentityBase", "-p:EshopBasketBase=$BasketBase")
+    if ($UpdateManifestBase) { $buildProps += "-p:EshopUpdateManifestBase=$($UpdateManifestBase.AbsoluteUri)" }
+    if ($AndroidTestCertificateSha256) { $buildProps += "-p:EshopAndroidTestCertificateSha256=$AndroidTestCertificateSha256" }
     $packages = @{}
     foreach ($target in $platforms) {
         if ($target -eq 'android') {
@@ -83,9 +101,13 @@ try {
                 }
                 $out = Join-Path $buildRoot 'android'
                 $map = if ($RuntimeIdentifier -in 'android-x86','android-x64') { 'Google' } else { 'Amap' }
-                & dotnet publish $project -c Release -f net10.0-android -o $out @buildProps "-p:RuntimeIdentifier=$RuntimeIdentifier" "-p:MapProvider=$map" "-p:AndroidSdkDirectory=$AndroidSdkDirectory" -p:AndroidPackageFormats=apk
+                $androidProps = @("-p:ApplicationId=$AndroidApplicationId")
+                if ($AndroidApplicationId -eq 'com.companyname.eshop.updateacceptance') {
+                    $androidProps += '-p:ApplicationTitle=街商汇验收'
+                }
+                & dotnet publish $project -c Release -f net10.0-android -o $out @buildProps @androidProps "-p:RuntimeIdentifier=$RuntimeIdentifier" "-p:MapProvider=$map" "-p:AndroidSdkDirectory=$AndroidSdkDirectory" -p:AndroidPackageFormats=apk
                 if ($LASTEXITCODE -ne 0) { throw 'Android 发布构建失败。' }
-                $AndroidApk = Join-Path $out 'com.companyname.eshop-Signed.apk'
+                $AndroidApk = Join-Path $out "$AndroidApplicationId-Signed.apk"
             }
             if (!$AndroidApk -or !(Test-Path -LiteralPath $AndroidApk -PathType Leaf)) { throw '缺少签名 APK；-SkipBuild 需指定 -AndroidApk。' }
             $tools = Get-ChildItem -LiteralPath (Join-Path $AndroidSdkDirectory 'build-tools') -Directory |
@@ -93,7 +115,7 @@ try {
                 Sort-Object Name -Descending | Select-Object -First 1
             if (!$tools) { throw '找不到 aapt 和 apksigner。' }
             $metadata = & (Join-Path $tools.FullName 'aapt.exe') dump badging $AndroidApk
-            if ($LASTEXITCODE -ne 0 -or !($metadata -cmatch "^package: name='com\.companyname\.eshop' versionCode='$VersionCode' versionName='$([regex]::Escape($Version))'")) {
+            if ($LASTEXITCODE -ne 0 -or !($metadata -cmatch "^package: name='$([regex]::Escape($AndroidApplicationId))' versionCode='$VersionCode' versionName='$([regex]::Escape($Version))'")) {
                 throw 'APK 包名、版本名称或版本代码与清单不符。'
             }
             if (!$JavaSdkDirectory) { $JavaSdkDirectory = $env:JAVA_HOME }

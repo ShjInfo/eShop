@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Net.Security;
+using System.Security.Cryptography;
 using System.Reflection;
 using System.Text.Json;
 
@@ -15,17 +17,15 @@ public sealed class AppUpdateService
 {
     private const string DownloadRoot = "https://jieshanghui.cn/download/";
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
-    private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false })
-    {
-        Timeout = Timeout.InfiniteTimeSpan,
-        MaxResponseContentBufferSize = 64 * 1024
-    };
+    private readonly HttpClient _http;
     private readonly SemaphoreSlim _checkLock = new(1, 1);
     private readonly SemaphoreSlim _presentationLock = new(1, 1);
     private readonly UpdateDownloader _downloader;
     private readonly IUpdateInstaller _installer;
     private readonly string _platform;
+    private readonly Uri _manifestRoot;
     private readonly string _versionKey;
+    private readonly string _requiredKey;
     private readonly int _versionCode;
 
     public AppUpdateService()
@@ -42,11 +42,41 @@ public sealed class AppUpdateService
 #endif
         _versionCode = int.TryParse(ReadMetadata("EshopVersionCode"), NumberStyles.None,
             CultureInfo.InvariantCulture, out var code) ? code : 0;
-        _versionKey = $"app_update_{_platform}_{_versionCode}";
+        var configuredRoot = ReadMetadata("EshopUpdateManifestBase") ?? DownloadRoot;
+        if (Uri.TryCreate(configuredRoot, UriKind.Absolute, out var root) &&
+            root.Scheme == Uri.UriSchemeHttps && root.Host.Length > 0 &&
+            root.UserInfo.Length == 0 && root.Query.Length == 0 && root.Fragment.Length == 0 &&
+            root.AbsolutePath.EndsWith('/'))
+            _manifestRoot = root;
+
+        // A test build must keep its throttle and cached minimum version separate from production.
+        var channel = _manifestRoot?.AbsoluteUri == DownloadRoot ? "" : $"_{_manifestRoot?.AbsoluteUri}";
+        _versionKey = $"app_update_{_platform}_{_versionCode}{channel}";
+        _requiredKey = $"app_update_{_platform}_required{channel}";
+        var handler = new HttpClientHandler { AllowAutoRedirect = false };
+#if ANDROID
+        var fingerprint = ReadMetadata("EshopAndroidTestCertificateSha256");
+        if (fingerprint is { Length: 64 } && fingerprint.All(Uri.IsHexDigit) &&
+            _manifestRoot?.Host == "localhost" && AppInfo.Current.PackageName == "com.companyname.eshop.updateacceptance")
+        {
+            // USB acceptance builds trust only this certificate, for the exact local HTTPS server.
+            handler.ServerCertificateCustomValidationCallback = (request, certificate, _, errors) =>
+                errors == SslPolicyErrors.None ||
+                (errors == SslPolicyErrors.RemoteCertificateChainErrors && certificate is not null &&
+                 request.RequestUri is { Scheme: "https", Host: "localhost" } uri && uri.Port == _manifestRoot.Port &&
+                 DateTime.Now >= certificate.NotBefore && DateTime.Now <= certificate.NotAfter &&
+                 certificate.GetCertHashString(HashAlgorithmName.SHA256).Equals(fingerprint, StringComparison.OrdinalIgnoreCase));
+        }
+#endif
+        _http = new HttpClient(handler)
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+            MaxResponseContentBufferSize = 64 * 1024
+        };
         _downloader = new UpdateDownloader(_http);
     }
 
-    public bool IsSupported => _installer is not null && _versionCode > 0;
+    public bool IsSupported => _installer is not null && _manifestRoot is not null && _versionCode > 0;
     public string CurrentVersion => _platform == "android"
         ? AppInfo.Current.VersionString
         : ReadMetadata("EshopVersionName") ?? AppInfo.Current.VersionString;
@@ -82,8 +112,7 @@ public sealed class AppUpdateService
         await _checkLock.WaitAsync();
         try
         {
-            var forcedKey = $"app_update_{_platform}_required";
-            var cached = TryParse(Preferences.Default.Get(forcedKey, ""));
+            var cached = TryParse(Preferences.Default.Get(_requiredKey, ""));
             var lastCheck = Preferences.Default.Get(_versionKey, 0L);
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (!manual && lastCheck <= now && now - lastCheck < CheckInterval.TotalSeconds)
@@ -93,7 +122,7 @@ public sealed class AppUpdateService
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                using var response = await _http.GetAsync($"{DownloadRoot}version-{_platform}.json", timeout.Token);
+                using var response = await _http.GetAsync(new Uri(_manifestRoot, $"version-{_platform}.json"), timeout.Token);
                 response.EnsureSuccessStatusCode();
                 var json = await response.Content.ReadAsStringAsync(timeout.Token);
                 var release = TryParse(json);
@@ -107,10 +136,10 @@ public sealed class AppUpdateService
                     return RequiredOrNone(cached);
                 if (release.MinVersionCode > _versionCode)
                 {
-                    Preferences.Default.Set(forcedKey, json);
+                    Preferences.Default.Set(_requiredKey, json);
                     return new(UpdateKind.ForcedUpdate, release);
                 }
-                Preferences.Default.Remove(forcedKey);
+                Preferences.Default.Remove(_requiredKey);
                 return new(UpdateKind.OptionalUpdate, release);
             }
             catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)

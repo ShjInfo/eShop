@@ -6,6 +6,9 @@
   <ItemGroup>
     <AssemblyMetadata Include="EshopVersionCode" Value="$(EshopVersionCode)" />
     <AssemblyMetadata Include="EshopVersionName" Value="$(EshopVersionName)" />
+    <AssemblyMetadata Include="EshopUpdateManifestBase" Value="$(EshopUpdateManifestBase)" Condition="'$(EshopUpdateManifestBase)' != ''" />
+    <AssemblyMetadata Include="EshopAndroidTestCertificateSha256" Value="$(EshopAndroidTestCertificateSha256)"
+                      Condition="$(TargetFramework.Contains('-android')) and '$(ApplicationId)' == 'com.companyname.eshop.updateacceptance' and '$(EshopAndroidTestCertificateSha256)' != ''" />
     <InternalsVisibleTo Include="ClientApp.UnitTests" />
   </ItemGroup>
 
