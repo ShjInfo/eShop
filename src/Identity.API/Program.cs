@@ -60,7 +60,10 @@ builder.Services.AddIdentityServer(options =>
     // Duende IdentityServer 7 取消了 UserInteraction 交互页地址的默认值。
     // 不配 LoginUrl 时，未登录请求走到 authorize 会在 LoginPageResult 里抛
     // ArgumentNullException(redirectUrl)，表现为登录接口 500、手机端点登录白屏。
+    // 同理 LoginReturnUrlParameter / LogoutReturnUrlParameter 也要显式给值，
+    // 否则会退一步抛 ArgumentNullException(returnUrlParameterName)。
     options.UserInteraction.LoginUrl = "/Account/Login";
+    options.UserInteraction.LoginReturnUrlParameter = "ReturnUrl";
     options.UserInteraction.LogoutUrl = "/Account/Logout";
 
     // Keep the issuer stable when both the HTTP and HTTPS development listeners
