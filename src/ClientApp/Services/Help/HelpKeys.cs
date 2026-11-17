@@ -36,6 +36,8 @@ public static class HelpKeys
     public const string RoleWarehouse = "role/Warehouse";
     public const string CloseOrReopen = Close + "/owner";
     public const string ReadOnly = "state/read-only";
+    public const string PosLossApprovalRequired = "pos_loss_approval_required";
+    public const string PosLossRejected = "pos_loss_rejected";
     public const string FeatureUnavailable = "state/feature-unavailable";
     public const string PeriodMissing = "state/period-missing";
 

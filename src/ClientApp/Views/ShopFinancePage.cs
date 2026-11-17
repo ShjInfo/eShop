@@ -313,12 +313,14 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (ShopOperationsRequestException error) when (!ct.IsCancellationRequested)
         {
-            _message.Text = error.Status switch
+            _message.Text = (error.Status, error.ProblemType) switch
             {
-                HttpStatusCode.Conflict => $"409 · {error.Message}",
-                (HttpStatusCode)423 => "423 · 店铺维护中，请刷新后重试。",
-                HttpStatusCode.ServiceUnavailable => "503 · 服务暂不可用，请重试。",
-                HttpStatusCode.Forbidden => "403 · 当前角色无权执行此操作。",
+                (HttpStatusCode.Forbidden, HelpKeys.PosLossApprovalRequired) => "需防损审批",
+                (HttpStatusCode.Forbidden, HelpKeys.PosLossRejected) => "防损审批已拒绝",
+                (HttpStatusCode.Conflict, _) => $"409 · {error.Message}",
+                ((HttpStatusCode)423, _) => "423 · 店铺维护中，请刷新后重试。",
+                (HttpStatusCode.ServiceUnavailable, _) => "503 · 服务暂不可用，请重试。",
+                (HttpStatusCode.Forbidden, _) => "403 · 当前角色无权执行此操作。",
                 _ => error.Message
             };
             if ((int)error.Status == 423 && _capability is { } cap)
