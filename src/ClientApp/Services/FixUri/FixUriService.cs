@@ -36,7 +36,7 @@ public class FixUriService : IFixUriService
                     var version = string.IsNullOrWhiteSpace(catalogItem.PictureFileName)
                         ? catalogItem.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)
                         : Uri.EscapeDataString(catalogItem.PictureFileName);
-                    catalogItem.PictureUri = $"{_settingsService.GatewayCatalogEndpointBase.TrimEnd('/')}/api/catalog/items/{catalogItem.Id}/pic?{ApiVersion}&v={version}";
+                    catalogItem.PictureUri = $"{_settingsService.GatewayCatalogEndpointBase.TrimEnd('/')}/catalog-api/api/catalog/items/{catalogItem.Id}/pic?{ApiVersion}&v={version}";
                 }
             }
         }
