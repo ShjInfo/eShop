@@ -5,6 +5,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.EventLog;
 
+// Remove the legacy process-wide setting before Aspire starts any services.
+Environment.SetEnvironmentVariable("AllowedHosts", null);
 var builder = DistributedApplication.CreateBuilder(args);
 
 // AppHost 是开发期桌面进程。Windows 事件日志源 ".NET Runtime" 位于
@@ -151,9 +153,20 @@ builder.AddYarp("mobile-bff")
 // Stable loopback entry for the externally terminated HTTPS tunnel.
 var gatewayPort = builder.Configuration.GetValue<int?>("PlatformGateway:Port") ?? 8080;
 var gatewayListenUrl = $"http://127.0.0.1:{gatewayPort}";
+var gatewayHosts = new List<string> { "localhost", "127.0.0.1", "[::1]" };
+if (Uri.TryCreate(gatewayPublicUrl, UriKind.Absolute, out var gatewayOrigin))
+    gatewayHosts.Add(gatewayOrigin.IdnHost);
+var mobileHost = builder.Configuration["MobileBff:PublicHost"]?.Trim();
+if (!string.IsNullOrEmpty(mobileHost))
+{
+    if (Uri.CheckHostName(mobileHost) != UriHostNameType.Dns)
+        throw new InvalidOperationException("MobileBff:PublicHost must be a DNS hostname.");
+    gatewayHosts.Add(mobileHost);
+}
 var platformGateway = builder.AddDotnetProject("platform-gateway", "../PlatformGateway", options => options.ExcludeLaunchProfile = true)
     .WithHttpEndpoint(port: gatewayPort, targetPort: gatewayPort, isProxied: false)
     .WithEnvironment("Urls", gatewayListenUrl)
+    .WithEnvironment("AllowedHosts", string.Join(";", gatewayHosts))
     .WithEnvironment("Gateway__PlatformUpstream", platformAdminApi.GetEndpoint("http"))
     .WithEnvironment("Gateway__IdentityUpstream", identityApi.GetEndpoint("http"));
 if (gatewayIdentityUrl is not null)
