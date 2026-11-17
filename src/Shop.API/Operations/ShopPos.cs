@@ -211,7 +211,7 @@ internal static partial class ShopPos
     internal static Task<PosShift> CloseAsync(NpgsqlConnection db, Guid actor, bool owner, string mode, string key,
         long shiftId, PosCloseShift input, CancellationToken ct) =>
         WriteAsync(db, actor, mode, "PosShiftClose", key, new { shiftId, input }, async tx =>
-            (await CloseShiftAsync(db, tx, actor, owner, mode, shiftId, input, ct)).Shift, bindMode: false, ct);
+            (await CloseShiftAsync(db, tx, actor, owner, mode, shiftId, input, "close", key, input, ct)).Shift, bindMode: false, ct);
 
     internal static Task<PosShiftHandoverResult> HandoverAsync(NpgsqlConnection db, Guid actor, bool owner, string mode,
         string key, long shiftId, PosShiftHandover input, CancellationToken ct) =>
@@ -226,14 +226,14 @@ internal static partial class ShopPos
             if (cashier != actor && !ShopStaffAuthorization.CanUsePos(
                     await ShopStaffAuthorization.GetRoleAsync(db, cashier, ct, exposeCashier: true, tx: tx)))
                 throw Invalid("接班人必须是本店可收银的店员。");
-            var (shift, snapshot) = await CloseShiftAsync(db, tx, actor, owner, mode, shiftId, input.Close, ct);
+            var (shift, snapshot) = await CloseShiftAsync(db, tx, actor, owner, mode, shiftId, input.Close, "handover", key, input, ct);
             var opened = await OpenShiftAsync(db, tx, actor, cashier, mode, new(input.NextShiftKey, shift.TerminalId, opening),
                 shiftId, reason, ct);
-            return new PosShiftHandoverResult(snapshot, opened);
+            return new PosShiftHandoverResult(snapshot, opened) { LossWarnings = shift.LossWarnings };
         }, bindMode: false, ct);
 
     private static async Task<(PosShift Shift, PosShiftCloseSnapshot Snapshot)> CloseShiftAsync(NpgsqlConnection db,
-        NpgsqlTransaction tx, Guid actor, bool owner, string mode, long shiftId, PosCloseShift input, CancellationToken ct)
+        NpgsqlTransaction tx, Guid actor, bool owner, string mode, long shiftId, PosCloseShift input, string operation, string key, object document, CancellationToken ct)
     {
         if (input.CountedCash is not { } cashCount || !ValidMoney(cashCount) || input.CountedQr is not { } qrCount || !ValidMoney(qrCount)
             || input.CountedCard is not { } cardCount || !ValidMoney(cardCount))
@@ -244,6 +244,10 @@ internal static partial class ShopPos
         var qr = new PosDrawerAmount(summary.QrSales - summary.QrRefunds, qrCount);
         var card = new PosDrawerAmount(summary.CardSales - summary.CardRefunds, cardCount);
         var reason = ValidateDifferenceReason(input.Note, cash.Difference != 0 || qr.Difference != 0 || card.Difference != 0);
+        var (rules, revision) = await ReadLossPolicyAsync(db, tx, ct);
+        var difference = Math.Abs(cash.Difference) + Math.Abs(qr.Difference) + Math.Abs(card.Difference);
+        var warnings = await CheckLossAsync(db, tx, actor, mode, operation, key, new { shiftId, document, cash, qr, card }, revision, ct,
+            Exceeds("CloseDifference", difference, rules.CloseDifference, $"班次 #{shiftId}，差异原因：{reason}"));
         var shift = await db.QuerySingleAsync<PosShift>(Cmd("""
             UPDATE dbo.PosShift SET ClosedOnUtc=clock_timestamp(),ClosedBy=@actor,CountedCash=@counted,
                 ExpectedCash=@expected,ExpectedQr=@manualExpected
@@ -255,7 +259,7 @@ internal static partial class ShopPos
             INSERT INTO dbo.PosShiftCloseSnapshot(ShiftId,Snapshot) VALUES(@shiftId,CAST(@json AS jsonb))
             """, new { shiftId, json = JsonSerializer.Serialize(snapshot) }, tx, ct));
         await AuditPosCloseAsync(db, tx, actor, "PosShift", shift.ShiftKey, "Close", snapshot, ct);
-        return (shift, snapshot);
+        return (shift with { LossWarnings = warnings }, snapshot);
     }
 
     private static string? ValidateDifferenceReason(string? text, bool required)
@@ -451,6 +455,7 @@ internal static partial class ShopPos
                 var enrolled = await GetOrEnrollMemberAsync(db, tx, phonePerson, ct);
                 member = await FindMemberAsync(db, tx, enrolled.MemberCode, ct);
             }
+            var originalSubtotal = input.Lines.Sum(line => products[line.ProductId].Price * line.Quantity);
             var priceOverrides = input.Lines.Where(line => line.OverridePrice.HasValue).ToArray();
             if (priceOverrides.Any(line => !ValidMoney(line.OverridePrice!.Value)))
                 throw Invalid("改价金额无效。");
@@ -482,6 +487,13 @@ internal static partial class ShopPos
             }
             if (!ValidMoney(subtotal) || subtotal <= discount)
                 throw Conflict("销售金额必须高于优惠金额。", "pos_amount_mismatch");
+            string[]? warnings = null;
+            if (attempt is null)
+            {
+                var (rules, revision) = await ReadLossPolicyAsync(db, tx, ct);
+                warnings = await CheckSaleDiscountAsync(db, tx, actor, mode, "sale", key, input, input.Lines,
+                    originalSubtotal, subtotal, discount, rules, revision, ct);
+            }
             var couponScope = coupon?.EligibleProducts;
             var couponBase = couponScope is null ? subtotal : input.Lines.Where(line => couponScope.Contains(line.ProductId))
                 .Sum(line => products[line.ProductId].Price * line.Quantity);
@@ -564,7 +576,7 @@ internal static partial class ShopPos
                 """, new { orderId }, tx, ct));
             await Audit(db, tx, actor, "PosSale", input.SaleKey, "Post", new { orderId, input.ShiftId, shift.TerminalId, amount, tax, discount, memberId = member }, ct);
             await IssueElectronicReceiptAsync(db,tx,orderId,ct);
-            return await ReceiptAsync(db, orderId, mode, tx, ct);
+            return (await ReceiptAsync(db, orderId, mode, tx, ct)) with { LossWarnings = warnings };
         }, bindMode: false, ct, onReplay);
 
     internal static Task<PosRefundResult> RefundAsync(NpgsqlConnection db, Guid actor, bool owner, string mode, string key,
@@ -592,6 +604,8 @@ internal static partial class ShopPos
                 throw Conflict("渠道支付须经渠道确认后退款。", "pos_refund_requires_channel");
             if (refund is null && mode == "local" && kind != 0 && !manualQr && !await checkOnline(ct))
                 throw Conflict("当前无法验证网络连接，无法退回非现金付款。", "pos_non_cash_unavailable");
+            if (refund is null)
+                await LockLossRefundsAsync(db, tx, ct);
             var account = await LockFundAccount(db, tx, kind, paid.FundAccountId, ct, refund: true);
             var result = await ShopSales.ReturnPosAsync(db, tx, orderId,
                 "POS:" + Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key))),
@@ -603,6 +617,8 @@ internal static partial class ShopPos
                 throw Conflict("渠道退款金额与原单应退金额不符。", "pos_channel_amount_mismatch");
             if (amount <= 0 || amount > paid.Amount - paid.RefundedAmount)
                 throw Conflict("退款金额超过原付款余额或为零。", "pos_refund_exceeds_payment");
+            var warnings = refund is null ? await CheckRefundLossAsync(db, tx, actor, mode, "refund", key, new { orderId, input },
+                amount, $"销售单 #{orderId}，退货行 {string.Join(",", input.Lines.Select(line => line.DeliveryItemId))}", ct) : null;
             var fund = await ShopFunds.PostPosAsync(db, tx, actor, result.ReturnKey, account, amount, refund: true, ct);
             if (paid.PosMemberId is { } memberId)
             {
@@ -623,7 +639,7 @@ internal static partial class ShopPos
             if (refund is not null)
                 await db.ExecuteAsync(Cmd("UPDATE dbo.PosRefundRequest SET State='Posted',SalesReturnId=@id WHERE RefundKey=@RefundKey",
                     new { result.Id, refund.RefundKey }, tx, ct));
-            return new PosRefundResult(result, amount, paid.RefundedAmount + amount, status);
+            return new PosRefundResult(result, amount, paid.RefundedAmount + amount, status) { LossWarnings = warnings };
         }, bindMode: false, ct);
 
     internal static async Task<PosReceipt> ReceiptAsync(NpgsqlConnection db, long orderId, string mode, NpgsqlTransaction? tx,
@@ -694,7 +710,17 @@ internal static partial class ShopPos
             return JsonSerializer.Deserialize<T>(replay.ResultJson)!;
         }
 
-        var result = await write(tx);
+        T result;
+        try
+        {
+            result = await write(tx);
+        }
+        catch (LossDenied error)
+        {
+            await tx.RollbackAsync(ct);
+            await PersistLossDenialAsync(db, error, ct);
+            throw;
+        }
         await db.ExecuteAsync(Cmd("""
             UPDATE dbo.ShopOperationRequest SET ResultJson=CAST(@json AS jsonb) WHERE Operation=@operation AND RequestKey=@key
             """, new { operation, key, json = JsonSerializer.Serialize(result) }, tx, ct));

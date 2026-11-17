@@ -197,6 +197,7 @@ public sealed partial class ShopPosView : ShopFinancePage
         _permissions = permissions;
         if (!CanOverride) _overrides.Clear();
         RenderCart();
+        await LoadLossAsync(ct);
         var terminals = await Get<PosTerminal[]>("/pos/terminals", ct);
         ct.ThrowIfCancellationRequested();
         var selected = Preferences.Default.Get(TerminalPreference, "");
@@ -396,6 +397,7 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     private async Task CloseAsync(CancellationToken ct)
     {
+        RequireLossOnline();
         var shift = RequireShift();
         if (FeatureVersion >= 27)
         {
@@ -403,29 +405,30 @@ public sealed partial class ShopPosView : ShopFinancePage
             if (input is null) return;
             var fingerprint = ShopRegistrationService.OperationFingerprint(input);
             var requestKey = OperationKey("close", $"{shift}|{fingerprint}");
-            await Post<PosCloseShift, PosShift>($"/pos/shifts/{shift}/close", input, requestKey.ToString("N"), ct);
-            await ShowClosedAsync(shift, ct);
+            var result = await Post<PosCloseShift, PosShift>($"/pos/shifts/{shift}/close", input, requestKey.ToString("N"), ct);
+            await ShowClosedAsync(shift, result.LossWarnings, ct);
             return;
         }
         await EnsureCashSyncedAsync(shift, ct);
         var counted = Amount(_cash.Text, "实点现金");
         var qr = ReadQrCheck(allowMissing: true);
         var key = OperationKey("close", $"{shift}|{counted}|{qr.CountedQr}|{qr.Note}");
-        await Post<PosCloseShift, PosShift>($"/pos/shifts/{shift}/close", new(counted, qr.CountedQr, qr.Note), key.ToString("N"), ct);
-        await ShowClosedAsync(shift, ct);
+        var closed = await Post<PosCloseShift, PosShift>($"/pos/shifts/{shift}/close", new(counted, qr.CountedQr, qr.Note), key.ToString("N"), ct);
+        await ShowClosedAsync(shift, closed.LossWarnings, ct);
     }
 
-    private async Task ShowClosedAsync(long shift, CancellationToken ct)
+    private async Task ShowClosedAsync(long shift, string[] warnings, CancellationToken ct)
     {
         _pending.Remove("close");
         _shift = null;
         _shiftStatus.Text = $"已关班 · 班次 #{shift}";
         await SummaryAsync(ct);
-        Message("关班成功。");
+        Message(WithLossWarnings("关班成功。", warnings));
     }
 
     private async Task HandoverAsync(CancellationToken ct)
     {
+        RequireLossOnline();
         var shift = RequireShift();
         decimal? opening = string.IsNullOrWhiteSpace(_nextOpening.Text) ? null : Amount(_nextOpening.Text, "新班期初现金");
         Guid? cashier = null;
@@ -449,7 +452,7 @@ public sealed partial class ShopPosView : ShopFinancePage
         _countedCash.Text = _countedCard.Text = _qrCount.Text = _qrNote.Text = _nextOpening.Text = _nextReason.Text = _nextCashier.Text = "";
         _shiftStatus.Text = $"已交接 · 新班次 #{next.Id} · 收银员 {next.OpenedBy}";
         RenderDrawer(result.Closed);
-        Message("交接班成功。");
+        Message(WithLossWarnings("交接班成功。", result.LossWarnings));
     }
 
     private string SelectedDay() => _businessDay.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
@@ -690,6 +693,8 @@ public sealed partial class ShopPosView : ShopFinancePage
             string.Equals(item.Sku, query, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (scanner && exact.Length == 1)
         {
+            if (!await CheckDuplicateScanAsync(query, exact[0], ct))
+                return;
             _knownBarcodes[query] = exact[0];
             AddProduct(exact[0]);
             return;
@@ -803,6 +808,7 @@ public sealed partial class ShopPosView : ShopFinancePage
         if (points > 0 && (_selectedMember is null || _selectedMember.Balance < points))
             throw new FormatException("请确认会员及可用积分。");
         var total = Subtotal - Discount;
+        CheckOfflineLossSale();
         if (_cart.Count == 0 || total <= 0)
             throw new FormatException("请添加商品，并检查优惠金额。");
         if ((!string.IsNullOrWhiteSpace(_member.Text) && _selectedMember is null) ||
@@ -902,7 +908,8 @@ public sealed partial class ShopPosView : ShopFinancePage
         CompleteCheckout();
         ShowReceipt(receipt);
         await RefreshStockPanelsAsync(ct);
-        Message($"销售已入账 · 找零 {Money(receipt.ChangeDue)}" + (receipt.ReferenceRepeated ? " · 此参考号已在本店使用，请核对。" : ""));
+        Message(WithLossWarnings($"销售已入账 · 找零 {Money(receipt.ChangeDue)}" +
+            (receipt.ReferenceRepeated ? " · 此参考号已在本店使用，请核对。" : ""), receipt.LossWarnings));
         if(receipt.ElectronicToken is not null)OpenElectronicReceipt(receipt);
     }
 
@@ -914,6 +921,8 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     private void CompleteCheckout()
     {
+        _lossScanTimes.Clear();
+        _pendingLossScan = null;
         _pending.Remove("sale");
         _pending.Remove("qr-draft");
         _cart.Clear();
@@ -1053,6 +1062,7 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     private async Task RefundAsync(CancellationToken ct)
     {
+        RequireLossOnline();
         var receipt = _receipt ?? throw new FormatException("请先查询原单。");
         var line = _returnLine.SelectedItem as eShop.Shop.API.PosReceiptLine ?? throw new FormatException("请选择退货商品。");
         var quantity = Positive(_returnQuantity.Text, "退货数量");
@@ -1071,7 +1081,7 @@ public sealed partial class ShopPosView : ShopFinancePage
         _pending.Remove("refund");
         await ReadReceiptAsync(ct);
         await RefreshStockPanelsAsync(ct);
-        Message($"退款已入账 · {Money(refund.Amount)}");
+        Message(WithLossWarnings($"退款已入账 · {Money(refund.Amount)}", refund.LossWarnings));
     }
 
     private async Task PrintAsync(CancellationToken ct)

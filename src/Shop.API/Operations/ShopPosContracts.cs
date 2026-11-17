@@ -20,7 +20,10 @@ internal sealed record PosCloseShift(decimal? CountedCash,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Note = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? CountedCard = null);
 internal sealed record PosShiftHandover(Guid NextShiftKey, PosCloseShift Close, decimal? OpeningCash, string? OpeningReason, Guid? NextCashier = null);
-internal sealed record PosShiftHandoverResult(PosShiftCloseSnapshot Closed, PosShift Opened);
+internal sealed record PosShiftHandoverResult(PosShiftCloseSnapshot Closed, PosShift Opened)
+{
+    public string[]? LossWarnings { get; init; }
+}
 internal sealed record PosShiftCloseSnapshot(long ShiftId, long TerminalId, DateOnly BusinessDay, DateTime ClosedOnUtc,
     decimal OpeningCash, PosDrawerAmount Cash, PosDrawerAmount Qr, PosDrawerAmount Card, string? Reason);
 internal sealed record PosDrawerAmount(decimal Expected, decimal Counted)
@@ -36,7 +39,10 @@ internal sealed record PosDayTender(string Method, long Orders, decimal Sales, l
 internal sealed record PosDaySnapshot(DateOnly BusinessDay, long Shifts, long LegacyShifts, DateTime ClosedOnUtc, PosDayTender[] Tenders);
 internal sealed record PosQrReconcile(decimal? CountedQr, string? Note);
 internal sealed record PosShift(long Id, Guid ShiftKey, long TerminalId, Guid OpenedBy, decimal OpeningCash,
-    DateTime? ClosedOnUtc, decimal? CountedCash, decimal? ExpectedCash);
+    DateTime? ClosedOnUtc, decimal? CountedCash, decimal? ExpectedCash)
+{
+    public string[]? LossWarnings { get; init; }
+}
 internal sealed record PosSaleLine(long ProductId, decimal Quantity,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? OverridePrice = null);
 internal sealed record PosStaffPermissionChange(string[] Permissions);
@@ -75,8 +81,12 @@ internal sealed record PosReceipt(long OrderId, Guid SaleKey, string ReceiptNumb
     public string? ClaimCode { get; init; }
     public string? ElectronicToken { get; init; }
     public string? ShopAddress { get; init; }
+    public string[]? LossWarnings { get; init; }
 }
-internal sealed record PosRefundResult(ShopSalesReturn Return, decimal Amount, decimal RefundedAmount, string PaymentStatus);
+internal sealed record PosRefundResult(ShopSalesReturn Return, decimal Amount, decimal RefundedAmount, string PaymentStatus)
+{
+    public string[]? LossWarnings { get; init; }
+}
 internal sealed record PosProduct(long Id, string? Barcode, string? Sku, string Name, decimal Price,
     bool? TrackInventory = null, decimal? Available = null, decimal ReorderPoint = 0);
 internal sealed record PosLowStock(long ProductId, string Name, decimal Available, decimal ReorderPoint);
@@ -120,3 +130,16 @@ internal static class PosPointPolicy
     internal const int PointsPerYuan = 100;
     internal static decimal Discount(long points) => (decimal)points / PointsPerYuan;
 }
+
+internal sealed record PosLossLimit(decimal Threshold, string Action)
+{
+    [JsonIgnore]
+    internal bool AllowsOffline => Action == "Warn";
+}
+internal sealed record PosLossRules(PosLossLimit? DuplicateScan, PosLossLimit? Discount, PosLossLimit? RefundAmount,
+    PosLossLimit? RefundCount, PosLossLimit? CloseDifference);
+internal sealed record PosLossDecision(bool Approve, string? Reason);
+internal sealed record PosLossScan(Guid ScanId, long ProductId, decimal ElapsedSeconds, bool Offline = false);
+internal sealed record PosLossLogRow(Guid Id, string Type, Guid Cashier, string Action, decimal Value, decimal Threshold,
+    string Detail, DateTime CreatedOnUtc, DateTime? ExpiresOnUtc, string Status, Guid? DecidedBy,
+    DateTime? DecidedOnUtc, string? Reason);

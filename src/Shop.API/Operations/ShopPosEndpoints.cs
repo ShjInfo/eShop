@@ -21,6 +21,23 @@ internal static class ShopPosEndpoints
     {
         var mode = hosted ? "platform" : "local";
         var group = routes.MapGroup("/api/shop/pos").RequireAuthorization();
+        group.MapGet("/loss/rules", async Task<IResult> (HttpContext c) =>
+            await Run(c, false, (db, _, _, ct) => ShopPos.GetLossRulesAsync(db, ct)));
+        group.MapPut("/loss/rules", async Task<IResult> (HttpContext c) =>
+            await Run(c, true, async (db, actor, _, ct) => await ShopPos.SetLossRulesAsync(db, actor,
+                await ShopProcurementEndpoints.BodyAsync<PosLossRules>(c, ct, "POS 防损规则"), ct)));
+        group.MapGet("/loss/log", (HttpContext c, string? type, Guid? cashier, DateTimeOffset? from, DateTimeOffset? to) =>
+            Run(c, true, (db, _, _, ct) => ShopPos.ListLossAsync(db, mode, type, cashier, from, to, false, ct)));
+        group.MapGet("/loss/approvals", async Task<IResult> (HttpContext c) =>
+            await Run(c, false, (db, _, _, ct) => ShopPos.ListLossAsync(db, mode, null, null, null, null, true, ct),
+                permission: ShopStaffAuthorization.Refund));
+        group.MapPost("/loss/approvals/{id:guid}", (HttpContext c, Guid id) =>
+            Run(c, false, async (db, actor, _, ct) => await ShopPos.DecideLossAsync(db, actor, mode, id,
+                await ShopProcurementEndpoints.BodyAsync<PosLossDecision>(c, ct, "POS 防损审批"), ct),
+                permission: ShopStaffAuthorization.Refund));
+        group.MapPost("/loss/scans", async Task<IResult> (HttpContext c) =>
+            await Run(c, false, async (db, actor, _, ct) => await ShopPos.RecordLossScanAsync(db, actor, mode,
+                await ShopProcurementEndpoints.BodyAsync<PosLossScan>(c, ct, "POS 扫码异常"), ct)));
         group.MapGet("/payment-qrs", async Task<IResult> (HttpContext c, bool? usable) =>
             await Run(c, false, (db, _, owner, ct) => ShopPosQr.ListAsync(db, owner && usable != true, ct)));
         group.MapGet("/payment-qrs/{id:long}/image", (HttpContext c, long id) =>

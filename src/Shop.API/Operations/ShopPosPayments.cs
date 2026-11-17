@@ -73,6 +73,19 @@ internal static partial class ShopPos
         if (amount != request.Amount)
             throw Conflict("渠道请求金额与应收不符。", "pos_channel_amount_mismatch");
 
+        try
+        {
+            var (rules, revision) = await ReadLossPolicyAsync(db, tx, ct);
+            var original = sale.Lines.Sum(line => products[line.ProductId] * line.Quantity);
+            await CheckSaleDiscountAsync(db, tx, actor, mode, "channel-sale", sale.SaleKey.ToString("N"), request,
+                sale.Lines, original, original, original - amount, rules, revision, ct);
+        }
+        catch (LossDenied error)
+        {
+            await tx.RollbackAsync(ct);
+            await PersistLossDenialAsync(db, error, ct);
+            throw;
+        }
         var checkout = sale with { ExpectedAmount = amount, Tender = sale.Tender with { Provider = "External", Received = amount } };
         var json = JsonSerializer.Serialize(new ChannelCheckoutSnapshot(checkout, products, couponDiscount));
         var inserted = await db.ExecuteAsync(Cmd("""
@@ -139,6 +152,18 @@ internal static partial class ShopPos
         }
         if (quoted != request.Amount)
             throw Conflict("退款金额与原单应退金额不符。", "pos_channel_amount_mismatch");
+        await LockLossRefundsAsync(db, tx, ct);
+        try
+        {
+            await CheckRefundLossAsync(db, tx, actor, attempt.Mode, "channel-refund", request.RefundKey.ToString("N"),
+                request, quoted, $"销售单 #{orderId}，退货行 {string.Join(",", request.Return.Lines.Select(line => line.DeliveryItemId))}", ct);
+        }
+        catch (LossDenied error)
+        {
+            await tx.RollbackAsync(ct);
+            await PersistLossDenialAsync(db, error, ct);
+            throw;
+        }
         var inserted = await db.ExecuteAsync(Cmd("""
             INSERT INTO dbo.PosRefundRequest(RefundKey,AttemptKey,Actor,IsOwner,ChannelRefund,Amount,ReturnInput,RequestHash)
             VALUES(@RefundKey,@AttemptKey,@actor,@owner,@ChannelRefund,@Amount,CAST(@json AS jsonb),@hash)
