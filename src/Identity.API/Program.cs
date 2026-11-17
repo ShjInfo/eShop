@@ -1,4 +1,4 @@
-﻿var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 
@@ -57,6 +57,12 @@ builder.Services.AddAuthorizationBuilder()
 
 builder.Services.AddIdentityServer(options =>
 {
+    // Duende IdentityServer 7 取消了 UserInteraction 交互页地址的默认值。
+    // 不配 LoginUrl 时，未登录请求走到 authorize 会在 LoginPageResult 里抛
+    // ArgumentNullException(redirectUrl)，表现为登录接口 500、手机端点登录白屏。
+    options.UserInteraction.LoginUrl = "/Account/Login";
+    options.UserInteraction.LogoutUrl = "/Account/Logout";
+
     // Keep the issuer stable when both the HTTP and HTTPS development listeners
     // are enabled. Clients and token validators use the HTTPS endpoint.
     options.IssuerUri = eShop.Identity.API.Configuration.PublicIdentityEndpoint.GetIssuer(builder.Configuration);
