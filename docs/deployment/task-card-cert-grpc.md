@@ -64,8 +64,9 @@
 
 ### T1　装 DNS 插件、落 Token
 
-Token 由用户提供（已生成：`Edit zone DNS` 模板、`Zone.DNS:Edit`、限定 `jieshanghui.cn`、无过期；
-已验证 `/user/tokens/verify` 返回 `active`）。
+Token 由用户提供。**注意：2026-11-18 那张旧 Token 已被用户 Roll 作废**，恢复本卡时用当前有效的那张，
+并在动手前先确认：`curl -s -H "Authorization: Bearer <Token>" https://api.cloudflare.com/client/v4/user/tokens/verify`
+返回 `"status":"active"`。权限要求不变：`Edit zone DNS` 模板、`Zone.DNS:Edit`、限定 `jieshanghui.cn`。
 
 ```bash
 apt-get update && apt-get install -y python3-certbot-dns-cloudflare

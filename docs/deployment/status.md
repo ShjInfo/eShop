@@ -34,6 +34,7 @@
 |---|---|---|
 | 11-17 | DNS 迁 Cloudflare，四条记录改灰云，补 `grpc` 记录 | 直问 CF 权威四条均为 `1.94.227.232` |
 | 11-17 | 生成 Cloudflare API Token（Zone.DNS:Edit，限定该 zone） | `/user/tokens/verify` → `active`，zone 查询成功 |
+| 11-18 | 旧 Token 已 Roll 作废（该 Token 曾在会话上下文中出现），新 Token 由用户保管 | 恢复证书卡时先验 `verify` 为 `active` |
 | 11-17 | 修复登录 500：补 Duende 7 的 `LoginUrl` / `LoginReturnUrlParameter` | `d1b6676`、`391964c`；`authorize` → 302 |
 | 11-17 | 修复 ClientApp Release 构建（2 处 XamlC 硬错误 + 模板类型标注 + XC0045 暂压） | `1583cf3`，全量 Rebuild 0 错误 |
 | 11-17 | 启动入口与开机自启固化进仓库，补 basket 5221 隧道 | `0f6d2ab`、`d4907f7`、`391964c` |
