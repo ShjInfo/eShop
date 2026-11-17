@@ -121,6 +121,11 @@ dig @ns11.xincache.com jieshanghui.cn NS +short
 
 **T1a　账号侧动作**（有登录态就自己做，没有就停下来要凭据，不要绕过）：
 
+> **进展（2026-11-17 23:50）**：NS 已迁 Cloudflare 并生效；四条 A 记录（`@`/`www`/`m`/`grpc`）
+> 均为 DNS only。API Token 已生成并验证：`/user/tokens/verify` 返回 `success=true, status=active`，
+> zone 查询返回 `jieshanghui.cn / active`。权限 `Zone.DNS:Edit`、限定该 zone、无过期时间。
+> 剩下要做的只有把它落到服务器 `/root/.secrets/cloudflare.ini`（`chmod 600`）并跑 T1b。
+
 1. Cloudflare 建 zone（域名 `jieshanghui.cn`），拿到分配的两个 NS；
 2. 在新网后台把 NS 改为那两个（只改 NS，不动注册信息、实名、联系人）；
 3. Cloudflare 里补全记录：A `@` / `www` / `m` / `grpc` → `1.94.227.232`，**全部 DNS only（灰云）**，不要开代理；
