@@ -35,6 +35,7 @@
 | 11-17 | DNS 迁 Cloudflare，四条记录改灰云，补 `grpc` 记录 | 直问 CF 权威四条均为 `1.94.227.232` |
 | 11-17 | 生成 Cloudflare API Token（Zone.DNS:Edit，限定该 zone） | `/user/tokens/verify` → `active`，zone 查询成功 |
 | 11-18 | 旧 Token 已 Roll 作废（该 Token 曾在会话上下文中出现），新 Token 由用户保管 | 恢复证书卡时先验 `verify` 为 `active` |
+| 11-18 | Android 签名钥匙按方案 B 重建完成（用户执行） | 新 keystore 在仓库外，密码由用户保管 |
 | 11-17 | 修复登录 500：补 Duende 7 的 `LoginUrl` / `LoginReturnUrlParameter` | `d1b6676`、`391964c`；`authorize` → 302 |
 | 11-17 | 修复 ClientApp Release 构建（2 处 XamlC 硬错误 + 模板类型标注 + XC0045 暂压） | `1583cf3`，全量 Rebuild 0 错误 |
 | 11-17 | 启动入口与开机自启固化进仓库，补 basket 5221 隧道 | `0f6d2ab`、`d4907f7`、`391964c` |
@@ -54,9 +55,9 @@
 | 卡 | 覆盖 | 前置 | 状态 |
 |---|---|---|---|
 | `task-card-cert-grpc.md` | 泛域名证书（DNS-01）、三站点换证书、gRPC 入口 | Token 已就绪 | **⏸ 搁置**：华为云侧阻塞，工单处理中 |
-| `task-card-app-download.md` | 重新生成签名钥匙、打 APK、上传下载页 | keystore 密码由用户设定 | 可做（上传依赖服务器） |
+| `task-card-app-download.md` | 打 APK、上传下载页（T0 钥匙已完成） | keystore 密码由用户保管 | 可做（上传依赖服务器） |
 | `task-card-closeout.md` | 客户端收尾（B5/XC0045）、站点脚本化、守护注册 | 无 | 可做（T1/T3 纯本机） |
-| `task-card-app-selfupdate.md` | App 自我更新（Android 自查/下载/校验/安装） | 签名钥匙（app-download T0） | 可做（依赖新钥匙发布） |
+| `task-card-app-selfupdate.md` | App 自我更新（Android + Windows 自查/下载/校验/安装） | 签名钥匙（已完成） | 可做 |
 
 ## 六、常用命令（本机）
 
