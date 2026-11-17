@@ -63,7 +63,11 @@
 
 ## 4. 任务清单
 
-### T0　登录 500（最高优先级，2026-11-17 22:55 实测）
+### T0　登录 500（**已于 2026-11-17 23:17 修复并验证，不要再动**）
+
+> 修复提交 d1b6676（+ 391964c 修启动脚本）。现状：GET /identity/connect/authorize
+> 外网返回 **302 → /identity/Account/Login?ReturnUrl=...**，health-check 11 项全绿。
+> 下面保留问题记录，供以后排查同类空值异常参考。
 
 `GET /identity/connect/authorize` 对任何未登录请求返回 **500**：
 
