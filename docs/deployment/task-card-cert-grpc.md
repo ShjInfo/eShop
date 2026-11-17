@@ -204,7 +204,7 @@ nginx -t && nginx -s reload
 | 签完 Nginx 还是旧证书 | 没 reload，或路径仍指向 `live/m.jieshanghui.cn/` | `nginx -s reload`；核对 `ssl_certificate` 路径 |
 | gRPC 报 `Unavailable` / `http2 required` | 443 块丢了 `http2`，或 location 还是 `proxy_pass` | `nginx -T` 回看，必须 `listen 443 ssl http2` + `grpc_pass` |
 | 浏览器访问 grpc 域名拿到错证书 | 443 上没有匹配的 server 块，落到默认站 | 本卡 T4 完成后才正常，完成前不要对外发这个地址 |
-| `authorize` 又变 500 | Identity 的 `UserInteraction` 配置被改回去 | 见 closeout 卡 T0，LoginUrl / LoginReturnUrlParameter 两行不能删 |
+| `authorize` 又变 500 | Identity 的 `UserInteraction` 配置被改回去 | 见 `status.md` 与提交 `d1b6676`：`LoginUrl` / `LoginReturnUrlParameter` 两行不能删 |
 | 续期成功但站点仍是旧证书 | 缺 deploy hook | 加 `renewal-hooks/deploy/reload-nginx.sh` |
 | Token 过期/被 Roll | 手动吊销或到期 | 换 ini 里的值，重新 `certbot renew --force-renewal` |
 

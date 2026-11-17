@@ -1,0 +1,69 @@
+# 部署现状（living doc）
+
+> 最后更新：2026-11-17 23:59
+> 这是**事实快照**，不是任务清单。待办见 `task-card-*.md`。改动部署后请顺手更新本页。
+
+---
+
+## 一、线上入口
+
+| 入口 | 地址 | 后端 | 状态 |
+|---|---|---|---|
+| 平台站 / 登录 | `https://jieshanghui.cn` | PlatformGateway:8080 → Identity / PlatformAdmin | ✅ 200；`authorize` 302 到登录页 |
+| 移动 BFF | `https://m.jieshanghui.cn` | mobile-bff:11632 | ✅ 200，商品接口 101 条 |
+| 购物车 gRPC | `https://grpc.jieshanghui.cn` | basket:5221 | ❌ 有解析、无站点（待 cert-grpc 卡 T4） |
+| App 下载页 | `https://jieshanghui.cn/download/` | 静态文件 | ❌ 页面已备（`332f967`），未上传（待 app-download 卡） |
+
+链路：`公网 → 云服务器 Nginx(443) → frps(127.0.0.1) → frpc(开发机) → Aspire 进程`
+
+## 二、基础设施
+
+| 项 | 值 |
+|---|---|
+| 云服务器 | 华为云北京四，`1.94.227.232`，Ubuntu 24.04，Nginx 1.24.0，frps 0.61.1（systemd），宝塔 8888 |
+| DNS | **Cloudflare**，NS `doug.ns.cloudflare.com` / `zainab.ns.cloudflare.com`（2026-11-17 迁入） |
+| DNS 记录 | `@` / `www` / `m` / `grpc` → `1.94.227.232`，**全部 DNS only（灰云）** |
+| 证书 | Let's Encrypt，`jieshanghui.cn`（仅主域）与 `m.jieshanghui.cn` 各一张，**2027-02-15 到期** |
+| 续期 | `certbot --nginx` + HTTP-01，`certbot.timer` 每日 07:34 —— **⚠️ 见第四节风险 1** |
+| frp 隧道 | 8080 / 11632 / 5221 三条，`proxyBindAddr=127.0.0.1`（不对外暴露） |
+| 开发机 | `D:\netmaui\eShop`，.NET 10.0.402，Aspire 编排 Postgres/Redis/RabbitMQ 容器 |
+
+## 三、已完成（按时间倒序）
+
+| 日期 | 事项 | 证据 |
+|---|---|---|
+| 11-17 | DNS 迁 Cloudflare，四条记录改灰云，补 `grpc` 记录 | 直问 CF 权威四条均为 `1.94.227.232` |
+| 11-17 | 生成 Cloudflare API Token（Zone.DNS:Edit，限定该 zone） | `/user/tokens/verify` → `active`，zone 查询成功 |
+| 11-17 | 修复登录 500：补 Duende 7 的 `LoginUrl` / `LoginReturnUrlParameter` | `d1b6676`、`391964c`；`authorize` → 302 |
+| 11-17 | 修复 ClientApp Release 构建（2 处 XamlC 硬错误 + 模板类型标注 + XC0045 暂压） | `1583cf3`，全量 Rebuild 0 错误 |
+| 11-17 | 启动入口与开机自启固化进仓库，补 basket 5221 隧道 | `0f6d2ab`、`d4907f7`、`391964c` |
+| 11-17 | App 下载页 + 打包脚本 + 首页入口 | `332f967`；本地预览版本信息渲染正常 |
+| 11-17 | 移动公网接入 T1–T6（Host 白名单、客户端端点、gRPC 模板、图片路由） | `fc1c86d..2d4f4bb` |
+
+## 四、风险与到期项
+
+1. **证书续期通道已废（最高）**：HTTP-01 依赖 80，而 80 被云厂商按未备案拦截（返回 `403` + `Server: ADM/2.1.1`）。两张证书 **2027-02-15** 到期，期间任何一次续期失败都**不会有告警**，到期即全站 HTTPS 失效。→ `task-card-cert-grpc.md`
+2. **开发机单点**：后端全在本机 Aspire 进程里，断电/断网/休眠 = 全站不可用；且进程被回收过一次（中断 25 分钟）。→ `task-card-closeout.md` 的守护项
+3. **22 端口对 `0.0.0.0/0` 开放且 root 密码可登录**：建议只留密钥、或安全组限制来源。
+4. **购物车公网不可用**：5221 隧道已通，但 `grpc.jieshanghui.cn` 没有 443 站点，App 加购会失败。
+5. **未备案**：80 端口不可用，国内访问只能走 443；备案需 7–20 个工作日，不再阻塞证书（已走 DNS-01）。
+
+## 五、待办卡
+
+| 卡 | 覆盖 | 前置 |
+|---|---|---|
+| `task-card-cert-grpc.md` | 泛域名证书（DNS-01）、三站点换证书、gRPC 入口 | Token 已就绪 |
+| `task-card-app-download.md` | 重新生成签名钥匙、打 APK、上传下载页 | keystore 密码由用户设定 |
+| `task-card-closeout.md` | 客户端收尾（B5/XC0045）、站点脚本化、守护注册 | 无 |
+
+## 六、常用命令（本机）
+
+```powershell
+.\deploy\health-check.cmd     # 11 项自检
+.\deploy\start-platform.cmd   # 启动编排（Release，日志 artifacts\logs）
+.\deploy\publish-app.ps1 -Version x.y.z   # 打 Android 包（需签名环境变量）
+```
+
+## 七、历史任务卡（已完成，仅存档）
+
+`task-card-deploy.md`（平台侧配置固化）、`task-card-mobile.md`（手机公网接入 T1–T6）。
