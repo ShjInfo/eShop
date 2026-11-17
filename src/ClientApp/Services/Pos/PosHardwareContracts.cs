@@ -101,7 +101,12 @@ public sealed record PosReceipt(
     long PointsBalance = 0,
     string? CouponCode = null,
     long PointsRedeemed = 0,
-    string? ClaimCode = null);
+    string? ClaimCode = null,
+    string? ElectronicReceiptUrl = null,
+    string? ShopAddress = null,
+    long ShiftId = 0,
+    decimal? Received = null,
+    decimal RefundedAmount = 0);
 
 public interface IReceiptRenderer
 {

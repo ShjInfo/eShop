@@ -72,6 +72,7 @@ public sealed partial class ShopPosView : ShopFinancePage
     private PosHardwareOptions _printerOptions;
     private bool _loadingTerminals;
     private BarcodeScannerView _cameraScanner;
+    private Grid _electronicReceiptOverlay;
 
     public ShopPosView(ShopRegistrationService service, IShopService direct)
         : base(service, direct, "shop-pos", "门店 POS")
@@ -102,6 +103,7 @@ public sealed partial class ShopPosView : ShopFinancePage
     protected override void OnDisappearing()
     {
         _cameraScanner?.Close();
+        CloseElectronicReceipt();
         Connectivity.Current.ConnectivityChanged -= OnConnectivityChanged;
         StopQueuePolling();
         base.OnDisappearing();
@@ -109,6 +111,7 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     protected override bool OnBackButtonPressed()
     {
+        if(_electronicReceiptOverlay is not null){CloseElectronicReceipt();return true;}
         if (_cameraScanner?.IsVisible != true)
             return base.OnBackButtonPressed();
         _cameraScanner.Close();
@@ -900,6 +903,7 @@ public sealed partial class ShopPosView : ShopFinancePage
         ShowReceipt(receipt);
         await RefreshStockPanelsAsync(ct);
         Message($"销售已入账 · 找零 {Money(receipt.ChangeDue)}" + (receipt.ReferenceRepeated ? " · 此参考号已在本店使用，请核对。" : ""));
+        if(receipt.ElectronicToken is not null)OpenElectronicReceipt(receipt);
     }
 
     private void MarkCashPending()
@@ -1000,6 +1004,12 @@ public sealed partial class ShopPosView : ShopFinancePage
             + $"{(receipt.Reference is null ? receipt.Method : "手工扫码")} · 实收 {Money(receipt.Received)} · 找零 {Money(receipt.ChangeDue)} · 累计退款 {Money(receipt.RefundedAmount)}"
             + (receipt.Reference is { } reference ? $"\n到账参考号 {reference}" : ""),
             "PosReceiptTotals"));
+        if (receipt.ElectronicToken is not null)
+        {
+            _receiptPanel.Children.Add(Heading("电子小票"));
+            _receiptPanel.Children.Add(Action("显示电子小票二维码","PosViewElectronicReceipt",
+                _=>{OpenElectronicReceipt(receipt);return Task.CompletedTask;}));
+        }
         if (receipt.ClaimCode is { } claim)
         {
             var image = QRCoder.PngByteQRCodeHelper.GetQRCode(claim, QRCoder.QRCodeGenerator.ECCLevel.M, 6);
@@ -1009,6 +1019,36 @@ public sealed partial class ShopPosView : ShopFinancePage
         }
         if (receipt.MemberCode is not null)
             _receiptPanel.Children.Add(Text($"会员 {receipt.MemberCode} · 本单积 {receipt.PointsEarned} · 抵扣积分 {receipt.PointsRedeemed} · 当前积分 {receipt.PointsBalance}", "PosReceiptPoints"));
+    }
+
+    private string ElectronicUrl(ApiReceipt receipt)=>_posService.ElectronicReceiptUrl(CurrentOperationsShop,receipt.ElectronicToken);
+
+    private static Image ElectronicQr(string url)
+    {
+        var png=QRCoder.PngByteQRCodeHelper.GetQRCode(url,QRCoder.QRCodeGenerator.ECCLevel.M,6);
+        return new Image { AutomationId="PosElectronicReceiptQr",Source=ImageSource.FromStream(()=>new MemoryStream(png)),
+            WidthRequest=200,HeightRequest=200,HorizontalOptions=LayoutOptions.Start };
+    }
+
+    private void OpenElectronicReceipt(ApiReceipt receipt)
+    {
+        CloseElectronicReceipt();
+        var close=new Button { Text="关闭",AutomationId="PosCloseElectronicReceipt" };
+        close.Clicked+=(_,_)=>CloseElectronicReceipt();
+        var panel=new Border { Padding=24, Margin=20,HorizontalOptions=LayoutOptions.Center,VerticalOptions=LayoutOptions.Center,
+            Content=new VerticalStackLayout {Spacing=12,Children={Heading("电子小票"),
+                Text($"{receipt.ShopName} · {receipt.ReceiptNumber}"),Text("顾客可用手机相机扫码查看小票与申请发票。"),
+                ElectronicQr(ElectronicUrl(receipt)),close}} };
+        panel.SetAppThemeColor(BackgroundColorProperty,Colors.White,Color.FromArgb("#26332B"));
+        _electronicReceiptOverlay=new Grid {BackgroundColor=Color.FromArgb("#99000000"),ZIndex=110,Children={panel}};
+        PageSurface.Children.Add(_electronicReceiptOverlay);
+    }
+
+    private void CloseElectronicReceipt()
+    {
+        if(_electronicReceiptOverlay is not { } overlay)return;
+        PageSurface.Children.Remove(overlay);
+        _electronicReceiptOverlay=null;
     }
 
     private async Task RefundAsync(CancellationToken ct)
@@ -1044,7 +1084,8 @@ public sealed partial class ShopPosView : ShopFinancePage
                 line.ProductName, line.Quantity, line.UnitPrice, line.Amount, line.Discount)).ToArray(),
             source.Amount + source.Discount, source.Discount, source.Tax, source.Amount,
             [new(Enum.Parse<PosPaymentMethod>(source.Method), source.Amount, source.ChangeDue, source.Reference)],
-            source.ChangeDue, memberCode, source.PointsEarned, source.PointsBalance, source.CouponCode, source.PointsRedeemed, source.ClaimCode);
+            source.ChangeDue, memberCode, source.PointsEarned, source.PointsBalance, source.CouponCode, source.PointsRedeemed, source.ClaimCode,
+            source.ElectronicToken is null?null:ElectronicUrl(source),source.ShopAddress,source.ShiftId,source.Received,source.RefundedAmount);
         try
         {
             var printer = Printer();

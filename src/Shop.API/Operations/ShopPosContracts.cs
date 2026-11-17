@@ -73,6 +73,8 @@ internal sealed record PosReceipt(long OrderId, Guid SaleKey, string ReceiptNumb
     public long ShiftId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ClaimCode { get; init; }
+    public string? ElectronicToken { get; init; }
+    public string? ShopAddress { get; init; }
 }
 internal sealed record PosRefundResult(ShopSalesReturn Return, decimal Amount, decimal RefundedAmount, string PaymentStatus);
 internal sealed record PosProduct(long Id, string? Barcode, string? Sku, string Name, decimal Price,

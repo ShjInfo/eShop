@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using eShop.ClientApp.Services.Settings;
 using eShop.Shop.API;
 
 namespace eShop.ClientApp.Services.Shops;
@@ -43,6 +44,14 @@ public sealed partial class ShopRegistrationService
     public Task SavePosCustomerReviewAsync(int shop, Guid key, long product, PosCustomerReview input, CancellationToken ct) =>
         SendAsync(HttpMethod.Put, $"/{shop}/{key:D}/products/{product}/review", JsonContent.Create(input, OperationsJson<PosCustomerReview>()),
             OperationsJson<Guid>(), ct, "api/pos-orders", shopOperation: true);
+
+    internal string ElectronicReceiptUrl(ShopOperationsTarget shop,string token)
+    {
+        if(!shop.Direct)return PublicUrl($"api/hosted-shops/{shop.Id}/r#{token}");
+        var endpoint=settings.GatewayCatalogEndpointBase;
+        if(string.IsNullOrWhiteSpace(endpoint))endpoint=LocalBackendEndpoints.Gateway;
+        return $"{endpoint.TrimEnd('/')}/api/shop/r#{token}";
+    }
 
     internal Task<byte[]> DownloadReceiptAsync(ShopOperationsTarget shop, long order, CancellationToken ct) =>
         DownloadPosAsync(shop, $"/pos/sales/{order}/receipt.pdf", ct);

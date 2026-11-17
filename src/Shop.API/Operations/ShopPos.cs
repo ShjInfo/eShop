@@ -563,6 +563,7 @@ internal static partial class ShopPos
                 SELECT dbo.shop_task_payment(@orderId,clock_timestamp())
                 """, new { orderId }, tx, ct));
             await Audit(db, tx, actor, "PosSale", input.SaleKey, "Post", new { orderId, input.ShiftId, shift.TerminalId, amount, tax, discount, memberId = member }, ct);
+            await IssueElectronicReceiptAsync(db,tx,orderId,ct);
             return await ReceiptAsync(db, orderId, mode, tx, ct);
         }, bindMode: false, ct, onReplay);
 
@@ -636,9 +637,12 @@ internal static partial class ShopPos
                 (m.Reference IS NOT NULL AND EXISTS(SELECT 1 FROM dbo.PosPaymentTender other
                     WHERE other.Reference=m.Reference AND other.PaymentId<>m.PaymentId)) ReferenceRepeated,
                 s.GlobalShopId ShopId,o.PosShiftId ShiftId,
-                CASE WHEN o.GlobalPersonId IS NULL AND o.PosClaimExpiresUtc>now() THEN o.PosClaimToken END ClaimToken
+                CASE WHEN o.GlobalPersonId IS NULL AND o.PosClaimExpiresUtc>now() THEN o.PosClaimToken END ClaimToken,
+                CASE WHEN er.RevokedOnUtc IS NULL AND er.ExpiresOnUtc>clock_timestamp() THEN er.Token END ElectronicToken,
+                s.PosReceiptAddress ShopAddress
             FROM dbo.ShopOrder o JOIN dbo.PosPayment p ON p.ShopOrderId=o.Id JOIN dbo.PosPaymentTender m ON m.PaymentId=p.Id
             JOIN dbo.PosTerminal t ON t.Id=o.PosTerminalId JOIN dbo.FundTransaction f ON f.Id=m.FundTransactionId
+            LEFT JOIN dbo.PosElectronicReceipt er ON er.OrderId=o.Id
             LEFT JOIN dbo.MemberPointAccount a ON a.Id=o.PosMemberId
             LEFT JOIN dbo.MemberPointTransaction pt ON pt.EventKey=o.ShopOrderKey AND pt.ShopOrderId=o.Id
             LEFT JOIN dbo.ShopCouponGrantUse gu ON gu.OrderId=o.Id
@@ -655,7 +659,7 @@ internal static partial class ShopPos
             header.Discount, header.MemberCode, header.PointsEarned, header.PointsBalance, header.CouponCode, header.PointsRedeemed,
             header.Reference, header.ReferenceRepeated)
         {
-            ShopId = header.ShopId, ShiftId = header.ShiftId,
+            ShopId = header.ShopId, ShiftId = header.ShiftId, ElectronicToken=header.ElectronicToken, ShopAddress=header.ShopAddress,
             ClaimCode = header.ClaimToken is { } token ? $"ESHOP-POS:{header.ShopId}:{token:N}" : null
         };
     }
@@ -740,7 +744,7 @@ internal static partial class ShopPos
         Guid Cashier, DateTime CreatedOnUtc, decimal Amount, decimal Tax, Guid PaymentKey, string Provider, string Method, decimal Received,
         decimal ChangeDue, decimal RefundedAmount, string PaymentStatus, decimal Discount, string? MemberCode,
         long PointsEarned, long PointsBalance, string? CouponCode, long PointsRedeemed, string? Reference, bool ReferenceRepeated,
-        int ShopId, long ShiftId, Guid? ClaimToken);
+        int ShopId, long ShiftId, Guid? ClaimToken,string? ElectronicToken,string? ShopAddress);
 
     private static string ManualQrReference(string? raw) =>
         raw?.Trim() is { Length: > 0 and <= 80 } value && !value.Any(char.IsControl)

@@ -56,6 +56,24 @@ public sealed class PosHardwareTests
     }
 
     [TestMethod]
+    public void ElectronicReceiptPrintsItsPublicUrlInQrWithoutReplacingOrderClaim()
+    {
+        const string url = "https://shop.example.test/api/shop/r#0123456789abcdef";
+        var renderer = new EscPosReceiptRenderer(PosHardwareOptions.Default);
+        var bytes = renderer.Render(Receipt with { ElectronicReceiptUrl = url, ClaimCode = "CLAIM-123" });
+        var code = Encoding.ASCII.GetBytes(url);
+        var offset = bytes.AsSpan().IndexOf(code);
+        Assert.IsGreaterThanOrEqualTo(8, offset);
+        CollectionAssert.AreEqual(new byte[] { 0x1D, 0x28, 0x6B, (byte)(code.Length + 3), 0, 49, 80, 48 },
+            bytes[(offset - 8)..offset]);
+        CollectionAssert.AreEqual(new byte[] { 0x1D, 0x28, 0x6B, 3, 0, 49, 81, 48 },
+            bytes[(offset + code.Length)..(offset + code.Length + 8)]);
+        var text = Encoding.UTF8.GetString(bytes);
+        Assert.Contains("CLAIM-123", text);
+        Assert.Contains("电子小票", text);
+    }
+
+    [TestMethod]
     public void DrawerPulseIsStandardEscPos()
     {
         CollectionAssert.AreEqual(new byte[] { 0x1B, 0x70, 0x00, 0x19, 0xFA }, EscPosReceiptRenderer.OpenCashDrawer());

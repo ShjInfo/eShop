@@ -140,6 +140,16 @@ internal static class ShopPosEndpoints
                 token => CheckOnlineAsync(c.RequestServices.GetRequiredService<IConfiguration>(), token), ct), permission: ShopStaffAuthorization.Refund));
         group.MapGet("/sales/{id:long}/receipt", (HttpContext c, long id) =>
             Run(c, false, (db, _, _, ct) => ShopPos.ReceiptAsync(db, id, mode, null, ct)));
+        group.MapPost("/sales/{id:long}/electronic-receipt/revoke", (HttpContext c,long id) =>
+            Run(c,true,async(db,actor,_,ct)=>
+            {
+                await ShopPos.RevokeElectronicReceiptAsync(db,actor,mode,id,ct);
+                return Results.NoContent();
+            }));
+        group.MapPut("/sales/{id:long}/invoice-request/status", (HttpContext c, long id) =>
+            Run(c, true, async (db, actor, _, ct) =>
+                await ShopPos.RecordInvoiceStatusAsync(db, actor, mode, id,
+                    await ShopProcurementEndpoints.BodyAsync<ElectronicInvoiceStatus>(c, ct, "发票申请状态"), ct)));
         group.MapGet("/sales/{id:long}/receipt.pdf", (HttpContext c, long id) =>
             Run(c, false, async (db, _, _, ct) =>
             {

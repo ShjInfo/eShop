@@ -25,9 +25,11 @@ public sealed class EscPosReceiptRenderer : IReceiptRenderer
         using var output = new MemoryStream();
         Write(output, Initialise);
         WriteLine(output, receipt.StoreName, center: true, bold: true);
+        if(!string.IsNullOrWhiteSpace(receipt.ShopAddress))WriteWrapped(output,receipt.ShopAddress);
         WriteLine(output, receipt.OrderNumber, center: true);
+        if(receipt.ShiftId>0)WriteLine(output,$"班次 #{receipt.ShiftId}",center:true);
         WriteLine(output, $"{receipt.TerminalName} / {receipt.CashierName}", center: true);
-        WriteLine(output, receipt.CreatedOnUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), center: true);
+        WriteLine(output, receipt.CreatedOnUtc.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)+" UTC", center: true);
         WriteLine(output, new string('-', _options.Columns));
         foreach (var line in receipt.Lines)
         {
@@ -55,7 +57,9 @@ public sealed class EscPosReceiptRenderer : IReceiptRenderer
             if (!string.IsNullOrWhiteSpace(payment.Reference))
                 WriteLine(output, "参考号 " + payment.Reference);
         }
+        if(receipt.Received is { } received)WritePair(output,"实收",received.ToString("0.00",CultureInfo.InvariantCulture));
         WritePair(output, "找零", receipt.Change.ToString("0.00", CultureInfo.InvariantCulture));
+        if(receipt.RefundedAmount>0)WritePair(output,"累计退款",receipt.RefundedAmount.ToString("0.00",CultureInfo.InvariantCulture));
         if (!string.IsNullOrWhiteSpace(receipt.MemberCode))
             WriteLine(output, "会员 " + receipt.MemberCode);
         if (receipt.PointsEarned != 0 || receipt.PointsBalance != 0)
@@ -70,6 +74,11 @@ public sealed class EscPosReceiptRenderer : IReceiptRenderer
             WriteLine(output, "打开我的订单扫码认领", center: true);
             WriteClaimQr(output, receipt.ClaimCode);
             WriteWrapped(output, receipt.ClaimCode);
+        }
+        if(!string.IsNullOrWhiteSpace(receipt.ElectronicReceiptUrl))
+        {
+            WriteLine(output,"电子小票 · 扫码查看",center:true);
+            WriteClaimQr(output,receipt.ElectronicReceiptUrl);
         }
         WriteLine(output, "谢谢惠顾", center: true);
         Write(output, Cut);
