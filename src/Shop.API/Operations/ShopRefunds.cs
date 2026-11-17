@@ -15,10 +15,15 @@ internal static class ShopRefunds
         """;
 
     internal static async Task<ShopRefundResult> ApplyAsync(NpgsqlConnection db, ShopRefundConfirmation request,
-        CancellationToken ct)
+        CancellationToken ct, PaymentWebhookEnvelope? envelope = null)
     {
         await using var tx = await db.BeginTransactionAsync(ct);
         var mode = await ShopOperationGate.EnsureWritableAsync(db, tx, ct);
+        if (await PaymentWebhookReplay.ClaimAsync<ShopRefundResult>(db, tx, envelope, ct) is { } replay)
+        {
+            await tx.CommitAsync(ct);
+            return replay;
+        }
         if (!await db.ExecuteScalarAsync<bool>(Cmd("""
             SELECT EXISTS(SELECT 1 FROM dbo.ShopInstance WHERE Id=1 AND ShopInstanceKey=@ShopKey)
             """, request, tx, ct)))
@@ -46,6 +51,7 @@ internal static class ShopRefunds
             if (previous.RequestHash != fingerprint)
                 throw Conflict("退款键已用于不同的确认。", "duplicate_request");
             var result = JsonSerializer.Deserialize<ShopRefundResult>(previous.ResultJson)!;
+            await PaymentWebhookReplay.SaveAsync(db, tx, envelope, result, ct);
             await tx.CommitAsync(ct);
             return result;
         }
@@ -150,6 +156,7 @@ internal static class ShopRefunds
             UPDATE dbo.ShopOperationRequest SET ResultJson=CAST(@json AS jsonb)
             WHERE Operation=@operation AND RequestKey=@key
             """, new { operation = Operation, key, json = JsonSerializer.Serialize(response) }, tx, ct));
+        await PaymentWebhookReplay.SaveAsync(db, tx, envelope, response, ct);
         await tx.CommitAsync(ct);
         return response;
     }

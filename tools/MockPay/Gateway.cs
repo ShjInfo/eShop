@@ -2,8 +2,8 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using eShop.Shop.API;
 
 namespace MockPay;
@@ -73,26 +73,16 @@ internal sealed class Gateway(GatewaySettings settings, HttpClient client, ILogg
                 case "success":
                     payment.PaidAt = now;
                     payment.Status = "paid";
-                    var input = payment.Input;
-                    var callback = new
-                    {
-                        paymentKey = payment.Id,
-                        input.ShopKey,
-                        orderKey = options.Fault == "order" ? Guid.NewGuid() : input.OrderKey,
-                        currencyCode = options.Fault == "currency" ? "USD" : input.CurrencyCode,
-                        amount = options.Fault == "amount" ? input.Amount + 1 : input.Amount,
-                        paidAt = payment.PaidAt
-                    };
-                    AddEvent(payment, "payment.succeeded", "stock-payments", callback, options);
+                    AddPaymentEvent(payment, "succeeded", now, options);
                     break;
                 case "fail":
-                    SetUnpaid(payment, "failed");
+                    SetUnpaid(payment, "failed", now, options);
                     break;
                 case "cancel":
-                    SetUnpaid(payment, "canceled");
+                    SetUnpaid(payment, "canceled", now, options);
                     break;
                 case "timeout":
-                    SetUnpaid(payment, "expired");
+                    SetUnpaid(payment, "expired", now, options);
                     break;
                 default:
                     return Results.BadRequest("Invalid payment outcome.");
@@ -131,7 +121,6 @@ internal sealed class Gateway(GatewaySettings settings, HttpClient client, ILogg
         lock (gate)
         {
             if (!events.TryGetValue(id, out var callback)) return Results.NotFound();
-            if (callback.Path is null) return Results.Conflict("This outcome has no platform webhook.");
             Schedule(callback, options, stale);
         }
         return Results.Redirect("/admin");
@@ -169,7 +158,7 @@ internal sealed class Gateway(GatewaySettings settings, HttpClient client, ILogg
             var rows = events.Values.Reverse().Select(e =>
             {
                 var history = string.Join("<br>", e.Attempts.Select(Encode));
-                var operations = e.Path is null ? "Local event" : $"""
+                var operations = $"""
                     <form method="post" action="/admin/events/{e.Id}/replay">
                       {AntiForgery(token)}{DeliveryControls(false)}
                       <label><input name="stale" type="checkbox"> Stale timestamp</label><button>Replay</button>
@@ -203,7 +192,7 @@ internal sealed class Gateway(GatewaySettings settings, HttpClient client, ILogg
     private async Task DeliverAsync(Delivery delivery, CancellationToken ct)
     {
         var callback = delivery.Event;
-        var path = callback.Path!;
+        var path = callback.Path;
         var secret = settings.Secrets[callback.Payment.Input.ShopId];
         var sentAt = DateTimeOffset.UtcNow;
         var timestamp = (delivery.Stale ? sentAt.AddMinutes(-6) : sentAt).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
@@ -217,10 +206,7 @@ internal sealed class Gateway(GatewaySettings settings, HttpClient client, ILogg
         var refund = callback.Kind == "refund.succeeded";
         var signed = refund ? ShopRefundSignature.Sign(secret, timestamp, path, body) :
             ShopRefundSignature.SignPayload("shop-stock-payment-v1", secret, timestamp, path, body);
-        using var envelope = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(secret));
-        envelope.AppendData(Encoding.UTF8.GetBytes(timestamp + nonce));
-        envelope.AppendData(body);
-        var envelopeSignature = envelope.GetHashAndReset();
+        var envelopeSignature = PaymentWebhookSignature.Sign(secret, timestamp, nonce, body);
         if (delivery.BadSignature)
         {
             signed[0] ^= 1;
@@ -232,6 +218,10 @@ internal sealed class Gateway(GatewaySettings settings, HttpClient client, ILogg
         request.Headers.Add("X-MockPay-Timestamp", timestamp);
         request.Headers.Add("X-MockPay-Nonce", nonce);
         request.Headers.Add("X-MockPay-Event-Id", callback.Id.ToString());
+        request.Headers.Add(PaymentWebhookSignature.Signature, Convert.ToHexString(envelopeSignature));
+        request.Headers.Add(PaymentWebhookSignature.Timestamp, timestamp);
+        request.Headers.Add(PaymentWebhookSignature.Nonce, nonce);
+        request.Headers.Add(PaymentWebhookSignature.EventId, callback.Id.ToString());
 
         var success = false;
         string outcome;
@@ -257,12 +247,15 @@ internal sealed class Gateway(GatewaySettings settings, HttpClient client, ILogg
         lock (gate)
         {
             callback.Attempts.Add($"{sentAt:HH:mm:ss} attempt {delivery.Attempt + 1} · {outcome} {platformStatus}");
-            if (platformStatus is "Applied" or "RefundRequired") callback.Payment.PlatformStatus = platformStatus;
+            if (platformStatus is "Applied" or "RefundRequired" ||
+                (callback.Payment.PaidAt is null && platformStatus is "failed" or "canceled" or "expired"))
+                callback.Payment.PlatformStatus = platformStatus;
             if (!success && delivery.Attempt < settings.RetryCount)
                 queue.Enqueue(delivery with { Attempt = delivery.Attempt + 1 },
                     DateTimeOffset.UtcNow.AddSeconds(RetryDelays[delivery.Attempt]));
         }
-        log.LogInformation("Event {EventId} {EventKind}: {Outcome} {PlatformStatus}", callback.Id, callback.Kind, outcome, platformStatus);
+        log.LogInformation("Event {EventId} {EventKind} attempt {Attempt} at {SentAt:O}: {Outcome} {PlatformStatus}",
+            callback.Id, callback.Kind, delivery.Attempt + 1, sentAt, outcome, platformStatus);
     }
 
     private object Snapshot(Payment payment)
@@ -275,21 +268,40 @@ internal sealed class Gateway(GatewaySettings settings, HttpClient client, ILogg
 
     private void Expire(Payment payment, DateTimeOffset now)
     {
-        if (payment.Status == "pending" && payment.ExpiresAt <= now) SetUnpaid(payment, "expired");
+        if (payment.Status == "pending" && payment.ExpiresAt <= now)
+            SetUnpaid(payment, "expired", now, DeliveryOptions.Default);
     }
 
-    private void SetUnpaid(Payment payment, string status)
+    private void SetUnpaid(Payment payment, string status, DateTimeOffset now, DeliveryOptions options)
     {
         payment.Status = status;
-        AddEvent(payment, $"payment.{status}", null, new { payment.Input.OrderKey }, DeliveryOptions.Default);
+        AddPaymentEvent(payment, status, now, options);
     }
 
-    private Guid AddEvent(Payment payment, string kind, string? endpoint, object data, DeliveryOptions options)
+    private void AddPaymentEvent(Payment payment, string outcome, DateTimeOffset now, DeliveryOptions options)
     {
-        var path = endpoint is null ? null : $"/api/hosted-shops/{payment.Input.ShopId}/api/shop/{endpoint}/callback";
-        var callback = new Callback(Guid.NewGuid(), payment, kind, path, JsonSerializer.SerializeToUtf8Bytes(data, ShopRefundSignature.Json));
+        var input = payment.Input;
+        AddEvent(payment, $"payment.{outcome}", "stock-payments", new
+        {
+            paymentKey = payment.Id,
+            input.ShopKey,
+            orderKey = options.Fault == "order" ? Guid.NewGuid() : input.OrderKey,
+            currencyCode = options.Fault == "currency" ? "USD" : input.CurrencyCode,
+            amount = options.Fault == "amount" ? input.Amount + 1 : input.Amount,
+            paidAt = now,
+            outcome
+        }, options);
+    }
+
+    private Guid AddEvent(Payment payment, string kind, string endpoint, object data, DeliveryOptions options)
+    {
+        var path = $"/api/hosted-shops/{payment.Input.ShopId}/api/shop/{endpoint}/callback";
+        var id = Guid.NewGuid();
+        var body = JsonSerializer.SerializeToNode(data, ShopRefundSignature.Json)!.AsObject();
+        body.Add("eventId", JsonValue.Create(id));
+        var callback = new Callback(id, payment, kind, path, JsonSerializer.SerializeToUtf8Bytes(body, ShopRefundSignature.Json));
         events.Add(callback.Id, callback);
-        if (path is not null) Schedule(callback, options, false);
+        Schedule(callback, options, false);
         return callback.Id;
     }
 
@@ -333,7 +345,7 @@ internal sealed class Gateway(GatewaySettings settings, HttpClient client, ILogg
         public Dictionary<Guid, (RefundPayment Request, Guid EventId)> Refunds { get; } = [];
     }
 
-    private sealed record Callback(Guid Id, Payment Payment, string Kind, string? Path, byte[] Body)
+    private sealed record Callback(Guid Id, Payment Payment, string Kind, string Path, byte[] Body)
     {
         public List<string> Attempts { get; } = [];
     }

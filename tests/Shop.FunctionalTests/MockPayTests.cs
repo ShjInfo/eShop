@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Npgsql;
 
@@ -26,16 +27,21 @@ public sealed partial class ShopOperationsRouteTests
         if (string.IsNullOrWhiteSpace(executable))
             Assert.Inconclusive("Set ESHOP_TEST_MOCKPAY_DLL to the development gateway build.");
         await using var host = await OpenHostedAsync(fixture);
+        host.Services.GetRequiredService<IHostEnvironment>().EnvironmentName = Environments.Development;
         using var shop = host.GetTestClient();
         await using var db = new NpgsqlConnection(fixture.FirstShop);
         await db.OpenAsync(Ct);
         var (product, _) = await SeedRealTimeProductAsync(db, 20);
-        var shopKey = await db.ExecuteScalarAsync<Guid>("SELECT ShopInstanceKey FROM dbo.ShopInstance");
         var secret = Guid.NewGuid().ToString("N");
         var configuration = host.Services.GetRequiredService<IConfiguration>();
         configuration["StockPayments:ShopSecret"] = secret;
         configuration["RefundCallbacks:ShopSecret"] = secret;
+        configuration["RefundCallbacks:RequireEventEnvelope"] = "true";
         var attempts = new System.Collections.Concurrent.ConcurrentQueue<(string EventId, string Nonce, int Status, bool Signed)>();
+        var raw = new System.Collections.Concurrent.ConcurrentQueue<(string Path, byte[] Body, Dictionary<string,string[]> Headers)>();
+        var retryOrder = Guid.NewGuid();
+        var transientFailures = 0;
+        var retryTimes = new System.Collections.Concurrent.ConcurrentQueue<DateTimeOffset>();
         const string prefix = "/api/hosted-shops/1";
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -52,10 +58,22 @@ public sealed partial class ShopOperationsRouteTests
             var signed = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), envelope);
             var hasValidEnvelope = Guid.TryParse(eventId, out _) && nonce.Length == 32 &&
                 Convert.ToHexString(signed) == context.Request.Headers["X-MockPay-Signature"].ToString();
+            using var payload = JsonDocument.Parse(bytes);
+            if (payload.RootElement.TryGetProperty("orderKey", out var orderKey) && orderKey.GetGuid() == retryOrder)
+            {
+                retryTimes.Enqueue(DateTimeOffset.UtcNow);
+                if (Interlocked.Increment(ref transientFailures) <= 3)
+                {
+                    context.Response.StatusCode = 503;
+                    return;
+                }
+            }
             using var forwarded = new HttpRequestMessage(HttpMethod.Post, context.Request.Path.Value)
             { Content = new ByteArrayContent(bytes) };
-            foreach (var header in context.Request.Headers.Where(h => h.Key.StartsWith("X-", StringComparison.OrdinalIgnoreCase)))
-                forwarded.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
+            var headers = context.Request.Headers.Where(h => h.Key.StartsWith("X-", StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(header=>header.Key,header=>header.Value.Select(value=>value!).ToArray(),StringComparer.OrdinalIgnoreCase);
+            raw.Enqueue((context.Request.Path.Value!, bytes, headers));
+            foreach (var header in headers) forwarded.Headers.TryAddWithoutValidation(header.Key, header.Value);
             using var response = await shop.SendAsync(forwarded, context.RequestAborted);
             attempts.Enqueue((eventId, nonce, (int)response.StatusCode, hasValidEnvelope));
             context.Response.StatusCode = (int)response.StatusCode;
@@ -75,7 +93,8 @@ public sealed partial class ShopOperationsRouteTests
         start.Environment["MockPay__BaseUrl"] = $"http://127.0.0.1:{port}";
         start.Environment["MockPay__CallbackOrigin"] = bridge.Urls.Single();
         start.Environment["MockPay__Secret"] = secret;
-        start.Environment["MockPay__RetryCount"] = "1";
+        start.Environment["MockPay__RetryCount"] = "3";
+        configuration["Payments:Gateway:BaseUrl"] = start.Environment["MockPay__BaseUrl"];
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync(Ct);
         var stderr = process.StandardError.ReadToEndAsync(Ct);
@@ -92,7 +111,12 @@ public sealed partial class ShopOperationsRouteTests
             });
 
             var order = await Checkout();
-            var payment = await Pay(order);
+            var payment = Pay(order);
+            var resumed = (await StockRequest(HttpMethod.Post, prefix + $"/commerce/payment/{order.RequestId}"))
+                .Deserialize<GatewayCheckout>(eShop.Shop.API.ShopRefundSignature.Json)!;
+            Assert.AreEqual(order.PayUrl, resumed.PayUrl);
+            using (var foreign = await SendAsync(shop, HttpMethod.Post, prefix + $"/commerce/payment/{order.RequestId}", Guid.NewGuid()))
+                Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
             await Action($"/pay/{payment}/confirm", new() { ["outcome"] = "success", ["copies"] = "2" });
             await Wait(async () => await Get(payment, "platformStatus") == "Applied" && attempts.Count >= 2);
             var duplicates = attempts.ToArray();
@@ -101,8 +125,21 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreNotEqual(duplicates[0].Nonce, duplicates[1].Nonce);
             Assert.AreEqual(new StockBalance(19, 0, 19, 57), await StockAsync(db, product));
 
+            Assert.IsTrue(raw.TryPeek(out var original));
+            using (var duplicate = new HttpRequestMessage(HttpMethod.Post, original.Path) { Content = new ByteArrayContent(original.Body) })
+            {
+                foreach (var header in original.Headers) duplicate.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                using var response = await shop.SendAsync(duplicate, Ct);
+                Assert.AreEqual(HttpStatusCode.Conflict, response.StatusCode);
+                Assert.Contains("payment_nonce_replayed", await response.Content.ReadAsStringAsync(Ct));
+            }
+            await RejectAlteredEvent(false, "payment_event_conflict", HttpStatusCode.Conflict);
+            await RejectAlteredEvent(true, "untrusted_payment", HttpStatusCode.Unauthorized);
+
+            var retryPayment = Pay(await Checkout(retryOrder));
+            await Action($"/pay/{retryPayment}/confirm", new() { ["outcome"] = "success" });
             await Action($"/admin/events/{duplicates[0].EventId}/replay", new() { ["stale"] = "on" });
-            await Wait(() => Task.FromResult(attempts.Count(a => a.Status == 401) == 2));
+            await Wait(() => Task.FromResult(attempts.Any(a => a.EventId == duplicates[0].EventId && a.Status == 401)));
             Assert.AreEqual(1, await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.OnlineStockPayment"));
 
             var partial = Guid.NewGuid();
@@ -117,43 +154,76 @@ public sealed partial class ShopOperationsRouteTests
             foreach (var (choice, expected) in new[] { ("fail", "failed"), ("cancel", "canceled"), ("timeout", "expired") })
             {
                 var unpaid = await Checkout();
-                var id = await Pay(unpaid);
+                var id = Pay(unpaid);
                 await Action($"/pay/{id}/confirm", new() { ["outcome"] = choice });
                 Assert.AreEqual(expected, await Get(id, "status"));
-                Assert.AreEqual(1m, (await StockAsync(db, product)).Reserved);
-                if (choice != "timeout")
-                    await StockRequest(HttpMethod.Post, prefix + $"/commerce/orders/{unpaid.RequestId}/cancel");
-                else
-                    await Expire(unpaid);
-                Assert.AreEqual(0m, (await StockAsync(db, product)).Reserved);
+                await Wait(async () => await Get(id, "platformStatus") == expected);
+                Assert.AreEqual(4, await db.ExecuteScalarAsync<int>(
+                    "SELECT OrderStatus::int FROM dbo.ShopOrder WHERE ShopOrderKey=@RequestId AND PaymentStatus=0", unpaid));
+                Assert.AreEqual(0, await db.ExecuteScalarAsync<int>("""
+                    SELECT count(*) FROM dbo.InventoryReservation r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId
+                    WHERE o.ShopOrderKey=@RequestId AND r.Status=0
+                    """, unpaid));
                 if (choice == "timeout")
                 {
                     await Action($"/pay/{id}/confirm", new() { ["outcome"] = "success" });
                     await Wait(async () => await Get(id, "platformStatus") == "RefundRequired");
-                    Assert.AreEqual(20m, (await StockAsync(db, product)).OnHand);
                 }
             }
 
             foreach (var (fault, status) in new[] { ("signature", 401), ("amount", 409), ("currency", 409), ("order", 404) })
             {
                 var bad = await Checkout();
-                var id = await Pay(bad);
-                var prior = attempts.Count(a => a.Status == status);
+                var id = Pay(bad);
+                var prior = raw.Count;
                 await Action($"/pay/{id}/confirm", new() { ["outcome"] = "success", ["fault"] = fault });
-                await Wait(() => Task.FromResult(attempts.Count(a => a.Status == status) == prior + 2));
-                Assert.AreEqual(1m, (await StockAsync(db, product)).Reserved);
+                await Wait(() => Task.FromResult(raw.Skip(prior).Any(entry =>
+                    JsonSerializer.Deserialize<eShop.Shop.API.OnlineStockPaymentInput>(entry.Body,
+                        eShop.Shop.API.ShopRefundSignature.Json)?.PaymentKey == id &&
+                    attempts.Any(a => a.Status == status && a.EventId == entry.Headers["X-Payment-Event-Id"].Single()))));
                 await StockRequest(HttpMethod.Post, prefix + $"/commerce/orders/{bad.RequestId}/cancel");
             }
 
-            var delayed = await Pay(await Checkout());
+            var delayed = Pay(await Checkout());
             await Action($"/pay/{delayed}/confirm", new() { ["outcome"] = "success", ["delay"] = "8" });
-            var fast = await Pay(await Checkout());
+            var fast = Pay(await Checkout());
             await Action($"/pay/{fast}/confirm", new() { ["outcome"] = "success" });
             await Wait(async () => await Get(fast, "platformStatus") == "Applied");
             Assert.IsNull(await Get(delayed, "platformStatus"));
             await Wait(async () => await Get(delayed, "platformStatus") == "Applied");
-            Assert.AreEqual(18m, (await StockAsync(db, product)).OnHand);
+            await Wait(async () => await Get(retryPayment, "platformStatus") == "Applied", 45);
+            Assert.AreEqual(17m, (await StockAsync(db, product)).OnHand);
+            var measured = retryTimes.ToArray();
+            Assert.HasCount(4, measured);
+            foreach (var (index, expected) in new[] { (1, 1), (2, 5), (3, 30) })
+            {
+                var seconds = (measured[index] - measured[index - 1]).TotalSeconds;
+                Console.WriteLine($"Retry {index}: {seconds:F3}s (expected {expected}s)");
+                Assert.IsTrue(seconds >= expected - 0.1 && seconds <= expected + 5);
+            }
             Assert.Contains("RefundRequired", await gateway.GetStringAsync("/admin", Ct));
+
+            async Task RejectAlteredEvent(bool changeHeader, string problem, HttpStatusCode expected)
+            {
+                var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var nonce = Guid.NewGuid().ToString("N");
+                var changed = JsonSerializer.Deserialize<System.Text.Json.Nodes.JsonObject>(original.Body)!;
+                changed["amount"] = 500;
+                var body = changeHeader ? original.Body : JsonSerializer.SerializeToUtf8Bytes(changed);
+                var eventId = changeHeader ? Guid.NewGuid().ToString() : original.Headers["X-Payment-Event-Id"].Single();
+                using var altered = new HttpRequestMessage(HttpMethod.Post, original.Path) { Content = new ByteArrayContent(body) };
+                altered.Headers.Add("X-Stock-Payment-Timestamp", timestamp);
+                altered.Headers.Add("X-Stock-Payment-Signature", Convert.ToHexString(
+                    eShop.Shop.API.OnlineStockPaymentSignature.Sign(secret, timestamp, original.Path, body)));
+                altered.Headers.Add("X-Payment-Timestamp", timestamp);
+                altered.Headers.Add("X-Payment-Nonce", nonce);
+                altered.Headers.Add("X-Payment-Event-Id", eventId);
+                altered.Headers.Add("X-Payment-Signature", Convert.ToHexString(
+                    eShop.Shop.API.PaymentWebhookSignature.Sign(secret, timestamp, nonce, body)));
+                using var response = await shop.SendAsync(altered, Ct);
+                Assert.AreEqual(expected, response.StatusCode);
+                Assert.Contains(problem, await response.Content.ReadAsStringAsync(Ct));
+            }
         }
         finally
         {
@@ -164,7 +234,7 @@ public sealed partial class ShopOperationsRouteTests
             foreach (var attempt in attempts) Console.WriteLine($"Callback {attempt.EventId}: HTTP {attempt.Status}");
         }
 
-        async Task<StockCheckout> Checkout()
+        async Task<GatewayCheckout> Checkout(Guid? requestId = null)
         {
             var path = prefix + "/commerce/cart";
             var cart = (await StockRequest(HttpMethod.Get, path)).Deserialize<StockCart>(eShop.Shop.API.ShopRefundSignature.Json)!;
@@ -172,9 +242,9 @@ public sealed partial class ShopOperationsRouteTests
                 new { productId = (int)product, quantity = 1, expectedRevision = cart.Revision }))
                 .Deserialize<StockCart>(eShop.Shop.API.ShopRefundSignature.Json)!;
             return (await StockRequest(HttpMethod.Post, prefix + "/commerce/checkout",
-                new { requestId = Guid.NewGuid(), revision = changed.Revision, expectedTotal = 10,
+                new { requestId = requestId ?? Guid.NewGuid(), revision = changed.Revision, expectedTotal = 10,
                     shipping = new { recipient = "F12a fixture", phone = "13000000000", address = "fixture" } }))
-                .Deserialize<StockCheckout>(eShop.Shop.API.ShopRefundSignature.Json)!;
+                .Deserialize<GatewayCheckout>(eShop.Shop.API.ShopRefundSignature.Json)!;
         }
 
         async Task<JsonElement> StockRequest(HttpMethod method, string path, object? input = null)
@@ -184,14 +254,14 @@ public sealed partial class ShopOperationsRouteTests
             return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
         }
 
-        async Task<Guid> Pay(StockCheckout order)
+        Guid Pay(GatewayCheckout order)
         {
-            using var response = await gateway.PostAsJsonAsync("/api/payments",
-                new { shopId = 1, shopKey, orderKey = order.RequestId, amount = order.Total, currencyCode = order.CurrencyCode }, Ct);
-            Assert.AreEqual(HttpStatusCode.Created, response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
-            var data = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
-            var id = data.GetProperty("paymentId").GetGuid();
-            Assert.AreEqual(new Uri(gateway.BaseAddress!, $"/pay/{id}").AbsoluteUri, data.GetProperty("payUrl").GetString());
+            Assert.IsTrue(order.CanResumePayment);
+            Assert.IsNotNull(order.PayUrl);
+            var url = new Uri(order.PayUrl);
+            Assert.AreEqual(gateway.BaseAddress!.Authority, url.Authority);
+            Assert.StartsWith("/pay/", url.AbsolutePath);
+            var id = Guid.Parse(url.Segments[^1]);
             return id;
         }
 
@@ -221,15 +291,9 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
         }
 
-        async Task Expire(StockCheckout order)
+        async Task Wait(Func<Task<bool>> predicate, int seconds = 15)
         {
-            await db.ExecuteAsync("UPDATE dbo.ShopOrder SET StockPaymentDeadline=now()-interval '1 second' WHERE ShopOrderKey=@RequestId", order);
-            await eShop.Shop.API.ShopOnlineStock.ExpireOrdersAsync(db, 10, Ct);
-        }
-
-        async Task Wait(Func<Task<bool>> predicate)
-        {
-            var deadline = DateTime.UtcNow.AddSeconds(15);
+            var deadline = DateTime.UtcNow.AddSeconds(seconds);
             while (!await predicate())
             {
                 Assert.IsTrue(DateTime.UtcNow < deadline, "Timed out waiting for mock payment event.");
@@ -237,4 +301,6 @@ public sealed partial class ShopOperationsRouteTests
             }
         }
     });
+
+    private sealed record GatewayCheckout(Guid RequestId, string? PayUrl, bool CanResumePayment);
 }

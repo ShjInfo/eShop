@@ -57,7 +57,7 @@ internal static partial class ShopPos
 }
 
 public sealed record OnlineStockPaymentInput(Guid PaymentKey, Guid ShopKey, Guid OrderKey, string CurrencyCode, decimal Amount,
-    DateTimeOffset PaidAt);
+    DateTimeOffset PaidAt, string? Outcome = null);
 
 public sealed record OnlineStockPaymentResult(Guid PaymentKey, Guid OrderKey, string Status);
 
@@ -70,9 +70,10 @@ public static class OnlineStockPaymentSignature
     public static byte[] Sign(string secret, string timestamp, string path, ReadOnlySpan<byte> body) =>
         ShopRefundSignature.SignPayload(Domain, secret, timestamp, path, body);
 
-    internal static Task<(bool Trusted, OnlineStockPaymentInput? Confirmation)> ReadAsync(HttpRequest request, string? secret,
-        CancellationToken ct) => ShopRefundSignature.ReadPayloadAsync<OnlineStockPaymentInput>(request,
-            secret, Domain, TimestampHeader, SignatureHeader, ct);
+    internal static Task<(bool Trusted, OnlineStockPaymentInput? Confirmation, PaymentWebhookEnvelope? Envelope)> ReadAsync(
+        HttpRequest request, string? secret, CancellationToken ct, bool requireEnvelope) =>
+        ShopRefundSignature.ReadCallbackAsync<OnlineStockPaymentInput>(request,
+            secret, Domain, TimestampHeader, SignatureHeader, ct, useEnvelope: true, requireEnvelope: requireEnvelope);
 }
 
 internal static class ShopOnlineStock
@@ -85,16 +86,20 @@ internal static class ShopOnlineStock
             c.Response.Headers.CacheControl = "no-store";
             var ct = c.RequestAborted;
             var config = c.RequestServices.GetRequiredService<IConfiguration>();
-            var (trusted, input) = await OnlineStockPaymentSignature.ReadAsync(c.Request, config["StockPayments:ShopSecret"], ct);
+            var (trusted, input, envelope) = await OnlineStockPaymentSignature.ReadAsync(c.Request,
+                config["StockPayments:ShopSecret"], ct, config.GetValue<bool>("Payments:RequireEventEnvelope") ||
+                !string.IsNullOrWhiteSpace(config["Payments:Gateway:BaseUrl"]));
             if (!trusted) return Results.Problem("支付确认签名无效。", statusCode: 401, type: "untrusted_payment");
             if (input is null || input.PaymentKey == Guid.Empty || input.ShopKey == Guid.Empty || input.OrderKey == Guid.Empty ||
                 input.CurrencyCode is not { Length: 3 } || input.Amount <= 0 || input.Amount >= 100_000_000_000_000m ||
-                decimal.Round(input.Amount,4) != input.Amount || input.PaidAt == default || input.PaidAt > DateTimeOffset.UtcNow.AddMinutes(5))
+                decimal.Round(input.Amount,4) != input.Amount || input.PaidAt == default || input.PaidAt > DateTimeOffset.UtcNow.AddMinutes(5) ||
+                (input.Outcome is not (null or "succeeded" or "failed" or "canceled" or "expired")) ||
+                (input.Outcome is not (null or "succeeded") && envelope is null))
                 return Results.Problem("支付确认格式或金额无效。", statusCode: 400, type: "validation_error");
             try
             {
                 await using var db = await (await repository(c, ct)).OpenAsync(ct);
-                return Results.Ok(await ApplyAsync(db, input, ct));
+                return Results.Ok(await ApplyAsync(db, input, ct, envelope));
             }
             catch (ShopOperationException error)
             { return Results.Problem(error.Message, statusCode: error.StatusCode, type: error.Type); }
@@ -105,10 +110,16 @@ internal static class ShopOnlineStock
         }).AllowAnonymous();
     }
 
-    internal static async Task<OnlineStockPaymentResult> ApplyAsync(NpgsqlConnection db, OnlineStockPaymentInput input, CancellationToken ct)
+    internal static async Task<OnlineStockPaymentResult> ApplyAsync(NpgsqlConnection db, OnlineStockPaymentInput input,
+        CancellationToken ct, PaymentWebhookEnvelope? envelope = null)
     {
         await using var tx = await db.BeginTransactionAsync(ct);
         ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db, tx, ct));
+        if (await PaymentWebhookReplay.ClaimAsync<OnlineStockPaymentResult>(db, tx, envelope, ct) is { } replay)
+        {
+            await tx.CommitAsync(ct);
+            return replay;
+        }
         if (!await db.ExecuteScalarAsync<bool>(Cmd("""
             SELECT EXISTS(SELECT 1 FROM dbo.ShopInstance WHERE Id=1 AND ShopInstanceKey=@ShopKey)
             """, input, tx, ct)))
@@ -121,6 +132,13 @@ internal static class ShopOnlineStock
             """, input, tx, ct)) ?? throw new ShopOperationException("找不到此支付确认的托管订单。", 404, "payment_order_not_found");
         if (order.PayableAmount != input.Amount || order.CurrencyCode != input.CurrencyCode)
             throw new ShopOperationException("支付金额或币种与订单不一致。", 409, "payment_amount_mismatch");
+        if (input.Outcome is "failed" or "canceled" or "expired")
+        {
+            var pending = order.OrderStatus == 1 && order.PaymentStatus == 0;
+            if (pending)
+                await CloseUnpaidLockedAsync(db, tx, order.Id, input.OrderKey, input.Outcome, ct);
+            return await FinishAsync(pending ? input.Outcome : "Ignored");
+        }
         var paid = await db.QuerySingleOrDefaultAsync<PaymentRow>(Cmd("""
             SELECT ShopOrderId,PaidAmount,PaidOnUtc,Status FROM dbo.OnlineStockPayment WHERE PaymentKey=@PaymentKey
             """, input, tx, ct));
@@ -128,8 +146,7 @@ internal static class ShopOnlineStock
         {
             if (paid.ShopOrderId != order.Id || paid.PaidAmount != input.Amount || paid.PaidOnUtc != NormalizePaidAt(input))
                 throw new ShopOperationException("支付键已用于不同的确认。", 409, "duplicate_request");
-            await tx.CommitAsync(ct);
-            return new(input.PaymentKey, input.OrderKey, paid.Status);
+            return await FinishAsync(paid.Status);
         }
 
         var now = await db.ExecuteScalarAsync<DateTime>(Cmd("SELECT clock_timestamp()", null, tx, ct));
@@ -172,8 +189,15 @@ internal static class ShopOnlineStock
             """, new { input.PaymentKey, order.Id, input.Amount, paidOn = NormalizePaidAt(input), status }, tx, ct));
         await ShopAuditWriter.WriteAsync(db, tx, "OnlineStockPayment", input.PaymentKey, status, null, null,
             new { input.OrderKey, input.Amount, input.CurrencyCode }, ct);
-        await tx.CommitAsync(ct);
-        return new(input.PaymentKey, input.OrderKey, status);
+        return await FinishAsync(status);
+
+        async Task<OnlineStockPaymentResult> FinishAsync(string outcome)
+        {
+            var result = new OnlineStockPaymentResult(input.PaymentKey, input.OrderKey, outcome);
+            await PaymentWebhookReplay.SaveAsync(db, tx, envelope, result, ct);
+            await tx.CommitAsync(ct);
+            return result;
+        }
     }
 
     internal static async Task ExpireOrdersAsync(NpgsqlConnection db, int limit, CancellationToken ct)
@@ -194,14 +218,19 @@ internal static class ShopOnlineStock
         }
     }
 
-    private static async Task ExpireLockedAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, Guid orderKey, CancellationToken ct)
+    private static Task ExpireLockedAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, Guid orderKey,
+        CancellationToken ct) => CloseUnpaidLockedAsync(db, tx, orderId, orderKey, "expired", ct);
+
+    private static async Task CloseUnpaidLockedAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId,
+        Guid orderKey, string outcome, CancellationToken ct)
     {
         var rows = await db.QueryAsync<HeldStock>(Cmd("""
             SELECT Id,ProductId,Quantity,Status::int Status FROM dbo.InventoryReservation WHERE ShopOrderId=@orderId AND Status=0
             ORDER BY ProductId,WarehouseId,Id
             """, new { orderId }, tx, ct));
         foreach (var row in rows)
-            await db.ExecuteAsync(Cmd("SELECT dbo.inventory_release(@Id,@ProductId,'expired')", row, tx, ct));
+            await db.ExecuteAsync(Cmd("SELECT dbo.inventory_release(@Id,@ProductId,@reason)",
+                new { row.Id, row.ProductId, reason = outcome == "expired" ? "expired" : "canceled" }, tx, ct));
         await db.ExecuteAsync(Cmd("""
             UPDATE dbo.ShopOrder SET OrderStatus=4,UpdatedOnUtc=clock_timestamp(),RowVersion=RowVersion+1 WHERE Id=@orderId
             """, new { orderId }, tx, ct));
@@ -209,7 +238,8 @@ internal static class ShopOnlineStock
         var person = await db.ExecuteScalarAsync<Guid?>(Cmd("SELECT GlobalPersonId FROM dbo.ShopOrder WHERE Id=@orderId",new {orderId},tx,ct));
         if(person is { } owner)
             await ShopPos.RestoreClaimedCouponAsync(db,tx,orderId,owner,ct);
-        await ShopAuditWriter.WriteAsync(db, tx, "ShopOrder", orderKey, "StockReservationExpired", null, null, new { orderId }, ct);
+        var action = outcome == "expired" ? "StockReservationExpired" : "StockPaymentTerminated";
+        await ShopAuditWriter.WriteAsync(db, tx, "ShopOrder", orderKey, action, null, null, new { orderId, outcome }, ct);
     }
 
     internal static async Task RestoreUnshippedAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, Guid refundKey,

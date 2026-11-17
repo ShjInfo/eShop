@@ -111,6 +111,8 @@ public sealed record StoreOrder(Guid RequestId,string OrderNumber,decimal Total,
     public string? CouponCode { get; init; }
     public decimal CouponDiscount { get; init; }
     public DateTime? StockPaymentDeadline { get; init; }
+    public string? PayUrl { get; init; }
+    public bool CanResumePayment { get; init; }
     public long PointsRedeemed { get; init; }
     public string StatusText => OrderStatus == 4 ? "已取消" : PaymentStatus switch
     {

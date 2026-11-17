@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.DataProtection;
 eShop.Shop.API.ShopSchemaMigrator.ValidateResources(typeof(Program).Assembly);
 
 var builder = WebApplication.CreateBuilder(args);
+HostedCheckoutPayment.ReadBaseUrl(builder.Configuration, builder.Environment);
 builder.AddServiceDefaults();
 builder.AddDefaultAuthentication();
 builder.Services.AddOwnedResourceAuthorization();

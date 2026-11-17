@@ -150,6 +150,8 @@ public sealed partial class ShopRegistrationService(
         =>SendAsync(HttpMethod.Put,"/cart/coupon",JsonContent.Create(change,EShopJsonSerializerContext.Default.StoreCouponChange),EShopJsonSerializerContext.Default.StoreCart,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<eShop.StoreCommerce.StoreOrder> SubmitStoreOrderAsync(int shopId,eShop.StoreCommerce.StoreCheckoutRequest request,CancellationToken ct)
         =>SendAsync(HttpMethod.Post,"/checkout",JsonContent.Create(request,EShopJsonSerializerContext.Default.StoreCheckoutRequest),EShopJsonSerializerContext.Default.StoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
+    public Task<eShop.StoreCommerce.StoreOrder> ResumeStorePaymentAsync(int shopId,Guid requestId,CancellationToken ct)
+        =>SendAsync(HttpMethod.Post,$"/payment/{requestId}",null,EShopJsonSerializerContext.Default.StoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<List<eShop.StoreCommerce.StoreOrder>> GetStoreOrdersAsync(int shopId,CancellationToken ct)
         =>SendAsync(HttpMethod.Get,"/orders",null,EShopJsonSerializerContext.Default.ListStoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<eShop.StoreCommerce.StoreOrder> CancelStoreOrderAsync(int shopId,Guid requestId,CancellationToken ct)

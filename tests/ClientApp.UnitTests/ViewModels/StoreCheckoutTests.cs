@@ -2,12 +2,34 @@ using ClientApp.UnitTests.Mocks;
 using eShop.ClientApp.Services.Shops;
 using eShop.StoreCommerce;
 using eShop.ClientApp.Services.Identity;
+using eShop.ClientApp.Services.OpenUrl;
 using eShop.ClientApp.Models.User;
 
 namespace ClientApp.UnitTests.ViewModels;
 [TestClass]
 public class StoreCheckoutTests
 {
+    [TestMethod]
+    public async Task SubmittingAndResumingOrderOpenServerCashierUrl()
+    {
+        const string paymentUrl="http://127.0.0.1:5680/pay/fixture";
+        var service=new Commerce{PaymentUrl=paymentUrl};
+        var launcher=new TestUrlLauncher();
+        var vm=new StoreCheckoutViewModel(service,new Dialogs(),new MockNavigationService(),openUrl:launcher);
+        await vm.InitializeAsync();
+        vm.Recipient="客户";vm.Phone="1234567";vm.Address="收货地址";
+        await vm.SubmitCommand.ExecuteAsync(null);
+        Assert.AreEqual(paymentUrl,launcher.Opened.Single());
+        await vm.ResumePaymentCommand.ExecuteAsync(vm.Orders.Single());
+        CollectionAssert.AreEqual(new[]{paymentUrl,paymentUrl},launcher.Opened);
+        Assert.HasCount(1,service.Requests);
+    }
+
+    private sealed class TestUrlLauncher : IOpenUrlService
+    {
+        public List<string> Opened { get; } = [];
+        public Task OpenUrl(string url) { Opened.Add(url); return Task.CompletedTask; }
+    }
     [TestMethod]
     public async Task SwitchingAccountClearsPrivateCheckoutStateBeforeAnySubmission()
     {
@@ -140,6 +162,7 @@ public class StoreCheckoutTests
     }
     private sealed class Commerce:IStoreCommerceService
     {
+        public string? PaymentUrl;
         public bool FailOnce,CartUnavailable;public int LastShop;public StoreCartChange? Change;
         public StoreCouponChange? CouponChange;
         public List<StoreCheckoutRequest> Requests=[];
@@ -168,9 +191,12 @@ public class StoreCheckoutTests
         public Task<StoreOrder> SubmitStoreOrderAsync(int id,StoreCheckoutRequest request,CancellationToken ct)
         {
             LastShop=id;Requests.Add(request);if(FailOnce){FailOnce=false;throw new HttpRequestException("连接中断");}
-            _cart=new(8,"CNY",[]);return Task.FromResult(new StoreOrder(request.RequestId,"S123",10,"CNY",1,0,DateTime.UtcNow,"{}"));
+            _cart=new(8,"CNY",[]);return Task.FromResult(PaymentOrder(request.RequestId));
         }
-        public Task<List<StoreOrder>> GetStoreOrdersAsync(int id,CancellationToken ct)=>Task.FromResult(new List<StoreOrder>{new(Guid.NewGuid(),"S123",10,"CNY",1,0,DateTime.UtcNow,"{}")});
+        private StoreOrder PaymentOrder(Guid id)=>new(id,"S123",10,"CNY",1,0,DateTime.UtcNow,"{}")
+            {PayUrl=PaymentUrl,CanResumePayment=PaymentUrl is not null};
+        public Task<StoreOrder> ResumeStorePaymentAsync(int id,Guid requestId,CancellationToken ct)=>Task.FromResult(PaymentOrder(requestId));
+        public Task<List<StoreOrder>> GetStoreOrdersAsync(int id,CancellationToken ct)=>Task.FromResult(new List<StoreOrder>{PaymentOrder(Guid.NewGuid())});
         public Task<StoreOrder> CancelStoreOrderAsync(int id,Guid requestId,CancellationToken ct)=>throw new NotSupportedException();
     }
 }

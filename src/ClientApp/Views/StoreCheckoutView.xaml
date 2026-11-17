@@ -107,7 +107,8 @@
         <Label Text="{money:Money Total, SourceCurrencyPath=CurrencyCode, CurrencyAncestorType={x:Type commerce:StoreOrder}, Prefix='小计：'}"/>
        </VerticalStackLayout></DataTemplate></BindableLayout.ItemTemplate>
       </VerticalStackLayout>
-      <Button Text="取消订单，释放库存" Style="{StaticResource Action}" IsVisible="{Binding CanCancel}" Command="{Binding CancelCommand,Source={RelativeSource AncestorType={x:Type vm:StoreCheckoutViewModel}}, x:DataType=vm:StoreCheckoutViewModel}" CommandParameter="{Binding .}"/>
+       <Button Text="继续付款" Style="{StaticResource Action}" IsVisible="{Binding CanResumePayment}" Command="{Binding ResumePaymentCommand,Source={RelativeSource AncestorType={x:Type vm:StoreCheckoutViewModel}}, x:DataType=vm:StoreCheckoutViewModel}" CommandParameter="{Binding .}"/>
+       <Button Text="取消订单，释放库存" Style="{StaticResource Action}" IsVisible="{Binding CanCancel}" Command="{Binding CancelCommand,Source={RelativeSource AncestorType={x:Type vm:StoreCheckoutViewModel}}, x:DataType=vm:StoreCheckoutViewModel}" CommandParameter="{Binding .}"/>
      </VerticalStackLayout></Border>
     </DataTemplate></BindableLayout.ItemTemplate>
    </VerticalStackLayout>

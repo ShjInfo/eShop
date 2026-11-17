@@ -2,11 +2,13 @@ using System.Collections.ObjectModel;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Services.Identity;
+using eShop.ClientApp.Services.OpenUrl;
 using eShop.ClientApp.ViewModels.Base;
 using eShop.StoreCommerce;
 
 namespace eShop.ClientApp.ViewModels;
-public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialogService dialogs,INavigationService navigation,IIdentityService identity=null):ViewModelBase(navigation)
+public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialogService dialogs,INavigationService navigation,
+    IIdentityService identity=null,IOpenUrlService openUrl=null):ViewModelBase(navigation)
 {
     private int? _requestedShop;
     private CancellationTokenSource _lifetime=new();
@@ -187,18 +189,39 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
         {Message="请输入有效的积分数。每 100 分抵 1 元，需保留正数待付款金额。";return;}
         var request=_pending??new StoreCheckoutRequest(Guid.NewGuid(),Cart.Revision,chargeable-points/100m,
             new(Recipient.Trim(),Phone.Trim(),Address.Trim())){ExpectedQuote=Cart.Quote,RedeemPoints=points,GrantCode=grantCode};
-        if(!await dialogs.ShowConfirmationAsync($"店铺：{CurrentShop.Name}\n金额：{eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(request.ExpectedTotal,Cart.CurrencyCode)}\n收件人：{request.Shipping.Recipient}\n地址：{request.Shipping.Address}\n\n提交后生成待付款订单并预留库存，尚不会扣款。","确认下单","提交订单","返回修改"))return;
+        if(!await dialogs.ShowConfirmationAsync($"店铺：{CurrentShop.Name}\n金额：{eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(request.ExpectedTotal,Cart.CurrencyCode)}\n收件人：{request.Shipping.Recipient}\n地址：{request.Shipping.Address}\n\n提交后生成待付款订单并预留库存，配置收银台的店铺将打开付款页面。","确认下单","提交订单","返回修改"))return;
         ct.ThrowIfCancellationRequested();_pending=request;
+        StoreOrder order;
         try
         {
-            var order=await service.SubmitStoreOrderAsync(CurrentShop.Id,request,ct);
-            _pending=null;Receipt=$"订单 {order.OrderNumber} 已创建：{order.StatusText}，金额 {eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(order.Total,order.CurrencyCode)}。";
-            await LoadAsync(ct);
+            order=await service.SubmitStoreOrderAsync(CurrentShop.Id,request,ct);
         }
         catch(Exception ex)when(ex is HttpRequestException or TaskCanceledException)
-        {Message="提交结果尚未确认，请刷新查看订单或再次点击提交；重试会使用同一提交标识，不会重复下单。";}
-        catch(InvalidOperationException ex){_pending=null;Message=ex.Message;await LoadAsync(ct);}
+        {Message="提交结果尚未确认，请刷新查看订单或再次点击提交；重试会使用同一提交标识，不会重复下单。";return;}
+        catch(InvalidOperationException ex){_pending=null;Message=ex.Message;await LoadAsync(ct);return;}
+        _pending=null;
+        Receipt=$"订单 {order.OrderNumber} 已创建：{order.StatusText}，金额 {eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(order.Total,order.CurrencyCode)}。";
+        await OpenPaymentAsync(order,ct);
+        await LoadAsync(ct);
     });
+    [RelayCommand] private Task ResumePaymentAsync(StoreOrder order)=>RunAsync(async ct=>
+    {
+        if(CurrentShop is null||order?.CanResumePayment!=true)return;
+        var updated=await service.ResumeStorePaymentAsync(CurrentShop.Id,order.RequestId,ct);
+        await OpenPaymentAsync(updated,ct);
+        await LoadAsync(ct);
+    });
+    private async Task OpenPaymentAsync(StoreOrder order,CancellationToken ct)
+    {
+        if(!order.CanResumePayment)return;
+        ct.ThrowIfCancellationRequested();
+        if(openUrl is null || !Uri.TryCreate(order.PayUrl,UriKind.Absolute,out var uri) ||
+            (uri.Scheme!=Uri.UriSchemeHttps && (uri.Scheme!=Uri.UriSchemeHttp||!uri.IsLoopback)))
+        {Message="收银台暂不可用，可在订单中继续付款。";return;}
+        try {await openUrl.OpenUrl(uri.AbsoluteUri);}
+        catch(Exception ex)when(ex is not OperationCanceledException)
+        {Message="无法打开收银台，可在订单中继续付款。";}
+    }
     [RelayCommand] private Task CancelAsync(StoreOrder order)=>RunAsync(async ct=>
     {
         if(CurrentShop is null||order is null||!order.CanCancel)return;

@@ -228,6 +228,21 @@ public sealed partial class HostedShopCommerce(string connectionString)
         var result=new List<StoreOrder>();foreach(var id in ids)result.Add((await ReadOrderAsync(db,tx,subject,id,ct))!);
         await tx.CommitAsync(ct);return result;
     }
+    internal async Task<StoreOrder> ReadPendingPaymentOrderAsync(string subject, Guid id, CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        await using var tx = await db.BeginTransactionAsync(ct);
+        var order = await ReadOrderAsync(db, tx, subject, id, ct);
+        await tx.CommitAsync(ct);
+        return order ?? throw new ShopRegistrationException("订单不存在。", 404);
+    }
+
+    internal async Task<Guid> GetPaymentShopKeyAsync(CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        return await db.QuerySingleAsync<Guid>(new CommandDefinition(
+            "SELECT ShopInstanceKey FROM dbo.ShopInstance WHERE Id=1", cancellationToken: ct));
+    }
     public async Task<StoreOrder> CancelAsync(string subject,Guid id,CancellationToken ct)
     {
         await using var db=await OpenAsync(ct);await using var tx=await db.BeginTransactionAsync(ct);

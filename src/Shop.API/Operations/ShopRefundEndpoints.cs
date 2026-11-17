@@ -16,8 +16,11 @@ public static class ShopRefundEndpoints
         {
             var ct = context.RequestAborted;
             var config = context.RequestServices.GetRequiredService<IConfiguration>();
-            var (trusted, confirmation) = await ShopRefundSignature.ReadAsync(context.Request,
-                config["RefundCallbacks:ShopSecret"], ct);
+            var (trusted, confirmation, envelope) =
+                await ShopRefundSignature.ReadCallbackAsync<ShopRefundConfirmation>(context.Request,
+                    config["RefundCallbacks:ShopSecret"], "shop-refund-v1", ShopRefundSignature.TimestampHeader,
+                    ShopRefundSignature.SignatureHeader, ct, useEnvelope: true,
+                    requireEnvelope: config.GetValue<bool>("RefundCallbacks:RequireEventEnvelope"));
             if (!trusted)
                 return Problem("退款确认签名无效。", 401, "untrusted_refund");
             if (confirmation is null || !confirmation.IsValid())
@@ -26,7 +29,7 @@ public static class ShopRefundEndpoints
             try
             {
                 await using var db = await (await repository(context, ct)).OpenAsync(ct);
-                return Results.Ok(await ShopRefunds.ApplyAsync(db, confirmation, ct));
+                return Results.Ok(await ShopRefunds.ApplyAsync(db, confirmation, ct, envelope));
             }
             catch (ShopOperationException error)
             {

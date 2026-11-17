@@ -74,13 +74,27 @@ public static class HostedCommerceEndpoints
                 ? Results.Ok(await Service(c).ClaimCouponAsync(person,request,ct))
                 : Results.Problem("请使用已同步的注册账号领取。",statusCode:403));
         cart.MapPut("/cart/coupon",async(StoreCouponChange request,HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).ChangeCouponAsync(Subject(c),request,ct)));
-        cart.MapPost("/checkout",async(StoreCheckoutRequest request,HttpContext c,CancellationToken ct)=>
+        cart.MapPost("/checkout",async(int shopId,StoreCheckoutRequest request,HttpContext c,ILogger<HostedShopCommerce> logger,CancellationToken ct)=>
         {
             if(!Guid.TryParse(c.User.FindFirst("global_person_id")?.Value,out var person)||person==Guid.Empty)return Results.Problem("客户身份未完成同步，请重新登录后重试。",statusCode:403);
-            return Results.Ok(await Service(c).CheckoutAsync(Subject(c),person,request,ct));
+            var gateway=HostedCheckoutPayment.BaseUrl(c);
+            var shop=Service(c);
+            var order=await shop.CheckoutAsync(Subject(c),person,request,ct);
+            return Results.Ok(await HostedCheckoutPayment.StartAsync(shop,shopId,order,gateway,logger,ct));
+        });
+        cart.MapPost("/payment/{id:guid}",async(int shopId,Guid id,HttpContext c,ILogger<HostedShopCommerce> logger,CancellationToken ct)=>
+        {
+            var shop=Service(c);
+            var order=await shop.ReadPendingPaymentOrderAsync(Subject(c),id,ct);
+            return Results.Ok(await HostedCheckoutPayment.StartAsync(shop,shopId,order,HostedCheckoutPayment.BaseUrl(c),logger,ct));
         });
         var orders=routes.MapGroup("/commerce/orders").WithMetadata(new HostedCustomerOperation(true));
-        orders.MapGet("",async(HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).OrdersAsync(Subject(c),ct)));
+        orders.MapGet("",async(HttpContext c,CancellationToken ct)=>
+        {
+            var gateway=HostedCheckoutPayment.BaseUrl(c);
+            return Results.Ok((await Service(c).OrdersAsync(Subject(c),ct))
+                .Select(order=>HostedCheckoutPayment.MarkPayable(order,gateway)).ToList());
+        });
         orders.MapPost("/{id:guid}/cancel",async(Guid id,HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).CancelAsync(Subject(c),id,ct)));
     }
 }

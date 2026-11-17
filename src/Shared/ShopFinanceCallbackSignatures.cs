@@ -31,6 +31,15 @@ public static class ShopRefundSignature
     internal static async Task<(bool Trusted, T? Confirmation)> ReadPayloadAsync<T>(HttpRequest request,
         string? secret, string domain, string timestampHeader, string signatureHeader, CancellationToken ct) where T : class
     {
+        var (trusted, confirmation, _) = await ReadCallbackAsync<T>(request, secret, domain, timestampHeader,
+            signatureHeader, ct);
+        return (trusted, confirmation);
+    }
+
+    internal static async Task<(bool Trusted, T? Confirmation, PaymentWebhookEnvelope? Envelope)> ReadCallbackAsync<T>(
+        HttpRequest request, string? secret, string domain, string timestampHeader, string signatureHeader,
+        CancellationToken ct, bool useEnvelope = false, bool requireEnvelope = false) where T : class
+    {
         if (secret is not { Length: >= 32 }
             || !request.Headers.TryGetValue(timestampHeader, out var timestamps) || timestamps.Count != 1
             || !request.Headers.TryGetValue(signatureHeader, out var signatures) || signatures.Count != 1
@@ -38,17 +47,21 @@ public static class ShopRefundSignature
             || seconds < DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 300
             || seconds > DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 300
             || signatures[0] is not { Length: 64 } hex || request.ContentLength > BodyLimit)
-            return (false, null);
+            return (false, null, null);
         byte[] signature;
         try { signature = Convert.FromHexString(hex); }
-        catch (FormatException) { return (false, null); }
+        catch (FormatException) { return (false, null, null); }
         var bytes = new byte[BodyLimit + 1];
         var length = await request.Body.ReadAtLeastAsync(bytes, bytes.Length, false, ct);
         if (length > BodyLimit || !CryptographicOperations.FixedTimeEquals(signature,
                 SignPayload(domain, secret, timestamps[0]!, request.Path.Value!, bytes.AsSpan(0, length))))
-            return (false, null);
-        try { return (true, JsonSerializer.Deserialize<T>(bytes.AsSpan(0, length), Json)); }
-        catch (JsonException) { return (true, null); }
+            return (false, null, null);
+        PaymentWebhookEnvelope? envelope = null;
+        if (useEnvelope && !PaymentWebhookSignature.TryRead(request, secret, bytes.AsSpan(0, length),
+                requireEnvelope, out envelope))
+            return (false, null, null);
+        try { return (true, JsonSerializer.Deserialize<T>(bytes.AsSpan(0, length), Json), envelope); }
+        catch (JsonException) { return (true, null, null); }
     }
 }
 
