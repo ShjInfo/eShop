@@ -28,11 +28,12 @@ public partial class ShopOperationsViewModel(ShopRegistrationService service, IS
     private string _inventoryList = "balances";
     private ShopCapabilitiesDto _capabilities;
 
-    public static IReadOnlyList<ShopOperationFilter> OrderFilters { get; } =
+    // Picker.ItemsSource 是非泛型 IList，x:Static 要求静态类型可赋值，故用 List<T> 而不是 IReadOnlyList<T>。
+    public static List<ShopOperationFilter> OrderFilters { get; } =
         [new("全部订单", null), new("待处理", 1), new("已取消", 4), new("已完成", 6), new("退款状态 8", 8), new("退款状态 9", 9)];
-    public static IReadOnlyList<ShopOperationFilter> PaymentFilters { get; } =
+    public static List<ShopOperationFilter> PaymentFilters { get; } =
         [new("全部付款状态", null), new("待付款", 0), new("状态 1", 1), new("状态 2", 2)];
-    public static IReadOnlyList<ShopOperationFilter> DeliveryFilters { get; } =
+    public static List<ShopOperationFilter> DeliveryFilters { get; } =
         [new("全部发货状态", null), new("未发货", 0), new("部分发货", 1), new("已发齐", 2)];
 
     [ObservableProperty] private IReadOnlyList<ShopOperationsTarget> _shops = [];

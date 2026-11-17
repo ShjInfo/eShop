@@ -1,14 +1,15 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 
 <views:ContentPageBase
     x:Class="eShop.ClientApp.Views.OrderDetailView"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme"
     xmlns:animations="clr-namespace:eShop.ClientApp.Animations"
     xmlns:templates="clr-namespace:eShop.ClientApp.Views.Templates"
     xmlns:triggers="clr-namespace:eShop.ClientApp.Triggers"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
     xmlns:views="clr-namespace:eShop.ClientApp.Views"
+    xmlns:ordermodels="clr-namespace:eShop.ClientApp.Models.Orders"
     Title="{Binding Order.OrderNumber, StringFormat='ORDER {0}'}"
     x:DataType="viewmodels:OrderDetailViewModel">
     <ContentPage.Resources>
@@ -126,8 +127,7 @@
                     Style="{StaticResource OrderContentStyle}">
                     <Label.FormattedText>
                         <FormattedString>
-                            <Span Text="{DynamicResource CurrencySymbol}" />
-                            <Span Text="{Binding Order.Total, StringFormat='{0:N2}'}" />
+                            <Span Text="{money:Money Order.Total}" />
                         </FormattedString>
                     </Label.FormattedText>
                 </Label>
@@ -189,7 +189,7 @@
                     <Label Text="商品小计" /><Label Text="梯级价格优惠" /><Label Text="平台/店铺折扣" /><Label Text="礼品券抵扣" /><Label Text="积分抵扣" /><Label Text="运费" />
                     <Label Text="各店铺分订单" FontAttributes="Bold" Margin="0,12,0,4" />
                     <CollectionView ItemsSource="{Binding ShopOrders}" HeightRequest="180">
-                        <CollectionView.ItemTemplate><DataTemplate><VerticalStackLayout Padding="4"><Label Text="{Binding ShopId, StringFormat='店铺 {0}'}" FontAttributes="Bold" /><Label Text="{Binding Subtotal, StringFormat='小计：{0:N2}'}" /><Label Text="{Binding PayableAmount, StringFormat='应付：{0:N2}'}" TextColor="{StaticResource ImportantColor}" /></VerticalStackLayout></DataTemplate></CollectionView.ItemTemplate>
+                        <CollectionView.ItemTemplate><DataTemplate x:DataType="ordermodels:ShopOrderSummary"><VerticalStackLayout Padding="4"><Label Text="{Binding ShopId, StringFormat='店铺 {0}'}" FontAttributes="Bold" /><Label Text="{money:Money Subtotal, Prefix='小计：'}" /><Label Text="{money:Money PayableAmount, Prefix='应付：'}" TextColor="{StaticResource ImportantColor}" /></VerticalStackLayout></DataTemplate></CollectionView.ItemTemplate>
                     </CollectionView>
                     <Label Style="{StaticResource OrderTotalStyle}" Text="TOTAL" />
                     <Label
@@ -197,8 +197,7 @@
                         TextColor="{StaticResource ImportantColor}">
                         <Label.FormattedText>
                             <FormattedString>
-                                <Span Text="{DynamicResource CurrencySymbol}" />
-                                <Span Text="{Binding Order.Total, StringFormat='{0:N2}'}" />
+                                <Span Text="{money:Money Order.Total}" />
                             </FormattedString>
                         </Label.FormattedText>
                     </Label>

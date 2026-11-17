@@ -6,6 +6,7 @@
     xmlns:views="clr-namespace:eShop.ClientApp.Views"
     xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
     xmlns:models="clr-namespace:eShop.ClientApp.Models.Shops"
+    xmlns:shops="clr-namespace:eShop.ClientApp.Services.Shops"
     x:DataType="vm:NotificationsViewModel"
     Title="私信">
     <ScrollView>
@@ -157,7 +158,7 @@
             <VerticalStackLayout BindableLayout.ItemsSource="{Binding SentItems}" Spacing="10">
                 <BindableLayout.EmptyView><Label Text="本机暂无发件记录" /></BindableLayout.EmptyView>
                 <BindableLayout.ItemTemplate>
-                    <DataTemplate x:DataType="models:LocalSentLetter" xmlns:models="clr-namespace:eShop.ClientApp.Services.Shops">
+                    <DataTemplate x:DataType="shops:LocalSentLetter">
                         <Border Padding="16" Stroke="{StaticResource SeparatorLineColor}">
                             <VerticalStackLayout Spacing="8">
                                 <Label Text="{Binding Summary}" FontFamily="{OnPlatform WinUI='Segoe UI'}" FontAttributes="Bold" LineBreakMode="WordWrap" />

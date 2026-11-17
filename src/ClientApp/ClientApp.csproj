@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="ClientApp.UnitTests" />
+  </ItemGroup>
+
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <EshopApiBase Condition="'$(EshopApiBase)' == ''">https://m.jieshanghui.cn</EshopApiBase>
     <EshopIdentityBase Condition="'$(EshopIdentityBase)' == ''">https://jieshanghui.cn/identity</EshopIdentityBase>
@@ -9,7 +13,6 @@
     <AssemblyMetadata Include="EshopIdentityBase" Value="$(EshopIdentityBase)" />
     <AssemblyMetadata Include="EshopBasketBase" Value="$(EshopBasketBase)" />
   </ItemGroup>
-
 
   <PropertyGroup>
     <TargetFrameworks>net10.0-android;net10.0-ios;net10.0-maccatalyst;net10.0</TargetFrameworks>
@@ -27,14 +30,24 @@
     <RootNamespace>eShop.ClientApp</RootNamespace>
     <UseMaui>true</UseMaui>
     <SingleProject>true</SingleProject>
+    <!-- F5 must run the backend readiness target even if compiled outputs are current. -->
+    <DisableFastUpToDateCheck Condition="'$(Configuration)' == 'Debug' and $([MSBuild]::IsOSPlatform('windows'))">true</DisableFastUpToDateCheck>
+    <AutoStartLocalBackend Condition="'$(AutoStartLocalBackend)' == ''">true</AutoStartLocalBackend>
     <ImplicitUsings>enable</ImplicitUsings>
     <MauiEnableXamlCBindingWithSourceCompilation>true</MauiEnableXamlCBindingWithSourceCompilation>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <!-- Linked shop contracts carry nullable annotations. The legacy client compiles without a nullable context. -->
-    <NoWarn>$(NoWarn);XC0103;XC0618;CS8632</NoWarn>
+    <!--
+      XC0045：启用 MauiEnableXamlCBindingWithSourceCompilation 后，带 Source={RelativeSource AncestorType=...}
+      的模板绑定也会被编译器按 x:DataType（列表项类型）校验，于是把上移到 ViewModel 的命令/属性判成"不存在"。
+      这些绑定运行时由祖先绑定解析，功能正常，属编译期误报；逐个补 x:DataType 属重构，另开卡处理。
+    -->
+    <NoWarn>$(NoWarn);XC0103;XC0618;CS8632;XC0045</NoWarn>
 
     <!-- Display name -->
-    <ApplicationTitle>AdventureWorks</ApplicationTitle>
+    <ApplicationTitle>街商汇</ApplicationTitle>
+    <Company>兴城市山海经信息技术有限公司</Company>
+    <Product>街商汇</Product>
 
     <!-- App Identifier -->
     <ApplicationId>com.companyname.eshop</ApplicationId>
@@ -51,15 +64,15 @@
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
     <TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'tizen'">6.5</SupportedOSPlatformVersion>
-    <Platforms>AnyCPU;ARM64;x64</Platforms>
+    <Platforms>AnyCPU;ARM64;x64;ARM32</Platforms>
     <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
 
+  <!-- Windows App SDK native components must run in the same x64 process architecture. -->
   <ItemGroup Condition="$(TargetFramework.Contains('-windows'))">
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.4" />
   </ItemGroup>
 
-  <!-- Windows App SDK native components must run in the same x64 process architecture. -->
   <PropertyGroup Condition="$(TargetFramework.Contains('-windows'))">
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -90,7 +103,8 @@
       dotnet build -p:MapProvider=Google -p:RuntimeIdentifier=android-x64 -f net10.0-android
 
     未显式传 MapProvider 时，Android x86/x64 RuntimeIdentifier 或 x64 方案平台选择 Google，
-    ARM/ARM64 选择高德。Visual Studio 中请按目标 ABI 选择 x64 或 ARM64 方案平台。
+    ARM/ARM64 选择高德。Visual Studio 的 Debug | Any CPU 支持 x64 模拟器与 ARM64 真机，
+    共用 MAUI Maps；需要单一 ABI 时可选择 x64 或 ARM64 方案平台。
     Windows/iOS/MacCatalyst 始终使用 MAUI Maps（Windows 后端为 Azure Maps）。
     UseAmapMap 是「高德 + Android + ARM ABI」的最终求值结果，后续条件块统一引用它。
     ==========================================================================
@@ -151,14 +165,17 @@
   <PropertyGroup Condition="'$(Configuration)|$(TargetFramework)|$(Platform)'=='Debug|net10.0-ios|ARM64'">
     <CreatePackage>false</CreatePackage>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(TargetFramework)|$(Platform)'=='Debug|net10.0-ios|ARM32'">
+    <CreatePackage>false</CreatePackage>
+  </PropertyGroup>
   <ItemGroup>
     <!-- App Icon -->
-    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#edeafb" />
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.png" Color="#14532D" />
 
     <!-- Splash Screen -->
-    <MauiSplashScreen Include="Resources\Splash\splash.svg">
-      <Color>#edeafb</Color>
-      <BaseSize>128,128</BaseSize>
+    <MauiSplashScreen Include="Resources\Splash\splash.png">
+      <Color>#FFF8ED</Color>
+      <BaseSize>320,113</BaseSize>
     </MauiSplashScreen>
 
     <!-- Images -->
@@ -282,6 +299,7 @@
     <PackageReference Include="Microsoft.Maui.Controls.Compatibility" Version="10.0.90" />
     <PackageReference Include="Microsoft.Maui.Controls.Maps" Version="10.0.90" />
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
+    <Compile Include="../ShopHost.Agent/Contracts.cs" Link="Models/shops/SelfHostingContracts.cs" />
     <PackageReference Include="CommunityToolkit.Maui" Version="15.0.1" />
     <PackageReference Include="Plugin.Maui.Audio" Version="4.0.0" />
     <PackageReference Include="IdentityModel" Version="7.0.0" />
@@ -295,7 +313,9 @@
     merger reject duplicate Java namespaces.  Prefer the package-local AARs;
     they are the same versions and remain available offline after restore.
   -->
-  <Target Name="_RemoveDuplicateDownloadedAndroidAars" Condition="$(TargetFramework.Contains('-android'))" BeforeTargets="_ResolveLibraryProjectImports" DependsOnTargets="_XamarinBuildDownloadMasterTarget">
+  <!-- Xamarin.Build.Download is optional in the restored package graph. Hook
+       its target when present instead of requiring it as a dependency. -->
+  <Target Name="_RemoveDuplicateDownloadedAndroidAars" Condition="$(TargetFramework.Contains('-android')) and '$(XamarinBuildDownloadDir)' != ''" AfterTargets="_XamarinBuildDownloadMasterTarget">
     <ItemGroup>
       <AndroidAarLibrary Remove="@(AndroidAarLibrary)" Condition="$([System.String]::Copy('%(AndroidAarLibrary.Identity)').StartsWith('$(XamarinBuildDownloadDir)', System.StringComparison.OrdinalIgnoreCase))" />
     </ItemGroup>
@@ -327,7 +347,14 @@
     <RuntimeIdentifiers>android-arm64;android-arm</RuntimeIdentifiers>
   </PropertyGroup>
 
-  <PropertyGroup Condition="$(TargetFramework.Contains('-android')) and '$(UseAmapMap)' != 'true' and '$(RuntimeIdentifier)' == ''">
+  <!-- Use one Debug APK for both the x64 emulator and the ARM64 phone in VS.
+       An explicitly supplied RID still selects a single architecture. -->
+  <PropertyGroup Condition="$(TargetFramework.Contains('-android')) and '$(BuildingInsideVisualStudio)' == 'true' and '$(Configuration)' == 'Debug' and ('$(Platform)' == 'AnyCPU' or '$(Platform)' == 'Any CPU') and '$(RuntimeIdentifier)' == ''">
+    <_UseAndroidMultiAbiDebugApk>true</_UseAndroidMultiAbiDebugApk>
+    <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="$(TargetFramework.Contains('-android')) and '$(UseAmapMap)' != 'true' and '$(RuntimeIdentifier)' == '' and '$(_UseAndroidMultiAbiDebugApk)' != 'true'">
     <RuntimeIdentifier>android-x64</RuntimeIdentifier>
   </PropertyGroup>
 
@@ -367,28 +394,41 @@
     <CodesignEntitlements>Platforms\iOS\Entitlements.plist</CodesignEntitlements>
   </PropertyGroup>
 
-  <ItemGroup>
-    <Compile Include="../Shared/ShopOperationsContracts.cs" Link="Models/ShopOperationsContracts.cs" />
-    <Compile Include="../Shared/ShopStockControlContracts.cs" Link="Models/ShopStockControlContracts.cs" />
-  </ItemGroup>
-  <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="Models/StoreCommerceContracts.cs" /></ItemGroup>
-<ItemGroup><Compile Include="../Shared/SupplierContracts.cs" Link="SupplierContracts.cs" /></ItemGroup>
-<ItemGroup><Compile Include="../Shared/CurrencyDisplayContracts.cs" Link="CurrencyDisplayContracts.cs" /></ItemGroup>
-<ItemGroup><Compile Include="../Shared/ShopCoupon.cs" Link="ShopCoupon.cs" /></ItemGroup>
-<ItemGroup><Compile Include="../Shared/ShopBundle.cs" Link="ShopBundle.cs" /></ItemGroup>
-  <ItemGroup>
-    <Compile Include="../ShopHost.Agent/Contracts.cs" Link="Models/shops/SelfHostingContracts.cs" />
-  </ItemGroup>
+  <!-- Run on deployment even when the APK is already up to date. -->
+  <Target Name="ConfigureAndroidDebugReverse"
+          BeforeTargets="_Upload;_DeployApk;Install"
+          DependsOnTargets="EnsureLocalDevelopmentBackend;_ResolveMonoAndroidSdks"
+          Condition="'$(BuildingInsideVisualStudio)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(Configuration)' == 'Debug' and $([MSBuild]::IsOSPlatform('windows')) and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <PropertyGroup>
+      <_DebugAdbExe Condition="'$(AdbToolExe)' == ''">adb.exe</_DebugAdbExe>
+      <_DebugAdbExe Condition="'$(AdbToolExe)' != ''">$(AdbToolExe)</_DebugAdbExe>
+      <_DebugAdbPath>$([System.IO.Path]::Combine('$(AdbToolPath)', '$(_DebugAdbExe)'))</_DebugAdbPath>
+    </PropertyGroup>
+    <Exec Command="&quot;$(SystemRoot)\System32\WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\docs\development\Set-AndroidDebugReverse.ps1&quot; -AdbPath &quot;$(_DebugAdbPath)&quot; -AdbTarget &quot;$(AdbTarget)&quot;"
+          Timeout="15000" ContinueOnError="WarnAndContinue" />
+  </Target>
+
+  <Target Name="EnsureWindowsLocalDevelopmentBackend" BeforeTargets="Build"
+          DependsOnTargets="EnsureLocalDevelopmentBackend"
+          Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
+
+  <Target Name="EnsureLocalDevelopmentBackend" Condition="'$(BuildingInsideVisualStudio)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(Configuration)' == 'Debug' and '$(AutoStartLocalBackend)' == 'true' and $([MSBuild]::IsOSPlatform('windows'))">
+    <PropertyGroup>
+      <_LocalBackendProbeOptions Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">-RequireAndroidEndpoints</_LocalBackendProbeOptions>
+    </PropertyGroup>
+    <Message Importance="high" Text="正在检查本机 Docker 和 eShop 后端，检查通过后启动 ClientApp…" />
+    <Exec Command="&quot;$(SystemRoot)\System32\WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\docs\development\Ensure-ClientBackend.ps1&quot; -RepositoryRoot &quot;$(MSBuildProjectDirectory)\..\..&quot; $(_LocalBackendProbeOptions)" WorkingDirectory="$(MSBuildProjectDirectory)\..\.." Timeout="360000" StdOutEncoding="utf-8" StdErrEncoding="utf-8" />
+  </Target>
   <ItemGroup>
     <Compile Include="../Shared/ShopCapabilityContracts.cs" Link="Models/ShopCapabilityContracts.cs" />
-    <Compile Include="../Shared/ShopOpeningContracts.cs" Link="Models/ShopOpeningContracts.cs" />
-  </ItemGroup>
-  <ItemGroup>
+    <Compile Include="../Shared/ShopOperationsContracts.cs" Link="Models/ShopOperationsContracts.cs" />
     <Compile Include="../Shared/ShopSalesContracts.cs" Link="Models/ShopSalesContracts.cs" />
     <Compile Include="../Shop.API/Operations/ShopPosContracts.cs" Link="Models/ShopPosContracts.cs" />
     <Compile Include="../Shared/ShopProcurementContracts.cs" Link="Models/ShopProcurementContracts.cs" />
     <Compile Include="../Shared/ShopProcurementReceiptContracts.cs" Link="Models/ShopProcurementReceiptContracts.cs" />
     <Compile Include="../Shared/ShopPurchaseReturnContracts.cs" Link="Models/ShopPurchaseReturnContracts.cs" />
+    <Compile Include="../Shared/ShopStockControlContracts.cs" Link="Models/ShopStockControlContracts.cs" />
+    <Compile Include="../Shared/ShopOpeningContracts.cs" Link="Models/ShopOpeningContracts.cs" />
     <Compile Include="../Shared/ShopPurchasingWorkspaceContracts.cs" Link="Models/ShopPurchasingWorkspaceContracts.cs" />
     <Compile Include="../Shared/ShopFundsContracts.cs" Link="Models/ShopFundsContracts.cs" />
     <Compile Include="../Shared/ShopRefundContracts.cs" Link="Models/ShopRefundContracts.cs" />
@@ -399,6 +439,11 @@
     <Compile Include="../Shared/ShopOpenItemContracts.cs" Link="Models/ShopOpenItemContracts.cs" />
     <Compile Include="../Shared/ShopReportContracts.cs" Link="Models/ShopReportContracts.cs" />
   </ItemGroup>
+  <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="Models/StoreCommerceContracts.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../Shared/CurrencyDisplayContracts.cs" Link="CurrencyDisplayContracts.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../Shared/SupplierContracts.cs" Link="SupplierContracts.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../Shared/ShopCoupon.cs" Link="ShopCoupon.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../Shared/ShopBundle.cs" Link="ShopBundle.cs" /></ItemGroup>
   <ItemGroup Condition="$(TargetFramework.Contains('-windows'))">
     <Compile Include="..\Amap.Maui\Services\CoordinateConverter.cs" Link="Services\Maps\CoordinateConverter.cs" />
     <Compile Include="..\Amap.Maui\Services\MapProviderKind.cs" Link="Services\Maps\MapProviderKind.cs" />

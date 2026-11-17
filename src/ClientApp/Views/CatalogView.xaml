@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <views:ContentPageBase
     x:Class="eShop.ClientApp.Views.CatalogView"
     x:Name="CatalogPage"
@@ -8,6 +8,7 @@
     xmlns:mct="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
     xmlns:models="clr-namespace:eShop.ClientApp.Models.Catalog"
     xmlns:shops="clr-namespace:eShop.ClientApp.Services.Shops"
+    xmlns:shopmodels="clr-namespace:eShop.ClientApp.Models.Shops"
     xmlns:templates="clr-namespace:eShop.ClientApp.Views.Templates"
     xmlns:triggers="clr-namespace:eShop.ClientApp.Triggers"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
@@ -37,6 +38,8 @@
                 FontSize="16"
                 Text="{Binding PlatformName}" IsVisible="{Binding IsPlatformMode}"
                 VerticalTextAlignment="Center" />
+            <Button Grid.Column="2" Text="切换店铺" Command="{Binding BrowseShopsCommand}" IsVisible="{Binding IsPlatformMode}"
+                    HorizontalOptions="Start" VerticalOptions="Center" />
             <Label
                 Grid.Column="3"
                 FontSize="14"
@@ -137,9 +140,9 @@
                     <Button Text="前台收银" AutomationId="CatalogShopPos" IsVisible="{Binding CanOpenPos}"
                             Command="{Binding OpenPosCommand}" />
                     <Button Text="装修" AutomationId="CatalogStorefrontEdit" IsVisible="{Binding CanEditStorefront}"
+                            BackgroundColor="#155E63" TextColor="White"
                             Clicked="OpenStorefrontEditor" />
                 </HorizontalStackLayout>
-                            BackgroundColor="#155E63" TextColor="White"
             </VerticalStackLayout>
             <VerticalStackLayout Grid.Row="4" Grid.ColumnSpan="3" IsVisible="{Binding HasFeaturedProducts}" Spacing="3">
                 <Label Text="推荐商品" FontAttributes="Bold" />
@@ -208,7 +211,7 @@
                         HeightRequest="36"
                         HorizontalOptions="Fill"
                         Placeholder="输入搜索内容"
-                        PlaceholderColor="#777777"
+                        PlaceholderColor="{StaticResource PlaceholderTextColor}"
                         ReturnCommand="{Binding SearchCommand}"
                         ReturnType="Search"
                         SemanticProperties.Description="商品搜索输入框"
@@ -278,12 +281,12 @@
                                 ItemsSource="{Binding FilterGroups}"
                                 SelectionMode="None">
                                 <CollectionView.ItemTemplate>
-                                    <DataTemplate>
+                                    <DataTemplate x:DataType="shopmodels:FilterGroupConfiguration">
                                         <VerticalStackLayout Padding="0,2" Spacing="2">
                                             <Label FontAttributes="Bold" Text="{Binding Title}" />
                                             <FlexLayout BindableLayout.ItemsSource="{Binding Options}" Direction="Row" Wrap="Wrap">
                                                 <BindableLayout.ItemTemplate>
-                                                    <DataTemplate>
+                                                    <DataTemplate x:DataType="shopmodels:FilterOptionConfiguration">
                                                         <HorizontalStackLayout Margin="0,0,12,0" Spacing="3">
                                                             <CheckBox Color="Black" HeightRequest="16" WidthRequest="16" />
                                                             <Label FontSize="12" Text="{Binding Label}" VerticalTextAlignment="Center" />
