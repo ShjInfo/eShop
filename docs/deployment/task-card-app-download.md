@@ -58,6 +58,45 @@ ESHOP_ANDROID_KEYPASS    密钥密码（可留空，复用店铺密码）
 
 ## 4. 任务清单
 
+### T0　签名钥匙的处置（先定这个，再打包）
+
+Android 签名**不是** CA 证书：没有第三方签发，系统也不校验公司名或域名。它就是一对自签密钥
+（keystore 文件 + 密码 + 别名），证书主体里的 `CN`/`O`/`OU` 只是展示字段。真正决定一切的是：
+**同一把钥匙必须永久复用**，因为 Android 只允许签名一致的包覆盖安装。
+
+仓库里已有 `eshop-release.keystore`（2026-11-01 随 baseline 提交），csproj 从四个环境变量取
+密码与别名，但**密码只有用户知道**。两条路，二选一：
+
+**A. 找回现有钥匙**（保持升级连续性）
+
+```bash
+keytool -list -v -keystore eshop-release.keystore -storepass <密码>
+# 能列出别名与 SHA-256 指纹，说明密码可用
+```
+
+适用：已经发过测试包给真实设备，且希望对方能覆盖升级。
+
+**B. 重新生成一把**（前提：确认还没发给真实用户）
+
+```bash
+keytool -genkeypair -v -keystore eshop-release.keystore -alias eshop ^
+  -keyalg RSA -keysize 2048 -validity 10000 ^
+  -dname "CN=jieshanghui.cn, OU=Jieshanghui, O=Shanhaijing IT, C=CN"
+```
+
+要点：
+
+- `-dname` **不要用中文**（keytool 与终端编码容易出错），用拼音/英文；公司中文名另行记在文档里；
+- `validity 10000` 天 ≈ 27 年（Google 要求 ≥25 年）；
+- 密码 ≥6 位，storepass 与 keypass 可以相同；
+- 生成后**立刻离线备份**（keystore 与密码分开存放）。钥匙丢了 = 永远无法更新已安装的应用，只能换包名重新发；
+- 建议顺手把 keystore 移出仓库（放密码管理器 + 构建机本地），仓库里只记录指纹与别名，不记密码。
+
+**验收**：`keytool -list -keystore eshop-release.keystore -storepass <密码>` 能列出预期别名，
+且把该别名与密码写入用户提供的签名清单（不进仓库）。
+
+---
+
 ### T1　打包
 
 ```powershell
@@ -173,7 +212,7 @@ map-mall/index.html               # 首页入口（有条件，见 T5）
 
 1. 按 T1–T5 分 commit（打包与上传不产生 commit，产出记录进 PR）。
 2. PR 描述附：publish 输出尾部、`dist\download\` 列表、三条 curl 的实际输出、手机闭环结论。
-3. 列出**需要用户提供/确认**的三项：keystore 密码与别名、站点根路径、首页是否一起更新。
+3. 列出**需要用户提供/确认**的三项：签名钥匙方案（T0 的 A 或 B，含密码与别名）、站点根路径、首页是否一起更新。
 4. 明确写出回滚方式：删掉 `<站点根>/download/` 即可，不影响其它任何东西。
 
 ---
