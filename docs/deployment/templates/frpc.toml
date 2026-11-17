@@ -1,0 +1,30 @@
+serverAddr = "1.94.227.232"
+serverPort = 7000
+
+auth.method = "token"
+auth.token = "REPLACE_WITH_FRPS_TOKEN"
+
+log.to = "frpc.log"
+log.level = "info"
+log.maxDays = 3
+
+[[proxies]]
+name = "platform-gateway"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 8080
+remotePort = 8080
+
+[[proxies]]
+name = "mobile-bff"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 11632
+remotePort = 11632
+
+[[proxies]]
+name = "basket-grpc"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 5221
+remotePort = 5221

@@ -1,0 +1,20 @@
+# frps —— 跑在云服务器 1.94.227.232 上
+bindPort = 7000
+
+# 关键：映射端口只监听本机，公网只经 Nginx 的 443 进来
+proxyBindAddr = "127.0.0.1"
+
+auth.method = "token"
+auth.token = "REPLACE_WITH_LONG_RANDOM_STRING"
+
+# 面板只绑本机，用 SSH 隧道访问，别暴露到公网
+webServer.addr = "127.0.0.1"
+webServer.port = 7500
+webServer.user = "admin"
+webServer.password = "REPLACE_WITH_STRONG_PASSWORD"
+
+transport.maxPoolCount = 10
+
+log.to = "/var/log/frps.log"
+log.level = "info"
+log.maxDays = 7
