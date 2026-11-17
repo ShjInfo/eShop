@@ -112,7 +112,7 @@ foreach ($name in 'eShop-AppHost', 'eShopFrpc') {
 $logDir = Join-Path $repoRoot 'artifacts\logs'
 $latestLog = if (Test-Path -LiteralPath $logDir) { Get-ChildItem -LiteralPath $logDir -Filter 'apphost-*.log' -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1 } else { $null }
 if ($latestLog) {
-    $errors = Select-String -LiteralPath $latestLog.FullName -Pattern 'Unhandled exception|Hosting failed to start' -SimpleMatch:$false -ErrorAction SilentlyContinue
+    $errors = @(Select-String -LiteralPath $latestLog.FullName -Pattern 'Unhandled exception|Hosting failed to start' -ErrorAction SilentlyContinue)
     Add-Result '最近 AppHost 日志' (-not $errors) "$($latestLog.Name)：$($errors.Count) 条致命错误"
 }
 else {
@@ -121,7 +121,7 @@ else {
 
 $results | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
 
-$failed = ($results | Where-Object { $_.结果 -eq 'FAIL' }).Count
+$failed = @($results | Where-Object { $_.结果 -eq 'FAIL' }).Count
 if ($failed -gt 0) {
     Write-Host "$failed 项未通过。" -ForegroundColor Red
     exit 1

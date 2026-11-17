@@ -1,3 +1,3 @@
 @echo off
-rem 部署自检。绕过 AllSigned/Restricted 执行策略，只影响本次进程。
+rem Run health-check.ps1 with execution policy bypass (this process only).
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0health-check.ps1" %*
