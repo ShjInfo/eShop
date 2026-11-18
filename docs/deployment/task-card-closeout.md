@@ -87,7 +87,8 @@ dotnet build src\ClientApp\ClientApp.csproj -c Release -f net10.0-windows10.0.19
 **验收**：连跑两次 `bash deploy/setup-cloud.sh && bash deploy/setup-mobile.sh`，
 第二次零改动（`nginx -T` 前后 diff 为空），服务不中断。
 
-> 顺序建议：等 cert-grpc 卡把 gRPC 站点建好之后再迁，一次性把三个站点都脚本化。
+> **不要等 cert-grpc 卡**（那张卡因华为云工单已搁置）：本次只迁 `gateway` / `mobile` 两个站点，
+> 按同一命名约定为将来的 `conf.d/eshop-grpc-public.conf` 预留位置与 include 方式即可。
 
 ### T3　守护注册（原 T6）
 
