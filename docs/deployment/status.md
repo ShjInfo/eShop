@@ -1,6 +1,6 @@
 # 部署现状（living doc）
 
-> 最后更新：2026-11-18 09:24
+> 最后更新：2026-11-18 10:22
 > 这是**事实快照**，不是任务清单。待办见 `task-card-*.md`。改动部署后请顺手更新本页。
 
 ---
@@ -36,6 +36,11 @@
 | 11-17 | 生成 Cloudflare API Token（Zone.DNS:Edit，限定该 zone） | `/user/tokens/verify` → `active`，zone 查询成功 |
 | 11-18 | 旧 Token 已 Roll 作废（该 Token 曾在会话上下文中出现），新 Token 由用户保管 | 恢复证书卡时先验 `verify` 为 `active` |
 | 11-18 | Android 签名钥匙按方案 B 重建完成（用户执行） | 新 keystore 在仓库外，密码由用户保管 |
+| 11-18 | closeout T1：`XC0045` 逐个补 `x:DataType` 后从 `NoWarn` 撤除；B5 两处修正 | `f9c558a`；全量 Rebuild 0 错误（架构侧复跑确认） |
+| 11-18 | closeout T2：Nginx 网关/移动站点迁到 `conf.d`，`setup-nginx-public-site.sh` 统一管理 | `e25ebe3`；线上 `/gateway/health` 与 `/` 均 200 |
+| 11-18 | closeout T3：两个计划任务注册并处于 `Running`，入口指向仓库内脚本 | 任务状态实测；进程回收后可自恢复 |
+| 11-18 | closeout T4：旧签名库 `git rm --cached` + 忽略规则 + `android-signing.md` | `32370e2`、`615f6a9`；未改写历史 |
+| 11-18 | closeout T5：验收证据落盘约定 `docs/deployment/evidence/` | `8f6f0be` |
 | 11-17 | 修复登录 500：补 Duende 7 的 `LoginUrl` / `LoginReturnUrlParameter` | `d1b6676`、`391964c`；`authorize` → 302 |
 | 11-17 | 修复 ClientApp Release 构建（2 处 XamlC 硬错误 + 模板类型标注 + XC0045 暂压） | `1583cf3`，全量 Rebuild 0 错误 |
 | 11-17 | 启动入口与开机自启固化进仓库，补 basket 5221 隧道 | `0f6d2ab`、`d4907f7`、`391964c` |
@@ -45,7 +50,7 @@
 ## 四、风险与到期项
 
 1. **证书续期通道已废（最高，当前搁置）**：HTTP-01 依赖 80，而 80 被云厂商按未备案拦截（返回 `403` + `Server: ADM/2.1.1`）。两张证书 **2027-02-15** 到期，期间任何一次续期失败都**不会有告警**，到期即全站 HTTPS 失效。修复卡因华为云侧阻塞暂时搁置（2026-11-18 起，工单处理中），**建议不晚于 2027-01-15 恢复**。
-2. **开发机单点**：后端全在本机 Aspire 进程里，断电/断网/休眠 = 全站不可用；且进程被回收过一次（中断 25 分钟）。→ `task-card-closeout.md` 的守护项
+2. **开发机单点**：后端全在本机 Aspire 进程里，断电/断网/休眠 = 全站不可用。守护已就位（两个计划任务 `Running`，进程回收后自恢复），但"单点"本身未解决——上服务器才根治。
 3. **22 端口对 `0.0.0.0/0` 开放且 root 密码可登录**：建议只留密钥、或安全组限制来源。
 4. **购物车公网不可用**：5221 隧道已通，但 `grpc.jieshanghui.cn` 没有 443 站点，App 加购会失败。
 5. **未备案**：80 端口不可用，国内访问只能走 443；备案需 7–20 个工作日，不再阻塞证书（已走 DNS-01）。
@@ -56,10 +61,10 @@
 |---|---|---|---|
 | `task-card-cert-grpc.md` | 泛域名证书（DNS-01）、三站点换证书、gRPC 入口 | Token 已就绪 | **⏸ 搁置**：华为云侧阻塞，工单处理中 |
 | `task-card-app-download.md` | 打 APK、上传下载页（T0 钥匙已完成） | keystore 密码由用户保管 | 可做（上传依赖服务器） |
-| `task-card-closeout.md` | 客户端收尾、站点脚本化、守护注册、旧签名库出库、证据落盘、生产发布演练 | 无（T6 等华为云工单） | T1–T5 可做，T6 阻塞 |
-| `task-card-app-selfupdate.md` | App 自我更新（Android + Windows 自查/下载/校验/安装） | 签名钥匙（已完成） | 实现已提交，待验收 |
+| `task-card-closeout.md` | 客户端收尾、站点脚本化、守护注册、旧签名库出库、证据落盘、生产发布演练 | 无 | **T1–T5 已完成**，T6 阻塞（等工单） |
+| `task-card-app-selfupdate.md` | App 自我更新（Android + Windows 自查/下载/校验/安装） | 签名钥匙（已完成） | 已实现并验收，生产未演练 |
 | `task-card-app-selfupdate-followup.md` | Windows 端验收、12 条证据、仓库卫生复核 | 自更新实现 | 已完成（b02ad57） |
-| `task-card-dev-update-loop.md` | 开发期发布更新的便利化（凭据保管、自动递增、一条命令、清理） | 自更新已验收 | 可做 |
+| `task-card-dev-update-loop.md` | 开发期发布更新的便利化（凭据保管、自动递增、一条命令、清理） | 自更新已验收 | 待送入（closeout 已清） |
 
 ## 六、常用命令（本机）
 

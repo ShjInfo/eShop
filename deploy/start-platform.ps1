@@ -8,7 +8,6 @@
 
     对外地址从 src/eShop.AppHost/appsettings.json 读取：
         PlatformGateway:PublicUrl   例如 https://jieshanghui.cn
-        MobileBff:PublicHost        例如 m.jieshanghui.cn
     优先级：命令行参数 > 环境变量 > appsettings.json。
 
     为什么必须走这里：
@@ -19,8 +18,6 @@
 
 .PARAMETER PublicUrl
     对外站点地址，末尾斜杠会被去掉，必须是无路径的 https。
-.PARAMETER MobileHost
-    移动 BFF 的公网主机名，会并入网关 AllowedHosts。
 .PARAMETER Configuration
     Release（默认）或 Debug。
 .PARAMETER CheckOnly
@@ -37,7 +34,6 @@
 [CmdletBinding()]
 param(
     [string]$PublicUrl,
-    [string]$MobileHost,
     [ValidateSet('Release', 'Debug')][string]$Configuration = 'Release',
     [int]$RestartDelaySeconds = 15,
     [switch]$CheckOnly,
@@ -83,15 +79,6 @@ if ([string]::IsNullOrWhiteSpace($PublicUrl)) {
     }
 }
 
-if ([string]::IsNullOrWhiteSpace($MobileHost)) {
-    if (-not [string]::IsNullOrWhiteSpace($env:MobileBff__PublicHost)) {
-        $MobileHost = $env:MobileBff__PublicHost
-    }
-    else {
-        $MobileHost = Get-ConfigValue $config 'MobileBff:PublicHost'
-    }
-}
-
 if ([string]::IsNullOrWhiteSpace($PublicUrl)) {
     throw "未能确定对外地址：$settings 缺少 PlatformGateway:PublicUrl，也没有 -PublicUrl 参数或 PlatformGateway__PublicUrl 环境变量。"
 }
@@ -103,16 +90,8 @@ if (-not [Uri]::TryCreate($PublicUrl, [UriKind]::Absolute, [ref]$parsed) -or
     throw "PublicUrl 必须是无路径的 HTTPS 地址（例如 https://jieshanghui.cn），当前值：$PublicUrl"
 }
 
-if ($MobileHost) {
-    $MobileHost = $MobileHost.Trim()
-    if ([Uri]::CheckHostName($MobileHost) -ne [UriHostNameType]::Dns) {
-        throw "MobileBff:PublicHost 必须是 DNS 主机名（例如 m.jieshanghui.cn），当前值：$MobileHost"
-    }
-}
-
 Write-Host "对外地址 (PlatformGateway:PublicUrl) : $PublicUrl"
 Write-Host "身份 issuer                          : $PublicUrl/identity"
-Write-Host "移动端主机 (MobileBff:PublicHost)    : $(if ($MobileHost) { $MobileHost } else { '(未配置)' })"
 Write-Host "构建配置                             : $Configuration"
 Write-Host "项目文件                             : $project"
 Write-Host "日志目录                             : $logDir"
@@ -127,12 +106,8 @@ if ($CheckOnly) {
 }
 
 $env:PlatformGateway__PublicUrl = $PublicUrl
-if ($MobileHost) {
-    $env:MobileBff__PublicHost = $MobileHost
-}
-else {
-    Remove-Item Env:\MobileBff__PublicHost -ErrorAction SilentlyContinue
-}
+# 网关不再消费移动域名；这里清掉可能从父进程继承的旧值，避免误导。
+Remove-Item Env:\MobileBff__PublicHost -ErrorAction SilentlyContinue
 # AppHost 启动时会再清一次；这里先清，避免从父进程继承后污染所有子项目。
 Remove-Item Env:\AllowedHosts -ErrorAction SilentlyContinue
 
