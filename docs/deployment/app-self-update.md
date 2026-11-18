@@ -61,6 +61,8 @@ Android 下载并校验后会打开系统安装界面，用户需手动确认。
 
 ## 验收记录（2026-11-18）
 
+原始文件复核：尚保留本机 `artifacts/win-selfupdate-https/verified-apply.log`；其余原始取证文件未归档，见下文已有摘录。
+
 验收使用本机 Windows HTTPS 目录 `https://localhost:18444/`，Android 使用 USB 转发的独立目录 `https://localhost:18443/` 和验收包名 `com.companyname.eshop.updateacceptance`。以下为实测日志、命令输出和界面文字摘录。所有测试包留在本机，生产站点未参与。
 
 ### 1. 版本代码一致
