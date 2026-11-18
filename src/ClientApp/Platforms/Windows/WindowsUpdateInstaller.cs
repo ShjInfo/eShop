@@ -52,7 +52,13 @@ internal sealed class WindowsUpdateInstaller : IUpdateInstaller
                 await source.CopyToAsync(target);
 
             var shell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-            var start = new ProcessStartInfo(shell) { UseShellExecute = false, CreateNoWindow = true };
+            var start = new ProcessStartInfo(shell)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                // Do not hold the installed directory open while the updater renames it.
+                WorkingDirectory = Path.GetDirectoryName(script)
+            };
             foreach (var argument in new[]
             {
                 "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
