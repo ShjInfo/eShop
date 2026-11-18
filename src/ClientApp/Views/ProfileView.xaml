@@ -566,7 +566,7 @@
                                             <Button
                                                 Grid.Column="1"
                                                 Margin="0"
-                                                Command="{Binding Source={x:Reference RootPage}, Path=BindingContext.ViewAddressOrdersCommand}"
+                                                Command="{Binding ViewAddressOrdersCommand, Source={RelativeSource AncestorType={x:Type viewmodels:ProfileViewModel}}, x:DataType=viewmodels:ProfileViewModel}"
                                                 CommandParameter="{Binding .}"
                                                 IsEnabled="{Binding HasOrders}"
                                                 Style="{StaticResource LinkButtonStyle}"
@@ -586,18 +586,18 @@
                                             JustifyContent="Start"
                                             Wrap="Wrap">
                                             <Button
-                                                Command="{Binding Source={x:Reference RootPage}, Path=BindingContext.EditAddressCommand}"
+                                                Command="{Binding EditAddressCommand, Source={RelativeSource AncestorType={x:Type viewmodels:ProfileViewModel}}, x:DataType=viewmodels:ProfileViewModel}"
                                                 CommandParameter="{Binding .}"
                                                 Style="{StaticResource GhostButtonStyle}"
                                                 Text="编辑" />
                                             <Button
-                                                Command="{Binding Source={x:Reference RootPage}, Path=BindingContext.SetDefaultAddressCommand}"
+                                                Command="{Binding SetDefaultAddressCommand, Source={RelativeSource AncestorType={x:Type viewmodels:ProfileViewModel}}, x:DataType=viewmodels:ProfileViewModel}"
                                                 CommandParameter="{Binding .}"
                                                 IsVisible="{Binding IsDefault, Converter={StaticResource InverseBoolConverter}}"
                                                 Style="{StaticResource GhostButtonStyle}"
                                                 Text="设为默认" />
                                             <Button
-                                                Command="{Binding Source={x:Reference RootPage}, Path=BindingContext.DeleteAddressCommand}"
+                                                Command="{Binding DeleteAddressCommand, Source={RelativeSource AncestorType={x:Type viewmodels:ProfileViewModel}}, x:DataType=viewmodels:ProfileViewModel}"
                                                 CommandParameter="{Binding .}"
                                                 IsEnabled="{Binding HasOrders, Converter={StaticResource InverseBoolConverter}}"
                                                 Style="{StaticResource DangerLinkButtonStyle}"

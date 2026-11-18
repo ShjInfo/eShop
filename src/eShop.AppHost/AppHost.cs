@@ -156,13 +156,6 @@ var gatewayListenUrl = $"http://127.0.0.1:{gatewayPort}";
 var gatewayHosts = new List<string> { "localhost", "127.0.0.1", "[::1]" };
 if (Uri.TryCreate(gatewayPublicUrl, UriKind.Absolute, out var gatewayOrigin))
     gatewayHosts.Add(gatewayOrigin.IdnHost);
-var mobileHost = builder.Configuration["MobileBff:PublicHost"]?.Trim();
-if (!string.IsNullOrEmpty(mobileHost))
-{
-    if (Uri.CheckHostName(mobileHost) != UriHostNameType.Dns)
-        throw new InvalidOperationException("MobileBff:PublicHost must be a DNS hostname.");
-    gatewayHosts.Add(mobileHost);
-}
 var platformGateway = builder.AddDotnetProject("platform-gateway", "../PlatformGateway", options => options.ExcludeLaunchProfile = true)
     .WithHttpEndpoint(port: gatewayPort, targetPort: gatewayPort, isProxied: false)
     .WithEnvironment("Urls", gatewayListenUrl)

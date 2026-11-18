@@ -61,11 +61,11 @@
         <Label Text="{Binding ProductName}" FontAttributes="Bold"/>
         <Label Text="{Binding RatingText}"/>
         <Label Text="{Binding UpdatedOnLocal, StringFormat='评价时间：{0:yyyy-MM-dd HH:mm:ss}'}"
-               IsVisible="{Binding IsManagement, Source={RelativeSource AncestorType={x:Type vm:ShopProductReviewsViewModel}}}"/>
+               IsVisible="{Binding IsManagement, Source={RelativeSource AncestorType={x:Type vm:ShopProductReviewsViewModel}}, x:DataType=vm:ShopProductReviewsViewModel}"/>
         <Label Text="{Binding Comment}" LineBreakMode="WordWrap"/>
         <Label Text="{Binding Reply, StringFormat='店铺回复：{0}'}" IsVisible="{Binding HasReply}" LineBreakMode="WordWrap"/>
         <HorizontalStackLayout Spacing="8"
-                IsVisible="{Binding IsManagement, Source={RelativeSource AncestorType={x:Type vm:ShopProductReviewsViewModel}}}">
+                IsVisible="{Binding IsManagement, Source={RelativeSource AncestorType={x:Type vm:ShopProductReviewsViewModel}}, x:DataType=vm:ShopProductReviewsViewModel}">
          <Button Text="回复 / 编辑回复" Clicked="OnReplyClicked"/>
          <Button Text="删除回复" IsVisible="{Binding HasReply}" Clicked="OnDeleteReplyClicked"/>
         </HorizontalStackLayout>

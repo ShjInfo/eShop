@@ -46,12 +46,7 @@
     <MauiEnableXamlCBindingWithSourceCompilation>true</MauiEnableXamlCBindingWithSourceCompilation>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <!-- Linked shop contracts carry nullable annotations. The legacy client compiles without a nullable context. -->
-    <!--
-      XC0045：启用 MauiEnableXamlCBindingWithSourceCompilation 后，带 Source={RelativeSource AncestorType=...}
-      的模板绑定也会被编译器按 x:DataType（列表项类型）校验，于是把上移到 ViewModel 的命令/属性判成"不存在"。
-      这些绑定运行时由祖先绑定解析，功能正常，属编译期误报；逐个补 x:DataType 属重构，另开卡处理。
-    -->
-    <NoWarn>$(NoWarn);XC0103;XC0618;CS8632;XC0045</NoWarn>
+    <NoWarn>$(NoWarn);XC0103;XC0618;CS8632</NoWarn>
 
     <!-- Display name -->
     <ApplicationTitle>街商汇</ApplicationTitle>

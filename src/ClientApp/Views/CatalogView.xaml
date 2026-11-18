@@ -323,7 +323,7 @@
                                                 Text="{Binding Value.Brand}"
                                                 TextColor="Black">
                                                 <Label.GestureRecognizers>
-                                                    <TapGestureRecognizer Command="{Binding Source={x:Reference CatalogPage}, Path=BindingContext.SelectCatalogBrandCommand}" CommandParameter="{Binding Value}" />
+                                                    <TapGestureRecognizer Command="{Binding SelectCatalogBrandCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}" CommandParameter="{Binding Value}" />
                                                 </Label.GestureRecognizers>
                                             </Label>
                                             <CheckBox
@@ -360,7 +360,7 @@
                                                 Text="{Binding Value.Type}"
                                                 TextColor="Black">
                                                 <Label.GestureRecognizers>
-                                                    <TapGestureRecognizer Command="{Binding Source={x:Reference CatalogPage}, Path=BindingContext.SelectCatalogTypeCommand}" CommandParameter="{Binding Value}" />
+                                                    <TapGestureRecognizer Command="{Binding SelectCatalogTypeCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}" CommandParameter="{Binding Value}" />
                                                 </Label.GestureRecognizers>
                                             </Label>
                                             <CheckBox
@@ -416,7 +416,7 @@
                 <Button
                     Padding="8,6"
                     BackgroundColor="Transparent"
-                    Command="{Binding Source={x:Reference CatalogPage}, Path=BindingContext.SelectSearchFieldCommand}"
+                    Command="{Binding SelectSearchFieldCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}"
                     CommandParameter="商品"
                     Clicked="SearchScopeOptionClicked"
                     FontSize="12"
@@ -425,7 +425,7 @@
                 <Button
                     Padding="8,6"
                     BackgroundColor="Transparent"
-                    Command="{Binding Source={x:Reference CatalogPage}, Path=BindingContext.SelectSearchFieldCommand}"
+                    Command="{Binding SelectSearchFieldCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}"
                     CommandParameter="品牌"
                     Clicked="SearchScopeOptionClicked"
                     FontSize="12"
@@ -434,7 +434,7 @@
                 <Button
                     Padding="8,6"
                     BackgroundColor="Transparent"
-                    Command="{Binding Source={x:Reference CatalogPage}, Path=BindingContext.SelectSearchFieldCommand}"
+                    Command="{Binding SelectSearchFieldCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}"
                     CommandParameter="店铺"
                     Clicked="SearchScopeOptionClicked"
                     FontSize="12"
@@ -443,7 +443,7 @@
                 <Button
                     Padding="8,6"
                     BackgroundColor="Transparent"
-                    Command="{Binding Source={x:Reference CatalogPage}, Path=BindingContext.SelectSearchFieldCommand}"
+                    Command="{Binding SelectSearchFieldCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}"
                     CommandParameter="类别"
                     Clicked="SearchScopeOptionClicked"
                     FontSize="12"

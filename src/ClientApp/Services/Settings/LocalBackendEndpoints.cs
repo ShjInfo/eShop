@@ -18,9 +18,12 @@ internal static class LocalBackendEndpoints
             ? fallback
             : saved;
 
-    private static string ReadBuildEndpoint(string key) =>
-        typeof(LocalBackendEndpoints).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+    private static string ReadBuildEndpoint(string key)
+    {
+        var value = typeof(LocalBackendEndpoints).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(attribute => attribute.Key == key)?.Value;
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
 
     private static string PlatformHost =>
         DeviceInfo.Platform == DevicePlatform.Android && DeviceInfo.Current.DeviceType == DeviceType.Virtual

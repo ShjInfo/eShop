@@ -13,7 +13,7 @@
                 <DataTemplate x:DataType="viewmodels:CatalogBrandSelectionViewModel">
                     <Button
                         Margin="4"
-                        Command="{Binding Source={x:Reference Root}, Path=BindingContext.SelectCatalogBrandCommand}"
+                        Command="{Binding SelectCatalogBrandCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}"
                         CommandParameter="{Binding Value}"
                         Style="{StaticResource TransparentButtonStyle}"
                         Text="{Binding Value.Brand}" />
@@ -26,7 +26,7 @@
                 <DataTemplate x:DataType="viewmodels:CatalogTypeSelectionViewModel">
                     <Button
                         Margin="4"
-                        Command="{Binding Source={x:Reference Root}, Path=BindingContext.SelectCatalogTypeCommand}"
+                        Command="{Binding SelectCatalogTypeCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}"
                         CommandParameter="{Binding Value}"
                         Style="{StaticResource TransparentButtonStyle}"
                         Text="{Binding Value.Type}" />

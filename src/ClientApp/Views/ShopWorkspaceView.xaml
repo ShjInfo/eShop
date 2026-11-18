@@ -21,7 +21,7 @@
    <BindableLayout.ItemTemplate><DataTemplate x:DataType="shop:ShopDirectoryEntry">
     <Border Padding="12" Stroke="#26834A" StrokeShape="RoundRectangle 8"><VerticalStackLayout Spacing="6">
      <Label Text="{Binding Name}" FontAttributes="Bold"/><Label Text="{Binding CategoryName}"/><Label Text="{Binding Address}"/>
-     <Button Text="进入店铺" Style="{StaticResource Action}" Command="{Binding OpenShopCommand,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" CommandParameter="{Binding .}"/>
+     <Button Text="进入店铺" Style="{StaticResource Action}" Command="{Binding OpenShopCommand, Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}, x:DataType=vm:ShopWorkspaceViewModel}" CommandParameter="{Binding .}"/>
     </VerticalStackLayout></Border>
    </DataTemplate></BindableLayout.ItemTemplate>
   </VerticalStackLayout>
@@ -212,7 +212,7 @@
        <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="6">
         <VerticalStackLayout><Label Text="起购数量" FontSize="12"/><Entry Text="{Binding MinimumQuantity}" Keyboard="Numeric"/></VerticalStackLayout>
         <VerticalStackLayout Grid.Column="1"><Label Text="阶梯单价" FontSize="12"/><Entry Text="{money:Money UnitPrice, Edit=True}"/></VerticalStackLayout>
-        <Button Grid.Column="2" Text="删除" Command="{Binding RemoveQuantityPriceCommand,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" CommandParameter="{Binding .}"/>
+        <Button Grid.Column="2" Text="删除" Command="{Binding RemoveQuantityPriceCommand, Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}, x:DataType=vm:ShopWorkspaceViewModel}" CommandParameter="{Binding .}"/>
        </Grid>
       </DataTemplate></BindableLayout.ItemTemplate>
      </VerticalStackLayout>
@@ -279,12 +279,12 @@
         </VerticalStackLayout>
         <VerticalStackLayout Grid.Column="2"><Label Text="属性加减价" FontSize="12"/><Entry Text="{money:Money Adjustment, Edit=True}"/></VerticalStackLayout>
         <HorizontalStackLayout Grid.Column="3"><CheckBox IsChecked="{Binding IsSelected}"/><Label Text="加入组合" VerticalOptions="Center"/></HorizontalStackLayout>
-        <Button Grid.Column="4" Text="删除" Command="{Binding RemoveVariantValueCommand,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" CommandParameter="{Binding .}"/>
+        <Button Grid.Column="4" Text="删除" Command="{Binding RemoveVariantValueCommand, Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}, x:DataType=vm:ShopWorkspaceViewModel}" CommandParameter="{Binding .}"/>
         <FlexLayout Grid.Row="1" Grid.ColumnSpan="5" IsVisible="{Binding IsLinked}" Wrap="Wrap" AlignItems="Center">
          <CheckBox IsChecked="{Binding Settings.Required}" SemanticProperties.Description="此商品的该属性必填"/>
          <Label Text="必填" VerticalOptions="Center" Margin="0,0,12,0"/>
          <Picker Title="显示控件" ItemsSource="{Binding Settings.Controls}" SelectedIndex="{Binding Settings.Control}" Margin="0,0,8,0"/>
-         <Button Text="新增选项" Command="{Binding AddLinkedAttributeValueCommand,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" CommandParameter="{Binding .}"/>
+         <Button Text="新增选项" Command="{Binding AddLinkedAttributeValueCommand, Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}, x:DataType=vm:ShopWorkspaceViewModel}" CommandParameter="{Binding .}"/>
         </FlexLayout>
        </Grid>
       </DataTemplate></BindableLayout.ItemTemplate>
@@ -297,7 +297,7 @@
         <Label Text="{Binding Description}" VerticalOptions="Center" LineBreakMode="WordWrap"/>
         <VerticalStackLayout Grid.Column="1"><Label Text="组合加减价" FontSize="12"/><Entry Text="{money:Money Adjustment, Edit=True}"/></VerticalStackLayout>
         <Label Grid.Column="2" Text="{money:Money EffectivePrice, Prefix='组合试算单价：'}" VerticalOptions="Center"/>
-        <Button Grid.Column="3" Text="删除" Command="{Binding RemoveVariantCombinationCommand,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" CommandParameter="{Binding .}"/>
+        <Button Grid.Column="3" Text="删除" Command="{Binding RemoveVariantCombinationCommand, Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}, x:DataType=vm:ShopWorkspaceViewModel}" CommandParameter="{Binding .}"/>
        </Grid>
       </DataTemplate></BindableLayout.ItemTemplate>
      </VerticalStackLayout>
@@ -363,10 +363,10 @@
       <Image Source="{Binding Photo}" IsVisible="{Binding HasPhoto}" HeightRequest="120" Aspect="AspectFit"/>
       <Label Text="{Binding Name}" FontAttributes="Bold"/><Label Text="{money:Money Price, Prefix='价格：'}"/>
       <Label Text="{Binding DisplayQuantity,StringFormat='库存：{0:0.####}'}"/><Label Text="{Binding StatusText}"/>
-      <Button Text="查看详情" Style="{StaticResource Action}" Command="{Binding DetailsCommand,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" CommandParameter="{Binding .}"/>
-      <Button Text="商品评价" IsVisible="{Binding IsCustomerBrowse,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" Style="{StaticResource Action}" Clicked="OnProductReviewsClicked"/>
-      <Button Text="加入购物车" IsEnabled="{Binding CanPurchase}" IsVisible="{Binding IsCustomerBrowse,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" Style="{StaticResource Action}" Command="{Binding AddToCartCommand,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" CommandParameter="{Binding .}"/>
-      <HorizontalStackLayout Spacing="10" IsVisible="{Binding CanManage,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}">
+      <Button Text="查看详情" Style="{StaticResource Action}" Command="{Binding DetailsCommand, Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}, x:DataType=vm:ShopWorkspaceViewModel}" CommandParameter="{Binding .}"/>
+      <Button Text="商品评价" IsVisible="{Binding IsCustomerBrowse, Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}, x:DataType=vm:ShopWorkspaceViewModel}" Style="{StaticResource Action}" Clicked="OnProductReviewsClicked"/>
+      <Button Text="加入购物车" IsEnabled="{Binding CanPurchase}" IsVisible="{Binding IsCustomerBrowse, Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}, x:DataType=vm:ShopWorkspaceViewModel}" Style="{StaticResource Action}" Command="{Binding AddToCartCommand, Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}, x:DataType=vm:ShopWorkspaceViewModel}" CommandParameter="{Binding .}"/>
+      <HorizontalStackLayout Spacing="10" IsVisible="{Binding CanManage, Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}, x:DataType=vm:ShopWorkspaceViewModel}">
        <Button Text="编辑" Style="{StaticResource Action}" Clicked="OnEditProductClicked"/>
        <Button Text="{Binding PublicationActionText}" Style="{StaticResource Action}" Clicked="OnTogglePublicationClicked"/>
        <Button Text="删除" Style="{StaticResource Action}" Clicked="OnDeleteProductClicked"/>
@@ -456,9 +456,9 @@
       </Label>
       </VerticalStackLayout>
       <FlexLayout Grid.Row="2" Grid.Column="1" Wrap="Wrap" JustifyContent="End">
-       <Button Text="编辑" Style="{StaticResource Action}" Margin="0,0,8,4" IsVisible="{Binding CanManage,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" Clicked="OnEditProductClicked"/>
-       <Button Text="{Binding PublicationActionText}" Style="{StaticResource Action}" Margin="0,0,8,4" IsVisible="{Binding CanManage,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" Clicked="OnTogglePublicationClicked"/>
-       <Button Text="删除" Style="{StaticResource Action}" Margin="0,0,8,4" IsVisible="{Binding CanManage,Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}}" Clicked="OnDeleteProductClicked"/>
+       <Button Text="编辑" Style="{StaticResource Action}" Margin="0,0,8,4" IsVisible="{Binding CanManage, Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}, x:DataType=vm:ShopWorkspaceViewModel}" Clicked="OnEditProductClicked"/>
+       <Button Text="{Binding PublicationActionText}" Style="{StaticResource Action}" Margin="0,0,8,4" IsVisible="{Binding CanManage, Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}, x:DataType=vm:ShopWorkspaceViewModel}" Clicked="OnTogglePublicationClicked"/>
+       <Button Text="删除" Style="{StaticResource Action}" Margin="0,0,8,4" IsVisible="{Binding CanManage, Source={RelativeSource AncestorType={x:Type vm:ShopWorkspaceViewModel}}, x:DataType=vm:ShopWorkspaceViewModel}" Clicked="OnDeleteProductClicked"/>
       </FlexLayout>
      </Grid>
      </Grid>
