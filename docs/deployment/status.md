@@ -1,6 +1,6 @@
 # 部署现状（living doc）
 
-> 最后更新：2026-11-18 06:45
+> 最后更新：2026-11-18 08:46
 > 这是**事实快照**，不是任务清单。待办见 `task-card-*.md`。改动部署后请顺手更新本页。
 
 ---
@@ -57,7 +57,8 @@
 | `task-card-cert-grpc.md` | 泛域名证书（DNS-01）、三站点换证书、gRPC 入口 | Token 已就绪 | **⏸ 搁置**：华为云侧阻塞，工单处理中 |
 | `task-card-app-download.md` | 打 APK、上传下载页（T0 钥匙已完成） | keystore 密码由用户保管 | 可做（上传依赖服务器） |
 | `task-card-closeout.md` | 客户端收尾（B5/XC0045）、站点脚本化、守护注册 | 无 | 可做（T1/T3 纯本机） |
-| `task-card-app-selfupdate.md` | App 自我更新（Android + Windows 自查/下载/校验/安装） | 签名钥匙（已完成） | 可做 |
+| `task-card-app-selfupdate.md` | App 自我更新（Android + Windows 自查/下载/校验/安装） | 签名钥匙（已完成） | 实现已提交，待验收 |
+| `task-card-app-selfupdate-followup.md` | Windows 端验收、12 条证据、仓库卫生复核 | 自更新实现 | 可做 |
 
 ## 六、常用命令（本机）
 
