@@ -50,6 +50,29 @@ internal sealed class AppUpdatePage : ContentPage
         Content = new ScrollView { Content = content };
     }
 
+    internal AppUpdatePage(string title, string message)
+    {
+        Title = title;
+        var confirm = new Button { Text = "确定" };
+        confirm.Clicked += async (_, _) => await CloseAsync();
+        Content = new ScrollView
+        {
+            Content = new VerticalStackLayout
+            {
+                Padding = new Thickness(24, 32),
+                Spacing = 14,
+                MaximumWidthRequest = 520,
+                HorizontalOptions = LayoutOptions.Fill,
+                Children =
+                {
+                    new Label { Text = title, FontSize = 26, FontAttributes = FontAttributes.Bold },
+                    new Label { Text = message, LineBreakMode = LineBreakMode.WordWrap },
+                    confirm
+                }
+            }
+        };
+    }
+
     internal Task Completed => _completion.Task;
 
     protected override bool OnBackButtonPressed()

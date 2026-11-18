@@ -89,7 +89,12 @@ public sealed class AppUpdateService
 #if WINDOWS
             WindowsUpdateInstaller.ReportReady();
             if (WindowsUpdateInstaller.TakeFailureNotice())
-                await host.DisplayAlertAsync("更新失败", "已尝试恢复原版本。详情见安装目录下的 update\\apply.log。", "确定");
+            {
+                var notice = new AppUpdatePage("更新失败", "已尝试恢复原版本。详情见安装目录下的 update\\apply.log。");
+                await host.Navigation.PushModalAsync(notice);
+                await notice.Completed;
+                return;
+            }
 #endif
             var check = await CheckAsync(manual);
             if (check.Kind == UpdateKind.NoUpdate)
