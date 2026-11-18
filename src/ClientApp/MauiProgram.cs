@@ -125,6 +125,7 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddSingleton<ILoggerProvider,eShop.ClientApp.Services.Diagnostics.ClientErrorLoggerProvider>();
         mauiAppBuilder.Logging.AddFilter<eShop.ClientApp.Services.Diagnostics.ClientErrorLoggerProvider>(null,LogLevel.Trace);
         mauiAppBuilder.Services.AddSingleton<ISettingsService, SettingsService>();
+        mauiAppBuilder.Services.AddSingleton<CustomerContext>();
         mauiAppBuilder.Services.AddSingleton<INavigationService, MauiNavigationService>();
         mauiAppBuilder.Services.AddSingleton<IDialogService, DialogService>();
         mauiAppBuilder.Services.AddSingleton<IUserFeedbackService, UserFeedbackService>();
@@ -141,7 +142,7 @@ public static class MauiProgram
                 var browser = sp.GetRequiredService<IBrowser>();
                 var settingsService = sp.GetRequiredService<ISettingsService>();
                 var debugHttpHandler = sp.GetKeyedService<HttpMessageHandler>("DebugHttpMessageHandler");
-                return new IdentityService(browser, settingsService, debugHttpHandler, sp.GetRequiredService<eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore>());
+                return new IdentityService(browser, settingsService, debugHttpHandler, sp.GetRequiredService<eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore>(), sp.GetRequiredService<CustomerContext>());
             });
         mauiAppBuilder.Services.AddSingleton<IFixUriService, FixUriService>();
         mauiAppBuilder.Services.AddSingleton<ILocationService, LocationService>();

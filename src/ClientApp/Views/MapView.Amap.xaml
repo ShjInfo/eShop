@@ -18,8 +18,13 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:views="clr-namespace:eShop.ClientApp.Views"
     xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
-    Title="地图"
+    Title=""
+    Shell.BackgroundColor="{DynamicResource CatalogBackgroundColor}"
+    Shell.NavBarHasShadow="False"
     x:DataType="vm:MapViewModel">
+    <Shell.TitleView>
+        <views:CustomerHeaderView />
+    </Shell.TitleView>
     <!-- 隐私同意界面 / 地图控件 / 拒绝提示，三者按同意状态择一填入此容器。
          用 ContentView 而非 Grid：需要 Content 属性来整体替换内容。 -->
     <Grid>
@@ -28,7 +33,10 @@
             <Label Padding="8" BackgroundColor="{AppThemeBinding Light=White, Dark=#222222}"
                    Text="{Binding QuotaHint}" IsVisible="{Binding HasQuota}" />
             <Label Padding="8" BackgroundColor="{AppThemeBinding Light=White, Dark=#222222}"
-                   Text="{Binding Error}" IsVisible="{Binding HasError}" />
+                   Text="{Binding MapNotice}" IsVisible="{Binding HasMapNotice}" />
+            <Picker Title="周边范围" ItemsSource="{Binding RadiusOptions}" SelectedItem="{Binding RadiusMeters, Mode=OneWay}"
+                    ItemDisplayBinding="{Binding ., StringFormat='{0} 米'}" SelectedIndexChanged="OnRadiusSelected"
+                    BackgroundColor="{AppThemeBinding Light=White, Dark=#222222}" />
         </VerticalStackLayout>
         <Button Margin="16" HorizontalOptions="Start" VerticalOptions="End" Text="加载更多店铺"
                 IsVisible="{Binding HasMore}" Command="{Binding LoadMoreCommand}" />

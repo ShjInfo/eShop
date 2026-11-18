@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.RateLimiting;
 
 eShop.Shop.API.ShopSchemaMigrator.ValidateResources(typeof(Program).Assembly);
 
@@ -36,6 +37,16 @@ builder.Services.AddHttpClient("PlatformMessageAccess", client => client.Timeout
 builder.Services.AddHttpClient("CurrencyReferenceRates",client=>client.Timeout=TimeSpan.FromSeconds(15));
 builder.Services.AddSingleton<EcbCurrencyRateProvider>();
 builder.Services.AddProblemDetails();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter("public-nearby", limiter =>
+    {
+        limiter.PermitLimit = 300;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+    });
+});
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<PlatformAdminRepository>();
 builder.Services.AddSingleton<ShopProvisioningService>();
@@ -60,6 +71,7 @@ app.UseExceptionHandler();
 app.UseAuthentication();
 app.Use(PlatformAdminIdentityDiagnostics.CheckAsync);
 app.UseAuthorization();
+app.UseRateLimiter();
 app.UseMiddleware<QuotaMiddleware>();
 app.MapQuotaAdminPages();
 app.MapShopApplications();

@@ -19,10 +19,10 @@
     <EshopIdentityBase Condition="'$(EshopIdentityBase)' == ''">https://jieshanghui.cn/identity</EshopIdentityBase>
     <EshopBasketBase Condition="'$(EshopBasketBase)' == ''">https://grpc.jieshanghui.cn</EshopBasketBase>
   </PropertyGroup>
-  <ItemGroup Condition="'$(Configuration)' == 'Release'">
-    <AssemblyMetadata Include="EshopApiBase" Value="$(EshopApiBase)" />
-    <AssemblyMetadata Include="EshopIdentityBase" Value="$(EshopIdentityBase)" />
-    <AssemblyMetadata Include="EshopBasketBase" Value="$(EshopBasketBase)" />
+  <ItemGroup>
+    <AssemblyMetadata Include="EshopApiBase" Value="$(EshopApiBase)" Condition="'$(EshopApiBase)' != ''" />
+    <AssemblyMetadata Include="EshopIdentityBase" Value="$(EshopIdentityBase)" Condition="'$(EshopIdentityBase)' != ''" />
+    <AssemblyMetadata Include="EshopBasketBase" Value="$(EshopBasketBase)" Condition="'$(EshopBasketBase)' != ''" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -187,6 +187,8 @@
       <Color>#FFF8ED</Color>
       <BaseSize>320,113</BaseSize>
     </MauiSplashScreen>
+
+    <MauiImage Condition="$(TargetFramework.Contains('-android'))" Include="Resources\Splash\splash_android.png" BaseSize="360,450" />
 
     <!-- Images -->
     <MauiImage Include="Resources\Images\*" />
@@ -462,4 +464,5 @@
     <Compile Include="..\Amap.Maui\Services\AmapExternalMapLauncher.cs" Link="Services\Maps\AmapExternalMapLauncher.cs" />
     <Compile Include="..\Amap.Maui\Controls\MapPrimitives.cs" Link="Services\Maps\MapPrimitives.cs" />
   </ItemGroup>
+  <ItemGroup><Compile Include="../Shared/NearbyRadius.cs" Link="NearbyRadius.cs" /></ItemGroup>
 </Project>

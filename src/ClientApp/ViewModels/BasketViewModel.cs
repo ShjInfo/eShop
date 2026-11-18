@@ -1,4 +1,5 @@
 using eShop.ClientApp.Models.Basket;
+using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.AppEnvironment;
 using eShop.ClientApp.Services.Settings;
@@ -18,13 +19,14 @@ public partial class BasketViewModel : ViewModelBase
     private readonly IStoreCommerceService _storeCommerce;
     private int? _requestedShopId;
     private int _loadVersion;
+    private readonly CustomerContext _customers;
     private readonly Dictionary<BasketItem, eShop.StoreCommerce.StoreCartLine> _storeLines = new();
     private long _storeRevision;
 
     public BasketViewModel(
         IAppEnvironmentService appEnvironmentService,
         INavigationService navigationService, ISettingsService settingsService, IShopService shopService,
-        IShopContext shopContext = null, IStoreCommerceService storeCommerce = null)
+        IShopContext shopContext = null, IStoreCommerceService storeCommerce = null, CustomerContext customers = null)
         : base(navigationService)
     {
         _appEnvironmentService = appEnvironmentService;
@@ -32,8 +34,11 @@ public partial class BasketViewModel : ViewModelBase
         _shopService = shopService;
         _shopContext = shopContext;
         _storeCommerce = storeCommerce;
+        _customers = customers;
         if (_shopContext is not null) _shopContext.ShopChanged += OnShopChanged;
     }
+
+    public string BasketTitle => _shopContext?.CurrentShop is { } shop ? $"{shop.Name} · 购物车" : "购物车";
 
     public int BadgeCount => _basketItems?.Sum(basketItem => basketItem.Quantity) ?? 0;
 
@@ -53,8 +58,18 @@ public partial class BasketViewModel : ViewModelBase
     public override void ApplyQueryAttributes(IDictionary<string, object> query)
         => _requestedShopId = ShopContext.ReadShopId(query);
 
-    private async void OnShopChanged(object sender, EventArgs args)
+    private void OnShopChanged(object sender, EventArgs args)
     {
+        Interlocked.Increment(ref _loadVersion);
+        if (Application.Current?.Dispatcher is { IsDispatchRequired: true } dispatcher)
+            dispatcher.Dispatch(async () => await RefreshShopCartAsync());
+        else
+            _ = RefreshShopCartAsync();
+    }
+
+    private async Task RefreshShopCartAsync()
+    {
+        OnPropertyChanged(nameof(BasketTitle));
         _basketItems.Clear();
         _storeLines.Clear();
         ResetTotals();
@@ -69,17 +84,18 @@ public partial class BasketViewModel : ViewModelBase
             _requestedShopId = null;
             await _shopContext.SetShopAsync(requestedShop);
         }
-        var version = ++_loadVersion;
+        var version = Interlocked.Increment(ref _loadVersion);
+        var customer = _customers?.Current.Scope;
         if (_shopContext?.CurrentShopId is int shopId)
         {
             var cart = await _storeCommerce.GetStoreCartAsync(shopId, CancellationToken.None);
-            if (version == _loadVersion && _shopContext.CurrentShopId == shopId) ShowStoreCart(shopId, cart);
+            if (version == _loadVersion && (customer is null || _customers.IsCurrent(customer)) && _shopContext.CurrentShopId == shopId) ShowStoreCart(shopId, cart);
             return;
         }
         // Update Basket
         var basket = await _appEnvironmentService.BasketService.GetBasketAsync();
 
-        if (version != _loadVersion) return;
+        if (version != _loadVersion || (customer is not null && !_customers.IsCurrent(customer))) return;
         var sourceItems = basket?.Items ?? Array.Empty<BasketItem>();
         if (_settingsService.UseMocks && sourceItems.Count == 0)
         {
@@ -94,7 +110,7 @@ public partial class BasketViewModel : ViewModelBase
         {
             var catalogItem =
                 await _appEnvironmentService.CatalogService.GetCatalogItemAsync(basketItem.ProductId);
-            if (version != _loadVersion) return;
+            if (version != _loadVersion || (customer is not null && !_customers.IsCurrent(customer))) return;
 
             basketItem.PictureUrl = catalogItem?.PictureUri;
             basketItem.ProductName = catalogItem?.Name ?? $"商品 {basketItem.ProductId}";
@@ -109,7 +125,7 @@ public partial class BasketViewModel : ViewModelBase
         }
         _basketItems.ReloadData(loadedItems);
 
-        if (version != _loadVersion) return;
+        if (version != _loadVersion || (customer is not null && !_customers.IsCurrent(customer))) return;
         ReCalculateTotal();
         if (_settingsService.UseMocks && _basketItems.Count > 0)
         {
@@ -133,7 +149,7 @@ public partial class BasketViewModel : ViewModelBase
         try
         {
             var quote = await _shopService.GetPricingQuoteAsync(new PricingQuoteRequest { Items = _basketItems.Where(x => x.ProductKey != Guid.Empty && x.ShopKey != Guid.Empty).Select(x => new PricingQuoteItem { ProductKey = x.ProductKey, ShopKey = x.ShopKey, UnitPrice = x.UnitPrice, Quantity = x.Quantity }).ToList() });
-            if (version != _loadVersion) return;
+            if (version != _loadVersion || (customer is not null && !_customers.IsCurrent(customer))) return;
             TierPriceDiscount = quote.TierPriceDiscountAmount; PlatformDiscount = quote.DiscountAmount; GiftCardAmount = quote.GiftCardAmount; RewardPointsAmount = quote.RewardPointsAmount; FreightAmount = quote.FreightAmount; CalculatedTotal = quote.PayableAmount; OnPropertyChanged(nameof(Total));
         }
         catch { }
@@ -148,6 +164,8 @@ public partial class BasketViewModel : ViewModelBase
 
     private void ShowStoreCart(int shopId, eShop.StoreCommerce.StoreCart cart)
     {
+        if (_customers is not null)
+            _customers.TrySetBasketCount(_customers.Current.Scope, shopId, cart.Items.Sum(line => line.Quantity));
         _storeRevision = cart.Revision;
         _storeLines.Clear();
         foreach (var line in cart.Items)
@@ -192,10 +210,11 @@ public partial class BasketViewModel : ViewModelBase
         {
             if (!_storeLines.TryGetValue(item, out var line)) return;
             var version = _loadVersion;
+            var customer = _customers?.Current.Scope;
             var request = new eShop.StoreCommerce.StoreCartChange(line.ProductId, 0, _storeRevision)
             { BundleId = line.BundleId, AttributeValueIds = line.AttributeValueIds };
             var cart = await _storeCommerce.ChangeStoreCartAsync(shopId, request, CancellationToken.None);
-            if (version == _loadVersion && _shopContext.CurrentShopId == shopId) ShowStoreCart(shopId, cart);
+            if (version == _loadVersion && (customer is null || _customers.IsCurrent(customer)) && _shopContext.CurrentShopId == shopId) ShowStoreCart(shopId, cart);
             return;
         }
         _basketItems.Remove(item);
@@ -212,8 +231,8 @@ public partial class BasketViewModel : ViewModelBase
 
     public async Task ClearBasketItems()
     {
-        await _appEnvironmentService.BasketService.ClearBasketAsync();
         if (_shopContext?.CurrentShopId is not null) return;
+        await _appEnvironmentService.BasketService.ClearBasketAsync();
         _basketItems.Clear();
 
         ReCalculateTotal();

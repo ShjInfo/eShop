@@ -33,6 +33,7 @@ button{font:inherit;cursor:pointer}
 <div id="map" aria-label="附近店铺地图"></div>
 <div id="toolbar" hidden>
     <span id="quota" hidden></span><span id="message" role="status" hidden></span>
+    <select id="radius" aria-label="周边范围" hidden></select>
     <button id="locate" type="button">定位到当前位置</button>
     <button id="more" type="button" hidden>加载更多店铺</button>
 </div>
@@ -45,6 +46,7 @@ button{font:inherit;cursor:pointer}
 const byId = id => document.getElementById(id);
 const send = (action, data = {}) => { location.href = 'eshop-map://' + action + '?' + new URLSearchParams(data); };
 let map, popup, selected, lastCenter, lastProducts;
+byId('radius').onchange = event => send('radius', {meters: event.target.value});
 const markers = new Map();
 
 function element(tag, className, text) {
@@ -127,11 +129,23 @@ window.eshopSetShops = shops => {
 };
 window.eshopSetMapState = state => {
     if (!map) return;
+    const radius = byId('radius');
+    if (Array.isArray(state.radiusOptions)) {
+        if (radius.options.length === 0)
+            for (const meters of state.radiusOptions)
+                radius.append(new Option(meters + ' 米', meters));
+        radius.value = state.radiusMeters;
+        radius.hidden = false;
+    }
     if (state.lat != null && state.lng != null) {
-        const centerKey = state.lng + ',' + state.lat;
+        const centerKey = state.lng + ',' + state.lat + ',' + (state.radiusMeters || '');
         if (lastCenter !== centerKey) {
             lastCenter = centerKey;
-            map.setCenter([state.lng, state.lat]);
+            if (state.radiusMeters) {
+                const lat = state.radiusMeters / 111195;
+                const lng = lat / Math.max(0.01, Math.cos(state.lat * Math.PI / 180));
+                map.setBounds(new AMap.Bounds([state.lng - lng, state.lat - lat], [state.lng + lng, state.lat + lat]));
+            } else map.setCenter([state.lng, state.lat]);
         }
     }
     const entry = markers.get(state.shopId);

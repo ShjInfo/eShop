@@ -8,6 +8,7 @@ public class IdentityMockService : IIdentityService
     public bool HasRegisteredAccountForMachine => false;
     public void MarkRegisteredAccountForMachine() { }
     private bool _signedIn;
+    private readonly string _userId = Guid.NewGuid().ToString();
 
     public Task<bool> SignInAsync()
     {
@@ -31,7 +32,7 @@ public class IdentityMockService : IIdentityService
 
         return Task.FromResult(new UserInfo
         {
-            UserId = Guid.NewGuid().ToString(),
+            UserId = _userId,
             PreferredUsername = "sampleUser",
             Name = "Sample",
             LastName = "User",

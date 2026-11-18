@@ -205,7 +205,7 @@ public partial class AdminNavigationViewModel : ObservableObject
         }
         if(shop)
         {
-            if (OperatingSystem.IsWindows())
+            if (OperatingSystem.IsWindows() || OperatingSystem.IsAndroid())
                 items.Add(new("shop-pos","门店 POS","收银","订单管理","ShopPos?section=shop-pos"));
             items.Add(new("shop-finance-cashflow","资金流","资金","财务管理","ShopFinanceCashflow?section=shop-finance-cashflow"));
             items.Add(new("shop-finance-analysis","经营分析","经营","财务管理","ShopFinanceAnalysis?section=shop-finance-analysis"));

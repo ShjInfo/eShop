@@ -12,7 +12,7 @@ public partial class MapView
     private bool _mapSubscribed;
     private bool _mapInitialized;
 
-    public MapView(MapViewModel viewModel, Services.Shops.IShopApplicationService shops)
+    public MapView(MapViewModel viewModel, Services.Shops.IShopApplicationService shops, CatalogViewModel customerHeader)
     {
         _viewModel = viewModel;
         BindingContext = viewModel;
@@ -26,11 +26,13 @@ public partial class MapView
         Unloaded += OnUnloaded;
         MapControl.PropertyChanged += OnVisibleRegionChanged;
 #endif
+        ConfigureCustomerHeader(customerHeader);
     }
 
     protected override void OnAppearing()
     {
         _viewModel.SetVisible(true);
+        _ = RefreshCustomerHeaderAsync();
         base.OnAppearing();
 #if WINDOWS
         SubscribeWindowsMap();
@@ -49,11 +51,15 @@ public partial class MapView
 #if WINDOWS
     private View CreateWindowsContent()
     {
+        var radius = new Picker { Title = "周边范围", ItemsSource = _viewModel.RadiusOptions.ToList(),
+            ItemDisplayBinding = new Binding(".", stringFormat: "{0} 米") };
+        radius.SetBinding(Picker.SelectedItemProperty, nameof(MapViewModel.RadiusMeters), BindingMode.OneWay);
+        radius.SelectedIndexChanged += OnRadiusSelected;
         var loading = new Label { Text = "正在加载附近店铺…" };
         loading.SetBinding(IsVisibleProperty, nameof(MapViewModel.IsLoading));
-        var error = new Label { LineBreakMode = LineBreakMode.WordWrap };
-        error.SetBinding(IsVisibleProperty, nameof(MapViewModel.HasError));
-        error.SetBinding(Label.TextProperty, nameof(MapViewModel.Error));
+        var notice = new Label { LineBreakMode = LineBreakMode.WordWrap };
+        notice.SetBinding(IsVisibleProperty, nameof(MapViewModel.HasMapNotice));
+        notice.SetBinding(Label.TextProperty, nameof(MapViewModel.MapNotice));
         var locate = new Button { Text = "定位到当前位置", HorizontalOptions = LayoutOptions.Start };
         locate.SetBinding(Button.CommandProperty, nameof(MapViewModel.LocateCurrentPositionCommand));
         var quota = new Label();
@@ -107,7 +113,7 @@ public partial class MapView
         var header = new VerticalStackLayout
         {
             Spacing = 8,
-            Children = { new Label { Text = "Windows 地图待开通，以下为附近店铺", LineBreakMode = LineBreakMode.WordWrap }, locate, quota, loading, error }
+            Children = { new Label { Text = "Windows 地图待开通，以下为附近店铺", LineBreakMode = LineBreakMode.WordWrap }, locate, radius, quota, loading, notice }
         };
         var grid = new Grid
         {
@@ -152,7 +158,7 @@ public partial class MapView
 
     private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MapViewModel.MapCenter) &&
+        if ((e.PropertyName is nameof(MapViewModel.MapCenter) or nameof(MapViewModel.RadiusMeters)) &&
             BindingContext is MapViewModel viewModel)
         {
             MoveToView(viewModel);
@@ -161,27 +167,8 @@ public partial class MapView
 
     private void MoveToView(MapViewModel viewModel)
     {
-        var locations = viewModel.Stores
-            .Where(store => store.Location is not null)
-            .Select(store => store.Location)
-            .ToArray();
-
-        if (locations.Length == 0 && viewModel.MapCenter is { } fallbackCenter)
-        {
-            locations = [fallbackCenter];
-        }
-
-        if (locations.Length == 0)
-        {
-            return;
-        }
-
-        var center = viewModel.MapCenter ?? locations[0];
-        var radiusKm = locations.Length == 1
-            ? 0.5
-            : Math.Max(0.5, locations.Max(location => Location.CalculateDistance(center, location, DistanceUnits.Kilometers)));
-
-        MapControl.MoveToRegion(MapSpan.FromCenterAndRadius(center, Distance.FromKilometers(radiusKm)));
+        if (viewModel.MapCenter is { } center)
+            MapControl.MoveToRegion(MapSpan.FromCenterAndRadius(center, Distance.FromMeters(viewModel.RadiusMeters)));
     }
 
     private void OnMapClicked(object? sender, MapClickedEventArgs e) => _viewModel.ClearShopCommand.Execute(null);

@@ -1,0 +1,14 @@
+21:52:19 START Android emulator shop acceptance
+21:52:21 bob login succeeded
+21:52:31 customer shop=1, title=验收 A 店 · 购物车, product=A店验收商品, quantity=2
+21:52:36 customer shop=2, title=验收 B 店 · 购物车, product=B店验收商品, quantity=5
+21:52:41 customer shop=1, title=验收 A 店 · 购物车, product=A店验收商品, quantity=2
+21:52:45 PASS customer A -> B -> A cart isolation
+21:52:47 alice login succeeded
+21:52:53 POS automatic entry: shop=1, role=Owner, page=ShopPosView, backend sale scope matches
+21:53:01 POS automatic entry: shop=2, role=Owner, page=ShopPosView, backend sale scope matches
+21:53:05 PASS owner POS for both shops
+21:53:08 bob login succeeded
+21:53:12 POS automatic entry: shop=1, role=Cashier, page=ShopPosView, backend sale scope matches
+21:53:21 PASS cashier shop 1 auto POS; shop 2 remains ordinary catalog
+21:53:22 PASS ALL; test identity signed out

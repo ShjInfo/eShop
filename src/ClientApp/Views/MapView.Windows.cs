@@ -57,8 +57,8 @@ public partial class MapView
         if (!_windowsReady || e.PropertyName is not (
             nameof(MapViewModel.NearbyShops) or nameof(MapViewModel.SelectedShop) or
             nameof(MapViewModel.FeaturedOpen) or nameof(MapViewModel.FeaturedStatus) or nameof(MapViewModel.FeaturedRows)
-            or nameof(MapViewModel.MapCenter) or nameof(MapViewModel.QuotaHint) or nameof(MapViewModel.Error)
-            or nameof(MapViewModel.HasMore))) return;
+            or nameof(MapViewModel.MapCenter) or nameof(MapViewModel.QuotaHint) or nameof(MapViewModel.MapNotice)
+            or nameof(MapViewModel.HasMore) or nameof(MapViewModel.RadiusMeters))) return;
         _ = Dispatcher.DispatchAsync(SyncWindowsMapAsync);
     }
 
@@ -122,6 +122,9 @@ public partial class MapView
             case "locate":
                 await _viewModel.LocateCurrentPositionCommand.ExecuteAsync(null);
                 break;
+            case "radius" when int.TryParse(values["meters"], out var radius):
+                await _viewModel.SetRadiusCommand.ExecuteAsync(radius);
+                break;
             case "more":
                 await _viewModel.LoadMoreCommand.ExecuteAsync(null);
                 break;
@@ -164,7 +167,7 @@ public partial class MapView
         var state = new WebMapState(_viewModel.SelectedShop?.Id, _viewModel.FeaturedOpen, _viewModel.FeaturedStatus,
             _viewModel.FeaturedRows.Select(row => new WebMapProduct(row.Product.Id, row.Product.Name,
                 row.PhotoBytes is { Length: > 0 } bytes ? $"data:image/webp;base64,{Convert.ToBase64String(bytes)}" : null)).ToArray(),
-            center?.Latitude, center?.Longitude, _viewModel.QuotaHint, _viewModel.Error, _viewModel.HasMore);
+            center?.Latitude, center?.Longitude, _viewModel.QuotaHint, _viewModel.MapNotice, _viewModel.HasMore, _viewModel.RadiusMeters, _viewModel.RadiusOptions.ToArray());
         try
         {
             var shopJson = JsonSerializer.Serialize(shops, WebMapJson.Default.WebMapShopArray);
@@ -183,7 +186,7 @@ internal sealed record WebMapShop(int Id, string Name, double Lat, double Lng, i
     bool Open, string? Cover, bool Phone, bool Wechat, bool CanNavigate);
 internal sealed record WebMapProduct(int Id, string Name, string? Picture);
 internal sealed record WebMapState(int? ShopId, bool FeaturedOpen, string Status, WebMapProduct[] Products,
-    double? Lat, double? Lng, string Quota, string? Error, bool HasMore);
+    double? Lat, double? Lng, string Quota, string? Error, bool HasMore, int RadiusMeters, int[] RadiusOptions);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(WebMapShop[]))]

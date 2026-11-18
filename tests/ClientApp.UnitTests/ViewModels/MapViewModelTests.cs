@@ -1,5 +1,6 @@
 using ClientApp.UnitTests.Mocks;
 using eShop.ClientApp.Services.Shops;
+using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.ViewModels;
 using Microsoft.Maui.Devices.Sensors;
 
@@ -63,7 +64,41 @@ public class MapViewModelTests
         Assert.IsFalse(viewModel.HasError);
         Assert.AreEqual(30.25, nearby.LastLatitude, 1e-9);
         Assert.AreEqual(120.16, nearby.LastLongitude, 1e-9);
-        Assert.AreEqual(3000, nearby.LastRadius);
+        Assert.AreEqual(1000, nearby.LastRadius);
+    }
+
+    [TestMethod]
+    public async Task NearbyMapUsesContextLocationWithOrWithoutASignedInCustomer()
+    {
+        var identity = new IdentityMockService();
+        var context = new CustomerContext(new MockSettingsService())
+        {
+            Location = new CustomerContext.DeviceLocation(40.72, 120.86)
+        };
+        var nearby = new FakeNearbyShopService { Page = new NearbyShopPage(1, [Shop(1, 100)]) };
+        var viewModel = new MapViewModel(new MockNavigationService(), nearby, identity, customers: context);
+
+        await viewModel.InitializeAsync();
+        Assert.AreEqual(1, nearby.Calls);
+        Assert.IsTrue(nearby.LastPublicListing);
+        Assert.IsFalse(viewModel.HasError);
+        Assert.AreEqual(40.72, nearby.LastLatitude, 1e-9);
+        Assert.AreEqual(120.86, viewModel.MapCenter!.Longitude, 1e-9);
+        Assert.AreEqual(1000, context.Nearby!.RadiusMeters);
+        Assert.AreEqual(1, context.Nearby.Total);
+        Assert.HasCount(1, viewModel.NearbyShops);
+
+        await identity.SignInAsync();
+        context.TrySetIdentity(context.Current.Scope, await identity.GetUserInfoAsync());
+        await viewModel.InitializeAsync();
+        Assert.AreEqual(2, nearby.Calls);
+        Assert.IsFalse(nearby.LastPublicListing);
+
+        context.Clear();
+        await viewModel.InitializeAsync();
+        Assert.AreEqual(3, nearby.Calls);
+        Assert.IsTrue(nearby.LastPublicListing);
+        Assert.AreEqual(120.86, nearby.LastLongitude, 1e-9);
     }
 
     [TestMethod]
@@ -76,13 +111,13 @@ public class MapViewModelTests
         };
 
         await viewModel.LoadNearbyCommand.ExecuteAsync(null);
-        await viewModel.SetRadiusCommand.ExecuteAsync(1000);
+        await viewModel.SetRadiusCommand.ExecuteAsync(200);
 
         Assert.AreEqual(2, nearby.Calls);
-        Assert.AreEqual(1000, nearby.LastRadius);
+        Assert.AreEqual(200, nearby.LastRadius);
         Assert.AreEqual(30.25, nearby.LastLatitude, 1e-9);
         Assert.AreEqual(120.16, nearby.LastLongitude, 1e-9);
-        Assert.AreEqual(1000, viewModel.RadiusMeters);
+        Assert.AreEqual(200, viewModel.RadiusMeters);
     }
 
     [TestMethod]
@@ -201,7 +236,7 @@ public class MapViewModelTests
 
         var previous = viewModel.LoadNearbyCommand.ExecuteAsync(null);
         Assert.IsTrue(viewModel.IsLoading);
-        await viewModel.SetRadiusCommand.ExecuteAsync(1000);
+        await viewModel.SetRadiusCommand.ExecuteAsync(200);
 
         Assert.IsTrue(firstToken.IsCancellationRequested);
         pending.SetResult(new NearbyShopPage(1, [Shop(1, 100)]));
@@ -375,6 +410,7 @@ public class MapViewModelTests
 
         public int LastRadius { get; private set; }
         public int LastSkip { get; private set; }
+        public bool LastPublicListing { get; private set; }
 
         public NearbyShopPage Page { get; set; } = new(0, []);
 
@@ -383,13 +419,14 @@ public class MapViewModelTests
         public Func<int, CancellationToken, Task<NearbyShopPage>>? OnRequest { get; init; }
 
         public Task<NearbyShopPage> GetNearbyAsync(double latitude, double longitude, int radiusMeters,
-            string? category, NearbySort sort, int take, int skip, CancellationToken cancellationToken)
+            string? category, NearbySort sort, int take, int skip, CancellationToken cancellationToken, bool publicListing = false)
         {
             Calls++;
             LastLatitude = latitude;
             LastLongitude = longitude;
             LastRadius = radiusMeters;
             LastSkip = skip;
+            LastPublicListing = publicListing;
             if (Fail is not null)
             {
                 throw Fail;

@@ -62,7 +62,7 @@ public static class HostedShopEndpoints
                     Phone: shop.ApplicationStatus == 2 && !shop.IsDisabled ? shop.Phone : null,
                     WeChatId: shop.ApplicationStatus == 2 && !shop.IsDisabled ? shop.WeChatId : null,
                     WeChatQrUrl: shop.ApplicationStatus == 2 && !shop.IsDisabled ? shop.WeChatQrUrl : null,
-                    IsStaff: ShopStaffAuthorization.CanUsePos(role)));
+                    IsStaff: ShopStaffAuthorization.CanUsePos(role), Role: role));
             }
             return Results.Ok(result);
         }).RequireAuthorization("ShopApplicant");
@@ -261,5 +261,5 @@ public sealed record ShopDirectoryEntry(
     int? DeliveryRadiusMeters = null, bool SupportsPickup = false,
     string? CoverImageUrl = null,
     string? Announcement = null, string? Phone = null, string? WeChatId = null, string? WeChatQrUrl = null,
-    bool IsStaff = false);
+    bool IsStaff = false, string? Role = null);
 public sealed record HostedManagementOperation;

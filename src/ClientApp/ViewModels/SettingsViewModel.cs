@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Windows.Input;
 using eShop.ClientApp.Services;
@@ -14,6 +14,7 @@ namespace eShop.ClientApp.ViewModels;
 public class SettingsViewModel : ViewModelBase
 {
     private readonly IAppEnvironmentService _appEnvironmentService;
+    private readonly Services.Identity.CustomerContext _customers;
     private readonly ILocationService _locationService;
     private readonly ISettingsService _settingsService;
     private bool _allowGpsLocation;
@@ -34,12 +35,14 @@ public class SettingsViewModel : ViewModelBase
 
     public SettingsViewModel(
         ILocationService locationService, IAppEnvironmentService appEnvironmentService,
-        INavigationService navigationService, ISettingsService settingsService)
+        INavigationService navigationService, ISettingsService settingsService,
+        Services.Identity.CustomerContext customers = null)
         : base(navigationService)
     {
         _settingsService = settingsService;
         _locationService = locationService;
         _appEnvironmentService = appEnvironmentService;
+        _customers = customers;
 
         CatalogBackgroundOptions =
         [
@@ -432,27 +435,32 @@ public class SettingsViewModel : ViewModelBase
     {
         // Save use mocks services to local storage
         _settingsService.UseMocks = !UseAzureServices;
+        _ = _customers?.Current;
     }
 
     private void UpdateIdentityEndpoint()
     {
         // Update remote endpoint (save to local storage)
         _settingsService.IdentityEndpointBase = _identityEndpoint;
+        _ = _customers?.Current;
     }
 
     private void UpdateGatewayShoppingEndpoint()
     {
         _settingsService.GatewayCatalogEndpointBase = _gatewayCatalogEndpoint;
+        _ = _customers?.Current;
     }
     
     private void UpdateGatewayOrdersEndpoint()
     {
         _settingsService.GatewayOrdersEndpointBase = _gatewayOrdersEndpoint;
+        _ = _customers?.Current;
     }
     
     private void UpdateGatewayBasketEndpoint()
     {
         _settingsService.GatewayBasketEndpointBase = _gatewayBasketEndpoint;
+        _ = _customers?.Current;
     }
 
     private void UpdateFakeLocation()
@@ -487,46 +495,12 @@ public class SettingsViewModel : ViewModelBase
 
     private async Task UpdateAllowGpsLocation()
     {
-        if (_allowGpsLocation)
-        {
-            bool hasWhenInUseLocationPermissions;
-            bool hasBackgroundLocationPermissions;
+        if (_allowGpsLocation && await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>() != PermissionStatus.Granted)
+            _allowGpsLocation = await Permissions.RequestAsync<Permissions.LocationWhenInUse>() == PermissionStatus.Granted;
 
-            if (await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>() != PermissionStatus.Granted)
-            {
-                hasWhenInUseLocationPermissions = await Permissions.RequestAsync<Permissions.LocationWhenInUse>() ==
-                                                  PermissionStatus.Granted;
-            }
-            else
-            {
-                hasWhenInUseLocationPermissions = true;
-            }
-
-            if (await Permissions.CheckStatusAsync<Permissions.LocationAlways>() != PermissionStatus.Granted)
-            {
-                hasBackgroundLocationPermissions = await Permissions.RequestAsync<Permissions.LocationAlways>() ==
-                                                   PermissionStatus.Granted;
-            }
-            else
-            {
-                hasBackgroundLocationPermissions = true;
-            }
-
-
-            if (!hasWhenInUseLocationPermissions || !hasBackgroundLocationPermissions)
-            {
-                _allowGpsLocation = false;
-                GpsWarningMessage = "Enable the GPS sensor on your device";
-            }
-            else
-            {
-                _settingsService.AllowGpsLocation = _allowGpsLocation;
-                GpsWarningMessage = string.Empty;
-            }
-        }
-        else
-        {
-            _settingsService.AllowGpsLocation = _allowGpsLocation;
-        }
+        _settingsService.AllowGpsLocation = _allowGpsLocation;
+        if (!_allowGpsLocation && _customers is not null) _customers.Location = null;
+        GpsWarningMessage = _allowGpsLocation ? string.Empty : "可在系统设置中允许使用期间定位";
+        OnPropertyChanged(nameof(AllowGpsLocation));
     }
 }

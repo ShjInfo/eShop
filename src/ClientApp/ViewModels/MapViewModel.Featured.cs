@@ -22,6 +22,7 @@ public partial class MapViewModel
     partial void OnSelectedShopChanged(NearbyShop? value)
     {
         CloseFeatured();
+        if (value is not null) _ = SelectCurrentShopAsync(value);
         OnPropertyChanged(nameof(HasSelectedShop));
         OnPropertyChanged(nameof(SelectedRating));
         OnPropertyChanged(nameof(SelectedBusinessHours));
@@ -37,11 +38,28 @@ public partial class MapViewModel
         return _selectedCameraCenter;
     }
 
+    private async Task SelectCurrentShopAsync(NearbyShop shop)
+    {
+        try
+        {
+            if (_shops is not null) await _shops.SetShopAsync(shop.Id);
+        }
+        catch (Exception error) when (error is HttpRequestException or InvalidOperationException or OperationCanceledException)
+        {
+            if (SelectedShop?.Id == shop.Id) FeaturedStatus = "暂时无法打开店铺，请重试。";
+        }
+    }
+
     [RelayCommand]
     private void ClearShop()
     {
         SelectedShop = null;
     }
+
+    [RelayCommand]
+    private Task OpenSelectedShopAsync() => SelectedShop is { } shop
+        ? NavigationService.NavigateToAsync("//Main/Catalog", new Dictionary<string, object> { ["shopId"] = shop.Id })
+        : Task.CompletedTask;
 
     [RelayCommand]
     private void CloseFeatured()

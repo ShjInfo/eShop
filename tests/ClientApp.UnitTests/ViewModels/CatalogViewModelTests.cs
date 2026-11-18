@@ -1,4 +1,5 @@
 using ClientApp.UnitTests.Mocks;
+using eShop.ClientApp.Models.Catalog;
 using eShop.ClientApp.Services.Identity;
 using CommunityToolkit.Mvvm.Messaging;
 using eShop.ClientApp.Messages;
@@ -30,6 +31,64 @@ public class CatalogViewModelTests
         _appEnvironmentService.UpdateDependencies(true);
     }
     
+    [TestMethod]
+    public async Task CatalogInitializationReusesPreloadedFirstPage()
+    {
+        var service = new StartupCatalogMock();
+        var catalog = CreateStartupCatalog(service);
+
+        Assert.IsTrue(await catalog.PreloadStartupAsync(CancellationToken.None));
+        Assert.IsTrue(catalog.HasStartupHeader);
+        Assert.IsTrue(catalog.CanUsePlatformCatalogSnapshot);
+        await catalog.InitializeAsync();
+
+        Assert.AreEqual(1, service.PageRequests);
+        Assert.HasCount(5, catalog.Products);
+    }
+
+    [TestMethod]
+    public async Task CancelledStartupCatalogRequestAllowsRetry()
+    {
+        var pending = new TaskCompletionSource<CatalogRoot>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var service = new StartupCatalogMock { PendingPage = pending.Task };
+        var catalog = CreateStartupCatalog(service);
+        using var cancellation = new CancellationTokenSource();
+
+        var startup = catalog.PreloadFirstPageAsync(cancellation.Token);
+        cancellation.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => startup);
+        service.PendingPage = null;
+
+        Assert.IsTrue(await catalog.PreloadFirstPageAsync(CancellationToken.None));
+        pending.SetResult(new CatalogRoot { Data = [] });
+        Assert.AreEqual(2, service.PageRequests);
+        Assert.HasCount(5, catalog.Products);
+    }
+
+    private CatalogViewModel CreateStartupCatalog(ICatalogService service)
+    {
+        var basket = new BasketMockService();
+        var orders = new OrderMockService();
+        var identity = new IdentityMockService();
+        var environment = new AppEnvironmentService(basket, basket, service, service, orders, orders, identity, identity);
+        environment.UpdateDependencies(true);
+        return new CatalogViewModel(environment, _navigationService);
+    }
+
+    private sealed class StartupCatalogMock : CatalogMockService, ICatalogService
+    {
+        public int PageRequests { get; private set; }
+        public Task<CatalogRoot>? PendingPage { get; set; }
+
+        Task<CatalogRoot> ICatalogService.GetCatalogPageAsync(
+            string? search, string? searchField, int? brandId, int? typeId, int pageIndex, int pageSize, bool includeUnpublished)
+        {
+            PageRequests++;
+            return PendingPage ?? GetCatalogPageAsync(search, searchField, brandId, typeId, pageIndex, pageSize, includeUnpublished);
+        }
+    }
+
     [TestMethod]
     public void FilterCommandIsNotNullTest()
     {
@@ -64,11 +123,11 @@ public class CatalogViewModelTests
 
         await catalogViewModel.InitializeAsync();
 
-        Assert.AreEqual("佳庭源", catalogViewModel.PlatformName);
+        Assert.AreEqual("街商汇", catalogViewModel.PlatformName);
         Assert.AreEqual("", catalogViewModel.ShopName);
         Assert.IsTrue(catalogViewModel.IsPlatformMode);
         // MauiImage converts the source SVG to a PNG used by the runtime Image control.
-        Assert.AreEqual("jiatingyuan_catalog.png", catalogViewModel.ShopLogo);
+        Assert.AreEqual("jieshanghui_catalog.png", catalogViewModel.ShopLogo);
         Assert.AreEqual(string.Empty, catalogViewModel.CustomerName);
         Assert.IsFalse(catalogViewModel.IsAuthenticated);
     }

@@ -1,0 +1,14 @@
+05:37:28 START Windows shop acceptance
+05:37:31 bob login succeeded
+05:37:37 customer shop=1, title=验收 A 店 · 购物车, product=A店验收商品, quantity=2
+05:37:39 customer shop=2, title=验收 B 店 · 购物车, product=B店验收商品, quantity=5
+05:37:40 customer shop=1, title=验收 A 店 · 购物车, product=A店验收商品, quantity=2
+05:37:40 PASS customer A -> B -> A cart isolation
+05:37:44 alice login succeeded
+05:37:46 POS automatic entry: shop=1, role=Owner, page=ShopPosView, backend sale scope matches
+05:37:49 POS automatic entry: shop=2, role=Owner, page=ShopPosView, backend sale scope matches
+05:37:50 PASS owner POS for both shops
+05:37:58 bob login succeeded
+05:38:02 POS automatic entry: shop=1, role=Cashier, page=ShopPosView, backend sale scope matches
+05:38:04 PASS cashier shop 1 auto POS; shop 2 remains ordinary catalog
+05:38:06 PASS ALL; test identity signed out

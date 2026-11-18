@@ -24,6 +24,8 @@ public partial class CatalogView
     }
 
     private bool _openingScanner;
+    private bool _openingPos;
+    private bool _catalogVisible;
     private readonly CatalogViewModel _viewModel;
     private CancellationTokenSource _messagePolling;
     private async Task PollMessagesAsync(CancellationToken ct)
@@ -45,7 +47,9 @@ public partial class CatalogView
         BindingContext = _viewModel = viewModel;
         WeakReferenceMessenger.Default.Register<CatalogView, UserProfileUpdatedMessage>(this, (recipient, message) =>
         {
-            _ = recipient.Dispatcher.DispatchAsync(() => recipient._viewModel.RefreshHeaderAsync());
+            if (message.CatalogAlreadyRefreshed && recipient._viewModel.HasStartupHeader) return;
+            _ = recipient.Dispatcher.DispatchAsync(() =>
+                recipient._viewModel.RefreshHeaderAsync(showConnection: DeviceInfo.Platform != DevicePlatform.Android));
         });
 
         InitializeComponent();
@@ -138,19 +142,33 @@ public partial class CatalogView
         }
     }
 
+    protected override bool InitializeViewModelOnAppearing => DeviceInfo.Platform != DevicePlatform.Android;
+    protected override bool RefreshCurrencyOnAppearing =>
+        DeviceInfo.Platform != DevicePlatform.Android || !_viewModel.CanUsePlatformCatalogSnapshot;
+
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        _catalogVisible = true;
         _viewModel.PropertyChanged -= OnCatalogChanged;
         _viewModel.PropertyChanged += OnCatalogChanged;
         AttachCatalogTab();
+        var isAndroid = DeviceInfo.Platform == DevicePlatform.Android;
         _messagePolling?.Cancel();
-        _messagePolling = new CancellationTokenSource();
+        _messagePolling = isAndroid ? null : new CancellationTokenSource();
         try
         {
-            await _viewModel.RefreshHeaderAsync();
+            if (!isAndroid || !_viewModel.HasStartupHeader)
+                await _viewModel.RefreshHeaderAsync(showConnection: !isAndroid);
             if (_messagePolling is { } polling) _ = PollMessagesAsync(polling.Token);
-            await _viewModel.InitializeAsyncCommand.ExecuteAsync(null);
+            if (!isAndroid)
+                await _viewModel.InitializeAsyncCommand.ExecuteAsync(null);
+            else if (!_viewModel.CanUsePlatformCatalogSnapshot)
+                await _viewModel.InitializeAsync();
+            else
+                System.Diagnostics.Debug.WriteLine("[Catalog] Displaying the startup snapshot.");
+            await OpenCurrentShopPosAsync();
+            if (!_catalogVisible) return;
             var hasDynamicFilters = _viewModel.FilterGroups.Count > 0;
             DynamicFilterView.IsVisible = hasDynamicFilters;
             LegacyFilterGrid.IsVisible = !hasDynamicFilters;
@@ -169,8 +187,7 @@ public partial class CatalogView
                     await recipient.Dispatcher.DispatchAsync(
                         async () =>
                         {
-                            await recipient.badge.ScaleToAsync(1.2);
-                            await recipient.badge.ScaleToAsync(1.0);
+                            await recipient.CustomerHeader.AnimateBasketAsync();
                         });
                 });
 
@@ -182,14 +199,14 @@ public partial class CatalogView
                     await recipient.Dispatcher.DispatchAsync(
                         async () =>
                         {
-                            await recipient.notificationBadge.ScaleToAsync(1.2);
-                            await recipient.notificationBadge.ScaleToAsync(1.0);
+                            await recipient.CustomerHeader.AnimateNotificationsAsync();
                         });
                 });
     }
 
     protected override void OnDisappearing()
     {
+        _catalogVisible = false;
         _viewModel.PropertyChanged -= OnCatalogChanged;
         DetachCatalogTab();
         base.OnDisappearing();
@@ -211,8 +228,19 @@ public partial class CatalogView
 
     protected override bool OnBackButtonPressed() => ReturnToPlatform() || base.OnBackButtonPressed();
 
+    private async Task OpenCurrentShopPosAsync()
+    {
+        if (!_catalogVisible || _openingPos || !_viewModel.IsCashierMode ||
+            Shell.Current?.CurrentPage != this) return;
+        _openingPos = true;
+        try { await _viewModel.OpenPosCommand.ExecuteAsync(null); }
+        finally { _openingPos = false; }
+    }
+
     private void OnCatalogChanged(object sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(CatalogViewModel.IsCashierMode) && _viewModel.IsCashierMode)
+            _ = Dispatcher.DispatchAsync(OpenCurrentShopPosAsync);
         if (args.PropertyName == nameof(CatalogViewModel.FocusedProduct) &&
             _viewModel.FocusedProduct is CatalogItem product)
         {

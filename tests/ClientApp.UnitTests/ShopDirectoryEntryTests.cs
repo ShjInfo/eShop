@@ -23,18 +23,27 @@ public sealed class ShopDirectoryEntryTests
         Assert.IsFalse(legacy.SupportsPickup);
         Assert.IsNull(legacy.Latitude);
         Assert.IsNull(legacy.Longitude);
+        Assert.IsNull(legacy.Announcement);
+        Assert.IsNull(legacy.Phone);
+        Assert.IsNull(legacy.WeChatId);
+        Assert.IsNull(legacy.WeChatQrUrl);
+        Assert.IsFalse(legacy.IsStaff);
+        Assert.IsNull(legacy.Role);
 
         var entry = legacy with
         {
             Latitude = 0, Longitude = 121.4737, Rating = 4.75m, IsOpen = false,
-            DeliveryRadiusMeters = 3500, SupportsPickup = true, CoverImageUrl = "https://example.test/cover.png"
+            DeliveryRadiusMeters = 3500, SupportsPickup = true, CoverImageUrl = "https://example.test/cover.png",
+            Announcement = "欢迎光临", Phone = "12345678901", WeChatId = "demo-shop",
+            WeChatQrUrl = "https://example.test/wechat.png", IsStaff = true, Role = "Cashier"
         };
         var json = JsonSerializer.Serialize(new List<ShopDirectoryEntry> { entry }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         using var document = JsonDocument.Parse(json);
-        CollectionAssert.AreEqual(new[]
+        CollectionAssert.AreEquivalent(new[]
         {
             "id", "name", "categoryName", "address", "canManage", "latitude", "longitude",
-            "rating", "isOpen", "deliveryRadiusMeters", "supportsPickup", "coverImageUrl"
+            "rating", "isOpen", "deliveryRadiusMeters", "supportsPickup", "coverImageUrl",
+            "announcement", "phone", "weChatId", "weChatQrUrl", "isStaff", "role"
         }, document.RootElement[0].EnumerateObject().Select(p => p.Name).ToArray());
         Assert.AreEqual(entry, JsonSerializer.Deserialize(json, type)!.Single());
     }

@@ -105,6 +105,28 @@ public class IdentitySessionTests
     }
 
     [TestMethod]
+    public async Task FailedServerLogoutStillInvalidatesTheLocalCustomer()
+    {
+        var settings = await SettingsAsync(DateTimeOffset.UtcNow.AddHours(1));
+        var context = new CustomerContext(settings);
+        using var handler = new SessionHandler(request => Task.FromResult(
+            request.RequestUri!.AbsolutePath.EndsWith("/logout", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : Session("signed-in", DateTimeOffset.UtcNow.AddHours(2))));
+        var service = Create(settings, handler, context);
+
+        await service.RefreshSessionAsync();
+        var session = context.Current.Scope;
+        Assert.IsTrue(session.IsAuthenticated);
+        Assert.IsTrue(context.TrySetBasketCount(session, null, 3));
+
+        Assert.IsFalse(await service.SignOutAsync());
+        Assert.IsFalse(context.Current.Scope.IsAuthenticated);
+        Assert.AreEqual(0, context.GetBasketCount(null));
+        Assert.IsFalse(context.TrySetBasketCount(session, null, 5));
+    }
+
+    [TestMethod]
     public async Task NearExpirySessionRenewsWithoutUsingAnExpiredBearer()
     {
         var settings = await SettingsAsync(DateTimeOffset.UtcNow.AddMinutes(3));
@@ -275,8 +297,8 @@ public class IdentitySessionTests
         Assert.Contains("尚未配置",error.Message);Assert.AreEqual(1,handler.Calls);
     }
 
-    private static IdentityService Create(MockSettingsService settings, HttpMessageHandler handler)
-        => new(null!, settings, handler, null!);
+    private static IdentityService Create(MockSettingsService settings, HttpMessageHandler handler, CustomerContext? context = null)
+        => new(null!, settings, handler, null!, context);
     private static async Task<MockSettingsService> SettingsAsync(DateTimeOffset expires)
     {
         var settings = new MockSettingsService { IdentityEndpointBase = "https://identity.test", ClientId = "maui", ClientSecret = "test" };

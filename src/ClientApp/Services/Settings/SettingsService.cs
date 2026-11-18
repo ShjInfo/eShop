@@ -37,7 +37,7 @@ public class SettingsService : ISettingsService
     private const string IdLanguageRegionCode = "language_region_code";
     private readonly bool UseMocksDefault = false;
     private readonly bool UseFakeLocationDefault = false;
-    private readonly bool AllowGpsLocationDefault = false;
+    private readonly bool AllowGpsLocationDefault = true;
     private readonly double FakeLatitudeDefault = 47.604610d;
     private readonly double FakeLongitudeDefault = -122.315752d;
 
@@ -49,8 +49,8 @@ public class SettingsService : ISettingsService
     {
         var serialized = userToken is null ? null : JsonSerializer.Serialize(userToken, EShopJsonSerializerContext.Default.UserToken);
 #if WINDOWS
-        WriteSessionValue(UserAccessToken, serialized is null ? SignedOut : Convert.ToBase64String(ProtectToken(serialized)));
-        await Task.CompletedTask.ConfigureAwait(false);
+        await Task.Run(() => WriteSessionValue(UserAccessToken,
+            serialized is null ? SignedOut : Convert.ToBase64String(ProtectToken(serialized)))).ConfigureAwait(false);
 #else
         try
         {
@@ -73,7 +73,7 @@ public class SettingsService : ISettingsService
     public async Task<UserToken> GetUserTokenAsync()
     {
 #if WINDOWS
-        var protectedToken = ReadSessionValue(UserAccessToken);
+        var protectedToken = await Task.Run(() => ReadSessionValue(UserAccessToken)).ConfigureAwait(false);
         if (protectedToken is not null)
             return protectedToken == SignedOut ? default : DeserializeUserToken(UnprotectToken(Convert.FromBase64String(protectedToken)));
 

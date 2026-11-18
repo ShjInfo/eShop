@@ -1,37 +1,36 @@
 using System.Diagnostics;
-using System.Globalization;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.AppEnvironment;
-using eShop.ClientApp.Services.Location;
 using eShop.ClientApp.Services.Settings;
 using eShop.ClientApp.Services.Theme;
 using eShop.ClientApp.Services.Feedback;
-using Location = eShop.ClientApp.Models.Location.Location;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace eShop.ClientApp;
 
 public partial class App : Application
 {
     private readonly IAppEnvironmentService _appEnvironmentService;
-    private readonly ILocationService _locationService;
     private readonly INavigationService _navigationService;
     private readonly ISettingsService _settingsService;
     private readonly ITheme _theme;
     private readonly IUserFeedbackService _feedback;
     private bool _reportStarted;
+#if ANDROID
+    private readonly TaskCompletionSource _mainPageReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+#endif
     private readonly eShop.ClientApp.Services.Updates.AppUpdateService _updates;
     private readonly eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore _errors;
 
     public App(
         ISettingsService settingsService, IAppEnvironmentService appEnvironmentService,
-        INavigationService navigationService, ILocationService locationService,
+        INavigationService navigationService,
         ITheme theme, IUserFeedbackService feedback,eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore errors,
         eShop.ClientApp.Services.Updates.AppUpdateService updates)
     {
         _settingsService = settingsService;
         _appEnvironmentService = appEnvironmentService;
         _navigationService = navigationService;
-        _locationService = locationService;
         _theme = theme;
         _feedback = feedback;
         _errors=errors;
@@ -52,6 +51,10 @@ public partial class App : Application
 
     protected override Window CreateWindow(IActivationState activationState)
     {
+#if ANDROID
+        if (!_reportStarted)
+            return new Window(new AndroidStartupPage());
+#endif
         var shell = new AppShell(_navigationService);
         var window = new Window(shell);
 #if WINDOWS
@@ -96,6 +99,55 @@ public partial class App : Application
         return window;
     }
 
+#if ANDROID
+    private sealed class AndroidStartupPage : ContentPage
+    {
+        private readonly ProgressBar _progress = new() { ProgressColor = Color.FromArgb("#14532D") };
+        private readonly Label _status = new()
+        {
+            Text = "后台数据加载中…",
+            FontSize = 12,
+            TextColor = Color.FromArgb("#14532D"),
+            HorizontalTextAlignment = TextAlignment.Center
+        };
+
+        public AndroidStartupPage()
+        {
+            var poster = new Image { Source = "splash_android.png", Aspect = Aspect.AspectFit };
+            SemanticProperties.SetDescription(poster, "街商汇启动海报");
+            _progress.HandlerChanged += (_, _) =>
+            {
+                if (_progress.Handler?.PlatformView is global::Android.Widget.ProgressBar native)
+                    native.Indeterminate = _progress.Progress < 1;
+            };
+
+            var header = new VerticalStackLayout
+            {
+                Padding = new Thickness(16, 12, 16, 4),
+                Spacing = 4,
+                Children = { _progress, _status }
+            };
+            var content = new Grid
+            {
+                BackgroundColor = Color.FromArgb("#FFF8ED"),
+                RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) }
+            };
+            content.Add(header, 0, 0);
+            content.Add(poster, 0, 1);
+            Content = content;
+        }
+
+        public void ShowCompleted()
+        {
+            if (_progress.Handler?.PlatformView is global::Android.Widget.ProgressBar native)
+                native.Indeterminate = false;
+
+            _progress.Progress = 1;
+            _status.Text = "数据加载完毕";
+        }
+    }
+#endif
+
     private void InitApp()
     {
         const string backendModeMigrationKey = "backend_mode_migration_v2";
@@ -130,22 +182,66 @@ public partial class App : Application
 
         if (_reportStarted) return;
         _reportStarted = true;
+#if ANDROID
+        await LoadAndroidStartupAsync();
+        _ = CheckForUpdatesAsync();
+#else
         _ = CheckForUpdatesAsync();
         await RestoreAuthenticatedSessionAsync();
+#endif
         _=ReportErrorsAsync();
-
-        if (_settingsService.AllowGpsLocation && !_settingsService.UseFakeLocation)
-        {
-            await GetGpsLocation();
-        }
-
-        if (!_settingsService.UseMocks)
-        {
-            await SendCurrentLocation();
-        }
 
         OnResume();
     }
+
+#if ANDROID
+    private async Task LoadAndroidStartupAsync()
+    {
+        var window = Windows.First();
+        var poster = (AndroidStartupPage)window.Page;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var minimumPosterTime = Task.Delay(650);
+        var loaded = false;
+        eShop.ClientApp.ViewModels.CatalogViewModel catalog = null;
+        await RestoreAuthenticatedSessionAsync(async () =>
+        {
+            try
+            {
+                var services = window.Handler.MauiContext.Services;
+                catalog = services.GetRequiredService<eShop.ClientApp.ViewModels.CatalogViewModel>();
+                var catalogTask = catalog.PreloadStartupAsync(deadline.Token);
+                var mapTask = services.GetRequiredService<eShop.ClientApp.ViewModels.MapViewModel>().LoadStartupContextAsync();
+                var currencyTask = services.GetRequiredService<eShop.ClientApp.Services.Shops.ICurrencySettingsService>()
+                    .GetCurrencyDisplayAsync(deadline.Token);
+                await Task.WhenAll(catalogTask, currencyTask).WaitAsync(deadline.Token);
+                var currency = await currencyTask;
+                CurrencyDisplayState.Current.Apply(currency, currency.PlatformCurrency);
+                loaded = await catalogTask;
+                await mapTask.WaitAsync(deadline.Token);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[StartupCatalog] {ex.GetType().Name}: {ex.Message}");
+            }
+
+            await minimumPosterTime;
+            if (loaded && Windows.Contains(window))
+            {
+                poster.ShowCompleted();
+                await Task.Delay(350);
+            }
+
+            if (Windows.Contains(window))
+                window.Page = new AppShell(_navigationService);
+            _mainPageReady.TrySetResult();
+        }, deadline.Token);
+
+        if (window.Page is AppShell shell)
+            catalog?.ApplyCachedStaffRole(shell);
+        if (!loaded)
+            _feedback.Publish(FeedbackLevel.Error, "商品页数据加载未完成", "请打开商品列表重试。");
+    }
+#endif
 
     private async Task CheckForUpdatesAsync()
     {
@@ -179,10 +275,12 @@ public partial class App : Application
         }
     }
 
-    private async Task RestoreAuthenticatedSessionAsync()
+    private async Task RestoreAuthenticatedSessionAsync(Func<Task> showMainPage = null,
+        CancellationToken startupCancellation = default)
     {
         if (_settingsService.UseMocks)
         {
+            if (showMainPage is not null) await showMainPage();
             // Mock mode represents a ready local debug session. Start at the
             // catalog just like a successfully restored guest session.
             _navigationService.SetAuthenticationState(true);
@@ -194,13 +292,22 @@ public partial class App : Application
         _feedback.SetConnectionState(true, "正在恢复登录会话…");
         try
         {
-            await identity.RefreshSessionAsync();
-            var user = await identity.GetUserInfoAsync();
+            eShop.ClientApp.Models.User.UserInfo user;
+            try
+            {
+                await identity.RefreshSessionAsync().WaitAsync(startupCancellation);
+                user = await identity.GetUserInfoAsync().WaitAsync(startupCancellation);
+            }
+            finally
+            {
+                // A failed connection also returns to the normal app and its retry UI.
+                if (showMainPage is not null) await showMainPage();
+            }
             if (Shell.Current is AppShell shell) shell.ApplySession(user);
             else _navigationService.SetAuthenticationState(!user.IsGuestIdentity && !string.IsNullOrWhiteSpace(user.UserId));
             CommunityToolkit.Mvvm.Messaging.IMessengerExtensions.Send(
                 CommunityToolkit.Mvvm.Messaging.WeakReferenceMessenger.Default,
-                new eShop.ClientApp.Messages.UserProfileUpdatedMessage());
+                new eShop.ClientApp.Messages.UserProfileUpdatedMessage(catalogAlreadyRefreshed: showMainPage is not null));
             if (identity.RequiresSignIn)
                 _feedback.Publish(FeedbackLevel.Error, "登录已失效", "请重新登录。");
         }
@@ -261,42 +368,6 @@ public partial class App : Application
         }
     }
 
-    private async Task GetGpsLocation()
-    {
-        try
-        {
-            var request = new GeolocationRequest(GeolocationAccuracy.High);
-            var location = await Geolocation.GetLocationAsync(request, CancellationToken.None).ConfigureAwait(false);
-
-            if (location != null)
-            {
-                _settingsService.Latitude = location.Latitude.ToString();
-                _settingsService.Longitude = location.Longitude.ToString();
-            }
-        }
-        catch (Exception ex)
-        {
-            if (ex is FeatureNotEnabledException || ex is FeatureNotEnabledException || ex is PermissionException)
-            {
-                _settingsService.AllowGpsLocation = false;
-            }
-
-            // Unable to get location
-            Debug.WriteLine(ex);
-        }
-    }
-
-    private async Task SendCurrentLocation()
-    {
-        var location = new Location
-        {
-            Latitude = double.Parse(_settingsService.Latitude, CultureInfo.InvariantCulture),
-            Longitude = double.Parse(_settingsService.Longitude, CultureInfo.InvariantCulture)
-        };
-
-        await _locationService.UpdateUserLocation(location);
-    }
-
     public static void HandleAppActions(AppAction appAction)
     {
         if (Current is not App app)
@@ -309,6 +380,9 @@ public partial class App : Application
             {
                 if (appAction.Id.Equals(AppActions.ViewProfileAction.Id))
                 {
+#if ANDROID
+                    await app._mainPageReady.Task;
+#endif
                     await app._navigationService.NavigateToAsync("//Main/Profile");
                 }
             });

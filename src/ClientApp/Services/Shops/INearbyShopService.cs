@@ -32,5 +32,5 @@ public interface INearbyShopService
         NearbySort sort,
         int take,
         int skip,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, bool publicListing = false);
 }

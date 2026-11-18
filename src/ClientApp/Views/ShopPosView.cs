@@ -75,10 +75,19 @@ public sealed partial class ShopPosView : ShopFinancePage
     private BarcodeScannerView _cameraScanner;
     private Grid _electronicReceiptOverlay;
 
-    public ShopPosView(ShopRegistrationService service, IShopService direct)
+    private readonly IShopContext _customerShop;
+    private readonly Services.Identity.CustomerContext _customerContext;
+    private Services.Identity.CustomerContext.Scope _customerScope;
+    private int? _catalogShop;
+    private bool _closingCatalogPos;
+
+    public ShopPosView(ShopRegistrationService service, IShopService direct,
+        IShopContext customerShop = null, Services.Identity.CustomerContext customerContext = null)
         : base(service, direct, "shop-pos", "门店 POS")
     {
         _posService = service;
+        _customerShop = customerShop;
+        _customerContext = customerContext;
         _terminal.ItemDisplayBinding = new Binding(nameof(PosTerminal.DisplayName));
         _returnLine.ItemDisplayBinding = new Binding(nameof(eShop.Shop.API.PosReceiptLine.ProductName));
         _terminal.SelectedIndexChanged += async (_, _) =>
@@ -92,10 +101,47 @@ public sealed partial class ShopPosView : ShopFinancePage
         _coupon.TextChanged += (_, _) => { _selectedCoupon = null; _couponStatus.Text = ""; RenderCart(); };
     }
 
+    public override void ApplyQueryAttributes(IDictionary<string, object> query)
+    {
+        _catalogShop = query.TryGetValue("catalog", out var entry) && entry is true &&
+            query.TryGetValue("shopId", out var value) && int.TryParse(value?.ToString(), out var shop) ? shop : null;
+        _customerScope = _customerContext?.Current.Scope;
+        if (_catalogShop is not null)
+            Shell.SetBackButtonBehavior(this, new BackButtonBehavior
+            {
+                Command = new Command(async () =>
+                {
+                    _closingCatalogPos = true;
+                    try
+                    {
+                        _customerShop?.ClearShop();
+                        await Navigation.PopAsync();
+                    }
+                    finally { _closingCatalogPos = false; }
+                })
+            });
+        base.ApplyQueryAttributes(query);
+    }
+
+    private void OnCustomerContextChanged()
+    {
+        if (_catalogShop is null || _closingCatalogPos) return;
+        if (_customerContext?.IsCurrent(_customerScope) == true &&
+            _customerShop?.CurrentShopId == _catalogShop && _customerShop.CurrentShop?.IsStaff == true) return;
+        Dispatcher.Dispatch(async () =>
+        {
+            if (_closingCatalogPos || Shell.Current?.CurrentPage != this) return;
+            _closingCatalogPos = true;
+            try { await Navigation.PopAsync(); }
+            finally { _closingCatalogPos = false; }
+        });
+    }
+
     protected override bool PinExplicitShop => true;
 
     protected override void OnAppearing()
     {
+        if (_customerContext is not null) _customerContext.Changed += OnCustomerContextChanged;
         Connectivity.Current.ConnectivityChanged += OnConnectivityChanged;
         base.OnAppearing();
         StartQueuePolling();
@@ -103,6 +149,7 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     protected override void OnDisappearing()
     {
+        if (_customerContext is not null) _customerContext.Changed -= OnCustomerContextChanged;
         _cameraScanner?.Close();
         CloseElectronicReceipt();
         Connectivity.Current.ConnectivityChanged -= OnConnectivityChanged;
@@ -114,7 +161,10 @@ public sealed partial class ShopPosView : ShopFinancePage
     {
         if(_electronicReceiptOverlay is not null){CloseElectronicReceipt();return true;}
         if (_cameraScanner?.IsVisible != true)
+        {
+            if (_catalogShop is not null) _customerShop?.ClearShop();
             return base.OnBackButtonPressed();
+        }
         _cameraScanner.Close();
         return true;
     }

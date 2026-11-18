@@ -428,7 +428,7 @@ public sealed partial class ShopRegistrationService(
         => SendAsync(HttpMethod.Get, $"/{id}", null, EShopJsonSerializerContext.Default.PlatformShopSummary, cancellationToken);
 
     public async Task<NearbyShopPage> GetNearbyAsync(double latitude, double longitude, int radiusMeters,
-        string? category, NearbySort sort, int take, int skip, CancellationToken cancellationToken)
+        string? category, NearbySort sort, int take, int skip, CancellationToken cancellationToken, bool publicListing = false)
     {
         var query = $"?lat={latitude.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}"
             + $"&lng={longitude.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}"
@@ -436,10 +436,26 @@ public sealed partial class ShopRegistrationService(
             + $"&sort={(sort == NearbySort.Rating ? "rating" : "distance")}";
         if (!string.IsNullOrWhiteSpace(category))
             query += $"&categoryId={Uri.EscapeDataString(category)}";
-        var page = await SendAsync(HttpMethod.Get, query, null,
-            EShopJsonSerializerContext.Default.NearbyShopPage, cancellationToken, "api/shops/nearby");
         var gateway = settings.GatewayCatalogEndpointBase;
         if (string.IsNullOrWhiteSpace(gateway)) gateway = LocalBackendEndpoints.Gateway;
+        NearbyShopPage page;
+        if (publicListing)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                $"{gateway.TrimEnd('/')}/platform-admin-api/api/shops/nearby/public{query}");
+            using var response = await client.SendAsync(request, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                throw new InvalidOperationException("附近店铺查询较频繁，请稍后重试。");
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException("暂时无法加载附近店铺，请稍后重试。");
+            page = await response.Content.ReadFromJsonAsync(EShopJsonSerializerContext.Default.NearbyShopPage, cancellationToken)
+                ?? throw new InvalidOperationException("附近店铺服务未返回有效数据。");
+        }
+        else
+        {
+            page = await SendAsync(HttpMethod.Get, query, null,
+                EShopJsonSerializerContext.Default.NearbyShopPage, cancellationToken, "api/shops/nearby");
+        }
         return page with
         {
             Items = page.Items?.Select(shop => shop with

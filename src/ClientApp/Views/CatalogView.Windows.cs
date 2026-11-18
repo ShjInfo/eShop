@@ -56,7 +56,7 @@ public partial class CatalogView
              current = VisualTreeHelper.GetParent(current))
         {
             if (current is not NavigationViewItem item) continue;
-            if (IsCatalogTab(item)) ReturnToPlatform();
+            if (IsCatalogTab(item)) _ = OpenCurrentShopPosAsync();
             break;
         }
     }
@@ -64,7 +64,7 @@ public partial class CatalogView
     private void OnCatalogTabInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
         if (args.InvokedItemContainer is NavigationViewItem item && IsCatalogTab(item))
-            ReturnToPlatform();
+            _ = OpenCurrentShopPosAsync();
     }
 
     private void OnCatalogBackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args) =>

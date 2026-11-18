@@ -1,8 +1,10 @@
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Services.Identity;
+using eShop.ClientApp.Services.Settings;
 using eShop.ClientApp.ViewModels.Base;
 using Microsoft.Extensions.Logging;
+using eShop.Nearby;
 
 #nullable enable
 
@@ -19,6 +21,11 @@ public partial class MapViewModel : ViewModelBase
     private readonly QuotaService? _quota;
     private readonly ILogger<MapViewModel>? _logger;
     private readonly IFeaturedProductService? _featured;
+    private readonly CustomerContext? _customers;
+    private readonly IShopContext? _shops;
+    private readonly ISettingsService? _settings;
+    private bool _startupLocationAttempted;
+    private Task? _startupContextTask;
     private readonly Dictionary<QueryKey, (DateTimeOffset At, NearbyShopPage Page)> _cache = new();
     private readonly record struct QueryKey(string User, int LatitudeCell, int LongitudeCell, int Radius, NearbySort Sort, int Skip);
     private CancellationTokenSource? _loadCts;
@@ -28,6 +35,7 @@ public partial class MapViewModel : ViewModelBase
     private DateTimeOffset _lastRequest;
     private DateTimeOffset _lastLocation;
     private string? _account;
+    private CustomerContext.Backend? _mapEnvironment;
     private DateTimeOffset _nearbyPausedUntil;
     private bool _visible = true;
     private int _visibilityVersion;
@@ -51,7 +59,11 @@ public partial class MapViewModel : ViewModelBase
 
     [ObservableProperty] private string? _error;
 
-    [ObservableProperty] private int _radiusMeters = 3000;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MapNotice), nameof(HasMapNotice))]
+    private string? _locationNotice;
+
+    [ObservableProperty] private int _radiusMeters = NearbyRadius.Default;
 
     [ObservableProperty] private NearbySort _sortMode = NearbySort.Distance;
 
@@ -62,7 +74,7 @@ public partial class MapViewModel : ViewModelBase
 
     public MapViewModel(INavigationService navigationService, INearbyShopService? nearby = null,
         IIdentityService? identity = null, QuotaService? quota = null, ILogger<MapViewModel>? logger = null,
-        IFeaturedProductService? featured = null)
+        IFeaturedProductService? featured = null, CustomerContext? customers = null, ISettingsService? settings = null, IShopContext? shops = null)
         : base(navigationService)
     {
         _nearby = nearby;
@@ -70,13 +82,19 @@ public partial class MapViewModel : ViewModelBase
         _quota = quota;
         _logger = logger;
         _featured = featured;
+        _customers = customers;
+        _shops = shops;
+        _settings = settings;
+        if (customers is not null) _radiusMeters = customers.NearbyRadiusMeters;
     }
 
-    public IReadOnlyList<int> RadiusOptions { get; } = [1000, 2000, 3000, 5000];
+    public IReadOnlyList<int> RadiusOptions => NearbyRadius.Options;
 
     public IReadOnlyList<NearbySort> SortOptions { get; } = [NearbySort.Distance, NearbySort.Rating];
 
     public bool HasError => !string.IsNullOrWhiteSpace(Error);
+    public string? MapNotice => Error ?? LocationNotice;
+    public bool HasMapNotice => !string.IsNullOrWhiteSpace(MapNotice);
     public bool HasQuota => QuotaHint.Length > 0;
 
     public bool HasShops => NearbyShops.Count > 0;
@@ -84,7 +102,29 @@ public partial class MapViewModel : ViewModelBase
 
     public event EventHandler? ManualRegionRequested;
 
-    public override Task InitializeAsync() => LoadNearbyAsync();
+    internal Task LoadStartupContextAsync() => _startupContextTask ??= LoadMapContextAsync();
+
+    public override async Task InitializeAsync()
+    {
+        if (_startupContextTask is { } startup) await startup;
+        await LoadMapContextAsync();
+    }
+
+    private async Task LoadMapContextAsync()
+    {
+        if (!_visible) return;
+        if (CurrentLocation is null && _customers?.Location is { } location)
+            ApplyDeviceLocation(new Location(location.Latitude, location.Longitude));
+
+        if (!_startupLocationAttempted && CurrentLocation is null &&
+            _settings is { AllowGpsLocation: true, UseFakeLocation: false } && DeviceInfo.Platform == DevicePlatform.Android)
+        {
+            _startupLocationAttempted = true;
+            await LocateAsync(startup: true);
+        }
+
+        await LoadNearbyAsync();
+    }
 
     partial void OnStoresChanged(IEnumerable<Store> value)
     {
@@ -93,7 +133,12 @@ public partial class MapViewModel : ViewModelBase
 
     partial void OnDefaultStoreLocationChanged(Location? value) => UpdateMapCenter();
 
-    partial void OnErrorChanged(string? value) => OnPropertyChanged(nameof(HasError));
+    partial void OnErrorChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasError));
+        OnPropertyChanged(nameof(MapNotice));
+        OnPropertyChanged(nameof(HasMapNotice));
+    }
     partial void OnQuotaHintChanged(string value) => OnPropertyChanged(nameof(HasQuota));
 
     partial void OnNearbyShopsChanged(IReadOnlyList<NearbyShop> value)
@@ -132,7 +177,7 @@ public partial class MapViewModel : ViewModelBase
 
     public async Task CameraIdleAsync(double latitude, double longitude)
     {
-        if (!_visible) return;
+        if (!_visible || IsLocating) return;
         _idleCts?.Cancel();
         using var cts = new CancellationTokenSource();
         _idleCts = cts;
@@ -166,12 +211,19 @@ public partial class MapViewModel : ViewModelBase
         var center = _queryCenter ?? CurrentLocation ?? MapCenter ?? new Location(FallbackLatitude, FallbackLongitude);
         var radius = RadiusMeters;
         var sort = SortMode;
-        var user = _identity is null ? "" : (await _identity.GetUserInfoAsync()).UserId ?? "";
+        var session = _customers?.Current.Scope;
+        var profile = session is null && _identity is not null ? await _identity.GetUserInfoAsync() : null;
+        var publicListing = session is not null ? !session.IsAuthenticated :
+            profile is not null && (profile.IsGuestIdentity || string.IsNullOrWhiteSpace(profile.UserId));
+        var user = publicListing ? "" : session?.UserId ?? profile?.UserId ?? "";
+
         if (!_visible || visibility != _visibilityVersion || radius != RadiusMeters || sort != SortMode ||
             (_queryCenter is not null && !ReferenceEquals(_queryCenter, center))) return;
-        if (_account != user)
+        if (_account != user || _mapEnvironment != session?.Environment)
         {
             _account = user;
+            _mapEnvironment = session?.Environment;
+            _loadCts?.Cancel();
             _nearbyPausedUntil = default;
             _cache.Clear();
             NearbyShops = [];
@@ -208,8 +260,11 @@ public partial class MapViewModel : ViewModelBase
                 _lastRequest = DateTimeOffset.UtcNow;
                 _logger?.LogInformation("NearbyMap {Metric}", "nearby_request");
                 var page = await _nearby.GetNearbyAsync(center.Latitude, center.Longitude, radius,
-                    null, sort, PageSize, skip, cts.Token);
+                    null, sort, PageSize, skip, cts.Token, publicListing);
                 cts.Token.ThrowIfCancellationRequested();
+                if (session is not null && _customers!.Current.Scope is { } current &&
+                    (publicListing ? current.IsAuthenticated || current.Environment != session.Environment : current != session))
+                    return;
                 _nearbyPausedUntil = default;
                 if (_cache.Count >= 32) _cache.Clear();
                 cached = (DateTimeOffset.UtcNow, page);
@@ -220,6 +275,10 @@ public partial class MapViewModel : ViewModelBase
             var items = cached.Page.Items ?? [];
             NearbyShops = append ? NearbyShops.Concat(items).DistinctBy(shop => shop.Id).ToArray() : items;
             ApplySort();
+            if (session is not null)
+                _customers!.SetNearby(session, new CustomerContext.NearbySnapshot(
+                    new CustomerContext.DeviceLocation(center.Latitude, center.Longitude),
+                    radius, Total, Array.AsReadOnly(NearbyShops.ToArray())));
         }
         catch (OperationCanceledException)
         {
@@ -241,16 +300,16 @@ public partial class MapViewModel : ViewModelBase
                 _loadCts = null;
                 _activeKey = null;
                 IsLoading = false;
-                if (_visible && _quota is not null && _nearbyPausedUntil <= DateTimeOffset.UtcNow)
+                if (_visible && !publicListing && _quota is not null && _nearbyPausedUntil <= DateTimeOffset.UtcNow)
                 {
                     var hint = await _quota.LabelAsync("nearby");
-                    if (_visible && visibility == _visibilityVersion && _loadCts is null) QuotaHint = hint;
+                    if (_visible && visibility == _visibilityVersion && _account == user && _loadCts is null) QuotaHint = hint;
                 }
             }
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task SetRadiusAsync(int radiusMeters)
     {
         if (radiusMeters == RadiusMeters || !RadiusOptions.Contains(radiusMeters))
@@ -258,6 +317,8 @@ public partial class MapViewModel : ViewModelBase
             return;
         }
 
+        MapCenter = _queryCenter ?? CurrentLocation ?? MapCenter;
+        if (_customers is not null) _customers.NearbyRadiusMeters = radiusMeters;
         RadiusMeters = radiusMeters;
         await LoadNearbyAsync();
     }
@@ -331,7 +392,9 @@ public partial class MapViewModel : ViewModelBase
     };
 
     [RelayCommand]
-    private async Task LocateCurrentPositionAsync()
+    private Task LocateCurrentPositionAsync() => LocateAsync(startup: false);
+
+    private async Task LocateAsync(bool startup)
     {
         if (!_visible || IsLocating || DateTimeOffset.UtcNow - _lastLocation < TimeSpan.FromSeconds(30))
         {
@@ -353,8 +416,8 @@ public partial class MapViewModel : ViewModelBase
 
             if (permission != PermissionStatus.Granted)
             {
-                Error = "未获得定位权限，可手动选择区域后继续。";
-                ManualRegionRequested?.Invoke(this, EventArgs.Empty);
+                LocationNotice = "未获得定位权限，可移动地图选择区域。";
+                if (!startup) ManualRegionRequested?.Invoke(this, EventArgs.Empty);
                 return;
             }
 
@@ -363,44 +426,49 @@ public partial class MapViewModel : ViewModelBase
                 new GeolocationRequest(GeolocationAccuracy.High, TimeSpan.FromSeconds(10)), cts.Token);
             if (location is null)
             {
-                Error = "暂时无法获取当前位置，可手动选择区域后继续。";
+                LocationNotice = "暂时无法获取当前位置，可移动地图选择区域。";
                 return;
             }
 
-            if (cts.IsCancellationRequested ||
-                CurrentLocation is { } previous && Location.CalculateDistance(previous, location, DistanceUnits.Kilometers) < 0.05)
-                return;
-            CurrentLocation = location;
-            _selectedCameraCenter = null;
-            _queryCenter = location;
-            IsShowingUser = true;
-            MapCenter = location;
-            await LoadNearbyAsync();
+            if (cts.IsCancellationRequested) return;
+            if (_customers is not null)
+                _customers.Location = new CustomerContext.DeviceLocation(location.Latitude, location.Longitude);
+            ApplyDeviceLocation(location);
+            if (!startup) await LoadNearbyAsync();
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
         catch (FeatureNotSupportedException)
         {
-            Error = "此设备不支持定位，可手动选择区域。";
+            LocationNotice = "此设备不支持定位，可手动选择区域。";
         }
         catch (FeatureNotEnabledException)
         {
-            Error = "请先开启设备定位服务，或手动选择区域。";
+            LocationNotice = "请先开启设备定位服务，或手动选择区域。";
         }
         catch (PermissionException)
         {
-            Error = "应用没有定位权限，可手动选择区域。";
-            ManualRegionRequested?.Invoke(this, EventArgs.Empty);
+            LocationNotice = "应用没有定位权限，可手动选择区域。";
+            if (!startup) ManualRegionRequested?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[Map] Unable to get current location: {ex}");
-            Error = "获取当前位置失败，请稍后重试或手动选择区域。";
+            LocationNotice = "获取当前位置失败，请稍后重试或手动选择区域。";
         }
         finally
         {
             _locationCts = null;
             IsLocating = false;
         }
+    }
+    private void ApplyDeviceLocation(Location location)
+    {
+        LocationNotice = null;
+        CurrentLocation = location;
+        _selectedCameraCenter = null;
+        _queryCenter = location;
+        IsShowingUser = true;
+        MapCenter = location;
     }
 }
 

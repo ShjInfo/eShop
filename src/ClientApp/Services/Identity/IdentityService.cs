@@ -24,16 +24,22 @@ public class IdentityService : IIdentityService
     private readonly HttpMessageHandler _httpMessageHandler;
     private readonly ClientErrorLogStore _errorLogStore;
 
-    public IdentityService(IBrowser browser, ISettingsService settingsService, HttpMessageHandler httpMessageHandler, ClientErrorLogStore errorLogStore)
+    private readonly CustomerContext _customerContext;
+    private CustomerContext.Backend _sessionEnvironment;
+
+    public IdentityService(IBrowser browser, ISettingsService settingsService, HttpMessageHandler httpMessageHandler,
+        ClientErrorLogStore errorLogStore, CustomerContext customerContext = null)
     {
         _browser = browser;
         _settingsService = settingsService;
         _httpMessageHandler = httpMessageHandler;
         _errorLogStore = errorLogStore;
+        _customerContext = customerContext;
     }
 
     public async Task<bool> SignInAsync()
     {
+        var expected = _customerContext?.Current.Scope;
         LoginResult response;
         try
         {
@@ -60,23 +66,18 @@ public class IdentityService : IIdentityService
             return false;
         }
 
-        await _settingsService
-            .SetUserTokenAsync(
-                new UserToken
-                {
-                    AccessToken = response.AccessToken,
-                    IdToken = response.IdentityToken,
-                    RefreshToken = response.RefreshToken,
-                    ExpiresAt = response.AccessTokenExpiration
-                })
-            .ConfigureAwait(false);
-
-        await RefreshSessionAsync();
-        return !response.IsError;
+        return await ApplyLoginAsync(expected, new UserToken
+        {
+            AccessToken = response.AccessToken,
+            IdToken = response.IdentityToken,
+            RefreshToken = response.RefreshToken,
+            ExpiresAt = response.AccessTokenExpiration
+        }).ConfigureAwait(false);
     }
 
     public async Task<bool> SignInAsync(string userName, string password)
     {
+        var expected = _customerContext?.Current.Scope;
         try
         {
             using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler, disposeHandler: false);
@@ -93,16 +94,55 @@ public class IdentityService : IIdentityService
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             var access = json.RootElement.GetProperty("access_token").GetString();
             if (string.IsNullOrWhiteSpace(access)) return false;
-            await _settingsService.SetUserTokenAsync(new eShop.ClientApp.Models.Token.UserToken { AccessToken = access, RefreshToken = json.RootElement.TryGetProperty("refresh_token", out var refresh) ? refresh.GetString() ?? string.Empty : string.Empty, ExpiresAt = json.RootElement.TryGetProperty("expires_at",out var expiry)?expiry.GetDateTimeOffset():DateTimeOffset.UtcNow.AddSeconds(json.RootElement.TryGetProperty("expires_in", out var exp) ? exp.GetInt32() : 900) });
-            await RefreshSessionAsync();
-            return true;
+            return await ApplyLoginAsync(expected, new UserToken
+            {
+                AccessToken = access,
+                RefreshToken = json.RootElement.TryGetProperty("refresh_token", out var refresh) ? refresh.GetString() ?? string.Empty : string.Empty,
+                ExpiresAt = json.RootElement.TryGetProperty("expires_at", out var expiry)
+                    ? expiry.GetDateTimeOffset()
+                    : DateTimeOffset.UtcNow.AddSeconds(json.RootElement.TryGetProperty("expires_in", out var exp) ? exp.GetInt32() : 900)
+            }).ConfigureAwait(false);
         }
         catch { return false; }
     }
 
+    private async Task<bool> ApplyLoginAsync(CustomerContext.Scope expected, UserToken token)
+    {
+        await _sessionGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            // A refresh can establish or renew a guest session while the login form is open.
+            // An environment change or a different signed-in session invalidates the response.
+            var current = _customerContext?.Current.Scope;
+            if (expected is not null && current != expected &&
+                (current.Environment != expected.Environment || expected.IsAuthenticated || current.IsAuthenticated))
+                return false;
+
+            ClearCustomer();
+            _sessionEnvironment = current?.Environment;
+            await _settingsService.SetUserTokenAsync(token).ConfigureAwait(false);
+            return !string.IsNullOrWhiteSpace(await GetAuthTokenCoreAsync(forceSync: true).ConfigureAwait(false));
+        }
+        finally { _sessionGate.Release(); }
+    }
+
     public async Task<bool> SignOutAsync()
     {
-        var token = await GetAuthTokenAsync().ConfigureAwait(false);
+        await _sessionGate.WaitAsync().ConfigureAwait(false);
+        try { return await SignOutCoreAsync().ConfigureAwait(false); }
+        finally { _sessionGate.Release(); }
+    }
+
+    private async Task<bool> SignOutCoreAsync()
+    {
+        string token;
+        try { token = await GetAuthTokenCoreAsync(forceSync: false).ConfigureAwait(false); }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[Identity] Pre-logout session lookup failed: {ex.GetType().Name}.");
+            token = string.Empty;
+        }
+        ClearCustomer();
         if (!string.IsNullOrWhiteSpace(token))
         {
             using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler, disposeHandler: false);
@@ -135,8 +175,7 @@ public class IdentityService : IIdentityService
                 // Logout returns a guest token, but this MachineId still belongs
                 // to a registered account. Keep the client-side state so Catalog
                 // offers Login instead of Registration.
-                await RefreshSessionAsync();
-                return true;
+                return !string.IsNullOrWhiteSpace(await GetAuthTokenCoreAsync(forceSync: true).ConfigureAwait(false));
             }
             catch (Exception ex)
             {
@@ -215,6 +254,8 @@ public class IdentityService : IIdentityService
     public async Task<UserInfo> GetUserInfoAsync()
     {
         await GetAuthTokenAsync();
+        if (_customerContext is not null && _customerContext.Current.Scope.Environment != _sessionEnvironment)
+            return UserInfo.Default;
         return _currentCustomer ?? UserInfo.Default;
     }
     public async Task RefreshSessionAsync()
@@ -241,6 +282,14 @@ public class IdentityService : IIdentityService
 
     private async Task<string> GetAuthTokenCoreAsync(bool forceSync)
     {
+        var environment = _customerContext?.Current.Scope.Environment;
+        if (_sessionEnvironment is not null && environment != _sessionEnvironment)
+        {
+            if (environment?.Identity != _sessionEnvironment.Identity)
+                await _settingsService.SetUserTokenAsync(default).ConfigureAwait(false);
+            ClearCustomer();
+        }
+        _sessionEnvironment = environment;
         var stored = await _settingsService.GetUserTokenAsync().ConfigureAwait(false);
         if (stored is null || string.IsNullOrWhiteSpace(stored.AccessToken))
             return await SynchronizeSessionAsync().ConfigureAwait(false);
@@ -314,10 +363,16 @@ public class IdentityService : IIdentityService
     private async Task<string> EstablishGuestSessionAsync(bool expiredAccount)
     {
         await _settingsService.SetUserTokenAsync(default).ConfigureAwait(false);
-        _sessionSynchronized = false;
-        _currentCustomer = null;
+        ClearCustomer();
         RequiresSignIn |= expiredAccount;
         return await SynchronizeSessionAsync().ConfigureAwait(false);
+    }
+
+    private void ClearCustomer()
+    {
+        _sessionSynchronized = false;
+        _currentCustomer = null;
+        _customerContext?.Clear();
     }
 
     private sealed class SessionAuthenticationException : Exception { }
@@ -340,6 +395,8 @@ public class IdentityService : IIdentityService
 
     private async Task<string> SynchronizeSessionAsync(string existingToken = "")
     {
+        var scope = _customerContext?.Current.Scope;
+        if (scope is not null && scope.Environment != _sessionEnvironment) return string.Empty;
         try
         {
         using var client = _httpMessageHandler is null ? new HttpClient() : new HttpClient(_httpMessageHandler, disposeHandler: false);
@@ -359,8 +416,11 @@ public class IdentityService : IIdentityService
         var expiresAt = document.RootElement.TryGetProperty("expires_at", out var expiry)
             ? expiry.GetDateTimeOffset() : DateTimeOffset.UtcNow.AddSeconds(expiresIn);
         if (expiresAt <= DateTimeOffset.UtcNow || customer is null) throw new HttpRequestException("身份服务返回了无效的会话结果。");
+        if (scope is not null && !_customerContext.IsCurrent(scope)) return string.Empty;
         var migratedRefresh=document.RootElement.TryGetProperty("refresh_token",out var sessionRefresh)?sessionRefresh.GetString():null;
         await _settingsService.SetUserTokenAsync(new UserToken { AccessToken = accessToken, RefreshToken = isGuest ? "guest" : migratedRefresh ?? stored?.RefreshToken ?? string.Empty, IdToken = isGuest ? null : stored?.IdToken, ExpiresAt = expiresAt });
+        customer.IsGuest |= isGuest;
+        if (scope is not null && !_customerContext.TrySetIdentity(scope, customer)) return string.Empty;
         _currentCustomer = customer;
         if (!isGuest) RequiresSignIn = false;
         _sessionSynchronized = true;

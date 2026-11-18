@@ -227,7 +227,7 @@ public class PlatformMessagesViewModelTests
     }
     private sealed class IdentityStub:IIdentityService
     {
-        public UserInfo User {get;set;}=new(){UserId="message-owner-"+Guid.NewGuid()};
+        public UserInfo User {get;set;}=new(){UserId="message-owner-"+Guid.NewGuid(),PreferredUsername="message-owner"};
         public bool HasRegisteredAccountForMachine=>true;
         public void MarkRegisteredAccountForMachine(){}
         public Task<UserInfo> GetUserInfoAsync()=>Task.FromResult(User);

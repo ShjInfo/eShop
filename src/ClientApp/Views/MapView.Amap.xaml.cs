@@ -29,13 +29,14 @@ public partial class MapView
     /// <summary>OnLoaded 在 Tab 切换时会多次触发，需防止重复构建界面。</summary>
     private bool _isContentLoaded;
 
-    public MapView(MapViewModel viewModel)
+    public MapView(MapViewModel viewModel, CatalogViewModel customerHeader)
     {
         _viewModel = viewModel;
 
         BindingContext = viewModel;
         viewModel.PageCreated();
         InitializeComponent();
+        ConfigureCustomerHeader(customerHeader);
 
         // MapViewModel 是 Singleton 而本页是 Transient，订阅后不退订会让 ViewModel
         // 长期持有页面引用造成泄漏，因此 Loaded/Unloaded 成对处理。
@@ -46,6 +47,7 @@ public partial class MapView
     protected override void OnAppearing()
     {
         _viewModel.SetVisible(true);
+        _ = RefreshCustomerHeaderAsync();
         base.OnAppearing();
     }
 
@@ -110,7 +112,7 @@ public partial class MapView
         {
             _mapControl.IsShowingUser = _viewModel.IsShowingUser;
         }
-        else if (e.PropertyName == nameof(MapViewModel.MapCenter) &&
+        else if ((e.PropertyName is nameof(MapViewModel.MapCenter) or nameof(MapViewModel.RadiusMeters)) &&
                  _mapControl is not null && _viewModel.MapCenter is not null)
         {
             CenterMap(_viewModel.MapCenter);
@@ -239,9 +241,9 @@ public partial class MapView
 
     private void CenterMap(Location location)
     {
-        _mapControl!.Region = MapRegion.FromCenter(
-            new GeoPoint(location.Latitude, location.Longitude),
-            0.01);
+        var span = eShop.Nearby.NearbyRadius.Span(location.Latitude, _viewModel.RadiusMeters);
+        _mapControl!.Region = new MapRegion(new GeoPoint(location.Latitude, location.Longitude),
+            span.Latitude, span.Longitude);
     }
 
     private void OnCameraIdle(object? sender, Location center) =>

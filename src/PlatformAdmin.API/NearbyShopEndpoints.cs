@@ -1,4 +1,5 @@
 using System.Globalization;
+using eShop.Nearby;
 using Dapper;
 using Npgsql;
 
@@ -8,37 +9,48 @@ public static class NearbyShopEndpoints
 {
     public static void MapNearbyShops(this WebApplication app)
     {
-        app.MapGet("/api/shops/nearby", async (HttpContext context, PlatformAdminRepository repository, CancellationToken ct) =>
+        app.MapGet("/api/shops/nearby", (HttpContext context, PlatformAdminRepository repository, CancellationToken ct) =>
+            QueryAsync(context, repository, publicListing: false, ct))
+            .RequireAuthorization("ShopApplicant").WithMetadata(new Quota("nearby"));
+        app.MapGet("/api/shops/nearby/public", (HttpContext context, PlatformAdminRepository repository, CancellationToken ct) =>
+            QueryAsync(context, repository, publicListing: true, ct))
+            .AllowAnonymous().RequireRateLimiting("public-nearby");
+    }
+
+    private static async Task<IResult> QueryAsync(HttpContext context, PlatformAdminRepository repository,
+        bool publicListing, CancellationToken ct)
+    {
+        var query = context.Request.Query;
+        if (!TryCoordinate("lat", 90, out var lat) || !TryCoordinate("lng", 180, out var lng)
+            || !TryInteger("radiusMeters", NearbyRadius.Default, out var radius) || !NearbyRadius.Options.Contains(radius)
+            || !TryInteger("categoryId", 0, out var category) || (category <= 0 && !string.IsNullOrEmpty(query["categoryId"]))
+            || !TryInteger("take", 20, out var take) || take is < 1 or > 100
+            || !TryInteger("skip", 0, out var skip) || skip < 0)
+            return Results.BadRequest("附近店铺查询参数无效。");
+
+        var sort = query.TryGetValue("sort", out var value) ? value.ToString() : "distance";
+        if (sort is not ("distance" or "rating"))
+            return Results.BadRequest("排序方式须为 distance 或 rating。");
+        if (!publicListing && !context.Items.ContainsKey(typeof(QuotaMiddleware)) &&
+            await PlatformMessageAccess.CheckAsync(context) is { } denied) return denied;
+        context.Response.Headers.CacheControl = "no-store";
+        var page = await repository.GetNearbyShopsAsync(lat, lng, radius,
+            category == 0 ? null : category, sort == "rating", take, skip, ct);
+        if (publicListing)
+            page = page with { Items = page.Items.Select(shop => shop with
+                { Phone = null, WeChatId = null, WeChatQrUrl = null }).ToArray() };
+        return Results.Ok(page);
+
+        bool TryCoordinate(string key, int limit, out double number) =>
+            double.TryParse(query[key], NumberStyles.Float, CultureInfo.InvariantCulture, out number)
+            && double.IsFinite(number) && Math.Abs(number) <= limit;
+
+        bool TryInteger(string key, int fallback, out int number)
         {
-            var query = context.Request.Query;
-            if (!TryCoordinate("lat", 90, out var lat) || !TryCoordinate("lng", 180, out var lng)
-                || !TryInteger("radiusMeters", 3000, out var radius) || radius is not (1000 or 2000 or 3000 or 5000)
-                || !TryInteger("categoryId", 0, out var category) || (category <= 0 && !string.IsNullOrEmpty(query["categoryId"]))
-                || !TryInteger("take", 20, out var take) || take is < 1 or > 100
-                || !TryInteger("skip", 0, out var skip) || skip < 0)
-                return Results.BadRequest("附近店铺查询参数无效。");
-
-            var sort = query.TryGetValue("sort", out var value) ? value.ToString() : "distance";
-            if (sort is not ("distance" or "rating"))
-                return Results.BadRequest("排序方式须为 distance 或 rating。");
-            if (!context.Items.ContainsKey(typeof(QuotaMiddleware)) &&
-                await PlatformMessageAccess.CheckAsync(context) is { } denied) return denied;
-            context.Response.Headers.CacheControl = "no-store";
-            return Results.Ok(await repository.GetNearbyShopsAsync(lat, lng, radius,
-                category == 0 ? null : category, sort == "rating", take, skip, ct));
-
-            bool TryCoordinate(string key, int limit, out double number) =>
-                double.TryParse(query[key], NumberStyles.Float, CultureInfo.InvariantCulture, out number)
-                && double.IsFinite(number) && Math.Abs(number) <= limit;
-
-            bool TryInteger(string key, int fallback, out int number)
-            {
-                number = fallback;
-                return !query.TryGetValue(key, out var raw)
-                    || (key == "categoryId" && raw.Count == 1 && raw[0] == "")
-                    || int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out number);
-            }
-        }).RequireAuthorization("ShopApplicant").WithMetadata(new Quota("nearby"));
+            number = fallback;
+            return !query.TryGetValue(key, out var raw) || (key == "categoryId" && raw.Count == 1 && raw[0] == "")
+                || int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out number);
+        }
     }
 }
 

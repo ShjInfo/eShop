@@ -35,14 +35,6 @@ public partial class AppShell : Shell
         }
     }
 
-    protected override void OnNavigating(ShellNavigatingEventArgs args)
-    {
-        base.OnNavigating(args);
-        if (!args.Cancelled && args.Source is ShellNavigationSource.ShellSectionChanged or ShellNavigationSource.ShellItemChanged &&
-            CurrentItem?.CurrentItem?.CurrentItem is { Route: "Catalog", Content: CatalogView page })
-            page.ReturnToPlatform();
-    }
-
     public void SetAuthenticationState(bool value)
     {
         IsAuthenticated = value;
@@ -62,10 +54,15 @@ public partial class AppShell : Shell
     public void ApplySession(eShop.ClientApp.Models.User.UserInfo user)
     {
         var isAuthenticated = !user.IsGuestIdentity && !string.IsNullOrWhiteSpace(user.UserId);
+        ApplySession(isAuthenticated, user.Roles);
+    }
+
+    internal void ApplySession(bool isAuthenticated, IEnumerable<string> roles)
+    {
         SetAuthenticationState(isAuthenticated);
         if (!isAuthenticated) return;
 
-        var tab = Services.Navigation.ManagementNavigationPolicy.GetTab(user.Roles);
+        var tab = Services.Navigation.ManagementNavigationPolicy.GetTab(roles);
         SetPlatformAdmin(tab == Services.Navigation.ManagementTab.Maintenance);
         SetShopAdmin(tab == Services.Navigation.ManagementTab.Operations);
     }

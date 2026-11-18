@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8" ?>
 
 <views:ContentPageBase
     x:Class="eShop.ClientApp.Views.MapView"
@@ -7,8 +7,13 @@
     xmlns:maps="http://schemas.microsoft.com/dotnet/2021/maui/maps"
     xmlns:views="clr-namespace:eShop.ClientApp.Views"
     xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
-    Title="地图"
+    Title=""
+    Shell.BackgroundColor="{DynamicResource CatalogBackgroundColor}"
+    Shell.NavBarHasShadow="False"
     x:DataType="vm:MapViewModel">
+    <Shell.TitleView>
+        <views:CustomerHeaderView />
+    </Shell.TitleView>
     <Grid RowDefinitions="Auto,*">
     <views:MapShopPreview />
     <Grid Grid.Row="1">
@@ -34,7 +39,10 @@
             <Label Padding="8" BackgroundColor="{AppThemeBinding Light=White, Dark=#222222}"
                    Text="{Binding QuotaHint}" IsVisible="{Binding HasQuota}" />
             <Label Padding="8" BackgroundColor="{AppThemeBinding Light=White, Dark=#222222}"
-                   Text="{Binding Error}" IsVisible="{Binding HasError}" />
+                   Text="{Binding MapNotice}" IsVisible="{Binding HasMapNotice}" />
+            <Picker Title="周边范围" ItemsSource="{Binding RadiusOptions}" SelectedItem="{Binding RadiusMeters, Mode=OneWay}"
+                    ItemDisplayBinding="{Binding ., StringFormat='{0} 米'}" SelectedIndexChanged="OnRadiusSelected"
+                    BackgroundColor="{AppThemeBinding Light=White, Dark=#222222}" />
         </VerticalStackLayout>
         <Button Margin="16" HorizontalOptions="Start" VerticalOptions="End" Text="加载更多店铺"
                 IsVisible="{Binding HasMore}" Command="{Binding LoadMoreCommand}" />

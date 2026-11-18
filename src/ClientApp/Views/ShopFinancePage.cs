@@ -146,7 +146,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     protected VerticalStackLayout Editor { get; } = new() { Spacing = 7 };
     protected VerticalStackLayout Detail { get; } = new() { Spacing = 7 };
 
-    public void ApplyQueryAttributes(IDictionary<string, object> query)
+    public virtual void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         int? shop = null;
         if (query.TryGetValue("shopId", out var id))

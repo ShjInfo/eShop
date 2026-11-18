@@ -20,6 +20,9 @@ public abstract class ContentPageBase : ContentPage
         NavigationPage.SetBackButtonTitle(this, string.Empty);
     }
 
+    protected virtual bool InitializeViewModelOnAppearing => true;
+    protected virtual bool RefreshCurrencyOnAppearing => true;
+
     protected override async void OnAppearing()
     {
         base.OnAppearing();
@@ -29,8 +32,9 @@ public abstract class ContentPageBase : ContentPage
 
         try
         {
-            if(BindingContext is IViewModelBase ivmb)await ivmb.InitializeAsyncCommand.ExecuteAsync(null);
-            if(appearanceVersion!=_appearanceVersion)return;
+            if (InitializeViewModelOnAppearing && BindingContext is IViewModelBase viewModel)
+                await viewModel.InitializeAsyncCommand.ExecuteAsync(null);
+            if (appearanceVersion != _appearanceVersion || !RefreshCurrencyOnAppearing) return;
             if(_currencyModel is not null)_currencyModel.PropertyChanged-=OnCurrencyScopeChanged;
             _currencyModel=BindingContext as INotifyPropertyChanged;
             if(_currencyModel is not null)_currencyModel.PropertyChanged+=OnCurrencyScopeChanged;

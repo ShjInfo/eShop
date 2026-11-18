@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView
+    x:Class="eShop.ClientApp.Views.CustomerHeaderView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:mct="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views"
+    xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
+    x:DataType="viewmodels:CatalogViewModel">
+    <Grid
+        BackgroundColor="{DynamicResource CatalogBackgroundColor}"
+        ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto"
+        ColumnSpacing="6"
+        Padding="8,0">
+        <Image
+            Grid.Column="0"
+            Aspect="AspectFit"
+            HeightRequest="36"
+            Source="{Binding ShopLogo}" IsVisible="{Binding IsPlatformMode}"
+            VerticalOptions="Center"
+            WidthRequest="36" />
+        <Grid
+            Grid.Column="0"
+            BackgroundColor="{Binding StorefrontAccent}"
+            HeightRequest="36"
+            IsVisible="{Binding IsShopMode}"
+            VerticalOptions="Center"
+            WidthRequest="36">
+            <Label
+                FontSize="18"
+                HorizontalTextAlignment="Center"
+                IsVisible="{Binding UseShopInitial}"
+                Text="{Binding ShopInitial}"
+                TextColor="White"
+                VerticalTextAlignment="Center" />
+            <Image Aspect="AspectFill" Source="{Binding StorefrontLogo}" />
+        </Grid>
+        <Label
+            Grid.Column="1"
+            FontAttributes="Bold"
+            FontSize="16"
+            Text="{Binding PlatformName}" IsVisible="{Binding IsPlatformMode}"
+            VerticalTextAlignment="Center" />
+        <Label
+            Grid.Column="2"
+            FontAttributes="Bold"
+            FontSize="16"
+            HorizontalOptions="Start"
+            IsVisible="{Binding IsShopMode}"
+            LineBreakMode="TailTruncation"
+            Text="{Binding ShopName}"
+            VerticalTextAlignment="Center" />
+        <Label
+            Grid.Column="3"
+            FontSize="14"
+            HorizontalTextAlignment="End"
+            Text="{Binding CustomerName}"
+            VerticalTextAlignment="Center" />
+        <views:BadgeView
+            x:Name="badge"
+            Grid.Column="4"
+            BadgeColor="{AppThemeBinding Light={StaticResource DarkBackgroundColor}, Dark={StaticResource LightBackgroundColor}}"
+            HorizontalOptions="End"
+            IsBadgeVisible="{Binding HasBasketItems}"
+            Text="{Binding BasketBadgeText}"
+            TextColor="{AppThemeBinding Light={StaticResource DarkForegroundColor}, Dark={StaticResource LightForegroundColor}}"
+            VerticalOptions="Center">
+            <ImageButton
+                BackgroundColor="Transparent"
+                Command="{Binding ViewBasketCommand}"
+                HeightRequest="40"
+                IsVisible="True"
+                Opacity="1"
+                Padding="8"
+                SemanticProperties.Description="购物车"
+                Source="title_cart_outline.png"
+                WidthRequest="40">
+                <ImageButton.Behaviors>
+                    <mct:IconTintColorBehavior TintColor="{AppThemeBinding Dark=White, Light=Black}" />
+                </ImageButton.Behaviors>
+            </ImageButton>
+        </views:BadgeView>
+        <views:BadgeView
+            x:Name="notificationBadge"
+            Grid.Column="5"
+            BadgeColor="{AppThemeBinding Light={StaticResource DarkBackgroundColor}, Dark={StaticResource LightBackgroundColor}}"
+            HorizontalOptions="End"
+            IsBadgeVisible="{Binding HasNotifications}"
+            Text="{Binding NotificationBadgeText}"
+            TextColor="{AppThemeBinding Light={StaticResource DarkForegroundColor}, Dark={StaticResource LightForegroundColor}}"
+            VerticalOptions="Center">
+            <ImageButton
+                Aspect="AspectFit"
+                BackgroundColor="Transparent"
+                Command="{Binding ViewNotificationsCommand}"
+                HeightRequest="40"
+                Padding="8"
+                SemanticProperties.Description="消息通知"
+                Source="{DynamicResource NotificationIconForTitleImageSource}"
+                WidthRequest="40" />
+        </views:BadgeView>
+        <Button
+            Grid.Column="6"
+            Padding="4,0"
+            BackgroundColor="Transparent"
+            Command="{Binding SwitchAccountCommand}"
+            FontSize="14"
+            Text="{Binding AccountActionText}"
+            TextColor="Black"
+            VerticalOptions="Center" />
+    </Grid>
+</ContentView>
