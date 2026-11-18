@@ -515,3 +515,5 @@ $RECYCLE.BIN/
 # 临时提交信息文件（提交前随手写的 message）
 /tmp-msg.txt
 /tmp-commit-msg.txt
+# 送入给编程工具的临时文本，用完即删，不入库
+/docs/deployment/送入-*.txt
