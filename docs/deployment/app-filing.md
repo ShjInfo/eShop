@@ -41,6 +41,19 @@ package: name='com.companyname.eshop' versionCode='100' versionName='1.0.0'
 package: name='cn.jieshanghui.app' versionCode='100' versionName='1.0.0'
 ~~~
 
+## Android 本地验收
+
+新验收基线的 `aapt dump badging` 摘录：
+
+~~~text
+package: name='cn.jieshanghui.app.updateacceptance' versionCode='100' versionName='1.0.0'
+package: name='cn.jieshanghui.app.updateacceptance' versionCode='101' versionName='1.0.1'
+~~~
+
+本地 HTTPS 只在 `127.0.0.1:18443` 监听，通过 USB 转发。用 `dev-update.ps1` 生成新验收基线的发布耗时为 159.8 秒。设备拦截了首次 USB 直装，基线 APK 已放入手机「下载」目录，等系统安装器确认后复测自更新。新旧正式 APK 也已放入同一目录，装机共存和正式新包地图还需真机确认。
+
+本机已发布同包名的 101，构建和生成清单实耗 153.7 秒。通过本地证书验证了 101 清单和 APK 的区间读取。100 安装后，打开验收 App 即可验证 100 → 101。上述耗时为发布耗时，完整的一条命令联调及安装结果需由真机补验。新正式包、新验收基线及旧验收 106 的签名证书一致。用于共存对照的旧正式包为归档 APK，签名证书与当前正式包不同。客户端单测 450 项全部通过。
+
 ## 放行后按此顺序恢复
 
 1. 按备案回执在站点页脚展示网站 ICP 备案号，同时上线经确认的 `/privacy/`，检查无需登录即可访问。
