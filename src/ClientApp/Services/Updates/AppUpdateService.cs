@@ -27,6 +27,7 @@ public sealed class AppUpdateService
     private readonly string _versionKey;
     private readonly string _requiredKey;
     private readonly int _versionCode;
+    private readonly bool _alwaysCheck;
 
     public AppUpdateService()
     {
@@ -35,7 +36,6 @@ public sealed class AppUpdateService
         _installer = new AndroidUpdateInstaller();
 #elif WINDOWS
         _platform = "windows";
-        _installer = new WindowsUpdateInstaller();
 #else
         _platform = null;
         _installer = null;
@@ -48,6 +48,11 @@ public sealed class AppUpdateService
             root.UserInfo.Length == 0 && root.Query.Length == 0 && root.Fragment.Length == 0 &&
             root.AbsolutePath.EndsWith('/'))
             _manifestRoot = root;
+
+        _alwaysCheck = _manifestRoot?.Host == "localhost" && ReadMetadata("EshopUpdateAlwaysCheck") == "true";
+#if WINDOWS
+        _installer = new WindowsUpdateInstaller(_alwaysCheck);
+#endif
 
         // A test build must keep its throttle and cached minimum version separate from production.
         var channel = _manifestRoot?.AbsoluteUri == DownloadRoot ? "" : $"_{_manifestRoot?.AbsoluteUri}";
@@ -87,8 +92,9 @@ public sealed class AppUpdateService
         try
         {
 #if WINDOWS
-            WindowsUpdateInstaller.ReportReady();
-            if (WindowsUpdateInstaller.TakeFailureNotice())
+            var windowsInstaller = (WindowsUpdateInstaller)_installer;
+            windowsInstaller.ReportReady();
+            if (windowsInstaller.TakeFailureNotice())
             {
                 var notice = new AppUpdatePage("更新失败", "已尝试恢复原版本。详情见安装目录下的 update\\apply.log。");
                 await host.Navigation.PushModalAsync(notice);
@@ -120,17 +126,25 @@ public sealed class AppUpdateService
             var cached = TryParse(Preferences.Default.Get(_requiredKey, ""));
             var lastCheck = Preferences.Default.Get(_versionKey, 0L);
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            if (!manual && lastCheck <= now && now - lastCheck < CheckInterval.TotalSeconds)
+            if (!manual && !_alwaysCheck && lastCheck <= now && now - lastCheck < CheckInterval.TotalSeconds)
                 return RequiredOrNone(cached);
 
             Preferences.Default.Set(_versionKey, now);
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+#if ANDROID
+                if (_manifestRoot.Host == "localhost")
+                    Android.Util.Log.Info("EShopUpdate", $"Checking update manifest (version code {_versionCode}).");
+#endif
                 using var response = await _http.GetAsync(new Uri(_manifestRoot, $"version-{_platform}.json"), timeout.Token);
                 response.EnsureSuccessStatusCode();
                 var json = await response.Content.ReadAsStringAsync(timeout.Token);
                 var release = TryParse(json);
+#if ANDROID
+                if (_manifestRoot.Host == "localhost" && release is not null)
+                    Android.Util.Log.Info("EShopUpdate", $"Manifest version {release.Version} ({release.VersionCode}).");
+#endif
                 if (release is null) return RequiredOrNone(cached, unavailable: true);
                 if (release.VersionCode <= _versionCode)
                 {
@@ -182,7 +196,7 @@ public sealed class AppUpdateService
             var hash = item.GetProperty("sha256").GetString();
             var url = item.GetProperty(_platform == "android" ? "apkUrl" : "zipUrl").GetString();
             var notes = item.TryGetProperty("notes", out var value) ? value.GetString() : null;
-            if (!Version.TryParse(name, out var parsed) || parsed.Build < 0 || parsed.Revision >= 0 ||
+            if (!Version.TryParse(name, out var parsed) || parsed.Build < 0 ||
                 code <= 0 || minimum <= 0 || minimum > code || size <= 0 ||
                 hash is not { Length: 64 } || !hash.All(Uri.IsHexDigit) ||
                 !Uri.TryCreate(url, UriKind.Absolute, out var package) || package.Scheme != Uri.UriSchemeHttps ||

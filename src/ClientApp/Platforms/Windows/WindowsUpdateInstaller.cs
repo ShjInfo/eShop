@@ -3,27 +3,27 @@ using System.Globalization;
 
 namespace eShop.ClientApp.Services.Updates;
 
-internal sealed class WindowsUpdateInstaller : IUpdateInstaller
+internal sealed class WindowsUpdateInstaller(bool developmentChannel) : IUpdateInstaller
 {
-    private static readonly string Root = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jieshanghui", "ClientApp");
+    private readonly string _root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Jieshanghui", developmentChannel ? "ClientAppDev" : "ClientApp");
 
-    public string PackagePath => Path.Combine(Root, "update", "update.zip");
+    public string PackagePath => Path.Combine(_root, "update", "update.zip");
 
-    internal static void ReportReady()
+    internal void ReportReady()
     {
         var marker = Environment.GetEnvironmentVariable("ESHOP_UPDATE_READY");
         Environment.SetEnvironmentVariable("ESHOP_UPDATE_READY", null);
-        if (string.IsNullOrEmpty(marker) || !string.Equals(Path.GetDirectoryName(marker), Path.Combine(Root, "update"), StringComparison.OrdinalIgnoreCase)) return;
+        if (string.IsNullOrEmpty(marker) || !string.Equals(Path.GetDirectoryName(marker), Path.Combine(_root, "update"), StringComparison.OrdinalIgnoreCase)) return;
         if (!Path.GetFileName(marker).StartsWith("ready-", StringComparison.Ordinal)) return;
         try { File.WriteAllText(marker, "ready"); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }
 
-    internal static bool TakeFailureNotice()
+    internal bool TakeFailureNotice()
     {
-        var notice = Path.Combine(Root, "update", "apply.failed");
+        var notice = Path.Combine(_root, "update", "apply.failed");
         if (!File.Exists(notice)) return false;
         try { File.Delete(notice); }
         catch (IOException) { return false; }
@@ -33,7 +33,7 @@ internal sealed class WindowsUpdateInstaller : IUpdateInstaller
 
     public void EnsureAvailable()
     {
-        var current = Path.Combine(Root, "current");
+        var current = Path.Combine(_root, "current");
         var running = Environment.ProcessPath;
         if (!string.Equals(running, Path.Combine(current, "ClientApp.exe"), StringComparison.OrdinalIgnoreCase))
         {
@@ -62,11 +62,13 @@ internal sealed class WindowsUpdateInstaller : IUpdateInstaller
             foreach (var argument in new[]
             {
                 "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
-                "-AppPid", Environment.ProcessId.ToString(CultureInfo.InvariantCulture), "-Zip", package, "-Root", Root,
+                "-AppPid", Environment.ProcessId.ToString(CultureInfo.InvariantCulture), "-Zip", package, "-Root", _root,
                 "-Sha256", release.Sha256, "-Size", release.Size.ToString(CultureInfo.InvariantCulture),
-                "-ExpectedVersion", $"{release.Version}.{release.VersionCode}"
+                "-ExpectedVersion", $"{Version.Parse(release.Version).ToString(3)}.{release.VersionCode}"
             })
                 start.ArgumentList.Add(argument);
+            if (developmentChannel)
+                start.ArgumentList.Add("-DevelopmentChannel");
             using var updater = Process.Start(start)
                 ?? throw new UpdateInstallException("无法启动 Windows 更新程序。");
         }

@@ -1,8 +1,11 @@
 ﻿[CmdletBinding()]
 param(
     [ValidateSet('android','windows','both')][string]$Platform = 'android',
-    [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
-    [Parameter(Mandatory)][ValidateRange(1,65534)][int]$VersionCode,
+    [ValidatePattern('^\d+\.\d+\.\d+(?:\.\d+)?$')][string]$Version,
+    [ValidateRange(1,65534)][int]$VersionCode,
+    [ValidateSet('major','minor','patch','revision')][string]$Bump,
+    [string]$SigningStore = (Join-Path $env:LOCALAPPDATA 'Jieshanghui\dev\signing.xml'),
+    [switch]$DevelopmentBuild,
     [ValidateRange(1,65534)][int]$MinVersionCode = 1,
     [string]$Notes = '',
     [string]$OutputDir,
@@ -44,11 +47,21 @@ if ($AndroidTestCertificateSha256 -and
      $DownloadBase.Port -ne $UpdateManifestBase.Port)) {
     throw '专用证书仅用于独立验收包和同一 localhost HTTPS 端口。'
 }
-$release = [version]$Version
-if ($release.ToString() -cne $Version -or ($Version.Split('.') | Where-Object { [int]$_ -gt 65534 })) {
-    throw '版本名须为 major.minor.patch，各段不超过 65534。'
+$loopback = $DownloadBase.Host -eq 'localhost' -and $UpdateManifestBase -and
+    $DownloadBase.AbsoluteUri -ceq $UpdateManifestBase.AbsoluteUri
+$explicitVersion = $PSBoundParameters.ContainsKey('Version')
+$explicitCode = $PSBoundParameters.ContainsKey('VersionCode')
+if ($explicitVersion -ne $explicitCode -or (!$explicitVersion -and !$Bump)) {
+    throw '请同时指定 -Version 和 -VersionCode，或使用 -Bump。'
 }
-if ($MinVersionCode -gt $VersionCode) { throw '最低版本代码不能超过本次发布代码。' }
+if ($Bump -and $DownloadBase.Host -ne 'localhost') {
+    throw '-Bump 只用于本地更新通道；正式发布请显式指定版本。'
+}
+if ($DevelopmentBuild -and (!$loopback -or $SkipBuild -or $Platform -eq 'both' -or
+    ($Platform -eq 'android' -and !$AndroidTestCertificateSha256))) {
+    throw '开发构建只支持本地 Windows 渠道或使用专用证书的 Android 验收包。'
+}
+$configuration = if ($DevelopmentBuild) { 'Debug' } else { 'Release' }
 $platforms = if ($Platform -eq 'both') { 'android','windows' } else { $Platform }
 $null = [IO.Directory]::CreateDirectory($OutputDir)
 $lock = [IO.File]::Open((Join-Path $OutputDir '.publish.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
@@ -68,6 +81,7 @@ function Write-Manifest($name, $manifest) {
 }
 
 try {
+    $previous = [ordered]@{}
     foreach ($target in $platforms) {
         $prior = Join-Path $OutputDir "version-$target.json"
         $legacy = $target -eq 'android' -and !(Test-Path -LiteralPath $prior)
@@ -75,15 +89,44 @@ try {
         if (Test-Path -LiteralPath $prior) {
             $last = Get-Content -Raw -LiteralPath $prior | ConvertFrom-Json
             $lastCode = if ($legacy -and !$last.PSObject.Properties['versionCode']) { 1 } else { [int]$last.versionCode }
-            if ($release -le [version]$last.version -or $VersionCode -le $lastCode) {
-                throw "$target 版本名和版本代码都必须递增。已有 $($last.version) ($lastCode)。"
-            }
+            $previous[$target] = @{ Version = [version]$last.version; Code = $lastCode }
         }
     }
+
+    if (!$explicitVersion) {
+        if ($previous.Count -ne @($platforms).Count) { throw '首次发布须显式指定 -Version 和 -VersionCode。' }
+        $last = $previous.Values | Select-Object -First 1
+        if ($previous.Values | Where-Object { $_.Version -ne $last.Version -or $_.Code -ne $last.Code }) {
+            throw '各平台当前版本不同，请显式指定下一版本。'
+        }
+        $parts = @($last.Version.Major, $last.Version.Minor, $last.Version.Build, [Math]::Max(0, $last.Version.Revision))
+        $index = @('major','minor','patch','revision').IndexOf($Bump)
+        $parts[$index]++
+        for ($i = $index + 1; $i -lt $parts.Count; $i++) { $parts[$i] = 0 }
+        $Version = if ($Bump -eq 'revision') { $parts -join '.' } else { $parts[0..2] -join '.' }
+        $VersionCode = $last.Code + 1
+    }
+    $release = [version]$Version
+    if ($release.Revision -ge 0 -and $DownloadBase.Host -ne 'localhost') {
+        throw '正式更新清单使用三段版本名，以兼容已安装的客户端。'
+    }
+    if ($release.ToString() -cne $Version -or ($Version.Split('.') | Where-Object { [int]$_ -gt 65534 }) -or
+        $VersionCode -gt 65534 -or $MinVersionCode -gt $VersionCode) {
+        throw '版本名须为三段或四段，各段及版本代码不得超过 65534，且最低版本代码不能超过本次代码。'
+    }
+    foreach ($target in $previous.Keys) {
+        $last = $previous[$target]
+        if ($release -le $last.Version -or $VersionCode -le $last.Code) {
+            throw "$target 版本名和版本代码都必须递增。已有 $($last.Version) ($($last.Code))。"
+        }
+    }
+    $fileVersion = "$($release.ToString(3)).$VersionCode"
     $null = [IO.Directory]::CreateDirectory($buildRoot)
     $buildProps = @("-p:EshopVersionName=$Version", "-p:EshopVersionCode=$VersionCode",
         "-p:EshopApiBase=$ApiBase", "-p:EshopIdentityBase=$IdentityBase", "-p:EshopBasketBase=$BasketBase")
     if ($UpdateManifestBase) { $buildProps += "-p:EshopUpdateManifestBase=$($UpdateManifestBase.AbsoluteUri)" }
+    if ($DevelopmentBuild) { $buildProps += '-p:EshopUpdateAlwaysCheck=true' }
+    $buildProps += "-p:EshopFileVersion=$fileVersion"
     if ($AndroidTestCertificateSha256) { $buildProps += "-p:EshopAndroidTestCertificateSha256=$AndroidTestCertificateSha256" }
     $packages = @{}
     foreach ($target in $platforms) {
@@ -96,17 +139,51 @@ try {
             }
             if (!$AndroidSdkDirectory) { throw '请指定 -AndroidSdkDirectory。' }
             if (!$SkipBuild) {
-                foreach ($envName in 'ESHOP_ANDROID_KEYSTORE','ESHOP_ANDROID_STOREPASS','ESHOP_ANDROID_KEYALIAS') {
-                    if (![Environment]::GetEnvironmentVariable($envName)) { throw "缺少签名环境变量 $envName。" }
-                }
                 $out = Join-Path $buildRoot 'android'
                 $map = if ($RuntimeIdentifier -in 'android-x86','android-x64') { 'Google' } else { 'Amap' }
                 $androidProps = @("-p:ApplicationId=$AndroidApplicationId")
                 if ($AndroidApplicationId -eq 'com.companyname.eshop.updateacceptance') {
                     $androidProps += '-p:ApplicationTitle=街商汇验收'
                 }
-                & dotnet publish $project -c Release -f net10.0-android -o $out @buildProps @androidProps "-p:RuntimeIdentifier=$RuntimeIdentifier" "-p:RuntimeIdentifiers=$RuntimeIdentifier" "-p:MapProvider=$map" "-p:AndroidSdkDirectory=$AndroidSdkDirectory" -p:AndroidPackageFormats=apk
-                if ($LASTEXITCODE -ne 0) { throw 'Android 发布构建失败。' }
+                if ($DevelopmentBuild) { $androidProps += '-p:EmbedAssembliesIntoApk=true' }
+                $savedEnvironment = @{}
+                $signing = $null
+                try {
+                    if (Test-Path -LiteralPath $SigningStore -PathType Leaf) {
+                        $signing = Import-Clixml -LiteralPath $SigningStore
+                        if ($signing.StorePassword -isnot [securestring] -or $signing.KeyPassword -isnot [securestring] -or
+                            !(Test-Path -LiteralPath $signing.Keystore -PathType Leaf) -or !$signing.Alias) {
+                            throw '签名文件无效，请以当前 Windows 用户重新运行 dev-secrets.ps1 -Set。'
+                        }
+                        $values = @{
+                            ESHOP_ANDROID_KEYSTORE = $signing.Keystore
+                            ESHOP_ANDROID_KEYALIAS = $signing.Alias
+                            ESHOP_ANDROID_STOREPASS = [Net.NetworkCredential]::new('', $signing.StorePassword).Password
+                            ESHOP_ANDROID_KEYPASS = [Net.NetworkCredential]::new('', $signing.KeyPassword).Password
+                        }
+                        foreach ($name in $values.Keys) {
+                            $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+                            [Environment]::SetEnvironmentVariable($name, $values[$name], 'Process')
+                        }
+                        $values.Clear()
+                        $androidProps += '-p:EshopSigningPasswordFromEnvironment=true'
+                    }
+                    foreach ($envName in 'ESHOP_ANDROID_KEYSTORE','ESHOP_ANDROID_STOREPASS','ESHOP_ANDROID_KEYALIAS') {
+                        if (![Environment]::GetEnvironmentVariable($envName)) {
+                            throw "缺少签名配置 $envName，请运行 dev-secrets.ps1 -Set，或配置当前进程签名变量。"
+                        }
+                    }
+                    & dotnet publish $project -c $configuration -f net10.0-android -o $out @buildProps @androidProps "--disable-build-servers" "-p:RuntimeIdentifier=$RuntimeIdentifier" "-p:RuntimeIdentifiers=$RuntimeIdentifier" "-p:MapProvider=$map" "-p:AndroidSdkDirectory=$AndroidSdkDirectory" -p:AndroidPackageFormats=apk
+                    if ($LASTEXITCODE -ne 0) { throw 'Android 发布构建失败。' }
+                } finally {
+                    foreach ($name in $savedEnvironment.Keys) {
+                        [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], 'Process')
+                    }
+                    if ($signing) {
+                        if ($signing.StorePassword -is [securestring]) { $signing.StorePassword.Dispose() }
+                        if ($signing.KeyPassword -is [securestring]) { $signing.KeyPassword.Dispose() }
+                    }
+                }
                 $AndroidApk = Join-Path $out "$AndroidApplicationId-Signed.apk"
             }
             if (!$AndroidApk -or !(Test-Path -LiteralPath $AndroidApk -PathType Leaf)) { throw '缺少签名 APK；-SkipBuild 需指定 -AndroidApk。' }
@@ -131,16 +208,30 @@ try {
             $signature = & $java -jar (Join-Path $tools.FullName 'lib\apksigner.jar') verify --print-certs $AndroidApk
             if ($LASTEXITCODE -ne 0 -or !($signature -match 'certificate SHA-256 digest:')) { throw 'APK 签名验证失败。' }
             if ($signature -match 'certificate DN:.*CN=Android Debug') { throw '调试签名不能用于发版。' }
+            if ($DevelopmentBuild -and $previous.Contains('android')) {
+                $priorApk = Join-Path $OutputDir "clientapp-$($previous['android'].Version).apk"
+                if (Test-Path -LiteralPath $priorApk -PathType Leaf) {
+                    $priorSignature = & $java -jar (Join-Path $tools.FullName 'lib\apksigner.jar') verify --print-certs $priorApk
+                    if ($LASTEXITCODE -ne 0) { throw '上版 APK 签名验证失败。' }
+                    $priorDigests = @($priorSignature -match 'certificate SHA-256 digest:')
+                    $newDigests = @($signature -match 'certificate SHA-256 digest:')
+                    if (!$priorDigests -or (Compare-Object $priorDigests $newDigests)) {
+                        throw '新 APK 的签名与上版不同，请检查正式 keystore 和别名。'
+                    }
+                }
+            }
             $packages[$target] = @{ Path = (Resolve-Path -LiteralPath $AndroidApk).Path; Name = "clientapp-$Version.apk"; UrlKey = 'apkUrl' }
         } else {
             if (!$SkipBuild) {
                 $WindowsPublishDir = Join-Path $buildRoot 'windows'
-                & dotnet publish $project -c Release -f net10.0-windows10.0.19041.0 -r win-x64 -o $WindowsPublishDir @buildProps -p:WindowsAppSDKSelfContained=true --self-contained true
+                $windowsProps = @()
+                if ($DevelopmentBuild) { $windowsProps += '-p:UseMonoRuntime=false', '-p:AutoStartLocalBackend=false' }
+                & dotnet publish $project -c $configuration -f net10.0-windows10.0.19041.0 -r win-x64 -o $WindowsPublishDir @buildProps @windowsProps -p:WindowsAppSDKSelfContained=true --self-contained true
                 if ($LASTEXITCODE -ne 0) { throw 'Windows 发布构建失败。' }
             }
             if (!$WindowsPublishDir) { throw '-SkipBuild 需指定 -WindowsPublishDir。' }
             $exe = Get-Item -LiteralPath (Join-Path $WindowsPublishDir 'ClientApp.exe')
-            if ([version]$exe.VersionInfo.FileVersion -ne [version]"$Version.$VersionCode" -or
+            if ([version]$exe.VersionInfo.FileVersion -ne [version]$fileVersion -or
                 !(Test-Path -LiteralPath (Join-Path $WindowsPublishDir 'ClientApp.dll'))) {
                 throw 'Windows 发布目录不完整，或 exe 的 FileVersion 与清单不符。'
             }

@@ -6,6 +6,8 @@
   <ItemGroup>
     <AssemblyMetadata Include="EshopVersionCode" Value="$(EshopVersionCode)" />
     <AssemblyMetadata Include="EshopVersionName" Value="$(EshopVersionName)" />
+    <AssemblyMetadata Include="EshopUpdateAlwaysCheck" Value="true"
+                      Condition="'$(Configuration)' == 'Debug' and '$(EshopUpdateAlwaysCheck)' == 'true'" />
     <AssemblyMetadata Include="EshopUpdateManifestBase" Value="$(EshopUpdateManifestBase)" Condition="'$(EshopUpdateManifestBase)' != ''" />
     <AssemblyMetadata Include="EshopAndroidTestCertificateSha256" Value="$(EshopAndroidTestCertificateSha256)"
                       Condition="$(TargetFramework.Contains('-android')) and '$(ApplicationId)' == 'com.companyname.eshop.updateacceptance' and '$(EshopAndroidTestCertificateSha256)' != ''" />
@@ -60,7 +62,8 @@
     <!-- Versions -->
     <ApplicationDisplayVersion>$(EshopVersionName)</ApplicationDisplayVersion>
     <ApplicationVersion>$(EshopVersionCode)</ApplicationVersion>
-    <FileVersion>$(EshopVersionName).$(EshopVersionCode)</FileVersion>
+    <FileVersion Condition="'$(EshopFileVersion)' == ''">$(EshopVersionName).$(EshopVersionCode)</FileVersion>
+    <FileVersion Condition="'$(EshopFileVersion)' != ''">$(EshopFileVersion)</FileVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
     <!-- BarcodeScanning.Native.Maui 3.1.0 depends on AndroidX Lifecycle 2.11,
@@ -248,16 +251,18 @@
     <_GoogleApiKey>$([System.Environment]::GetEnvironmentVariable('GOOGLE_ANDROID_API_KEY'))</_GoogleApiKey>
     <_GoogleApiKey Condition="'$(_GoogleApiKey)' == ''">YOUR_KEY_GOES_HERE</_GoogleApiKey>
     <_EsKeystore>$([System.Environment]::GetEnvironmentVariable('ESHOP_ANDROID_KEYSTORE'))</_EsKeystore>
-    <_EsStorePass>$([System.Environment]::GetEnvironmentVariable('ESHOP_ANDROID_STOREPASS'))</_EsStorePass>
+    <_EsStorePass Condition="'$(EshopSigningPasswordFromEnvironment)' != 'true'">$([System.Environment]::GetEnvironmentVariable('ESHOP_ANDROID_STOREPASS'))</_EsStorePass>
+    <_EsStorePass Condition="'$(EshopSigningPasswordFromEnvironment)' == 'true'">env:ESHOP_ANDROID_STOREPASS</_EsStorePass>
     <_EsKeyAlias>$([System.Environment]::GetEnvironmentVariable('ESHOP_ANDROID_KEYALIAS'))</_EsKeyAlias>
-    <_EsKeyPass>$([System.Environment]::GetEnvironmentVariable('ESHOP_ANDROID_KEYPASS'))</_EsKeyPass>
+    <_EsKeyPass Condition="'$(EshopSigningPasswordFromEnvironment)' != 'true'">$([System.Environment]::GetEnvironmentVariable('ESHOP_ANDROID_KEYPASS'))</_EsKeyPass>
+    <_EsKeyPass Condition="'$(EshopSigningPasswordFromEnvironment)' == 'true'">env:ESHOP_ANDROID_KEYPASS</_EsKeyPass>
   </PropertyGroup>
 
   <PropertyGroup Condition="$(TargetFramework.Contains('-android')) and '$(UseAmapMap)' != 'true'">
     <AndroidManifestPlaceholders>$(AndroidManifestPlaceholders);GOOGLE_API_KEY=$(_GoogleApiKey)</AndroidManifestPlaceholders>
   </PropertyGroup>
 
-  <!-- 四项齐备才启用发布签名；缺任一项则保持默认调试签名，不影响日常开发构建 -->
+  <!-- 签名库、别名和库口令配置齐全时启用发布签名。未配置独立别名口令时复用库口令。 -->
   <PropertyGroup Condition="$(TargetFramework.Contains('-android')) and '$(_EsKeystore)' != '' and '$(_EsStorePass)' != '' and '$(_EsKeyAlias)' != ''">
     <AndroidKeyStore>true</AndroidKeyStore>
     <AndroidSigningKeyStore>$(_EsKeystore)</AndroidSigningKeyStore>

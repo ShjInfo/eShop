@@ -5,11 +5,13 @@ param(
     [Parameter(Mandatory)][string]$Root,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$Sha256,
     [Parameter(Mandatory)][long]$Size,
-    [Parameter(Mandatory)][version]$ExpectedVersion
+    [Parameter(Mandatory)][version]$ExpectedVersion,
+    [switch]$DevelopmentChannel
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$expectedRoot = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Jieshanghui\ClientApp'
+$channelRoot = if ($DevelopmentChannel) { 'Jieshanghui\ClientAppDev' } else { 'Jieshanghui\ClientApp' }
+$expectedRoot = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) $channelRoot
 $Root = [IO.Path]::GetFullPath($Root)
 if ($Root -ne $expectedRoot) { throw '更新目录必须位于当前用户的 LocalAppData。' }
 $current = Join-Path $Root 'current'
