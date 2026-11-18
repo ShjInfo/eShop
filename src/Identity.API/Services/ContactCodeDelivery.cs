@@ -23,12 +23,12 @@ public sealed class ContactCodeDelivery(IConfiguration configuration,IHttpClient
     public async Task SendAsync(string channel,string destination,string purpose,string code,CancellationToken ct)
     {
         if(!IsConfigured(channel))throw new PasswordResetException(503,"所选验证码发送服务尚未配置，请稍后重试或联系管理员。");
-        var text=$"您的佳庭源{(purpose=="recovery"?"密码找回":"联系方式验证")}验证码为 {code}，10 分钟内有效。请勿向他人提供验证码。如非本人操作，请忽略。";
+        var text=$"您的街商汇{(purpose=="recovery"?"密码找回":"联系方式验证")}验证码为 {code}，10 分钟内有效。请勿向他人提供验证码。如非本人操作，请忽略。";
         if(channel=="email")
         {
             var message=new MimeMessage();
             message.From.Add(MailboxAddress.Parse(configuration["RecoveryDelivery:Email:From"]));
-            message.To.Add(MailboxAddress.Parse(destination));message.Subject="佳庭源验证码";
+            message.To.Add(MailboxAddress.Parse(destination));message.Subject="街商汇验证码";
             message.Body=new TextPart("plain"){Text=text};
             using var smtp=new MailKit.Net.Smtp.SmtpClient();
             var port=configuration.GetValue("RecoveryDelivery:Email:Port",587);

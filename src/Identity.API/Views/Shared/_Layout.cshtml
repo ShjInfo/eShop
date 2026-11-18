@@ -1,4 +1,4 @@
-﻿@using Microsoft.Extensions.Configuration
+@using Microsoft.Extensions.Configuration
 @inject IConfiguration Configuration
 
 <!DOCTYPE html>
@@ -8,7 +8,7 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no" />
 
-    <title>Identity | AdventureWorks</title>
+    <title>街商汇 | 身份验证</title>
 
     <link rel="icon" type="image/x-icon" href="favicon.png">
     <link rel="shortcut icon" type="image/x-icon" href="~/favicon.png" />
@@ -22,7 +22,7 @@
             <div class="eshop-header-container">
                 <nav class="eshop-header-navbar">
                     <a href="@Configuration["WebAppClient"]" class='logo logo-header'>
-                        <img alt="AdventureWorks" src='/images/logo-header.svg' />
+                        <img alt="街商汇" src='/images/logo-header.png' />
                     </a>
                 </nav>
             </div>
@@ -35,8 +35,11 @@
         <footer class='eshop-footer'>
             <div class='eshop-footer-content'>
                 <div class='eshop-footer-row'>
-                    <img role="presentation" src='/images/logo-footer.svg' class='logo logo-footer' />
-                    <p>© AdventureWorks</p>
+                    <img role="presentation" src='/images/logo-footer.png' class='logo logo-footer' />
+                    <div class='eshop-footer-meta'>
+                        <p>© 街商汇</p>
+                        <p class='eshop-footer-support'>本系统由兴城市山海经信息技术有限公司提供技术支持</p>
+                    </div>
                 </div>
             </div>
         </footer>

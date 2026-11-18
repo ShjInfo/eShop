@@ -1,0 +1,52 @@
+# P1-05 historical test-only analyzer exemptions. See docs/implementation/P1-05-评审.md.
+
+[Services/InstallationPackageCacheTests.cs]
+dotnet_diagnostic.MSTEST0049.severity = none
+
+[Services/ShopRegistrationServiceTests.cs]
+dotnet_diagnostic.MSTEST0037.severity = none
+dotnet_diagnostic.MSTEST0046.severity = none
+dotnet_diagnostic.MSTEST0049.severity = none
+
+[ViewModels/AdminNavigationViewModelTests.cs]
+dotnet_diagnostic.MSTEST0037.severity = none
+
+[ViewModels/CurrencySettingsTests.cs]
+dotnet_diagnostic.MSTEST0046.severity = none
+
+[ViewModels/PasswordResetViewResourceTests.cs]
+dotnet_diagnostic.MSTEST0037.severity = none
+
+[ViewModels/PlatformMessagesViewModelTests.cs]
+dotnet_diagnostic.MSTEST0049.severity = none
+
+[ViewModels/ShopApplicationCheckViewModelTests.cs]
+dotnet_diagnostic.MSTEST0046.severity = none
+dotnet_diagnostic.MSTEST0049.severity = none
+
+[ViewModels/ShopApplicationViewModelTests.cs]
+dotnet_diagnostic.MSTEST0037.severity = none
+dotnet_diagnostic.MSTEST0046.severity = none
+
+[ViewModels/ShopCategorySelectionViewModelTests.cs]
+dotnet_diagnostic.MSTEST0037.severity = none
+
+[ViewModels/ShopProductMetadataTests.cs]
+dotnet_diagnostic.MSTEST0037.severity = none
+dotnet_diagnostic.MSTEST0046.severity = none
+
+[ViewModels/ShopSuppliersTests.cs]
+dotnet_diagnostic.MSTEST0037.severity = none
+dotnet_diagnostic.MSTEST0046.severity = none
+
+[ViewModels/ShopWorkspaceTests.cs]
+dotnet_diagnostic.MSTEST0037.severity = none
+dotnet_diagnostic.MSTEST0046.severity = none
+
+[ViewModels/StoreCheckoutTests.cs]
+dotnet_diagnostic.MSTEST0037.severity = none
+
+[Views/ShopTemplateCopyClickTests.cs]
+dotnet_diagnostic.MSTEST0037.severity = none
+dotnet_diagnostic.MSTEST0046.severity = none
+

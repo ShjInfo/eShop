@@ -22,6 +22,7 @@
             <Button Text="认领小票" Style="{StaticResource PosOrderButton}" Clicked="OnClaimClicked" AutomationId="PosClaimButton" />
             <Button Text="获取店铺会员码" Style="{StaticResource PosOrderButton}" Clicked="OnMemberClicked" AutomationId="PosMemberIdentityButton" />
         </HorizontalStackLayout>
+        <Button Grid.Row="1" Text="查看店铺订单" Command="{Binding StoreOrdersCommand}" BackgroundColor="{AppThemeBinding Light=White,Dark=#26332B}" TextColor="{AppThemeBinding Light=#183D28,Dark=White}" BorderColor="#26834A" BorderWidth="1" />
         <Label
             HorizontalOptions="Center"
             IsVisible="{Binding ShowEmptyOrders}"

@@ -1,0 +1,9 @@
+请在 D:\netmaui\eShop 实施 P1-B6b（店铺主页复用平台主页），完整卡见 docs/cards/P1-B6b-店铺主页复用-实施卡.md。不新建 Storefront、不 push。
+
+1. IShopContext 增加 ClearShop；CatalogViewModel 无店铺时清空 ShopName、重载平台目录、恢复平台标头。
+2. 店铺模式标头：店招/封面、店名、公告、返回平台主页；平台模式用现有标头。
+3. 路由 Catalog?shopId=...&productId=...；CATALOG Tab/返回按钮/系统返回都回平台；购物车按 ShopContext 切店，回平台清空。
+4. productId 焦点：本店商品加载后滚动到目标并高亮 2–3 秒；首屏没有就翻页/按 id 查询；不存在提示“可能已下架”。
+5. 测试：只本店、标头、返回、深链、焦点、不串店、空店；Windows 0/0。
+6. 结果写 .codex/inbox/b6b-catalog-shop.md：真实 SHA、文件数、构建/测试、截图。
+7. 不新建 Storefront、不 push。

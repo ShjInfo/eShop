@@ -1,0 +1,9 @@
+请在 D:\netmaui\eShop 实施 P1-B6c（店铺电话/微信/导航），完整卡见 docs/cards/P1-B6c-联系动作-实施卡.md。不做个人微信直达、不 push。
+
+1. ShopDirectoryEntry + dbo.shop 加 Phone/WeChatId/WeChatQrUrl；nearby/详情接口返回；店铺设置页可填/上传；平台审核。
+2. Android 原生 InfoWindow 和 Windows HTML 气泡都加 [电话][微信][导航]，样式对齐；无字段隐藏，无坐标禁用导航。
+3. 电话确认后 tel:；Windows 无拨号复制号码。微信有二维码显示二维码，无二维码复制 ID + 提示。导航复用 ExternalMapLauncher（WGS84→GCJ-02）。
+4. 隐私：仅 Registered 返回；点击限频；审计；店铺可关闭展示。
+5. 测试：两端气泡按钮、电话/微信/导航、匿名隐藏、限频；Windows 0/0。
+6. 结果写 .codex/inbox/b6c-contact.md：真实 SHA、文件数、构建/测试、两端截图。
+7. 不做个人微信直达、不 push。

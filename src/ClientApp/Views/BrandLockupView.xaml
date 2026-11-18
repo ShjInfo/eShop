@@ -6,10 +6,10 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
 
     <!--
-      佳庭源百货品牌头：图形标 + 中文名 + 拉丁名组成的标准上下结构字标。
-      图形标取自项目现成资源 jiatingyuan_catalog.svg（纯 path 矢量，无文字节点，
-      走 MAUI 图片管线转位图不会有中文字形丢失问题；商品目录页的店铺 logo 也用它）。
-      图形标本身不含文字，因此中文名仍用文字排版，保证任何字号下都锐利。
+      街商汇平台品牌头：图形标 + 中文名 + 拉丁名组成的标准上下结构字标。
+      图形标由 scripts/make-brand-assets.py 生成 jieshanghui_catalog.png（定位针 + 门头 + 三店汇聚），
+      商品目录页的平台 logo 也用它。图形标本身不含文字，中文名仍用文字排版，保证任何字号下都锐利。
+      佳庭源百货是本平台上的一个注册店铺，店铺品牌在进店后单独展示。
     -->
     <ContentView.Resources>
         <ResourceDictionary>
@@ -44,14 +44,14 @@
 
     <VerticalStackLayout Spacing="8">
         <!--
-          源文件是 jiatingyuan_catalog.svg；MauiImage 在构建期把它栅格化成 PNG，
-          运行期包里只有 .png，所以这里必须写 .png，写 .svg 会取不到资源（整块空白）。
+          图形标由 scripts/make-brand-assets.py 生成 jieshanghui_catalog.png。
+          运行期包里是 PNG，所以这里引用 .png。
         -->
-        <Image Source="jiatingyuan_catalog.png" Style="{StaticResource EmblemStyle}" />
+        <Image Source="jieshanghui_catalog.png" Style="{StaticResource EmblemStyle}" />
 
         <VerticalStackLayout Spacing="6">
-            <Label Style="{StaticResource WordmarkStyle}" Text="佳庭源百货" />
-            <Label Style="{StaticResource TaglineStyle}" Text="JIATINGYUAN DEPARTMENT STORE" />
+            <Label Style="{StaticResource WordmarkStyle}" Text="街商汇" />
+            <Label Style="{StaticResource TaglineStyle}" Text="JIESHANGHUI LOCAL MARKET" />
         </VerticalStackLayout>
     </VerticalStackLayout>
 </ContentView>

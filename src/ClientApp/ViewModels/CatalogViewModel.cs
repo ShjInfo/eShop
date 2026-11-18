@@ -71,8 +71,8 @@ public partial class CatalogViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(NotificationBadgeText))]
     private int _notificationCount;
 
-    // 源文件是 jiatingyuan_catalog.svg，构建期会栅格化成 PNG；引用必须写 .png，否则顶栏店铺 logo 空白。
-    [ObservableProperty] private string _shopLogo = "jiatingyuan_catalog.png";
+    // 平台品牌图形标由 scripts/make-brand-assets.py 生成，构建期随 MauiImage 打包；引用必须写 .png。
+    [ObservableProperty] private string _shopLogo = "jieshanghui_catalog.png";
 
     [ObservableProperty] private string _shopName = "";
     public bool IsShopMode => _shopContext?.CurrentShopId is not null;
@@ -84,7 +84,7 @@ public partial class CatalogViewModel : ViewModelBase
         _shopContext?.CurrentShop is { IsStaff: true } shop
             ? NavigationService.NavigateToAsync("ShopPos", new Dictionary<string, object> { ["shopId"] = shop.Id })
             : Task.CompletedTask;
-    public string PlatformName => "佳庭源";
+    public string PlatformName => "街商汇";
     public string ShopCover => _shopContext?.CurrentShop?.CoverImageUrl ?? ShopLogo;
     private StorefrontView? _storefront;
     private long _storefrontRequest;

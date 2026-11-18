@@ -26,7 +26,7 @@
             <Extensions>
                 <uap:Extension Category="windows.protocol">
                     <uap:Protocol Name="maui">
-                        <uap:DisplayName>eShop Authentication</uap:DisplayName>
+                        <uap:DisplayName>街商汇登录</uap:DisplayName>
                     </uap:Protocol>
                 </uap:Extension>
             </Extensions>
@@ -35,6 +35,7 @@
 
     <Capabilities>
         <DeviceCapability Name="webcam"/>
+        <DeviceCapability Name="microphone"/>
         <DeviceCapability Name="location"/>
         <rescap:Capability Name="runFullTrust"/>
     </Capabilities>

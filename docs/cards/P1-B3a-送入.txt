@@ -1,0 +1,9 @@
+请在 D:\netmaui\eShop 实施 P1-B3a（本地收件存储可写路径），完整卡见 docs/cards/P1-B3a-实施卡.md。不改 Identity 协议、不 push。
+
+1. 先确认 HEAD=693c9ec；B3b 已修会话/CATALOG，但真实 test-a 下 PrivateMessages 仍 Access denied；mailbox 哈希未变。
+2. 新增 LocalMessageStorePath.Resolve()：AppData → LocalAppData/eShop → CacheDirectory → Temp/eShop，逐个 CreateDirectory + 探针写入；全失败降级内存并写警告日志。
+3. MauiProgram 注册改用 Resolve()；不改 ILocalMessageStore 接口。
+4. 测试：解析顺序、默认被拒回退、全失败降级、跨重启读回。
+5. 干净 worktree 构建 Windows 0/0；实机用 test-a 保存草稿 + 重开读回，记录选中的根目录；补 B3 验收。
+6. 只提交相关文件；结果写 .codex/inbox/b3a-store-path.md：真实 SHA、文件数、构建/测试、实机保存/读回、根目录日志。
+7. 不改 Identity 协议、不 push。

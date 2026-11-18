@@ -6,6 +6,17 @@ namespace eShop.Ordering.UnitTests.Application;
 [TestClass]
 public class NewOrderRequestHandlerTest
 {
+    [TestMethod]
+    public async Task StoppedProductRejectsOrderBeforeBasketClearingOrPersistence()
+    {
+        var validator = Substitute.For<IProductSaleValidator>();
+        validator.CanSellAsync(Arg.Any<IEnumerable<int>>(), Arg.Any<CancellationToken>()).Returns(false);
+        var handler = new CreateOrderCommandHandler(_mediator, _orderingIntegrationEventService, _orderRepositoryMock, _identityServiceMock,
+            Substitute.For<ILogger<CreateOrderCommandHandler>>(), validator);
+        Assert.IsFalse(await handler.Handle(FakeOrderRequestWithBuyer(), CancellationToken.None));
+        await _orderingIntegrationEventService.DidNotReceiveWithAnyArgs().AddAndSaveEventAsync(default);
+        _orderRepositoryMock.DidNotReceiveWithAnyArgs().Add(default);
+    }
     private readonly IOrderRepository _orderRepositoryMock;
     private readonly IIdentityService _identityServiceMock;
     private readonly IMediator _mediator;
@@ -38,7 +49,9 @@ public class NewOrderRequestHandlerTest
 
         var LoggerMock = Substitute.For<ILogger<CreateOrderCommandHandler>>();
         //Act
-        var handler = new CreateOrderCommandHandler(_mediator, _orderingIntegrationEventService, _orderRepositoryMock, _identityServiceMock, LoggerMock);
+        var saleValidator = Substitute.For<IProductSaleValidator>();
+        saleValidator.CanSellAsync(Arg.Any<IEnumerable<int>>(), Arg.Any<CancellationToken>()).Returns(true);
+        var handler = new CreateOrderCommandHandler(_mediator, _orderingIntegrationEventService, _orderRepositoryMock, _identityServiceMock, LoggerMock, saleValidator);
         var cltToken = new CancellationToken();
         var result = await handler.Handle(fakeOrderCmd, cltToken);
 

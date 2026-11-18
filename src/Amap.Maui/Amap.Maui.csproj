@@ -14,6 +14,7 @@
     <SupportedOSPlatformVersion>21.0</SupportedOSPlatformVersion>
     <NoWarn>$(NoWarn);CS0114;CS0108;CS0628</NoWarn>
     <DefineConstants>$(DefineConstants);MAP_AMAP</DefineConstants>
+    <Platforms>AnyCPU;ARM32;x64;ARM64</Platforms>
   </PropertyGroup>
 
   <PropertyGroup>

@@ -30,7 +30,7 @@ public partial class ShopManagementViewModel : ViewModelBase
     {
         try
         {
-            var shop = await _shopService.GetCurrentShopAsync();
+            var shop = await _shopService.GetDirectShopAsync();
             ShopName = shop.Name;
             ShopDatabase = $"分店 #{shop.GlobalShopId} · {shop.DefaultCurrencyCode}";
             ConnectionStatus = "已连接";
@@ -55,11 +55,11 @@ public partial class ShopManagementViewModel : ViewModelBase
     [RelayCommand]
     private Task ManageProductsAsync() => NavigationService.NavigateToAsync("ProductManagement");
     [RelayCommand] private Task ManageCategoriesAsync() => ShowComingSoonAsync("商品分类");
-    [RelayCommand] private Task ManageOrdersAsync() => ShowComingSoonAsync("订单管理");
+    [RelayCommand] private Task ManageOrdersAsync() => NavigationService.NavigateToAsync("ShopOperationsWorkspace?section=shop-orders&direct=true");
     [RelayCommand] private Task ManagePaymentsAsync() => ShowComingSoonAsync("支付分配");
-    [RelayCommand] private Task ManageRefundsAsync() => ShowComingSoonAsync("退款退货");
-    [RelayCommand] private Task ManageShipmentsAsync() => ShowComingSoonAsync("物流发货");
-    [RelayCommand] private Task ManageInventoryAsync() => ShowComingSoonAsync("库存管理");
+    [RelayCommand] private Task ManageRefundsAsync() => NavigationService.NavigateToAsync("ShopOperationsWorkspace?section=shop-returns&direct=true");
+    [RelayCommand] private Task ManageShipmentsAsync() => ManageOrdersAsync();
+    [RelayCommand] private Task ManageInventoryAsync() => NavigationService.NavigateToAsync("ShopOperationsWorkspace?section=shop-finance-inventory&direct=true");
     [RelayCommand] private Task ManageDiscountsAsync() => ShowComingSoonAsync("折扣设置");
     [RelayCommand] private Task ManageGiftCardsAsync() => ShowComingSoonAsync("礼品券");
     [RelayCommand] private Task ManageRewardsAsync() => ShowComingSoonAsync("积分规则");

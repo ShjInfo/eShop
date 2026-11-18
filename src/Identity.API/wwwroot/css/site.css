@@ -1,4 +1,4 @@
-﻿/* plus-jakarta-sans-200 - latin */
+/* plus-jakarta-sans-200 - latin */
 @font-face {
     font-display: swap;
     font-family: 'Plus Jakarta Sans';
@@ -319,6 +319,7 @@ body {
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
+    flex-wrap: wrap;
 }
 
 .identity-shell .eshop-footer .logo-footer {
@@ -330,6 +331,20 @@ body {
     margin: 0;
     color: #f6f6f4;
     font-size: 0.9rem;
+}
+
+.identity-shell .eshop-footer-meta {
+    margin-left: auto;
+    text-align: right;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.identity-shell .eshop-footer-support {
+    color: rgba(246, 246, 244, 0.6);
+    font-size: 0.78rem;
+    line-height: 1.5;
 }
 
 /* Scoped border-box so width:100% fields never overflow the card padding. */
@@ -607,6 +622,11 @@ body {
     .identity-shell .eshop-header .eshop-header-container,
     .identity-shell .eshop-footer-row {
         padding-inline: 1rem;
+    }
+
+    .identity-shell .eshop-footer-meta {
+        margin-left: 0;
+        text-align: left;
     }
 
     .login-card {
@@ -975,7 +995,9 @@ select::-ms-expand {
 
 .navbar-brand {
     margin-top: 20px;
-    background-image: url(../images/brand.PNG);
+    background-image: url(../images/logo-header.png);
+    background-size: contain;
+    background-repeat: no-repeat;
     width: 201px;
     height: 44px;
     margin-left: 0px !important;

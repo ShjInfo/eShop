@@ -1,0 +1,8 @@
+请在 D:\netmaui\eShop 实施 P1-B6a-气泡与Windows（前版未改的功能），完整卡见 docs/cards/P1-B6a-气泡与Windows-卡.md。不改高德 SDK、不缓存/代理瓦片、不 push。
+
+1. Android：把固定行卡片改成 AMap 原生 InfoWindow 带箭头气泡，锚定 Pin、跟随地图；内容封面/店名/距离/评分/营业/主营产品/关闭；小窗保持只主图+名称。
+2. Windows：WebView2 加载新增 PlatformAdmin.API/wwwroot/map.html，高德 JS API 2.0；Pin、InfoWindow 气泡、右侧 HTML 小窗（只主图+名称）；复用 shop-location.html 的 key/域名/双向通信模式。
+3. 两端点商品进 Catalog?shopId=...&productId=...，不进 ShopWorkspace；关闭/空白行为保留。
+4. 真机 Xiaomi 2411DRN47C + Windows 复验，截图；构建 0/0（Android 既有 XA4301 说明）。
+5. 结果写 .codex/inbox/b6a-bubble-windows.md：真实 SHA、文件数、两端截图、测试。
+6. 不改高德 SDK、不缓存/代理瓦片、不 push。

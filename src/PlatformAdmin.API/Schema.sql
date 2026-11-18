@@ -508,7 +508,6 @@ CREATE TABLE IF NOT EXISTS groupbuy.audit (
  subject text NOT NULL, from_status int NOT NULL, to_status int NOT NULL, reason text,
  created_at timestamptz NOT NULL DEFAULT now()
 );
-
 CREATE TABLE IF NOT EXISTS dbo.platform_pnl_monthly (
     month_start date PRIMARY KEY CHECK (extract(day from month_start) = 1),
     revenue numeric(20,2) NOT NULL,

@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>eShop.IntegrationEventLogEF</RootNamespace>
     <IsPublishable>false</IsPublishable>
+    <Platforms>AnyCPU;ARM32;x64;ARM64</Platforms>
   </PropertyGroup>
 
   <ItemGroup>

@@ -13,9 +13,6 @@ namespace eShop.ClientApp.ViewModels;
 
 public class SettingsViewModel : ViewModelBase
 {
-    //Needed if using Android Emulator Locally. See https://learn.microsoft.com/en-us/dotnet/maui/data-cloud/local-web-services?view=net-maui-8.0#android
-    private static string _baseAddress = DeviceInfo.Platform == DevicePlatform.Android ? "10.0.2.2" : "localhost";
-    
     private readonly IAppEnvironmentService _appEnvironmentService;
     private readonly ILocationService _locationService;
     private readonly ISettingsService _settingsService;
@@ -95,22 +92,22 @@ public class SettingsViewModel : ViewModelBase
         IdentityEndpoint =
             !string.IsNullOrEmpty(_settingsService.IdentityEndpointBase)
                 ? _settingsService.IdentityEndpointBase
-                : $"https://{_baseAddress}:5243";
+                : LocalBackendEndpoints.Identity;
 
         GatewayCatalogEndpoint =
             !string.IsNullOrEmpty(_settingsService.GatewayCatalogEndpointBase)
                 ? _settingsService.GatewayCatalogEndpointBase
-                : $"http://{_baseAddress}:11632";
+                : LocalBackendEndpoints.Gateway;
 
         GatewayBasketEndpoint =
             !string.IsNullOrEmpty(_settingsService.GatewayBasketEndpointBase)
                 ? _settingsService.GatewayBasketEndpointBase
-                : $"http://{_baseAddress}:5221";
+                : LocalBackendEndpoints.Basket;
 
         GatewayOrdersEndpoint =
             !string.IsNullOrEmpty(_settingsService.GatewayOrdersEndpointBase)
                 ? _settingsService.GatewayOrdersEndpointBase
-                : $"http://{_baseAddress}:11632";
+                : LocalBackendEndpoints.Gateway;
 
         ToggleMockServicesCommand = new RelayCommand(ToggleMockServices);
 

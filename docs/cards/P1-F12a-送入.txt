@@ -1,0 +1,9 @@
+请在 D:\netmaui\eShop 实施 P1-F12a（模拟支付网关，调试用），完整卡见 docs/cards/P1-F12a-模拟支付网关-卡.md。不 push、不进生产。
+
+1. 新增 tools/MockPay（ASP.NET Minimal API + SQLite/内存）：创建支付、模拟收银台、确认成功/失败/取消/超时、退款、管理页。
+2. 回调与 F4 一致：同一路径、HMAC-SHA256(timestamp+nonce+body)、头部签名/时间戳/nonce/event id、±5 分钟、异步、1s/5s/30s 重试。
+3. 支持重复/乱序/延迟投递、金额/币种/订单号校验、签名错误拒绝、全额/部分退款、过期后成功 RefundRequired。
+4. 平台无 mock 分支，只改 MockPay__BaseUrl 和 StockPayments__ShopSecret；Production 禁用并启动校验。
+5. 测试：成功/失败/取消/超时、重复不重复扣、错误签名 401、金额不一致拒绝、退款回补、重放；构建 0/0。
+6. 结果写 .codex/inbox/f12a-mockpay.md：真实 SHA、文件数、构建/测试、截图/日志。
+7. 不进生产、不 push。

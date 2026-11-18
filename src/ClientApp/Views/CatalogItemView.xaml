@@ -3,7 +3,7 @@
 <views:ContentPageBase
     x:Class="eShop.ClientApp.Views.CatalogItemView"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme"
     xmlns:animations="clr-namespace:eShop.ClientApp.Animations"
     xmlns:triggers="clr-namespace:eShop.ClientApp.Triggers"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
@@ -30,37 +30,34 @@
         BackgroundColor="Gray"
         StrokeShape="RoundRectangle 8,8,8,8"
         StrokeThickness="1">
-        <ScrollView>
+        <ScrollView x:Name="DetailsScroll" SizeChanged="OnDetailsSizeChanged">
         <Grid
             Padding="16"
             BackgroundColor="White"
             ColumnDefinitions="*,Auto"
-            RowDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto"
+            RowDefinitions="Auto,Auto,Auto,Auto,Auto"
             RowSpacing="8">
-            <Image
-                Grid.Row="0"
-                Grid.Column="0"
-                Grid.ColumnSpan="2"
-                MaximumHeightRequest="500"
-                Margin="-16,-16,-16,0"
-                Aspect="AspectFit"
-                HorizontalOptions="Center"
-                VerticalOptions="Start"
-                Source="{Binding CatalogItem.PictureUri, Mode=OneWay}" />
+            <Grid Grid.Row="0" Grid.ColumnSpan="2">
+                <Image
+                    x:Name="ProductPicture"
+                    WidthRequest="240"
+                    HeightRequest="240"
+                    Aspect="AspectFit"
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center"
+                    Source="{Binding CatalogItem.PictureUri, Mode=OneWay, Converter={StaticResource ProductPictureSource}}" />
+                <ImageButton
+                    Aspect="AspectFill"
+                    BackgroundColor="White"
+                    Command="{Binding DismissCommand, Mode=OneTime}"
+                    CornerRadius="16"
+                    HeightRequest="32"
+                    HorizontalOptions="Start"
+                    Source="arrow_left.png"
+                    VerticalOptions="Start"
+                    WidthRequest="32" />
+            </Grid>
 
-            <ImageButton
-                Grid.Row="0"
-                Grid.Column="0"
-                Margin="16"
-                Aspect="AspectFill"
-                BackgroundColor="White"
-                Command="{Binding DismissCommand, Mode=OneTime}"
-                CornerRadius="16"
-                HeightRequest="32"
-                HorizontalOptions="Start"
-                Source="arrow_left.png"
-                VerticalOptions="Start"
-                WidthRequest="32" />
             <Label
                 Grid.Row="1"
                 Grid.Column="0"
@@ -86,8 +83,7 @@
                 VerticalTextAlignment="Center">
                 <Label.FormattedText>
                     <FormattedString>
-                        <Span Text="{DynamicResource CurrencySymbol}" />
-                        <Span Text="{Binding CatalogItem.Price, Mode=OneWay, StringFormat='{0:N2}'}" />
+                        <Span Text="{money:Money CatalogItem.Price}" />
                     </FormattedString>
                 </Label.FormattedText>
             </Label>

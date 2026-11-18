@@ -285,7 +285,7 @@
                         <Border Style="{StaticResource FieldBorderStyle}">
                             <Entry
                                 MaxLength="400"
-                                Placeholder="例如：佳庭源分店"
+                                Placeholder="例如：中山路店"
                                 SemanticProperties.Description="店铺名称"
                                 Style="{StaticResource FieldEntryStyle}"
                                 Text="{Binding Name}" />
@@ -358,7 +358,7 @@
                         <Border Style="{StaticResource FieldBorderStyle}">
                             <Entry
                                 MaxLength="400"
-                                Placeholder="例如：jiatingyuan-shop-1"
+                                Placeholder="例如：zhongshan-road-shop-1"
                                 SemanticProperties.Description="店铺访问地址或标识"
                                 Style="{StaticResource FieldEntryStyle}"
                                 Text="{Binding Url}" />

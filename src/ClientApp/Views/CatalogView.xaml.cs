@@ -25,11 +25,28 @@ public partial class CatalogView
 
     private bool _openingScanner;
     private readonly CatalogViewModel _viewModel;
+    private CancellationTokenSource _messagePolling;
+    private async Task PollMessagesAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                await _viewModel.RefreshNotificationCountAsync(ct);
+                await Task.Delay(TimeSpan.FromSeconds(10), ct);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+    }
 
     public CatalogView(CatalogViewModel viewModel)
     {
         NavigationPage.SetBackButtonTitle(this, string.Empty);
         BindingContext = _viewModel = viewModel;
+        WeakReferenceMessenger.Default.Register<CatalogView, UserProfileUpdatedMessage>(this, (recipient, message) =>
+        {
+            _ = recipient.Dispatcher.DispatchAsync(() => recipient._viewModel.RefreshHeaderAsync());
+        });
 
         InitializeComponent();
         Loaded += (_, _) => AttachCatalogTab();
@@ -127,9 +144,12 @@ public partial class CatalogView
         _viewModel.PropertyChanged -= OnCatalogChanged;
         _viewModel.PropertyChanged += OnCatalogChanged;
         AttachCatalogTab();
+        _messagePolling?.Cancel();
+        _messagePolling = new CancellationTokenSource();
         try
         {
             await _viewModel.RefreshHeaderAsync();
+            if (_messagePolling is { } polling) _ = PollMessagesAsync(polling.Token);
             await _viewModel.InitializeAsyncCommand.ExecuteAsync(null);
             var hasDynamicFilters = _viewModel.FilterGroups.Count > 0;
             DynamicFilterView.IsVisible = hasDynamicFilters;
@@ -141,7 +161,6 @@ public partial class CatalogView
         }
 
         _viewModel.RestoreCatalogAfterNoResults();
-
         WeakReferenceMessenger.Default
             .Register<CatalogView, ProductCountChangedMessage>(
                 this,
@@ -154,10 +173,6 @@ public partial class CatalogView
                             await recipient.badge.ScaleToAsync(1.0);
                         });
                 });
-        WeakReferenceMessenger.Default.Register<CatalogView, UserProfileUpdatedMessage>(this, (recipient, message) =>
-        {
-            _ = recipient._viewModel.RefreshHeaderAsync();
-        });
 
         WeakReferenceMessenger.Default
             .Register<CatalogView, NotificationCountChangedMessage>(
@@ -178,11 +193,13 @@ public partial class CatalogView
         _viewModel.PropertyChanged -= OnCatalogChanged;
         DetachCatalogTab();
         base.OnDisappearing();
+        _messagePolling?.Cancel();
+        _messagePolling?.Dispose();
+        _messagePolling = null;
 
         Scanner.Close();
         WeakReferenceMessenger.Default.Unregister<ProductCountChangedMessage>(this);
         WeakReferenceMessenger.Default.Unregister<NotificationCountChangedMessage>(this);
-        WeakReferenceMessenger.Default.Unregister<UserProfileUpdatedMessage>(this);
     }
 
     internal bool ReturnToPlatform()

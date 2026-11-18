@@ -1,0 +1,9 @@
+请在 D:\netmaui\eShop 实施 P1-F1（店员权限分级），完整卡见 docs/cards/P1-F1-店员权限分级-卡.md。不做自定义角色、不 push。
+
+1. 固定权限点 pos.cashier/pos.refund/pos.price_override/pos.close；在现有 ShopStaff 角色上授权，不新建角色体系。
+2. 数据：shop.staff_permission（shop_id,user_id,permission,granted_by,granted_at）；Owner 默认全权，Cashier 默认 cashier，Viewer 无。
+3. 服务端：POS 退款/改价/关班端点校验权限，缺失 403；授权/撤销/越权尝试写审计。
+4. 客户端：ShopPosView 按权限显示/隐藏退款、改价、关班；无权限不显示，直接调接口 403。
+5. 测试：Owner 全权、Cashier 仅收银、授权后可见、撤销后 403、跨店 403、审计；Windows 0/0。
+6. 结果写 .codex/inbox/f1-staff-permissions.md：真实 SHA、文件数、构建/测试、截图。
+7. 不做自定义角色/跨店模板、不 push。

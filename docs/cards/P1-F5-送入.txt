@@ -1,0 +1,9 @@
+请在 D:\netmaui\eShop 实施 P1-F5（离线队列与多终端同步），完整卡见 docs/cards/P1-F5-离线队列-卡.md。不 push。
+
+1. 队列原子落盘、校验、崩溃恢复；每项带 SaleKey/Idempotency-Key/terminalId/店铺/班次/收银员。
+2. 重试：5xx 指数退避+上限+手动；4xx 永久失败进待核对；同 SaleKey 只入一单。
+3. 多终端：每 POS 稳定 terminalId，同店多队列；库存冲突 409 进待核对；班次按终端。
+4. 同步 UI：待传/待核对数量、最后错误、重试/归档。
+5. 测试：断网 10 单强杀重开仍在、恢复全部入账且不重复、同键一单、两端抢最后 1 件仅 1 成功、4xx 待核对；Windows 0/0。
+6. 结果写 .codex/inbox/f5-offline-queue.md：真实 SHA、文件数、构建/测试、截图。
+7. 不做冷启动无缓存/跨店/实时推送、不 push。

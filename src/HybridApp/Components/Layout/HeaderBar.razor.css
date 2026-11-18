@@ -1,4 +1,4 @@
-﻿.eshop-header {
+.eshop-header {
     position: relative;
     max-width: 120rem;
     margin: auto;
@@ -56,6 +56,12 @@
 .eshop-header .logo-header {
     color: black;
     margin-right: auto;
+}
+
+.eshop-header .logo-header img {
+    display: block;
+    height: 2.25rem;
+    width: auto;
 }
 
 .eshop-header-navbar {

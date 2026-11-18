@@ -119,6 +119,13 @@
 
                 </VerticalStackLayout>
 
+                <Label
+                    Margin="0,18,0,0"
+                    HorizontalTextAlignment="Center"
+                    FontSize="{StaticResource LittleSize}"
+                    TextColor="{StaticResource TextSecondaryColor}"
+                    Text="本系统由兴城市山海经信息技术有限公司提供技术支持" />
+
             </VerticalStackLayout>
         </ScrollView>
 

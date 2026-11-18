@@ -1,20 +1,35 @@
+using Microsoft.AspNetCore.Authorization;
 using eShop.ServiceDefaults;
 using eShop.Shop.API;
 using Microsoft.AspNetCore.Mvc;
 
-ShopSchemaMigrator.ValidateResources(typeof(Program).Assembly);
+eShop.Shop.API.ShopSchemaMigrator.ValidateResources(typeof(Program).Assembly);
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.AddDefaultAuthentication();
+builder.Services.AddOwnedResourceAuthorization();
 builder.Services.AddProblemDetails();
 builder.Services.Configure<ShopStorageOptions>(builder.Configuration.GetSection(ShopStorageOptions.SectionName));
 builder.Services.AddScoped<ShopCatalogRepository>();
+builder.Services.AddHttpClient("PlatformRegistry",client=>client.Timeout=TimeSpan.FromSeconds(5));
 
 var app = builder.Build();
 app.MapDefaultEndpoints();
+app.MapShopOperations();
+app.MapShopCatalogMetadata();
+app.MapShopCatalogGallery();
+app.MapShopSuppliers();
+app.MapShopCoupons();
+app.MapShopBundles();
 app.UseExceptionHandler();
 app.UseAuthentication();
+app.Use(async (context, next) =>
+{
+    try { await next(context); }
+    catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status423Locked)
+    { await Results.Problem(ex.Message, statusCode: ex.StatusCode).ExecuteAsync(context); }
+});
 app.UseAuthorization();
 
 // This service is the write boundary for one isolated shop database. Public
@@ -22,7 +37,7 @@ app.UseAuthorization();
 app.MapGet("/api/shop", async (ShopCatalogRepository repository, CancellationToken cancellationToken) =>
     await repository.GetShopAsync(cancellationToken) is { } shop ? Results.Ok(shop) : Results.NotFound());
 
-app.MapGet("/api/catalog/items", async (int? pageIndex, int? pageSize, string? name, bool? includeUnpublished,
+app.MapGet("/api/catalog/items", async (int? pageIndex, int? pageSize, string? name, bool? includeUnpublished, bool? published, string? category, string? brand, string? tag, int? productId, long? supplierId,
     HttpContext httpContext, ShopCatalogRepository repository, CancellationToken cancellationToken) =>
 {
     if (includeUnpublished == true && !await IsShopOwnerAsync(httpContext, repository, cancellationToken))
@@ -30,7 +45,7 @@ app.MapGet("/api/catalog/items", async (int? pageIndex, int? pageSize, string? n
 
     return Results.Ok(await repository.GetItemsAsync(
         Math.Max(0, pageIndex ?? 0), Math.Clamp(pageSize ?? 10, 1, 100), name,
-        includeUnpublished ?? false, cancellationToken));
+        includeUnpublished ?? false, cancellationToken,published,category,brand,tag,productId,supplierId));
 }).RequireAuthorization();
 
 app.MapGet("/api/catalog/catalogbrands", () => Results.Ok(new[] { new CatalogBrand(1, "本店") }))
@@ -43,7 +58,7 @@ app.MapPost("/api/catalog/items", async (ShopCatalogItem item, HttpContext httpC
 {
     if (!await IsShopOwnerAsync(httpContext, repository, cancellationToken)) return Results.Forbid();
     return Results.Ok(await repository.CreateItemAsync(item, cancellationToken));
-}).RequireAuthorization();
+}).RequireAuthorization().AddEndpointFilter(ShopSupplierEndpoints.ProductFilterAsync);
 
 app.MapPut("/api/catalog/items/{id:int}", async (int id, ShopCatalogItem item, HttpContext httpContext,
     ShopCatalogRepository repository, CancellationToken cancellationToken) =>
@@ -52,13 +67,25 @@ app.MapPut("/api/catalog/items/{id:int}", async (int id, ShopCatalogItem item, H
     return await repository.UpdateItemAsync(id, item, cancellationToken) is { } updated
         ? Results.Ok(updated)
         : Results.NotFound();
-}).RequireAuthorization();
+}).RequireAuthorization().AddEndpointFilter(ShopSupplierEndpoints.ProductFilterAsync);
 
 app.MapDelete("/api/catalog/items/{id:int}", async (int id, HttpContext httpContext,
     ShopCatalogRepository repository, CancellationToken cancellationToken) =>
 {
     if (!await IsShopOwnerAsync(httpContext, repository, cancellationToken)) return Results.Forbid();
-    return await repository.DeleteItemAsync(id, cancellationToken) ? Results.NoContent() : Results.NotFound();
+    return await ShopProductDeletion.ExecuteAsync(()=>repository.DeleteItemAsync(id,cancellationToken));
+}).RequireAuthorization();
+app.MapPost("/api/catalog/items/{id:int}/unpublish", async (int id, HttpContext httpContext,
+    ShopCatalogRepository repository, CancellationToken cancellationToken) =>
+{
+    if (!await IsShopOwnerAsync(httpContext, repository, cancellationToken)) return Results.Forbid();
+    return await repository.UnpublishItemAsync(id,cancellationToken) ? Results.NoContent() : Results.NotFound();
+}).RequireAuthorization();
+app.MapPost("/api/catalog/items/{id:int}/publish", async (int id, HttpContext httpContext,
+    ShopCatalogRepository repository, CancellationToken cancellationToken) =>
+{
+    if (!await IsShopOwnerAsync(httpContext, repository, cancellationToken)) return Results.Forbid();
+    return await repository.SetPublicationAsync(id,true,cancellationToken) ? Results.NoContent() : Results.NotFound();
 }).RequireAuthorization();
 
 app.MapPut("/api/catalog/items/{id:int}/pic", async (int id, HttpRequest request, HttpContext httpContext,
@@ -82,8 +109,7 @@ app.Run();
 
 static async Task<bool> IsShopOwnerAsync(HttpContext context, ShopCatalogRepository repository, CancellationToken cancellationToken)
 {
-    var globalPersonIdValue = context.User.FindFirst("global_person_id")?.Value;
-    return Guid.TryParse(globalPersonIdValue, out var globalPersonId)
-        && globalPersonId != Guid.Empty
-        && await repository.IsShopOwnerAsync(globalPersonId, cancellationToken);
+    var resource = await repository.GetOwnershipAsync(cancellationToken);
+    return (await context.RequestServices.GetRequiredService<IAuthorizationService>()
+        .AuthorizeAsync(context.User, resource, OwnershipRequirement.Shop)).Succeeded;
 }

@@ -12,12 +12,16 @@ public sealed partial class ShopCatalogRepository
     private const int MaximumImageLength = 25 * 1024 * 1024;
     private readonly string _connectionString;
     private readonly string _storageRoot;
+    private readonly string? _platformRegistry;
+    private readonly IHttpClientFactory? _clients;
 
-    public ShopCatalogRepository(IConfiguration configuration, IWebHostEnvironment environment, IOptions<ShopStorageOptions> storageOptions)
+    public ShopCatalogRepository(IConfiguration configuration, IWebHostEnvironment environment, IOptions<ShopStorageOptions> storageOptions, IHttpClientFactory? clients = null)
     {
         _connectionString = configuration.GetConnectionString("shopdb")
             ?? throw new InvalidOperationException("Connection string 'shopdb' is required.");
         _storageRoot = Path.GetFullPath(storageOptions.Value.Root, environment.ContentRootPath);
+        _platformRegistry=configuration["PlatformRegistry:Url"]?.TrimEnd('/');
+        _clients=clients;
     }
 
     public async Task<ShopSummary?> GetShopAsync(CancellationToken cancellationToken)
@@ -45,11 +49,11 @@ public sealed partial class ShopCatalogRepository
         return owner.Active && owner.OwnerPersonGuid == globalPersonId;
     }
 
-    public async Task<CatalogPage> GetItemsAsync(int pageIndex, int pageSize, string? name, bool includeUnpublished, CancellationToken cancellationToken)
+    public async Task<CatalogPage> GetItemsAsync(int pageIndex, int pageSize, string? name, bool includeUnpublished, CancellationToken cancellationToken, bool? published = null, string? category = null, string? brand = null, string? tag = null, int? productId = null, long? supplierId = null)
     {
         const string countSql = """
             SELECT COUNT(*) FROM dbo.Product p
-            WHERE NOT Deleted AND (@includeUnpublished OR Published) AND (@name IS NULL OR Name LIKE @name || '%');
+            WHERE NOT Deleted AND (CAST(@supplierId AS bigint) IS NULL OR EXISTS(SELECT 1 FROM dbo.CatalogSupplierProduct sp WHERE sp.ProductId=p.Id AND sp.SupplierId=@supplierId)) AND (CAST(@productId AS integer) IS NULL OR Id=@productId) AND (@includeUnpublished OR Published) AND (CAST(@published AS boolean) IS NULL OR Published=@published) AND (CAST(@category AS text) IS NULL OR trim(CatalogTypeName)=@category) AND (CAST(@brand AS text) IS NULL OR trim(CatalogBrandName)=@brand) AND (CAST(@tag AS text) IS NULL OR EXISTS(SELECT 1 FROM unnest(Tags) t WHERE trim(t)=@tag)) AND (@name IS NULL OR Name LIKE @name || '%');
             """;
         const string itemsSql = """
             SELECT p.Published, s.ShopInstanceKey ShopKey, p.ProductKey, p.Id::int Id, p.Name, COALESCE(p.ShortDescription,p.FullDescription) Description,
@@ -65,16 +69,16 @@ public sealed partial class ShopCatalogRepository
                 SELECT a.ObjectKey
                 FROM dbo.ImageAsset a
                 WHERE a.OwnerType='Product' AND a.OwnerKey=p.ProductKey
-                  AND a.Variant IN ('catalog','detail','thumbnail')
-                ORDER BY CASE a.Variant WHEN 'catalog' THEN 0 WHEN 'detail' THEN 1 ELSE 2 END, a.DisplayOrder
+                  AND a.Variant IN ('catalog','detail','thumbnail','gallery','original')
+                ORDER BY a.IsPrimary DESC, CASE a.Variant WHEN 'catalog' THEN 0 WHEN 'detail' THEN 1 ELSE 2 END, a.DisplayOrder
                 LIMIT 1
             ) image ON TRUE
-            WHERE NOT p.Deleted AND (@includeUnpublished OR p.Published) AND (@name IS NULL OR p.Name LIKE @name || '%')
+            WHERE NOT p.Deleted AND (CAST(@supplierId AS bigint) IS NULL OR EXISTS(SELECT 1 FROM dbo.CatalogSupplierProduct sp WHERE sp.ProductId=p.Id AND sp.SupplierId=@supplierId)) AND (CAST(@productId AS integer) IS NULL OR p.Id=@productId) AND (@includeUnpublished OR p.Published) AND (CAST(@published AS boolean) IS NULL OR p.Published=@published) AND (CAST(@category AS text) IS NULL OR trim(p.CatalogTypeName)=@category) AND (CAST(@brand AS text) IS NULL OR trim(p.CatalogBrandName)=@brand) AND (CAST(@tag AS text) IS NULL OR EXISTS(SELECT 1 FROM unnest(p.Tags) t WHERE trim(t)=@tag)) AND (@name IS NULL OR p.Name LIKE @name || '%')
             ORDER BY p.Name, p.Id
             LIMIT @pageSize OFFSET @offset;
             """;
         var normalizedName = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
-        var parameters = new { name = normalizedName, includeUnpublished, offset = pageIndex * pageSize, pageSize };
+        var parameters = new { name = normalizedName, includeUnpublished, published, productId, supplierId, category=string.IsNullOrWhiteSpace(category)?null:category.Trim(), brand=string.IsNullOrWhiteSpace(brand)?null:brand.Trim(), tag=string.IsNullOrWhiteSpace(tag)?null:tag.Trim(), offset = pageIndex * pageSize, pageSize };
         await using var connection = await OpenConnectionAsync(cancellationToken);
         var count = await connection.ExecuteScalarAsync<long>(new CommandDefinition(countSql, parameters, cancellationToken: cancellationToken));
         var items = (await connection.QueryAsync<ShopCatalogItem>(new CommandDefinition(itemsSql, parameters, cancellationToken: cancellationToken))).AsList();
@@ -82,7 +86,7 @@ public sealed partial class ShopCatalogRepository
         return new CatalogPage(pageIndex, pageSize, count, items);
     }
 
-    public async Task<ShopCatalogItem?> GetItemAsync(int id, CancellationToken cancellationToken, bool includeUnpublished = true)
+    public async Task<ShopCatalogItem?> GetItemAsync(int id, CancellationToken cancellationToken, bool includeUnpublished = false)
     {
         await using var connection = await OpenConnectionAsync(cancellationToken);
         return await ReadItemAsync(connection, null, id, cancellationToken, includeUnpublished);
@@ -104,7 +108,7 @@ public sealed partial class ShopCatalogRepository
             LEFT JOIN LATERAL (
                 SELECT a.ObjectKey FROM dbo.ImageAsset a
                 WHERE a.OwnerType='Product' AND a.OwnerKey=p.ProductKey
-                ORDER BY CASE a.Variant WHEN 'catalog' THEN 0 WHEN 'detail' THEN 1 ELSE 2 END, a.DisplayOrder
+                ORDER BY a.IsPrimary DESC, CASE a.Variant WHEN 'catalog' THEN 0 WHEN 'detail' THEN 1 ELSE 2 END, a.DisplayOrder
                 LIMIT 1
             ) image ON TRUE
             WHERE p.Id=@id AND NOT p.Deleted AND (@includeUnpublished OR p.Published);
@@ -144,10 +148,13 @@ public sealed partial class ShopCatalogRepository
         await File.WriteAllBytesAsync(path, bytes, cancellationToken);
 
         const string sql = """
+            UPDATE dbo.ImageAsset SET IsPrimary=false WHERE OwnerType='Product' AND OwnerKey=@ProductKey AND @variant='catalog';
             DELETE FROM dbo.ImageAsset WHERE OwnerType='Product' AND OwnerKey=@ProductKey AND Variant=@variant;
-            INSERT INTO dbo.ImageAsset(OwnerType,OwnerKey,StorageProvider,BucketName,ObjectKey,MimeType,Length,Variant,DisplayOrder,ContentHash)
-            VALUES('Product',@ProductKey,'FileSystem','shop-media',@objectKey,@contentType,@length,@variant,0,@hash);
+            INSERT INTO dbo.ImageAsset(OwnerType,OwnerKey,StorageProvider,BucketName,ObjectKey,MimeType,Length,Variant,DisplayOrder,ContentHash,IsPrimary)
+            VALUES('Product',@ProductKey,'FileSystem','shop-media',@objectKey,@contentType,@length,@variant,0,@hash,(@variant='catalog'));
             """;
+        await using var imageTransaction=await connection.BeginTransactionAsync(cancellationToken);
+        await connection.ExecuteAsync(new CommandDefinition("SELECT Id FROM dbo.Product WHERE Id=@id FOR UPDATE",new{id},imageTransaction,cancellationToken:cancellationToken));
         await connection.ExecuteAsync(new CommandDefinition(sql, new
         {
             identity.ProductKey,
@@ -156,7 +163,8 @@ public sealed partial class ShopCatalogRepository
             contentType,
             length = (long)bytes.Length,
             hash
-        }, cancellationToken: cancellationToken));
+        }, imageTransaction, cancellationToken: cancellationToken));
+        await imageTransaction.CommitAsync(cancellationToken);
         return await GetItemAsync(id, cancellationToken, includeUnpublished: true);
     }
 
@@ -171,7 +179,7 @@ public sealed partial class ShopCatalogRepository
                 OR (a.OwnerType='Shop' AND a.OwnerKey=s.ShopInstanceKey AND a.Variant NOT IN ('storefront-logo','storefront-cover'))
             WHERE p.Id=@id AND NOT p.Deleted
             ORDER BY CASE WHEN a.OwnerType='Product' THEN 0 ELSE 1 END,
-                     CASE a.Variant WHEN 'catalog' THEN 0 WHEN 'detail' THEN 1 WHEN 'thumbnail' THEN 2 ELSE 3 END,
+                     a.IsPrimary DESC, CASE a.Variant WHEN 'catalog' THEN 0 WHEN 'detail' THEN 1 WHEN 'thumbnail' THEN 2 ELSE 3 END,
                      a.DisplayOrder LIMIT 1;
             """;
         await using var connection = await OpenConnectionAsync(cancellationToken);
@@ -187,6 +195,21 @@ public sealed partial class ShopCatalogRepository
         try
         {
             await connection.OpenAsync(cancellationToken);
+            var active = await connection.ExecuteScalarAsync<bool?>(new CommandDefinition("SELECT IsActive FROM dbo.ShopInstance WHERE Id=1;", cancellationToken: cancellationToken));
+            if (active == false) throw new BadHttpRequestException("该店铺已被平台停用。", StatusCodes.Status423Locked);
+            if(!string.IsNullOrWhiteSpace(_platformRegistry))
+            {
+                var key=await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("SELECT ShopInstanceKey FROM dbo.ShopInstance WHERE Id=1",cancellationToken:cancellationToken));
+                try
+                {
+                    using var client=_clients?.CreateClient("PlatformRegistry")??new HttpClient{Timeout=TimeSpan.FromSeconds(5)};
+                    var disabled=await client.GetFromJsonAsync<Guid[]>($"{_platformRegistry}/api/shops/disabled-keys",cancellationToken)
+                        ??throw new HttpRequestException("Missing registry state.");
+                    if(disabled.Contains(key))throw new BadHttpRequestException("该店铺已被平台停用。",StatusCodes.Status423Locked);
+                }
+                catch(Exception ex) when(ex is HttpRequestException || ex is TaskCanceledException&&!cancellationToken.IsCancellationRequested)
+                {throw new BadHttpRequestException("平台状态暂不可确认，请稍后重试。",StatusCodes.Status503ServiceUnavailable);}
+            }
             await ShopProductMetadata.EnsureAsync(connection,cancellationToken);
             return connection;
         }

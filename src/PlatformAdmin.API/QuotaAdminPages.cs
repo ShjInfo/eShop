@@ -330,7 +330,9 @@ internal static class QuotaAdminPages
         table{border-collapse:collapse;width:100%;margin:1rem 0}th,td{border:1px solid #ccd5d8;padding:.55rem;text-align:left;overflow-wrap:anywhere}
         th{background:#e8efef} form{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem;margin:1rem 0}
         label{display:grid;gap:.25rem}input,button,select{font:inherit;padding:.35rem}.scroll{overflow:auto}
+        footer{margin-top:2rem;padding-top:1rem;border-top:1px solid #ccd5d8;color:#5b6b70;font-size:.85rem}
         </style></head><body><main><h1>{{H(title)}}</h1>{{body}}<p id="command-status" role="status"></p></main>
+        <footer>本系统由兴城市山海经信息技术有限公司提供技术支持</footer>
         <script>
         for(const form of document.querySelectorAll('form[data-command]'))form.onsubmit=async e=>{
           e.preventDefault();const status=document.getElementById('command-status');const submitter=e.submitter;

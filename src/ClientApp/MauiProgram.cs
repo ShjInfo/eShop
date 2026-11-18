@@ -122,6 +122,8 @@ public static class MauiProgram
     public static MauiAppBuilder RegisterAppServices(this MauiAppBuilder mauiAppBuilder)
     {
         mauiAppBuilder.Services.AddSingleton<eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore>();
+        mauiAppBuilder.Services.AddSingleton<ILoggerProvider,eShop.ClientApp.Services.Diagnostics.ClientErrorLoggerProvider>();
+        mauiAppBuilder.Logging.AddFilter<eShop.ClientApp.Services.Diagnostics.ClientErrorLoggerProvider>(null,LogLevel.Trace);
         mauiAppBuilder.Services.AddSingleton<ISettingsService, SettingsService>();
         mauiAppBuilder.Services.AddSingleton<INavigationService, MauiNavigationService>();
         mauiAppBuilder.Services.AddSingleton<IDialogService, DialogService>();
@@ -146,6 +148,7 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddSingleton<IImagePreparationService>(
             _ => new ImagePreparationService(MediaPicker.Default));
         mauiAppBuilder.Services.AddSingleton<IMediaPicker>(_ => MediaPicker.Default);
+        mauiAppBuilder.Services.AddSingleton<IShopContext, ShopContext>();
         mauiAppBuilder.Services.AddSingleton<IShopService, ShopService>();
         mauiAppBuilder.Services.AddSingleton<IGovernanceService>(sp =>
         {
@@ -165,11 +168,6 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddTransient<DataExportView>();
         mauiAppBuilder.Services.AddTransient<eShop.ClientApp.Views.Governance.LedgerView>();
         mauiAppBuilder.Services.AddTransient<eShop.ClientApp.Views.Governance.CommitteeView>();
-        mauiAppBuilder.Services.AddSingleton<IPlatformMessageService>(sp => sp.GetRequiredService<ShopRegistrationService>());
-        mauiAppBuilder.Services.AddSingleton<IShopWorkspaceService>(sp => sp.GetRequiredService<ShopRegistrationService>());
-        mauiAppBuilder.Services.AddTransient<ShopWorkspaceViewModel>();
-        mauiAppBuilder.Services.AddTransient<ShopWorkspaceView>();
-
         mauiAppBuilder.Services.AddSingleton<ShopRegistrationService>(sp =>
         {
             var handler = sp.GetKeyedService<HttpMessageHandler>("DebugHttpMessageHandler");
@@ -178,7 +176,6 @@ public static class MauiProgram
             return new ShopRegistrationService(client, sp.GetRequiredService<ISettingsService>(), sp.GetRequiredService<IIdentityService>(),
                 quota: sp.GetRequiredService<QuotaService>());
         });
-        mauiAppBuilder.Services.AddSingleton<IShopContext, ShopContext>();
         mauiAppBuilder.Services.AddSingleton<IShopRegistrationService>(sp => sp.GetRequiredService<ShopRegistrationService>());
         mauiAppBuilder.Services.AddSingleton<IShopManagementService>(sp => sp.GetRequiredService<ShopRegistrationService>());
         mauiAppBuilder.Services.AddSingleton<ICustomerManagementService>(sp => sp.GetRequiredService<ShopRegistrationService>());
@@ -186,6 +183,7 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddTransient<PlatformCustomerRoleView>();
         mauiAppBuilder.Services.AddSingleton<IPlatformActivityService>(sp => sp.GetRequiredService<ShopRegistrationService>());
         mauiAppBuilder.Services.AddSingleton<IPlatformLogService>(sp => sp.GetRequiredService<ShopRegistrationService>());
+        mauiAppBuilder.Services.AddSingleton<IPlatformMessageService>(sp => sp.GetRequiredService<ShopRegistrationService>());
         mauiAppBuilder.Services.AddSingleton<IShopInstallationService>(sp => sp.GetRequiredService<ShopRegistrationService>());
         mauiAppBuilder.Services.AddSingleton<IShopReviewOptionsService>(sp => sp.GetRequiredService<ShopRegistrationService>());
         mauiAppBuilder.Services.AddSingleton<IShopCategoryManagementService>(sp => sp.GetRequiredService<ShopRegistrationService>());
@@ -212,11 +210,13 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddSingleton<ICurrencySettingsService>(sp => sp.GetRequiredService<ShopRegistrationService>());
         mauiAppBuilder.Services.AddTransient<CurrencySettingsViewModel>();
         mauiAppBuilder.Services.AddTransient<CurrencySettingsView>();
+        mauiAppBuilder.Services.AddSingleton<IShopWorkspaceService>(sp => sp.GetRequiredService<ShopRegistrationService>());
         mauiAppBuilder.Services.AddSingleton<INearbyShopService>(sp => sp.GetRequiredService<ShopRegistrationService>());
         mauiAppBuilder.Services.AddSingleton<IFeaturedProductService>(sp => sp.GetRequiredService<ShopRegistrationService>());
         mauiAppBuilder.Services.AddSingleton<IStoreCommerceService>(sp => sp.GetRequiredService<ShopRegistrationService>());
         mauiAppBuilder.Services.AddTransient<StoreCheckoutViewModel>();
         mauiAppBuilder.Services.AddTransient<StoreCheckoutView>();
+        mauiAppBuilder.Services.AddTransient<ShopWorkspaceViewModel>();
         mauiAppBuilder.Services.AddTransient<ShopOperationsViewModel>();
         mauiAppBuilder.Services.AddTransient<ShopOperationsView>();
         mauiAppBuilder.Services.AddTransient<ShopPurchasingView>();
@@ -230,24 +230,9 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddTransient<ShopFinancePeriodCloseView>();
         mauiAppBuilder.Services.AddSingleton<Services.Help.HelpService>();
         mauiAppBuilder.Services.AddTransient<Views.Help.HelpCenterPage>();
+        mauiAppBuilder.Services.AddTransient<ShopWorkspaceView>();
         mauiAppBuilder.Services.AddTransient<ShopProductMetadataViewModel>();
         mauiAppBuilder.Services.AddTransient<ShopProductMetadataView>();
-        mauiAppBuilder.Services.AddTransient<ShopRegistrationViewModel>();
-        mauiAppBuilder.Services.AddTransient<PlatformShopListViewModel>();
-        mauiAppBuilder.Services.AddTransient<PlatformCustomerListViewModel>();
-        mauiAppBuilder.Services.AddTransient<PlatformCustomerListView>();
-        mauiAppBuilder.Services.AddTransient<PlatformActivityListViewModel>();
-        mauiAppBuilder.Services.AddTransient<PlatformActivityListView>();
-        mauiAppBuilder.Services.AddTransient<PlatformLogListViewModel>();
-        mauiAppBuilder.Services.AddTransient<PlatformLogListView>();
-        mauiAppBuilder.Services.AddTransient<PlatformShopDetailViewModel>();
-        mauiAppBuilder.Services.AddTransient<PlatformShopListView>();
-        mauiAppBuilder.Services.AddTransient<PlatformShopDetailView>();
-        mauiAppBuilder.Services.AddTransient<ShopApplicationReviewViewModel>();
-        mauiAppBuilder.Services.AddTransient<ShopApplicationReviewView>();
-        mauiAppBuilder.Services.AddTransient<ShopAgreementAdminView>();
-        mauiAppBuilder.Services.AddTransient<MessageSettingsView>();
-        mauiAppBuilder.Services.AddTransient<ShopRegistrationView>();
 
         mauiAppBuilder.Services.AddSingleton<ITheme, Theme>();
 
@@ -295,6 +280,8 @@ public static class MauiProgram
                     TrustOverrideForUrl = (sender, url, trust) => url.StartsWith("https://localhost", StringComparison.OrdinalIgnoreCase),
                 };
                 return handler;
+#elif WINDOWS
+                return new HttpClientHandler { Proxy = new WindowsDevelopmentProxy(HttpClient.DefaultProxy) };
 #else
                 return null;
 #endif
@@ -320,15 +307,25 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddSingleton<MapViewModel>();
         mauiAppBuilder.Services.AddSingleton<ProfileViewModel>();
         mauiAppBuilder.Services.AddTransient<RegistrationViewModel>();
-        mauiAppBuilder.Services.AddSingleton<ShopApplicationStatusViewModel>();
-        mauiAppBuilder.Services.AddTransient<ShopApplicationViewModel>();
-        mauiAppBuilder.Services.AddTransient<ShopApplicationView>();
-        mauiAppBuilder.Services.AddTransient<ShopApplicationResultView>();
 
         mauiAppBuilder.Services.AddTransient<CheckoutViewModel>();
         mauiAppBuilder.Services.AddTransient<OrderDetailViewModel>();
         mauiAppBuilder.Services.AddTransient<MyOrdersViewModel>();
         mauiAppBuilder.Services.AddTransient<ShopManagementViewModel>();
+        mauiAppBuilder.Services.AddTransient<ShopRegistrationViewModel>();
+        mauiAppBuilder.Services.AddTransient<PlatformShopListViewModel>();
+        mauiAppBuilder.Services.AddTransient<PlatformCustomerListViewModel>();
+        mauiAppBuilder.Services.AddTransient<PlatformCustomerListView>();
+        mauiAppBuilder.Services.AddTransient<PlatformActivityListViewModel>();
+        mauiAppBuilder.Services.AddTransient<PlatformActivityListView>();
+        mauiAppBuilder.Services.AddTransient<PlatformLogListViewModel>();
+        mauiAppBuilder.Services.AddTransient<PlatformLogListView>();
+        mauiAppBuilder.Services.AddTransient<PlatformShopDetailViewModel>();
+        mauiAppBuilder.Services.AddTransient<PlatformShopListView>();
+        mauiAppBuilder.Services.AddTransient<PlatformShopDetailView>();
+        mauiAppBuilder.Services.AddTransient<ShopApplicationViewModel>();
+        mauiAppBuilder.Services.AddSingleton<ShopApplicationStatusViewModel>();
+        mauiAppBuilder.Services.AddTransient<ShopApplicationReviewViewModel>();
         mauiAppBuilder.Services.AddTransient<ProductManagementViewModel>();
         mauiAppBuilder.Services.AddTransient<ProductEditorViewModel>();
         mauiAppBuilder.Services.AddTransient<SettingsViewModel>();
@@ -349,6 +346,12 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddTransient<OrderDetailView>();
         mauiAppBuilder.Services.AddTransient<MyOrdersView>();
         mauiAppBuilder.Services.AddTransient<ShopManagementView>();
+        mauiAppBuilder.Services.AddTransient<ShopApplicationView>();
+        mauiAppBuilder.Services.AddTransient<ShopApplicationResultView>();
+        mauiAppBuilder.Services.AddTransient<ShopApplicationReviewView>();
+        mauiAppBuilder.Services.AddTransient<ShopAgreementAdminView>();
+        mauiAppBuilder.Services.AddTransient<MessageSettingsView>();
+        mauiAppBuilder.Services.AddTransient<ShopRegistrationView>();
         mauiAppBuilder.Services.AddTransient<ProductManagementView>();
         mauiAppBuilder.Services.AddTransient<ProductEditorView>();
         // MapView 在两个分支下类名与构造函数签名完全一致，

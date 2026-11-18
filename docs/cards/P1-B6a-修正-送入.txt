@@ -1,0 +1,8 @@
+请在 D:\netmaui\eShop 实施 P1-B6a-修正（侧滑窗只放主图与名称），完整卡见 docs/cards/P1-B6a-修正-侧滑窗-卡.md。不改高德 SDK、不 push。
+
+1. 把 MapShopPreview 的下方 FeaturedDrawer 改成右侧滑小窗（TranslationX 或 Popup），窗内每项只有主图 + 名称，去掉价格和按钮。
+2. 点商品改导航 Catalog?shopId=...&productId=...，不再进 ShopWorkspace；所有操作在 Catalog。
+3. 小窗关闭回卡片；点地图空白卡片和小窗一起关；空/失败只显示状态，不阻塞卡片。
+4. 真机 Xiaomi 2411DRN47C 复验：主营产品开右滑窗、不跳页、只有图+名、点商品进 Catalog、关闭/空白行为；截图。
+5. 构建 0 错误 0 警告；结果写 .codex/inbox/b6a-drawer-fix.md：真实 SHA、文件数、真机截图、测试。
+6. 不改高德 SDK、不 push。

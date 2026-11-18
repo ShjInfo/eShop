@@ -6,6 +6,7 @@
     <IsPackable>false</IsPackable>
     <UserSecretsId>admin-apphost-e2c0e5fb-9bc0-4c5d-a9cc-6f0f5cbe2b6b</UserSecretsId>
     <AspireUseCliBundle>true</AspireUseCliBundle>
+    <Platforms>AnyCPU;ARM32;x64;ARM64</Platforms>
   </PropertyGroup>
 
   <ItemGroup>

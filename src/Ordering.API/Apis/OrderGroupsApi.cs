@@ -1,4 +1,5 @@
 using eShop.Ordering.Infrastructure;
+using eShop.Ordering.API.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace eShop.Ordering.API.Apis;
@@ -7,6 +8,7 @@ public static class OrderGroupsApi
 {
     public static void MapOrderGroupsApi(this IEndpointRouteBuilder app)
     {
+        app.MapPost("/api/orders/refunds/confirmations", ShopRefundRelay.AcceptAsync).AllowAnonymous();
         app.MapPost("/api/orders/order-groups/calculate", (CalculateOrderGroupRequest request) =>
         {
             if (request.Items is null || request.Items.Count == 0) return Results.BadRequest("订单不能为空");
@@ -24,7 +26,18 @@ public static class OrderGroupsApi
         app.MapGet("/api/orders/order-groups/{orderGroupId:long}/payments", async (long orderGroupId, OrderingContext db, CancellationToken ct) => Results.Ok(await db.PlatformPayments.AsNoTracking().Where(x => x.OrderGroupId == orderGroupId).Select(x => new { x.Id, x.Amount, x.PaymentMethod, x.PaymentStatus, Allocations = db.PaymentAllocations.Where(a => a.PlatformPaymentId == x.Id).ToList() }).ToListAsync(ct))).RequireAuthorization();
         app.MapPost("/api/orders/order-groups/{orderGroupId:long}/refunds", async (long orderGroupId, RefundRequest request, OrderingContext db, CancellationToken ct) => { var group=await db.OrderGroups.FindAsync([orderGroupId],ct); if(group is null)return Results.NotFound(); if(request.Amount<=0 || request.Amount>group.PayableAmount)return Results.BadRequest("退款金额无效"); request.Id=0; request.RefundKey=Guid.NewGuid(); request.OrderGroupId=orderGroupId; request.Status=0; request.CreatedOnUtc=DateTime.UtcNow; db.RefundRequests.Add(request); await db.SaveChangesAsync(ct); return Results.Created($"/api/orders/refunds/{request.RefundKey}",request); }).RequireAuthorization();
         app.MapGet("/api/orders/order-groups/{orderGroupId:long}/refunds", async (long orderGroupId, OrderingContext db, CancellationToken ct) => Results.Ok(await db.RefundRequests.AsNoTracking().Where(x=>x.OrderGroupId==orderGroupId).OrderByDescending(x=>x.CreatedOnUtc).ToListAsync(ct))).RequireAuthorization();
-        app.MapPost("/api/orders/refunds/{key:guid}/process", async (Guid key, OrderingContext db, CancellationToken ct) => { var refund=await db.RefundRequests.SingleOrDefaultAsync(x=>x.RefundKey==key,ct); if(refund is null)return Results.NotFound(); if(refund.Status!=0)return Results.BadRequest("退款已处理"); refund.Status=1; refund.ProcessedOnUtc=DateTime.UtcNow; await db.SaveChangesAsync(ct); return Results.Ok(refund); }).RequireAuthorization();
+        app.MapPost("/api/orders/refunds/{key:guid}/process", async (Guid key, OrderingContext db, CancellationToken ct) =>
+        {
+            var query = db.RefundRequests.Where(refund => refund.RefundKey == key);
+            var processedOn = DateTime.UtcNow;
+            var changed = await query.Where(refund => refund.Status == 0)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(refund => refund.Status, 1)
+                    .SetProperty(refund => refund.ProcessedOnUtc, processedOn), ct);
+            var refund = await query.AsNoTracking().SingleOrDefaultAsync(ct);
+            if (refund is null)
+                return Results.NotFound();
+            return changed == 0 ? Results.BadRequest("退款已处理") : Results.Ok(refund);
+        }).RequireAuthorization();
         app.MapPost("/api/orders/order-groups", async (CreateOrderGroupRequest request, OrderingContext db, CancellationToken ct) =>
         {
             if (request.Items is null || request.Items.Count == 0) return Results.BadRequest("订单不能为空");

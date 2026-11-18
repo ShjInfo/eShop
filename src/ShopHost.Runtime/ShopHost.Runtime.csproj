@@ -1,0 +1,87 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+<PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><Platforms>AnyCPU;ARM32;x64;ARM64</Platforms></PropertyGroup>
+<ItemGroup><PackageReference Include="Dapper" /><PackageReference Include="Npgsql" /><PackageReference Include="ClosedXML" /><PackageReference Include="PDFsharp" />
+<ProjectReference Include="../eShop.ServiceDefaults/eShop.ServiceDefaults.csproj" />
+<Compile Include="../Shop.API/ShopCatalogModels.cs" Link="ShopCatalogModels.cs" />
+<Compile Include="../Shop.API/ShopProductMetadata.cs" Link="ShopProductMetadata.cs" />
+<Compile Include="../Shop.API/ShopCatalogMetadata.cs" Link="ShopCatalogMetadata.cs" />
+<Compile Include="../ShopHost.Agent/Contracts.cs" Link="Contracts.cs" />
+<EmbeddedResource Include="Schema.sql" /></ItemGroup>
+<ItemGroup><Compile Include="../Shop.API/ShopCatalogGallery.cs" Link="ShopCatalogGallery.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../Shop.API/ShopCatalogDeletion.cs" Link="ShopCatalogDeletion.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../Shared/SupplierContracts.cs" Link="SupplierContracts.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../Shop.API/ShopSuppliers.cs" Link="ShopSuppliers.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/ShopSchemaMigrator.cs" Link="ShopSchemaMigrator.cs" />
+    <Compile Include="../Shared/ShopOperationsContracts.cs" Link="ShopOperationsContracts.cs" />
+    <Compile Include="../Shared/ShopSalesContracts.cs" Link="ShopSalesContracts.cs" />
+    <Compile Include="../Shared/ShopProcurementContracts.cs" Link="ShopProcurementContracts.cs" />
+    <Compile Include="../Shared/ShopProcurementReceiptContracts.cs" Link="ShopProcurementReceiptContracts.cs" />
+    <Compile Include="../Shared/ShopPurchaseReturnContracts.cs" Link="ShopPurchaseReturnContracts.cs" />
+    <Compile Include="../Shared/ShopStockControlContracts.cs" Link="ShopStockControlContracts.cs" />
+    <Compile Include="../Shared/ShopPurchasingWorkspaceContracts.cs" Link="ShopPurchasingWorkspaceContracts.cs" />
+    <Compile Include="../Shared/ShopFundsContracts.cs" Link="ShopFundsContracts.cs" />
+    <Compile Include="../Shared/ShopAccountingContracts.cs" Link="ShopAccountingContracts.cs" />
+    <Compile Include="../Shared/ShopVoucherContracts.cs" Link="ShopVoucherContracts.cs" />
+    <Compile Include="../Shared/ShopOpenItemContracts.cs" Link="ShopOpenItemContracts.cs" />
+    <Compile Include="../Shared/ShopReportContracts.cs" Link="ShopReportContracts.cs" />
+    <Compile Include="../Shared/ShopRefundContracts.cs" Link="ShopRefundContracts.cs" />
+    <Compile Include="../Shared/ShopFinanceCallbackSignatures.cs" Link="ShopFinanceCallbackSignatures.cs" />
+    <Compile Include="../Shared/ShopSettlementContracts.cs" Link="ShopSettlementContracts.cs" />
+    <Compile Include="../Shared/ShopGrossProfitContracts.cs" Link="ShopGrossProfitContracts.cs" />
+    <Compile Include="../Shared/ShopOpeningContracts.cs" Link="ShopOpeningContracts.cs" />
+    <Compile Include="../Shared/ShopCapabilityContracts.cs" Link="ShopCapabilityContracts.cs" />
+    <Compile Include="../Shop.API/Operations/ShopMaintenanceEndpoints.cs" Link="Operations/ShopMaintenanceEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopOperationsEndpoints.cs" Link="Operations/ShopOperationsEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopFunds.cs" Link="Operations/ShopFunds.cs" />
+    <Compile Include="../Shop.API/Operations/ShopFundsEndpoints.cs" Link="Operations/ShopFundsEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopAccounting.cs" Link="Operations/ShopAccounting.cs" />
+    <Compile Include="../Shop.API/Operations/ShopAccountingEndpoints.cs" Link="Operations/ShopAccountingEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopVouchers.cs" Link="Operations/ShopVouchers.cs" />
+    <Compile Include="../Shop.API/Operations/ShopPostingRules.cs" Link="Operations/ShopPostingRules.cs" />
+    <Compile Include="../Shop.API/Operations/ShopVoucherEndpoints.cs" Link="Operations/ShopVoucherEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopOpenItems.cs" Link="Operations/ShopOpenItems.cs" />
+    <Compile Include="../Shop.API/Operations/ShopOpenItemEndpoints.cs" Link="Operations/ShopOpenItemEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopLedger.cs" Link="Operations/ShopLedger.cs" />
+    <Compile Include="../Shop.API/Operations/ShopReports.cs" Link="Operations/ShopReports.cs" />
+    <Compile Include="../Shop.API/Operations/ShopPeriodClose.cs" Link="Operations/ShopPeriodClose.cs" />
+    <Compile Include="../Shop.API/Operations/ShopReportExport.cs" Link="Operations/ShopReportExport.cs" />
+    <Compile Include="../Shop.API/Operations/ShopReportExportEndpoints.cs" Link="Operations/ShopReportExportEndpoints.cs" />
+    <Compile Include="../Shop.API/Reports/*.cs" Link="Reports/%(Filename)%(Extension)" />
+    <Compile Include="../Shop.API/Operations/ShopReportEndpoints.cs" Link="Operations/ShopReportEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopRefunds.cs" Link="Operations/ShopRefunds.cs" />
+    <Compile Include="../Shop.API/Operations/ShopRefundEndpoints.cs" Link="Operations/ShopRefundEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopSettlement.cs" Link="Operations/ShopSettlement.cs" />
+    <Compile Include="../Shop.API/Operations/ShopSettlementEndpoints.cs" Link="Operations/ShopSettlementEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopGrossProfit.cs" Link="Operations/ShopGrossProfit.cs" />
+    <Compile Include="../Shop.API/Operations/ShopGrossProfitEndpoints.cs" Link="Operations/ShopGrossProfitEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopOpeningStockService.cs" Link="Operations/ShopOpeningStockService.cs" />
+    <Compile Include="../Shop.API/Operations/ShopOpeningStockEndpoints.cs" Link="Operations/ShopOpeningStockEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopSales.cs" Link="Operations/ShopSales.cs" />
+    <Compile Include="../Shop.API/Operations/ShopPos.cs" Link="Operations/ShopPos.cs" />
+    <Compile Include="../Shop.API/Operations/ShopPosQr.cs" Link="Operations/ShopPosQr.cs" />
+    <Compile Include="../Shop.API/Operations/ShopPosPayments.cs" Link="Operations/ShopPosPayments.cs" />
+    <Compile Include="../Shop.API/Operations/ShopPosContracts.cs" Link="Operations/ShopPosContracts.cs" />
+    <Compile Include="../Shop.API/Operations/ShopPosEndpoints.cs" Link="Operations/ShopPosEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopSalesEndpoints.cs" Link="Operations/ShopSalesEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopProcurement.cs" Link="Operations/ShopProcurement.cs" />
+    <Compile Include="../Shop.API/Operations/ShopProcurementEndpoints.cs" Link="Operations/ShopProcurementEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopProcurementReceipts.cs" Link="Operations/ShopProcurementReceipts.cs" />
+    <Compile Include="../Shop.API/Operations/ShopProcurementReceiptEndpoints.cs" Link="Operations/ShopProcurementReceiptEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopProcurementReturns.cs" Link="Operations/ShopProcurementReturns.cs" />
+    <Compile Include="../Shop.API/Operations/ShopProcurementReturnEndpoints.cs" Link="Operations/ShopProcurementReturnEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopStocktake.cs" Link="Operations/ShopStocktake.cs" />
+    <Compile Include="../Shop.API/Operations/ShopInventoryReports.cs" Link="Operations/ShopInventoryReports.cs" />
+    <Compile Include="../Shop.API/Operations/ShopStockControlEndpoints.cs" Link="Operations/ShopStockControlEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopPurchasingWorkspace.cs" Link="Operations/ShopPurchasingWorkspace.cs" />
+    <Compile Include="../Shop.API/Operations/ShopOperationsRepository.cs" Link="Operations/ShopOperationsRepository.cs" />
+    <Compile Include="../Shop.API/Operations/ShopInventory.cs" Link="Operations/ShopInventory.cs" />
+    <Compile Include="../Shop.API/Operations/ShopInventoryEndpoints.cs" Link="Operations/ShopInventoryEndpoints.cs" />
+    <Compile Include="../Shop.API/Operations/ShopOperationGate.cs" Link="Operations/ShopOperationGate.cs" />
+    <Compile Include="../Shop.API/Operations/ShopStaffAuthorization.cs" Link="Operations/ShopStaffAuthorization.cs" />
+    <Compile Include="../Shop.API/Operations/ShopAuditWriter.cs" Link="Operations/ShopAuditWriter.cs" />
+    <EmbeddedResource Include="../Shop.API/Resources/Fonts/NotoSansSC-Regular.ttf" LogicalName="Shop.Reports.Fonts.NotoSansSC-Regular.ttf" />
+    <EmbeddedResource Include="../Shop.API/Resources/Fonts/OFL.txt" LogicalName="Shop.Reports.Fonts.OFL.txt" />
+    <EmbeddedResource Include="../Shared/ShopSchema/*.sql" Link="Schema/%(Filename)%(Extension)" LogicalName="Shop.Schema.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -3,7 +3,7 @@
 <views:ContentPageBase
     x:Class="eShop.ClientApp.Views.ProductManagementView"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme"
     xmlns:models="clr-namespace:eShop.ClientApp.Models.Catalog"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
     xmlns:views="clr-namespace:eShop.ClientApp.Views"
@@ -44,7 +44,7 @@
                                     Grid.RowSpan="3"
                                     Aspect="AspectFit"
                                     HeightRequest="72"
-                                    Source="{Binding PictureUri}"
+                                    Source="{Binding PictureUri, Converter={StaticResource ProductPictureSource}}"
                                     WidthRequest="72" />
                                 <Label
                                     Grid.Column="1"
@@ -54,7 +54,7 @@
                                 <Label
                                     Grid.Row="1"
                                     Grid.Column="1"
-                                    Text="{Binding Price, StringFormat='价格 {0:N2}'}" />
+                                    Text="{money:Money Price, Prefix='价格 '}" />
                                 <Label
                                     Grid.Row="2"
                                     Grid.Column="1"

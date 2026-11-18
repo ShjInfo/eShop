@@ -1,0 +1,9 @@
+请在 D:\netmaui\eShop 实施 P1-B7（店铺前台 POS 入口），完整卡见 docs/cards/P1-B7-店铺前台POS入口-卡.md。不 push。
+
+1. 店员感知：ShopDirectoryEntry/接口补 IsStaff（店主/店员），Catalog 店铺模式标头对 staff 显示“前台收银”，顾客隐藏；数据来源优先用现有店铺成员/角色。
+2. 入口与权限：ShopPos?shopId=...，POS 绑定当前店铺；服务端 POS 端点校验该店 staff，非 staff 403，不能只靠 UI 隐藏。
+3. 扫码枪：条码输入 Completed 自动查询加购；重复扫码数量+1；找不到提示并保留焦点；兼容键盘楔形；连续扫。
+4. 订单归属：POS 单带 shopId、收银员、班次；离线进本地队列，恢复幂等同步，不重复。
+5. 测试：staff/非 staff 可见性、进 POS 店铺正确、403、扫码加购/重复/找不到、订单归属、离线幂等；Windows 0/0。
+6. 结果写 .codex/inbox/b7-pos-entry.md：真实 SHA、文件数、构建/测试、两端截图。
+7. 不做 F1/F2/F4/F5 的完整权限/日结/库存/离线，不做相机扫码，不 push。

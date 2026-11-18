@@ -29,6 +29,7 @@ public partial class MyOrdersViewModel : ViewModelBase
     }
 
     public IList<Order> Orders => _orders;
+    [RelayCommand] private Task StoreOrdersAsync()=>NavigationService.NavigateToAsync("StoreCheckout");
 
     private string _addressFilter;
     public override Task InitializeAsync() => RefreshAsync();

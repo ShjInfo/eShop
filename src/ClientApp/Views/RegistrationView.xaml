@@ -1,1 +1,132 @@
-<?xml version="1.0" encoding="utf-8" ?><views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:views="clr-namespace:eShop.ClientApp.Views" x:Class="eShop.ClientApp.Views.RegistrationView" Title="注册"><VerticalStackLayout Padding="24" Spacing="8"><Label Text="用户名" FontAttributes="Bold"/><Entry Placeholder="请输入用户名" Text="{Binding UserName}"/><Label Text="密码" FontAttributes="Bold"/><Entry Placeholder="请输入密码" IsPassword="True" Text="{Binding Password}"/><Label Text="密码至少 6 位，需同时包含大写字母、小写字母、数字和符号。" FontSize="12" TextColor="Gray"/><Label Text="确认密码" FontAttributes="Bold"/><Entry Placeholder="请再次输入密码" IsPassword="True" Text="{Binding ConfirmPassword}"/><Button Margin="0,12,0,0" Text="注册" Command="{Binding RegisterCommand}"/><Button Text="已有账号？登录" Clicked="OnLoginClicked" BackgroundColor="Transparent" TextColor="Blue"/><ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}"/><Label Text="{Binding Message}"/></VerticalStackLayout></views:ContentPageBase>
+<?xml version="1.0" encoding="utf-8" ?>
+
+<views:ContentPageBase
+    x:Class="eShop.ClientApp.Views.RegistrationView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:animations="clr-namespace:eShop.ClientApp.Animations"
+    xmlns:mct="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+    xmlns:triggers="clr-namespace:eShop.ClientApp.Triggers"
+    xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
+    xmlns:views="clr-namespace:eShop.ClientApp.Views"
+    x:DataType="viewmodels:RegistrationViewModel"
+    Title="注册">
+
+    <!--
+      注册页与登录页共用 AuthFormStyles.xaml 中的表单令牌，动线保持一致：
+      品牌标识 → 标题与说明 → 账号信息（含密码规则）→ 校验提示 → 主操作。
+      本页由 Shell 路由推入，导航栏自带返回入口，故不再重复放返回按钮。
+    -->
+    <ContentPage.Resources>
+        <ResourceDictionary>
+
+            <mct:IsStringNotNullOrEmptyConverter x:Key="IsNotNullOrEmptyConverter" />
+
+            <animations:StoryBoard x:Key="RegistrationAnimation" Target="{x:Reference RegistrationForm}">
+                <animations:FadeInAnimation Direction="Up" Duration="1500" />
+            </animations:StoryBoard>
+
+        </ResourceDictionary>
+    </ContentPage.Resources>
+
+    <ContentPage.Triggers>
+        <EventTrigger Event="Appearing">
+            <triggers:BeginAnimation Animation="{StaticResource RegistrationAnimation}" />
+        </EventTrigger>
+    </ContentPage.Triggers>
+
+    <Grid>
+
+        <!--  三个输入框放进 ScrollView：软键盘弹出时仍可滚动到“注册”按钮与规则说明  -->
+        <ScrollView>
+            <VerticalStackLayout
+                x:Name="RegistrationForm"
+                Padding="24"
+                Spacing="24">
+
+                <views:BrandLockupView />
+
+                <VerticalStackLayout Spacing="6">
+                    <Label Style="{StaticResource AuthTitleStyle}" Text="创建账号" />
+                    <Label Style="{StaticResource AuthSubtitleStyle}" Text="注册后即可下单、查看订单与收货地址" />
+                </VerticalStackLayout>
+
+                <VerticalStackLayout Spacing="16">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Style="{StaticResource AuthFieldLabelStyle}" Text="用户名" />
+                        <Border Style="{StaticResource AuthInputBorderStyle}">
+                            <Entry
+                                ClearButtonVisibility="WhileEditing"
+                                Completed="OnUserNameCompleted"
+                                IsTextPredictionEnabled="False"
+                                Placeholder="请输入用户名"
+                                ReturnType="Next"
+                                SemanticProperties.Description="用户名"
+                                Style="{StaticResource AuthInputEntryStyle}"
+                                Text="{Binding UserName}" />
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout Spacing="6">
+                        <Label Style="{StaticResource AuthFieldLabelStyle}" Text="密码" />
+                        <Border Style="{StaticResource AuthInputBorderStyle}">
+                            <Entry
+                                x:Name="PasswordEntry"
+                                Completed="OnPasswordCompleted"
+                                IsPassword="True"
+                                Placeholder="请输入密码"
+                                ReturnType="Next"
+                                SemanticProperties.Description="密码"
+                                Style="{StaticResource AuthInputEntryStyle}"
+                                Text="{Binding Password}" />
+                        </Border>
+                        <Label Style="{StaticResource AuthFieldLabelStyle}" Text="密码至少 6 位，需同时包含大写字母、小写字母、数字和符号。" />
+                    </VerticalStackLayout>
+
+                    <VerticalStackLayout Spacing="6">
+                        <Label Style="{StaticResource AuthFieldLabelStyle}" Text="确认密码" />
+                        <Border Style="{StaticResource AuthInputBorderStyle}">
+                            <Entry
+                                x:Name="ConfirmPasswordEntry"
+                                IsPassword="True"
+                                Placeholder="请再次输入密码"
+                                ReturnCommand="{Binding RegisterCommand}"
+                                ReturnType="Go"
+                                SemanticProperties.Description="确认密码"
+                                Style="{StaticResource AuthInputEntryStyle}"
+                                Text="{Binding ConfirmPassword}" />
+                        </Border>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+
+                <!--  校验失败时的行内提示；为空时整行不占位  -->
+                <Label
+                    IsVisible="{Binding Message, Converter={StaticResource IsNotNullOrEmptyConverter}}"
+                    Style="{StaticResource ValidationErrorLabelStyle}"
+                    Text="{Binding Message}" />
+
+                <VerticalStackLayout Spacing="12">
+                    <Button
+                        Command="{Binding RegisterCommand}"
+                        SemanticProperties.Description="注册"
+                        Style="{StaticResource AuthPrimaryButtonStyle}"
+                        Text="注册" />
+
+                    <HorizontalStackLayout HorizontalOptions="Center" Spacing="4">
+                        <Label Style="{StaticResource AuthFooterTextStyle}" Text="已有账号？" />
+                        <Button
+                            Clicked="OnLoginClicked"
+                            SemanticProperties.Description="登录"
+                            Style="{StaticResource AuthLinkButtonStyle}"
+                            Text="登录" />
+                    </HorizontalStackLayout>
+                </VerticalStackLayout>
+
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <Grid IsVisible="{Binding IsBusy}" Style="{StaticResource AuthBusyOverlayStyle}">
+            <ActivityIndicator IsRunning="{Binding IsBusy}" Style="{StaticResource AuthBusyIndicatorStyle}" />
+        </Grid>
+    </Grid>
+</views:ContentPageBase>

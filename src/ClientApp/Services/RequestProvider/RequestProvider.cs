@@ -47,7 +47,7 @@ public class RequestProvider(HttpMessageHandler _messageHandler, ClientErrorLogS
     {
         Interlocked.Exchange(ref _httpClient, new Lazy<HttpClient>(() =>
         {
-            var httpClient = new HttpClient();
+            var httpClient = _messageHandler is not null ? new HttpClient(_messageHandler, disposeHandler: false) : new HttpClient();
             httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             return httpClient;
         }, LazyThreadSafetyMode.ExecutionAndPublication));

@@ -3,7 +3,7 @@
 <views:ContentPageBase
     x:Class="eShop.ClientApp.Views.SettingsView"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme"
     xmlns:animations="clr-namespace:eShop.ClientApp.Animations"
     xmlns:controls="clr-namespace:eShop.ClientApp.Controls"
     xmlns:converters="clr-namespace:eShop.ClientApp.Converters"
@@ -109,6 +109,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <Border
@@ -167,13 +169,7 @@
                     <Label Style="{StaticResource SettingsTitleStyle}" Text="{DynamicResource CurrencyTitle}" />
                     <Label Style="{StaticResource SettingsDescriptionStyle}" Text="{DynamicResource CurrencyDescription}" />
                 </VerticalStackLayout>
-                <Picker
-                    Grid.Column="1"
-                    ItemDisplayBinding="{Binding Name}"
-                    ItemsSource="{Binding CurrencyOptions}"
-                    SelectedItem="{Binding SelectedCurrency, Mode=TwoWay}"
-                    Title="{DynamicResource CurrencyTitle}"
-                    VerticalOptions="Center" />
+                <Label Grid.Column="1" Text="{Binding Caption,Source={x:Static money:CurrencyDisplayState.Current},x:DataType=money:CurrencyDisplayState}" VerticalOptions="Center" />
             </Grid>
         </Border>
 
@@ -357,6 +353,14 @@
             <Label x:Name="InstalledVersion" VerticalOptions="Center" />
             <Button Grid.Column="1" Text="检查更新" Clicked="OnCheckUpdateClicked" />
         </Grid>
+        <Label
+            Grid.Row="10"
+            Grid.ColumnSpan="2"
+            Margin="12,20,12,14"
+            HorizontalTextAlignment="Center"
+            FontSize="{StaticResource LittleSize}"
+            TextColor="{StaticResource TextSecondaryColor}"
+            Text="本系统由兴城市山海经信息技术有限公司提供技术支持" />
     </Grid>
     </ScrollView>
 </views:ContentPageBase>

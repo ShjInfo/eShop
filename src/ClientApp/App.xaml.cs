@@ -1,4 +1,3 @@
-using eShop.ClientApp.Services.Feedback;
 using System.Diagnostics;
 using System.Globalization;
 using eShop.ClientApp.Services;
@@ -6,6 +5,7 @@ using eShop.ClientApp.Services.AppEnvironment;
 using eShop.ClientApp.Services.Location;
 using eShop.ClientApp.Services.Settings;
 using eShop.ClientApp.Services.Theme;
+using eShop.ClientApp.Services.Feedback;
 using Location = eShop.ClientApp.Models.Location.Location;
 
 namespace eShop.ClientApp;
@@ -18,12 +18,14 @@ public partial class App : Application
     private readonly ISettingsService _settingsService;
     private readonly ITheme _theme;
     private readonly IUserFeedbackService _feedback;
+    private bool _reportStarted;
     private readonly eShop.ClientApp.Services.Updates.AppUpdateService _updates;
+    private readonly eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore _errors;
 
     public App(
         ISettingsService settingsService, IAppEnvironmentService appEnvironmentService,
         INavigationService navigationService, ILocationService locationService,
-        ITheme theme, IUserFeedbackService feedback,
+        ITheme theme, IUserFeedbackService feedback,eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore errors,
         eShop.ClientApp.Services.Updates.AppUpdateService updates)
     {
         _settingsService = settingsService;
@@ -32,7 +34,13 @@ public partial class App : Application
         _locationService = locationService;
         _theme = theme;
         _feedback = feedback;
+        _errors=errors;
         _updates = updates;
+        AppDomain.CurrentDomain.UnhandledException+=(_,e)=>
+        {
+            try{if(e.ExceptionObject is Exception ex)_errors.AddAsync(ex,"App.UnhandledException").GetAwaiter().GetResult();}catch{}
+        };
+        TaskScheduler.UnobservedTaskException+=(_,e)=>CaptureError(e.Exception,"App.UnobservedTaskException");
 
         InitializeComponent();
 
@@ -44,7 +52,48 @@ public partial class App : Application
 
     protected override Window CreateWindow(IActivationState activationState)
     {
-        return new Window(new AppShell(_navigationService));
+        var shell = new AppShell(_navigationService);
+        var window = new Window(shell);
+#if WINDOWS
+        // Closing login or registration dismisses authentication and returns to browsing.
+        // Other pages retain the normal Windows close behavior.
+        var returningToCatalog = false;
+        async void OnClosing(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
+        {
+            if (shell.CurrentPage is not (eShop.ClientApp.Views.LoginView or eShop.ClientApp.Views.RegistrationView)) return;
+
+            args.Cancel = true;
+            if (returningToCatalog) return;
+            returningToCatalog = true;
+            try
+            {
+                await shell.ShowMainMapAsync();
+            }
+            catch (Exception ex)
+            {
+                CaptureError(ex, "Window.CloseAuthentication");
+            }
+            finally
+            {
+                returningToCatalog = false;
+            }
+        }
+
+        Microsoft.UI.Windowing.AppWindow nativeWindow = null;
+        window.Created += (_, _) =>
+        {
+            if (window.Handler?.PlatformView is Microsoft.UI.Xaml.Window platformWindow)
+            {
+                nativeWindow = platformWindow.AppWindow;
+                nativeWindow.Closing += OnClosing;
+            }
+        };
+        window.Destroying += (_, _) =>
+        {
+            if (nativeWindow is not null) nativeWindow.Closing -= OnClosing;
+        };
+#endif
+        return window;
     }
 
     private void InitApp()
@@ -79,8 +128,11 @@ public partial class App : Application
     {
         base.OnStart();
 
+        if (_reportStarted) return;
+        _reportStarted = true;
         _ = CheckForUpdatesAsync();
         await RestoreAuthenticatedSessionAsync();
+        _=ReportErrorsAsync();
 
         if (_settingsService.AllowGpsLocation && !_settingsService.UseFakeLocation)
         {
@@ -103,6 +155,28 @@ public partial class App : Application
                 await _updates.PresentAsync(page);
         }
         catch (Exception ex) { Debug.WriteLine($"[AppUpdate] {ex}"); }
+    }
+
+    private async void CaptureError(Exception ex,string source)
+    {
+        try{await _errors.AddAsync(ex,source);}catch{}
+    }
+    private async Task ReportErrorsAsync()
+    {
+        while(true)
+        {
+            try
+            {
+                if(!_settingsService.UseMocks&&_errors.Enabled)
+                {
+                    var report=await _errors.SnapshotAsync();
+                    if(!string.IsNullOrWhiteSpace(report)&&await _appEnvironmentService.IdentityService.SendHeartbeatAsync(report))
+                        await _errors.AcknowledgeAsync(report);
+                }
+            }
+            catch{ /* Keep local entries for the next successful heartbeat. */ }
+            await Task.Delay(TimeSpan.FromSeconds(30));
+        }
     }
 
     private async Task RestoreAuthenticatedSessionAsync()

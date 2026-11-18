@@ -1,0 +1,7 @@
+请在 D:\netmaui\eShop 执行 P1-B6a 地图 Key 验收，完整卡见 docs/cards/P1-B6a-地图Key验收-卡.md。不改业务代码、不 push、不提交密钥。
+
+1. Android：用 AMAP_ANDROID_API_KEY 重新构建 android-arm64 APK，装到 Xiaomi 2411DRN47C；确认高德底图不白屏、Pin/气泡/右窗/点商品进 Catalog 正常；白屏则查包名 com.companyname.eshop + 签名 SHA1 + Key 绑定，抓 logcat。
+2. PlatformAdmin：用当前源码重建/启动，GET /map-config 应 200 且含 key/securityJsCode（日志脱敏）。
+3. Windows：打开地图，WebView2 加载真实高德底图（非“待开通”列表回退）；Pin/气泡/右窗/点商品进 Catalog；失败查域名白名单/安全密钥。
+4. 证据：/map-config 脱敏响应、两端截图、构建日志、logcat/HTTP；结果写 .codex/inbox/b6a-key-accept.md。
+5. 不改业务代码、不 push、不提交密钥。

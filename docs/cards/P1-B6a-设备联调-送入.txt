@@ -1,0 +1,7 @@
+请在 D:\netmaui\eShop 实施 P1-B6a-设备联调（真机后端可达），完整卡见 docs/cards/P1-B6a-设备联调-卡.md。不改生产端点、不改高德 SDK、不 push。
+
+1. 修改 LocalBackendEndpoints：Android 虚拟设备用 10.0.2.2，Android 真机用 localhost，其他平台 localhost。
+2. 构建 android-arm64 APK；adb install -r；adb reverse 5243/11632/56600/56602。
+3. 真机验证：CATALOG 能加载商品、test-a 能登录、地图能拉附近店铺显示 Pin。
+4. 结果写 .codex/inbox/b6a-device-debug.md：真实 SHA、改动文件、APK 路径、adb reverse 列表、截图/日志。
+5. 不改生产端点、不改高德 SDK、不 push。

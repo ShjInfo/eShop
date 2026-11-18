@@ -2,7 +2,7 @@
 <views:ContentPageBase
     x:Class="eShop.ClientApp.Views.BasketView"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme"
     xmlns:templates="clr-namespace:eShop.ClientApp.Views.Templates"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
     xmlns:views="clr-namespace:eShop.ClientApp.Views"
@@ -11,7 +11,8 @@
     <ContentPage.Resources>
         <ResourceDictionary />
     </ContentPage.Resources>
-    <Grid RowDefinitions="*,Auto">
+    <Grid RowDefinitions="*,Auto,Auto">
+        <Button Grid.Row="2" Text="店铺购物车与订单" Command="{Binding StoreOrdersCommand}" BackgroundColor="{AppThemeBinding Light=White,Dark=#26332B}" TextColor="{AppThemeBinding Light=#183D28,Dark=White}" BorderColor="#26834A" BorderWidth="1" />
         <!--  CART ITEMS  -->
         <CollectionView
             Grid.Row="0"
@@ -86,21 +87,20 @@
                 HorizontalTextAlignment="End">
                 <Label.FormattedText>
                     <FormattedString>
-                        <Span Text="{DynamicResource CurrencySymbol}" />
-                        <Span Text="{Binding Total, StringFormat='{0:N2}'}" />
+                        <Span Text="{money:Money Total}" />
                     </FormattedString>
                 </Label.FormattedText>
             </Label>
             <VerticalStackLayout Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" IsVisible="{Binding IsDetailsVisible}" Spacing="2">
                 <Label Text="金额明细" FontAttributes="Bold" />
-                <Label Text="{Binding Subtotal, StringFormat='商品小计：{0:N2}'}" TextColor="Gray" />
-                <Label Text="{Binding TierPriceDiscount, StringFormat='梯级价格优惠：-{0:N2}'}" />
-                <Label Text="{Binding ShopDiscount, StringFormat='店铺折扣：-{0:N2}'}" />
-                <Label Text="{Binding PlatformDiscount, StringFormat='平台折扣：-{0:N2}'}" />
-                <Label Text="{Binding GiftCardAmount, StringFormat='礼品券抵扣：-{0:N2}'}" />
-                <Label Text="{Binding RewardPointsAmount, StringFormat='积分抵扣：-{0:N2}'}" />
-                <Label Text="{Binding FreightAmount, StringFormat='运费：{0:N2}'}" />
-                <Label Text="{Binding Total, StringFormat='最终应付：{0:N2}'}" FontAttributes="Bold" TextColor="{StaticResource ImportantColor}" />
+                <Label Text="{money:Money Subtotal, Prefix='商品小计：'}" TextColor="Gray" />
+                <Label Text="{money:Money TierPriceDiscount, Prefix='梯级价格优惠：-'}" />
+                <Label Text="{money:Money ShopDiscount, Prefix='店铺折扣：-'}" />
+                <Label Text="{money:Money PlatformDiscount, Prefix='平台折扣：-'}" />
+                <Label Text="{money:Money GiftCardAmount, Prefix='礼品券抵扣：-'}" />
+                <Label Text="{money:Money RewardPointsAmount, Prefix='积分抵扣：-'}" />
+                <Label Text="{money:Money FreightAmount, Prefix='运费：'}" />
+                <Label Text="{money:Money Total, Prefix='最终应付：'}" FontAttributes="Bold" TextColor="{StaticResource ImportantColor}" />
             </VerticalStackLayout>
             <Button Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3" BackgroundColor="Transparent" Command="{Binding ToggleDetailsCommand}" Text="查看金额明细" TextColor="Black" />
             <Button

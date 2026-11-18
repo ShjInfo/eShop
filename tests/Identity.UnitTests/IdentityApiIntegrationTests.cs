@@ -64,8 +64,8 @@ public sealed class IdentityApiIntegrationTests
         using var infoRequest = new HttpRequestMessage(HttpMethod.Get, "connect/userinfo");
         infoRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", guestToken);
         var info = await Client.SendAsync(infoRequest);
-        Assert.AreEqual(HttpStatusCode.OK, info.StatusCode);
-        StringAssert.Contains(await info.Content.ReadAsStringAsync(), "Guests");
+        // Registration upgrades the identity and invalidates the previous guest security stamp.
+        Assert.AreEqual(HttpStatusCode.Unauthorized, info.StatusCode);
     }
 
     [TestMethod]

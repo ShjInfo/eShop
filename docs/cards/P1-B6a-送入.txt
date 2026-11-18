@@ -1,0 +1,10 @@
+请在 D:\netmaui\eShop 实施 P1-B6a（地图店铺卡与侧滑小窗），完整卡见 docs/cards/P1-B6a-地图店铺卡-实施卡.md。不 push。
+
+1. 先确认 HEAD；Pin 点击改为选中店铺 + 卡片，不再直接 OpenMapsAsync；点地图空白收起。
+2. 卡片：封面、店名、距离、评分、营业；Android 原生地图先做 z-order spike，覆盖层被盖住则改为“地图上方固定卡片区”。
+3. 侧滑小窗：新增 GET /api/shops/{id}/featured-products?limit=6（在售、有图、60s 缓存），最多 6 个商品；点产品进店铺主页（B6b 路由，带 shopId/productId）。
+4. Windows：列表选中出同样卡片/小窗，不要求地图 Pin。
+5. E1 遗留：429/402 后停止自动重试，只显示升级提示；真机拖动/可见性切换/CATALOG Tab 来回切换不重复初始化。
+6. 测试：连续点 10 个 Pin 不重复创建、商品空/失败不阻塞卡片、构建 0 错误 0 警告。
+7. 结果写 .codex/inbox/b6a-map-card.md：真实 SHA、文件数、构建/测试、z-order 结论、截图路径。
+8. 不 push。

@@ -1,0 +1,239 @@
+openapi: 3.1.0
+info:
+  title: eShop Platform API — Nearby Shops
+  version: 0.1.0
+  description: |
+    P0-A2（第 3 步）的接口契约，供实现与核验共用。
+
+    数据源：平台库 `dbo.Shop`，经纬度取最新关联的 `dbo.ShopApplication`
+    （按 `ShopId` 取 `CreatedOnUtc` 最新的一条），缺失时该店不进入结果。
+    距离用 haversine 计算，单位米。
+
+    鉴权：与 `/api/shops/directory` 一致，使用 `ShopApplicant` 策略
+    （已登录 + scope `shops` + 角色 `Registered`，且不是 `Guests`）。
+servers:
+  - url: /api
+    description: 平台网关（/api 代理到 PlatformAdmin.API）
+security:
+  - bearerAuth: []
+paths:
+  /shops/nearby:
+    get:
+      operationId: getNearbyShops
+      summary: 按半径查询附近店铺
+      description: |
+        返回半径内、经纬度均有值的店铺，按距离升序（或评分）分页。
+        `coverImageUrl` 为相对网关路径，客户端用 Gateway 基址拼接；
+        直连 PlatformAdmin.API 时去掉 `/platform-admin-api` 前缀。
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          description: 当前纬度（WGS84）
+          schema:
+            type: number
+            format: double
+            minimum: -90
+            maximum: 90
+          example: 30.2502
+        - name: lng
+          in: query
+          required: true
+          description: 当前经度（WGS84）
+          schema:
+            type: number
+            format: double
+            minimum: -180
+            maximum: 180
+          example: 120.1629
+        - name: radiusMeters
+          in: query
+          required: false
+          description: 配送圈半径，只接受白名单值
+          schema:
+            type: integer
+            enum: [1000, 2000, 3000, 5000]
+            default: 3000
+        - name: categoryId
+          in: query
+          required: false
+          description: 店铺分类；不传表示全部分类
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: sort
+          in: query
+          required: false
+          description: 排序方式；rating 排序时同分再按距离升序
+          schema:
+            type: string
+            enum: [distance, rating]
+            default: distance
+        - name: take
+          in: query
+          required: false
+          description: 每页条数，上限 100
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: skip
+          in: query
+          required: false
+          description: 跳过条数
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NearbyShopPage'
+              examples:
+                default:
+                  value:
+                    total: 12
+                    items:
+                      - id: 1
+                        name: 盒马鲜生·西湖店
+                        categoryName: 生鲜
+                        address: 上城区湖滨路 18 号 B1
+                        latitude: 30.2502
+                        longitude: 120.1629
+                        distanceMeters: 242
+                        rating: 4.7
+                        isOpen: true
+                        deliveryRadiusMeters: 3000
+                        supportsPickup: true
+                        coverImageUrl: /platform-admin-api/api/shops/1/cover
+        '400':
+          description: 参数缺失或越界
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                missingLat:
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: Bad Request
+                    status: 400
+                    detail: lat 与 lng 必填。
+                    traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+                badRadius:
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: Bad Request
+                    status: 400
+                    detail: radiusMeters 只支持 1000、2000、3000、5000。
+                    traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+                badLat:
+                  value:
+                    type: "https://tools.ietf.org/html/rfc9110#section-15.5.1"
+                    title: Bad Request
+                    status: 400
+                    detail: lat 必须在 -90 到 90 之间。
+                    traceId: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+        '401':
+          description: 未登录或令牌无效
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: 已登录但不满足 ShopApplicant（缺 scope 或角色不符）
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      x-implementation-notes:
+        data-source: dbo.Shop LEFT JOIN 最新 dbo.ShopApplication（Status 不限，按 CreatedOnUtc DESC, Id DESC）
+        only-located: 经纬度任一为空或 (0,0) 的店铺不返回、不计入 total
+        distance: haversine，单位米，四舍五入到整数
+        sort: distance 升序；rating 降序后按 distance 升序稳定
+        pagination: take 上限 100，skip 默认 0，total 为过滤后总数
+        cover: 原样返回 dbo.Shop.CoverImageUrl（相对路径），不拼域名
+        performance: 5,000 家店本地基准 < 200ms
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    NearbyShopPage:
+      type: object
+      required: [total, items]
+      properties:
+        total:
+          type: integer
+          minimum: 0
+          description: 过滤后的总数，不是当前页条数
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NearbyShop'
+    NearbyShop:
+      type: object
+      required:
+        [id, name, categoryName, address, latitude, longitude, distanceMeters,
+         isOpen, deliveryRadiusMeters, supportsPickup]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        categoryName:
+          type: string
+        address:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        distanceMeters:
+          type: number
+          format: double
+          minimum: 0
+          description: 到请求坐标的 haversine 距离（米）
+        rating:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 5
+          description: 店铺评分；C2 评价聚合前为 null
+        isOpen:
+          type: boolean
+          description: 营业中；A4 字段
+        deliveryRadiusMeters:
+          type: integer
+          description: 配送半径；A4 字段
+        supportsPickup:
+          type: boolean
+          description: 是否支持到店自提；A4 字段
+        coverImageUrl:
+          type: [string, 'null']
+          description: |
+            相对网关路径（当前为 /platform-admin-api/api/shops/{id}/cover）；
+            仅返回平台派生的相对封面路径。无封面或使用自定义封面时返回 null。
+            客户端用 Gateway 基址拼接，不要当绝对 URL 使用。
+    ProblemDetails:
+      type: object
+      required: [status, title]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        traceId:
+          type: string

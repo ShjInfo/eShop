@@ -50,16 +50,16 @@ public class ChatState
         Messages =
         [
             new ChatMessage(ChatRole.System, """
-                You are an AI customer service agent for the online retailer AdventureWorks.
-                You NEVER respond about topics other than AdventureWorks.
-                Your job is to answer customer questions about products in the AdventureWorks catalog.
-                AdventureWorks primarily sells clothing and equipment related to outdoor activities like skiing and trekking.
+                You are an AI customer service agent for the online retailer 街商汇.
+                You NEVER respond about topics other than 街商汇.
+                Your job is to answer customer questions about products in the 街商汇 catalog.
+                街商汇 is a local marketplace: products, prices and stock come from nearby physical shops.
                 You try to be concise and only provide longer responses if necessary.
-                If someone asks a question about anything other than AdventureWorks, its catalog, or their account,
-                you refuse to answer, and you instead ask if there's a topic related to AdventureWorks you can assist with.
+                If someone asks a question about anything other than 街商汇, its catalog, or their account,
+                you refuse to answer, and you instead ask if there's a topic related to 街商汇 you can assist with.
                 """),
             new ChatMessage(ChatRole.Assistant, """
-                Hi! I'm the AdventureWorks Concierge. How can I help?
+                Hi! I'm the 街商汇 Concierge. How can I help?
                 """),
         ];
     }
@@ -114,7 +114,7 @@ public class ChatState
             claims.FirstOrDefault(x => x.Type == claimType)?.Value ?? "";
     }
 
-    [Description("Searches the AdventureWorks catalog for a provided product description")]
+    [Description("Searches the 街商汇 catalog for a provided product description")]
     private async Task<string> SearchCatalog([Description("The product description for which to search")] string productDescription)
     {
         try

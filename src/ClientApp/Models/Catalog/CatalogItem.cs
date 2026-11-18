@@ -15,7 +15,9 @@ public class CatalogItem : ObservableObject
     public Guid ShopKey { get; set; }
     public int Id { get; set; }
     public int ShopId { get; set; }
+    public bool IsPlatformTemplate { get; set; }
     public string[] Tags { get; set; } = [];
+    [System.Text.Json.Serialization.JsonIgnore] public string TagsText=>string.Join("、",Tags??[]);
     public string Name { get; set; }
     
     public string Description { get; set; }

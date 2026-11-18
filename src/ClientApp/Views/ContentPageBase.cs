@@ -1,6 +1,9 @@
 using eShop.ClientApp.ViewModels.Base;
 using eShop.ClientApp.Services.Feedback;
 using Microsoft.Extensions.DependencyInjection;
+using System.ComponentModel;
+using eShop.ClientApp.Services.Shops;
+using eShop.ClientApp.Services.Theme;
 
 namespace eShop.ClientApp.Views;
 
@@ -8,6 +11,9 @@ public abstract class ContentPageBase : ContentPage
 {
     private bool _feedbackOverlayAttached;
     private IUserFeedbackService _feedbackService = null!;
+    private INotifyPropertyChanged _currencyModel;
+    private int _currencyLoadVersion;
+    private int _appearanceVersion;
 
     public ContentPageBase()
     {
@@ -17,32 +23,94 @@ public abstract class ContentPageBase : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        var appearanceVersion=++_appearanceVersion;
 
         AttachFeedbackOverlay();
 
-        if (BindingContext is not IViewModelBase ivmb)
-        {
-            return;
-        }
-
         try
         {
-            await ivmb.InitializeAsyncCommand.ExecuteAsync(null);
+            if(BindingContext is IViewModelBase ivmb)await ivmb.InitializeAsyncCommand.ExecuteAsync(null);
+            if(appearanceVersion!=_appearanceVersion)return;
+            if(_currencyModel is not null)_currencyModel.PropertyChanged-=OnCurrencyScopeChanged;
+            _currencyModel=BindingContext as INotifyPropertyChanged;
+            if(_currencyModel is not null)_currencyModel.PropertyChanged+=OnCurrencyScopeChanged;
+            await RefreshDisplayCurrencyAsync();
         }
         catch (Exception ex)
         {
+            try
+            {
+                var services=Handler?.MauiContext?.Services;
+                var errors=services?.GetService<eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore>();
+                if(errors is not null)await errors.AddAsync(ex,$"Page.Initialize.{GetType().Name}");
+            }
+            catch{}
             System.Diagnostics.Debug.WriteLine($"Failed to initialize {GetType().Name}: {ex}");
         }
     }
 
     protected override void OnDisappearing()
     {
+        _currencyLoadVersion++;
+        _appearanceVersion++;
+        if(_currencyModel is not null)_currencyModel.PropertyChanged-=OnCurrencyScopeChanged;
+        _currencyModel=null;
         // Feedback belongs to the page operation that produced it. Clear the
         // shared queue when navigating away so a message from ProfileView does
         // not reappear over RegistrationView or another destination.
         if (_feedbackOverlayAttached)
             _feedbackService.Clear();
         base.OnDisappearing();
+    }
+
+    private async void OnCurrencyScopeChanged(object sender,PropertyChangedEventArgs e)
+    {
+        if(e.PropertyName=="CurrentShop")await RefreshDisplayCurrencyAsync();
+    }
+    private async Task RefreshDisplayCurrencyAsync()
+    {
+        if(this is CurrencySettingsView)return;
+        var services=Handler?.MauiContext?.Services??Application.Current?.Handler?.MauiContext?.Services;
+        var currency=services?.GetService<ICurrencySettingsService>();if(currency is null)return;
+        var version=++_currencyLoadVersion;
+        using var currencyTimeout=new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var currencyToken=currencyTimeout.Token;
+        try
+        {
+            int? shopId=BindingContext switch
+            {
+                ShopWorkspaceViewModel vm when vm.CurrentShop?.CanManage==true&&vm.IsCustomerBrowse==false=>vm.CurrentShop.Id,
+                ShopProductMetadataViewModel vm=>vm.CurrentShop?.Id,
+                ShopSuppliersViewModel vm=>vm.CurrentShop?.Id,
+                ShopCouponsViewModel vm=>vm.CurrentShop?.Id,
+                ShopBundlesViewModel vm=>vm.CurrentShop?.Id,
+                _=>null
+            };
+            if(shopId is null&&(this is AdminView||this is ShopManagementView||this is ProductManagementView||this is ProductEditorView)&&(Shell.Current as AppShell)?.IsShopAdmin==true&&(Shell.Current as AppShell)?.IsPlatformAdmin!=true)
+            {
+                shopId=CurrencyDisplayState.Current.LastShopId;
+                if(shopId is null&&services.GetService<IShopWorkspaceService>() is {} stores)
+                {var shops=await stores.GetStoreDirectoryAsync(true,currencyToken);if(shops.Count==1)shopId=shops[0].Id;}
+            }
+            if(shopId.HasValue)
+            {
+                var result=await currency.GetShopCurrencyDisplayAsync(shopId.Value,currencyToken);
+                if(version==_currencyLoadVersion)CurrencyDisplayState.Current.Apply(result.Configuration,result.CurrencyCode,shopId);
+            }
+            else
+            {
+                var result=await currency.GetCurrencyDisplayAsync(currencyToken);
+                if(version==_currencyLoadVersion)CurrencyDisplayState.Current.Apply(result,result.PlatformCurrency);
+            }
+        }
+        catch(Exception ex)
+        {
+            if(version==_currencyLoadVersion)
+            {
+                CurrencyDisplayState.Current.UseBaseFallback();
+                System.Diagnostics.Debug.WriteLine($"货币配置加载失败，暂以 CNY 显示：{ex.Message}");
+            }
+        }
     }
 
     private void AttachFeedbackOverlay()

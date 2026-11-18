@@ -2,7 +2,7 @@
 <SwipeView
     x:Class="eShop.ClientApp.Views.Templates.BasketItemTemplate"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme"
     xmlns:models="clr-namespace:eShop.ClientApp.Models.Basket"
     xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
     Padding="4"
@@ -88,8 +88,7 @@
                     Style="{StaticResource OrderItemUnitPriceStyle}">
                     <Label.FormattedText>
                         <FormattedString>
-                            <Span Text="{DynamicResource CurrencySymbol}" />
-                            <Span Text="{Binding UnitPrice, StringFormat='{0:N2}'}" />
+                            <Span Text="{money:Money UnitPrice}" />
                         </FormattedString>
                     </Label.FormattedText>
                 </Label>
@@ -105,8 +104,7 @@
                 Style="{StaticResource OrderTotalStyle}">
                 <Label.FormattedText>
                     <FormattedString>
-                        <Span Text="{DynamicResource CurrencySymbol}" />
-                        <Span Text="{Binding Total, StringFormat='{0:N2}'}" />
+                        <Span Text="{money:Money Total}" />
                     </FormattedString>
                 </Label.FormattedText>
             </Label>
@@ -135,8 +133,7 @@
                 <Label.FormattedText>
                     <FormattedString>
                         <Span Text="Note that the price of this article changed in our Catalog. The old price when you originally added it to the basket was " />
-                        <Span Text="{DynamicResource CurrencySymbol}" />
-                        <Span Text="{Binding OldUnitPrice, StringFormat='{0:N2}'}" />
+                        <Span Text="{money:Money OldUnitPrice}" />
                     </FormattedString>
                 </Label.FormattedText>
             </Label>

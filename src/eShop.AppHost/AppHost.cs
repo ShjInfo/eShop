@@ -1,7 +1,9 @@
 using System.IO.Pipes;
+using Aspire.Hosting.Dotnet;
 using eShop.AppHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.EventLog;
 
@@ -22,6 +24,13 @@ if (OperatingSystem.IsWindows())
         logging.AddFilter<EventLogLoggerProvider>(category: null, level: LogLevel.None));
 }
 #pragma warning restore CA1416
+
+// Aspire 的“辅助后通道”(AuxiliaryBackchannelService) 只服务于 CLI/IDE 集成，它需要在
+// %USERPROFILE%\.aspire\cli\bch 上重设所有者 + 受保护 ACL；写不进去时会抛
+// UnauthorizedAccessException，而 BackgroundService 抛异常默认 StopHost，把整个本地编排
+// 带停（表现为紧接着的 "Hosting failed to start: TaskCanceledException"）。这里降级为仅记录。
+builder.Services.Configure<HostOptions>(
+    options => options.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);
 
 builder.AddForwardedHeaders();
 
@@ -216,6 +225,10 @@ foreach (var resource in builder.Resources)
             endpoint.Port = port;
     }
 }
+
+// All backend services share the central error log, while retaining their own business databases.
+foreach(var project in builder.Resources.OfType<DotnetProjectResource>())
+    builder.CreateResourceBuilder(project).WithEnvironment("ConnectionStrings__systemlogs",identityDb.Resource.ConnectionStringExpression);
 
 builder.Build().Run();
 

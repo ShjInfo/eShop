@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
 
     <PropertyGroup>
         <TargetFrameworks>net10.0-android;net10.0-ios;net10.0-maccatalyst</TargetFrameworks>
@@ -26,7 +26,9 @@
         <SuppressedTrimAnalysisWarnings>$(SuppressedTrimAnalysisWarnings);IL2111</SuppressedTrimAnalysisWarnings>
 
         <!-- Display name -->
-        <ApplicationTitle>eShop App</ApplicationTitle>
+        <ApplicationTitle>街商汇</ApplicationTitle>
+        <Company>兴城市山海经信息技术有限公司</Company>
+        <Product>街商汇</Product>
 
         <!-- App Identifier -->
         <ApplicationId>com.companyname.eshop.hybridapp</ApplicationId>
@@ -42,14 +44,15 @@
       <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
       <TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
       <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'tizen'">6.5</SupportedOSPlatformVersion>
+      <Platforms>AnyCPU;ARM32;x64;ARM64</Platforms>
     </PropertyGroup>
 
     <ItemGroup>
         <!-- App Icon -->
-        <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#512BD4" />
+        <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.png" Color="#14532D" />
 
         <!-- Splash Screen -->
-        <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#512BD4" BaseSize="128,128" />
+        <MauiSplashScreen Include="Resources\Splash\splash.png" Color="#FFF8ED" BaseSize="320,113" />
 
         <!-- Images -->
         <MauiImage Include="Resources\Images\*" />

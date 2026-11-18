@@ -14,15 +14,25 @@ public partial class BasketViewModel : ViewModelBase
     private readonly ObservableCollectionEx<BasketItem> _basketItems = new();
     private readonly ISettingsService _settingsService;
     private readonly IShopService _shopService;
+    private readonly IShopContext _shopContext;
+    private readonly IStoreCommerceService _storeCommerce;
+    private int? _requestedShopId;
+    private int _loadVersion;
+    private readonly Dictionary<BasketItem, eShop.StoreCommerce.StoreCartLine> _storeLines = new();
+    private long _storeRevision;
 
     public BasketViewModel(
         IAppEnvironmentService appEnvironmentService,
-        INavigationService navigationService, ISettingsService settingsService, IShopService shopService)
+        INavigationService navigationService, ISettingsService settingsService, IShopService shopService,
+        IShopContext shopContext = null, IStoreCommerceService storeCommerce = null)
         : base(navigationService)
     {
         _appEnvironmentService = appEnvironmentService;
         _settingsService = settingsService;
         _shopService = shopService;
+        _shopContext = shopContext;
+        _storeCommerce = storeCommerce;
+        if (_shopContext is not null) _shopContext.ShopChanged += OnShopChanged;
     }
 
     public int BadgeCount => _basketItems?.Sum(basketItem => basketItem.Quantity) ?? 0;
@@ -40,11 +50,36 @@ public partial class BasketViewModel : ViewModelBase
 
     public IReadOnlyList<BasketItem> BasketItems => _basketItems;
 
+    public override void ApplyQueryAttributes(IDictionary<string, object> query)
+        => _requestedShopId = ShopContext.ReadShopId(query);
+
+    private async void OnShopChanged(object sender, EventArgs args)
+    {
+        _basketItems.Clear();
+        _storeLines.Clear();
+        ResetTotals();
+        try { await InitializeAsync(); }
+        catch (Exception error) { System.Diagnostics.Debug.WriteLine(error); }
+    }
+
     public override async Task InitializeAsync()
     {
+        if (_requestedShopId is int requestedShop && _shopContext is not null)
+        {
+            _requestedShopId = null;
+            await _shopContext.SetShopAsync(requestedShop);
+        }
+        var version = ++_loadVersion;
+        if (_shopContext?.CurrentShopId is int shopId)
+        {
+            var cart = await _storeCommerce.GetStoreCartAsync(shopId, CancellationToken.None);
+            if (version == _loadVersion && _shopContext.CurrentShopId == shopId) ShowStoreCart(shopId, cart);
+            return;
+        }
         // Update Basket
         var basket = await _appEnvironmentService.BasketService.GetBasketAsync();
 
+        if (version != _loadVersion) return;
         var sourceItems = basket?.Items ?? Array.Empty<BasketItem>();
         if (_settingsService.UseMocks && sourceItems.Count == 0)
         {
@@ -54,27 +89,27 @@ public partial class BasketViewModel : ViewModelBase
             sourceItems = selected.Select((p, i) => new BasketItem { Id = $"debug-product-{p.Item1}", ProductId = p.Item1, ProductKey = Guid.Parse("de181a83-bc7c-4a1e-a2ac-d10035c2abc8"), ShopId = i % 2 == 0 ? 1 : 2, ShopKey = Guid.Parse(i % 2 == 0 ? "11111111-1111-1111-1111-111111111111" : "22222222-2222-2222-2222-222222222222"), ProductName = p.Item2, UnitPrice = p.Item3, Quantity = random.Next(1, 4), PictureUrl = "" }).ToArray();
         }
 
-        await _basketItems.ReloadDataAsync(
-            async innerList =>
+        var loadedItems = new List<BasketItem>();
+        foreach (var basketItem in sourceItems)
+        {
+            var catalogItem =
+                await _appEnvironmentService.CatalogService.GetCatalogItemAsync(basketItem.ProductId);
+            if (version != _loadVersion) return;
+
+            basketItem.PictureUrl = catalogItem?.PictureUri;
+            basketItem.ProductName = catalogItem?.Name ?? $"商品 {basketItem.ProductId}";
+            basketItem.UnitPrice = catalogItem?.Price ?? 0m;
+            if (catalogItem is not null)
             {
-                foreach (var basketItem in sourceItems)
-                {
-                    var catalogItem =
-                        await _appEnvironmentService.CatalogService.GetCatalogItemAsync(basketItem.ProductId);
+                basketItem.ProductKey = catalogItem.ProductKey;
+                basketItem.ShopKey = catalogItem.ShopKey;
+                basketItem.ShopId = catalogItem.ShopId;
+            }
+            loadedItems.Add(basketItem);
+        }
+        _basketItems.ReloadData(loadedItems);
 
-                    basketItem.PictureUrl = catalogItem?.PictureUri;
-                    basketItem.ProductName = catalogItem?.Name ?? $"商品 {basketItem.ProductId}";
-                    basketItem.UnitPrice = catalogItem?.Price ?? 0m;
-                    if (catalogItem is not null)
-                    {
-                        basketItem.ProductKey = catalogItem.ProductKey;
-                        basketItem.ShopKey = catalogItem.ShopKey;
-                        basketItem.ShopId = catalogItem.ShopId;
-                    }
-                    innerList.Add(basketItem);
-                }
-            });
-
+        if (version != _loadVersion) return;
         ReCalculateTotal();
         if (_settingsService.UseMocks && _basketItems.Count > 0)
         {
@@ -98,15 +133,41 @@ public partial class BasketViewModel : ViewModelBase
         try
         {
             var quote = await _shopService.GetPricingQuoteAsync(new PricingQuoteRequest { Items = _basketItems.Where(x => x.ProductKey != Guid.Empty && x.ShopKey != Guid.Empty).Select(x => new PricingQuoteItem { ProductKey = x.ProductKey, ShopKey = x.ShopKey, UnitPrice = x.UnitPrice, Quantity = x.Quantity }).ToList() });
+            if (version != _loadVersion) return;
             TierPriceDiscount = quote.TierPriceDiscountAmount; PlatformDiscount = quote.DiscountAmount; GiftCardAmount = quote.GiftCardAmount; RewardPointsAmount = quote.RewardPointsAmount; FreightAmount = quote.FreightAmount; CalculatedTotal = quote.PayableAmount; OnPropertyChanged(nameof(Total));
         }
         catch { }
     }
 
+    private void ResetTotals()
+    {
+        TierPriceDiscount = ShopDiscount = PlatformDiscount = GiftCardAmount = RewardPointsAmount = FreightAmount = 0m;
+        CalculatedTotal = null;
+        ReCalculateTotal();
+    }
+
+    private void ShowStoreCart(int shopId, eShop.StoreCommerce.StoreCart cart)
+    {
+        _storeRevision = cart.Revision;
+        _storeLines.Clear();
+        foreach (var line in cart.Items)
+        {
+            var item = new BasketItem { ShopId = shopId, ProductId = line.ProductId, ProductKey = line.ProductKey,
+                ProductName = line.Name, Quantity = line.Quantity, UnitPrice = line.UnitPrice };
+            _storeLines.Add(item, line);
+        }
+        _basketItems.ReloadData(_storeLines.Keys);
+        ResetTotals();
+        ShopDiscount = cart.CouponDiscount;
+        CalculatedTotal = cart.Total;
+        ReCalculateTotal();
+    }
+
     [RelayCommand]
     private Task AddAsync(BasketItem item)
     {
-        return AddBasketItemAsync(item, _basketItems);
+        return item is null || _shopContext?.CurrentShopId is not null
+            ? Task.CompletedTask : AddBasketItemAsync(item, _basketItems);
     }
 
     private async Task AddBasketItemAsync(BasketItem item, IList<BasketItem> basketItems)
@@ -127,6 +188,16 @@ public partial class BasketViewModel : ViewModelBase
     [RelayCommand]
     private async Task DeleteAsync(BasketItem item)
     {
+        if (_shopContext?.CurrentShopId is int shopId)
+        {
+            if (!_storeLines.TryGetValue(item, out var line)) return;
+            var version = _loadVersion;
+            var request = new eShop.StoreCommerce.StoreCartChange(line.ProductId, 0, _storeRevision)
+            { BundleId = line.BundleId, AttributeValueIds = line.AttributeValueIds };
+            var cart = await _storeCommerce.ChangeStoreCartAsync(shopId, request, CancellationToken.None);
+            if (version == _loadVersion && _shopContext.CurrentShopId == shopId) ShowStoreCart(shopId, cart);
+            return;
+        }
         _basketItems.Remove(item);
 
         var basket = await _appEnvironmentService.BasketService.GetBasketAsync();
@@ -141,9 +212,9 @@ public partial class BasketViewModel : ViewModelBase
 
     public async Task ClearBasketItems()
     {
-        _basketItems.Clear();
-        
         await _appEnvironmentService.BasketService.ClearBasketAsync();
+        if (_shopContext?.CurrentShopId is not null) return;
+        _basketItems.Clear();
 
         ReCalculateTotal();
     }
@@ -161,10 +232,18 @@ public partial class BasketViewModel : ViewModelBase
     [RelayCommand]
     private async Task CheckoutAsync()
     {
+        if (_shopContext?.CurrentShopId is not null)
+        {
+            await StoreOrdersAsync();
+            return;
+        }
         if (_basketItems?.Any() ?? false)
         {
             _appEnvironmentService.BasketService.LocalBasketItems = _basketItems;
             await NavigationService.NavigateToAsync("Checkout");
         }
     }
+    [RelayCommand]
+    private Task StoreOrdersAsync() => NavigationService.NavigateToAsync("StoreCheckout",
+        _shopContext?.CurrentShopId is int shopId ? new Dictionary<string, object> { ["shopId"] = shopId } : null);
 }

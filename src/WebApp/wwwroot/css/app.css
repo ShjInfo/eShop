@@ -254,11 +254,11 @@
     --neutral-800: #3d3d3d;
     --neutral-900: #141414;
 
-    /* AdventureWorks brand hue. Demoted to a restrained accent in the UI, but
+    /* 街商汇 brand hue. Demoted to a restrained accent in the UI, but
        kept here so the identity lives in one place and can be dialled back up. */
-    --brand-green:        #26b050;
-    --brand-green-strong: #1f7a34;
-    --brand-green-tint:   #eaf5ec;
+    --brand-green:        #14532d;
+    --brand-green-strong: #0f3d22;
+    --brand-green-tint:   #e8f3ec;
 
     /* Danger hue (errors, cancellations, destructive states). */
     --danger-500: #c0341d;

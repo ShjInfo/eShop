@@ -8,7 +8,7 @@
     <UseMaui>true</UseMaui>
     <OutputType>Exe</OutputType>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
-    <Platforms>AnyCPU;ARM64</Platforms>
+    <Platforms>AnyCPU;ARM64;ARM32;x64</Platforms>
   </PropertyGroup>
 
   <ItemGroup>

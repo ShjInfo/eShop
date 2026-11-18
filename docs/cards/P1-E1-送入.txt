@@ -1,0 +1,10 @@
+请在 D:\netmaui\eShop 实施 P1-E1（服务端配额 + 客户端提示 + 服务端管理页），完整卡见 docs/cards/P1-E1-实施卡.md。不做客户端硬上限、不计量高德 SDK、不 push。
+
+1. 先确认 HEAD；实现 billing 四表 + 默认 free/growth 计划；指标先做 nearby、export。
+2. QuotaMiddleware：单条原子 upsert 计数；额度内 200；不允许超额则 429（code=quota_exceeded）；允许超额则 200 并记 overage；响应头 X-Quota-Limit/Remaining/Reset/Metric；月底生成应收。
+3. 客户端 QuotaService：解析响应头，显示“本月剩余 X 次”；429/402 显示升级提示；不本地拦截请求。
+4. 削减调用：MapView 复用、页面可见才刷新、定位限频 30s/50m、Idle+去抖 500ms/最小 2s、同参数 60s 缓存、同 key 请求合并、首屏 20–30 条、列表页静态图、埋点统计。
+5. 服务端管理页 /admin/quotas：总览、店铺列表/详情、改计划/开关超额/重置计数（填原因+审计）、计划管理、CSV 导出；仅 PlatformAdministrators。
+6. 测试：额度内/超限/超额/店铺隔离/跨月重置/并发 100 次计数准确；Windows 0 错误 0 警告。
+7. 结果写 .codex/inbox/e1-quota.md：真实 SHA、文件数、构建/测试、管理页截图、并发计数日志。
+8. 不做客户端硬上限、不计量高德 SDK、不做在线支付、不 push。

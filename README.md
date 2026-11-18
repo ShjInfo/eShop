@@ -1,4 +1,4 @@
-# eShop Reference Application - "AdventureWorks"
+# 街商汇平台（eShop Reference Application）
 
 A reference .NET application implementing an e-commerce website using a services-based architecture with [Aspire](https://aspire.dev/).
 
@@ -154,3 +154,7 @@ The sample catalog data is defined in [catalog.json](https://github.com/dotnet/e
 ## eShop on Azure
 
 For a version of this app configured for deployment on Azure, please view [the eShop on Azure](https://github.com/Azure-Samples/eShopOnAzure) repo.
+
+## 技术支持
+
+本系统由兴城市山海经信息技术有限公司提供技术支持。

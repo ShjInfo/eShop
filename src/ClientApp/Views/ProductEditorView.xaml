@@ -3,7 +3,7 @@
 <views:ContentPageBase
     x:Class="eShop.ClientApp.Views.ProductEditorView"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
     xmlns:views="clr-namespace:eShop.ClientApp.Views"
     x:DataType="viewmodels:ProductEditorViewModel"
@@ -36,10 +36,11 @@
                     MinimumHeightRequest="96"
                     Placeholder="商品说明"
                     Text="{Binding Item.Description, Mode=TwoWay}" />
+                <Label Text="{Binding Caption,Source={x:Static money:CurrencyDisplayState.Current},x:DataType=money:CurrencyDisplayState}" />
                 <Entry
                     Keyboard="Numeric"
                     Placeholder="价格"
-                    Text="{Binding Item.Price, Mode=TwoWay}" />
+                    Text="{money:Money Item.Price, Edit=True}" />
 
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                     <Picker
