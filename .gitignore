@@ -489,7 +489,22 @@ $RECYCLE.BIN/
 /playwright-report/
 /blob-report/
 /.playwright-cli/
+/.codex/local-backend/
+/.codex/identity-migration-backups/
+/.codex/*postgres-export.json
+/.codex/*postgres*resource*.json
+/.codex/customer-*-resource.json
+/.codex/admin-postgres-runtime.json
 /playwright/.cache/
 /playwright/.auth/
 /user.json
 .azure
+
+# 本地开发密钥（高德 Web JS Key 等），不要提交
+/src/PlatformAdmin.API/appsettings.Development.json
+
+# 发布产物：APK / Windows zip / 更新清单，由 deploy\publish-app.ps1 生成到 dist\
+# 不入库：单个 APK 约 40MB，整目录已到 152MB，误提交后几乎无法从历史回收
+/dist/
+*.apk
+*.zip
