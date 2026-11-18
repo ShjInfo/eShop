@@ -10,8 +10,8 @@ param(
     [string]$Notes = '',
     [string]$OutputDir,
     [string]$RuntimeIdentifier = 'android-arm64',
-    [ValidatePattern('^com\.companyname\.eshop(?:\.[a-z][a-z0-9_]*)*$')]
-    [string]$AndroidApplicationId = 'com.companyname.eshop',
+    [ValidatePattern('^cn\.jieshanghui\.app(?:\.[a-z][a-z0-9_]*)*$')]
+    [string]$AndroidApplicationId = 'cn.jieshanghui.app',
     [string]$AndroidApk,
     [string]$WindowsPublishDir,
     [string]$AndroidSdkDirectory,
@@ -41,7 +41,7 @@ foreach ($base in @($DownloadBase, $UpdateManifestBase)) {
 if (!$DownloadBase) { throw 'DownloadBase 不能为空。' }
 if ($SkipBuild -and $UpdateManifestBase) { throw 'UpdateManifestBase 是构建属性，不能与 -SkipBuild 一起使用。' }
 if ($AndroidTestCertificateSha256 -and
-    ($SkipBuild -or $Platform -ne 'android' -or $AndroidApplicationId -ne 'com.companyname.eshop.updateacceptance' -or
+    ($SkipBuild -or $Platform -ne 'android' -or $AndroidApplicationId -ne 'cn.jieshanghui.app.updateacceptance' -or
      $AndroidTestCertificateSha256 -notmatch '^[a-fA-F0-9]{64}$' -or !$UpdateManifestBase -or
      $DownloadBase.Host -ne 'localhost' -or $UpdateManifestBase.Host -ne 'localhost' -or
      $DownloadBase.Port -ne $UpdateManifestBase.Port)) {
@@ -142,7 +142,7 @@ try {
                 $out = Join-Path $buildRoot 'android'
                 $map = if ($RuntimeIdentifier -in 'android-x86','android-x64') { 'Google' } else { 'Amap' }
                 $androidProps = @("-p:ApplicationId=$AndroidApplicationId")
-                if ($AndroidApplicationId -eq 'com.companyname.eshop.updateacceptance') {
+                if ($AndroidApplicationId -eq 'cn.jieshanghui.app.updateacceptance') {
                     $androidProps += '-p:ApplicationTitle=街商汇验收'
                 }
                 if ($DevelopmentBuild) { $androidProps += '-p:EmbedAssembliesIntoApk=true' }

@@ -62,7 +62,7 @@ public sealed class AppUpdateService
 #if ANDROID
         var fingerprint = ReadMetadata("EshopAndroidTestCertificateSha256");
         if (fingerprint is { Length: 64 } && fingerprint.All(Uri.IsHexDigit) &&
-            _manifestRoot?.Host == "localhost" && AppInfo.Current.PackageName == "com.companyname.eshop.updateacceptance")
+            _manifestRoot?.Host == "localhost" && AppInfo.Current.PackageName == "cn.jieshanghui.app.updateacceptance")
         {
             // USB acceptance builds trust only this certificate, for the exact local HTTPS server.
             handler.ServerCertificateCustomValidationCallback = (request, certificate, _, errors) =>

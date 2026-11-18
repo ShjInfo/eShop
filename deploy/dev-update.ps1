@@ -16,8 +16,9 @@ if ($PSVersionTable.PSVersion.Major -lt 7) { throw '请使用 PowerShell 7（pws
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $repo = Split-Path -Parent $PSScriptRoot
 $port = if ($Platform -eq 'android') { 18443 } else { 18444 }
-$root = Join-Path $repo "dist\selfupdate-$Platform-test"
-$app = 'com.companyname.eshop.updateacceptance'
+$app = 'cn.jieshanghui.app.updateacceptance'
+$channel = if ($Platform -eq 'android') { 'selfupdate-android-filing-test' } else { 'selfupdate-windows-test' }
+$root = Join-Path $repo "dist\$channel"
 $manifestPath = Join-Path $root "version-$Platform.json"
 $packageStem = if ($Platform -eq 'android') { 'clientapp-' } else { 'clientapp-win-' }
 $extension = if ($Platform -eq 'android') { 'apk' } else { 'zip' }

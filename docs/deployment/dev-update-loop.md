@@ -8,6 +8,8 @@
 2. 用 USB 数据线接手机，打开开发者选项和 USB 调试，接受授权。`adb devices` 应显示且只显示一台状态为 `device` 的设备。Android 的 18443 证书由脚本生成并按指纹绑定验收包，端口通过 `adb reverse` 转发。
 3. Windows 运行一次 `dotnet dev-certs https --trust`，确认本机信任提示。开发版从 `%LOCALAPPDATA%\Jieshanghui\ClientAppDev\current` 启动，通过 18444 访问清单，应用替换日志在同级 `update\apply.log`。正式版使用原 `ClientApp` 安装目录。
 
+Android 备案后使用 `cn.jieshanghui.app.updateacceptance`。新验收通道使用 `dist\selfupdate-android-filing-test`，从显式版本创建基线。旧包与旧清单可留作历史证据，旧版安装数据不会迁移。
+
 若本地目录从未发布过，指定首版创建基线：
 
 ~~~powershell
@@ -26,7 +28,7 @@
 
 `publish-app.ps1 -Bump` 接受 `major`、`minor`、`patch` 和 `revision`。`revision` 会在本地通道生成四段显示版本，例如 `1.0.4 → 1.0.4.1`。每次发布同时要求显示版本和 versionCode 增大，前者用于展示，后者用于判断新旧与最低支持版本。正式发布显式指定版本。Windows 的文件版本仍由前三段显示版本加 versionCode 组成。
 
-脚本默认在 `dist\selfupdate-<platform>-test` 保留最近三版，`-Keep 0` 保留全部。`-MinVersionCode` 可用于测试强制更新。两个后台服务均只监听本机 IPv4 回环。Android 测试证书仅用于指定验收包访问对应 localhost 端口。只有 Debug 的本地更新通道可跳过自动检查的 24 小时节流。
+脚本默认在 Android 的 `dist\selfupdate-android-filing-test` 和 Windows 的 `dist\selfupdate-windows-test` 保留最近三版，`-Keep 0` 保留全部。`-MinVersionCode` 可用于测试强制更新。两个后台服务均只监听本机 IPv4 回环。Android 测试证书仅用于指定验收包访问对应 localhost 端口。只有 Debug 的本地更新通道可跳过自动检查的 24 小时节流。
 
 ## 回路有多长
 

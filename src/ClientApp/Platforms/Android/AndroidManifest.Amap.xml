@@ -4,7 +4,7 @@
   原 AndroidManifest.xml（含 Google meta-data）保持原样不动，Google 构建继续用它。
 
   注意高德 Key 绑定「包名 + 发布版 SHA1 + 调试版 SHA1」三元组：
-  本项目包名为 com.companyname.eshop，Debug 与 Release 签名不同，
+  本项目包名为 cn.jieshanghui.app，Debug 与 Release 签名不同，
   需在高德控制台把两个 SHA1 都填上，否则 Release 包会白屏而 Debug 正常，极难排查。
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">

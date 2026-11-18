@@ -32,10 +32,10 @@ $env:ESHOP_ANDROID_STOREPASS = [Net.NetworkCredential]::new('', (Read-Host 'Keys
 ```powershell
 $common = @{
     Platform = 'android'
-    AndroidApplicationId = 'com.companyname.eshop.updateacceptance'
+    AndroidApplicationId = 'cn.jieshanghui.app.updateacceptance'
     DownloadBase = $testBase
     UpdateManifestBase = $testBase
-    OutputDir = 'D:\netmaui\eShop\dist\selfupdate-android-test'
+    OutputDir = 'D:\netmaui\eShop\dist\selfupdate-android-filing-test'
 }
 try {
     .\deploy\publish-app.ps1 @common -Version 1.0.0 -VersionCode 100 -MinVersionCode 100
@@ -62,6 +62,8 @@ Android 下载并校验后会打开系统安装界面，用户需手动确认。
 ## 验收记录（2026-11-18）
 
 原始文件复核：尚保留本机 `artifacts/win-selfupdate-https/verified-apply.log`；其余原始取证文件未归档，见下文已有摘录。
+
+下列记录使用当时的旧 Android 包名。当前包名及版本迁移见 [备案材料](app-filing.md)。
 
 验收使用本机 Windows HTTPS 目录 `https://localhost:18444/`，Android 使用 USB 转发的独立目录 `https://localhost:18443/` 和验收包名 `com.companyname.eshop.updateacceptance`。以下为实测日志、命令输出和界面文字摘录。所有测试包留在本机，生产站点未参与。
 

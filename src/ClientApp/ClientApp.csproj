@@ -10,7 +10,7 @@
                       Condition="'$(Configuration)' == 'Debug' and '$(EshopUpdateAlwaysCheck)' == 'true'" />
     <AssemblyMetadata Include="EshopUpdateManifestBase" Value="$(EshopUpdateManifestBase)" Condition="'$(EshopUpdateManifestBase)' != ''" />
     <AssemblyMetadata Include="EshopAndroidTestCertificateSha256" Value="$(EshopAndroidTestCertificateSha256)"
-                      Condition="$(TargetFramework.Contains('-android')) and '$(ApplicationId)' == 'com.companyname.eshop.updateacceptance' and '$(EshopAndroidTestCertificateSha256)' != ''" />
+                      Condition="$(TargetFramework.Contains('-android')) and '$(ApplicationId)' == 'cn.jieshanghui.app.updateacceptance' and '$(EshopAndroidTestCertificateSha256)' != ''" />
     <InternalsVisibleTo Include="ClientApp.UnitTests" />
   </ItemGroup>
 
@@ -57,6 +57,7 @@
 
     <!-- App Identifier -->
     <ApplicationId>com.companyname.eshop</ApplicationId>
+    <ApplicationId Condition="$(TargetFramework.Contains('-android'))">cn.jieshanghui.app</ApplicationId>
     <ApplicationId Condition="$(TargetFramework.Contains('-windows'))">9a85b8a9-4da5-4a12-8e7f-43c05ab266d6</ApplicationId>
 
     <!-- Versions -->
@@ -277,7 +278,7 @@
   </Target>
 
   <Target Name="ValidateAmapConfiguration" Condition="'$(UseAmapMap)' == 'true'" BeforeTargets="PrepareForBuild">
-    <Error Condition="'$(_AmapApiKey)' == ''" Text="MapProvider=Amap requires AMAP_ANDROID_API_KEY. Configure the environment variable with a key matching com.companyname.eshop and the device signing SHA1." />
+    <Error Condition="'$(_AmapApiKey)' == ''" Text="MapProvider=Amap requires AMAP_ANDROID_API_KEY. Configure the environment variable with a key matching the Android package name ($(ApplicationId)) and the device signing SHA1." />
   </Target>
 
   <!-- Microsoft.Maui.Sdk.After.targets selects the conventional manifest after

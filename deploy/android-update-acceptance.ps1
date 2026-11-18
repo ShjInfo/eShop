@@ -9,8 +9,8 @@ if ($PSVersionTable.PSVersion.Major -lt 7) { throw '请使用 PowerShell 7（pws
 
 . (Join-Path $PSScriptRoot 'dev-update-server.ps1')
 $repo = Split-Path -Parent $PSScriptRoot
-$settings = Get-UpdateServerSettings android $Port (Join-Path $repo 'dist\selfupdate-android-test')
-$null = [IO.Directory]::CreateDirectory((Join-Path $repo 'dist\selfupdate-android-test'))
+$settings = Get-UpdateServerSettings android $Port (Join-Path $repo 'dist\selfupdate-android-filing-test')
+$null = [IO.Directory]::CreateDirectory((Join-Path $repo 'dist\selfupdate-android-filing-test'))
 & $Adb reverse "tcp:$Port" "tcp:$Port"
 if ($LASTEXITCODE -ne 0) { throw 'ADB 转发失败，请检查 USB 调试连接。' }
 Write-Host "测试地址 $($settings.Base)"

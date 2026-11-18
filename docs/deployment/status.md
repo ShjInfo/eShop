@@ -7,6 +7,8 @@
 
 ## 一、线上入口
 
+网站 ICP 备案审批期间冻结对外发布。表内 HTTP 结果为冻结前验收记录。Android 正式包名已定为 `cn.jieshanghui.app`，本机验收包名为 `cn.jieshanghui.app.updateacceptance`。
+
 | 入口 | 地址 | 后端 | 状态 |
 |---|---|---|---|
 | 平台站 / 登录 | `https://jieshanghui.cn` | PlatformGateway:8080 → Identity / PlatformAdmin | ✅ 200；`authorize` 302 到登录页 |
