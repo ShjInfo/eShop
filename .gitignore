@@ -512,3 +512,6 @@ $RECYCLE.BIN/
 *.jks
 # 代理工具的临时工作区与构建缓存（worktrees / builds / 诊断产物），不入库
 /.codex/
+# 临时提交信息文件（提交前随手写的 message）
+/tmp-msg.txt
+/tmp-commit-msg.txt
