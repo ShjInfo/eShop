@@ -69,7 +69,7 @@
 | `task-card-app-selfupdate.md` | App 自我更新（Android + Windows 自查/下载/校验/安装） | 签名钥匙（已完成） | 已实现并验收，生产未演练 |
 | `task-card-app-selfupdate-followup.md` | Windows 端验收、12 条证据、仓库卫生复核 | 自更新实现 | 已完成（b02ad57） |
 | `task-card-dev-update-loop.md` | 开发期发布更新的便利化（凭据保管、自动递增、一条命令、清理） | 自更新已验收 | **已完成**（T6 未实现，等工单） |
-| `task-card-filing-waiting.md` | 包名定型、隐私政策页、App 备案素材、备案期间冻结与恢复顺序 | 网站 ICP 备案已提交 | 正式 APK 已验包名，隐私政策内审稿已备，待真机及主体、服务器到期日核对。见 [备案材料](app-filing.md) |
+| `task-card-filing-waiting.md` | 包名定型、隐私政策页、App 备案素材、备案期间冻结与恢复顺序 | 网站 ICP 备案已提交 | 新旧正式包共存、新正式包高德底图和验收包 100 → 101 已通过真机验收。服务器到期日已核对，备案主体差异待确认办理方式，隐私政策内审稿待补齐。见 [备案材料](app-filing.md) |
 
 ## 六、常用命令（本机）
 
