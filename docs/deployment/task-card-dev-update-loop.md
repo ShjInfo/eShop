@@ -1,5 +1,14 @@
 # 任务卡：开发期发布更新的便利化
 
+> ## ✅ 已完成（2026-11-18，提交 `485649c`）
+>
+> T1–T5、T7、T8 均已实现并实测：`dev-secrets.ps1`（DPAPI）、`publish-app.ps1 -Bump`、
+> `dev-update.ps1`（服务复用/装基线/force-stop/跟随日志）、`EshopUpdateAlwaysCheck`（Debug+属性+localhost 三重门）、
+> `-Keep` 清理、`docs/deployment/dev-update-loop.md`。
+> 实测：Android 一条命令发布+冷启动 160.2 秒；Windows 27.6 秒；Release 对照包两次冷启 1/0 次请求（节流未被削弱）。
+>
+> **T6（`-Deploy` 一键上传）未实现**——按卡里约定，它依赖华为云工单；恢复后单独补，不要与其余项混做。
+
 > 交给编程工具执行。本卡自包含，不需要额外上下文。
 > 仓库：`D:\netmaui\eShop`　基线分支：`fix/clientapp-release-build`
 > 前置：自更新功能已实现并验收（`3fb6eaa`…`b02ad57`），验收记录在 `docs/deployment/app-self-update.md`

@@ -1,6 +1,6 @@
 # 部署现状（living doc）
 
-> 最后更新：2026-11-18 10:22
+> 最后更新：2026-11-18 10:52
 > 这是**事实快照**，不是任务清单。待办见 `task-card-*.md`。改动部署后请顺手更新本页。
 
 ---
@@ -41,6 +41,8 @@
 | 11-18 | closeout T3：两个计划任务注册并处于 `Running`，入口指向仓库内脚本 | 任务状态实测；进程回收后可自恢复 |
 | 11-18 | closeout T4：旧签名库 `git rm --cached` + 忽略规则 + `android-signing.md` | `32370e2`、`615f6a9`；未改写历史 |
 | 11-18 | closeout T5：验收证据落盘约定 `docs/deployment/evidence/` | `8f6f0be` |
+| 11-18 | 开发期发布便利化：凭据 DPAPI、版本自动递增、一条命令发版、节流调试开关、按版本清理 | `485649c`；Android 160.2s / Windows 27.6s，Release 对照 1/0 次请求 |
+| 11-18 | 仓库清理：忽略 `.codex/`，遗留未提交改动归档（HEAD 缺它们无法构建） | `6adc995`、`679d88f`；`git status` 归零 |
 | 11-17 | 修复登录 500：补 Duende 7 的 `LoginUrl` / `LoginReturnUrlParameter` | `d1b6676`、`391964c`；`authorize` → 302 |
 | 11-17 | 修复 ClientApp Release 构建（2 处 XamlC 硬错误 + 模板类型标注 + XC0045 暂压） | `1583cf3`，全量 Rebuild 0 错误 |
 | 11-17 | 启动入口与开机自启固化进仓库，补 basket 5221 隧道 | `0f6d2ab`、`d4907f7`、`391964c` |
@@ -64,7 +66,7 @@
 | `task-card-closeout.md` | 客户端收尾、站点脚本化、守护注册、旧签名库出库、证据落盘、生产发布演练 | 无 | **T1–T5 已完成**，T6 阻塞（等工单） |
 | `task-card-app-selfupdate.md` | App 自我更新（Android + Windows 自查/下载/校验/安装） | 签名钥匙（已完成） | 已实现并验收，生产未演练 |
 | `task-card-app-selfupdate-followup.md` | Windows 端验收、12 条证据、仓库卫生复核 | 自更新实现 | 已完成（b02ad57） |
-| `task-card-dev-update-loop.md` | 开发期发布更新的便利化（凭据保管、自动递增、一条命令、清理） | 自更新已验收 | 待送入（closeout 已清） |
+| `task-card-dev-update-loop.md` | 开发期发布更新的便利化（凭据保管、自动递增、一条命令、清理） | 自更新已验收 | **已完成**（T6 未实现，等工单） |
 
 ## 六、常用命令（本机）
 
