@@ -41,7 +41,8 @@ App 备案要求填写 **App 包名**，且包名必须与备案一致；事后�
 
 ### T1　包名定型（本卡最重要的一项）
 
-> 建议值 `cn.jieshanghui.app`；与用户确认后再执行，不要自行选一个。
+> **已定：`cn.jieshanghui.app`**（2026-11-18 用户确认）；验收包名为 `cn.jieshanghui.app.updateacceptance`。
+> 不要再询问、不要另选值——包名一旦备案不可更改。
 
 1. `src/ClientApp/ClientApp.csproj`：`<ApplicationId>` 改为新包名（Android 专用；Windows 那个 GUID 不动）；
 2. 验收包名：`com.companyname.eshop.updateacceptance` 全仓替换为新包名的 `.updateacceptance` 变体，涉及
@@ -127,7 +128,7 @@ pwsh -File .\deploy\dev-update.ps1 -Platform android -Watch
 
 | # | 检查 | 期望 |
 |---|---|---|
-| 1 | 包名 | 全仓一致，`aapt dump badging` 输出新包名 |
+| 1 | 包名 | 全仓一致，`aapt dump badging` 输出 `package: name='cn.jieshanghui.app'` |
 | 2 | 验收包 | 新旧包名不冲突；`publish-app.ps1` 校验仍生效 |
 | 3 | 证书钉死 | `AppUpdateService` 中的包名判断已同步 |
 | 4 | 地图 | 高德控制台已登记新包名，真机地图正常 |
