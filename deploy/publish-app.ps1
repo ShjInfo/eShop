@@ -105,7 +105,7 @@ try {
                 if ($AndroidApplicationId -eq 'com.companyname.eshop.updateacceptance') {
                     $androidProps += '-p:ApplicationTitle=街商汇验收'
                 }
-                & dotnet publish $project -c Release -f net10.0-android -o $out @buildProps @androidProps "-p:RuntimeIdentifier=$RuntimeIdentifier" "-p:MapProvider=$map" "-p:AndroidSdkDirectory=$AndroidSdkDirectory" -p:AndroidPackageFormats=apk
+                & dotnet publish $project -c Release -f net10.0-android -o $out @buildProps @androidProps "-p:RuntimeIdentifier=$RuntimeIdentifier" "-p:RuntimeIdentifiers=$RuntimeIdentifier" "-p:MapProvider=$map" "-p:AndroidSdkDirectory=$AndroidSdkDirectory" -p:AndroidPackageFormats=apk
                 if ($LASTEXITCODE -ne 0) { throw 'Android 发布构建失败。' }
                 $AndroidApk = Join-Path $out "$AndroidApplicationId-Signed.apk"
             }
