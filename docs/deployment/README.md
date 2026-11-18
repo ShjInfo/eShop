@@ -161,13 +161,15 @@ curl -sk https://127.0.0.1/identity/.well-known/openid-configuration -H 'Host: j
 | `health-check.ps1` | 本机部署自检，任一项失败退出码 1 |
 | `task-card-deploy.md` | 平台侧部署固化任务卡（历史，已部分落实） |
 | `task-card-mobile.md` | 手机公网接入任务卡（T1–T6 已提交） |
-| `scripts/setup-cloud.sh` | 云服务器一键：frps + 自签证书 + Nginx 站点 |
-| `scripts/setup-mobile.sh` | mobile-bff 站点 + Let's Encrypt 证书 |
+| `deploy/setup-cloud.sh` | 迁移现有平台网关站点到 `conf.d/eshop-gateway-public.conf` |
+| `deploy/setup-mobile.sh` | 迁移现有移动 BFF 站点到 `conf.d/eshop-mobile-public.conf` |
 | `scripts/update-nginx.sh` | 把 server_name 切到正式域名 |
 | `scripts/get-frp.sh` | 从镜像下载 frp（GitHub 直连不通时用） |
 | `templates/frps.toml` / `frps.service` | 服务端配置与 systemd 单元 |
 | `templates/nginx-gateway.conf` | 网关反代片段（含 X-Forwarded-Proto 与长超时） |
 | `templates/frpc.toml` | 客户端配置模板，**token 已脱敏** |
+
+迁移前先核对现有站点。首次以 root 分别执行 `bash deploy/setup-cloud.sh --migrate-existing` 和 `bash deploy/setup-mobile.sh --migrate-existing`。脚本备份 `/etc/nginx`，沿用原站点配置，只移动启用入口。以后重跑可省去参数，已托管的配置直接跳过。回滚时应用备份中的原站点入口，并移除相应 `conf.d` 文件，再检查并重载 Nginx。
 
 ### 注意
 
