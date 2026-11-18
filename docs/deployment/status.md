@@ -56,7 +56,7 @@
 |---|---|---|---|
 | `task-card-cert-grpc.md` | 泛域名证书（DNS-01）、三站点换证书、gRPC 入口 | Token 已就绪 | **⏸ 搁置**：华为云侧阻塞，工单处理中 |
 | `task-card-app-download.md` | 打 APK、上传下载页（T0 钥匙已完成） | keystore 密码由用户保管 | 可做（上传依赖服务器） |
-| `task-card-closeout.md` | 客户端收尾（B5/XC0045）、站点脚本化、守护注册 | 无 | 可做（T1/T3 纯本机） |
+| `task-card-closeout.md` | 客户端收尾、站点脚本化、守护注册、旧签名库出库、证据落盘、生产发布演练 | 无（T6 等华为云工单） | T1–T5 可做，T6 阻塞 |
 | `task-card-app-selfupdate.md` | App 自我更新（Android + Windows 自查/下载/校验/安装） | 签名钥匙（已完成） | 实现已提交，待验收 |
 | `task-card-app-selfupdate-followup.md` | Windows 端验收、12 条证据、仓库卫生复核 | 自更新实现 | 已完成（b02ad57） |
 | `task-card-dev-update-loop.md` | 开发期发布更新的便利化（凭据保管、自动递增、一条命令、清理） | 自更新已验收 | 可做 |
