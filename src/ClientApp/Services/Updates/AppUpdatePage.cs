@@ -105,9 +105,13 @@ internal sealed class AppUpdatePage : ContentPage
             _settings.IsVisible = true;
         }
 #endif
+        catch (Exception) when (download.IsCancellationRequested)
+        {
+            _status.Text = "下载已取消。";
+        }
         catch (OperationCanceledException)
         {
-            _status.Text = download.IsCancellationRequested ? "下载已取消。" : "下载超时，请重试。";
+            _status.Text = "下载超时，请重试。";
         }
         catch (Exception ex) when (ex is InvalidDataException or UpdateInstallException)
         {
