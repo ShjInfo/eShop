@@ -50,8 +50,12 @@ App 备案要求填写 **App 包名**，且包名必须与备案一致；事后�
    `ApplicationId == '...updateacceptance'` 的条件判断；
 3. **`AppUpdateService` 里有一处硬编码包名**（验收证书钉死判断 `AppInfo.Current.PackageName == "com.companyname.eshop.updateacceptance"`），
    必须同步，否则验收包会失去证书钉死能力；
-4. **高德地图 Key 按包名 + SHA1 登记**：去高德控制台新增新包名（旧的可保留共存），否则地图白屏；
-5. 已装设备：说明"卸载旧包再装新包"，数据不迁移；验收机上的旧验收包一并卸载。
+4. **高德地图 Key 按包名 + SHA1 登记**：**已完成**（2026-11-18，在原 Key 上追加了新包名
+   `cn.jieshanghui.app` + 发布版 SHA1 + 调试版 SHA1）。**Key 字符串未变**，所以
+   `AMAP_ANDROID_API_KEY` 环境变量不要动；旧包名先留在 Key 里，等新包验证通过再删；
+5. 已装设备：说明"卸载旧包再装新包"，数据不迁移；验收机上的旧验收包一并卸载；
+6. `ClientApp.csproj` 里 `ValidateAmapConfiguration` 的报错文案仍写着 `com.companyname.eshop`，
+   改包名时一并更新，否则以后报错会把人带向错误方向。
 
 **验收**：
 
