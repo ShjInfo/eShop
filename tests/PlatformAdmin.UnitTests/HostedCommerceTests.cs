@@ -192,6 +192,10 @@ public sealed partial class ShopApplicationTests
         await Assert.ThrowsExactlyAsync<ShopRegistrationException>(()=>service.CheckoutAsync(buyer,person,request,ct));
         await SetConfig(config with { Offer=offer with { IsPercentage=false,Discount=5m } });
         Assert.AreEqual(355m,(await service.GetCartAsync(buyer,ct)).Subtotal);
+        await SetConfig(config with { Offer=offer with { Discount=100m } });
+        Assert.AreEqual(0m,(await service.GetCartAsync(buyer,ct)).Subtotal);
+        await SetConfig(config with { Offer=offer with { StartsAt=now.AddHours(1),EndsAt=now.AddHours(2) } });
+        Assert.AreEqual(380m,(await service.GetCartAsync(buyer,ct)).Subtotal);
         await SetConfig(config with { Values=config.Values.Where(option=>option.Id!=red).ToArray(), Combinations=[] });
         Assert.IsFalse((await service.GetCartAsync(buyer,ct)).CanCheckout);
         await SetConfig(config);

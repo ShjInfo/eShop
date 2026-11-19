@@ -7,7 +7,8 @@ public sealed record DisplayTier(int MinimumQuantity, decimal UnitPrice);
 public sealed record DisplayBadge(string Label, string Description);
 public sealed record ProductDisplayInput(decimal Price, DisplayOffer? Offer = null, DisplayTier[]? Tiers = null,
     bool HasPriceOptions = false, bool AllowsCoupons = false, bool HasBundle = false, string TrialMode = "None",
-    bool HasLottery = false, decimal? AverageRating = null, bool AllowsRatings = true);
+    bool HasLottery = false, decimal? AverageRating = null, bool AllowsRatings = true,
+    string? TrialTerms = null, string? LotteryTerms = null);
 public sealed record ProductDisplayState(decimal Price, bool HasActiveOffer, string PriceCaption, DisplayBadge[] Badges,
     int RatingStars, string RatingDescription, string Note, DateTimeOffset? CountdownTarget, bool Upcoming);
 
@@ -31,7 +32,13 @@ public static class ProductDisplayPresenter
         if (input.HasBundle) tags.Add(new("组", "可按组合价购买，具体组合商品及价格以组合详情为准。"));
         if (input.TrialMode == "TryBeforeBuying") tags.Add(new("尝", "先尝后买：先试用或体验，满意后再决定购买；具体条件以店铺活动规则为准。"));
         if (input.TrialMode == "PayWhenSatisfied") tags.Add(new("尝", "满意后付款：先购买并体验，满意后再付款；具体体验期限及付款条件以店铺活动规则为准。"));
-        if (input.HasLottery) tags.Add(new("奖", "购买可参与抽奖，参与条件、抽奖次数、奖品及开奖时间以店铺活动规则为准。"));
+        if (input.TrialMode != "None" && !string.IsNullOrWhiteSpace(input.TrialTerms))
+        {
+            var index = tags.FindIndex(tag => tag.Label == "尝");
+            if (index >= 0) tags[index] = tags[index] with { Description = tags[index].Description + " " + input.TrialTerms };
+        }
+        if (input.HasLottery) tags.Add(new("奖", "购买可参与抽奖，参与条件、抽奖次数、奖品及开奖时间以店铺活动规则为准。" +
+            (string.IsNullOrWhiteSpace(input.LotteryTerms) ? "" : " " + input.LotteryTerms)));
         if (active)
             tags.Add(new(offer!.IsPercentage ? offer.Discount == 100 ? "免单" : "限折" : "直降",
                 $"{Headline(offer)}；{offer.StartsAt.ToLocalTime():yyyy-MM-dd HH:mm} 至 {offer.EndsAt.ToLocalTime():yyyy-MM-dd HH:mm}。"));

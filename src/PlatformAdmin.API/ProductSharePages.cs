@@ -169,9 +169,9 @@ internal sealed class ProductShareReader(HostedShopRuntime runtime, IHttpClientF
         return FromVariants(price, variants) with
         {
             HasBundle = product.TryGetProperty("hasBundleOffer", out var bundle) && bundle.ValueKind == JsonValueKind.True,
-            HasLottery = product.TryGetProperty("hasPurchaseLottery", out var lottery) && lottery.ValueKind == JsonValueKind.True,
+            HasLottery = variants?.HasPurchaseLottery ?? (product.TryGetProperty("hasPurchaseLottery", out var lottery) && lottery.ValueKind == JsonValueKind.True),
             AverageRating = product.TryGetProperty("averageRating", out var rating) && rating.ValueKind == JsonValueKind.Number && rating.TryGetDecimal(out var score) ? score : null,
-            TrialMode = product.TryGetProperty("trialMode", out var trial) && trial.ValueKind == JsonValueKind.String ? trial.GetString() ?? "None" : "None"
+            TrialMode = variants?.TrialMode ?? (product.TryGetProperty("trialMode", out var trial) && trial.ValueKind == JsonValueKind.String ? trial.GetString() ?? "None" : "None")
         };
     }
 
@@ -179,5 +179,7 @@ internal sealed class ProductShareReader(HostedShopRuntime runtime, IHttpClientF
         variants?.Offer is { } offer ? new(offer.IsPercentage, offer.Discount, offer.StartsAt, offer.EndsAt) : null,
         variants?.QuantityPrices?.Select(tier => new DisplayTier(tier.MinimumQuantity, tier.UnitPrice)).ToArray(),
         variants?.Values?.Any(value => value.PriceAdjustment != 0) == true || variants?.Combinations?.Any(value => value.PriceAdjustment != 0) == true,
-        AllowsCoupons: variants?.AllowsCoupons == true, AllowsRatings: variants?.AllowsRatings != false);
+        AllowsCoupons: variants?.AllowsCoupons == true, AllowsRatings: variants?.AllowsRatings != false,
+        TrialMode: variants?.TrialMode ?? "None", HasLottery: variants?.HasPurchaseLottery == true,
+        TrialTerms: variants?.TrialTerms, LotteryTerms: variants?.LotteryTerms);
 }

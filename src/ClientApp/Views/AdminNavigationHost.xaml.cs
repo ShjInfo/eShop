@@ -87,6 +87,7 @@ public partial class AdminNavigationHost : ContentView
         CurrencySettingsViewModel vm=>vm.CurrentShop?.Id,
         ShopSuppliersViewModel vm=>vm.CurrentShop?.Id,
         ShopCouponsViewModel vm=>vm.CurrentShop?.Id,
+        ShopPromotionsViewModel vm=>vm.CurrentShop?.Id,
         ShopProductReviewsViewModel vm=>vm.CurrentShop?.Id,
         ShopAttributeDefinitionsViewModel vm=>vm.CurrentShop?.Id,
         ShopBundlesViewModel vm=>vm.CurrentShop?.Id,
@@ -123,7 +124,9 @@ public partial class AdminNavigationHost : ContentView
             if (operations && directShop)
                 route += "&direct=true";
             else if ((operations || key is "shop-currency" or "shop-suppliers" or "shop-coupons" or "shop-bundles"
-                or "shop-product-reviews" or "shop-product-attributes") && currentShop.HasValue)
+                or "shop-product-reviews" or "shop-product-attributes" or "shop-promotion-bundles"
+                or "shop-full-reductions" or "shop-limited-discounts" or "shop-direct-discounts" or "shop-free-offers"
+                or "shop-offer-previews" or "shop-trials" or "shop-lotteries") && currentShop.HasValue)
                 route+=$"{(route.Contains('?') ? '&' : '?')}shopId={currentShop.Value}";
             destination += $"/{route}";
         }

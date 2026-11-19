@@ -106,7 +106,8 @@ public sealed class ShopCategoryTreeTests
             {
                 Name = "阶梯价商品",
                 Price = 100m,
-                Variants = new([color, size], [combination], [new(20, 70m), new(10, 80m)], offer, AllowsCoupons: false, AllowsComments: true, AllowsRatings: true)
+                Variants = new([color, size], [combination], [new(20, 70m), new(10, 80m)], offer, AllowsCoupons: false, AllowsComments: true, AllowsRatings: true,
+                    TrialMode: "TryBeforeBuying", TrialTerms: "到店试用1天", HasPurchaseLottery: true, LotteryTerms: "每单1次，月底开奖")
             }, ct);
 
             var loaded = (await repo.GetItemAsync(product.Id, ct, true))!;
@@ -118,6 +119,10 @@ public sealed class ShopCategoryTreeTests
             Assert.AreEqual(offer, loaded.Variants.Offer);
             Assert.AreEqual(false, loaded.Variants.AllowsCoupons);
             Assert.AreEqual(TimeSpan.Zero, loaded.Variants.Offer!.StartsAt.Offset);
+            Assert.AreEqual("TryBeforeBuying", loaded.Variants.TrialMode);
+            Assert.AreEqual("到店试用1天", loaded.Variants.TrialTerms);
+            Assert.AreEqual(true, loaded.Variants.HasPurchaseLottery);
+            Assert.AreEqual("每单1次，月底开奖", loaded.Variants.LotteryTerms);
 
             var oldClient = new ShopCatalogItem { Name = product.Name, Price = 95m };
             await repo.UpdateItemAsync(product.Id, oldClient, ct);
@@ -144,6 +149,11 @@ public sealed class ShopCategoryTreeTests
             Assert.AreEqual(0, (await repo.GetItemAsync(product.Id, ct, true))!.Variants!.QuantityPrices!.Length);
             Assert.IsNull((await repo.GetItemAsync(product.Id, ct, true))!.Variants!.Offer);
             Assert.AreEqual(false, (await repo.GetItemAsync(product.Id, ct, true))!.Variants!.AllowsCoupons);
+            var preserved = (await repo.GetItemAsync(product.Id, ct, true))!.Variants!;
+            Assert.AreEqual("TryBeforeBuying", preserved.TrialMode);
+            Assert.AreEqual(true, preserved.HasPurchaseLottery);
+            Assert.AreEqual("到店试用1天", preserved.TrialTerms);
+            Assert.AreEqual("每单1次，月底开奖", preserved.LotteryTerms);
 
             oldClient.Variants = new([], [], [], AllowsCoupons: true);
             var updated = await repo.UpdateItemAsync(product.Id, oldClient, ct);

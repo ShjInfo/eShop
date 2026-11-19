@@ -1,4 +1,5 @@
 using System.Reflection;
+using CommunityToolkit.Mvvm.Messaging;
 using ClientApp.UnitTests.Mocks;
 using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services.Shops;
@@ -112,6 +113,21 @@ public class CatalogShopModeTests
         Assert.HasCount(3, vm.Products);
         Assert.HasCount(1, vm.Products.Where(item => item.Bundle is not null));
         Assert.IsFalse(vm.HasMoreItems);
+    }
+
+    [TestMethod, DoNotParallelize]
+    public async Task SavedShopPromotionInvalidatesOnlyThatShopsCachedCards()
+    {
+        var (vm, _, calls, _) = Create();
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = 21 });
+        await vm.InitializeAsync();
+        var loaded = calls.Count;
+        CommunityToolkit.Mvvm.Messaging.WeakReferenceMessenger.Default.Send<eShop.ClientApp.Messages.ShopCatalogChangedMessage>(new(22));
+        await vm.InitializeAsync();
+        Assert.AreEqual(loaded, calls.Count);
+        CommunityToolkit.Mvvm.Messaging.WeakReferenceMessenger.Default.Send<eShop.ClientApp.Messages.ShopCatalogChangedMessage>(new(21));
+        await vm.InitializeAsync();
+        Assert.AreEqual(loaded + 1, calls.Count);
     }
 
     [TestMethod]

@@ -73,6 +73,7 @@ public partial class ProductQuantityPriceDraft : ObservableObject
 
 public partial class ShopWorkspaceViewModel
 {
+    private ShopVariantConfiguration _promotionMetadata;
     public ObservableCollection<ProductVariantValueDraft> VariantValues { get; } = [];
     public ObservableCollection<ProductVariantCombinationDraft> VariantCombinations { get; } = [];
     public ObservableCollection<ProductQuantityPriceDraft> QuantityPrices { get; } = [];
@@ -91,6 +92,7 @@ public partial class ShopWorkspaceViewModel
 
     private void SetVariants(ShopVariantConfiguration config)
     {
+        _promotionMetadata = config;
         foreach (var value in VariantValues) value.PropertyChanged -= VariantDraftChanged;
         foreach (var combination in VariantCombinations) combination.PropertyChanged -= VariantDraftChanged;
         foreach (var tier in QuantityPrices) tier.PropertyChanged -= VariantDraftChanged;
@@ -331,6 +333,8 @@ public partial class ShopWorkspaceViewModel
         return new(
             values.ToArray(),
             VariantCombinations.Select(x => new ShopVariantCombination(x.ValueIds, ParseAdjustment(x.Adjustment))).ToArray(),
-            tiers.ToArray(), offer, AllowsCoupons, AllowsComments, AllowsRatings);
+            tiers.ToArray(), offer, AllowsCoupons, AllowsComments, AllowsRatings,
+            _promotionMetadata?.TrialMode, _promotionMetadata?.TrialTerms,
+            _promotionMetadata?.HasPurchaseLottery, _promotionMetadata?.LotteryTerms);
     }
 }

@@ -1,0 +1,278 @@
+Window: "街商汇 · 正式 Catalog 验收", App: ClientApp.exe.
+	0 window (窗口) 街商汇 · 正式 Catalog 验收 Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) 街商汇 · 正式 Catalog 验收 ID: AppTitle
+				24 custom (自定义)
+					616 button (按钮) 返回 ID: NavigationViewBackButton
+					25 app bar (应用栏) ID: commandBar
+						454 text (文本) 限时折扣 ID: title
+					38 custom (自定义)
+						39 pane (窗格)
+							40 group (组) ID: TopNavMenuItemsHost
+								41 tab item (选项卡项目) (selectable) MAP ID: navViewItem
+								42 tab item (选项卡项目) (selectable) CATALOG ID: navViewItem
+								43 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								44 tab item (选项卡项目) (selectable) 经营 ID: navViewItem
+						45 group (组) ID: TopFooterMenuItemsHost
+						617 custom (自定义)
+							618 pane (窗格)
+								619 custom (自定义)
+									620 pane (窗格)
+										621 pane (窗格)
+											622 pane (窗格)
+												623 button (按钮) 收起维护导航
+												624 pane (窗格)
+													625 text (文本) 限时折扣
+													626 text (文本) 店铺经营配置
+													627 text (文本) 显示币种：CNY
+										628 pane (窗格)
+											629 custom (自定义)
+												630 pane (窗格)
+													631 pane (窗格)
+														632 text (文本) 限时折扣
+														633 text (文本) 山海经信息
+														634 text (文本)
+														637 pane (窗格)
+															638 text (文本) 选择商品配置活动。券、组使用对应管理页；限折、直降、免单共用一个限时活动，未来开始的活动自动显示预告。
+															639 text field (编辑) (settable, string) 搜索商品名称
+															640 pane (窗格)
+																641 button (按钮) 搜索 / 刷新
+																642 button (按钮) (disabled) 上一页
+																643 button (按钮) (disabled) 下一页
+															644 pane (窗格)
+																774 pane (窗格)
+																	775 pane (窗格)
+																		776 text (文本) Adventurer GPS Watch
+																		777 text (文本) 基础价CNY ¥199.99
+																	778 button (按钮) 配置活动
+															779 pane (窗格)
+																780 text (文本) Adventurer GPS Watch
+																781 pane (窗格)
+																	782 text (文本) 券 · 本商品允许用券
+																	783 button (切换开关)
+																784 text (文本) 限折 / 直降 / 免单 / 预告
+																785 pane (窗格)
+																	786 text (文本) 启用限时活动
+																	787 button (切换开关)
+																811 pane (窗格)
+																	812 combo box (组合框) 优惠方式
+																	813 text (文本) 限折填折数（8表示8折）；直降填减价金额（店铺币种）；免单忽略此值。
+																	814 text field (编辑) (settable, string) 折数或直降金额
+																	815 text (文本) 开始时间（本机时区，保存为UTC）
+																	816 pane (窗格)
+																		817 button (日历日期选取器) Value: ‎2026‎/‎11‎/‎19
+																			818 text (文本) ‎2026‎/‎11‎/‎19 ID: DateText
+																		819 group (组) 时间选取器
+																			820 button (按钮) ‎15‎:‎22 时间选取器 ID: FlyoutButton
+																	821 text (文本) 结束时间
+																	822 pane (窗格)
+																		823 button (日历日期选取器) Value: ‎2026‎/‎11‎/‎20
+																			824 text (文本) ‎2026‎/‎11‎/‎20 ID: DateText
+																		825 group (组) 时间选取器
+																			826 button (按钮) ‎15‎:‎22 时间选取器 ID: FlyoutButton
+																788 text (文本) 满减 · 满件阶梯价
+																789 text (文本) 数量达到对应档位后使用该单价，再叠加规格加减价及限时优惠；不是订单满金额立减。删除全部档位即可关闭。
+																790 button (按钮) 新增满件档位
+																791 pane (窗格)
+																792 text (文本) 尝 · 试用活动
+																793 combo box (组合框) 尝活动方式
+																794 text field (编辑) (settable, string) 试用期限、适用商品、体验及付款条件（启用时必填）
+																795 text (文本) 奖 · 购买可抽奖
+																796 button (切换开关)
+																797 text field (编辑) (settable, string) 参与条件、次数、奖品及开奖时间（启用时必填）
+																798 text (文本) 尝、奖保存活动标识与规则，供商品卡片和详情展示；当前收银、支付流程保持原有规则，不自动执行试用授信或抽奖发奖。
+																799 pane (窗格)
+																	800 button (按钮) 保存活动及价格
+																	801 button (按钮) 取消
+													802 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+											646 pane (窗格)
+												647 group (组)
+													648 text field (编辑) (settable, string) 搜索维护项目 ID: TextBox
+														649 text (文本) 搜索维护项目
+												650 pane (窗格)
+													651 pane (窗格)
+														652 pane (窗格)
+															653 pane (窗格)
+																654 button (按钮) 店铺装修
+																655 text (文本) ▾
+															656 pane (窗格)
+																657 pane (窗格)
+																	658 pane (窗格)
+																		659 button (按钮) 货币设定
+																	660 pane (窗格)
+																		661 button (按钮) 我的店铺与商品
+																	662 pane (窗格)
+																		663 button (按钮) 商户收款码
+																	664 pane (窗格)
+																		665 button (按钮) 结算属性
+														666 pane (窗格)
+															667 pane (窗格)
+																668 button (按钮) 商品管理
+																669 text (文本) ▾
+															670 pane (窗格)
+																671 pane (窗格)
+																	672 pane (窗格)
+																		673 button (按钮) 商品列表
+																	674 pane (窗格)
+																		675 button (按钮) 商品分类
+																	676 pane (窗格)
+																		677 button (按钮) 商品标签
+																	678 pane (窗格)
+																		679 button (按钮) 商品品牌
+																	680 pane (窗格)
+																		681 button (按钮) 商品组合
+																	682 pane (窗格)
+																		683 button (按钮) 供货商
+																	684 pane (窗格)
+																		685 button (按钮) 商品属性
+																	686 pane (窗格)
+																		687 button (按钮) 属性组合
+														688 pane (窗格)
+															689 pane (窗格)
+																690 button (按钮) 订单管理
+																691 text (文本) ▾
+															692 pane (窗格)
+																693 pane (窗格)
+																	694 pane (窗格)
+																		695 button (按钮) 订单列表
+																	696 pane (窗格)
+																		697 button (按钮) 退货管理
+																	698 pane (窗格)
+																		699 button (按钮) 门店 POS
+														700 pane (窗格)
+															701 pane (窗格)
+																702 button (按钮) 财务管理
+																703 text (文本) ▾
+															704 pane (窗格)
+																705 pane (窗格)
+																	706 pane (窗格)
+																		707 button (按钮) 进销存
+																	708 pane (窗格)
+																		709 button (按钮) 资产管理
+																	710 pane (窗格)
+																		711 button (按钮) 内控合规
+																	712 pane (窗格)
+																		713 button (按钮) 资金流
+																	714 pane (窗格)
+																		715 button (按钮) 经营分析
+																	716 pane (窗格)
+																		717 button (按钮) 财务核算
+																	718 pane (窗格)
+																		719 button (按钮) 会计凭证
+																	720 pane (窗格)
+																		721 button (按钮) 核算报表
+																	722 pane (窗格)
+																		723 button (按钮) 月结
+																	724 pane (窗格)
+																		725 button (按钮) 采购管理
+																	726 pane (窗格)
+																		727 button (按钮) 暂估应付
+																	728 pane (窗格)
+																		729 button (按钮) 库存报表
+																	730 pane (窗格)
+																		731 button (按钮) 帮助中心
+														732 pane (窗格)
+															733 pane (窗格)
+																734 button (按钮) 客户管理
+																735 text (文本) ▾
+															736 pane (窗格)
+																737 pane (窗格)
+																	738 pane (窗格)
+																		739 button (按钮) 客户列表
+																	740 pane (窗格)
+																		741 button (按钮) 客户角色
+														742 pane (窗格)
+															743 pane (窗格)
+																744 button (按钮) 促销活动
+																745 text (文本) ▾
+															746 pane (窗格)
+																747 pane (窗格)
+																	748 pane (窗格)
+																		749 button (按钮) 优惠券管理
+																	750 pane (窗格)
+																		751 button (按钮) 组 · 组合优惠
+																	752 pane (窗格)
+																		753 button (按钮) 满减活动
+																	754 pane (窗格)
+																		755 button (按钮) 限时折扣
+																	756 pane (窗格)
+																		757 button (按钮) 直降活动
+																	758 pane (窗格)
+																		759 button (按钮) 免单活动
+																	760 pane (窗格)
+																		761 button (按钮) 活动预告
+																	762 pane (窗格)
+																		763 button (按钮) 尝 · 试用活动
+																	764 pane (窗格)
+																		765 button (按钮) 奖 · 购买抽奖
+																	766 pane (窗格)
+																		767 button (按钮) 商品评价
+													768 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+		18 title bar (标题栏) (settable, string) Value: 街商汇 · 正式 Catalog 验收
+			19 menu bar (菜单栏) 系统 ID: MenuBar
+				20 menu item (菜单项目) 系统
+			21 button (按钮) 最小化
+			22 button (按钮) 最大化
+			23 button (按钮) 关闭
+
+Document text: ```
+限时折扣
+
+MAP
+
+CATALOG
+
+我的
+
+经营
+店铺经营配置
+显示币种：CNY
+山海经信息
+选择商品配置活动。券、组使用对应管理页；限折、直降、免单共用一个限时活动，未来开始的活动自动显示预告。
+搜索商品名称
+Adventurer GPS Watch
+基础价CNY ¥199.99
+券 · 本商品允许用券
+限折 / 直降 / 免单 / 预告
+启用限时活动
+限折填折数（8表示8折）；直降填减价金额（店铺币种）；免单忽略此值。
+折数或直降金额
+开始时间（本机时区，保存为UTC）
+‎2026‎/‎11‎/‎19
+
+15
+22
+结束时间
+‎2026‎/‎11‎/‎20
+满减 · 满件阶梯价
+数量达到对应档位后使用该单价，再叠加规格加减价及限时优惠；不是订单满金额立减。删除全部档位即可关闭。
+尝 · 试用活动
+试用期限、适用商品、体验及付款条件（启用时必填）
+奖 · 购买可抽奖
+参与条件、次数、奖品及开奖时间（启用时必填）
+尝、奖保存活动标识与规则，供商品卡片和详情展示；当前收银、支付流程保持原有规则，不自动执行试用授信或抽奖发奖。
+搜索维护项目
+
+▾
+货币设定
+我的店铺与商品
+商户收款码
+结算属性
+商品列表
+商品分类
+商品标签
+商品品牌
+商品组合
+供货商
+商品属性
+属性组合
+订单列表
+退货管理
+门店 POS
+```

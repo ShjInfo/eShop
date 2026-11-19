@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+ xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:views="clr-namespace:eShop.ClientApp.Views"
+ xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels" xmlns:shops="clr-namespace:eShop.ClientApp.Services.Shops"
+ xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme"
+ x:Class="eShop.ClientApp.Views.ShopPromotionsView" x:DataType="vm:ShopPromotionsViewModel" Title="{Binding PageTitle}">
+ <ScrollView>
+  <VerticalStackLayout Padding="16" Spacing="10">
+   <Label Text="{Binding PageTitle}" FontSize="22" FontAttributes="Bold"/>
+   <Label Text="{Binding CurrentShop.Name}"/>
+   <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
+   <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>
+   <VerticalStackLayout Spacing="10" IsEnabled="{Binding CanManage}">
+    <Label Text="选择商品配置活动。券、组使用对应管理页；限折、直降、免单共用一个限时活动，未来开始的活动自动显示预告。" LineBreakMode="WordWrap"/>
+    <Entry Text="{Binding Search}" Placeholder="搜索商品名称"/>
+    <HorizontalStackLayout Spacing="8">
+     <Button Text="搜索 / 刷新" Command="{Binding SearchProductsCommand}"/>
+     <Button Text="上一页" Command="{Binding PreviousCommand}" IsEnabled="{Binding HasPrevious}"/>
+     <Button Text="下一页" Command="{Binding NextCommand}" IsEnabled="{Binding HasNext}"/>
+    </HorizontalStackLayout>
+    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Products}" Spacing="6">
+     <BindableLayout.EmptyView><Label Text="暂无匹配商品。"/></BindableLayout.EmptyView>
+     <BindableLayout.ItemTemplate>
+      <DataTemplate x:DataType="shops:ShopProduct">
+       <Border Padding="8">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+         <VerticalStackLayout><Label Text="{Binding Name}" FontAttributes="Bold"/><Label Text="{money:Money Price, Prefix='基础价 '}"/></VerticalStackLayout>
+         <Button Grid.Column="1" Text="配置活动" Clicked="OnEditClicked"/>
+        </Grid>
+       </Border>
+      </DataTemplate>
+     </BindableLayout.ItemTemplate>
+    </VerticalStackLayout>
+    <Border Padding="12" IsVisible="{Binding IsEditing}">
+     <VerticalStackLayout Spacing="10">
+      <Label Text="{Binding EditingProduct.Name}" FontSize="18" FontAttributes="Bold"/>
+      <HorizontalStackLayout Spacing="8"><Label Text="券 · 本商品允许用券" VerticalOptions="Center"/><Switch IsToggled="{Binding AllowsCoupons}"/></HorizontalStackLayout>
+      <Label Text="限折 / 直降 / 免单 / 预告" FontAttributes="Bold"/>
+      <HorizontalStackLayout Spacing="8"><Label Text="启用限时活动" VerticalOptions="Center"/><Switch IsToggled="{Binding HasOffer}"/></HorizontalStackLayout>
+      <VerticalStackLayout Spacing="8" IsVisible="{Binding HasOffer}">
+       <Picker Title="优惠方式" ItemsSource="{Binding OfferModes}" SelectedIndex="{Binding OfferMode}"/>
+       <Label Text="限折填折数（8表示8折）；直降填减价金额（店铺币种）；免单忽略此值。"/>
+       <Entry Text="{Binding Discount}" Keyboard="Numeric" Placeholder="折数或直降金额"/>
+       <Label Text="开始时间（本机时区，保存为UTC）"/>
+       <HorizontalStackLayout><DatePicker Date="{Binding StartDate}"/><TimePicker Time="{Binding StartTime}" Format="HH:mm"/></HorizontalStackLayout>
+       <Label Text="结束时间"/>
+       <HorizontalStackLayout><DatePicker Date="{Binding EndDate}"/><TimePicker Time="{Binding EndTime}" Format="HH:mm"/></HorizontalStackLayout>
+      </VerticalStackLayout>
+      <Label Text="满减 · 满件阶梯价" FontAttributes="Bold"/>
+      <Label Text="数量达到对应档位后使用该单价，再叠加规格加减价及限时优惠；不是订单满金额立减。删除全部档位即可关闭。" LineBreakMode="WordWrap"/>
+      <Button Text="新增满件档位" Command="{Binding AddTierCommand}" HorizontalOptions="Start"/>
+      <VerticalStackLayout BindableLayout.ItemsSource="{Binding Tiers}" Spacing="6">
+       <BindableLayout.ItemTemplate>
+        <DataTemplate x:DataType="vm:ProductQuantityPriceDraft">
+         <HorizontalStackLayout Spacing="8">
+          <Label Text="满" VerticalOptions="Center"/><Entry Text="{Binding MinimumQuantity}" Keyboard="Numeric" WidthRequest="80"/>
+          <Label Text="件，单价" VerticalOptions="Center"/><Entry Text="{money:Money UnitPrice, Edit=True}" Keyboard="Numeric" WidthRequest="140"/>
+          <Button Text="删除档位" Clicked="OnRemoveTierClicked"/>
+         </HorizontalStackLayout>
+        </DataTemplate>
+       </BindableLayout.ItemTemplate>
+      </VerticalStackLayout>
+      <Label Text="尝 · 试用活动" FontAttributes="Bold"/>
+      <Picker Title="尝活动方式" ItemsSource="{Binding TrialModes}" SelectedIndex="{Binding TrialMode}"/>
+      <Editor Text="{Binding TrialTerms}" Placeholder="试用期限、适用商品、体验及付款条件（启用时必填）" MaxLength="2000" AutoSize="TextChanges"/>
+      <Label Text="奖 · 购买可抽奖" FontAttributes="Bold"/>
+      <Switch IsToggled="{Binding HasLottery}" HorizontalOptions="Start"/>
+      <Editor Text="{Binding LotteryTerms}" Placeholder="参与条件、次数、奖品及开奖时间（启用时必填）" MaxLength="2000" AutoSize="TextChanges"/>
+      <Label Text="尝、奖保存活动标识与规则，供商品卡片和详情展示；当前收银、支付流程保持原有规则，不自动执行试用授信或抽奖发奖。" FontSize="12" LineBreakMode="WordWrap"/>
+      <HorizontalStackLayout Spacing="8"><Button Text="保存活动及价格" Command="{Binding SaveCommand}"/><Button Text="取消" Command="{Binding CancelEditCommand}"/></HorizontalStackLayout>
+     </VerticalStackLayout>
+    </Border>
+   </VerticalStackLayout>
+  </VerticalStackLayout>
+ </ScrollView>
+</views:ContentPageBase>

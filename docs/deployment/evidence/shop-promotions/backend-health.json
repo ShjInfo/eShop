@@ -1,0 +1,7 @@
+{
+  "backendPath": "D:\\netmaui\\eShop\\artifacts\\bin\\PlatformAdmin.API\\debug\\PlatformAdmin.API.exe",
+  "url": "http://localhost:11632/platform-admin-api/health",
+  "status": 200,
+  "checkedAt": "2026-11-19T15:31:42.2757759+08:00",
+  "processId": 23896
+}

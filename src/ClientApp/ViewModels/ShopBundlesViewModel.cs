@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using CommunityToolkit.Mvvm.Messaging;
 using eShop.Bundles;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.Shops;
@@ -168,6 +169,7 @@ public partial class ShopBundlesViewModel(
         else Bundles[Bundles.IndexOf(existing)] = saved;
         IsEditing = false;
         Message = "商品套餐已保存。";
+        WeakReferenceMessenger.Default.Send(new eShop.ClientApp.Messages.ShopCatalogChangedMessage(CurrentShop.Id));
     }) : Task.CompletedTask;
 
     public Task DeleteAsync(ShopBundle bundle) => CanManage && Bundles.Contains(bundle) ? RunAsync(async ct =>

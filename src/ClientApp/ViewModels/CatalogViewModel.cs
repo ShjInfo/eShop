@@ -241,6 +241,17 @@ public partial class CatalogViewModel : ViewModelBase
                     else BadgeCount = Math.Max(0, message.Value);
                 });
 
+        WeakReferenceMessenger.Default.Register<CatalogViewModel, ShopCatalogChangedMessage>(this,
+            (recipient, message) =>
+            {
+                if (recipient._shopContext?.CurrentShopId == message.ShopId)
+                {
+                    recipient._publishedShopId = null;
+                    ++recipient._pageRequest; // A response started before the save is stale too.
+                    recipient._isLoadingPage = false;
+                }
+            });
+
         WeakReferenceMessenger.Default
             .Register<CatalogViewModel, NotificationCountChangedMessage>(
                 this,

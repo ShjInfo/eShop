@@ -201,6 +201,8 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddTransient<ShopSuppliersViewModel>();
         mauiAppBuilder.Services.AddTransient<ShopSuppliersView>();
         mauiAppBuilder.Services.AddTransient<ShopCouponsViewModel>();
+        mauiAppBuilder.Services.AddTransient<ShopPromotionsViewModel>();
+        mauiAppBuilder.Services.AddTransient<ShopPromotionsView>();
         mauiAppBuilder.Services.AddTransient<ShopCouponsView>();
         mauiAppBuilder.Services.AddTransient<ShopProductReviewsViewModel>();
         mauiAppBuilder.Services.AddTransient<ShopProductReviewsView>();

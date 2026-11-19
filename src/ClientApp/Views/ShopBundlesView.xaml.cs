@@ -19,7 +19,9 @@ public partial class ShopBundlesView : ContentPageBase, IQueryAttributable
     {
         _viewModel.ApplyQueryAttributes(query);
         if (_wrapped) return;
-        AdminNavigationHost.WrapChild(this, "shop-bundles");
+        AdminNavigationHost.WrapChild(this,
+            query.TryGetValue("section", out var section) && section?.ToString() == "shop-promotion-bundles"
+                ? "shop-promotion-bundles" : "shop-bundles");
         _wrapped = true;
     }
 

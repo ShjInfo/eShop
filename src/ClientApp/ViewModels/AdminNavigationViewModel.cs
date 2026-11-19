@@ -120,7 +120,7 @@ public partial class AdminNavigationViewModel : ObservableObject
     public bool ShowProductAttributes=>IsAuthorized&&SelectedKey == "product-attributes";
     public bool ShowCombinations=>IsAuthorized&&SelectedKey is "combinations" or "shop-combinations";
     public bool ShowShopSection=>IsShopAdmin&&(SelectedKey is "shop-orders" or "shop-returns" or "shop-customers" or "shop-customer-roles" or "shop-coupons" or "shop-full-reductions" or "shop-limited-discounts" or "shop-product-reviews" or "shop-product-categories" or "shop-product-tags" or "shop-product-brands"
-        ||_items.Any(item=>item.Key==SelectedKey&&item.Group=="财务管理"));
+        ||_items.Any(item=>item.Key==SelectedKey&&item.Group is "财务管理" or "促销活动"));
     public bool ShowAccessDenied=>!IsAuthorized;
     public bool SidebarVisible=>IsAuthorized&&(!IsNarrow||IsExpanded);
     public bool ScrimVisible=>IsAuthorized&&IsNarrow&&IsExpanded;
@@ -199,8 +199,14 @@ public partial class AdminNavigationViewModel : ObservableObject
             items.Add(new("shop-customers","客户列表","列表","店铺客户管理"));
             items.Add(new("shop-customer-roles","客户角色","角色","店铺客户管理"));
             items.Add(new("shop-coupons","优惠券管理","券码","促销活动","ShopCoupons"));
-            items.Add(new("shop-full-reductions","满减活动","满减","促销活动"));
-            items.Add(new("shop-limited-discounts","限时折扣","限时","促销活动"));
+            items.Add(new("shop-promotion-bundles","组 · 组合优惠","组","促销活动","ShopBundles?section=shop-promotion-bundles"));
+            items.Add(new("shop-full-reductions","满减活动","满减","促销活动","ShopPromotions?section=shop-full-reductions"));
+            items.Add(new("shop-limited-discounts","限时折扣","限折","促销活动","ShopPromotions?section=shop-limited-discounts"));
+            items.Add(new("shop-direct-discounts","直降活动","直降","促销活动","ShopPromotions?section=shop-direct-discounts"));
+            items.Add(new("shop-free-offers","免单活动","免单","促销活动","ShopPromotions?section=shop-free-offers"));
+            items.Add(new("shop-offer-previews","活动预告","预告","促销活动","ShopPromotions?section=shop-offer-previews"));
+            items.Add(new("shop-trials","尝 · 试用活动","尝","促销活动","ShopPromotions?section=shop-trials"));
+            items.Add(new("shop-lotteries","奖 · 购买抽奖","奖","促销活动","ShopPromotions?section=shop-lotteries"));
             items.Add(new("shop-product-reviews","商品评价","评价","促销活动","ShopProductReviews?manage=true"));
         }
         if(shop)

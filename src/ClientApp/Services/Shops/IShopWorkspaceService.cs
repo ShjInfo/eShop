@@ -23,7 +23,8 @@ public sealed record ShopVariantValue(Guid Id, string Attribute, string Value, d
 public sealed record ShopVariantCombination(Guid[] ValueIds, decimal PriceAdjustment);
 public sealed record ShopQuantityPrice(int MinimumQuantity, decimal UnitPrice);
 public sealed record ShopProductOffer(bool IsPercentage, decimal Discount, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
-public sealed record ShopVariantConfiguration(ShopVariantValue[] Values, ShopVariantCombination[] Combinations, ShopQuantityPrice[] QuantityPrices = null, ShopProductOffer Offer = null, bool? AllowsCoupons = null, bool? AllowsComments = null, bool? AllowsRatings = null);
+public sealed record ShopVariantConfiguration(ShopVariantValue[] Values, ShopVariantCombination[] Combinations, ShopQuantityPrice[] QuantityPrices = null, ShopProductOffer Offer = null, bool? AllowsCoupons = null, bool? AllowsComments = null, bool? AllowsRatings = null,
+    string TrialMode = null, string TrialTerms = null, bool? HasPurchaseLottery = null, string LotteryTerms = null);
 
 public sealed class ShopProduct:ObservableObject
 {

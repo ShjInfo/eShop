@@ -9,7 +9,8 @@ public partial class CatalogItem
     internal ProductDisplayInput DisplayInput => new(Price,
         Variants?.Offer is { } offer ? new(offer.IsPercentage, offer.Discount, offer.StartsAt, offer.EndsAt) : null,
         Variants?.QuantityPrices?.Select(tier => new DisplayTier(tier.MinimumQuantity, tier.UnitPrice)).ToArray(),
-        HasPriceOptions, CanUseCoupons, HasBundleOffer, TrialMode.ToString(), HasPurchaseLottery, AverageRating,
-        Variants?.AllowsRatings != false);
+        HasPriceOptions, CanUseCoupons, HasBundleOffer, Variants?.TrialMode ?? TrialMode.ToString(),
+        Variants?.HasPurchaseLottery ?? HasPurchaseLottery, AverageRating,
+        Variants?.AllowsRatings != false, Variants?.TrialTerms, Variants?.LotteryTerms);
     private ProductDisplayState DisplayState => ProductDisplayPresenter.Present(DisplayInput, _promotionAt);
 }

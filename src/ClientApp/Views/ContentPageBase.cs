@@ -87,6 +87,7 @@ public abstract class ContentPageBase : ContentPage
                 ShopProductMetadataViewModel vm=>vm.CurrentShop?.Id,
                 ShopSuppliersViewModel vm=>vm.CurrentShop?.Id,
                 ShopCouponsViewModel vm=>vm.CurrentShop?.Id,
+                ShopPromotionsViewModel vm=>vm.CurrentShop?.Id,
                 ShopBundlesViewModel vm=>vm.CurrentShop?.Id,
                 _=>null
             };

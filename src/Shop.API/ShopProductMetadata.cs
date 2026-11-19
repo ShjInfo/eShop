@@ -77,7 +77,8 @@ public static class ShopProductMetadata
     public static async Task PreserveExistingVariantsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, ShopCatalogItem item, CancellationToken ct)
     {
         var variants = item.Variants;
-        if (variants is { AllowsCoupons: not null, AllowsComments: not null, AllowsRatings: not null }) return;
+        if (variants is { AllowsCoupons: not null, AllowsComments: not null, AllowsRatings: not null,
+            TrialMode: not null, TrialTerms: not null, HasPurchaseLottery: not null, LotteryTerms: not null }) return;
         var json = await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
             "SELECT VariantConfiguration::text FROM dbo.Product WHERE Id=@Id AND NOT Deleted FOR UPDATE",
             new { item.Id }, transaction, cancellationToken: ct));
@@ -90,7 +91,11 @@ public static class ShopProductMetadata
             {
                 AllowsCoupons = variants.AllowsCoupons ?? existing.AllowsCoupons,
                 AllowsComments = variants.AllowsComments ?? existing.AllowsComments,
-                AllowsRatings = variants.AllowsRatings ?? existing.AllowsRatings
+                AllowsRatings = variants.AllowsRatings ?? existing.AllowsRatings,
+                TrialMode = variants.TrialMode ?? existing.TrialMode,
+                TrialTerms = variants.TrialTerms ?? existing.TrialTerms,
+                HasPurchaseLottery = variants.HasPurchaseLottery ?? existing.HasPurchaseLottery,
+                LotteryTerms = variants.LotteryTerms ?? existing.LotteryTerms
             };
     }
 
@@ -150,6 +155,14 @@ public static class ShopProductMetadata
         bool ValidAdjustment(decimal amount) => amount >= -maxAmount && amount <= maxAmount && decimal.Round(amount, 4) == amount;
         bool ValidPrice(decimal amount) => amount >= 0 && amount <= maxAmount;
         var tiers = config.QuantityPrices ?? [];
+        var trialMode = config.TrialMode ?? "None";
+        if (trialMode is not ("None" or "TryBeforeBuying" or "PayWhenSatisfied"))
+            throw new ArgumentException("试用活动方式无效。");
+        var trialTerms = config.TrialTerms?.Trim() ?? "";
+        var lotteryTerms = config.LotteryTerms?.Trim() ?? "";
+        if (trialTerms.Length > 2000 || lotteryTerms.Length > 2000 ||
+            (trialMode != "None" && trialTerms.Length == 0) || (config.HasPurchaseLottery == true && lotteryTerms.Length == 0))
+            throw new ArgumentException("启用尝、奖活动须填写完整规则，规则最多2000字。");
         if (tiers.Length > 100 || tiers.Any(tier => tier is null || tier.MinimumQuantity < 2
             || !ValidPrice(tier.UnitPrice) || !ValidAdjustment(tier.UnitPrice))
             || tiers.Select(tier => tier.MinimumQuantity).Distinct().Count() != tiers.Length)
@@ -224,7 +237,9 @@ public static class ShopProductMetadata
         {
             Values = config.Values.Select(x => values[x.Id]).ToArray(),
             QuantityPrices = tiers.OrderBy(tier => tier.MinimumQuantity).ToArray(),
-            Offer = offer
+            Offer = offer, TrialMode = config.TrialMode is null ? null : trialMode,
+            TrialTerms = config.TrialTerms is null ? null : trialTerms,
+            HasPurchaseLottery = config.HasPurchaseLottery, LotteryTerms = config.LotteryTerms is null ? null : lotteryTerms
         };
     }
 

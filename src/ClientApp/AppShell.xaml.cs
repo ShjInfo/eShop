@@ -122,6 +122,7 @@ public partial class AppShell : Shell
         Routing.RegisterRoute("ShopAttributeDefinitions",typeof(ShopAttributeDefinitionsView));
         Routing.RegisterRoute("ShopProductReviews",typeof(ShopProductReviewsView));
         Routing.RegisterRoute("ShopCoupons",typeof(ShopCouponsView));
+        Routing.RegisterRoute("ShopPromotions",typeof(ShopPromotionsView));
         Routing.RegisterRoute("ShopSuppliers",typeof(ShopSuppliersView));
         Routing.RegisterRoute("CurrencySettings",typeof(CurrencySettingsView));
         Routing.RegisterRoute("GovernanceCommittee", typeof(eShop.ClientApp.Views.Governance.CommitteeView));
