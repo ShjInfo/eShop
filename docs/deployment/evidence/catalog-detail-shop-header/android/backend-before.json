@@ -1,0 +1,22 @@
+[
+  {
+    "shopId": 1,
+    "revision": 1,
+    "items": [
+      {
+        "productId": 1,
+        "quantity": 2
+      }
+    ]
+  },
+  {
+    "shopId": 2,
+    "revision": 1,
+    "items": [
+      {
+        "productId": 1,
+        "quantity": 5
+      }
+    ]
+  }
+]

@@ -1,0 +1,15 @@
+{
+  "platformApi": "http://127.0.0.1:50861",
+  "commit": "d5736ba8a852728502924462af64172cf434bba5",
+  "repository": "D:\\netmaui\\eShop",
+  "backendGateway": "http://10.0.2.2:11636",
+  "capturedAt": "2026-11-20T04:53:54.3968739+08:00",
+  "device": "emulator-5554",
+  "versionCode": 116,
+  "apk": "D:\\netmaui\\eShop\\artifacts\\android-detail-shop\\build\\bin\\ClientApp\\debug_net10.0-android_android-x64\\cn.jieshanghui.app.emulatordetail-Signed.apk",
+  "abi": "x86_64",
+  "sha256": "71DE8A98251A9A72CC9938E32A8D992C0C902779F69300D839FB27C243939338",
+  "versionName": "1.0.16",
+  "applicationId": "cn.jieshanghui.app.emulatordetail",
+  "configuration": "Debug"
+}

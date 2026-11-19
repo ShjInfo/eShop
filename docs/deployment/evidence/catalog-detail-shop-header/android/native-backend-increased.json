@@ -1,0 +1,24 @@
+﻿[
+    {
+        "shopId":  1,
+        "revision":  5,
+        "items":  [
+                      {
+                          "productId":  1,
+                          "name":  "A店验收商品",
+                          "quantity":  2
+                      }
+                  ]
+    },
+    {
+        "shopId":  2,
+        "revision":  8,
+        "items":  [
+                      {
+                          "productId":  1,
+                          "name":  "B店验收商品",
+                          "quantity":  6
+                      }
+                  ]
+    }
+]
