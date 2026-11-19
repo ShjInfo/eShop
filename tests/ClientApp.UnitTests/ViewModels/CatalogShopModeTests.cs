@@ -143,6 +143,30 @@ public class CatalogShopModeTests
     }
 
     [TestMethod]
+    public async Task DetailCartActionUsesCapturedShopAndRejectsLaterShopChanges()
+    {
+        var customers = new CustomerContext();
+        customers.TrySetIdentity(customers.Current.Scope, new() { UserId = "detail-cart-user", PreferredUsername = "detail-cart-user", Name = "客户" });
+        var routes = new List<(string Route, int Shop)>();
+        var queries = new List<IDictionary<string, object>>();
+        var (vm, context, _, _) = Create(routes, detailQueries: queries, customers: customers);
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = 21 });
+        await vm.InitializeAsync();
+        await vm.ViewCatalogDetailsCommand.ExecuteAsync(vm.Products[0]);
+        var detail = queries.Single();
+        var header = (eShop.ClientApp.Models.Catalog.CatalogDetailHeader)detail["ShopHeader"];
+        Assert.AreEqual(21, header.ShopId); Assert.AreEqual("店铺 21", header.Name);
+        Assert.IsTrue(((Func<bool>)detail["CanEditShopCart"])());
+        await ((Func<Task>)detail["ShopCartAction"])();
+        Assert.AreEqual(("StoreCheckout", 21), routes.Last()); Assert.AreEqual(true, queries.Last()["lockShop"]);
+        await context.SetShopAsync(22);
+        var navigations = routes.Count;
+        await ((Func<Task>)detail["ShopCartAction"])();
+        Assert.AreEqual(navigations, routes.Count);
+        Assert.IsFalse(((Func<bool>)detail["CanEditShopCart"])());
+    }
+
+    [TestMethod]
     public async Task BundleSearchDoesNotLeakUnmatchedOrUnavailableCombinations()
     {
         var (vm, _, _, _) = Create(bundles: [
@@ -160,7 +184,8 @@ public class CatalogShopModeTests
 
     private static (CatalogViewModel Vm, ShopContext Context, List<(int, string?, int?)> Calls, List<int> CartCalls)
         Create(List<(string Route, int Shop)>? routes = null, ShopProduct? sample = null,
-            StoreBundleOption[]? bundles = null, int pageSize = 20, int productTotal = 24)
+            StoreBundleOption[]? bundles = null, int pageSize = 20, int productTotal = 24,
+            List<IDictionary<string, object>>? detailQueries = null, CustomerContext? customers = null)
     {
         var calls = new List<(int, string?, int?)>();
         var cartCalls = new List<int>();
@@ -206,11 +231,14 @@ public class CatalogShopModeTests
         var navigation = routes is null ? new MockNavigationService() : Substitution<INavigationService>((method, args) =>
         {
             if (method.Name == nameof(INavigationService.NavigateToAsync))
+            {
                 routes.Add(((string)args[0]!, (int)((IDictionary<string, object>)args[1]!)["shopId"]));
+                detailQueries?.Add((IDictionary<string, object>)args[1]!);
+            }
             return Task.CompletedTask;
         });
         return (new CatalogViewModel(environment, null!, navigation, shopContext: context,
-            shopDirectory: directory, storeCommerce: commerce), context, calls, cartCalls);
+            shopDirectory: directory, storeCommerce: commerce, customerContext: customers), context, calls, cartCalls);
     }
 
     private static T Substitution<T>(Func<MethodInfo, object?[], object?> invoke) where T : class

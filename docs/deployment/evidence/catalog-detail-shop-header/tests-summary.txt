@@ -1,0 +1,8 @@
+D:\netmaui\eShop\artifacts\catalog-merchandising-tests-fixed\bin\ClientApp.UnitTests\debug\ClientApp.UnitTests.dll (net10.0|x64) 已通过 (13s 134ms)
+
+测试运行摘要: 已通过!
+  总计: 513
+  失败: 0
+  成功: 513
+  已跳过: 0
+  持续时间: 13s 945ms

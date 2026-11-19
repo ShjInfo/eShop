@@ -1,0 +1,155 @@
+Window: "街商汇 · 正式 Catalog 验收", App: ClientApp.exe.
+	0 window (窗口) 街商汇 · 正式 Catalog 验收 Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				837 text (文本) 街商汇 · 正式 Catalog 验收 ID: AppTitle
+				24 custom (自定义)
+					838 button (按钮) 返回 ID: NavigationViewBackButton
+					25 app bar (应用栏) ID: commandBar
+						839 text (文本) 店铺购物车与订单 ID: title
+					38 custom (自定义)
+						39 pane (窗格)
+							40 group (组) ID: TopNavMenuItemsHost
+								41 tab item (选项卡项目) (selectable) MAP ID: navViewItem
+								42 tab item (选项卡项目) (selectable) CATALOG ID: navViewItem
+								43 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								44 tab item (选项卡项目) (selectable) 经营 ID: navViewItem
+						45 group (组) ID: TopFooterMenuItemsHost
+						840 custom (自定义)
+							841 pane (窗格)
+								842 pane (窗格)
+									843 pane (窗格)
+										844 pane (窗格)
+											845 text (文本) 店铺购物车与订单
+											846 text (文本) 商品按店铺分别结算，购物车保存在当前账号下。
+											849 text (文本)
+											850 text (文本)
+											851 text field (编辑) (settable, string) 店铺入口码 ID: PickupEntryCode
+											852 pane (窗格)
+												853 button (按钮) 验证入口码
+											854 pane (窗格)
+												855 text (文本) 详情加购本机验收店 20261119045645
+												856 button (按钮) 刷新购物车与订单
+												857 pane (窗格)
+													858 text (文本) 到店自提
+													859 button (切换开关) ID: CheckoutPickup
+												863 pane (窗格)
+													864 pane (窗格)
+														865 pane (窗格)
+															866 text (文本) 套餐：加购验收·头盔1件＋冰爪2件
+															867 text (文本) 加购验收·骑行头盔 × 1、加购验收·防滑冰爪 × 2
+															868 text (文本) 套餐总价：CNY ¥299.00
+															869 button (按钮) 加入套餐到购物车
+													870 text (文本) 购物车
+													871 pane (窗格)
+														872 pane (窗格)
+															873 text (文本) 加购验收·骑行头盔
+															874 text (文本) 现价：CNY ¥199.00
+															875 text (文本)
+															876 text (文本)
+															877 text (文本) 数量：12
+															878 text (文本) 小计：CNY ¥2,388.00
+															879 text (文本)
+															880 pane (窗格)
+																881 button (按钮) 减一
+																882 button (按钮) 加一
+																883 button (按钮) 移除
+														884 pane (窗格)
+															885 text (文本) 加购验收·头盔1件＋冰爪2件
+															886 text (文本) 现价：CNY ¥299.00
+															887 text (文本) 加购验收·骑行头盔 × 1、加购验收·防滑冰爪 × 2
+															888 text (文本)
+															889 text (文本) 数量：7
+															890 text (文本) 小计：CNY ¥2,093.00
+															891 text (文本)
+															892 pane (窗格)
+																893 button (按钮) 减一
+																894 button (按钮) 加一
+																895 button (按钮) 移除
+													896 pane (窗格)
+														897 text field (编辑) (settable, string) 输入本店优惠券码
+														898 button (按钮) 使用优惠券
+														899 button (按钮) 移除优惠券
+													900 text field (编辑) (settable, string) 积分抵扣（100 分抵 1 元，可留空） ID: StoreCheckoutPoints
+													901 pane (窗格)
+														902 text field (编辑) (settable, string) 输入活动码领取 POS 券
+														903 button (按钮) 领取 POS 券
+														904 button (按钮) 我的 POS 券
+													905 pane (窗格)
+														906 button (按钮) 店铺任务
+														907 button (按钮) 今日签到
+														908 button (按钮) 任务券包
+													909 pane (窗格)
+														910 text field (编辑) (settable, string) 输入本店邀请码
+														911 button (按钮) 绑定邀请
+														912 button (按钮) 我的邀请码
+													913 text field (编辑) (settable, string) 输入任务券码，下单前重新试算
+													914 text (文本)
+													915 text (文本) 商品小计：CNY ¥4,481.00
+													916 text (文本) 优惠券减免：CNY ¥0.00
+													917 text (文本) 应付金额：CNY ¥4,481.00
+													918 text (文本) 当前运费为 0，提交时将重新核对价格、优惠券和库存。
+													919 pane (窗格)
+														920 text field (编辑) (settable, string) 收件人（必填）
+														921 text field (编辑) (settable, string) 联系电话（必填）
+														922 text field (编辑) (settable, string) 完整收货地址（必填）
+													923 text (文本) 本次仅生成待付款订单，不会扣款。订单将预留库存，可在下方取消；正式支付稍后开放。
+													924 button (按钮) (disabled) 确认金额并提交待付款订单
+												860 text (文本) 我的本店订单（最近 50 笔）
+												861 pane (窗格)
+													862 text (文本) 暂无本店订单。
+										925 scroll bar (滚动条) (settable, float) 垂直 Value: 463 ID: VerticalScrollBar
+		18 title bar (标题栏) (settable, string) Value: 街商汇 · 正式 Catalog 验收
+			19 menu bar (菜单栏) 系统 ID: MenuBar
+				459 menu item (菜单项目) 系统
+			21 button (按钮) 最小化
+			22 button (按钮) 最大化
+			23 button (按钮) 关闭
+
+Document text: ```
+店铺购物车与订单
+
+MAP
+
+CATALOG
+
+我的
+
+经营
+商品按店铺分别结算，购物车保存在当前账号下。
+店铺入口码
+详情加购本机验收店 20261119045645
+到店自提
+套餐：加购验收·头盔1件＋冰爪2件
+加购验收·骑行头盔 × 1、加购验收·防滑冰爪 × 2
+套餐总价：CNY ¥299.00
+购物车
+加购验收·骑行头盔
+现价：CNY ¥199.00
+数量：11
+小计：CNY ¥2,189.00
+加购验收·头盔1件＋冰爪2件
+现价：CNY ¥299.00
+数量：7
+小计：CNY ¥2,093.00
+输入本店优惠券码
+积分抵扣（100 分抵 1 元，可留空）
+输入活动码领取 POS 券
+输入本店邀请码
+输入任务券码，下单前重新试算
+商品小计：CNY ¥4,282.00
+优惠券减免：CNY ¥0.00
+应付金额：CNY ¥4,282.00
+当前运费为 0，提交时将重新核对价格、优惠券和库存。
+收件人（必填）
+联系电话（必填）
+完整收货地址（必填）
+本次仅生成待付款订单，不会扣款。订单将预留库存，可在下方取消；正式支付稍后开放。
+我的本店订单（最近 50 笔）
+暂无本店订单。
+```

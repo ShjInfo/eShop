@@ -8,9 +8,13 @@ using eShop.StoreCommerce;
 
 namespace eShop.ClientApp.ViewModels;
 public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialogService dialogs,INavigationService navigation,
-    IIdentityService identity=null,IOpenUrlService openUrl=null):ViewModelBase(navigation)
+    IIdentityService identity=null,IOpenUrlService openUrl=null,CustomerContext customers=null):ViewModelBase(navigation)
 {
+    private CustomerContext.Scope _cartCustomerScope;
     private int? _requestedShop;
+    [ObservableProperty] private bool _isShopLocked;
+    public bool CanChooseShop => !IsShopLocked;
+    partial void OnIsShopLockedChanged(bool value) => OnPropertyChanged(nameof(CanChooseShop));
     private CancellationTokenSource _lifetime=new();
     private StoreCheckoutRequest _pending;
     private (int ShopId, Guid OrderId)? _receiptOrder;
@@ -50,29 +54,43 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     public string CheckoutPaymentHint=>Cart?.HasPaymentCashier==true
         ?"提交后生成待付款订单并打开收银台。付款前将预留库存，可在下方取消订单。"
         :"本次仅生成待付款订单，不会扣款。订单将预留库存，可在下方取消；正式支付稍后开放。";
-    partial void OnCartChanged(StoreCart value){OnPropertyChanged(nameof(HasCart));OnPropertyChanged(nameof(CanSubmit));OnPropertyChanged(nameof(TotalText));OnPropertyChanged(nameof(CheckoutPaymentHint));}
+    partial void OnCartChanged(StoreCart value)
+    {
+        OnPropertyChanged(nameof(HasCart));OnPropertyChanged(nameof(CanSubmit));OnPropertyChanged(nameof(TotalText));OnPropertyChanged(nameof(CheckoutPaymentHint));
+        if(value is null||customers is null||_cartCustomerScope is null)return;
+        if(!customers.IsCurrent(_cartCustomerScope))
+        {Cart=null;Message="账号已切换，请重新加载本店购物车。";return;}
+        if(CurrentShop is not null)customers.TrySetBasketCount(_cartCustomerScope,CurrentShop.Id,value.Items.Sum(item=>item.Quantity));
+    }
     partial void OnCurrentShopChanged(ShopDirectoryEntry value)=>OnPropertyChanged(nameof(HasShop));
     partial void OnIsWorkingChanged(bool value)=>OnPropertyChanged(nameof(CanSubmit));
     partial void OnRecipientChanged(string value)=>OnPropertyChanged(nameof(CanSubmit));
     partial void OnPhoneChanged(string value)=>OnPropertyChanged(nameof(CanSubmit));
     partial void OnAddressChanged(string value)=>OnPropertyChanged(nameof(CanSubmit));
-    public override void ApplyQueryAttributes(IDictionary<string,object> query)=>_requestedShop=query.TryGetValue("shopId",out var id)?Convert.ToInt32(id):null;
+    public override void ApplyQueryAttributes(IDictionary<string,object> query)
+    {
+        _requestedShop=ShopContext.ReadShopId(query);
+        IsShopLocked=query.TryGetValue("lockShop",out var locked)&&bool.TryParse(locked?.ToString(),out var value)&&value;
+        if(IsShopLocked&&!_requestedShop.HasValue)throw new ArgumentException("本店购物车必须指定所属店铺。");
+    }
     public override Task InitializeAsync()
     {
         if(_lifetime.IsCancellationRequested){_lifetime.Dispose();_lifetime=new();}
         return RunAsync(async ct=>
         {
             Cart=null;CurrentShop=null;Orders.Clear();Shops.Clear();Bundles.Clear();CouponInput="";
-            foreach(var shop in await service.GetCheckoutStoresAsync(ct))Shops.Add(shop);
+            foreach(var shop in await service.GetCheckoutStoresAsync(ct))
+                if(!IsShopLocked||shop.Id==_requestedShop)Shops.Add(shop);
             var selected=_requestedShop.HasValue?Shops.FirstOrDefault(x=>x.Id==_requestedShop):Shops.Count==1?Shops[0]:null;
             if(selected is not null){if(_verifiedPickupShop!=selected.Id)ClearPickup();CurrentShop=selected;await LoadAsync(ct);}
-            else { ClearReceipt();ClearPickup(); Message="请选择要查看购物车和订单的店铺。"; }
+            else { ClearReceipt();ClearPickup(); Message=IsShopLocked?"商品所属店铺暂不可访问，请返回商品列表重试。":"请选择要查看购物车和订单的店铺。"; }
         });
     }
     public void Stop()=>_lifetime.Cancel();
     private async Task RunAsync(Func<CancellationToken,Task> action)
     {
         if(IsWorking)return;IsWorking=true;Message="";
+        _cartCustomerScope=customers?.Current.Scope;
         try
         {
             if(identity is not null)
@@ -115,7 +133,7 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
         :$"订单 {order.OrderNumber}：{order.StatusText}，金额 {eShop.ClientApp.Services.Theme.CurrencyDisplayState.Current.Format(order.Total,order.CurrencyCode)}。";
     [RelayCommand] private Task OpenStoreAsync(ShopDirectoryEntry shop)=>RunAsync(async ct=>
     {
-        if(shop is null)return;
+        if(shop is null||IsShopLocked&&shop.Id!=_requestedShop)return;
         if(CurrentShop?.Id!=shop.Id){ClearReceipt();ClearPickup();}
         CurrentShop=shop;_pending=null;await LoadAsync(ct);
     });

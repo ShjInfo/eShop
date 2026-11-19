@@ -10,6 +10,35 @@ namespace ClientApp.UnitTests.ViewModels;
 public class StoreCheckoutTests
 {
     [TestMethod]
+    public async Task DetailCartIsLockedToItsShopAndStillAllowsQuantityEdits()
+    {
+        var service=new Commerce();
+        var customers=new CustomerContext();
+        customers.TrySetIdentity(customers.Current.Scope,new(){UserId="cart-count-user",PreferredUsername="cart-count-user"});
+        var vm=new StoreCheckoutViewModel(service,new Dialogs(),new MockNavigationService(),customers:customers);
+        vm.ApplyQueryAttributes(new Dictionary<string,object>{{"shopId",12},{"lockShop",true}});
+        await vm.InitializeAsync();
+        Assert.IsTrue(vm.IsShopLocked);Assert.IsFalse(vm.CanChooseShop);Assert.HasCount(1,vm.Shops);
+        Assert.AreEqual(1,customers.GetBasketCount(12));
+        await vm.OpenStoreCommand.ExecuteAsync(new ShopDirectoryEntry(13,"其他店","","",false));
+        Assert.AreEqual(12,vm.CurrentShop.Id);
+        await vm.IncreaseCommand.ExecuteAsync(vm.Cart.Items[0]);
+        Assert.AreEqual(12,service.LastShop);Assert.AreEqual(2,service.Change!.Quantity);
+        Assert.AreEqual(vm.Cart.Items.Sum(item=>item.Quantity),customers.GetBasketCount(12));
+        Assert.AreEqual(0,customers.GetBasketCount(13));
+    }
+
+    [TestMethod]
+    public async Task MissingDetailShopCannotFallBackToAnotherShopsCart()
+    {
+        var service=new Commerce();
+        var vm=new StoreCheckoutViewModel(service,new Dialogs(),new MockNavigationService());
+        vm.ApplyQueryAttributes(new Dictionary<string,object>{{"shopId",99},{"lockShop",true}});
+        await vm.InitializeAsync();
+        Assert.IsEmpty(vm.Shops);Assert.IsNull(vm.CurrentShop);Assert.IsNull(vm.Cart);
+        Assert.AreEqual(0,service.LastShop);Assert.Contains("所属店铺暂不可访问",vm.Message);
+    }
+    [TestMethod]
     public async Task SubmittingAndResumingOrderOpenServerCashierUrl()
     {
         const string paymentUrl="http://127.0.0.1:5680/pay/fixture";

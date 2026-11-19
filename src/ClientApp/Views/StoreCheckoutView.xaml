@@ -11,7 +11,7 @@
  <Grid x:Name="CheckoutSurface"><ScrollView><VerticalStackLayout Padding="20" Spacing="12" MaximumWidthRequest="900">
   <Label Text="店铺购物车与订单" FontSize="24" FontAttributes="Bold"/>
   <Label Text="商品按店铺分别结算，购物车保存在当前账号下。"/>
-  <Button Text="重新加载店铺列表" Style="{StaticResource Action}" Command="{Binding InitializeAsyncCommand}"/>
+  <Button Text="重新加载店铺列表" IsVisible="{Binding CanChooseShop}" Style="{StaticResource Action}" Command="{Binding InitializeAsyncCommand}"/>
   <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>
   <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
   <Label Text="{Binding Receipt}" LineBreakMode="WordWrap" FontAttributes="Bold"/>
@@ -20,7 +20,7 @@
    <Button Text="验证入口码" Command="{Binding EnterPickupCommand}" Style="{StaticResource Action}"/>
    <Button Text="扫店铺入口码" IsVisible="{Binding CanScanCamera}" Clicked="OnScanPickupEntry" Style="{StaticResource Action}"/>
   </HorizontalStackLayout>
-  <VerticalStackLayout BindableLayout.ItemsSource="{Binding Shops}" Spacing="8"><BindableLayout.ItemTemplate>
+  <VerticalStackLayout IsVisible="{Binding CanChooseShop}" BindableLayout.ItemsSource="{Binding Shops}" Spacing="8"><BindableLayout.ItemTemplate>
    <DataTemplate x:DataType="shop:ShopDirectoryEntry"><Button Text="{Binding Name}" Style="{StaticResource Action}" Command="{Binding OpenStoreCommand,Source={RelativeSource AncestorType={x:Type vm:StoreCheckoutViewModel}}, x:DataType=vm:StoreCheckoutViewModel}" CommandParameter="{Binding .}"/></DataTemplate>
   </BindableLayout.ItemTemplate></VerticalStackLayout>
   <VerticalStackLayout IsVisible="{Binding HasShop}" Spacing="12">

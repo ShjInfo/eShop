@@ -32,7 +32,27 @@
         BackgroundColor="Gray"
         StrokeShape="RoundRectangle 8,8,8,8"
         StrokeThickness="1">
-        <ScrollView x:Name="DetailsScroll" SizeChanged="OnDetailsSizeChanged">
+        <Grid BackgroundColor="White" RowDefinitions="Auto,*">
+        <Grid Padding="12,8" ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
+            <ImageButton Source="arrow_left.png" WidthRequest="32" HeightRequest="32" BackgroundColor="Transparent"
+                         Command="{Binding DismissCommand}" SemanticProperties.Description="返回商品列表"/>
+            <Grid Grid.Column="1" WidthRequest="36" HeightRequest="36" BackgroundColor="{Binding HeaderAccent}">
+                <Label Text="{Binding HeaderInitial}" IsVisible="{Binding UseHeaderInitial}" TextColor="White"
+                       FontSize="18" HorizontalTextAlignment="Center" VerticalTextAlignment="Center"/>
+                <Image Source="{Binding HeaderLogo}" Aspect="AspectFit" SemanticProperties.Description="所属店铺 Logo"/>
+            </Grid>
+            <Label Grid.Column="2" Text="{Binding HeaderName}" FontSize="16" FontAttributes="Bold"
+                   LineBreakMode="TailTruncation" VerticalOptions="Center" SemanticProperties.Description="商品所属店铺"/>
+            <Label Grid.Column="3" Text="{Binding DetailCustomerName}" FontSize="12" VerticalOptions="Center"/>
+            <views:BadgeView Grid.Column="4" IsVisible="{Binding IsShopProduct}" Text="{Binding ShopCartBadgeText}"
+                             IsBadgeVisible="{Binding HasShopCartItems}" BadgeColor="#155E63" TextColor="White" VerticalOptions="Center">
+                <ImageButton Source="title_cart_outline.png" WidthRequest="40" HeightRequest="40" Padding="8"
+                             BackgroundColor="Transparent" SemanticProperties.Description="本店购物车"
+                             ToolTipProperties.Text="打开本店购物车，可编辑商品数量"
+                             IsEnabled="{Binding CanEditShopCart}" Command="{Binding ViewShopCartCommand}"/>
+            </views:BadgeView>
+        </Grid>
+        <ScrollView Grid.Row="1" x:Name="DetailsScroll" SizeChanged="OnDetailsSizeChanged">
         <Grid
             Padding="16"
             BackgroundColor="White"
@@ -48,16 +68,6 @@
                     HorizontalOptions="Center"
                     VerticalOptions="Center"
                     Source="{Binding CatalogItem.PictureUri, Mode=OneWay, Converter={StaticResource ProductPictureSource}}" />
-                <ImageButton
-                    Aspect="AspectFill"
-                    BackgroundColor="White"
-                    Command="{Binding DismissCommand, Mode=OneTime}"
-                    CornerRadius="16"
-                    HeightRequest="32"
-                    HorizontalOptions="Start"
-                    Source="arrow_left.png"
-                    VerticalOptions="Start"
-                    WidthRequest="32" />
             </Grid>
 
             <Label
@@ -131,5 +141,6 @@
             </VerticalStackLayout>
         </Grid>
         </ScrollView>
+        </Grid>
     </Border>
 </views:ContentPageBase>

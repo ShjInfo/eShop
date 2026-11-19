@@ -15,6 +15,24 @@ public partial class CatalogViewModel
         return NavigationService.NavigateToAsync("ViewCatalogItem", new Dictionary<string, object>
         {
             ["CatalogItem"] = item, ["shopId"] = item.ShopId,
+            ["ShopHeader"] = new CatalogDetailHeader(item.ShopId,
+                item.ShopId > 0 ? _shopContext.CurrentShop.Name : PlatformName,
+                item.ShopId > 0 ? StorefrontLogo : ImageSource.FromFile(ShopLogo),
+                item.ShopId > 0 ? StorefrontAccent : Colors.Transparent),
+            ["ReadShopCartCount"] = (Func<int>)(() => _customers.IsCurrent(customer) && _shopContext?.CurrentShopId == shop
+                ? _customers.GetBasketCount(item.ShopId) : 0),
+            ["CanEditShopCart"] = (Func<bool>)(() => item.ShopId > 0 && customer.IsAuthenticated &&
+                _customers.IsCurrent(customer) && _shopContext?.CurrentShopId == shop),
+            ["ShopCartAction"] = (Func<Task>)(async () =>
+            {
+                if (item.ShopId <= 0 || !customer.IsAuthenticated || !_customers.IsCurrent(customer) || _shopContext?.CurrentShopId != shop)
+                    return;
+                // Dismiss the detail modal before showing the editable, explicitly scoped cart.
+                await NavigationService.PopAsync();
+                if (!_customers.IsCurrent(customer) || _shopContext?.CurrentShopId != shop) return;
+                await NavigationService.NavigateToAsync("StoreCheckout", new Dictionary<string, object>
+                { ["shopId"] = item.ShopId, ["lockShop"] = true });
+            }),
             ["AddAction"] = (Func<Task>)(async () =>
             {
                 if (!_customers.IsCurrent(customer) || _shopContext?.CurrentShopId != shop)

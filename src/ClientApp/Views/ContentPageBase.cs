@@ -88,6 +88,7 @@ public abstract class ContentPageBase : ContentPage
                 ShopSuppliersViewModel vm=>vm.CurrentShop?.Id,
                 ShopCouponsViewModel vm=>vm.CurrentShop?.Id,
                 ShopPromotionsViewModel vm=>vm.CurrentShop?.Id,
+                CatalogItemViewModel vm=>vm.DetailShopId,
                 ShopBundlesViewModel vm=>vm.CurrentShop?.Id,
                 _=>null
             };

@@ -1,0 +1,198 @@
+Window: "街商汇 · 正式 Catalog 验收", App: ClientApp.exe.
+	0 window (窗口) 街商汇 · 正式 Catalog 验收 Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				24 custom (自定义)
+					25 app bar (应用栏) ID: commandBar
+						26 custom (自定义)
+							27 pane (窗格)
+								481 pane (窗格)
+									482 text (文本) 详
+									483 image (图像)
+								484 text (文本) 详情加购本机验收店 20261119045645
+								30 text (文本) shjinfo
+								31 pane (窗格)
+									32 button (按钮) 购物车
+										33 image (图像)
+									485 text (文本) 18
+								34 pane (窗格)
+									35 button (按钮) 消息通知
+										36 image (图像)
+								37 button (按钮) 退出登录
+					38 custom (自定义)
+						39 pane (窗格)
+							40 group (组) ID: TopNavMenuItemsHost
+								41 tab item (选项卡项目) (selectable) MAP ID: navViewItem
+								42 tab item (选项卡项目) (selectable) CATALOG ID: navViewItem
+								43 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								44 tab item (选项卡项目) (selectable) 经营 ID: navViewItem
+						45 group (组) ID: TopFooterMenuItemsHost
+						46 custom (自定义)
+							47 pane (窗格)
+								48 pane (窗格)
+									486 pane (窗格)
+										487 pane (窗格)
+											488 image (图像) 店铺封面
+										489 pane (窗格)
+											490 text (文本) 详
+											491 image (图像) 店铺 Logo
+										492 text (文本) 详情加购本机验收店 20261119045645
+										493 button (按钮) 返回平台主页
+										494 pane (窗格)
+											495 text (文本)
+											496 text (文本)
+											497 pane (窗格)
+									49 pane (窗格)
+										50 pane (窗格)
+											51 pane (窗格)
+												52 text field (编辑) (settable, string) 商品搜索输入框
+												53 pane (窗格) 打开扫码相机
+													54 image (图像)
+												55 button (按钮) 查找商品
+													56 image (图像)
+												57 button (按钮)
+													58 image (图像)
+												59 pane (窗格)
+													60 pane (窗格)
+														61 text (文本) 商品
+														62 text (文本) >
+											63 custom (自定义)
+												64 pane (窗格)
+										498 list (列表)
+											499 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												500 custom (自定义)
+													501 pane (窗格)
+														502 pane (窗格)
+															503 image (图像)
+															504 text (文本) 加购验收·防滑冰爪
+															505 pane (窗格)
+																506 text (文本) ¥
+																507 text (文本) 59.90
+																508 text (文本) 售价
+																509 text (文本) CNY
+															510 pane (窗格)
+																511 pane (窗格)
+																512 text (文本) 暂无评价
+															513 pane (窗格)
+																514 text (文本) 暂无活动
+														515 pane (窗格)
+															516 button (按钮) 加入购物车
+																517 image (图像)
+											518 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												519 custom (自定义)
+													520 pane (窗格)
+														521 pane (窗格)
+															522 image (图像)
+															523 text (文本) 加购验收·骑行头盔
+															524 pane (窗格)
+																525 text (文本) ¥
+																526 text (文本) 199.00
+																527 text (文本) 售价
+																528 text (文本) CNY
+															529 pane (窗格)
+																530 pane (窗格)
+																531 text (文本) 暂无评价
+															532 pane (窗格)
+																533 text (文本) 暂无活动
+														534 pane (窗格)
+															535 button (按钮) 加入购物车
+																536 image (图像)
+											537 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												538 custom (自定义)
+													539 pane (窗格)
+														540 pane (窗格)
+															541 image (图像)
+															542 text (文本) 加购验收·头盔1件＋冰爪2件
+															543 pane (窗格)
+																544 text (文本) ¥
+																545 text (文本) 299.00
+																546 text (文本) 售价
+																547 text (文本) CNY
+															548 pane (窗格)
+																549 pane (窗格)
+																	550 text (文本) 可按组合价购买，具体组合商品及价格以组合详情为准。
+																551 text (文本) 暂无评价
+															552 pane (窗格)
+																553 text (文本) 暂无活动
+														554 pane (窗格)
+															555 button (按钮) 加入购物车
+																556 image (图像)
+				557 text (文本) 街商汇 · 正式 Catalog 验收 ID: AppTitle
+				558 custom (自定义)
+					559 custom (自定义)
+						560 pane (窗格)
+							561 pane (窗格)
+								562 pane (窗格)
+									563 button (按钮) 返回商品列表
+										564 image (图像)
+									565 pane (窗格)
+										566 text (文本) 详
+										567 image (图像) 所属店铺 Logo
+									568 text (文本) 商品所属店铺
+									569 text (文本) shjinfo
+									570 pane (窗格)
+										571 button (按钮) 本店购物车
+											572 image (图像)
+										573 text (文本) 18
+								574 pane (窗格)
+									575 pane (窗格)
+										576 pane (窗格)
+											577 image (图像)
+										578 text (文本) 加购验收·骑行头盔
+										579 text (文本)
+										580 text (文本)
+										581 pane (窗格)
+											582 text (文本) CNY ¥199.00
+											583 text (文本) 售价
+										584 button (按钮) 加入购物车
+										585 pane (窗格)
+											586 text (文本)
+											587 pane (窗格)
+												588 text (文本) ★★★★★
+												589 text (文本) 暂无评价
+											590 text (文本) 促销活动详情
+											591 pane (窗格)
+												592 pane (窗格)
+													593 text (文本) 促销活动
+													594 text (文本) 本商品暂无已配置的促销活动。
+		18 title bar (标题栏) (settable, string) Value: 街商汇 · 正式 Catalog 验收
+			19 menu bar (菜单栏) 系统 ID: MenuBar
+				459 menu item (菜单项目) 系统
+			21 button (按钮) 最小化
+			22 button (按钮) 最大化
+			23 button (按钮) 关闭
+
+Document text: ```
+详
+详情加购本机验收店 20261119045645
+shjinfo
+18
+
+MAP
+
+CATALOG
+
+我的
+
+经营
+输入搜索内容
+商品
+>
+加购验收·防滑冰爪
+¥
+59.90
+售价
+CNY
+★★★★★
+暂无活动
+加购验收·骑行头盔
+199.00
+加购验收·头盔1件＋冰爪2件
+299.00
+组
+```
