@@ -14,6 +14,26 @@ namespace ClientApp.UnitTests.ViewModels;
 public sealed class CurrencySettingsTests
 {
     [TestMethod]
+    public void ProductPricePartsKeepConfiguredConversionAndCurrencyPrecision()
+    {
+        var state=CurrencyDisplayState.Current;var old=state.Configuration;var code=state.CurrencyCode;var shop=state.ShopId;
+        try
+        {
+            state.Apply(Config(),"USD");
+            var values=new object[]{100m,state.Revision};
+            object Part(MoneyDisplayPart part)=>new MoneyConverter(part:part).Convert(values,typeof(string),null!,CultureInfo.CurrentCulture);
+            Assert.AreEqual("$",Part(MoneyDisplayPart.Symbol));
+            Assert.AreEqual(20m.ToString("F2",CultureInfo.CurrentCulture),Part(MoneyDisplayPart.Amount));
+            Assert.AreEqual("USD",Part(MoneyDisplayPart.CurrencyCode));
+            Assert.AreEqual(state.Format(100),Part(MoneyDisplayPart.Full));
+            state.Apply(Config(),"JPY");
+            Assert.AreEqual("JPY",Part(MoneyDisplayPart.CurrencyCode));
+            Assert.AreEqual(2000m.ToString("F0",CultureInfo.CurrentCulture),Part(MoneyDisplayPart.Amount));
+        }
+        finally{state.Apply(old,code,shop);}
+    }
+
+    [TestMethod]
     public async Task LatestRatesFillDraftAndRetainManualEditingAndExistingValuesOnFailure()
     {
         var state=CurrencyDisplayState.Current;var old=state.Configuration;var code=state.CurrencyCode;var shop=state.ShopId;

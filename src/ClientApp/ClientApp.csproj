@@ -435,6 +435,8 @@
   </Target>
   <ItemGroup>
     <Compile Include="../Shared/ShopCapabilityContracts.cs" Link="Models/ShopCapabilityContracts.cs" />
+    <Compile Include="../Shared/ProductDisplay.cs" Link="Models/ProductDisplay.cs" />
+    <Compile Include="../Shared/CatalogPreviewData.cs" Link="Models/CatalogPreviewData.cs" />
     <Compile Include="../Shared/ShopOperationsContracts.cs" Link="Models/ShopOperationsContracts.cs" />
     <Compile Include="../Shared/ShopSalesContracts.cs" Link="Models/ShopSalesContracts.cs" />
     <Compile Include="../Shop.API/Operations/ShopPosContracts.cs" Link="Models/ShopPosContracts.cs" />

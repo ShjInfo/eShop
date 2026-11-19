@@ -1,82 +1,94 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-
 <ContentView
     x:Class="eShop.ClientApp.Views.Templates.ProductTemplate"
+    x:Name="ProductCard"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme"
     xmlns:models="clr-namespace:eShop.ClientApp.Models.Catalog"
+    xmlns:templates="clr-namespace:eShop.ClientApp.Views.Templates"
     x:DataType="models:CatalogItem"
-    HeightRequest="260">
-    <ContentView.Resources>
-        <ResourceDictionary>
-
-            <Style x:Key="ProductNameStyle" TargetType="{x:Type Label}">
-                <Setter Property="FontFamily" Value="Montserrat-Regular" />
-                <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
-                <Setter Property="HorizontalOptions" Value="Center" />
-                <Setter Property="Margin" Value="0, 12, 0, 6" />
-            </Style>
-
-            <Style x:Key="ProductPriceStyle" TargetType="{x:Type Label}">
-                <Setter Property="FontAttributes" Value="Bold" />
-                <Setter Property="FontFamily" Value="Montserrat-Regular" />
-                <Setter Property="FontSize" Value="{StaticResource MidMediumSize}" />
-                <Setter Property="HorizontalOptions" Value="Center" />
-                <Setter Property="Margin" Value="0, 6, 0, 12" />
-            </Style>
-
-        </ResourceDictionary>
-    </ContentView.Resources>
-    <ContentView.Content>
-        <Grid Margin="0" Padding="10" ColumnSpacing="10" ColumnDefinitions="*,Auto"
-              RowDefinitions="Auto,*">
-            <!--  IMAGE  -->
-            <Border
-                Grid.Row="0"
-                Grid.Column="0"
-                Grid.ColumnSpan="2"
-                Margin="16"
-                BackgroundColor="Gray"
-                HeightRequest="150"
-                StrokeShape="RoundRectangle 8,8,8,8"
-                StrokeThickness="1"
-                VerticalOptions="Start"
-                WidthRequest="150">
-                <Image Aspect="AspectFill" Source="{Binding PictureUri, Mode=OneTime, Converter={StaticResource ProductPictureSource}}" />
+    Margin="4" MinimumHeightRequest="350">
+    <Border Stroke="{AppThemeBinding Light=#ECECEC, Dark=#38413B}" StrokeThickness="1"
+            StrokeShape="RoundRectangle 12" BackgroundColor="{AppThemeBinding Light=White, Dark=#202520}">
+        <Grid>
+        <Grid Padding="10" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="7">
+            <Border Grid.Row="0" HeightRequest="{Binding Width, Source={RelativeSource Self}, x:DataType=Border}"
+                    BackgroundColor="#F6F6F6" StrokeShape="RoundRectangle 8" StrokeThickness="0">
+                <Image Aspect="AspectFit"
+                       Source="{Binding PictureUri, Converter={StaticResource ProductPictureSource}}">
+                    <FlyoutBase.ContextFlyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="复制商品链接" Clicked="CopyProductLinkClicked" />
+                        </MenuFlyout>
+                    </FlyoutBase.ContextFlyout>
+                </Image>
             </Border>
-
-            <!--  NAME  -->
-            <Label
-                Grid.Row="2"
-                Grid.Column="0"
-                HorizontalOptions="Fill"
-                Style="{StaticResource ProductNameStyle}"
-                Text="{Binding Name, Mode=OneTime, Converter={StaticResource ToUpperConverter}}"
-                VerticalTextAlignment="Start"
-                VerticalOptions="Start"
-                />
-            <!--  PRICE  -->
-            <Label
-                Grid.Row="1"
-                Grid.Column="1"
-                MaxLines="1"
-                Style="{StaticResource ProductPriceStyle}"
-                VerticalTextAlignment="Start">
-                <Label.FormattedText>
-                    <FormattedString>
-                        <Span Text="{money:Money Price}" />
-                    </FormattedString>
-                </Label.FormattedText>
-            </Label>
+            <Label Grid.Row="1" Text="{Binding Name}" FontSize="14" FontAttributes="Bold"
+                   MaxLines="1" LineBreakMode="TailTruncation" ToolTipProperties.Text="{Binding Name}" />
+            <FlexLayout Grid.Row="2" Direction="Row" Wrap="Wrap" AlignItems="End">
+                <Label Text="{money:Money DisplayPrice, Part=Symbol}" FontSize="14"
+                       TextColor="{AppThemeBinding Light=#E1251B, Dark=#FF9EAB}" Margin="0,0,1,4" />
+                <Label Text="{money:Money DisplayPrice, Part=Amount}" FontSize="26" FontAttributes="Bold"
+                       TextColor="{AppThemeBinding Light=#E1251B, Dark=#FF9EAB}" Margin="0,0,5,0" />
+                <Label Text="{money:Money Price, Part=Amount}" IsVisible="{Binding HasActiveOffer}"
+                       TextDecorations="Strikethrough" FontSize="11" Margin="0,0,5,5"
+                       SemanticProperties.Description="原价"
+                       TextColor="{AppThemeBinding Light=#888888, Dark=#BBC8C0}" />
+                <Label Text="{Binding PriceCaption}" FontSize="11" TextColor="{AppThemeBinding Light=#E1251B, Dark=#FF9EAB}" Margin="0,0,5,5" />
+                <Label Text="{money:Money DisplayPrice, Part=CurrencyCode}" FontSize="10"
+                       TextColor="{AppThemeBinding Light=#888888, Dark=#BBC8C0}" Margin="0,0,0,5" />
+            </FlexLayout>
+            <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                <FlexLayout Direction="Row" Wrap="Wrap" AlignItems="Start"
+                            BindableLayout.ItemsSource="{Binding BenefitTags}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="models:CatalogBenefitTag">
+                            <Border Padding="4,3" Margin="0,0,3,4" StrokeThickness="0" StrokeShape="RoundRectangle 4"
+                                    BackgroundColor="{AppThemeBinding Light=#FFF0F2, Dark=#40232C}">
+                                <Label Text="{Binding Label}" ToolTipProperties.Text="{Binding Description}"
+                                       SemanticProperties.Description="{Binding Description}"
+                                       FontSize="10" TextColor="{AppThemeBinding Light=#D92B43, Dark=#FFB4C2}" />
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </FlexLayout>
+                <Label Grid.Column="1" FontSize="14" VerticalOptions="Start" Margin="0,1,0,0"
+                       ToolTipProperties.Text="{Binding RatingDescription}" SemanticProperties.Description="{Binding RatingDescription}">
+                    <Label.FormattedText>
+                        <FormattedString>
+                            <Span Text="{Binding LitRatingStars}" TextColor="#D99A1A" />
+                            <Span Text="{Binding UnlitRatingStars}" TextColor="{AppThemeBinding Light=#D1D5DB, Dark=#65736B}" />
+                        </FormattedString>
+                    </Label.FormattedText>
+                </Label>
+            </Grid>
+            <FlexLayout Grid.Row="4" Direction="Row" Wrap="Wrap" AlignItems="Center">
+                <Label Text="{Binding PromotionNote}" FontSize="10" Margin="0,0,5,0" LineBreakMode="WordWrap"
+                       TextColor="{AppThemeBinding Light=#777777, Dark=#BBC8C0}" />
+                <HorizontalStackLayout Spacing="3" IsVisible="{Binding HasCountdown}"
+                                       ToolTipProperties.Text="{Binding CountdownDescription}">
+                    <Label Text="◷" FontSize="14" TextColor="#29965A" VerticalOptions="Center" />
+                    <Label Text="{Binding CountdownDaysText}" FontSize="10" VerticalOptions="Center"
+                           TextColor="{AppThemeBinding Light=#777777, Dark=#BBC8C0}" />
+                    <templates:LedCountdownView Text="{Binding CountdownClockText}" WidthRequest="74" HeightRequest="18"
+                        SemanticProperties.Description="{Binding CountdownDescription}" />
+                </HorizontalStackLayout>
+            </FlexLayout>
         </Grid>
-    </ContentView.Content>
-    <VisualStateManager.VisualStateGroups>
-        <VisualStateGroup Name="CommonStates">
-            <VisualState Name="Selected">
-                <VisualState.Setters>
-                    <Setter Property="BackgroundColor" Value="Transparent" />
-                </VisualState.Setters>
-            </VisualState>
-        </VisualStateGroup>
-    </VisualStateManager.VisualStateGroups>
+        <AbsoluteLayout ZIndex="100" Margin="0,0,8,6" InputTransparent="True" CascadeInputTransparent="False">
+            <ImageButton x:Name="QuickAddButton" Source="catalog_add.png" Opacity="0.72"
+                    AbsoluteLayout.LayoutBounds="1,1,26,26" AbsoluteLayout.LayoutFlags="PositionProportional"
+                    WidthRequest="26" HeightRequest="26" CornerRadius="13" Padding="6" MinimumWidthRequest="26" MinimumHeightRequest="26"
+                    BackgroundColor="#E8F5EC" BorderWidth="1" BorderColor="#A3CBB0"
+                    ToolTipProperties.Text="加入购物车" SemanticProperties.Description="加入购物车"
+                    Command="{Binding AddToCartCommand, Source={x:Reference ProductCard}, x:DataType=templates:ProductTemplate}"
+                    CommandParameter="{Binding .}">
+                <ImageButton.GestureRecognizers>
+                    <PointerGestureRecognizer PointerEntered="AddPointerEntered" PointerExited="AddPointerExited" />
+                </ImageButton.GestureRecognizers>
+            </ImageButton>
+        </AbsoluteLayout>
+        </Grid>
+    </Border>
 </ContentView>

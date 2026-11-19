@@ -384,7 +384,7 @@
         <CollectionView
             x:Name="Products"
             Grid.Row="1"
-            ItemSizingStrategy="MeasureFirstItem"
+            ItemSizingStrategy="MeasureAllItems"
             ItemsSource="{Binding Products, Mode=OneWay}"
             RemainingItemsThreshold="4"
             RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}"
@@ -411,7 +411,7 @@
                                 <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E4F5EB, Dark=#17382A}" />
                             </DataTrigger>
                         </Border.Triggers>
-                        <templates:ProductTemplate />
+                        <templates:ProductTemplate AddToCartCommand="{Binding AddCatalogToCartCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}" />
                     </Border>
                 </DataTemplate>
             </CollectionView.ItemTemplate>

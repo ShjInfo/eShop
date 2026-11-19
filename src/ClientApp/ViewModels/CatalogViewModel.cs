@@ -926,7 +926,8 @@ public partial class CatalogViewModel : ViewModelBase
             Data = page.Data.Where(product => product.Published).Select(product => new CatalogItem
             {
                 Id = product.Id, ProductKey = product.ProductKey, ShopId = shopId, Name = product.Name,
-                Description = product.Description, Price = product.Price, AvailableStock = product.AvailableStock,
+                Description = product.Description, Price = product.Price, Variants = product.Variants,
+                AvailableStock = product.AvailableStock,
                 CatalogTypeId = product.CatalogTypeId, CatalogBrandId = product.CatalogBrandId, Tags = product.Tags
             }).ToList()
         };

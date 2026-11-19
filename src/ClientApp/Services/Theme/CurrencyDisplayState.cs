@@ -37,11 +37,12 @@ public sealed class MoneyExtension:IMarkupExtension<BindingBase>
     public string Path {get;set;}
     public string Prefix {get;set;}="";
     public bool Edit {get;set;}
+    public MoneyDisplayPart Part {get;set;}
     public string SourceCurrencyPath {get;set;}
     public Type CurrencyAncestorType {get;set;}
     public BindingBase ProvideValue(IServiceProvider serviceProvider)
     {
-        var binding=new MultiBinding{Mode=Edit?BindingMode.TwoWay:BindingMode.OneWay,Converter=new MoneyConverter(Edit,Prefix)};
+        var binding=new MultiBinding{Mode=Edit?BindingMode.TwoWay:BindingMode.OneWay,Converter=new MoneyConverter(Edit,Prefix,Part)};
         binding.Bindings.Add(new Binding(Path,mode:Edit?BindingMode.TwoWay:BindingMode.OneWay));
         binding.Bindings.Add(new Binding(nameof(CurrencyDisplayState.Revision),source:CurrencyDisplayState.Current,mode:BindingMode.OneWay));
         if(SourceCurrencyPath is not null)binding.Bindings.Add(new Binding(SourceCurrencyPath,mode:BindingMode.OneWay,
@@ -50,14 +51,26 @@ public sealed class MoneyExtension:IMarkupExtension<BindingBase>
     }
     object IMarkupExtension.ProvideValue(IServiceProvider serviceProvider)=>ProvideValue(serviceProvider);
 }
-public sealed class MoneyConverter(bool edit=false,string prefix=""):IMultiValueConverter
+public enum MoneyDisplayPart { Full, Amount, Symbol, CurrencyCode }
+
+public sealed class MoneyConverter(bool edit=false,string prefix="",MoneyDisplayPart part=MoneyDisplayPart.Full):IMultiValueConverter
 {
     public object Convert(object[] values,Type targetType,object parameter,CultureInfo culture)
     {
         if(values.Length==0||values[0] is null||values[0]==BindableProperty.UnsetValue)return "";
         if(values.Length>2&&(values[2] is not string sourceCode||string.IsNullOrWhiteSpace(sourceCode)))return "";
         if(!decimal.TryParse(System.Convert.ToString(values[0],CultureInfo.CurrentCulture),out var amount))return values[0];
-        try{return prefix+CurrencyDisplayState.Current.Format(amount,values.Length>2?values[2] as string??"CNY":"CNY",edit);}
+        try
+        {
+            var state=CurrencyDisplayState.Current;
+            var formatted=state.Format(amount,values.Length>2?values[2] as string??"CNY":"CNY",edit||part==MoneyDisplayPart.Amount);
+            return prefix+(part switch
+            {
+                MoneyDisplayPart.Symbol=>state.Configuration.Currencies.Single(row=>row.Code==state.CurrencyCode).Symbol,
+                MoneyDisplayPart.CurrencyCode=>state.CurrencyCode,
+                _=>formatted
+            });
+        }
         catch(InvalidOperationException ex){return ex.Message;}
         catch(OverflowException){return "金额超出显示范围。";}
     }

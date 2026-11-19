@@ -26,6 +26,7 @@ public partial class CatalogView
     private bool _openingScanner;
     private bool _openingPos;
     private bool _catalogVisible;
+    private Microsoft.Maui.Dispatching.IDispatcherTimer _promotionTimer;
     private readonly CatalogViewModel _viewModel;
     private CancellationTokenSource _messagePolling;
     private async Task PollMessagesAsync(CancellationToken ct)
@@ -152,6 +153,7 @@ public partial class CatalogView
         _catalogVisible = true;
         _viewModel.PropertyChanged -= OnCatalogChanged;
         _viewModel.PropertyChanged += OnCatalogChanged;
+        SchedulePromotionRefresh();
         AttachCatalogTab();
         var isAndroid = DeviceInfo.Platform == DevicePlatform.Android;
         _messagePolling?.Cancel();
@@ -207,6 +209,7 @@ public partial class CatalogView
     protected override void OnDisappearing()
     {
         _catalogVisible = false;
+        _promotionTimer?.Stop();
         _viewModel.PropertyChanged -= OnCatalogChanged;
         DetachCatalogTab();
         base.OnDisappearing();
@@ -239,6 +242,7 @@ public partial class CatalogView
 
     private void OnCatalogChanged(object sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(CatalogViewModel.Products)) SchedulePromotionRefresh();
         if (args.PropertyName == nameof(CatalogViewModel.IsCashierMode) && _viewModel.IsCashierMode)
             _ = Dispatcher.DispatchAsync(OpenCurrentShopPosAsync);
         if (args.PropertyName == nameof(CatalogViewModel.FocusedProduct) &&

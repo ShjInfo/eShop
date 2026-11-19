@@ -1,0 +1,42 @@
+[
+  {
+    "kind": "preview-watch",
+    "url": "http://localhost:11632/platform-admin-api/share/preview/2026-11-19/products/100",
+    "status": 200,
+    "name": "冒险家 GPS 运动手表 · 户外多功能长续航版",
+    "price": "80.00",
+    "matches": true
+  },
+  {
+    "kind": "preview-bundle",
+    "url": "http://localhost:11632/platform-admin-api/share/preview/2026-11-19/products/107",
+    "status": 200,
+    "name": "骑行组合 · 头盔 + 防滑冰爪",
+    "price": "258.90",
+    "matches": true
+  },
+  {
+    "kind": "platform-product",
+    "url": "http://localhost:11632/platform-admin-api/share/catalog/products/100",
+    "status": 200,
+    "name": "EcoLite Trekking Poles",
+    "price": "79.99",
+    "matches": true
+  },
+  {
+    "kind": "shop-product",
+    "url": "http://localhost:11632/platform-admin-api/share/shops/2/products/1",
+    "status": 200,
+    "name": "加购验收·骑行头盔",
+    "price": "199.00",
+    "matches": true
+  },
+  {
+    "kind": "shop-bundle",
+    "url": "http://localhost:11632/platform-admin-api/share/shops/2/bundles/1",
+    "status": 200,
+    "name": "加购验收·头盔1件＋冰爪2件",
+    "price": "299.00",
+    "matches": true
+  }
+]

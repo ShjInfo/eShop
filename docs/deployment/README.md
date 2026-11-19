@@ -181,3 +181,5 @@ curl -sk https://127.0.0.1/identity/.well-known/openid-configuration -H 'Host: j
 公开详情支持登录后单品加一、组合整组加购；数量提示区分单品件数、组合组数和展开后的实物总件数。Chrome、本机真实后端和独立 PostgreSQL 读取已复验，相关测试 12/12 通过。
 
 详见[功能、配置及验收证据](product-share-cart.md)。华为云 443 继续搁置。
+
+客户端卡片、图片右键复制链接及 Windows Debug 预览的对应验收，见[客户端商品卡片与分享链接](client-product-cards.md)。

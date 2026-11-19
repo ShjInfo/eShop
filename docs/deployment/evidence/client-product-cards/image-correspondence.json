@@ -1,0 +1,16 @@
+[
+  {
+    "productId": 100,
+    "sourceImage": "fake_product_01.png",
+    "url": "http://localhost:11632/platform-admin-api/share/preview/2026-11-19/products/100?image=1",
+    "sha256": "1FF208BE4249557FAADEE774B027FB5A19ED7EE41352412D1068A2C0A13D2FC5",
+    "matches": true
+  },
+  {
+    "productId": 107,
+    "sourceImage": "fake_product_02.png",
+    "url": "http://localhost:11632/platform-admin-api/share/preview/2026-11-19/products/107?image=1",
+    "sha256": "2D4035414FE802F8D36123AE4A1B0C10CA9DDA1BB9F905D6D54B8A9C6E7861F8",
+    "matches": true
+  }
+]
