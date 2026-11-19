@@ -388,10 +388,7 @@
             ItemsSource="{Binding Products, Mode=OneWay}"
             RemainingItemsThreshold="4"
             RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}"
-            SelectedItem="{Binding SelectedProduct, Mode=TwoWay}"
-            SelectionChangedCommand="{Binding ViewCatalogItemCommand, Mode=OneTime}"
-            SelectionChangedCommandParameter="{Binding SelectedItem, Source={RelativeSource Self}, x:DataType=CollectionView}"
-            SelectionMode="Single"
+            SelectionMode="None"
             VerticalScrollBarVisibility="Never">
             <CollectionView.EmptyView>
                 <Label
@@ -411,7 +408,9 @@
                                 <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E4F5EB, Dark=#17382A}" />
                             </DataTrigger>
                         </Border.Triggers>
-                        <templates:ProductTemplate AddToCartCommand="{Binding AddCatalogToCartCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}" />
+                        <templates:ProductTemplate
+                            OpenDetailsCommand="{Binding ViewCatalogDetailsCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}"
+                            AddToCartCommand="{Binding AddCatalogToCartCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}" />
                     </Border>
                 </DataTemplate>
             </CollectionView.ItemTemplate>

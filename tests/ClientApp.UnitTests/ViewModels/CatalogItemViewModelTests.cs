@@ -59,4 +59,39 @@ public class CatalogItemViewModelTests
         Assert.IsTrue(messageReceived);
     }
 
+    [TestMethod]
+    public async Task ShopDetailsUseOriginatingCatalogAddActionInsteadOfPlatformBasket()
+    {
+        var vm = new CatalogItemViewModel(_appEnvironmentService, _navigationService);
+        var calls = 0;
+        vm.ApplyQueryAttributes(new Dictionary<string, object>
+        {
+            ["CatalogItem"] = new CatalogItem { Id = 0, ShopId = 21, Price = 299 },
+            ["AddAction"] = (Func<Task>)(() => { calls++; return Task.CompletedTask; })
+        });
+        await vm.AddCatalogItemCommand.ExecuteAsync(null);
+        Assert.AreEqual(1, calls);
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["CatalogItem"] = new CatalogItem { ShopId = 22 } });
+        await vm.AddCatalogItemCommand.ExecuteAsync(null);
+        Assert.AreEqual(1, calls);
+        Assert.Contains("所属店铺", vm.Message);
+    }
+
+    [TestMethod]
+    public void ActivityDetailsRefreshAtOfferBoundaryAndStopObservingAfterDismissal()
+    {
+        var vm = new CatalogItemViewModel(_appEnvironmentService, _navigationService);
+        var now = DateTimeOffset.UtcNow;
+        var item = new CatalogItem { Price = 100, Variants = new([], [], Offer: new(true, 20, now.AddSeconds(1), now.AddHours(1))) };
+        vm.CatalogItem = item;
+        var changes = 0;
+        vm.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(vm.PromotionDetails)) changes++; };
+        item.RefreshPromotion(now.AddSeconds(2));
+        Assert.IsTrue(vm.PromotionDetails.Any(row => row.Title.Contains("进行中")));
+        Assert.IsTrue(changes > 0);
+        vm.DeactivateDetails(); changes = 0;
+        item.RefreshPromotion(now.AddHours(2));
+        Assert.AreEqual(0, changes);
+    }
+
 }

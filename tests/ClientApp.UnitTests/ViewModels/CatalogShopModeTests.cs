@@ -131,6 +131,18 @@ public class CatalogShopModeTests
     }
 
     [TestMethod]
+    public async Task DetailsNavigationOpensSameShopProductOrBundleInsteadOfWorkspace()
+    {
+        var routes = new List<(string Route, int Shop)>();
+        var (vm, _, _, _) = Create(routes, bundles: [new(1, "组合", 299, 5, [new(1, "头盔", 1), new(2, "冰爪", 2)])]);
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = 21 });
+        await vm.InitializeAsync();
+        foreach (var item in vm.Products) await vm.ViewCatalogDetailsCommand.ExecuteAsync(item);
+        Assert.HasCount(2, routes);
+        Assert.IsTrue(routes.All(route => route == ("ViewCatalogItem", 21)));
+    }
+
+    [TestMethod]
     public async Task BundleSearchDoesNotLeakUnmatchedOrUnavailableCombinations()
     {
         var (vm, _, _, _) = Create(bundles: [

@@ -11,6 +11,11 @@
     Margin="4" MinimumHeightRequest="350">
     <Border Stroke="{AppThemeBinding Light=#ECECEC, Dark=#38413B}" StrokeThickness="1"
             StrokeShape="RoundRectangle 12" BackgroundColor="{AppThemeBinding Light=White, Dark=#202520}">
+        <Border.GestureRecognizers>
+            <TapGestureRecognizer NumberOfTapsRequired="2"
+                Command="{Binding OpenDetailsCommand, Source={x:Reference ProductCard}, x:DataType=templates:ProductTemplate}"
+                CommandParameter="{Binding .}" />
+        </Border.GestureRecognizers>
         <Grid>
         <Grid Padding="10" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="7">
             <Border Grid.Row="0" HeightRequest="{Binding Width, Source={RelativeSource Self}, x:DataType=Border}"

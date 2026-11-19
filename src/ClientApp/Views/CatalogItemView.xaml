@@ -8,6 +8,8 @@
     xmlns:triggers="clr-namespace:eShop.ClientApp.Triggers"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
     xmlns:views="clr-namespace:eShop.ClientApp.Views"
+    xmlns:models="clr-namespace:eShop.ClientApp.Models.Catalog"
+    xmlns:templates="clr-namespace:eShop.ClientApp.Views.Templates"
     Padding="24"
     x:DataType="viewmodels:CatalogItemViewModel"
     BackgroundColor="#aa000000"
@@ -35,7 +37,7 @@
             Padding="16"
             BackgroundColor="White"
             ColumnDefinitions="*,Auto"
-            RowDefinitions="Auto,Auto,Auto,Auto,Auto"
+            RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
             RowSpacing="8">
             <Grid Grid.Row="0" Grid.ColumnSpan="2">
                 <Image
@@ -77,16 +79,12 @@
                 Grid.Column="0"
                 Grid.ColumnSpan="2"
                 Text="{Binding CatalogItem.Description, Mode=OneWay}" />
-            <Label
-                Grid.Row="4"
-                Grid.Column="0"
-                VerticalTextAlignment="Center">
-                <Label.FormattedText>
-                    <FormattedString>
-                        <Span Text="{money:Money CatalogItem.Price}" />
-                    </FormattedString>
-                </Label.FormattedText>
-            </Label>
+            <FlexLayout Grid.Row="4" Grid.Column="0" Wrap="Wrap" AlignItems="Center">
+                <Label Text="{money:Money CatalogItem.DisplayPrice}" FontSize="24" FontAttributes="Bold" TextColor="#E1251B"/>
+                <Label Text="{Binding CatalogItem.PriceCaption}" Margin="8,0"/>
+                <Label Text="{money:Money CatalogItem.Price}" TextDecorations="Strikethrough"
+                       IsVisible="{Binding CatalogItem.HasActiveOffer}" TextColor="#888888"/>
+            </FlexLayout>
 
             <Button
                 Grid.Row="4"
@@ -98,8 +96,39 @@
                 Command="{Binding AddCatalogItemCommand, Mode=OneTime}"
                 CornerRadius="8"
                 ImageSource="cart.png"
-                Text="Add to shopping bag"
+                Text="加入购物车"
                 TextColor="Black" />
+            <VerticalStackLayout Grid.Row="5" Grid.ColumnSpan="2" Spacing="12">
+                <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
+                <HorizontalStackLayout Spacing="8">
+                    <Label FontSize="16">
+                        <Label.FormattedText><FormattedString>
+                            <Span Text="{Binding CatalogItem.LitRatingStars}" TextColor="#D99A1A"/>
+                            <Span Text="{Binding CatalogItem.UnlitRatingStars}" TextColor="#D1D5DB"/>
+                        </FormattedString></Label.FormattedText>
+                    </Label>
+                    <Label Text="{Binding CatalogItem.RatingDescription}" VerticalOptions="Center"/>
+                </HorizontalStackLayout>
+                <HorizontalStackLayout Spacing="6" IsVisible="{Binding CatalogItem.HasCountdown}">
+                    <Label Text="◷" TextColor="#29965A"/>
+                    <Label Text="{Binding CatalogItem.CountdownDescription}" FontSize="12"/>
+                    <Label Text="{Binding CatalogItem.CountdownDaysText}"/>
+                    <templates:LedCountdownView Text="{Binding CatalogItem.CountdownClockText}"/>
+                </HorizontalStackLayout>
+                <Label Text="促销活动详情" FontSize="18" FontAttributes="Bold"/>
+                <VerticalStackLayout BindableLayout.ItemsSource="{Binding PromotionDetails}" Spacing="10">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="models:CatalogPromotionDetail">
+                            <Border Padding="12" Stroke="#E8E8E8" BackgroundColor="#FAFAFA" StrokeShape="RoundRectangle 8">
+                                <VerticalStackLayout Spacing="6">
+                                    <Label Text="{Binding Title}" FontAttributes="Bold" TextColor="#B52536"/>
+                                    <Label Text="{Binding Description}" LineBreakMode="WordWrap" TextColor="#333333"/>
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
         </Grid>
         </ScrollView>
     </Border>

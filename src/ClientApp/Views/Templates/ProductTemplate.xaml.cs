@@ -2,6 +2,43 @@
 
 public partial class ProductTemplate : ContentView
 {
+#if WINDOWS
+    private Microsoft.UI.Xaml.UIElement _doubleTapRoot;
+    private readonly Microsoft.UI.Xaml.Input.DoubleTappedEventHandler _doubleTapHandler;
+
+    protected override void OnHandlerChanged()
+    {
+        if (_doubleTapRoot is not null)
+            _doubleTapRoot.RemoveHandler(Microsoft.UI.Xaml.UIElement.DoubleTappedEvent, _doubleTapHandler);
+        _doubleTapRoot = null;
+        base.OnHandlerChanged();
+        if (Handler?.PlatformView is Microsoft.UI.Xaml.UIElement root)
+        {
+            // TextBlock may handle DoubleTapped before MAUI's parent recognizer sees it.
+            _doubleTapRoot = root;
+            root.AddHandler(Microsoft.UI.Xaml.UIElement.DoubleTappedEvent, _doubleTapHandler, true);
+        }
+    }
+
+    private void OnNativeDoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs args)
+    {
+        // Buttons retain their own click behavior; a double click on + must not open details.
+        for (var source = args.OriginalSource as Microsoft.UI.Xaml.DependencyObject;
+             source is not null && source != _doubleTapRoot;
+             source = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(source))
+            if (source is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase) return;
+        if (OpenDetailsCommand?.CanExecute(BindingContext) != true) return;
+        args.Handled = true;
+        OpenDetailsCommand.Execute(BindingContext);
+    }
+#endif
+    public static readonly BindableProperty OpenDetailsCommandProperty = BindableProperty.Create(nameof(OpenDetailsCommand),
+        typeof(System.Windows.Input.ICommand), typeof(ProductTemplate));
+    public System.Windows.Input.ICommand OpenDetailsCommand
+    {
+        get => (System.Windows.Input.ICommand)GetValue(OpenDetailsCommandProperty);
+        set => SetValue(OpenDetailsCommandProperty, value);
+    }
     private async void CopyProductLinkClicked(object sender, EventArgs args)
     {
         if (BindingContext is not eShop.ClientApp.Models.Catalog.CatalogItem item) return;
@@ -49,7 +86,14 @@ public partial class ProductTemplate : ContentView
 
     public ProductTemplate()
     {
+#if WINDOWS
+        _doubleTapHandler = OnNativeDoubleTapped;
+#endif
         InitializeComponent();
+#if WINDOWS
+        // Windows uses the routed event above so nested text and images behave alike.
+        ((Border)Content).GestureRecognizers.Clear();
+#endif
         Loaded += (_, _) => StartCountdown();
         Unloaded += (_, _) => _countdownTimer?.Stop();
     }

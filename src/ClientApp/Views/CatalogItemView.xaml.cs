@@ -2,11 +2,37 @@ namespace eShop.ClientApp.Views;
 
 public partial class CatalogItemView
 {
+    private readonly CatalogItemViewModel _viewModel;
+    private IDispatcherTimer _promotionTimer;
     public CatalogItemView(CatalogItemViewModel viewModel)
     {
+        _viewModel = viewModel;
         BindingContext = viewModel;
         InitializeComponent();
     }
+
+    protected override void OnAppearing()
+    {
+        _viewModel.ActivateDetails();
+        base.OnAppearing();
+        Services.Theme.CurrencyDisplayState.Current.PropertyChanged += CurrencyChanged;
+        _viewModel.CatalogItem?.RefreshPromotion(DateTimeOffset.UtcNow);
+        _promotionTimer ??= Dispatcher.CreateTimer();
+        _promotionTimer.Interval = TimeSpan.FromSeconds(1);
+        _promotionTimer.Tick -= RefreshCountdown;
+        _promotionTimer.Tick += RefreshCountdown;
+        _promotionTimer.Start();
+    }
+    protected override void OnDisappearing()
+    {
+        _promotionTimer?.Stop();
+        Services.Theme.CurrencyDisplayState.Current.PropertyChanged -= CurrencyChanged;
+        _viewModel.DeactivateDetails();
+        base.OnDisappearing();
+    }
+    private void RefreshCountdown(object sender, EventArgs args) => _viewModel.CatalogItem?.RefreshCountdown(DateTimeOffset.UtcNow);
+    private void CurrencyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs args)
+        => _viewModel.RefreshPromotionDetails();
 
     private void OnDetailsSizeChanged(object sender, EventArgs e)
     {

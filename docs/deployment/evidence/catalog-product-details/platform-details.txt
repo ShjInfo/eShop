@@ -1,0 +1,500 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			23 pane (窗格)
+				25 custom (自定义)
+					26 app bar (应用栏) ID: commandBar
+						83 custom (自定义)
+							84 pane (窗格)
+								85 image (图像)
+								86 text (文本) 街商汇
+								87 text (文本) shjinfo
+								88 pane (窗格)
+									89 button (按钮) 购物车
+										90 image (图像)
+								91 pane (窗格)
+									92 button (按钮) 消息通知
+										93 image (图像)
+								94 button (按钮) 退出登录
+					39 custom (自定义)
+						40 pane (窗格)
+							41 group (组) ID: TopNavMenuItemsHost
+								42 tab item (选项卡项目) (selectable) MAP ID: navViewItem
+								43 tab item (选项卡项目) (selectable) CATALOG ID: navViewItem
+								44 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								82 tab item (选项卡项目) (selectable) 经营 ID: navViewItem
+						45 group (组) ID: TopFooterMenuItemsHost
+						95 custom (自定义)
+							96 pane (窗格)
+								97 pane (窗格)
+									98 pane (窗格)
+										99 pane (窗格)
+											100 pane (窗格)
+												101 text field (编辑) (settable, string) 商品搜索输入框
+												102 pane (窗格) 打开扫码相机
+													103 image (图像)
+												104 button (按钮) 查找商品
+													105 image (图像)
+												106 button (按钮)
+													107 image (图像)
+												108 pane (窗格)
+													109 pane (窗格)
+														110 text (文本) 商品
+														111 text (文本) >
+											112 custom (自定义)
+												113 pane (窗格)
+										114 list (列表)
+											127 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												128 custom (自定义)
+													129 pane (窗格)
+														130 pane (窗格)
+															131 image (图像)
+															132 text (文本) Adventurer GPS Watch
+															133 pane (窗格)
+																134 text (文本) ¥
+																135 text (文本) 199.99
+																136 text (文本) 售价
+																137 text (文本) CNY
+															138 pane (窗格)
+																139 pane (窗格)
+																140 text (文本) 暂无评价
+															141 pane (窗格)
+																142 text (文本) 暂无活动
+														143 pane (窗格)
+															144 button (按钮) 加入购物车
+																145 image (图像)
+											146 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												147 custom (自定义)
+													148 pane (窗格)
+														149 pane (窗格)
+															150 image (图像)
+															151 text (文本) AeroLite Cycling Helmet
+															152 pane (窗格)
+																153 text (文本) ¥
+																154 text (文本) 129.99
+																155 text (文本) 售价
+																156 text (文本) CNY
+															157 pane (窗格)
+																158 pane (窗格)
+																159 text (文本) 暂无评价
+															160 pane (窗格)
+																161 text (文本) 暂无活动
+														162 pane (窗格)
+															163 button (按钮) 加入购物车
+																164 image (图像)
+											165 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												166 custom (自定义)
+													167 pane (窗格)
+														168 pane (窗格)
+															169 image (图像)
+															170 text (文本) Alpine AlpinePack Backpack
+															171 pane (窗格)
+																172 text (文本) ¥
+																173 text (文本) 129.00
+																174 text (文本) 售价
+																175 text (文本) CNY
+															176 pane (窗格)
+																177 pane (窗格)
+																178 text (文本) 暂无评价
+															179 pane (窗格)
+																180 text (文本) 暂无活动
+														181 pane (窗格)
+															182 button (按钮) 加入购物车
+																183 image (图像)
+											184 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												185 custom (自定义)
+													186 pane (窗格)
+														187 pane (窗格)
+															188 image (图像)
+															189 text (文本) Alpine Fusion Goggles
+															190 pane (窗格)
+																191 text (文本) ¥
+																192 text (文本) 79.99
+																193 text (文本) 售价
+																194 text (文本) CNY
+															195 pane (窗格)
+																196 pane (窗格)
+																197 text (文本) 暂无评价
+															198 pane (窗格)
+																199 text (文本) 暂无活动
+														200 pane (窗格)
+															201 button (按钮) 加入购物车
+																202 image (图像)
+											203 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												204 custom (自定义)
+													205 pane (窗格)
+														206 pane (窗格)
+															207 image (图像)
+															208 text (文本) Alpine Peak Down Jacket
+															209 pane (窗格)
+																210 text (文本) ¥
+																211 text (文本) 249.99
+																212 text (文本) 售价
+																213 text (文本) CNY
+															214 pane (窗格)
+																215 pane (窗格)
+																216 text (文本) 暂无评价
+															217 pane (窗格)
+																218 text (文本) 暂无活动
+														219 pane (窗格)
+															220 button (按钮) 加入购物车
+																221 image (图像)
+											222 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												223 custom (自定义)
+													224 pane (窗格)
+														225 pane (窗格)
+															226 image (图像)
+															227 text (文本) Alpine Tech Crampons
+															228 pane (窗格)
+																229 text (文本) ¥
+																230 text (文本) 149.00
+																231 text (文本) 售价
+																232 text (文本) CNY
+															233 pane (窗格)
+																234 pane (窗格)
+																235 text (文本) 暂无评价
+															236 pane (窗格)
+																237 text (文本) 暂无活动
+														238 pane (窗格)
+															239 button (按钮) 加入购物车
+																240 image (图像)
+											241 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												242 custom (自定义)
+													243 pane (窗格)
+														244 pane (窗格)
+															245 image (图像)
+															246 text (文本) Apex Climbing Harness
+															247 pane (窗格)
+																248 text (文本) ¥
+																249 text (文本) 89.99
+																250 text (文本) 售价
+																251 text (文本) CNY
+															252 pane (窗格)
+																253 pane (窗格)
+																254 text (文本) 暂无评价
+															255 pane (窗格)
+																256 text (文本) 暂无活动
+														257 pane (窗格)
+															258 button (按钮) 加入购物车
+																259 image (图像)
+											260 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												261 custom (自定义)
+													262 pane (窗格)
+														263 pane (窗格)
+															264 image (图像)
+															265 text (文本) Apex Climbing Harness
+															266 pane (窗格)
+																267 text (文本) ¥
+																268 text (文本) 99.99
+																269 text (文本) 售价
+																270 text (文本) CNY
+															271 pane (窗格)
+																272 pane (窗格)
+																273 text (文本) 暂无评价
+															274 pane (窗格)
+																275 text (文本) 暂无活动
+														276 pane (窗格)
+															277 button (按钮) 加入购物车
+																278 image (图像)
+											279 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												280 custom (自定义)
+													281 pane (窗格)
+														282 pane (窗格)
+															283 image (图像)
+															284 text (文本) Arctic Shield Insulated Jacket
+															285 pane (窗格)
+																286 text (文本) ¥
+																287 text (文本) 169.99
+																288 text (文本) 售价
+																289 text (文本) CNY
+															290 pane (窗格)
+																291 pane (窗格)
+																292 text (文本) 暂无评价
+															293 pane (窗格)
+																294 text (文本) 暂无活动
+														295 pane (窗格)
+															296 button (按钮) 加入购物车
+																297 image (图像)
+											298 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												299 custom (自定义)
+													300 pane (窗格)
+														301 pane (窗格)
+															302 image (图像)
+															303 text (文本) Ascend XT Trail Running Shoes
+															304 pane (窗格)
+																305 text (文本) ¥
+																306 text (文本) 109.99
+																307 text (文本) 售价
+																308 text (文本) CNY
+															309 pane (窗格)
+																310 pane (窗格)
+																311 text (文本) 暂无评价
+															312 pane (窗格)
+																313 text (文本) 暂无活动
+														314 pane (窗格)
+															315 button (按钮) 加入购物车
+																316 image (图像)
+											317 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												318 custom (自定义)
+													319 pane (窗格)
+														320 pane (窗格)
+															321 image (图像)
+															322 text (文本) Astro GPS Navigator
+															323 pane (窗格)
+																324 text (文本) ¥
+																325 text (文本) 249.99
+																326 text (文本) 售价
+																327 text (文本) CNY
+															328 pane (窗格)
+																329 pane (窗格)
+																330 text (文本) 暂无评价
+															331 pane (窗格)
+																332 text (文本) 暂无活动
+														333 pane (窗格)
+															334 button (按钮) 加入购物车
+																335 image (图像)
+											336 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												337 custom (自定义)
+													338 pane (窗格)
+														339 pane (窗格)
+															340 image (图像)
+															341 text (文本) Basecamp Duffle Bag
+															342 pane (窗格)
+																343 text (文本) ¥
+																344 text (文本) 129.00
+																345 text (文本) 售价
+																346 text (文本) CNY
+															347 pane (窗格)
+																348 pane (窗格)
+																349 text (文本) 暂无评价
+															350 pane (窗格)
+																351 text (文本) 暂无活动
+														352 pane (窗格)
+															353 button (按钮) 加入购物车
+																354 image (图像)
+											355 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												356 custom (自定义)
+													357 pane (窗格)
+														358 pane (窗格)
+															359 image (图像)
+															360 text (文本) Blizzard Freestyle Snowboard
+															361 pane (窗格)
+																362 text (文本) ¥
+																363 text (文本) 379.00
+																364 text (文本) 售价
+																365 text (文本) CNY
+															366 pane (窗格)
+																367 pane (窗格)
+																368 text (文本) 暂无评价
+															369 pane (窗格)
+																370 text (文本) 暂无活动
+														371 pane (窗格)
+															372 button (按钮) 加入购物车
+																373 image (图像)
+											374 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												375 custom (自定义)
+													376 pane (窗格)
+														377 pane (窗格)
+															378 image (图像)
+															379 text (文本) Blizzard Rider Snowboard
+															380 pane (窗格)
+																381 text (文本) ¥
+																382 text (文本) 299.99
+																383 text (文本) 售价
+																384 text (文本) CNY
+															385 pane (窗格)
+																386 pane (窗格)
+																387 text (文本) 暂无评价
+															388 pane (窗格)
+																389 text (文本) 暂无活动
+														390 pane (窗格)
+															391 button (按钮) 加入购物车
+																392 image (图像)
+											393 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												394 custom (自定义)
+													395 pane (窗格)
+														396 pane (窗格)
+															397 image (图像)
+															398 text (文本) Blizzard Snowboard
+															399 pane (窗格)
+																400 text (文本) ¥
+																401 text (文本) 449.99
+																402 text (文本) 售价
+																403 text (文本) CNY
+															404 pane (窗格)
+																405 pane (窗格)
+																406 text (文本) 暂无评价
+															407 pane (窗格)
+																408 text (文本) 暂无活动
+														409 pane (窗格)
+															410 button (按钮) 加入购物车
+																411 image (图像)
+											412 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												413 custom (自定义)
+													414 pane (窗格)
+														415 pane (窗格)
+															416 image (图像)
+															417 text (文本) Carbon Fiber Trekking Poles
+															418 pane (窗格)
+																419 text (文本) ¥
+																420 text (文本) 69.99
+																421 text (文本) 售价
+																422 text (文本) CNY
+															423 pane (窗格)
+																424 pane (窗格)
+																425 text (文本) 暂无评价
+															426 pane (窗格)
+																427 text (文本) 暂无活动
+														428 pane (窗格)
+															429 button (按钮) 加入购物车
+																430 image (图像)
+											431 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												432 custom (自定义)
+													433 pane (窗格)
+														434 pane (窗格)
+															435 image (图像)
+															436 text (文本) Carbon Fiber Trekking Poles
+															437 pane (窗格)
+																438 text (文本) ¥
+																439 text (文本) 99.00
+																440 text (文本) 售价
+																441 text (文本) CNY
+															442 pane (窗格)
+																443 pane (窗格)
+																444 text (文本) 暂无评价
+															445 pane (窗格)
+																446 text (文本) 暂无活动
+														447 pane (窗格)
+															448 button (按钮) 加入购物车
+																449 image (图像)
+											450 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												451 custom (自定义)
+													452 pane (窗格)
+														453 pane (窗格)
+															454 image (图像)
+															455 text (文本) Compass Pro A-320 Professional Compass
+															456 pane (窗格)
+																457 text (文本) ¥
+																458 text (文本) 59.99
+																459 text (文本) 售价
+																460 text (文本) CNY
+															461 pane (窗格)
+																462 pane (窗格)
+																463 text (文本) 暂无评价
+															464 pane (窗格)
+																465 text (文本) 暂无活动
+														466 pane (窗格)
+															467 button (按钮) 加入购物车
+																468 image (图像)
+											469 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												470 custom (自定义)
+													471 pane (窗格)
+														472 pane (窗格)
+															473 image (图像)
+															474 text (文本) Cosmic Purple Snowboard
+															475 pane (窗格)
+																476 text (文本) ¥
+																477 text (文本) 419.99
+																478 text (文本) 售价
+																479 text (文本) CNY
+															480 pane (窗格)
+																481 pane (窗格)
+																482 text (文本) 暂无评价
+															483 pane (窗格)
+																484 text (文本) 暂无活动
+														485 pane (窗格)
+															486 button (按钮) 加入购物车
+																487 image (图像)
+											488 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												489 custom (自定义)
+													490 pane (窗格)
+														491 pane (窗格)
+															492 image (图像)
+															493 text (文本) EcoLite Trekking Poles
+															494 pane (窗格)
+																495 text (文本) ¥
+																496 text (文本) 79.99
+																497 text (文本) 售价
+																498 text (文本) CNY
+															499 pane (窗格)
+																500 pane (窗格)
+																501 text (文本) 暂无评价
+															502 pane (窗格)
+																503 text (文本) 暂无活动
+														504 pane (窗格)
+															505 button (按钮) 加入购物车
+																506 image (图像)
+				515 text (文本) ID: AppTitle
+				516 custom (自定义)
+					517 custom (自定义)
+						518 pane (窗格)
+							519 pane (窗格)
+								520 pane (窗格)
+									521 pane (窗格)
+										522 image (图像)
+										523 button (按钮)
+											524 image (图像)
+									525 text (文本) Adventurer GPS Watch
+									526 text (文本) Solstix
+									527 text (文本) Take navigation to the next level with the Solstix Adventurer GPS Watch. This sleek and durable watch, in midnight blue, features a built-in GPS, altimeter, and compass, allowing you to track your routes and monitor your progress. With multiple sport modes, it's the ideal companion for outdoor enthusiasts.
+									528 pane (窗格)
+										529 text (文本) CNY ¥199.99
+										530 text (文本) 售价
+									531 button (按钮) 加入购物车
+									532 pane (窗格)
+										533 text (文本)
+										534 pane (窗格)
+											535 text (文本) ★★★★★
+											536 text (文本) 暂无评价
+										537 text (文本) 促销活动详情
+										538 pane (窗格)
+											539 pane (窗格)
+												540 text (文本) 促销活动
+												541 text (文本) 本商品暂无已配置的促销活动。
+								542 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+		63 title bar (标题栏)
+			64 menu bar (菜单栏) 系统 ID: MenuBar
+				65 menu item (菜单项目) 系统
+			66 button (按钮) 最小化
+			67 button (按钮) 最大化
+			68 button (按钮) 关闭
+
+Document text: ```
+街商汇
+shjinfo
+
+MAP
+
+CATALOG
+
+我的
+
+经营
+输入搜索内容
+商品
+>
+Adventurer GPS Watch
+¥
+199.99
+售价
+CNY
+★★★★★
+暂无活动
+AeroLite Cycling Helmet
+129.99
+Alpine AlpinePack Backpack
+129.00
+Alpine Fusion Goggles
+79.99
+Alpine Peak Down Jacket
+249.99
+Alpine Tech Crampons
+149.00
+Apex Climbing Harness
+89.99
+```
