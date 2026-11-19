@@ -92,8 +92,47 @@ public class CatalogShopModeTests
         Assert.IsNull(context.CurrentShopId);
     }
 
+    [TestMethod]
+    public async Task RealShopBundlesKeepSeparateIdentityAndDoNotConsumeProductPagination()
+    {
+        var bundle = new StoreBundleOption(1, "本店组合", 299, 10, [new(1, "头盔", 1), new(2, "冰爪", 2)]);
+        var (vm, _, _, _) = Create(bundles: [bundle], pageSize: 1, productTotal: 2);
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = 21 });
+        await vm.InitializeAsync();
+        Assert.HasCount(2, vm.Products);
+        Assert.AreEqual(1, vm.Products.Single(item => item.Bundle is null).Id);
+        var card = vm.Products.Single(item => item.Bundle is not null);
+        Assert.AreEqual(0, card.Id);
+        Assert.AreSame(bundle, card.Bundle);
+        Assert.AreEqual(299m, card.Price);
+        Assert.IsTrue(vm.HasMoreItems);
+        Assert.AreEqual("http://localhost/platform-admin-api/share/shops/21/bundles/1",
+            eShop.ClientApp.Services.Catalog.ProductShareLinks.Create("http://localhost", card));
+        await vm.LoadMoreCommand.ExecuteAsync(null);
+        Assert.HasCount(3, vm.Products);
+        Assert.HasCount(1, vm.Products.Where(item => item.Bundle is not null));
+        Assert.IsFalse(vm.HasMoreItems);
+    }
+
+    [TestMethod]
+    public async Task BundleSearchDoesNotLeakUnmatchedOrUnavailableCombinations()
+    {
+        var (vm, _, _, _) = Create(bundles: [
+            new(1, "本店组合", 299, 10, [new(1, "头盔", 1), new(2, "冰爪", 2)]),
+            new(2, "缺货组合", 20, 0, [new(1, "头盔", 1), new(2, "冰爪", 1)])]);
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = 21 });
+        await vm.InitializeAsync();
+        Assert.HasCount(1, vm.Products.Where(item => item.Bundle is not null));
+        vm.BarcodeText = "不匹配";
+        await vm.SearchCommand.ExecuteAsync(null);
+        Assert.HasCount(0, vm.Products.Where(item => item.Bundle is not null));
+        await vm.ReturnToPlatformCommand.ExecuteAsync(null);
+        Assert.IsTrue(vm.Products.All(item => item.Bundle is null));
+    }
+
     private static (CatalogViewModel Vm, ShopContext Context, List<(int, string?, int?)> Calls, List<int> CartCalls)
-        Create(List<(string Route, int Shop)>? routes = null)
+        Create(List<(string Route, int Shop)>? routes = null, ShopProduct? sample = null,
+            StoreBundleOption[]? bundles = null, int pageSize = 20, int productTotal = 24)
     {
         var calls = new List<(int, string?, int?)>();
         var cartCalls = new List<int>();
@@ -111,14 +150,16 @@ public class CatalogShopModeTests
             calls.Add((id, args[3] as string, product));
             var data = id != 21 ? [] : product switch
             {
-                null => new List<ShopProduct> {new() {Id = 1, Name = "本店"}},
+                null => new List<ShopProduct> {sample ?? new() {Id = (int)args[2]! + 1, Name = "本店"}},
                 99 => new List<ShopProduct> {new() {Id = 99, Name = "焦点商品"}},
                 _ => []
             };
-            return Task.FromResult(new ShopProductPage(0, 20, product is null && id == 21 ? 24 : data.Count, data));
+            return Task.FromResult(new ShopProductPage((int)args[2]!, pageSize, product is null && id == 21 ? productTotal : data.Count, data));
         });
         var commerce = Substitution<IStoreCommerceService>((method, args) =>
         {
+            if (method.Name == nameof(IStoreCommerceService.GetStoreBundleOptionsAsync))
+                return Task.FromResult((int)args[0]! == 21 ? bundles ?? [] : Array.Empty<StoreBundleOption>());
             if (method.Name != nameof(IStoreCommerceService.GetStoreCartAsync))
                 throw new NotSupportedException(method.Name);
             var id = (int)args[0]!;

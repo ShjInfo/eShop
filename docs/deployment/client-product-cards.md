@@ -1,5 +1,7 @@
 # 客户端商品卡片、分享链接与预览验收
 
+后续已完成[正式 Catalog 组合接入与 Windows 验收](formal-catalog-bundles.md)：正式页面加载真实组合，单品、组合各加购两次，购物车及右键链接核对通过，全部490项客户端单测通过。此前[独立真实商品卡片验收](windows-real-product-cards.md)保留作历史记录。
+
 本次承接商品详情页提交 `3018020`，在主仓库 `D:\netmaui\eShop` 完成。卡片与网页共用 `src/Shared/ProductDisplay.cs` 的展示规则，以及 `CatalogPreviewData.cs` 的模拟商品和活动日期。地图、店铺搜索、品牌和启动图的其他改动保留在工作区，未纳入本提交。华为云 443 继续搁置。
 
 ## 已整理的功能

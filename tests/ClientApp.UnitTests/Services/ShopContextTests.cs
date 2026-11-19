@@ -199,6 +199,7 @@ public class ShopContextTests
             if (request.Method != HttpMethod.Get) Writes.Add(shopId);
             var body = path.EndsWith("/directory", StringComparison.Ordinal)
                 ? $$"""[{"id":12,"name":"A","isStaff":{{(Role is null ? "false" : "true")}},"role":{{System.Text.Json.JsonSerializer.Serialize(Role)}}},{"id":13,"name":"B"}]"""
+                : path.EndsWith("/commerce/bundles", StringComparison.Ordinal) ? "[]"
                 : path.EndsWith("/items", StringComparison.Ordinal) && request.Method == HttpMethod.Get && path.Contains("/catalog/")
                     ? $$"""{"pageIndex":0,"pageSize":20,"count":1,"data":[{"id":7,"name":"{{title}}"}]}"""
                     : $$"""{"revision":4,"currencyCode":"CNY","items":[{{(Writes.Contains(shopId) ? "" : $$"""{"productId":7,"name":"{{title}}","unitPrice":10,"quantity":2}""")}}]}""";

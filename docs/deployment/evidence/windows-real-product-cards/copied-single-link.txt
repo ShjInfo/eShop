@@ -1,0 +1,1 @@
+18 text field (编辑) (settable, string) 地址和搜索栏 Description: 问问 Google 或输入网址 Value: localhost:11632/platform-admin-api/share/shops/2/products/1 ID: view_1012

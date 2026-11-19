@@ -1,0 +1,111 @@
+Window: "真实商品卡片验收 · 本机后端", App: ClientApp.exe.
+	0 window (窗口) 真实商品卡片验收 · 本机后端 Secondary Actions: Raise
+		98 pane (窗格) 主机弹出窗口
+			99 pane (窗格)
+				100 window (窗口) 弹出窗口 Secondary Actions: Raise
+					101 tooltip (工具提示) 加入购物车
+						102 text (文本) 加入购物车
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) 真实商品卡片验收 · 本机后端 ID: AppTitle
+				9 custom (自定义)
+					10 custom (自定义)
+						11 pane (窗格)
+							12 pane (窗格)
+								13 text (文本) 真实商品卡片 · 本机后端
+								14 text (文本) 非模拟数据：复用正式 ProductTemplate、ShopRegistrationService 和 CatalogQuickAddService；仅对当前登录账号的验收店购物车操作。
+								15 text (文本) 后端已确认：加购验收·头盔1件＋冰爪2件 · 完整组合加一组 · 本窗口已加购单品 2 次、组合 2 次。
+								16 text (文本) 真实购物车：单品 9 件、组合 5 组，实物共 24 件 · 版本 14 加购验收·骑行头盔 × 9 件 加购验收·头盔1件＋冰爪2件 × 5 组（每组 加购验收·骑行头盔 × 1、加购验收·防滑冰爪 × 2）
+								17 pane (窗格)
+									28 custom (自定义)
+										29 pane (窗格)
+											30 pane (窗格)
+												31 image (图像)
+												32 text (文本) 加购验收·防滑冰爪
+												33 pane (窗格)
+													34 text (文本) ¥
+													35 text (文本) 59.90
+													36 text (文本) 售价
+													37 text (文本) CNY
+												38 pane (窗格)
+													39 pane (窗格)
+													40 text (文本) 暂无评价
+												41 pane (窗格)
+													42 text (文本) 暂无活动
+											43 pane (窗格)
+												44 button (按钮) 加入购物车
+													45 image (图像)
+									46 custom (自定义)
+										47 pane (窗格)
+											48 pane (窗格)
+												49 image (图像)
+												50 text (文本) 加购验收·骑行头盔
+												51 pane (窗格)
+													52 text (文本) ¥
+													53 text (文本) 199.00
+													54 text (文本) 售价
+													55 text (文本) CNY
+												56 pane (窗格)
+													57 pane (窗格)
+													58 text (文本) 暂无评价
+												59 pane (窗格)
+													60 text (文本) 暂无活动
+											61 pane (窗格)
+												62 button (按钮) 加入购物车
+													63 image (图像)
+									64 custom (自定义)
+										65 pane (窗格)
+											66 pane (窗格)
+												67 image (图像)
+												68 text (文本) 加购验收·头盔1件＋冰爪2件
+												69 pane (窗格)
+													70 text (文本) ¥
+													71 text (文本) 299.00
+													72 text (文本) 售价
+													73 text (文本) CNY
+												74 pane (窗格)
+													75 pane (窗格)
+														76 text (文本) 可按组合价购买，具体组合商品及价格以组合详情为准。
+													77 text (文本) 暂无评价
+												78 pane (窗格)
+													79 text (文本) 暂无活动
+											80 pane (窗格)
+												81 button (按钮) 加入购物车
+													82 image (图像)
+		18 title bar (标题栏) (settable, string) Value: 真实商品卡片验收 · 本机后端
+			19 menu bar (菜单栏) 系统 ID: MenuBar
+				20 menu item (菜单项目) 系统
+			21 button (按钮) 最小化
+			22 button (按钮) 最大化
+			23 button (按钮) 关闭
+		98 pane (窗格) 主机弹出窗口
+			99 pane (窗格)
+				100 window (窗口) 弹出窗口 Secondary Actions: Raise
+					101 tooltip (工具提示) 加入购物车
+						102 text (文本) 加入购物车
+
+Document text: ```
+真实商品卡片 · 本机后端
+非模拟数据：复用正式 ProductTemplate、ShopRegistrationService 和 CatalogQuickAddService；仅对当前登录账号的验收店购物车操作。
+后端已确认：加购验收·头盔1件＋冰爪2件 · 完整组合加一组 · 本窗口已加购单品 2 次、组合 2 次。
+真实购物车：单品 9 件、组合 5 组，实物共 24 件 · 版本 14
+加购验收·骑行头盔 × 9 件
+加购验收·头盔1件＋冰爪2件 × 5 组（每组 加购验收·骑行头盔 × 1、加购验收·防滑冰爪 × 2）
+加购验收·防滑冰爪
+¥
+59.90
+售价
+CNY
+★★★★★
+暂无活动
+加购验收·骑行头盔
+199.00
+加购验收·头盔1件＋冰爪2件
+299.00
+组
+```

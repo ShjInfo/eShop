@@ -1,0 +1,42 @@
+[
+  {
+    "step": "formal-before",
+    "singleUnits": 9.0,
+    "bundleGroups": 5.0,
+    "physicalUnits": 24.0,
+    "otherCustomersUnchanged": true,
+    "capturedAt": "2026-11-19T14:18:10.0815348+08:00"
+  },
+  {
+    "step": "formal-single-1",
+    "singleUnits": 10.0,
+    "bundleGroups": 5.0,
+    "physicalUnits": 25.0,
+    "otherCustomersUnchanged": true,
+    "capturedAt": "2026-11-19T14:26:31.1254012+08:00"
+  },
+  {
+    "step": "formal-single-2",
+    "singleUnits": 11.0,
+    "bundleGroups": 5.0,
+    "physicalUnits": 26.0,
+    "otherCustomersUnchanged": true,
+    "capturedAt": "2026-11-19T14:27:32.4379838+08:00"
+  },
+  {
+    "step": "formal-bundle-1",
+    "singleUnits": 11.0,
+    "bundleGroups": 6.0,
+    "physicalUnits": 29.0,
+    "otherCustomersUnchanged": true,
+    "capturedAt": "2026-11-19T14:28:37.4272401+08:00"
+  },
+  {
+    "step": "formal-bundle-2",
+    "singleUnits": 11.0,
+    "bundleGroups": 7.0,
+    "physicalUnits": 32.0,
+    "otherCustomersUnchanged": true,
+    "capturedAt": "2026-11-19T14:30:17.3002508+08:00"
+  }
+]

@@ -1,0 +1,1 @@
+18 text field (编辑) (settable, string) 地址和搜索栏 Description: 依次按 Tab 键和 Enter 键即可询问AI 模式。按向上键或向下键即可浏览自动补全建议。输入内容即可自动补全。。 Value: http://localhost:11632/platform-admin-api/share/shops/2/bundles/1 ID: view_1012

@@ -12,6 +12,7 @@ public partial class App : Application
 {
 #if DEBUG && WINDOWS
     private static bool IsCatalogPreview => Environment.GetEnvironmentVariable("ESHOP_CATALOG_PREVIEW") == "1";
+    private static bool IsCatalogLiveAcceptance => Environment.GetEnvironmentVariable("ESHOP_CATALOG_LIVE_ACCEPTANCE") == "1";
 #endif
     private readonly IAppEnvironmentService _appEnvironmentService;
     private readonly INavigationService _navigationService;
@@ -47,7 +48,7 @@ public partial class App : Application
         InitializeComponent();
 
 #if DEBUG && WINDOWS
-        if (IsCatalogPreview) { Current.UserAppTheme = AppTheme.Light; return; }
+        if (IsCatalogPreview || IsCatalogLiveAcceptance) { Current.UserAppTheme = AppTheme.Light; return; }
 #endif
         InitApp();
 
@@ -58,6 +59,9 @@ public partial class App : Application
     protected override Window CreateWindow(IActivationState activationState)
     {
 #if DEBUG && WINDOWS
+        if (IsCatalogLiveAcceptance)
+            return new Window(new Views.Development.LiveCatalogAcceptancePage())
+            { Title = "真实商品卡片验收 · 本机后端", Width = 1220, Height = 900 };
         if (IsCatalogPreview)
             return new Window(new Views.Development.CatalogPreviewPage())
             { Title = "商品优惠样式预览 · 模拟数据", Width = 1220, Height = 1020 };
@@ -192,7 +196,7 @@ public partial class App : Application
         base.OnStart();
 
 #if DEBUG && WINDOWS
-        if (IsCatalogPreview) return;
+        if (IsCatalogPreview || IsCatalogLiveAcceptance) return;
 #endif
         if (_reportStarted) return;
         _reportStarted = true;

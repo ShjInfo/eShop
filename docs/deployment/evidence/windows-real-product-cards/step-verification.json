@@ -1,0 +1,30 @@
+[
+  {
+    "step": "single-1",
+    "singleUnits": 8.0,
+    "bundleGroups": 3.0,
+    "revision": 11,
+    "passed": true
+  },
+  {
+    "step": "single-2",
+    "singleUnits": 9.0,
+    "bundleGroups": 3.0,
+    "revision": 12,
+    "passed": true
+  },
+  {
+    "step": "bundle-1",
+    "singleUnits": 9.0,
+    "bundleGroups": 4.0,
+    "revision": 13,
+    "passed": true
+  },
+  {
+    "step": "bundle-2",
+    "singleUnits": 9.0,
+    "bundleGroups": 5.0,
+    "revision": 14,
+    "passed": true
+  }
+]

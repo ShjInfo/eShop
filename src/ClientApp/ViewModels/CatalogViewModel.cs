@@ -740,8 +740,15 @@ public partial class CatalogViewModel : ViewModelBase
         if (_shopContext?.CurrentShopId is int shopId)
         {
             if (catalogItem.ShopId == shopId)
+            {
+                if (catalogItem.Bundle is not null)
+                {
+                    await NavigationService.NavigateToAsync("StoreCheckout", new Dictionary<string, object> { ["shopId"] = shopId });
+                    return;
+                }
                 await NavigationService.NavigateToAsync("ShopWorkspace", new Dictionary<string, object>
                 { ["shopId"] = shopId, ["productId"] = catalogItem.Id });
+            }
             return;
         }
 
@@ -899,11 +906,12 @@ public partial class CatalogViewModel : ViewModelBase
             var data = page.Data ?? new List<CatalogItem>();
             if (replace) _products.ReloadData(data);
             else foreach (var item in data)
-                if (shopId is null || !_products.Any(existing => existing.Id == item.Id)) _products.Add(item);
+                if (shopId is null || !_products.Any(existing => existing.Id == item.Id && existing.Bundle?.Id == item.Bundle?.Id)) _products.Add(item);
             _publishedShopId = shopId;
             _pageIndex = page.PageIndex;
             _totalItems = page.Count;
-            HasMoreItems = (pageIndex * (long)Math.Max(1, page.PageSize) + data.Count) < _totalItems && data.Count > 0;
+            var pagedItems = data.Count(item => item.Bundle is null);
+            HasMoreItems = (pageIndex * (long)Math.Max(1, page.PageSize) + pagedItems) < _totalItems && pagedItems > 0;
             _searchableProducts = _products.ToArray();
             RefreshProductNames();
             // Keep the binding valid even when a platform CollectionView does not
@@ -920,16 +928,30 @@ public partial class CatalogViewModel : ViewModelBase
         var page = await directory.GetStoreProductsAsync(shopId, false, pageIndex, search, CancellationToken.None,
             null, productId is null ? SelectedType?.Type : null,
             productId is null ? SelectedBrand?.Brand : null, null, productId);
+        var data = page.Data.Where(product => product.Published).Select(product => new CatalogItem
+        {
+            Id = product.Id, ProductKey = product.ProductKey, ShopId = shopId, Name = product.Name,
+            Description = product.Description, Price = product.Price, Variants = product.Variants,
+            AvailableStock = product.AvailableStock,
+            CatalogTypeId = product.CatalogTypeId, CatalogBrandId = product.CatalogBrandId, Tags = product.Tags
+        }).ToList();
+        // Bundles have their own identity and are not part of the server's product pagination.
+        // Product-only category/brand filters must not be presented as matching bundle metadata.
+        if (pageIndex == 0 && productId is null && SelectedType is null && SelectedBrand is null && _storeCommerce is not null)
+        {
+            var bundles = await _storeCommerce.GetStoreBundleOptionsAsync(shopId, CancellationToken.None);
+            data.AddRange(bundles.Where(bundle => bundle.CanPurchase && bundle.Components.Length > 0 &&
+                (string.IsNullOrWhiteSpace(search) || bundle.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)))
+                .Select(bundle => new CatalogItem
+                {
+                    Id = 0, ShopId = shopId, Name = bundle.Name, Description = bundle.Contents,
+                    Price = bundle.TotalPrice, AvailableStock = bundle.AvailableStock, Bundle = bundle
+                }));
+        }
         return new CatalogRoot
         {
             PageIndex = page.PageIndex, PageSize = page.PageSize, Count = (int)Math.Min(int.MaxValue, page.Count),
-            Data = page.Data.Where(product => product.Published).Select(product => new CatalogItem
-            {
-                Id = product.Id, ProductKey = product.ProductKey, ShopId = shopId, Name = product.Name,
-                Description = product.Description, Price = product.Price, Variants = product.Variants,
-                AvailableStock = product.AvailableStock,
-                CatalogTypeId = product.CatalogTypeId, CatalogBrandId = product.CatalogBrandId, Tags = product.Tags
-            }).ToList()
+            Data = data
         };
     }
 
