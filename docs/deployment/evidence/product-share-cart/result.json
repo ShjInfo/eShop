@@ -1,0 +1,312 @@
+{
+  "completedAt": "2026-11-19T12:58:24.6101686+08:00",
+  "gateway": "http://localhost:11632",
+  "user": "cartaccept_20261119045814",
+  "fixture": {
+    "shopId": 2,
+    "firstProduct": 1,
+    "secondProduct": 2,
+    "bundleId": 1
+  },
+  "singleUrl": "http://localhost:11632/platform-admin-api/share/shops/2/products/1",
+  "bundleUrl": "http://localhost:11632/platform-admin-api/share/shops/2/bundles/1",
+  "stages": [
+    {
+      "step": "single click 1",
+      "response": {
+        "count": 1,
+        "addedUnits": 1,
+        "isBundle": false,
+        "message": "\u5DF2\u52A0\u5165\u8D2D\u7269\u8F66\u4E00\u4EF6\u3002"
+      }
+    },
+    {
+      "step": "single click 2",
+      "response": {
+        "count": 2,
+        "addedUnits": 1,
+        "isBundle": false,
+        "message": "\u5DF2\u52A0\u5165\u8D2D\u7269\u8F66\u4E00\u4EF6\u3002"
+      }
+    },
+    {
+      "step": "bundle click 1",
+      "response": {
+        "count": 3,
+        "addedUnits": 3,
+        "isBundle": true,
+        "message": "\u7EC4\u5408\u4E2D\u7684\u5168\u90E8\u5546\u54C1\u5DF2\u52A0\u5165\u8D2D\u7269\u8F66\u4E00\u7EC4\u3002"
+      }
+    },
+    {
+      "step": "bundle click 2",
+      "response": {
+        "count": 4,
+        "addedUnits": 3,
+        "isBundle": true,
+        "message": "\u7EC4\u5408\u4E2D\u7684\u5168\u90E8\u5546\u54C1\u5DF2\u52A0\u5165\u8D2D\u7269\u8F66\u4E00\u7EC4\u3002"
+      }
+    },
+    {
+      "step": "actual store cart after each click",
+      "initial": {
+        "revision": 0,
+        "currencyCode": "CNY",
+        "items": [],
+        "hasPaymentCashier": false,
+        "couponCode": null,
+        "couponProblem": null,
+        "couponDiscount": 0,
+        "quote": "39384070740E5F0CAC552719EA3769407E2C20CBCA2C26273266647B4E6BDBD2",
+        "subtotal": 0,
+        "total": 0,
+        "canCheckout": false
+      },
+      "single1": {
+        "revision": 1,
+        "currencyCode": "CNY",
+        "items": [
+          {
+            "productId": 1,
+            "productKey": "25b62af8-b92a-4f56-9a39-12da055a440b",
+            "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9A91\u884C\u5934\u76D4",
+            "unitPrice": 199.0000,
+            "quantity": 1,
+            "availableStock": 100,
+            "published": true,
+            "deleted": false,
+            "keyMatches": true,
+            "bundleId": null,
+            "components": [],
+            "attributeValueIds": [],
+            "attributes": [],
+            "pricingProblem": null,
+            "attributeText": "",
+            "allowsCoupons": true,
+            "sharedStockShortage": false,
+            "contents": "",
+            "total": 199.00,
+            "problem": null
+          }
+        ],
+        "hasPaymentCashier": false,
+        "couponCode": null,
+        "couponProblem": null,
+        "couponDiscount": 0,
+        "quote": "917E5AED9A2F2E73C4C8E531BE8D44D27869527E9C148C8362D38138F3DD5BD1",
+        "subtotal": 199.00,
+        "total": 199.00,
+        "canCheckout": true
+      },
+      "single2": {
+        "revision": 2,
+        "currencyCode": "CNY",
+        "items": [
+          {
+            "productId": 1,
+            "productKey": "25b62af8-b92a-4f56-9a39-12da055a440b",
+            "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9A91\u884C\u5934\u76D4",
+            "unitPrice": 199.0000,
+            "quantity": 2,
+            "availableStock": 100,
+            "published": true,
+            "deleted": false,
+            "keyMatches": true,
+            "bundleId": null,
+            "components": [],
+            "attributeValueIds": [],
+            "attributes": [],
+            "pricingProblem": null,
+            "attributeText": "",
+            "allowsCoupons": true,
+            "sharedStockShortage": false,
+            "contents": "",
+            "total": 398.00,
+            "problem": null
+          }
+        ],
+        "hasPaymentCashier": false,
+        "couponCode": null,
+        "couponProblem": null,
+        "couponDiscount": 0,
+        "quote": "6D6787C37942B4E75E01F056FA7837AF1AD15F845CE0A004BD36AF2FB8703297",
+        "subtotal": 398.00,
+        "total": 398.00,
+        "canCheckout": true
+      },
+      "bundle1": {
+        "revision": 3,
+        "currencyCode": "CNY",
+        "items": [
+          {
+            "productId": 1,
+            "productKey": "25b62af8-b92a-4f56-9a39-12da055a440b",
+            "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9A91\u884C\u5934\u76D4",
+            "unitPrice": 199.0000,
+            "quantity": 2,
+            "availableStock": 100,
+            "published": true,
+            "deleted": false,
+            "keyMatches": true,
+            "bundleId": null,
+            "components": [],
+            "attributeValueIds": [],
+            "attributes": [],
+            "pricingProblem": null,
+            "attributeText": "",
+            "allowsCoupons": true,
+            "sharedStockShortage": false,
+            "contents": "",
+            "total": 398.00,
+            "problem": null
+          },
+          {
+            "productId": 0,
+            "productKey": "00000000-0000-0000-0000-000000000000",
+            "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u5934\u76D41\u4EF6\uFF0B\u51B0\u722A2\u4EF6",
+            "unitPrice": 299.0000,
+            "quantity": 1,
+            "availableStock": 50,
+            "published": true,
+            "deleted": false,
+            "keyMatches": true,
+            "bundleId": 1,
+            "components": [
+              {
+                "productId": 1,
+                "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9A91\u884C\u5934\u76D4",
+                "quantity": 1
+              },
+              {
+                "productId": 2,
+                "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9632\u6ED1\u51B0\u722A",
+                "quantity": 2
+              }
+            ],
+            "attributeValueIds": [],
+            "attributes": [],
+            "pricingProblem": null,
+            "attributeText": "",
+            "allowsCoupons": true,
+            "sharedStockShortage": false,
+            "contents": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9A91\u884C\u5934\u76D4 \u00D7 1\u3001\u52A0\u8D2D\u9A8C\u6536\u00B7\u9632\u6ED1\u51B0\u722A \u00D7 2",
+            "total": 299.00,
+            "problem": null
+          }
+        ],
+        "hasPaymentCashier": false,
+        "couponCode": null,
+        "couponProblem": null,
+        "couponDiscount": 0,
+        "quote": "D9EE17B06C25B1D7337BACB3682DD812255A466ED1361E5F754ADB6598B521A4",
+        "subtotal": 697.00,
+        "total": 697.00,
+        "canCheckout": true
+      },
+      "bundle2": {
+        "revision": 4,
+        "currencyCode": "CNY",
+        "items": [
+          {
+            "productId": 1,
+            "productKey": "25b62af8-b92a-4f56-9a39-12da055a440b",
+            "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9A91\u884C\u5934\u76D4",
+            "unitPrice": 199.0000,
+            "quantity": 2,
+            "availableStock": 100,
+            "published": true,
+            "deleted": false,
+            "keyMatches": true,
+            "bundleId": null,
+            "components": [],
+            "attributeValueIds": [],
+            "attributes": [],
+            "pricingProblem": null,
+            "attributeText": "",
+            "allowsCoupons": true,
+            "sharedStockShortage": false,
+            "contents": "",
+            "total": 398.00,
+            "problem": null
+          },
+          {
+            "productId": 0,
+            "productKey": "00000000-0000-0000-0000-000000000000",
+            "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u5934\u76D41\u4EF6\uFF0B\u51B0\u722A2\u4EF6",
+            "unitPrice": 299.0000,
+            "quantity": 2,
+            "availableStock": 50,
+            "published": true,
+            "deleted": false,
+            "keyMatches": true,
+            "bundleId": 1,
+            "components": [
+              {
+                "productId": 1,
+                "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9A91\u884C\u5934\u76D4",
+                "quantity": 1
+              },
+              {
+                "productId": 2,
+                "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9632\u6ED1\u51B0\u722A",
+                "quantity": 2
+              }
+            ],
+            "attributeValueIds": [],
+            "attributes": [],
+            "pricingProblem": null,
+            "attributeText": "",
+            "allowsCoupons": true,
+            "sharedStockShortage": false,
+            "contents": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9A91\u884C\u5934\u76D4 \u00D7 1\u3001\u52A0\u8D2D\u9A8C\u6536\u00B7\u9632\u6ED1\u51B0\u722A \u00D7 2",
+            "total": 598.00,
+            "problem": null
+          }
+        ],
+        "hasPaymentCashier": false,
+        "couponCode": null,
+        "couponProblem": null,
+        "couponDiscount": 0,
+        "quote": "6DFF33BDF42AAC78AE26FA173E3443186A94E26A6026DFCF1A20C474ADDFE30C",
+        "subtotal": 996.00,
+        "total": 996.00,
+        "canCheckout": true
+      }
+    },
+    {
+      "step": "independent persisted SQL read",
+      "individual": [
+        {
+          "productid": 1,
+          "quantity": 2
+        }
+      ],
+      "bundles": [
+        {
+          "bundleid": 1,
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "step": "platform single click 1",
+      "response": {
+        "count": 1,
+        "addedUnits": 1,
+        "isBundle": false,
+        "message": "\u5DF2\u52A0\u5165\u8D2D\u7269\u8F66\u4E00\u4EF6\u3002"
+      }
+    },
+    {
+      "step": "actual platform Basket read",
+      "before": [],
+      "after": [
+        {
+          "productId": 100,
+          "quantity": 1
+        }
+      ]
+    }
+  ],
+  "result": "PASS"
+}

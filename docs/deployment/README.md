@@ -175,3 +175,9 @@ curl -sk https://127.0.0.1/identity/.well-known/openid-configuration -H 'Host: j
 
 - `frpc.exe`（约 15MB）与 `frpc-local.toml` 未入库，token、证书私钥、SSH 私钥同样不入库。
 - 脚本都是幂等的，重复执行不会破坏既有配置，但会覆盖同名站点文件与同名计划任务。
+
+### 商品详情页加购与购物车计数
+
+公开详情支持登录后单品加一、组合整组加购；数量提示区分单品件数、组合组数和展开后的实物总件数。Chrome、本机真实后端和独立 PostgreSQL 读取已复验，相关测试 12/12 通过。
+
+详见[功能、配置及验收证据](product-share-cart.md)。华为云 443 继续搁置。

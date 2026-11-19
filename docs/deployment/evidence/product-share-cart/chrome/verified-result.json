@@ -1,0 +1,42 @@
+{
+  "result": "PASS",
+  "capturedAt": "2026-11-19T13:20:28.468277+08:00",
+  "subject": "1931ad62-cab9-4157-beae-fc955211fdf4",
+  "initial": [
+    4,
+    0
+  ],
+  "steps": {
+    "single-one": [
+      5,
+      0
+    ],
+    "single-two": [
+      6,
+      0
+    ],
+    "bundle-one": [
+      6,
+      1
+    ],
+    "bundle-two": [
+      6,
+      2
+    ]
+  },
+  "expandedFinal": [
+    {
+      "subject": "1931ad62-cab9-4157-beae-fc955211fdf4",
+      "productid": 1,
+      "name": "加购验收·骑行头盔",
+      "quantity": 8
+    },
+    {
+      "subject": "1931ad62-cab9-4157-beae-fc955211fdf4",
+      "productid": 2,
+      "name": "加购验收·防滑冰爪",
+      "quantity": 4
+    }
+  ],
+  "unrelatedCustomersUnchanged": true
+}

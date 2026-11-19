@@ -1,0 +1,8 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\product-sharing-platform-tests\bin\PlatformAdmin.UnitTests\debug\PlatformAdmin.UnitTests.dll (net10.0|x64)
+  总计: 12
+  失败: 0
+  成功: 12
+  已跳过: 0
+  持续时间: 821ms

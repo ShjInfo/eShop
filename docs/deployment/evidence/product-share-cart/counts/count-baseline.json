@@ -1,0 +1,65 @@
+{
+  "capturedAt": "2026-11-19T13:24:49.4700593+08:00",
+  "saved": {
+    "shopId": 2,
+    "firstProduct": 1,
+    "secondProduct": 2,
+    "bundleId": 1
+  },
+  "items": [
+    {
+      "subject": "1931ad62-cab9-4157-beae-fc955211fdf4",
+      "productid": 1,
+      "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9A91\u884C\u5934\u76D4",
+      "quantity": 6
+    },
+    {
+      "subject": "2c03ff6e-76fa-497e-b4da-280050483e60",
+      "productid": 1,
+      "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9A91\u884C\u5934\u76D4",
+      "quantity": 2
+    }
+  ],
+  "groups": [
+    {
+      "subject": "1931ad62-cab9-4157-beae-fc955211fdf4",
+      "bundleid": 1,
+      "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u5934\u76D41\u4EF6\uFF0B\u51B0\u722A2\u4EF6",
+      "quantity": 2,
+      "totalprice": 299.0000
+    },
+    {
+      "subject": "2c03ff6e-76fa-497e-b4da-280050483e60",
+      "bundleid": 1,
+      "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u5934\u76D41\u4EF6\uFF0B\u51B0\u722A2\u4EF6",
+      "quantity": 2,
+      "totalprice": 299.0000
+    }
+  ],
+  "expanded": [
+    {
+      "subject": "1931ad62-cab9-4157-beae-fc955211fdf4",
+      "productid": 1,
+      "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9A91\u884C\u5934\u76D4",
+      "quantity": 8
+    },
+    {
+      "subject": "1931ad62-cab9-4157-beae-fc955211fdf4",
+      "productid": 2,
+      "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9632\u6ED1\u51B0\u722A",
+      "quantity": 4
+    },
+    {
+      "subject": "2c03ff6e-76fa-497e-b4da-280050483e60",
+      "productid": 1,
+      "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9A91\u884C\u5934\u76D4",
+      "quantity": 4
+    },
+    {
+      "subject": "2c03ff6e-76fa-497e-b4da-280050483e60",
+      "productid": 2,
+      "name": "\u52A0\u8D2D\u9A8C\u6536\u00B7\u9632\u6ED1\u51B0\u722A",
+      "quantity": 4
+    }
+  ]
+}

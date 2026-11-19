@@ -1,0 +1,20 @@
+[
+  {
+    "stage": "count-bundle",
+    "capturedAt": "2026-11-19T13:25:43.7326431+08:00",
+    "singleItemCount": 6,
+    "bundleGroupCount": 3,
+    "physicalItemCount": 15,
+    "browserMatchesSql": true,
+    "unrelatedCustomersUnchanged": true
+  },
+  {
+    "stage": "count-single",
+    "capturedAt": "2026-11-19T13:26:56.3538569+08:00",
+    "singleItemCount": 7,
+    "bundleGroupCount": 3,
+    "physicalItemCount": 16,
+    "browserMatchesSql": true,
+    "unrelatedCustomersUnchanged": true
+  }
+]

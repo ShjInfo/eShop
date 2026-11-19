@@ -12,7 +12,11 @@
     <PackageReference Include="PDFsharp" />
     <PackageReference Include="Dapper" />
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Net.ClientFactory" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="All" />
   </ItemGroup>
+  <ItemGroup><Protobuf Include="../Basket.API/Proto/basket.proto" GrpcServices="Client" /></ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\eShop.ServiceDefaults\eShop.ServiceDefaults.csproj" />
@@ -113,4 +117,9 @@
     <EmbeddedResource Include="../Shared/ShopSchema/*.sql" Link="Schema/%(Filename)%(Extension)" LogicalName="Shop.Schema.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup><Compile Include="../Shared/NearbyRadius.cs" Link="NearbyRadius.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/ProductDisplay.cs" Link="ProductDisplay.cs" />
+    <Compile Include="../Shared/CatalogPreviewData.cs" Link="CatalogPreviewData.cs" />
+    <Content Include="../ClientApp/Resources/Images/fake_product_*.png" Link="PreviewImages/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

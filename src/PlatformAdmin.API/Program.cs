@@ -21,6 +21,7 @@ builder.Services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.Authenticatio
     {
         await GroupBuyingPages.ReadBrowserSession(context);
         await QuotaAdminPages.ReadBrowserSession(context);
+        await ProductShareBrowserSession.ReadBrowserSession(context);
     };
 });
 builder.Services.AddAuthorizationBuilder()
@@ -35,6 +36,18 @@ builder.Services.AddHttpClient("CustomerPasswordReset", client => client.Timeout
 builder.Services.AddHttpClient("ShopApplicantDirectory", client => client.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddHttpClient("PlatformMessageAccess", client => client.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddHttpClient("CurrencyReferenceRates",client=>client.Timeout=TimeSpan.FromSeconds(15));
+builder.Services.AddHttpClient("ProductShareCatalog", client =>
+{
+    var address = builder.Configuration["ProductSharing:CatalogApiBase"] ??
+        (builder.Environment.IsDevelopment() ? "http://127.0.0.1:11632/catalog-api/" : "http://catalog-api:8080/");
+    client.BaseAddress = new Uri(address.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
+builder.Services.AddScoped<IProductShareReader, ProductShareReader>();
+builder.Services.AddScoped<IProductShareCart, ProductShareCart>();
+builder.Services.AddGrpcClient<eShop.Basket.API.Grpc.Basket.BasketClient>(client =>
+    client.Address = new Uri(builder.Configuration["ProductSharing:BasketApiBase"] ??
+        (builder.Environment.IsDevelopment() ? "http://localhost:5221" : "http://basket-api:8080")));
 builder.Services.AddSingleton<EcbCurrencyRateProvider>();
 builder.Services.AddProblemDetails();
 builder.Services.AddRateLimiter(options =>
@@ -79,6 +92,8 @@ app.MapSelfHosting();
 app.MapHostedShops();
 app.MapShopDataExports();
 app.MapNearbyShops();
+app.MapProductSharePages();
+app.MapProductShareCart();
 app.MapShopContacts();
 app.MapFeaturedProducts();
 app.MapGroupBuying();

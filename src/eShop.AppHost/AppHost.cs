@@ -107,6 +107,8 @@ var shopApi = builder.AddDotnetProject("shop-api", "../Shop.API", o => o.LaunchP
 // the full eShop AppHost so a development machine can run the platform and shop
 // back offices together with the public APIs.
 var platformAdminApi = builder.AddDotnetProject("platform-admin-api", "../PlatformAdmin.API")
+    .WithEnvironment("ProductSharing__CatalogApiBase", catalogApi.GetEndpoint("http"))
+    .WithEnvironment("ProductSharing__BasketApiBase", basketApi.GetEndpoint("http"))
     .WithReference(platformDb).WaitFor(platformDb)
     .WithExternalHttpEndpoints()
     .WithEnvironment("Identity__IntrospectionSecret", introspectionSecret)

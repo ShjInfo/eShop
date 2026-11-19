@@ -1,0 +1,33 @@
+PASS browser session cookie exists
+PASS real product detail exposes button
+PASS real bundle detail exposes button
+PASS new customer store cart is empty
+PASS single actual quantity 0 -> 1
+PASS single actual quantity 1 -> 2
+PASS one individual line plus one bundle line
+PASS bundle does not alter individual quantity
+PASS bundle group quantity and group price preserved
+PASS all bundle members and ratios preserved
+PASS bundle stock and availability valid
+PASS one individual line plus one bundle line
+PASS bundle does not alter individual quantity
+PASS bundle group quantity and group price preserved
+PASS all bundle members and ratios preserved
+PASS bundle stock and availability valid
+PASS platform Basket actual quantity increased by one
+{
+  "result": "PASS",
+  "user": "cartaccept_20261119045814",
+  "fixture": {
+    "shopId": 2,
+    "firstProduct": 1,
+    "secondProduct": 2,
+    "bundleId": 1
+  },
+  "storeIndividualQuantity": 2,
+  "bundleGroups": 2,
+  "expandedHelmetQuantity": 4,
+  "expandedCramponQuantity": 4,
+  "platformProduct": 100,
+  "platformQuantity": 1
+}
