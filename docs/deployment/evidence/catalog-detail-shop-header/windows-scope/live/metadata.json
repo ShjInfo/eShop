@@ -1,0 +1,13 @@
+{
+  "finalView": "Signed-out old B shop detail, count zero, cart disabled",
+  "executable": "D:\\netmaui\\eShop\\artifacts\\catalog-detail-scope-windows\\bin\\ClientApp\\debug_net10.0-windows10.0.19041.0_win-x64\\ClientApp.exe",
+  "baseCommit": "173b153",
+  "captureCompletedAt": "2026-11-20T12:53:37.6557659+08:00",
+  "normalProcessId": 42368,
+  "startedAt": "2026-11-20T11:10:18.6952822+08:00",
+  "mode": "Windows Debug; ESHOP_DETAIL_SCOPE_ACCEPTANCE=1",
+  "dllSha256": "4486B840D9D1BB43E132DEA36678CE1DD09E5F53B5780B52F2A99197BF49897E",
+  "sessionStorage": "in-memory; isolated machine ID",
+  "repository": "D:\\netmaui\\eShop",
+  "processId": 27748
+}

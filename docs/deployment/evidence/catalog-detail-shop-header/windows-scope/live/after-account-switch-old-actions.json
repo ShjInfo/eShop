@@ -1,0 +1,58 @@
+{
+  "at": "2026-11-20T12:49:28.8120440+08:00",
+  "mode": "Read",
+  "carts": [
+    {
+      "account": "scope110949a",
+      "bundleRows": 0,
+      "revision": "1",
+      "shopId": 1,
+      "items": [
+        {
+          "name": "A店验收商品",
+          "quantity": 2,
+          "productId": 1
+        }
+      ]
+    },
+    {
+      "account": "scope110949a",
+      "bundleRows": 0,
+      "revision": "1",
+      "shopId": 2,
+      "items": [
+        {
+          "name": "B店验收商品",
+          "quantity": 5,
+          "productId": 1
+        }
+      ]
+    },
+    {
+      "account": "scope110949b",
+      "bundleRows": 0,
+      "revision": "1",
+      "shopId": 1,
+      "items": [
+        {
+          "name": "A店验收商品",
+          "quantity": 7,
+          "productId": 1
+        }
+      ]
+    },
+    {
+      "account": "scope110949b",
+      "bundleRows": 0,
+      "revision": "1",
+      "shopId": 2,
+      "items": [
+        {
+          "name": "B店验收商品",
+          "quantity": 11,
+          "productId": 1
+        }
+      ]
+    }
+  ]
+}

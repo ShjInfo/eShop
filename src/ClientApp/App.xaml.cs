@@ -48,7 +48,7 @@ public partial class App : Application
         InitializeComponent();
 
 #if DEBUG && WINDOWS
-        if (IsCatalogPreview || IsCatalogLiveAcceptance) { Current.UserAppTheme = AppTheme.Light; return; }
+        if (IsCatalogPreview || IsCatalogLiveAcceptance || Views.Development.DetailScopeAcceptance.Enabled) { Current.UserAppTheme = AppTheme.Light; return; }
 #endif
         InitApp();
 
@@ -59,6 +59,9 @@ public partial class App : Application
     protected override Window CreateWindow(IActivationState activationState)
     {
 #if DEBUG && WINDOWS
+        if (Views.Development.DetailScopeAcceptance.Enabled)
+            return new Window(new Views.Development.DetailScopeAcceptancePage())
+            { Title = "街商汇 · 旧详情作用域验收", Width = 1220, Height = 950 };
         if (IsCatalogLiveAcceptance)
             return new Window(new Views.Development.LiveCatalogAcceptancePage())
             { Title = "真实商品卡片验收 · 本机后端", Width = 1220, Height = 900 };
@@ -196,7 +199,7 @@ public partial class App : Application
         base.OnStart();
 
 #if DEBUG && WINDOWS
-        if (IsCatalogPreview || IsCatalogLiveAcceptance) return;
+        if (IsCatalogPreview || IsCatalogLiveAcceptance || Views.Development.DetailScopeAcceptance.Enabled) return;
 #endif
         if (_reportStarted) return;
         _reportStarted = true;

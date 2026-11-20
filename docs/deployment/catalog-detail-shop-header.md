@@ -113,3 +113,65 @@ dotnet build src/ClientApp/ClientApp.csproj -f net10.0-windows10.0.19041.0 -c De
 - [A店测试购物车清理后](evidence/catalog-detail-shop-header/windows-logo/a-cart-cleaned.jpg)、[对应UI树](evidence/catalog-detail-shop-header/windows-logo/a-cart-cleaned.txt)
 
 本轮结果：Windows下两店真实logo、店名、本店购物车编辑及返回详情后的数量同步通过，没有发现串店。未重跑既有单测或构建，未将未执行的Windows旧详情作用域失效测试列为本轮通过项。无需因本次文档更新重启当前程序。地图、品牌等未提交工作保留，华为云443继续搁置。
+
+## 旧详情切店、切换账号防护补查（2026-11-20）
+
+本轮在主仓库继续复用上述 Windows 进程42368。实际窗口停在B店详情，橙底B、店名「验收 B 店」、当前客户 `shjinfo` 均正确。`CatalogItemView` 使用 `Shell.PresentationMode="ModalNotAnimated"`：详情打开时，背景的店铺导航与退出账号入口被模态层阻挡。实际点击详情上方灰色背景内的「退出登录」位置后，详情和已登录客户仍保留，没有进入退出或另一账号会话。见[实测画面](evidence/catalog-detail-shop-header/windows-scope/modal-blocks-background.jpg)及[UI树](evidence/catalog-detail-shop-header/windows-scope/modal-blocks-background.txt)。背景控件虽出现在UI树中，并不代表可透过模态层操作。
+
+因此，首次补查未完成 Windows 窗口内“保留旧详情并切店／切换账号后，数量清除、按钮禁用”的端到端验收；未把源代码检查、单测或先关闭详情再切店记作该场景通过。当时未增加临时驱动或修改正式导航来制造界面结果。后续经用户要求增加独立Debug验收入口，完成情况见下方“独立 Windows Debug 验收入口”及跨账号补验结果。
+
+针对该防护增加了 `CatalogShopModeTests.OpenDetailInvalidatesThroughCustomerEventsAndRejectsBothOldActions` 四个数据用例：切店、退出登录、切到另一账号，以及同账号退出后重登。测试连接真实 `CustomerContext`、`ShopContext`、Catalog详情导航生成的闭包和 `CatalogItemViewModel`，服务与导航使用测试替身，logo使用测试ImageSource引用，不代表Windows图片渲染或真实账号登录。保持详情激活后发出实际上下文事件，验证：
+
+- 原店名与原logo引用不变，不采用新店的品牌。
+- 原数量3清为0，隐藏角标，`CanEditShopCart=false`，旧客户名清空；新作用域的数量17不能出现在旧详情。
+- 执行旧详情购物车命令、保存的购物车回调和加购命令后，没有新增购物车请求或购物车导航，新作用域数量17不变。
+
+四个新用例4/4通过；随后同一主仓库工作区客户端单测517/517通过，0失败、0跳过。见[测试摘要与四个用例](evidence/catalog-detail-shop-header/windows-scope/test-summary.json)、[全量运行日志](evidence/catalog-detail-shop-header/windows-scope/all-tests.txt)。测试项目构建0错误、22个现有编译及分析器警告。早期新夹具缺少用户名，被身份规则判定为游客，已补齐用户名并使身份测试替身随当前上下文返回数据后重跑通过；未改业务代码。运行命令为：
+
+```powershell
+dotnet build tests/ClientApp.UnitTests/ClientApp.UnitTests.csproj -p:TargetFramework=net10.0 --artifacts-path artifacts/catalog-merchandising-tests-fixed --no-restore
+& artifacts/catalog-merchandising-tests-fixed/bin/ClientApp.UnitTests/debug/ClientApp.UnitTests.exe --report-trx --results-directory artifacts/windows-detail-scope/final-results
+```
+
+北京时间10:39的[本机后端只读核查](evidence/catalog-detail-shop-header/windows-scope/backend-readback.json)显示：`shjinfo` 两店均空；独立普通客户 `d090749` 仍为A店2件、B店5件，各店组合条目为0。本轮没有登录第二个真实账号，没有写入测试数据库或修改角色，该快照只证明当时后台状态，不能代替切换账号后的端到端隔离验收。
+
+本轮新增回归测试与文档证据，未重新构建或替换正在运行的Windows应用，无需重启。真机未安装，地图、品牌等既有工作继续保留，华为云443继续搁置。
+
+### 独立 Windows Debug 验收入口
+
+经用户要求，增加显式开启的 `ESHOP_DETAIL_SCOPE_ACCEPTANCE=1` 模式。该入口及详情内的验收操作栏只编译到 Windows Debug，普通启动不显示，Release及Android不包含这套控制代码。内存版 `ISettingsService` 使用独立随机设备标识与内存令牌，不读取或覆盖正常Windows客户端持久化的设置与会话。默认仅连接身份服务 `https://localhost:5243` 和本机验收网关 `http://127.0.0.1:11636`。
+
+入口先由用户在本机界面登录普通验收账号，再进入正式Catalog。详情内可见的Debug按钮通过正式 `IShopContext.SetShopAsync` 切换A/B店，通过正式 `IIdentityService.SignInAsync` 登录另一客户；旧详情对象和页面保持打开。额外的「执行旧购物车命令」仅为验收禁用按钮背后的命令守卫，实际调用原 `ViewShopCartCommand`；旧加购仍点击原详情中的「加入购物车」。没有替换商品、图片、购物车接口或失效检查。
+
+独立构建路径为 `artifacts/catalog-detail-scope-windows/bin/ClientApp/debug_net10.0-windows10.0.19041.0_win-x64/ClientApp.exe`，本轮启动进程27748，窗口标题「街商汇 · 旧详情作用域验收」。既有进程42368保留。新构建0警告、0错误，完整客户端单测517/517通过，见[Windows构建日志](evidence/catalog-detail-shop-header/windows-scope/debug-windows-build.txt)、[入口改动后的单测日志](evidence/catalog-detail-shop-header/windows-scope/debug-entry-tests.txt)。
+
+两个新建的本机普通客户为 `scope110949a`、`scope110949b`，均通过正常注册接口创建，未给店主或职员角色。独立验收库中准备数量分别为A2/B5、A7/B11，[基线及修订号](evidence/catalog-detail-shop-header/windows-scope/live-baseline.json)已保存。账号口令仅保存在Git忽略的本机文件，并限制当前Windows用户访问；不写入文档、日志或源码。登录界面由用户手动操作。
+
+北京时间12:38确认客户一登录成功，「当前店：无」仅表示尚未选店。入口的进店按钮实际先落到平台Catalog，因此通过正常的店铺搜索选择验收店，未将该按钮记作直接进店通过。12:41–12:45通过可见Debug按钮完成旧详情不关闭的双向切店：
+
+| 旧详情与操作 | 详情品牌及购物车状态 | 后台结果 |
+| --- | --- | --- |
+| A店详情2件，切到B店 | 蓝底A及「验收 A 店」保留；旧详情数量0、角标消失，原购物车按钮标为disabled；背景B店角标5。 | 客户一A2/B5、客户二A7/B11，修订号均为1。 |
+| 执行旧A店购物车命令，再点原详情加购 | 未导航到购物车，详情提示「请先登录，或返回所属店铺的商品列表重新打开详情。」；旧详情仍禁用。 | 四个购物车的商品、数量和修订号均与基线一致。 |
+| 从B店新开详情5件，切到A店 | 橙底B及「验收 B 店」保留；旧详情数量0、角标消失，原购物车按钮disabled；背景A店角标2。 | 四个购物车及修订号不变。 |
+| 执行旧B店购物车命令，再点原详情加购 | 仍停在原B店详情并提示重新打开，未打开A店购物车。 | 四个购物车及修订号不变。 |
+
+截图及UI树：[A店有效详情2件](evidence/catalog-detail-shop-header/windows-scope/live/a-detail-active-2.jpg)、[切B后旧A店禁用](evidence/catalog-detail-shop-header/windows-scope/live/a-detail-stale-after-shop-b.jpg)、[旧A店加购后](evidence/catalog-detail-shop-header/windows-scope/live/a-stale-old-add-attempted.jpg)、[B店有效详情5件](evidence/catalog-detail-shop-header/windows-scope/live/b-detail-active-5.jpg)、[切A后旧B店禁用](evidence/catalog-detail-shop-header/windows-scope/live/b-detail-stale-after-shop-a.jpg)、[旧B店命令与加购后](evidence/catalog-detail-shop-header/windows-scope/live/b-stale-old-actions-rejected.jpg)。每张图片附同名TXT UI树；[旧A店命令提示](evidence/catalog-detail-shop-header/windows-scope/live/a-stale-cart-command-rejected.txt)仅有UI树。
+
+独立数据库快照：[A→B旧操作后](evidence/catalog-detail-shop-header/windows-scope/live/after-shop-switch-old-actions.json)、[双向切店旧操作后](evidence/catalog-detail-shop-header/windows-scope/live/after-both-shop-directions.json)。[Debug按钮事件日志](evidence/catalog-detail-shop-header/windows-scope/live/events.jsonl)记录切店及旧购物车命令；原详情加购为普通界面按钮，未由Debug事件日志记录，结果以UI操作与后台快照相互核对。没有提交订单、支付或修改角色。
+
+12:45将当前店切回B，使客户一的原B店详情重新显示5件、购物车启用，作为换账号场景的独立起点，见[换账号前截图](evidence/catalog-detail-shop-header/windows-scope/live/b-detail-before-account-switch.jpg)。
+
+### 跨账号及退出账号的 Windows 补验完成
+
+12:47:18用户在原B店详情内手动登录客户二 `scope110949b`，旧详情未关闭。实测旧详情仍为橙底B及「验收 B 店」，原客户名清空，数量从5变为0，角标隐藏、原「本店购物车」按钮disabled；黄色验收栏显示当前客户二及B店。背景Catalog已按客户二显示11件，但旧详情没有采用该数量。点击「执行旧购物车命令」仍停在原详情，随后点击原详情「加入购物车」，没有进入购物车或改动任何一方的商品。见[换账号后旧详情](evidence/catalog-detail-shop-header/windows-scope/live/b-detail-stale-after-account-switch.jpg)、[旧命令提示UI树](evidence/catalog-detail-shop-header/windows-scope/live/account-stale-cart-command-rejected.txt)、[旧命令及加购尝试后的画面](evidence/catalog-detail-shop-header/windows-scope/live/account-stale-old-actions-rejected.jpg)。
+
+12:49的[独立后台快照](evidence/catalog-detail-shop-header/windows-scope/live/after-account-switch-old-actions.json)确认客户一A2/B5、客户二A7/B11，各购物车revision仍为1，商品与基线一致。随后关闭旧详情，从客户二B店列表重新双击商品：新详情正确显示橙底B、B店名、客户二和数量11，购物车正常启用，见[客户二新详情11件](evidence/catalog-detail-shop-header/windows-scope/live/account-two-fresh-b-detail-11.jpg)。因此不是通过禁用所有详情入口得到的假阳性。
+
+再通过黄色Debug区「退出当前客户」调用正式退出服务，保留客户二原B店详情。退出后仍显示橙底B和B店名，客户名清空、数量11→0、购物车disabled。分别执行旧购物车命令和原详情加购，仍停在原详情；12:52清理前的[后台快照](evidence/catalog-detail-shop-header/windows-scope/live/after-signout-old-actions.json)中四个购物车数量及revision均与基线一致。见[退出后的旧详情](evidence/catalog-detail-shop-header/windows-scope/live/b-detail-stale-after-signout.jpg)、[退出后旧操作尝试](evidence/catalog-detail-shop-header/windows-scope/live/signout-stale-old-actions-rejected.jpg)。
+
+本轮结论：Windows通过独立Debug可见操作完成双向切店、切换账号及退出账号补验。旧详情保留所属店铺品牌，清零数量、禁用购物车，旧加购未串店或串账号；重新打开新账号详情仍正常可用。事件日志、截图同名UI树和后台快照配套保存。测试未覆盖同账号重新登录的Windows界面场景，该分支由上述回归单测覆盖。
+
+12:52:33仅清理四个本轮准备的商品条目，两测试客户在A/B两店均恢复为空购物车，revision因清理由1增为2，见[清理后快照](evidence/catalog-detail-shop-header/windows-scope/live/live-cleaned.json)。两账号角色仍仅为Registered，见[角色核对](evidence/catalog-detail-shop-header/windows-scope/live/fixture-roles.txt)；未改alice或任何店主、职员角色。没有提交订单或支付。本机临时口令文件已删除，已检查归档文本不包含生成的密码。
+
+验收进程27748最终停在游客状态的旧B店详情，展示品牌保留、数量0及购物车禁用。独立模式未覆盖正常Windows持久会话，[原进程UI树](evidence/catalog-detail-shop-header/windows-scope/live/normal-window-session-retained.txt)确认进程42368仍登录 `shjinfo`。[运行元数据](evidence/catalog-detail-shop-header/windows-scope/live/metadata.json)记录实际程序路径、启动时间与DLL哈希。源码及文档均位于主仓库，本次提交包含独立Debug入口、四种上下文失效回归测试及本轮验收证据；既有业务防护沿用前次实现。517项单测来自完整工作区，其中包含仍留在工作区的既有促销、地图等用例，独立检出的发现数量以实际运行结果为准。当前验收程序已包含本次Debug入口，无需因提交重启。真机未安装，地图、品牌等既有工作保留，华为云443继续搁置。

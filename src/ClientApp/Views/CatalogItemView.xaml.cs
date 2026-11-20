@@ -9,6 +9,15 @@ public partial class CatalogItemView
         _viewModel = viewModel;
         BindingContext = viewModel;
         InitializeComponent();
+#if DEBUG && WINDOWS
+        if (Development.DetailScopeAcceptance.Enabled)
+        {
+            DetailLayout.RowDefinitions.Insert(1, new RowDefinition(GridLength.Auto));
+            Grid.SetRow(DetailsScroll, 2);
+            var controls = new Development.DetailScopeAcceptanceControls(viewModel);
+            DetailLayout.Add(controls, 0, 1);
+        }
+#endif
     }
 
     protected override void OnAppearing()

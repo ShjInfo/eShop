@@ -1,0 +1,42 @@
+{
+  "carts": [
+    {
+      "items": [],
+      "shopId": 1,
+      "customer": "shjinfo",
+      "bundleRows": 0
+    },
+    {
+      "items": [],
+      "shopId": 2,
+      "customer": "shjinfo",
+      "bundleRows": 0
+    },
+    {
+      "items": [
+        {
+          "name": "A店验收商品",
+          "quantity": 2,
+          "productId": 1
+        }
+      ],
+      "shopId": 1,
+      "customer": "d090749",
+      "bundleRows": 0
+    },
+    {
+      "items": [
+        {
+          "name": "B店验收商品",
+          "quantity": 5,
+          "productId": 1
+        }
+      ],
+      "shopId": 2,
+      "customer": "d090749",
+      "bundleRows": 0
+    }
+  ],
+  "mode": "read-only",
+  "capturedAt": "2026-11-20T10:39:15.6304923+08:00"
+}

@@ -124,7 +124,12 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddSingleton<eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore>();
         mauiAppBuilder.Services.AddSingleton<ILoggerProvider,eShop.ClientApp.Services.Diagnostics.ClientErrorLoggerProvider>();
         mauiAppBuilder.Logging.AddFilter<eShop.ClientApp.Services.Diagnostics.ClientErrorLoggerProvider>(null,LogLevel.Trace);
-        mauiAppBuilder.Services.AddSingleton<ISettingsService, SettingsService>();
+#if DEBUG && WINDOWS
+        if (Views.Development.DetailScopeAcceptance.Enabled)
+            mauiAppBuilder.Services.AddSingleton<ISettingsService, Views.Development.DetailScopeAcceptanceSettings>();
+        else
+#endif
+            mauiAppBuilder.Services.AddSingleton<ISettingsService, SettingsService>();
         mauiAppBuilder.Services.AddSingleton<CustomerContext>();
         mauiAppBuilder.Services.AddSingleton<INavigationService, MauiNavigationService>();
         mauiAppBuilder.Services.AddSingleton<IDialogService, DialogService>();

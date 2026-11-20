@@ -182,10 +182,82 @@ public class CatalogShopModeTests
         Assert.IsTrue(vm.Products.All(item => item.Bundle is null));
     }
 
+    [TestMethod]
+    [DataRow("shop")]
+    [DataRow("signout")]
+    [DataRow("other-account")]
+    [DataRow("same-account-new-session")]
+    public async Task OpenDetailInvalidatesThroughCustomerEventsAndRejectsBothOldActions(string change)
+    {
+        var customers = new CustomerContext();
+        customers.TrySetIdentity(customers.Current.Scope, new() { UserId = "detail-owner", PreferredUsername = "detail-owner", Name = "原客户" });
+        var routes = new List<(string Route, int Shop)>();
+        var queries = new List<IDictionary<string, object>>();
+        var (catalog, shops, _, cartCalls) = Create(routes, detailQueries: queries,
+            customers: customers, bindShopToCustomer: true);
+        catalog.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = 21 });
+        await catalog.InitializeAsync();
+        Assert.IsTrue(customers.Current.Scope.IsAuthenticated, "Fixture customer must remain authenticated after initialization.");
+        Assert.AreEqual(21, shops.CurrentShopId, "Fixture must remain in its original shop.");
+        Assert.AreEqual(21, catalog.Products[0].ShopId);
+        customers.TrySetBasketCount(customers.Current.Scope, 21, 3);
+        await catalog.ViewCatalogDetailsCommand.ExecuteAsync(catalog.Products[0]);
+        var query = queries.Single();
+        var originalHeader = (eShop.ClientApp.Models.Catalog.CatalogDetailHeader)query["ShopHeader"];
+        var logo = Microsoft.Maui.Controls.ImageSource.FromFile("original-shop-logo.png");
+        query["ShopHeader"] = originalHeader with { Logo = logo };
+        var detail = new CatalogItemViewModel(null!, new MockNavigationService(), customers);
+        detail.ApplyQueryAttributes(query);
+        detail.ActivateDetails();
+        try
+        {
+            Assert.IsTrue(detail.CanEditShopCart);
+            Assert.AreEqual(3, detail.ShopCartCount);
+            Assert.AreEqual("原客户", detail.DetailCustomerName);
+
+            if (change == "shop")
+                await shops.SetShopAsync(22);
+            else
+            {
+                customers.Clear();
+                if (change != "signout")
+                {
+                    customers.TrySetIdentity(customers.Current.Scope, new()
+                    {
+                        UserId = change == "other-account" ? "other-customer" : "detail-owner",
+                        PreferredUsername = change == "other-account" ? "other-customer" : "detail-owner",
+                        Name = "新会话客户"
+                    });
+                    await shops.SetShopAsync(21);
+                }
+            }
+            // A nonzero count belonging to the new scope must not appear on the old detail.
+            customers.TrySetBasketCount(customers.Current.Scope, shops.CurrentShopId ?? 21, 17);
+            Assert.AreEqual(originalHeader.Name, detail.HeaderName);
+            Assert.AreSame(logo, detail.HeaderLogo);
+            Assert.IsFalse(detail.CanEditShopCart);
+            Assert.IsFalse(detail.HasShopCartItems);
+            Assert.AreEqual(0, detail.ShopCartCount);
+            Assert.AreEqual("", detail.DetailCustomerName);
+            Assert.AreEqual(0, ((Func<int>)query["ReadShopCartCount"])());
+
+            var navigations = routes.Count;
+            var requests = cartCalls.Count;
+            await detail.ViewShopCartCommand.ExecuteAsync(null);
+            await ((Func<Task>)query["ShopCartAction"])();
+            await detail.AddCatalogItemCommand.ExecuteAsync(null);
+            Assert.AreEqual(navigations, routes.Count);
+            Assert.AreEqual(requests, cartCalls.Count);
+            Assert.AreEqual(17, customers.GetBasketCount(shops.CurrentShopId ?? 21));
+        }
+        finally { detail.DeactivateDetails(); }
+    }
+
     private static (CatalogViewModel Vm, ShopContext Context, List<(int, string?, int?)> Calls, List<int> CartCalls)
         Create(List<(string Route, int Shop)>? routes = null, ShopProduct? sample = null,
             StoreBundleOption[]? bundles = null, int pageSize = 20, int productTotal = 24,
-            List<IDictionary<string, object>>? detailQueries = null, CustomerContext? customers = null)
+            List<IDictionary<string, object>>? detailQueries = null, CustomerContext? customers = null,
+            bool bindShopToCustomer = false)
     {
         var calls = new List<(int, string?, int?)>();
         var cartCalls = new List<int>();
@@ -224,10 +296,20 @@ public class CatalogShopModeTests
         var basket = new BasketMockService();
         var catalog = new CatalogMockService();
         var order = new OrderMockService();
-        var identity = new IdentityMockService();
+        IIdentityService identity = bindShopToCustomer ? Substitution<IIdentityService>((method, _) =>
+        {
+            if (method.Name == nameof(IIdentityService.GetUserInfoAsync))
+            {
+                var current = customers!.Current;
+                return Task.FromResult(current.Scope.IsAuthenticated
+                    ? new eShop.ClientApp.Models.User.UserInfo { UserId = current.Scope.UserId, PreferredUsername = current.Scope.UserId, Name = current.Name }
+                    : eShop.ClientApp.Models.User.UserInfo.Default);
+            }
+            throw new NotSupportedException(method.Name);
+        }) : new IdentityMockService();
         var environment = new AppEnvironmentService(basket, basket, catalog, catalog, order, order, identity, identity);
         environment.UpdateDependencies(true);
-        var context = new ShopContext(directory);
+        var context = new ShopContext(directory, bindShopToCustomer ? customers : null);
         var navigation = routes is null ? new MockNavigationService() : Substitution<INavigationService>((method, args) =>
         {
             if (method.Name == nameof(INavigationService.NavigateToAsync))

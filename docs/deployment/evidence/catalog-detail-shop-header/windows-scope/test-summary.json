@@ -1,0 +1,33 @@
+{
+  "baseCommit": "173b153",
+  "sourceTrx": "Administrator_DESKTOP-MP3RLIK_2026-11-20_02_42_57.9888666.trx",
+  "kind": "ViewModel regression tests with test service doubles, not Windows UI account-switch acceptance",
+  "repository": "D:\\netmaui\\eShop",
+  "counters": {
+    "failed": "0",
+    "total": "517",
+    "passed": "517"
+  },
+  "scopeResults": [
+    {
+      "duration": "00:00:00.0318134",
+      "testName": "OpenDetailInvalidatesThroughCustomerEventsAndRejectsBothOldActions (\"other-account\")",
+      "outcome": "Passed"
+    },
+    {
+      "duration": "00:00:00.0334225",
+      "testName": "OpenDetailInvalidatesThroughCustomerEventsAndRejectsBothOldActions (\"shop\")",
+      "outcome": "Passed"
+    },
+    {
+      "duration": "00:00:00.0319024",
+      "testName": "OpenDetailInvalidatesThroughCustomerEventsAndRejectsBothOldActions (\"signout\")",
+      "outcome": "Passed"
+    },
+    {
+      "duration": "00:00:00.0304103",
+      "testName": "OpenDetailInvalidatesThroughCustomerEventsAndRejectsBothOldActions (\"same-account-new-session\")",
+      "outcome": "Passed"
+    }
+  ]
+}

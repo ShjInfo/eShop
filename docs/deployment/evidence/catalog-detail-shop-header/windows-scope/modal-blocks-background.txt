@@ -1,0 +1,152 @@
+Window: "街商汇 · 正式 Catalog 验收", App: ClientApp.exe.
+	0 window (窗口) 街商汇 · 正式 Catalog 验收 Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				24 custom (自定义)
+					25 app bar (应用栏) ID: commandBar
+						4451 custom (自定义)
+							4452 pane (窗格)
+								4993 pane (窗格)
+									4995 image (图像)
+								4996 text (文本) 验收 B 店
+								4456 text (文本) shjinfo
+								4457 pane (窗格)
+									4458 button (按钮) 购物车
+										4459 image (图像)
+								4460 pane (窗格)
+									4461 button (按钮) 消息通知
+										4462 image (图像)
+								4463 button (按钮) 退出登录
+					38 custom (自定义)
+						2176 pane (窗格)
+							2177 group (组) ID: TopNavMenuItemsHost
+								2178 tab item (选项卡项目) (selectable) MAP ID: navViewItem
+								2179 tab item (选项卡项目) (selectable) CATALOG ID: navViewItem
+								2180 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								2230 tab item (选项卡项目) (selectable) 经营 ID: navViewItem
+						2181 group (组) ID: TopFooterMenuItemsHost
+						4464 custom (自定义)
+							4465 pane (窗格)
+								4466 pane (窗格)
+									4997 pane (窗格)
+										4998 pane (窗格)
+											4999 image (图像) 店铺封面
+										5000 pane (窗格)
+											5002 image (图像) 店铺 Logo
+										5003 text (文本) 验收 B 店
+										5004 button (按钮) 返回平台主页
+										5005 pane (窗格)
+											5006 text (文本)
+											5007 text (文本)
+											5008 pane (窗格)
+									4478 pane (窗格)
+										4479 pane (窗格)
+											4480 pane (窗格)
+												4481 text field (编辑) (settable, string) 商品搜索输入框
+												4482 pane (窗格) 打开扫码相机
+													4483 image (图像)
+												4484 button (按钮) 查找商品
+													4485 image (图像)
+												4486 button (按钮)
+													4487 image (图像)
+												4488 pane (窗格)
+													4489 pane (窗格)
+														4490 text (文本) 商品
+														4491 text (文本) >
+											4492 custom (自定义)
+												4493 pane (窗格)
+										5009 list (列表)
+											5010 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												5011 custom (自定义)
+													5012 pane (窗格)
+														5013 pane (窗格)
+															5014 image (图像)
+															5015 text (文本) B店验收商品
+															5016 pane (窗格)
+																5017 text (文本) ¥
+																5018 text (文本) 199.99
+																5019 text (文本) 售价
+																5020 text (文本) CNY
+															5021 pane (窗格)
+																5022 pane (窗格)
+																	5023 text (文本) 可用优惠券，使用条件及优惠金额以结算为准。
+																5024 text (文本) 未开放评分
+															5025 pane (窗格)
+																5026 text (文本) 暂无活动
+														5027 pane (窗格)
+															5028 button (按钮) 加入购物车
+																5029 image (图像)
+				5030 text (文本) 街商汇 · 正式 Catalog 验收 ID: AppTitle
+				5031 custom (自定义)
+					5032 custom (自定义)
+						5033 pane (窗格)
+							5034 pane (窗格)
+								5035 pane (窗格)
+									5036 button (按钮) 返回商品列表
+										5037 image (图像)
+									5038 pane (窗格)
+										5039 image (图像) 所属店铺 Logo
+									5040 text (文本) 商品所属店铺
+									5041 text (文本) shjinfo
+									5042 pane (窗格)
+										5043 button (按钮) 本店购物车
+											5044 image (图像)
+								5045 pane (窗格)
+									5046 pane (窗格)
+										5047 pane (窗格)
+											5048 image (图像)
+										5049 text (文本) B店验收商品
+										5050 text (文本)
+										5051 text (文本) Take navigation to the next level with the Solstix Adventurer GPS Watch. This sleek and durable watch, in midnight blue, features a built-in GPS, altimeter, and compass, allowing you to track your routes and monitor your progress. With multiple sport modes, it's the ideal companion for outdoor enthusiasts.
+										5052 pane (窗格)
+											5053 text (文本) CNY ¥199.99
+											5054 text (文本) 售价
+										5055 button (按钮) 加入购物车
+										5056 pane (窗格)
+											5057 text (文本)
+											5058 pane (窗格)
+												5059 text (文本) ★★★★★
+												5060 text (文本) 未开放评分
+											5061 text (文本) 促销活动详情
+											5062 pane (窗格)
+												5063 pane (窗格)
+													5064 text (文本) 券 · 优惠券
+													5065 text (文本) 本商品允许使用符合条件的优惠券。券码、适用条件与最终优惠金额以结算确认为准。
+												5066 pane (窗格)
+													5067 text (文本) 价格与参与说明
+													5068 text (文本) 基础价／满件阶梯价 → 规格及属性组合加减价 → 有效期内限折、直降或免单 → 适用优惠券。最终金额以服务端购物车和结算确认为准。尝、奖按店铺公布规则参与，当前页面不执行延期扣款或自动抽奖发奖。
+		18 title bar (标题栏) (settable, string) Value: 街商汇 · 正式 Catalog 验收
+			19 menu bar (菜单栏) 系统 ID: MenuBar
+				459 menu item (菜单项目) 系统
+			21 button (按钮) 最小化
+			22 button (按钮) 最大化
+			23 button (按钮) 关闭
+
+Document text: ```
+验收 B 店
+shjinfo
+
+MAP
+
+CATALOG
+
+我的
+
+经营
+输入搜索内容
+商品
+>
+B店验收商品
+¥
+199.99
+售价
+CNY
+券
+★★★★★
+暂无活动
+```
