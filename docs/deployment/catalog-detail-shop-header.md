@@ -88,3 +88,28 @@ dotnet build src/ClientApp/ClientApp.csproj -f net10.0-windows10.0.19041.0 -c De
 - [装修设置前快照](evidence/catalog-detail-shop-header/android-logo/storefront-before.json)、[设置后图片标识与哈希](evidence/catalog-detail-shop-header/android-logo/storefront-after.json)、[购物车测试前](evidence/catalog-detail-shop-header/android-logo/backend-before.json)、[最终恢复](evidence/catalog-detail-shop-header/android-logo/backend-after.json)、[运行元数据](evidence/catalog-detail-shop-header/android-logo/metadata.json)
 
 两店测试购物车已恢复为A店2件、B店5件，未提交订单或执行支付。临时客户端配置和口令文件已清除；本轮未改业务代码。验收结束时模拟器停在B店详情。本次仅提交验收文档、截图及日志等证据，无需因本次提交重装或重启应用。地图、品牌等既有工作继续保留，华为云443继续搁置。
+
+## Windows 真实上传店铺 logo 补验（2026-11-20）
+
+在主仓库 `D:\netmaui\eShop` 继续使用上述 Windows Debug 程序，实际进程仍为42368，[程序路径与启动时间](evidence/catalog-detail-shop-header/windows-logo/running-process.json)已复核。本轮只进行界面验收和文档整理，未改业务代码、重新构建或安装真机。复用 Android 轮次已上传并保留的两张真实 logo，没有再次修改装修配置或 alice 的角色。
+
+经 Windows「我的 → 设置」，将商品、订单网关从 `http://localhost:11632` 调整为本机验收转发 `http://127.0.0.1:11636`；身份地址仍为 `https://localhost:5243`，购物车服务地址仍为 `http://localhost:5221`。转发将店铺 API 发往本机50861，其他请求发往11632。验收结束保留该本机验收地址，窗口停在B店商品详情，可直接查看效果。
+
+复用已登录账号 `shjinfo`。该账号拥有全局 `ShopAdministrator`、`Registered` 角色，但不是两家验收店的店主或职员，在两店按普通客户流程进入 Catalog、详情及可编辑购物车；本轮没有变更任何账号角色。两家独立验收数据库为 `accept_shop_0000000001`、`accept_shop_0000000002`。该客户原先在两库均无购物车条目，先通过 SQL 准备 A 店商品2件、B店商品5件；此后切店、双击商品、打开本店购物车及加一、减一均通过真实 Windows 界面完成，再独立读取数据库核对，未用模拟购物车响应。
+
+| 场景 | Windows 界面结果 | 独立后台核对 |
+| --- | --- | --- |
+| A店编辑 | 蓝底白字A、「验收 A 店」；购物车仅有A店商品，2→3；返回 Catalog 再打开详情，角标3；减一恢复2。 | A店2→3→2，B店始终5。 |
+| 切到B店编辑 | 橙底白字B、「验收 B 店」；详情角标5，购物车仅有B店商品；加一后重新打开详情角标6，减一恢复5。 | B店5→6→5，A店始终2。 |
+| A→B→A回切 | 返回平台搜索店铺后重新进A店，详情恢复蓝底A、A店店名、角标2，没有沿用B店图片、名称或数量。 | 两店恢复A2、B5。 |
+| 测试数据清理 | 清理临时条目后重新打开A店购物车，显示本店购物车为空；再次打开A、B详情，两店均无数量角标，图片与店名仍各自正确。 | 两店均恢复测试前空购物车。 |
+
+数量证据为独立数据库查询的商品行快照，不是HTTP抓包：[原始空购物车](evidence/catalog-detail-shop-header/windows-logo/original.json)、[准备A2/B5](evidence/catalog-detail-shop-header/windows-logo/seeded.json)、[A增加后A3/B5](evidence/catalog-detail-shop-header/windows-logo/a-increased.json)、[A恢复后A2/B5](evidence/catalog-detail-shop-header/windows-logo/a-restored.json)、[B增加后A2/B6](evidence/catalog-detail-shop-header/windows-logo/b-increased.json)、[两店恢复A2/B5](evidence/catalog-detail-shop-header/windows-logo/both-restored.json)、[最终清理为空](evidence/catalog-detail-shop-header/windows-logo/cleaned.json)。清理仅删除本轮准备的条目，服务端修订号正常递增；没有提交订单或执行支付。
+
+截图归档时发现早期保存函数引用了旧状态，错误命名的重复画面未纳入文档证据。保留的以下图片是修正保存方式后重新获取、逐一核对的最终画面，均在临时购物车清理后拍摄，因此不用于证明中途的3、6件角标；中途增减与角标结果来自本轮实际界面观察，数量变更另有上述后台快照：
+
+- [A店蓝底A与店名](evidence/catalog-detail-shop-header/windows-logo/a-detail-final-empty.jpg)、[对应UI树](evidence/catalog-detail-shop-header/windows-logo/a-detail-final-empty.txt)
+- [B店详情橙底B与店名](evidence/catalog-detail-shop-header/windows-logo/b-detail-final-empty.jpg)、[打开详情前的Catalog UI树](evidence/catalog-detail-shop-header/windows-logo/b-catalog-before-detail.txt)（该次截图与UI树采集不同步，店铺详情外观以截图为准）。
+- [A店测试购物车清理后](evidence/catalog-detail-shop-header/windows-logo/a-cart-cleaned.jpg)、[对应UI树](evidence/catalog-detail-shop-header/windows-logo/a-cart-cleaned.txt)
+
+本轮结果：Windows下两店真实logo、店名、本店购物车编辑及返回详情后的数量同步通过，没有发现串店。未重跑既有单测或构建，未将未执行的Windows旧详情作用域失效测试列为本轮通过项。无需因本次文档更新重启当前程序。地图、品牌等未提交工作保留，华为云443继续搁置。

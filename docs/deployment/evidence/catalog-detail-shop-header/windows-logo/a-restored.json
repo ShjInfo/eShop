@@ -1,0 +1,26 @@
+[
+  {
+    "customer": "shjinfo",
+    "shopId": 1,
+    "items": [
+      {
+        "name": "A店验收商品",
+        "quantity": 2,
+        "productId": 1,
+        "selection": ""
+      }
+    ]
+  },
+  {
+    "customer": "shjinfo",
+    "shopId": 2,
+    "items": [
+      {
+        "name": "B店验收商品",
+        "quantity": 5,
+        "productId": 1,
+        "selection": ""
+      }
+    ]
+  }
+]

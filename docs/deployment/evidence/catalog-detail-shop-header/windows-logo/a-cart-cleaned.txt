@@ -1,0 +1,117 @@
+Window: "街商汇 · 正式 Catalog 验收", App: ClientApp.exe.
+	0 window (窗口) 街商汇 · 正式 Catalog 验收 Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				4392 text (文本) 街商汇 · 正式 Catalog 验收 ID: AppTitle
+				24 custom (自定义)
+					4393 button (按钮) 返回 ID: NavigationViewBackButton
+					25 app bar (应用栏) ID: commandBar
+						4394 text (文本) 店铺购物车与订单 ID: title
+					38 custom (自定义)
+						2176 pane (窗格)
+							2177 group (组) ID: TopNavMenuItemsHost
+								2178 tab item (选项卡项目) (selectable) MAP ID: navViewItem
+								2179 tab item (选项卡项目) (selectable) CATALOG ID: navViewItem
+								2180 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								2230 tab item (选项卡项目) (selectable) 经营 ID: navViewItem
+						2181 group (组) ID: TopFooterMenuItemsHost
+						4395 custom (自定义)
+							4396 pane (窗格)
+								4397 pane (窗格)
+									4398 pane (窗格)
+										4399 pane (窗格)
+											4400 text (文本) 店铺购物车与订单
+											4401 text (文本) 商品按店铺分别结算，购物车保存在当前账号下。
+											4402 text (文本)
+											4403 text (文本)
+											4404 text field (编辑) (settable, string) 店铺入口码 ID: PickupEntryCode
+											4405 pane (窗格)
+												4406 button (按钮) 验证入口码
+											4407 pane (窗格)
+												4408 text (文本) 验收 A 店
+												4409 button (按钮) 刷新购物车与订单
+												4410 pane (窗格)
+													4411 text (文本) 到店自提
+													4412 button (切换开关) ID: CheckoutPickup
+												4413 pane (窗格)
+													4414 pane (窗格)
+													4415 text (文本) 购物车
+													4416 pane (窗格)
+														4417 text (文本) 本店购物车为空，请返回店铺选择商品。
+													4418 pane (窗格)
+														4419 text field (编辑) (settable, string) 输入本店优惠券码
+														4420 button (按钮) 使用优惠券
+														4421 button (按钮) 移除优惠券
+													4422 text field (编辑) (settable, string) 积分抵扣（100 分抵 1 元，可留空） ID: StoreCheckoutPoints
+													4423 pane (窗格)
+														4424 text field (编辑) (settable, string) 输入活动码领取 POS 券
+														4425 button (按钮) 领取 POS 券
+														4426 button (按钮) 我的 POS 券
+													4427 pane (窗格)
+														4428 button (按钮) 店铺任务
+														4429 button (按钮) 今日签到
+														4430 button (按钮) 任务券包
+													4431 pane (窗格)
+														4432 text field (编辑) (settable, string) 输入本店邀请码
+														4433 button (按钮) 绑定邀请
+														4434 button (按钮) 我的邀请码
+													4435 text field (编辑) (settable, string) 输入任务券码，下单前重新试算
+													4436 text (文本)
+													4437 text (文本) 商品小计：CNY ¥0.00
+													4438 text (文本) 优惠券减免：CNY ¥0.00
+													4439 text (文本) 应付金额：CNY ¥0.00
+													4440 text (文本) 当前运费为 0，提交时将重新核对价格、优惠券和库存。
+													4441 pane (窗格)
+														4442 text field (编辑) (settable, string) 收件人（必填）
+														4443 text field (编辑) (settable, string) 联系电话（必填）
+														4444 text field (编辑) (settable, string) 完整收货地址（必填）
+													4445 text (文本) 本次仅生成待付款订单，不会扣款。订单将预留库存，可在下方取消；正式支付稍后开放。
+													4446 button (按钮) (disabled) 确认金额并提交待付款订单
+												4447 text (文本) 我的本店订单（最近 50 笔）
+												4448 pane (窗格)
+													4449 text (文本) 暂无本店订单。
+										4450 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+		18 title bar (标题栏) (settable, string) Value: 街商汇 · 正式 Catalog 验收
+			19 menu bar (菜单栏) 系统 ID: MenuBar
+				459 menu item (菜单项目) 系统
+			21 button (按钮) 最小化
+			22 button (按钮) 最大化
+			23 button (按钮) 关闭
+
+Document text: ```
+店铺购物车与订单
+
+MAP
+
+CATALOG
+
+我的
+
+经营
+商品按店铺分别结算，购物车保存在当前账号下。
+店铺入口码
+验收 A 店
+到店自提
+购物车
+本店购物车为空，请返回店铺选择商品。
+输入本店优惠券码
+积分抵扣（100 分抵 1 元，可留空）
+输入活动码领取 POS 券
+输入本店邀请码
+输入任务券码，下单前重新试算
+商品小计：CNY ¥0.00
+优惠券减免：CNY ¥0.00
+应付金额：CNY ¥0.00
+当前运费为 0，提交时将重新核对价格、优惠券和库存。
+收件人（必填）
+联系电话（必填）
+完整收货地址（必填）
+本次仅生成待付款订单，不会扣款。订单将预留库存，可在下方取消；正式支付稍后开放。
+我的本店订单（最近 50 笔）
+暂无本店订单。
+```
