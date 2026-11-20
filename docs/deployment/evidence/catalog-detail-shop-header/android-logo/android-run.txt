@@ -1,0 +1,6 @@
+﻿2026-11-20T01:08:15.0890017+00:00 START emulator detail shop acceptance; real local backend; authenticated=True
+2026-11-20T01:08:21.9328840+00:00 BASELINE shop=2 name=验收 B 店 product=1/B店验收商品 quantity=5 cart=1//:5
+2026-11-20T01:09:08.9249395+00:00 PASS shop=2 header pinned; locked editable cart; quantity 5->6->5; badge 5->6->5; foreign shop blocked; baseline restored
+2026-11-20T01:09:10.7969222+00:00 BASELINE shop=1 name=验收 A 店 product=1/A店验收商品 quantity=2 cart=1//:2
+2026-11-20T01:09:56.5753556+00:00 PASS shop=1 header pinned; locked editable cart; quantity 2->3->2; badge 2->3->2; foreign shop blocked; baseline restored
+2026-11-20T01:10:04.7733870+00:00 PASS ALL; shops 2 -> 1 -> 2; both backend carts match original snapshots; no orders/payments

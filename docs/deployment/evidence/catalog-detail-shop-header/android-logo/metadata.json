@@ -1,0 +1,16 @@
+{
+  "configuration": "Debug",
+  "package": "cn.jieshanghui.app.emulatordetail",
+  "repository": "D:\\netmaui\\eShop",
+  "reusedInstalledApk": true,
+  "gateway": "http://10.0.2.2:11636",
+  "fixtureDatabases": [
+    "accept_shop_0000000001",
+    "accept_shop_0000000002"
+  ],
+  "device": "emulator-5554",
+  "versionCode": 116,
+  "commit": "8768ab202bc583a2389f3c962ab5135dae5e6036",
+  "capturedAt": "2026-11-20T09:12:04.5659516+08:00",
+  "platformApi": "http://127.0.0.1:50861"
+}

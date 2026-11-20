@@ -63,3 +63,28 @@ dotnet build src/ClientApp/ClientApp.csproj -f net10.0-windows10.0.19041.0 -c De
 - [实际触摸前的编辑按钮](evidence/catalog-detail-shop-header/android/native-cart-controls.png)、[实际加一后6件](evidence/catalog-detail-shop-header/android/native-cart-increased.png)、[实际减一恢复5件](evidence/catalog-detail-shop-header/android/native-cart-restored.png)、[返回Catalog角标5](evidence/catalog-detail-shop-header/android/native-catalog-restored.png)
 
 本次仅验收Catalog、详情及购物车，最终验收入口直接进入Catalog。准备阶段默认进入MAP时出现过定位权限弹窗与ANR，本轮没有将冷启动或地图流畅性列为通过项。地图、品牌等既有未提交工作保持原样；华为云443继续搁置。验收结束时模拟器运行本轮独立验收包，本次文档与证据提交无需重新安装或重启应用。
+
+## Android 真实上传店铺 logo 补验（2026-11-20）
+
+本轮在主仓库 `D:\netmaui\eShop` 继续验收，复用模拟器 `emulator-5554` 已安装的独立Debug 116包，没有重新打包或安装真机。针对本机独立验收店1、2，经正常店铺装修接口分别上传蓝底白字A、橙底白字B两张PNG；服务端生成不同的512×512图片资产。公告、封面、主题色和推荐商品保持原值，两张测试logo按用户要求保留。图片为后台真实保存并下载的店铺logo，替代上一轮的店名首字占位。
+
+经用户明确授权，本机验收店主 `alice` 的 `ShopAdministrator` 角色于09:07:07临时补回，上传结束后09:07:10立即移除。随后核对数据库角色恢复为仅 `Registered`，重新登录访问两店装修编辑接口均返回403。普通客户验收账号 `d090749` 仅有 `Registered` 角色；没有将临时店主权限用于客户端购物车验收。见[权限恢复时间记录](evidence/catalog-detail-shop-header/android-logo/role-restoration.txt)、[恢复后的角色](evidence/catalog-detail-shop-header/android-logo/role-after.txt)及[接口与客户角色复核](evidence/catalog-detail-shop-header/android-logo/permission-after.json)。
+
+最终有效模拟器检查在北京时间09:08:15–09:10:04完成，原日志使用UTC时间，见[运行日志](evidence/catalog-detail-shop-header/android-logo/android-run.txt)。流程为B→A→B，沿用正式进店、详情和本店购物车命令，并读取真实后端响应：
+
+| 场景 | logo与店名 | 本店购物车及隔离结果 |
+| --- | --- | --- |
+| B店详情与编辑 | 橙底B，验收 B 店 | 数量及客户上下文、列表、详情角标5→6→5；A店保持2。 |
+| 切到A店详情与编辑 | 蓝底A，验收 A 店 | 数量及角标2→3→2；B店保持5。 |
+| 再次返回B店 | 橙底B，验收 B 店 | 角标5，没有沿用A店图片、店名或数量。 |
+| 旧详情打开期间切店 | 保留原详情的logo和店名 | 原详情角标清除，购物车入口禁用；执行旧入口命令也不能打开另一店购物车。 |
+| 图片资产访问隔离 | 两个不同logoKey、不同SHA256 | 用A店图片标识访问B店图片接口返回404，反向同样404。 |
+
+已人工检查A、B详情截图，同时结合UI树定位「所属店铺 Logo」图像，在7个详情截图中核对实际图像区域的颜色、店名、角标及购物车可用状态；A店为 `#1E3A8A`，B店为 `#C2410C`，均通过。见[截图验证结果](evidence/catalog-detail-shop-header/android-logo/screen-verification.json)。
+
+- [A店原始上传图](evidence/catalog-detail-shop-header/android-logo/shop1-logo-upload.png)、[服务端A店图片](evidence/catalog-detail-shop-header/android-logo/shop1-logo-served.png)、[A店详情2件](evidence/catalog-detail-shop-header/android-logo/shop1-detail-before.png)、[增加后3件](evidence/catalog-detail-shop-header/android-logo/shop1-detail-increased.png)
+- [B店原始上传图](evidence/catalog-detail-shop-header/android-logo/shop2-logo-upload.png)、[服务端B店图片](evidence/catalog-detail-shop-header/android-logo/shop2-logo-served.png)、[B店详情5件](evidence/catalog-detail-shop-header/android-logo/shop2-detail-before.png)、[增加后6件](evidence/catalog-detail-shop-header/android-logo/shop2-detail-increased.png)、[切回B店5件](evidence/catalog-detail-shop-header/android-logo/final-shop2-detail.png)
+- [A店旧详情禁用](evidence/catalog-detail-shop-header/android-logo/shop1-stale-detail-disabled.png)、[B店旧详情禁用](evidence/catalog-detail-shop-header/android-logo/shop2-stale-detail-disabled.png)；所有运行截图均附同名XML UI树。
+- [装修设置前快照](evidence/catalog-detail-shop-header/android-logo/storefront-before.json)、[设置后图片标识与哈希](evidence/catalog-detail-shop-header/android-logo/storefront-after.json)、[购物车测试前](evidence/catalog-detail-shop-header/android-logo/backend-before.json)、[最终恢复](evidence/catalog-detail-shop-header/android-logo/backend-after.json)、[运行元数据](evidence/catalog-detail-shop-header/android-logo/metadata.json)
+
+两店测试购物车已恢复为A店2件、B店5件，未提交订单或执行支付。临时客户端配置和口令文件已清除；本轮未改业务代码。验收结束时模拟器停在B店详情。本次仅提交验收文档、截图及日志等证据，无需因本次提交重装或重启应用。地图、品牌等既有工作继续保留，华为云443继续搁置。

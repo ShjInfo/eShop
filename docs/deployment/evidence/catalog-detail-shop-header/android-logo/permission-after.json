@@ -1,0 +1,20 @@
+{
+  "customerRoles": [
+    "Registered"
+  ],
+  "checkedAt": "2026-11-20T09:11:25.3411453+08:00",
+  "customer": "d090749",
+  "editChecks": [
+    {
+      "editStatus": 403,
+      "shopId": 1
+    },
+    {
+      "editStatus": 403,
+      "shopId": 2
+    }
+  ],
+  "aliceRoles": [
+    "Registered"
+  ]
+}

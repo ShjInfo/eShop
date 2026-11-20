@@ -1,0 +1,79 @@
+﻿[
+    {
+        "expectedColor":  "#C2410C",
+        "shopId":  2,
+        "passed":  true,
+        "actualPixel":  "#C2410C",
+        "cartEnabled":  "true",
+        "logoBounds":  "[218,97][317,196]",
+        "badge":  "5",
+        "shopName":  "验收 B 店",
+        "file":  "shop2-detail-before"
+    },
+    {
+        "expectedColor":  "#C2410C",
+        "shopId":  2,
+        "passed":  true,
+        "actualPixel":  "#C2410C",
+        "cartEnabled":  "true",
+        "logoBounds":  "[218,97][317,196]",
+        "badge":  "6",
+        "shopName":  "验收 B 店",
+        "file":  "shop2-detail-increased"
+    },
+    {
+        "expectedColor":  "#C2410C",
+        "shopId":  2,
+        "passed":  true,
+        "actualPixel":  "#C2410C",
+        "cartEnabled":  "false",
+        "logoBounds":  "[218,97][317,196]",
+        "badge":  null,
+        "shopName":  "验收 B 店",
+        "file":  "shop2-stale-detail-disabled"
+    },
+    {
+        "expectedColor":  "#1E3A8A",
+        "shopId":  1,
+        "passed":  true,
+        "actualPixel":  "#1E3A8A",
+        "cartEnabled":  "true",
+        "logoBounds":  "[218,97][317,196]",
+        "badge":  "2",
+        "shopName":  "验收 A 店",
+        "file":  "shop1-detail-before"
+    },
+    {
+        "expectedColor":  "#1E3A8A",
+        "shopId":  1,
+        "passed":  true,
+        "actualPixel":  "#1E3A8A",
+        "cartEnabled":  "true",
+        "logoBounds":  "[218,97][317,196]",
+        "badge":  "3",
+        "shopName":  "验收 A 店",
+        "file":  "shop1-detail-increased"
+    },
+    {
+        "expectedColor":  "#1E3A8A",
+        "shopId":  1,
+        "passed":  true,
+        "actualPixel":  "#1E3A8A",
+        "cartEnabled":  "false",
+        "logoBounds":  "[218,97][317,196]",
+        "badge":  null,
+        "shopName":  "验收 A 店",
+        "file":  "shop1-stale-detail-disabled"
+    },
+    {
+        "expectedColor":  "#C2410C",
+        "shopId":  2,
+        "passed":  true,
+        "actualPixel":  "#C2410C",
+        "cartEnabled":  "true",
+        "logoBounds":  "[218,97][317,196]",
+        "badge":  "5",
+        "shopName":  "验收 B 店",
+        "file":  "final-shop2-detail"
+    }
+]

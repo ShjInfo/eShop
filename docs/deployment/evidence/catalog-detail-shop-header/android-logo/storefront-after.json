@@ -1,0 +1,42 @@
+﻿[
+    {
+        "shopId":  1,
+        "wrongShopStatus":  404,
+        "color":  "#1E3A8A",
+        "sha256":  "23342D62F6F2B3D899E76050719B965EEE7F5ED499DD4A93CC638A93FCCBA2B9",
+        "imageUrl":  "http://127.0.0.1:11636/platform-admin-api/api/hosted-shops/1/storefront/images/099f5cde-5d40-4762-82fe-47cb79a3227c",
+        "storefront":  {
+                           "revision":  "aa25349a-91e6-4207-b102-012d0a61dd04",
+                           "logoKey":  "099f5cde-5d40-4762-82fe-47cb79a3227c",
+                           "coverKey":  null,
+                           "announcement":  null,
+                           "themeColor":  null,
+                           "featured":  [
+
+                                        ],
+                           "hidden":  false,
+                           "moderationReason":  null
+                       },
+        "letter":  "A"
+    },
+    {
+        "shopId":  2,
+        "wrongShopStatus":  404,
+        "color":  "#C2410C",
+        "sha256":  "90D4F7E73E869E0374798D65877FDD7264D0A9877421802B77C7DF7A1B9B2FC6",
+        "imageUrl":  "http://127.0.0.1:11636/platform-admin-api/api/hosted-shops/2/storefront/images/617b4518-f630-421b-9e42-3d83e038049c",
+        "storefront":  {
+                           "revision":  "d1221f54-3597-4790-8ebf-8c42ea25ac28",
+                           "logoKey":  "617b4518-f630-421b-9e42-3d83e038049c",
+                           "coverKey":  null,
+                           "announcement":  null,
+                           "themeColor":  null,
+                           "featured":  [
+
+                                        ],
+                           "hidden":  false,
+                           "moderationReason":  null
+                       },
+        "letter":  "B"
+    }
+]

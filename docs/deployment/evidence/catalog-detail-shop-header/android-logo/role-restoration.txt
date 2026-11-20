@@ -1,0 +1,2 @@
+﻿2026-11-20T09:07:07.2751249+08:00 alice temporary ShopAdministrator added (baseline absent)
+2026-11-20T09:07:10.2041046+08:00 alice ShopAdministrator removed; role baseline restored
