@@ -29,7 +29,11 @@ public static class ShopInventoryEndpoints
                 if (!await ShopStaffAuthorization.HasRoleAsync(db, personId, read ? "Viewer" : "Owner", ct))
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
                 if (read)
-                    await ShopOperationGate.EnsureInventoryReadableAsync(db, ct);
+                {
+                    if(context.Request.Path.Value!.TrimEnd('/').EndsWith("/warehouses",StringComparison.OrdinalIgnoreCase))
+                        await ShopOperationGate.GetModeAsync(db, ct);
+                    else await ShopOperationGate.EnsureInventoryReadableAsync(db, ct);
+                }
                 context.Items[RequestScopeKey] = new RequestScope(db, personId);
                 try
                 {

@@ -15,6 +15,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     private readonly IShopService _direct;
     private readonly string _section;
     private readonly Picker _shops = new() { Title = "选择店铺", AutomationId = "FinanceShop" };
+    private readonly Label _shopName = new() { FontAttributes = FontAttributes.Bold, AutomationId = "FinanceShopName" };
     private readonly Label _notice = new() { AutomationId = "FinanceAccess" };
     private readonly Label _message = new() { AutomationId = "FinanceMessage" };
     private readonly Label _page = new();
@@ -66,6 +67,12 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
             await ReadAccessAsync(ct);
             await LoadAsync(0, ct);
         });
+        header.IsVisible = !CompactWorkspace;
+        _helpSummary.IsVisible = !CompactWorkspace;
+        _notice.IsVisible = !CompactWorkspace;
+        query.IsVisible = !CompactWorkspace;
+        var shopField=Field("当前店铺", new VerticalStackLayout { Children = { _shopName, _shops } });
+        shopField.IsVisible = !CompactWorkspace;
         _scroll = new ScrollView
         {
             Content = new VerticalStackLayout
@@ -73,12 +80,23 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
                 Padding = 16, Spacing = 10,
                 Children =
                 {
-                    header, _helpSummary, Field("店铺", _shops), _notice, _message, _errorHelp, Filters, query, Editor, Rows,
+                    header, _helpSummary, shopField, _notice, _message, _errorHelp, Filters, query, Editor, Rows,
                     new HorizontalStackLayout { IsVisible = paginated, Spacing = 8, Children = { _previous, _page, _next } }, Detail
                 }
             }
         };
         PageSurface.Children.Add(_scroll);
+        if(CompactWorkspace)
+        {
+            _message.IsVisible=!string.IsNullOrWhiteSpace(_message.Text);
+            _message.PropertyChanged+=(_,e)=>{if(e.PropertyName==Label.TextProperty.PropertyName)_message.IsVisible=!string.IsNullOrWhiteSpace(_message.Text);};
+            foreach(var area in new[]{_errorHelp,Filters,Editor,Rows,Detail})
+            {
+                area.IsVisible=area.Children.Count>0;
+                area.ChildAdded+=(_,_)=>area.IsVisible=area.Children.Count>0;
+                area.ChildRemoved+=(_,_)=>area.IsVisible=area.Children.Count>0;
+            }
+        }
         PageSurface.Children.Add(_helpSheet);
         Content = PageSurface;
         RefreshHelp();
@@ -139,6 +157,8 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     protected int FeatureVersion => _capability?.FeatureVersion ?? 0;
     protected ShopOperationsTarget CurrentOperationsShop => _shop;
     protected virtual bool PinExplicitShop => false;
+    protected virtual bool CompactWorkspace => false;
+    protected virtual string NavigationSection => _section;
     protected bool HasExplicitShop => _route.Shop.HasValue;
     protected virtual void OnOperationCompleted() { }
     protected VerticalStackLayout Filters { get; } = new() { Spacing = 7 };
@@ -150,13 +170,13 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     {
         int? shop = null;
         if (query.TryGetValue("shopId", out var id))
-            shop = int.TryParse(id?.ToString(), out var parsed) ? parsed : PinExplicitShop ? 0 : null;
+            shop = int.TryParse(id?.ToString(), out var parsed) && parsed > 0 ? parsed : 0;
         var direct = query.TryGetValue("direct", out var value) && bool.TryParse(value?.ToString(), out var enabled) && enabled;
         var changed = _route != (shop, direct);
         _route = (shop, direct);
         if (_navigation is null)
         {
-            AdminNavigationHost.WrapChild(this, _section);
+            AdminNavigationHost.WrapChild(this, NavigationSection, navigateCurrent: NavigationSection != _section);
             _navigation = (AdminNavigationHost)Content;
         }
         if (changed && _visible)
@@ -199,28 +219,33 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
         _ = RunAsync(async ct =>
         {
             ShopOperationsTarget[] shops;
+            ShopWorkspaceSelection selection;
             if (route.Direct)
             {
                 var local = await _direct.GetDirectShopAsync(ct);
                 shops = [new(local.GlobalShopId, local.Name, true)];
+                selection = ShopWorkspaceSelection.Resolve([new(local.GlobalShopId,local.Name,"","",false)],route.Shop);
             }
             else
-                shops = (await _service.GetOperationsDirectoryAsync(ct))
-                    .Select(row => new ShopOperationsTarget(row.Id, row.Name, false)).ToArray();
+            {
+                var directory = await _service.GetOperationsDirectoryAsync(ct);
+                selection = ShopWorkspaceSelection.Resolve(directory,route.Shop,
+                    Handler?.MauiContext?.Services.GetService<IShopContext>()?.CurrentShopId,CurrencyDisplayState.Current.LastShopId);
+                shops = directory.Select(row => new ShopOperationsTarget(row.Id, row.Name, false)).ToArray();
+            }
             ct.ThrowIfCancellationRequested();
-            var preferred = route.Shop ?? CurrencyDisplayState.Current.LastShopId;
-            var pinned = PinExplicitShop && route.Shop.HasValue;
-            if (pinned) shops = shops.Where(shop => shop.Id == route.Shop).ToArray();
-            var selected = shops.FirstOrDefault(shop => shop.Id == preferred) ?? (!pinned && shops.Length == 1 ? shops[0] : null);
+            var selected = shops.FirstOrDefault(shop => shop.Id == selection.Selected?.Id);
             _choosingShop = true;
             _shops.ItemsSource = shops;
             _shops.SelectedItem = selected;
-            _shops.IsEnabled = !pinned;
+            _shops.IsEnabled = !selection.Locked;
+            _shops.IsVisible = !selection.Locked && shops.Length > 1;
+            _shopName.IsVisible = !_shops.IsVisible;
+            _shopName.Text = selected?.Name ?? "未进入经营店铺";
             _choosingShop = false;
             Reset(selected);
             if (selected is null)
-                _notice.Text = pinned ? "当前账号无权访问指定店铺的前台收银。"
-                    : shops.Length == 0 ? "当前账号没有可访问的店铺。" : "请选择店铺。";
+                _notice.Text = selection.Message;
             else
                 await OpenShopAsync(ct);
         });
@@ -237,6 +262,8 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     private void Reset(ShopOperationsTarget shop)
     {
         _shop = shop;
+        _navigation?.RefreshShopHeader();
+        if(this is ShopInventoryOpeningView)_navigation?.SetPageHeader(Title,shop?.Name);
         Role = null;
         _capability = null;
         _helpSheet.Close();
@@ -336,8 +363,10 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
             _message.Text = error.Message;
             await ShowFailureHelp((error as HelpValidationException)?.Code ?? HelpKeys.Validation, 400);
         }
-        catch (Exception) when (!ct.IsCancellationRequested)
+        catch (Exception error) when (!ct.IsCancellationRequested)
         {
+            if(Handler?.MauiContext?.Services.GetService(typeof(eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore)) is eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore log)
+                await log.AddAsync(error,$"ShopFinance.{GetType().Name}");
             _message.Text = "财务数据暂不可用，请重试。";
             await ShowFailureHelp(HelpKeys.Unavailable, 503);
         }

@@ -205,6 +205,14 @@ internal static class ShopFunds
             new Posting(key, accountId, 1, amount, "Settlement", settlementKey, occurredOnUtc, null, null), ct);
     }
 
+    internal static Task<ShopFundTransaction> PostOpeningAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid actor,
+        Guid shopKey,long accountId,decimal difference,CancellationToken ct)
+    {
+        var key=new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"ShopOpening:{shopKey:D}:{accountId}")).AsSpan(0,16));
+        return PostAsync(db,tx,actor,null,new Posting(key,accountId,difference>0?1:2,Math.Abs(difference),
+            "Opening",shopKey,null,"开店期初：补齐至店主核对余额",null),ct);
+    }
+
     private static async Task<ShopFundTransaction> PostAsync(NpgsqlConnection db, NpgsqlTransaction tx,
         Guid actor, string? requestKey, Posting posting, CancellationToken ct, DateTime? originalOn = null, long? advanceOrderId = null)
     {

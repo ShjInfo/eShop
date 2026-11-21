@@ -1,0 +1,361 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (3s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (6s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (9s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (12s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (15s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (18s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (21s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (24s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (27s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (30s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (33s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (36s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (39s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (42s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (45s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (48s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (51s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (54s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (57s)
+
+失败 FiftyBuyersShareOneReservationAndCancelReleasesItOnce (57s 608ms)
+  Assert.AreEqual 失败。应为: <1>，实际为: <0>。‘expected’表达式:‘1’,‘actual’表达式:‘await CountAsync(db,
+              "SELECT count(*) FROM dbo.InventoryReservation WHERE Status=0 AND Quantity=1 AND ExpiresOnUtc IS NULL")’。
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:665
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:492
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:405
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.<FiftyBuyersShareOneReservationAndCancelReleasesItOnce>b__6_0(HostedShopCommerce service, NpgsqlConnection db) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:51
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.WithShopAsync(Boolean inventoryEnabled, Func`3 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:322
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.WithShopAsync(Boolean inventoryEnabled, Func`3 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:322
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.WithShopAsync(Boolean inventoryEnabled, Func`3 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:328
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.WithShopAsync(Boolean inventoryEnabled, Func`3 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:328
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 00s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 03s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 06s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 09s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 12s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 15s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 18s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 21s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 24s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 27s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 30s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 33s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 36s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 39s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 42s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 45s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 48s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 51s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 54s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (1m 57s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (2m 00s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (2m 03s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (2m 06s)
+
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - BundleAndSingleItemShareOnlyTrackedDemandAndFreezeOrderSnapshots (2m 09s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 12s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 15s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 18s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 21s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 24s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 27s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 30s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 33s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 36s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 39s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 42s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 45s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 48s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 51s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 54s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (2m 57s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (3m 00s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (3m 03s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (3m 06s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (3m 09s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (3m 12s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (3m 15s)
+
+[+1/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FailureOnLaterReservationRollsBackOrderAndEarlierReservation (3m 18s)
+
+失败 FailureOnLaterReservationRollsBackOrderAndEarlierReservation (1m 07s 642ms)
+  测试方法 PlatformAdmin.UnitTests.HostedInventoryReservationTests。FailureOnLaterReservationRollsBackOrderAndEarlierReservation 引发了异常:
+  eShop.PlatformAdmin.API.ShopRegistrationException: 商品库存不足，请减少数量。
+    在 eShop.PlatformAdmin.API.HostedShopCommerce.ChangeAsync(String subject, StoreCartChange change, CancellationToken ct) 位于 D:\netmaui\eShop\src\PlatformAdmin.API\HostedShopCommerce.cs:111
+    在 eShop.PlatformAdmin.API.HostedShopCommerce.ChangeAsync(String subject, StoreCartChange change, CancellationToken ct) 位于 D:\netmaui\eShop\src\PlatformAdmin.API\HostedShopCommerce.cs:131
+    在 eShop.PlatformAdmin.API.HostedShopCommerce.ChangeAsync(String subject, StoreCartChange change, CancellationToken ct) 位于 D:\netmaui\eShop\src\PlatformAdmin.API\HostedShopCommerce.cs:131
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.<FailureOnLaterReservationRollsBackOrderAndEarlierReservation>b__8_0(HostedShopCommerce service, NpgsqlConnection db) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:131
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.WithShopAsync(Boolean inventoryEnabled, Func`3 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:322
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.WithShopAsync(Boolean inventoryEnabled, Func`3 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:322
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.WithShopAsync(Boolean inventoryEnabled, Func`3 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:328
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.WithShopAsync(Boolean inventoryEnabled, Func`3 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:328
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (3m 21s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (3m 24s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (3m 27s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (3m 30s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (3m 33s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (3m 36s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (3m 39s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (3m 42s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (3m 45s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (3m 48s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (3m 51s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (3m 54s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (3m 57s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (4m 00s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (4m 03s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (4m 06s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (4m 09s)
+
+[+1/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout (4m 12s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (4m 15s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (4m 18s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (4m 21s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (4m 24s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (4m 27s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (4m 30s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (4m 33s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (4m 36s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (4m 39s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (4m 42s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (4m 45s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (4m 48s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (4m 51s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (4m 54s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (4m 57s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (5m 00s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (5m 03s)
+
+[+2/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (5m 06s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 09s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 12s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 15s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 18s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 21s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 24s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 27s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 30s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 33s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 36s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 39s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 42s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 45s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 48s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 51s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 54s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (5m 57s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 00s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 03s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 07s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 10s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 13s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 16s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 19s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 22s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 25s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 28s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 31s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 34s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 37s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 40s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 43s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 46s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 49s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 52s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 55s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (6m 58s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (7m 01s)
+
+[+3/x2/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (7m 04s)
+
+失败 EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment (1m 55s 206ms)
+  测试方法 PlatformAdmin.UnitTests.HostedInventoryReservationTests。EnabledShopRejectsMissingReservationsExcludedHistoryAndPartialFulfilment 引发了异常:
+  Npgsql.NpgsqlException: Exception while reading from stream ---> System.TimeoutException: Timeout during reading attempt
+    在 Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)
+    在 System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource<TResult>.GetResult(Int16 token)
+    在 Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)
+    在 Dapper.SqlMapper.ExecuteImplAsync(IDbConnection cnn, CommandDefinition command, Object param) 位于 /_/Dapper/SqlMapper.Async.cs:663
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.WithShopAsync(Boolean inventoryEnabled, Func`3 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:327
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.WithShopAsync(Boolean inventoryEnabled, Func`3 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:328
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+
+  标准输出
+
+
+    调试跟踪:
+    PlatformAdmin.UnitTests Error: 0 : P0-04: missing or inconsistent inventory reservation for order 1.
+
+  错误输出
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 07s)
+
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 10s)
+
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 13s)
+
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 16s)
+
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 19s)
+
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 22s)
+
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 25s)
+
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 28s)
+
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 31s)
+
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 34s)
+
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 37s)
+
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 40s)
+
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 43s)
+
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 46s)
+
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 49s)
+
+[+3/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (7m 52s)

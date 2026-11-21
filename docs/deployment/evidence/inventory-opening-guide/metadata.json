@@ -1,0 +1,11 @@
+{
+  "Repository": "D:\\netmaui\\eShop",
+  "Executable": "D:\\netmaui\\eshop\\artifacts\\windows-guest-map\\bin\\clientapp\\debug_net10.0-windows10.0.19041.0_win-x64\\clientapp.exe",
+  "ProcessId": 60624,
+  "RecordedAtUtc": "2026-11-20T22:48:31.8560483+00:00",
+  "ClientTestsPassed": 572,
+  "OpeningStockTestsPassed": 7,
+  "LiveOpeningApplied": false,
+  "LiveWriteMode": 0,
+  "LiveInventoryEnabled": false
+}

@@ -45,6 +45,13 @@ public class MauiNavigationService : INavigationService
             shell =>
             {
                 var shellNavigation = new ShellNavigationState(route);
+                if (routeParameters is not null && route is "//Main/Catalog" or "ShopCatalogItem" or "ViewCatalogItem")
+                {
+                    // Catalog selections are commands, not retained state to replay after closing a shop.
+                    var once = new ShellNavigationQueryParameters();
+                    foreach (var pair in routeParameters) once.Add(pair.Key, pair.Value);
+                    return shell.GoToAsync(shellNavigation, once);
+                }
                 return routeParameters != null
                     ? shell.GoToAsync(shellNavigation, routeParameters)
                     : shell.GoToAsync(shellNavigation);

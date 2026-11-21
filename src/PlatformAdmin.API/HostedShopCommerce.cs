@@ -149,6 +149,7 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
             if(prior.Subject!=subject||!CryptographicOperations.FixedTimeEquals(prior.RequestHash,hash))throw new ShopRegistrationException("本次提交标识已使用，请刷新订单后重试。",409);
             var existing=await ReadOrderAsync(db,tx,subject,request.RequestId,ct);await tx.CommitAsync(ct);return existing!;
         }
+        ShopOperationGate.EnsureInventoryEnabled(writeState);
         if(revision!=request.Revision)throw new ShopRegistrationException("购物车已变化，请刷新结算金额后再提交。",409);
         if(request.Pickup)
         {
@@ -254,8 +255,12 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
     internal async Task<Guid> GetPaymentShopKeyAsync(CancellationToken ct)
     {
         await using var db = await OpenAsync(ct);
-        return await db.QuerySingleAsync<Guid>(new CommandDefinition(
-            "SELECT ShopInstanceKey FROM dbo.ShopInstance WHERE Id=1", cancellationToken: ct));
+        await using var tx=await db.BeginTransactionAsync(ct);
+        ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db,tx,ct));
+        var key=await db.QuerySingleAsync<Guid>(new CommandDefinition(
+            "SELECT ShopInstanceKey FROM dbo.ShopInstance WHERE Id=1", transaction:tx,cancellationToken: ct));
+        await tx.CommitAsync(ct);
+        return key;
     }
     public async Task<StoreOrder> CancelAsync(string subject,Guid id,CancellationToken ct)
     {
@@ -268,6 +273,7 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
             """,new{subject,id},tx,cancellationToken:ct))??throw new ShopRegistrationException("订单不存在。",404);
         if(order.OrderStatus!=4)
         {
+            ShopOperationGate.EnsureInventoryEnabled(writeState);
             if(order.OrderStatus!=1||order.PaymentStatus!=0)throw InvalidCancellation("该订单当前不能取消，请联系店主。");
             if (await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
                 SELECT EXISTS(SELECT 1 FROM dbo.OpeningOrderReview

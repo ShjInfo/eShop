@@ -1,0 +1,292 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (3s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (6s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (9s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (12s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (15s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (18s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (21s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (24s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (27s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (30s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (33s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (36s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (39s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (42s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (45s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (48s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (51s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (54s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (57s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (1m 00s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (1m 03s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (1m 06s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (1m 09s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (1m 12s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (1m 15s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (1m 18s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (1m 21s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (1m 24s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (1m 27s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (1m 30s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCheckoutIsAtomicIdempotentAndCancelRestoresStockOnce (1m 33s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (1m 36s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (1m 39s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (1m 42s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (1m 45s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (1m 48s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (1m 51s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (1m 54s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (1m 57s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (2m 00s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (2m 03s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (2m 06s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (2m 09s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (2m 12s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (2m 15s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (2m 18s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (2m 21s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (2m 24s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (2m 27s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (2m 30s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentBuyersCannotOversellTheSameShopProduct (2m 33s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (2m 36s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (2m 39s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (2m 42s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (2m 45s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (2m 48s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (2m 51s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (2m 54s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (2m 57s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (3m 00s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (3m 03s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (3m 06s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (3m 09s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (3m 12s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (3m 15s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (3m 18s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (3m 21s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (3m 24s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (3m 27s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedBundleAndCouponCheckoutUseEligiblePricesAndReserveExactComponents (3m 30s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (3m 33s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (3m 36s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (3m 39s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (3m 42s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (3m 45s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (3m 48s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (3m 51s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (3m 54s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (3m 57s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 00s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 03s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 06s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 09s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 12s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 15s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 18s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 21s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 24s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 27s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 30s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 33s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 36s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 39s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 42s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 45s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 48s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 51s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 54s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (4m 57s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (5m 00s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (5m 03s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (5m 06s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (5m 09s)
+
+[+3/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (5m 12s)
+
+失败 HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (1m 21s 914ms)
+  测试方法 PlatformAdmin.UnitTests.ShopApplicationTests。HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder 引发了异常:
+  Npgsql.NpgsqlException: Exception while reading from stream ---> System.TimeoutException: Timeout during reading attempt
+    在 Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)
+    在 System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource<TResult>.GetResult(Int16 token)
+    在 Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)
+    在 Dapper.SqlMapper.ExecuteImplAsync(IDbConnection cnn, CommandDefinition command, Object param) 位于 /_/Dapper/SqlMapper.Async.cs:663
+    在 PlatformAdmin.UnitTests.ShopApplicationTests.WithCommerceAsync(Func`5 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedCommerceTests.cs:72
+    在 PlatformAdmin.UnitTests.ShopApplicationTests.WithCommerceAsync(Func`5 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedCommerceTests.cs:72
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+
+  标准输出
+    Shop feature schema version 38; applied versions [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38].
+    PostgreSQL shop schema verified. Existing business data preserved.
+
+  错误输出
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (5m 15s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (5m 18s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (5m 21s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (5m 24s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (5m 27s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (5m 30s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (5m 34s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (5m 37s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (5m 40s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (5m 43s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (5m 46s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (5m 49s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (5m 52s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (5m 55s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (5m 58s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (6m 01s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (6m 04s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (6m 07s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (6m 10s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (6m 13s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (6m 16s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (6m 19s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (6m 22s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (6m 25s)
+
+[+3/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages (6m 28s)
+
+[+4/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - DeletionRejectsStockOrdersAndCartsAndPreservesProduct (6m 31s)
+
+[+4/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - DeletionRejectsStockOrdersAndCartsAndPreservesProduct (6m 34s)
+
+[+4/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - DeletionRejectsStockOrdersAndCartsAndPreservesProduct (6m 37s)
+
+[+4/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - DeletionRejectsStockOrdersAndCartsAndPreservesProduct (6m 40s)
+
+[+4/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - DeletionRejectsStockOrdersAndCartsAndPreservesProduct (6m 43s)
+
+[+4/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - DeletionRejectsStockOrdersAndCartsAndPreservesProduct (6m 46s)
+
+[+4/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - DeletionRejectsStockOrdersAndCartsAndPreservesProduct (6m 49s)

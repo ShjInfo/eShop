@@ -1,0 +1,102 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (3s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (6s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (9s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (12s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (15s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (18s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (21s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (24s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (27s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (30s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (33s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (36s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (39s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (42s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (45s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (48s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (51s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (54s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (57s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (1m 00s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (1m 03s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (1m 06s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (1m 09s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (1m 12s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (1m 15s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (1m 18s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - FiftyBuyersShareOneReservationAndCancelReleasesItOnce (1m 21s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - LostAvailabilityBlocksCheckoutWithoutPartialOrderOrReservation (1m 24s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - LostAvailabilityBlocksCheckoutWithoutPartialOrderOrReservation (1m 27s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - LostAvailabilityBlocksCheckoutWithoutPartialOrderOrReservation (1m 30s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - LostAvailabilityBlocksCheckoutWithoutPartialOrderOrReservation (1m 33s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - LostAvailabilityBlocksCheckoutWithoutPartialOrderOrReservation (1m 36s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - LostAvailabilityBlocksCheckoutWithoutPartialOrderOrReservation (1m 39s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - LostAvailabilityBlocksCheckoutWithoutPartialOrderOrReservation (1m 42s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - LostAvailabilityBlocksCheckoutWithoutPartialOrderOrReservation (1m 45s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - LostAvailabilityBlocksCheckoutWithoutPartialOrderOrReservation (1m 48s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - LostAvailabilityBlocksCheckoutWithoutPartialOrderOrReservation (1m 51s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - LostAvailabilityBlocksCheckoutWithoutPartialOrderOrReservation (1m 54s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (1m 57s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (2m 00s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (2m 03s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (2m 06s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (2m 09s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (2m 12s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (2m 15s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (2m 18s)
+
+[+2/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock (2m 21s)
+
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\opening-restrictions-final\bin\PlatformAdmin.UnitTests\debug\PlatformAdmin.UnitTests.dll (net10.0|x64)
+  总计: 3
+  失败: 0
+  成功: 3
+  已跳过: 0
+  持续时间: 2m 22s 900ms

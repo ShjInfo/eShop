@@ -1,0 +1,16 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+已为 D:\netmaui\eShop\artifacts\catalog-merchandising-tests-fixed\bin\ClientApp.UnitTests\debug_net10.0\ClientApp.UnitTests.dll 启用测试并行化(Workers: 16，Scope: MethodLevel)
+失败 ShopLinkLoadsHeaderAndScopeAndReturnRestoresPlatform (39ms)
+  Assert.AreNotEqual 失败。应为: <3> 以外的任意值，实际为: <3>。‘notExpected’表达式:‘3’,‘actual’表达式:‘vm.BadgeCount’。
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreNotEqualFailed(Object notExpected, Object actual, String userMessage) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:1440
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreNotEqual[T](T notExpected, T actual, IEqualityComparer`1 comparer, String message, String notExpectedExpression, String actualExpression) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:795
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreNotEqual[T](T notExpected, T actual, String message, String notExpectedExpression, String actualExpression) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:738
+    在 ClientApp.UnitTests.ViewModels.CatalogShopModeTests.ShopLinkLoadsHeaderAndScopeAndReturnRestoresPlatform() 位于 D:\netmaui\eShop\tests\ClientApp.UnitTests\ViewModels\CatalogShopModeTests.cs:171
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+
+测试运行摘要: 失败! - D:\netmaui\eShop\artifacts\catalog-merchandising-tests-fixed\bin\ClientApp.UnitTests\debug_net10.0\ClientApp.UnitTests.dll (net10.0|x64)
+  总计: 585
+  失败: 1
+  成功: 584
+  已跳过: 0
+  持续时间: 10s 553ms

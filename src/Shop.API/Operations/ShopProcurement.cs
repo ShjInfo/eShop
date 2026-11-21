@@ -173,7 +173,7 @@ internal static class ShopProcurement
         try
         {
             if (read)
-                await ShopOperationGate.EnsureInventoryReadableAsync(db, ct);
+                await ShopOperationGate.GetModeAsync(db, ct);
             else
                 ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db, tx, ct));
             return tx;

@@ -53,7 +53,13 @@ public sealed class ProductDeletionTests
             Assert.AreEqual(20L,(await repository.GetItemsAsync(0,5,"筛选-",true,ct,null,null,null,"标签 X")).Count);
             Assert.AreEqual(0L,(await repository.GetItemsAsync(0,5,"筛选-",true,ct,null,null,null,"标签")).Count);
             Assert.AreEqual(0L,(await repository.GetItemsAsync(0,5,"筛选-",false,ct,false,"分类 A","品牌 B","标签 X")).Count);
-            async Task<ShopCatalogItem> Product(int stock=0)=>await repository.CreateItemAsync(new(){Name="删除校验",Price=10,AvailableStock=stock,Published=true},ct);
+            async Task<ShopCatalogItem> Product(int stock=0)
+            {
+                var created=await repository.CreateItemAsync(new(){Name="删除校验",Price=10,Published=true},ct);
+                // Legacy opening quantities are fixture data, not a catalog AvailableStock write.
+                await db.ExecuteAsync("UPDATE dbo.Product SET StockQuantity=@stock WHERE Id=@Id",new{stock,created.Id});
+                return (await repository.GetItemAsync(created.Id,ct,true))!;
+            }
             async Task Block(ShopCatalogItem product,string reason)
             {
                 var result=await ShopProductDeletion.ExecuteAsync(()=>repository.DeleteItemAsync(product.Id,ct));
@@ -75,6 +81,7 @@ public sealed class ProductDeletionTests
             Assert.IsTrue(await repository.SetPublicationAsync(stocked.Id,true,ct));
             stocked.Published=true;
             stocked.AvailableStock=0;await repository.UpdateItemAsync(stocked.Id,stocked,ct);
+            await db.ExecuteAsync("UPDATE dbo.Product SET StockQuantity=0 WHERE Id=@Id",new{stocked.Id});
             Assert.IsTrue(await repository.DeleteItemAsync(stocked.Id,ct));Assert.IsNull(await repository.GetItemAsync(stocked.Id,ct,true));
             Assert.IsFalse(await repository.DeleteItemAsync(stocked.Id,ct));
             Assert.IsFalse(await repository.UnpublishItemAsync(stocked.Id,ct));
@@ -90,14 +97,24 @@ public sealed class ProductDeletionTests
             var cartProduct=await Product(1);var commerce=new HostedShopCommerce(connection);
             var cart=await commerce.ChangeAsync("customer",new(cartProduct.Id,1,0),ct);
             cartProduct.AvailableStock=0;await repository.UpdateItemAsync(cartProduct.Id,cartProduct,ct);
+            await db.ExecuteAsync("UPDATE dbo.Product SET StockQuantity=0 WHERE Id=@Id",new{cartProduct.Id});
             await Block(cartProduct,"购物车");
             await commerce.ChangeAsync("customer",new(cartProduct.Id,0,cart.Revision),ct);
             Assert.IsTrue(await repository.DeleteItemAsync(cartProduct.Id,ct));
 
             var ordered=await Product(1);cart=await commerce.ChangeAsync("buyer",new(ordered.Id,1,0),ct);
-            var request=new StoreCheckoutRequest(Guid.NewGuid(),cart.Revision,cart.Total,new("客户","1234567","地址"));
-            await commerce.CheckoutAsync("buyer",Guid.NewGuid(),request,ct);await Block(ordered,"订单");
-            await commerce.CancelAsync("buyer",request.RequestId,ct);
+            // Seed imported cancelled history: an uninitialized shop can no longer create a new sale.
+            ordered.AvailableStock=0;await repository.UpdateItemAsync(ordered.Id,ordered,ct);
+            await db.ExecuteAsync("UPDATE dbo.Product SET StockQuantity=0 WHERE Id=@Id",new{ordered.Id});
+            await db.ExecuteAsync("""
+                WITH history AS (
+                    INSERT INTO dbo.ShopOrder(PlatformOrderGroupKey,PlatformShopOrderKey,OrderNumber,CurrencyCode,Subtotal,PayableAmount,OrderStatus)
+                    VALUES(gen_random_uuid(),gen_random_uuid(),'HISTORY-'||gen_random_uuid()::text,'CNY',10,10,4) RETURNING Id)
+                INSERT INTO dbo.ShopOrderItem(ShopOrderId,ProductId,ProductKey,ProductName,UnitPrice,Quantity,LineTotal)
+                SELECT Id,@product,@key,'历史商品',10,1,10 FROM history
+                """,new{product=ordered.Id,key=ordered.ProductKey});
+            await commerce.ChangeAsync("buyer",new(ordered.Id,0,cart.Revision),ct);
+            await Block(ordered,"订单");
             ordered.AvailableStock=0;ordered.Published=false;await repository.UpdateItemAsync(ordered.Id,ordered,ct);
             // Historical orders must still block deletion, including key-only references.
             await db.ExecuteAsync("UPDATE dbo.ShopOrderItem SET ProductId=NULL WHERE ProductId=@Id",new{ordered.Id});

@@ -29,7 +29,8 @@ public static class ShopOpeningStockEndpoints
             {
                 await using var db = await repository(context).OpenAsync(ct);
                 if (!await ShopStaffAuthorization.HasRoleAsync(db, actor,
-                        HttpMethods.IsGet(context.Request.Method) ? "Viewer" : "Owner", ct))
+                        HttpMethods.IsGet(context.Request.Method) && !context.Request.Path.Value!.TrimEnd('/').EndsWith("/draft", StringComparison.OrdinalIgnoreCase)
+                            && !context.Request.Path.Value!.TrimEnd('/').EndsWith("/financial-record", StringComparison.OrdinalIgnoreCase) ? "Viewer" : "Owner", ct))
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
                 context.Items[ScopeKey] = new RequestScope(db, actor);
                 try
@@ -55,8 +56,16 @@ public static class ShopOpeningStockEndpoints
             }
         });
 
+        group.MapGet("/opening/draft", (HttpContext context, CancellationToken ct) =>
+            ShopOpeningStockService.GetDraftAsync(Scope(context).Connection, ct));
+        group.MapPut("/opening/draft", (HttpContext context, ShopOpeningDraft request, CancellationToken ct) =>
+            ShopOpeningStockService.SaveDraftAsync(Scope(context).Connection, request, Scope(context).Actor, ct));
+        group.MapPost("/opening/draft/preview", (HttpContext context, ShopOpeningRequest request, CancellationToken ct) =>
+            ShopOpeningStockService.PreviewDraftAsync(Scope(context).Connection, request, ct));
         group.MapGet("/opening/orders", (HttpContext context, int? status, CancellationToken ct, int pageIndex = 0, int pageSize = 20) =>
             ShopOpeningStockService.GetOrdersAsync(Scope(context).Connection, status, pageIndex, pageSize, ct));
+        group.MapGet("/opening/financial-record",(HttpContext context,CancellationToken ct)=>
+            ShopOpeningStockService.FinancialRecordAsync(Scope(context).Connection,ct));
         group.MapPost("/opening/orders/{id:long}/review",
             (HttpContext context, long id, ShopOpeningOrderReviewRequest? request, CancellationToken ct) =>
                 ShopOpeningStockService.ReviewAsync(Scope(context).Connection, id, request, Scope(context).Actor, ct));

@@ -18,6 +18,7 @@ public static class HelpKeys
     public const string StocktakeFields = Stocktake + "/fields";
     public const string TransferFields = Transfer + "/fields";
     public const string Opening = Accounting + "/opening";
+    public const string InventoryOpening = "shop-finance-inventory-opening";
     public const string Period = Accounting + "/period";
     public const string Account = Accounting + "/account";
     public const string Mapping = Accounting + "/mapping";

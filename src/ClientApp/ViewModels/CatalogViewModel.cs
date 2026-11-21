@@ -317,7 +317,7 @@ public partial class CatalogViewModel : ViewModelBase
 
     public bool CanFilter => SelectedBrand is not null || SelectedType is not null;
 
-    public string AccountActionText => IsAuthenticated ? "退出登录" : (_appEnvironmentService.IdentityService.HasRegisteredAccountForMachine ? "登录" : "注册");
+    public string AccountActionText => IsShopMode ? "退店" : IsAuthenticated ? "退出登录" : (_appEnvironmentService.IdentityService.HasRegisteredAccountForMachine ? "登录" : "注册");
 
     public void SetAuthenticationState(bool isAuthenticated)
     {
@@ -416,6 +416,7 @@ public partial class CatalogViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanOpenPos));
         OnPropertyChanged(nameof(IsCashierMode));
         OnPropertyChanged(nameof(IsPlatformMode));
+        OnPropertyChanged(nameof(AccountActionText));
         OnPropertyChanged(nameof(ShopCover));
         NotifyStorefront();
         ClearShopProducts();
@@ -1148,6 +1149,7 @@ public partial class CatalogViewModel : ViewModelBase
     [RelayCommand]
     private async Task SwitchAccountAsync()
     {
+        if (IsShopMode) { await ReturnToPlatformAsync(); await NavigationService.NavigateToAsync("//Main/Catalog"); return; }
         if ((Shell.Current as AppShell)?.IsAuthenticated == true)
         {
             if (!await _appEnvironmentService.IdentityService.SignOutAsync()) return;

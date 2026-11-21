@@ -41,7 +41,7 @@ public static class ShopOperationGate
     internal static void EnsureInventoryEnabled(ShopWriteState state)
     {
         if (!state.InventoryEnabled)
-            throw new ShopOperationException("本店尚未完成库存交割。", 409, "inventory_not_enabled");
+            throw new ShopOperationException("请先完成开店设置并启用库存。", 409, "inventory_not_enabled");
     }
 
     private static async Task<ShopWriteState> ReadAsync(NpgsqlConnection db, NpgsqlTransaction? tx, string rowLock,

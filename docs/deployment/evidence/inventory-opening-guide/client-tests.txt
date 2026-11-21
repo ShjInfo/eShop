@@ -1,0 +1,20 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+已为 D:\netmaui\eShop\artifacts\catalog-merchandising-tests-fixed\bin\ClientApp.UnitTests\debug\ClientApp.UnitTests.dll 启用测试并行化(Workers: 16，Scope: MethodLevel)
+[+533/x0/?0] ClientApp.UnitTests.dll (net10.0|x64) - NearbyMapUsesContextLocationWithOrWithoutASignedInCustomer (3s)
+
+[+539/x0/?0] ClientApp.UnitTests.dll (net10.0|x64) - ProductSummaryThumbnailOpensZoomPreviewWithoutExpandingOrEditing (6s)
+
+[+543/x0/?0] ClientApp.UnitTests.dll (net10.0|x64) - PublicationPickerCombinesSearchPagingAndStatusChanges (9s)
+
+[+551/x0/?0] ClientApp.UnitTests.dll (net10.0|x64) - TemplateRowClickFillsReparentedEditorAndClosesTemplatePicker (12s)
+
+
+  生成的进程内文件项目:
+    - D:\netmaui\eShop\artifacts\inventory-opening-guide-client-results\Administrator_DESKTOP-MP3RLIK_2026-11-20_22_45_05.6554129.trx
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\catalog-merchandising-tests-fixed\bin\ClientApp.UnitTests\debug\ClientApp.UnitTests.dll (net10.0|x64)
+  总计: 572
+  失败: 0
+  成功: 572
+  已跳过: 0
+  持续时间: 12s 379ms

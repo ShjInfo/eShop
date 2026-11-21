@@ -19,7 +19,7 @@ using Npgsql;
 namespace Shop.FunctionalTests;
 
 [TestClass]
-public sealed class ShopOpeningStockTests
+public sealed partial class ShopOpeningStockTests
 {
     public TestContext TestContext { get; set; } = null!;
     private CancellationToken Ct => TestContext.CancellationToken;
@@ -207,6 +207,12 @@ public sealed class ShopOpeningStockTests
         using var client = app.GetTestClient();
         const string root = "/api/shop/inventory";
         client.DefaultRequestHeaders.Add("X-Test-Person", Viewer.ToString());
+        using (var draftDenied = await client.GetAsync(root + "/opening/draft", Ct))
+            Assert.AreEqual(HttpStatusCode.Forbidden, draftDenied.StatusCode);
+        using (var draftDenied = await client.GetAsync(root + "/opening/DRAFT/", Ct))
+            Assert.AreEqual(HttpStatusCode.Forbidden, draftDenied.StatusCode);
+        using (var financeDenied = await client.GetAsync(root + "/opening/FINANCIAL-RECORD/", Ct))
+            Assert.AreEqual(HttpStatusCode.Forbidden, financeDenied.StatusCode);
         var page = await client.GetFromJsonAsync<ShopOpeningOrderPage>(root + "/opening/orders?status=1", Ct);
         Assert.AreEqual(0L, page!.Count);
         using (var denied = await client.PostAsJsonAsync(root + "/opening", new ShopOpeningRequest(false), Ct))

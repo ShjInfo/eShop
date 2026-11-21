@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Dapper;
 using eShop.PlatformAdmin.API;
 using eShop.StoreCommerce;
+using eShop.Shop.API;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -30,6 +31,9 @@ public sealed partial class ShopApplicationTests
             var connection=new NpgsqlConnectionStringBuilder(ConnectionString){Database=database}.ConnectionString;
             await using var db=new NpgsqlConnection(connection);await db.OpenAsync();
             await db.ExecuteAsync("INSERT INTO dbo.Product(Name,Price,StockQuantity,Published) VALUES('本店商品',10,5,true)");
+            await db.ExecuteAsync("UPDATE dbo.ShopInstance SET WriteMode=1");
+            await ShopOpeningStockService.ExecuteAsync(db,new(false),Guid.NewGuid(),CancellationToken.None);
+            await db.ExecuteAsync("UPDATE dbo.ShopInstance SET WriteMode=0");
             await test(new HostedShopCommerce(connection),db,id,config);
         }
         finally
@@ -109,6 +113,7 @@ public sealed partial class ShopApplicationTests
         await service.GetCartAsync(buyer,ct);
         var first=await db.ExecuteScalarAsync<int>("SELECT Id::int FROM dbo.Product WHERE Name='本店商品'");
         var second=await db.ExecuteScalarAsync<int>("INSERT INTO dbo.Product(Name,Price,StockQuantity,Published,VariantConfiguration) VALUES('配件',8,6,true,'{\"AllowsCoupons\":false}') RETURNING Id::int");
+        await db.ExecuteAsync("SELECT * FROM dbo.inventory_post(@second,(SELECT Id FROM dbo.Warehouse WHERE IsDefault),6,1,'Initial',gen_random_uuid(),NULL,gen_random_uuid()::text,NULL,NULL)",new{second});
         var bundle=await db.ExecuteScalarAsync<long>("INSERT INTO dbo.ShopBundle(Name,TotalPrice) VALUES('组合套餐',12) RETURNING Id");
         await db.ExecuteAsync("INSERT INTO dbo.ShopBundleLine(BundleId,ProductId,Quantity) VALUES(@bundle,@first,1),(@bundle,@second,2)",new{bundle,first,second});
         await db.ExecuteAsync("INSERT INTO dbo.ShopCoupon(Code,Name,IsPercentage,Discount,Enabled) VALUES('SAVE50','减半',true,50,true),('FIXED','固定减',false,99,true)");
@@ -169,7 +174,7 @@ public sealed partial class ShopApplicationTests
         Task SetConfig(eShop.Shop.API.ShopVariantConfiguration current)=>db.ExecuteAsync(
             "UPDATE dbo.Product SET Price=100,VariantConfiguration=CAST(@json AS jsonb) WHERE Id=@product",
             new{product,json=System.Text.Json.JsonSerializer.Serialize(current)});
-        await db.ExecuteAsync("UPDATE dbo.Product SET StockQuantity=20");
+        await db.ExecuteAsync("SELECT * FROM dbo.inventory_post(@product,(SELECT Id FROM dbo.Warehouse WHERE IsDefault),15,1,'Adjustment',gen_random_uuid(),NULL,gen_random_uuid()::text,NULL,NULL)",new{product});
         await SetConfig(config);
         await db.ExecuteAsync("INSERT INTO dbo.ShopCoupon(Code,Name,IsPercentage,Discount,Enabled) VALUES('TEN','减一成',true,10,true)");
         var cart=await service.ChangeAsync(buyer,new(product,2,0){AttributeValueIds=[large,red]},ct);

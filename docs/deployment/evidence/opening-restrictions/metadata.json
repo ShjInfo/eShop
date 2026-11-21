@@ -1,0 +1,12 @@
+{
+  "Repository": "D:\\netmaui\\eShop",
+  "ExecutablePath": "D:\\netmaui\\eshop\\artifacts\\windows-guest-map\\bin\\clientapp\\debug_net10.0-windows10.0.19041.0_win-x64\\clientapp.exe",
+  "ClientProcessId": 50716,
+  "RecordedAtUtc": "2026-11-21T00:15:33.0422489+00:00",
+  "ClientPassed": 585,
+  "InventoryPolicyPassed": 3,
+  "FinalReservationPassed": 3,
+  "FormalOpeningExecuted": false,
+  "DraftRevision": 3,
+  "StoppedTemporaryDatabasesCleaned": 4
+}

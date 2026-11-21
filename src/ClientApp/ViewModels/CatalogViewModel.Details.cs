@@ -15,6 +15,21 @@ public partial class CatalogViewModel
         return NavigationService.NavigateToAsync("ViewCatalogItem", new Dictionary<string, object>
         {
             ["CatalogItem"] = item, ["shopId"] = item.ShopId,
+            ["DismissAction"] = (Func<Task>)(async () =>
+            {
+                await NavigationService.PopAsync();
+                // A stale detail must never restore a shop after switching account or scope.
+                if (item.ShopId > 0 && _customers.IsCurrent(customer) && _shopContext?.CurrentShopId == shop)
+                    await NavigationService.NavigateToAsync("//Main/Catalog", new Dictionary<string, object> { ["shopId"] = item.ShopId });
+            }),
+            ["CanExitShop"] = (Func<bool>)(() => _customers.IsCurrent(customer) && _shopContext?.CurrentShopId == shop),
+            ["ExitShopAction"] = (Func<Task>)(async () =>
+            {
+                await NavigationService.PopAsync();
+                if (!_customers.IsCurrent(customer) || _shopContext?.CurrentShopId != shop) return;
+                await ReturnToPlatformAsync();
+                await NavigationService.NavigateToAsync("//Main/Catalog");
+            }),
             ["ShopHeader"] = new CatalogDetailHeader(item.ShopId,
                 item.ShopId > 0 ? _shopContext.CurrentShop.Name : PlatformName,
                 item.ShopId > 0 ? StorefrontLogo : ImageSource.FromFile(ShopLogo),

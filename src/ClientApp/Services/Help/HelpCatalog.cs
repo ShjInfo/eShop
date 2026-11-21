@@ -14,6 +14,8 @@ public static partial class HelpCatalog
     [
         Note(HelpKeys.General, "店铺操作帮助", "先确认当前店铺、角色和查询条件。",
             "选择与手头单据相同的店铺，核对日期和状态，再查询或重试。"),
+        Page(HelpKeys.InventoryOpening, "店主开店向导", "逐步核对库存、订单、资金与往来，保存草稿并试算平衡后，再确认启用。", 2, [Owner],
+            eShop.ClientApp.Services.Shops.InventoryOpeningGuide.Steps, [HelpKeys.InventoryNotEnabled]),
         Page(HelpKeys.Cashflow, "资金流怎么用", "核对收付款、退款和平台到账记录。", 9, FundReaders,
             ["选择店铺、账户和日期。", "按流水来源核对金额和状态。", "遇到差异时查看对应业务单据。"],
             [HelpKeys.Allocation, HelpKeys.Aging, HelpKeys.Difference, HelpKeys.Refunds]),
@@ -109,7 +111,7 @@ public static partial class HelpCatalog
         Note(HelpKeys.WritePaused, "店铺处于维护模式", "维护期间可以查询，写入暂时停用。",
             "维护结束后刷新店铺状态，先查原操作结果再重试。"),
         Note(HelpKeys.InventoryNotEnabled, "库存功能尚未启用", "店铺还没有完成库存交割。",
-            "请店主核对期初库存和交割状态，再处理库存单据。"),
+            "店主可点击后台或进销存中的继续开店设置，先保存草稿并核对，再确认启用。已完成店铺从进销存查看期初记录。", 0, null, HelpKeys.InventoryOpening),
         Note(HelpKeys.UntrustedRefund, "退款确认校验失败", "系统无法确认退款通知来自可信渠道。",
             "请联系负责平台退款的同事核对通知与处理记录，避免重复登记。", 10, ReportReaders),
         Note(HelpKeys.UntrustedSettlement, "结算通知校验失败", "系统无法确认结算通知来自可信渠道。",

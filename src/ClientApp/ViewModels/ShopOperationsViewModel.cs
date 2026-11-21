@@ -12,7 +12,7 @@ public sealed record ShopOperationRow(string Text, object Value);
 public sealed record ShopOperationFilter(string Label, int? Value);
 
 public partial class ShopOperationsViewModel(ShopRegistrationService service, IShopService directShop,
-    IDialogService dialogs, INavigationService navigation) : ViewModelBase(navigation)
+    IDialogService dialogs, INavigationService navigation, IShopContext shopContext = null) : ViewModelBase(navigation)
 {
     private const int PageSize = 20;
     private CancellationTokenSource _scope = new();
@@ -38,6 +38,7 @@ public partial class ShopOperationsViewModel(ShopRegistrationService service, IS
 
     [ObservableProperty] private IReadOnlyList<ShopOperationsTarget> _shops = [];
     [ObservableProperty] private ShopOperationsTarget _selectedShop;
+    [ObservableProperty] private bool _showShopSelector;
     [ObservableProperty] private IReadOnlyList<ShopWarehouseDto> _warehouses = [];
     [ObservableProperty] private ShopWarehouseDto _warehouse;
     [ObservableProperty] private IReadOnlyList<ShopOperationRow> _rows = [];
@@ -67,6 +68,8 @@ public partial class ShopOperationsViewModel(ShopRegistrationService service, IS
 
     public string Section => _section;
     public bool IsInventory => _section == "shop-finance-inventory";
+    public bool ShowContinueOpening => IsInventory && _capabilities is {InventoryEnabled:false,Role:"Owner"};
+    public bool ShowOpeningRecords => IsInventory && _capabilities is {InventoryEnabled:true};
     public bool IsOrders => _section == "shop-orders";
     public bool IsSales => !IsInventory;
     public bool HasDetail => Detail is not null;
@@ -93,7 +96,7 @@ public partial class ShopOperationsViewModel(ShopRegistrationService service, IS
         var next = (
             Section: query.TryGetValue("section", out var section) && section is string name
                 && name is "shop-orders" or "shop-returns" or "shop-finance-inventory" ? name : _section,
-            Shop: query.TryGetValue("shopId", out var shop) && int.TryParse(shop?.ToString(), out var id) ? (int?)id : null,
+            Shop: query.TryGetValue("shopId", out var shop) ? int.TryParse(shop?.ToString(), out var id) && id>0 ? (int?)id : 0 : null,
             Product: query.TryGetValue("productId", out var product) && long.TryParse(product?.ToString(), out var number) ? (long?)number : null,
             Direct: query.TryGetValue("direct", out var direct) && bool.TryParse(direct?.ToString(), out var enabled) && enabled);
         if (_route == next) return;
@@ -133,14 +136,15 @@ public partial class ShopOperationsViewModel(ShopRegistrationService service, IS
             }
             else
             {
-                var shops = await service.GetStoreDirectoryAsync(false, ct);
+                var shops = await service.GetOperationsDirectoryAsync(ct);
                 ct.ThrowIfCancellationRequested();
                 Shops = shops.Select(x => new ShopOperationsTarget(x.Id, x.Name, false)).ToArray();
+                var selection = ShopWorkspaceSelection.Resolve(shops,_requestedShop,shopContext?.CurrentShopId,CurrencyDisplayState.Current.LastShopId);
+                target = Shops.FirstOrDefault(x=>x.Id==selection.Selected?.Id);
+                ShowShopSelector = !selection.Locked && Shops.Count > 1;
+                Message = selection.Message;
             }
-            var preferred = _requestedShop ?? CurrencyDisplayState.Current.LastShopId;
-            target = Shops.FirstOrDefault(x => x.Id == preferred)
-                ?? (_requestedShop is null && Shops.Count == 1 ? Shops[0] : null);
-            Message = target is null ? "请选择要操作的店铺。" : "";
+            if (_direct) { target=Shops.FirstOrDefault(x=>!_requestedShop.HasValue||x.Id==_requestedShop); ShowShopSelector=false; }
         });
         if (target is not null && !scope.IsCancellationRequested)
         {
@@ -196,6 +200,20 @@ public partial class ShopOperationsViewModel(ShopRegistrationService service, IS
     [RelayCommand]
     private Task RefreshAsync() => RunAsync(ct => ReloadAsync(RequireShop(), ct));
 
+    [RelayCommand]
+    private async Task ContinueOpeningAsync()
+    {
+        if(!ShowContinueOpening||Working||SelectedShop is not {} shop)return;
+        await NavigationService.NavigateToAsync("ShopInventoryOpening",new Dictionary<string,object>{{"shopId",shop.Id},{"direct",shop.Direct}});
+    }
+
+    [RelayCommand]
+    private async Task OpeningRecordsAsync()
+    {
+        if(!ShowOpeningRecords||Working||SelectedShop is not {} shop)return;
+        await NavigationService.NavigateToAsync("ShopOpeningRecords",new Dictionary<string,object>{{"shopId",shop.Id},{"direct",shop.Direct}});
+    }
+
     private async Task ReloadAsync(ShopOperationsTarget shop, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -204,12 +222,12 @@ public partial class ShopOperationsViewModel(ShopRegistrationService service, IS
         var capabilities = await service.GetOperationAsync<ShopCapabilitiesDto>(shop, "/capabilities", ct);
         ct.ThrowIfCancellationRequested();
         _capabilities = capabilities;
-        ModeNotice = !capabilities.InventoryEnabled ? "本店尚未完成库存交割。"
+        ModeNotice = !capabilities.InventoryEnabled ? "请先完成开店设置并启用库存。当前仅可查看历史记录。"
             : capabilities.WriteMode == 1 ? "店铺正在期初交割，业务操作只读。"
             : capabilities.WriteMode != 0 ? "店铺处于维护模式，业务操作只读。"
             : capabilities.Role == "Viewer" ? "当前账号具有只读权限。" : "";
         NotifyControls();
-        if (!capabilities.InventoryEnabled)
+        if (!capabilities.InventoryEnabled && IsInventory)
         {
             Rows = [];
             Detail = null;
@@ -262,7 +280,7 @@ public partial class ShopOperationsViewModel(ShopRegistrationService service, IS
     private async Task LoadListAsync(ShopOperationsTarget shop, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (_capabilities is not { InventoryEnabled: true }) return;
+        if (_capabilities is null || IsInventory && !_capabilities.InventoryEnabled) return;
         var paging = $"pageIndex={_page}&pageSize={PageSize}";
         var warehouse = Warehouse is { } w ? $"&warehouseId={w.Id}" : "";
         var search = Uri.EscapeDataString(Search?.Trim() ?? "");
@@ -515,7 +533,7 @@ public partial class ShopOperationsViewModel(ShopRegistrationService service, IS
     private void NotifyControls()
     {
         foreach (var name in new[] { nameof(ShowWrites), nameof(CanWrite), nameof(CanComplete), nameof(CanDeliver),
-            nameof(CanPrevious), nameof(CanNext), nameof(PageLabel), nameof(HasDetail), nameof(OrderHeading) })
+            nameof(CanPrevious), nameof(CanNext), nameof(PageLabel), nameof(HasDetail), nameof(OrderHeading),nameof(ShowContinueOpening),nameof(ShowOpeningRecords) })
             OnPropertyChanged(name);
     }
 }

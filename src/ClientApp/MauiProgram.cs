@@ -230,6 +230,8 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddTransient<ShopPurchasingView>();
         mauiAppBuilder.Services.AddTransient<ShopFinanceCashflowView>();
         mauiAppBuilder.Services.AddTransient<ShopPosView>();
+        mauiAppBuilder.Services.AddTransient<ShopInventoryOpeningView>();
+        mauiAppBuilder.Services.AddTransient<ShopOpeningRecordsView>();
         mauiAppBuilder.Services.AddTransient<ShopPaymentQrView>();
         mauiAppBuilder.Services.AddTransient<ShopFinanceAnalysisView>();
         mauiAppBuilder.Services.AddTransient<ShopFinanceAccountingView>();

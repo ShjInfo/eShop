@@ -66,7 +66,7 @@ internal static class ShopPurchasingWorkspace
     private static async Task<ShopInventoryReportPage<T>> PageAsync<T>(NpgsqlConnection db, HttpContext context,
         string sql, CancellationToken ct, bool summarizePayables)
     {
-        await ShopOperationGate.EnsureInventoryReadableAsync(db, ct);
+        await ShopOperationGate.GetModeAsync(db, ct);
         var query = context.Request.Query;
         var page = ShopProcurementEndpoints.QueryNumber<int>(query, "pageIndex") ?? 0;
         var size = ShopProcurementEndpoints.QueryNumber<int>(query, "pageSize") ?? 20;

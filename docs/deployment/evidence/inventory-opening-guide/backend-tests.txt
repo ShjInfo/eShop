@@ -1,0 +1,129 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (3s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (6s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (9s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (12s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (15s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (18s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (21s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (24s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (27s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (30s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (33s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (36s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (39s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (42s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (45s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (48s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (51s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (54s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (57s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (1m 00s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (1m 03s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (1m 06s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (1m 09s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (1m 12s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (1m 15s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (1m 18s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (1m 21s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (1m 24s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (1m 27s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (1m 30s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (1m 33s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (1m 36s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (1m 39s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (1m 42s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (1m 45s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (1m 48s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (1m 51s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (1m 54s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (1m 57s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (2m 00s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (2m 03s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (2m 06s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (2m 09s)
+
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (2m 12s)
+
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (2m 15s)
+
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (2m 18s)
+
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (2m 21s)
+
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (2m 24s)
+
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (2m 27s)
+
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (2m 30s)
+
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (2m 33s)
+
+[+6/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (2m 36s)
+
+[+6/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (2m 39s)
+
+[+6/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (2m 42s)
+
+[+6/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (2m 45s)
+
+[+6/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (2m 48s)
+
+[+6/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (2m 51s)
+
+[+6/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (2m 54s)
+
+[+7/x0/?0] Shop.FunctionalTests.dll (net10.0|x64)(2m 57s)
+
+
+  生成的进程内文件项目:
+    - D:\netmaui\eShop\artifacts\inventory-opening-guide-backend-results\Administrator_DESKTOP-MP3RLIK_2026-11-20_22_48_10.2600151.trx
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\inventory-opening-guide-shop-tests\bin\Shop.FunctionalTests\debug\Shop.FunctionalTests.dll (net10.0|x64)
+  总计: 7
+  失败: 0
+  成功: 7
+  已跳过: 0
+  持续时间: 2m 57s 520ms

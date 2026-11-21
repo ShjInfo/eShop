@@ -11,6 +11,61 @@ namespace ClientApp.UnitTests.ViewModels;
 public class CatalogShopModeTests
 {
     [TestMethod]
+    public async Task DetailCloseReturnsToShopAndHeaderExitClearsShopWithoutSigningOut()
+    {
+        var customers = new CustomerContext();
+        customers.TrySetIdentity(customers.Current.Scope, new() { UserId = "shop-navigation", PreferredUsername = "customer" });
+        var routes = new List<(string Route, int Shop)>(); var queries = new List<IDictionary<string, object>>();
+        var (vm, shops, _, _) = Create(routes, detailQueries: queries, customers: customers, bindShopToCustomer: true);
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = 21 });
+        await vm.InitializeAsync();
+        Assert.AreEqual("退店", vm.AccountActionText);
+        await vm.ViewCatalogDetailsCommand.ExecuteAsync(vm.Products.First());
+        await ((Func<Task>)queries.Last()["DismissAction"])();
+        Assert.AreEqual(("//Main/Catalog", 21), routes.Last());
+        Assert.AreEqual(21, shops.CurrentShopId); Assert.AreEqual(21, customers.CurrentShop?.Id);
+        await vm.SwitchAccountCommand.ExecuteAsync(null);
+        Assert.IsNull(shops.CurrentShopId); Assert.IsNull(customers.CurrentShop);
+        Assert.IsTrue(customers.Current.Scope.IsAuthenticated);
+        Assert.AreEqual("shop-navigation", customers.Current.Scope.UserId);
+        Assert.IsTrue(vm.IsPlatformMode); Assert.AreEqual("退出登录", vm.AccountActionText);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task OldDetailCloseOrExitCannotRestoreOrClearAnotherShop(bool exit)
+    {
+        var customers = new CustomerContext();
+        customers.TrySetIdentity(customers.Current.Scope, new() { UserId = "shop-navigation", PreferredUsername = "customer" });
+        var routes = new List<(string Route, int Shop)>(); var queries = new List<IDictionary<string, object>>();
+        var (vm, shops, _, _) = Create(routes, detailQueries: queries, customers: customers, bindShopToCustomer: true);
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = 21 }); await vm.InitializeAsync();
+        await vm.ViewCatalogDetailsCommand.ExecuteAsync(vm.Products.First());
+        var old = queries.Last();
+        await shops.SetShopAsync(22);
+        var count = routes.Count;
+        await ((Func<Task>)old[exit ? "ExitShopAction" : "DismissAction"])();
+        Assert.AreEqual(22, shops.CurrentShopId); Assert.AreEqual(22, customers.CurrentShop?.Id);
+        Assert.HasCount(count, routes);
+    }
+
+    [TestMethod]
+    public async Task DetailExitReturnsToPlatformWithNoCurrentShopAndKeepsCustomerIdentity()
+    {
+        var customers = new CustomerContext();
+        customers.TrySetIdentity(customers.Current.Scope, new() { UserId = "shop-navigation", PreferredUsername = "customer" });
+        var routes = new List<(string Route, int Shop)>(); var queries = new List<IDictionary<string, object>>();
+        var (vm, shops, _, _) = Create(routes, detailQueries: queries, customers: customers, bindShopToCustomer: true);
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = 21 }); await vm.InitializeAsync();
+        await vm.ViewCatalogDetailsCommand.ExecuteAsync(vm.Products.First());
+        await ((Func<Task>)queries.Last()["ExitShopAction"])();
+        Assert.IsNull(shops.CurrentShopId); Assert.IsNull(customers.CurrentShop);
+        Assert.AreEqual("shop-navigation", customers.Current.Scope.UserId);
+        Assert.AreEqual(("//Main/Catalog", 0), routes.Last());
+        Assert.IsTrue(vm.IsPlatformMode);
+    }
+    [TestMethod]
     public async Task ShopLinkLoadsHeaderAndScopeAndReturnRestoresPlatform()
     {
         var routes = new List<(string Route, int Shop)>();
@@ -314,8 +369,9 @@ public class CatalogShopModeTests
         {
             if (method.Name == nameof(INavigationService.NavigateToAsync))
             {
-                routes.Add(((string)args[0]!, (int)((IDictionary<string, object>)args[1]!)["shopId"]));
-                detailQueries?.Add((IDictionary<string, object>)args[1]!);
+                var query = args[1] as IDictionary<string, object>;
+                routes.Add(((string)args[0]!, query?.TryGetValue("shopId", out var shop) == true ? (int)shop : 0));
+                if (query is not null) detailQueries?.Add(query);
             }
             return Task.CompletedTask;
         });

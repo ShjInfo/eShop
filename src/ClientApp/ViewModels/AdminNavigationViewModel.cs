@@ -1,3 +1,6 @@
+using eShop.ClientApp.Services.Shops;
+using eShop.Shop.API;
+
 namespace eShop.ClientApp.ViewModels;
 
 public partial class AdminNavigationItem(string key,string title,string compactTitle,string group,string route=null) : ObservableObject
@@ -8,6 +11,7 @@ public partial class AdminNavigationItem(string key,string title,string compactT
     public string Group {get;}=group;
     public string Route {get;}=route;
     [ObservableProperty] private bool _isSelected;
+    [ObservableProperty] private bool _isOpeningRestricted;
     [ObservableProperty] private string _displayTitle=title;
 
     // 视觉层级：母项（可折叠的分组头）与其子项。
@@ -106,6 +110,12 @@ public partial class AdminNavigationViewModel : ObservableObject
     private double _viewportWidth=1200;
     private bool _desktopExpanded;
     private IReadOnlyList<AdminNavigationItem> _items=Array.Empty<AdminNavigationItem>();
+    private ShopCapabilitiesDto _openingState;
+    private bool _openingConfigured;
+    internal void ConfigureOpeningAccess(ShopCapabilitiesDto state)
+    {
+        _openingConfigured=true;_openingState=state;UpdateItems();
+    }
     [ObservableProperty] private bool _isExpanded;
     [ObservableProperty] private bool _isNarrow;
     [ObservableProperty] private bool _isPlatformAdmin;
@@ -306,8 +316,9 @@ public partial class AdminNavigationViewModel : ObservableObject
 
         foreach(var item in items)
         {
+            item.IsOpeningRestricted=_openingConfigured&&ShopOpeningAccess.Menu(item.Key,_openingState).Restricted;
             item.IsSelected=item.Key==SelectedKey;
-            item.DisplayTitle=IsExpanded?item.Title:item.CompactTitle;
+            item.DisplayTitle=(item.IsOpeningRestricted?"🔒 ":"")+(IsExpanded?item.Title:item.CompactTitle);
             item.IsGroupHeader=false;
             item.IsCompactDisplay=!IsExpanded;
         }

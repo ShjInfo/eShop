@@ -232,7 +232,18 @@ public sealed partial class ShopPosView : ShopFinancePage
             Editor.Children.Add(_summaryPanel);
             return;
         }
-        if (FeatureVersion < 17 || !HasInventory || Role is not ("Owner" or "Cashier"))
+        if (!HasInventory && FeatureVersion >= 17 && Role is ("Owner" or "Cashier"))
+        {
+            Message("本店尚未完成库存期初，暂时不能收银。请店主先核对实存与成本、试算交割，再恢复正常营业。");
+            if (Role == "Owner")
+                Editor.Children.Add(Action("继续开店设置", "PosOpenInventoryOpening", async ct =>
+                {
+                    ct.ThrowIfCancellationRequested();
+                    await Shell.Current.GoToAsync($"ShopInventoryOpening?shopId={CurrentOperationsShop.Id}&direct={CurrentOperationsShop.Direct.ToString().ToLowerInvariant()}");
+                }));
+            return;
+        }
+        if (FeatureVersion < 17 || Role is not ("Owner" or "Cashier"))
         {
             Message("当前店铺或角色无法使用 POS。POS 仅向店主和收银员开放。");
             return;

@@ -6,12 +6,15 @@
     x:Class="eShop.ClientApp.Views.ShopOperationsView" x:DataType="vm:ShopOperationsViewModel">
     <ScrollView>
         <VerticalStackLayout Padding="16" Spacing="10">
-            <Picker Title="选择店铺" ItemsSource="{Binding Shops}" SelectedItem="{Binding SelectedShop}" ItemDisplayBinding="{Binding DisplayName, x:DataType={x:Null}}" />
+            <Label Text="{Binding SelectedShop.Name}" FontAttributes="Bold" />
+            <Picker Title="选择店铺" IsVisible="{Binding ShowShopSelector}" ItemsSource="{Binding Shops}" SelectedItem="{Binding SelectedShop}" ItemDisplayBinding="{Binding DisplayName, x:DataType={x:Null}}" />
             <HorizontalStackLayout Spacing="8">
                 <Button Text="刷新" Command="{Binding RefreshCommand}" />
                 <ActivityIndicator IsRunning="{Binding Working}" IsVisible="{Binding Working}" />
             </HorizontalStackLayout>
             <Label Text="{Binding ModeNotice}" />
+            <Button Text="继续开店设置" AutomationId="InventoryContinueOpening" IsVisible="{Binding ShowContinueOpening}" Command="{Binding ContinueOpeningCommand}" HorizontalOptions="Start" />
+            <Button Text="期初记录" AutomationId="InventoryOpeningRecords" IsVisible="{Binding ShowOpeningRecords}" Command="{Binding OpeningRecordsCommand}" HorizontalOptions="Start" />
             <Label Text="{Binding Message}" SemanticProperties.Description="操作结果" />
 
             <VerticalStackLayout IsVisible="{Binding IsInventory}" Spacing="6">

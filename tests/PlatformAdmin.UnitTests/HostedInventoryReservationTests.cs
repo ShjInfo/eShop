@@ -49,7 +49,8 @@ public sealed class HostedInventoryReservationTests
         Assert.AreEqual(new Balance(1, 1, 0), await ReadBalanceAsync(db, product));
         Assert.AreEqual(0m, await StockAsync(db, product));
         Assert.AreEqual(1, await CountAsync(db,
-            "SELECT count(*) FROM dbo.InventoryReservation WHERE Status=0 AND Quantity=1 AND ExpiresOnUtc IS NULL"));
+            "SELECT count(*) FROM dbo.InventoryReservation WHERE Status=0 AND Quantity=1 AND ExpiresOnUtc IS NOT NULL"));
+        Assert.IsNotNull(replay.StockPaymentDeadline);
 
         var cancellations = await Task.WhenAll(service.CancelAsync(winner.Subject, winner.Request.RequestId, Ct),
             service.CancelAsync(winner.Subject, winner.Request.RequestId, Ct));
@@ -122,18 +123,20 @@ public sealed class HostedInventoryReservationTests
     });
 
     [TestMethod]
-    public Task FailureOnLaterReservationRollsBackOrderAndEarlierReservation() => WithShopAsync(true, async (service, db) =>
+    public Task LostAvailabilityBlocksCheckoutWithoutPartialOrderOrReservation() => WithShopAsync(true, async (service, db) =>
     {
         var first = await ProductAsync(db, track: true);
-        var second = await ProductAsync(db, track: true, legacyStock: 2); // Stale cache with no backing balance.
+        var second = await ProductAsync(db, track: true);
         await PostStockAsync(db, first, 2);
+        await PostStockAsync(db, second, 2);
         var cart = await service.ChangeAsync("rollback", new(first, 1, 0), Ct);
         cart = await service.ChangeAsync("rollback", new(second, 1, cart.Revision), Ct);
         var request = Checkout(cart);
+        await db.ExecuteAsync("SELECT * FROM dbo.inventory_post(@second,(SELECT Id FROM dbo.Warehouse WHERE IsDefault),-2,1,'Adjustment',gen_random_uuid(),NULL,gen_random_uuid()::text,NULL,NULL)",new{second});
         var error = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(
             () => service.CheckoutAsync("rollback", Guid.NewGuid(), request, Ct));
         Assert.AreEqual(409, error.StatusCode);
-        Assert.AreEqual("商品库存不足，请减少数量。", error.Message);
+        StringAssert.Contains(error.Message,"库存不足");
         Assert.AreEqual(new Balance(2, 0, 2), await ReadBalanceAsync(db, first));
         Assert.AreEqual(0, await CountAsync(db, "SELECT count(*) FROM dbo.ShopOrder"));
         Assert.AreEqual(0, await CountAsync(db, "SELECT count(*) FROM dbo.ShopOrderItem"));
@@ -145,45 +148,40 @@ public sealed class HostedInventoryReservationTests
     });
 
     [TestMethod]
-    public Task LegacyShopStillDeductsAndRestoresDirectlyButHonorsGate() => WithShopAsync(false, async (service, db) =>
+    public Task UninitializedShopKeepsCartReadOnlyForStockAndRejectsNewCheckout() => WithShopAsync(false, async (service, db) =>
     {
         var product = await ProductAsync(db, track: false, legacyStock: 5);
         var cart = await service.ChangeAsync("legacy", new(product, 2, 0), Ct);
         var request = Checkout(cart);
-        var person = Guid.NewGuid();
-        await db.ExecuteAsync("UPDATE dbo.ShopInstance SET WriteMode=2 WHERE Id=1");
-        var paused = await Assert.ThrowsExactlyAsync<ShopWritePausedException>(() => service.CheckoutAsync("legacy", person, request, Ct));
-        Assert.AreEqual(423, paused.StatusCode);
-        Assert.AreEqual("shop_write_paused", paused.Type);
-        Assert.AreEqual(0, await CountAsync(db, "SELECT count(*) FROM dbo.ShopOrder"));
-        await db.ExecuteAsync("UPDATE dbo.ShopInstance SET WriteMode=0 WHERE Id=1");
-        await service.CheckoutAsync("legacy", person, request, Ct);
-        Assert.AreEqual(3m, await StockAsync(db, product));
-        Assert.IsFalse(await db.ExecuteScalarAsync<bool>("SELECT TrackInventorySnapshot FROM dbo.ShopOrderItem"));
-        foreach (var decision in new[] { "Ignore", "AlreadyShipped" })
+        foreach(var mode in new[]{1,2})
         {
-            await db.ExecuteAsync("""
-                INSERT INTO dbo.OpeningOrderReview(ShopOrderId,Decision,Reason,ReviewedBy)
-                SELECT Id,@decision,'test',gen_random_uuid() FROM dbo.ShopOrder
-                ON CONFLICT (ShopOrderId) DO UPDATE SET Decision=EXCLUDED.Decision
-                """, new { decision });
-            var error = await Assert.ThrowsExactlyAsync<ShopOperationException>(
-                () => service.CancelAsync("legacy", request.RequestId, Ct));
-            Assert.AreEqual(409, error.StatusCode);
-            Assert.AreEqual("invalid_state", error.Type);
-            Assert.AreEqual(3m, await StockAsync(db, product));
-            Assert.AreEqual(0, await CountAsync(db, "SELECT count(*) FROM dbo.DocumentAudit WHERE Action='Cancel'"));
+            await db.ExecuteAsync("UPDATE dbo.ShopInstance SET WriteMode=@mode WHERE Id=1",new{mode});
+            await Assert.ThrowsExactlyAsync<ShopWritePausedException>(()=>service.CheckoutAsync("legacy",Guid.NewGuid(),request,Ct));
         }
-        await db.ExecuteAsync("DELETE FROM dbo.OpeningOrderReview");
-        Assert.AreEqual(0, await CountAsync(db, "SELECT count(*) FROM dbo.InventoryReservation"));
-        await db.ExecuteAsync("UPDATE dbo.ShopInstance SET WriteMode=1 WHERE Id=1");
-        await Assert.ThrowsExactlyAsync<ShopWritePausedException>(() => service.CancelAsync("legacy", request.RequestId, Ct));
-        Assert.AreEqual(3m, await StockAsync(db, product));
         await db.ExecuteAsync("UPDATE dbo.ShopInstance SET WriteMode=0 WHERE Id=1");
-        await service.CancelAsync("legacy", request.RequestId, Ct);
-        await service.CancelAsync("legacy", request.RequestId, Ct);
-        Assert.AreEqual(5m, await StockAsync(db, product));
-        Assert.AreEqual(0, await CountAsync(db, "SELECT count(*) FROM dbo.InventoryBalance"));
+        var error=await Assert.ThrowsExactlyAsync<ShopOperationException>(()=>service.CheckoutAsync("legacy",Guid.NewGuid(),request,Ct));
+        Assert.AreEqual(409,error.StatusCode);Assert.AreEqual("inventory_not_enabled",error.Type);
+        Assert.AreEqual(5m,await StockAsync(db,product));
+        Assert.AreEqual(0,await CountAsync(db,"SELECT count(*) FROM dbo.ShopOrder"));
+        Assert.AreEqual(0,await CountAsync(db,"SELECT count(*) FROM dbo.InventoryLedger"));
+        Assert.HasCount(1,(await service.GetCartAsync("legacy",Ct)).Items);
+    });
+
+    [TestMethod]
+    public Task UninitializedShopCanReadExistingOrderButCannotCancelAndRestoreStock() => WithShopAsync(true, async (service,db)=>
+    {
+        var product=await ProductAsync(db,track:false,legacyStock:5);
+        var cart=await service.ChangeAsync("history",new(product,1,0),Ct);
+        var request=Checkout(cart);
+        await service.CheckoutAsync("history",Guid.NewGuid(),request,Ct);
+        await db.ExecuteAsync("UPDATE dbo.ShopInstance SET InventoryEnabled=false WHERE Id=1");
+        Assert.HasCount(1,await service.OrdersAsync("history",Ct));
+        var error=await Assert.ThrowsExactlyAsync<ShopOperationException>(()=>service.CancelAsync("history",request.RequestId,Ct));
+        Assert.AreEqual("inventory_not_enabled",error.Type);
+        var paymentError=await Assert.ThrowsExactlyAsync<ShopOperationException>(()=>service.GetPaymentShopKeyAsync(Ct));
+        Assert.AreEqual("inventory_not_enabled",paymentError.Type);
+        Assert.AreEqual(1,await CountAsync(db,"SELECT count(*) FROM dbo.ShopOrder WHERE OrderStatus=1"));
+        Assert.AreEqual(5m,await StockAsync(db,product));
     });
 
     [TestMethod]

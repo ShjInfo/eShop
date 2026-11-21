@@ -16,6 +16,7 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
     private readonly ShopRegistrationService _service;
     private readonly IShopService _direct;
     private readonly Picker _shops = new() { Title = "选择店铺" };
+    private readonly Label _shopName = new() { FontAttributes = FontAttributes.Bold, AutomationId = "PurchasingShopName" };
     private readonly Picker _kind = new() { Title = "选择报表或库存单据" };
     private readonly Picker _warehouse = new() { Title = "全部仓库" };
     private readonly Entry _search = new() { Placeholder = "供应商或单号" };
@@ -88,7 +89,7 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
         {
             Padding = 16, Spacing = 10, Children =
             {
-                _shops, _notice, _helpHeader, _message, _errorHelp, _tools, _writeHelp, _rows,
+                _shopName, _shops, _notice, _helpHeader, _message, _errorHelp, _tools, _writeHelp, _rows,
                 new HorizontalStackLayout { Spacing = 8, Children = { _previous, _pageLabel, _next } },
                 _detail, _editor
             }
@@ -113,7 +114,7 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
     {
         var section = query.TryGetValue("section", out var value) && value?.ToString() is
             "shop-payables" or "shop-inventory-reports" or "shop-purchases" ? value.ToString() : "shop-purchases";
-        var shop = query.TryGetValue("shopId", out var id) && int.TryParse(id?.ToString(), out var parsed) ? (int?)parsed : null;
+        var shop = query.TryGetValue("shopId", out var id) ? int.TryParse(id?.ToString(), out var parsed) && parsed>0 ? (int?)parsed : 0 : null;
         var direct = query.TryGetValue("direct", out var directValue) && bool.TryParse(directValue?.ToString(), out var enabled) && enabled;
         var next = (section, shop, direct);
         var changed = next != _route;
@@ -164,26 +165,32 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
         _ = RunAsync(async ct =>
         {
             ShopOperationsTarget[] shops;
+            ShopWorkspaceSelection selection;
             if (route.Direct)
             {
                 var direct = await _direct.GetDirectShopAsync(ct);
                 shops = [new(direct.GlobalShopId, direct.Name, true)];
+                selection = ShopWorkspaceSelection.Resolve([new(direct.GlobalShopId,direct.Name,"","",false)],route.Shop);
             }
             else
             {
                 var directory = await _service.GetOperationsDirectoryAsync(ct);
+                selection = ShopWorkspaceSelection.Resolve(directory,route.Shop,
+                    Handler?.MauiContext?.Services.GetService<IShopContext>()?.CurrentShopId,CurrencyDisplayState.Current.LastShopId);
                 shops = directory.Select(shop => new ShopOperationsTarget(shop.Id, shop.Name, false)).ToArray();
             }
             ct.ThrowIfCancellationRequested();
-            var preferred = route.Shop ?? CurrencyDisplayState.Current.LastShopId;
-            var chosen = shops.FirstOrDefault(shop => shop.Id == preferred) ?? (shops.Length == 1 ? shops[0] : null);
+            var chosen = shops.FirstOrDefault(shop => shop.Id == selection.Selected?.Id);
             _loadingShops = true;
             _shops.ItemsSource = shops;
             _shops.SelectedItem = chosen;
+            _shops.IsVisible = !selection.Locked && shops.Length > 1;
+            _shopName.IsVisible = !_shops.IsVisible;
+            _shopName.Text = chosen?.Name ?? "未进入经营店铺";
             _loadingShops = false;
             Reset(chosen);
             if (chosen is null)
-                _message.Text = shops.Length == 0 ? "当前账号没有可访问的经营店铺。" : "请选择店铺。";
+                _message.Text = selection.Message;
             else
                 await LoadShopAsync(ct);
         });
@@ -216,7 +223,7 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
     private async Task LoadShopAsync(CancellationToken ct)
     {
         await CapabilitiesAsync(ct);
-        if (_capabilities is not { InventoryEnabled: true, FeatureVersion: >= 8 })
+        if (_capabilities is not { FeatureVersion: >= 8 })
             return;
         var warehouses = await Get<ShopWarehouseDto[]>("/inventory/warehouses", ct);
         ct.ThrowIfCancellationRequested();
@@ -236,7 +243,8 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
         var kinds = cap.FeatureVersion >= 21 && cap.Role is "Owner" or "Warehouse" or "Purchaser"
             ? _kinds.Append("临期").ToArray() : _kinds;
         SetReportKinds(kinds);
-        _notice.Text = !cap.InventoryEnabled || cap.FeatureVersion < 8 ? "当前店铺尚未启用采购库存功能。"
+        _notice.Text = !cap.InventoryEnabled ? "请先完成开店设置并启用库存。当前仅可查看采购历史，不能新建或过账。"
+            : cap.FeatureVersion < 8 ? "当前店铺尚未启用采购库存功能。"
             : cap.WriteMode != 0 ? $"维护模式 · {cap.Role} · 只读"
             : $"当前角色：{cap.Role}" + (CanPurchase || CanStock || Owner ? "" : " · 只读");
     }
@@ -272,7 +280,7 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
 
     private async Task LoadPageAsync(int page, CancellationToken ct)
     {
-        if (_shop is null || _capabilities is not { InventoryEnabled: true, FeatureVersion: >= 8 } || page < 0)
+        if (_shop is null || _capabilities is not { FeatureVersion: >= 8 } || page < 0)
             return;
         SetPurchasingHelp();
         _rows.Children.Clear();

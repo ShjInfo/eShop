@@ -91,6 +91,12 @@
         Color="{AppThemeBinding Dark={StaticResource DarkForegroundColor},
                                 Light={StaticResource LightForegroundColor}}" />
     <FontImageSource
+        x:Key="PrivateMessageIconForTitleImageSource"
+        FontFamily="FontAwesome-Regular"
+        Glyph="&#xf0e0;"
+        Size="22"
+        Color="{AppThemeBinding Dark={StaticResource DarkForegroundColor}, Light={StaticResource LightForegroundColor}}" />
+    <FontImageSource
         x:Key="CampaignIconImageSource"
         FontFamily="FontAwesome-Solid"
         Glyph="{StaticResource CampaignIcon}" />

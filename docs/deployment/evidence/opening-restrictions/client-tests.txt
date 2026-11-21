@@ -1,0 +1,15 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+已为 D:\netmaui\eShop\artifacts\catalog-merchandising-tests-fixed\bin\ClientApp.UnitTests\debug_net10.0\ClientApp.UnitTests.dll 启用测试并行化(Workers: 16，Scope: MethodLevel)
+[+544/x0/?0] ClientApp.UnitTests.dll (net10.0|x64) - 正在运行 3 测试 (3s)
+
+[+552/x0/?0] ClientApp.UnitTests.dll (net10.0|x64) - ProductSummaryThumbnailOpensZoomPreviewWithoutExpandingOrEditing (6s)
+
+[+556/x0/?0] ClientApp.UnitTests.dll (net10.0|x64) - PublicationPickerCombinesSearchPagingAndStatusChanges (9s)
+
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\catalog-merchandising-tests-fixed\bin\ClientApp.UnitTests\debug_net10.0\ClientApp.UnitTests.dll (net10.0|x64)
+  总计: 585
+  失败: 0
+  成功: 585
+  已跳过: 0
+  持续时间: 10s 880ms

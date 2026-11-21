@@ -6,7 +6,7 @@ using Npgsql;
 
 namespace eShop.Shop.API;
 
-public static class ShopOpeningStockService
+public static partial class ShopOpeningStockService
 {
     private const string EntityType = "InventoryOpening";
     private const string ApplyAction = "Apply";
@@ -99,8 +99,21 @@ public static class ShopOpeningStockService
         }
 
         var warehouseId = await ResolveWarehouseAsync(db, tx, code, ct);
+        var draft = await ReadDraftAsync(db, tx, ct);
+        if (draft is not null && request.DraftRevision != draft.Revision)
+            throw Conflict("期初草稿已变更，请重新保存并核对。", "opening_draft_changed");
+        if (request.DraftRevision.HasValue && draft is null)
+            throw Conflict("期初草稿不存在，请先保存。", "opening_draft_changed");
+        if (draft is not null && draft.WarehouseCode != code)
+            throw Conflict("期初仓库与草稿不一致，请重新核对。", "opening_draft_changed");
         var plan = await BuildPlanAsync(db, tx, ct);
+        if (draft is not null) plan = ApplyDraft(plan, draft);
         var result = Summarize(plan, request.DryRun);
+        if(draft is not null)
+        {
+            await ValidateFinanceStateAsync(db,tx,draft,ct);
+            result=result with {Finance=SummarizeFinance(draft,result.TotalCost,true)};
+        }
         if (request.DryRun)
         {
             await tx.CommitAsync(ct);
@@ -125,13 +138,18 @@ public static class ShopOpeningStockService
         }
 
         await ApplyAsync(db, tx, warehouseId!.Value, shopKey, plan, actor, ct);
+        if (draft is not null)
+            foreach (var line in draft.Lines)
+                await db.ExecuteAsync(new CommandDefinition("UPDATE dbo.Product SET Cost=@UnitCost WHERE Id=@ProductId; SELECT dbo.sync_product_stock(@ProductId)",
+                    line, tx, cancellationToken: ct));
         await VerifyAppliedAsync(db, tx, warehouseId.Value, plan.Lines, ct);
+        if(draft is not null)await ApplyFinanceAsync(db,tx,draft,result,shopKey,actor,ct);
         await db.ExecuteAsync(new CommandDefinition("UPDATE dbo.ShopInstance SET InventoryEnabled=true WHERE Id=1",
             transaction: tx, cancellationToken: ct));
 
         // The immutable export must survive later consumption, product renames and cost changes.
         await ShopAuditWriter.WriteAsync(db, tx, EntityType, shopKey, ApplyAction, actor, null,
-            new OpeningSnapshot(code, result, plan.Lines), ct);
+            new OpeningSnapshot(code, result, plan.Lines, draft?.OpeningDate), ct);
         await tx.CommitAsync(ct);
         return result;
     }
@@ -443,7 +461,7 @@ public static class ShopOpeningStockService
     private sealed record ResolvedOrder(OpeningReservation[] Reservations, LineSnapshot[] Snapshots);
     private sealed record OpeningPlan(OpeningOrder[] Orders, long[] UnreviewedIds, ShopOpeningLine[] Lines,
         List<OpeningReservation> Reservations, List<LineSnapshot> Snapshots, Dictionary<long, ProductRow> Products);
-    private sealed record OpeningSnapshot(string WarehouseCode, ShopOpeningResult Result, ShopOpeningLine[] Lines);
+    private sealed record OpeningSnapshot(string WarehouseCode, ShopOpeningResult Result, ShopOpeningLine[] Lines, DateOnly? OpeningDate = null);
     private sealed record AppliedBalance(long ProductId, decimal StockQuantity, long WarehouseId,
         decimal QuantityOnHand, decimal QuantityReserved, decimal InventoryAmount);
     private sealed record WarehouseRow(long Id, bool IsActive);

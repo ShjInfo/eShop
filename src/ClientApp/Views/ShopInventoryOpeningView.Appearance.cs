@@ -1,0 +1,104 @@
+using Microsoft.Maui.Controls.Shapes;
+
+namespace eShop.ClientApp.Views;
+
+public sealed partial class ShopInventoryOpeningView
+{
+    private new static Label Text(string text,string id=null)
+    {
+        var label=new Label {Text=text,AutomationId=id,FontSize=14,LineHeight=1.2,HorizontalTextAlignment=TextAlignment.Start,
+            VerticalTextAlignment=TextAlignment.Center,LineBreakMode=LineBreakMode.WordWrap};
+        label.SetAppThemeColor(Label.TextColorProperty,Color.FromArgb("#475569"),Color.FromArgb("#CBD5E1"));
+        return label;
+    }
+    private new static Label Heading(string text)
+    {
+        var label=Text(text);label.FontSize=18;label.FontAttributes=FontAttributes.Bold;
+        label.SetAppThemeColor(Label.TextColorProperty,Color.FromArgb("#172B3A"),Color.FromArgb("#F1F5F9"));
+        return label;
+    }
+    private new static VerticalStackLayout Field(string label,View input)
+    {
+        SemanticProperties.SetDescription(input,label);
+        var caption=Text(label);caption.FontSize=13;
+        return new VerticalStackLayout {Spacing=6,Children={caption,input}};
+    }
+    private new Button Action(string text,string id,Func<CancellationToken,Task> work)
+    {
+        var button=base.Action(text,id,work);
+        var primary=id.StartsWith("OpeningNext",StringComparison.Ordinal)||id is "OpeningApply" or "OpeningPreview";
+        button.FontSize=14;button.FontAttributes=FontAttributes.Bold;button.CornerRadius=8;
+        button.Padding=new Thickness(16,10);button.MinimumHeightRequest=42;button.Margin=new Thickness(0,4);
+        button.BorderWidth=primary?0:1;
+        button.BorderColor=Color.FromArgb("#CBD5E1");
+        if(primary){button.BackgroundColor=Color.FromArgb("#167451");button.TextColor=Colors.White;}
+        else
+        {
+            button.SetAppThemeColor(Button.BackgroundColorProperty,Colors.White,Color.FromArgb("#1E293B"));
+            button.SetAppThemeColor(Button.TextColorProperty,Color.FromArgb("#334155"),Color.FromArgb("#E2E8F0"));
+        }
+        return button;
+    }
+
+    private Border OpeningStepCard(int index,string title,string description,bool complete,VerticalStackLayout body)
+    {
+        var active=_step==index;
+        var dark=Application.Current?.RequestedTheme==AppTheme.Dark;
+        var accent=Color.FromArgb(active?"#2563EB":complete?"#15803D":"#64748B");
+        var tint=Color.FromArgb(dark?(active?"#172D4D":complete?"#17372C":"#253141")
+            :(active?"#EFF6FF":complete?"#F0FDF4":"#F8FAFC"));
+        var status=active?"正在做":complete?"已完成":"还没做";
+        var head=new Grid {MinimumHeightRequest=70};
+        var toggle=Action("",$"OpeningStep{index}",token=>
+        {CaptureDraft();if(_step==0)_dateConfirmed=true;_step=_step==index?-1:index;RenderWizard();return Task.CompletedTask;});
+        toggle.BackgroundColor=Colors.Transparent;toggle.BorderWidth=0;toggle.BorderColor=Colors.Transparent;
+        toggle.Margin=0;toggle.Padding=0;toggle.HorizontalOptions=LayoutOptions.Fill;toggle.VerticalOptions=LayoutOptions.Fill;
+        SemanticProperties.SetDescription(toggle,$"第{index+1}步，{title}，{status}");
+        SemanticProperties.SetHint(toggle,active?"点击收起本步骤":"点击展开本步骤");
+        ToolTipProperties.SetText(toggle,active?"收起本步骤":"展开本步骤");
+        head.Children.Add(toggle);
+        var row=new Grid {Padding=new Thickness(16,12),ColumnSpacing=12,ColumnDefinitions={
+            new ColumnDefinition(34),new ColumnDefinition(GridLength.Star),new ColumnDefinition(GridLength.Auto),new ColumnDefinition(16)},InputTransparent=true};
+        var number=Text(complete&&!active?"✓":(index+1).ToString());number.TextColor=accent;number.FontAttributes=FontAttributes.Bold;
+        number.HorizontalTextAlignment=TextAlignment.Center;number.FontSize=15;
+        row.Add(new Border {WidthRequest=32,HeightRequest=32,Stroke=accent,StrokeThickness=1,
+            BackgroundColor=tint,StrokeShape=new RoundRectangle {CornerRadius=16},Content=number,VerticalOptions=LayoutOptions.Center},0,0);
+        var name=Heading(title);name.FontSize=16;
+        var hint=Text(description);hint.FontSize=12;
+        row.Add(new VerticalStackLayout {Spacing=3,VerticalOptions=LayoutOptions.Center,Children={name,hint}},1,0);
+        var state=Text(status);state.TextColor=accent;state.FontSize=12;state.FontAttributes=FontAttributes.Bold;
+        row.Add(new Border {Padding=new Thickness(10,4),StrokeThickness=0,BackgroundColor=tint,
+            StrokeShape=new RoundRectangle {CornerRadius=10},Content=state,VerticalOptions=LayoutOptions.Center},2,0);
+        var arrow=Text(active?"⌃":"⌄");arrow.FontSize=18;arrow.TextColor=accent;
+        row.Add(arrow,3,0);head.Children.Add(row);
+        var section=new VerticalStackLayout {Spacing=0,Children={head}};
+        if(active)
+        {
+            section.Children.Add(new BoxView {HeightRequest=1,Color=dark?Color.FromArgb("#334155"):Color.FromArgb("#E2E8F0")});
+            body.Padding=new Thickness(20,16,20,20);body.Spacing=14;section.Children.Add(body);
+            PolishOpeningInputs(body);
+        }
+        var card=new Border {AutomationId=$"OpeningStepCard{index}",Padding=0,Margin=new Thickness(0,5),
+            Stroke=active?accent:dark?Color.FromArgb("#475569"):Color.FromArgb(complete?"#BBDFC9":"#DCE3EB"),
+            StrokeThickness=active?1.5:1,StrokeShape=new RoundRectangle {CornerRadius=10},Content=section};
+        // Keep the completed/current/pending backgrounds visible even when a step is collapsed.
+        head.BackgroundColor=tint;
+        card.SetAppThemeColor(BackgroundColorProperty,Colors.White,Color.FromArgb("#17212E"));
+        return card;
+    }
+    private static void PolishOpeningInputs(View view)
+    {
+        if(view is CheckBox check)
+        {check.WidthRequest=40;check.MinimumWidthRequest=40;check.HeightRequest=40;check.MinimumHeightRequest=40;check.Margin=0;check.VerticalOptions=LayoutOptions.Center;}
+        else if(view is Entry entry){entry.HorizontalTextAlignment=TextAlignment.Start;entry.MinimumHeightRequest=40;entry.FontSize=14;}
+        else if(view is Picker picker){picker.MinimumHeightRequest=40;picker.FontSize=14;}
+        else if(view is DatePicker date){date.MinimumHeightRequest=40;date.FontSize=14;}
+        else if(view is Layout layout)foreach(var child in layout.Children.OfType<View>())PolishOpeningInputs(child);
+        else if(view is Border {Content:{} content} border)
+        {
+            border.SetAppTheme<Brush>(Border.StrokeProperty,new SolidColorBrush(Color.FromArgb("#E2E8F0")),new SolidColorBrush(Color.FromArgb("#334155")));
+            border.StrokeShape=new RoundRectangle {CornerRadius=8};
+            PolishOpeningInputs(content);
+        }
+    }
+}

@@ -197,7 +197,7 @@ public sealed partial class ShopProcurementTests
         await ErrorAsync(client, HttpMethod.Post, Root, 409, "warehouse_inactive", input);
         await db.ExecuteAsync("UPDATE dbo.Warehouse SET IsActive=true; UPDATE dbo.ShopInstance SET InventoryEnabled=false");
         await ErrorAsync(client, HttpMethod.Post, Root, 409, "inventory_not_enabled", input);
-        await ErrorAsync(client, HttpMethod.Get, Root, 409, "inventory_not_enabled", actor: Viewer);
+        using(var history=await SendAsync(client,HttpMethod.Get,Root,null,null,Viewer))Assert.AreEqual(HttpStatusCode.OK,history.StatusCode);
         await db.ExecuteAsync("UPDATE dbo.ShopInstance SET InventoryEnabled=true");
         var draft = await ReadAsync<ShopPurchaseOrder>(client, HttpMethod.Post, Root, input);
         var path = $"{Root}/{draft.Id}";

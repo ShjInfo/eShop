@@ -1,0 +1,16 @@
+Rebuilding resource 'shop-admin-api'...
+✅ Resource 'shop-admin-api' rebuilt successfully.
+[build] Stopping resource for rebuild...
+[build] Building project...
+[build] 2026-11-21T00:06:17.5480000Z [sys] Starting process...: Cmd = C:\Program Files\dotnet\dotnet.exe, Args = ["build", "D:\\netmaui\\eShop\\src\\ShopAdmin.API\\ShopAdmin.API.csproj", "--configuration", "Debug"]
+[build] 2026-11-21T00:06:18.5470000Z   正在确定要还原的项目…
+[build] 2026-11-21T00:06:18.8570000Z   所有项目均是最新的，无法还原。
+[build] 2026-11-21T00:06:19.3310000Z   eShop.ServiceDefaults -> D:\netmaui\eShop\artifacts\bin\eShop.ServiceDefaults\debug\eShop.ServiceDefaults.dll
+[build] 2026-11-21T00:06:21.6790000Z   ShopAdmin.API -> D:\netmaui\eShop\artifacts\bin\ShopAdmin.API\debug\ShopAdmin.API.dll
+[build] 2026-11-21T00:06:21.7090000Z
+[build] 2026-11-21T00:06:21.7090000Z 已成功生成。
+[build] 2026-11-21T00:06:21.7090000Z     0 个警告
+[build] 2026-11-21T00:06:21.7090000Z     0 个错误
+[build] 2026-11-21T00:06:21.7090000Z
+[build] 2026-11-21T00:06:21.7090000Z 已用时间 00:00:03.77
+[build] Build succeeded. Restarting resource...

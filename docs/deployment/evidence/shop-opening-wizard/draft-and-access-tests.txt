@@ -1,0 +1,92 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (3s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (6s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (9s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (12s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (15s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (18s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (21s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (24s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (27s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (30s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (33s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (36s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (39s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (42s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (45s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (48s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (51s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (54s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (57s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (1m 00s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (1m 03s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (1m 06s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (1m 09s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (1m 12s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 15s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 18s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 21s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 24s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 27s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 30s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 33s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 36s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 39s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (1m 42s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (1m 45s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (1m 48s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (1m 51s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (1m 54s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (1m 57s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (2m 00s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (2m 03s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (2m 06s)
+
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\shop-opening-wizard-tests\bin\Shop.FunctionalTests\debug\Shop.FunctionalTests.dll (net10.0|x64)
+  总计: 5
+  失败: 0
+  成功: 5
+  已跳过: 0
+  持续时间: 2m 09s 389ms

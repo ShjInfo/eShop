@@ -1,0 +1,9 @@
+  eShop.ServiceDefaults -> D:\netmaui\eShop\artifacts\opening-financial\bin\eShop.ServiceDefaults\debug\eShop.ServiceDefaults.dll
+  Shop.API -> D:\netmaui\eShop\artifacts\opening-financial\bin\Shop.API\debug\Shop.API.dll
+  Shop.FunctionalTests -> D:\netmaui\eShop\artifacts\opening-financial\bin\Shop.FunctionalTests\debug\Shop.FunctionalTests.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:05.93

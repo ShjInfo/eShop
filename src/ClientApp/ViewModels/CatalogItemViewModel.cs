@@ -16,11 +16,17 @@ public partial class CatalogItemViewModel : ViewModelBase
     private CatalogItem _observedItem;
     private bool _observing = true;
     private readonly CustomerContext _customers;
+    private CustomerContext.Scope _headerCustomerScope;
     private CatalogDetailHeader _header;
     private Func<Task> _shopCartAction;
     private Func<int> _readShopCartCount;
     private Func<bool> _canEditShopCart;
     private bool _watchingCustomer;
+    private Func<Task> _dismissAction;
+    private Func<Task> _exitShopAction;
+    private Func<bool> _canExitShop;
+    public bool CanExitShop => !IsPreview && IsShopProduct && _exitShopAction is not null && _canExitShop?.Invoke() == true;
+    [ObservableProperty] private bool _isPreview;
     public bool IsShopProduct => CatalogItem?.ShopId > 0;
     public int? DetailShopId => IsShopProduct ? CatalogItem.ShopId : null;
     public string HeaderName => _header?.Name ?? (IsShopProduct ? $"店铺 {CatalogItem.ShopId}" : "街商汇");
@@ -30,7 +36,13 @@ public partial class CatalogItemViewModel : ViewModelBase
     public string HeaderInitial => string.IsNullOrEmpty(HeaderName) ? "店" : System.Globalization.StringInfo.GetNextTextElement(HeaderName);
     public bool CanEditShopCart => IsShopProduct && _header?.ShopId == CatalogItem.ShopId &&
         _shopCartAction is not null && _canEditShopCart?.Invoke() == true;
-    public string DetailCustomerName => CanEditShopCart ? _customers?.Current.Name ?? "" : "";
+    private bool IsHeaderSessionCurrent => !IsPreview && IsShopProduct && _customers is not null &&
+        _headerCustomerScope is not null && _customers.IsCurrent(_headerCustomerScope) && _customers.CurrentShop?.Id == DetailShopId;
+    public string DetailCustomerName => IsHeaderSessionCurrent ? _customers.Current.Name : "";
+    public bool CanOpenPrivateMessages => IsHeaderSessionCurrent && _headerCustomerScope.IsAuthenticated;
+    public int DetailUnreadCount => CanOpenPrivateMessages ? _customers.Current.UnreadCount : 0;
+    public bool HasDetailUnreadMessages => DetailUnreadCount > 0;
+    public string DetailUnreadBadgeText => DetailUnreadCount > 99 ? "99+" : DetailUnreadCount.ToString();
     public bool HasShopCartItems => ShopCartCount > 0;
     public string ShopCartBadgeText => ShopCartCount > 99 ? "99+" : ShopCartCount.ToString();
     [ObservableProperty]
@@ -55,7 +67,12 @@ public partial class CatalogItemViewModel : ViewModelBase
         base.ApplyQueryAttributes(query);
 
         CatalogItem = query.ValueAs<CatalogItem>("CatalogItem");
+        _headerCustomerScope = _customers?.Current.Scope;
+        IsPreview = query.TryGetValue("IsPreview", out var preview) && preview is true;
         _addAction = query.TryGetValue("AddAction", out var action) ? action as Func<Task> : null;
+        _dismissAction = query.TryGetValue("DismissAction", out var dismiss) ? dismiss as Func<Task> : null;
+        _exitShopAction = query.TryGetValue("ExitShopAction", out var exit) ? exit as Func<Task> : null;
+        _canExitShop = query.TryGetValue("CanExitShop", out var canExit) ? canExit as Func<bool> : null;
         _header = query.TryGetValue("ShopHeader", out var header) && header is CatalogDetailHeader info && info.ShopId == CatalogItem?.ShopId ? info : null;
         _shopCartAction = query.TryGetValue("ShopCartAction", out var cart) ? cart as Func<Task> : null;
         _readShopCartCount = query.TryGetValue("ReadShopCartCount", out var count) ? count as Func<int> : null;
@@ -67,9 +84,12 @@ public partial class CatalogItemViewModel : ViewModelBase
     {
         ShopCartCount = CanEditShopCart ? Math.Max(0, _readShopCartCount?.Invoke() ?? 0) : 0;
         foreach (var name in new[] { nameof(IsShopProduct), nameof(DetailShopId), nameof(HeaderName), nameof(HeaderLogo),
-            nameof(HeaderAccent), nameof(UseHeaderInitial), nameof(HeaderInitial), nameof(CanEditShopCart), nameof(DetailCustomerName) })
+            nameof(HeaderAccent), nameof(UseHeaderInitial), nameof(HeaderInitial), nameof(CanEditShopCart), nameof(DetailCustomerName), nameof(CanExitShop),
+            nameof(CanOpenPrivateMessages), nameof(DetailUnreadCount), nameof(HasDetailUnreadMessages), nameof(DetailUnreadBadgeText) })
             OnPropertyChanged(name);
     }
+    [RelayCommand]
+    private Task ViewPrivateMessagesAsync() => CanOpenPrivateMessages ? NavigationService.NavigateToAsync("Notifications") : Task.CompletedTask;
     private void CustomerChanged()
     {
         if (Application.Current?.Dispatcher is { IsDispatchRequired: true } dispatcher) dispatcher.Dispatch(RefreshShopHeader);
@@ -154,6 +174,12 @@ public partial class CatalogItemViewModel : ViewModelBase
     [RelayCommand]
     private async Task DismissAsync()
     {
-        await NavigationService.PopAsync();
+        if (!IsPreview && _dismissAction is not null) await _dismissAction();
+        else await NavigationService.PopAsync();
+    }
+    [RelayCommand]
+    private async Task ExitShopAsync()
+    {
+        if (CanExitShop) await _exitShopAction();
     }
 }

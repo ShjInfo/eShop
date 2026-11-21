@@ -1,0 +1,14 @@
+{
+  "Repository": "D:\\netmaui\\eShop",
+  "ExecutablePath": "D:\\netmaui\\eshop\\artifacts\\windows-guest-map\\bin\\clientapp\\debug_net10.0-windows10.0.19041.0_win-x64\\clientapp.exe",
+  "ProcessId": 59048,
+  "ClientTestsFinalPassed": 585,
+  "FormalOpeningExecuted": false,
+  "DraftSaved": false,
+  "CartChanged": false,
+  "LogoConfigured": false,
+  "ExitKeepsLoginVerified": true,
+  "CartReturnVerified": true,
+  "UnsavedCancelVerified": true,
+  "RecordedAtUtc": "2026-11-21T02:01:21.1763110Z"
+}

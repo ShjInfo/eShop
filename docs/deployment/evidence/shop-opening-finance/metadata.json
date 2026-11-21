@@ -1,0 +1,12 @@
+{
+  "Repository": "D:\\netmaui\\eShop",
+  "ExecutablePath": "D:\\netmaui\\eshop\\artifacts\\windows-guest-map\\bin\\clientapp\\debug_net10.0-windows10.0.19041.0_win-x64\\clientapp.exe",
+  "ProcessId": 40188,
+  "ClientPassed": 585,
+  "OpeningRegressionPassed": 14,
+  "FinalFinanceAndEndpointPassed": 4,
+  "FormalOpeningExecuted": false,
+  "NewDemoDraftSaved": false,
+  "Huawei443Paused": true,
+  "RecordedAtUtc": "2026-11-21T01:33:43.8368863Z"
+}

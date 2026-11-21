@@ -1,0 +1,28 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (3s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (6s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (9s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (12s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (15s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (18s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (21s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (24s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (27s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (30s)
+
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\shop-opening-wizard-tests\bin\Shop.FunctionalTests\debug\Shop.FunctionalTests.dll (net10.0|x64)
+  总计: 1
+  失败: 0
+  成功: 1
+  已跳过: 0
+  持续时间: 30s 165ms

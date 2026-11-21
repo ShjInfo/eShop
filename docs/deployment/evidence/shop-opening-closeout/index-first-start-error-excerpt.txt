@@ -1,0 +1,3 @@
+Initial adapter startup error excerpt (captured stdout before rebuild):
+Unhandled exception. System.InvalidOperationException: 尚未注册测试框架适配器。使用“ITestApplicationBuilder.RegisterTestFramework”注册它
+Rebuilt with -f net10.0 -p:EnableMSTestRunner=true; subsequent 532 tests passed.

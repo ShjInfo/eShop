@@ -33,7 +33,7 @@
         StrokeShape="RoundRectangle 8,8,8,8"
         StrokeThickness="1">
         <Grid x:Name="DetailLayout" BackgroundColor="White" RowDefinitions="Auto,*">
-        <Grid Padding="12,8" ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
+        <Grid Padding="12,8" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
             <ImageButton Source="arrow_left.png" WidthRequest="32" HeightRequest="32" BackgroundColor="Transparent"
                          Command="{Binding DismissCommand}" SemanticProperties.Description="返回商品列表"/>
             <Grid Grid.Column="1" WidthRequest="36" HeightRequest="36" BackgroundColor="{Binding HeaderAccent}">
@@ -43,7 +43,7 @@
             </Grid>
             <Label Grid.Column="2" Text="{Binding HeaderName}" FontSize="16" FontAttributes="Bold"
                    LineBreakMode="TailTruncation" VerticalOptions="Center" SemanticProperties.Description="商品所属店铺"/>
-            <Label Grid.Column="3" Text="{Binding DetailCustomerName}" FontSize="12" VerticalOptions="Center"/>
+            <Label Grid.Column="3" Text="{Binding DetailCustomerName}" FontSize="12" VerticalOptions="Center" MaximumWidthRequest="120" LineBreakMode="TailTruncation" ToolTipProperties.Text="{Binding DetailCustomerName}"/>
             <views:BadgeView Grid.Column="4" IsVisible="{Binding IsShopProduct}" Text="{Binding ShopCartBadgeText}"
                              IsBadgeVisible="{Binding HasShopCartItems}" BadgeColor="#155E63" TextColor="White" VerticalOptions="Center">
                 <ImageButton Source="title_cart_outline.png" WidthRequest="40" HeightRequest="40" Padding="8"
@@ -51,6 +51,16 @@
                              ToolTipProperties.Text="打开本店购物车，可编辑商品数量"
                              IsEnabled="{Binding CanEditShopCart}" Command="{Binding ViewShopCartCommand}"/>
             </views:BadgeView>
+            <views:BadgeView Grid.Column="5" IsVisible="{Binding IsShopProduct}" Text="{Binding DetailUnreadBadgeText}"
+                             IsBadgeVisible="{Binding HasDetailUnreadMessages}" BadgeColor="#155E63" TextColor="White" VerticalOptions="Center">
+                <ImageButton Command="{Binding ViewPrivateMessagesCommand}" IsEnabled="{Binding CanOpenPrivateMessages}"
+                        Source="{DynamicResource PrivateMessageIconForTitleImageSource}" Aspect="AspectFit"
+                        BackgroundColor="Transparent" Padding="8" WidthRequest="40" HeightRequest="40"
+                        SemanticProperties.Description="当前账号私信" ToolTipProperties.Text="私信" />
+            </views:BadgeView>
+            <Button Grid.Column="6" Text="退店" IsVisible="{Binding CanExitShop}" Command="{Binding ExitShopCommand}"
+                    BackgroundColor="Transparent" TextColor="Black" FontSize="14" Padding="4,0"
+                    ToolTipProperties.Text="退出当前店铺，回到平台页面，保留客户登录"/>
         </Grid>
         <ScrollView Grid.Row="1" x:Name="DetailsScroll" SizeChanged="OnDetailsSizeChanged">
         <Grid

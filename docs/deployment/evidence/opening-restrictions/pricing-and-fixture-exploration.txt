@@ -1,0 +1,60 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (3s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (6s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (9s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (12s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (15s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (18s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (21s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (24s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (27s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (30s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (33s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (36s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - DeletionRejectsStockOrdersAndCartsAndPreservesProduct (39s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - DeletionRejectsStockOrdersAndCartsAndPreservesProduct (42s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - DeletionRejectsStockOrdersAndCartsAndPreservesProduct (45s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - DeletionRejectsStockOrdersAndCartsAndPreservesProduct (48s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - DeletionRejectsStockOrdersAndCartsAndPreservesProduct (51s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - DeletionRejectsStockOrdersAndCartsAndPreservesProduct (54s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - DeletionRejectsStockOrdersAndCartsAndPreservesProduct (57s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - DeletionRejectsStockOrdersAndCartsAndPreservesProduct (1m 00s)
+
+失败 DeletionRejectsStockOrdersAndCartsAndPreservesProduct (25s 208ms)
+  Assert.AreEqual 失败。应为: <409>，实际为: <204>。‘expected’表达式:‘409’,‘actual’表达式:‘((IStatusCodeHttpResult)result).StatusCode’。
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:665
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:492
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:405
+    在 PlatformAdmin.UnitTests.ProductDeletionTests.<>c__DisplayClass1_0.<<DeletionRejectsStockOrdersAndCartsAndPreservesProduct>g__Block|4>d.MoveNext() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\ProductDeletionTests.cs:102
+    --- End of stack trace from previous location ---
+    在 PlatformAdmin.UnitTests.ProductDeletionTests.DeletionRejectsStockOrdersAndCartsAndPreservesProduct() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\ProductDeletionTests.cs:107
+    在 PlatformAdmin.UnitTests.ProductDeletionTests.DeletionRejectsStockOrdersAndCartsAndPreservesProduct() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\ProductDeletionTests.cs:172
+    在 PlatformAdmin.UnitTests.ProductDeletionTests.DeletionRejectsStockOrdersAndCartsAndPreservesProduct() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\ProductDeletionTests.cs:177
+    在 PlatformAdmin.UnitTests.ProductDeletionTests.DeletionRejectsStockOrdersAndCartsAndPreservesProduct() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\ProductDeletionTests.cs:177
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+
+测试运行摘要: 失败! - D:\netmaui\eShop\artifacts\opening-restrictions-final\bin\PlatformAdmin.UnitTests\debug\PlatformAdmin.UnitTests.dll (net10.0|x64)
+  总计: 2
+  失败: 1
+  成功: 1
+  已跳过: 0
+  持续时间: 1m 03s 145ms

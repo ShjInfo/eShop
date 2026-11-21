@@ -56,6 +56,8 @@
     <Compile Include="../Shop.API/Operations/ShopGrossProfit.cs" Link="Operations/ShopGrossProfit.cs" />
     <Compile Include="../Shop.API/Operations/ShopGrossProfitEndpoints.cs" Link="Operations/ShopGrossProfitEndpoints.cs" />
     <Compile Include="../Shop.API/Operations/ShopOpeningStockService.cs" Link="Operations/ShopOpeningStockService.cs" />
+    <Compile Include="../Shop.API/Operations/ShopOpeningDraft.cs" Link="Operations/ShopOpeningDraft.cs" />
+    <Compile Include="../Shop.API/Operations/ShopOpeningFinance.cs" Link="Operations/ShopOpeningFinance.cs" />
     <Compile Include="../Shop.API/Operations/ShopOpeningStockEndpoints.cs" Link="Operations/ShopOpeningStockEndpoints.cs" />
     <Compile Include="../Shop.API/Operations/ShopSales.cs" Link="Operations/ShopSales.cs" />
     <Compile Include="../Shop.API/Operations/ShopPos.cs" Link="Operations/ShopPos.cs" />
