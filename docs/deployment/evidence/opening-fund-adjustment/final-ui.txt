@@ -1,0 +1,299 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			25 pane (窗格)
+				26 text (文本) ID: AppTitle
+				27 custom (自定义)
+					28 app bar (应用栏) ID: commandBar
+						206 custom (自定义)
+							207 pane (窗格)
+								208 pane (窗格)
+									209 text (文本) 山
+									210 image (图像) ID: AdminShopLogo
+								211 text (文本) 山海经信息 ID: AdminShopName
+								212 text (文本) shjinfo ID: AdminCustomerName
+								213 pane (窗格)
+									214 button (按钮) 当前账号在本店的购物车 ID: AdminShopCart
+										215 image (图像)
+								216 pane (窗格)
+									217 button (按钮) 当前账号私信 ID: AdminPrivateMessages
+										218 image (图像)
+								219 button (按钮) 退店 ID: AdminExitShop
+					43 custom (自定义)
+						44 pane (窗格)
+							45 group (组) ID: TopNavMenuItemsHost
+								46 tab item (选项卡项目) (selectable) 街图 ID: navViewItem
+								47 tab item (选项卡项目) (selectable) 商汇 ID: navViewItem
+								48 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								49 tab item (选项卡项目) (selectable) 经营 ID: navViewItem
+						50 group (组) ID: TopFooterMenuItemsHost
+						220 custom (自定义)
+							221 pane (窗格)
+								222 custom (自定义)
+									223 pane (窗格)
+										224 pane (窗格)
+											225 pane (窗格)
+												226 button (按钮) 收起维护导航
+												227 text (文本) 店主开店向导
+												228 text (文本)
+												229 text (文本) 显示币种：CNY
+										230 pane (窗格)
+											231 custom (自定义)
+												232 pane (窗格)
+													233 pane (窗格)
+														234 pane (窗格)
+															358 pane (窗格)
+																540 text (文本) 欢迎开店 · 山海经信息
+																541 text (文本) 审核已通过。请依次核对库存、订单、资金和往来，最后由店主确认启用；保存草稿不会改变库存、资金余额或营业状态。
+																542 text (文本) 草稿已保存至本店数据库 · 11-21 07:34 · 可退出后继续填写 ID: OpeningDraftStatus
+																543 text (文本) 依次完成以下步骤，可点击标题展开或收起，随时保存后继续。最后核对通过后，再单独确认启用。
+																544 pane (窗格)
+																	545 pane (窗格)
+																		546 button (按钮) 第1步，启用日期与仓库，还没做 Description: 点击展开本步骤 ID: OpeningStep0
+																		547 pane (窗格)
+																			548 text (文本) 1
+																			549 pane (窗格)
+																				550 text (文本) 启用日期与仓库
+																				551 text (文本) 确认建账日期与库存归属
+																			552 text (文本) 还没做
+																			553 text (文本) ⌄
+																554 pane (窗格)
+																	555 pane (窗格)
+																		556 button (按钮) 第2步，录入实物数量与成本，已完成 Description: 点击展开本步骤 ID: OpeningStep1
+																		557 pane (窗格)
+																			558 text (文本) ✓
+																			559 pane (窗格)
+																				560 text (文本) 录入实物数量与成本
+																				561 text (文本) 盘点实物，核对进货成本
+																			562 text (文本) 已完成
+																			563 text (文本) ⌄
+																564 pane (窗格)
+																	565 pane (窗格)
+																		566 button (按钮) 第3步，未完成订单，还没做 Description: 点击展开本步骤 ID: OpeningStep2
+																		567 pane (窗格)
+																			568 text (文本) 3
+																			569 pane (窗格)
+																				570 text (文本) 未完成订单
+																				571 text (文本) 核对已有订单、发货与未结款项
+																			572 text (文本) 还没做
+																			573 text (文本) ⌄
+																574 pane (窗格)
+																	575 pane (窗格)
+																		576 button (按钮) 第4步，资金余额，正在做 Description: 点击收起本步骤 ID: OpeningStep3
+																		577 pane (窗格)
+																			578 text (文本) 4
+																			579 pane (窗格)
+																				580 text (文本) 资金余额
+																				581 text (文本) 按账户核对现金及其他资金
+																			582 text (文本) 正在做
+																			583 text (文本) ⌃
+																	584 pane (窗格)
+																		585 text (文本) 填写启用时实际持有的余额，空白表示尚未核对，0表示确实没有。这里只补齐与系统原余额的差额，不重复累计已有款项。现金、银行、微信和支付宝请分别使用独立资金账户。
+																		586 text (文本) 账户名称及类型在「资金流 → 账户和流水」维护；新增或变更账户后，请重新打开向导核对。
+																		587 pane (窗格)
+																			588 text (文本) 现金
+																			589 text (文本) 系统已有余额 0.00 · CNY
+																			590 pane (窗格)
+																				591 text (文本) 启用时实际余额
+																				592 text field (编辑) (settable, string) 启用时实际余额 ID: OpeningFundAmount1
+																			593 text (文本) 调整差额：待填写实际余额后计算 ID: OpeningFundAdjustment1
+																			594 pane (窗格)
+																				595 checkbox (复选框) ID: OpeningFundConfirmed1
+																				596 text (文本) 本账户余额已核对
+																		597 pane (窗格)
+																			598 text (文本) 平台钱包
+																			599 text (文本) 系统已有余额 0.00 · CNY
+																			600 pane (窗格)
+																				601 text (文本) 启用时实际余额
+																				602 text field (编辑) (settable, string) 启用时实际余额 ID: OpeningFundAmount2
+																			603 text (文本) 调整差额：待填写实际余额后计算 ID: OpeningFundAdjustment2
+																			604 pane (窗格)
+																				605 checkbox (复选框) ID: OpeningFundConfirmed2
+																				606 text (文本) 本账户余额已核对
+																		607 pane (窗格)
+																			608 text (文本) 主账户
+																			609 text (文本) 系统已有余额 100,000.00 · CNY
+																			610 pane (窗格)
+																				611 text (文本) 启用时实际余额
+																				612 text field (编辑) (settable, string) 启用时实际余额 Value: 100000 ID: OpeningFundAmount3
+																			613 text (文本) 调整差额：0.00 CNY，无需调整 ID: OpeningFundAdjustment3
+																			614 pane (窗格)
+																				615 checkbox (复选框) ID: OpeningFundConfirmed3
+																				616 text (文本) 本账户余额已核对
+																		617 button (按钮) 所有账户实际余额均为零（批量填写） ID: OpeningNoFunds
+																		618 pane (窗格)
+																			619 checkbox (复选框) ID: OpeningFundsConfirmed
+																			620 text (文本) 资金余额已逐账户核对（全部为0时也须明确确认）
+																		621 button (按钮) 下一步：核对往来款项 ID: OpeningNext4
+																622 pane (窗格)
+																	623 pane (窗格)
+																		624 button (按钮) 第5步，往来款项，还没做 Description: 点击展开本步骤 ID: OpeningStep4
+																		625 pane (窗格)
+																			626 text (文本) 5
+																			627 pane (窗格)
+																				628 text (文本) 往来款项
+																				629 text (文本) 补录应收、应付、预收与预付
+																			630 text (文本) 还没做
+																			631 text (文本) ⌄
+																632 pane (窗格)
+																	633 pane (窗格)
+																		634 button (按钮) 第6步，其他期初项目，还没做 Description: 点击展开本步骤 ID: OpeningStep5
+																		635 pane (窗格)
+																			636 text (文本) 6
+																			637 pane (窗格)
+																				638 text (文本) 其他期初项目
+																				639 text (文本) 登记押金、欠费及预付费用
+																			640 text (文本) 还没做
+																			641 text (文本) ⌄
+																642 pane (窗格)
+																	643 pane (窗格)
+																		644 button (按钮) 第7步，汇总核对与启用，还没做 Description: 点击展开本步骤 ID: OpeningStep6
+																		645 pane (窗格)
+																			646 text (文本) 7
+																			647 pane (窗格)
+																				648 text (文本) 汇总核对与启用
+																				649 text (文本) 核对资产负债，确认后正式启用
+																			650 text (文本) 还没做
+																			651 text (文本) ⌄
+																652 text (文本) 保存位置：当前店铺的数据库。由本店店主账号在开店向导中读取和修改。 ID: OpeningStorageNotice
+																653 button (按钮) 保存至本店数据库，稍后继续 ID: OpeningSaveDraft
+																654 button (按钮) 退出核对模式，恢复营业 ID: OpeningNormalMode
+														448 scroll bar (滚动条) (settable, float) 垂直 Value: 895 ID: VerticalScrollBar
+											235 pane (窗格)
+												236 group (组)
+													237 text field (编辑) (settable, string) 搜索维护项目 ID: TextBox
+														238 text (文本) 搜索维护项目
+												239 pane (窗格)
+													240 pane (窗格)
+														241 pane (窗格)
+															242 pane (窗格)
+																243 button (按钮) 店铺装修
+																244 text (文本) ▾
+															245 pane (窗格)
+																246 pane (窗格)
+																	247 pane (窗格)
+																		248 button (按钮) 货币设定
+																	249 pane (窗格)
+																		250 button (按钮) 我的店铺与商品
+																	251 pane (窗格)
+																		252 button (按钮) 商户收款码
+																	253 pane (窗格)
+																		254 button (按钮) 结算属性
+														255 pane (窗格)
+															256 pane (窗格)
+																257 button (按钮) 商品管理
+																258 text (文本) ▾
+															259 pane (窗格)
+																260 pane (窗格)
+																	261 pane (窗格)
+																		262 button (按钮) 商品列表
+																	263 pane (窗格)
+																		264 button (按钮) 商品分类
+																	265 pane (窗格)
+																		266 button (按钮) 商品标签
+																	267 pane (窗格)
+																		268 button (按钮) 商品品牌
+																	269 pane (窗格)
+																		270 button (按钮) 商品组合
+																	271 pane (窗格)
+																		272 button (按钮) 供货商
+																	273 pane (窗格)
+																		274 button (按钮) 商品属性
+																	275 pane (窗格)
+																		276 button (按钮) 属性组合
+														277 pane (窗格)
+															278 pane (窗格)
+																279 button (按钮) 订单管理
+																280 text (文本) ▾
+															281 pane (窗格)
+																282 pane (窗格)
+																	283 pane (窗格)
+																		284 button (按钮) 订单列表
+																	285 pane (窗格)
+																		286 button (按钮) 退货管理
+																	287 pane (窗格)
+																		288 button (按钮) 门店 POS
+														289 pane (窗格)
+															290 pane (窗格)
+																291 button (按钮) 财务管理
+																292 text (文本) ▾
+															293 pane (窗格)
+																294 pane (窗格)
+																	295 pane (窗格)
+																		296 button (按钮) 进销存
+																	297 pane (窗格)
+																		298 button (按钮) 资产管理
+																	299 pane (窗格)
+																		300 button (按钮) 内控合规
+																	301 pane (窗格)
+																		302 button (按钮) 资金流
+																	303 pane (窗格)
+																		304 button (按钮) 经营分析
+																	305 pane (窗格)
+																		306 button (按钮) 财务核算
+																	307 pane (窗格)
+																		308 button (按钮) 会计凭证
+																	309 pane (窗格)
+																		310 button (按钮) 核算报表
+																	311 pane (窗格)
+																		312 button (按钮) 月结
+																	313 pane (窗格)
+																		314 button (按钮) 采购管理
+																	315 pane (窗格)
+																		316 button (按钮) 暂估应付
+																	317 pane (窗格)
+																		318 button (按钮) 库存报表
+																	319 pane (窗格)
+																		320 button (按钮) 帮助中心
+														321 pane (窗格)
+															322 pane (窗格)
+																323 button (按钮) 客户管理
+																324 text (文本) ▾
+															325 pane (窗格)
+																326 pane (窗格)
+																	327 pane (窗格)
+																		328 button (按钮) 客户列表
+																	329 pane (窗格)
+																		330 button (按钮) 客户角色
+														331 pane (窗格)
+															332 pane (窗格)
+																333 button (按钮) 促销活动
+																334 text (文本) ▾
+															335 pane (窗格)
+																336 pane (窗格)
+																	337 pane (窗格)
+																		338 button (按钮) 优惠券管理
+																	339 pane (窗格)
+																		340 button (按钮) 组 · 组合优惠
+																	341 pane (窗格)
+																		342 button (按钮) 满减活动
+																	343 pane (窗格)
+																		344 button (按钮) 限时折扣
+																	345 pane (窗格)
+																		346 button (按钮) 直降活动
+																	347 pane (窗格)
+																		348 button (按钮) 免单活动
+																	349 pane (窗格)
+																		350 button (按钮) 活动预告
+																	351 pane (窗格)
+																		352 button (按钮) 尝 · 试用活动
+																	353 pane (窗格)
+																		354 button (按钮) 奖 · 购买抽奖
+																	355 pane (窗格)
+																		356 button (按钮) 商品评价
+													357 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+		200 title bar (标题栏)
+			201 menu bar (菜单栏) 系统 ID: MenuBar
+				202 menu item (菜单项目) 系统
+			203 button (按钮) 最小化
+			204 button (按钮) 最大化
+			205 button (按钮) 关闭
+
+Document text: ```
+100000
+```

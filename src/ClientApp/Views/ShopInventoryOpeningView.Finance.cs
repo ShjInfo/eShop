@@ -60,21 +60,43 @@ public sealed partial class ShopInventoryOpeningView
         {
             var amount=new Entry {Text=line.Amount?.ToString("0.####",CultureInfo.InvariantCulture),Keyboard=Keyboard.Numeric,Placeholder="待核对余额",AutomationId=$"OpeningFundAmount{line.AccountId}"};
             var confirmed=new CheckBox {IsChecked=line.Confirmed,AutomationId=$"OpeningFundConfirmed{line.AccountId}"};
-            amount.TextChanged+=(_,_)=>{confirmed.IsChecked=false;_draft=_draft with {Finance=_draft.Finance with {FundsConfirmed=false,NoFunds=false}};FinanceChanged();};
+            var adjustment=Text("",$"OpeningFundAdjustment{line.AccountId}");
+            void RefreshAdjustment()
+            {
+                var valid=decimal.TryParse(amount.Text,NumberStyles.Number,CultureInfo.InvariantCulture,out var actual)
+                    &&actual>=0&&decimal.Round(actual,4)==actual;
+                adjustment.Text=string.IsNullOrWhiteSpace(amount.Text)?"调整差额：待填写实际余额后计算"
+                    :!valid?"调整差额：请输入非负金额，最多四位小数"
+                    :OpeningFundAdjustmentText(line.CurrentBalance,actual);
+                var warning=valid&&actual<line.CurrentBalance;
+                adjustment.FontAttributes=warning?FontAttributes.Bold:FontAttributes.None;
+                adjustment.SetAppThemeColor(Label.TextColorProperty,Color.FromArgb(warning?"#B45309":"#475569"),Color.FromArgb(warning?"#FBBF24":"#CBD5E1"));
+            }
+            RefreshAdjustment();
+            amount.TextChanged+=(_,_)=>{RefreshAdjustment();confirmed.IsChecked=false;_draft=_draft with {Finance=_draft.Finance with {FundsConfirmed=false,NoFunds=false}};FinanceChanged();};
             confirmed.CheckedChanged+=(_,_)=>{_draft=_draft with {Finance=_draft.Finance with {FundsConfirmed=false}};FinanceChanged();};
             _fundInputs[line.AccountId]=(amount,confirmed);
             content.Children.Add(new Border {Padding=12,Stroke=Colors.LightGray,Content=new VerticalStackLayout {Spacing=7,Children={
                 Heading(line.Name=="CASH"?"现金":line.Name=="PLATFORM"?"平台钱包":line.Name),Text($"系统已有余额 {line.CurrentBalance:N2} · CNY"),
-                Field("启用时实际余额",amount),new HorizontalStackLayout {Spacing=8,Children={confirmed,Text("本账户余额已核对")}}}}});
+                Field("启用时实际余额",amount),adjustment,new HorizontalStackLayout {Spacing=8,Children={confirmed,Text("本账户余额已核对")}}}}});
         }
-        content.Children.Add(Action("确认本店所有资金余额均为0","OpeningNoFunds",async token=>
-        {CaptureDraft();if(_draft.Finance.Funds.Any(l=>l.CurrentBalance!=0||l.Amount is >0)
-                &&!await DisplayAlertAsync("核对零余额","系统或草稿中已有非零余额。设为0后，正式启用时将按差额冲减资金；请确认实际余额确实全部为0。当前只修改草稿。","确实全部为0","返回核对"))return;
+        content.Children.Add(Action("所有账户实际余额均为零（批量填写）","OpeningNoFunds",async token=>
+        {CaptureDraft();var funds=_draft.Finance.Funds;
+            var changes=string.Join("\n",funds.Where(l=>l.CurrentBalance!=0).Select(l=>
+                $"{(l.Name=="CASH"?"现金":l.Name=="PLATFORM"?"平台钱包":l.Name)}：系统已有 {l.CurrentBalance:#,##0.00##} CNY → 实际 0.00 CNY。{OpeningFundAdjustmentText(l.CurrentBalance,0)}"));
+            if(funds.Any(l=>l.CurrentBalance!=0||l.Amount is >0)
+                &&!await DisplayAlertAsync("批量填写零余额",$"这会将所有账户的实际余额填写为0，并标记已核对。\n{(changes.Length>0?changes:"草稿中已填写的非零实际余额也将被替换为0。")}\n请仅在所有账户实际确实没有资金时继续；不是沿用系统已有余额。当前只修改草稿，不立即调整资金，正式启用时才按差额入账。","全部实际为零，填写","返回核对"))return;
             _draft=_draft with {Finance=_draft.Finance with {NoFunds=true,FundsConfirmed=true,EquityConfirmed=false,
             Funds=_draft.Finance.Funds.Select(l=>l with {Amount=0,Confirmed=true}).ToArray()}};DraftChanged();RenderWizard();}));
         AddCheck(content,"资金余额已逐账户核对（全部为0时也须明确确认）","OpeningFundsConfirmed",f.FundsConfirmed,value=>
         {CaptureFinance();var current=_draft.Finance;_draft=_draft with {Finance=current with {FundsConfirmed=value,NoFunds=current.Funds.All(l=>l.Amount==0),EquityConfirmed=false}};});
         NextFinance(content,"下一步：核对往来款项",4);
+    }
+    private static string OpeningFundAdjustmentText(decimal current,decimal actual)
+    {
+        var delta=actual-current;
+        return delta==0?"调整差额：0.00 CNY，无需调整"
+            :$"调整差额：{(delta>0?"+":"−")}{Math.Abs(delta):#,##0.00##} CNY。{(actual==0&&current>0?"实际余额设为0，":"")}正式启用时将{(delta>0?"补记":"冲减")} {Math.Abs(delta):#,##0.00##} CNY（当前仅为草稿）。";
     }
     private void RenderOpeningMoney(VerticalStackLayout content,bool other)
     {
