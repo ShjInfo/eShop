@@ -1,0 +1,81 @@
+{
+  "account": "profile1122000307",
+  "capturedAt": "2026-11-22T00:06:21.3321920+08:00",
+  "shops": [
+    {
+      "database": "profile_nav_shop_0000000001",
+      "data": {
+        "cart": [
+          {
+            "name": "分组验收A 店商品",
+            "quantity": 2,
+            "productId": 1,
+            "unitPrice": 30.0
+          }
+        ],
+        "orders": [
+          {
+            "payable": 50.0,
+            "itemCount": 1,
+            "orderNumber": "PROFILE-A-20261122"
+          }
+        ],
+        "coupons": [
+          {
+            "name": "分组验收A 店十元券",
+            "shopId": 1,
+            "discount": 10.0,
+            "usedOnUtc": "2026-11-21T23:04:11.376339+08:00",
+            "usedOrderId": 9001221
+          }
+        ],
+        "instance": {
+          "shopId": 1,
+          "writeMode": 0,
+          "inventoryEnabled": true
+        }
+      }
+    },
+    {
+      "database": "profile_nav_shop_0000000002",
+      "data": {
+        "cart": [
+          {
+            "name": "分组验收B 店商品",
+            "quantity": 5,
+            "productId": 1,
+            "unitPrice": 50.0
+          }
+        ],
+        "orders": [
+          {
+            "payable": 90.0,
+            "itemCount": 1,
+            "orderNumber": "PROFILE-B-20261122"
+          }
+        ],
+        "coupons": [
+          {
+            "name": "分组验收B 店十元券",
+            "shopId": 2,
+            "discount": 10.0,
+            "usedOnUtc": "2026-11-21T23:04:11.691958+08:00",
+            "usedOrderId": 9001222
+          }
+        ],
+        "instance": {
+          "shopId": 2,
+          "writeMode": 0,
+          "inventoryEnabled": true
+        }
+      }
+    }
+  ],
+  "originalShjinfo": {
+    "shopId": 1,
+    "writeMode": 1,
+    "rowVersion": 3,
+    "inventoryEnabled": false
+  },
+  "mode": "read-only SQL"
+}

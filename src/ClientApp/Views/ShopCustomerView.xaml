@@ -1,0 +1,293 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView
+    x:Class="eShop.ClientApp.Views.ShopCustomerView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:mct="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+    xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
+    x:DataType="vm:ShopCustomerViewModel">
+    <ContentView.Resources>
+        <mct:IsStringNotNullOrEmptyConverter x:Key="HasText" />
+        <mct:InvertedBoolConverter x:Key="Not" />
+        <Style x:Key="Hint" TargetType="Label">
+            <Setter Property="FontSize" Value="{StaticResource LittleSize}" />
+            <Setter Property="TextColor" Value="{StaticResource TextSecondaryColor}" />
+            <Setter Property="LineBreakMode" Value="WordWrap" />
+        </Style>
+        <Style x:Key="EntryIcon" TargetType="Label">
+            <Setter Property="FontFamily" Value="FontAwesome-Solid" />
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="TextColor" Value="{StaticResource GreenColor}" />
+            <Setter Property="VerticalOptions" Value="Center" />
+            <Setter Property="WidthRequest" Value="24" />
+        </Style>
+        <Style x:Key="EntryTitle" TargetType="Label">
+            <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
+            <Setter Property="VerticalOptions" Value="Center" />
+        </Style>
+        <Style x:Key="ItemCard" TargetType="Border">
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Margin" Value="0,3" />
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource SurfaceMutedColor}, Dark={StaticResource DarkBackgroundColor}}" />
+            <Setter Property="Stroke" Value="{StaticResource SeparatorLineColor}" />
+            <Setter Property="StrokeThickness" Value="1" />
+            <Setter Property="StrokeShape" Value="RoundRectangle 8" />
+        </Style>
+        <Style x:Key="Chevron" TargetType="Label">
+            <Setter Property="Text" Value="›" />
+            <Setter Property="FontSize" Value="22" />
+            <Setter Property="TextColor" Value="{StaticResource TextTertiaryColor}" />
+            <Setter Property="VerticalOptions" Value="Center" />
+        </Style>
+    </ContentView.Resources>
+    <ScrollView>
+        <VerticalStackLayout Margin="8,8" Spacing="10">
+            <!-- Same identity-card hierarchy as the platform profile: avatar, role, name, context. -->
+            <Border Padding="12" StrokeShape="RoundRectangle 12" StrokeThickness="0">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="{StaticResource GreenColor}" Offset="0" />
+                        <GradientStop Color="{StaticResource AccentColor}" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                    <Border WidthRequest="56" HeightRequest="56" BackgroundColor="{StaticResource OnAccentOverlayColor}"
+                            StrokeShape="RoundRectangle 28" StrokeThickness="0" VerticalOptions="Center">
+                        <Label Text="{StaticResource ProfileIcon}" FontFamily="FontAwesome-Solid" FontSize="26"
+                               TextColor="{StaticResource WhiteColor}" HorizontalOptions="Center" VerticalOptions="Center" />
+                    </Border>
+                    <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                        <Border Padding="6,1" StrokeThickness="0" StrokeShape="RoundRectangle 7" HorizontalOptions="Start"
+                                BackgroundColor="{StaticResource OnAccentOverlayColor}" SemanticProperties.Description="本店角色">
+                            <Label Text="{Binding RoleText}" FontSize="9" TextColor="{StaticResource WhiteColor}" ToolTipProperties.Text="我在本店的角色" />
+                        </Border>
+                        <Label Text="{Binding CustomerName}" FontAttributes="Bold" FontSize="{StaticResource ExtraBigSize}"
+                               TextColor="{StaticResource WhiteColor}" HorizontalOptions="Center" LineBreakMode="TailTruncation" MaxLines="1" />
+                        <Label Text="{Binding ShopName}" FontSize="{StaticResource LittleSize}" TextColor="{StaticResource OnAccentSoftColor}"
+                               HorizontalOptions="Center" LineBreakMode="TailTruncation" MaxLines="1" />
+                    </VerticalStackLayout>
+                </Grid>
+            </Border>
+
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <Label Text="本店服务" FontSize="{StaticResource MediumSize}" FontAttributes="Bold" VerticalOptions="Center" />
+                <ActivityIndicator Grid.Column="1" IsVisible="{Binding IsWorking}" IsRunning="{Binding IsWorking}"
+                                   WidthRequest="20" HeightRequest="20" Color="{StaticResource GreenColor}" />
+                <Button Grid.Column="2" Text="刷新" Command="{Binding RefreshCommand}" BackgroundColor="Transparent"
+                        TextColor="{StaticResource GreenColor}" FontSize="{StaticResource LittleSize}" Padding="8,0" MinimumHeightRequest="32" />
+            </Grid>
+            <Label Text="{Binding Message}" Style="{StaticResource Hint}" IsVisible="{Binding Message, Converter={StaticResource HasText}}" />
+
+            <Border Style="{StaticResource CardSurfaceStyle}">
+                <mct:Expander x:Name="CartExpander" IsExpanded="True">
+                    <mct:Expander.Header>
+                        <Border Style="{StaticResource InteractiveRowStyle}">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12">
+                                <Label Text="&#xf07a;" Style="{StaticResource EntryIcon}" />
+                                <Label Grid.Column="1" Text="本店购物车" Style="{StaticResource EntryTitle}" />
+                                <Label Grid.Column="2" Text="{Binding CartItems.Count, StringFormat='{0}项'}" Style="{StaticResource Hint}" VerticalOptions="Center" />
+                                <Label Grid.Column="3" Text="{Binding CartTotal}" FontAttributes="Bold" FontSize="{StaticResource LittleSize}" TextColor="{StaticResource GreenColor}" VerticalOptions="Center" MaximumWidthRequest="180" LineBreakMode="WordWrap" />
+                                <Label Grid.Column="4" Style="{StaticResource Chevron}">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding IsExpanded, Source={x:Reference CartExpander}, x:DataType=mct:Expander}" Value="True">
+                                            <Setter Property="Rotation" Value="90" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                            </Grid>
+                        </Border>
+                    </mct:Expander.Header>
+                    <VerticalStackLayout Spacing="8" Padding="0,10,0,0">
+                        <BoxView HeightRequest="1" Color="{StaticResource GreenColor}" />
+                        <Label Text="仅编辑当前店铺的商品；组合按整组调整。" Style="{StaticResource Hint}" />
+                        <Label Text="{Binding CartMessage}" Style="{StaticResource Hint}" IsVisible="{Binding CartMessage, Converter={StaticResource HasText}}" />
+                        <ActivityIndicator IsRunning="{Binding IsCartWorking}" IsVisible="{Binding IsCartWorking}" HeightRequest="20" Color="{StaticResource GreenColor}" />
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding CartItems}" IsEnabled="{Binding IsCartWorking, Converter={StaticResource Not}}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ShopCustomerCartItem">
+                                    <Border Style="{StaticResource ItemCard}">
+                                        <Grid ColumnDefinitions="72,*" ColumnSpacing="12">
+                                            <Grid WidthRequest="72" HeightRequest="72" VerticalOptions="Start">
+                                                <Image Source="noimage.png" Aspect="AspectFit" />
+                                                <Image Source="{Binding Picture}" Aspect="AspectFit" SemanticProperties.Description="{Binding Name}" />
+                                            </Grid>
+                                        <VerticalStackLayout Grid.Column="1" Spacing="6">
+                                            <Label Text="{Binding Name}" FontAttributes="Bold" />
+                                            <Label Text="{Binding Specification}" Style="{StaticResource Hint}" IsVisible="{Binding Specification, Converter={StaticResource HasText}}" />
+                                            <Label Text="{Binding Components}" Style="{StaticResource Hint}" IsVisible="{Binding Components, Converter={StaticResource HasText}}" />
+                                            <Label Text="{Binding Line.Problem}" Style="{StaticResource Hint}" IsVisible="{Binding Line.Problem, Converter={StaticResource HasText}}" />
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <Label Text="{Binding Price, StringFormat='单价 {0}'}" Style="{StaticResource Hint}" />
+                                                <Label Grid.Column="1" Text="{Binding Total, StringFormat='小计 {0}'}" TextColor="{StaticResource GreenColor}" />
+                                            </Grid>
+                                            <HorizontalStackLayout Spacing="8" HorizontalOptions="End">
+                                                <Button Text="−" Clicked="DecreaseCartClicked" IsEnabled="{Binding CanDecrease}" WidthRequest="36" Padding="0" SemanticProperties.Description="减少本店商品数量" />
+                                                <Label Text="{Binding Quantity}" VerticalOptions="Center" />
+                                                <Button Text="＋" Clicked="IncreaseCartClicked" WidthRequest="36" Padding="0" SemanticProperties.Description="增加本店商品数量" />
+                                                <Button Text="删除" Clicked="RemoveCartClicked" BackgroundColor="Transparent" TextColor="{StaticResource GreenColor}" Padding="8,0" />
+                                            </HorizontalStackLayout>
+                                        </VerticalStackLayout>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                        <Label Text="{Binding CartTotal}" FontAttributes="Bold" TextColor="{StaticResource GreenColor}" />
+                    </VerticalStackLayout>
+                </mct:Expander>
+            </Border>
+            <Border Style="{StaticResource CardSurfaceStyle}">
+                <mct:Expander x:Name="OrdersExpander" IsExpanded="True">
+                    <mct:Expander.Header>
+                        <Border Style="{StaticResource InteractiveRowStyle}">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12">
+                                <Label Text="{StaticResource CatalogIcon}" Style="{StaticResource EntryIcon}" />
+                                <Label Grid.Column="1" Text="本店订单" Style="{StaticResource EntryTitle}" />
+                                <Label Grid.Column="2" Text="{Binding Orders.Count, StringFormat='{0}笔'}" Style="{StaticResource Hint}" VerticalOptions="Center" />
+                                <Label Grid.Column="3" Text="{Binding OrdersTotal}" FontAttributes="Bold" FontSize="{StaticResource LittleSize}" TextColor="{StaticResource GreenColor}" VerticalOptions="Center" MaximumWidthRequest="180" LineBreakMode="WordWrap" ToolTipProperties.Text="当前已加载订单的金额合计，包含各订单状态；不同币种分别合计。" />
+                                <Label Grid.Column="4" Style="{StaticResource Chevron}">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding IsExpanded, Source={x:Reference OrdersExpander}, x:DataType=mct:Expander}" Value="True">
+                                            <Setter Property="Rotation" Value="90" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                            </Grid>
+                        </Border>
+                    </mct:Expander.Header>
+                    <VerticalStackLayout Spacing="8" Padding="0,10,0,0">
+                        <BoxView HeightRequest="1" Color="{StaticResource GreenColor}" />
+                        <Label Text="{Binding OrdersMessage}" Style="{StaticResource Hint}" IsVisible="{Binding OrdersMessage, Converter={StaticResource HasText}}" />
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding Orders}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ShopCustomerOrder">
+                                    <Border Style="{StaticResource ItemCard}">
+                                        <mct:Expander x:Name="OrderDetailsExpander"><mct:Expander.Header>
+                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="6" BackgroundColor="Transparent">
+                                            <Label Text="{Binding Number}" FontAttributes="Bold" LineBreakMode="TailTruncation" />
+                                            <Label Grid.Column="1" Text="{Binding Amount}" FontAttributes="Bold" TextColor="{StaticResource GreenColor}" />
+                                            <Label Grid.Row="1" Text="{Binding Status}" Style="{StaticResource Hint}" />
+                                            <Label Grid.Row="1" Grid.Column="1" Text="{Binding Created}" Style="{StaticResource Hint}" HorizontalTextAlignment="End" />
+                                            <Label Grid.Row="2" Grid.ColumnSpan="2" Text="商品明细 ⌄" HorizontalOptions="End" TextColor="{StaticResource GreenColor}">
+                                                <Label.Triggers>
+                                                    <DataTrigger TargetType="Label" Binding="{Binding IsExpanded, Source={x:Reference OrderDetailsExpander}, x:DataType=mct:Expander}" Value="True">
+                                                        <Setter Property="Text" Value="收起商品明细 ⌃" />
+                                                    </DataTrigger>
+                                                </Label.Triggers>
+                                            </Label>
+                                        </Grid>
+                                        </mct:Expander.Header>
+                                        <VerticalStackLayout Padding="0,10,0,0" Spacing="8">
+                                            <BoxView HeightRequest="1" Color="{StaticResource SeparatorLineColor}" />
+                                            <Label Text="此订单未返回商品明细，请刷新重试。" IsVisible="{Binding HasNoItems}" Style="{StaticResource Hint}" />
+                                            <VerticalStackLayout BindableLayout.ItemsSource="{Binding Items}">
+                                                <BindableLayout.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:ShopCustomerOrderItem">
+                                                        <Border Style="{StaticResource ItemCard}">
+                                                            <Grid ColumnDefinitions="72,*" ColumnSpacing="12">
+                                                                <Grid WidthRequest="72" HeightRequest="72" VerticalOptions="Start">
+                                                                    <Image Source="noimage.png" Aspect="AspectFit" />
+                                                                    <Image Source="{Binding Picture}" Aspect="AspectFit" SemanticProperties.Description="{Binding Name}" />
+                                                                </Grid>
+                                                            <VerticalStackLayout Grid.Column="1" Spacing="6">
+                                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                                    <Label Text="{Binding Name}" FontAttributes="Bold" />
+                                                                    <Label Grid.Column="1" Text="{Binding Quantity}" />
+                                                                </Grid>
+                                                                <Label Text="{Binding Specification}" Style="{StaticResource Hint}" IsVisible="{Binding Specification, Converter={StaticResource HasText}}" />
+                                                                <Label Text="{Binding Components}" Style="{StaticResource Hint}" IsVisible="{Binding Components, Converter={StaticResource HasText}}" />
+                                                                <Grid ColumnDefinitions="*,Auto">
+                                                                    <Label Text="{Binding UnitPrice, StringFormat='单价 {0}'}" Style="{StaticResource Hint}" />
+                                                                    <Label Grid.Column="1" Text="{Binding Total, StringFormat='小计 {0}'}" TextColor="{StaticResource GreenColor}" />
+                                                                </Grid>
+                                                            </VerticalStackLayout>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </BindableLayout.ItemTemplate>
+                                            </VerticalStackLayout>
+                                            <Label Text="{Binding Discount}" Style="{StaticResource Hint}" IsVisible="{Binding Discount, Converter={StaticResource HasText}}" />
+                                            <Label Text="{Binding Amount, StringFormat='订单金额 {0}'}" FontAttributes="Bold" TextColor="{StaticResource GreenColor}" />
+                                        </VerticalStackLayout>
+                                        </mct:Expander>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </mct:Expander>
+            </Border>
+
+            <Border Style="{StaticResource CardSurfaceStyle}">
+                <mct:Expander x:Name="WalletExpander" IsExpanded="True">
+                    <mct:Expander.Header>
+                        <Border Style="{StaticResource InteractiveRowStyle}">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
+                                <Label Text="&#xf555;" Style="{StaticResource EntryIcon}" />
+                                <Label Grid.Column="1" Text="本店钱包" Style="{StaticResource EntryTitle}" />
+                                <Label Grid.Column="2" Text="{Binding Coupons.Count, StringFormat='{0}张券'}" Style="{StaticResource Hint}" VerticalOptions="Center" />
+                                <Label Grid.Column="3" Style="{StaticResource Chevron}">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding IsExpanded, Source={x:Reference WalletExpander}, x:DataType=mct:Expander}" Value="True">
+                                            <Setter Property="Rotation" Value="90" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                            </Grid>
+                        </Border>
+                    </mct:Expander.Header>
+                    <VerticalStackLayout Spacing="8" Padding="0,10,0,0">
+                        <BoxView HeightRequest="1" Color="{StaticResource GreenColor}" />
+                        <Label Text="活动优惠券与任务券，以本店使用规则为准。" Style="{StaticResource Hint}" />
+                        <Label Text="{Binding WalletMessage}" Style="{StaticResource Hint}" IsVisible="{Binding WalletMessage, Converter={StaticResource HasText}}" />
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding Coupons}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ShopCustomerCoupon">
+                                    <Border Style="{StaticResource ItemCard}">
+                                        <mct:Expander x:Name="CouponDetailsExpander"><mct:Expander.Header>
+                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4" BackgroundColor="Transparent">
+                                            <Label Text="{Binding Name}" FontAttributes="Bold" LineBreakMode="WordWrap" />
+                                            <Border Grid.Column="1" Padding="8,2" StrokeThickness="0" StrokeShape="RoundRectangle 9" BackgroundColor="{StaticResource OnAccentSoftColor}" VerticalOptions="Start">
+                                                <Label Text="{Binding Status}" FontSize="11" TextColor="{StaticResource AccentColor}" />
+                                            </Border>
+                                            <Label Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Code}" Style="{StaticResource Hint}" />
+                                            <Label Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Expires}" Style="{StaticResource Hint}" />
+                                            <Label Grid.Row="3" Grid.ColumnSpan="2" Text="使用历史 ⌄" HorizontalOptions="End" TextColor="{StaticResource GreenColor}">
+                                                <Label.Triggers>
+                                                    <DataTrigger TargetType="Label" Binding="{Binding IsExpanded, Source={x:Reference CouponDetailsExpander}, x:DataType=mct:Expander}" Value="True">
+                                                        <Setter Property="Text" Value="收起使用历史 ⌃" />
+                                                    </DataTrigger>
+                                                </Label.Triggers>
+                                            </Label>
+                                        </Grid>
+                                        </mct:Expander.Header>
+                                        <VerticalStackLayout Padding="0,10,0,0" Spacing="8">
+                                            <BoxView HeightRequest="1" Color="{StaticResource SeparatorLineColor}" />
+                                            <Label Text="使用历史" FontAttributes="Bold" />
+                                            <Label Text="暂无可查询的使用记录。" Style="{StaticResource Hint}" IsVisible="{Binding HasNoHistory}" />
+                                            <VerticalStackLayout BindableLayout.ItemsSource="{Binding History}">
+                                                <BindableLayout.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:ShopCustomerCouponUse">
+                                                        <Border Style="{StaticResource ItemCard}">
+                                                            <VerticalStackLayout Spacing="6">
+                                                                <Label Text="{Binding OrderNumber, StringFormat='订单 {0}'}" FontAttributes="Bold" />
+                                                                <Label Text="{Binding Discount}" TextColor="{StaticResource GreenColor}" />
+                                                                <Label Text="{Binding Used}" Style="{StaticResource Hint}" />
+                                                                <Label Text="{Binding Restored}" Style="{StaticResource Hint}" IsVisible="{Binding Restored, Converter={StaticResource HasText}}" />
+                                                            </VerticalStackLayout>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </BindableLayout.ItemTemplate>
+                                            </VerticalStackLayout>
+                                        </VerticalStackLayout>
+                                        </mct:Expander>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </mct:Expander>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentView>

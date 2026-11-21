@@ -143,7 +143,7 @@ public sealed partial class HostedShopCommerce
     public async Task<StoreTaskCoupon[]> TaskWalletAsync(Guid person,CancellationToken ct)
     {
         await using var db=await OpenAsync(ct);
-        return (await db.QueryAsync<StoreTaskCoupon>(new CommandDefinition("""
+        var rows = (await db.QueryAsync<StoreTaskCoupon>(new CommandDefinition("""
             SELECT 'G-'||upper(replace(g.GrantKey::text,'-','')) Code,t.Name TaskName,c.Name CouponName,r.ExpiresOnUtc,
                 CASE WHEN g.UsedOrderId IS NOT NULL THEN 'used'
                     WHEN r.ExpiresOnUtc<=statement_timestamp() THEN 'expired'
@@ -153,5 +153,7 @@ public sealed partial class HostedShopCommerce
             JOIN dbo.ShopInstance s ON s.Id=1 AND s.GlobalShopId=g.ShopId
             WHERE g.PersonId=@person ORDER BY g.GrantedOnUtc DESC,g.GrantKey
             """,new {person},cancellationToken:ct))).ToArray();
+        var history = await ReadCouponUsesAsync(db,person,ct);
+        return rows.Select(row=>row with { History = history.GetValueOrDefault(row.Code) ?? [] }).ToArray();
     }
 }

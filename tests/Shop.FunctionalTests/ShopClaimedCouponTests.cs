@@ -13,6 +13,9 @@ public sealed partial class ShopOperationsRouteTests
     private sealed record StoreCouponClaim(string Code, Guid RequestKey);
     private sealed record StoreCouponGrant(string Code, DateTime ExpiresOnUtc);
 
+    private sealed record CouponHistoryGrant(string Code, string Status, CouponHistoryUse[] History);
+    private sealed record CouponHistoryUse(string OrderNumber, decimal Discount, DateTime UsedOnUtc, DateTime? RestoredOnUtc);
+
     [TestMethod]
     public Task ClaimedCouponRulesRaceAndFullRefund() => WithShopsAsync(async fixture =>
     {
@@ -76,6 +79,13 @@ public sealed partial class ShopOperationsRouteTests
         Assert.AreEqual(grant.Code, receipt.CouponCode);
         Assert.AreEqual(18m, receipt.Amount);
         Assert.IsEmpty(await Read<StoreCouponGrant[]>(HttpMethod.Get, root + "/commerce/coupons", customer, null));
+        var historyPath = root + "/commerce/coupons/history";
+        var used = (await Read<CouponHistoryGrant[]>(HttpMethod.Get,historyPath,customer,null)).Single();
+        Assert.AreEqual("used",used.Status); Assert.HasCount(1,used.History);
+        Assert.AreEqual(2m,used.History[0].Discount); Assert.IsFalse(string.IsNullOrWhiteSpace(used.History[0].OrderNumber));
+        Assert.IsNull(used.History[0].RestoredOnUtc);
+        Assert.IsEmpty(await Read<CouponHistoryGrant[]>(HttpMethod.Get,historyPath,Guid.NewGuid(),null));
+        Assert.IsEmpty(await Read<CouponHistoryGrant[]>(HttpMethod.Get,"/api/hosted-shops/2/commerce/coupons/history",customer,null));
 
         var line = receipt.Lines.Single().DeliveryItemId;
         await Read<PosRefundResult>(HttpMethod.Post,pos+$"/sales/{receipt.OrderId}/returns",Owner,
@@ -86,6 +96,9 @@ public sealed partial class ShopOperationsRouteTests
         await Read<PosRefundResult>(HttpMethod.Post,pos+$"/sales/{receipt.OrderId}/returns",Owner,final,"final");
         Assert.HasCount(1, await Read<StoreCouponGrant[]>(HttpMethod.Get, root + "/commerce/coupons", customer, null));
         Assert.AreEqual(1,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.ShopCouponGrantUse WHERE RestoredOnUtc IS NOT NULL"));
+        var restored = (await Read<CouponHistoryGrant[]>(HttpMethod.Get,historyPath,customer,null)).Single();
+        Assert.AreEqual("available",restored.Status); Assert.HasCount(1,restored.History);
+        Assert.IsNotNull(restored.History[0].RestoredOnUtc);
 
         PosSaleInput Sale() => new(Guid.NewGuid(),shift.Id,[new(product,2)],new("Manual","Cash",18),identity.MemberCode,grant.Code,18);
         async Task<T> Read<T>(HttpMethod method,string path,Guid actor,object? body,string? key=null)

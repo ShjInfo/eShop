@@ -1,0 +1,152 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			32 pane (窗格)
+				33 text (文本) ID: AppTitle
+				34 custom (自定义)
+					35 app bar (应用栏) ID: commandBar
+						1299 custom (自定义)
+							1300 pane (窗格)
+								1301 pane (窗格)
+									1302 image (图像)
+								1303 text (文本) 分组验收 B 店
+								1304 text (文本) profile1122000307
+								1305 pane (窗格)
+									1306 button (按钮) 购物车
+										1307 image (图像)
+									1308 text (文本) 5
+								1309 pane (窗格)
+									1310 pane (窗格)
+										1311 button (按钮) 当前账号私信
+											1312 image (图像)
+								1313 button (按钮) 退店
+						1314 button (应用栏按钮) 设置
+							1315 image (图像)
+					37 custom (自定义)
+						38 pane (窗格)
+							39 group (组) ID: TopNavMenuItemsHost
+								40 tab item (选项卡项目) (selectable) 街图 ID: navViewItem
+								134 tab item (选项卡项目) (selectable) 商汇 ID: navViewItem
+								135 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+						41 group (组) ID: TopFooterMenuItemsHost
+						1316 custom (自定义)
+							1317 pane (窗格)
+								1318 pane (窗格)
+									1319 custom (自定义)
+										1320 custom (自定义)
+											1321 pane (窗格)
+												1322 pane (窗格)
+													1323 text (文本) 本店我的
+													1324 group (组) ID: ProfileNavigationSearch
+														1325 text field (编辑) (settable, string) 搜索我的功能 ID: TextBox
+															1326 text (文本) 搜索我的功能
+													1327 pane (窗格)
+														1328 pane (窗格)
+															1329 pane (窗格)
+																1330 button (按钮) 我在本店 ID: ProfileNav_identity
+																1331 pane (窗格)
+																	1332 text (文本) 
+																	1333 text (文本) 我在本店
+															1334 pane (窗格)
+																1335 button (按钮) 本店购物车 ID: ProfileNav_cart
+																1336 pane (窗格)
+																	1337 text (文本) 
+																	1338 text (文本) 本店购物车
+															1339 pane (窗格)
+																1340 button (按钮) 本店订单 ID: ProfileNav_orders
+																1341 pane (窗格)
+																	1342 text (文本) 
+																	1343 text (文本) 本店订单
+															1344 pane (窗格)
+																1345 button (按钮) 本店券包 ID: ProfileNav_wallet
+																1346 pane (窗格)
+																	1347 text (文本) 
+																	1348 text (文本) 本店券包
+												1349 pane (窗格)
+													1350 pane (窗格)
+														1351 pane (窗格)
+															1352 text (文本) 本店服务
+															1353 button (按钮) 刷新
+													1354 pane (窗格)
+														1355 pane (窗格)
+															1410 custom (自定义) ID: ProfileAccordion_orders
+																1411 pane (窗格)
+																	1412 pane (窗格)
+																		1413 text (文本) 
+																		1414 text (文本) 本店订单
+																		1415 text (文本) 1笔
+																		1416 text (文本) 合计 CNY ¥90.00
+																		1417 text (文本) ›
+																	1418 pane (窗格)
+																		1419 pane (窗格)
+																			1420 custom (自定义)
+																				1421 pane (窗格)
+																					1422 pane (窗格)
+																						1423 text (文本) PROFILE-B-20261122
+																						1424 text (文本) CNY ¥90.00
+																						1425 text (文本) 待付款，库存已预留
+																						1426 text (文本) 2026-11-22 00:04
+																						1427 text (文本) 收起商品明细 ⌃
+																					1428 pane (窗格)
+																						1429 pane (窗格)
+																							1430 pane (窗格)
+																								1431 pane (窗格)
+																									1432 image (图像)
+																									1433 image (图像) 分组验收B 店商品
+																								1434 pane (窗格)
+																									1435 pane (窗格)
+																										1436 text (文本) 分组验收B 店商品
+																										1437 text (文本) × 2
+																									1438 pane (窗格)
+																										1439 text (文本) 单价 CNY ¥50.00
+																										1440 text (文本) 小计 CNY ¥100.00
+																						1441 text (文本) 优惠券抵扣：CNY ¥10.00
+																						1442 text (文本) 订单金额 CNY ¥90.00
+		73 title bar (标题栏)
+			74 menu bar (菜单栏) 系统 ID: MenuBar
+				80 menu item (菜单项目) 系统
+			76 button (按钮) 最小化
+			77 button (按钮) 最大化
+			78 button (按钮) 关闭
+
+Document text: ```
+分组验收 B 店
+profile1122000307
+5
+设置
+
+街图
+
+商汇
+
+我的
+本店我的
+搜索我的功能
+
+
+我在本店
+本店购物车
+本店订单
+
+本店券包
+本店服务
+1笔
+合计 CNY ¥90.00
+›
+PROFILE-B-20261122
+CNY ¥90.00
+待付款，库存已预留
+2026-11-22 00:04
+收起商品明细 ⌃
+分组验收B 店商品
+× 2
+单价 CNY ¥50.00
+小计 CNY ¥100.00
+优惠券抵扣：CNY ¥10.00
+订单金额 CNY ¥90.00
+```

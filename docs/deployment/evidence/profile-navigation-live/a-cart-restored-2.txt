@@ -1,0 +1,138 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			32 pane (窗格)
+				33 text (文本) ID: AppTitle
+				34 custom (自定义)
+					35 app bar (应用栏) ID: commandBar
+						1953 custom (自定义)
+							1954 pane (窗格)
+								1955 pane (窗格)
+									1956 image (图像)
+								1957 text (文本) 分组验收 A 店
+								1958 text (文本) profile1122000307
+								1959 pane (窗格)
+									1960 button (按钮) 购物车
+										1961 image (图像)
+									1962 text (文本) 2
+								1963 pane (窗格)
+									1964 pane (窗格)
+										1965 button (按钮) 当前账号私信
+											1966 image (图像)
+								1967 button (按钮) 退店
+						1968 button (应用栏按钮) 设置
+							1969 image (图像)
+					37 custom (自定义)
+						38 pane (窗格)
+							39 group (组) ID: TopNavMenuItemsHost
+								40 tab item (选项卡项目) (selectable) 街图 ID: navViewItem
+								134 tab item (选项卡项目) (selectable) 商汇 ID: navViewItem
+								135 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+						41 group (组) ID: TopFooterMenuItemsHost
+						1970 custom (自定义)
+							1971 pane (窗格)
+								1972 pane (窗格)
+									1973 custom (自定义)
+										1974 custom (自定义)
+											1975 pane (窗格)
+												1976 pane (窗格)
+													1977 text (文本) 本店我的
+													1978 group (组) ID: ProfileNavigationSearch
+														1979 text field (编辑) (settable, string) 搜索我的功能 ID: TextBox
+															1980 text (文本) 搜索我的功能
+													1981 pane (窗格)
+														1982 pane (窗格)
+															1983 pane (窗格)
+																1984 button (按钮) 我在本店 ID: ProfileNav_identity
+																1985 pane (窗格)
+																	1986 text (文本) 
+																	1987 text (文本) 我在本店
+															1988 pane (窗格)
+																1989 button (按钮) 本店购物车 ID: ProfileNav_cart
+																1990 pane (窗格)
+																	1991 text (文本) 
+																	1992 text (文本) 本店购物车
+															1993 pane (窗格)
+																1994 button (按钮) 本店订单 ID: ProfileNav_orders
+																1995 pane (窗格)
+																	1996 text (文本) 
+																	1997 text (文本) 本店订单
+															1998 pane (窗格)
+																1999 button (按钮) 本店券包 ID: ProfileNav_wallet
+																2000 pane (窗格)
+																	2001 text (文本) 
+																	2002 text (文本) 本店券包
+												2003 pane (窗格)
+													2004 pane (窗格)
+														2005 pane (窗格)
+															2006 text (文本) 本店服务
+															2007 button (按钮) 刷新
+													2008 pane (窗格)
+														2009 pane (窗格)
+															2046 custom (自定义) ID: ProfileAccordion_cart
+																2047 pane (窗格)
+																	2048 pane (窗格)
+																		2049 text (文本) 
+																		2050 text (文本) 本店购物车
+																		2051 text (文本) 1项
+																		2052 text (文本) 本店合计 CNY ¥60.00
+																		2053 text (文本) ›
+																	2054 pane (窗格)
+																		2055 text (文本) 仅编辑当前店铺的商品；组合按整组调整。
+																		2056 pane (窗格)
+																			2072 pane (窗格)
+																				2073 pane (窗格)
+																					2074 image (图像)
+																					2075 image (图像) 分组验收A 店商品
+																				2076 pane (窗格)
+																					2077 text (文本) 分组验收A 店商品
+																					2078 pane (窗格)
+																						2079 text (文本) 单价 CNY ¥30.00
+																						2080 text (文本) 小计 CNY ¥60.00
+																					2081 pane (窗格)
+																						2082 button (按钮) 减少本店商品数量
+																						2083 text (文本) 2
+																						2084 button (按钮) 增加本店商品数量
+																						2085 button (按钮) 删除
+																		2071 text (文本) 本店合计 CNY ¥60.00
+		73 title bar (标题栏)
+			74 menu bar (菜单栏) 系统 ID: MenuBar
+				80 menu item (菜单项目) 系统
+			76 button (按钮) 最小化
+			77 button (按钮) 最大化
+			78 button (按钮) 关闭
+
+Document text: ```
+分组验收 A 店
+profile1122000307
+2
+设置
+
+街图
+
+商汇
+
+我的
+本店我的
+搜索我的功能
+
+
+我在本店
+本店购物车
+本店订单
+
+本店券包
+本店服务
+1项
+本店合计 CNY ¥60.00
+›
+仅编辑当前店铺的商品；组合按整组调整。
+分组验收A 店商品
+单价 CNY ¥30.00
+小计 CNY ¥60.00
+```

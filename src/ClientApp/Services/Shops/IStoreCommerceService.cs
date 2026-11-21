@@ -26,6 +26,7 @@ public interface IStoreCommerceService
         Task.FromException<decimal>(new NotSupportedException("当前店铺未开放任务券。"));
     Task<StoreCouponGrant[]> GetClaimedCouponsAsync(int shopId,CancellationToken ct) =>
         Task.FromException<StoreCouponGrant[]>(new NotSupportedException("当前店铺不支持查询活动券。"));
+    Task<StoreCouponGrant[]> GetCouponWalletAsync(int shopId,CancellationToken ct) => GetClaimedCouponsAsync(shopId,ct);
     Task<StoreCouponGrant> ClaimStoreCouponAsync(int shopId,StoreCouponClaim claim,CancellationToken ct) =>
         Task.FromException<StoreCouponGrant>(new NotSupportedException("当前店铺不支持领取活动券。"));
     Task<StoreCart> ChangeStoreCouponAsync(int shopId,StoreCouponChange change,CancellationToken ct);

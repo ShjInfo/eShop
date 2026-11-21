@@ -1,0 +1,26 @@
+{
+  "shops": [
+    {
+      "orderTotal": 50,
+      "shopId": 1,
+      "coupon": "分组验收A 店十元券",
+      "cartQuantity": 2,
+      "unitPrice": 30,
+      "order": "PROFILE-A-20261122",
+      "database": "profile_nav_shop_0000000001"
+    },
+    {
+      "orderTotal": 90,
+      "shopId": 2,
+      "coupon": "分组验收B 店十元券",
+      "cartQuantity": 5,
+      "unitPrice": 50,
+      "order": "PROFILE-B-20261122",
+      "database": "profile_nav_shop_0000000002"
+    }
+  ],
+  "platformDatabase": "profile_nav_20261122",
+  "seedMode": "SQL snapshots in cloned isolated databases; no checkout, payment or formal activation",
+  "account": "profile1122000307",
+  "subject": "5dd9222b-706e-4603-95d9-df1f6157ac3a"
+}

@@ -1,0 +1,138 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			32 pane (窗格)
+				33 text (文本) ID: AppTitle
+				34 custom (自定义)
+					35 app bar (应用栏) ID: commandBar
+						645 custom (自定义)
+							646 pane (窗格)
+								647 pane (窗格)
+									648 image (图像)
+								649 text (文本) 分组验收 A 店
+								650 text (文本) profile1122000307
+								651 pane (窗格)
+									652 button (按钮) 购物车
+										653 image (图像)
+									654 text (文本) 3
+								655 pane (窗格)
+									656 pane (窗格)
+										657 button (按钮) 当前账号私信
+											658 image (图像)
+								659 button (按钮) 退店
+						660 button (应用栏按钮) 设置
+							661 image (图像)
+					37 custom (自定义)
+						38 pane (窗格)
+							39 group (组) ID: TopNavMenuItemsHost
+								40 tab item (选项卡项目) (selectable) 街图 ID: navViewItem
+								134 tab item (选项卡项目) (selectable) 商汇 ID: navViewItem
+								135 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+						41 group (组) ID: TopFooterMenuItemsHost
+						662 custom (自定义)
+							663 pane (窗格)
+								664 pane (窗格)
+									665 custom (自定义)
+										666 custom (自定义)
+											667 pane (窗格)
+												668 pane (窗格)
+													669 text (文本) 本店我的
+													670 group (组) ID: ProfileNavigationSearch
+														671 text field (编辑) (settable, string) 搜索我的功能 ID: TextBox
+															672 text (文本) 搜索我的功能
+													673 pane (窗格)
+														674 pane (窗格)
+															675 pane (窗格)
+																676 button (按钮) 我在本店 ID: ProfileNav_identity
+																677 pane (窗格)
+																	678 text (文本) 
+																	679 text (文本) 我在本店
+															680 pane (窗格)
+																681 button (按钮) 本店购物车 ID: ProfileNav_cart
+																682 pane (窗格)
+																	683 text (文本) 
+																	684 text (文本) 本店购物车
+															685 pane (窗格)
+																686 button (按钮) 本店订单 ID: ProfileNav_orders
+																687 pane (窗格)
+																	688 text (文本) 
+																	689 text (文本) 本店订单
+															690 pane (窗格)
+																691 button (按钮) 本店券包 ID: ProfileNav_wallet
+																692 pane (窗格)
+																	693 text (文本) 
+																	694 text (文本) 本店券包
+												695 pane (窗格)
+													696 pane (窗格)
+														697 pane (窗格)
+															698 text (文本) 本店服务
+															699 button (按钮) 刷新
+													700 pane (窗格)
+														701 pane (窗格)
+															773 custom (自定义) ID: ProfileAccordion_cart
+																774 pane (窗格)
+																	775 pane (窗格)
+																		776 text (文本) 
+																		777 text (文本) 本店购物车
+																		778 text (文本) 1项
+																		779 text (文本) 本店合计 CNY ¥90.00
+																		780 text (文本) ›
+																	781 pane (窗格)
+																		782 text (文本) 仅编辑当前店铺的商品；组合按整组调整。
+																		783 pane (窗格)
+																			799 pane (窗格)
+																				800 pane (窗格)
+																					801 image (图像)
+																					802 image (图像) 分组验收A 店商品
+																				803 pane (窗格)
+																					804 text (文本) 分组验收A 店商品
+																					805 pane (窗格)
+																						806 text (文本) 单价 CNY ¥30.00
+																						807 text (文本) 小计 CNY ¥90.00
+																					808 pane (窗格)
+																						809 button (按钮) 减少本店商品数量
+																						810 text (文本) 3
+																						811 button (按钮) 增加本店商品数量
+																						812 button (按钮) 删除
+																		798 text (文本) 本店合计 CNY ¥90.00
+		73 title bar (标题栏)
+			74 menu bar (菜单栏) 系统 ID: MenuBar
+				80 menu item (菜单项目) 系统
+			76 button (按钮) 最小化
+			77 button (按钮) 最大化
+			78 button (按钮) 关闭
+
+Document text: ```
+分组验收 A 店
+profile1122000307
+3
+设置
+
+街图
+
+商汇
+
+我的
+本店我的
+搜索我的功能
+
+
+我在本店
+本店购物车
+本店订单
+
+本店券包
+本店服务
+1项
+本店合计 CNY ¥90.00
+›
+仅编辑当前店铺的商品；组合按整组调整。
+分组验收A 店商品
+单价 CNY ¥30.00
+小计 CNY ¥90.00
+```

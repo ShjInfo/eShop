@@ -1,0 +1,3 @@
+      Now listening on: http://127.0.0.1:50861
+      Hosting environment: Development
+      Content root path: D:\netmaui\eShop\src\PlatformAdmin.API

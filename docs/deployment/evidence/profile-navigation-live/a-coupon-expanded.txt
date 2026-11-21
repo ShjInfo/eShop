@@ -1,0 +1,143 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			32 pane (窗格)
+				33 text (文本) ID: AppTitle
+				34 custom (自定义)
+					35 app bar (应用栏) ID: commandBar
+						645 custom (自定义)
+							646 pane (窗格)
+								647 pane (窗格)
+									648 image (图像)
+								649 text (文本) 分组验收 A 店
+								650 text (文本) profile1122000307
+								651 pane (窗格)
+									652 button (按钮) 购物车
+										653 image (图像)
+									654 text (文本) 2
+								655 pane (窗格)
+									656 pane (窗格)
+										657 button (按钮) 当前账号私信
+											658 image (图像)
+								659 button (按钮) 退店
+						660 button (应用栏按钮) 设置
+							661 image (图像)
+					37 custom (自定义)
+						38 pane (窗格)
+							39 group (组) ID: TopNavMenuItemsHost
+								40 tab item (选项卡项目) (selectable) 街图 ID: navViewItem
+								134 tab item (选项卡项目) (selectable) 商汇 ID: navViewItem
+								135 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+						41 group (组) ID: TopFooterMenuItemsHost
+						662 custom (自定义)
+							663 pane (窗格)
+								664 pane (窗格)
+									665 custom (自定义)
+										666 custom (自定义)
+											667 pane (窗格)
+												668 pane (窗格)
+													669 text (文本) 本店我的
+													670 group (组) ID: ProfileNavigationSearch
+														671 text field (编辑) (settable, string) 搜索我的功能 ID: TextBox
+															672 text (文本) 搜索我的功能
+													673 pane (窗格)
+														674 pane (窗格)
+															675 pane (窗格)
+																676 button (按钮) 我在本店 ID: ProfileNav_identity
+																677 pane (窗格)
+																	678 text (文本) 
+																	679 text (文本) 我在本店
+															680 pane (窗格)
+																681 button (按钮) 本店购物车 ID: ProfileNav_cart
+																682 pane (窗格)
+																	683 text (文本) 
+																	684 text (文本) 本店购物车
+															685 pane (窗格)
+																686 button (按钮) 本店订单 ID: ProfileNav_orders
+																687 pane (窗格)
+																	688 text (文本) 
+																	689 text (文本) 本店订单
+															690 pane (窗格)
+																691 button (按钮) 本店券包 ID: ProfileNav_wallet
+																692 pane (窗格)
+																	693 text (文本) 
+																	694 text (文本) 本店券包
+												695 pane (窗格)
+													696 pane (窗格)
+														697 pane (窗格)
+															698 text (文本) 本店服务
+															699 button (按钮) 刷新
+													700 pane (窗格)
+														701 pane (窗格)
+															748 custom (自定义) ID: ProfileAccordion_wallet
+																749 pane (窗格)
+																	750 pane (窗格)
+																		751 text (文本) 
+																		752 text (文本) 本店钱包
+																		753 text (文本) 1张券
+																		754 text (文本) ›
+																	755 pane (窗格)
+																		756 text (文本) 活动优惠券与任务券，以本店使用规则为准。
+																		757 pane (窗格)
+																			758 custom (自定义)
+																				759 pane (窗格)
+																					760 pane (窗格)
+																						761 text (文本) 分组验收A 店十元券
+																						762 text (文本) 已使用
+																						763 text (文本) G-A1A65E3B05904200AD0414F16999D929
+																						764 text (文本) 有效期至 2026-12-22 00:04
+																						765 text (文本) 收起使用历史 ⌃
+																					766 pane (窗格)
+																						767 text (文本) 使用历史
+																						768 pane (窗格)
+																							769 pane (窗格)
+																								770 text (文本) 订单 PROFILE-A-20261122
+																								771 text (文本) 抵扣 CNY ¥10.00
+																								772 text (文本) 使用于 2026-11-21 23:04
+		73 title bar (标题栏)
+			74 menu bar (菜单栏) 系统 ID: MenuBar
+				80 menu item (菜单项目) 系统
+			76 button (按钮) 最小化
+			77 button (按钮) 最大化
+			78 button (按钮) 关闭
+
+Document text: ```
+分组验收 A 店
+profile1122000307
+2
+设置
+
+街图
+
+商汇
+
+我的
+本店我的
+搜索我的功能
+
+
+我在本店
+本店购物车
+本店订单
+
+本店券包
+本店服务
+本店钱包
+1张券
+›
+活动优惠券与任务券，以本店使用规则为准。
+分组验收A 店十元券
+已使用
+G-A1A65E3B05904200AD0414F16999D929
+有效期至 2026-12-22 00:04
+收起使用历史 ⌃
+使用历史
+订单 PROFILE-A-20261122
+抵扣 CNY ¥10.00
+使用于 2026-11-21 23:04
+```

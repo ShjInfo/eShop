@@ -27,6 +27,9 @@ public partial class ProfileViewModel : ViewModelBase
     private readonly ISettingsService _settingsService;
     private readonly IMediaPicker _mediaPicker;
     private readonly IUserFeedbackService _feedbackService;
+    private readonly Services.Shops.QuotaService _quota;
+    private int _usageVersion;
+    [ObservableProperty] private string _mapUsageHint = "";
 
     [ObservableProperty] private UserInfo _user = UserInfo.Default;
     [ObservableProperty] private string _avatarPath;
@@ -123,9 +126,10 @@ public partial class ProfileViewModel : ViewModelBase
 
     public ShopApplicationStatusViewModel ShopApplicationStatus { get; }
 
-    public ProfileViewModel(IAppEnvironmentService appEnvironmentService, IRequestProvider requestProvider, ISettingsService settingsService, INavigationService navigationService, IMediaPicker mediaPicker, IUserFeedbackService feedbackService, ShopApplicationStatusViewModel shopApplicationStatus) : base(navigationService)
+    public ProfileViewModel(IAppEnvironmentService appEnvironmentService, IRequestProvider requestProvider, ISettingsService settingsService, INavigationService navigationService, IMediaPicker mediaPicker, IUserFeedbackService feedbackService, ShopApplicationStatusViewModel shopApplicationStatus, Services.Shops.QuotaService quota = null) : base(navigationService)
     {
         ShopApplicationStatus = shopApplicationStatus;
+        _quota = quota;
         ShopApplicationStatus.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(ShopApplicationStatus.HasApplications)) OnPropertyChanged(nameof(CanApplyShop));
@@ -133,6 +137,8 @@ public partial class ProfileViewModel : ViewModelBase
         _appEnvironmentService = appEnvironmentService; _requestProvider = requestProvider; _settingsService = settingsService; _mediaPicker = mediaPicker; _feedbackService = feedbackService;
         WeakReferenceMessenger.Default.Register<ProfileViewModel, UserProfileUpdatedMessage>(this, (recipient, message) =>
         {
+            recipient._usageVersion++;
+            recipient.MapUsageHint = "";
             _ = MainThread.InvokeOnMainThreadAsync(async () =>
             {
             var current = await recipient._appEnvironmentService.IdentityService.GetUserInfoAsync();
@@ -171,6 +177,7 @@ public partial class ProfileViewModel : ViewModelBase
 
     public override async Task InitializeAsync()
     {
+        await RefreshMapUsageAsync();
         var current = await _appEnvironmentService.IdentityService.GetUserInfoAsync();
         ShopApplicationStatus.ResetForUser(current);
         if (IsInitialized && _addressCustomerId == current.UserId)
@@ -240,6 +247,24 @@ public partial class ProfileViewModel : ViewModelBase
         var token = await _appEnvironmentService.IdentityService.GetAuthTokenAsync();
         var addresses = await _requestProvider.GetAsync<List<AddressBookEntry>>($"{_settingsService.IdentityEndpointBase.TrimEnd('/')}/api/identity/account/addresses", token);
         foreach (var address in addresses ?? []) { address.HasOrders = orders.Any(order => order.AddressId == address.Id); Addresses.Add(address); }
+    }
+
+    private async Task RefreshMapUsageAsync()
+    {
+        var version = ++_usageVersion;
+        MapUsageHint = "";
+        if (_quota is null) return;
+        try
+        {
+            var identity = _appEnvironmentService.IdentityService;
+            var customer = await identity.GetUserInfoAsync();
+            if (customer.IsGuestIdentity || string.IsNullOrWhiteSpace(customer.UserId)) return;
+            var hint = await _quota.LabelAsync("nearby");
+            var latest = await identity.GetUserInfoAsync();
+            if (version == _usageVersion && latest.UserId == customer.UserId && !latest.IsGuestIdentity)
+                MapUsageHint = hint;
+        }
+        catch (Exception error) { System.Diagnostics.Debug.WriteLine($"[Profile] Map usage unavailable: {error.GetType().Name}"); }
     }
 
     [RelayCommand]

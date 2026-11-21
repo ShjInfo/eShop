@@ -130,6 +130,38 @@ public sealed partial class HostedShopCommerce
             .Select(grant=>new StoreCouponGrant(grant.Code,grant.ExpiresOnUtc)).ToArray();
     }
 
+    public async Task<StoreCouponGrant[]> ReadCouponWalletAsync(Guid person,CancellationToken ct)
+    {
+        await using var db=await OpenAsync(ct);
+        var rows = (await db.QueryAsync<CouponWalletRow>(new CommandDefinition("""
+            SELECT 'G-'||upper(replace(g.GrantKey::text,'-','')) Code,r.ExpiresOnUtc,c.Name,
+                CASE WHEN g.UsedOrderId IS NOT NULL THEN 'used'
+                    WHEN r.ExpiresOnUtc<=statement_timestamp() THEN 'expired'
+                    WHEN NOT c.Enabled OR r.StartsOnUtc>statement_timestamp() THEN 'unavailable' ELSE 'available' END Status
+            FROM dbo.ShopCouponGrant g JOIN dbo.ShopCoupon c ON c.Id=g.CouponId
+            JOIN dbo.ShopCouponClaimRule r ON r.CouponId=c.Id
+            JOIN dbo.ShopInstance s ON s.Id=1 AND s.GlobalShopId=g.ShopId
+            WHERE g.PersonId=@person AND g.SourceTaskId IS NULL ORDER BY g.GrantedOnUtc DESC,g.GrantKey
+            """,new {person},cancellationToken:ct))).ToArray();
+        var history = await ReadCouponUsesAsync(db, person, ct);
+        return rows.Select(row => new StoreCouponGrant(row.Code,row.ExpiresOnUtc) { Name=row.Name,Status=row.Status,History = history.GetValueOrDefault(row.Code) ?? [] }).ToArray();
+    }
+
+    private sealed record CouponWalletRow(string Code,DateTime ExpiresOnUtc,string Name,string Status);
+    private sealed record CouponUseRow(string Code,string OrderNumber,decimal Discount,DateTime UsedOnUtc,DateTime? RestoredOnUtc);
+    private static async Task<Dictionary<string,StoreCouponUse[]>> ReadCouponUsesAsync(NpgsqlConnection db,Guid person,CancellationToken ct)
+    {
+        var rows = await db.QueryAsync<CouponUseRow>(new CommandDefinition("""
+            SELECT 'G-'||upper(replace(g.GrantKey::text,'-','')) Code,o.OrderNumber,u.Discount,u.UsedOnUtc,u.RestoredOnUtc
+            FROM dbo.ShopCouponGrant g JOIN dbo.ShopCouponGrantUse u ON u.GrantKey=g.GrantKey
+            JOIN dbo.ShopOrder o ON o.Id=u.OrderId
+            JOIN dbo.ShopInstance s ON s.Id=1 AND s.GlobalShopId=g.ShopId
+            WHERE g.PersonId=@person ORDER BY u.UsedOnUtc DESC,u.OrderId DESC
+            """,new {person},cancellationToken:ct));
+        return rows.GroupBy(row=>row.Code).ToDictionary(group=>group.Key,
+            group=>group.Select(row=>new StoreCouponUse(row.OrderNumber,row.Discount,row.UsedOnUtc,row.RestoredOnUtc)).ToArray());
+    }
+
     public async Task<StoreCouponGrant> ClaimCouponAsync(Guid person, StoreCouponClaim request, CancellationToken ct)
     {
         await using var db=await OpenAsync(ct);

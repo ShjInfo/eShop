@@ -123,10 +123,15 @@ public sealed partial class ShopRegistrationService(
         => SendAsync(HttpMethod.Put, $"/products/{productId}/reviews", JsonContent.Create(review, EShopJsonSerializerContext.Default.StoreReviewInput),
             EShopJsonSerializerContext.Default.StoreProductReview, ct, $"api/hosted-shops/{shopId}/commerce");
 
-    public Task<eShop.StoreCommerce.StoreCart> GetStoreCartAsync(int shopId,CancellationToken ct)
-        =>SendAsync(HttpMethod.Get,"/cart",null,EShopJsonSerializerContext.Default.StoreCart,ct,$"api/hosted-shops/{shopId}/commerce");
-    public Task<eShop.StoreCommerce.StoreCart> ChangeStoreCartAsync(int shopId,eShop.StoreCommerce.StoreCartChange change,CancellationToken ct)
-        =>SendAsync(HttpMethod.Put,"/cart",JsonContent.Create(change,EShopJsonSerializerContext.Default.StoreCartChange),EShopJsonSerializerContext.Default.StoreCart,ct,$"api/hosted-shops/{shopId}/commerce");
+    public async Task<eShop.StoreCommerce.StoreCart> GetStoreCartAsync(int shopId,CancellationToken ct)
+        => CartPictures(shopId,await SendAsync(HttpMethod.Get,"/cart",null,EShopJsonSerializerContext.Default.StoreCart,ct,$"api/hosted-shops/{shopId}/commerce"));
+    public async Task<eShop.StoreCommerce.StoreCart> ChangeStoreCartAsync(int shopId,eShop.StoreCommerce.StoreCartChange change,CancellationToken ct)
+        => CartPictures(shopId,await SendAsync(HttpMethod.Put,"/cart",JsonContent.Create(change,EShopJsonSerializerContext.Default.StoreCartChange),EShopJsonSerializerContext.Default.StoreCart,ct,$"api/hosted-shops/{shopId}/commerce"));
+    private eShop.StoreCommerce.StoreCart CartPictures(int shopId,eShop.StoreCommerce.StoreCart cart) => cart with {
+        Items=cart.Items.Select(line=>line with {PictureUrl=StoreProductPicture(shopId,line.ProductId,line.Components)}).ToList() };
+    private string StoreProductPicture(int shopId,int productId,eShop.StoreCommerce.StoreBundleComponent[] components)
+        => (productId>0?productId:components.FirstOrDefault()?.ProductId) is >0 and var id
+            ? PublicUrl($"api/hosted-shops/{shopId}/api/catalog/items/{id}/pic") : null;
     public Task<eShop.StoreCommerce.StoreBundleOption[]> GetStoreBundleOptionsAsync(int shopId,CancellationToken ct)
         =>SendAsync(HttpMethod.Get,"/bundles",null,EShopJsonSerializerContext.Default.StoreBundleOptionArray,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<Guid> CreateTaskInviteAsync(int shopId,CancellationToken ct)
@@ -143,6 +148,8 @@ public sealed partial class ShopRegistrationService(
             EShopJsonSerializerContext.Default.Decimal,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<eShop.StoreCommerce.StoreCouponGrant[]> GetClaimedCouponsAsync(int shopId,CancellationToken ct)
         =>SendAsync(HttpMethod.Get,"/coupons",null,EShopJsonSerializerContext.Default.StoreCouponGrantArray,ct,$"api/hosted-shops/{shopId}/commerce");
+    public Task<eShop.StoreCommerce.StoreCouponGrant[]> GetCouponWalletAsync(int shopId,CancellationToken ct)
+        =>SendAsync(HttpMethod.Get,"/coupons/history",null,EShopJsonSerializerContext.Default.StoreCouponGrantArray,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<eShop.StoreCommerce.StoreCouponGrant> ClaimStoreCouponAsync(int shopId,eShop.StoreCommerce.StoreCouponClaim claim,CancellationToken ct)
         =>SendAsync(HttpMethod.Post,"/coupons/claim",JsonContent.Create(claim,EShopJsonSerializerContext.Default.StoreCouponClaim),
             EShopJsonSerializerContext.Default.StoreCouponGrant,ct,$"api/hosted-shops/{shopId}/commerce");
@@ -160,8 +167,13 @@ public sealed partial class ShopRegistrationService(
         =>SendAsync(HttpMethod.Post,$"/pickup/{id:D}/cancel",null,EShopJsonSerializerContext.Default.StoreOrder,ct,$"api/hosted-shops/{shop}/commerce");
     public Task<eShop.StoreCommerce.StoreOrder> ResumeStorePaymentAsync(int shopId,Guid requestId,CancellationToken ct)
         =>SendAsync(HttpMethod.Post,$"/payment/{requestId}",null,EShopJsonSerializerContext.Default.StoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
-    public Task<List<eShop.StoreCommerce.StoreOrder>> GetStoreOrdersAsync(int shopId,CancellationToken ct)
-        =>SendAsync(HttpMethod.Get,"/orders",null,EShopJsonSerializerContext.Default.ListStoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
+    public async Task<List<eShop.StoreCommerce.StoreOrder>> GetStoreOrdersAsync(int shopId,CancellationToken ct)
+    {
+        var orders = await SendAsync(HttpMethod.Get,"/orders",null,EShopJsonSerializerContext.Default.ListStoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
+        return orders.Select(order => order with { Items = order.Items.Select(item => item with {
+            PictureUrl = StoreProductPicture(shopId,item.ProductId,item.Components)
+        }).ToList() }).ToList();
+    }
     public Task<eShop.StoreCommerce.StoreOrder> CancelStoreOrderAsync(int shopId,Guid requestId,CancellationToken ct)
         =>SendAsync(HttpMethod.Post,$"/orders/{requestId}/cancel",null,EShopJsonSerializerContext.Default.StoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<List<ShopDirectoryEntry>> GetStoreDirectoryAsync(bool owned,CancellationToken ct) =>

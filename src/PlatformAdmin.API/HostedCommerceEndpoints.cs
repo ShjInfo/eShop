@@ -91,6 +91,9 @@ public static class HostedCommerceEndpoints
             ReviewPerson(c) is { } person
                 ? Results.Ok(await Service(c).ReadClaimedCouponsAsync(person,ct))
                 : Results.Problem("请使用已同步的注册账号查询。",statusCode:403));
+        cart.MapGet("/coupons/history",async(HttpContext c,CancellationToken ct)=>
+            ReviewPerson(c) is { } person
+                ? Results.Ok(await Service(c).ReadCouponWalletAsync(person,ct)) : Results.Forbid());
         cart.MapPost("/coupons/claim",async(StoreCouponClaim request,HttpContext c,CancellationToken ct)=>
             ReviewPerson(c) is { } person
                 ? Results.Ok(await Service(c).ClaimCouponAsync(person,request,ct))

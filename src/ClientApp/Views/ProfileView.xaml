@@ -7,10 +7,12 @@
     xmlns:mct="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
     xmlns:views="clr-namespace:eShop.ClientApp.Views"
+    xmlns:converters="clr-namespace:eShop.ClientApp.Converters"
     Title="我的"
     x:DataType="viewmodels:ProfileViewModel">
 
     <ContentPage.Resources>
+        <converters:ProfileRoleCaptionConverter x:Key="ProfileRoleCaption" />
         <!--
           本页样式令牌集中在此，颜色一律引用 Colors.xaml，页面内不再出现内联十六进制值。
           按钮统一走下列五种语义样式（Primary / Ghost / Link / DangerLink / Icon），
@@ -285,7 +287,7 @@
             <!--  =====  身份信息加载态  =====
                   原来是写死 Progress=0.5 的假进度条，与 IsLoadingIdentity 并无进度对应关系；
                   这里换成真实的不确定进度指示器，语义与绑定一致。  -->
-            <ActivityIndicator
+            <ActivityIndicator x:Name="ProfileIdentityLoading"
                 HeightRequest="24"
                 HorizontalOptions="Center"
                 IsRunning="{Binding IsLoadingIdentity}"
@@ -293,7 +295,7 @@
                 WidthRequest="24" />
 
             <!--  =====  用户卡片  =====  -->
-            <Border
+            <Border x:Name="ProfileIdentityCard"
                 Padding="12"
                 StrokeShape="RoundRectangle 12"
                 StrokeThickness="0">
@@ -345,7 +347,7 @@
                             HorizontalOptions="Start"
                             IsVisible="{Binding IsLoadingIdentity, Converter={StaticResource InverseBoolConverter}}"
                             Style="{StaticResource BadgeOnAccentSmallStyle}">
-                            <Label Style="{StaticResource BadgeTextSmallStyle}" Text="{Binding User.PlatformRole}" />
+                            <Label Style="{StaticResource BadgeTextSmallStyle}" Text="{Binding User.PlatformRole, Converter={StaticResource ProfileRoleCaption}}" />
                         </Border>
                         <!--  第二行：昵称，大一号、居中  -->
                         <Label
@@ -366,8 +368,14 @@
                 </Grid>
             </Border>
 
+            <Label x:Name="ProfileMapUsage" Margin="12,0" FontSize="11" TextColor="{StaticResource TextSecondaryColor}"
+                   HorizontalTextAlignment="End" MaxLines="1" LineBreakMode="TailTruncation"
+                   Text="{Binding MapUsageHint, StringFormat='地图用量 · {0}'}"
+                   IsVisible="{Binding MapUsageHint, Converter={StaticResource IsNotNullOrEmptyConverter}}"
+                   AutomationId="ProfileMapUsageRemaining" />
+
             <!--  =====  个人资料  =====  -->
-            <Border Style="{StaticResource CardSurfaceStyle}">
+            <Border x:Name="ProfilePersonalCard" Style="{StaticResource CardSurfaceStyle}">
                 <VerticalStackLayout Spacing="8">
                     <Label Style="{StaticResource SectionTitleStyle}" Text="个人资料" />
                     <BoxView
@@ -449,7 +457,7 @@
                     </mct:Expander>
 
             <!--  =====  登录密码  =====  -->
-                    <mct:Expander>
+                    <mct:Expander x:Name="ProfilePasswordAccordion">
                         <mct:Expander.Header>
                             <Border Style="{StaticResource InteractiveRowStyle}">
                                 <Grid ColumnDefinitions="*,Auto">
@@ -512,7 +520,7 @@
                     </mct:Expander>
 
             <!--  =====  地址簿  =====  -->
-            <mct:Expander>
+            <mct:Expander x:Name="ProfileAddressAccordion">
                 <mct:Expander.Header>
                     <Border Style="{StaticResource InteractiveRowStyle}">
                         <Grid ColumnDefinitions="*,Auto">
@@ -691,7 +699,7 @@
             <!--  =====  功能入口  =====
                   原来是裸 Label 末尾拼一个 "›"，现统一为「图标 + 标题 + 箭头」三段式，
                   图标复用全局 FontAwesome 字形资源，触控区仍由整张卡片承担。  -->
-            <Border Style="{StaticResource InteractiveCardStyle}">
+            <Border x:Name="ProfileOrdersEntry" Style="{StaticResource InteractiveCardStyle}">
                 <Border.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding ViewOrdersCommand}" />
                 </Border.GestureRecognizers>
@@ -701,7 +709,7 @@
                     <Label Grid.Column="2" Style="{StaticResource ChevronStyle}" />
                 </Grid>
             </Border>
-            <Border Style="{StaticResource CardStyle}">
+            <Border x:Name="ProfileCheckoutEntry" Style="{StaticResource InteractiveCardStyle}">
                 <Border.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding StoreOrdersCommand}" />
                 </Border.GestureRecognizers>
@@ -713,7 +721,8 @@
             </Border>
 
 
-            <Border IsVisible="{Binding CanApplyShop}" IsEnabled="{Binding ShopApplicationStatus.CanOperate}" Style="{StaticResource InteractiveCardStyle}">
+
+            <Border x:Name="ProfileApplyShopEntry" IsVisible="{Binding CanApplyShop}" IsEnabled="{Binding ShopApplicationStatus.CanOperate}" Style="{StaticResource InteractiveCardStyle}">
                 <Border.GestureRecognizers>
                     <TapGestureRecognizer Command="{Binding ApplyShopCommand}" />
                 </Border.GestureRecognizers>

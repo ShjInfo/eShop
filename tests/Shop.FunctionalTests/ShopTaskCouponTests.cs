@@ -98,8 +98,17 @@ public sealed partial class ShopOperationsRouteTests
         await Send(HttpMethod.Post,root+"/commerce/checkout",member,new {requestId,revision,expectedTotal=8m,grantCode=grant,
             shipping=new {recipient="F7 fixture",phone="13000000000",address="fixture"}});
         Assert.AreEqual(1,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.ShopCouponGrant WHERE UsedOrderId IS NOT NULL"));
+        var usedHistory=(await Send(HttpMethod.Get,root+"/commerce/tasks/wallet",member)).EnumerateArray()
+            .Single(row=>row.GetProperty("code").GetString()==grant).GetProperty("history");
+        Assert.AreEqual(1,usedHistory.GetArrayLength());
+        Assert.AreEqual(2m,usedHistory[0].GetProperty("discount").GetDecimal());
+        Assert.AreEqual(JsonValueKind.Null,usedHistory[0].GetProperty("restoredOnUtc").ValueKind);
         await Send(HttpMethod.Post,root+$"/commerce/orders/{requestId}/cancel",member);
         Assert.AreEqual(0,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.ShopCouponGrant WHERE UsedOrderId IS NOT NULL"));
+        var restoredHistory=(await Send(HttpMethod.Get,root+"/commerce/tasks/wallet",member)).EnumerateArray()
+            .Single(row=>row.GetProperty("code").GetString()==grant).GetProperty("history");
+        Assert.AreEqual(1,restoredHistory.GetArrayLength());
+        Assert.AreEqual(JsonValueKind.String,restoredHistory[0].GetProperty("restoredOnUtc").ValueKind);
         await db.ExecuteAsync("UPDATE dbo.ShopCouponClaimRule SET ExpiresOnUtc=now()-interval '1 second'");
         Assert.IsTrue((await Send(HttpMethod.Get,root+"/commerce/tasks/wallet",member)).EnumerateArray()
             .All(row=>row.GetProperty("status").GetString()=="expired"));

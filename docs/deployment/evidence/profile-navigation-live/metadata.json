@@ -1,0 +1,13 @@
+{
+  "repository": "D:\\netmaui\\eShop",
+  "formalActivationExecuted": false,
+  "fixtureApi": "http://127.0.0.1:50861",
+  "capturedAt": "2026-11-22T00:24:01.0991581+08:00",
+  "finalPage": "A店 我的 本店购物车 数量2",
+  "fixturePreparation": "SQL snapshots in isolated cloned databases; live UI and real API for all cart edits",
+  "account": "profile1122000307",
+  "gateway": "http://127.0.0.1:11636",
+  "dllSha256": "2FD260C9BA9CC2A94591298C81C6CE801322866D383ED4BC605576E386236DC6",
+  "processId": 60604,
+  "executable": "D:\\netmaui\\eShop\\artifacts\\windows-profile-navigation-live\\bin\\ClientApp\\debug_net10.0-windows10.0.19041.0_win-x64\\ClientApp.exe"
+}

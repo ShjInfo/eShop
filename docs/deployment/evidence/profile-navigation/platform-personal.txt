@@ -1,0 +1,132 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			22 pane (窗格)
+				23 text (文本) ID: AppTitle
+				24 custom (自定义)
+					25 app bar (应用栏) ID: commandBar
+						76 text (文本) 我的 ID: title
+						77 button (应用栏按钮) 设置
+							78 image (图像)
+					39 custom (自定义)
+						40 pane (窗格)
+							41 group (组) ID: TopNavMenuItemsHost
+								42 tab item (选项卡项目) (selectable) 街图 ID: navViewItem
+								43 tab item (选项卡项目) (selectable) 商汇 ID: navViewItem
+								44 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								45 tab item (选项卡项目) (selectable) 维护 ID: navViewItem
+						46 group (组) ID: TopFooterMenuItemsHost
+						79 custom (自定义)
+							80 pane (窗格)
+								81 pane (窗格)
+									82 custom (自定义)
+										83 pane (窗格)
+											84 pane (窗格)
+												85 text (文本) 平台我的
+												86 group (组) ID: ProfileNavigationSearch
+													87 text field (编辑) (settable, string) 搜索我的功能 ID: TextBox
+														88 text (文本) 搜索我的功能
+												89 pane (窗格)
+													90 pane (窗格)
+														91 pane (窗格)
+															92 button (按钮) 个人资料 ID: ProfileNav_personal
+															93 pane (窗格)
+																94 text (文本) 
+																95 text (文本) 个人资料
+														96 pane (窗格)
+															97 button (按钮) 地址簿 ID: ProfileNav_addresses
+															98 pane (窗格)
+																99 text (文本) 
+																100 text (文本) 地址簿
+														101 pane (窗格)
+															102 button (按钮) 账户与安全 ID: ProfileNav_security
+															103 pane (窗格)
+																104 text (文本) 
+																105 text (文本) 账户与安全
+														106 pane (窗格)
+															107 button (按钮) 订单与服务 ID: ProfileNav_orders
+															108 pane (窗格)
+																109 text (文本) 
+																110 text (文本) 订单与服务
+														111 pane (窗格)
+															112 button (按钮) 消息与私信 ID: ProfileNav_messages
+															113 pane (窗格)
+																114 text (文本) 
+																115 text (文本) 消息与私信
+														116 pane (窗格)
+															117 button (按钮) 设置与用量 ID: ProfileNav_settings
+															118 pane (窗格)
+																119 text (文本) 
+																120 text (文本) 设置与用量
+											121 pane (窗格)
+												122 pane (窗格)
+													123 pane (窗格)
+														124 custom (自定义) ID: ProfileAccordion_personal
+															125 pane (窗格)
+																126 pane (窗格)
+																	127 text (文本) 
+																	128 text (文本) 个人资料
+																	129 text (文本) ⌃
+																130 pane (窗格)
+																	133 pane (窗格)
+																		134 pane (窗格)
+																			135 text (文本) 
+																		136 pane (窗格)
+																			150 text (文本) 平台管理员
+																			137 text (文本) Admin
+																			138 text (文本) admin
+																	139 pane (窗格)
+																		140 custom (自定义)
+																			141 pane (窗格)
+																				142 pane (窗格)
+																					143 text (文本) 用户名
+																					144 text (文本) ›
+																		145 custom (自定义)
+																			146 pane (窗格)
+																				147 pane (窗格)
+																					148 text (文本) 基本信息
+																					149 text (文本) ›
+		57 title bar (标题栏)
+			58 menu bar (菜单栏) 系统 ID: MenuBar
+				59 menu item (菜单项目) 系统
+			60 button (按钮) 最小化
+			61 button (按钮) 最大化
+			62 button (按钮) 关闭
+
+Document text: ```
+我的
+设置
+
+街图
+
+商汇
+
+
+维护
+平台我的
+搜索我的功能
+
+
+个人资料
+
+地址簿
+
+账户与安全
+订单与服务
+
+消息与私信
+
+设置与用量
+⌃
+平台管理员
+Admin
+admin
+用户名
+›
+基本信息
+```

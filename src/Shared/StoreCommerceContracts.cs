@@ -37,7 +37,13 @@ public sealed record StoreCartChange(int ProductId,int Quantity,long ExpectedRev
 }
 public sealed record StoreCouponChange(string? Code, long ExpectedRevision);
 public sealed record StoreCouponClaim(string Code, Guid RequestKey);
-public sealed record StoreCouponGrant(string Code, DateTime ExpiresOnUtc);
+public sealed record StoreCouponUse(string OrderNumber, decimal Discount, DateTime UsedOnUtc, DateTime? RestoredOnUtc);
+public sealed record StoreCouponGrant(string Code, DateTime ExpiresOnUtc)
+{
+    public string Name { get; init; } = "活动优惠券";
+    public string Status { get; init; } = "";
+    public StoreCouponUse[] History { get; init; } = [];
+}
 public sealed record StoreOwnerTask(StoreTaskInput Task,long Issued,long Used,long Expired);
 public sealed record StoreCouponTemplate(string Code,string Name,bool IsPercentage,decimal Discount,decimal MinimumAmount,
     int MinimumUnits,int ClaimLimit,int TotalLimit,string Products,string Categories,DateTimeOffset StartsOnUtc,
@@ -50,7 +56,10 @@ public sealed record StoreTaskStatistics(string Code,string Name,bool Enabled,lo
     public decimal RedemptionRate => Issued==0 ? 0 : (decimal)Used/Issued;
 }
 public sealed record StoreTaskCouponQuote(string Code,long Revision);
-public sealed record StoreTaskCoupon(string Code,string TaskName,string CouponName,DateTime ExpiresOnUtc,string Status);
+public sealed record StoreTaskCoupon(string Code,string TaskName,string CouponName,DateTime ExpiresOnUtc,string Status)
+{
+    public StoreCouponUse[] History { get; init; } = [];
+}
 public sealed record StoreBundleComponent(int ProductId, string Name, int Quantity)
 {
     [JsonIgnore]
@@ -80,6 +89,7 @@ public sealed record StoreCheckoutRequest(Guid RequestId,long Revision,decimal E
 }
 public sealed record StoreCartLine(int ProductId,Guid ProductKey,string Name,decimal UnitPrice,int Quantity,int AvailableStock,bool Published,bool Deleted,bool KeyMatches)
 {
+    public string? PictureUrl { get; init; }
     public long? BundleId { get; init; }
     public StoreBundleComponent[] Components { get; init; } = [];
     public Guid[] AttributeValueIds { get; init; } = [];
@@ -108,6 +118,7 @@ public sealed record StoreCart(long Revision,string CurrencyCode,List<StoreCartL
 public sealed record StoreSelectedAttribute(Guid Id, string Attribute, string Value);
 public sealed record StoreOrderLine(int ProductId,string ProductName,decimal UnitPrice,int Quantity,decimal Total)
 {
+    public string? PictureUrl { get; init; }
     public StoreBundleComponent[] Components { get; init; } = [];
     public StoreSelectedAttribute[] Attributes { get; init; } = [];
     public string AttributeText => string.Join("、", Attributes.Select(item => $"{item.Attribute}：{item.Value}"));
