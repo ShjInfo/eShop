@@ -28,6 +28,45 @@ public class ShopOpeningNavigationTests
     }
 
     [TestMethod]
+    public void SharedOpeningEntrySurvivesMenuChangesAndClearsWhenUnavailable()
+    {
+        var vm=new AdminNavigationViewModel();
+        vm.ConfigureAccess(false,true);
+        var changed=new List<string>();
+        vm.PropertyChanged+=(_,e)=>changed.Add(e.PropertyName!);
+        vm.ConfigureOpeningAccess(new(1,40,1,false,false,"Owner"));
+        Assert.IsTrue(vm.CanContinueOpening);
+        foreach(var section in new[]{"shop-currency","shop-products","shop-finance-inventory","checkout"})
+        {
+            vm.SetCurrentSection(section);
+            vm.SearchText="无匹配菜单";
+            Assert.IsTrue(vm.CanContinueOpening);
+        }
+        Assert.Contains(nameof(vm.CanContinueOpening),changed);
+        vm.ConfigureOpeningAccess(null!);
+        Assert.IsFalse(vm.CanContinueOpening);
+        vm.ConfigureOpeningAccess(new(1,40,0,false,false,"Owner"));
+        Assert.IsTrue(vm.CanContinueOpening);
+        vm.ConfigureAccess(false,false);
+        Assert.IsFalse(vm.CanContinueOpening);
+    }
+
+    [TestMethod]
+    [DataRow("Owner",false,0,true)]
+    [DataRow("Owner",false,1,true)]
+    [DataRow("Owner",false,2,false)]
+    [DataRow("Owner",true,0,false)]
+    [DataRow("Viewer",false,0,false)]
+    [DataRow("Cashier",false,1,false)]
+    public void SharedOpeningEntryRequiresOwnerAndUnfinishedServerState(string role,bool enabled,int mode,bool visible)
+    {
+        var vm=new AdminNavigationViewModel();
+        vm.ConfigureAccess(false,true);
+        vm.ConfigureOpeningAccess(new(1,40,mode,enabled,enabled,role));
+        Assert.AreEqual(visible,vm.CanContinueOpening);
+    }
+
+    [TestMethod]
     public void PermanentMenuDoesNotOfferInventoryInitializationEvenThroughSearch()
     {
         var vm=new AdminNavigationViewModel();

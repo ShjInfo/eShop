@@ -64,6 +64,7 @@ public partial class AdminNavigationHost : ContentView
         _navigateCurrent = navigateCurrent;
         InitializeComponent();
         BindingContext = navigation;
+        ResumeOpeningButton.IsVisible=owner is not ShopInventoryOpeningView;
         // This workspace supplies its own navigation and page heading on every maintenance page.
         Shell.SetBackButtonBehavior(owner,new BackButtonBehavior {IsVisible=false,IsEnabled=false});
         Shell.SetNavBarHasShadow(owner,false);
@@ -243,6 +244,30 @@ public partial class AdminNavigationHost : ContentView
         }
         catch(OperationCanceledException) { }
         catch(Exception) {if(!ct.IsCancellationRequested)_navigation.ConfigureOpeningAccess(null);}
+    }
+
+    private async void OnResumeOpeningClicked(object sender,EventArgs e)
+    {
+        if(_navigating||_owner is ShopInventoryOpeningView)return;
+        try
+        {
+            _navigating=true;
+            await RefreshOpeningAccessAsync();
+            if(!_navigation.CanContinueOpening||_openingTarget is not {} shop)
+            {
+                await _owner.DisplayAlertAsync("开店设置","暂时无法继续开店设置。本店可能已完成启用，或当前账号没有店主权限，请刷新后重试。","知道了");
+                return;
+            }
+            _navigation.CloseOverlay();
+            // Replace the current editor rather than stacking another opening page on every return.
+            var root=Shell.Current.CurrentItem.CurrentItem.CurrentItem.Route;
+            await Shell.Current.GoToAsync($"//Main/{root}/ShopInventoryOpening?shopId={shop.Id}&direct={shop.Direct.ToString().ToLowerInvariant()}");
+        }
+        catch(Exception)
+        {
+            await _owner.DisplayAlertAsync("开店设置","开店向导打开失败，请重试。","知道了");
+        }
+        finally {_navigating=false;}
     }
 
     private async Task<bool> AllowOpeningNavigationAsync(string key)

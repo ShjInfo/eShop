@@ -1,0 +1,38 @@
+{
+  "repository": "D:\\netmaui\\eShop",
+  "baseCommit": "f7f6507",
+  "sourceChangesUncommitted": true,
+  "capturedAt": "2026-11-22T02:18:25.9193540+08:00",
+  "device": "emulator-5554",
+  "deviceTimezone": "GMT",
+  "package": "cn.jieshanghui.app.emulatordetail",
+  "versionCode": 123,
+  "versionName": "1.0.23",
+  "appPid": "18782",
+  "account": "shjinfo",
+  "shop": "山海经信息",
+  "identity": "https://10.0.2.2:5243",
+  "gateway": "http://10.0.2.2:11632",
+  "basket": "http://10.0.2.2:5221",
+  "emulatorMapProvider": "Google",
+  "formalPhoneMapProvider": "Amap",
+  "apkSha256": "D90C45317F2538683921BC3879633D0E7068F9981BB507C4BF41B4CD1AFF71BE",
+  "visibleStorageOptions": [
+    "仅保存在本机"
+  ],
+  "policyUnchanged": true,
+  "policySaved": false,
+  "formalOpeningExecuted": false,
+  "businessDatabaseSwitched": false,
+  "physicalDeviceInstalled": false,
+  "fatalErrorCount": 0,
+  "checks": [
+    "all four cards navigate by touch",
+    "record and settings highlights match tabs",
+    "overview and recovery clear card selection",
+    "storage picker excludes same-PC test target",
+    "unselected storage disables save",
+    "security and cloud expanders toggle and scroll",
+    "phone header does not overlap"
+  ]
+}

@@ -120,8 +120,9 @@ public partial class AdminNavigationViewModel : ObservableObject
     private bool _openingConfigured;
     internal void ConfigureOpeningAccess(ShopCapabilitiesDto state)
     {
-        _openingConfigured=true;_openingState=state;UpdateItems();
+        _openingConfigured=true;_openingState=state;UpdateItems();OnPropertyChanged(nameof(CanContinueOpening));
     }
+    public bool CanContinueOpening=>IsShopAdmin&&_openingState is {Role:"Owner",InventoryEnabled:false,WriteMode:not 2};
     // Workspace headers belong to the shared host, including legacy menu keys without the shop- prefix.
     internal static bool IsShopWorkspaceSection(string section,bool platformMaintenance=false)=>
         !platformMaintenance&&(section is "my-shops" or "checkout"||section!="shop-categories"&&section?.StartsWith("shop-",StringComparison.Ordinal)==true);
@@ -261,7 +262,7 @@ public partial class AdminNavigationViewModel : ObservableObject
         }
         _items=items;
         if(!_items.Any(x=>x.Key==SelectedKey))SelectedKey=platform?"logs":staffOnly?"shop-purchases":shop?"checkout":"";
-        UpdateItems();NotifyLayout();NotifySelection();
+        UpdateItems();NotifyLayout();NotifySelection();OnPropertyChanged(nameof(CanContinueOpening));
     }
     public AdminNavigationItem Select(string key)
     {

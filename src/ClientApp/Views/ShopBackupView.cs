@@ -138,7 +138,17 @@ public sealed class ShopBackupView(ShopRegistrationService service):ContentPageB
         SemanticProperties.SetDescription(button,$"{caption}：{value}。{hint}。{link}");
         ToolTipProperties.SetText(button,link);
         button.Clicked+=(_,_)=>SelectSection(section);
+#if ANDROID
+        // Android native buttons do not reliably receive taps through this
+        // transparent, pointer-enabled overlay. Use the visible card as the target.
+        content.InputTransparent=false;content.MinimumHeightRequest=88;
+        content.AutomationId="BackupStatus_"+id;
+        SemanticProperties.SetDescription(content,$"{caption}：{value}。{hint}。{link}");
+        var tap=new TapGestureRecognizer();tap.Tapped+=(_,_)=>SelectSection(section);
+        content.GestureRecognizers.Add(tap);surface.Add(content);
+#else
         surface.Add(button);surface.Add(content);
+#endif
         var card=Card(surface);card.Padding=12;
         card.BackgroundColor=Color.FromArgb(selected?"#E7F3ED":"#FFFFFF");
         card.Stroke=new SolidColorBrush(Color.FromArgb(selected?"#438B68":"#E0E8E3"));

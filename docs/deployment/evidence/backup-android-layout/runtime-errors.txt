@@ -1,0 +1,1 @@
+No FATAL EXCEPTION, Fatal signal or Unhandled exception found for current app PID 18782
