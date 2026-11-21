@@ -78,6 +78,10 @@
     <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
 
+  <ItemGroup Condition="'$(Configuration)' == 'Debug' and $(TargetFramework.Contains('-windows')) and '$(EshopPosFocusPreview)' == 'true'">
+    <RuntimeHostConfigurationOption Include="eShop.PosFocusPreview" Value="true" />
+  </ItemGroup>
+
   <!-- Windows App SDK native components must run in the same x64 process architecture. -->
   <ItemGroup Condition="$(TargetFramework.Contains('-windows'))">
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.4" />

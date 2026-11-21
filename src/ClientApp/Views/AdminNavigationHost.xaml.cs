@@ -52,6 +52,7 @@ public partial class AdminNavigationHost : ContentView
     private ShopCapabilitiesDto _openingState;
     private readonly ShopAdminHeaderView _shopHeader;
     private readonly CustomerHeaderView _platformHeader;
+    private PosFocusController _posFocus;
 
     public AdminNavigationHost(ContentPage owner, View editor, AdminNavigationViewModel navigation,
         Func<string, Task> navigate, string currentSection = null, bool navigateCurrent = false)
@@ -85,6 +86,12 @@ public partial class AdminNavigationHost : ContentView
         else if(_shopHeader is null&&navigateCurrent&&!string.IsNullOrWhiteSpace(owner.Title))SetPageHeader(owner.Title,"平台维护");
         editor.SetBinding(BindingContextProperty, new Binding(nameof(BindingContext), source: owner));
         EditorContainer.Content = editor;
+        if(Content is Grid root&&EditorContainer.Parent is Grid body&&HeaderTitle.Parent is Grid tools&&tools.Parent is View toolbar)
+        {
+            _posFocus=new PosFocusController(owner,root,toolbar,body,EditorContainer,
+                ()=>_shopHeader?.ShopDisplayName??"街商汇");
+            _posFocus.AttachToHeader();
+        }
         SizeChanged += (_, _) => navigation.SetViewport(Width);
         owner.Appearing += async (_, _) =>
         {
@@ -118,7 +125,8 @@ public partial class AdminNavigationHost : ContentView
         HeaderTitle.Text=title;
         HeaderContext.Text=_shopHeader is null?shopName??"":"";
     }
-    internal void RefreshShopHeader()=>_ = _shopHeader?.RefreshAsync();
+    internal void RefreshShopHeader(){_posFocus?.RefreshIdentity();_ = _shopHeader?.RefreshAsync();}
+    internal bool RestorePosChrome()=>_posFocus?.Restore()==true;
 
     private async Task RefreshPlatformHeaderAsync()
     {

@@ -27,6 +27,7 @@ internal sealed class ShopAdminHeaderView : ContentView
     private CancellationTokenSource _request;
     private long _version;
     private bool _active,_navigating;
+    internal string ShopDisplayName=>_target?.Name??_name.Text;
     private IServiceProvider Services=>_owner.Handler?.MauiContext?.Services??Application.Current?.Handler?.MauiContext?.Services;
 
     internal ShopAdminHeaderView(ContentPage owner,Func<int?> shopId,Func<Task<bool>> mayLeave)

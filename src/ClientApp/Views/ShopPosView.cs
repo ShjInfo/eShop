@@ -160,6 +160,7 @@ public sealed partial class ShopPosView : ShopFinancePage
     protected override bool OnBackButtonPressed()
     {
         if(_electronicReceiptOverlay is not null){CloseElectronicReceipt();return true;}
+        if(Content is AdminNavigationHost workspace&&workspace.RestorePosChrome())return true;
         if (_cameraScanner?.IsVisible != true)
         {
             if (_catalogShop is not null) _customerShop?.ClearShop();

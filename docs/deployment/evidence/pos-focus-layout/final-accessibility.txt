@@ -1,0 +1,35 @@
+Window: "街商汇 · POS专注布局预览", App: ClientApp.exe.
+	0 window (窗口) 街商汇 · POS专注布局预览 Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) 街商汇 · POS专注布局预览 ID: AppTitle
+				9 custom (自定义)
+					12 custom (自定义)
+						67 custom (自定义)
+							68 pane (窗格)
+								83 pane (窗格)
+									74 custom (自定义)
+										75 pane (窗格)
+											76 text (文本) 布局预览 · 未连接营业服务
+											77 text (文本) 商品扫描与收银操作区
+											78 text field (编辑) (settable, string) 模拟商品条码（不提交）
+											79 text (文本) 模拟商品 ￥12.00
+											80 text field (编辑) (settable, string) Value: 7 ID: PosPreviewQuantity
+											81 text (文本) 数量内容在收起／恢复后保留
+											82 button (按钮) 打开操作说明（测试离页恢复） ID: PosPreviewHelp
+									84 button (按钮) 山海经信息，点击恢复顶栏和导航 ID: PosChromeRestore
+		34 title bar (标题栏) (settable, string) Value: 街商汇 · POS专注布局预览
+			35 menu bar (菜单栏) 系统 ID: MenuBar
+				36 menu item (菜单项目) 系统
+			37 button (按钮) 最小化
+			38 button (按钮) 最大化
+			39 button (按钮) 关闭
+
+Document text: ```
+7
+```

@@ -1,0 +1,41 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) ID: AppTitle
+				9 custom (自定义)
+					27 custom (自定义)
+						476 custom (自定义)
+							477 pane (窗格)
+								478 custom (自定义)
+									479 pane (窗格)
+										645 pane (窗格)
+											487 custom (自定义)
+												488 pane (窗格)
+													489 pane (窗格)
+														490 text (文本)
+														491 button (按钮) 刷新配置
+														492 pane (窗格)
+															493 text (文本) 显示币种
+															494 combo box (组合框) 请选择币种
+															495 text (文本) 选定后立即保存，整个店铺后台按该币种换算显示。商品基础价格、订单原币种与库存不变。
+															496 text (文本) 当前使用平台默认币种。
+															497 button (按钮) 使用平台默认币种
+											646 button (按钮) 山海经信息，点击恢复顶栏和导航 ID: PosChromeRestore
+		177 title bar (标题栏)
+			178 menu bar (菜单栏) 系统 ID: MenuBar
+				179 menu item (菜单项目) 系统
+			180 button (按钮) 最小化
+			181 button (按钮) 最大化
+			182 button (按钮) 关闭
+
+Document text: ```
+显示币种
+选定后立即保存，整个店铺后台按该币种换算显示。商品基础价格、订单原币种与库存不变。
+当前使用平台默认币种。
+```

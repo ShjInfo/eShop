@@ -48,7 +48,7 @@ public partial class App : Application
         InitializeComponent();
 
 #if DEBUG && WINDOWS
-        if (IsCatalogPreview || IsCatalogLiveAcceptance || Views.Development.DetailScopeAcceptance.Enabled) { Current.UserAppTheme = AppTheme.Light; return; }
+        if (IsCatalogPreview || IsCatalogLiveAcceptance || Views.Development.DetailScopeAcceptance.Enabled || Views.Development.PosFocusPreview.Enabled) { Current.UserAppTheme = AppTheme.Light; return; }
 #endif
         InitApp();
 
@@ -59,6 +59,8 @@ public partial class App : Application
     protected override Window CreateWindow(IActivationState activationState)
     {
 #if DEBUG && WINDOWS
+        if(Views.Development.PosFocusPreview.Enabled)
+            return new Window(Views.Development.PosFocusPreview.CreateShell()) {Title="街商汇 · POS专注布局预览",Width=1280,Height=900};
         if (Views.Development.DetailScopeAcceptance.Enabled)
             return new Window(new Views.Development.DetailScopeAcceptancePage())
             { Title = "街商汇 · 旧详情作用域验收", Width = 1220, Height = 950 };
@@ -199,7 +201,7 @@ public partial class App : Application
         base.OnStart();
 
 #if DEBUG && WINDOWS
-        if (IsCatalogPreview || IsCatalogLiveAcceptance || Views.Development.DetailScopeAcceptance.Enabled) return;
+        if (IsCatalogPreview || IsCatalogLiveAcceptance || Views.Development.DetailScopeAcceptance.Enabled || Views.Development.PosFocusPreview.Enabled) return;
 #endif
         if (_reportStarted) return;
         _reportStarted = true;
