@@ -1,0 +1,13 @@
+{
+  "existingTestPolicyNotChanged": true,
+  "executable": "D:\\netmaui\\eshop\\artifacts\\windows-backup-storage-choices\\bin\\clientapp\\debug_net10.0-windows10.0.19041.0_win-x64\\clientapp.exe",
+  "account": "shjinfo",
+  "policySavedInUi": false,
+  "formalActivationExecuted": false,
+  "capturedAt": "2026-11-22T01:51:43.6011842+08:00",
+  "repository": "D:\\netmaui\\eShop",
+  "processId": 52868,
+  "visibleOptions": [
+    "仅保存在本机"
+  ]
+}

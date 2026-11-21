@@ -1,0 +1,12 @@
+{
+  "dllSha256": "DC1A1270890671CDFADF287696300471A03C561ECA4D5B312459FCEAC0A2C3F7",
+  "businessDatabaseSwitched": false,
+  "scope": "layout and read-only navigation",
+  "processId": 46480,
+  "capturedAt": "2026-11-22T01:05:44.4176786+08:00",
+  "formalActivationExecuted": false,
+  "executable": "D:\\netmaui\\eshop\\artifacts\\windows-backup-layout-final\\bin\\clientapp\\debug_net10.0-windows10.0.19041.0_win-x64\\clientapp.exe",
+  "repository": "D:\\netmaui\\eShop",
+  "backend": "original local backend",
+  "account": "shjinfo"
+}
