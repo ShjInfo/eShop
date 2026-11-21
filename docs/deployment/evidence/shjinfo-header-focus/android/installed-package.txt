@@ -1,0 +1,6 @@
+    versionCode=117 minSdk=23 targetSdk=36
+    versionName=1.0.17
+    flags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP ]
+    lastUpdateTime=2026-11-21 10:19:39
+    pkgFlags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP ]
+      firstInstallTime=2026-11-21 10:19:39

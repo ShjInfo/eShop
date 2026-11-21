@@ -63,3 +63,19 @@ Windows 独立布局预览复验通过：
 实际程序：`D:\netmaui\eShop\artifacts\windows-shjinfo-header-focus-v2\bin\ClientApp\debug_net10.0-windows10.0.19041.0_win-x64\ClientApp.exe`。旧业务窗口和独立预览已关闭，当前业务窗口停在开店向导展开状态，无需再次重启。[构建日志](evidence/shjinfo-header-focus/build.txt)：0 警告、0 错误；本轮只做布局构建与真实交互复验，没有重复运行客户端全量单测。
 
 未编辑或保存开店草稿，未修改币种，未正式启用，未操作营业库切换。地图和品牌改动保留，华为云 443 继续搁置。
+
+## Android 模拟器触屏验收（2026-11-21）
+
+在主仓库构建独立 Debug 包 `cn.jieshanghui.app.emulatordetail` 1.0.17／117，调试签名，安装到 Pixel 7 / API 36 x86_64 模拟器 `emulator-5554`。没有向连接的真机安装。旧快照恢复后 Android shell 无响应，改用保留数据的冷启动恢复正常，没有清空模拟器。
+
+地图提供方：本次 x86_64 模拟器包使用 **Google** 分支；正式 ARM／ARM64 手机包仍使用 **高德（Amap）**。这是项目已有的按 ABI 分支规则，见 `src/ClientApp/ClientApp.csproj` 的 `UseAmapMap` 条件和 `deploy/publish-app.ps1` 的地图选择逻辑，本轮未修改地图配置。截图中的 Google 底图未正常加载；本次只验收经营后台触屏布局，不作为 Google 或高德地图功能验收。
+
+使用正常业务入口和本机后端（身份 `https://10.0.2.2:5243`、网关 `http://10.0.2.2:11632`、购物车 `http://10.0.2.2:5221`），[账号控件树](evidence/shjinfo-header-focus/android/account-context.xml)确认 shjinfo；点击底部「经营」进入「山海经信息」开店向导。
+
+- [展开状态](evidence/shjinfo-header-focus/android/01-expanded.png)：触屏端向上三角常显，无需鼠标悬停；店名、购物车、私信、退店和底部四个 Tab 正常。
+- [点击三角收起](evidence/shjinfo-header-focus/android/02-collapsed.png)：顶栏、工具栏、底部 TabBar 同时隐藏，只留中央店名舌签，向导操作区域扩大。
+- [点击店名恢复](evidence/shjinfo-header-focus/android/03-restored.png)：店铺顶栏、工具栏、底部「街图／商汇／我的／经营」同时恢复，主仓库、启用日期、步骤展开状态保持。
+
+三态控件树已保存同名 XML。[自动核对结果及 APK SHA256](evidence/shjinfo-header-focus/android/verification.json)确认三角和四个 Tab 的显隐、恢复舌签与主仓库保留。[安装版本](evidence/shjinfo-header-focus/android/installed-package.txt)和[构建日志](evidence/shjinfo-header-focus/android/build.txt)已归档：0 错误、3 条已有 XA4301 原生库重复警告；[AndroidRuntime 核查](evidence/shjinfo-header-focus/android/runtime-errors.txt)未发现致命异常。
+
+本轮没有修改功能源码、没有重跑客户端单测；未编辑或保存草稿、未正式启用。当前模拟器停在开店向导展开状态，真机未安装，地图／品牌改动保留，华为云 443 继续搁置。

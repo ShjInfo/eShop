@@ -1,0 +1,1 @@
+AndroidRuntime filtered log: no FATAL EXCEPTION / app process exception / Caused by entries found during this emulator run.

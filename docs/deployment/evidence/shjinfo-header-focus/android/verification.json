@@ -1,0 +1,32 @@
+{
+  "repository": "D:\\netmaui\\eShop",
+  "commit": "626c951",
+  "device": "emulator-5554",
+  "model": "sdk_gphone64_x86_64",
+  "abi": "x86_64",
+  "package": "cn.jieshanghui.app.emulatordetail",
+  "versionName": "1.0.17",
+  "versionCode": 117,
+  "apk": "D:\\netmaui\\eShop\\artifacts\\android-shjinfo-header-focus\\bin\\ClientApp\\debug_net10.0-android_android-x64\\cn.jieshanghui.app.emulatordetail-Signed.apk",
+  "apkSha256": "9afff0a8da153168ef2f7bc0ebad7774156f623445f362ee08619099bd03d3b3",
+  "identity": "https://10.0.2.2:5243",
+  "gateway": "http://10.0.2.2:11632",
+  "basket": "http://10.0.2.2:5221",
+  "capturedAt": "2026-11-21T18:27:39.484257+08:00",
+  "account": "shjinfo",
+  "shop": "山海经信息",
+  "assertions": {
+    "tabsShownInitially": true,
+    "tabsHiddenWhenCollapsed": true,
+    "tabsRestored": true,
+    "restoreTonguePresent": true,
+    "touchTriangleVisible": true,
+    "warehousePreserved": true
+  },
+  "physicalDeviceInstalled": false,
+  "formalOpeningExecuted": false,
+  "emulatorMapProvider": "Google",
+  "formalPhoneMapProvider": "Amap",
+  "mapFunctionAcceptance": false,
+  "mapProviderNotes": "x86_64 emulator UI-only acceptance. Formal ARM/ARM64 phone packages remain Amap. No map configuration changed; Google basemap did not load in this run."
+}
