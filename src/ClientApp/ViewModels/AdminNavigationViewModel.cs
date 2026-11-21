@@ -116,6 +116,9 @@ public partial class AdminNavigationViewModel : ObservableObject
     {
         _openingConfigured=true;_openingState=state;UpdateItems();
     }
+    // Workspace headers belong to the shared host, including legacy menu keys without the shop- prefix.
+    internal static bool IsShopWorkspaceSection(string section,bool platformMaintenance=false)=>
+        !platformMaintenance&&(section is "my-shops" or "checkout"||section!="shop-categories"&&section?.StartsWith("shop-",StringComparison.Ordinal)==true);
     [ObservableProperty] private bool _isExpanded;
     [ObservableProperty] private bool _isNarrow;
     [ObservableProperty] private bool _isPlatformAdmin;
@@ -189,6 +192,8 @@ public partial class AdminNavigationViewModel : ObservableObject
         }
         if(shop&&!staffOnly)
         {
+            items.Add(new("shop-opening-management","开店与期初管理","期初","店铺管理","ShopOpeningManagement"));
+            items.Add(new("shop-backups","备份与数据恢复","备份","店铺管理","ShopBackups"));
             items.Add(new("shop-currency","货币设定","货币","店铺管理","CurrencySettings"));
             items.Add(new("my-shops","我的店铺与商品","本店","店铺管理","ShopWorkspace?manage=true"));
             if (!platform)

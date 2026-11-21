@@ -51,6 +51,7 @@ public partial class AdminNavigationHost : ContentView
     private ShopOperationsTarget _openingTarget;
     private ShopCapabilitiesDto _openingState;
     private readonly ShopAdminHeaderView _shopHeader;
+    private readonly CustomerHeaderView _platformHeader;
 
     public AdminNavigationHost(ContentPage owner, View editor, AdminNavigationViewModel navigation,
         Func<string, Task> navigate, string currentSection = null, bool navigateCurrent = false)
@@ -62,20 +63,36 @@ public partial class AdminNavigationHost : ContentView
         _navigateCurrent = navigateCurrent;
         InitializeComponent();
         BindingContext = navigation;
-        if(owner is ShopInventoryOpeningView||currentSection?.StartsWith("shop-",StringComparison.Ordinal)==true
-            ||owner is AdminView&&(Shell.Current as AppShell)?.IsShopAdmin==true)
+        // This workspace supplies its own navigation and page heading on every maintenance page.
+        Shell.SetBackButtonBehavior(owner,new BackButtonBehavior {IsVisible=false,IsEnabled=false});
+        Shell.SetNavBarHasShadow(owner,false);
+        var platformMaintenance=Shell.Current?.CurrentItem?.CurrentItem?.CurrentItem?.Route=="PlatformMaintenance";
+        if(AdminNavigationViewModel.IsShopWorkspaceSection(currentSection,platformMaintenance)
+            ||!platformMaintenance&&(owner is ShopInventoryOpeningView||owner is AdminView&&(Shell.Current as AppShell)?.IsShopAdmin==true))
         {
             _shopHeader=new ShopAdminHeaderView(owner,()=>CurrentShopId(owner),
                 ()=>owner is ShopInventoryOpeningView opening?opening.ConfirmLeavingOpeningAsync():Task.FromResult(true));
             Shell.SetTitleView(owner,_shopHeader);
-            Shell.SetBackButtonBehavior(owner,new BackButtonBehavior {IsVisible=false,IsEnabled=false});
-            Shell.SetNavBarHasShadow(owner,false);
+        }
+        else
+        {
+            // Platform maintenance uses the same customer actions as the platform map/catalog.
+            _platformHeader=new CustomerHeaderView();
+            Shell.SetTitleView(owner,_platformHeader);
+            Shell.SetNavBarIsVisible(owner,true);
         }
         if(owner is ShopInventoryOpeningView)SetPageHeader(owner.Title,null);
+        else if(_shopHeader is null&&navigateCurrent&&!string.IsNullOrWhiteSpace(owner.Title))SetPageHeader(owner.Title,"平台维护");
         editor.SetBinding(BindingContextProperty, new Binding(nameof(BindingContext), source: owner));
         EditorContainer.Content = editor;
         SizeChanged += (_, _) => navigation.SetViewport(Width);
-        owner.Appearing += async (_, _) => {RefreshAccess();if(_shopHeader is not null)await _shopHeader.ActivateAsync();await RefreshOpeningAccessAsync();};
+        owner.Appearing += async (_, _) =>
+        {
+            RefreshAccess();
+            if(_shopHeader is not null)await _shopHeader.ActivateAsync();
+            else await RefreshPlatformHeaderAsync();
+            await RefreshOpeningAccessAsync();
+        };
         owner.Disappearing += (_,_)=>{_openingScope?.Cancel();_shopHeader?.Deactivate();};
     }
 
@@ -87,7 +104,7 @@ public partial class AdminNavigationHost : ContentView
         owner.Content = new AdminNavigationHost(owner, editor, navigation,
             key => NavigateAsync(navigation, key, CurrentShopId(owner),
                 owner.BindingContext is ShopOperationsViewModel { SelectedShop.Direct: true } ||
-                owner is ShopPurchasingView { DirectShop: true } or ShopFinancePage { DirectShop: true },
+                owner is ShopPurchasingView { DirectShop: true } or ShopFinancePage { DirectShop: true } or ShopBackupView {DirectShop:true},
                 (owner as ShopFinancePage)?.CurrentHelpContext), section, navigateCurrent);
     }
     internal void UpdateCurrentSection(string section)
@@ -103,7 +120,20 @@ public partial class AdminNavigationHost : ContentView
     }
     internal void RefreshShopHeader()=>_ = _shopHeader?.RefreshAsync();
 
+    private async Task RefreshPlatformHeaderAsync()
+    {
+        if(_platformHeader is null)return;
+        var services=_owner.Handler?.MauiContext?.Services??Application.Current?.Handler?.MauiContext?.Services;
+        if(services?.GetService<CatalogViewModel>() is not {} customer)return;
+        // A platform workspace has no selected browsing shop; the reviewed shop is only a resource.
+        services.GetService<IShopContext>()?.ClearShop();
+        _platformHeader.BindingContext=customer;
+        try{await customer.RefreshHeaderAsync(forceSessionRefresh:false,showConnection:false);}
+        catch(Exception error){System.Diagnostics.Debug.WriteLine($"Platform header unavailable: {error.GetType().Name}");}
+    }
+
     private static int? CurrentShopId(ContentPage owner)=>owner is ShopPurchasingView purchasing ? purchasing.ShopId
+        : owner is ShopBackupView backup ? backup.ShopId
         : owner is ShopFinancePage finance ? finance.ShopId : owner.BindingContext switch
     {
         ShopWorkspaceViewModel vm when !vm.IsCustomerBrowse&&vm.CurrentShop?.CanManage==true=>vm.CurrentShop.Id,
@@ -143,10 +173,13 @@ public partial class AdminNavigationHost : ContentView
         {
             var route=item.Route;var currentShop=shopId??shell.Handler?.MauiContext?.Services.GetService<eShop.ClientApp.Services.Shops.IShopContext>()?.CurrentShopId;
             var operations = key is "shop-pos" or "shop-payment-qrs" or "shop-orders" or "shop-returns" or "shop-finance-inventory" or "shop-purchases" or "shop-payables" or "shop-inventory-reports"
-                or "shop-finance-cashflow" or "shop-finance-analysis" or "shop-finance-inventory-opening"
+                or "shop-finance-cashflow" or "shop-finance-analysis" or "shop-finance-inventory-opening" or "shop-opening-management" or "shop-backups"
                 or "shop-finance-accounting" or "shop-finance-vouchers" or "shop-finance-reports" or "shop-finance-close";
             if (operations && directShop)
-                route += "&direct=true";
+            {
+                route += (route.Contains('?')?'&':'?')+"direct=true";
+                if(currentShop.HasValue)route+=$"&shopId={currentShop.Value}";
+            }
             else if ((operations || key is "shop-currency" or "shop-suppliers" or "shop-coupons" or "shop-bundles"
                 or "shop-product-reviews" or "shop-product-attributes" or "shop-promotion-bundles"
                 or "shop-full-reductions" or "shop-limited-discounts" or "shop-direct-discounts" or "shop-free-offers"
@@ -182,7 +215,7 @@ public partial class AdminNavigationHost : ContentView
             if(service is null)return;
             ShopOperationsTarget target=null;
             if(CurrentShopId(_owner) is {} id)
-                target=new(id,"本店",_owner is ShopFinancePage {DirectShop:true} or ShopPurchasingView {DirectShop:true}
+                target=new(id,"本店",_owner is ShopFinancePage {DirectShop:true} or ShopPurchasingView {DirectShop:true} or ShopBackupView {DirectShop:true}
                     ||_owner.BindingContext is ShopOperationsViewModel {SelectedShop.Direct:true});
             else
             {

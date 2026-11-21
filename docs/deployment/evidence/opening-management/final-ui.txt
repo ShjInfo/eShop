@@ -1,0 +1,220 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) ID: AppTitle
+				9 custom (自定义)
+					10 app bar (应用栏) ID: commandBar
+						847 custom (自定义)
+							848 pane (窗格)
+								849 pane (窗格)
+									850 text (文本) 山
+									851 image (图像) ID: AdminShopLogo
+								852 text (文本) 山海经信息 ID: AdminShopName
+								853 text (文本) shjinfo ID: AdminCustomerName
+								854 pane (窗格)
+									855 button (按钮) 当前账号在本店的购物车 ID: AdminShopCart
+										856 image (图像)
+								857 pane (窗格)
+									858 button (按钮) 当前账号私信 ID: AdminPrivateMessages
+										859 image (图像)
+								860 button (按钮) 退店 ID: AdminExitShop
+					25 custom (自定义)
+						26 pane (窗格)
+							27 group (组) ID: TopNavMenuItemsHost
+								28 tab item (选项卡项目) (selectable) 街图 ID: navViewItem
+								29 tab item (选项卡项目) (selectable) 商汇 ID: navViewItem
+								30 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								31 tab item (选项卡项目) (selectable) 经营 ID: navViewItem
+						32 group (组) ID: TopFooterMenuItemsHost
+						861 custom (自定义)
+							862 pane (窗格)
+								863 custom (自定义)
+									864 pane (窗格)
+										865 pane (窗格)
+											866 pane (窗格)
+												867 button (按钮) 收起维护导航
+												868 text (文本) 开店与期初管理
+												869 text (文本) 店铺经营配置
+												1021 custom (自定义)
+													1022 button (按钮) 继续开店设置 ID: ResumeOpeningSetup
+												870 text (文本) 显示币种：CNY
+										871 pane (窗格)
+											872 custom (自定义)
+												873 pane (窗格)
+													874 pane (窗格)
+														875 pane (窗格)
+															1010 pane (窗格)
+																1090 text (文本) 选择本次办理场景
+																1091 text (文本) 山海经信息 · 首次开店尚未完成 · 店主
+																1092 text (文本) 首次开店、日常纠错和重新建账使用不同流程。原有订单、资金流水、库存台账及期初记录始终保留，不通过重复初始化清零。
+																1093 pane (窗格)
+																	1094 button (按钮) 首次开店 ID: OpeningSceneinitial
+																	1095 button (按钮) 日常盘点与纠错 ID: OpeningScenedaily
+																	1096 button (按钮) 重开／迁移／经营交接 ID: OpeningScenecoordinated
+																1097 text (文本) 重开、迁移与经营交接
+																1098 text (文本) 这类事项先与平台协同确定切点和处理方案，不能由店主直接重复初始化。平台同意核查，也不等同于同意清零或已经完成入账。
+																1099 text (文本) 1 · 店主申请：说明原因、拟核对日期、涉及库存／资金／往来及未结订单。
+																1100 text (文本) 2 · 平台核查：确认主体和店主权限、经营状态、未结订单及账期，商定停业窗口和处理方案。
+																1101 text (文本) 3 · 店主核对：按确定的切点盘点并核对，记录账实差异，保留原台账与单据。
+																1102 text (文本) 4 · 平台复核：检查差异依据、未结业务处理及资产负债平衡；有疑问退回补充。
+																1103 text (文本) 5 · 店主确认：仅执行获确认的盘点／调整或独立新账套方案，不重复执行首次期初。
+																1104 text (文本) 6 · 留档恢复：双方留存核对及处理结果，确认恢复营业；历史期初与本次记录分开。
+																1105 text (文本) 准备平台协同申请
+																1106 pane (窗格)
+																	1107 text (文本) 申请原因及范围
+																	1108 text field (编辑) (settable, string) 申请原因及范围 Value: 本机演示：经营交接前核对库存、资金和往来，仅准备说明，不执行交割。 ID: OpeningCoordinationReason
+																1109 pane (窗格)
+																	1110 text (文本) 拟核对日期（待平台确认）
+																	1111 button (日历日期选取器) 拟核对日期（待平台确认） Value: ‎2026‎/‎11‎/‎21 ID: OpeningCoordinationDate
+																		1112 text (文本) ‎2026‎/‎11‎/‎21 ID: DateText
+																1113 button (按钮) 生成协同申请说明 ID: OpeningCoordinationPrepare
+																1114 text field (编辑) Value: 店铺：山海经信息（1） 事项：重开／迁移／经营交接核对 拟核对日期：2026-11-21（待确认） 原因及范围：本机演示：经营交接前核对库存、资金和往来，仅准备说明，不执行交割。 当前首次期初：未完成 请平台确认业务切点、停业窗口、未结订单与往来处理、差异依据及最终执行方案。原库存、资金、订单和会计记录全部保留；本说明不授权清零或重复入账。 ID: OpeningCoordinationText
+																1115 button (按钮) 复制申请说明，联系平台 ID: OpeningCoordinationCopy
+																1116 text (文本) 本页目前用于准备申请及说明协同流程，不提供线上提交、审批或重置账套。请在收到平台明确方案后，再办理相应业务。
+														1117 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+											876 pane (窗格)
+												877 group (组)
+													878 text field (编辑) (settable, string) 搜索维护项目 ID: TextBox
+														879 text (文本) 搜索维护项目
+												880 pane (窗格)
+													881 pane (窗格)
+														882 pane (窗格)
+															883 pane (窗格)
+																884 button (按钮) 店铺装修
+																885 text (文本) ▾
+															886 pane (窗格)
+																887 pane (窗格)
+																	888 pane (窗格)
+																		889 button (按钮) 开店与期初管理
+																	890 pane (窗格)
+																		891 button (按钮) 货币设定
+																	892 pane (窗格)
+																		893 button (按钮) 我的店铺与商品
+																	894 pane (窗格)
+																		895 button (按钮) 商户收款码
+																	896 pane (窗格)
+																		897 button (按钮) 结算属性
+														898 pane (窗格)
+															899 pane (窗格)
+																900 button (按钮) 商品管理
+																901 text (文本) ▾
+															902 pane (窗格)
+																903 pane (窗格)
+																	904 pane (窗格)
+																		905 button (按钮) 商品列表
+																	906 pane (窗格)
+																		907 button (按钮) 商品分类
+																	908 pane (窗格)
+																		909 button (按钮) 商品标签
+																	910 pane (窗格)
+																		911 button (按钮) 商品品牌
+																	912 pane (窗格)
+																		913 button (按钮) 商品组合
+																	914 pane (窗格)
+																		915 button (按钮) 供货商
+																	916 pane (窗格)
+																		917 button (按钮) 商品属性
+																	918 pane (窗格)
+																		919 button (按钮) 属性组合
+														920 pane (窗格)
+															921 pane (窗格)
+																922 button (按钮) 订单管理
+																923 text (文本) ▾
+															924 pane (窗格)
+																925 pane (窗格)
+																	926 pane (窗格)
+																		927 button (按钮) 订单列表
+																	928 pane (窗格)
+																		929 button (按钮) 退货管理
+																	930 pane (窗格)
+																		931 button (按钮) 门店 POS
+														932 pane (窗格)
+															933 pane (窗格)
+																934 button (按钮) 财务管理
+																935 text (文本) ▾
+															936 pane (窗格)
+																937 pane (窗格)
+																	938 pane (窗格)
+																		939 button (按钮) 进销存
+																	940 pane (窗格)
+																		941 button (按钮) 资产管理
+																	942 pane (窗格)
+																		943 button (按钮) 内控合规
+																	944 pane (窗格)
+																		945 button (按钮) 资金流
+																	946 pane (窗格)
+																		947 button (按钮) 经营分析
+																	948 pane (窗格)
+																		949 button (按钮) 财务核算
+																	950 pane (窗格)
+																		951 button (按钮) 会计凭证
+																	952 pane (窗格)
+																		953 button (按钮) 核算报表
+																	954 pane (窗格)
+																		955 button (按钮) 月结
+																	956 pane (窗格)
+																		957 button (按钮) 采购管理
+																	958 pane (窗格)
+																		959 button (按钮) 暂估应付
+																	960 pane (窗格)
+																		961 button (按钮) 库存报表
+																	962 pane (窗格)
+																		963 button (按钮) 帮助中心
+														964 pane (窗格)
+															965 pane (窗格)
+																966 button (按钮) 客户管理
+																967 text (文本) ▾
+															968 pane (窗格)
+																969 pane (窗格)
+																	970 pane (窗格)
+																		971 button (按钮) 客户列表
+																	972 pane (窗格)
+																		973 button (按钮) 客户角色
+														974 pane (窗格)
+															975 pane (窗格)
+																976 button (按钮) 促销活动
+																977 text (文本) ▾
+															978 pane (窗格)
+																979 pane (窗格)
+																	980 pane (窗格)
+																		981 button (按钮) 优惠券管理
+																	982 pane (窗格)
+																		983 button (按钮) 组 · 组合优惠
+																	984 pane (窗格)
+																		985 button (按钮) 满减活动
+																	986 pane (窗格)
+																		987 button (按钮) 限时折扣
+																	988 pane (窗格)
+																		989 button (按钮) 直降活动
+																	990 pane (窗格)
+																		991 button (按钮) 免单活动
+																	992 pane (窗格)
+																		993 button (按钮) 活动预告
+																	994 pane (窗格)
+																		995 button (按钮) 尝 · 试用活动
+																	996 pane (窗格)
+																		997 button (按钮) 奖 · 购买抽奖
+																	998 pane (窗格)
+																		999 button (按钮) 商品评价
+													1000 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+		184 title bar (标题栏)
+			185 menu bar (菜单栏) 系统 ID: MenuBar
+				186 menu item (菜单项目) 系统
+			187 button (按钮) 最小化
+			188 button (按钮) 最大化
+			189 button (按钮) 关闭
+
+Document text: ```
+店铺：山海经信息（1）
+事项：重开／迁移／经营交接核对
+拟核对日期：2026-11-21（待确认）
+原因及范围：本机演示：经营交接前核对库存、资金和往来，仅准备说明，不执行交割。
+当前首次期初：未完成
+请平台确认业务切点、停业窗口、未结订单与往来处理、差异依据及最终执行方案。原库存、资金、订单和会计记录全部保留；本说明不授权清零或重复入账。
+```

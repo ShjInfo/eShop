@@ -37,6 +37,8 @@ start.Environment["Identity__UseLegacyAccountContext"]="true";
 start.Environment["ConnectionStrings__shopdb"]=settings.ConnectionString;
 start.Environment["ShopStorage__Root"]=Path.Combine(directory,"storage");
 start.Environment["ASPNETCORE_ENVIRONMENT"]="Production";
+start.Environment["ShopBackups__Root"]=Path.Combine(directory,"recovery");
+start.Environment["ShopBackups__ToolsDirectory"]=settings.PostgresBin;
 Process? runtime=null;
 using var local=new HttpClient(new SocketsHttpHandler{AllowAutoRedirect=false}){BaseAddress=new Uri($"http://127.0.0.1:{port}"),Timeout=TimeSpan.FromSeconds(25)};
 try

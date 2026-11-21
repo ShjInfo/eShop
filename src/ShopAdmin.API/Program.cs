@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using eShop.ServiceDefaults;
 using eShop.Shop.API;
 using Microsoft.AspNetCore.Mvc;
+using eShop.Shop.Backups;
 
 eShop.Shop.API.ShopSchemaMigrator.ValidateResources(typeof(Program).Assembly);
 
@@ -12,6 +13,7 @@ builder.Services.AddOwnedResourceAuthorization();
 builder.Services.AddProblemDetails();
 builder.Services.Configure<ShopStorageOptions>(builder.Configuration.GetSection(ShopStorageOptions.SectionName));
 builder.Services.AddScoped<ShopCatalogRepository>();
+builder.AddSingleShopRecovery();
 builder.Services.AddHttpClient("PlatformRegistry",client=>client.Timeout=TimeSpan.FromSeconds(5));
 
 var app = builder.Build();
@@ -31,6 +33,7 @@ app.Use(async (context, next) =>
     { await Results.Problem(ex.Message, statusCode: ex.StatusCode).ExecuteAsync(context); }
 });
 app.UseAuthorization();
+app.MapSingleShopRecovery();
 
 // This service is the write boundary for one isolated shop database. Public
 // catalog reads remain in Shop.API.

@@ -1,0 +1,10 @@
+{
+  "name": "platform-admin-api-asaaknzn",
+  "state": "Running",
+  "health": "Healthy",
+  "checkedAt": "2026-11-21 16:05:31 +08:00",
+  "formalSwitchEnabled": false,
+  "scheduledShopIds": [
+    1
+  ]
+}

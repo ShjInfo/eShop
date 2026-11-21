@@ -8,6 +8,7 @@
                 <Button Grid.Column="1" Text="返回列表" Clicked="OnBackClicked" />
                 <Button Grid.Column="2" Text="刷新" Command="{Binding RefreshCommand}" />
             </Grid>
+            <Button Text="备份与恢复申请" Clicked="OnBackupReviewClicked" HorizontalOptions="Start" />
             <ActivityIndicator IsVisible="{Binding IsLoading}" IsRunning="{Binding IsLoading}" />
             <Label Text="{Binding ErrorMessage}" TextColor="{StaticResource ErrorColor}" LineBreakMode="WordWrap" />
             <Label Text="{Binding Message}" LineBreakMode="WordWrap" />

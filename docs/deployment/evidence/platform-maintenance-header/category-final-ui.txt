@@ -1,0 +1,346 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		761 pane (窗格) 主机弹出窗口
+			762 pane (窗格)
+				763 window (窗口) 弹出窗口 Secondary Actions: Raise
+					764 tooltip (工具提示) 店铺分类
+						765 text (文本) 店铺分类
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) ID: AppTitle
+				9 custom (自定义)
+					10 app bar (应用栏) ID: commandBar
+						766 custom (自定义)
+							767 pane (窗格)
+								768 image (图像)
+								769 text (文本) 街商汇
+								770 text (文本) Admin
+								771 pane (窗格)
+									772 button (按钮) 购物车
+										773 image (图像)
+								774 pane (窗格)
+									775 pane (窗格)
+										776 button (按钮) 消息通知
+											777 image (图像)
+								778 button (按钮) 退出登录
+					24 custom (自定义)
+						25 pane (窗格)
+							26 group (组) ID: TopNavMenuItemsHost
+								27 tab item (选项卡项目) (selectable) 街图 ID: navViewItem
+								28 tab item (选项卡项目) (selectable) 商汇 ID: navViewItem
+								29 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								30 tab item (选项卡项目) (selectable) 维护 ID: navViewItem
+						31 group (组) ID: TopFooterMenuItemsHost
+						779 custom (自定义)
+							780 pane (窗格)
+								781 custom (自定义)
+									782 pane (窗格)
+										783 pane (窗格)
+											784 pane (窗格)
+												785 button (按钮) 收起维护导航
+												786 text (文本) 店铺分类
+												787 text (文本) 平台维护
+												788 text (文本) 显示币种：CNY
+										789 pane (窗格)
+											790 custom (自定义)
+												791 pane (窗格)
+													792 pane (窗格)
+														793 group (组)
+															794 text field (编辑) (settable, string) 搜索分类名称或编号 ID: TextBox
+																795 text (文本) 搜索分类名称或编号
+														796 button (按钮) 刷新
+													797 pane (窗格)
+														798 text (文本)
+													799 list (列表)
+														800 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															801 pane (窗格)
+																802 pane (窗格)
+																	803 button (按钮) 展开采矿业
+																	804 pane (窗格)
+																		805 button (按钮) 采矿业
+																	806 text (文本) 编号 2419 · 已发布 · 排序 0
+														807 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															808 pane (窗格)
+																809 pane (窗格)
+																	810 pane (窗格)
+																		811 button (按钮) 初等教育
+																	812 text (文本) 编号 2904 · 已发布 · 排序 0
+														813 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															814 pane (窗格)
+																815 pane (窗格)
+																	816 button (按钮) 展开电力、热力、燃气及水生产和供应业
+																	817 pane (窗格)
+																		818 button (按钮) 电力、热力、燃气及水生产和供应业
+																	819 text (文本) 编号 2421 · 已发布 · 排序 0
+														820 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															821 pane (窗格)
+																822 pane (窗格)
+																	823 button (按钮) 展开电气机械和器材制造业
+																	824 pane (窗格)
+																		825 button (按钮) 电气机械和器材制造业
+																	826 text (文本) 编号 2518 · 已发布 · 排序 0
+														827 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															828 pane (窗格)
+																829 pane (窗格)
+																	830 button (按钮) 展开房地产业
+																	831 pane (窗格)
+																		832 button (按钮) 房地产业
+																	833 text (文本) 编号 2428 · 已发布 · 排序 0
+														834 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															835 pane (窗格)
+																836 pane (窗格)
+																	837 pane (窗格)
+																		838 button (按钮) 房屋建筑业
+																	839 text (文本) 编号 2719 · 已发布 · 排序 0
+														840 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															841 pane (窗格)
+																842 pane (窗格)
+																	843 button (按钮) 展开纺织服装、服饰业
+																	844 pane (窗格)
+																		845 button (按钮) 纺织服装、服饰业
+																	846 text (文本) 编号 2498 · 已发布 · 排序 0
+														847 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															848 pane (窗格)
+																849 pane (窗格)
+																	850 button (按钮) 展开纺织业
+																	851 pane (窗格)
+																		852 button (按钮) 纺织业
+																	853 text (文本) 编号 2497 · 已发布 · 排序 0
+														854 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															855 pane (窗格)
+																856 pane (窗格)
+																	857 button (按钮) 展开非金属矿物制品业
+																	858 pane (窗格)
+																		859 button (按钮) 非金属矿物制品业
+																	860 text (文本) 编号 2510 · 已发布 · 排序 0
+														861 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															862 pane (窗格)
+																863 pane (窗格)
+																	864 button (按钮) 展开废弃资源综合利用业
+																	865 pane (窗格)
+																		866 button (按钮) 废弃资源综合利用业
+																	867 text (文本) 编号 2522 · 已发布 · 排序 0
+														868 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															869 pane (窗格)
+																870 pane (窗格)
+																	871 pane (窗格)
+																		872 button (按钮) 高等教育
+																	873 text (文本) 编号 2906 · 已发布 · 排序 0
+														874 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															875 pane (窗格)
+																876 pane (窗格)
+																	877 button (按钮) 展开公共管理、社会保障和社会组织
+																	878 pane (窗格)
+																		879 button (按钮) 公共管理、社会保障和社会组织
+																	880 text (文本) 编号 2438 · 已发布 · 排序 0
+														881 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															882 pane (窗格)
+																883 pane (窗格)
+																	884 button (按钮) 展开国际组织
+																	885 pane (窗格)
+																		886 button (按钮) 国际组织
+																	887 text (文本) 编号 2971 · 已发布 · 排序 0
+														888 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															889 pane (窗格)
+																890 pane (窗格)
+																	891 button (按钮) 展开黑色金属冶炼和压延加工业
+																	892 pane (窗格)
+																		893 button (按钮) 黑色金属冶炼和压延加工业
+																	894 text (文本) 编号 2511 · 已发布 · 排序 0
+														895 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															896 pane (窗格)
+																897 pane (窗格)
+																	898 button (按钮) 展开化学纤维制造业
+																	899 pane (窗格)
+																		900 button (按钮) 化学纤维制造业
+																	901 text (文本) 编号 2508 · 已发布 · 排序 0
+														902 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															903 pane (窗格)
+																904 pane (窗格)
+																	905 button (按钮) 展开化学原料和化学制品制造业
+																	906 pane (窗格)
+																		907 button (按钮) 化学原料和化学制品制造业
+																	908 text (文本) 编号 2506 · 已发布 · 排序 0
+														909 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															910 pane (窗格)
+																911 pane (窗格)
+																	912 button (按钮) 展开计算机、通信和其他电子设备制造业
+																	913 pane (窗格)
+																		914 button (按钮) 计算机、通信和其他电子设备制造业
+																	915 text (文本) 编号 2519 · 已发布 · 排序 0
+														916 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															917 pane (窗格)
+																918 pane (窗格)
+																	919 pane (窗格)
+																		920 button (按钮) 技能培训、教育辅助及其他教育
+																	921 text (文本) 编号 2908 · 已发布 · 排序 0
+														922 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															923 pane (窗格)
+																924 pane (窗格)
+																	925 button (按钮) 展开家具制造业
+																	926 pane (窗格)
+																		927 button (按钮) 家具制造业
+																	928 text (文本) 编号 2501 · 已发布 · 排序 0
+														929 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															930 pane (窗格)
+																931 pane (窗格)
+																	932 button (按钮) 展开建筑业
+																	933 pane (窗格)
+																		934 button (按钮) 建筑业
+																	935 text (文本) 编号 2422 · 已发布 · 排序 0
+														936 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															937 pane (窗格)
+																938 pane (窗格)
+																	939 button (按钮) 展开交通运输、仓储和邮政业
+																	940 pane (窗格)
+																		941 button (按钮) 交通运输、仓储和邮政业
+																	942 text (文本) 编号 2424 · 已发布 · 排序 0
+														943 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															944 pane (窗格)
+																945 pane (窗格)
+																	946 button (按钮) 展开金融业
+																	947 pane (窗格)
+																		948 button (按钮) 金融业
+																	949 text (文本) 编号 2427 · 已发布 · 排序 0
+														950 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															951 pane (窗格)
+																952 pane (窗格)
+																	953 button (按钮) 展开金属制品、机械和设备修理业
+																	954 pane (窗格)
+																		955 button (按钮) 金属制品、机械和设备修理业
+																	956 text (文本) 编号 2523 · 已发布 · 排序 0
+														957 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															958 pane (窗格)
+																959 pane (窗格)
+																	960 button (按钮) 展开金属制品业
+																	961 pane (窗格)
+																		962 button (按钮) 金属制品业
+																	963 text (文本) 编号 2513 · 已发布 · 排序 0
+														964 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															965 pane (窗格)
+																966 pane (窗格)
+																	967 button (按钮) 展开酒、饮料和精制茶制造业
+																	968 pane (窗格)
+																		969 button (按钮) 酒、饮料和精制茶制造业
+																	970 text (文本) 编号 2495 · 已发布 · 排序 0
+														971 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															972 pane (窗格)
+																973 pane (窗格)
+																	974 button (按钮) 展开居民服务、修理和其他服务业
+																	975 pane (窗格)
+																		976 button (按钮) 居民服务、修理和其他服务业
+																	977 text (文本) 编号 2433 · 已发布 · 排序 0
+														978 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+															979 pane (窗格)
+																980 pane (窗格)
+																	981 button (按钮) 展开科学研究和技术服务业
+																	982 pane (窗格)
+																		983 button (按钮) 科学研究和技术服务业
+																	984 text (文本) 编号 2430 · 已发布 · 排序 0
+													985 pane (窗格)
+														986 button (按钮) 全部展开
+														987 text (文本) 共 545 个分类 · 当前显示 63 个
+														988 button (按钮) 全部折叠
+											989 pane (窗格)
+												990 group (组)
+													991 text field (编辑) (settable, string) 搜索维护项目 ID: TextBox
+														992 text (文本) 搜索维护项目
+												993 pane (窗格)
+													994 pane (窗格)
+														995 pane (窗格)
+															996 pane (窗格)
+																997 button (按钮) 店铺管理
+																998 text (文本) ▾
+															999 pane (窗格)
+																1000 pane (窗格)
+																	1001 pane (窗格)
+																		1002 button (按钮) 店铺列表
+																	1003 pane (窗格)
+																		1004 button (按钮) 店铺分类
+																	1005 pane (窗格)
+																		1006 button (按钮) 新建店铺 / 初始化状态
+																	1007 pane (窗格)
+																		1008 button (按钮) 平台开店协议
+																	1009 pane (窗格)
+																		1010 button (按钮) 结算属性
+														1011 pane (窗格)
+															1012 pane (窗格)
+																1013 button (按钮) 商品模板
+																1014 text (文本) ▸
+														1015 pane (窗格)
+															1016 pane (窗格)
+																1017 button (按钮) 系统维护
+																1018 text (文本) ▸
+														1019 pane (窗格)
+															1020 pane (窗格)
+																1021 button (按钮) 客户管理
+																1022 text (文本) ▾
+															1023 pane (窗格)
+																1024 pane (窗格)
+																	1025 pane (窗格)
+																		1026 button (按钮) 客户列表
+																	1027 pane (窗格)
+																		1028 button (按钮) 客户角色
+													1029 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+		104 title bar (标题栏)
+			105 menu bar (菜单栏) 系统 ID: MenuBar
+				106 menu item (菜单项目) 系统
+			107 button (按钮) 最小化
+			108 button (按钮) 最大化
+			109 button (按钮) 关闭
+		761 pane (窗格) 主机弹出窗口
+			762 pane (窗格)
+				763 window (窗口) 弹出窗口 Secondary Actions: Raise
+					764 tooltip (工具提示) 店铺分类
+						765 text (文本) 店铺分类
+
+Document text: ```
+街商汇
+Admin
+
+街图
+
+商汇
+
+我的
+
+维护
+店铺分类
+平台维护
+显示币种：CNY
+搜索分类名称或编号
+
+采矿业
+编号 2419 · 已发布 · 排序 0
+初等教育
+编号 2904 · 已发布 · 排序 0
+电力、热力、燃气及水生产和供应业
+编号 2421 · 已发布 · 排序 0
+电气机械和器材制造业
+编号 2518 · 已发布 · 排序 0
+房地产业
+编号 2428 · 已发布 · 排序 0
+房屋建筑业
+编号 2719 · 已发布 · 排序 0
+纺织服装、服饰业
+编号 2498 · 已发布 · 排序 0
+纺织业
+编号 2497 · 已发布 · 排序 0
+非金属矿物制品业
+编号 2510 · 已发布 · 排序 0
+废弃资源综合利用业
+编号 2522 · 已发布 · 排序 0
+高等教育
+编号 2906 · 已发布 · 排序 0
+公共管理、社会保障和社会组织
+编号 2438 · 已发布 · 排序 0
+国际组织
+编号 2971 · 已发布 · 排序 0
+黑色金属冶炼和压延加工业
+编号 2511 · 已发布 · 排序 0
+```

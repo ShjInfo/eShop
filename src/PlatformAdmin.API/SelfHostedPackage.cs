@@ -25,7 +25,7 @@ public sealed class SelfHostedPackage(IConfiguration config,PlatformAdminReposit
         try
         {
             var root=BundleRoot;
-            foreach(var required in new[]{"runtime/ShopHost.Runtime.exe","agent/ShopHost.Agent.exe","Install.ps1","postgres/bin/initdb.exe","postgres/bin/pg_ctl.exe","postgres/bin/postgres.exe","postgres/bin/pg_dump.exe","postgres/VERSION","postgres/vc_redist.x64.exe","postgres/server_license.txt"})
+            foreach(var required in new[]{"runtime/ShopHost.Runtime.exe","agent/ShopHost.Agent.exe","Install.ps1","postgres/bin/initdb.exe","postgres/bin/pg_ctl.exe","postgres/bin/postgres.exe","postgres/bin/pg_dump.exe","postgres/bin/pg_restore.exe","postgres/VERSION","postgres/vc_redist.x64.exe","postgres/server_license.txt"})
                 if(!File.Exists(Path.Combine(root,required)))throw new ShopRegistrationException("通用安装包运行文件尚未发布，请平台维护人员发布。",503);
             var assets=Directory.EnumerateFiles(root,"*",SearchOption.AllDirectories)
                 .Select(path=>(Path:path,Name:Path.GetRelativePath(root,path).Replace('\\','/')))

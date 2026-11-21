@@ -1,0 +1,18 @@
+[
+  {
+    "id": "87c550fe-1ef8-4484-ab18-cf1619505dc9",
+    "createdAt": "2026-11-21T15:53:20.5074892+08:00",
+    "verifiedAt": "2026-11-21T15:54:12.2538914+08:00",
+    "externalCopiedAt": "2026-11-21T15:55:17.4091383+08:00",
+    "primaryHashMatches": true,
+    "externalHashMatches": true
+  },
+  {
+    "id": "d85ccc1b-4e11-480e-be62-31762d999779",
+    "createdAt": "2026-11-21T15:55:42.7164852+08:00",
+    "verifiedAt": "2026-11-21T15:57:06.0000402+08:00",
+    "externalCopiedAt": "2026-11-21T15:55:42.8314509+08:00",
+    "primaryHashMatches": true,
+    "externalHashMatches": true
+  }
+]

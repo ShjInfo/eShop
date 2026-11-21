@@ -1,0 +1,16 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+已为 D:\netmaui\eShop\artifacts\catalog-merchandising-tests-fixed\bin\ClientApp.UnitTests\debug_net10.0\ClientApp.UnitTests.dll 启用测试并行化(Workers: 16，Scope: MethodLevel)
+失败 SearchFiltersPermittedItemsAndSelectionChangesOnePanel (25ms)
+  CollectionAssert.AreEquivalent 失败。集合中元素的数量不匹配。应为: <7>，实际为: <8>。
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.CollectionAssert.AreEquivalent[T](IEnumerable`1 expected, IEnumerable`1 actual, IEqualityComparer`1 comparer, String message) 位于 /_/src/TestFramework/TestFramework/Assertions/CollectionAssert.cs:503
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.CollectionAssert.AreEquivalent(ICollection expected, ICollection actual) 位于 /_/src/TestFramework/TestFramework/Assertions/CollectionAssert.cs:387
+    在 ClientApp.UnitTests.ViewModels.AdminNavigationViewModelTests.SearchFiltersPermittedItemsAndSelectionChangesOnePanel() 位于 D:\netmaui\eShop\tests\ClientApp.UnitTests\ViewModels\AdminNavigationViewModelTests.cs:263
+    在 System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+    在 System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+测试运行摘要: 失败! - D:\netmaui\eShop\artifacts\catalog-merchandising-tests-fixed\bin\ClientApp.UnitTests\debug_net10.0\ClientApp.UnitTests.dll (net10.0|x64)
+  总计: 594
+  失败: 1
+  成功: 593
+  已跳过: 0
+  持续时间: 10s 820ms

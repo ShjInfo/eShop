@@ -1,0 +1,187 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) ID: AppTitle
+				9 custom (自定义)
+					3182 button (按钮) 返回 ID: NavigationViewBackButton
+					10 app bar (应用栏) ID: commandBar
+						3142 text (文本) 备份与数据恢复 ID: title
+					25 custom (自定义)
+						26 pane (窗格)
+							27 group (组) ID: TopNavMenuItemsHost
+								2425 tab item (选项卡项目) (selectable) 街图 ID: navViewItem
+								3183 tab item (选项卡项目) (selectable) 商汇 ID: navViewItem
+								3184 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								3185 tab item (选项卡项目) (selectable) 维护 ID: navViewItem
+						32 group (组) ID: TopFooterMenuItemsHost
+						3186 custom (自定义)
+							3187 pane (窗格)
+								3188 custom (自定义)
+									3189 pane (窗格)
+										3190 pane (窗格)
+											3191 pane (窗格)
+												3192 button (按钮) 收起维护导航
+												3193 text (文本) 店铺列表
+												3194 text (文本) 平台维护
+												3195 text (文本) 显示币种：CNY
+										3196 pane (窗格)
+											3197 custom (自定义)
+												3198 pane (窗格)
+													3199 pane (窗格)
+														3200 text (文本)
+														3888 text (文本) 山海经信息 · 备份与数据恢复
+														3889 text (文本) 数据库损坏先恢复备份；数据完整但账实不符时办理盘点或调整。这里不会直接重置或清空数据库。
+														3890 text (文本) 本机备份：11-21 15:55 隔离恢复验证：11-21 16:23 外部副本：已配置（同步时间见下方备份记录） 恢复密钥：尚未另存，请单独保存
+														3891 button (按钮) 刷新备份状态 ID: BackupRefresh
+														3892 button (按钮) 立即备份 ID: BackupRun
+														3893 text (文本) 备份设置
+														3894 text (文本) 启用自动备份（数据库所在主机运行时执行）
+														3895 button (切换开关) ID: BackupEnabled
+														3896 combo box (组合框) 备份间隔 ID: BackupInterval
+														3897 combo box (组合框) U盘／NAS／云备份 ID: BackupDestination
+														3898 text (文本) 每小时副本保留 7 天；每日副本保留 30 天。U盘请连接数据库所在主机；拔出后本机备份继续，重新插入后补传。外部副本不会自动删除，避免误删最后一份备份。
+														3899 button (按钮) 保存备份设置 ID: BackupSavePolicy
+														3900 text (文本) 存储与权限说明
+														3901 text (文本) 本机归档及外部副本均加密，校验后复制；云连接只使用HTTPS。备份服务持有运行所需密钥，受授权的平台运维技术上仍可能接触数据，这不是平台不可解密的零知识托管。店主可导出恢复密钥；请与主机、备份U盘分开保管，勿发给客服或聊天。云服务费用、地域和保留条款须由店主确认，本程序不会自动购买服务。
+														3902 text (文本) 选择备份存储
+														3903 text (文本) 可选平台托管云备份、平台推荐的第三方服务，或店主已有的服务。选择推荐服务仅填写接入信息，不会开户、购买或上传营业数据；店主确认接入后才启用。已有服务无需更换服务商。
+														3904 text (文本) 平台暂未发布第三方推荐清单。可接入已有S3兼容存储；平台托管项仅在平台实际配置服务后出现。
+														3905 text (文本) 接入店主已有第三方存储
+														3906 text (文本) 使用支持S3接口的服务，填写店主已有的专用桶和访问凭据；其他服务可由平台配置为批准的NAS／挂载目录。接入前测试写入、读取及删除本程序生成的探测对象，不上传店铺数据。不同厂商兼容性以测试结果为准。推荐服务及价格由平台确认，不在此承诺免费或自动开通。
+														3907 text field (编辑) (settable, string) 服务商／自定义名称 ID: BackupCloudServiceName
+														3908 text field (编辑) (settable, string) HTTPS服务端点 ID: BackupCloudEndpoint
+														3909 text field (编辑) (settable, string) 区域 ID: BackupCloudRegion
+														3910 text field (编辑) (settable, string) 专用存储桶 ID: BackupCloudBucket
+														3911 text field (编辑) (settable, string) 本店备份前缀 ID: BackupCloudPrefix
+														3912 text field (编辑) (settable, string) Access Key ID: BackupCloudAccessKey
+														3913 text field (编辑) (settable, string) Secret Key ID: BackupCloudSecretKey
+														3914 button (按钮) (disabled) 测试接入并使用此存储 ID: BackupCloudConnect
+														3915 text (文本) 已有备份
+														3916 text (文本) 11-21 15:55 · 3.79 MB 恢复验证：11-21 16:23 · 外部副本：11-21 15:55
+														3917 button (按钮) 隔离恢复验证（不切换营业库） ID: BackupVerifyd85ccc1b-4e11-480e-be62-31762d999779
+														3918 text (文本) 11-21 15:53 · 3.79 MB 恢复验证：11-21 15:54 · 外部副本：11-21 15:55
+														3919 button (按钮) 隔离恢复验证（不切换营业库） ID: BackupVerify87c550fe-1ef8-4484-ab18-cf1619505dc9
+														3920 text (文本) 数据恢复与期初调整申请
+														3921 text (文本) 平台审核与店主确认分开。批准申请不直接恢复或入账；恢复后先核对，再由平台复核开放营业。期初调整通过原有盘点、资金和凭证业务办理，申请不会重跑首次初始化。
+														3922 button (按钮) 刷新申请进度 ID: RecoveryRefresh
+														3923 text (文本) 本店已有未结束的申请，请在下方查看和处理，勿重复提交。
+														3924 text field (编辑) (settable, string) 本次处理依据／核对结果及关联单据 ID: RecoveryDecisionNote
+														3925 text (文本) 数据库恢复 · 候选恢复已验证，待正式切换 · v4 本机验收：仅验证平台审核、店主确认及隔离候选恢复；不切换营业库，不正式启用，不交割，不修改库存、资金或订单。 平台意见：本机验收：已核对店铺、店主及15:55:42已验证备份，同意仅准备隔离候选恢复。正式切换保持禁用，须店主独立确认，不授权修改营业库、交割或财务入账。 核对结果：尚无
+														3926 text (文本) 当前环境未启用正式恢复切换，可继续查看隔离验证结果。
+														3927 button (按钮) (disabled) 正式切换至已验证的恢复库 ID: RecoveryExecutef43d14a7-0473-4165-9b58-585bfc6c2213
+													3239 scroll bar (滚动条) (settable, float) 垂直 Value: 1411 ID: VerticalScrollBar
+											3240 pane (窗格)
+												3241 group (组)
+													3242 text field (编辑) (settable, string) 搜索维护项目 ID: TextBox
+														3243 text (文本) 搜索维护项目
+												3244 pane (窗格)
+													3245 pane (窗格)
+														3246 pane (窗格)
+															3247 pane (窗格)
+																3248 button (按钮) 店铺管理
+																3249 text (文本) ▾
+															3250 pane (窗格)
+																3251 pane (窗格)
+																	3252 pane (窗格)
+																		3253 button (按钮) 店铺列表
+																	3254 pane (窗格)
+																		3255 button (按钮) 店铺分类
+																	3256 pane (窗格)
+																		3257 button (按钮) 新建店铺 / 初始化状态
+																	3258 pane (窗格)
+																		3259 button (按钮) 平台开店协议
+																	3260 pane (窗格)
+																		3261 button (按钮) 结算属性
+														3262 pane (窗格)
+															3263 pane (窗格)
+																3264 button (按钮) 商品模板
+																3265 text (文本) ▸
+														3266 pane (窗格)
+															3267 pane (窗格)
+																3268 button (按钮) 系统维护
+																3269 text (文本) ▸
+														3270 pane (窗格)
+															3271 pane (窗格)
+																3272 button (按钮) 客户管理
+																3273 text (文本) ▾
+															3274 pane (窗格)
+																3275 pane (窗格)
+																	3276 pane (窗格)
+																		3277 button (按钮) 客户列表
+																	3278 pane (窗格)
+																		3279 button (按钮) 客户角色
+													3280 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+		186 title bar (标题栏)
+			187 menu bar (菜单栏) 系统 ID: MenuBar
+				2364 menu item (菜单项目) 系统
+			189 button (按钮) 最小化
+			190 button (按钮) 最大化
+			191 button (按钮) 关闭
+
+Document text: ```
+备份与数据恢复
+
+街图
+
+商汇
+
+我的
+
+维护
+店铺列表
+平台维护
+显示币种：CNY
+山海经信息 · 备份与数据恢复
+数据库损坏先恢复备份；数据完整但账实不符时办理盘点或调整。这里不会直接重置或清空数据库。
+本机备份：11-21 15:55
+隔离恢复验证：11-21 16:23
+外部副本：已配置（同步时间见下方备份记录）
+恢复密钥：尚未另存，请单独保存
+备份设置
+启用自动备份（数据库所在主机运行时执行）
+每小时副本保留 7 天；每日副本保留 30 天。U盘请连接数据库所在主机；拔出后本机备份继续，重新插入后补传。外部副本不会自动删除，避免误删最后一份备份。
+存储与权限说明
+本机归档及外部副本均加密，校验后复制；云连接只使用HTTPS。备份服务持有运行所需密钥，受授权的平台运维技术上仍可能接触数据，这不是平台不可解密的零知识托管。店主可导出恢复密钥；请与主机、备份U盘分开保管，勿发给客服或聊天。云服务费用、地域和保留条款须由店主确认，本程序不会自动购买服务。
+选择备份存储
+可选平台托管云备份、平台推荐的第三方服务，或店主已有的服务。选择推荐服务仅填写接入信息，不会开户、购买或上传营业数据；店主确认接入后才启用。已有服务无需更换服务商。
+平台暂未发布第三方推荐清单。可接入已有S3兼容存储；平台托管项仅在平台实际配置服务后出现。
+接入店主已有第三方存储
+使用支持S3接口的服务，填写店主已有的专用桶和访问凭据；其他服务可由平台配置为批准的NAS／挂载目录。接入前测试写入、读取及删除本程序生成的探测对象，不上传店铺数据。不同厂商兼容性以测试结果为准。推荐服务及价格由平台确认，不在此承诺免费或自动开通。
+服务商／自定义名称
+HTTPS服务端点
+区域
+专用存储桶
+本店备份前缀
+Access Key
+Secret Key
+已有备份
+11-21 15:55 · 3.79 MB
+恢复验证：11-21 16:23 · 外部副本：11-21 15:55
+11-21 15:53 · 3.79 MB
+恢复验证：11-21 15:54 · 外部副本：11-21 15:55
+数据恢复与期初调整申请
+平台审核与店主确认分开。批准申请不直接恢复或入账；恢复后先核对，再由平台复核开放营业。期初调整通过原有盘点、资金和凭证业务办理，申请不会重跑首次初始化。
+本店已有未结束的申请，请在下方查看和处理，勿重复提交。
+本次处理依据／核对结果及关联单据
+数据库恢复 · 候选恢复已验证，待正式切换 · v4
+本机验收：仅验证平台审核、店主确认及隔离候选恢复；不切换营业库，不正式启用，不交割，不修改库存、资金或订单。
+平台意见：本机验收：已核对店铺、店主及15:55:42已验证备份，同意仅准备隔离候选恢复。正式切换保持禁用，须店主独立确认，不授权修改营业库、交割或财务入账。
+核对结果：尚无
+当前环境未启用正式恢复切换，可继续查看隔离验证结果。
+搜索维护项目
+
+▾
+店铺分类
+新建店铺 / 初始化状态
+平台开店协议
+结算属性
+▸
+客户列表
+客户角色
+```

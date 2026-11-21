@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using eShop.Shop.API;
 using eShop.ServiceDefaults;
 using Microsoft.AspNetCore.Mvc;
+using eShop.Shop.Backups;
 
 eShop.Shop.API.ShopSchemaMigrator.ValidateResources(typeof(Program).Assembly);
 
@@ -14,6 +15,7 @@ builder.Services.AddOwnedResourceAuthorization();
 builder.Services.AddProblemDetails();
 builder.Services.Configure<ShopStorageOptions>(builder.Configuration.GetSection(ShopStorageOptions.SectionName));
 builder.Services.AddScoped<ShopCatalogRepository>();
+builder.AddSingleShopRecovery();
 builder.Services.AddHttpClient("PlatformRegistry",client=>client.Timeout=TimeSpan.FromSeconds(5));
 builder.Services.AddHttpClient("catalog-api", client => client.BaseAddress = new Uri("http://catalog-api"));
 
@@ -34,6 +36,7 @@ app.Use(async (context, next) =>
     { await Results.Problem(ex.Message, statusCode: ex.StatusCode).ExecuteAsync(context); }
 });
 app.UseAuthorization();
+app.MapSingleShopRecovery();
 
 app.UseShopOwnerAuthorization();
 

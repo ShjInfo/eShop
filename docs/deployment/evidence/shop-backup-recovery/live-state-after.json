@@ -1,0 +1,31 @@
+{
+  "Policy": {
+    "Enabled": true,
+    "IntervalMinutes": 60,
+    "HourlyRetentionDays": 7,
+    "DailyRetentionDays": 30,
+    "ExternalTargetId": "approved:本机外部目录验收（非异机）"
+  },
+  "LastSuccessUtc": "2026-11-21T15:55:42.7164852+08:00",
+  "LastVerifiedUtc": "2026-11-21T15:57:06.0000402+08:00",
+  "Error": null,
+  "Cases": [
+    {
+      "Id": "f43d14a7-0473-4165-9b58-585bfc6c2213",
+      "ShopId": 1,
+      "ShopKey": "b1029977-063a-4a1d-b9b2-ef6f048d519e",
+      "OwnerId": "1931ad62-cab9-4157-beae-fc955211fdf4",
+      "Kind": "Restore",
+      "BackupId": "d85ccc1b-4e11-480e-be62-31762d999779",
+      "Reason": "本机验收：仅验证平台审核、店主确认及隔离候选恢复；不切换营业库，不正式启用，不交割，不修改库存、资金或订单。",
+      "State": "Submitted",
+      "Revision": 1,
+      "CreatedAtUtc": "2026-11-21T15:59:23.6961296+08:00",
+      "UpdatedAtUtc": "2026-11-21T15:59:23.6961296+08:00",
+      "PlatformNote": null,
+      "ReviewerId": null,
+      "OwnerConfirmedAtUtc": null,
+      "ResultReference": null
+    }
+  ]
+}

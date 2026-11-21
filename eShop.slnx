@@ -80,6 +80,7 @@
       <Platform Solution="*|ARM64" Project="ARM64" />
       <Platform Solution="*|x64" Project="x64" />
     </Project>
+    <Project Path="src/Shop.Backups/Shop.Backups.csproj" />
     <Project Path="src/ShopAdmin.API/ShopAdmin.API.csproj">
       <Platform Solution="*|ARM32" Project="ARM32" />
       <Platform Solution="*|ARM64" Project="ARM64" />
@@ -203,6 +204,7 @@
       <Platform Solution="*|ARM64" Project="ARM64" />
       <Platform Solution="*|x64" Project="x64" />
     </Project>
+    <Project Path="tests/Shop.Backups.Tests/Shop.Backups.Tests.csproj" />
     <Project Path="tests/Shop.FunctionalTests/Shop.FunctionalTests.csproj">
       <Platform Solution="*|ARM32" Project="ARM32" />
       <Platform Solution="*|ARM64" Project="ARM64" />

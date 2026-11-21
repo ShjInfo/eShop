@@ -261,7 +261,7 @@ public class AdminNavigationViewModelTests
         Assert.HasCount(1,vm.VisibleItems);Assert.AreEqual("agreement",vm.VisibleItems[0].Key);
         vm.SearchText = "店铺管理";
         CollectionAssert.AreEquivalent(
-            new[] { "applications", "shop-categories", "registration", "agreement", "shop-currency", "my-shops", "checkout" },
+            new[] { "applications", "shop-categories", "registration", "agreement", "shop-opening-management", "shop-backups", "shop-currency", "my-shops", "checkout" },
             vm.VisibleItems.Select(item => item.Key).ToArray());
         vm.SearchText="";vm.Select("product-attributes");
         Assert.IsTrue(vm.ShowProductAttributes);Assert.IsFalse(vm.ShowCheckout);Assert.IsFalse(vm.ShowCombinations);

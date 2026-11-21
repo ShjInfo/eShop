@@ -27,3 +27,19 @@ Windows 已观察：顶部为「山海经信息」和 shjinfo，购物车、私�
 证据目录：[evidence/shop-admin-header](evidence/shop-admin-header)。现场仍为原草稿v3、库存流水0、财务期初记录0、库存960；已有1笔历史资金流水未改。未配置真实Logo的首字兜底已验证，本轮没有上传Logo，不能据此声称本轮重新验收了真实图片上传。
 
 本轮不执行库存／财务期初，不保存演示店的新草稿，不更改角色，不安装真机；地图、品牌既有改动保留，华为云443继续搁置。
+
+## 2026-11-21 平台维护页重复标题与返回箭头修复
+
+原因是公共 `AdminNavigationHost` 原来只在店铺经营分支隐藏返回按钮、替换Shell标题栏；平台维护页仍显示Shell的大标题和原生返回箭头，叠加自带维护栏。现在公共宿主对所有维护页统一关闭Shell返回入口；店铺页继续使用店铺品牌顶栏，平台页隐藏Shell导航标题行，保留TabBar和维护栏。已有业务按钮（例如详情页“返回列表”）仍保留。平台详情页的维护栏显示自身标题，备份审核页显示“备份与数据恢复”，不再沿用“店铺列表”。
+
+在主仓库 `D:\netmaui\eShop` 构建Windows Debug，0警告0错误；客户端全量594/594通过。实际已退出旧程序并启动 `artifacts/windows-platform-header/bin/ClientApp/debug_net10.0-windows10.0.19041.0_win-x64/ClientApp.exe`（核对PID28924）。复用本机Admin会话，依次查看维护首页、店铺列表、山海经信息详情和备份审核页，四页窗口顶部均无Shell大标题及向左箭头；维护栏标题与当前页面对应，TabBar和侧栏正常可用。当前停在备份审核页供查看，不需要用户再次重启。
+
+截图、UI树、构建及单测日志见 [evidence/platform-maintenance-header](evidence/platform-maintenance-header)。本节随备份恢复功能一并整理提交；此前工作区的其他店铺布局标记和继续开店设置补漏仍单独保留，不据此声称已全部纳入本次提交。此轮布局复验未操作恢复、期初、账务或店铺状态；地图、品牌既有修改保留，华为云443继续搁置。
+
+### 平台分类页与平台身份顶栏补验
+
+平台「店铺分类」的菜单键为shop-categories，原先被shop-前缀规则误判为店铺经营页，出现“未进入经营店铺”和“退店”。现在明确区分平台店铺分类与店铺商品分类，并以PlatformMaintenance根路由优先限定平台上下文，具有双角色也不引入经营店铺顶栏。进入平台维护页时复用街图／商汇的CustomerHeaderView，显示平台Logo与“街商汇”、当前用户名、平台购物车、消息图标和“退出登录”。平台维护清除当前浏览店铺上下文，待审核店铺只是被查看的资源，不成为当前经营店铺；Shell保留平台TitleView，但不显示原生大标题或返回箭头。此方案替代上节最初直接隐藏平台Shell导航标题行的做法。
+
+实际已启动 `artifacts/windows-platform-category-header/bin/ClientApp/debug_net10.0-windows10.0.19041.0_win-x64/ClientApp.exe`，维护首页和店铺分类页的平台身份与账号操作正常，分类页不再有店铺身份。点击分类页顶部购物车打开平台“购物车”，本次为空；返回分类页后平台顶栏仍正常，没有切店或修改购物车。最终停在分类页。新增两项测试覆盖实际平台菜单及双角色下的平台／店铺商品分类区分，最新主工作区全量596/596通过，Windows构建0警告0错误。
+
+新增证据为 `05-category-before.png`、`06-category-platform-header.png`、`07-platform-cart.png`、`category-final-ui.txt`、`category-client-tests.txt`、`category-windows-build.txt`。原四页截图和594项日志保留为第一阶段记录。此次没有新增／编辑分类、正式启用、切换营业库或操作华为云443；平台品牌沿用现有资源，不修改品牌资产。

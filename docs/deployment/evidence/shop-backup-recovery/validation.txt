@@ -1,0 +1,40 @@
+2026-11-21 / D:\netmaui\eShop / fix/clientapp-release-build
+
+New backup tests: 19 passed, 0 failed, 0 skipped (includes real PostgreSQL temporary-database test).
+Existing ClientApp unit suite: 594 passed, 0 failed, 0 skipped.
+Windows Debug client build: 0 warnings, 0 errors.
+PlatformAdmin.API / ShopHost.Runtime / ShopAdmin.API / Shop.API builds: 0 warnings, 0 errors.
+
+New Windows executable:
+D:\netmaui\eShop\artifacts\backup-client-validation\bin\ClientApp\debug_net10.0-windows10.0.19041.0_win-x64\ClientApp.exe
+
+The existing Windows process (PID 49212 when checked) still runs the older windows-guest-map build.
+No live UI acceptance or backend deployment is claimed for this increment.
+
+PostgreSQL integration fixture:
+- Only a generated eshop_backup_test_<guid> database and generated restore candidates were used.
+- Stock 12, funds 100, WriteMode 1 remained unchanged in the source test database.
+- pg_dump, non-superuser pg_restore, source identity/count/total checks and encrypted external directory copy passed.
+- Candidate creation required platform approval and owner confirmation; default formal-switch setting rejected execution.
+- Generated verification roles were removed; candidate database connections were disabled.
+- Test source/candidate databases and generated temporary files were cleaned up by the test.
+- External test directory was on the same machine; it is not evidence of an offsite/USB/cloud deployment.
+
+No real third-party storage was contacted, no cloud account purchased, no production recovery performed.
+No formal opening, inventory or financial posting was executed on the demo shop.
+Full host-loss import and production switch/rollback acceptance remain pending.
+Huawei cloud 443 remains paused. Existing unrelated map/brand changes were preserved.
+
+FOLLOW-UP LIVE VALIDATION (2026-11-21, Asia/Shanghai):
+PlatformAdmin.API was rebuilt and restarted through Aspire, healthy at local gateway.
+Current Windows executable: artifacts/backup-client-live/bin/ClientApp/debug_net10.0-windows10.0.19041.0_win-x64/ClientApp.exe.
+Real owner shjinfo configured a same-machine external test directory and ran manual backup and isolated restore verification.
+Two encrypted backups and their external copies matched pinned SHA256 hashes.
+Simulated directory disconnect/reconnect displayed offline then available; original directory was restored.
+User manually authenticated Admin, then shjinfo, then Admin again. No passwords or recovery keys were exported into evidence.
+Case f43d14a7-0473-4165-9b58-585bfc6c2213: Submitted -> Approved -> OwnerConfirmed -> ReadyForSwitch (v4).
+Candidate verified at 2026-11-21 16:23:35 +08:00, database exists with connections disabled. No source switch occurred.
+The candidate is intentionally retained and associated with this case; formal switch remains disabled in UI and service.
+Live shop still WriteMode=1, InventoryEnabled=false, draft revision=3, fund transactions=1, funds=100000, opening balances=0, financial opening records=0.
+Full isolated generated-database switch/reconciliation/reopen test added and passed; all 19 backup tests pass, and all 594 client tests pass.
+Actual cloud services, real USB media, owner key export and new-host import remain unaccepted.

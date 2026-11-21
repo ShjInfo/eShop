@@ -12,6 +12,22 @@ namespace ClientApp.UnitTests.ViewModels;
 public class ShopOpeningNavigationTests
 {
     [TestMethod]
+    public void OpeningManagementRemainsInShopDecorationAfterInitialOpeningCompletes()
+    {
+        var vm=new AdminNavigationViewModel();
+        vm.ConfigureAccess(false,true);
+        vm.ConfigureOpeningAccess(new(1,40,0,true,true,"Owner"));
+        var entry=vm.Select("shop-opening-management");
+        Assert.IsNotNull(entry);
+        Assert.AreEqual("店铺管理",entry.Group);
+        Assert.AreEqual("开店与期初管理",entry.Title);
+        Assert.AreEqual("ShopOpeningManagement",entry.Route);
+        vm.SearchText="期初管理";
+        Assert.IsTrue(vm.VisibleItems.Any(item=>item.Key=="shop-opening-management"));
+        Assert.IsNull(vm.Select("shop-finance-inventory-opening"));
+    }
+
+    [TestMethod]
     public void PermanentMenuDoesNotOfferInventoryInitializationEvenThroughSearch()
     {
         var vm=new AdminNavigationViewModel();

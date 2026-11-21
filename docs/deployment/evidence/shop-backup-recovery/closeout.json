@@ -1,0 +1,15 @@
+{
+  "repository": "D:\\netmaui\\eShop",
+  "acceptanceDate": "2026-11-21",
+  "backupTestsPassed": 19,
+  "workspaceClientTestsPassed": 596,
+  "windowsBuildWarnings": 0,
+  "windowsBuildErrors": 0,
+  "realShopRecoveryState": "ReadyForSwitch/v4",
+  "formalOpeningExecuted": false,
+  "liveDatabaseSwitched": false,
+  "cloud443": "paused",
+  "mapAndBrandChanges": "left unstaged",
+  "cloudUsbAndNewHostImport": "not accepted",
+  "currentWindowsExe": "artifacts/windows-platform-category-header/bin/ClientApp/debug_net10.0-windows10.0.19041.0_win-x64/ClientApp.exe"
+}

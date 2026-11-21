@@ -1,0 +1,17 @@
+{
+  "Id": "f43d14a7-0473-4165-9b58-585bfc6c2213",
+  "ShopId": 1,
+  "ShopKey": "b1029977-063a-4a1d-b9b2-ef6f048d519e",
+  "OwnerId": "1931ad62-cab9-4157-beae-fc955211fdf4",
+  "Kind": "Restore",
+  "BackupId": "d85ccc1b-4e11-480e-be62-31762d999779",
+  "Reason": "本机验收：仅验证平台审核、店主确认及隔离候选恢复；不切换营业库，不正式启用，不交割，不修改库存、资金或订单。",
+  "State": "Approved",
+  "Revision": 2,
+  "CreatedAtUtc": "2026-11-21T15:59:23.6961296+08:00",
+  "UpdatedAtUtc": "2026-11-21T16:09:16.5068875+08:00",
+  "PlatformNote": "本机验收：已核对店铺、店主及15:55:42已验证备份，同意仅准备隔离候选恢复。正式切换保持禁用，须店主独立确认，不授权修改营业库、交割或财务入账。",
+  "ReviewerId": "d5a32d50-8f74-4ce5-a9e4-82d9340d54aa",
+  "OwnerConfirmedAtUtc": null,
+  "ResultReference": null
+}

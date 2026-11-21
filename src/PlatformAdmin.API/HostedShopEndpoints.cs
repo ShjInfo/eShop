@@ -146,6 +146,12 @@ public static class HostedShopEndpoints
                 if(await PlatformMessageAccess.CheckAsync(context) is {} denied)return denied;
                 var id=int.Parse(context.Request.RouteValues["shopId"]!.ToString()!,System.Globalization.CultureInfo.InvariantCulture);
                 var repo=context.RequestServices.GetRequiredService<PlatformAdminRepository>();
+                if(!HttpMethods.IsGet(context.Request.Method)&&context.RequestServices.GetService<eShop.Shop.Backups.BackupStore>() is {} recoveryStore&&recoveryStore.HasRecoveryGate())
+                {
+                    var recoveryTarget=await context.RequestServices.GetRequiredService<eShop.Shop.Backups.IBackupTargetProvider>().FindAsync(id,ct);
+                    if(recoveryTarget is not null&&context.RequestServices.GetRequiredService<eShop.Shop.Backups.ShopBackupEngine>().RecoveryReadOnly(recoveryTarget))
+                        return Results.Problem("本店处于恢复核对中，营业写入暂未开放。",statusCode:423);
+                }
                 var endpoint=context.GetEndpoint();
                 var shopOperation=endpoint?.Metadata.GetMetadata<HostedShopOperationMetadata>();
                 var authorization=context.RequestServices.GetRequiredService<IAuthorizationService>();
