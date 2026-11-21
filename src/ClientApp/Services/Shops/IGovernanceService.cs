@@ -14,7 +14,8 @@ public sealed record GovernanceLedger(string Month, decimal Revenue, decimal Cos
 public sealed record GroupBuyingLedger(decimal Procurement, decimal Savings,
     [property: System.Text.Json.Serialization.JsonPropertyName("platform_fee")] decimal PlatformFee);
 
-public sealed record CommitteeProposal(long Id, string Title, string Category, string State, string? Outcome, string? Body, string? LedgerSource, DateOnly? LedgerMonth);
+public sealed record CommitteeProposal(long Id, string Title, string Category, string State, string? Outcome, string? Body, string? LedgerSource, DateOnly? LedgerMonth,
+    int? AuthorShopId = null, string? AuthorShopName = null);
 public sealed record CommitteeTotals(int Eligible, int Participating, int Yes, int No, int Abstain);
 public sealed record CommitteeAudit(string Action, DateTimeOffset CreatedAt, string? BeforeState, string? AfterState);
 public sealed record CommitteeDetail(CommitteeProposal Proposal, CommitteeTotals? Totals, CommitteeAudit[] Timeline,
@@ -25,7 +26,7 @@ public sealed record CommitteeDetail(CommitteeProposal Proposal, CommitteeTotals
 }
 
 public sealed record CommitteeList(CommitteeProposal[] Proposals, bool IsMember);
-public sealed record CommitteeDraft(string Title, string Body, string Category, string? LedgerMonth);
+public sealed record CommitteeDraft(string Title, string Body, string Category, string? LedgerMonth, int? ShopId = null);
 public enum CommitteeAction { Open, Second, StartVoting, Close, Publish }
 
 public interface IGovernanceService
@@ -44,11 +45,8 @@ internal sealed class GovernanceService(HttpClient client, ISettingsService sett
 {
     public async Task<GroupBuyingLedger> GetGroupBuyingLedgerAsync(long clusterId, string month, CancellationToken ct)
     {
-        var gateway = settings.GatewayCatalogEndpointBase;
-        if (string.IsNullOrWhiteSpace(gateway)) gateway = LocalBackendEndpoints.Gateway;
-        using var response = await client.GetAsync(FormattableString.Invariant(
-            $"{gateway.TrimEnd('/')}/platform-admin-api/api/group-buying/public/ledger?clusterId={clusterId}&month={Uri.EscapeDataString(month)}"), ct);
-        response.EnsureSuccessStatusCode();
+        using var response = await SendAsync(HttpMethod.Get, FormattableString.Invariant(
+            $"/ledger?clusterId={clusterId}&month={Uri.EscapeDataString(month)}"), null, ct, groupBuying: true);
         return await response.Content.ReadFromJsonAsync<GroupBuyingLedger>(cancellationToken: ct)
             ?? throw new InvalidDataException("集采账本数据为空。");
     }
@@ -121,13 +119,14 @@ internal sealed class GovernanceService(HttpClient client, ISettingsService sett
         using var response = await SendAsync(HttpMethod.Post, $"/committee/proposals/{id}/vote", JsonContent.Create(new { choice }), ct);
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string suffix, HttpContent? content, CancellationToken ct)
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string suffix, HttpContent? content, CancellationToken ct, bool groupBuying = false)
     {
         var token = await identity.GetAuthTokenAsync();
         if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("请先登录。");
         var gateway = settings.GatewayCatalogEndpointBase;
         if (string.IsNullOrWhiteSpace(gateway)) gateway = LocalBackendEndpoints.Gateway;
-        using var request = new HttpRequestMessage(method, $"{gateway.TrimEnd('/')}/platform-admin-api/api/governance{suffix}") { Content = content };
+        var api = groupBuying ? "group-buying/public" : "governance";
+        using var request = new HttpRequestMessage(method, $"{gateway.TrimEnd('/')}/platform-admin-api/api/{api}{suffix}") { Content = content };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.TryAddWithoutValidation("X-Machine-Id", settings.MachineId);
         var response = await client.SendAsync(request, ct);
@@ -141,7 +140,7 @@ internal sealed class GovernanceService(HttpClient client, ISettingsService sett
             {
                 System.Net.HttpStatusCode.NotFound => suffix.StartsWith("/ledger", StringComparison.Ordinal) ? "该月平台账本尚未发布。" : "未找到提案。",
                 System.Net.HttpStatusCode.Conflict => "当前状态不允许该操作，或已提交过。",
-                System.Net.HttpStatusCode.Forbidden => "只有注册客户可查看平台账本。",
+                System.Net.HttpStatusCode.Forbidden => "仅商家或平台明确授权的角色可查看平台账本。",
                 System.Net.HttpStatusCode.Unauthorized => "登录会话已失效，请重新登录。",
                 _ => $"账本请求失败（HTTP {(int)response.StatusCode}）。"
             }, null, response.StatusCode);
@@ -168,7 +167,7 @@ internal sealed class GovernanceService(HttpClient client, ISettingsService sett
         return response.StatusCode switch
         {
             HttpStatusCode.BadRequest => "提案资料无效，请检查标题、正文和账本月份。",
-            HttpStatusCode.Forbidden => "当前账号无权执行此委员会操作。",
+            HttpStatusCode.Forbidden => "当前账号或本店无权执行此议事会操作。",
             HttpStatusCode.Conflict => "当前提案状态不允许此操作，或操作已提交。请刷新后确认。",
             HttpStatusCode.NotFound => "该提案不存在或当前账号无权查看。",
             HttpStatusCode.Unauthorized => "登录会话已失效，请重新登录。",

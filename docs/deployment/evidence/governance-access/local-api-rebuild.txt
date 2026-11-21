@@ -1,0 +1,17 @@
+Rebuilding resource 'platform-admin-api-asaaknzn'...
+[build] Stopping resource for rebuild...
+✅ Resource 'platform-admin-api-asaaknzn' rebuilt successfully.
+[build] Building project...
+[build] 2026-11-21T12:14:29.8780000Z [sys] Starting process...: Cmd = C:\Program Files\dotnet\dotnet.exe, Args = ["build", "D:\\netmaui\\eShop\\src\\PlatformAdmin.API\\PlatformAdmin.API.csproj", "--configuration", "Debug"]
+[build] 2026-11-21T12:14:31.3260000Z   正在确定要还原的项目…
+[build] 2026-11-21T12:14:31.8840000Z   所有项目均是最新的，无法还原。
+[build] 2026-11-21T12:14:32.3920000Z   Shop.Backups -> D:\netmaui\eShop\artifacts\bin\Shop.Backups\debug\Shop.Backups.dll
+[build] 2026-11-21T12:14:32.5110000Z   eShop.ServiceDefaults -> D:\netmaui\eShop\artifacts\bin\eShop.ServiceDefaults\debug\eShop.ServiceDefaults.dll
+[build] 2026-11-21T12:14:36.0970000Z   PlatformAdmin.API -> D:\netmaui\eShop\artifacts\bin\PlatformAdmin.API\debug\PlatformAdmin.API.dll
+[build] 2026-11-21T12:14:36.1220000Z 
+[build] 2026-11-21T12:14:36.1230000Z 已成功生成。
+[build] 2026-11-21T12:14:36.1230000Z     0 个警告
+[build] 2026-11-21T12:14:36.1230000Z     0 个错误
+[build] 2026-11-21T12:14:36.1230000Z 
+[build] 2026-11-21T12:14:36.1230000Z 已用时间 00:00:05.34
+[build] Build succeeded. Restarting resource...

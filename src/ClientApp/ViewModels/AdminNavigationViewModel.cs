@@ -41,11 +41,13 @@ public partial class AdminNavigationItem(string key,string title,string compactT
 public sealed class AdminNavigationExpansionState
 {
     private readonly Action<string, bool> _save;
+    private bool _platformAffairsExpanded;
     private bool _shopExpanded, _productTemplateExpanded, _systemMaintenanceExpanded, _customerExpanded, _shopProductExpanded, _shopOrderExpanded, _shopFinanceExpanded, _shopCustomerExpanded, _shopPromotionExpanded;
 
     public AdminNavigationExpansionState(Func<string, bool, bool> load=null, Action<string, bool> save=null)
     {
         _save=save;
+        _platformAffairsExpanded=load?.Invoke("AdminPlatformAffairsExpanded",true)??true;
         _shopExpanded=load?.Invoke("AdminShopGroupExpanded",true)??true;
         _productTemplateExpanded=load?.Invoke("AdminProductTemplateGroupExpanded",true)??true;
         _systemMaintenanceExpanded=load?.Invoke("AdminSystemMaintenanceGroupExpanded",true)??true;
@@ -58,6 +60,7 @@ public sealed class AdminNavigationExpansionState
     }
 
     public bool ShopExpanded { get=>_shopExpanded; set=>Set(ref _shopExpanded,value,"AdminShopGroupExpanded"); }
+    public bool PlatformAffairsExpanded { get=>_platformAffairsExpanded; set=>Set(ref _platformAffairsExpanded,value,"AdminPlatformAffairsExpanded"); }
     public bool ProductTemplateExpanded { get=>_productTemplateExpanded; set=>Set(ref _productTemplateExpanded,value,"AdminProductTemplateGroupExpanded"); }
     public bool SystemMaintenanceExpanded { get=>_systemMaintenanceExpanded; set=>Set(ref _systemMaintenanceExpanded,value,"AdminSystemMaintenanceGroupExpanded"); }
     public bool CustomerExpanded { get=>_customerExpanded; set=>Set(ref _customerExpanded,value,"AdminCustomerGroupExpanded"); }
@@ -78,6 +81,9 @@ public sealed class AdminNavigationExpansionState
 public partial class AdminNavigationViewModel : ObservableObject
 {
     private readonly AdminNavigationExpansionState _expansionState;
+    public const string PlatformAffairsGroupKey="shop-platform-affairs";
+    private readonly AdminNavigationItem _platformAffairsGroup=new(PlatformAffairsGroupKey,"平台事务","平台","");
+    [ObservableProperty] private bool _isPlatformAffairsExpanded=true;
     public const string ShopGroupKey = "shop-management";
     public const string ProductTemplateGroupKey="product-template-management";
     public const string SystemMaintenanceGroupKey="system-maintenance";
@@ -145,6 +151,7 @@ public partial class AdminNavigationViewModel : ObservableObject
     public AdminNavigationViewModel(bool expanded=true, AdminNavigationExpansionState expansionState=null)
     {
         _expansionState=expansionState??new();
+        _isPlatformAffairsExpanded=_expansionState.PlatformAffairsExpanded;
         _desktopExpanded=expanded;_isExpanded=expanded;
         _isShopGroupExpanded=_expansionState.ShopExpanded;
         _isProductTemplateGroupExpanded=_expansionState.ProductTemplateExpanded;
@@ -159,6 +166,7 @@ public partial class AdminNavigationViewModel : ObservableObject
     // Cached pages restore the latest choices made in another page's sidebar.
     public void RestoreGroupExpansion()
     {
+        IsPlatformAffairsExpanded=_expansionState.PlatformAffairsExpanded;
         IsShopGroupExpanded=_expansionState.ShopExpanded;
         IsProductTemplateGroupExpanded=_expansionState.ProductTemplateExpanded;
         IsSystemMaintenanceGroupExpanded=_expansionState.SystemMaintenanceExpanded;
@@ -194,6 +202,8 @@ public partial class AdminNavigationViewModel : ObservableObject
         {
             items.Add(new("shop-opening-management","开店与期初管理","期初","店铺管理","ShopOpeningManagement"));
             items.Add(new("shop-backups","备份与数据恢复","备份","店铺管理","ShopBackups"));
+            items.Add(new("shop-governance-committee","商家议事会","议事","平台事务","GovernanceCommittee"));
+            items.Add(new("shop-platform-ledger","平台公开月度账本","账本","平台事务","GovernanceLedger"));
             items.Add(new("shop-currency","货币设定","货币","店铺管理","CurrencySettings"));
             items.Add(new("my-shops","我的店铺与商品","本店","店铺管理","ShopWorkspace?manage=true"));
             if (!platform)
@@ -278,6 +288,8 @@ public partial class AdminNavigationViewModel : ObservableObject
     public void ToggleShopCustomerGroup()=>IsShopCustomerGroupExpanded=!IsShopCustomerGroupExpanded;
     partial void OnIsShopCustomerGroupExpandedChanged(bool value) { _expansionState.ShopCustomerExpanded=value;UpdateItems(); }
     public void ToggleShopPromotionGroup()=>IsShopPromotionGroupExpanded=!IsShopPromotionGroupExpanded;
+    public void TogglePlatformAffairsGroup()=>IsPlatformAffairsExpanded=!IsPlatformAffairsExpanded;
+    partial void OnIsPlatformAffairsExpandedChanged(bool value) { _expansionState.PlatformAffairsExpanded=value;UpdateItems(); }
     partial void OnIsShopPromotionGroupExpandedChanged(bool value) { _expansionState.ShopPromotionExpanded=value;UpdateItems(); }
     public void ToggleSidebar(){IsExpanded=!IsExpanded;if(!IsNarrow)_desktopExpanded=IsExpanded;}
     public void CloseOverlay(){if(IsNarrow)IsExpanded=false;}
@@ -299,6 +311,7 @@ public partial class AdminNavigationViewModel : ObservableObject
         if(revealGroup&&_items.Any(item=>item.Key==key&&item.Group=="财务管理"))IsShopFinanceGroupExpanded=true;
         if(revealGroup&&_items.Any(item=>item.Key==key&&item.Group=="店铺客户管理"))IsShopCustomerGroupExpanded=true;
         if(revealGroup&&_items.Any(item=>item.Key==key&&item.Group=="促销活动"))IsShopPromotionGroupExpanded=true;
+        if(revealGroup&&_items.Any(item=>item.Key==key&&item.Group=="平台事务"))IsPlatformAffairsExpanded=true;
         SelectedKey = key;
         return true;
     }
@@ -448,7 +461,19 @@ public partial class AdminNavigationViewModel : ObservableObject
             _shopPromotionGroup.HasActiveChild=_items.Any(item=>item.Group=="促销活动"&&item.Key==SelectedKey);
             menu.Add(_shopPromotionGroup);
         }
-        menu.AddRange(items.Where(item=>item.Group!="店铺管理"&&item.Group!="商品模板"&&item.Group!="系统维护"&&item.Group!="客户管理"&&item.Group!="商品管理"&&item.Group!="订单管理"&&item.Group!="财务管理"&&item.Group!="店铺客户管理"&&item.Group!="促销活动"));
+        var affairs=items.Where(item=>item.Group=="平台事务").ToArray();
+        if(affairs.Length>0)
+        {
+            _platformAffairsGroup.DisplayTitle=IsExpanded?"平台事务":"平台";
+            _platformAffairsGroup.IsGroupHeader=IsExpanded;
+            _platformAffairsGroup.IsGroupExpanded=IsPlatformAffairsExpanded||query.Length>0;
+            _platformAffairsGroup.IsCompactDisplay=!IsExpanded;
+            SetChildren(_platformAffairsGroup,affairs);
+            _platformAffairsGroup.IsSelected=false;
+            _platformAffairsGroup.HasActiveChild=_items.Any(item=>item.Group=="平台事务"&&item.Key==SelectedKey);
+            menu.Add(_platformAffairsGroup);
+        }
+        menu.AddRange(items.Where(item=>item.Group!="店铺管理"&&item.Group!="商品模板"&&item.Group!="系统维护"&&item.Group!="客户管理"&&item.Group!="商品管理"&&item.Group!="订单管理"&&item.Group!="财务管理"&&item.Group!="店铺客户管理"&&item.Group!="促销活动"&&item.Group!="平台事务"));
         // Do not replace the layout containing the button that is handling Clicked.
         if (!MenuItems.SequenceEqual(menu))
             MenuItems = menu;

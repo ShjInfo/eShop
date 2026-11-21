@@ -5,8 +5,13 @@ using eShop.ClientApp.Services.Shops;
 
 namespace eShop.ClientApp.Views.Governance;
 
-public partial class CommitteeView : ContentPage
+public partial class CommitteeView : ContentPage, IQueryAttributable
 {
+    internal int? ShopId { get; private set; }
+    public void ApplyQueryAttributes(IDictionary<string, object> query)
+    {
+        if (query.TryGetValue("shopId", out var id) && int.TryParse(id?.ToString(), out var shop)) ShopId = shop;
+    }
     private readonly IGovernanceService _service;
     private CommitteeDetail? _detail;
     private bool _updatingPicker;
@@ -47,6 +52,8 @@ public partial class CommitteeView : ContentPage
 
     protected override async void OnAppearing()
     {
+        if (Content is not AdminNavigationHost)
+            AdminNavigationHost.WrapChild(this, "shop-governance-committee", navigateCurrent: true);
         base.OnAppearing();
         await RunAsync(() => RefreshAsync(SelectedId));
     }
@@ -149,7 +156,8 @@ public partial class CommitteeView : ContentPage
             return;
         }
 
-        var summary = $"{p.Title}\n{LabelFor(state)} {LabelFor(p.Outcome)}\n\n{p.Body}";
+        var origin = p.AuthorShopId.HasValue ? $"发起店铺：{p.AuthorShopName}（#{p.AuthorShopId}）" : "历史提案：未记录发起店铺";
+        var summary = $"{p.Title}\n{origin}\n{LabelFor(state)} {LabelFor(p.Outcome)}\n\n{p.Body}";
         if (p.LedgerMonth is { } month) summary += $"\n\n引用账本 {month:yyyy-MM} · {p.LedgerSource}";
         if (detail.Totals is { } totals)
             summary += $"\n\n参与 {totals.Participating}/{totals.Eligible} · 赞成 {totals.Yes} · 反对 {totals.No} · 弃权 {totals.Abstain}";
@@ -194,7 +202,7 @@ public partial class CommitteeView : ContentPage
             }
 
             var ct = _session.Token;
-            var id = await _service.CreateProposalAsync(new CommitteeDraft(title, body, category, month), ct);
+            var id = await _service.CreateProposalAsync(new CommitteeDraft(title, body, category, month, ShopId), ct);
             ct.ThrowIfCancellationRequested();
             DraftTitle.Text = DraftBody.Text = LedgerMonth.Text = "";
             Category.SelectedIndex = 0;

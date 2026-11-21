@@ -21,13 +21,14 @@ internal static partial class GovernanceLedgerEndpoints
     private static async Task<IResult> QueryAsync(HttpContext context, IConfiguration configuration, string month,
         string? format, CancellationToken ct)
     {
-        if (!context.User.IsInRole("Registered") || context.User.IsInRole("Guests")) return Results.Forbid();
+        if (!GovernanceAccess.Registered(context.User)) return Results.Forbid();
+        await using var db = new NpgsqlConnection(configuration.GetConnectionString("platformdb"));
+        if (!await GovernanceAccess.CanReadAsync(context.User, db, null, ledger: true, ct)) return Results.Forbid();
         context.Response.Headers.CacheControl = "no-store";
         var export = context.Request.Path.Value!.EndsWith("/export", StringComparison.OrdinalIgnoreCase);
         if (export && format is not ("csv" or "pdf")) return Results.BadRequest();
         if (!DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out var period)) return Results.BadRequest();
-        await using var db = new NpgsqlConnection(configuration.GetConnectionString("platformdb"));
         var row = await db.QuerySingleOrDefaultAsync<SourceRow>(new CommandDefinition("""
             SELECT revenue,cost,covered_shops AS CoveredShops,eligible_shops AS EligibleShops,
                    service_fee_rate AS ServiceFeeRate,source_reference AS SourceReference,published_at AS PublishedAt

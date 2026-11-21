@@ -4,8 +4,13 @@ using eShop.ClientApp.Services.Shops;
 
 namespace eShop.ClientApp.Views.Governance;
 
-public partial class LedgerView : ContentPage
+public partial class LedgerView : ContentPage, IQueryAttributable
 {
+    internal int? ShopId { get; private set; }
+    public void ApplyQueryAttributes(IDictionary<string, object> query)
+    {
+        if (query.TryGetValue("shopId", out var id) && int.TryParse(id?.ToString(), out var shop)) ShopId = shop;
+    }
     private readonly IGovernanceService _service;
     private string? _loadedMonth;
     private bool _groupBuying;
@@ -17,6 +22,13 @@ public partial class LedgerView : ContentPage
         InitializeComponent();
         MonthPicker.Date = DateTime.UtcNow.AddHours(8).Date;
         MonthPicker.DateSelected += (_, _) => ClearResult();
+    }
+
+    protected override void OnAppearing()
+    {
+        if (Content is not AdminNavigationHost)
+            AdminNavigationHost.WrapChild(this, "shop-platform-ledger", navigateCurrent: true);
+        base.OnAppearing();
     }
 
     private void ClearResult()

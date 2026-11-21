@@ -614,6 +614,12 @@ CREATE TABLE IF NOT EXISTS committee.audit (
     actor text NOT NULL, action text NOT NULL, before_state text, after_state text,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Existing proposals retain unknown origins. New requests must resolve their shop on the server.
+ALTER TABLE committee.proposal ADD COLUMN IF NOT EXISTS shop_id integer REFERENCES dbo.shop(id);
+ALTER TABLE committee.proposal ADD COLUMN IF NOT EXISTS shop_name text;
+ALTER TABLE committee.audit ADD COLUMN IF NOT EXISTS actor_shop_id integer REFERENCES dbo.shop(id);
+ALTER TABLE committee.audit ADD COLUMN IF NOT EXISTS actor_shop_name text;
+CREATE INDEX IF NOT EXISTS ix_committee_proposal_shop ON committee.proposal(shop_id,id);
 CREATE TABLE IF NOT EXISTS dbo.shop_data_export (
     id uuid PRIMARY KEY,
     shop_id int NOT NULL REFERENCES dbo.shop(id),

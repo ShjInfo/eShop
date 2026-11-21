@@ -253,7 +253,8 @@ internal static class GroupBuyingPages
             var detail = "<p>按簇和月份查询已公示数据。Windows 客户端可在「平台公开月度账本 → 集采」查看同一账本。</p>";
             if (clusterId is { } ledgerCluster)
             {
-                var ledger = await GroupBuyingEndpoints.LedgerAsync(config,ledgerCluster,month,ct);
+                var ledger = await GroupBuyingEndpoints.LedgerAsync(context,config,ledgerCluster,month,ct);
+                if (ledger is IStatusCodeHttpResult { StatusCode: 401 or 403 }) return ledger;
                 if (ledger is not IValueHttpResult { Value: IDictionary<string,object> values })
                     return Html(page.Title,form+"<p>月份格式须为 yyyy-MM。</p>",400);
                 detail += $"<dl><dt>采购额</dt><dd>{H(values["procurement"])}</dd><dt>节省额</dt><dd>{H(values["savings"])}</dd><dt>平台服务费</dt><dd>{H(values["platform_fee"])}</dd></dl>";

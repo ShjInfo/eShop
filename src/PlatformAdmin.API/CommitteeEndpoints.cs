@@ -8,7 +8,7 @@ namespace eShop.PlatformAdmin.API;
 internal static class CommitteeEndpoints
 {
     private sealed record MemberInput(string Subject, DateOnly StartsOn, DateOnly EndsOn);
-    private sealed record ProposalInput(string Title, string Body, string Category, string? LedgerMonth);
+    private sealed record ProposalInput(string Title, string Body, string Category, string? LedgerMonth, int? ShopId);
     private sealed record VoteInput(string Choice);
     private sealed record Proposal(long Id, string State, string Author, DateOnly? LedgerMonth, string? LedgerSource, DateTime? LedgerPublishedAt);
     private sealed record LedgerReference(string Source, DateTime PublishedAt);
@@ -30,7 +30,7 @@ internal static class CommitteeEndpoints
     }
 
     private static string Subject(HttpContext c) => c.User.FindFirstValue("sub") ?? c.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
-    private static bool Admin(HttpContext c) => c.User.IsInRole("PlatformAdministrators");
+    private static bool Admin(HttpContext c) => GovernanceAccess.Admin(c.User);
     private static IResult? ReadGuard(HttpContext c) => c.User.IsInRole("Guests") ? Results.Unauthorized() :
         !c.User.IsInRole("Registered") || Subject(c).Length == 0 ? Results.Forbid() : null;
     private static IResult Conflict() => Results.Conflict(new { detail = "当前状态或前置条件不允许此操作。" });
@@ -85,6 +85,8 @@ internal static class CommitteeEndpoints
         await using var db=Connection(config);
         await db.OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
+        var shop = await GovernanceAccess.OwnedShopAsync(c.User, db, tx, input.ShopId, ct);
+        if (shop is null) return Results.Forbid();
         if (!await IsMember(db,tx,subject,ct)) return Results.Forbid();
         if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Length>200 || string.IsNullOrWhiteSpace(input.Body) ||
             input.Body.Length>20000 || input.Category is not ("rule" or "budget" or "fee")) return Results.BadRequest();
@@ -100,10 +102,10 @@ internal static class CommitteeEndpoints
         }
         else if (input.LedgerMonth is not null) return Results.BadRequest();
         var id=await db.ExecuteScalarAsync<long>(new CommandDefinition("""
-            INSERT INTO committee.proposal(title,body,category,author,ledger_month,ledger_source,ledger_published_at)
-            VALUES(@Title,@Body,@Category,@subject,@month,@source,@published) RETURNING id
-            """,new {input.Title,input.Body,input.Category,subject,month,source=ledger?.Source,published=ledger?.PublishedAt},tx,cancellationToken:ct));
-        await Audit(db,tx,id,subject,"create",null,"draft",ct);
+            INSERT INTO committee.proposal(title,body,category,author,ledger_month,ledger_source,ledger_published_at,shop_id,shop_name)
+            VALUES(@Title,@Body,@Category,@subject,@month,@source,@published,@shopId,@shopName) RETURNING id
+            """,new {input.Title,input.Body,input.Category,subject,month,source=ledger?.Source,published=ledger?.PublishedAt,shopId=shop.Id,shopName=shop.Name},tx,cancellationToken:ct));
+        await Audit(db,tx,id,subject,"create",null,"draft",ct,shop);
         await tx.CommitAsync(ct);
         return Results.Ok(new {id,state="draft"});
     }
@@ -117,6 +119,8 @@ internal static class CommitteeEndpoints
         await using var db=Connection(config);
         await db.OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
+        var actorShop = memberAction ? await GovernanceAccess.OwnedShopAsync(c.User, db, tx, null, ct) : null;
+        if (memberAction && actorShop is null) return Results.Forbid();
         if(memberAction && !await IsMember(db,tx,subject,ct))return Results.Forbid();
         var proposal=await db.QuerySingleOrDefaultAsync<Proposal>(new CommandDefinition("""
             SELECT id,state,author,ledger_month AS LedgerMonth,ledger_source AS LedgerSource,ledger_published_at AS LedgerPublishedAt
@@ -156,16 +160,16 @@ internal static class CommitteeEndpoints
                 break;
         }
         if(to!=from)await Exec("UPDATE committee.proposal SET state=@to,outcome=coalesce(@outcome,outcome) WHERE id=@id",new {id,to,outcome});
-        await Audit(db,tx,id,subject,action,from,to,ct);
+        await Audit(db,tx,id,subject,action,from,to,ct,actorShop);
         await tx.CommitAsync(ct);
         return Results.Ok(new {id,state=to,outcome});
     }
 
-    private static Task<int> Audit(NpgsqlConnection db,NpgsqlTransaction tx,long? id,string actor,string action,string? before,string? after,CancellationToken ct) =>
+    private static Task<int> Audit(NpgsqlConnection db,NpgsqlTransaction tx,long? id,string actor,string action,string? before,string? after,CancellationToken ct,GovernanceAccess.Shop? shop=null) =>
         db.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO committee.audit(proposal_id,actor,action,before_state,after_state)
-            VALUES(@id,@actor,@action,@before,@after)
-            """,new {id,actor,action,before,after},tx,cancellationToken:ct));
+            INSERT INTO committee.audit(proposal_id,actor,action,before_state,after_state,actor_shop_id,actor_shop_name)
+            VALUES(@id,@actor,@action,@before,@after,@shopId,@shopName)
+            """,new {id,actor,action,before,after,shopId=shop?.Id,shopName=shop?.Name},tx,cancellationToken:ct));
 
     private static Task<Totals> Count(NpgsqlConnection db,NpgsqlTransaction? tx,long id,CancellationToken ct) =>
         db.QuerySingleAsync<Totals>(new CommandDefinition("""
@@ -179,12 +183,14 @@ internal static class CommitteeEndpoints
     {
         if(ReadGuard(c) is {} denied)return denied;
         await using var db=Connection(config);
+        if (!await GovernanceAccess.CanReadAsync(c.User, db, null, ledger: false, ct)) return Results.Forbid();
         var subject=Subject(c);
         var admin=Admin(c);
         c.Response.Headers["X-Committee-Member"] = await IsMember(db,null,subject,ct) ? "true" : "false";
         c.Response.Headers.CacheControl = "no-store";
         return Results.Ok(await db.QueryAsync(new CommandDefinition("""
-            SELECT id,title,category,state,outcome FROM committee.proposal WHERE (state <> 'draft' OR @admin OR author=@subject)
+            SELECT id,title,category,state,outcome,shop_id AS "authorShopId",shop_name AS "authorShopName"
+            FROM committee.proposal WHERE (state <> 'draft' OR @admin OR author=@subject)
             ORDER BY id DESC LIMIT 100
             """,new {admin,subject},cancellationToken:ct)));
     }
@@ -193,17 +199,21 @@ internal static class CommitteeEndpoints
     {
         if(ReadGuard(c) is {} denied)return denied;
         await using var db=Connection(config);
+        if (!await GovernanceAccess.CanReadAsync(c.User, db, null, ledger: false, ct)) return Results.Forbid();
         var subject=Subject(c);
         var member=await IsMember(db,null,subject,ct);
         var admin=Admin(c);
         var proposal=await db.QuerySingleOrDefaultAsync(new CommandDefinition("""
-            SELECT id,title,body,category,state,outcome,to_char(ledger_month,'YYYY-MM-DD') AS "ledgerMonth",ledger_source AS "ledgerSource"
+            SELECT id,title,body,category,state,outcome,to_char(ledger_month,'YYYY-MM-DD') AS "ledgerMonth",ledger_source AS "ledgerSource",
+                   shop_id AS "authorShopId",shop_name AS "authorShopName"
             FROM committee.proposal WHERE id=@id AND (state<>'draft' OR @admin OR author=@subject)
             """,new {id,admin,subject},cancellationToken:ct));
         if(proposal is null)return Results.NotFound();
         var timeline=await db.QueryAsync(new CommandDefinition("""
             SELECT action,CASE WHEN action<>'vote' THEN actor END actor,created_at AS "createdAt",
-                   before_state AS "beforeState",after_state AS "afterState"
+                   before_state AS "beforeState",after_state AS "afterState",
+                   CASE WHEN action<>'vote' THEN actor_shop_id END AS "actorShopId",
+                   CASE WHEN action<>'vote' THEN actor_shop_name END AS "actorShopName"
             FROM committee.audit WHERE proposal_id=@id ORDER BY id
             """,new {id},cancellationToken:ct));
         var state = (string)((IDictionary<string, object>)proposal)["state"];

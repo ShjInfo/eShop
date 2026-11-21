@@ -4,6 +4,22 @@ namespace ClientApp.UnitTests.ViewModels;
 public class AdminNavigationViewModelTests
 {
     [TestMethod]
+    public void PlatformAffairsKeepsBothPagesUnderOneGroupAndRestoresSelection()
+    {
+        var state=new AdminNavigationExpansionState();
+        var vm=new AdminNavigationViewModel(expansionState:state);vm.ConfigureAccess(false,true);
+        var group=vm.MenuItems.Single(x=>x.Key==AdminNavigationViewModel.PlatformAffairsGroupKey);
+        CollectionAssert.AreEqual(new[]{"shop-governance-committee","shop-platform-ledger"},group.Children.Select(x=>x.Key).ToArray());
+        Assert.IsFalse(vm.MenuItems.Any(x=>x.Key is "shop-governance-committee" or "shop-platform-ledger"));
+        vm.TogglePlatformAffairsGroup();Assert.IsFalse(group.IsGroupExpanded);
+        vm.SetCurrentSection("shop-platform-ledger");Assert.IsTrue(group.IsGroupExpanded);Assert.IsTrue(group.HasActiveChild);
+        vm.TogglePlatformAffairsGroup();
+        var next=new AdminNavigationViewModel(expansionState:state);next.ConfigureAccess(false,true);Assert.IsFalse(next.IsPlatformAffairsExpanded);
+        next.SearchText="议事";
+        Assert.IsTrue(next.MenuItems.Single(x=>x.Key==AdminNavigationViewModel.PlatformAffairsGroupKey).IsGroupExpanded);
+        next.ConfigureAccess(false,false);Assert.IsFalse(next.MenuItems.Any(x=>x.Key==AdminNavigationViewModel.PlatformAffairsGroupKey));
+    }
+    [TestMethod]
     public void ShopTopLevelMenusRespectPermissionsAndSupportSearchAndSelection()
     {
         var vm = new AdminNavigationViewModel();

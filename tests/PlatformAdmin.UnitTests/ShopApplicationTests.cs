@@ -180,12 +180,13 @@ public sealed partial class ShopApplicationTests
         Assert.AreEqual(1, identity.Preflights);
     }
 
-    private static async Task<WebApplication> TestAppAsync(HttpMessageHandler? identityHandler = null, HttpMessageHandler? messageAccessHandler = null,IEnumerable<KeyValuePair<string,string?>>? selfHostingSettings=null,bool network=false,bool dataExports=false)
+    private static async Task<WebApplication> TestAppAsync(HttpMessageHandler? identityHandler = null, HttpMessageHandler? messageAccessHandler = null,IEnumerable<KeyValuePair<string,string?>>? selfHostingSettings=null,bool network=false,bool dataExports=false,bool governance=false)
     {
         var builder = WebApplication.CreateBuilder();
         if(network)builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");else builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Identity:Url"] = "https://identity.example" });
         if(selfHostingSettings is not null)builder.Configuration.AddInMemoryCollection(selfHostingSettings);
+        if(governance)builder.Configuration.AddInMemoryCollection(new Dictionary<string,string?> { ["ConnectionStrings:platformdb"]=ConnectionString });
         builder.Services.AddSingleton(Repository);
         builder.Services.AddSingleton<HostedShopRuntime>();
         if (dataExports) builder.Services.AddShopDataExports();
@@ -209,6 +210,7 @@ public sealed partial class ShopApplicationTests
         app.MapHostedShops();
         if (dataExports) app.MapShopDataExports();
         app.MapNearbyShops();
+        if(governance){app.MapGovernanceLedger();app.MapCommittee();app.MapGroupBuying();}
         await app.StartAsync();
         return app;
     }
@@ -274,6 +276,9 @@ public sealed partial class ShopApplicationTests
                 claims.Add(new(ClaimTypes.Role,"ShopAdministrator"));
                 claims.Add(new(ClaimTypes.Role,"PlatformAdministrators"));
             }
+            if(user=="investor")claims.Add(new(ClaimTypes.Role,"Investors"));
+            if(user=="ledger-reader")claims.Add(new(ClaimTypes.Role,"PlatformLedgerReaders"));
+            if(user=="system-admin")claims.Add(new(ClaimTypes.Role,"Administrators"));
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, "Test")), "Test")));
         }
     }

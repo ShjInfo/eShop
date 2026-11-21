@@ -141,6 +141,8 @@ public partial class AdminNavigationHost : ContentView
     }
 
     private static int? CurrentShopId(ContentPage owner)=>owner is ShopPurchasingView purchasing ? purchasing.ShopId
+        : owner is Governance.CommitteeView committee ? committee.ShopId
+        : owner is Governance.LedgerView ledger ? ledger.ShopId
         : owner is ShopBackupView backup ? backup.ShopId
         : owner is ShopFinancePage finance ? finance.ShopId : owner.BindingContext switch
     {
@@ -191,7 +193,8 @@ public partial class AdminNavigationHost : ContentView
             else if ((operations || key is "shop-currency" or "shop-suppliers" or "shop-coupons" or "shop-bundles"
                 or "shop-product-reviews" or "shop-product-attributes" or "shop-promotion-bundles"
                 or "shop-full-reductions" or "shop-limited-discounts" or "shop-direct-discounts" or "shop-free-offers"
-                or "shop-offer-previews" or "shop-trials" or "shop-lotteries") && currentShop.HasValue)
+                or "shop-offer-previews" or "shop-trials" or "shop-lotteries"
+                or "shop-governance-committee" or "shop-platform-ledger") && currentShop.HasValue)
                 route+=$"{(route.Contains('?') ? '&' : '?')}shopId={currentShop.Value}";
             destination += $"/{route}";
         }
@@ -282,7 +285,7 @@ public partial class AdminNavigationHost : ContentView
             ||key==AdminNavigationViewModel.SystemMaintenanceGroupKey||key==AdminNavigationViewModel.CustomerGroupKey
             ||key==AdminNavigationViewModel.ShopProductGroupKey||key==AdminNavigationViewModel.ShopOrderGroupKey
             ||key==AdminNavigationViewModel.ShopFinanceGroupKey||key==AdminNavigationViewModel.ShopCustomerGroupKey
-            ||key==AdminNavigationViewModel.ShopPromotionGroupKey)
+            ||key==AdminNavigationViewModel.ShopPromotionGroupKey||key==AdminNavigationViewModel.PlatformAffairsGroupKey)
         {
             // The group header is synthetic; it never appears in VisibleItems.
             if (!_navigation.MenuItems.Any(item => item.Key == key))
@@ -295,7 +298,8 @@ public partial class AdminNavigationHost : ContentView
             else if(key==AdminNavigationViewModel.ShopOrderGroupKey)_navigation.ToggleShopOrderGroup();
             else if(key==AdminNavigationViewModel.ShopFinanceGroupKey)_navigation.ToggleShopFinanceGroup();
             else if(key==AdminNavigationViewModel.ShopCustomerGroupKey)_navigation.ToggleShopCustomerGroup();
-            else _navigation.ToggleShopPromotionGroup();
+            else if(key==AdminNavigationViewModel.ShopPromotionGroupKey)_navigation.ToggleShopPromotionGroup();
+            else _navigation.TogglePlatformAffairsGroup();
             return;
         }
         // Children now live under their group header instead of being flattened into

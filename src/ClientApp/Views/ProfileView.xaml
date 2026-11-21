@@ -712,8 +712,6 @@
                 </Grid>
             </Border>
 
-            <Button Text="商家委员会" Command="{Binding OpenGovernanceCommitteeCommand}" />
-            <Button Text="平台公开月度账本" Command="{Binding OpenGovernanceLedgerCommand}" />
 
             <Border IsVisible="{Binding CanApplyShop}" IsEnabled="{Binding ShopApplicationStatus.CanOperate}" Style="{StaticResource InteractiveCardStyle}">
                 <Border.GestureRecognizers>

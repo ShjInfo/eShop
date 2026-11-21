@@ -24,7 +24,7 @@ internal static class GroupBuyingEndpoints
         routes.MapGet("/clusters/{clusterId:long}/campaigns", ListAsync);
         routes.MapGet("/campaigns/{id:long}/reconciliation", ReconcileAsync);
         routes.MapGet("/campaigns/{id:long}/quotes", QuotesAsync);
-        app.MapGet("/api/group-buying/public/ledger", LedgerAsync);
+        app.MapGet("/api/group-buying/public/ledger", LedgerAsync).RequireAuthorization();
         app.MapGroupBuyingPages();
     }
 
@@ -339,8 +339,11 @@ internal static class GroupBuyingEndpoints
             """,new {id},cancellationToken:ct)));
     }
 
-    internal static async Task<IResult> LedgerAsync(IConfiguration config,long clusterId,string month,CancellationToken ct)
+    internal static async Task<IResult> LedgerAsync(HttpContext context,IConfiguration config,long clusterId,string month,CancellationToken ct)
     {
+        if (!GovernanceAccess.Registered(context.User)) return Results.Forbid();
+        await using var accessDb=Open(config);
+        if (!await GovernanceAccess.CanReadAsync(context.User,accessDb,null,ledger:true,ct)) return Results.Forbid();
         if (!DateOnly.TryParseExact(month+"-01","yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture,
             System.Globalization.DateTimeStyles.None,out var period)) return Results.BadRequest();
         await using var db = Open(config);
