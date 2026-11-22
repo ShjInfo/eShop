@@ -6,16 +6,39 @@ public sealed partial class ShopInventoryOpeningView
 {
     private new static Label Text(string text,string id=null)
     {
-        var label=new Label {Text=text,AutomationId=id,FontSize=14,LineHeight=1.2,HorizontalTextAlignment=TextAlignment.Start,
+        var label=new Label {Text=text,AutomationId=id,FontSize=13,LineHeight=1.35,HorizontalTextAlignment=TextAlignment.Start,
             VerticalTextAlignment=TextAlignment.Center,LineBreakMode=LineBreakMode.WordWrap};
         label.SetAppThemeColor(Label.TextColorProperty,Color.FromArgb("#475569"),Color.FromArgb("#CBD5E1"));
         return label;
     }
     private new static Label Heading(string text)
     {
-        var label=Text(text);label.FontSize=18;label.FontAttributes=FontAttributes.Bold;
+        var label=Text(text);label.FontSize=14;label.FontAttributes=FontAttributes.Bold;
         label.SetAppThemeColor(Label.TextColorProperty,Color.FromArgb("#172B3A"),Color.FromArgb("#F1F5F9"));
         return label;
+    }
+    private static Label OpeningCaption(string text,string id=null)
+    {
+        var label=Text(text,id);label.FontSize=12;
+        label.SetAppThemeColor(Label.TextColorProperty,Color.FromArgb("#64748B"),Color.FromArgb("#94A3B8"));
+        return label;
+    }
+    private static Border OpeningPanel(View content,string background="#FFFFFF",string stroke="#E2E8F0")
+    {
+        var panel=new Border {Content=content,Padding=18,Margin=new Thickness(0,4),StrokeThickness=1,
+            StrokeShape=new RoundRectangle {CornerRadius=12}};
+        panel.SetAppThemeColor(BackgroundColorProperty,Color.FromArgb(background),Color.FromArgb("#17212E"));
+        panel.SetAppTheme<Brush>(Border.StrokeProperty,new SolidColorBrush(Color.FromArgb(stroke)),new SolidColorBrush(Color.FromArgb("#334155")));
+        return panel;
+    }
+    private static Border OpeningStatus(string text,string color,string background,string id=null)
+    {
+        var label=Text(text,id);label.FontSize=12;
+        label.SetAppThemeColor(Label.TextColorProperty,Color.FromArgb(color),Color.FromArgb("#E2E8F0"));
+        var badge=new Border {Content=label,Padding=new Thickness(10,5),Margin=new Thickness(0,0,8,4),StrokeThickness=0,
+            StrokeShape=new RoundRectangle {CornerRadius=8}};
+        badge.SetAppThemeColor(BackgroundColorProperty,Color.FromArgb(background),Color.FromArgb("#253141"));
+        return badge;
     }
     private new VerticalStackLayout Field(string label,View input)
     {
@@ -32,7 +55,7 @@ public sealed partial class ShopInventoryOpeningView
     {
         var button=base.Action(text,id,work);
         var primary=id.StartsWith("OpeningNext",StringComparison.Ordinal)||id is "OpeningApply" or "OpeningPreview";
-        button.FontSize=14;button.FontAttributes=FontAttributes.Bold;button.CornerRadius=8;
+        button.FontSize=13;button.FontAttributes=primary?FontAttributes.Bold:FontAttributes.None;button.CornerRadius=8;
         button.Padding=new Thickness(16,10);button.MinimumHeightRequest=42;button.Margin=new Thickness(0,4);
         button.BorderWidth=primary?0:1;
         button.BorderColor=Color.FromArgb("#CBD5E1");
@@ -68,10 +91,10 @@ public sealed partial class ShopInventoryOpeningView
         number.HorizontalTextAlignment=TextAlignment.Center;number.FontSize=15;
         row.Add(new Border {WidthRequest=32,HeightRequest=32,Stroke=accent,StrokeThickness=1,
             BackgroundColor=tint,StrokeShape=new RoundRectangle {CornerRadius=16},Content=number,VerticalOptions=LayoutOptions.Center},0,0);
-        var name=Heading(title);name.FontSize=16;
+        var name=Heading(title);name.FontSize=14;name.FontAttributes=active?FontAttributes.Bold:FontAttributes.None;
         var hint=Text(description);hint.FontSize=12;
         row.Add(new VerticalStackLayout {Spacing=3,VerticalOptions=LayoutOptions.Center,Children={name,hint}},1,0);
-        var state=Text(status);state.TextColor=accent;state.FontSize=12;state.FontAttributes=FontAttributes.Bold;
+        var state=Text(status);state.TextColor=accent;state.FontSize=11;
         row.Add(new Border {Padding=new Thickness(10,4),StrokeThickness=0,BackgroundColor=tint,
             StrokeShape=new RoundRectangle {CornerRadius=10},Content=state,VerticalOptions=LayoutOptions.Center},2,0);
         var arrow=Text(active?"⌃":"⌄");arrow.FontSize=18;arrow.TextColor=accent;
@@ -93,7 +116,9 @@ public sealed partial class ShopInventoryOpeningView
     }
     private static void PolishOpeningInputs(View view)
     {
-        if(view is CheckBox check)
+        if(view is Label label&&label.AutomationId is "OpeningPageCostTotal" or "OpeningBottomCostTotal")
+            label.FontAttributes=FontAttributes.None;
+        else if(view is CheckBox check)
         {check.WidthRequest=40;check.MinimumWidthRequest=40;check.HeightRequest=40;check.MinimumHeightRequest=40;check.Margin=0;check.VerticalOptions=LayoutOptions.Center;}
         else if(view is Entry entry){entry.HorizontalTextAlignment=TextAlignment.Start;entry.MinimumHeightRequest=40;entry.FontSize=14;}
         else if(view is Picker picker){picker.MinimumHeightRequest=40;picker.FontSize=14;}

@@ -35,19 +35,24 @@ public sealed partial class ShopInventoryOpeningView
         Editor.Children.Clear();Rows.Children.Clear();Detail.Children.Clear();_inputs.Clear();
         _date=new DatePicker {AutomationId="OpeningDate",MaximumDate=DateTime.Today,Date=_draft.OpeningDate.ToDateTime(TimeOnly.MinValue)};
         _warehouse=new Entry {AutomationId="OpeningWarehouse",MaxLength=30,Text=WarehouseDisplay(_draft.WarehouseCode)};
-        Editor.Children.Add(Heading($"欢迎开店 · {CurrentOperationsShop.Name}"));
-        Editor.Children.Add(Text("审核已通过。请依次核对库存、订单、资金和往来，最后由店主确认启用；保存草稿不会改变库存、资金余额或营业状态。"));
-        Editor.Children.Add(Text(_draft.SavedAtUtc is {} saved?$"草稿已保存至本店数据库 · {saved.ToLocalTime():MM-dd HH:mm} · 可退出后继续填写":"尚未保存草稿 · 空白表示尚未盘点，0表示实际为零","OpeningDraftStatus"));
+        var welcome=Text("先核对，再安心开店");welcome.FontSize=19;
+        welcome.SetAppThemeColor(Label.TextColorProperty,Color.FromArgb("#1E3A3A"),Color.FromArgb("#E2E8F0"));
+        welcome.Margin=new Thickness(0,2,0,4);Editor.Children.Add(welcome);
+        Editor.Children.Add(Text("依次核对库存、订单、资金和往来，最后由店主确认启用。保存草稿不会改变实际账目或营业状态。"));
+        Editor.Children.Add(OpeningCaption(_draft.SavedAtUtc is {} saved?$"已保存至本店数据库 · {saved.ToLocalTime():MM-dd HH:mm} · 可稍后继续":"尚未保存草稿 · 空白表示未盘点，0表示实际为零","OpeningDraftStatus"));
         ResetFinanceInputs();_activeOpeningCard=null;
         RenderOpeningScan();
         if(_showOpeningScan)return;
         Editor.Children.Add(Text("依次完成以下步骤，可点击标题展开或收起，随时保存后继续。最后核对通过后，再单独确认启用。"));
-        Editor.Children.Add(Action("AI 指导与本店用量（先读平台规则）","OpeningAiOverview",ct=>ShowOpeningAiAsync("review","期初向导整体核对",null,ct)));
-        Editor.Children.Add(Action("设置自动备份及外部副本","OpeningBackupSettings",async ct=>
+        var tools=new FlexLayout {Wrap=Microsoft.Maui.Layouts.FlexWrap.Wrap};
+        var aiHelp=Action("AI 填写指导","OpeningAiOverview",ct=>ShowOpeningAiAsync("review","期初向导整体核对",null,ct));
+        aiHelp.Margin=new Thickness(0,4,8,4);tools.Children.Add(aiHelp);
+        tools.Children.Add(Action("设置自动备份及外部副本","OpeningBackupSettings",async ct=>
         {
             var shop=CurrentOperationsShop;var root=Shell.Current.CurrentItem.CurrentItem.CurrentItem.Route;
             await Shell.Current.GoToAsync($"//Main/{root}/ShopBackups?shopId={shop.Id}&direct={shop.Direct.ToString().ToLowerInvariant()}");
         }));
+        Editor.Children.Add(tools);
         var finance=_draft.Finance;
         var titles=new[]{"启用日期与仓库","录入实物数量与成本","未完成订单","资金余额","往来款项","其他期初项目","汇总核对与启用"};
         var descriptions=new[]{"确认建账日期与库存归属","盘点实物，核对进货成本","核对已有订单、发货与未结款项","按账户核对现金及其他资金","补录应收、应付、预收与预付","登记押金、欠费及预付费用","核对资产负债，确认后正式启用"};
@@ -92,7 +97,6 @@ public sealed partial class ShopInventoryOpeningView
     }
     private void RenderDraftLines(VerticalStackLayout content)
     {
-        content.Children.Add(Heading("录入实物数量与成本"));
         content.Children.Add(Text("请先在商品列表中完成商品资料修改，再回到本处核对并录入实物数量与成本。","OpeningProductEditNotice"));
         content.Children.Add(Text("逐项填写实存数量和进货成本。原有数据仅供参考；缺货商品也需明确填0。草稿允许留空，启用前须全部核对。"));
         content.Children.Add(Action("用原有数量和成本预填（仍需核对）","OpeningPrefill",token=>
@@ -119,7 +123,7 @@ public sealed partial class ShopInventoryOpeningView
     }
     private void RenderDraftReview(VerticalStackLayout content)
     {
-        content.Children.Add(Heading("核对后再启用"));
+        content.Children.Add(Text("请核对以下汇总；确认启用需要另行操作。"));
         RenderOpeningFinanceReview(content);
         content.Children.Add(Text($"启用日期 {_draft.OpeningDate:yyyy-MM-dd} · 仓库 {WarehouseDisplay(_draft.WarehouseCode)}\n商品 {_draft.Lines.Count} 项 · 已核对 {_draft.Lines.Count(l=>l.Confirmed&&l.Quantity.HasValue&&l.UnitCost.HasValue)} 项 · 成本合计 {_draft.Lines.Sum(l=>(l.Quantity??0)*(l.UnitCost??0)):N2}"));
         content.Children.Add(Action("保存并核对汇总（不启用）","OpeningPreview",async token=>
