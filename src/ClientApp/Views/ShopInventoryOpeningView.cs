@@ -16,7 +16,7 @@ public sealed partial class ShopInventoryOpeningView : ShopFinancePage
     private int _ordersPage;
 
     public ShopInventoryOpeningView(ShopRegistrationService service,IShopService direct)
-        :base(service,direct,HelpKeys.InventoryOpening,"店主开店向导",paginated:false) { }
+        :base(service,direct,HelpKeys.InventoryOpening,"店主开店向导",paginated:false) { _aiGuidance=service; }
     protected override void ResetShop()
     {
         _preview=null;_state=null;_ordersPage=0;_warehouse.Text="主仓库";ResetWizard();

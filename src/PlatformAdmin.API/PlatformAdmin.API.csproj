@@ -2,6 +2,7 @@
   <ItemGroup><ProjectReference Include="../Shop.Backups/Shop.Backups.csproj"/></ItemGroup>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <UserSecretsId>eshop-platform-ai-local</UserSecretsId>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Platforms>AnyCPU;ARM32;x64;ARM64</Platforms>
@@ -26,6 +27,8 @@
   <ItemGroup><Content Include="AgreementTemplate.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="Schema.sql" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="QuotaSchema.sql" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="AiGuidance.Schema.sql" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/ShopAiGuidanceContracts.cs" Link="ShopAiGuidanceContracts.cs" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="PlatformAdmin.UnitTests" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="HostedCommerce.Schema.sql" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="StoreCommerceContracts.cs" /></ItemGroup>

@@ -36,6 +36,7 @@ public sealed partial class ShopInventoryOpeningView
         Editor.Children.Add(Text("审核已通过。请依次核对库存、订单、资金和往来，最后由店主确认启用；保存草稿不会改变库存、资金余额或营业状态。"));
         Editor.Children.Add(Text(_draft.SavedAtUtc is {} saved?$"草稿已保存至本店数据库 · {saved.ToLocalTime():MM-dd HH:mm} · 可退出后继续填写":"尚未保存草稿 · 空白表示尚未盘点，0表示实际为零","OpeningDraftStatus"));
         Editor.Children.Add(Text("依次完成以下步骤，可点击标题展开或收起，随时保存后继续。最后核对通过后，再单独确认启用。"));
+        Editor.Children.Add(Action("AI 指导与本店用量（先读平台规则）","OpeningAiOverview",ct=>ShowOpeningAiAsync("review","期初向导整体核对",null,ct)));
         Editor.Children.Add(Action("设置自动备份及外部副本","OpeningBackupSettings",async ct=>
         {
             var shop=CurrentOperationsShop;var root=Shell.Current.CurrentItem.CurrentItem.CurrentItem.Route;

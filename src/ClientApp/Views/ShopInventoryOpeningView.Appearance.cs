@@ -17,11 +17,16 @@ public sealed partial class ShopInventoryOpeningView
         label.SetAppThemeColor(Label.TextColorProperty,Color.FromArgb("#172B3A"),Color.FromArgb("#F1F5F9"));
         return label;
     }
-    private new static VerticalStackLayout Field(string label,View input)
+    private new VerticalStackLayout Field(string label,View input)
     {
         SemanticProperties.SetDescription(input,label);
         var caption=Text(label);caption.FontSize=13;
-        return new VerticalStackLayout {Spacing=6,Children={caption,input}};
+        var header=new Grid {ColumnDefinitions=[new(GridLength.Star),new(GridLength.Auto)],ColumnSpacing=8};
+        header.Add(caption);
+        var ai=Action("AI",$"OpeningAiField{AiFieldKey(label)}",ct=>ShowOpeningAiAsync(AiFieldKey(label),label,input,ct));
+        ai.Padding=new Thickness(9,2);ai.MinimumHeightRequest=28;ai.FontSize=12;ai.Margin=0;
+        ToolTipProperties.SetText(ai,"依据平台规则指导填写，不自动修改");header.Add(ai,1,0);
+        return new VerticalStackLayout {Spacing=6,Children={header,input}};
     }
     private new Button Action(string text,string id,Func<CancellationToken,Task> work)
     {

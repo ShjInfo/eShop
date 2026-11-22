@@ -1,0 +1,4 @@
+BEGIN
+{"id":1,"writemode":1,"inventoryenabled":false,"rowversion":3}
+05c76a01e67fa284df4904b6813fc446
+COMMIT

@@ -1,0 +1,114 @@
+BEGIN
+[
+    {
+        "rates": {
+            "cache": 0.030000000000,
+            "input": 0.150000000000,
+            "output": 1.500000000000
+        },
+        "state": "Completed",
+        "answer": {
+            "Model": "qwen-flash",
+            "Rules": [
+                {
+                    "Id": "FUNDS",
+                    "Text": "当前实现的资金输入表示启用时实际余额，按该输入与系统当前余额的差额调整，不能用它直接冲减期初后合法投入。历史接入须先核对期初资金与期初后流水，现有不支持的路径必须说明并保持拦截，不自动填零。",
+                    "Title": "资金与期间口径",
+                    "Source": "ShopOpeningFinance.ApplyFinanceAsync／待完善的存量接入边界"
+                },
+                {
+                    "Id": "BALANCES",
+                    "Text": "仅补录本系统未记录的历史未结款项，按原单据及未结余额，不按原订单全额。应收、应付、预付、预收、押金和费用分别核对；原单据不得重复；已结清历史费用只留说明，不再次支出。",
+                    "Title": "往来与其他项目",
+                    "Source": "ShopOpeningFinance.ValidateFinanceDraft"
+                },
+                {
+                    "Id": "EQUITY",
+                    "Text": "累计净资产=已核对的期初资产减期初负债，允许负数。核对差额须为0，但不得为凑平任意改金额；系统计算值不是对历史日期归属的自动认定。金额与借贷校验以程序为准。",
+                    "Title": "净资产及计算",
+                    "Source": "ShopOpeningFinance.SummarizeFinance"
+                }
+            ],
+            "Usage": {
+                "InputTokens": 5326,
+                "OutputTokens": 231,
+                "CachedInputTokens": 0
+            },
+            "Advice": "根据平台规则，期初向导需在确认账目与库存后完成核对。当前系统显示已确认的应收账款32,400元、应付费用3,500元，以及一笔100,000元的现金入账（已过账），但未明确说明是否已完成所有应收/应付项的核对及期初余额的确认。请确认这些项目是否均已真实发生并经核实。",
+            "Notice": "依据已保存草稿 v8及平台规则；仅为建议。费用为未抵扣优惠的标价预估，未向店铺扣款。",
+            "Source": "Model",
+            "Provider": "Qwen",
+            "Questions": [
+                "期初应收账款32,400元和应付费用3,500元是否有对应的原始凭证或业务依据？",
+                "系统中‘已过账’的两笔凭证（100,000元现金收入）是否为本期期初实际到账资金？是否属于期初资金来源？",
+                "是否存在其他未在系统中体现的应收款、应付款或历史遗留未结清事项？"
+            ],
+            "RequestId": "d5caf813-9372-4856-868b-cca0b961c6a5",
+            "ShopCharge": 0,
+            "RulesVersion": "opening-rules-2026-11-22.1",
+            "EstimatedCost": 0.0011454
+        },
+        "shopId": 1,
+        "beijingTime": "2026-11-22T12:25:49.666522",
+        "priceVersion": "qwen-flash-beijing-le128k-2026-11-22"
+    },
+    {
+        "rates": {
+            "cache": 0.030000000000,
+            "input": 0.150000000000,
+            "output": 1.500000000000
+        },
+        "state": "Completed",
+        "answer": {
+            "Model": "qwen-flash",
+            "Rules": [
+                {
+                    "Id": "DATE",
+                    "Text": "财务期初使用建账月份1日，以北京时间00:00为界。日期在期初后不等于科目及资产归属正确，须核对发生日期、凭证日期、科目和余额衔接。当前实现仍拦截已有当期流水或已过账业务后直接叠加首次期初；禁止建议删流水、改日期或清空余额绕过。",
+                    "Title": "期初日期与前后账",
+                    "Source": "ShopOpeningFinance.ValidateFinanceStateAsync"
+                },
+                {
+                    "Id": "FUNDS",
+                    "Text": "当前实现的资金输入表示启用时实际余额，按该输入与系统当前余额的差额调整，不能用它直接冲减期初后合法投入。历史接入须先核对期初资金与期初后流水，现有不支持的路径必须说明并保持拦截，不自动填零。",
+                    "Title": "资金与期间口径",
+                    "Source": "ShopOpeningFinance.ApplyFinanceAsync／待完善的存量接入边界"
+                },
+                {
+                    "Id": "EQUITY",
+                    "Text": "累计净资产=已核对的期初资产减期初负债，允许负数。核对差额须为0，但不得为凑平任意改金额；系统计算值不是对历史日期归属的自动认定。金额与借贷校验以程序为准。",
+                    "Title": "净资产及计算",
+                    "Source": "ShopOpeningFinance.SummarizeFinance"
+                },
+                {
+                    "Id": "CORRECTION",
+                    "Text": "原已过账凭证不可直接修改。更正申请须原因、原单引用、日期、差额分录，由另一名本店店主或会计复核，再由店主确认入账。科目重分类不得包含资金科目或重复收付款；关联订单、核销、红冲等业务须统一处理。备注称本金但凭证贷应收时，先核实业务性质，再走审计更正，不直接改账。",
+                    "Title": "前账科目更正",
+                    "Source": "ShopVoucherCorrections／voucher-account-correction.md"
+                }
+            ],
+            "Usage": {
+                "InputTokens": 5917,
+                "OutputTokens": 253,
+                "CachedInputTokens": 0
+            },
+            "Advice": "根据规则，期初日期为2026-11-01，11月12日的10万元为期初后投入资金，需通过凭证入账。当前系统中已有该笔资金的借贷分录（1001库存现金借方10万，1122应收账款贷方10万），但未确认其与期初状态的一致性。不能直接将期初现金填0并启用，必须先核对期初资产、负债及权益是否平衡，且差额应为0。若存在差异，须按规则进行前账科目更正，而非直接修改金额。",
+            "Notice": "依据已保存草稿 v8及平台规则；仅为建议。费用为未抵扣优惠的标价预估，未向店铺扣款。",
+            "Source": "Model",
+            "Provider": "Qwen",
+            "Questions": [
+                "请确认11月12日的10万元投入是否已由店长或会计复核确认？",
+                "当前系统中的期初现金余额是否为0？如非0，该金额来源为何？",
+                "是否有其他未记录的历史应收/应付事项需在期初时补录？"
+            ],
+            "RequestId": "70c13ead-e2fd-41c3-838a-7c7f6880dbc9",
+            "ShopCharge": 0,
+            "RulesVersion": "opening-rules-2026-11-22.1",
+            "EstimatedCost": 0.00126705
+        },
+        "shopId": 1,
+        "beijingTime": "2026-11-22T12:28:09.328902",
+        "priceVersion": "qwen-flash-beijing-le128k-2026-11-22"
+    }
+]
+COMMIT

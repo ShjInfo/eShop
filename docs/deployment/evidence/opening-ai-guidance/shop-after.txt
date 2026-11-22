@@ -1,0 +1,12 @@
+BEGIN
+shop|{"id":1,"writemode":1,"inventoryenabled":false,"rowversion":3}
+fund|1|8dd3ae78aa2a20b940b1d375ab5785e6
+voucher|1|05c76a01e67fa284df4904b6813fc446
+audit|Create|2
+audit|Open|1
+audit|Post|1
+audit|Save|8
+audit|SetWriteMode|1
+audit|Update|1
+draft|8
+COMMIT
