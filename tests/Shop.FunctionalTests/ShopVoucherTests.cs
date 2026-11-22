@@ -51,8 +51,35 @@ public sealed partial class ShopProcurementTests
     });
 
     [TestMethod]
+    public Task VoucherFindingsReadReceiptEvidenceWithoutFlaggingOrdinaryCollections() => WithApiAsync(async (db, client, _) =>
+    {
+        var account = await db.ExecuteScalarAsync<long>("SELECT Id FROM dbo.FundAccount WHERE Kind=0");
+        var capital = await ReadAsync<ShopFundTransaction>(client, HttpMethod.Post, Funds + "/receipts",
+            new ShopFundPost(Guid.NewGuid(), account, 100000, Remark: "投入本金"));
+        var ordinary = await ReadAsync<ShopFundTransaction>(client, HttpMethod.Post, Funds + "/receipts",
+            new ShopFundPost(Guid.NewGuid(), account, 50, Remark: "收回客户欠款"));
+        var vouchers = await ReadAsync<ShopVoucherPage>(client, HttpMethod.Get, VoucherPath);
+        var capitalVoucher = vouchers.Items.Single(v => v.SourceId == capital.TransactionKey);
+        var detail = await ReadAsync<ShopVoucherDetail>(client, HttpMethod.Get, $"{VoucherPath}/{capitalVoucher.VoucherKey}");
+        Assert.IsNotNull(detail.Finding);
+        Assert.Contains("投入本金", detail.Finding.Evidence);
+        Assert.Contains("1122", detail.Finding.Evidence);
+        Assert.Contains("100,000.00", detail.Finding.Evidence);
+        Assert.Contains("收回客户欠款", detail.Finding.Explanation);
+        Assert.IsTrue(detail.Lines.All(line => !string.IsNullOrWhiteSpace(line.AccountName)));
+        var ordinaryVoucher = vouchers.Items.Single(v => v.SourceId == ordinary.TransactionKey);
+        Assert.IsNull((await ReadAsync<ShopVoucherDetail>(client, HttpMethod.Get,
+            $"{VoucherPath}/{ordinaryVoucher.VoucherKey}")).Finding);
+        // Inspecting a finding must not post adjustments or alter the underlying receipt.
+        Assert.AreEqual(2L, await db.ExecuteScalarAsync<long>("SELECT count(*) FROM dbo.Voucher"));
+        Assert.AreEqual(100000m, await db.ExecuteScalarAsync<decimal>(
+            "SELECT Amount FROM dbo.FundTransaction WHERE TransactionKey=@TransactionKey", capital));
+    });
+
+    [TestMethod]
     public Task VouchersValidateDraftReplayPeriodAndCrossPeriodReversal() => WithApiAsync(async (db, client, _) =>
     {
+        await db.ExecuteAsync("UPDATE dbo.Account SET Name='自定义现金科目' WHERE AccountCode='1001'");
         var current = DateOnly.FromDateTime(DateTime.UtcNow);
         var previous = new DateOnly(current.Year,current.Month,1).AddMonths(-1);
         var request = new ShopVoucherDraft(Guid.NewGuid(), previous,
@@ -63,6 +90,8 @@ public sealed partial class ShopProcurementTests
         var draft = await ReadAsync<ShopVoucherDetail>(client, HttpMethod.Post, VoucherPath, request);
         Assert.AreEqual(0, draft.Header.Status);
         Assert.IsNull(draft.Header.VoucherNumber);
+        Assert.AreEqual("自定义现金科目",draft.Lines.Single(line=>line.AccountCode=="1001").AccountName);
+        Assert.IsTrue(draft.Lines.All(line=>!string.IsNullOrWhiteSpace(line.AccountName)));
         Assert.AreEqual(draft.Header, (await ReadAsync<ShopVoucherDetail>(client, HttpMethod.Post, VoucherPath, request)).Header);
         await ErrorAsync(client, HttpMethod.Post, VoucherPath, 409, "duplicate_request", request with { Memo = "different" });
         var path = $"{VoucherPath}/{request.VoucherKey}";
@@ -71,6 +100,7 @@ public sealed partial class ShopProcurementTests
             ReadAsync<ShopVoucherDetail>(client, HttpMethod.Post, path + "/post", key: "voucher-post")));
         Assert.IsTrue(posted.All(row => row.Header == posted[0].Header));
         Assert.AreEqual(1, posted[0].Header.Status);
+        Assert.AreEqual("自定义现金科目",posted[0].Lines.Single(line=>line.AccountCode=="1001").AccountName);
         Assert.IsTrue(posted[0].Header.VoucherNumber!.StartsWith("VC", StringComparison.Ordinal));
         var unposted = await ReadAsync<ShopVoucherDetail>(client, HttpMethod.Post, VoucherPath, request with { VoucherKey = Guid.NewGuid() });
         await db.ExecuteAsync("""
@@ -81,6 +111,7 @@ public sealed partial class ShopProcurementTests
         var reversal = await ReadAsync<ShopVoucherDetail>(client, HttpMethod.Post, path + "/reverse", new ShopVoucherReversal("test"),
             "voucher-reverse");
         Assert.IsTrue(reversal.Header.IsReversal);
+        Assert.AreEqual("自定义现金科目",reversal.Lines.Single(line=>line.AccountCode=="1001").AccountName);
         Assert.AreEqual<long?>(draft.Header.Id, reversal.Header.ReversalOfVoucherId);
         Assert.AreNotEqual(draft.Header.PeriodId, reversal.Header.PeriodId);
         Assert.AreEqual(posted[0].Lines[0].Debit, reversal.Lines[0].Credit);

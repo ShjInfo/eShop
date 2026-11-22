@@ -9,7 +9,8 @@ public sealed record ShopVoucherHeader(long Id, Guid VoucherKey, string? Voucher
     long PeriodId, string SourceType, Guid SourceId, int Status, decimal TotalDebit, decimal TotalCredit,
     bool IsReversal, long? ReversalOfVoucherId, DateTime? PostedOnUtc, Guid? PostedBy, string? Memo);
 public sealed record ShopVoucherEntry(int LineNo, long AccountId, string AccountCode, decimal Debit, decimal Credit,
-    string CurrencyCode, long? SupplierId, long? CustomerId, long? ProductId, long? WarehouseId, string? AuxiliaryKey, string? Summary);
-public sealed record ShopVoucherDetail(ShopVoucherHeader Header, ShopVoucherEntry[] Lines);
+    string CurrencyCode, long? SupplierId, long? CustomerId, long? ProductId, long? WarehouseId, string? AuxiliaryKey, string? Summary,
+    string? AccountName = null);
+public sealed record ShopVoucherFinding(string Title, string Evidence, string Explanation, string NextStep);
+public sealed record ShopVoucherDetail(ShopVoucherHeader Header, ShopVoucherEntry[] Lines, ShopVoucherFinding? Finding = null);
 public sealed record ShopVoucherPage(int PageIndex, int PageSize, long Total, ShopVoucherHeader[] Items);
-

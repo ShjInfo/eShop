@@ -59,6 +59,20 @@ public abstract class ShopAccountingPage : ShopFinancePage
     protected static string PeriodLabel(ShopAccountingPeriod period) =>
         period is null ? "期间尚未建立" : period.Status == 0 ? "期间开放" : "期间已结账 · 只读";
     protected static string VoucherStatus(int status) => status switch { 0 => "草稿", 2 => "已红冲", _ => "已过账" };
+    protected static string VoucherSource(string source) => source switch
+    {
+        "Manual" => "手工凭证", "ManualReceipt" => "手工收款", "ManualPayment" => "手工付款",
+        "Opening" => "期初", "Adjustment" => "冲销", "AccountCorrection" => "科目审计更正",
+        "PurchasePayment" => "采购付款", "GoodsReceipt" or "PurchaseReceipt" => "采购入库", "PurchaseReturn" => "采购退货",
+        "SalesDelivery" or "SalesShipment" => "销售出库", "SalesReturn" => "销售退货", "Refund" => "退款",
+        "Settlement" => "平台结算", "PosSale" => "收银销售", "PosRefund" => "收银退款",
+        "InventoryAdjustment" => "库存调整", "Stocktake" or "InventoryCount" => "库存盘点",
+        "StockTransfer" => "库存调拨", "CostAdjustment" => "成本调整",
+        _ => source
+    };
+    private static string VoucherAuxiliary(string key) =>
+        key?.StartsWith("fund:", StringComparison.Ordinal) == true
+            ? $"资金账户编号：{key[5..]}" : string.IsNullOrWhiteSpace(key) ? "" : $"辅助项：{key}";
     protected static string RetryKey(string value) =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));
 
@@ -67,12 +81,93 @@ public abstract class ShopAccountingPage : ShopFinancePage
         Detail.Children.Clear();
         var header = voucher.Header;
         Detail.Children.Add(Heading($"{header.VoucherNumber ?? "手工草稿"} · {header.VoucherDate} · {VoucherStatus(header.Status)}"));
-        Detail.Children.Add(Text($"{header.SourceType} · {header.SourceId} · {header.Memo}"));
+        if (voucher.Finding is {} finding)
+        {
+            var body = new VerticalStackLayout { Spacing = 7 };
+            body.Children.Add(Heading(finding.Title));
+            body.Children.Add(Text($"发现依据：{finding.Evidence}"));
+            body.Children.Add(Text($"问题说明：{finding.Explanation}"));
+            body.Children.Add(Text($"处理建议：{finding.NextStep}"));
+            Detail.Children.Add(new Border { Padding = 14, Stroke = Color.FromArgb("#F59E0B"),
+                BackgroundColor = Color.FromArgb("#FFFBEB"), Content = body, AutomationId = "VoucherFinding" });
+        }
+        Detail.Children.Add(Text($"来源：{VoucherSource(header.SourceType)} · 来源单号：{header.SourceId} · {header.Memo}"));
         if (header.IsReversal)
             Detail.Children.Add(Text($"红冲原凭证 ID {header.ReversalOfVoucherId}"));
-        Detail.Children.Add(Text($"合计借 {Money(header.TotalDebit)}  贷 {Money(header.TotalCredit)}"));
-        foreach (var line in voucher.Lines)
-            Detail.Children.Add(Text($"{line.LineNo}  {line.AccountCode}  借 {Money(line.Debit)}  贷 {Money(line.Credit)}  {line.CurrencyCode}  {line.AuxiliaryKey}  {line.Summary}"));
+        Detail.Children.Add(Heading("T 型分录 · 左借右贷"));
+        Detail.Children.Add(Text("仅展示本张凭证的发生额，不代表账户累计余额。"));
+        Detail.Children.Add(VoucherTAccounts(voucher.Lines));
+        Detail.Children.Add(Text($"凭证合计  借方 {Money(header.TotalDebit)}  ·  贷方 {Money(header.TotalCredit)}"));
+    }
+
+    private View VoucherTAccounts(ShopVoucherEntry[] lines)
+    {
+        var cards = lines.GroupBy(line => (line.AccountId, line.CurrencyCode))
+            .Select(group => VoucherTAccount(group.ToArray())).ToArray();
+        var layout = new Grid { ColumnSpacing = 16, RowSpacing = 16, AutomationId = "VoucherTAccounts" };
+        var columns = 0;
+        void Arrange(int count)
+        {
+            if (columns == count) return;
+            columns = count;
+            layout.ColumnDefinitions.Clear();
+            for (var i = 0; i < count; i++) layout.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            layout.RowDefinitions.Clear();
+            for (var i = 0; i < (cards.Length + count - 1) / count; i++)
+                layout.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            for (var i = 0; i < cards.Length; i++)
+            {
+                Grid.SetRow(cards[i], i / count);
+                Grid.SetColumn(cards[i], i % count);
+            }
+        }
+        foreach (var card in cards) layout.Children.Add(card);
+        Arrange(1);
+        layout.SizeChanged += (_, _) => Arrange(layout.Width >= 760 ? 2 : 1);
+        return layout;
+    }
+
+    private View VoucherTAccount(ShopVoucherEntry[] lines)
+    {
+        var account = lines[0];
+        var ink = Color.FromArgb("#334155");
+        var body = new VerticalStackLayout { Spacing = 0 };
+        body.Children.Add(new Label { Text = $"{account.AccountCode}  {account.AccountName}", FontSize = 17,
+            FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 0, 5) });
+        body.Children.Add(new Label { Text = account.CurrencyCode == "CNY" ? "人民币 · 元" : account.CurrencyCode,
+            FontSize = 12, TextColor = Color.FromArgb("#64748B"), HorizontalTextAlignment = TextAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 10) });
+        body.Children.Add(new BoxView { HeightRequest = 2, Color = ink });
+        var table = new Grid { ColumnDefinitions = { new(GridLength.Star), new(new GridLength(1)), new(GridLength.Star) },
+            RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto) } };
+        table.Add(new BoxView { Color = ink, WidthRequest = 1 }, 1, 0);
+        table.SetRowSpan(table.Children[0], 3);
+        foreach (var debit in new[] { true, false })
+        {
+            var column = debit ? 0 : 2;
+            table.Add(new Label { Text = debit ? "借方" : "贷方", FontSize = 14, FontAttributes = FontAttributes.Bold,
+                HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(10, 10) }, column, 0);
+            var entries = new VerticalStackLayout { Spacing = 9, Padding = new Thickness(12, 0, 12, 12), MinimumHeightRequest = 68 };
+            foreach (var line in lines.Where(line => debit ? line.Debit != 0 : line.Credit != 0))
+            {
+                entries.Children.Add(new Label { Text = $"{Money(debit ? line.Debit : line.Credit)}",
+                    FontSize = 18, HorizontalTextAlignment = TextAlignment.End });
+                var note = string.Join(" · ", new[] { $"分录 {line.LineNo}", VoucherAuxiliary(line.AuxiliaryKey), line.Summary }
+                    .Where(value => !string.IsNullOrWhiteSpace(value)));
+                entries.Children.Add(new Label { Text = note, FontSize = 12, TextColor = Color.FromArgb("#64748B") });
+            }
+            if (entries.Children.Count == 0)
+                entries.Children.Add(new Label { Text = "—", TextColor = Color.FromArgb("#94A3B8"), HorizontalTextAlignment = TextAlignment.Center });
+            table.Add(entries, column, 1);
+            var total = new VerticalStackLayout { Padding = 10, Spacing = 5 };
+            total.Children.Add(new BoxView { HeightRequest = 1, Color = Color.FromArgb("#CBD5E1") });
+            total.Children.Add(new Label { Text = $"合计 {Money(lines.Sum(line => debit ? line.Debit : line.Credit))}",
+                FontSize = 14, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.End });
+            table.Add(total, column, 2);
+        }
+        body.Children.Add(table);
+        return new Border { Content = body, Padding = 14, Stroke = Color.FromArgb("#CBD5E1"),
+            BackgroundColor = Color.FromArgb("#F8FAFC"), VerticalOptions = LayoutOptions.Start };
     }
 
     protected sealed class JournalLine

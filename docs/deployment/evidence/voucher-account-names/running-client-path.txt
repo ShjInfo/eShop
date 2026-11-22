@@ -1,0 +1,3 @@
+
+ProcessId      : 21612
+ExecutablePath : D:\netmaui\eShop\artifacts\windows-voucher-taccounts\bin\ClientApp\debug_net10.0-windows10.0.19041.0_win-x64\ClientApp.exe

@@ -44,7 +44,7 @@ public sealed class ShopFinanceVouchersView : ShopAccountingPage
             Editor.Children.Add(Action("录入手工草稿", "VoucherNewDraft", ShowDraftAsync));
 
         foreach (var row in result.Items)
-            Rows.Children.Add(Action($"{row.VoucherNumber ?? "草稿"} · {row.VoucherDate} · {row.SourceType} · {VoucherStatus(row.Status)} · {Money(row.TotalDebit)}", "VoucherOpen", async token =>
+            Rows.Children.Add(Action($"{row.VoucherNumber ?? "草稿"} · {row.VoucherDate} · {VoucherSource(row.SourceType)} · {VoucherStatus(row.Status)} · {Money(row.TotalDebit)}", "VoucherOpen", async token =>
             {
                 var voucher = await Get<ShopVoucherDetail>($"{Root}/vouchers/{row.VoucherKey}", token);
                 token.ThrowIfCancellationRequested();

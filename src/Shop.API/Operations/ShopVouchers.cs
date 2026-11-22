@@ -172,7 +172,7 @@ internal static class ShopVouchers
                 VALUES(@Id,@LineNo,@AccountId,@Debit,@Credit,@SupplierId,@CustomerId,@ProductId,@WarehouseId,@AuxiliaryKey,@Summary)
                 """, new { header.Id, entry.LineNo, entry.AccountId, entry.Debit, entry.Credit, entry.SupplierId, entry.CustomerId,
                     entry.ProductId, entry.WarehouseId, entry.AuxiliaryKey, entry.Summary }, tx, ct));
-        return new(header, entries);
+        return await ReadAsync(db,tx,header,ct);
     }
 
     private static async Task<ShopVoucherDetail> MarkPostedAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid actor,
@@ -199,11 +199,37 @@ internal static class ShopVouchers
         ?? throw new ShopOperationException("凭证不存在。", 404, "voucher_not_found");
 
     private static async Task<ShopVoucherDetail> ReadAsync(NpgsqlConnection db, NpgsqlTransaction tx, ShopVoucherHeader header,
-        CancellationToken ct) => new(header, (await db.QueryAsync<ShopVoucherEntry>(Cmd("""
+        CancellationToken ct)
+    {
+        var lines = (await db.QueryAsync<ShopVoucherEntry>(Cmd("""
             SELECT e.LineNo,e.AccountId,a.AccountCode,e.Debit,e.Credit,e.CurrencyCode::text CurrencyCode,
-                e.SupplierId,e.CustomerId,e.ProductId,e.WarehouseId,e.AuxiliaryKey,e.Summary
+                e.SupplierId,e.CustomerId,e.ProductId,e.WarehouseId,e.AuxiliaryKey,e.Summary,a.Name AccountName
             FROM dbo.VoucherEntry e JOIN dbo.Account a ON a.Id=e.AccountId WHERE e.VoucherId=@Id ORDER BY e.LineNo
-            """, header, tx, ct))).ToArray());
+            """, header, tx, ct))).ToArray();
+        ShopVoucherFinding? finding = null;
+        if (header.Status == 1 && !header.IsReversal && header.SourceType == "ManualReceipt"
+            && lines.Any(line => line.AccountCode == "1122" && line.Credit > 0))
+        {
+            var remark = await db.QuerySingleOrDefaultAsync<string>(Cmd(
+                "SELECT Remark FROM dbo.FundTransaction WHERE TransactionKey=@SourceId", header, tx, ct));
+            var description = string.Join("；", new[] { header.Memo, remark }.Where(s => !string.IsNullOrWhiteSpace(s)));
+            if (new[] { "本金", "投入", "投资" }.Any(description.Contains))
+            {
+                var amount = lines.Where(line => line.AccountCode == "1122").Sum(line => line.Credit);
+                var corrected = await db.ExecuteScalarAsync<bool>(Cmd("""
+                    SELECT EXISTS(SELECT 1 FROM dbo.DocumentAudit WHERE EntityType='VoucherCorrection'
+                        AND AfterJson->>'State'='Posted' AND AfterJson->>'OriginalVoucherKey'=@key)
+                    """, new { key = header.VoucherKey.ToString() }, tx, ct));
+                finding = new(corrected ? "原凭证存在科目疑点，已有更正记录" : "本凭证待核查：收款说明与入账科目不一致",
+                    $"收款说明：{description}。本凭证却贷记 1122 {lines.First(line => line.AccountCode == "1122").AccountName} {amount:N2}。",
+                    "贷记应收账款表示收回客户欠款；本金投入与收回欠款是不同业务，需核实这笔收款的真实性质。备注本身不能作为定性的唯一依据。",
+                    corrected ? "请查看下方已入账的更正记录，并重新扫描期初；原凭证保留，不重复收款。"
+                        : "核对原单、付款人及资金性质；确认科目有误后，在下方发起科目审计更正，由另一名人员独立复核。保留原凭证，不重复收款，不直接填零冲减资金。"
+                );
+            }
+        }
+        return new(header, lines, finding);
+    }
 
     private static async Task<Dictionary<string, long>> ResolveAccountsAsync(NpgsqlConnection db, NpgsqlTransaction tx,
         string[] codes, CancellationToken ct, bool requireActive = true)

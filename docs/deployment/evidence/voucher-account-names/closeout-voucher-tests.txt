@@ -1,0 +1,14 @@
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopOpeningScanTests.cs(17,76): warning CS8619: 类型“Task<string?>”的值中引用类型的为 Null 性与目标类型“Task<string>”不匹配。 [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopOpeningScanTests.cs(90,51): warning MSTEST0037: 使用“Assert.HasCount”而不是“Assert.AreEqual” (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0037) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopVoucherCorrectionTests.cs(21,9): warning MSTEST0046: 使用 'Assert.Contains' 而不是 'StringAssert.Contains' (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0046) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopVoucherCorrectionTests.cs(22,9): warning MSTEST0046: 使用 'Assert.Contains' 而不是 'StringAssert.Contains' (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0046) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopVoucherCorrectionTests.cs(23,9): warning MSTEST0046: 使用 'Assert.Contains' 而不是 'StringAssert.Contains' (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0046) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+正在从以下位置运行测试 D:\netmaui\eShop\artifacts\opening-scan\tests-final\bin\Shop.FunctionalTests\debug\Shop.FunctionalTests.dll (net10.0|x64)
+D:\netmaui\eShop\artifacts\opening-scan\tests-final\bin\Shop.FunctionalTests\debug\Shop.FunctionalTests.dll (net10.0|x64) 已通过 (1m 43s 620ms)
+
+测试运行摘要: 已通过!
+  总计: 2
+  失败: 0
+  成功: 2
+  已跳过: 0
+  持续时间: 1m 44s 069ms
