@@ -76,28 +76,146 @@ public abstract class ShopAccountingPage : ShopFinancePage
     protected static string RetryKey(string value) =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));
 
-    protected void RenderVoucher(ShopVoucherDetail voucher)
+    protected void RenderVoucher(ShopVoucherDetail voucher,bool compactFinding=false)
     {
         Detail.Children.Clear();
         var header = voucher.Header;
         Detail.Children.Add(Heading($"{header.VoucherNumber ?? "手工草稿"} · {header.VoucherDate} · {VoucherStatus(header.Status)}"));
+        var facts = new VerticalStackLayout { Spacing = 6 };
+        facts.Children.Add(Text($"凭证来源：{VoucherSource(header.SourceType)} · 记账日期：{header.VoucherDate}"));
+        if (voucher.FundSource is {} source)
+        {
+            var business = header.SourceType == "ManualReceipt" ? "收款" : header.SourceType == "ManualPayment" ? "付款" : "资金业务";
+            facts.Children.Add(Text($"{business}说明：{(string.IsNullOrWhiteSpace(source.Remark) ? "原单未填写" : source.Remark)}"));
+            facts.Children.Add(Text($"{business}发生时间：{VoucherTime(source.OccurredOnUtc)}"));
+            facts.Children.Add(Text($"原单录入时间：{VoucherTime(source.CreatedOnUtc)}"));
+            facts.Children.Add(Text($"资金账户：{source.AccountName}（编号 {source.AccountId}） · 资金流水编号：{source.Id}"));
+        }
+        else if (header.SourceType == "ManualReceipt")
+            facts.Children.Add(Text("收款原单信息暂缺：未查到关联资金流水，无法确认收款说明及发生时间。"));
+        else
+        {
+            facts.Children.Add(Text($"业务说明：{(string.IsNullOrWhiteSpace(header.Memo) ? "原凭证未填写" : header.Memo)}"));
+            facts.Children.Add(Text("业务发生时间：原单未提供具体时分秒，请结合记账日期和原单核对。"));
+        }
+        facts.Children.Add(Text($"凭证过账时间：{(header.PostedOnUtc is null ? "尚未过账" : VoucherTime(header.PostedOnUtc))}"));
+        if (!string.IsNullOrWhiteSpace(header.Memo)) facts.Children.Add(Text($"凭证备注：{header.Memo}"));
+        facts.Children.Add(Text($"来源标识：{header.SourceId}"));
+        Detail.Children.Add(new Border { Padding = 12, Stroke = Color.FromArgb("#CBD5E1"), Content = facts,
+            AutomationId = "VoucherSourceFacts" });
+        Detail.Children.Add(VoucherDocuments(voucher));
         if (voucher.Finding is {} finding)
         {
             var body = new VerticalStackLayout { Spacing = 7 };
             body.Children.Add(Heading(finding.Title));
-            body.Children.Add(Text($"发现依据：{finding.Evidence}"));
-            body.Children.Add(Text($"问题说明：{finding.Explanation}"));
-            body.Children.Add(Text($"处理建议：{finding.NextStep}"));
+            var explanation=new VerticalStackLayout {Spacing=7,IsVisible=!compactFinding};
+            explanation.Children.Add(Text($"发现依据：{finding.Evidence}"));
+            explanation.Children.Add(Text($"问题说明：{finding.Explanation}"));
+            explanation.Children.Add(Text($"处理建议：{finding.NextStep}"));
+            if(compactFinding)
+            {
+                var toggle=new Button {Text="ⓘ 问题依据与处理建议",AutomationId="VoucherCorrectionFindingHelp",FontSize=12,HorizontalOptions=LayoutOptions.Start};
+                toggle.Clicked+=(_,_)=>explanation.IsVisible=!explanation.IsVisible;body.Children.Add(toggle);
+            }
+            body.Children.Add(explanation);
             Detail.Children.Add(new Border { Padding = 14, Stroke = Color.FromArgb("#F59E0B"),
                 BackgroundColor = Color.FromArgb("#FFFBEB"), Content = body, AutomationId = "VoucherFinding" });
         }
-        Detail.Children.Add(Text($"来源：{VoucherSource(header.SourceType)} · 来源单号：{header.SourceId} · {header.Memo}"));
         if (header.IsReversal)
             Detail.Children.Add(Text($"红冲原凭证 ID {header.ReversalOfVoucherId}"));
         Detail.Children.Add(Heading("T 型分录 · 左借右贷"));
         Detail.Children.Add(Text("仅展示本张凭证的发生额，不代表账户累计余额。"));
         Detail.Children.Add(VoucherTAccounts(voucher.Lines));
         Detail.Children.Add(Text($"凭证合计  借方 {Money(header.TotalDebit)}  ·  贷方 {Money(header.TotalCredit)}"));
+    }
+
+    private static string VoucherTime(DateTime? value) => value is {} time
+        ? $"{DateTime.SpecifyKind(time, DateTimeKind.Utc).AddHours(8):yyyy-MM-dd HH:mm:ss}（北京时间）" : "未记录";
+
+    private View VoucherDocuments(ShopVoucherDetail voucher)
+    {
+        var documents = voucher.Documents ?? [];
+        var panel = new VerticalStackLayout { Spacing = 6 };
+        Border container = null;
+        panel.Children.Add(Heading($"原单资料（{documents.Length}份）"));
+        if (documents.Length == 0) panel.Children.Add(Text("未附原单资料。历史单据不会自动生成或借用其他单据的图片。"));
+        foreach (var document in documents)
+        {
+            panel.Children.Add(Text($"{document.FileName} · {(document.ContentType == "application/pdf" ? "PDF" : "图片")} · {document.Length / 1024d:N1} KB · 附于 {VoucherTime(document.CreatedOnUtc)}"));
+            panel.Children.Add(Action(document.ContentType == "application/pdf" ? "打开原单 PDF" : "查看原单图片",
+                $"VoucherDocument{document.DocumentKey:N}", async ct =>
+                {
+                    var shop = CurrentOperationsShop;
+                    var file = await Get<ShopVoucherDocumentUpload>($"{Root}/vouchers/{voucher.Header.VoucherKey}/documents/{document.DocumentKey}", ct);
+                    ct.ThrowIfCancellationRequested();
+                    if (CurrentOperationsShop != shop) return;
+                    if (file.ContentType == "application/pdf")
+                    {
+                        var path = Path.Combine(FileSystem.CacheDirectory, $"voucher-{file.DocumentKey:N}.pdf");
+                        await File.WriteAllBytesAsync(path, file.Data, ct);
+                        ct.ThrowIfCancellationRequested();
+                        await Launcher.Default.OpenAsync(new OpenFileRequest(file.FileName, new ReadOnlyFile(path)));
+                    }
+                    else ShowVoucherImage(file, ct);
+                }));
+        }
+        if (Staff && CurrentHelpContext.WriteMode != 2 && documents.Length < 5)
+        {
+            panel.Children.Add(Action("补充原单图片／PDF", "VoucherDocumentAttach", async ct =>
+            {
+                var shop = CurrentOperationsShop;
+                var file = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "选择本凭证的原单资料（PNG、JPEG、PDF，最多2 MB）" });
+                if (file is null) return;
+                ct.ThrowIfCancellationRequested();
+                if (CurrentOperationsShop != shop) return;
+                await using var input = await file.OpenReadAsync();
+                using var output = new MemoryStream();
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await input.ReadAsync(buffer, ct)) > 0)
+                {
+                    if (output.Length + read > 2097152) throw new FormatException("原单文件最多2 MB，请压缩或拆分后再选。");
+                    await output.WriteAsync(buffer.AsMemory(0, read), ct);
+                }
+                var bytes = output.ToArray();
+                var mime = bytes.Length >= 8 && bytes.AsSpan(0,8).SequenceEqual(new byte[] {137,80,78,71,13,10,26,10}) ? "image/png"
+                    : bytes.Length >= 3 && bytes[0] == 255 && bytes[1] == 216 && bytes[2] == 255 ? "image/jpeg"
+                    : bytes.Length >= 5 && bytes.AsSpan(0,5).SequenceEqual("%PDF-"u8) ? "application/pdf" : null;
+                if (mime is null) throw new FormatException("仅支持 PNG、JPEG 图片或 PDF 原单。");
+                ct.ThrowIfCancellationRequested();
+                if (CurrentOperationsShop != shop) return;
+                await Post<ShopVoucherDocumentUpload, ShopVoucherDocument>($"{Root}/vouchers/{voucher.Header.VoucherKey}/documents",
+                    new(Guid.NewGuid(), file.FileName, mime, bytes), null, ct);
+                ct.ThrowIfCancellationRequested();
+                var updated = await Get<ShopVoucherDetail>($"{Root}/vouchers/{voucher.Header.VoucherKey}", ct);
+                ct.ThrowIfCancellationRequested();
+                if (CurrentOperationsShop != shop) return;
+                var index = Detail.Children.IndexOf(container);
+                if (index >= 0) Detail.Children[index] = VoucherDocuments(updated);
+                Message("原单资料已保存在本店数据库，未改变分录、资金或期初状态。");
+            }));
+            panel.Children.Add(Text("每张凭证最多5份，每份最多2 MB；仅补充证据，不改变原账。"));
+        }
+        container = new Border { Content = panel, Padding = 12, Stroke = Color.FromArgb("#CBD5E1"), AutomationId = "VoucherDocuments" };
+        return container;
+    }
+
+    private void ShowVoucherImage(ShopVoucherDocumentUpload file, CancellationToken ct)
+    {
+        var overlay = new Grid { BackgroundColor = Color.FromArgb("#EEFFFFFF"), Padding = 16,
+            RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star) }, RowSpacing = 10 };
+        var close = new Button { Text = "关闭原单图片", HorizontalOptions = LayoutOptions.End };
+        close.Clicked += (_, _) => PageSurface.Children.Remove(overlay);
+        overlay.Add(close);
+        overlay.Add(new Label { Text = file.FileName, FontAttributes = FontAttributes.Bold }, 0, 1);
+        overlay.Add(new Image { Source = ImageSource.FromStream(() => new MemoryStream(file.Data, false)), Aspect = Aspect.AspectFit }, 0, 2);
+        PageSurface.Children.Add(overlay);
+        _ = CloseWhenScopeEndsAsync();
+        async Task CloseWhenScopeEndsAsync()
+        {
+            try { await Task.Delay(Timeout.Infinite, ct); }
+            catch (OperationCanceledException) { await MainThread.InvokeOnMainThreadAsync(() => PageSurface.Children.Remove(overlay)); }
+        }
     }
 
     private View VoucherTAccounts(ShopVoucherEntry[] lines)
@@ -182,8 +300,10 @@ public abstract class ShopAccountingPage : ShopFinancePage
         private readonly Entry _product = new() { Keyboard = Keyboard.Numeric };
         private readonly Entry _warehouse = new() { Keyboard = Keyboard.Numeric };
 
-        public JournalLine(ShopAccountingAccount[] accounts, bool voucher, ShopAccountingOpeningLine initial = null)
+        public JournalLine(ShopAccountingAccount[] accounts, bool voucher, ShopAccountingOpeningLine initial = null,
+            Func<string,View,View> field = null)
         {
+            field ??= (label,input) => Field(label,input);
             var eligible = accounts.Where(row => (row.IsActive && row.IsLeaf) || row.Id == initial?.AccountId).ToArray();
             _account.ItemsSource = eligible.Select(row => $"{row.AccountCode} · {row.Name}").ToArray();
             _account.SelectedIndex = Array.FindIndex(eligible, row => row.Id == initial?.AccountId);
@@ -199,8 +319,8 @@ public abstract class ShopAccountingPage : ShopFinancePage
             Layout = new VerticalStackLayout
             {
                 Spacing = 4,
-                Children = { Field("科目", _account), Pair(Field("借方", _debit), Field("贷方", _credit)),
-                    Pair(Field("辅助项", _aux), Field("摘要", _note)) }
+                Children = { field("科目", _account), Pair(field("借方", _debit), field("贷方", _credit)),
+                    Pair(field("辅助项", _aux), field("摘要", _note)) }
             };
             if (voucher)
             {

@@ -40,6 +40,7 @@
     <Compile Include="../Shop.API/Operations/ShopAccounting.cs" Link="Operations/ShopAccounting.cs" />
     <Compile Include="../Shop.API/Operations/ShopAccountingEndpoints.cs" Link="Operations/ShopAccountingEndpoints.cs" />
     <Compile Include="../Shop.API/Operations/ShopVouchers.cs" Link="Operations/ShopVouchers.cs" />
+    <Compile Include="../Shop.API/Operations/ShopVoucherCorrections.cs" Link="Operations/ShopVoucherCorrections.cs" />
     <Compile Include="../Shop.API/Operations/ShopPostingRules.cs" Link="Operations/ShopPostingRules.cs" />
     <Compile Include="../Shop.API/Operations/ShopVoucherEndpoints.cs" Link="Operations/ShopVoucherEndpoints.cs" />
     <Compile Include="../Shop.API/Operations/ShopOpenItems.cs" Link="Operations/ShopOpenItems.cs" />

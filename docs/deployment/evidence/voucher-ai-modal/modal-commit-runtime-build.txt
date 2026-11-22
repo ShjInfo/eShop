@@ -1,0 +1,13 @@
+  正在确定要还原的项目…
+  已还原 D:\netmaui\eShop\src\Shop.Backups\Shop.Backups.csproj (用时 332 毫秒)。
+  已还原 D:\netmaui\eShop\src\eShop.ServiceDefaults\eShop.ServiceDefaults.csproj (用时 348 毫秒)。
+  已还原 D:\netmaui\eShop\src\ShopHost.Runtime\ShopHost.Runtime.csproj (用时 367 毫秒)。
+  Shop.Backups -> D:\netmaui\eShop\artifacts\voucher-modal-commit\shop\bin\Shop.Backups\debug\Shop.Backups.dll
+  eShop.ServiceDefaults -> D:\netmaui\eShop\artifacts\voucher-modal-commit\shop\bin\eShop.ServiceDefaults\debug\eShop.ServiceDefaults.dll
+  ShopHost.Runtime -> D:\netmaui\eShop\artifacts\voucher-modal-commit\shop\bin\ShopHost.Runtime\debug\ShopHost.Runtime.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:29.13

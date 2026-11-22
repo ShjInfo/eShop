@@ -48,6 +48,55 @@ public sealed class AiGuidanceTests
     private OpeningAiGuidance Service(IConfiguration config,Provider provider)=>new(new Context(),new(provider,config),new(config));
 
     [TestMethod]
+    public async Task AiGuidance_VoucherDraftAcceptsBalancedProposalAndRejectsUnsafeOrUnconfirmedFields()
+    {
+        var date=DateTime.UtcNow.AddHours(8).ToString("yyyy-MM-dd");
+        var draft=new VoucherAiDraft(date,"投入资本误记应收，申请科目重分类","以操作员陈述核对原单，须独立复核",[new("1122",100000,0),new("3101",0,100000)]);
+        var provider=new Provider {Rule="CORRECTION",Draft=draft};var service=Service(Config(),provider);
+        var input=new OpeningAiQuestion(Guid.NewGuid(),"voucher-correction","已核对原单，这笔10万元为店主投入资本，非借款及客户还款，现金金额和账户无误，仅分类有误。",VoucherKey:Context.Voucher);
+        var accepted=await service.AskAsync(1,Actor,input,default);
+        Assert.IsNotNull(accepted.SuggestedVoucher);Assert.Contains(input.Question,accepted.SuggestedVoucher.Evidence);
+        Assert.AreEqual(0m,accepted.ShopCharge);
+        foreach(var invalid in new[] {
+            draft with {Lines=[new("1001",100000,0),new("3101",0,100000)]},
+            draft with {Lines=[new("1122",99999,0),new("3101",0,100000)]},
+            draft with {PostingDate="1999-01-01"},
+            draft with {Lines=[new("999999",100000,0),new("3101",0,100000)]},
+            draft with {Lines=[new("3101",100000,0),new("1122",0,100000)]},
+            draft with {Lines=[new("1122",100000,0),new("1122",0,100000)]}
+        })
+        {
+            provider.Draft=invalid;
+            var rejected=await service.AskAsync(1,Actor,input with {RequestId=Guid.NewGuid()},default);
+            Assert.IsNull(rejected.SuggestedVoucher);Assert.IsFalse(string.IsNullOrWhiteSpace(rejected.DraftNotice));
+        }
+        provider.Draft=draft;provider.Questions=["请确认是借款还是投入资本？"];
+        Assert.IsNull((await service.AskAsync(1,Actor,input with {RequestId=Guid.NewGuid()},default)).SuggestedVoucher);
+        provider.Questions=[];provider.Advice=new string('长',100);
+        Assert.IsNotNull((await service.AskAsync(1,Actor,input with {RequestId=Guid.NewGuid()},default)).SuggestedVoucher);
+        provider.Rule="INVENTED";
+        Assert.IsNull((await service.AskAsync(1,Actor,input with {RequestId=Guid.NewGuid()},default)).SuggestedVoucher);
+    }
+
+    [TestMethod]
+    public async Task AiGuidance_VoucherCorrectionUsesSelectedVoucherRulesAndMeteringWithoutWritingAccounts()
+    {
+        var provider=new Provider {Rule="CORRECTION"};var config=Config();var service=Service(config,provider);
+        var question=new OpeningAiQuestion(Guid.NewGuid(),"voucher-correction","这张凭证更正前应核查什么？",VoucherKey:Context.Voucher);
+        var result=await service.AskAsync(1,Actor,question,default);
+        Assert.AreEqual("Model",result.Source);Assert.AreEqual(0m,result.ShopCharge);
+        Assert.Contains("selectedVoucher",provider.Request!);Assert.Contains("CORRECTION_EVIDENCE",provider.Request!);
+        Assert.Contains("本凭证",result.Notice);
+        await service.AskAsync(1,Actor,question,default);Assert.AreEqual(1,provider.Calls);
+        var row=(await new AiGuidanceLedger(config).UsageAsync(1,default)).Items.Single();
+        Assert.AreEqual("voucher-correction",row.Field);Assert.AreEqual(1000L,row.InputTokens);Assert.AreEqual(70L,row.OutputTokens);
+        Assert.AreEqual(400,(await Assert.ThrowsExactlyAsync<AiGuidanceException>(()=>service.AskAsync(1,Actor,question with {VoucherKey=null},default))).Status);
+        Assert.AreEqual(403,(await Assert.ThrowsExactlyAsync<AiGuidanceException>(()=>service.AskAsync(2,Actor,question,default))).Status);
+        Assert.AreEqual(404,(await Assert.ThrowsExactlyAsync<AiGuidanceException>(()=>service.AskAsync(1,Actor,question with {VoucherKey=Guid.NewGuid()},default))).Status);
+        Assert.AreEqual(1,provider.Calls);
+    }
+
+    [TestMethod]
     public async Task AiGuidance_ReplayCountsOnceAndSeparatesShopTotals()
     {
         var config=Config();var provider=new Provider();var service=Service(config,provider);var question=Question();
@@ -56,6 +105,8 @@ public sealed class AiGuidanceTests
         Assert.AreEqual(0m,answer.ShopCharge);Assert.AreEqual("FUNDS",answer.Rules.Single().Id);
         var replay=await service.AskAsync(1,Actor,question,default);
         Assert.Contains("重放",replay.Notice);Assert.AreEqual(1,provider.Calls);
+        CollectionAssert.AreEqual(new[]{"核对资金发生日期。"},replay.Checks);
+        CollectionAssert.AreEqual(new[]{"先核对前账。"},replay.Steps);
         var conflict=await Assert.ThrowsExactlyAsync<AiGuidanceException>(()=>service.AskAsync(1,Actor,question with {Question="changed"},default));
         Assert.AreEqual(409,conflict.Status);
         var ledger=new AiGuidanceLedger(config);var own=await ledger.UsageAsync(1,default);var other=await ledger.UsageAsync(2,default);
@@ -104,6 +155,21 @@ public sealed class AiGuidanceTests
         Assert.AreEqual(1,(await Task.WhenAll(Reserve(1),Reserve(2))).Count(x=>x));
     }
     [TestMethod]
+    public void AiGuidance_RequiresShortStructuredSectionsAndPreservesTheirOrder()
+    {
+        var rules=AiGuidanceRules.For("funds");
+        var valid=JsonSerializer.Serialize(new {advice="先核对期初后资金。",checks=new[]{"核对日期。","核对分录。"},steps=new[]{"先查凭证。","再由会计复核。"},questions=new[]{"是否已确认业务性质？"},ruleIds=new[]{"FUNDS"}});
+        Assert.IsTrue(OpeningAiGuidance.TryAdvice(valid,rules,out var conclusion,out var questions,out var cited,out var checks,out var steps));
+        Assert.AreEqual("先核对期初后资金。",conclusion);Assert.AreEqual("FUNDS",cited.Single().Id);
+        CollectionAssert.AreEqual(new[]{"核对日期。","核对分录。"},checks);Assert.AreEqual("先查凭证。",steps[0]);Assert.HasCount(1,questions);
+        foreach(var invalid in new[]{
+            JsonSerializer.Serialize(new {advice=new string('长',81),checks=Array.Empty<string>(),steps=Array.Empty<string>(),questions=Array.Empty<string>(),ruleIds=new[]{"FUNDS"}}),
+            JsonSerializer.Serialize(new {advice="结论",checks=new[]{"一","二","三","四"},steps=Array.Empty<string>(),questions=Array.Empty<string>(),ruleIds=new[]{"FUNDS"}}),
+            JsonSerializer.Serialize(new {advice="结论",checks=Array.Empty<string>(),steps=Array.Empty<string>(),questions=new[]{"一","二","三"},ruleIds=new[]{"FUNDS"}}),
+            "{\"advice\":\"只有一大段\",\"questions\":[],\"ruleIds\":[\"FUNDS\"]}"})
+            Assert.IsFalse(OpeningAiGuidance.TryAdvice(invalid,rules,out _,out _,out _,out _,out _));
+    }
+    [TestMethod]
     public async Task AiGuidance_DeepSeekUsesItsPayloadUsageAndPriceSnapshot()
     {
         var config=Config(new(){["AiGuidance:Provider"]="DeepSeek",["AiGuidance:DeepSeek:ApiKey"]="test"});var provider=new Provider();
@@ -123,6 +189,18 @@ public sealed class AiGuidanceTests
     }
     private sealed class Context:IOpeningAiContextReader
     {
+        internal static readonly Guid Voucher=Guid.NewGuid();
+        public async Task<OpeningAiContext> ReadVoucherAsync(int shop,Guid actor,Guid voucher,CancellationToken ct)
+        {
+            await AuthorizeAsync(shop,actor,ct);
+            if(voucher!=Voucher)throw new AiGuidanceException(404,"outside voucher scope");
+            var today=DateTime.UtcNow.AddHours(8);
+            return new(JsonSerializer.Serialize(new {selectedVoucher=true,receiptMentionsCapital=true,documentsSentToModel=false,
+                canRequestClassificationReview=true,TotalDebit=100000m,
+                entries=new[]{new {AccountCode="1001",Debit=100000m,Credit=0m},new {AccountCode="1122",Debit=0m,Credit=100000m}},
+                periods=new[]{new {Year=today.Year,Month=today.Month,Status=0}},
+                availableNonFundAccounts=new[]{new {AccountCode="1122",Name="应收账款"},new {AccountCode="3101",Name="实收资本"}}}),0);
+        }
         public Task AuthorizeAsync(int shop,Guid actor,CancellationToken ct)
         {if(shop!=1||actor!=Actor)throw new AiGuidanceException(403,"outside test actor scope");return Task.CompletedTask;}
         public async Task<OpeningAiContext> ReadAsync(int shop,Guid actor,CancellationToken ct)
@@ -131,12 +209,14 @@ public sealed class AiGuidanceTests
     private sealed class Provider:HttpMessageHandler,IHttpClientFactory
     {
         public int Calls;public bool MissingUsage;public string Rule="FUNDS";public string? Request,Endpoint;
+        public VoucherAiDraft? Draft;public string[] Questions=[];
+        public string Advice="只读核对，不能冲减期初后资金。";
         public HttpClient CreateClient(string name)=>new(this,false);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
         {
             Interlocked.Increment(ref Calls);Request=await request.Content!.ReadAsStringAsync(ct);Endpoint=request.RequestUri!.ToString();
             var body=new Dictionary<string,object>{["model"]=Endpoint.Contains("deepseek")?"deepseek-flash":"qwen-flash",
-                ["choices"]=new[]{new {message=new {content=JsonSerializer.Serialize(new {advice="只读核对，不能冲减期初后资金。",questions=Array.Empty<string>(),ruleIds=new[]{Rule}})}}}};
+                ["choices"]=new[]{new {message=new {content=JsonSerializer.Serialize(new {advice=Advice,checks=new[]{"核对资金发生日期。"},steps=new[]{"先核对前账。"},questions=Questions,ruleIds=new[]{Rule},draft=Draft})}}}};
             if(!MissingUsage)body["usage"]=new {prompt_tokens=1000,completion_tokens=70,prompt_tokens_details=new {cached_tokens=100}};
             return new(HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(body),Encoding.UTF8,"application/json")};
         }

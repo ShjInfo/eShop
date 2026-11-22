@@ -170,6 +170,10 @@ internal static class ShopFunds
             new { originalId }, tx, ct)) ?? throw NotFound();
         if (original.SourceType is not ("ManualReceipt" or "ManualPayment" or "Opening"))
             throw Conflict("该来源流水不能手工冲销。", "invalid_state");
+        var voucherKey=await db.ExecuteScalarAsync<Guid?>(Command(
+            "SELECT VoucherKey FROM dbo.Voucher WHERE SourceType=@SourceType AND SourceId=@TransactionKey AND NOT IsReversal",original,tx,ct));
+        if(voucherKey.HasValue&&await ShopVouchers.HasLiveCorrectionAsync(db,tx,voucherKey.Value,ct))
+            throw Conflict("关联凭证已有科目更正流程，请连同更正记录统一核查，不能单独冲销资金流水。","voucher_correction_conflict");
 
         if (await db.ExecuteScalarAsync<bool>(Command(
             "SELECT EXISTS(SELECT 1 FROM dbo.PaymentAllocation WHERE FundTransactionId=@originalId)", new { originalId }, tx, ct)))

@@ -4,8 +4,9 @@ using eShop.Shop.API;
 
 namespace eShop.ClientApp.Views;
 
-public sealed class ShopFinanceVouchersView : ShopAccountingPage
+public sealed partial class ShopFinanceVouchersView : ShopAccountingPage
 {
+    private readonly ShopRegistrationService _voucherAi;
     private readonly Entry _source = new() { Placeholder = "来源类型", AutomationId = "VoucherSource" };
     private readonly Picker _status = new() { ItemsSource = new[] { "全部", "草稿", "已过账", "已红冲" }, SelectedIndex = 0, AutomationId = "VoucherStatus" };
     private string _draftFingerprint;
@@ -14,11 +15,13 @@ public sealed class ShopFinanceVouchersView : ShopAccountingPage
     public ShopFinanceVouchersView(ShopRegistrationService service, IShopService direct)
         : base(service, direct, "shop-finance-vouchers", "会计凭证")
     {
+        _voucherAi = service;
         Filters.Children.Add(Pair(Field("凭证状态", _status), Field("来源类型", _source)));
     }
 
     protected override void ResetShop()
     {
+        _closeCorrectionAi?.Invoke();_closeCorrectionAi=null;
         base.ResetShop();
         _source.Text = "";
         _status.SelectedIndex = 0;
@@ -49,6 +52,7 @@ public sealed class ShopFinanceVouchersView : ShopAccountingPage
                 var voucher = await Get<ShopVoucherDetail>($"{Root}/vouchers/{row.VoucherKey}", token);
                 token.ThrowIfCancellationRequested();
                 RenderVoucher(voucher);
+                await AddCorrectionActionsAsync(voucher,token);
                 if (CanWrite)
                     await AddVoucherActionsAsync(voucher.Header, token);
                 await ShowDetailAsync(token);

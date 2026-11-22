@@ -51,6 +51,41 @@ public sealed partial class ShopProcurementTests
     });
 
     [TestMethod]
+    public Task VoucherDocumentsAreScopedValidatedAndNeverPostAccountingEntries() => WithApiAsync(async (db, client, _) =>
+    {
+        var draft = new ShopVoucherDraft(Guid.NewGuid(), DateOnly.FromDateTime(DateTime.UtcNow),
+            [new("1001", 10, 0), new("3101", 0, 10)], "附件隔离测试");
+        var original = await ReadAsync<ShopVoucherDetail>(client, HttpMethod.Post, VoucherPath, draft);
+        var other = await ReadAsync<ShopVoucherDetail>(client, HttpMethod.Post, VoucherPath, draft with { VoucherKey = Guid.NewGuid() });
+        var path = $"{VoucherPath}/{original.Header.VoucherKey}";
+        var bytes = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=");
+        var file = new ShopVoucherDocumentUpload(Guid.NewGuid(), "原始收据.png", "image/png", bytes);
+        await db.ExecuteAsync("UPDATE dbo.ShopInstance SET WriteMode=1");
+        await ErrorAsync(client, HttpMethod.Post, path + "/documents", 403, "forbidden", file, actor: Viewer);
+        await ErrorAsync(client, HttpMethod.Post, path + "/documents", 400, "validation_error", file with { FileName = "../receipt.png" });
+        await ErrorAsync(client, HttpMethod.Post, path + "/documents", 400, "validation_error", file with { Data = [1, 2, 3] });
+        await ErrorAsync(client, HttpMethod.Post, path + "/documents", 400, "validation_error", file with { Data = new byte[2097153] });
+        var attached = await ReadAsync<ShopVoucherDocument>(client, HttpMethod.Post, path + "/documents", file);
+        Assert.AreEqual(attached, await ReadAsync<ShopVoucherDocument>(client, HttpMethod.Post, path + "/documents", file));
+        var loaded = await ReadAsync<ShopVoucherDocumentUpload>(client, HttpMethod.Get,
+            path + $"/documents/{file.DocumentKey}", actor: Viewer);
+        CollectionAssert.AreEqual(bytes, loaded.Data);
+        await ErrorAsync(client, HttpMethod.Get, $"{VoucherPath}/{other.Header.VoucherKey}/documents/{file.DocumentKey}", 404, "voucher_document_not_found");
+        await ErrorAsync(client, HttpMethod.Post, path + "/documents", 409, "duplicate_request", file with { FileName = "changed.png" });
+        var after = await ReadAsync<ShopVoucherDetail>(client, HttpMethod.Get, path);
+        Assert.AreEqual(1, after.Documents!.Length);
+        Assert.AreEqual(original.Header, after.Header);
+        CollectionAssert.AreEqual(original.Lines, after.Lines);
+        Assert.AreEqual(0L, await db.ExecuteScalarAsync<long>("SELECT count(*) FROM dbo.FundTransaction"));
+        Assert.AreEqual(1L, await db.ExecuteScalarAsync<long>("SELECT count(*) FROM dbo.DocumentAudit WHERE EntityType='VoucherDocument' AND Action='Attach'"));
+        for (var i = 1; i < 5; i++)
+            await ReadAsync<ShopVoucherDocument>(client, HttpMethod.Post, path + "/documents", file with { DocumentKey = Guid.NewGuid() });
+        await ErrorAsync(client, HttpMethod.Post, path + "/documents", 400, "validation_error", file with { DocumentKey = Guid.NewGuid() });
+        await db.ExecuteAsync("UPDATE dbo.ShopInstance SET WriteMode=2");
+        await ErrorAsync(client, HttpMethod.Post, $"{VoucherPath}/{other.Header.VoucherKey}/documents", 423, "shop_write_paused", file with { DocumentKey = Guid.NewGuid() });
+    });
+
+    [TestMethod]
     public Task VoucherFindingsReadReceiptEvidenceWithoutFlaggingOrdinaryCollections() => WithApiAsync(async (db, client, _) =>
     {
         var account = await db.ExecuteScalarAsync<long>("SELECT Id FROM dbo.FundAccount WHERE Kind=0");
@@ -62,6 +97,13 @@ public sealed partial class ShopProcurementTests
         var capitalVoucher = vouchers.Items.Single(v => v.SourceId == capital.TransactionKey);
         var detail = await ReadAsync<ShopVoucherDetail>(client, HttpMethod.Get, $"{VoucherPath}/{capitalVoucher.VoucherKey}");
         Assert.IsNotNull(detail.Finding);
+        Assert.IsNotNull(detail.FundSource);
+        Assert.AreEqual("投入本金", detail.FundSource.Remark);
+        Assert.AreEqual(capital.OccurredOnUtc, detail.FundSource.OccurredOnUtc);
+        Assert.AreEqual(capital.CreatedOnUtc, detail.FundSource.CreatedOnUtc);
+        Assert.AreEqual(account, detail.FundSource.AccountId);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(detail.FundSource.AccountName));
+        Assert.IsNotNull(detail.Header.PostedOnUtc);
         Assert.Contains("投入本金", detail.Finding.Evidence);
         Assert.Contains("1122", detail.Finding.Evidence);
         Assert.Contains("100,000.00", detail.Finding.Evidence);

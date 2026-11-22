@@ -4,7 +4,7 @@ using Npgsql;
 
 namespace eShop.Shop.API;
 
-internal static class ShopVouchers
+internal static partial class ShopVouchers
 {
     private const string Columns = """
         Id,VoucherKey,VoucherNumber,to_char(VoucherDate,'YYYY-MM-DD') VoucherDate,PeriodId,
@@ -95,6 +95,8 @@ internal static class ShopVouchers
         var header = await HeaderAsync(db, tx, key, ct, locked: true);
         if (header.Status != 1 || header.IsReversal || Date(header.VoucherDate) > today)
             throw new ShopOperationException("该凭证不可红冲。", 409, "invalid_state");
+        if(header.SourceType=="AccountCorrection"||await HasLiveCorrectionAsync(db,tx,header.VoucherKey,ct))
+            throw CorrectionConflict("原凭证已有科目更正流程，或本凭证为更正结果；须连同更正记录统一核查，不能单独红冲。");
 
         if (await db.ExecuteScalarAsync<bool>(Cmd("""
             SELECT EXISTS(SELECT 1 FROM dbo.PaymentAllocation a
@@ -206,13 +208,16 @@ internal static class ShopVouchers
                 e.SupplierId,e.CustomerId,e.ProductId,e.WarehouseId,e.AuxiliaryKey,e.Summary,a.Name AccountName
             FROM dbo.VoucherEntry e JOIN dbo.Account a ON a.Id=e.AccountId WHERE e.VoucherId=@Id ORDER BY e.LineNo
             """, header, tx, ct))).ToArray();
+        var source = header.SourceType == "Manual" ? null : await db.QuerySingleOrDefaultAsync<ShopVoucherFundSource>(Cmd("""
+            SELECT f.Id,f.FundAccountId AccountId,a.Name AccountName,f.Remark,f.OccurredOnUtc,f.CreatedOnUtc
+            FROM dbo.FundTransaction f JOIN dbo.FundAccount a ON a.Id=f.FundAccountId
+            WHERE f.TransactionKey=@SourceId AND f.SourceType=@SourceType
+            """, header, tx, ct));
         ShopVoucherFinding? finding = null;
         if (header.Status == 1 && !header.IsReversal && header.SourceType == "ManualReceipt"
             && lines.Any(line => line.AccountCode == "1122" && line.Credit > 0))
         {
-            var remark = await db.QuerySingleOrDefaultAsync<string>(Cmd(
-                "SELECT Remark FROM dbo.FundTransaction WHERE TransactionKey=@SourceId", header, tx, ct));
-            var description = string.Join("；", new[] { header.Memo, remark }.Where(s => !string.IsNullOrWhiteSpace(s)));
+            var description = string.Join("；", new[] { header.Memo, source?.Remark }.Where(s => !string.IsNullOrWhiteSpace(s)));
             if (new[] { "本金", "投入", "投资" }.Any(description.Contains))
             {
                 var amount = lines.Where(line => line.AccountCode == "1122").Sum(line => line.Credit);
@@ -228,8 +233,67 @@ internal static class ShopVouchers
                 );
             }
         }
-        return new(header, lines, finding);
+        var documents = (await db.QueryAsync<ShopVoucherDocument>(Cmd("""
+            SELECT DocumentKey,FileName,ContentType,octet_length(Data) Length,CreatedOnUtc
+            FROM dbo.VoucherDocument WHERE VoucherId=@Id ORDER BY CreatedOnUtc,DocumentKey
+            """, header, tx, ct))).ToArray();
+        return new(header, lines, finding, source, documents);
     }
+
+    internal static async Task<ShopVoucherDocumentUpload> DocumentAsync(NpgsqlConnection db, Guid key, Guid document, CancellationToken ct)
+        => await db.QuerySingleOrDefaultAsync<ShopVoucherDocumentUpload>(new CommandDefinition("""
+            SELECT d.DocumentKey,d.FileName,d.ContentType,d.Data FROM dbo.VoucherDocument d
+            JOIN dbo.Voucher v ON v.Id=d.VoucherId WHERE v.VoucherKey=@key AND d.DocumentKey=@document
+            """, new { key, document }, cancellationToken: ct))
+            ?? throw new ShopOperationException("本凭证未附此原单资料。", 404, "voucher_document_not_found");
+
+    internal static async Task<ShopVoucherDocument> AddDocumentAsync(NpgsqlConnection db, Guid actor, Guid key,
+        ShopVoucherDocumentUpload input, CancellationToken ct)
+    {
+        if (input.DocumentKey == Guid.Empty || string.IsNullOrWhiteSpace(input.FileName) || input.FileName.Length > 200
+            || input.FileName.Any(char.IsControl) || input.FileName.IndexOfAny(['/', '\\']) >= 0
+            || input.Data is not { Length: > 0 and <= 2097152 })
+            throw ShopProcurement.Invalid("请提供有效原单文件，单个文件最多2 MB，文件名不能包含路径。");
+        var data = input.Data;
+        var valid = input.ContentType switch
+        {
+            "image/png" => data.Length >= 8 && data.AsSpan(0,8).SequenceEqual(new byte[] {137,80,78,71,13,10,26,10}),
+            "image/jpeg" => data.Length >= 3 && data[0] == 255 && data[1] == 216 && data[2] == 255,
+            "application/pdf" => data.Length >= 5 && data.AsSpan(0,5).SequenceEqual("%PDF-"u8),
+            _ => false
+        };
+        if (!valid) throw ShopProcurement.Invalid("原单资料仅支持实际格式为 PNG、JPEG 或 PDF 的文件。");
+        await using var tx = await db.BeginTransactionAsync(ct);
+        // Attaching evidence is allowed during opening checks, but never in full read-only mode.
+        if (!await db.ExecuteScalarAsync<bool>(Cmd("SELECT IsActive AND WriteMode IN (0,1) FROM dbo.ShopInstance WHERE Id=1 FOR UPDATE", null, tx, ct)))
+            throw new ShopWritePausedException();
+        var header = await HeaderAsync(db, tx, key, ct, locked: true);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data));
+        var existing = await db.QuerySingleOrDefaultAsync<VoucherDocumentStored>(Cmd(
+            "SELECT VoucherId,ContentHash,FileName,ContentType FROM dbo.VoucherDocument WHERE DocumentKey=@DocumentKey", input, tx, ct));
+        if (existing is not null && (existing.VoucherId != header.Id || existing.ContentHash != hash
+            || existing.FileName != input.FileName || existing.ContentType != input.ContentType))
+            throw new ShopOperationException("资料标识已被其他文件使用。", 409, "duplicate_request");
+        if (existing is null)
+        {
+            if (await db.ExecuteScalarAsync<int>(Cmd("SELECT count(*)::int FROM dbo.VoucherDocument WHERE VoucherId=@Id", header, tx, ct)) >= 5)
+                throw ShopProcurement.Invalid("每张凭证最多附5份原单资料。");
+            await db.ExecuteAsync(Cmd("""
+                INSERT INTO dbo.VoucherDocument(DocumentKey,VoucherId,FileName,ContentType,Data,ContentHash,CreatedBy)
+                VALUES(@DocumentKey,@Id,@FileName,@ContentType,@Data,@hash,@actor)
+                """, new { input.DocumentKey, header.Id, input.FileName, input.ContentType, input.Data, hash, actor }, tx, ct));
+            await ShopAuditWriter.WriteAsync(db, tx, "VoucherDocument", input.DocumentKey, "Attach", actor, null,
+                new { header.VoucherKey, input.FileName, input.ContentType, Length = data.Length, ContentHash = hash }, ct);
+        }
+        var result = await db.QuerySingleAsync<ShopVoucherDocument>(Cmd("""
+            SELECT DocumentKey,FileName,ContentType,octet_length(Data) Length,CreatedOnUtc
+            FROM dbo.VoucherDocument WHERE DocumentKey=@DocumentKey
+            """, input, tx, ct));
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    private sealed record VoucherDocumentStored(long VoucherId, string ContentHash, string FileName, string ContentType);
 
     private static async Task<Dictionary<string, long>> ResolveAccountsAsync(NpgsqlConnection db, NpgsqlTransaction tx,
         string[] codes, CancellationToken ct, bool requireActive = true)

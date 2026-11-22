@@ -1,0 +1,40 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (3s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (6s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (9s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (12s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (15s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (18s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (21s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (24s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (27s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (30s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (33s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (36s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (39s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (42s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (45s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (48s)
+
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\voucher-modal-commit\shop\bin\Shop.FunctionalTests\debug\Shop.FunctionalTests.dll (net10.0|x64)
+  总计: 1
+  失败: 0
+  成功: 1
+  已跳过: 0
+  持续时间: 49s 947ms

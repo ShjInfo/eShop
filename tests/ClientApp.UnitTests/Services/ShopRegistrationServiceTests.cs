@@ -15,6 +15,19 @@ namespace ClientApp.UnitTests.Services;
 public class ShopRegistrationServiceTests
 {
     [TestMethod]
+    public void VoucherDraftFreshnessUsesSupportedTypedFingerprintAndDetectsChangedEntries()
+    {
+        var original=new ShopVoucherDetail(new(1,Guid.NewGuid(),"VC2026110001","2026-11-12",1,"ManualReceipt",Guid.NewGuid(),1,
+            100000,100000,false,null,DateTime.UtcNow,Guid.NewGuid(),null),
+            [new(1,1,"1122",0,100000,"CNY",null,null,null,null,null,null,"应收账款")]);
+        var displayed=original with {Finding=new("待核查","依据","说明","建议")};
+        Assert.AreEqual(ShopRegistrationService.OperationFingerprint(original),
+            ShopRegistrationService.OperationFingerprint(displayed with {Finding=null,FundSource=null,Documents=null}));
+        var changed=original with {Lines=[original.Lines[0] with {Credit=50000}]};
+        Assert.AreNotEqual(ShopRegistrationService.OperationFingerprint(original),ShopRegistrationService.OperationFingerprint(changed));
+    }
+
+    [TestMethod]
     public async Task ShopOperationRoutesKeepTheIdempotencyHeaderOnSessionRenewal()
     {
         var ct = TestContext.CancellationToken;

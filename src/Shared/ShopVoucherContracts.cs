@@ -12,5 +12,20 @@ public sealed record ShopVoucherEntry(int LineNo, long AccountId, string Account
     string CurrencyCode, long? SupplierId, long? CustomerId, long? ProductId, long? WarehouseId, string? AuxiliaryKey, string? Summary,
     string? AccountName = null);
 public sealed record ShopVoucherFinding(string Title, string Evidence, string Explanation, string NextStep);
-public sealed record ShopVoucherDetail(ShopVoucherHeader Header, ShopVoucherEntry[] Lines, ShopVoucherFinding? Finding = null);
+public sealed record ShopVoucherFundSource(long Id, long AccountId, string AccountName, string? Remark,
+    DateTime OccurredOnUtc, DateTime CreatedOnUtc);
+public sealed record ShopVoucherDocument(Guid DocumentKey, string FileName, string ContentType, int Length, DateTime CreatedOnUtc);
+public sealed record ShopVoucherDocumentUpload(Guid DocumentKey, string FileName, string ContentType, byte[] Data);
+public sealed record ShopVoucherDetail(ShopVoucherHeader Header, ShopVoucherEntry[] Lines, ShopVoucherFinding? Finding = null,
+    ShopVoucherFundSource? FundSource = null, ShopVoucherDocument[]? Documents = null);
 public sealed record ShopVoucherPage(int PageIndex, int PageSize, long Total, ShopVoucherHeader[] Items);
+
+// Classification-only adjustments: the source voucher and cash ledger remain intact.
+public sealed record ShopVoucherCorrectionSubmit(Guid CorrectionKey,Guid OriginalVoucherKey,DateOnly PostingDate,
+    string Reason,string Evidence,ShopVoucherLineInput[] Lines);
+public sealed record ShopVoucherCorrectionReview(long Version,bool Approve,string Note);
+public sealed record ShopVoucherCorrectionPost(long Version);
+public sealed record ShopVoucherCorrection(Guid CorrectionKey,Guid OriginalVoucherKey,string OriginalVoucherNumber,
+    DateOnly PostingDate,string Reason,string Evidence,ShopVoucherLineInput[] Lines,string OriginalHash,string RequestHash,
+    string State,long Version,Guid SubmittedBy,DateTimeOffset SubmittedAtUtc,Guid? ReviewedBy=null,
+    string? ReviewNote=null,DateTimeOffset? ReviewedAtUtc=null,Guid? ResultVoucherKey=null);
