@@ -48,7 +48,7 @@ internal static class VoucherAiDraftValidator
             }
             if(!reversesOriginal)return Reject("草稿没有对应冲回原凭证的非资金科目，不能填入。",out notice);
             notice="草稿已通过科目、借贷与开放期间检查；填入不代表已复核或已入账。";
-            return draft with {Evidence=$"操作员事实描述（待独立复核）：{facts}\nAI 核查建议：{draft.Evidence}"};
+            return draft with {Evidence=$"操作员事实描述（待人工核验）：{facts}\nAI 核查建议：{draft.Evidence}"};
         }
         catch(Exception e) when(e is JsonException or InvalidOperationException or KeyNotFoundException or OverflowException or FormatException)
         {return Reject("草稿格式或上下文校验未通过，本次不能填入。",out notice);}

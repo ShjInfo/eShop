@@ -176,6 +176,7 @@ public sealed partial class ShopRegistrationService
 [JsonSerializable(typeof(ShopVoucherCorrectionSubmit))]
 [JsonSerializable(typeof(ShopVoucherCorrectionReview))]
 [JsonSerializable(typeof(ShopVoucherCorrectionPost))]
+[JsonSerializable(typeof(ShopVoucherCorrectionPolicy))]
 [JsonSerializable(typeof(ShopLedgerPage))]
 [JsonSerializable(typeof(ShopTrialBalance))]
 [JsonSerializable(typeof(ShopIncomeStatement))]

@@ -7,3 +7,8 @@ CREATE INDEX IF NOT EXISTS IX_FinancialServiceCase_Shop ON dbo.FinancialServiceC
 CREATE TABLE IF NOT EXISTS dbo.FinancialServiceAudit(
     Id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, CaseId uuid, ActorId uuid NOT NULL,
     Action varchar(30) NOT NULL, Payload jsonb NOT NULL, CreatedAt timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS dbo.VoucherCorrectionAudit(
+    Id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, ShopId int NOT NULL, CorrectionKey uuid NOT NULL,
+    Version bigint NOT NULL, Phase varchar(16) NOT NULL, ActorId uuid NOT NULL, Action varchar(30) NOT NULL,
+    Payload jsonb NOT NULL, CreatedAt timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(ShopId,CorrectionKey,Version,Phase));

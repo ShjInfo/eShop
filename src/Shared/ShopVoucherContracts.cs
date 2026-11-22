@@ -22,10 +22,11 @@ public sealed record ShopVoucherPage(int PageIndex, int PageSize, long Total, Sh
 
 // Classification-only adjustments: the source voucher and cash ledger remain intact.
 public sealed record ShopVoucherCorrectionSubmit(Guid CorrectionKey,Guid OriginalVoucherKey,DateOnly PostingDate,
-    string Reason,string Evidence,ShopVoucherLineInput[] Lines);
+    string Reason,string Evidence,ShopVoucherLineInput[] Lines,string? ReviewMode=null);
 public sealed record ShopVoucherCorrectionReview(long Version,bool Approve,string Note);
 public sealed record ShopVoucherCorrectionPost(long Version);
 public sealed record ShopVoucherCorrection(Guid CorrectionKey,Guid OriginalVoucherKey,string OriginalVoucherNumber,
     DateOnly PostingDate,string Reason,string Evidence,ShopVoucherLineInput[] Lines,string OriginalHash,string RequestHash,
     string State,long Version,Guid SubmittedBy,DateTimeOffset SubmittedAtUtc,Guid? ReviewedBy=null,
-    string? ReviewNote=null,DateTimeOffset? ReviewedAtUtc=null,Guid? ResultVoucherKey=null);
+    string? ReviewNote=null,DateTimeOffset? ReviewedAtUtc=null,Guid? ResultVoucherKey=null,string ReviewMode="Independent");
+public sealed record ShopVoucherCorrectionPolicy(bool HasAccountant,bool HasAdvisorService,string DefaultMode,string Notice);

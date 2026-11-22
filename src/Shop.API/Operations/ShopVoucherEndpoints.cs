@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace eShop.Shop.API;
 
@@ -28,15 +29,19 @@ internal static class ShopVoucherEndpoints
                     await ShopProcurementEndpoints.BodyAsync<ShopVoucherDocumentUpload>(context, ct, "原单资料"), ct)));
         group.MapGet("/vouchers/{key:guid}/corrections",(HttpContext context,Guid key)=>
             ShopAccountingEndpoints.ExecuteAsync(context,repository,false,(db,_,ct)=>ShopVouchers.CorrectionsAsync(db,key,ct)));
+        group.MapGet("/voucher-corrections/policy",async Task<IResult> (HttpContext context)=>
+            await ShopAccountingEndpoints.ExecuteAsync(context,repository,false,async(db,_,ct)=>
+                context.RequestServices.GetService<IShopVoucherCorrectionControl>() is {} control
+                    ?await control.PolicyAsync(db,null,ct):new ShopVoucherCorrectionPolicy(false,false,"Independent","本部署尚未接入平台双重留痕，须独立复核。")));
         group.MapPost("/voucher-corrections",async Task<IResult> (HttpContext context)=>
             await ShopAccountingEndpoints.ExecuteAsync(context,repository,true,async(db,actor,ct)=>await ShopVouchers.SubmitCorrectionAsync(db,actor,
-                await ShopProcurementEndpoints.BodyAsync<ShopVoucherCorrectionSubmit>(context,ct,"前账科目更正"),ct)));
+                await ShopProcurementEndpoints.BodyAsync<ShopVoucherCorrectionSubmit>(context,ct,"前账科目更正"),ct,context.RequestServices.GetService<IShopVoucherCorrectionControl>())));
         group.MapPost("/voucher-corrections/{key:guid}/review",(HttpContext context,Guid key)=>
             ShopAccountingEndpoints.ExecuteAsync(context,repository,true,async(db,actor,ct)=>await ShopVouchers.ReviewCorrectionAsync(db,actor,key,
-                await ShopProcurementEndpoints.BodyAsync<ShopVoucherCorrectionReview>(context,ct,"更正复核"),ct)));
+                await ShopProcurementEndpoints.BodyAsync<ShopVoucherCorrectionReview>(context,ct,"更正复核"),ct,context.RequestServices.GetService<IShopVoucherCorrectionControl>())));
         group.MapPost("/voucher-corrections/{key:guid}/post",(HttpContext context,Guid key)=>
             ShopAccountingEndpoints.ExecuteAsync(context,repository,true,async(db,actor,ct)=>await ShopVouchers.PostCorrectionAsync(db,actor,key,
-                await ShopProcurementEndpoints.BodyAsync<ShopVoucherCorrectionPost>(context,ct,"更正入账"),ct),ownerOnly:true));
+                await ShopProcurementEndpoints.BodyAsync<ShopVoucherCorrectionPost>(context,ct,"更正入账"),ct,context.RequestServices.GetService<IShopVoucherCorrectionControl>()),ownerOnly:true));
         group.MapPost("/vouchers", async Task<IResult> (HttpContext context) =>
             await ShopAccountingEndpoints.ExecuteAsync(context, repository, true, async (db, actor, ct) =>
                 await ShopVouchers.DraftAsync(db, actor, await ShopProcurementEndpoints.BodyAsync<ShopVoucherDraft>(context, ct, "凭证"), ct)));

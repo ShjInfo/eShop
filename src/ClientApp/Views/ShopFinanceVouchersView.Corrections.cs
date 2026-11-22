@@ -8,6 +8,10 @@ namespace eShop.ClientApp.Views;
 public sealed partial class ShopFinanceVouchersView
 {
     private Action _closeCorrectionAi;
+    private async Task<ShopVoucherCorrectionPolicy> CorrectionPolicyAsync(CancellationToken ct)
+        =>await Get<ShopVoucherCorrectionPolicy>($"{Root}/voucher-corrections/policy",ct);
+    private static string CorrectionModeName(string mode)=>mode switch {
+        "OwnerSelf"=>"店主自主更正","Accountant"=>"本店会计独立复核","Advisor"=>"财务顾问独立复核",_=>"独立复核"};
     private async Task ShowCorrectionHistoryAsync(ShopVoucherDetail original,CancellationToken ct)
     {
         RenderVoucher(original);
@@ -17,11 +21,13 @@ public sealed partial class ShopFinanceVouchersView
     private async Task AddCorrectionActionsAsync(ShopVoucherDetail original,CancellationToken ct)
     {
         var cases=await Get<ShopVoucherCorrection[]>($"{Root}/vouchers/{original.Header.VoucherKey}/corrections",ct);
+        var policy=await CorrectionPolicyAsync(ct);
         ct.ThrowIfCancellationRequested();
         Detail.Children.Add(Heading("前账科目审计更正"));
-        Detail.Children.Add(Text("保留原凭证。更正申请须说明原单、日期、业务性质和科目依据，由另一名本店店主或会计独立复核，再由店主单独确认入账。科目调整不重复收付款，也不代表期初已通过。"));
+        Detail.Children.Add(Text(policy.Notice,"VoucherCorrectionPolicy"));
+        Detail.Children.Add(Text("保留原凭证，写明原因、原单与科目依据。按本店配置办理，平台和店铺双重留痕；留痕不代表收费、扣费或平台认定账目正确。科目更正不重复收付款，也不代表期初已通过。"));
         if(CurrentHelpContext.WriteMode==1)
-            Detail.Children.Add(Text("当前为开店核对模式：日常凭证写入暂停；此专项更正可经独立复核办理，不会启用店铺。"));
+            Detail.Children.Add(Text("当前为开店核对模式：日常凭证写入暂停；此专项更正按本店流程办理，不会启用店铺。"));
         var permitted=Staff&&FeatureVersion>=14&&CurrentHelpContext.WriteMode!=2;
         if(permitted&&original.Header.Status==1&&!original.Header.IsReversal
             &&original.Header.SourceType is "Manual" or "ManualReceipt" or "ManualPayment"
@@ -29,11 +35,11 @@ public sealed partial class ShopFinanceVouchersView
             Detail.Children.Add(Action("发起科目更正申请（不入账）","VoucherCorrectionNew",ct=>ShowCorrectionFormAsync(original,ct)));
         foreach(var item in cases)
         {
-            var state=item.State switch {"Submitted"=>"待独立复核","Approved"=>"复核通过，待店主确认","Rejected"=>"已退回","Posted"=>"已入账",_=>item.State};
+            var state=item.State switch {"AwaitingOwner"=>"待店主核对并确认（尚未入账）","Submitted"=>"待独立复核","Approved"=>"复核通过，待店主确认","Rejected"=>"已退回","Posted"=>"已入账",_=>item.State};
             Detail.Children.Add(new Border {Padding=12,Stroke=Colors.LightGray,Content=new Label {
-                Text=$"{state} · 更正日期 {item.PostingDate:yyyy-MM-dd}\n原因：{item.Reason}\n依据：{item.Evidence}\n申请 {item.CorrectionKey} · 版本 {item.Version}\n申请人 {item.SubmittedBy} · {item.SubmittedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}\n复核人 {item.ReviewedBy} · 意见：{item.ReviewNote}"}});
+                Text=$"{CorrectionModeName(item.ReviewMode)} · {state} · 更正日期 {item.PostingDate:yyyy-MM-dd}\n原因：{item.Reason}\n依据：{item.Evidence}\n申请 {item.CorrectionKey} · 版本 {item.Version}\n申请人 {item.SubmittedBy} · {item.SubmittedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}\n复核人 {item.ReviewedBy} · 意见：{item.ReviewNote}"}});
             foreach(var line in item.Lines)Detail.Children.Add(Text($"调整分录：{line.AccountCode} · 借 {line.Debit:N2} · 贷 {line.Credit:N2} · {line.AuxiliaryKey} · {line.Summary}"));
-            if(permitted&&item.State=="Submitted")
+            if(permitted&&item.State=="Submitted"&&item.ReviewMode!="Advisor")
             {
                 var note=new Entry {Placeholder="填写独立复核意见；申请人不能自行复核",MaxLength=500,AutomationId="VoucherCorrectionReviewNote"};
                 Detail.Children.Add(Field("复核意见",note));
@@ -49,12 +55,20 @@ public sealed partial class ShopFinanceVouchersView
                     }));
                 }
             }
-            if(permitted&&Role=="Owner"&&item.State=="Approved")
+            if(permitted&&Role=="Owner"&&(item.State=="Approved"||item.State=="AwaitingOwner"&&!policy.HasAccountant&&!policy.HasAdvisorService))
                 Detail.Children.Add(Action("店主确认更正入账","VoucherCorrectionPost",async token=>
                 {
-                    if(!await DisplayAlertAsync("确认科目更正入账",$"原凭证 {item.OriginalVoucherNumber}\n更正日期 {item.PostingDate:yyyy-MM-dd}\n{item.Reason}\n这会新增一张调整凭证，原凭证及资金流水保留。请核对上方分录和独立复核意见。","确认更正入账","返回核对"))return;
+                    if(!await DisplayAlertAsync("确认科目更正入账",$"原凭证 {item.OriginalVoucherNumber}\n更正日期 {item.PostingDate:yyyy-MM-dd}\n{item.Reason}\n这会新增一张调整凭证，原凭证及资金流水保留。请核对上方分录、依据和适用的复核记录；平台留痕不代表收费。","确认更正入账","返回核对"))return;
                     await Post<ShopVoucherCorrectionPost,ShopVoucherCorrection>($"{Root}/voucher-corrections/{item.CorrectionKey}/post",new(item.Version),null,token);
                     await ShowCorrectionHistoryAsync(original,token);Message("更正凭证已生成，原凭证和资金流水未改动；须重新进行期初核验。");
+                }));
+            if(item.State=="Submitted"&&item.ReviewMode=="Advisor")
+                Detail.Children.Add(Text("请到财务服务关联此凭证及更正申请，向顾问单独授予本事项复核权限；登记服务不等于全店授权。"));
+            if(permitted&&Role=="Owner"&&item.State=="AwaitingOwner")
+                Detail.Children.Add(Action("撤回自主更正记录（不改账）","VoucherCorrectionWithdraw",async token=>
+                {
+                    await Post<ShopVoucherCorrectionReview,ShopVoucherCorrection>($"{Root}/voucher-corrections/{item.CorrectionKey}/review",new(item.Version,false,"店主撤回，重新核对或按最新流程提交"),null,token);
+                    await ShowCorrectionHistoryAsync(original,token);
                 }));
             if(item.ResultVoucherKey is {} result)
                 Detail.Children.Add(Action("查看关联更正凭证","VoucherCorrectionResult",async token=>
@@ -68,6 +82,7 @@ public sealed partial class ShopFinanceVouchersView
     }
     private async Task ShowCorrectionFormAsync(ShopVoucherDetail original,CancellationToken ct)
     {
+        var policy=await CorrectionPolicyAsync(ct);
         var accounts=await Get<ShopAccountingAccount[]>($"{Root}/accounts",ct);
         ct.ThrowIfCancellationRequested();
         _closeCorrectionAi?.Invoke();
@@ -75,7 +90,14 @@ public sealed partial class ShopFinanceVouchersView
         var formHeader=new Grid {ColumnDefinitions=[new(GridLength.Star),new(GridLength.Auto)],ColumnSpacing=10};
         formHeader.Add(Heading("前账科目更正申请 · 尚未入账"));Detail.Children.Add(formHeader);
         Detail.Children.Add(Text("仅调整科目分类，不重复收付款。"));
-        Detail.Children.Add(CorrectionHelp("业务说明","填写差额调整分录，不照抄整张原凭证；不得调整现金、银行、钱包科目。实际金额、收支或核销错误须回原业务处理。申请提交后由另一人独立复核，再由店主确认入账；不会因此正式启用。","VoucherCorrectionBusinessHelp"));
+        Detail.Children.Add(Text(policy.Notice,"VoucherCorrectionFormPolicy"));
+        var modes=new List<string>();
+        if(policy.HasAccountant)modes.Add("Accountant");
+        if(policy.HasAdvisorService)modes.Add("Advisor");
+        if(modes.Count==0)modes.Add(policy.DefaultMode);
+        var route=new Picker {Title="更正流程",AutomationId="VoucherCorrectionMode",ItemsSource=modes.Select(CorrectionModeName).ToArray(),SelectedIndex=0};
+        if(modes.Count>1)Detail.Children.Add(Field("选择复核方式",route));
+        Detail.Children.Add(CorrectionHelp("业务说明","填写差额调整分录，不照抄整张原凭证；不得调整现金、银行、钱包科目。实际金额、收支或核销错误须回原业务处理。保存后按本店会计／顾问配置独立复核；无两者时由店主自主确认。最终入账需另行确认，不会因此正式启用。","VoucherCorrectionBusinessHelp"));
         var filledNotice=Text("AI 建议已填入，尚未提交。请核对更新字段。","VoucherCorrectionFilledNotice");
         filledNotice.IsVisible=false;Detail.Children.Add(filledNotice);
         var date=new DatePicker {Date=DateTime.UtcNow.AddHours(8).Date,MaximumDate=DateTime.UtcNow.AddHours(8).Date,AutomationId="VoucherCorrectionDate"};
@@ -137,17 +159,17 @@ public sealed partial class ShopFinanceVouchersView
             date.Date=selected.ToDateTime(TimeOnly.MinValue);reason.Text=draft.Reason;evidence.Text=draft.Evidence;
             rows.Children.Clear();lines.Clear();
             foreach(var row in mapped)Add(new(row.Account.Id,row.Line.Debit,row.Line.Credit,AuxiliaryKey:null,Note:row.Line.Summary));
-            Message("AI 建议已填入当前更正表单，尚未保存或提交；请核对原单、科目和金额后再申请独立复核。");
+            Message("AI 建议已填入当前更正表单，尚未保存或提交；请核对原单、科目和金额后再保存更正记录。");
             return true;
         },HighlightAsync),1,0);
         Detail.Children.Add(Action("增加调整分录","VoucherCorrectionAddLine",ct=>{Add();return Task.CompletedTask;}));
         var key=Guid.NewGuid();
-        Detail.Children.Add(Action("提交独立复核（不入账）","VoucherCorrectionSubmit",async token=>
+        Detail.Children.Add(Action(policy.DefaultMode=="OwnerSelf"?"保存自主更正记录（不入账）":"提交独立复核（不入账）","VoucherCorrectionSubmit",async token=>
         {
             if(date.Date is not DateTime selected)throw new FormatException("请选择更正日期。");
-            var input=new ShopVoucherCorrectionSubmit(key,original.Header.VoucherKey,DateOnly.FromDateTime(selected),Clean(reason)??"",evidence.Text?.Trim()??"",lines.Select(l=>l.Voucher()).ToArray());
+            var input=new ShopVoucherCorrectionSubmit(key,original.Header.VoucherKey,DateOnly.FromDateTime(selected),Clean(reason)??"",evidence.Text?.Trim()??"",lines.Select(l=>l.Voucher()).ToArray(),modes[Math.Max(route.SelectedIndex,0)]);
             await Post<ShopVoucherCorrectionSubmit,ShopVoucherCorrection>($"{Root}/voucher-corrections",input,null,token);
-            await ShowCorrectionHistoryAsync(original,token);Message("更正申请已提交，原凭证、资金及期初状态未改变，请由另一名本店店主或会计复核。");
+            await ShowCorrectionHistoryAsync(original,token);Message("更正记录已保存，尚未入账；请按本店流程核对。原凭证、资金及期初状态未改变。");
         }));
         Detail.Children.Add(Action("取消申请，返回原凭证","VoucherCorrectionCancel",ct=>ShowCorrectionHistoryAsync(original,ct)));
         await ShowDetailAsync(ct);
@@ -196,7 +218,7 @@ public sealed partial class ShopFinanceVouchersView
                 // Use the validated draft for debit/credit instructions so model prose cannot contradict the fields being filled.
                 AddSection("建议步骤",result.SuggestedVoucher is {} validated
                     ?validated.Lines.Select(line=>$"核对 {line.AccountCode} {accounts.FirstOrDefault(a=>a.AccountCode==line.AccountCode)?.Name}：借方 {line.Debit:N4}，贷方 {line.Credit:N4}。")
-                        .Append("核对下方草稿后填入表单；提交申请、独立复核和确认入账仍须分别办理。").ToArray()
+                        .Append("核对下方草稿后填入表单；保存记录、适用的独立复核和确认入账仍须分别办理。").ToArray()
                     :result.Steps);
                 AddSection("请你确认",result.Questions);
                 if(!string.IsNullOrWhiteSpace(result.DraftNotice))answer.Children.Add(Text(result.DraftNotice));

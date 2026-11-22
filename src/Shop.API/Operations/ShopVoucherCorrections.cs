@@ -86,19 +86,29 @@ internal static partial class ShopVouchers
             """,new {codes=lines.Select(l=>l.AccountCode).Distinct().ToArray()},tx,ct)))
             throw CorrectionConflict("调整科目被配置为资金科目，不能通过重分类改变资金总账。");
     }
-    internal static async Task<ShopVoucherCorrection> SubmitCorrectionAsync(NpgsqlConnection db,Guid actor,ShopVoucherCorrectionSubmit input,CancellationToken ct)
+    private static async Task CommitCorrectionAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid actor,string action,
+        ShopVoucherCorrection item,IShopVoucherCorrectionControl? control,CancellationToken ct)
+    {
+        // Fail closed: a platform intent must exist before the shop transaction can commit.
+        // Prepared is not proof of posting. Shop DocumentAudit is authoritative if acknowledgement is interrupted.
+        if(control is not null)await control.AuditAsync(db,tx,actor,action,item,"Prepared",ct);
+        await tx.CommitAsync(ct);
+        if(control is not null)await control.AuditAsync(db,null,actor,action,item,"Committed",ct);
+    }
+    internal static async Task<ShopVoucherCorrection> SubmitCorrectionAsync(NpgsqlConnection db,Guid actor,ShopVoucherCorrectionSubmit input,CancellationToken ct,IShopVoucherCorrectionControl? control=null)
     {
         if(input.CorrectionKey==Guid.Empty||input.OriginalVoucherKey==Guid.Empty||input.Lines is not {Length:>=2 and <=500})
             throw ShopProcurement.Invalid("请关联原凭证并填写2至500条调整分录。");
         var reason=Clean(input.Reason,500)??throw ShopProcurement.Invalid("请填写更正原因。");
         var evidence=Clean(input.Evidence,1000)??throw ShopProcurement.Invalid("请填写核查依据及原单据引用。");
         var lines=input.Lines.Select(Normalize).ToArray();
-        var hash=CorrectionHash(new {input.OriginalVoucherKey,input.PostingDate,reason,evidence,lines});
+        var hash=input.ReviewMode is null?CorrectionHash(new {input.OriginalVoucherKey,input.PostingDate,reason,evidence,lines}):CorrectionHash(new {input.OriginalVoucherKey,input.PostingDate,reason,evidence,lines,input.ReviewMode});
         await using var tx=await BeginCorrectionAsync(db,ct);
         if(await ReadCorrectionAsync(db,tx,input.CorrectionKey,ct) is {} replay)
         {
             if(replay.RequestHash!=hash||replay.SubmittedBy!=actor)throw CorrectionConflict("更正申请编号已使用，不能覆盖原申请。");
-            await tx.CommitAsync(ct);return replay;
+            await tx.CommitAsync(ct);
+            if(control is not null)await control.AuditAsync(db,null,actor,"Submit",replay,"Committed",ct);return replay;
         }
         var original=await CheckCorrectionOriginalAsync(db,tx,input.OriginalVoucherKey,ct);
         var today=Date((await db.ExecuteScalarAsync<string>(Cmd("SELECT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Shanghai','YYYY-MM-DD')",null,tx,ct)))!);
@@ -107,31 +117,56 @@ internal static partial class ShopVouchers
         await CheckCorrectionLinesAsync(db,tx,lines,ct);
         if(await HasLiveCorrectionAsync(db,tx,input.OriginalVoucherKey,ct))
             throw CorrectionConflict("原凭证已有待处理或已入账的更正申请，请查看历史，避免重复调整。");
+        var mode="Independent";
+        if(control is not null)
+        {
+            var policy=await control.PolicyAsync(db,tx,ct);
+            mode=input.ReviewMode??policy.DefaultMode;
+            if(mode=="OwnerSelf" ? policy.HasAccountant||policy.HasAdvisorService||await ShopStaffAuthorization.GetRoleAsync(db,actor,ct,tx:tx)!="Owner"
+                : mode=="Accountant" ? !policy.HasAccountant : mode!="Advisor"||!policy.HasAdvisorService)
+                throw CorrectionConflict("本店更正流程已变化，请刷新后按当前会计或顾问配置办理。");
+        }
         var result=new ShopVoucherCorrection(input.CorrectionKey,input.OriginalVoucherKey,original.Header.VoucherNumber??"",input.PostingDate,
-            reason,evidence,lines,OriginalCorrectionHash(original),hash,"Submitted",1,actor,DateTimeOffset.UtcNow);
+            reason,evidence,lines,OriginalCorrectionHash(original),hash,mode=="OwnerSelf"?"AwaitingOwner":"Submitted",1,actor,DateTimeOffset.UtcNow,ReviewMode:mode);
         await ShopAuditWriter.WriteAsync(db,tx,CorrectionEntity,result.CorrectionKey,"Submit",actor,null,result,ct);
-        await tx.CommitAsync(ct);return result;
+        await CommitCorrectionAsync(db,tx,actor,"Submit",result,control,ct);return result;
     }
-    internal static async Task<ShopVoucherCorrection> ReviewCorrectionAsync(NpgsqlConnection db,Guid actor,Guid key,ShopVoucherCorrectionReview input,CancellationToken ct)
+    internal static async Task<ShopVoucherCorrection> ReviewCorrectionAsync(NpgsqlConnection db,Guid actor,Guid key,ShopVoucherCorrectionReview input,CancellationToken ct,IShopVoucherCorrectionControl? control=null,bool advisorReview=false)
     {
         var note=Clean(input.Note,500)??throw ShopProcurement.Invalid("请填写复核意见。");
         await using var tx=await BeginCorrectionAsync(db,ct);
         var before=await ReadCorrectionAsync(db,tx,key,ct)??throw CorrectionConflict("更正申请不存在。");
-        if(before.SubmittedBy==actor)throw new ShopOperationException("申请人不能自行复核，请由另一名本店店主或会计独立复核。",403,"forbidden");
-        if(before.Version!=input.Version||before.State!="Submitted")throw CorrectionConflict("申请状态已变化，请刷新后复核。");
+        if(before.Version==input.Version+1&&before.ReviewedBy==actor&&before.ReviewNote==note&&before.State==(input.Approve?"Approved":"Rejected"))
+        {await tx.CommitAsync(ct);if(control is not null)await control.AuditAsync(db,null,actor,input.Approve?"Approve":"Reject",before,"Committed",ct);return before;}
+        var withdraw=before.ReviewMode=="OwnerSelf"&&before.State=="AwaitingOwner"&&!input.Approve&&await ShopStaffAuthorization.GetRoleAsync(db,actor,ct,tx:tx)=="Owner";
+        if(before.SubmittedBy==actor&&!withdraw)throw new ShopOperationException("申请人不能自行复核，请由另一名本店店主或会计独立复核。",403,"forbidden");
+        if(!withdraw&&(before.ReviewMode=="OwnerSelf"||before.ReviewMode=="Advisor"&&!advisorReview||before.ReviewMode=="Accountant"&&advisorReview))
+            throw CorrectionConflict("请使用本申请指定的复核流程。");
+        if(!advisorReview&&before.ReviewMode=="Accountant"&&await ShopStaffAuthorization.GetRoleAsync(db,actor,ct,tx:tx) is not ("Owner" or "Accountant"))
+            throw new ShopOperationException("仅本店会计或店主可以独立复核。",403,"forbidden");
+        if(before.Version!=input.Version||before.State!="Submitted"&&!withdraw)throw CorrectionConflict("申请状态已变化，请刷新后复核。");
         var original=await CheckCorrectionOriginalAsync(db,tx,before.OriginalVoucherKey,ct);
         if(OriginalCorrectionHash(original)!=before.OriginalHash)throw CorrectionConflict("原凭证已变化，请重新核查。");
         await CheckCorrectionLinesAsync(db,tx,before.Lines,ct);
         var after=before with {State=input.Approve?"Approved":"Rejected",Version=before.Version+1,ReviewedBy=actor,ReviewNote=note,ReviewedAtUtc=DateTimeOffset.UtcNow};
         await ShopAuditWriter.WriteAsync(db,tx,CorrectionEntity,key,input.Approve?"Approve":"Reject",actor,before,after,ct);
-        await tx.CommitAsync(ct);return after;
+        await CommitCorrectionAsync(db,tx,actor,input.Approve?"Approve":"Reject",after,control,ct);return after;
     }
-    internal static async Task<ShopVoucherCorrection> PostCorrectionAsync(NpgsqlConnection db,Guid actor,Guid key,ShopVoucherCorrectionPost input,CancellationToken ct)
+    internal static async Task<ShopVoucherCorrection> PostCorrectionAsync(NpgsqlConnection db,Guid actor,Guid key,ShopVoucherCorrectionPost input,CancellationToken ct,IShopVoucherCorrectionControl? control=null)
     {
         await using var tx=await BeginCorrectionAsync(db,ct);
         var before=await ReadCorrectionAsync(db,tx,key,ct)??throw CorrectionConflict("更正申请不存在。");
-        if(before.State=="Posted"){await tx.CommitAsync(ct);return before;}
-        if(before.State!="Approved"||before.Version!=input.Version||before.ReviewedBy is null||before.ReviewedBy==before.SubmittedBy)
+        if(before.State=="Posted")
+        {await tx.CommitAsync(ct);if(control is not null)await control.AuditAsync(db,null,actor,"Post",before,"Committed",ct);return before;}
+        var self=before.ReviewMode=="OwnerSelf";
+        if(self)
+        {
+            if(control is null||await ShopStaffAuthorization.GetRoleAsync(db,actor,ct,tx:tx)!="Owner")
+                throw new ShopOperationException("仅店主可确认自主更正，且必须接入平台留痕。",403,"forbidden");
+            var policy=await control.PolicyAsync(db,tx,ct);
+            if(policy.HasAccountant||policy.HasAdvisorService)throw CorrectionConflict("本店已配置会计或顾问，请退回原申请并重新按独立复核流程提交。");
+        }
+        if(before.Version!=input.Version||(self?before.State!="AwaitingOwner":before.State!="Approved"||before.ReviewedBy is null||before.ReviewedBy==before.SubmittedBy))
             throw CorrectionConflict("须先完成独立复核，再由店主确认入账。");
         var original=await CheckCorrectionOriginalAsync(db,tx,before.OriginalVoucherKey,ct);
         if(OriginalCorrectionHash(original)!=before.OriginalHash)throw CorrectionConflict("原凭证已变化，不能沿用旧审批。");
@@ -144,6 +179,13 @@ internal static partial class ShopVouchers
         var posted=await MarkPostedAsync(db,tx,actor,period,draft,ct);
         var after=before with {State="Posted",Version=before.Version+1,ResultVoucherKey=posted.Header.VoucherKey};
         await ShopAuditWriter.WriteAsync(db,tx,CorrectionEntity,key,"Post",actor,before,after,ct);
-        await tx.CommitAsync(ct);return after;
+        await CommitCorrectionAsync(db,tx,actor,"Post",after,control,ct);return after;
     }
+}
+
+// Implemented by the platform; absence keeps legacy independent review and disables self-confirmation.
+public interface IShopVoucherCorrectionControl
+{
+    Task<ShopVoucherCorrectionPolicy> PolicyAsync(Npgsql.NpgsqlConnection db,Npgsql.NpgsqlTransaction? tx,CancellationToken ct);
+    Task AuditAsync(Npgsql.NpgsqlConnection db,Npgsql.NpgsqlTransaction? tx,Guid actor,string action,ShopVoucherCorrection item,string phase,CancellationToken ct);
 }

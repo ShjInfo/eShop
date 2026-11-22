@@ -13,7 +13,7 @@ internal interface IFinancialServiceContext
     Task<string> ReviewAsync(int shop,Guid voucher,Guid correction,Guid actor,FinancialServiceReviewRequest input,CancellationToken ct);
 }
 
-internal sealed class FinancialServiceContext(HostedShopRuntime runtime):IFinancialServiceContext
+internal sealed class FinancialServiceContext(HostedShopRuntime runtime,IShopVoucherCorrectionControl? correctionControl=null):IFinancialServiceContext
 {
     private async Task<NpgsqlConnection> OpenAsync(int shop,CancellationToken ct)
     {
@@ -46,7 +46,11 @@ internal sealed class FinancialServiceContext(HostedShopRuntime runtime):IFinanc
             ??throw new ShopOperationException("更正申请不属于授权凭证。",404,"not_found");
         if(current.SubmittedBy==actor)throw FinancialServices.Denied("申请人不能自行复核。");
         // Recover a retried cross-database acknowledgement without performing the business review twice.
-        if(current.ReviewedBy==actor&&current.ReviewNote==input.Note&&current.State==(input.Approve?"Approved":"Rejected"))return current.State;
-        return (await ShopVouchers.ReviewCorrectionAsync(db,actor,correction,new(input.CorrectionVersion,input.Approve,input.Note),ct)).State;
+        if(current.ReviewedBy==actor&&current.ReviewNote==input.Note&&current.State==(input.Approve?"Approved":"Rejected"))
+        {
+            if(correctionControl is not null)await correctionControl.AuditAsync(db,null,actor,input.Approve?"Approve":"Reject",current,"Committed",ct);
+            return current.State;
+        }
+        return (await ShopVouchers.ReviewCorrectionAsync(db,actor,correction,new(input.CorrectionVersion,input.Approve,input.Note),ct,correctionControl,advisorReview:true)).State;
     }
 }

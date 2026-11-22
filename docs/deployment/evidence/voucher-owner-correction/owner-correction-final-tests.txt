@@ -1,0 +1,9 @@
+正在从以下位置运行测试 D:\netmaui\eShop\artifacts\owner-correction\tests\bin\PlatformAdmin.UnitTests\debug\PlatformAdmin.UnitTests.dll (net10.0|x64)
+D:\netmaui\eShop\artifacts\owner-correction\tests\bin\PlatformAdmin.UnitTests\debug\PlatformAdmin.UnitTests.dll (net10.0|x64) 已通过 (1m 37s 473ms)
+
+测试运行摘要: 已通过!
+  总计: 3
+  失败: 0
+  成功: 3
+  已跳过: 0
+  持续时间: 1m 37s 724ms
