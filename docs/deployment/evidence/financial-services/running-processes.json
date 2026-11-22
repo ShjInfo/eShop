@@ -1,0 +1,10 @@
+[
+  {
+    "ProcessId": 72264,
+    "ExecutablePath": "D:\\netmaui\\eShop\\artifacts\\bin\\PlatformAdmin.API\\debug\\PlatformAdmin.API.exe"
+  },
+  {
+    "ProcessId": 70140,
+    "ExecutablePath": "D:\\netmaui\\eShop\\artifacts\\windows-financial-services\\bin\\ClientApp\\debug_net10.0-windows10.0.19041.0_win-x64\\ClientApp.exe"
+  }
+]

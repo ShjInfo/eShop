@@ -194,7 +194,7 @@ public partial class AdminNavigationHost : ContentView
             var route=item.Route;var currentShop=shopId??shell.Handler?.MauiContext?.Services.GetService<eShop.ClientApp.Services.Shops.IShopContext>()?.CurrentShopId;
             var operations = key is "shop-pos" or "shop-payment-qrs" or "shop-orders" or "shop-returns" or "shop-finance-inventory" or "shop-purchases" or "shop-payables" or "shop-inventory-reports"
                 or "shop-finance-cashflow" or "shop-finance-analysis" or "shop-finance-inventory-opening" or "shop-opening-management" or "shop-backups"
-                or "shop-finance-accounting" or "shop-finance-vouchers" or "shop-finance-reports" or "shop-finance-close";
+                or "shop-finance-accounting" or "shop-finance-vouchers" or "shop-finance-reports" or "shop-finance-close" or "shop-financial-services";
             if (operations && directShop)
             {
                 route += (route.Contains('?')?'&':'?')+"direct=true";

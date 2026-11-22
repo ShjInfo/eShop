@@ -1,0 +1,6 @@
+BEGIN
+advisors|0
+1a22a719-b73c-4f9b-a99f-2cd836b57754|1|本机验收：期初与前账核对指导|AwaitingAdvisor|ad62c5e3-8604-4aac-b65b-0c3bb8b7b922|null|0
+Create|1
+ai_records|22|0.000000000000
+COMMIT

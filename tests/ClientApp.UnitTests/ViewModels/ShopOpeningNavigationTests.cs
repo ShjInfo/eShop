@@ -12,6 +12,21 @@ namespace ClientApp.UnitTests.ViewModels;
 public class ShopOpeningNavigationTests
 {
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void FinancialServicesRemainAccessibleWithoutEnablingBusinessOrGrantingStaffAccess(bool enabled)
+    {
+        var vm=new AdminNavigationViewModel();vm.ConfigureAccess(false,true);
+        var state=new ShopCapabilitiesDto(1,14,enabled?0:1,enabled,enabled,"Owner");
+        vm.ConfigureOpeningAccess(state);
+        var item=vm.Select("shop-financial-services");Assert.IsNotNull(item);
+        Assert.AreEqual("财务服务",item.Title);Assert.AreEqual("财务管理",item.Group);
+        Assert.IsFalse(ShopOpeningAccess.Menu(item.Key,state).Restricted);
+        Assert.IsTrue(AdminNavigationViewModel.IsShopWorkspaceSection(item.Key));
+        vm.ConfigureAccess(false,true,true);Assert.IsNull(vm.Select("shop-financial-services"));
+        vm.ConfigureAccess(false,false);Assert.IsNull(vm.Select("shop-financial-services"));
+    }
+    [TestMethod]
     public void OpeningManagementRemainsInShopDecorationAfterInitialOpeningCompletes()
     {
         var vm=new AdminNavigationViewModel();

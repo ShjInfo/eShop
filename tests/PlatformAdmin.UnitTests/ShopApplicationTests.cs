@@ -180,7 +180,7 @@ public sealed partial class ShopApplicationTests
         Assert.AreEqual(1, identity.Preflights);
     }
 
-    private static async Task<WebApplication> TestAppAsync(HttpMessageHandler? identityHandler = null, HttpMessageHandler? messageAccessHandler = null,IEnumerable<KeyValuePair<string,string?>>? selfHostingSettings=null,bool network=false,bool dataExports=false,bool governance=false)
+    private static async Task<WebApplication> TestAppAsync(HttpMessageHandler? identityHandler = null, HttpMessageHandler? messageAccessHandler = null,IEnumerable<KeyValuePair<string,string?>>? selfHostingSettings=null,bool network=false,bool dataExports=false,bool governance=false,bool financialServices=false)
     {
         var builder = WebApplication.CreateBuilder();
         if(network)builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");else builder.WebHost.UseTestServer();
@@ -189,6 +189,7 @@ public sealed partial class ShopApplicationTests
         if(governance)builder.Configuration.AddInMemoryCollection(new Dictionary<string,string?> { ["ConnectionStrings:platformdb"]=ConnectionString });
         builder.Services.AddSingleton(Repository);
         builder.Services.AddSingleton<HostedShopRuntime>();
+        if(financialServices)builder.AddFinancialServices();
         if (dataExports) builder.Services.AddShopDataExports();
         eShop.ServiceDefaults.OwnedResourceAuthorization.AddOwnedResourceAuthorization(builder.Services);
         builder.Services.AddSingleton<SelfHostedProxy>();
@@ -205,6 +206,7 @@ public sealed partial class ShopApplicationTests
         var app = builder.Build();
         app.UseAuthentication(); app.UseAuthorization(); app.MapShopApplications(); app.MapSelfHosting(); app.MapShopApplicationExtras(); app.MapShopApplicationImages(); app.MapShopAgreementSigning();
         app.MapPlatformMessages();
+        if(financialServices)app.MapFinancialServices();
         app.MapShopCategoryManagement();
         app.MapProductTags();
         app.MapHostedShops();

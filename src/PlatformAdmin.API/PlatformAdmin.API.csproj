@@ -28,6 +28,8 @@
   <ItemGroup><EmbeddedResource Include="Schema.sql" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="QuotaSchema.sql" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="AiGuidance.Schema.sql" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="FinancialServices.Schema.sql" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/FinancialServiceContracts.cs" Link="FinancialServiceContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/ShopAiGuidanceContracts.cs" Link="ShopAiGuidanceContracts.cs" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="PlatformAdmin.UnitTests" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="HostedCommerce.Schema.sql" /></ItemGroup>

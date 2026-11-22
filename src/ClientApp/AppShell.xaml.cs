@@ -137,6 +137,9 @@ public partial class AppShell : Shell
         Routing.RegisterRoute("ShopOpeningRecords", typeof(ShopOpeningRecordsView));
         Routing.RegisterRoute("ShopOpeningManagement", typeof(ShopOpeningManagementView));
         Routing.RegisterRoute("ShopBackups", typeof(ShopBackupView));
+        Routing.RegisterRoute("ShopFinancialServices", typeof(ShopFinancialServicesView));
+        Routing.RegisterRoute("FinancialAdvisorWorkspace", typeof(FinancialAdvisorWorkspaceView));
+        Routing.RegisterRoute("FinancialAdvisorDirectory", typeof(FinancialAdvisorDirectoryView));
         Routing.RegisterRoute("ShopPaymentQr", typeof(ShopPaymentQrView));
         Routing.RegisterRoute("ShopFinanceAnalysis", typeof(ShopFinanceAnalysisView));
         Routing.RegisterRoute("ShopFinanceAccounting", typeof(ShopFinanceAccountingView));

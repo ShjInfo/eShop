@@ -195,6 +195,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     protected ShopOperationsTarget CurrentOperationsShop => _shop;
     protected virtual bool PinExplicitShop => false;
     protected virtual bool CompactWorkspace => false;
+    protected virtual bool RequiresFinanceRole => true;
     protected virtual bool StreamlinedQuery => false;
     protected Button QueryButton => _query;
     protected View QueryHelp => _pageHelp;
@@ -329,7 +330,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
         if (_shop is null)
             return;
         var capability = await Get<ShopCapabilitiesDto>("/capabilities", ct);
-        var role = capability.FeatureVersion >= 9 ? (await Get<ShopFinanceRole>("/funds/access", ct)).Role : null;
+        var role = RequiresFinanceRole && capability.FeatureVersion >= 9 ? (await Get<ShopFinanceRole>("/funds/access", ct)).Role : null;
         ct.ThrowIfCancellationRequested();
         if (Role != role || FeatureVersion != capability.FeatureVersion || _capability?.WriteMode != capability.WriteMode)
             _helpSheet.Close();
@@ -342,7 +343,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
 
     private async Task LoadAsync(int pageIndex, CancellationToken ct)
     {
-        if (_shop is null || Role is null || pageIndex < 0)
+        if (_shop is null || RequiresFinanceRole && Role is null || pageIndex < 0)
             return;
         ClearContent();
         _helpPeriodStatus = null;

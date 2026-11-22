@@ -197,6 +197,7 @@ public partial class AdminNavigationViewModel : ObservableObject
             items.Add(new("registration","新建店铺 / 初始化状态","开店","店铺管理","ShopRegistration"));
             items.Add(new("agreement","平台开店协议","协议","店铺管理","ShopAgreementAdmin"));
             items.Add(new("currencies","币种与汇率","货币","系统维护","CurrencySettings?platform=true"));
+            items.Add(new("financial-advisors","财务顾问登记","顾问","系统维护","FinancialAdvisorDirectory"));
             items.Add(new("message-settings","私信设置","私信","系统维护","MessageSettings"));
         }
         if(shop&&!staffOnly)
@@ -221,6 +222,7 @@ public partial class AdminNavigationViewModel : ObservableObject
             items.Add(new("shop-returns","退货管理","退货","订单管理","ShopOperationsWorkspace?section=shop-returns"));
             items.Add(new("shop-finance-inventory","进销存","进销","财务管理","ShopOperationsWorkspace?section=shop-finance-inventory"));
             items.Add(new("shop-finance-assets","资产管理","资产","财务管理"));
+            items.Add(new("shop-financial-services","财务服务","顾问","财务管理","ShopFinancialServices?section=shop-financial-services"));
             items.Add(new("shop-finance-compliance","内控合规","合规","财务管理"));
             items.Add(new("shop-customers","客户列表","列表","店铺客户管理"));
             items.Add(new("shop-customer-roles","客户角色","角色","店铺客户管理"));
