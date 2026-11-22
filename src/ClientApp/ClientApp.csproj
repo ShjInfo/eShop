@@ -450,6 +450,7 @@
     <Compile Include="../Shared/ShopPurchaseReturnContracts.cs" Link="Models/ShopPurchaseReturnContracts.cs" />
     <Compile Include="../Shared/ShopStockControlContracts.cs" Link="Models/ShopStockControlContracts.cs" />
     <Compile Include="../Shared/ShopOpeningContracts.cs" Link="Models/ShopOpeningContracts.cs" />
+    <Compile Include="../Shared/ShopOpeningScanContracts.cs" Link="Models/ShopOpeningScanContracts.cs" />
     <Compile Include="../Shared/ShopPurchasingWorkspaceContracts.cs" Link="Models/ShopPurchasingWorkspaceContracts.cs" />
     <Compile Include="../Shared/ShopFundsContracts.cs" Link="Models/ShopFundsContracts.cs" />
     <Compile Include="../Shared/ShopRefundContracts.cs" Link="Models/ShopRefundContracts.cs" />

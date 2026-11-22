@@ -16,7 +16,10 @@ public sealed partial class ShopInventoryOpeningView
     private void ResetWizard(){_draft=null;_step=0;_dirty=false;_wizardAck=false;_dateConfirmed=false;_inputs.Clear();}
     private async Task LoadWizardAsync(CancellationToken ct)
     {
+        _openingScan=null;_showOpeningScan=true;
+        _openingScan=await Get<ShopOpeningScan>("/inventory/opening/scan",ct);
         _draft=await Get<ShopOpeningDraft>("/inventory/opening/draft",ct);
+        if(_draft.Revision==0)_draft=_draft with {OpeningDate=_openingScan.OpeningDate};
         ct.ThrowIfCancellationRequested();
         _date.Date=_draft.OpeningDate.ToDateTime(TimeOnly.MinValue);
         _warehouse.Text=WarehouseDisplay(_draft.WarehouseCode);
@@ -35,6 +38,9 @@ public sealed partial class ShopInventoryOpeningView
         Editor.Children.Add(Heading($"欢迎开店 · {CurrentOperationsShop.Name}"));
         Editor.Children.Add(Text("审核已通过。请依次核对库存、订单、资金和往来，最后由店主确认启用；保存草稿不会改变库存、资金余额或营业状态。"));
         Editor.Children.Add(Text(_draft.SavedAtUtc is {} saved?$"草稿已保存至本店数据库 · {saved.ToLocalTime():MM-dd HH:mm} · 可退出后继续填写":"尚未保存草稿 · 空白表示尚未盘点，0表示实际为零","OpeningDraftStatus"));
+        ResetFinanceInputs();_activeOpeningCard=null;
+        RenderOpeningScan();
+        if(_showOpeningScan)return;
         Editor.Children.Add(Text("依次完成以下步骤，可点击标题展开或收起，随时保存后继续。最后核对通过后，再单独确认启用。"));
         Editor.Children.Add(Action("AI 指导与本店用量（先读平台规则）","OpeningAiOverview",ct=>ShowOpeningAiAsync("review","期初向导整体核对",null,ct)));
         Editor.Children.Add(Action("设置自动备份及外部副本","OpeningBackupSettings",async ct=>
@@ -42,7 +48,6 @@ public sealed partial class ShopInventoryOpeningView
             var shop=CurrentOperationsShop;var root=Shell.Current.CurrentItem.CurrentItem.CurrentItem.Route;
             await Shell.Current.GoToAsync($"//Main/{root}/ShopBackups?shopId={shop.Id}&direct={shop.Direct.ToString().ToLowerInvariant()}");
         }));
-        ResetFinanceInputs();
         var finance=_draft.Finance;
         var titles=new[]{"启用日期与仓库","录入实物数量与成本","未完成订单","资金余额","往来款项","其他期初项目","汇总核对与启用"};
         var descriptions=new[]{"确认建账日期与库存归属","盘点实物，核对进货成本","核对已有订单、发货与未结款项","按账户核对现金及其他资金","补录应收、应付、预收与预付","登记押金、欠费及预付费用","核对资产负债，确认后正式启用"};
@@ -65,7 +70,12 @@ public sealed partial class ShopInventoryOpeningView
                 else if(i==5)RenderOpeningMoney(section,true);
                 else RenderDraftReview(section);
             }
-            Editor.Children.Add(OpeningStepCard(i,titles[i],descriptions[i],complete[i],section));
+            var scanIssues=_openingScan?.Issues.Where(issue=>issue.Step==i&&issue.Severity!="Pass").ToArray()??[];
+            string status=null;
+            if(scanIssues.Length>0){complete[i]=false;status=scanIssues.Any(issue=>issue.Severity=="Blocker")?"需处理":"待核对";}
+            if(i==6&&_openingScan is {BlocksActivation:true}){complete[i]=false;status="暂不可启用";}
+            var card=OpeningStepCard(i,titles[i],descriptions[i],complete[i],section,status);
+            Editor.Children.Add(card);if(active)_activeOpeningCard=card;
         }
         Editor.Children.Add(Text("保存位置：当前店铺的数据库。由本店店主账号在开店向导中读取和修改。","OpeningStorageNotice"));
         Editor.Children.Add(Action("保存至本店数据库，稍后继续","OpeningSaveDraft",SaveDraftAsync));
@@ -113,7 +123,7 @@ public sealed partial class ShopInventoryOpeningView
         RenderOpeningFinanceReview(content);
         content.Children.Add(Text($"启用日期 {_draft.OpeningDate:yyyy-MM-dd} · 仓库 {WarehouseDisplay(_draft.WarehouseCode)}\n商品 {_draft.Lines.Count} 项 · 已核对 {_draft.Lines.Count(l=>l.Confirmed&&l.Quantity.HasValue&&l.UnitCost.HasValue)} 项 · 成本合计 {_draft.Lines.Sum(l=>(l.Quantity??0)*(l.UnitCost??0)):N2}"));
         content.Children.Add(Action("保存并核对汇总（不启用）","OpeningPreview",async token=>
-        {await SaveDraftAsync(token);_preview=await Post<ShopOpeningRequest,ShopOpeningResult>("/inventory/opening/draft/preview",new(true,_draft.WarehouseCode,_draft.Revision),null,token);_wizardAck=false;RenderWizard();}));
+        {await PreviewOpeningWithScanAsync(token);}));
         if(_preview is not null)
         {
             content.Children.Add(Text($"核对结果：有实存 {_preview.ProductCount} 项 · 实存总量 {_preview.TotalQuantity:0.####} · 成本 {_preview.TotalCost:N2}\n待处理订单 {_preview.OrderCount} 单 · 未核对 {_preview.UnreviewedOrderCount} 单 · 零成本 {_preview.MissingCostCount} 项","OpeningReviewSummary"));
@@ -162,9 +172,10 @@ public sealed partial class ShopInventoryOpeningView
         _dirty=false;_preview=null;_wizardAck=false;
         RenderWizard();Message($"草稿已保存至「{CurrentOperationsShop.Name}」的店铺数据库；实际库存和营业状态未改变。");
     }
-    private void UpdateWizardApply(){if(_wizardApply is not null)_wizardApply.IsEnabled=!_dirty&&_wizardAck&&_preview is {UnreviewedOrderCount:0,Finance.Difference:0}&&Role=="Owner";}
+    private void UpdateWizardApply(){if(_wizardApply is not null)_wizardApply.IsEnabled=ScanReady&&!_dirty&&_wizardAck&&_preview is {UnreviewedOrderCount:0,Finance.Difference:0}&&Role=="Owner";}
     private async Task ApplyDraftAsync(CancellationToken ct)
     {
+        if(!ScanReady){Message("请先重新扫描并处理启用限制；扫描不会自动改账。");return;}
         if(_dirty||!_wizardAck||_preview is not {UnreviewedOrderCount:0,Finance.Difference:0})return;
         if(!await DisplayAlertAsync("确认启用本店库存与财务期初",$"{CurrentOperationsShop.Name} · {_draft.OpeningDate:yyyy-MM-dd}\n库存成本 {_preview.TotalCost:N2} · 资金 {_preview.Finance.Funds:N2}\n净资产 {_preview.Finance.ExpectedEquity:N2}\n确认后同时建立库存台账、资金期初与会计期初，不能重复初始化。是否继续？","确认启用","返回核对"))return;
         await Post<ShopMaintenanceRequest,ShopCapabilitiesDto>("/maintenance",new(1,"店主确认开店库存"),Guid.NewGuid().ToString("N"),ct);

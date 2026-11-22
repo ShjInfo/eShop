@@ -30,7 +30,8 @@ public static class ShopOpeningStockEndpoints
                 await using var db = await repository(context).OpenAsync(ct);
                 if (!await ShopStaffAuthorization.HasRoleAsync(db, actor,
                         HttpMethods.IsGet(context.Request.Method) && !context.Request.Path.Value!.TrimEnd('/').EndsWith("/draft", StringComparison.OrdinalIgnoreCase)
-                            && !context.Request.Path.Value!.TrimEnd('/').EndsWith("/financial-record", StringComparison.OrdinalIgnoreCase) ? "Viewer" : "Owner", ct))
+                            && !context.Request.Path.Value!.TrimEnd('/').EndsWith("/financial-record", StringComparison.OrdinalIgnoreCase)
+                            && !context.Request.Path.Value!.TrimEnd('/').EndsWith("/scan", StringComparison.OrdinalIgnoreCase) ? "Viewer" : "Owner", ct))
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
                 context.Items[ScopeKey] = new RequestScope(db, actor);
                 try
@@ -56,6 +57,8 @@ public static class ShopOpeningStockEndpoints
             }
         });
 
+        group.MapGet("/opening/scan",(HttpContext context,DateOnly? openingDate,CancellationToken ct)=>
+            ShopOpeningStockService.ScanAsync(Scope(context).Connection,openingDate,ct));
         group.MapGet("/opening/draft", (HttpContext context, CancellationToken ct) =>
             ShopOpeningStockService.GetDraftAsync(Scope(context).Connection, ct));
         group.MapPut("/opening/draft", (HttpContext context, ShopOpeningDraft request, CancellationToken ct) =>

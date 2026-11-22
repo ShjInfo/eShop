@@ -54,6 +54,11 @@ public sealed partial class ShopInventoryOpeningView
     private void RenderOpeningFunds(VerticalStackLayout content)
     {
         var f=_draft.Finance;if(f is null)return;
+        if(_openingScan?.Path=="ExistingBusiness")
+        {
+            var notice=Text("本店已有期初后的业务，当前只能核查并补全草稿，不能直接启用。以下旧草稿字段是启用时实际余额，不是切点前余额；不要根据扫描中的账内0直接填零。期初切点的实际余额仍需单独核实。","OpeningExistingFundNotice");
+            content.Children.Add(new Border {Content=notice,Padding=12,Stroke=Color.FromArgb("#F59E0B")});
+        }
         content.Children.Add(Text("填写启用时实际持有的余额，空白表示尚未核对，0表示确实没有。这里只补齐与系统原余额的差额，不重复累计已有款项。现金、银行、微信和支付宝请分别使用独立资金账户。"));
         content.Children.Add(Text("账户名称及类型在「资金流 → 账户和流水」维护；新增或变更账户后，请重新打开向导核对。"));
         foreach(var line in f.Funds)

@@ -191,6 +191,7 @@ public sealed partial class ShopRegistrationService
 [JsonSerializable(typeof(ShopOpeningResult))]
 [JsonSerializable(typeof(ShopOpeningOrderPage))]
 [JsonSerializable(typeof(ShopOpeningOrderDto))]
+[JsonSerializable(typeof(ShopOpeningScan))]
 [JsonSerializable(typeof(ShopOpeningOrderReviewRequest))]
 [JsonSerializable(typeof(ShopMaintenanceRequest))]
 [JsonSerializable(typeof(ShopInventoryLedgerPage))]

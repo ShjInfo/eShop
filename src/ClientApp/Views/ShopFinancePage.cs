@@ -382,6 +382,8 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     }
 
     protected void Message(string message) => _message.Text = message;
+    protected Task ScrollToPageStartAsync() => _scroll.ScrollToAsync(0,0,false);
+    protected Task ScrollToPageContentAsync(View target) => _scroll.ScrollToAsync(target,ScrollToPosition.Start,false);
     protected async Task ShowDetailAsync(CancellationToken ct)
     {
         await Task.Yield();

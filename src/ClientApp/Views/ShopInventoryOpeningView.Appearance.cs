@@ -45,14 +45,14 @@ public sealed partial class ShopInventoryOpeningView
         return button;
     }
 
-    private Border OpeningStepCard(int index,string title,string description,bool complete,VerticalStackLayout body)
+    private Border OpeningStepCard(int index,string title,string description,bool complete,VerticalStackLayout body,string statusOverride=null)
     {
         var active=_step==index;
         var dark=Application.Current?.RequestedTheme==AppTheme.Dark;
         var accent=Color.FromArgb(active?"#2563EB":complete?"#15803D":"#64748B");
         var tint=Color.FromArgb(dark?(active?"#172D4D":complete?"#17372C":"#253141")
             :(active?"#EFF6FF":complete?"#F0FDF4":"#F8FAFC"));
-        var status=active?"正在做":complete?"已完成":"还没做";
+        var status=statusOverride??(active?"正在做":complete?"已完成":"还没做");
         var head=new Grid {MinimumHeightRequest=70};
         var toggle=Action("",$"OpeningStep{index}",token=>
         {CaptureDraft();if(_step==0)_dateConfirmed=true;_step=_step==index?-1:index;RenderWizard();return Task.CompletedTask;});
