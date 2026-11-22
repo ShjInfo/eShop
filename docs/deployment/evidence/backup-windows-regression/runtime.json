@@ -1,0 +1,31 @@
+{
+  "repository": "D:\\netmaui\\eShop",
+  "commit": "05dc26b",
+  "capturedAt": "2026-11-22T08:00:07.7753824+08:00",
+  "processId": 25880,
+  "executable": "D:\\netmaui\\eshop\\artifacts\\windows-backup-regression\\bin\\clientapp\\debug_net10.0-windows10.0.19041.0_win-x64\\clientapp.exe",
+  "account": "shjinfo",
+  "shop": "山海经信息",
+  "backend": "original local development backend",
+  "identity": "https://localhost:5243",
+  "gateway": "http://127.0.0.1:11632",
+  "basket": "http://localhost:5221",
+  "visibleStorageOptions": [
+    "仅保存在本机"
+  ],
+  "policyUnchanged": true,
+  "formalOpeningExecuted": false,
+  "businessDatabaseSwitched": false,
+  "physicalDeviceInstalled": false,
+  "settingsSaved": false,
+  "checks": [
+    "all four cards navigate and highlight correctly",
+    "tabs update paired cards and content",
+    "overview and recovery reset all cards to neutral",
+    "storage test target hidden",
+    "desktop toolbar stays one row without overlap"
+  ],
+  "finalSection": "overview",
+  "buildErrors": 0,
+  "buildWarnings": 0
+}
