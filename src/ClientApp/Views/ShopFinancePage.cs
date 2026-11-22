@@ -21,6 +21,8 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     private readonly Label _page = new();
     private readonly Button _previous;
     private readonly Button _next;
+    private readonly Button _query;
+    private readonly HelpButton _pageHelp;
     private readonly ScrollView _scroll;
     private readonly HelpService _help = new();
     private readonly HelpSheet _helpSheet;
@@ -53,7 +55,8 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
             ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }
         };
         header.Add(titleLabel, 0, 0);
-        header.Add(new HelpButton(_helpSheet, _help, () => CurrentHelpContext), 1, 0);
+        _pageHelp = new HelpButton(_helpSheet, _help, () => CurrentHelpContext);
+        header.Add(_pageHelp, 1, 0);
         _shops.ItemDisplayBinding = new Binding(nameof(ShopOperationsTarget.DisplayName));
         _shops.SelectedIndexChanged += (_, _) =>
         {
@@ -67,12 +70,23 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
             await ReadAccessAsync(ct);
             await LoadAsync(0, ct);
         });
+        _query = query;
         header.IsVisible = !CompactWorkspace;
         _helpSummary.IsVisible = !CompactWorkspace;
         _notice.IsVisible = !CompactWorkspace;
         query.IsVisible = !CompactWorkspace;
         var shopField=Field("当前店铺", new VerticalStackLayout { Children = { _shopName, _shops } });
         shopField.IsVisible = !CompactWorkspace;
+        View pagination;
+        if (StreamlinedQuery)
+        {
+            var footer = new Grid { ColumnDefinitions = [new(GridLength.Star),new(GridLength.Auto),new(GridLength.Auto)], ColumnSpacing=8 };
+            _page.VerticalOptions=LayoutOptions.Center;
+            footer.Add(_page);footer.Add(_previous,1);footer.Add(_next,2);pagination=footer;
+            header.IsVisible=false;_helpSummary.IsVisible=false;shopField.IsVisible=false;
+            header.Children.Remove(_pageHelp);
+        }
+        else pagination=new HorizontalStackLayout { IsVisible=paginated,Spacing=8,Children={_previous,_page,_next} };
         _scroll = new ScrollView
         {
             Content = new VerticalStackLayout
@@ -81,10 +95,25 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
                 Children =
                 {
                     header, _helpSummary, shopField, _notice, _message, _errorHelp, Filters, query, Editor, Rows,
-                    new HorizontalStackLayout { IsVisible = paginated, Spacing = 8, Children = { _previous, _page, _next } }, Detail
+                    pagination, Detail
                 }
             }
         };
+        if(StreamlinedQuery && query.Parent is Layout queryParent)queryParent.Children.Remove(query);
+        if(StreamlinedQuery)
+        {
+            foreach(var area in new[]{_message})
+            {
+                area.IsVisible=!string.IsNullOrWhiteSpace(area.Text);
+                area.PropertyChanged+=(_,e)=>{if(e.PropertyName==Label.TextProperty.PropertyName)area.IsVisible=!string.IsNullOrWhiteSpace(area.Text);};
+            }
+            foreach(var area in new[]{_errorHelp,Editor,Detail})
+            {
+                area.IsVisible=area.Children.Count>0;
+                area.ChildAdded+=(_,_)=>area.IsVisible=area.Children.Count>0;
+                area.ChildRemoved+=(_,_)=>area.IsVisible=area.Children.Count>0;
+            }
+        }
         PageSurface.Children.Add(_scroll);
         if(CompactWorkspace)
         {
@@ -116,6 +145,14 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     }
 
     protected void SetHelpPeriod(int? status) => _helpPeriodStatus = status;
+
+    protected void SetWriteNotice(bool allowed, int version)
+    {
+        var restriction = _help.WriteRestriction(CurrentHelpContext, allowed, version);
+        _notice.FontSize = 12;
+        var role=Role switch {"Owner"=>"店主","Accountant"=>"会计","Cashier"=>"收银员","Viewer"=>"只读人员",_=>Role};
+        _notice.Text = $"{role}" + (restriction is null ? "" : $" · {restriction.Summary}");
+    }
 
 
 
@@ -158,6 +195,9 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     protected ShopOperationsTarget CurrentOperationsShop => _shop;
     protected virtual bool PinExplicitShop => false;
     protected virtual bool CompactWorkspace => false;
+    protected virtual bool StreamlinedQuery => false;
+    protected Button QueryButton => _query;
+    protected View QueryHelp => _pageHelp;
     protected virtual string NavigationSection => _section;
     protected bool HasExplicitShop => _route.Shop.HasValue;
     protected virtual void OnOperationCompleted() { }
@@ -178,6 +218,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
         {
             AdminNavigationHost.WrapChild(this, NavigationSection, navigateCurrent: NavigationSection != _section);
             _navigation = (AdminNavigationHost)Content;
+            if(StreamlinedQuery)_navigation.AttachPageHelp(_pageHelp);
         }
         if (changed && _visible)
             Reload();
@@ -186,6 +227,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        if(StreamlinedQuery && Content is AdminNavigationHost host)host.AttachPageHelp(_pageHelp);
         _visible = true;
         Reload();
     }
@@ -396,6 +438,11 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
         _previous.IsEnabled = index > 0;
         _next.IsEnabled = ((long)index + 1) * PageSize < total;
         _page.Text = total == 0 ? "暂无记录 · 可调整条件后查询" : $"第 {index + 1} 页 · 共 {total} 条";
+        if(StreamlinedQuery)
+        {
+            _page.Text=total==0?"暂无记录":$"第 {index+1} / {Math.Max(1,(total+PageSize-1)/PageSize)} 页";
+            _previous.Opacity=_previous.IsEnabled?1:0.45;_next.Opacity=_next.IsEnabled?1:0.45;
+        }
     }
 
     protected Task<T> Get<T>(string path, CancellationToken ct) => _service.GetOperationAsync<T>(_shop, path, ct);

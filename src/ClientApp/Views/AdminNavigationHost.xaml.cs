@@ -127,6 +127,15 @@ public partial class AdminNavigationHost : ContentView
         HeaderContext.Text=_shopHeader is null?shopName??"":"";
     }
     internal void RefreshShopHeader(){_posFocus?.RefreshIdentity();_ = _shopHeader?.RefreshAsync();}
+    internal void AttachPageHelp(View help)
+    {
+        if(HeaderTitle.Parent is not Grid tools)return;
+        if(help.Parent is Layout previous)previous.Children.Remove(help);
+        var span=Grid.GetColumnSpan(HeaderTitle);
+        tools.Children.Remove(HeaderTitle);
+        var title=new HorizontalStackLayout {Spacing=8,VerticalOptions=LayoutOptions.Center,Children={HeaderTitle,help}};
+        Grid.SetColumn(title,1);Grid.SetColumnSpan(title,span);tools.Children.Add(title);
+    }
     internal bool RestorePosChrome()=>_posFocus?.Restore()==true;
 
     private async Task RefreshPlatformHeaderAsync()

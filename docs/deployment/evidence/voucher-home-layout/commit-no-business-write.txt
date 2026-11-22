@@ -1,0 +1,4 @@
+BEGIN
+voucher_correction_audit_rows|0
+voucher_documents|0
+COMMIT

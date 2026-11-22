@@ -11,12 +11,13 @@ public sealed partial class ShopFinanceVouchersView : ShopAccountingPage
     private readonly Picker _status = new() { ItemsSource = new[] { "全部", "草稿", "已过账", "已红冲" }, SelectedIndex = 0, AutomationId = "VoucherStatus" };
     private string _draftFingerprint;
     private Guid _draftKey;
+    protected override bool StreamlinedQuery => true;
 
     public ShopFinanceVouchersView(ShopRegistrationService service, IShopService direct)
         : base(service, direct, "shop-finance-vouchers", "会计凭证")
     {
         _voucherAi = service;
-        Filters.Children.Add(Pair(Field("凭证状态", _status), Field("来源类型", _source)));
+        ConfigureVoucherQuery();
     }
 
     protected override void ResetShop()
@@ -40,24 +41,21 @@ public sealed partial class ShopFinanceVouchersView : ShopAccountingPage
         var result = await Get<ShopVoucherPage>(path, ct);
         ct.ThrowIfCancellationRequested();
         SetHelpPeriod(period?.Status);
-        AddHelp(Rows, HelpKeys.DebitCredit);
-        AddWriteHelp(Editor, Staff, 14);
-        Rows.Children.Add(Heading(PeriodLabel(period)));
+        SetWriteNotice(Staff, 14);
+        RenderVoucherList(result,period);
         if (CanWrite && period?.Status != 1)
             Editor.Children.Add(Action("录入手工草稿", "VoucherNewDraft", ShowDraftAsync));
 
-        foreach (var row in result.Items)
-            Rows.Children.Add(Action($"{row.VoucherNumber ?? "草稿"} · {row.VoucherDate} · {VoucherSource(row.SourceType)} · {VoucherStatus(row.Status)} · {Money(row.TotalDebit)}", "VoucherOpen", async token =>
-            {
-                var voucher = await Get<ShopVoucherDetail>($"{Root}/vouchers/{row.VoucherKey}", token);
-                token.ThrowIfCancellationRequested();
-                RenderVoucher(voucher);
-                await AddCorrectionActionsAsync(voucher,token);
-                if (CanWrite)
-                    await AddVoucherActionsAsync(voucher.Header, token);
-                await ShowDetailAsync(token);
-            }));
         PageResult(pageIndex, result.Total);
+    }
+
+    private async Task OpenVoucherAsync(ShopVoucherHeader row,CancellationToken token)
+    {
+        var voucher=await Get<ShopVoucherDetail>($"{Root}/vouchers/{row.VoucherKey}",token);
+        token.ThrowIfCancellationRequested();RenderVoucher(voucher);
+        await AddCorrectionActionsAsync(voucher,token);
+        if(CanWrite)await AddVoucherActionsAsync(voucher.Header,token);
+        await ShowDetailAsync(token);
     }
 
     private async Task ShowDraftAsync(CancellationToken ct)
