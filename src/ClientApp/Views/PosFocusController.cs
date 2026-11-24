@@ -14,6 +14,7 @@ internal sealed class PosFocusController
     private bool _navVisible,_tabsVisible,_toolbarVisible,_bodyVisible;
     private int _row,_column,_rowSpan,_columnSpan;
     internal bool IsCollapsed {get;private set;}
+    internal event Action<bool> StateChanged;
     internal Button CollapseButton {get;}
 
     internal PosFocusController(ContentPage page,Grid root,View toolbar,Grid body,View operations,Func<string> identity)
@@ -49,6 +50,7 @@ internal sealed class PosFocusController
     }
     internal void AttachToHeader()
     {
+        PageContextHeader.SetCustom(_page);
         // Overlay the central handle without increasing Shell's fixed header height.
         var header=Shell.GetTitleView(_page);
         var wrapper=new Grid {HorizontalOptions=LayoutOptions.Fill};
@@ -73,6 +75,7 @@ internal sealed class PosFocusController
     internal void Collapse()
     {
         if(IsCollapsed)return;
+        PageContextHeader.SetCollapsed(_page,true);
         RefreshIdentity();
         _navVisible=Shell.GetNavBarIsVisible(_page);_tabsVisible=Shell.GetTabBarIsVisible(_page);
         _toolbarVisible=_toolbar.IsVisible;_bodyVisible=_body.IsVisible;
@@ -86,6 +89,7 @@ internal sealed class PosFocusController
         _root.Children.Add(_focused);
         Shell.SetNavBarIsVisible(_page,false);Shell.SetTabBarIsVisible(_page,false);
         IsCollapsed=true;
+        StateChanged?.Invoke(true);
     }
     internal bool Restore()
     {
@@ -99,6 +103,6 @@ internal sealed class PosFocusController
         _body.Children.Add(_operations);
         _toolbar.IsVisible=_toolbarVisible;_body.IsVisible=_bodyVisible;
         Shell.SetNavBarIsVisible(_page,_navVisible);Shell.SetTabBarIsVisible(_page,_tabsVisible);
-        IsCollapsed=false;return true;
+        IsCollapsed=false;PageContextHeader.SetCollapsed(_page,false);StateChanged?.Invoke(false);return true;
     }
 }

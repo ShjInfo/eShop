@@ -17,6 +17,7 @@ public partial class AppShell : Shell
 
         InitializeRouting();
         InitializeComponent();
+        PageContextHeader.Enable(Application.Current);
         // CatalogView is the product landing page for both guest and signed-in sessions.
         var main = Items.FirstOrDefault(item => item.Route == "Main");
         if (main is not null)

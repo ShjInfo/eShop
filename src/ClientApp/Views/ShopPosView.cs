@@ -181,6 +181,7 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     protected override void OnOperationCompleted()
     {
+        UpdatePosFullView();
         if (_scans.Count > 0) _ = RunAsync(ScanAsync);
     }
 
@@ -355,6 +356,7 @@ public sealed partial class ShopPosView : ShopFinancePage
         Editor.Children.Add(Pair(Action("打印小票", "PosPrint", PrintAsync), WriteAction("测试钱箱", "PosDrawer", DrawerAsync)));
         Editor.Children.Add(Action("保存小票 PDF", "PosSavePdf", SavePdfAsync));
         await LoadShiftAsync(ct);
+        EnsurePosViewModeButton();
         await RefreshStockPanelsAsync(ct);
         await RefreshQueuePanelAsync(ct);
     }

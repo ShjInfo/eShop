@@ -19,6 +19,7 @@ internal sealed class TaskCouponManagementPage : ContentPage
 
     internal TaskCouponManagementPage(ShopRegistrationService service,int shop)
     {
+        PageContextHeader.SetOperationsShop(this,shop);
         _service=service;
         _shop=shop;
         Title="任务与券模板";

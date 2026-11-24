@@ -1,0 +1,676 @@
+{
+  "note": "Static page-class inventory; runtime modal and collapsed state are handled by PageContextHeader. Not a claim of visual validation for every route.",
+  "pages": [
+    {
+      "page": "AdminView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/AdminView.xaml.cs",
+        "src/ClientApp/Views/AdminView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "BasketPreviewPage",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/BasketPreviewPage.cs"
+      ],
+      "policy": "transient-dialog"
+    },
+    {
+      "page": "BasketView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/BasketView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "CatalogItemView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/CatalogItemView.xaml"
+      ],
+      "policy": "fixed-product-context-inline-header"
+    },
+    {
+      "page": "CatalogPreviewPage",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/Development/CatalogPreviewPage.cs"
+      ],
+      "policy": "development-only"
+    },
+    {
+      "page": "CatalogView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/CatalogView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "CheckoutView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/CheckoutView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "CommitteeView",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/Governance/CommitteeView.xaml.cs",
+        "src/ClientApp/Views/Governance/CommitteeView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "CurrencySettingsView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/CurrencySettingsView.xaml.cs",
+        "src/ClientApp/Views/CurrencySettingsView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "DataExportView",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/DataExportView.xaml.cs",
+        "src/ClientApp/Views/DataExportView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "DemoDetail",
+      "parent": "CatalogItemView",
+      "files": [
+        "src/ClientApp/Views/Development/PromotionDemoPage.cs"
+      ],
+      "policy": "development-only"
+    },
+    {
+      "page": "DemoProfile",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/Development/PromotionDemoPage.cs"
+      ],
+      "policy": "development-only"
+    },
+    {
+      "page": "DetailScopeAcceptancePage",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/Development/DetailScopeAcceptance.cs"
+      ],
+      "policy": "development-only"
+    },
+    {
+      "page": "FiltersView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/FiltersView.xaml.cs",
+        "src/ClientApp/Views/FiltersView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "FinancialAdvisorDirectoryView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/FinancialAdvisorWorkspaceView.cs"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "FinancialAdvisorWorkspaceView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/FinancialAdvisorWorkspaceView.cs"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "HelpCenterPage",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/Help/HelpCenterPage.cs"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "LedgerView",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/Governance/LedgerView.xaml.cs",
+        "src/ClientApp/Views/Governance/LedgerView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "LiveCatalogAcceptancePage",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/Development/LiveCatalogAcceptancePage.cs"
+      ],
+      "policy": "development-only"
+    },
+    {
+      "page": "LoginView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/LoginView.xaml"
+      ],
+      "policy": "unchanged-authentication"
+    },
+    {
+      "page": "MapView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/MapView.Amap.xaml",
+        "src/ClientApp/Views/MapView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "MessagePreviewPage",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/MessagePreviewPage.cs"
+      ],
+      "policy": "transient-dialog"
+    },
+    {
+      "page": "MessageSettingsView",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/MessageSettingsView.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "MyOrdersView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/MyOrdersView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "NotificationsView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/NotificationsView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "OrderDetailView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/OrderDetailView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "PlatformActivityListView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/PlatformActivityListView.xaml.cs",
+        "src/ClientApp/Views/PlatformActivityListView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "PlatformCustomerListView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/PlatformCustomerListView.xaml.cs",
+        "src/ClientApp/Views/PlatformCustomerListView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "PlatformCustomerRoleView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/PlatformCustomerRoleView.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "PlatformLogListView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/PlatformLogListView.xaml.cs",
+        "src/ClientApp/Views/PlatformLogListView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "PlatformProductTemplateView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/PlatformProductTemplateViews.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "PlatformShopCategoryView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/PlatformShopCategoryView.xaml.cs",
+        "src/ClientApp/Views/PlatformShopCategoryView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "PlatformShopDetailView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/PlatformShopDetailView.xaml.cs",
+        "src/ClientApp/Views/PlatformShopDetailView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "PlatformShopListView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/PlatformShopListView.xaml.cs",
+        "src/ClientApp/Views/PlatformShopListView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "PosMemberCheckoutPage",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/PosMemberCheckoutPage.cs"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "PreviewHelp",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/Development/PosFocusPreview.cs"
+      ],
+      "policy": "development-only"
+    },
+    {
+      "page": "PreviewPage",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/Development/PosFocusPreview.cs"
+      ],
+      "policy": "development-only"
+    },
+    {
+      "page": "ProductEditorView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ProductEditorView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "ProductManagementView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ProductManagementView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "PromotionDemoPage",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/Development/PromotionDemoPage.cs"
+      ],
+      "policy": "development-only"
+    },
+    {
+      "page": "RegionPickerPage",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/RegionPickerPage.xaml.cs",
+        "src/ClientApp/Views/RegionPickerPage.xaml"
+      ],
+      "policy": "transient-dialog"
+    },
+    {
+      "page": "RegistrationView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/RegistrationView.xaml.cs",
+        "src/ClientApp/Views/RegistrationView.xaml"
+      ],
+      "policy": "unchanged-authentication"
+    },
+    {
+      "page": "SettingsView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/SettingsView.xaml.cs",
+        "src/ClientApp/Views/SettingsView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "ShopAccountingPage",
+      "parent": "ShopFinancePage",
+      "files": [
+        "src/ClientApp/Views/ShopAccountingPage.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopAgreementAdminView",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/ShopAgreementAdminView.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopAgreementSignatureView",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/ShopAgreementSignatureView.cs"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "ShopApplicationResultView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopApplicationResultView.xaml.cs",
+        "src/ClientApp/Views/ShopApplicationResultView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "ShopApplicationReviewView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopApplicationReviewView.xaml.cs",
+        "src/ClientApp/Views/ShopApplicationReviewView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopApplicationView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopApplicationView.xaml.cs",
+        "src/ClientApp/Views/ShopApplicationView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "ShopAttributeDefinitionsView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopAttributeDefinitionsView.xaml.cs",
+        "src/ClientApp/Views/ShopAttributeDefinitionsView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopBundlesView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopBundlesView.xaml.cs",
+        "src/ClientApp/Views/ShopBundlesView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopCatalogItemView",
+      "parent": "CatalogItemView",
+      "files": [
+        "src/ClientApp/Views/ShopCatalogItemView.cs"
+      ],
+      "policy": "fixed-product-context-inline-header"
+    },
+    {
+      "page": "ShopCategorySelectionView",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/ShopCategorySelectionView.xaml.cs",
+        "src/ClientApp/Views/ShopCategorySelectionView.xaml"
+      ],
+      "policy": "transient-dialog"
+    },
+    {
+      "page": "ShopContactSettingsPage",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/ShopContactSettingsPage.cs"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "ShopCouponsView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopCouponsView.xaml.cs",
+        "src/ClientApp/Views/ShopCouponsView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopFinanceAccountingView",
+      "parent": "ShopAccountingPage",
+      "files": [
+        "src/ClientApp/Views/ShopFinanceAccountingView.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopFinanceAnalysisView",
+      "parent": "ShopFinancePage",
+      "files": [
+        "src/ClientApp/Views/ShopFinanceAnalysisView.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopFinanceCashflowView",
+      "parent": "ShopFinancePage",
+      "files": [
+        "src/ClientApp/Views/ShopFinanceCashflowView.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopFinancePage",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopFinancePage.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopFinancePeriodCloseView",
+      "parent": "ShopAccountingPage",
+      "files": [
+        "src/ClientApp/Views/ShopFinancePeriodCloseView.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopFinanceReportsView",
+      "parent": "ShopAccountingPage",
+      "files": [
+        "src/ClientApp/Views/ShopFinanceReportsView.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopFinanceVouchersView",
+      "parent": "ShopAccountingPage",
+      "files": [
+        "src/ClientApp/Views/ShopFinanceVouchersView.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopFinancialServicesView",
+      "parent": "ShopFinancePage",
+      "files": [
+        "src/ClientApp/Views/ShopFinancialServicesView.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopInventoryOpeningView",
+      "parent": "ShopFinancePage",
+      "files": [
+        "src/ClientApp/Views/ShopInventoryOpeningView.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopLocationPickerView",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/ShopLocationPickerView.cs"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "ShopManagementView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopManagementView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "ShopOperationsView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopOperationsView.xaml.cs",
+        "src/ClientApp/Views/ShopOperationsView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopPaymentEntryPage",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/ShopPaymentEntryPage.cs"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "ShopPosView",
+      "parent": "ShopFinancePage",
+      "files": [
+        "src/ClientApp/Views/ShopPosView.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopProductMetadataView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopProductMetadataView.xaml.cs",
+        "src/ClientApp/Views/ShopProductMetadataView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopProductReviewsView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopProductReviewsView.xaml.cs",
+        "src/ClientApp/Views/ShopProductReviewsView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopPromotionsView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopPromotionsView.xaml.cs",
+        "src/ClientApp/Views/ShopPromotionsView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopPurchasingView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopPurchasingView.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopRegistrationView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopRegistrationView.xaml.cs",
+        "src/ClientApp/Views/ShopRegistrationView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopServiceCostsView",
+      "parent": "ShopFinancePage",
+      "files": [
+        "src/ClientApp/Views/ShopServiceCostsView.cs"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopStorefrontEditor",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/ShopStorefrontEditor.cs"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "ShopSuppliersView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopSuppliersView.xaml.cs",
+        "src/ClientApp/Views/ShopSuppliersView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "ShopWorkspaceView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/ShopWorkspaceView.xaml.cs",
+        "src/ClientApp/Views/ShopWorkspaceView.xaml"
+      ],
+      "policy": "workspace-owned-context-header"
+    },
+    {
+      "page": "StoreCheckoutView",
+      "parent": "ContentPageBase",
+      "files": [
+        "src/ClientApp/Views/StoreCheckoutView.xaml.cs",
+        "src/ClientApp/Views/StoreCheckoutView.xaml"
+      ],
+      "policy": "default-context-header"
+    },
+    {
+      "page": "TaskCouponManagementPage",
+      "parent": "ContentPage",
+      "files": [
+        "src/ClientApp/Views/TaskCouponManagementPage.cs"
+      ],
+      "policy": "default-context-header"
+    }
+  ]
+}

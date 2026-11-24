@@ -58,6 +58,7 @@ public partial class AdminNavigationHost : ContentView
         Func<string, Task> navigate, string currentSection = null, bool navigateCurrent = false)
     {
         _owner = owner;
+        PageContextHeader.SetCustom(owner);
         _navigation = navigation;
         _navigate = navigate;
         _currentSection = currentSection;
@@ -68,20 +69,18 @@ public partial class AdminNavigationHost : ContentView
         // This workspace supplies its own navigation and page heading on every maintenance page.
         Shell.SetBackButtonBehavior(owner,new BackButtonBehavior {IsVisible=false,IsEnabled=false});
         Shell.SetNavBarHasShadow(owner,false);
+        Shell.SetNavBarIsVisible(owner,true);
         var platformMaintenance=Shell.Current?.CurrentItem?.CurrentItem?.CurrentItem?.Route=="PlatformMaintenance";
         if(AdminNavigationViewModel.IsShopWorkspaceSection(currentSection,platformMaintenance)
             ||!platformMaintenance&&(owner is ShopInventoryOpeningView||owner is AdminView&&(Shell.Current as AppShell)?.IsShopAdmin==true))
         {
-            _shopHeader=new ShopAdminHeaderView(owner,()=>CurrentShopId(owner),
+            _shopHeader=PageContextHeader.Operations(owner,()=>CurrentShopId(owner),
                 ()=>owner is ShopInventoryOpeningView opening?opening.ConfirmLeavingOpeningAsync():Task.FromResult(true));
-            Shell.SetTitleView(owner,_shopHeader);
         }
         else
         {
             // Platform maintenance uses the same customer actions as the platform map/catalog.
-            _platformHeader=new CustomerHeaderView();
-            Shell.SetTitleView(owner,_platformHeader);
-            Shell.SetNavBarIsVisible(owner,true);
+            _platformHeader=PageContextHeader.Customer(owner);
         }
         if(owner is ShopInventoryOpeningView)SetPageHeader(owner.Title,null);
         else if(_shopHeader is null&&navigateCurrent&&!string.IsNullOrWhiteSpace(owner.Title))SetPageHeader(owner.Title,"平台维护");
@@ -92,6 +91,7 @@ public partial class AdminNavigationHost : ContentView
             _posFocus=new PosFocusController(owner,root,toolbar,body,EditorContainer,
                 ()=>_shopHeader?.ShopDisplayName??"街商汇");
             _posFocus.AttachToHeader();
+            if(owner is ShopFinancePage finance)_posFocus.StateChanged+=finance.NotifyWorkspaceChromeChanged;
         }
         SizeChanged += (_, _) => navigation.SetViewport(Width);
         owner.Appearing += async (_, _) =>
@@ -137,6 +137,8 @@ public partial class AdminNavigationHost : ContentView
         Grid.SetColumn(title,1);Grid.SetColumnSpan(title,span);tools.Children.Add(title);
     }
     internal bool RestorePosChrome()=>_posFocus?.Restore()==true;
+    internal bool IsPosChromeCollapsed=>_posFocus?.IsCollapsed==true;
+    internal void CollapsePosChrome()=>_posFocus?.Collapse();
 
     private async Task RefreshPlatformHeaderAsync()
     {

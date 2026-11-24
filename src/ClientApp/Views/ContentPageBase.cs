@@ -25,6 +25,7 @@ public abstract class ContentPageBase : ContentPage
 
     protected override async void OnAppearing()
     {
+        PageContextHeader.Ensure(this);
         base.OnAppearing();
         var appearanceVersion=++_appearanceVersion;
 

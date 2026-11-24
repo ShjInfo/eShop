@@ -276,9 +276,6 @@
         </Style>
     </ContentPage.Resources>
 
-    <ContentPage.ToolbarItems>
-        <ToolbarItem Command="{Binding OpenSettingsCommand}" IconImageSource="{StaticResource SettingsIconForTitleImageSource}" Text="设置" />
-    </ContentPage.ToolbarItems>
 
     <ScrollView>
         <!--  外边距收窄到 8，内容区尽量铺满可用宽度；不再限制最大宽度  -->

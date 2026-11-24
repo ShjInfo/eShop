@@ -1,0 +1,69 @@
+{
+  "basis": "Git staged blob bytes; text normalized to LF",
+  "files": {
+    "01-cart.png": {
+      "bytes": 29195,
+      "sha256": "8999635e16aeaeb880e0bc576ac844d147b70ee79a0b3fff23ba474b11e88638"
+    },
+    "02-messages.png": {
+      "bytes": 34123,
+      "sha256": "dad5d8ee2a03d0cfb4528db8adc31fb1bdf6cb272c69602238d6499577e3e242"
+    },
+    "03-pos-collapsed.png": {
+      "bytes": 74480,
+      "sha256": "f075f7f0de9bcf55416738a081ecd4b870ac9013db10ddf5689071b92dfc07bf"
+    },
+    "04-pos-restored.png": {
+      "bytes": 64582,
+      "sha256": "ab09c554ae9795450ce5d294e69ef6882294a954da187287c4353d58c13367bf"
+    },
+    "05-shop-entry.png": {
+      "bytes": 40175,
+      "sha256": "e09cc83a6ad33bf119f6a83d53a4de4f23fd812f62dcbc5cd147542cd9aa3ca5"
+    },
+    "06-pos-after-entry.png": {
+      "bytes": 62927,
+      "sha256": "16ff534d0ac99a61a831bb73b80e85dac327ca57c36aa293366390e3017d7319"
+    },
+    "07-pos-expand-icon.png": {
+      "bytes": 63809,
+      "sha256": "a9184fb09c2a4bc8741637d711f770f4043ab832345520ad40036f44b593638b"
+    },
+    "08-pos-restore-icon.png": {
+      "bytes": 73129,
+      "sha256": "63ff8d9d60e521daa6af65e8822c5267b4cc503fab6e7f38aeb55ca7e8239122"
+    },
+    "audit-context-headers.py": {
+      "bytes": 2348,
+      "sha256": "6a2291ca9301d5091e55840d99d6b5302d1998aff607f3a40c31426c2807320d"
+    },
+    "closeout-build.log": {
+      "bytes": 205,
+      "sha256": "0232b92da0f23140c20f9f57d95186e26f7c82ca70dbd4cff800bbdc7ee4db11"
+    },
+    "closeout-tests.log": {
+      "bytes": 425,
+      "sha256": "6c46bf533735e9a5e47eac1a1a4dc39b6749e079945dcac14f5496d04ec3e983"
+    },
+    "header-tests.log": {
+      "bytes": 10399,
+      "sha256": "62ae937f3b926b1913cea5a42ce597646c9cb5d26e12face39da2833a9cb6d9c"
+    },
+    "icon-build.log": {
+      "bytes": 205,
+      "sha256": "4da59682ff67d6dbe9cf9d4cf9e22a92e487ce41f414a258483a2b3aea937af2"
+    },
+    "page-inventory.json": {
+      "bytes": 18766,
+      "sha256": "0a50ff0603a8e9cee0ae2c6f5754b951aa4cbbe01deed1cec98527b9e73c770e"
+    },
+    "state-tests.log": {
+      "bytes": 10397,
+      "sha256": "05b1343aefefec2e4a36729c6b52f6fe1092eb026d3a9bc538377352eb27cf1e"
+    },
+    "windows-build.log": {
+      "bytes": 205,
+      "sha256": "a9d5287f1e38aea396f6ca8ab1eb3a0ae6c625175e66bd2452ceabc882419bbf"
+    }
+  }
+}

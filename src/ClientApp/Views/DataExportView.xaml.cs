@@ -26,6 +26,7 @@ public partial class DataExportView : ContentPage, IQueryAttributable
         var shop = ShopContext.ReadShopId(query);
         if (_shopId != shop) _quotaPausedUntil = null;
         _shopId = shop;
+        PageContextHeader.SetOperationsShop(this,shop);
         ShopName.Text = query.TryGetValue("shopName", out var name) ? name?.ToString() : $"店铺 #{_shopId}";
     }
 

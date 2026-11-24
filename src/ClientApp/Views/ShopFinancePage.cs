@@ -201,6 +201,12 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     protected View QueryHelp => _pageHelp;
     protected virtual string NavigationSection => _section;
     protected bool HasExplicitShop => _route.Shop.HasValue;
+    protected void CollapseWorkspaceChrome()=>_navigation?.CollapsePosChrome();
+    protected bool RestoreWorkspaceChrome()=>_navigation?.RestorePosChrome()==true;
+    protected bool IsWorkspaceChromeCollapsed=>_navigation?.IsPosChromeCollapsed==true;
+    protected void ToggleWorkspaceChrome(){if(IsWorkspaceChromeCollapsed)RestoreWorkspaceChrome();else CollapseWorkspaceChrome();}
+    internal void NotifyWorkspaceChromeChanged(bool collapsed)=>OnWorkspaceChromeChanged(collapsed);
+    protected virtual void OnWorkspaceChromeChanged(bool collapsed){}
     protected virtual void OnOperationCompleted() { }
     protected VerticalStackLayout Filters { get; } = new() { Spacing = 7 };
     protected VerticalStackLayout Rows { get; } = new() { Spacing = 7 };

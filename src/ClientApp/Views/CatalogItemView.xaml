@@ -32,10 +32,8 @@
         BackgroundColor="Gray"
         StrokeShape="RoundRectangle 8,8,8,8"
         StrokeThickness="1">
-        <Grid x:Name="DetailLayout" BackgroundColor="White" RowDefinitions="Auto,*">
+        <Grid x:Name="DetailLayout" BackgroundColor="White" RowDefinitions="Auto,*,Auto">
         <Grid Padding="12,8" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
-            <ImageButton Source="arrow_left.png" WidthRequest="32" HeightRequest="32" BackgroundColor="Transparent"
-                         Command="{Binding DismissCommand}" SemanticProperties.Description="返回商品列表"/>
             <Grid Grid.Column="1" WidthRequest="36" HeightRequest="36" BackgroundColor="{Binding HeaderAccent}">
                 <Label Text="{Binding HeaderInitial}" IsVisible="{Binding UseHeaderInitial}" TextColor="White"
                        FontSize="18" HorizontalTextAlignment="Center" VerticalTextAlignment="Center"/>
@@ -151,6 +149,8 @@
             </VerticalStackLayout>
         </Grid>
         </ScrollView>
+        <Button Grid.Row="2" Text="关闭详情" Command="{Binding DismissCommand}" FontSize="14" MinimumHeightRequest="44"
+                HorizontalOptions="End" BackgroundColor="Transparent" TextColor="#155E63" Margin="16,10" />
         </Grid>
     </Border>
 </views:ContentPageBase>
