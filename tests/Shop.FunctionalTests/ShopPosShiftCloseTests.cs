@@ -68,7 +68,8 @@ public sealed partial class ShopOperationsRouteTests
             await Sell("AggregateQr", "Sandbox", 1, 10m, "qr");
         }
         var electronic = hosted ? 10m : 0m;
-        var close = new PosCloseShift(59m, electronic, null, electronic);
+        var reviewed=await Read<PosShiftSummary>(HttpMethod.Get,shiftPath+"/summary",cashier);
+        var close = new PosCloseShift(59m, electronic, null, electronic,reviewed.Revision);
         await Reject(HttpMethod.Post, shiftPath + "/close", cashier, HttpStatusCode.BadRequest, close, "no-difference-reason");
         var handover = new PosShiftHandover(Guid.NewGuid(), close with { Note = "差一元" }, 55m, null, next);
         await Reject(HttpMethod.Post, shiftPath + "/handover", cashier, HttpStatusCode.BadRequest, handover, "no-opening-reason");
@@ -90,7 +91,8 @@ public sealed partial class ShopOperationsRouteTests
         await Read<PosRefundResult>(HttpMethod.Post, refundPath, Owner,
             new PosRefundInput(pair.Opened.Id, [new(sale.Lines[0].DeliveryItemId, 1m)], "F2 second shift"), "second-return");
         var nextPath = $"/shifts/{pair.Opened.Id}";
-        await Read<PosShift>(HttpMethod.Post, nextPath + "/close", Owner, new PosCloseShift(pair.Opened.OpeningCash - 10m, 0m, null, 0m), "close-new");
+        var nextReviewed=await Read<PosShiftSummary>(HttpMethod.Get,nextPath+"/summary",Owner);
+        await Read<PosShift>(HttpMethod.Post, nextPath + "/close", Owner, new PosCloseShift(pair.Opened.OpeningCash - 10m, 0m, null, 0m,nextReviewed.Revision), "close-new");
         var saved = await Read<PosDaySnapshot>(HttpMethod.Post, dayPath, cashier, key: "day-close");
         var again = await Read<PosDaySnapshot>(HttpMethod.Get, dayPath, Owner);
         Assert.AreEqual(saved.ClosedOnUtc, again.ClosedOnUtc);

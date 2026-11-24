@@ -122,7 +122,7 @@ public sealed partial class ShopOperationsRouteTests
         Assert.AreEqual(30m, x.ExpectedQr);
         await Reject(shiftPath + "/close", new PosCloseShift(0m), HttpStatusCode.BadRequest);
         await Reject(shiftPath + "/close", new PosCloseShift(0m, 29m, CountedCard: 0m), HttpStatusCode.BadRequest);
-        await Post<PosShift>(shiftPath + "/close", cashier, new PosCloseShift(0m, 29m, "fixture difference", 0m), "close");
+        await Post<PosShift>(shiftPath + "/close", cashier, new PosCloseShift(0m, 29m, "fixture difference", 0m,x.Revision), "close");
         using var zResponse = await SendAsync(client, HttpMethod.Get, path + shiftPath + "/summary", Viewer);
         Assert.AreEqual(HttpStatusCode.OK, zResponse.StatusCode);
         var z = (await zResponse.Content.ReadFromJsonAsync<PosShiftSummary>(Ct))!;

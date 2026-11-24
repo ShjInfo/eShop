@@ -1,0 +1,223 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (3s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (6s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (9s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (12s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (15s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (18s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (21s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (24s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (27s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (30s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (33s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (36s)
+
+失败 MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (38s 510ms)
+  测试方法 Shop.FunctionalTests.ShopProcurementTests。MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts 引发了异常: 
+  System.InvalidOperationException: A parameterless default constructor or one matching signature (System.Int64 id, System.DateTime closedonutc, System.Decimal openingcash, System.Decimal countedcash, System.Decimal expectedcash, System.Decimal cashsales, System.Decimal cashrefunds, System.Decimal cardsales, System.Decimal cardrefunds, System.Decimal qrsales, System.Decimal qrrefunds, System.Decimal manualqrsales, System.Decimal manualqrrefunds, System.Decimal expectedqr, System.Decimal countedqr, System.Decimal qrdifference, System.String qrnote, System.String revision) is required for eShop.Shop.API.PosShiftSummary materialization
+    在 Dapper.SqlMapper.GenerateDeserializerFromMap(Type type, DbDataReader reader, Int32 startBound, Int32 length, Boolean returnNullIfFirstMissing, ILGenerator il) 位于 /_/Dapper/SqlMapper.cs:3574
+    在 Dapper.SqlMapper.GetTypeDeserializerImpl(Type type, DbDataReader reader, Int32 startBound, Int32 length, Boolean returnNullIfFirstMissing) 位于 /_/Dapper/SqlMapper.cs:3405
+    在 Dapper.SqlMapper.TypeDeserializerCache.GetReader(DbDataReader reader, Int32 startBound, Int32 length, Boolean returnNullIfFirstMissing) 位于 /_/Dapper/SqlMapper.TypeDeserializerCache.cs:151
+    在 Dapper.SqlMapper.TypeDeserializerCache.GetReader(Type type, DbDataReader reader, Int32 startBound, Int32 length, Boolean returnNullIfFirstMissing) 位于 /_/Dapper/SqlMapper.TypeDeserializerCache.cs:50
+    在 Dapper.SqlMapper.GetTypeDeserializer(Type type, DbDataReader reader, Int32 startBound, Int32 length, Boolean returnNullIfFirstMissing) 位于 /_/Dapper/SqlMapper.cs:3359
+    在 Dapper.SqlMapper.GetDeserializer(Type type, DbDataReader reader, Int32 startBound, Int32 length, Boolean returnNullIfFirstMissing) 位于 /_/Dapper/SqlMapper.cs:1981
+    在 Dapper.SqlMapper.QueryRowAsync[T](IDbConnection cnn, Row row, Type effectiveType, CommandDefinition command) 位于 /_/Dapper/SqlMapper.Async.cs:496
+    在 eShop.Shop.API.ShopPos.ReadShiftSummaryAsync(NpgsqlConnection db, String mode, Int64 shift, Guid actor, Boolean owner, CancellationToken ct, NpgsqlTransaction tx) 位于 D:\netmaui\eShop\src\Shop.API\Operations\ShopPos.cs:48
+    在 eShop.Shop.API.ShopPos.SummaryAsync(NpgsqlConnection db, String mode, Int64 shift, Guid actor, Boolean owner, CancellationToken ct) 位于 D:\netmaui\eShop\src\Shop.API\Operations\ShopPos.cs:174
+    在 eShop.Shop.API.ShopPosEndpoints.<>c__DisplayClass2_0.<<MapShopPos>g__Run|54>d`1.MoveNext() 位于 D:\netmaui\eShop\src\Shop.API\Operations\ShopPosEndpoints.cs:279
+    --- End of stack trace from previous location ---
+    在 eShop.Shop.API.ShopPosEndpoints.<>c__DisplayClass2_0.<<MapShopPos>g__Run|54>d`1.MoveNext() 位于 D:\netmaui\eShop\src\Shop.API\Operations\ShopPosEndpoints.cs:280
+    --- End of stack trace from previous location ---
+    在 Microsoft.AspNetCore.Http.RequestDelegateFactory.ExecuteTaskResult[T](Task`1 task, HttpContext httpContext)
+    在 Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+    在 Microsoft.AspNetCore.Authentication.AuthenticationMiddleware.Invoke(HttpContext context)
+    在 Microsoft.AspNetCore.TestHost.HttpContextBuilder.<>c__DisplayClass23_0.<<SendAsync>g__RunRequestAsync|0>d.MoveNext()
+    --- End of stack trace from previous location ---
+    在 Microsoft.AspNetCore.TestHost.ClientHandler.SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    在 System.Net.Http.HttpClient.<SendAsync>g__Core|83_0(HttpRequestMessage request, HttpCompletionOption completionOption, CancellationTokenSource cts, Boolean disposeCts, CancellationTokenSource pendingRequestsCts, CancellationToken originalCancellationToken)
+    在 Shop.FunctionalTests.ShopProcurementTests.SendAsync(HttpClient client, HttpMethod method, String path, Object body, String key, Guid actor) 位于 D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopProcurementTests.cs:733
+    在 Shop.FunctionalTests.ShopProcurementTests.<>c__DisplayClass23_0.<<MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts>g__Read|5>d`1.MoveNext() 位于 D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopPosConcurrencyTests.cs:73
+    --- End of stack trace from previous location ---
+    在 Shop.FunctionalTests.ShopProcurementTests.<MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts>b__23_0(NpgsqlConnection db, HttpClient client, ShopPurchaseOrderCreateRequest _) 位于 D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopPosConcurrencyTests.cs:30
+    在 Shop.FunctionalTests.ShopProcurementTests.<>c__DisplayClass70_0.<<WithApiAsync>b__0>d.MoveNext() 位于 D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopProcurementTests.cs:666
+    --- End of stack trace from previous location ---
+    在 Shop.FunctionalTests.ShopProcurementTests.<>c__DisplayClass70_0.<<WithApiAsync>b__0>d.MoveNext() 位于 D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopProcurementTests.cs:666
+    --- End of stack trace from previous location ---
+    在 Shop.FunctionalTests.ShopProcurementTests.WithDatabaseAsync(Func`2 run) 位于 D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopProcurementTests.cs:685
+    在 Shop.FunctionalTests.ShopProcurementTests.WithDatabaseAsync(Func`2 run) 位于 D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopProcurementTests.cs:685
+    在 Shop.FunctionalTests.ShopProcurementTests.WithDatabaseAsync(Func`2 run) 位于 D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopProcurementTests.cs:690
+    在 Shop.FunctionalTests.ShopProcurementTests.WithDatabaseAsync(Func`2 run) 位于 D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopProcurementTests.cs:690
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+    
+[+0/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentVoucherCorrectionCannotDuplicateSubmissionReviewOrPosting (39s)
+
+[+0/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentVoucherCorrectionCannotDuplicateSubmissionReviewOrPosting (42s)
+
+[+0/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentVoucherCorrectionCannotDuplicateSubmissionReviewOrPosting (45s)
+
+[+0/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentVoucherCorrectionCannotDuplicateSubmissionReviewOrPosting (48s)
+
+[+0/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentVoucherCorrectionCannotDuplicateSubmissionReviewOrPosting (51s)
+
+[+0/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentVoucherCorrectionCannotDuplicateSubmissionReviewOrPosting (54s)
+
+[+0/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentVoucherCorrectionCannotDuplicateSubmissionReviewOrPosting (57s)
+
+[+0/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentVoucherCorrectionCannotDuplicateSubmissionReviewOrPosting (1m 00s)
+
+[+0/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentVoucherCorrectionCannotDuplicateSubmissionReviewOrPosting (1m 03s)
+
+[+0/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentVoucherCorrectionCannotDuplicateSubmissionReviewOrPosting (1m 06s)
+
+[+0/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentVoucherCorrectionCannotDuplicateSubmissionReviewOrPosting (1m 09s)
+
+[+0/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentVoucherCorrectionCannotDuplicateSubmissionReviewOrPosting (1m 12s)
+
+[+0/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentVoucherCorrectionCannotDuplicateSubmissionReviewOrPosting (1m 15s)
+
+[+0/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentVoucherCorrectionCannotDuplicateSubmissionReviewOrPosting (1m 18s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (1m 21s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (1m 24s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (1m 27s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (1m 30s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (1m 33s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (1m 36s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (1m 39s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (1m 42s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (1m 45s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (1m 48s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (1m 51s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (1m 54s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (1m 57s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (2m 00s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (2m 03s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (2m 06s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (2m 09s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (2m 12s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (2m 15s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (2m 18s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (2m 21s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (2m 24s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (2m 27s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (2m 30s)
+
+[+1/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherClassificationCorrectionRequiresIndependentReviewPreservesCashAndPostsOnce (2m 33s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (2m 36s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (2m 39s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (2m 42s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (2m 45s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (2m 48s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (2m 51s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (2m 54s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (2m 57s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (3m 00s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (3m 03s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (3m 06s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (3m 09s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (3m 12s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (3m 15s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (3m 18s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (3m 21s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (3m 24s)
+
+[+2/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - VoucherCorrectionRejectsClosedPeriodReadonlyModeAndRollsBackFailedAudit (3m 27s)
+
+[+3/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentDraftSavesRejectTheStaleDeviceWithoutChangingAccounts (3m 30s)
+
+[+3/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentDraftSavesRejectTheStaleDeviceWithoutChangingAccounts (3m 33s)
+
+[+3/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentDraftSavesRejectTheStaleDeviceWithoutChangingAccounts (3m 36s)
+
+[+3/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentDraftSavesRejectTheStaleDeviceWithoutChangingAccounts (3m 39s)
+
+[+3/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentDraftSavesRejectTheStaleDeviceWithoutChangingAccounts (3m 42s)
+
+[+3/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentDraftSavesRejectTheStaleDeviceWithoutChangingAccounts (3m 45s)
+
+[+3/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentDraftSavesRejectTheStaleDeviceWithoutChangingAccounts (3m 48s)
+
+[+3/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentDraftSavesRejectTheStaleDeviceWithoutChangingAccounts (3m 51s)
+
+[+3/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentDraftSavesRejectTheStaleDeviceWithoutChangingAccounts (3m 54s)
+
+[+3/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentDraftSavesRejectTheStaleDeviceWithoutChangingAccounts (3m 57s)
+
+[+4/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (4m 00s)
+
+[+4/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (4m 03s)
+
+[+4/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (4m 06s)
+
+[+4/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (4m 09s)
+
+[+4/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (4m 12s)
+
+[+4/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (4m 15s)
+
+[+4/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (4m 18s)
+
+[+4/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (4m 21s)
+
+[+4/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (4m 24s)
+
+[+4/x1/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (4m 27s)
+
+
+测试运行摘要: 失败! - E:\Codex\artifacts\device-sessions-backend\bin\Shop.FunctionalTests\debug\Shop.FunctionalTests.dll (net10.0|x64)
+  总计: 6
+  失败: 1
+  成功: 5
+  已跳过: 0
+  持续时间: 4m 28s 651ms

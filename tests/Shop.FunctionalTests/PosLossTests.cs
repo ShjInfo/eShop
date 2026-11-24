@@ -75,7 +75,8 @@ public sealed partial class ShopOperationsRouteTests
         await Problem(HttpMethod.Post, returns, refund, "refund-count", "pos_loss_approval_required");
         Assert.AreEqual("RefundCount", (await Ok<PosLossLogRow[]>(HttpMethod.Get, "/loss/approvals")).Single().Type);
 
-        var close = new PosCloseShift(0, 0, "钱箱差异验收", 0);
+        var reviewed=await Ok<PosShiftSummary>(HttpMethod.Get,$"/shifts/{shift.Id}/summary");
+        var close = new PosCloseShift(0, 0, "钱箱差异验收", 0,reviewed.Revision);
         var closePath = $"/shifts/{shift.Id}/close";
         await Problem(HttpMethod.Post, closePath, close, "close", "pos_loss_approval_required");
         var pending = (await Ok<PosLossLogRow[]>(HttpMethod.Get, "/loss/approvals")).Single(row => row.Type == "CloseDifference");

@@ -69,8 +69,9 @@ public sealed partial class ShopOperationsRouteTests
         Assert.AreEqual(0L, (await Read(HttpMethod.Get, "/reports/gross-profit/orders?channel=Platform")).GetProperty("total").GetInt64());
         Assert.AreEqual(1L, (await Read(HttpMethod.Get, "/reports/gross-profit/orders?channel=InStore")).GetProperty("total").GetInt64());
         Assert.AreEqual(2L, (await Read(HttpMethod.Get, "/funds/transactions?channel=InStore")).GetProperty("total").GetInt64());
-        Assert.AreEqual(58m, (await Read(HttpMethod.Get, $"/pos/shifts/{shift}/summary")).GetProperty("expectedCash").GetDecimal());
-        await Write($"/pos/shifts/{shift}/close", new { countedCash = 58, countedQr = 0m, countedCard = 0m }, "close");
+        var reviewed=await Read(HttpMethod.Get,$"/pos/shifts/{shift}/summary");
+        Assert.AreEqual(58m,reviewed.GetProperty("expectedCash").GetDecimal());
+        await Write($"/pos/shifts/{shift}/close", new { countedCash = 58, countedQr = 0m, countedCard = 0m,expectedRevision=reviewed.GetProperty("revision").GetString() }, "close");
         Assert.AreEqual(58m, (await Read(HttpMethod.Get, $"/pos/shifts/{shift}/summary")).GetProperty("countedCash").GetDecimal());
         var previous = await Read(HttpMethod.Get, $"/pos/terminals/{terminal}/shift");
         Assert.AreEqual(JsonValueKind.Null, previous.GetProperty("shift").ValueKind);

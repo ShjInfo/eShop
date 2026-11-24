@@ -1,0 +1,24 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] Identity.UnitTests.dll (net10.0|x64) - DeviceSessionsKeepMultipleLoginsAndRevokeOnlyTheOwnedTarget (3s)
+
+[+0/x0/?0] Identity.UnitTests.dll (net10.0|x64) - DeviceSessionsKeepMultipleLoginsAndRevokeOnlyTheOwnedTarget (6s)
+
+[+0/x0/?0] Identity.UnitTests.dll (net10.0|x64) - DeviceSessionsKeepMultipleLoginsAndRevokeOnlyTheOwnedTarget (9s)
+
+[+0/x0/?0] Identity.UnitTests.dll (net10.0|x64) - DeviceSessionsKeepMultipleLoginsAndRevokeOnlyTheOwnedTarget (12s)
+
+[+0/x0/?0] Identity.UnitTests.dll (net10.0|x64) - DeviceSessionsKeepMultipleLoginsAndRevokeOnlyTheOwnedTarget (15s)
+
+[+0/x0/?0] Identity.UnitTests.dll (net10.0|x64) - DeviceSessionsKeepMultipleLoginsAndRevokeOnlyTheOwnedTarget (18s)
+
+[+0/x0/?0] Identity.UnitTests.dll (net10.0|x64) - DeviceSessionsKeepMultipleLoginsAndRevokeOnlyTheOwnedTarget (21s)
+
+[+1/x0/?0] Identity.UnitTests.dll (net10.0|x64) - DeviceSessionsRejectGuestAndInvalidDescriptions (24s)
+
+
+测试运行摘要: 已通过! - E:\Codex\artifacts\device-sessions-backend\bin\Identity.UnitTests\debug\Identity.UnitTests.dll (net10.0|x64)
+  总计: 2
+  失败: 0
+  成功: 2
+  已跳过: 0
+  持续时间: 25s 598ms

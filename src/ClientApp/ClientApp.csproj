@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup><Compile Include="../Shared/ShopBackupContracts.cs" Link="Models/ShopBackupContracts.cs"/></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/AccountDeviceContracts.cs" Link="Models/AccountDeviceContracts.cs" /></ItemGroup>
   <PropertyGroup>
     <EshopVersionCode Condition="'$(EshopVersionCode)' == ''">100</EshopVersionCode>
     <EshopVersionName Condition="'$(EshopVersionName)' == ''">1.0.0</EshopVersionName>

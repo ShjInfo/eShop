@@ -20,7 +20,8 @@ internal sealed record PosOpenShift(Guid ShiftKey, long TerminalId, decimal Open
 internal sealed record PosCloseShift(decimal? CountedCash,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? CountedQr = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Note = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? CountedCard = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? CountedCard = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExpectedRevision = null);
 internal sealed record PosShiftHandover(Guid NextShiftKey, PosCloseShift Close, decimal? OpeningCash, string? OpeningReason, Guid? NextCashier = null);
 internal sealed record PosShiftHandoverResult(PosShiftCloseSnapshot Closed, PosShift Opened)
 {
@@ -110,7 +111,8 @@ internal sealed record PosCouponInfo(string Code, decimal Discount, DateTime Exp
 internal sealed record PosActiveShift(PosShift? Shift, long? LastShiftId = null);
 internal sealed record PosShiftSummary(long Id, DateTime? ClosedOnUtc, decimal OpeningCash, decimal? CountedCash,
     decimal ExpectedCash, decimal CashSales, decimal CashRefunds, decimal CardSales, decimal CardRefunds, decimal QrSales, decimal QrRefunds,
-    decimal ManualQrSales, decimal ManualQrRefunds, decimal ExpectedQr, decimal? CountedQr, decimal? QrDifference, string? QrNote)
+    decimal ManualQrSales, decimal ManualQrRefunds, decimal ExpectedQr, decimal? CountedQr, decimal? QrDifference, string? QrNote,
+    string? Revision = null)
 {
     public PosShiftCloseSnapshot? CloseSnapshot { get; init; }
 }

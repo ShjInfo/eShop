@@ -465,7 +465,7 @@ public sealed partial class ShopPosView : ShopFinancePage
         var ok = await DisplayAlertAsync(title, $"{DrawerLine("现金", cash)}\n{DrawerLine("扫码", qr)}\n{DrawerLine("银行卡", card)}"
             + (string.IsNullOrWhiteSpace(input.Note) ? "" : $"\n原因 {input.Note}"), "确认", "取消");
         ct.ThrowIfCancellationRequested();
-        return ok ? input : null;
+        return ok ? input with {ExpectedRevision=current.Revision} : null;
     }
 
     private async Task CloseAsync(CancellationToken ct)

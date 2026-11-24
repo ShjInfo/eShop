@@ -1,0 +1,14 @@
+[
+  {
+    "ProcessName": "ClientApp",
+    "Path": "E:\\codex\\artifacts\\context-header-windows\\bin\\clientapp\\debug_net10.0-windows10.0.19041.0_win-x64\\clientapp.exe"
+  },
+  {
+    "ProcessName": "Identity.API",
+    "Path": "D:\\netmaui\\eShop\\artifacts\\bin\\Identity.API\\debug\\Identity.API.exe"
+  },
+  {
+    "ProcessName": "PlatformAdmin.API",
+    "Path": "D:\\netmaui\\eShop\\artifacts\\bin\\PlatformAdmin.API\\debug\\PlatformAdmin.API.exe"
+  }
+]

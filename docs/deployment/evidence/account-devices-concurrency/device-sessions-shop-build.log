@@ -1,0 +1,25 @@
+  Shop.Backups -> E:\Codex\artifacts\device-sessions-backend\bin\Shop.Backups\debug\Shop.Backups.dll
+  eShop.ServiceDefaults -> E:\Codex\artifacts\device-sessions-backend\bin\eShop.ServiceDefaults\debug\eShop.ServiceDefaults.dll
+  Shop.API -> E:\Codex\artifacts\device-sessions-backend\bin\Shop.API\debug\Shop.API.dll
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopOpeningScanTests.cs(17,76): warning CS8619: 类型“Task<string?>”的值中引用类型的为 Null 性与目标类型“Task<string>”不匹配。 [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopOpeningScanTests.cs(90,51): warning MSTEST0037: 使用“Assert.HasCount”而不是“Assert.AreEqual” (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0037) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopPosTests.cs(34,9): warning MSTEST0037: 使用“Assert.IsLessThanOrEqualTo”而不是“Assert.IsTrue” (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0037) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopVoucherCorrectionTests.cs(21,9): warning MSTEST0046: 使用 'Assert.Contains' 而不是 'StringAssert.Contains' (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0046) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopVoucherCorrectionTests.cs(22,9): warning MSTEST0046: 使用 'Assert.Contains' 而不是 'StringAssert.Contains' (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0046) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopVoucherCorrectionTests.cs(23,9): warning MSTEST0046: 使用 'Assert.Contains' 而不是 'StringAssert.Contains' (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0046) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopVoucherTests.cs(76,9): warning MSTEST0037: 使用“Assert.HasCount”而不是“Assert.AreEqual” (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0037) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+  Shop.FunctionalTests -> E:\Codex\artifacts\device-sessions-backend\bin\Shop.FunctionalTests\debug\Shop.FunctionalTests.dll
+
+已成功生成。
+
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopOpeningScanTests.cs(17,76): warning CS8619: 类型“Task<string?>”的值中引用类型的为 Null 性与目标类型“Task<string>”不匹配。 [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopOpeningScanTests.cs(90,51): warning MSTEST0037: 使用“Assert.HasCount”而不是“Assert.AreEqual” (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0037) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopPosTests.cs(34,9): warning MSTEST0037: 使用“Assert.IsLessThanOrEqualTo”而不是“Assert.IsTrue” (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0037) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopVoucherCorrectionTests.cs(21,9): warning MSTEST0046: 使用 'Assert.Contains' 而不是 'StringAssert.Contains' (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0046) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopVoucherCorrectionTests.cs(22,9): warning MSTEST0046: 使用 'Assert.Contains' 而不是 'StringAssert.Contains' (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0046) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopVoucherCorrectionTests.cs(23,9): warning MSTEST0046: 使用 'Assert.Contains' 而不是 'StringAssert.Contains' (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0046) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+D:\netmaui\eShop\tests\Shop.FunctionalTests\ShopVoucherTests.cs(76,9): warning MSTEST0037: 使用“Assert.HasCount”而不是“Assert.AreEqual” (https://learn.microsoft.com/dotnet/core/testing/mstest-analyzers/mstest0037) [D:\netmaui\eShop\tests\Shop.FunctionalTests\Shop.FunctionalTests.csproj]
+    7 个警告
+    0 个错误
+
+已用时间 00:00:06.13

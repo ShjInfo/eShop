@@ -1,0 +1,11 @@
+  正在确定要还原的项目…
+  已还原 D:\netmaui\eShop\src\Identity.API\Identity.API.csproj (用时 647 毫秒)。
+  1 个项目(共 2 个)是最新的，无法还原。
+  eShop.ServiceDefaults -> D:\netmaui\eShop\artifacts\bin\eShop.ServiceDefaults\debug\eShop.ServiceDefaults.dll
+  Identity.API -> D:\netmaui\eShop\artifacts\bin\Identity.API\debug\Identity.API.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:04.75

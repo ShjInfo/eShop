@@ -1,0 +1,48 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (3s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (6s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (9s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (12s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (15s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (18s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (21s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (24s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (27s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (30s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (33s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (36s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (39s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (42s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (45s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (48s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (51s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (54s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (57s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - MultiplePosTerminalsSellIndependentlyAndStaleCloseCannotDiscardReceipts (1m 00s)
+
+
+测试运行摘要: 已通过! - E:\Codex\artifacts\device-sessions-backend\bin\Shop.FunctionalTests\debug\Shop.FunctionalTests.dll (net10.0|x64)
+  总计: 1
+  失败: 0
+  成功: 1
+  已跳过: 0
+  持续时间: 1m 01s 121ms

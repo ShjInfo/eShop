@@ -321,6 +321,14 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddTransient<CatalogItemViewModel>();
         mauiAppBuilder.Services.AddSingleton<MapViewModel>();
         mauiAppBuilder.Services.AddSingleton<ProfileViewModel>();
+        mauiAppBuilder.Services.AddTransient<AccountDevicesService>(sp=>
+        {
+            var handler=sp.GetKeyedService<HttpMessageHandler>("DebugHttpMessageHandler");
+            var client=handler is null?new HttpClient():new HttpClient(handler,disposeHandler:false);
+            client.Timeout=TimeSpan.FromSeconds(15);
+            return new AccountDevicesService(client,sp.GetRequiredService<ISettingsService>(),sp.GetRequiredService<IIdentityService>());
+        });
+        mauiAppBuilder.Services.AddTransient<AccountDevicesView>();
         mauiAppBuilder.Services.AddTransient<ShopCustomerViewModel>();
         mauiAppBuilder.Services.AddTransient<RegistrationViewModel>();
 

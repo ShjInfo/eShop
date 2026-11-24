@@ -36,7 +36,8 @@ public partial class ProfileView : IQueryAttributable
         _platformContent = new ProfileNavigationHost("我的", [
             new("personal","个人资料","\uf2bd",Section(ProfileIdentityLoading,ProfileIdentityCard,ProfilePersonalCard)),
             new("addresses","地址簿","\uf2b9",addresses,ProfileAddressAccordion),
-            new("security","账户与安全","\uf023",password,ProfilePasswordAccordion),
+            new("security","账户与安全","\uf023",Section(password,
+                ActionCard("查看当前账号的有效登录会话，可退出其他设备。","登录设备",new Command(async()=>await Shell.Current.GoToAsync("AccountDevices")))),ProfilePasswordAccordion),
             new("cart","购物车","\uf07a",ProfileCheckoutEntry),
             new("orders","订单与服务","\uf03a",Section(ProfileOrdersEntry,ProfileApplyShopEntry,
                 ActionCard("仅持有有效事项授权的已登记顾问可处理店铺咨询。","财务顾问工作台",new Command(async()=>await Shell.Current.GoToAsync("FinancialAdvisorWorkspace"))))),

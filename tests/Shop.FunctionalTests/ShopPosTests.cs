@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Dapper;
+using eShop.Shop.API;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Npgsql;
@@ -130,7 +131,9 @@ public sealed partial class ShopOperationsRouteTests
                 Sale("AggregateQr", 1, 10, "External"), "unconfirmed-external-qr");
         }
 
-        var closed = await Post($"/shifts/{shiftId}/close", cashier, new { countedCash = 60m, countedQr = hosted ? 10m : 0m, countedCard = hosted ? 10m : 0m }, "close");
+        using var reviewResponse=await SendAsync(client,HttpMethod.Get,path+$"/shifts/{shiftId}/summary",cashier);
+        var reviewed=(await reviewResponse.Content.ReadFromJsonAsync<PosShiftSummary>(Ct))!;
+        var closed = await Post($"/shifts/{shiftId}/close", cashier, new { countedCash = 60m, countedQr = hosted ? 10m : 0m, countedCard = hosted ? 10m : 0m,expectedRevision=reviewed.Revision }, "close");
         Assert.AreEqual(60m, closed.GetProperty("expectedCash").GetDecimal());
         await ExpectAsync(client, HttpMethod.Post, path + "/sales", cashier, HttpStatusCode.Conflict, Sale("Cash", 1, 10), "closed");
 

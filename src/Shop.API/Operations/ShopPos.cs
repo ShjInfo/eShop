@@ -49,13 +49,17 @@ internal static partial class ShopPos
                 sales.cash CashSales,refunds.cash CashRefunds,sales.card CardSales,refunds.card CardRefunds,sales.qr QrSales,refunds.qr QrRefunds,
                 sales.manual ManualQrSales,refunds.manual ManualQrRefunds,
                 CASE WHEN s.ClosedOnUtc IS NULL THEN sales.manual-refunds.manual ELSE s.ExpectedQr END ExpectedQr,
-                COALESCE(checks.CountedQr,s.CountedQr) CountedQr,COALESCE(checks.Difference,s.QrDifference) QrDifference,checks.Note QrNote
+                COALESCE(checks.CountedQr,s.CountedQr) CountedQr,COALESCE(checks.Difference,s.QrDifference) QrDifference,checks.Note QrNote,
+                md5(concat(s.Id,':',s.OpeningCash,':',s.ClosedOnUtc,':',sales.cash,':',sales.card,':',sales.qr,':',sales.manual,':',
+                    refunds.cash,':',refunds.card,':',refunds.qr,':',refunds.manual,':',sales.payments,':',sales.lastpayment,':',
+                    refunds.returns,':',refunds.lastrefund,':',COALESCE(checks.Id,0))) Revision
             FROM dbo.PosShift s JOIN dbo.PosTerminal t ON t.Id=s.TerminalId
             CROSS JOIN LATERAL (
                 SELECT COALESCE(sum(p.Amount) FILTER (WHERE m.Method='Cash'),0) cash,
                        COALESCE(sum(p.Amount) FILTER (WHERE m.Method='BankCard'),0) card,
                        COALESCE(sum(p.Amount) FILTER (WHERE m.Method='AggregateQr'),0) qr,
-                       COALESCE(sum(p.Amount) FILTER (WHERE m.ConfirmedBy IS NOT NULL),0) manual
+                       COALESCE(sum(p.Amount) FILTER (WHERE m.ConfirmedBy IS NOT NULL),0) manual,
+                       count(*) payments,COALESCE(max(p.Id),0) lastpayment
                 FROM dbo.ShopOrder o JOIN dbo.PosPayment p ON p.ShopOrderId=o.Id
                 JOIN dbo.PosPaymentTender m ON m.PaymentId=p.Id WHERE o.PosShiftId=s.Id
             ) sales
@@ -63,10 +67,11 @@ internal static partial class ShopPos
                 SELECT COALESCE(sum(r.Amount) FILTER (WHERE m.Method='Cash'),0) cash,
                        COALESCE(sum(r.Amount) FILTER (WHERE m.Method='BankCard'),0) card,
                        COALESCE(sum(r.Amount) FILTER (WHERE m.Method='AggregateQr'),0) qr,
-                       COALESCE(sum(r.Amount) FILTER (WHERE m.ConfirmedBy IS NOT NULL),0) manual
+                       COALESCE(sum(r.Amount) FILTER (WHERE m.ConfirmedBy IS NOT NULL),0) manual,
+                       count(*) returns,COALESCE(max(r.SalesReturnId),0) lastrefund
                 FROM dbo.PosRefund r JOIN dbo.PosPaymentTender m ON m.PaymentId=r.PaymentId WHERE r.ShiftId=s.Id
             ) refunds
-            LEFT JOIN LATERAL (SELECT CountedQr,Difference,Note FROM dbo.PosShiftQrCheck WHERE ShiftId=s.Id ORDER BY Id DESC LIMIT 1) checks ON true
+            LEFT JOIN LATERAL (SELECT Id,CountedQr,Difference,Note FROM dbo.PosShiftQrCheck WHERE ShiftId=s.Id ORDER BY Id DESC LIMIT 1) checks ON true
             WHERE t.Mode=@mode AND s.Id=@shift AND (@owner OR s.OpenedBy=@actor)
             """, new { mode, shift, actor, owner }, tx, ct))
         ?? throw new ShopOperationException("班次不存在。", 404, "pos_shift_not_found");
@@ -244,6 +249,8 @@ internal static partial class ShopPos
         var qr = new PosDrawerAmount(summary.QrSales - summary.QrRefunds, qrCount);
         var card = new PosDrawerAmount(summary.CardSales - summary.CardRefunds, cardCount);
         var reason = ValidateDifferenceReason(input.Note, cash.Difference != 0 || qr.Difference != 0 || card.Difference != 0);
+        if(string.IsNullOrEmpty(input.ExpectedRevision)||input.ExpectedRevision!=summary.Revision)
+            throw Conflict("班次汇总已变化或缺少核对版本，请刷新汇总后重新确认；已填写的实点金额请保留核对。","pos_shift_changed");
         var (rules, revision) = await ReadLossPolicyAsync(db, tx, ct);
         var difference = Math.Abs(cash.Difference) + Math.Abs(qr.Difference) + Math.Abs(card.Difference);
         var warnings = await CheckLossAsync(db, tx, actor, mode, operation, key, new { shiftId, document, cash, qr, card }, revision, ct,
