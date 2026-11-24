@@ -1,0 +1,26 @@
+{
+  "sourceCommit": "00013eb3da782771e2ebbf6bfffd44e53033f5f2",
+  "repository": "D:\\netmaui\\eShop",
+  "device": "emulator-5554",
+  "package": "cn.jieshanghui.app.emulatordetail",
+  "version": "1.0.202",
+  "versionCode": 202,
+  "mapProvider": "Google",
+  "physicalDeviceInstalled": false,
+  "androidProcessId": "9320",
+  "processErrorMatches": {
+    "FATAL EXCEPTION": 0,
+    "Fatal signal": 0,
+    "Unhandled exception": 0
+  },
+  "checks": {
+    "twoSessions": true,
+    "cancelRetainsTwo": true,
+    "androidActiveAfterWindowsRevoke": true,
+    "financialSnapshotUnchanged": true
+  },
+  "remoteExitDirection": "Android -> Windows",
+  "finalWindowsState": "signed out; cached rows and identity cleared on next request",
+  "finalAndroidState": "shjinfo active; one current session",
+  "clientSessionTestsPassed": 18
+}

@@ -17,7 +17,14 @@ public sealed class AccountDevicesService(HttpClient client,ISettingsService set
         var response=await client.SendAsync(request,ct);
         if(response.IsSuccessStatusCode)return response;
         var code=response.StatusCode;response.Dispose();
-        if(code==HttpStatusCode.Unauthorized)throw new InvalidOperationException("当前登录已失效，请重新登录。");
+        if(code==HttpStatusCode.Unauthorized)
+        {
+            // Revalidate through the normal identity flow so revoked credentials also
+            // clear the customer context and its cached cart/message counts.
+            ct.ThrowIfCancellationRequested();
+            await identity.RefreshSessionAsync();
+            throw new InvalidOperationException("当前登录已失效，请重新登录。");
+        }
         throw new InvalidOperationException(code switch{
             HttpStatusCode.NotFound=>"该登录会话已不存在，请刷新列表。",
             HttpStatusCode.Conflict=>"不能在此退出当前设备，请使用退出登录。",

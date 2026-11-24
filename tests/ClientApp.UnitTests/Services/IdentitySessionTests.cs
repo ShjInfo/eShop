@@ -297,6 +297,43 @@ public class IdentitySessionTests
         Assert.Contains("尚未配置",error.Message);Assert.AreEqual(1,handler.Calls);
     }
 
+    [TestMethod]
+    public async Task DeviceSessionRejectionClearsRevokedIdentityAndCustomerCounts()
+    {
+        var settings=await SettingsAsync(DateTimeOffset.UtcNow.AddHours(1));
+        var context=new CustomerContext(settings);
+        var revoked=false;
+        using var handler=new SessionHandler(request=>
+        {
+            var path=request.RequestUri!.AbsolutePath;
+            if(path=="/api/identity/sessions")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+            if(path=="/connect/token")
+                return Task.FromResult(Json("""{"error":"invalid_grant"}""",HttpStatusCode.BadRequest));
+            Assert.AreEqual("/api/identity/account/session",path);
+            if(!revoked)return Task.FromResult(Session("registered-token",DateTimeOffset.UtcNow.AddHours(1)));
+            return Task.FromResult(request.Headers.Authorization is not null
+                ?new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                :Session("guest-token",DateTimeOffset.UtcNow.AddHours(1),guest:true));
+        });
+        var identity=Create(settings,handler,context);
+        await identity.RefreshSessionAsync();
+        var previous=context.Current.Scope;
+        Assert.IsTrue(previous.IsAuthenticated);
+        Assert.IsTrue(context.TrySetBasketCount(previous,null,7));
+        Assert.IsTrue(context.TrySetUnreadCount(previous,4));
+        revoked=true;
+        using var client=new HttpClient(handler);
+        var devices=new AccountDevicesService(client,settings,identity);
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(()=>devices.ListAsync(CancellationToken.None));
+        Assert.IsFalse(context.Current.Scope.IsAuthenticated);
+        Assert.AreEqual(0,context.GetBasketCount(null));
+        Assert.AreEqual(0,context.Current.UnreadCount);
+        Assert.IsFalse(context.TrySetBasketCount(previous,null,9));
+        Assert.IsTrue(identity.RequiresSignIn);
+        Assert.AreEqual("guest",(await settings.GetUserTokenAsync())!.RefreshToken);
+    }
+
     private static IdentityService Create(MockSettingsService settings, HttpMessageHandler handler, CustomerContext? context = null)
         => new(null!, settings, handler, null!, context);
     private static async Task<MockSettingsService> SettingsAsync(DateTimeOffset expires)

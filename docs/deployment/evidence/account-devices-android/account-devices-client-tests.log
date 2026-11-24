@@ -1,0 +1,4 @@
+D:\netmaui\eShop\tests\ClientApp.UnitTests\ClientApp.UnitTests.csproj : warning NU1900: 获取包漏洞数据时出错: 无法加载源 https://api.nuget.org/v3/index.json 的服务索引。
+D:\netmaui\eShop\src\ClientApp\ClientApp.csproj : error NU1900: 错误形式的警告: 获取包漏洞数据时出错: 无法加载源 https://api.nuget.org/v3/index.json 的服务索引。 [D:\netmaui\eShop\tests\ClientApp.UnitTests\ClientApp.UnitTests.csproj]
+
+生成失败。请修复生成错误并重新运行。

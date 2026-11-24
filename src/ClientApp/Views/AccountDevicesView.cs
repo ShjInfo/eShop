@@ -36,13 +36,19 @@ public sealed class AccountDevicesView(AccountDevicesService service,CustomerCon
     private void AccountChanged()
     {
         if(customers.IsCurrent(_account))return;
-        _life?.Cancel();Dispatcher.Dispatch(()=>{_rows.Clear();_message.Text="账号已变化，请重新打开登录设备。";});
+        var generation=_generation;
+        _life?.Cancel();Dispatcher.Dispatch(()=>
+        {
+            if(generation!=_generation||customers.IsCurrent(_account))return;
+            _rows.Clear();_message.Text=customers.Current.Scope.IsAuthenticated
+                ?"账号已变化，请重新打开登录设备。":"当前登录已失效，请重新登录。";
+        });
     }
     private async Task LoadAsync()
     {
         if(_busy||_life.IsCancellationRequested||!customers.IsCurrent(_account))return;
         var life=_life;var account=_account;var generation=_generation;
-        _busy=true;_message.Text="正在读取登录设备…";
+        _busy=true;_rows.Clear();_message.Text="正在读取登录设备…";
         try
         {
             await service.DescribeCurrentAsync(life.Token);
