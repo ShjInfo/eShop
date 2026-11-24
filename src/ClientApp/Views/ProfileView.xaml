@@ -711,11 +711,11 @@
             </Border>
             <Border x:Name="ProfileCheckoutEntry" Style="{StaticResource InteractiveCardStyle}">
                 <Border.GestureRecognizers>
-                    <TapGestureRecognizer Command="{Binding StoreOrdersCommand}" />
+                    <TapGestureRecognizer Command="{Binding ViewBasketCommand}" />
                 </Border.GestureRecognizers>
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                     <Label Style="{StaticResource EntryIconStyle}" Text="{StaticResource ShopOperationsIcon}" />
-                    <Label Grid.Column="1" Style="{StaticResource EntryTitleStyle}" Text="店内结账" />
+                    <Label Grid.Column="1" Style="{StaticResource EntryTitleStyle}" Text="购物车" />
                     <Label Grid.Column="2" Style="{StaticResource ChevronStyle}" />
                 </Grid>
             </Border>

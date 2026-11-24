@@ -1134,10 +1134,7 @@ public partial class CatalogViewModel : ViewModelBase
     [RelayCommand]
     private async Task ViewBasket()
     {
-        await NavigationService.NavigateToAsync("Basket",
-            _shopContext?.CurrentShopId is int shopId
-                ? new Dictionary<string, object> { ["shopId"] = shopId }
-                : null);
+        await Views.BasketPreviewPage.ShowAsync();
     }
 
     [RelayCommand]

@@ -134,6 +134,12 @@ public partial class NotificationsView
     {
         BindingContext=viewModel;
         InitializeComponent();
+        viewModel.PropertyChanged+=(_,e)=>
+        {
+            if(e.PropertyName==nameof(NotificationsViewModel.HasConversation)&&viewModel.HasConversation)
+                Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(80),async()=>
+                    await MessagesScroll.ScrollToAsync(ConversationPanel,ScrollToPosition.Start,false));
+        };
     }
     private async void OnOpenMessageClicked(object sender,EventArgs e)
     {

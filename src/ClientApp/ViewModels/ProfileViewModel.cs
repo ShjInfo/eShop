@@ -445,6 +445,7 @@ public partial class ProfileViewModel : ViewModelBase
     [RelayCommand] private Task OpenGovernanceLedgerAsync() => NavigationService.NavigateToAsync("GovernanceLedger");
     [RelayCommand] private Task BrowseShopsAsync() => NavigationService.NavigateToAsync("ShopWorkspace",new Dictionary<string,object>{{"manage",false}});
     [RelayCommand] private Task StoreOrdersAsync()=>NavigationService.NavigateToAsync("StoreCheckout");
+    [RelayCommand] private Task ViewBasketAsync()=>NavigationService.NavigateToAsync("Basket");
     [RelayCommand] private Task ApplyShopAsync() => ShopApplicationStatus.OpenCommand.ExecuteAsync(null);
     [RelayCommand] private Task OpenSettingsAsync() => NavigationService.NavigateToAsync("Settings");
 }

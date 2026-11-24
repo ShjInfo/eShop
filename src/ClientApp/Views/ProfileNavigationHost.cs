@@ -11,6 +11,7 @@ internal sealed class ProfileNavigationHost : ContentView
     private readonly Grid _root = new() { ColumnDefinitions = [new(238), new(GridLength.Star)] };
     private readonly Border _sidebar;
     private readonly VerticalStackLayout _sections = new() { Spacing = 12 };
+    private readonly ScrollView _contentScroll = new();
     private readonly List<(ProfileNavigationSection Section, View Card, Expander Accordion, Button Button, Label Text, Label Icon)> _entries = [];
     private readonly SearchBar _search = new() { Placeholder = "搜索我的功能", FontSize = 12, HeightRequest = 40, AutomationId = "ProfileNavigationSearch" };
     private readonly Label _empty = new() { Text="没有匹配的功能，请换个关键词。",FontSize=13,Margin=20,IsVisible=false };
@@ -32,7 +33,8 @@ internal sealed class ProfileNavigationHost : ContentView
         _root.Add(_sidebar, 0, 0);
         var editor = new Grid { RowDefinitions = [new(GridLength.Auto), new(GridLength.Star)] };
         if (contextHeader is not null) editor.Add(contextHeader, 0, 0);
-        editor.Add(new ScrollView { Content = _sections }, 0, 1);
+        _contentScroll.Content=_sections;
+        editor.Add(_contentScroll, 0, 1);
         _root.Add(editor, 1, 0);
         foreach (var section in sections)
         {
@@ -88,12 +90,15 @@ internal sealed class ProfileNavigationHost : ContentView
         row.Add(new Label { Text = "⌄", FontSize = 16, TextColor = Color.FromArgb("#839188"), VerticalTextAlignment = TextAlignment.Center }, 2, 0);
         return row;
     }
-    private void Select(string key)
+    internal void Select(string key)
     {
+        if(!string.IsNullOrWhiteSpace(_search.Text))_search.Text="";
         _selected = key;
         var entry = _entries.First(row => row.Section.Key == key);
         entry.Accordion.IsExpanded = true;
         ApplySelection();
+        if(!_wide)Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(80),async()=>
+            await _contentScroll.ScrollToAsync(entry.Card,ScrollToPosition.Start,false));
     }
     private void Resize()
     {

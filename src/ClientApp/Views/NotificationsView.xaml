@@ -9,10 +9,12 @@
     xmlns:shops="clr-namespace:eShop.ClientApp.Services.Shops"
     x:DataType="vm:NotificationsViewModel"
     Title="私信">
-    <ScrollView>
+    <Shell.TitleView>
+        <Label Text="私信" FontSize="16" VerticalOptions="Center" />
+    </Shell.TitleView>
+    <ScrollView x:Name="MessagesScroll">
         <VerticalStackLayout Padding="24" Spacing="14" MaximumWidthRequest="1000">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                <Label Text="私信" FontSize="24" FontAttributes="Bold" />
                 <Button Grid.Column="1" Text="写信" IsEnabled="{Binding CanInteract}" Command="{Binding ComposeCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="{StaticResource WhiteColor}" MinimumHeightRequest="44" />
                 <Button Grid.Column="2" Text="刷新消息" IsEnabled="{Binding CanInteract}" Command="{Binding RefreshCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="{StaticResource WhiteColor}" MinimumHeightRequest="44" />
             </Grid>
@@ -21,7 +23,7 @@
             <Label Text="{Binding Message}" LineBreakMode="WordWrap" />
             <Border IsVisible="{Binding HasReviewContext}" Padding="16" Stroke="{StaticResource SeparatorLineColor}">
                 <VerticalStackLayout Spacing="10">
-                    <Label Text="{Binding ReviewContextTitle}" FontSize="20" FontAttributes="Bold" />
+                    <Label Text="{Binding ReviewContextTitle}" FontSize="14" FontAttributes="Bold" />
                     <Button Text="返回当前审核页面" Command="{Binding ReturnToReviewCommand}" IsEnabled="{Binding CanInteract}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" MinimumHeightRequest="44" />
                     <Label Text="请汇总本次申请的全部审核问题，确认后统一发送一封私信。保存位置不会逐项发信；返回审核页会保存当前草稿。" LineBreakMode="WordWrap" />
                     <Label Text="本次申请的审核问题汇总已发送，可查看已有会话及回复，无需逐项另发。" IsVisible="{Binding HasSentReviewSummary}" LineBreakMode="WordWrap" FontAttributes="Bold" />
@@ -42,7 +44,7 @@
             </Border>
             <Border IsVisible="{Binding IsComposing}" Padding="16" Stroke="{StaticResource SeparatorLineColor}">
                 <VerticalStackLayout Spacing="12">
-                    <Label Text="写私信" FontSize="20" FontAttributes="Bold" />
+                    <Label Text="写私信" FontSize="14" FontAttributes="Bold" />
                     <Label Text="收件人用户名" />
                     <Entry Text="{Binding RecipientUserName}" IsEnabled="{Binding CanChangeRecipients}" Placeholder="多个用户名用 ， / | 分隔" />
                     <VerticalStackLayout IsVisible="{Binding CanChangeRecipients}" Spacing="8">
@@ -99,7 +101,7 @@
                     <Button Text="保存草稿并返回当前审核" IsVisible="{Binding HasReviewContext}" IsEnabled="{Binding CanInteract}" Command="{Binding ReturnToReviewCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" MinimumHeightRequest="44" />
                 </VerticalStackLayout>
             </Border>
-            <Label Text="收件箱" FontSize="20" FontAttributes="Bold" />
+            <Label Text="收件箱" FontSize="14" FontAttributes="Bold" />
             <HorizontalStackLayout Spacing="10">
                 <Button Text="清理选中" Clicked="OnClearSelectedClicked" IsEnabled="{Binding CanInteract}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" />
                 <Button Text="清理已读" Clicked="OnClearReadClicked" IsEnabled="{Binding CanInteract}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" />
@@ -124,8 +126,8 @@
                     </DataTemplate>
                 </BindableLayout.ItemTemplate>
             </VerticalStackLayout>
-            <VerticalStackLayout IsVisible="{Binding HasConversation}" Spacing="12">
-                <Label Text="消息与回复" FontSize="20" FontAttributes="Bold" />
+            <VerticalStackLayout x:Name="ConversationPanel" IsVisible="{Binding HasConversation}" Spacing="12">
+                <Label Text="消息与回复" FontSize="14" FontAttributes="Bold" />
                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding Conversation}" Spacing="10">
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="models:PlatformMessage">
@@ -154,7 +156,7 @@
                 </FlexLayout>
                 <Button Text="发送回复" IsEnabled="{Binding CanReply}" Command="{Binding ReplyCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="{StaticResource WhiteColor}" MinimumHeightRequest="44" />
             </VerticalStackLayout>
-            <Label Text="本地发件箱" FontSize="20" FontAttributes="Bold" />
+            <Label Text="本地发件箱" FontSize="14" FontAttributes="Bold" />
             <VerticalStackLayout BindableLayout.ItemsSource="{Binding SentItems}" Spacing="10">
                 <BindableLayout.EmptyView><Label Text="本机暂无发件记录" /></BindableLayout.EmptyView>
                 <BindableLayout.ItemTemplate>

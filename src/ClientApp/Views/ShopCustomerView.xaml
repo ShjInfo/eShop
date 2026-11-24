@@ -58,8 +58,8 @@
                     </Border>
                     <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
                         <Border Padding="6,1" StrokeThickness="0" StrokeShape="RoundRectangle 7" HorizontalOptions="Start"
-                                BackgroundColor="{StaticResource OnAccentOverlayColor}" SemanticProperties.Description="本店角色">
-                            <Label Text="{Binding RoleText}" FontSize="9" TextColor="{StaticResource WhiteColor}" ToolTipProperties.Text="我在本店的角色" />
+                                BackgroundColor="{StaticResource OnAccentOverlayColor}" SemanticProperties.Description="当前角色">
+                            <Label Text="{Binding RoleText}" FontSize="9" TextColor="{StaticResource WhiteColor}" ToolTipProperties.Text="当前角色" />
                         </Border>
                         <Label Text="{Binding CustomerName}" FontAttributes="Bold" FontSize="{StaticResource ExtraBigSize}"
                                TextColor="{StaticResource WhiteColor}" HorizontalOptions="Center" LineBreakMode="TailTruncation" MaxLines="1" />
@@ -70,7 +70,7 @@
             </Border>
 
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                <Label Text="本店服务" FontSize="{StaticResource MediumSize}" FontAttributes="Bold" VerticalOptions="Center" />
+                <Label Text="我的服务" FontSize="{StaticResource MediumSize}" FontAttributes="Bold" VerticalOptions="Center" />
                 <ActivityIndicator Grid.Column="1" IsVisible="{Binding IsWorking}" IsRunning="{Binding IsWorking}"
                                    WidthRequest="20" HeightRequest="20" Color="{StaticResource GreenColor}" />
                 <Button Grid.Column="2" Text="刷新" Command="{Binding RefreshCommand}" BackgroundColor="Transparent"
@@ -84,7 +84,7 @@
                         <Border Style="{StaticResource InteractiveRowStyle}">
                             <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12">
                                 <Label Text="&#xf07a;" Style="{StaticResource EntryIcon}" />
-                                <Label Grid.Column="1" Text="本店购物车" Style="{StaticResource EntryTitle}" />
+                                <Label Grid.Column="1" Text="购物车" Style="{StaticResource EntryTitle}" />
                                 <Label Grid.Column="2" Text="{Binding CartItems.Count, StringFormat='{0}项'}" Style="{StaticResource Hint}" VerticalOptions="Center" />
                                 <Label Grid.Column="3" Text="{Binding CartTotal}" FontAttributes="Bold" FontSize="{StaticResource LittleSize}" TextColor="{StaticResource GreenColor}" VerticalOptions="Center" MaximumWidthRequest="180" LineBreakMode="WordWrap" />
                                 <Label Grid.Column="4" Style="{StaticResource Chevron}">
@@ -99,7 +99,7 @@
                     </mct:Expander.Header>
                     <VerticalStackLayout Spacing="8" Padding="0,10,0,0">
                         <BoxView HeightRequest="1" Color="{StaticResource GreenColor}" />
-                        <Label Text="仅编辑当前店铺的商品；组合按整组调整。" Style="{StaticResource Hint}" />
+                        <Label Text="组合商品按整组调整数量。" Style="{StaticResource Hint}" />
                         <Label Text="{Binding CartMessage}" Style="{StaticResource Hint}" IsVisible="{Binding CartMessage, Converter={StaticResource HasText}}" />
                         <ActivityIndicator IsRunning="{Binding IsCartWorking}" IsVisible="{Binding IsCartWorking}" HeightRequest="20" Color="{StaticResource GreenColor}" />
                         <VerticalStackLayout BindableLayout.ItemsSource="{Binding CartItems}" IsEnabled="{Binding IsCartWorking, Converter={StaticResource Not}}">
@@ -142,7 +142,7 @@
                         <Border Style="{StaticResource InteractiveRowStyle}">
                             <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12">
                                 <Label Text="{StaticResource CatalogIcon}" Style="{StaticResource EntryIcon}" />
-                                <Label Grid.Column="1" Text="本店订单" Style="{StaticResource EntryTitle}" />
+                                <Label Grid.Column="1" Text="我的订单" Style="{StaticResource EntryTitle}" />
                                 <Label Grid.Column="2" Text="{Binding Orders.Count, StringFormat='{0}笔'}" Style="{StaticResource Hint}" VerticalOptions="Center" />
                                 <Label Grid.Column="3" Text="{Binding OrdersTotal}" FontAttributes="Bold" FontSize="{StaticResource LittleSize}" TextColor="{StaticResource GreenColor}" VerticalOptions="Center" MaximumWidthRequest="180" LineBreakMode="WordWrap" ToolTipProperties.Text="当前已加载订单的金额合计，包含各订单状态；不同币种分别合计。" />
                                 <Label Grid.Column="4" Style="{StaticResource Chevron}">
@@ -224,7 +224,7 @@
                         <Border Style="{StaticResource InteractiveRowStyle}">
                             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
                                 <Label Text="&#xf555;" Style="{StaticResource EntryIcon}" />
-                                <Label Grid.Column="1" Text="本店钱包" Style="{StaticResource EntryTitle}" />
+                                <Label Grid.Column="1" Text="券包" Style="{StaticResource EntryTitle}" />
                                 <Label Grid.Column="2" Text="{Binding Coupons.Count, StringFormat='{0}张券'}" Style="{StaticResource Hint}" VerticalOptions="Center" />
                                 <Label Grid.Column="3" Style="{StaticResource Chevron}">
                                     <Label.Triggers>

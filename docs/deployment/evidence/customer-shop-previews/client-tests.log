@@ -1,0 +1,9 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+已为 E:\Codex\artifacts\cart-split-tests\bin\ClientApp.UnitTests\debug\ClientApp.UnitTests.dll 启用测试并行化(Workers: 16，Scope: MethodLevel)
+
+测试运行摘要: 已通过! - E:\Codex\artifacts\cart-split-tests\bin\ClientApp.UnitTests\debug\ClientApp.UnitTests.dll (net10.0|x64)
+  总计: 31
+  失败: 0
+  成功: 31
+  已跳过: 0
+  持续时间: 922ms

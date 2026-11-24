@@ -22,6 +22,8 @@ public partial class NotificationsViewModel : ViewModelBase
     public int MessageBodyMaxLength=>HasReviewContext?int.MaxValue:4000;
     private ReviewMessageContext _reviewContext;
     private string _reviewOwnerSubject;
+    private Guid? _previewThreadId;
+    private string _previewSubject;
     public NotificationsViewModel(IPlatformMessageService service,IAppEnvironmentService environment,INavigationService navigation,ILocalMessageStore local=null,IShopApplicationLocationService reviewIssues=null):base(navigation)
     {
         this.service=service;this.environment=environment;_local=local??new MemoryLocalMessageStore();_reviewIssues=reviewIssues;
@@ -35,6 +37,8 @@ public partial class NotificationsViewModel : ViewModelBase
     public override void ApplyQueryAttributes(IDictionary<string,object> query)
     {
         base.ApplyQueryAttributes(query);
+        _previewThreadId=query.TryGetValue("previewThreadId",out var thread)&&Guid.TryParse(thread?.ToString(),out var id)?id:null;
+        _previewSubject=query.TryGetValue("previewSubject",out var subject)?subject?.ToString():null;
         if(query.TryGetValue("reviewMessageContext",out var value)&&value is ReviewMessageContext context&&context.ApplicationId!=Guid.Empty){_reviewContext=context;HasSentReviewSummary=context.SentMessageId.HasValue;}
         NotifyReviewContext();
     }
@@ -318,6 +322,11 @@ public partial class NotificationsViewModel : ViewModelBase
     {
         if(_lifetime.IsCancellationRequested){_lifetime.Dispose();_lifetime=new();}
         await RefreshAsync();
+        var requested=_previewThreadId;var expectedSubject=_previewSubject;
+        _previewThreadId=null;_previewSubject=null;
+        if(requested.HasValue&&expectedSubject==_subject&&await IsSameAccountAsync()&&
+            Items.FirstOrDefault(row=>row.ThreadId==requested.Value) is {} message)
+            await OpenAsync(message);
     }
     public void Stop(){_draftSave?.Cancel();_lifetime.Cancel();}
     private async Task<bool> IsSameAccountAsync()
@@ -337,7 +346,7 @@ public partial class NotificationsViewModel : ViewModelBase
         try
         {
             var user=await environment.IdentityService.GetUserInfoAsync();
-            if(user.IsGuest||string.IsNullOrWhiteSpace(user.UserId)){PlatformContacts.Clear();SupportContacts.Clear();CanSeePlatformContacts=false;Items.Clear();Conversation.Clear();SelectedMessage=null;ClearLetter();ErrorMessage="请登录后查看平台消息。";return;}
+            if(user.IsGuest||string.IsNullOrWhiteSpace(user.UserId)){PlatformContacts.Clear();SupportContacts.Clear();CanSeePlatformContacts=false;Items.Clear();Conversation.Clear();SelectedMessage=null;ClearLetter();ErrorMessage="请登录后查看私信。";return;}
             if(_subject!=user.UserId){_mailbox=null;PlatformContacts.Clear();SupportContacts.Clear();CanSeePlatformContacts=false;ContactsMessage="";Items.Clear();Conversation.Clear();SelectedMessage=null;ReplyText="";ClearLetter();}
             _subject=user.UserId;
             if(_reviewOwnerSubject is not null&&_reviewOwnerSubject!=user.UserId){_reviewContext=null;ReviewMessages.Clear();NotifyReviewContext();}

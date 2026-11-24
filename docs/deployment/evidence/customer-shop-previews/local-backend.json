@@ -1,0 +1,12 @@
+{
+  "checkedAt": "2026-11-24T11:32:05.8071674+08:00",
+  "repository": "D:\\netmaui\\eShop",
+  "healthUrl": "http://localhost:50858/health",
+  "statusCode": 200,
+  "response": "Healthy",
+  "client": {
+    "ProcessId": 17256,
+    "ExecutablePath": "E:\\Codex\\artifacts\\cart-layout-windows\\bin\\ClientApp\\debug_net10.0-windows10.0.19041.0_win-x64\\ClientApp.exe"
+  },
+  "changes": "Read-only previews and navigation; no orders, payments, financial corrections or formal activation"
+}

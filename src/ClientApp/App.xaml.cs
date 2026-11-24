@@ -78,27 +78,44 @@ public partial class App : Application
         var shell = new AppShell(_navigationService);
         var window = new Window(shell);
 #if WINDOWS
-        // Closing login or registration dismisses authentication and returns to browsing.
-        // Other pages retain the normal Windows close behavior.
-        var returningToCatalog = false;
+        // Authentication and checkout are tasks within the main window. Closing
+        // either dismisses that task instead of terminating the application.
+        var dismissingTask = false;
         async void OnClosing(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
         {
-            if (shell.CurrentPage is not (eShop.ClientApp.Views.LoginView or eShop.ClientApp.Views.RegistrationView)) return;
+            if(shell.Navigation.ModalStack.LastOrDefault() is Views.MessagePreviewPage messages)
+            {
+                args.Cancel=true;
+                try {await messages.DismissAsync();}catch(Exception ex){CaptureError(ex,"Window.CloseMessagePreview");}
+                return;
+            }
+            if(shell.Navigation.ModalStack.LastOrDefault() is Views.BasketPreviewPage preview)
+            {
+                args.Cancel=true;
+                try {await preview.DismissAsync();}catch(Exception ex){CaptureError(ex,"Window.CloseBasketPreview");}
+                return;
+            }
+            var authentication = shell.CurrentPage is Views.LoginView or Views.RegistrationView;
+            var checkout = shell.CurrentPage is Views.BasketView or Views.StoreCheckoutView or Views.MyOrdersView or Views.NotificationsView;
+            if (!authentication && !checkout) return;
 
             args.Cancel = true;
-            if (returningToCatalog) return;
-            returningToCatalog = true;
+            if (dismissingTask) return;
+            dismissingTask = true;
             try
             {
-                await shell.ShowMainMapAsync();
+                if (checkout && shell.Navigation.NavigationStack.Count > 1)
+                    await shell.GoToAsync("..");
+                else
+                    await shell.ShowMainMapAsync();
             }
             catch (Exception ex)
             {
-                CaptureError(ex, "Window.CloseAuthentication");
+                CaptureError(ex, "Window.DismissTask");
             }
             finally
             {
-                returningToCatalog = false;
+                dismissingTask = false;
             }
         }
 

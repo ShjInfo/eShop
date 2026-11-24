@@ -10,6 +10,20 @@ namespace ClientApp.UnitTests.ViewModels;
 public class PlatformMessagesViewModelTests
 {
     [TestMethod]
+    public async Task PreviewDeepLinkOpensConversationOnlyForExpectedAccountAndOnlyOnce()
+    {
+        var environment=new EnvironmentStub();var service=new MessageStub();
+        var row=(await service.GetMessagesAsync(CancellationToken.None)).Single();
+        var vm=new NotificationsViewModel(service,environment,new MockNavigationService());
+        vm.ApplyQueryAttributes(new Dictionary<string,object>{{"previewThreadId",row.ThreadId},{"previewSubject",environment.Identity.User.UserId}});
+        await vm.InitializeAsync();
+        Assert.HasCount(1,vm.Conversation);Assert.AreEqual(1,service.ReadCalls);
+        await vm.InitializeAsync();Assert.AreEqual(1,service.ReadCalls);
+        var other=new MessageStub();var blocked=new NotificationsViewModel(other,environment,new MockNavigationService());
+        blocked.ApplyQueryAttributes(new Dictionary<string,object>{{"previewThreadId",row.ThreadId},{"previewSubject","another-account"}});
+        await blocked.InitializeAsync();Assert.IsEmpty(blocked.Conversation);Assert.AreEqual(0,other.ReadCalls);
+    }
+    [TestMethod]
     public async Task NewlyCollectedIssuesMergeIntoEditedDraftAndOnlyOneSummaryCanBeSent()
     {
         var store=new MemoryLocalMessageStore();var app=new EnvironmentStub();var service=new MessageStub();var id=Guid.NewGuid();
@@ -212,7 +226,8 @@ public class PlatformMessagesViewModelTests
         public Task<UnreadMessageCount> GetUnreadMessageCountAsync(CancellationToken ct)=>Pending?.Task??Task.FromResult(new UnreadMessageCount(_count));
         public Task<List<PlatformMessage>> GetMessagesAsync(CancellationToken ct)=>Offline?throw new HttpRequestException():Task.FromResult(new List<PlatformMessage>{_notice});
         public Task<List<PlatformMessage>> GetMessageThreadAsync(Guid id,CancellationToken ct)=>Threads.TryGetValue(id,out var rows)?Task.FromResult(rows):GetMessagesAsync(ct);
-        public Task<UnreadMessageCount> ReadMessageThreadAsync(Guid id,CancellationToken ct){_count=0;return Task.FromResult(new UnreadMessageCount(0));}
+        public int ReadCalls;
+        public Task<UnreadMessageCount> ReadMessageThreadAsync(Guid id,CancellationToken ct){ReadCalls++;_count=0;return Task.FromResult(new UnreadMessageCount(0));}
         public Task<bool> ReplyMessageAsync(Guid id,ReplyPlatformMessage request,CancellationToken ct)
         {Replies.Add(request);if(FailReply)throw new HttpRequestException();return Task.FromResult(true);}
     }

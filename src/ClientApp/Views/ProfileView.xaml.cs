@@ -1,7 +1,14 @@
 ﻿namespace eShop.ClientApp.Views;
 
-public partial class ProfileView
+public partial class ProfileView : IQueryAttributable
 {
+    public void ApplyQueryAttributes(IDictionary<string,object> query)
+    {
+        if(!query.TryGetValue("section",out var section)||section?.ToString()!="cart")return;
+        UpdateScope();
+        if(_shops.CurrentShopId.HasValue)_shopContent.ShowCart();
+        else ((ProfileNavigationHost)_platformContent).Select("cart");
+    }
     private readonly Services.Shops.IShopContext _shops;
     private readonly ShopCustomerViewModel _shopCustomer;
     private readonly ProfileViewModel _profile;
@@ -26,11 +33,12 @@ public partial class ProfileView
         ((View)personal.Children[1]).IsVisible=false;
         var password = new Border { Style=ProfilePersonalCard.Style,Content=ProfilePasswordAccordion };
         var addresses = new Border { Style=ProfilePersonalCard.Style,Content=ProfileAddressAccordion };
-        _platformContent = new ProfileNavigationHost("平台我的", [
+        _platformContent = new ProfileNavigationHost("我的", [
             new("personal","个人资料","\uf2bd",Section(ProfileIdentityLoading,ProfileIdentityCard,ProfilePersonalCard)),
             new("addresses","地址簿","\uf2b9",addresses,ProfileAddressAccordion),
             new("security","账户与安全","\uf023",password,ProfilePasswordAccordion),
-            new("orders","订单与服务","\uf03a",Section(ProfileOrdersEntry,ProfileCheckoutEntry,ProfileApplyShopEntry,
+            new("cart","购物车","\uf07a",ProfileCheckoutEntry),
+            new("orders","订单与服务","\uf03a",Section(ProfileOrdersEntry,ProfileApplyShopEntry,
                 ActionCard("仅持有有效事项授权的已登记顾问可处理店铺咨询。","财务顾问工作台",new Command(async()=>await Shell.Current.GoToAsync("FinancialAdvisorWorkspace"))))),
             new("messages","消息与私信","\uf0e0",ActionCard("查看当前账号收到的私信和通知。","查看私信",catalog.ViewNotificationsCommand)),
             new("settings","设置与用量","\uf013",Section(ActionCard("管理应用偏好与显示设置。","打开设置",viewModel.OpenSettingsCommand),ProfileMapUsage))
@@ -67,7 +75,7 @@ public partial class ProfileView
     {
         var inShop = _shops.CurrentShopId is not null;
         _platformContent.IsVisible = !inShop; _shopContent.IsVisible = inShop;
-        Shell.SetTitleView(this, inShop ? _shopHeader : null);
+        Shell.SetTitleView(this, _shopHeader);
     }
     private void ShopChanged(object sender, EventArgs e) => Dispatcher.Dispatch(async () =>
     {

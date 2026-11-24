@@ -95,14 +95,14 @@
                 IsVisible="{Binding IsPlatformMode}"
                 Aspect="AspectFit"
                 BackgroundColor="Transparent"
-                Command="{Binding ViewNotificationsCommand}"
+                Clicked="OnMessagePreviewClicked"
                 HeightRequest="40"
                 Padding="8"
                 SemanticProperties.Description="消息通知"
                 Source="{DynamicResource NotificationIconForTitleImageSource}"
                 WidthRequest="40" />
             <ImageButton IsVisible="{Binding IsShopMode}" IsEnabled="{Binding IsAuthenticated}"
-                    Command="{Binding ViewNotificationsCommand}" BackgroundColor="Transparent"
+                    Clicked="OnMessagePreviewClicked" BackgroundColor="Transparent"
                     Source="{DynamicResource PrivateMessageIconForTitleImageSource}" Aspect="AspectFit"
                     Padding="8" HeightRequest="40" WidthRequest="40" SemanticProperties.Description="当前账号私信" ToolTipProperties.Text="私信" />
             </Grid>

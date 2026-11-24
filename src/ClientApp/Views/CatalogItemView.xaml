@@ -48,12 +48,12 @@
                              IsBadgeVisible="{Binding HasShopCartItems}" BadgeColor="#155E63" TextColor="White" VerticalOptions="Center">
                 <ImageButton Source="title_cart_outline.png" WidthRequest="40" HeightRequest="40" Padding="8"
                              BackgroundColor="Transparent" SemanticProperties.Description="本店购物车"
-                             ToolTipProperties.Text="打开本店购物车，可编辑商品数量"
-                             IsEnabled="{Binding CanEditShopCart}" Command="{Binding ViewShopCartCommand}"/>
+                             ToolTipProperties.Text="预览本店购物车"
+                             IsEnabled="{Binding CanEditShopCart}" Clicked="OnPreviewShopCartClicked"/>
             </views:BadgeView>
             <views:BadgeView Grid.Column="5" IsVisible="{Binding IsShopProduct}" Text="{Binding DetailUnreadBadgeText}"
                              IsBadgeVisible="{Binding HasDetailUnreadMessages}" BadgeColor="#155E63" TextColor="White" VerticalOptions="Center">
-                <ImageButton Command="{Binding ViewPrivateMessagesCommand}" IsEnabled="{Binding CanOpenPrivateMessages}"
+                <ImageButton Clicked="OnPreviewMessagesClicked" IsEnabled="{Binding CanOpenPrivateMessages}"
                         Source="{DynamicResource PrivateMessageIconForTitleImageSource}" Aspect="AspectFit"
                         BackgroundColor="Transparent" Padding="8" WidthRequest="40" HeightRequest="40"
                         SemanticProperties.Description="当前账号私信" ToolTipProperties.Text="私信" />

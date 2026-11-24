@@ -145,6 +145,14 @@ internal sealed class ShopAdminHeaderView : ContentView
         try
         {
             if(!await _mayLeave()||_customers.IsCurrent(scope)!=true||target!=_target)return;
+            if(basket)
+            {
+                var shops=Services.GetRequiredService<IShopContext>();
+                if(shops.CurrentShopId!=target.Id)await shops.SetShopAsync(target.Id);
+                if(_customers.IsCurrent(scope)&&target==_target)await BasketPreviewPage.ShowAsync();
+                return;
+            }
+            if(route=="Notifications") {await MessagePreviewPage.ShowAsync();return;}
             await Services.GetRequiredService<INavigationService>().NavigateToAsync(route,basket?new Dictionary<string,object>{{"shopId",target.Id}}:null);
             // The workspace has no back arrow; its secondary cart/message pages still need their own way back.
             if(Shell.Current?.CurrentPage is {} destination&&destination!=_owner)

@@ -2,6 +2,14 @@ namespace eShop.ClientApp.Views;
 
 public partial class CatalogItemView
 {
+    private async void OnPreviewMessagesClicked(object sender,EventArgs e)
+    {
+        if(BindingContext is CatalogItemViewModel {CanOpenPrivateMessages:true})await MessagePreviewPage.ShowAsync();
+    }
+    private async void OnPreviewShopCartClicked(object sender,EventArgs e)
+    {
+        if(BindingContext is CatalogItemViewModel {CanEditShopCart:true})await BasketPreviewPage.ShowAsync();
+    }
     private readonly CatalogItemViewModel _viewModel;
     private IDispatcherTimer _promotionTimer;
     public CatalogItemView(CatalogItemViewModel viewModel)

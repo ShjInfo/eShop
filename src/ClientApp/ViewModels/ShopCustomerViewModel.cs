@@ -148,8 +148,8 @@ public partial class ShopCustomerViewModel(CustomerContext customers, IShopConte
     {
         _cart = cart; CartItems.Clear();
         foreach (var line in cart.Items) CartItems.Add(new(line, CurrencyDisplayState.Current.Format(line.UnitPrice,cart.CurrencyCode), CurrencyDisplayState.Current.Format(line.Total,cart.CurrencyCode)));
-        CartTotal = "本店合计 " + CurrencyDisplayState.Current.Format(cart.Total,cart.CurrencyCode);
-        CartMessage = cart.Items.Count == 0 ? "本店购物车为空。" : cart.CouponProblem ?? "";
+        CartTotal = "合计 " + CurrencyDisplayState.Current.Format(cart.Total,cart.CurrencyCode);
+        CartMessage = cart.Items.Count == 0 ? "购物车为空。" : cart.CouponProblem ?? "";
         customers.TrySetBasketCount(scope,shopId,cart.Items.Sum(line=>line.Quantity));
     }
     [RelayCommand] private Task IncreaseCartAsync(ShopCustomerCartItem item) => ChangeCartAsync(item,1);

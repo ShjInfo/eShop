@@ -1,0 +1,60 @@
+{
+  "basis": "Git blob bytes; text normalized to LF",
+  "files": [
+    {
+      "file": "01-cart-preview.png",
+      "bytes": 38728,
+      "sha256": "5734a2838b3e988f6b7606c8cfd6205a78faf82b337d6a1a7d71d4ce488e8426"
+    },
+    {
+      "file": "02-my-cart.png",
+      "bytes": 29204,
+      "sha256": "bf4ad34116919430da0a434043e2ba900aefec07a771a75343cf4afa65f41a76"
+    },
+    {
+      "file": "03-message-preview.png",
+      "bytes": 22144,
+      "sha256": "cd44a14f5799888bb8737cd7a3171d0fb567328b189d854e94970c34b0e5e8c1"
+    },
+    {
+      "file": "04-messages-list.png",
+      "bytes": 31694,
+      "sha256": "9ab6614b06be6084334b90bd11c5d7755e7de896cb57de550109e68ccdcb9949"
+    },
+    {
+      "file": "05-shop-cart-preview.png",
+      "bytes": 29225,
+      "sha256": "09e4ddfb6366414c8c232da9e14e4d8c261d83b60a2e68e2986ce961e00ff232"
+    },
+    {
+      "file": "06-shop-my-cart.png",
+      "bytes": 36697,
+      "sha256": "1d2e657cf67a9def4ccd67f000f7277ef14ffbbbfcd23e2e74d9df0ffe65b014"
+    },
+    {
+      "file": "07-shop-message-preview.png",
+      "bytes": 25530,
+      "sha256": "27253824d8d4d22a71bdfa1ad1236da32fa548fa4b99b16f764ab1abb6d8dbb4"
+    },
+    {
+      "file": "08-close-preview-keeps-app.png",
+      "bytes": 36450,
+      "sha256": "7843b04463d4fd32d55441f9a7a64fc1aef8d0aa571f81c31641272cd04c235b"
+    },
+    {
+      "file": "client-tests.log",
+      "bytes": 422,
+      "sha256": "8b4a7adc10a755c051152e055711832d74dfce90fe7c1b7815253f4117365e65"
+    },
+    {
+      "file": "local-backend.json",
+      "bytes": 485,
+      "sha256": "76b875aa8beef522875ca41ca7a4b15ec8b82ec8115074976dfb4110ef75a3aa"
+    },
+    {
+      "file": "windows-build.log",
+      "bytes": 202,
+      "sha256": "723004a582c6d3aee8706b7653d1301402f5320b01afba5aa99b8f6ef2b066cf"
+    }
+  ]
+}

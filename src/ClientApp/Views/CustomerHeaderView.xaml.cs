@@ -3,6 +3,7 @@ namespace eShop.ClientApp.Views;
 public partial class CustomerHeaderView : ContentView
 {
     public CustomerHeaderView() => InitializeComponent();
+    private async void OnMessagePreviewClicked(object sender,EventArgs e)=>await MessagePreviewPage.ShowAsync();
 
     public async Task AnimateBasketAsync()
     {
