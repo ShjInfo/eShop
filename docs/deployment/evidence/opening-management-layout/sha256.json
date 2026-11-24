@@ -1,0 +1,33 @@
+{
+  "basis": "Git staged blob bytes; text normalized to LF",
+  "files": {
+    "backup.png": {
+      "bytes": 66997,
+      "sha256": "444f8658d56ed12469e2c32511f900a7adb01fe36ba4bb5bbc3151cb90b2d47a"
+    },
+    "coordinated.png": {
+      "bytes": 78992,
+      "sha256": "bd7cb514a1b81921ad7c3b776a188cdc93b264cc808d89792664a664895b2402"
+    },
+    "daily.png": {
+      "bytes": 73978,
+      "sha256": "57daeb8a612484cee9ff36ec7559cdf4e611bb5f60d1286ebd5f4a21f9d40b76"
+    },
+    "initial.png": {
+      "bytes": 64956,
+      "sha256": "8e67d682824f4d51f1e87498bb9156cee73527fab736f0b237ae73716419c5aa"
+    },
+    "process-expanded.png": {
+      "bytes": 90275,
+      "sha256": "68ac974f5427d2d0027d7205623d0febb5bd532bebbe7332acb116112ff86806"
+    },
+    "request-preview.png": {
+      "bytes": 84463,
+      "sha256": "f02874549bd5dc7b1615c984ac96f84d7aa18f49706f9835737757cd7768c6ea"
+    },
+    "windows-build.log": {
+      "bytes": 205,
+      "sha256": "d6c3aa14cab3b4e44c06f2114279fa34d1b2b29dd8427b61f664efc4747ed1cc"
+    }
+  }
+}
