@@ -1,0 +1,14 @@
+[
+  {
+    "Endpoint": "http://localhost:50858/health",
+    "Status": 200
+  },
+  {
+    "Endpoint": "http://localhost:11632/api/catalog/items?PageSize=1&PageIndex=0&api-version=2.0",
+    "Status": 200
+  },
+  {
+    "Endpoint": "https://localhost:5243/health",
+    "Status": 200
+  }
+]

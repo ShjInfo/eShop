@@ -1,0 +1,211 @@
+{
+  "device": "emulator-5554",
+  "package": "cn.jieshanghui.app.emulatordetail",
+  "version": "1.0.200",
+  "versionCode": 200,
+  "configuration": "Debug",
+  "runtime": "android-x64",
+  "mapProvider": "Google",
+  "physicalPhoneInstalled": false,
+  "mainRepository": "D:\\netmaui\\eShop",
+  "sourceCommit": "e7907da5b6ba26f91c48783109a170357c04ee6f",
+  "backendConfiguration": {
+    "Identity": "https://{deviceHost}:5243",
+    "Gateway": "http://{loopbackHost}:11632",
+    "Basket": "http://{deviceHost}:5221",
+    "UseMocks": false
+  },
+  "apkSha256": "bba638a467448ffa1734ba56557de5407caeaf0568e1c07c8af9525112b8d6e5",
+  "restoredDensity": "Physical density: 420",
+  "pid": "6538",
+  "runtimeFatalPatternMatches": [],
+  "ui": {
+    "opening-daily": {
+      "sceneButtons": [
+        {
+          "id": "OpeningSceneinitial",
+          "bounds": "[87,814][530,940]"
+        },
+        {
+          "id": "OpeningScenedaily",
+          "bounds": "[551,814][994,940]"
+        },
+        {
+          "id": "OpeningScenecoordinated",
+          "bounds": "[87,961][530,1087]"
+        },
+        {
+          "id": "OpeningScenebackup",
+          "bounds": "[551,961][994,1087]"
+        }
+      ],
+      "previewVisible": false,
+      "copyVisible": false
+    },
+    "opening-initial": {
+      "sceneButtons": [
+        {
+          "id": "OpeningSceneinitial",
+          "bounds": "[87,814][530,940]"
+        },
+        {
+          "id": "OpeningScenedaily",
+          "bounds": "[551,814][994,940]"
+        },
+        {
+          "id": "OpeningScenecoordinated",
+          "bounds": "[87,961][530,1087]"
+        },
+        {
+          "id": "OpeningScenebackup",
+          "bounds": "[551,961][994,1087]"
+        }
+      ],
+      "previewVisible": false,
+      "copyVisible": false
+    },
+    "opening-backup": {
+      "sceneButtons": [
+        {
+          "id": "OpeningSceneinitial",
+          "bounds": "[87,814][530,940]"
+        },
+        {
+          "id": "OpeningScenedaily",
+          "bounds": "[551,814][994,940]"
+        },
+        {
+          "id": "OpeningScenecoordinated",
+          "bounds": "[87,961][530,1087]"
+        },
+        {
+          "id": "OpeningScenebackup",
+          "bounds": "[551,961][994,1087]"
+        }
+      ],
+      "previewVisible": false,
+      "copyVisible": false
+    },
+    "opening-coordinated": {
+      "sceneButtons": [
+        {
+          "id": "OpeningSceneinitial",
+          "bounds": "[87,814][530,940]"
+        },
+        {
+          "id": "OpeningScenedaily",
+          "bounds": "[551,814][994,940]"
+        },
+        {
+          "id": "OpeningScenecoordinated",
+          "bounds": "[87,961][530,1087]"
+        },
+        {
+          "id": "OpeningScenebackup",
+          "bounds": "[551,961][994,1087]"
+        }
+      ],
+      "previewVisible": false,
+      "copyVisible": false
+    },
+    "preview-visible": {
+      "sceneButtons": [],
+      "previewVisible": true,
+      "copyVisible": true
+    },
+    "preview-preserved": {
+      "sceneButtons": [],
+      "previewVisible": true,
+      "copyVisible": true
+    },
+    "preview-invalidated": {
+      "sceneButtons": [
+        {
+          "id": "OpeningSceneinitial",
+          "bounds": "[87,479][530,462]"
+        },
+        {
+          "id": "OpeningScenedaily",
+          "bounds": "[551,479][994,462]"
+        },
+        {
+          "id": "OpeningScenecoordinated",
+          "bounds": "[87,483][530,609]"
+        },
+        {
+          "id": "OpeningScenebackup",
+          "bounds": "[551,483][994,609]"
+        }
+      ],
+      "previewVisible": false,
+      "copyVisible": false
+    },
+    "draft-cleared": {
+      "sceneButtons": [
+        {
+          "id": "OpeningSceneinitial",
+          "bounds": "[87,479][530,462]"
+        },
+        {
+          "id": "OpeningScenedaily",
+          "bounds": "[551,479][994,462]"
+        },
+        {
+          "id": "OpeningScenecoordinated",
+          "bounds": "[87,483][530,609]"
+        },
+        {
+          "id": "OpeningScenebackup",
+          "bounds": "[551,483][994,609]"
+        }
+      ],
+      "previewVisible": false,
+      "copyVisible": false
+    },
+    "process-expanded": {
+      "sceneButtons": [
+        {
+          "id": "OpeningSceneinitial",
+          "bounds": "[87,479][530,462]"
+        },
+        {
+          "id": "OpeningScenedaily",
+          "bounds": "[551,479][994,462]"
+        },
+        {
+          "id": "OpeningScenecoordinated",
+          "bounds": "[87,483][530,609]"
+        },
+        {
+          "id": "OpeningScenebackup",
+          "bounds": "[551,483][994,609]"
+        }
+      ],
+      "previewVisible": false,
+      "copyVisible": false
+    },
+    "narrow-360-ready": {
+      "sceneButtons": [
+        {
+          "id": "OpeningSceneinitial",
+          "bounds": "[99,909][981,1053]"
+        },
+        {
+          "id": "OpeningScenedaily",
+          "bounds": "[99,1077][981,1221]"
+        },
+        {
+          "id": "OpeningScenecoordinated",
+          "bounds": "[99,1245][981,1389]"
+        },
+        {
+          "id": "OpeningScenebackup",
+          "bounds": "[99,1413][981,1557]"
+        }
+      ],
+      "previewVisible": false,
+      "copyVisible": false
+    }
+  },
+  "shopReadonlySnapshotUnchanged": true
+}

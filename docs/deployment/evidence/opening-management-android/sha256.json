@@ -1,0 +1,121 @@
+{
+  "basis": "Git saved blob bytes; text normalized to LF; archived build logs have trailing whitespace removed",
+  "files": {
+    "acceptance-summary.json": {
+      "bytes": 5223,
+      "sha256": "9a80efcba5e8db95b58590dde90095e435463a9f118557d5233f2468b59af5ea"
+    },
+    "android-build.log": {
+      "bytes": 12964,
+      "sha256": "66dba6820398f07174227e70b4f9d61617a242d3a5a7f6fb5de76927043ed685"
+    },
+    "backend-health.json": {
+      "bytes": 281,
+      "sha256": "e901d66b4ea95b84d58d36f1c00da9749dfe3863dd1928314e7dcbafc0dbc985"
+    },
+    "catalog-recovery.json": {
+      "bytes": 1793,
+      "sha256": "821685d0366c3bc1368444988aea33a5ad6adb203299c87a1a5f480dd75bab7c"
+    },
+    "draft-cleared.png": {
+      "bytes": 309145,
+      "sha256": "3c0628cd6ea670aec63da2124e82395fa836b7c8b0eb96ef43c7be37c3651733"
+    },
+    "draft-cleared.xml": {
+      "bytes": 38974,
+      "sha256": "f4abf2cd6b14f49165e876fe93d89275e9104ef967448b55e72feef5965f305c"
+    },
+    "installed-package.txt": {
+      "bytes": 290,
+      "sha256": "5a77d9bbbd469bc94155c329d9e1f348fdd01cf30c27dc9591f4fcbac29c4b95"
+    },
+    "local-catalog-build.log": {
+      "bytes": 1939,
+      "sha256": "a45381cc64b9f3cd4bb353dd85ec591ec66f78c3a23fbf677c41780ee86da9a7"
+    },
+    "narrow-360-ready.png": {
+      "bytes": 213374,
+      "sha256": "9b0773e2a82117317a11265dc8ebbebf1fbbd12cf69788605bc99dafc14e8e82"
+    },
+    "narrow-360-ready.xml": {
+      "bytes": 36226,
+      "sha256": "206f40efafa565c68828f439671200f1865a52439471b5c2e2d49f02b77d9104"
+    },
+    "opening-backup.png": {
+      "bytes": 228568,
+      "sha256": "1fa0859575bf595dab59258c3b93e2a65e4fd495b6b736605c85a045a83b19a7"
+    },
+    "opening-backup.xml": {
+      "bytes": 36339,
+      "sha256": "5148a3d73e33453f64e14566f7eada5331548029c76d6adcb044d65e3e4f4879"
+    },
+    "opening-coordinated.png": {
+      "bytes": 253564,
+      "sha256": "e571641fbe8ec52e2b5955d75395dddc1fb4c5fb279fa8b4ee23697c422ac1fa"
+    },
+    "opening-coordinated.xml": {
+      "bytes": 40451,
+      "sha256": "32195546607f3b65a9f046a48417169344838005d239d0cfe05e322887454fd2"
+    },
+    "opening-daily.png": {
+      "bytes": 245518,
+      "sha256": "51be9d9153574ad2b50bb4d0ed75702fb0b6f8c46ececbf0deba83bc7fe1dbb1"
+    },
+    "opening-daily.xml": {
+      "bytes": 38024,
+      "sha256": "556e3f1578b0c8c71be56c9202b879ea4d22fb2105455f275ea4cd82117c3530"
+    },
+    "opening-initial.png": {
+      "bytes": 208987,
+      "sha256": "c1c6b8c0845f984d22b8ab24d9fbede97d431daa0a7196e9321908472e7cdd39"
+    },
+    "opening-initial.xml": {
+      "bytes": 36297,
+      "sha256": "1925ba2e68d7e6f4e1ae203b5d54a9f4c7be58ad45592cb4a8174b24bd8af9ac"
+    },
+    "preview-invalidated.png": {
+      "bytes": 307896,
+      "sha256": "475b72f5abd6015f064996e7c9bd2ff75bc09db076621c4d42fbb06334550696"
+    },
+    "preview-invalidated.xml": {
+      "bytes": 39017,
+      "sha256": "eafb73d4dcc8100c0186fb3071986217aad8664e94c8a17867cd3cb44e882910"
+    },
+    "preview-preserved.png": {
+      "bytes": 318304,
+      "sha256": "319c554fbaecbd1f0b371b400ff1ecdb1234325eb63f0fc050e4b41d3e9fd282"
+    },
+    "preview-preserved.xml": {
+      "bytes": 37343,
+      "sha256": "ea0210a4ee2ed4440cd68df9f935c585e20bd17592d1471024a8b421b05a5d84"
+    },
+    "preview-visible.png": {
+      "bytes": 329146,
+      "sha256": "542372515f17f9ac391cae41c3dc7e0b23429ce36c913db107bd0a6a97dde0c9"
+    },
+    "preview-visible.xml": {
+      "bytes": 37342,
+      "sha256": "407c178abac448161187e3048d80a932d1a8ef18ee3fc49f379485d885763c4e"
+    },
+    "process-expanded.png": {
+      "bytes": 377967,
+      "sha256": "be29225ea05a7bcf3dc8fa5b3cdea9d4d8280ad81b36a41a416cf269d702c549"
+    },
+    "process-expanded.xml": {
+      "bytes": 40262,
+      "sha256": "04549f9ea8a6d20d3a52e2fb329bc7dd10d8a45a49a7f370bbcbb3640e15a617"
+    },
+    "readonly-after.txt": {
+      "bytes": 530,
+      "sha256": "520b78356a94b46c70b7c9b77ee43fe71d850744f9bf4fa306be3374cebc3a78"
+    },
+    "readonly-before.txt": {
+      "bytes": 530,
+      "sha256": "520b78356a94b46c70b7c9b77ee43fe71d850744f9bf4fa306be3374cebc3a78"
+    },
+    "readonly-query.sql": {
+      "bytes": 596,
+      "sha256": "b4560c6c6e174502fabcd3cd71ee8a8d7460815fa8f072688970cbba58439a38"
+    }
+  }
+}

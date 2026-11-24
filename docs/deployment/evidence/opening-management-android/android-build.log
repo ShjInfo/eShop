@@ -1,0 +1,136 @@
+生成启动时间为 2026/11/24 12:55:08。
+     1>项目“D:\netmaui\eShop\src\ClientApp\ClientApp.csproj”在节点 1 上(SignAndroidPackage 个目标)。
+     1>ProcessFrameworkReferences:
+       C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.Sdk.FrameworkReferenceResolution.targets(190,5): message NETSDK1084: 没有应用程序主机可用于指定的 RuntimeIdentifier“android-x64”。 [D:\netmaui\eShop\src\ClientApp\ClientApp.csproj::TargetFramework=net10.0-android]
+       _ResolveAndroidTooling:
+         Found Java SDK version 21.0.12.1.
+       _ResolveMonoAndroidSdks:
+         MonoAndroid Tools: C:\Program Files\dotnet\packs\Microsoft.Android.Sdk.Windows\36.1.118\tools\
+         Android Platform API level: 36
+         TargetFrameworkVersion: v10.0
+         Android NDK:
+         Android SDK: C:\Program Files (x86)\Android\android-sdk\
+         Android SDK Build Tools: C:\Program Files (x86)\Android\android-sdk\build-tools\36.0.0\
+         Java SDK: C:\Users\Administrator\AppData\Local\Android\jdk\jdk-21\jdk-21.0.12.1+1\
+         Application Java class: android.app.Application
+       _ResolveXamarinAndroidTools:
+          Looking for Android NDK...
+          Looking for Android SDK...
+          Found Xamarin.Android 16.0.0.219
+       _CleanIntermediateIfNeeded:
+       正在跳过目标“_CleanIntermediateIfNeeded”，因为所有输出文件相对于输入文件而言都是最新的。
+       _ExtractAar:
+       正在跳过目标“_ExtractAar”，因为它没有输入。
+       ProcessGoogleServicesJsonChecks:
+         No GoogleServicesJson file specified.
+       _SetupDesignerProperties:
+         _OuterIntermediateOutputPath:
+         IntermediateOutputPath: E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\
+       ProcessMauiSplashScreens:
+       正在跳过目标“ProcessMauiSplashScreens”，因为所有输出文件相对于输入文件而言都是最新的。
+       ProcessMauiFonts:
+       正在跳过目标“ProcessMauiFonts”，因为所有输出文件相对于输入文件而言都是最新的。
+       ResizetizeImages:
+       正在跳过目标“ResizetizeImages”，因为所有输出文件相对于输入文件而言都是最新的。
+       _ResolveLibraryProjectImports:
+       正在跳过目标“_ResolveLibraryProjectImports”，因为所有输出文件相对于输入文件而言都是最新的。
+       _BuildLibraryImportsCache:
+       正在跳过目标“_BuildLibraryImportsCache”，因为所有输出文件相对于输入文件而言都是最新的。
+       _GenerateResourceCaseMap:
+         正在对“E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\case_map.txt”执行 Touch 任务。
+       _GenerateResourceDesignerIntermediateClass:
+       正在跳过目标“_GenerateResourceDesignerIntermediateClass”，因为所有输出文件相对于输入文件而言都是最新的。
+       _GenerateAndroidResourceDir:
+       正在跳过目标“_GenerateAndroidResourceDir”，因为所有输出文件相对于输入文件而言都是最新的。
+       _GenerateLayoutBindings:
+       正在跳过目标“_GenerateLayoutBindings”，因为它没有输出。
+       _ConvertResourcesCases:
+       正在跳过目标“_ConvertResourcesCases”，因为所有输出文件相对于输入文件而言都是最新的。
+       _CompileResources:
+       正在跳过目标“_CompileResources”，因为所有输出文件相对于输入文件而言都是最新的。
+       _PrepareUpdateAndroidResgen:
+       正在跳过目标“_PrepareUpdateAndroidResgen”，因为所有输出文件相对于输入文件而言都是最新的。
+       _UpdateAndroidResgen:
+       正在跳过目标“_UpdateAndroidResgen”，因为所有输出文件相对于输入文件而言都是最新的。
+       GenerateTargetFrameworkMonikerAttribute:
+       正在跳过目标“GenerateTargetFrameworkMonikerAttribute”，因为所有输出文件相对于输入文件而言都是最新的。
+       _Protobuf_GatherStaleBatched:
+       正在跳过目标“_Protobuf_GatherStaleBatched”，因为所有输出文件相对于输入文件而言都是最新的。
+       CoreGenerateAssemblyInfo:
+       正在跳过目标“CoreGenerateAssemblyInfo”，因为所有输出文件相对于输入文件而言都是最新的。
+       _GenerateSourceLinkFile:
+         Source Link 文件 "E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\ClientApp.sourcelink.json" 是最新的。
+       CoreCompile:
+       正在跳过目标“CoreCompile”，因为所有输出文件相对于输入文件而言都是最新的。
+       XamlC:
+       正在跳过目标“XamlC”，因为所有输出文件相对于输入文件而言都是最新的。
+       GenerateBuildRuntimeConfigurationFiles:
+       正在跳过目标“GenerateBuildRuntimeConfigurationFiles”，因为所有输出文件相对于输入文件而言都是最新的。
+       _ParseRuntimeConfigFiles:
+       正在跳过目标“_ParseRuntimeConfigFiles”，因为所有输出文件相对于输入文件而言都是最新的。
+       CopyFilesToOutputDirectory:
+         ClientApp -> E:\Codex\artifacts\pos-member-checkout-android\bin\ClientApp\debug_net10.0-android_android-x64\ClientApp.dll
+     1>项目“D:\netmaui\eShop\src\ClientApp\ClientApp.csproj”(1)正在节点 1 上生成“D:\netmaui\eShop\src\ClientApp\ClientApp.csproj”(1:2) (_ComputeFilesToPublishForRuntimeIdentifiers 个目标)。
+     1>ProcessFrameworkReferences:
+       C:\Program Files\dotnet\sdk\10.0.402\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.Sdk.FrameworkReferenceResolution.targets(190,5): message NETSDK1084: 没有应用程序主机可用于指定的 RuntimeIdentifier“android-x64”。 [D:\netmaui\eShop\src\ClientApp\ClientApp.csproj::TargetFramework=net10.0-android]
+       _SetupDesignerProperties:
+         _OuterIntermediateOutputPath: E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\
+         IntermediateOutputPath: E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\
+     1>已完成生成项目“D:\netmaui\eShop\src\ClientApp\ClientApp.csproj”(_ComputeFilesToPublishForRuntimeIdentifiers 个目标)的操作。
+     1>_LinkAssembliesNoShrink:
+       正在跳过目标“_LinkAssembliesNoShrink”，因为所有输出文件相对于输入文件而言都是最新的。
+       _GenerateJavaStubs:
+       正在跳过目标“_GenerateJavaStubs”，因为所有输出文件相对于输入文件而言都是最新的。
+       _ManifestMerger:
+       正在跳过目标“_ManifestMerger”，因为所有输出文件相对于输入文件而言都是最新的。
+       _ConvertCustomView:
+       正在跳过目标“_ConvertCustomView”，因为所有输出文件相对于输入文件而言都是最新的。
+       _AddStaticResources:
+       正在跳过目标“_AddStaticResources”，因为所有输出文件相对于输入文件而言都是最新的。
+       _GenerateEmptyAndroidRemapNativeCode:
+       正在跳过目标“_GenerateEmptyAndroidRemapNativeCode”，因为所有输出文件相对于输入文件而言都是最新的。
+       _GeneratePackageManagerJava:
+       正在跳过目标“_GeneratePackageManagerJava”，因为所有输出文件相对于输入文件而言都是最新的。
+       _GenerateAndroidAssetsDir:
+       正在跳过目标“_GenerateAndroidAssetsDir”，因为所有输出文件相对于输入文件而言都是最新的。
+       _PrepareCreateBaseApk:
+       正在跳过目标“_PrepareCreateBaseApk”，因为所有输出文件相对于输入文件而言都是最新的。
+       _CreateBaseApk:
+       正在跳过目标“_CreateBaseApk”，因为所有输出文件相对于输入文件而言都是最新的。
+       _CompileJava:
+       正在跳过目标“_CompileJava”，因为所有输出文件相对于输入文件而言都是最新的。
+       _CompileNativeAssemblySources:
+       正在跳过目标“_CompileNativeAssemblySources”，因为所有输出文件相对于输入文件而言都是最新的。
+       _CreateApplicationSharedLibraries:
+       正在跳过目标“_CreateApplicationSharedLibraries”，因为所有输出文件相对于输入文件而言都是最新的。
+       _CompileToDalvik:
+       正在跳过目标“_CompileToDalvik”，因为所有输出文件相对于输入文件而言都是最新的。
+       _CompressAssemblies:
+       正在跳过目标“_CompressAssemblies”，因为它没有输出。
+     1>E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\lp\228\jl\jni\x86_64\libimage_processing_util_jni.so : warning XA4301: APK 已包含项 lib/x86_64/libimage_processing_util_jni.so；正在忽略。 [D:\netmaui\eShop\src\ClientApp\ClientApp.csproj::TargetFramework=net10.0-android]
+     1>E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\lp\228\jl\jni\x86_64\libsurface_util_jni.so : warning XA4301: APK 已包含项 lib/x86_64/libsurface_util_jni.so；正在忽略。 [D:\netmaui\eShop\src\ClientApp\ClientApp.csproj::TargetFramework=net10.0-android]
+     1>E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\lp\256\jl\jni\x86_64\libbarhopper_v3.so : warning XA4301: APK 已包含项 lib/x86_64/libbarhopper_v3.so；正在忽略。 [D:\netmaui\eShop\src\ClientApp\ClientApp.csproj::TargetFramework=net10.0-android]
+         正在移除目录“E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\android-x64\wrapped”。
+       _CopyPackage:
+         正在将文件从“E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\android\bin\cn.jieshanghui.app.emulatordetail.apk”复制到“E:\Codex\artifacts\pos-member-checkout-android\bin\ClientApp\debug_net10.0-android_android-x64\cn.jieshanghui.app.emulatordetail.apk”。
+       _ResolveAndroidSigningKey:
+         正在创建“E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\android_debug_keystore.flag”，因为已指定“AlwaysCreate”。
+         正在对“E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\android_debug_keystore.flag”执行 Touch 任务。
+       _Sign:
+         C:\Program Files (x86)\Android\android-sdk\build-tools\36.0.0\zipalign.exe -p 16 "E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\android\bin\cn.jieshanghui.app.emulatordetail.apk" "E:\Codex\artifacts\pos-member-checkout-android\bin\ClientApp\debug_net10.0-android_android-x64\\cn.jieshanghui.app.emulatordetail-Signed.apk"
+         C:\Users\Administrator\AppData\Local\Android\jdk\jdk-21\jdk-21.0.12.1+1\bin\java.exe -jar "C:\Program Files (x86)\Android\android-sdk\build-tools\36.0.0\lib\apksigner.jar" sign --ks "C:\Users\Administrator\AppData\Local\Xamarin\Mono for Android\debug.keystore" --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android --min-sdk-version 23 --max-sdk-version 36  E:\Codex\artifacts\pos-member-checkout-android\bin\ClientApp\debug_net10.0-android_android-x64\cn.jieshanghui.app.emulatordetail-Signed.apk
+         Signed android package 'E:\Codex\artifacts\pos-member-checkout-android\bin\ClientApp\debug_net10.0-android_android-x64\cn.jieshanghui.app.emulatordetail-Signed.apk'
+     1>已完成生成项目“D:\netmaui\eShop\src\ClientApp\ClientApp.csproj”(SignAndroidPackage 个目标)的操作。
+
+已成功生成。
+
+       “D:\netmaui\eShop\src\ClientApp\ClientApp.csproj”(SignAndroidPackage 目标) (1) ->
+       (_BuildApkEmbed 目标) ->
+         E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\lp\228\jl\jni\x86_64\libimage_processing_util_jni.so : warning XA4301: APK 已包含项 lib/x86_64/libimage_processing_util_jni.so；正在忽略。 [D:\netmaui\eShop\src\ClientApp\ClientApp.csproj::TargetFramework=net10.0-android]
+         E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\lp\228\jl\jni\x86_64\libsurface_util_jni.so : warning XA4301: APK 已包含项 lib/x86_64/libsurface_util_jni.so；正在忽略。 [D:\netmaui\eShop\src\ClientApp\ClientApp.csproj::TargetFramework=net10.0-android]
+         E:\Codex\artifacts\pos-member-checkout-android\obj\ClientApp\debug_net10.0-android_android-x64\lp\256\jl\jni\x86_64\libbarhopper_v3.so : warning XA4301: APK 已包含项 lib/x86_64/libbarhopper_v3.so；正在忽略。 [D:\netmaui\eShop\src\ClientApp\ClientApp.csproj::TargetFramework=net10.0-android]
+
+    3 个警告
+    0 个错误
+
+已用时间 00:01:18.70

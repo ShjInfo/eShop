@@ -1,0 +1,26 @@
+  正在确定要还原的项目…
+  已还原 D:\netmaui\eShop\src\EventBusRabbitMQ\EventBusRabbitMQ.csproj (用时 376 毫秒)。
+  已还原 D:\netmaui\eShop\src\EventBus\EventBus.csproj (用时 376 毫秒)。
+  已还原 D:\netmaui\eShop\src\IntegrationEventLogEF\IntegrationEventLogEF.csproj (用时 376 毫秒)。
+  已还原 D:\netmaui\eShop\src\Catalog.API\Catalog.API.csproj (用时 610 毫秒)。
+  1 个项目(共 5 个)是最新的，无法还原。
+  EventBus -> D:\netmaui\eShop\artifacts\bin\EventBus\debug\EventBus.dll
+  IntegrationEventLogEF -> D:\netmaui\eShop\artifacts\bin\IntegrationEventLogEF\debug\IntegrationEventLogEF.dll
+  EventBusRabbitMQ -> D:\netmaui\eShop\artifacts\bin\EventBusRabbitMQ\debug\EventBusRabbitMQ.dll
+  eShop.ServiceDefaults -> D:\netmaui\eShop\artifacts\bin\eShop.ServiceDefaults\debug\eShop.ServiceDefaults.dll
+  Catalog.API -> D:\netmaui\eShop\artifacts\bin\Catalog.API\debug\Catalog.API.dll
+
+  GenerateOpenApiDocuments:
+    dotnet "C:\Users\Administrator\.nuget\packages\microsoft.extensions.apidescription.server\10.0.12\build\../tools/dotnet-getdocument.dll" --assembly "D:\netmaui\eShop\artifacts\bin\Catalog.API\debug\Catalog.API.dll" --file-list "D:\netmaui\eShop\artifacts\obj\Catalog.API\Catalog.API.OpenApiFiles.cache" --framework ".NETCoreApp,Version=v10.0" --output "D:\netmaui\eShop\src\Catalog.API" --project "Catalog.API" --assets-file "D:\netmaui\eShop\artifacts\obj\Catalog.API\project.assets.json" --platform "AnyCPU"
+  Generating document named 'v1'.
+  Using discovered `GenerateAsync` overload with version parameter.
+  Writing document named 'v1' to 'D:\netmaui\eShop\src\Catalog.API\Catalog.API.json'.
+  Generating document named 'v2'.
+  Using discovered `GenerateAsync` overload with version parameter.
+  Writing document named 'v2' to 'D:\netmaui\eShop\src\Catalog.API\Catalog.API_v2.json'.
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:17.46
