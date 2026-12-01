@@ -37,9 +37,9 @@ public sealed partial class WebStoreClient(IHttpClientFactory clients, IHttpCont
         if(response.StatusCode==HttpStatusCode.NoContent||response.Content.Headers.ContentLength==0)return null;
         return System.Text.Json.Nodes.JsonNode.Parse(await response.Content.ReadAsStringAsync(accessor.HttpContext.RequestAborted));
     }
-    internal async Task<(byte[] Bytes,string Mime)> MaintenanceFileAsync(string path){
+    internal async Task<(byte[] Bytes,string Mime)> MaintenanceFileAsync(string path, HttpMethod? method = null){
         if(!path.StartsWith("api/",StringComparison.Ordinal)||path.Contains("..",StringComparison.Ordinal))throw new InvalidOperationException("维护附件接口无效。");
-        using var request=await RequestAsync(HttpMethod.Get,path);using var reply=await clients.CreateClient("WebCommerce").SendAsync(request,accessor.HttpContext!.RequestAborted);
+        using var request=await RequestAsync(method ?? HttpMethod.Get,path);using var reply=await clients.CreateClient("WebCommerce").SendAsync(request,accessor.HttpContext!.RequestAborted);
         if(!reply.IsSuccessStatusCode)throw await ErrorAsync(reply,accessor.HttpContext.RequestAborted);
         return(await reply.Content.ReadAsByteArrayAsync(accessor.HttpContext.RequestAborted),reply.Content.Headers.ContentType?.ToString()??"application/octet-stream");
     }

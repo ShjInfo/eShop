@@ -19,7 +19,15 @@ public sealed record PlatformFeeCommand(string Action, string Reference, bool? T
 public sealed record PlatformFeeAccountingSetup(string LegalName, string? BankLabel);
 public sealed record PlatformFeeReceipt(string Reference, decimal Amount, DateOnly ReceiptDate, long BankAccountId);
 public sealed record PlatformFeeBankAccount(long Id, string Label);
-public sealed record PlatformFeeAccountingHeader(string? LegalName, PlatformFeeBankAccount[] BankAccounts);
+public sealed record PlatformFeeAccountingHeader(string? LegalName, PlatformFeeBankAccount[] BankAccounts)
+{
+    public PlatformBankAccountStatus[] BankAccountHistory { get; init; } = [];
+    public PlatformBankAccountAudit[] RecentBankAccountChanges { get; init; } = [];
+}
+public sealed record PlatformBankAccountStatus(long Id, string Label, bool Active);
+public sealed record PlatformBankAccountAudit(long BankAccountId, string Action, string OldLabel, string NewLabel,
+    string Reason, DateTime RecordedAt);
+public sealed record PlatformBankAccountChange(string Action, string ExpectedLabel, string? Label, string Reason);
 public sealed record PlatformFeeAccountingTotals(decimal Receivable, decimal Received, decimal Outstanding,
     decimal CustomerCredit, decimal LedgerBalance, int Discrepancies, int LegacyReceipts,
     decimal GroupBuyingReceivable, decimal GroupBuyingReceived, decimal GroupBuyingOutstanding);

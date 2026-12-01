@@ -19,6 +19,8 @@ internal static partial class PlatformFeeAccounting
         routes.MapPost("/accounting/opening", SaveOpeningAsync);
         routes.MapGet("/accounting", ReadAsync);
         routes.MapPost("/accounting/setup", SetupAsync);
+        routes.MapPost("/accounting/bank-accounts/{id:long}", ChangeBankAsync);
+        routes.MapPost("/accounting/export", ExportReconciliationAsync);
         routes.MapPost("/accounting/group-buying/{campaignId:long}/{shopId:int}/receipt", GroupBuyingReceiptAsync);
         MapPlatformFeeCorrections(routes);
     }
@@ -28,16 +30,25 @@ internal static partial class PlatformFeeAccounting
     {
         if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
-        using var rows = await db.QueryMultipleAsync(new CommandDefinition(HeaderSql, cancellationToken: ct));
-        return Results.Ok(await ReadHeaderAsync(rows));
+        using var rows = await db.QueryMultipleAsync(new CommandDefinition(HeaderSql + """
+            SELECT bank_account_id BankAccountId,action,old_label OldLabel,new_label NewLabel,reason,recorded_at RecordedAt
+            FROM platform_finance.bank_account_change ORDER BY id DESC LIMIT 50;
+            """, cancellationToken: ct));
+        var header = await ReadHeaderAsync(rows);
+        return Results.Ok(header with { RecentBankAccountChanges = (await rows.ReadAsync<PlatformBankAccountAudit>()).ToArray() });
     }
 
-    private static async Task<PlatformFeeAccountingHeader> ReadHeaderAsync(SqlMapper.GridReader rows) =>
-        new(await rows.ReadSingleAsync<string?>(), (await rows.ReadAsync<PlatformFeeBankAccount>()).ToArray());
+    private static async Task<PlatformFeeAccountingHeader> ReadHeaderAsync(SqlMapper.GridReader rows)
+    {
+        var legalName = await rows.ReadSingleAsync<string?>();
+        var accounts = (await rows.ReadAsync<PlatformBankAccountStatus>()).ToArray();
+        return new(legalName, accounts.Where(account => account.Active).Select(account => new PlatformFeeBankAccount(account.Id, account.Label)).ToArray())
+        { BankAccountHistory = accounts };
+    }
 
     private const string HeaderSql = """
         SELECT legal_name FROM platform_finance.account_set WHERE id=1;
-        SELECT id,label FROM platform_finance.bank_account WHERE account_set_id=1 AND district_id IS NULL ORDER BY id;
+        SELECT id,label,active FROM platform_finance.bank_account WHERE account_set_id=1 AND district_id IS NULL ORDER BY id;
         """;
 
     private static async Task<IResult> SetupAsync(PlatformFeeAccountingSetup input, HttpContext http,
@@ -61,10 +72,17 @@ internal static partial class PlatformFeeAccounting
                 UPDATE platform_finance.account_set SET legal_name=@legalName,confirmed_by=@actor,confirmed_at=now() WHERE id=1
                 """, new { legalName, actor }, tx, cancellationToken: ct));
         if (!string.IsNullOrEmpty(bankLabel))
+        {
+            var enabled = await db.QuerySingleOrDefaultAsync<bool?>(new CommandDefinition("""
+                SELECT active FROM platform_finance.bank_account WHERE district_id IS NULL AND label=@bankLabel FOR SHARE
+                """, new { bankLabel }, tx, cancellationToken: ct));
+            if (enabled == false)
+                return Results.Conflict(new { detail = "该简称对应已停用账户。登记其他实际账户时请使用可区分的简称。" });
             await db.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO platform_finance.bank_account(label,registered_by)
                 VALUES(@bankLabel,@actor) ON CONFLICT (district_id,label) DO NOTHING
                 """, new { bankLabel, actor }, tx, cancellationToken: ct));
+        }
         await tx.CommitAsync(ct);
         return Results.NoContent();
     }
@@ -137,8 +155,9 @@ internal static partial class PlatformFeeAccounting
             return existing.Amount == input.Amount && existing.PostingDate == input.ReceiptDate && existing.BankAccountId == input.BankAccountId
                 ? null : "该到账凭据已登记，请核对原金额、日期和账户。";
         if (!await db.ExecuteScalarAsync<bool>(Cmd("""
-            SELECT EXISTS(SELECT 1 FROM platform_finance.bank_account WHERE id=@BankAccountId AND account_set_id=1 AND district_id IS NULL)
-            """))) return "银行账户不存在，请刷新后选择该主体的到账账户。";
+            SELECT EXISTS(SELECT 1 FROM platform_finance.bank_account
+                WHERE id=@BankAccountId AND account_set_id=1 AND district_id IS NULL AND active FOR SHARE)
+            """))) return "银行账户已停用或不属于总部，请刷新后重新选择。";
         if (input.Amount > target.Outstanding) return "到账金额超过该账单未收金额。";
         if (target.CampaignId is null)
             await db.ExecuteAsync(Cmd("""

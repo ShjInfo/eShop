@@ -19,6 +19,29 @@ CREATE TABLE IF NOT EXISTS platform_finance.bank_account (
     registered_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE platform_finance.bank_account ADD COLUMN IF NOT EXISTS active boolean NOT NULL DEFAULT true;
+
+CREATE TABLE IF NOT EXISTS platform_finance.bank_account_change (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    bank_account_id bigint NOT NULL REFERENCES platform_finance.bank_account(id),
+    action text NOT NULL CHECK (action IN ('rename','disable')),
+    old_label text NOT NULL,
+    new_label text NOT NULL,
+    reason text NOT NULL,
+    actor uuid NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS platform_finance.reconciliation_export (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    month_start date NOT NULL,
+    shop_id integer,
+    format text NOT NULL CHECK (format IN ('csv','pdf')),
+    actor uuid NOT NULL,
+    row_count integer NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS platform_finance.fee_voucher (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     account_set_id smallint NOT NULL DEFAULT 1 REFERENCES platform_finance.account_set(id),
@@ -107,6 +130,12 @@ CREATE TRIGGER platform_bill_reversal_immutable BEFORE UPDATE OR DELETE ON platf
     FOR EACH ROW EXECUTE FUNCTION platform_finance.prevent_fee_voucher_change();
 DROP TRIGGER IF EXISTS platform_legacy_allocation_immutable ON platform_finance.legacy_receipt_allocation;
 CREATE TRIGGER platform_legacy_allocation_immutable BEFORE UPDATE OR DELETE ON platform_finance.legacy_receipt_allocation
+    FOR EACH ROW EXECUTE FUNCTION platform_finance.prevent_fee_voucher_change();
+DROP TRIGGER IF EXISTS platform_bank_change_immutable ON platform_finance.bank_account_change;
+CREATE TRIGGER platform_bank_change_immutable BEFORE UPDATE OR DELETE ON platform_finance.bank_account_change
+    FOR EACH ROW EXECUTE FUNCTION platform_finance.prevent_fee_voucher_change();
+DROP TRIGGER IF EXISTS platform_reconciliation_export_immutable ON platform_finance.reconciliation_export;
+CREATE TRIGGER platform_reconciliation_export_immutable BEFORE UPDATE OR DELETE ON platform_finance.reconciliation_export
     FOR EACH ROW EXECUTE FUNCTION platform_finance.prevent_fee_voucher_change();
 
 -- Carry forward confirmed records only. Older receipts did not capture the bank account

@@ -25,17 +25,20 @@ internal static partial class PlatformFeeAccounting
         if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
         if (!PlatformFeeReports.TryMonth(month, out var period)) return PlatformFeeReports.InvalidMonth();
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
-        var rows = await db.QueryAsync<PlatformFeeReversal>(new CommandDefinition("""
+        var rows = await db.QueryAsync<PlatformFeeReversal>(new CommandDefinition(ReversalsSql,
+            new { period, shopId = (int?)null }, cancellationToken: ct));
+        return Results.Ok(rows.ToArray());
+    }
+
+    private const string ReversalsSql = """
             SELECT r.id,r.voucher_id VoucherId,r.shop_id ShopId,s.name ShopName,v.reference Reference,
                 v.posting_date PostingDate,r.transaction_fee TransactionFee,r.tool_fee ToolFee,
                 r.reason Reason,r.actor Actor,r.recorded_at RecordedAt
             FROM platform_finance.bill_reversal r
             JOIN platform_finance.fee_voucher v ON v.id=r.voucher_id
             JOIN dbo.shop s ON s.id=r.shop_id
-            WHERE r.month_start=@period ORDER BY r.id DESC
-            """, new { period }, cancellationToken: ct));
-        return Results.Ok(rows.ToArray());
-    }
+            WHERE r.month_start=@period AND (@shopId IS NULL OR r.shop_id=@shopId) ORDER BY r.id DESC
+            """;
 
     private static async Task<IResult> ReverseAsync(string month, int shopId, PlatformFeeReversalRequest input,
         HttpContext http, PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
@@ -122,10 +125,6 @@ internal static partial class PlatformFeeAccounting
         if (receipt is null) return Results.NotFound();
         if (receipt.Kind != "receipt" || !receipt.Legacy || receipt.CampaignId.HasValue || receipt.Amount <= 0)
             return Results.Conflict(new { detail = "该凭据不是可归集的历史到账，请刷新后核对。" });
-        if (!await db.ExecuteScalarAsync<bool>(Cmd("""
-            SELECT EXISTS(SELECT 1 FROM platform_finance.bank_account WHERE id=@bank AND account_set_id=1 AND district_id IS NULL)
-            """, new { bank = input.BankAccountId })))
-            return Results.Conflict(new { detail = "银行账户不属于平台总部，请重新选择。" });
         var existing = await db.QuerySingleOrDefaultAsync<AllocationRow>(Cmd("""
             SELECT bank_account_id BankAccountId,value_date ValueDate,reason Reason
             FROM platform_finance.legacy_receipt_allocation WHERE voucher_id=@voucher
@@ -133,6 +132,11 @@ internal static partial class PlatformFeeAccounting
         if (existing is not null)
             return existing.BankAccountId == input.BankAccountId && existing.ValueDate == input.ValueDate && existing.Reason == reason
                 ? Results.NoContent() : Results.Conflict(new { detail = "该历史到账已归集，请核对原账户和日期。" });
+        if (!await db.ExecuteScalarAsync<bool>(Cmd("""
+            SELECT EXISTS(SELECT 1 FROM platform_finance.bank_account
+                WHERE id=@bank AND account_set_id=1 AND district_id IS NULL AND active FOR SHARE)
+            """, new { bank = input.BankAccountId })))
+            return Results.Conflict(new { detail = "银行账户已停用或不属于总部，请重新选择。" });
         await db.ExecuteAsync(Cmd("""
             INSERT INTO platform_finance.legacy_receipt_allocation(voucher_id,bank_account_id,value_date,reason,actor)
             VALUES(@voucher,@bank,@date,@reason,@actor)

@@ -158,13 +158,13 @@ internal static class PlatformResponsibilityCenters
             SELECT district_id DistrictId,headquarters,posting_date PostingDate,description,amount
             FROM platform_finance.operating_expense WHERE bank_account_id=@BankAccountId AND reference=@reference;
             """;
-        if (!await db.ExecuteScalarAsync<bool>(Cmd("""
-            SELECT EXISTS(SELECT 1 FROM platform_finance.bank_account WHERE id=@BankAccountId AND account_set_id=1
-                AND district_id IS NOT DISTINCT FROM @districtId);
-            """)))
-            return Results.Conflict(new { detail = "付款账户不属于当前核算单位或已不可用，请重新选择。" });
         var existing = await db.QuerySingleOrDefaultAsync<ExpenseSnapshot>(Cmd(replaySql));
         if (existing is not null) return Replay(existing, expected);
+        if (!await db.ExecuteScalarAsync<bool>(Cmd("""
+            SELECT EXISTS(SELECT 1 FROM platform_finance.bank_account WHERE id=@BankAccountId AND account_set_id=1
+                AND district_id IS NOT DISTINCT FROM @districtId AND active FOR SHARE);
+            """)))
+            return Results.Conflict(new { detail = "付款账户不属于当前核算单位或已不可用，请重新选择。" });
         var inserted = await db.ExecuteAsync(Cmd("""
             INSERT INTO platform_finance.operating_expense(district_id,headquarters,posting_date,bank_account_id,reference,description,amount,actor)
             VALUES(@districtId,@headquarters,@PostingDate,@BankAccountId,@reference,@description,@Amount,@actor)
@@ -236,7 +236,7 @@ internal static class PlatformResponsibilityCenters
             COALESCE(sum(Debit),0) Debit,COALESCE(sum(Credit),0) Credit,
             COALESCE(sum(Credit) FILTER (WHERE account_code='1002'),0) BankOut
         FROM posted;
-        SELECT id,label FROM platform_finance.bank_account WHERE account_set_id=1 AND district_id IS NULL ORDER BY id;
+        SELECT id,label FROM platform_finance.bank_account WHERE account_set_id=1 AND district_id IS NULL AND active ORDER BY id;
         """;
 
     private const string ExpenseRowsSql = """

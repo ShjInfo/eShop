@@ -56,12 +56,37 @@
                 {
                     @if (data.BankAccounts.Length > 0)
                     {
-                        <p><strong>已登记 @data.BankAccounts.Length 个总部银行账户</strong></p>
-                        <ul>@foreach (var bank in data.BankAccounts) { <li>@bank.Label</li> }</ul>
+                        <p><strong>已有 @data.BankAccounts.Length 个启用的总部银行账户</strong></p>
+                        @if (data.BankAccountHistory.Length == 0)
+                        {
+                            <ul>@foreach (var bank in data.BankAccounts) { <li>@bank.Label</li> }</ul>
+                        }
                     }
                     else
                     {
-                        <p>待登记。登记总部实际收付款账户后，可用该账户核销到账或登记已付支出。</p>
+                        <p>暂无可用账户。登记总部实际收付款账户后，可核销到账或登记已付支出。</p>
+                    }
+                    @foreach (var account in data.BankAccountHistory)
+                    {
+                        <p><strong>@account.Label</strong> · 账户 @account.Id · @(account.Active ? "启用" : "已停用")</p>
+                        @if (account.Active && state.IsPlatformAdmin)
+                        {
+                            <details>
+                                <summary>更名或停用 @account.Label</summary>
+                                <form action="@($"/maintenance/platform-finance/bank-accounts/{account.Id}")" method="post" class="operation-form" data-enhance="false">
+                                    <AntiforgeryToken />
+                                    <input type="hidden" name="ExpectedLabel" value="@account.Label" />
+                                    <label>新简称（更名时填写） <input name="Label" maxlength="80" /></label>
+                                    <label>变更原因 <input name="Reason" minlength="2" maxlength="200" required /></label>
+                                    <p>停用后，该账户从新收付款和历史到账归集的选择项移除，已有凭证保留原账户编号。</p>
+                                    <label><input name="Confirmed" type="checkbox" value="true" required /> 已核对该账户和变更原因</label>
+                                    <div class="finance-controls">
+                                        <button class="workspace-button" type="submit" name="Action" value="rename">保存简称</button>
+                                        <button class="workspace-button" type="submit" name="Action" value="disable">停用账户</button>
+                                    </div>
+                                </form>
+                            </details>
+                        }
                     }
                     @if (state.IsPlatformAdmin)
                     {
@@ -74,6 +99,20 @@
                                 <label><input name="Confirmed" type="checkbox" value="true" required /> 已核对账户属于 @bankOwner</label>
                                 <button class="workspace-button" type="submit">保存银行账户</button>
                             </form>
+                        </details>
+                    }
+                    @if (data.RecentBankAccountChanges.Length > 0)
+                    {
+                        <details>
+                            <summary>最近账户变更</summary>
+                            <ul>
+                                @foreach (var change in data.RecentBankAccountChanges)
+                                {
+                                    <li>账户 @change.BankAccountId · @change.RecordedAt.ToString("yyyy-MM-dd HH:mm 'UTC'")
+                                        · @(change.Action == "rename" ? $"更名：{change.OldLabel} → {change.NewLabel}" : $"停用：{change.OldLabel}")
+                                        · @change.Reason</li>
+                                }
+                            </ul>
                         </details>
                     }
                 }

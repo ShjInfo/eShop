@@ -20,13 +20,14 @@ internal static partial class PdfReportWriter
             GlobalFontSettings.FontResolver ??= new ReportFontResolver();
     }
 
-    internal static void Write(Stream destination, ReportDocument report, string shopName, CancellationToken ct, string? claimCode = null)
+    internal static void Write(Stream destination, ReportDocument report, string shopName, CancellationToken ct, string? claimCode = null,
+        string scopeLabel = "店铺")
     {
         ct.ThrowIfCancellationRequested();
         using var pdf = new PdfDocument();
         pdf.Info.Title = report.Title;
         pdf.Info.Creator = "eShop";
-        using (var layout = new ReportLayout(pdf, report, shopName))
+        using (var layout = new ReportLayout(pdf, report, shopName, scopeLabel: scopeLabel))
         {
             layout.StartPage();
             var index = 0;
@@ -62,7 +63,8 @@ internal static partial class PdfReportWriter
         public byte[]? GetFont(string faceName) => faceName == FontFamily ? _font.Value : null;
     }
 
-    private sealed class ReportLayout(PdfDocument pdf, ReportDocument report, string shopName, string[]? voucherHeader = null) : IDisposable
+    private sealed class ReportLayout(PdfDocument pdf, ReportDocument report, string shopName, string[]? voucherHeader = null,
+        string scopeLabel = "店铺") : IDisposable
     {
         private const double Margin = 36;
         private const double CellPadding = 6;
@@ -106,7 +108,7 @@ internal static partial class PdfReportWriter
                 Muted, Margin, 68, _contentWidth, right: true);
             _y = 87;
             var name = string.Join(' ', shopName.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            foreach (var line in Wrap("店铺：" + name, _contentWidth))
+            foreach (var line in Wrap(scopeLabel + "：" + name, _contentWidth))
             {
                 DrawLine(line, Muted, Margin, _y, _contentWidth);
                 _y += LineHeight;
@@ -309,6 +311,7 @@ internal static partial class PdfReportWriter
             {
                 9 => [62, 61, 113, 89, 89, 89, 89, 89, 89],
                 8 => [67, 103, 62, 123, 145, 90, 90, 90],
+                6 => [67, 104, 94, 96, 109, 73],
                 5 => [80, 103, 140, 100, 100],
                 _ => [80, 95, 230, 118]
             };

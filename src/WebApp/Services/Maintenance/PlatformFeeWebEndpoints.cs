@@ -14,6 +14,53 @@ internal static class PlatformFeeWebEndpoints
 
     internal static void MapPlatformFeeWeb(this WebApplication app)
     {
+        app.MapPost("/maintenance/platform-finance/bank-accounts/{id:long}", async (long id, HttpContext http,
+            IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
+        {
+            try { await antiforgery.ValidateRequestAsync(http); }
+            catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新后重新核对。"); }
+            if (!(await workspace.GetAsync()).IsPlatformAdmin) return Results.Forbid();
+            var form = await http.Request.ReadFormAsync(http.RequestAborted);
+            if (form["Confirmed"] != "true") return Results.BadRequest("请核对账户和变更原因后确认。");
+            var input = new PlatformBankAccountChange(form["Action"].ToString(), form["ExpectedLabel"].ToString(),
+                form["Label"].ToString(), form["Reason"].ToString());
+            try
+            {
+                await client.MaintenanceAsync($"api/platform/fee-report/accounting/bank-accounts/{id}",
+                    HttpMethod.Post, JsonSerializer.SerializeToNode(input));
+                return Results.LocalRedirect($"{FinanceRoot}/books#book-bank");
+            }
+            catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+            catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+            { return Results.Problem("账户变更结果暂未确认，请返回建账页核对。", statusCode: 503); }
+        }).RequireAuthorization();
+
+        app.MapPost("/maintenance/platform-finance/reconciliation-export", async (HttpContext http,
+            IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
+        {
+            try { await antiforgery.ValidateRequestAsync(http); }
+            catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新后重新导出。"); }
+            if (!CanFinance(await workspace.GetAsync())) return Results.Forbid();
+            var form = await http.Request.ReadFormAsync(http.RequestAborted);
+            var month = form["Month"].ToString();
+            var format = form["Format"].ToString();
+            var shop = form["ShopId"].ToString();
+            if (format is not ("csv" or "pdf") || !DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ||
+                (shop.Length > 0 && (!int.TryParse(shop, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0)))
+                return Results.BadRequest("月份、店铺或导出格式无效。");
+            var query = $"month={month}&format={format}" + (shop.Length > 0 ? $"&shopId={shop}" : "");
+            try
+            {
+                var (bytes, mime) = await client.MaintenanceFileAsync($"api/platform/fee-report/accounting/export?{query}", HttpMethod.Post);
+                http.Response.Headers.CacheControl = "no-store";
+                return Results.File(bytes, mime, $"platform-reconciliation-{month}{(shop.Length > 0 ? $"-shop-{shop}" : "")}.{format}");
+            }
+            catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+            catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+            { return Results.Problem("对账导出暂不可用，请稍后重试。", statusCode: 503); }
+        }).RequireAuthorization();
+
         app.MapPost("/maintenance/platform-finance/expenses",
             (HttpContext http, IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
                 RecordExpenseAsync(null, http, antiforgery, workspace, client)).RequireAuthorization();

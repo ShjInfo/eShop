@@ -29,6 +29,14 @@
             <PlatformFinanceQuery Title="对账与凭证" Action="/maintenance/platform-finance/reconciliation"
                 Month="@data.Month" ShopId="@ShopId" ScopeLabel="@scope"
                 ClearHref="@(ShopId.HasValue ? $"/maintenance/platform-finance/reconciliation?month={data.Month}" : null)" />
+            <form action="/maintenance/platform-finance/reconciliation-export" method="post" class="finance-controls" data-enhance="false"
+                  aria-label="导出当前范围的对账单和凭证清单">
+                <AntiforgeryToken />
+                <input type="hidden" name="Month" value="@data.Month" />
+                <input type="hidden" name="ShopId" value="@ShopId" />
+                <button class="workspace-button" type="submit" name="Format" value="csv">导出对账 CSV</button>
+                <button class="workspace-button" type="submit" name="Format" value="pdf">导出对账 PDF</button>
+            </form>
             @if (data.Totals.Discrepancies > 0 || balanceMismatch)
             {
                 <div class="workspace-alert finance-verdict" role="alert">
