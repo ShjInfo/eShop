@@ -142,6 +142,7 @@ app.MapSelfHosting();
 app.MapHostedShops();
 app.MapHostedShopRecovery();
 app.MapShopAiGuidance();
+app.MapShopVoucherEvidenceRecognition();
 app.MapShopDesign();
 app.MapFinancialServices();
 app.MapShopDataExports();

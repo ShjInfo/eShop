@@ -11,6 +11,7 @@ public static class WebOperationEndpoints
         app.MapOperationFiles();
         app.MapInventoryVerification();
         app.MapPosWorkspace();
+        app.MapShopVoucherEvidence();
         app.MapGet("/operations/print/{module}", async(string module,HttpContext http,WebOperationService service,eShop.WebApp.Services.Commerce.WebStoreClient client,eShop.WebApp.Services.Commerce.WebStoreForms forms)=>{
             http.Response.Headers.CacheControl="no-store";
             try{
@@ -66,6 +67,6 @@ public static class WebOperationEndpoints
                 catch(Exception e)when(e is HttpRequestException or TaskCanceledException){return new RazorComponentResult<OperationReviewDocument>(new{Intent=intent,Token=token,ShopName=scope.Store.ShopName,Error="尚未确认提交结果，请先返回查询最新记录；如需重试，应使用本次原请求，避免重复办理。"}){StatusCode=503};}
             }catch(AntiforgeryValidationException){return Results.BadRequest("页面已过期，请重新打开表单。");}
             catch(WebWorkspaceException e){return Results.Problem(e.Message,statusCode:(int)e.Status);}
-        }).RequireAuthorization().WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(16*1024*1024),new Microsoft.AspNetCore.Mvc.RequestFormLimitsAttribute{ValueLengthLimit=12*1024*1024});
+        }).RequireAuthorization().WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(24*1024*1024),new Microsoft.AspNetCore.Mvc.RequestFormLimitsAttribute{ValueLengthLimit=24*1024*1024});
     }
 }

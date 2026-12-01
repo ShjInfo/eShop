@@ -3,7 +3,8 @@ namespace eShop.Shop.API;
 public sealed record ShopVoucherLineInput(string AccountCode, decimal Debit, decimal Credit,
     long? SupplierId = null, long? CustomerId = null, long? ProductId = null, long? WarehouseId = null,
     string? AuxiliaryKey = null, string? Summary = null);
-public sealed record ShopVoucherDraft(Guid VoucherKey, DateOnly VoucherDate, ShopVoucherLineInput[] Lines, string? Memo = null);
+public sealed record ShopVoucherDraft(Guid VoucherKey, DateOnly VoucherDate, ShopVoucherLineInput[] Lines, string? Memo = null,
+    ShopVoucherDocumentUpload[]? Documents = null);
 public sealed record ShopVoucherReversal(string Reason);
 public sealed record ShopVoucherHeader(long Id, Guid VoucherKey, string? VoucherNumber, string VoucherDate,
     long PeriodId, string SourceType, Guid SourceId, int Status, decimal TotalDebit, decimal TotalCredit,

@@ -110,59 +110,7 @@
                                 }
                             </Rows>
                         </VoucherEntryEditor>
-                        <dialog class="journal-evidence-dialog" data-evidence-dialog aria-labelledby="journal-evidence-title">
-                            <header class="journal-evidence-header">
-                                <div><h2 id="journal-evidence-title">凭据</h2><p data-evidence-context></p></div>
-                                <button type="button" class="journal-evidence-close" data-evidence-close aria-label="关闭凭据窗口">×</button>
-                            </header>
-                            <div class="journal-evidence-body">
-                                <div class="journal-evidence-tools">
-                                    <label>新增归属 <select data-evidence-scope><option value="line">本分录</option><option value="voucher">整张凭证</option></select></label>
-                                    <button type="button" class="workspace-button" data-evidence-browse>选择文件</button>
-                                    <button type="button" class="workspace-button" data-evidence-camera>拍照</button>
-                                    <input type="file" accept=".pdf,.png,.jpg,.jpeg" data-evidence-file multiple hidden />
-                                    <input type="file" accept="image/*" capture="environment" data-evidence-capture hidden />
-                                </div>
-                                <div class="journal-camera" data-evidence-live hidden>
-                                    <video autoplay muted playsinline aria-label="相机预览"></video>
-                                    <button type="button" class="workspace-button" data-evidence-snapshot>拍摄</button>
-                                    <button type="button" class="workspace-button" data-evidence-stop>取消拍摄</button>
-                                </div>
-                                <p class="journal-evidence-status" data-evidence-status role="status"></p>
-                                <div class="journal-evidence-layout">
-                                    <div class="journal-evidence-list" data-evidence-list aria-label="凭据列表"></div>
-                                    <div class="journal-evidence-view">
-                                        <div class="journal-evidence-preview">
-                                            <p data-evidence-empty>选择文件或拍照添加凭据</p>
-                                            <img data-evidence-thumbnail alt="凭据预览" hidden />
-                                            <a data-evidence-original target="_blank" rel="noopener" hidden>打开原件</a>
-                                        </div>
-                                        <div class="journal-evidence-actions" data-evidence-actions hidden>
-                                            <button type="button" class="workspace-button" data-evidence-edit>编辑</button>
-                                            <button type="button" class="workspace-button" data-evidence-replace>替换</button>
-                                            <button type="button" class="workspace-button" data-evidence-recognize>识别文字</button>
-                                            <button type="button" class="workspace-button journal-evidence-delete" data-evidence-delete>删除</button>
-                                        </div>
-                                        <div class="journal-evidence-review" data-evidence-editor hidden>
-                                            <label>文件名<input type="text" maxlength="110" data-evidence-name /></label>
-                                            <label>凭据归属<select data-evidence-edit-scope><option value="line">本分录</option><option value="voucher">整张凭证</option></select></label>
-                                            <div class="journal-evidence-tools">
-                                                <button type="button" class="workspace-button" data-evidence-apply>应用修改</button>
-                                                <button type="button" class="workspace-button" data-evidence-cancel>取消</button>
-                                            </div>
-                                        </div>
-                                        <div class="journal-evidence-review" data-evidence-review hidden>
-                                            <label>识别结果<textarea data-evidence-text rows="4" maxlength="8000"></textarea></label>
-                                            <button type="button" class="workspace-button" data-evidence-accept>采用为款项备注</button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <footer class="journal-evidence-footer">
-                                <span>随凭证草稿保存或过账生效</span>
-                                <button type="button" class="workspace-button journal-evidence-done" data-evidence-close>完成</button>
-                            </footer>
-                        </dialog>
+                        <VoucherEvidenceDialog SummaryLabel="款项备注" />
                         @if (draft is { } savedDraft)
                         {
                             <div hidden>

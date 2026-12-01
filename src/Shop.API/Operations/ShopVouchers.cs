@@ -79,14 +79,26 @@ internal static partial class ShopVouchers
         var lines = request.Lines.Select(Normalize).ToArray();
         Validate(lines);
         var memo = Clean(request.Memo, 500);
+        var documents = request.Documents ?? [];
+        if (documents.Length > 5 || documents.Any(document => document is null) ||
+            documents.Select(document => document.DocumentKey).Distinct().Count() != documents.Length)
+            throw ShopProcurement.Invalid("每张凭证最多附5份原单资料，附件标识不能重复。");
+        foreach (var document in documents) ValidateDocument(document);
         await using var tx = await ShopProcurement.BeginAsync(db, ct);
         var idempotency = ShopProcurement.Request<ShopVoucherDetail>.Create("VoucherDraft", request.VoucherKey.ToString("D"),
-            new { request.VoucherDate, lines, memo });
+            documents.Length == 0 ? (object)new { request.VoucherDate, lines, memo } : new { request.VoucherDate, lines, memo, documents });
         if (await idempotency.ClaimAsync(db, tx, ct) is { } replay)
             return replay;
         var period = await LockPeriodAsync(db, tx, actor, request.VoucherDate, ct);
         var result = await InsertAsync(db, tx, actor, period, request.VoucherDate, "Manual", request.VoucherKey,
             request.VoucherKey, idempotency.Hash, lines, memo, null, ct);
+        if (documents.Length > 0)
+        {
+            var attached = new List<ShopVoucherDocument>(documents.Length);
+            foreach (var document in documents)
+                attached.Add(await AddDocumentAsync(db, tx, actor, result.Header, document, ct));
+            result = result with { Documents = attached.ToArray() };
+        }
         await ShopAuditWriter.WriteAsync(db, tx, "Voucher", result.Header.VoucherKey, "Draft", actor, null, result, ct);
         await idempotency.SaveAsync(db, tx, result, ct);
         await tx.CommitAsync(ct);
@@ -281,6 +293,19 @@ internal static partial class ShopVouchers
     internal static async Task<ShopVoucherDocument> AddDocumentAsync(NpgsqlConnection db, Guid actor, Guid key,
         ShopVoucherDocumentUpload input, CancellationToken ct)
     {
+        ValidateDocument(input);
+        await using var tx = await db.BeginTransactionAsync(ct);
+        // Attaching evidence is allowed during opening checks, but never in full read-only mode.
+        if (!await db.ExecuteScalarAsync<bool>(Cmd("SELECT IsActive AND WriteMode IN (0,1) FROM dbo.ShopInstance WHERE Id=1 FOR UPDATE", null, tx, ct)))
+            throw new ShopWritePausedException();
+        var header = await HeaderAsync(db, tx, key, ct, locked: true);
+        var result = await AddDocumentAsync(db, tx, actor, header, input, ct);
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    private static void ValidateDocument(ShopVoucherDocumentUpload input)
+    {
         if (input.DocumentKey == Guid.Empty || string.IsNullOrWhiteSpace(input.FileName) || input.FileName.Length > 200
             || input.FileName.Any(char.IsControl) || input.FileName.IndexOfAny(['/', '\\']) >= 0
             || input.Data is not { Length: > 0 and <= 2097152 })
@@ -294,11 +319,12 @@ internal static partial class ShopVouchers
             _ => false
         };
         if (!valid) throw ShopProcurement.Invalid("原单资料仅支持实际格式为 PNG、JPEG 或 PDF 的文件。");
-        await using var tx = await db.BeginTransactionAsync(ct);
-        // Attaching evidence is allowed during opening checks, but never in full read-only mode.
-        if (!await db.ExecuteScalarAsync<bool>(Cmd("SELECT IsActive AND WriteMode IN (0,1) FROM dbo.ShopInstance WHERE Id=1 FOR UPDATE", null, tx, ct)))
-            throw new ShopWritePausedException();
-        var header = await HeaderAsync(db, tx, key, ct, locked: true);
+    }
+
+    private static async Task<ShopVoucherDocument> AddDocumentAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid actor,
+        ShopVoucherHeader header, ShopVoucherDocumentUpload input, CancellationToken ct)
+    {
+        var data = input.Data;
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data));
         var existing = await db.QuerySingleOrDefaultAsync<VoucherDocumentStored>(Cmd(
             "SELECT VoucherId,ContentHash,FileName,ContentType FROM dbo.VoucherDocument WHERE DocumentKey=@DocumentKey", input, tx, ct));
@@ -316,12 +342,10 @@ internal static partial class ShopVouchers
             await ShopAuditWriter.WriteAsync(db, tx, "VoucherDocument", input.DocumentKey, "Attach", actor, null,
                 new { header.VoucherKey, input.FileName, input.ContentType, Length = data.Length, ContentHash = hash }, ct);
         }
-        var result = await db.QuerySingleAsync<ShopVoucherDocument>(Cmd("""
+        return await db.QuerySingleAsync<ShopVoucherDocument>(Cmd("""
             SELECT DocumentKey,FileName,ContentType,octet_length(Data) Length,CreatedOnUtc
             FROM dbo.VoucherDocument WHERE DocumentKey=@DocumentKey
             """, input, tx, ct));
-        await tx.CommitAsync(ct);
-        return result;
     }
 
     private sealed record VoucherDocumentStored(long VoucherId, string ContentHash, string FileName, string ContentType);

@@ -1,6 +1,8 @@
 function initializeJournalEvidence(form, tbody) {
     const dialog = form.querySelector('[data-evidence-dialog]');
     if (!dialog) return;
+    const shop = form.hasAttribute('data-shop-voucher-evidence');
+    const summaryLabel = shop ? '摘要' : '款项备注';
     const get = name => dialog.querySelector(`[data-evidence-${name}]`);
     const common = '00000000-0000-0000-0000-000000000000';
     const maxSize = 2 * 1024 * 1024;
@@ -262,7 +264,8 @@ function initializeJournalEvidence(form, tbody) {
             const payload = new FormData();
             payload.append('Image', file, item.name);
             payload.append('__RequestVerificationToken', form.elements.__RequestVerificationToken.value);
-            const response = await fetch('/maintenance/platform-finance/journal/recognize',
+            if (shop) payload.append('Token', form.elements.Token.value);
+            const response = await fetch(shop ? '/operations/work/vouchers/recognize' : '/maintenance/platform-finance/journal/recognize',
                 { method: 'POST', body: payload, signal: controller.signal });
             const result = await response.json();
             if (selected !== item || recognition !== controller || !dialog.open) return;
@@ -286,8 +289,8 @@ function initializeJournalEvidence(form, tbody) {
         activeRow = opener.closest('[data-voucher-line]');
         selected = null;
         replace = null;
-        get('scope').value = 'line';
-        get('context').textContent = `第 ${Array.from(tbody.rows).indexOf(activeRow) + 1} 行 · 本分录与整张凭证`;
+        get('scope').value = shop ? 'voucher' : 'line';
+        get('context').textContent = `第 ${Array.from(tbody.rows).indexOf(activeRow) + 1} 行 · ${shop ? '整张凭证' : '本分录与整张凭证'}`;
         status.textContent = '';
         render();
         dialog.showModal();
@@ -371,12 +374,12 @@ function initializeJournalEvidence(form, tbody) {
         const note = activeRow.querySelector('[data-voucher-summary]');
         const value = get('text').value.trim().replace(/\s+/g, ' ');
         if (!value || value.length > note.maxLength) {
-            status.textContent = '请将识别结果整理为 200 字以内的备注。';
+            status.textContent = `请将识别结果整理为 ${note.maxLength} 字以内的${summaryLabel}。`;
             return;
         }
         note.value = value;
         note.dispatchEvent(new Event('input', { bubbles: true }));
-        status.textContent = '已采用为本行款项备注。';
+        status.textContent = `已采用为本行${summaryLabel}。`;
     });
     form.addEventListener('formdata', event => {
         updateBadges();

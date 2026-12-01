@@ -477,7 +477,7 @@ function initializeVoucherEntry() {
     rows().forEach(row => syncAccount(row.querySelector('[data-voucher-account]')));
     appendBlankLine();
     refresh();
-    if (platform) initializeJournalEvidence(form, tbody);
+    initializeJournalEvidence(form, tbody);
 }
 initializeVoucherEntry();
 if (!window.voucherEntryEnhanced) {

@@ -15,6 +15,10 @@ public sealed record WebOperationPage(WebOperationScope Scope,WebOperationModule
 public sealed class WebOperationService(WebWorkspaceContext workspace,WebStoreContext context,WebStoreClient client,IDataProtectionProvider protection,IHttpContextAccessor accessor,WebOperationReceipts receipts)
 {
     private readonly IDataProtector protector=protection.CreateProtector("eShop.WebApp.BusinessOperation.v1");
+    private static readonly JsonSerializerOptions ProtectedIntentJson = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
     public async Task<WebOperationScope> Scope(bool tenantRequired=true){
         var state=await workspace.GetAsync();
         var account=accessor.HttpContext?.Items[WebSessionEvents.AccountKey] as WebAccount??throw new WebWorkspaceException(HttpStatusCode.Unauthorized,"请重新登录。");
@@ -85,6 +89,11 @@ public sealed class WebOperationService(WebWorkspaceContext workspace,WebStoreCo
     public async Task<string> Review(string token,string module,IFormCollection form){
         var (intent,scope,action)=await Validate(token,module,"edit");
         var body=action.Body is null?new JsonObject():WebOperationFields.Bind(Schema(action,scope),JsonNode.Parse(intent.Body)!.AsObject(),form);
+        if(action.Body==typeof(eShop.Shop.API.ShopVoucherDraft))
+        {
+            var documents=await WebShopVoucherEvidence.ReadDocumentsAsync(form,accessor.HttpContext!.RequestAborted);
+            if(documents.Length>0)body["documents"]=JsonSerializer.SerializeToNode(documents,WebOperationFields.Json);
+        }
         if(action.Body is not null){var typed=JsonSerializer.Deserialize(body.ToJsonString(),action.Body,WebOperationFields.Json)??throw new FormatException("业务请求不完整。");body=JsonSerializer.SerializeToNode(typed,action.Body,WebOperationFields.Json)!.AsObject();}
         JsonNode? quote=null;
         if(action.Body==typeof(eShop.Shop.API.PosSaleInput)||action.Body==typeof(eShop.Shop.API.PosCustomerCheckoutInput)){
@@ -95,7 +104,7 @@ public sealed class WebOperationService(WebWorkspaceContext workspace,WebStoreCo
             quote=await client.OperationAsync(scope.Store.ShopId,"api/shop/pos/quote",HttpMethod.Post,JsonSerializer.SerializeToNode(input,WebOperationFields.Json));
             body["expectedAmount"]=quote?["amount"]?.DeepClone()??throw new FormatException("未取得本店收银核对金额。");body["scope"]=JsonSerializer.SerializeToNode(saleScope,WebOperationFields.Json);
         }
-        return Seal(intent with{Body=body.ToJsonString(),Phase="review",Quote=quote?.ToJsonString()});
+        return Seal(intent with{Body=body.ToJsonString(ProtectedIntentJson),Phase="review",Quote=quote?.ToJsonString()});
     }
     public async Task<JsonNode?> Execute(string token,string module){
         var (intent,scope,action)=await Validate(token,module,"review");
@@ -106,13 +115,15 @@ public sealed class WebOperationService(WebWorkspaceContext workspace,WebStoreCo
         }
         return await receipts.Dispatch(intent,action,()=>client.OperationAsync(scope.Store.ShopId,Path(action.Path,intent.Id,intent.Filters),new HttpMethod(action.Method),action.Body is null?null:JsonNode.Parse(intent.Body),intent.RequestKey));
     }
-    private string Seal(WebOperationIntent intent)=>protector.Protect(JsonSerializer.Serialize(intent));
+    private string Seal(WebOperationIntent intent)=>protector.Protect(JsonSerializer.Serialize(intent,ProtectedIntentJson));
     public static WebOperationField[] Schema(WebOperationAction action,WebOperationScope? scope=null){
         WebOperationField Guard(WebOperationField field)=>field with{Hidden=field.Hidden||field.Name=="overridePrice"&&scope is not null&&scope.Role!="Owner"&&scope.PosPermissions?.Contains("pos.price_override",StringComparer.Ordinal)!=true,Children=field.Children.Select(Guard).ToArray(),Item=field.Item is null?null:Guard(field.Item)};
-        return action.Body is null?[]:WebOperationFields.Schema(action.Body).Select(f=>f.Name=="dryRun"||action.Fields is not null&&!action.Fields.Contains(f.Name,StringComparer.OrdinalIgnoreCase)?f with{Hidden=true}:Guard(f)).ToArray();
+        return action.Body is null?[]:WebOperationFields.Schema(action.Body).Select(f=>f.Name=="dryRun"||
+            action.Body==typeof(eShop.Shop.API.ShopVoucherDraft)&&f.Name=="documents"||
+            action.Fields is not null&&!action.Fields.Contains(f.Name,StringComparer.OrdinalIgnoreCase)?f with{Hidden=true}:Guard(f)).ToArray();
     }
     private WebOperationIntent ReadToken(string token){
-        try{if(string.IsNullOrWhiteSpace(token)||token.Length>12*1024*1024)throw new CryptographicException();return JsonSerializer.Deserialize<WebOperationIntent>(protector.Unprotect(token))??throw new CryptographicException();}
+        try{if(string.IsNullOrWhiteSpace(token)||token.Length>24*1024*1024)throw new CryptographicException();var intent=JsonSerializer.Deserialize<WebOperationIntent>(protector.Unprotect(token))??throw new CryptographicException();if(token.Length>12*1024*1024&&intent.Module!="vouchers")throw new CryptographicException();return intent;}
         catch(Exception e)when(e is CryptographicException or JsonException or FormatException){throw new WebWorkspaceException(HttpStatusCode.BadRequest,"页面凭据无效，请重新打开业务表单。");}
     }
     public static string Path(string template,string? id,IReadOnlyDictionary<string,string> filters)=>Regex.Replace(template,"\\{([a-zA-Z]+)\\}",match=>{

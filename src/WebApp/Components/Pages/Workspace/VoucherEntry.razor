@@ -24,7 +24,8 @@
         <p class="workspace-muted">@current.Scope.Store.ShopName · @RoleName(current.Scope.Role) · @ModeText(current.Scope.WriteMode)</p>
         <p class="voucher-hint"><strong>操作提示</strong>　填写摘要后按 Enter 选择科目；金额精确到分（两位小数）；借方和贷方只填一侧；合计与大写金额随录入更新。</p>
 
-        <form method="post" action="/operations/work/vouchers/review" class="voucher-form" data-voucher-form
+        <form method="post" action="/operations/work/vouchers/review" enctype="multipart/form-data" data-enhance="false"
+              class="voucher-form" data-voucher-form data-shop-voucher-evidence
               data-voucher-accounts="@JsonSerializer.Serialize(accounts, WebOperationFields.Json)" autocomplete="off">
             <AntiforgeryToken />
             <input type="hidden" name="Token" value="@formToken" />
@@ -40,7 +41,6 @@
                 <Metadata>
                     <label>凭证字号<span class="voucher-static">手工草稿 · 待编号</span></label>
                     <label>凭证日期<input class="voucher-date" type="date" name="body.voucherDate" value="@date" required /></label>
-                    <label>原单资料<span class="voucher-static">保存后可补，最多 5 份</span></label>
                     <label>凭证备注<input class="voucher-memo" name="body.memo" maxlength="500" placeholder="选填，仅作本凭证说明" /></label>
                     <label>制单人<span class="voucher-static">@RoleName(current.Scope.Role)</span></label>
                 </Metadata>
@@ -51,8 +51,14 @@
                         <tr class="voucher-line" data-voucher-line data-index="@index">
                             <td>
                                 <input type="hidden" name="body.lines.@(index).__present" value="true" />
-                                <textarea class="voucher-input voucher-note-input" data-voucher-summary name="body.lines.@(index).summary"
-                                          aria-label="@($"第{index + 1}行摘要")" rows="2" maxlength="500" placeholder="填写业务摘要" autocomplete="off"></textarea>
+                                <div class="journal-note-cell">
+                                    <textarea class="voucher-input voucher-note-input" data-voucher-summary name="body.lines.@(index).summary"
+                                              aria-label="@($"第{index + 1}行摘要")" rows="2" maxlength="500" placeholder="填写业务摘要" autocomplete="off"></textarea>
+                                    <input type="hidden" data-evidence-key />
+                                    <button type="button" class="journal-clip" data-evidence-open aria-haspopup="dialog" aria-label="原单资料">
+                                        <span aria-hidden="true">📎</span><span class="journal-clip-count" data-evidence-count hidden></span>
+                                    </button>
+                                </div>
                             </td>
                             <td class="voucher-account-cell">
                                 <input class="voucher-input voucher-account" data-voucher-account name="body.lines.@(index).accountCode" placeholder="编码或名称" autocomplete="off" />
@@ -78,6 +84,7 @@
                     <div class="voucher-sign"><span>制单人：@RoleName(current.Scope.Role)</span><span>草稿 · 未过账</span></div>
                 </Footer>
             </VoucherEntryEditor>
+            <VoucherEvidenceDialog SummaryLabel="摘要" WholeVoucherOnly="true" />
 
             <p class="voucher-note">核对并继续后会先显示核对页，确认后才会提交到本店；保存只生成草稿，过账、红冲和期间限制继续由后端校验。</p>
             <div class="voucher-actions voucher-actions-bottom">

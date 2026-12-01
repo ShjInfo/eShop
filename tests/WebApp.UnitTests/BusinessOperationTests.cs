@@ -18,8 +18,49 @@ public sealed class BusinessOperationTests
         Assert.Contains("name=\"body.lines.0.summary\"", page);
         Assert.Contains("action=\"/operations/work/vouchers/review\"", page);
         Assert.Contains("data-voucher-accounts", page);
+        Assert.Contains("data-evidence-open", page);
+        Assert.Contains("采用为摘要", page);
         Assert.DoesNotContain("银行账户</th>", page);
         Assert.IsEmpty(host.Backend.Commerce.OperationWrites);
+    }
+
+    [TestMethod]
+    public async Task ShopVoucherEvidenceGoesThroughReviewAndOnlyWritesOnConfirmation()
+    {
+        await using var host = await WorkspaceTestHost.StartAsync();
+        using var browser = host.Browser();
+        using var signIn = await browser.GetAsync("/__test/signin/alice");
+        var entry = await Html(browser, "/operations/work/vouchers/new");
+        var fields = Fields(entry, "/operations/work/vouchers/review");
+        fields["body.voucherDate"] = Regex.Match(entry, "name=\"body.voucherDate\" value=\"([^\"]+)\"").Groups[1].Value;
+        fields["body.lines.__count"] = "2";
+        fields["body.lines.0.__present"] = fields["body.lines.1.__present"] = "true";
+        fields["body.lines.0.accountCode"] = "1001";
+        fields["body.lines.1.accountCode"] = "3101";
+        fields["body.lines.0.summary"] = "隔离回单";
+        fields["body.lines.0.debit"] = fields["body.lines.1.credit"] = "10";
+        fields["body.lines.0.credit"] = fields["body.lines.1.debit"] = "0";
+        var key = Guid.NewGuid();
+        fields["EvidenceUpload"] = $"{key}:{Guid.Empty}";
+        using var body = new MultipartFormDataContent();
+        foreach (var (name, value) in fields) body.Add(new StringContent(value), name);
+        var data = "%PDF-test"u8.ToArray();
+        body.Add(new ByteArrayContent(data), $"EvidenceUpload-{key}", "fixture.pdf");
+        using var review = await browser.SendAsync(new(HttpMethod.Post, "https://web.test/operations/work/vouchers/review") { Content = body });
+        var reviewHtml = WebUtility.HtmlDecode(await review.Content.ReadAsStringAsync());
+        Assert.AreEqual(HttpStatusCode.OK, review.StatusCode, Regex.Match(reviewHtml, "role=\"alert\"[^>]*>([^<]+)").Groups[1].Value);
+        Assert.Contains("fixture.pdf", reviewHtml);
+        Assert.IsEmpty(host.Backend.Commerce.OperationWrites);
+        var confirm = Fields(reviewHtml, "/operations/work/vouchers/execute");
+        confirm["Confirmed"] = "true";
+        using var result = await Post(browser, "/operations/work/vouchers/execute", confirm);
+        Assert.AreEqual(HttpStatusCode.OK, result.StatusCode);
+        var write = host.Backend.Commerce.OperationWrites.Single();
+        Assert.AreEqual(10, write.Shop);
+        var document = write.Body!["documents"]![0]!;
+        Assert.AreEqual(key.ToString(), document["documentKey"]!.ToString());
+        Assert.AreEqual(Convert.ToBase64String(data), document["data"]!.ToString());
+        Assert.AreEqual("隔离回单", write.Body["lines"]![0]!["summary"]!.ToString());
     }
 
     [TestMethod]
