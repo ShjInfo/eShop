@@ -7,13 +7,14 @@ using Microsoft.AspNetCore.Antiforgery;
 
 namespace eShop.WebApp.Services.Maintenance;
 
-internal static class PlatformFeeWebEndpoints
+internal static partial class PlatformFeeWebEndpoints
 {
     private const string FinanceRoot = "/maintenance/platform-finance";
     private static bool CanFinance(WebWorkspace state) => state.IsPlatformAdmin || state.IsPlatformFinance;
 
     internal static void MapPlatformFeeWeb(this WebApplication app)
     {
+        app.MapPost("/maintenance/platform-finance/funds/{operation}", FundsFormAsync).RequireAuthorization();
         app.MapPost("/maintenance/platform-finance/journal/{operation}", JournalFormAsync).RequireAuthorization();
         app.MapPost("/maintenance/platform-finance/journal/recognize", async (HttpContext http,
             IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>

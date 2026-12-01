@@ -212,3 +212,28 @@ CROSS JOIN LATERAL (VALUES
     ('1229',o.other_assets),('2249',-o.other_liabilities),('4000',-o.equity)
 ) leg(account_code,balance)
 WHERE o.confirmed AND leg.balance<>0;
+
+CREATE TABLE IF NOT EXISTS platform_finance.bank_statement (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    bank_id bigint NOT NULL REFERENCES platform_finance.bank_account(id),
+    reference varchar(180) NOT NULL,
+    value_date date NOT NULL,
+    amount numeric(22,2) NOT NULL CHECK (amount<>0),
+    actor uuid NOT NULL,
+    imported_at timestamptz NOT NULL DEFAULT now(),
+    voucher text,
+    matched_by uuid,
+    matched_at timestamptz,
+    UNIQUE (bank_id,reference)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_platform_bank_statement_match
+    ON platform_finance.bank_statement(bank_id,voucher,value_date,(amount>0)) WHERE voucher IS NOT NULL;
+CREATE TABLE IF NOT EXISTS platform_finance.bank_statement_balance (
+    bank_id bigint NOT NULL REFERENCES platform_finance.bank_account(id),
+    month_start date NOT NULL,
+    opening numeric(22,2) NOT NULL,
+    closing numeric(22,2) NOT NULL,
+    actor uuid NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY(bank_id,month_start)
+);

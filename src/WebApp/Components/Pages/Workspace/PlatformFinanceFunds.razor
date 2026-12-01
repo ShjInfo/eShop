@@ -1,0 +1,158 @@
+@page "/maintenance/platform-finance/funds"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using System.Globalization
+@using System.Text.Json
+@using eShop.PlatformBilling
+@inject WebWorkspaceContext Workspace
+@inject eShop.WebApp.Services.Commerce.WebStoreClient Client
+
+<PageTitle>资金日记账 | 街商汇</PageTitle>
+<section class="workspace-panel platform-finance">
+    <h2>资金日记账</h2>
+    @if (error is not null) { <p role="alert" class="workspace-alert">@error</p> }
+    @if (data is { } book)
+    {
+        <form class="operation-form" method="get" action="@Root">
+            <label>统计月份 <input type="month" name="month" value="@book.Month" required /></label>
+            <label>对账银行账户
+                <select name="bankId">
+                    <option value="">请选择银行</option>
+                    @foreach (var bank in book.Banks)
+                    { <option value="@bank.Id" selected="@(book.BankId == bank.Id)">@bank.Label</option> }
+                </select>
+            </label>
+            <button class="workspace-button" type="submit">查询</button>
+        </form>
+        <p><a href="@($"/maintenance/platform-finance/journal?month={book.Month}")">查看凭证与总账试算</a></p>
+        @foreach (var (caption, balance, entries) in new[]
+        {
+            ("银行日记账", book.Bank, book.BankEntries), ("现金日记账", book.Cash, book.CashEntries)
+        })
+        {
+            <section>
+                <h3>@caption</h3>
+                <p>期初 @Money(balance.Opening) · 借方 @Money(balance.Debit) · 贷方 @Money(balance.Credit) · 期末 @Money(balance.Closing)</p>
+                @if (entries.Length == 0) { <p>当期无发生额。</p> }
+                else
+                {
+                    <div class="finance-scroll">
+                        <table>
+                            <thead><tr><th>日期</th><th>凭证</th><th>账户</th><th>借方</th><th>贷方</th></tr></thead>
+                            <tbody>
+                                @foreach (var row in entries)
+                                {
+                                    <tr><td>@row.Date.ToString("yyyy-MM-dd")</td>
+                                        <td><a href="@VoucherLink(row.Voucher, book.Month, row.Center)">@row.Voucher</a></td>
+                                        <td>@(book.Banks.FirstOrDefault(a => a.Id == row.BankId)?.Label ?? (row.BankId.HasValue ? "历史账户" : caption == "现金日记账" ? "库存现金" : "未分配银行账户"))</td>
+                                        <td>@Money(row.Debit)</td><td>@Money(row.Credit)</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        }
+        @if (book.BankId is { } bankId)
+        {
+            <section id="bank-statements">
+                <h3>银行流水与对账</h3>
+                <p role="status">@(book.Reconciled ? "对账一致" : "待对账") · 未匹配流水 @book.UnmatchedStatements 笔 · 未匹配账面发生 @book.UnmatchedBankEntries 笔 · 账面净发生 @Money(book.BankMovement)</p>
+                @if (book.StatementBalance is { } actual)
+                {
+                    <p>银行期初 @Money(actual.Opening) · 银行期末 @Money(actual.Closing) · 按账面发生推算 @Money(actual.Opening + book.BankMovement) · 差额 @Money(actual.Closing - actual.Opening - book.BankMovement)</p>
+                }
+                @if (admin)
+                {
+                    <details>
+                        <summary>导入银行流水</summary>
+                        <form class="operation-form" method="post" action="@(Root + "/import")" data-enhance="false">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="Month" value="@book.Month" /><input type="hidden" name="BankId" value="@bankId" />
+                            <label>流水 CSV <textarea name="Csv" rows="4" maxlength="65536" required placeholder="流水号,YYYY-MM-DD,带正负号的金额"></textarea></label>
+                            <label><input type="checkbox" name="Confirmed" value="true" required /> 已核对银行账户与导入流水</label>
+                            <button class="workspace-button" type="submit">导入流水</button>
+                        </form>
+                    </details>
+                    <details>
+                        <summary>核对银行余额</summary>
+                        <form class="operation-form" method="post" action="@(Root + "/balance")" data-enhance="false">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="Month" value="@book.Month" /><input type="hidden" name="BankId" value="@bankId" />
+                            <label>银行期初余额 <input name="Opening" type="number" step="0.01" value="@book.StatementBalance?.Opening.ToString(CultureInfo.InvariantCulture)" required /></label>
+                            <label>银行期末余额 <input name="Closing" type="number" step="0.01" value="@book.StatementBalance?.Closing.ToString(CultureInfo.InvariantCulture)" required /></label>
+                            <label><input type="checkbox" name="Confirmed" value="true" required /> 已与银行对账单核对</label>
+                            <button class="workspace-button" type="submit">保存余额并对账</button>
+                        </form>
+                    </details>
+                }
+                @foreach (var statement in book.Statements)
+                {
+                    var candidates = book.BankEntries.Where(entry => entry.BankId == bankId && entry.Date == statement.Date &&
+                        entry.Debit - entry.Credit == statement.Amount).ToArray();
+                    <section>
+                        <p>@statement.Date.ToString("yyyy-MM-dd") · @statement.Reference · @Money(statement.Amount)
+                            @if (statement.Voucher is { } linked)
+                            {
+                                var center = book.BankEntries.FirstOrDefault(row => row.Voucher == linked &&
+                                    row.BankId == statement.BankId && row.Date == statement.Date && row.Debit - row.Credit == statement.Amount)?.Center;
+                                <span> · 已关联 <a href="@VoucherLink(linked, book.Month, center)">@linked</a></span>
+                            }
+                        </p>
+                        @if (admin && statement.Voucher is null && candidates.Length > 0)
+                        {
+                            <form class="operation-form" method="post" action="@(Root + "/match")" data-enhance="false">
+                                <AntiforgeryToken />
+                                <input type="hidden" name="Month" value="@book.Month" /><input type="hidden" name="BankId" value="@bankId" />
+                                <input type="hidden" name="StatementId" value="@statement.Id" />
+                                <label>匹配凭证 <select name="Voucher" required>
+                                    <option value="">请选择凭证</option>
+                                    @foreach (var candidate in candidates) { <option value="@candidate.Voucher">@candidate.Voucher</option> }
+                                </select></label>
+                                <label><input type="checkbox" name="Confirmed" value="true" required /> 已逐笔核对流水和凭证</label>
+                                <button class="workspace-button" type="submit">确认匹配</button>
+                            </form>
+                        }
+                        else if (statement.Voucher is null) { <p>暂无符合本流水的已过账凭证。</p> }
+                    </section>
+                }
+            </section>
+        }
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery] public string? Month { get; set; }
+    [SupplyParameterFromQuery] public long? BankId { get; set; }
+    private const string Root = "/maintenance/platform-finance/funds";
+    private PlatformFundsJournal? data;
+    private string? error;
+    private bool admin;
+    private static string Money(decimal amount) => amount.ToString("N2", CultureInfo.InvariantCulture);
+    private static string VoucherLink(string voucher, string month, string? center) => voucher.StartsWith("PGV-", StringComparison.Ordinal)
+        ? (center is null or "hq" ? $"/maintenance/platform-finance/journal?month={month}#voucher-{voucher[4..]}"
+            : $"/maintenance/responsibility-centers?month={month}#payable-vouchers")
+        : voucher.StartsWith("PFE-", StringComparison.Ordinal) ? $"/maintenance/platform-finance/expenses?month={month}#centers"
+        : $"/maintenance/platform-finance/reconciliation?month={month}#vouchers";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        data = null;
+        error = null;
+        var state = await Workspace.GetAsync();
+        admin = state.IsPlatformAdmin;
+        if (!admin && !state.IsPlatformFinance) { error = "当前账号没有平台财务权限。"; return; }
+        try
+        {
+            var selected = string.IsNullOrWhiteSpace(Month)
+                ? DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM", CultureInfo.InvariantCulture) : Month;
+            var query = $"month={Uri.EscapeDataString(selected)}" + (BankId is { } bank ? $"&bankId={bank}" : "");
+            data = (await Client.MaintenanceAsync($"api/platform/fee-report/accounting/funds?{query}"))?.Deserialize<PlatformFundsJournal>(
+                new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            if (data is null) error = "资金日记账暂不可用。";
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or JsonException or TaskCanceledException)
+        { error = "资金日记账暂不可用，请稍后刷新。"; }
+    }
+}

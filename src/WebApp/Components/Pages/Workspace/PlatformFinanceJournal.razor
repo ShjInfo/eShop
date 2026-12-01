@@ -156,7 +156,7 @@
         }
         @foreach (var voucher in page.Vouchers.Where(v => !Print || v.State == "posted" && (!VoucherId.HasValue || v.Id == VoucherId)))
         {
-            <article class="finance-step journal-voucher">
+            <article class="finance-step journal-voucher" id="@($"voucher-{voucher.Id:D}")">
                 <h3>@voucher.Summary</h3>
                 <p>@(voucher.State == "posted" ? "已过账" : "草稿") · @Date(voucher.PostingDate) · @DisplayVoucherNumber(voucher.Id)</p>
                 @if (voucher.SourceReference is { } source) { <p>来源编号 @source</p> }
