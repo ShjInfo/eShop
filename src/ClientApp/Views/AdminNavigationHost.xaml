@@ -144,6 +144,7 @@
                         <Label.Triggers>
                             <DataTrigger TargetType="Label" Binding="{Binding IsCommunityCaptain}" Value="True"><Setter Property="Text" Value="小区维护" /></DataTrigger>
                             <DataTrigger TargetType="Label" Binding="{Binding IsPlatformAdmin}" Value="True"><Setter Property="Text" Value="平台维护" /></DataTrigger>
+                            <DataTrigger TargetType="Label" Binding="{Binding IsPlatformFinance}" Value="True"><Setter Property="Text" Value="平台维护" /></DataTrigger>
                         </Label.Triggers>
                     </Label>
                     <SearchBar Grid.Row="1" Placeholder="搜索功能" Text="{Binding SearchText}" IsVisible="{Binding IsExpanded}" MaxLength="100"

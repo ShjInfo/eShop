@@ -67,7 +67,9 @@ internal static class PlatformFeeReports
         if (await FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
         if (!TryMonth(month, out var period)) return InvalidMonth();
         var next = period.AddMonths(1);
-        var counts = IdentityCustomerDirectory.RegistrationCountAsync(next, http, clients, config, ct);
+        var counts = http.User.IsInRole(eShop.ServiceDefaults.SystemAdministrator.Role)
+            ? IdentityCustomerDirectory.RegistrationCountAsync(next, http, clients, config, ct)
+            : null;
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
         District[] districts;
         Shop[] shops;
@@ -79,8 +81,8 @@ internal static class PlatformFeeReports
             districts = (await rows.ReadAsync<District>()).ToArray();
             shops = (await rows.ReadAsync<Shop>()).ToArray();
         }
-        var customers = await counts;
-        if (customers is null) return Results.Problem("注册客户统计暂不可用，请稍后刷新。", statusCode: 503);
+        var customers = counts is null ? null : await counts;
+        if (counts is not null && customers is null) return Results.Problem("注册客户统计暂不可用，请稍后刷新。", statusCode: 503);
 
         var logger = logs.CreateLogger("PlatformFeeReports");
         var details = new PlatformFeeShop[shops.Length];
@@ -103,19 +105,20 @@ internal static class PlatformFeeReports
             .Select(value => Guid.TryParse(value, out var id) ? id : Guid.Empty)
             .Where(id => id != Guid.Empty).Distinct().Select(id => (Person: id, District: d.Id)))
             .ToLookup(pair => pair.Person, pair => pair.District);
-        var customerCounts = customers.People.Select(person => memberships[person].SingleOrDefaultIfUnique())
+        var customerCounts = customers?.People.Select(person => memberships[person].SingleOrDefaultIfUnique())
             .Where(id => id != Guid.Empty).GroupBy(id => id).ToDictionary(g => g.Key, g => g.Count());
-        customerCounts[Guid.Empty] = customers.Total - customerCounts.Values.Sum();
+        if (customers is not null && customerCounts is not null)
+            customerCounts[Guid.Empty] = customers.Total - customerCounts.Values.Sum();
         var shopGroups = shops.Zip(details).ToLookup(row => row.First.DistrictId ?? Guid.Empty);
         var names = districts.ToDictionary(d => d.Id, d => d.Name);
         foreach (var group in shopGroups)
             names.TryAdd(group.Key, group.First().First.DistrictName ?? "未归属小区");
         names.TryAdd(Guid.Empty, "未归属小区");
         var summaries = names.OrderBy(p => p.Key == Guid.Empty).ThenBy(p => p.Value, StringComparer.CurrentCulture)
-            .Select(p => Summary(p.Key, p.Value, customerCounts.GetValueOrDefault(p.Key),
+            .Select(p => Summary(p.Key, p.Value, customerCounts?.GetValueOrDefault(p.Key),
                 shopGroups[p.Key].Select(row => row.Second).ToArray())).ToArray();
         return Results.Ok(new PlatformFeeReport(period.ToString("yyyy-MM", CultureInfo.InvariantCulture),
-            Summary(Guid.Empty, "全平台合计", customers.Total, details) with { Shops = [] }, summaries));
+            Summary(Guid.Empty, "全平台合计", customers?.Total, details) with { Shops = [] }, summaries));
     }
 
     private static Guid SingleOrDefaultIfUnique(this IEnumerable<Guid> values)
@@ -126,7 +129,7 @@ internal static class PlatformFeeReports
         return items.MoveNext() ? Guid.Empty : id;
     }
 
-    private static PlatformFeeSummary Summary(Guid id, string name, int customers, PlatformFeeShop[] shops) =>
+    private static PlatformFeeSummary Summary(Guid id, string name, int? customers, PlatformFeeShop[] shops) =>
         new(id, name, shops.Length, customers, shops.Sum(s => s.NetSales ?? 0), shops.Sum(s => s.TransactionFee ?? 0),
             shops.Sum(s => s.ToolFee ?? 0), shops.Sum(s => s.Estimated ?? 0), shops.Sum(s => s.Receivable ?? 0),
             shops.Sum(s => s.Received), shops.Sum(s => s.Outstanding ?? 0),

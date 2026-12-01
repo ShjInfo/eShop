@@ -114,7 +114,9 @@ public partial class AdminNavigationHost : ContentView
         owner.Content = null;
         var navigation = CreateNavigation();
         owner.Content = new AdminNavigationHost(owner, editor, navigation,
-            key => NavigateAsync(navigation, key, CurrentShopId(owner),
+            key => owner is PlatformExpensesView finance && finance.CanSwitchFinanceSection(key)
+                ? finance.SwitchFinanceSectionAsync(key)
+                : NavigateAsync(navigation, key, CurrentShopId(owner),
                 owner.BindingContext is ShopOperationsViewModel { SelectedShop.Direct: true } ||
                 owner is ShopPurchasingView { DirectShop: true } or ShopFinancePage { DirectShop: true } or ShopBackupView {DirectShop:true},
                 (owner as ShopFinancePage)?.CurrentHelpContext), section, navigateCurrent);
@@ -248,7 +250,7 @@ public partial class AdminNavigationHost : ContentView
         var shell = Shell.Current as AppShell;
         var maintenance=Shell.Current?.CurrentItem?.CurrentItem?.CurrentItem?.Route=="PlatformMaintenance";
         _navigation.ConfigureAccess(shell?.IsPlatformAdmin == true, !maintenance&&shell?.IsShopAdmin == true, !maintenance&&shell?.ShopStaffOnly == true,
-            captain:maintenance&&shell?.IsCommunityCaptain==true);
+            captain:maintenance&&shell?.IsCommunityCaptain==true, finance:maintenance&&shell?.IsPlatformFinance==true);
         _navigation.RestoreExpanded(DesktopSidebarExpanded);
         if (_currentSection is not null)
             _navigation.SetCurrentSection(_currentSection, revealGroup: false);
@@ -365,7 +367,8 @@ public partial class AdminNavigationHost : ContentView
             ||key==AdminNavigationViewModel.SystemMaintenanceGroupKey||key==AdminNavigationViewModel.CustomerGroupKey
             ||key==AdminNavigationViewModel.ShopProductGroupKey||key==AdminNavigationViewModel.ShopOrderGroupKey
             ||key==AdminNavigationViewModel.ShopFinanceGroupKey||key==AdminNavigationViewModel.ShopCustomerGroupKey
-            ||key==AdminNavigationViewModel.ShopPromotionGroupKey||key==AdminNavigationViewModel.PlatformAffairsGroupKey||key==AdminNavigationViewModel.CommunityGroupKey)
+            ||key==AdminNavigationViewModel.ShopPromotionGroupKey||key==AdminNavigationViewModel.PlatformAffairsGroupKey||key==AdminNavigationViewModel.CommunityGroupKey
+            ||key==AdminNavigationViewModel.PlatformFinanceGroupKey)
         {
             // The group header is synthetic; it never appears in VisibleItems.
             if (!_navigation.MenuItems.Any(item => item.Key == key))
@@ -380,6 +383,15 @@ public partial class AdminNavigationHost : ContentView
             else if(key==AdminNavigationViewModel.ShopFinanceGroupKey)_navigation.ToggleShopFinanceGroup();
             else if(key==AdminNavigationViewModel.ShopCustomerGroupKey)_navigation.ToggleShopCustomerGroup();
             else if(key==AdminNavigationViewModel.ShopPromotionGroupKey)_navigation.ToggleShopPromotionGroup();
+            else if(key==AdminNavigationViewModel.PlatformFinanceGroupKey)
+            {
+                _navigation.TogglePlatformFinanceGroup();
+                if (!_navigation.IsNarrow)
+                {
+                    _desktopSidebarExpanded = _navigation.IsExpanded;
+                    SavePreference(SidebarExpandedPreference, _navigation.IsExpanded);
+                }
+            }
             else _navigation.TogglePlatformAffairsGroup();
             return;
         }

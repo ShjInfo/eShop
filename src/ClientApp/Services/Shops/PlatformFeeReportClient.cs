@@ -14,6 +14,10 @@ public sealed partial class ShopRegistrationService
         SendAsync(HttpMethod.Get, "?month=" + Uri.EscapeDataString(month), null,
             PlatformFeeReportJson.Default.PlatformFeeReport, ct, "api/platform/fee-report");
 
+    internal Task<PlatformLedgerMonthStatus> ReadPlatformLedgerMonthAsync(string month, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, "/status?month=" + Uri.EscapeDataString(month), null,
+            PlatformFeeReportJson.Default.PlatformLedgerMonthStatus, ct, "api/governance/ledger");
+
     internal Task<PlatformOpeningStatus> ReadPlatformOpeningAsync(CancellationToken ct) =>
         SendAsync(HttpMethod.Get, "/opening", null, PlatformFeeReportJson.Default.PlatformOpeningStatus, ct, AccountingRoot);
 
@@ -21,8 +25,8 @@ public sealed partial class ShopRegistrationService
         SendAsync(HttpMethod.Post, "/opening", JsonContent.Create(input, PlatformFeeReportJson.Default.PlatformOpeningInput),
             PlatformFeeReportJson.Default.Object, ct, AccountingRoot);
 
-    internal Task<PlatformFeeAccountingReport> ReadPlatformAccountingAsync(string month, int page, CancellationToken ct) =>
-        SendAsync(HttpMethod.Get, FormattableString.Invariant($"?month={Uri.EscapeDataString(month)}&page={page}"), null,
+    internal Task<PlatformFeeAccountingReport> ReadPlatformAccountingAsync(string month, int page, CancellationToken ct, int? shopId = null) =>
+        SendAsync(HttpMethod.Get, FormattableString.Invariant($"?month={Uri.EscapeDataString(month)}&page={page}") + (shopId.HasValue ? FormattableString.Invariant($"&shopId={shopId.Value}") : ""), null,
             PlatformFeeReportJson.Default.PlatformFeeAccountingReport, ct, AccountingRoot);
 
     internal Task RecordPlatformGroupBuyingReceiptAsync(long campaignId, int shopId, PlatformFeeReceipt input, CancellationToken ct) =>
@@ -51,6 +55,7 @@ public sealed partial class ShopRegistrationService
 }
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(PlatformLedgerMonthStatus))]
 [JsonSerializable(typeof(PlatformFeeReport))]
 [JsonSerializable(typeof(PlatformFeeAccountingReport))]
 [JsonSerializable(typeof(PlatformOpeningStatus))]

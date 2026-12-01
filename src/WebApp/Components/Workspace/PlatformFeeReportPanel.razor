@@ -177,7 +177,7 @@
         @if (receipts) { <td>@Money(row.Received)</td><td>@Money(row.Outstanding)</td> }
         else
         {
-            <td>@row.OpenedShops</td><td>@row.RegisteredCustomers</td><td>@Money(row.NetSales)</td><td>@Money(row.TransactionFee)</td>
+            <td>@row.OpenedShops</td><td>@(row.RegisteredCustomers?.ToString() ?? "仅管理员可见")</td><td>@Money(row.NetSales)</td><td>@Money(row.TransactionFee)</td>
             <td>@Money(row.ToolFee)</td><td>@Money(row.Estimated)</td><td>@Money(row.Receivable)</td><td>@row.MissingSales / @row.MissingToolStatus</td>
         }
     </text>;

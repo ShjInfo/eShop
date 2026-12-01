@@ -97,7 +97,7 @@
                     <h3 id="wb-scale-heading">平台规模</h3>
                     <dl class="finance-wb-metrics">
                         <div><dt>开店数量</dt><dd>@data.Total.OpenedShops</dd></div>
-                        <div><dt>注册用户数</dt><dd>@data.Total.RegisteredCustomers</dd></div>
+                        <div><dt>注册用户数</dt><dd>@(data.Total.RegisteredCustomers?.ToString() ?? "仅管理员可见")</dd></div>
                     </dl>
                 </section>
                 <section class="finance-wb-group" aria-labelledby="wb-groupbuy-heading">
@@ -178,7 +178,7 @@
             }
             <dl class="finance-totals" aria-label="平台财务摘要统计">
                 <div><dt>开店数量</dt><dd>@data.Total.OpenedShops</dd></div>
-                <div><dt>注册用户数</dt><dd>@data.Total.RegisteredCustomers</dd></div>
+                <div><dt>注册用户数</dt><dd>@(data.Total.RegisteredCustomers?.ToString() ?? "仅管理员可见")</dd></div>
                 <div><dt>计费营收</dt><dd>@Money(data.Total.NetSales)</dd></div>
                 <div><dt>预计收费</dt><dd>@Money(data.Total.Estimated)</dd></div>
                 <div><dt>应收</dt><dd>@Money(data.Total.Receivable)</dd></div>

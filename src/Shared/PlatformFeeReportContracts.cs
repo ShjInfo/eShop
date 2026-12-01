@@ -2,7 +2,7 @@ namespace eShop.PlatformBilling;
 
 public sealed record PlatformFeeReport(string Month, PlatformFeeSummary Total, PlatformFeeSummary[] Districts);
 
-public sealed record PlatformFeeSummary(Guid DistrictId, string Name, int OpenedShops, int RegisteredCustomers,
+public sealed record PlatformFeeSummary(Guid DistrictId, string Name, int OpenedShops, int? RegisteredCustomers,
     decimal NetSales, decimal TransactionFee, decimal ToolFee, decimal Estimated, decimal Receivable, decimal Received, decimal Outstanding,
     int MissingSales, int MissingToolStatus, int ChangedBillingBases, PlatformFeeShop[] Shops);
 

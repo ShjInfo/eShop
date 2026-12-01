@@ -7,7 +7,15 @@ namespace eShop.ClientApp;
 public partial class AppShell
 {
     public bool IsCommunityCaptain {get;private set;}
-    public bool CanMaintain=>IsPlatformAdmin||IsCommunityCaptain;
+    public bool IsPlatformFinance { get; private set; }
+    public bool CanMaintain=>IsPlatformAdmin||IsPlatformFinance||IsCommunityCaptain;
+    private void FinanceAccess(bool value)
+    {
+        if (IsPlatformFinance == value) return;
+        IsPlatformFinance = value;
+        OnPropertyChanged(nameof(IsPlatformFinance));
+        OnPropertyChanged(nameof(CanMaintain));
+    }
     private CustomerContext.Scope _maintenanceAccount;
     private CancellationTokenSource _maintenanceRequest=new();
     private Task _maintenanceRefresh=Task.CompletedTask;
@@ -19,7 +27,7 @@ public partial class AppShell
     }
     private void ClearCommunityMaintenance()
     {
-        _maintenanceRequest.Cancel();_maintenanceAccount=null;_nextMaintenanceRefresh=default;CaptainAccess(false);
+        _maintenanceRequest.Cancel();_maintenanceAccount=null;_nextMaintenanceRefresh=default;CaptainAccess(false);FinanceAccess(false);
     }
     internal Task RefreshMaintenanceAccessAsync(bool force=false)
     {
@@ -30,9 +38,9 @@ public partial class AppShell
         if(account!=_maintenanceAccount)
         {
             _maintenanceRequest.Cancel();_maintenanceRequest.Dispose();_maintenanceRequest=new();
-            _maintenanceAccount=account;_maintenanceRefresh=Task.CompletedTask;_nextMaintenanceRefresh=default;CaptainAccess(false);
+            _maintenanceAccount=account;_maintenanceRefresh=Task.CompletedTask;_nextMaintenanceRefresh=default;CaptainAccess(false);FinanceAccess(false);
         }
-        if(!account.IsAuthenticated){CaptainAccess(false);return Task.CompletedTask;}
+        if(!account.IsAuthenticated){CaptainAccess(false);FinanceAccess(false);return Task.CompletedTask;}
         if(!_maintenanceRefresh.IsCompleted)return _maintenanceRefresh;
         if(!force&&DateTimeOffset.UtcNow<_nextMaintenanceRefresh)return Task.CompletedTask;
         _nextMaintenanceRefresh=DateTimeOffset.UtcNow.AddSeconds(10);
@@ -44,10 +52,10 @@ public partial class AppShell
         {
             var access=await service.CommunityAsync<CommunityAccess>("/access",ct);
             ct.ThrowIfCancellationRequested();if(!customers.IsCurrent(account))return;
-            SetPlatformAdmin(access.Admin);CaptainAccess(access.Captain);
+            SetPlatformAdmin(access.Admin);CaptainAccess(access.Captain);FinanceAccess(access.Admin || access.Finance);
         }
         catch(OperationCanceledException)when(ct.IsCancellationRequested){}
         catch(Exception error)when(error is not OutOfMemoryException)
-        {if(customers.IsCurrent(account))CaptainAccess(false);}
+        {if(customers.IsCurrent(account)){CaptainAccess(false);FinanceAccess(false);}}
     }
 }

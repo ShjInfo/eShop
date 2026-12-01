@@ -87,7 +87,7 @@ internal sealed class PlatformFeeReportView : VerticalStackLayout
         }
     }
 
-    private static View Section(PlatformFeeReport data, bool receipts)
+    internal static View Section(PlatformFeeReport data, bool receipts)
     {
         var heading = receipts ? "实收" : "应收";
         var section = new VerticalStackLayout { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
@@ -115,7 +115,7 @@ internal sealed class PlatformFeeReportView : VerticalStackLayout
         return section;
     }
 
-    private static void ShowShops(VerticalStackLayout detail, PlatformFeeSummary district, string heading, bool receipts)
+    internal static void ShowShops(VerticalStackLayout detail, PlatformFeeSummary district, string heading, bool receipts)
     {
         detail.Add(BusinessPageTypography.Section($"{district.Name} · 逐店{heading}明细"));
         if (district.Shops.Length == 0)
@@ -137,7 +137,7 @@ internal sealed class PlatformFeeReportView : VerticalStackLayout
     private static void AddSummaryRow(Grid grid, PlatformFeeSummary row, View name, bool receipts, bool total = false)
     {
         string[] values = receipts ? [Money(row.Received), Money(row.Outstanding)]
-            : [row.OpenedShops.ToString(), row.RegisteredCustomers.ToString(), Money(row.NetSales),
+            : [row.OpenedShops.ToString(), row.RegisteredCustomers?.ToString() ?? "仅管理员可见", Money(row.NetSales),
                 Money(row.TransactionFee), Money(row.ToolFee), Money(row.Estimated), Money(row.Receivable),
                 $"{row.MissingSales} / {row.MissingToolStatus}"];
         AddRow(grid, [name, ..values.Select(value => Cell(value, true, total))], total);

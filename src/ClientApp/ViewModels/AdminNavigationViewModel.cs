@@ -15,7 +15,7 @@ public partial class AdminNavigationItem(string key,string title,string compactT
         AdminNavigationViewModel.ShopGroupKey => "\uf54e",
         AdminNavigationViewModel.ShopProductGroupKey => "\uf1b2",
         AdminNavigationViewModel.ShopOrderGroupKey => "\uf03a",
-        AdminNavigationViewModel.ShopFinanceGroupKey or "platform-expenses" => "\uf09d",
+        AdminNavigationViewModel.ShopFinanceGroupKey or AdminNavigationViewModel.PlatformFinanceGroupKey => "\uf09d",
         AdminNavigationViewModel.ShopCustomerGroupKey or AdminNavigationViewModel.CustomerGroupKey => "\uf0c0",
         AdminNavigationViewModel.ShopPromotionGroupKey => "\uf0a1",
         AdminNavigationViewModel.PlatformAffairsGroupKey => "\uf0ac",
@@ -59,12 +59,14 @@ public sealed class AdminNavigationExpansionState
 {
     private readonly Action<string, bool> _save;
     private bool _platformAffairsExpanded;
+    private bool _platformFinanceExpanded;
     private bool _communityExpanded;
     private bool _shopExpanded, _productTemplateExpanded, _systemMaintenanceExpanded, _customerExpanded, _shopProductExpanded, _shopOrderExpanded, _shopFinanceExpanded, _shopCustomerExpanded, _shopPromotionExpanded;
 
     public AdminNavigationExpansionState(Func<string, bool, bool> load=null, Action<string, bool> save=null)
     {
         _save=save;
+        _platformFinanceExpanded=load?.Invoke("AdminPlatformFinanceExpanded",true)??true;
         _communityExpanded=load?.Invoke("AdminCommunityGroupExpanded",true)??true;
         _platformAffairsExpanded=load?.Invoke("AdminPlatformAffairsExpanded",true)??true;
         _shopExpanded=load?.Invoke("AdminShopGroupExpanded",true)??true;
@@ -78,6 +80,7 @@ public sealed class AdminNavigationExpansionState
         _shopPromotionExpanded=load?.Invoke("AdminShopPromotionGroupExpanded",true)??true;
     }
 
+    public bool PlatformFinanceExpanded { get=>_platformFinanceExpanded; set=>Set(ref _platformFinanceExpanded,value,"AdminPlatformFinanceExpanded"); }
     public bool ShopExpanded { get=>_shopExpanded; set=>Set(ref _shopExpanded,value,"AdminShopGroupExpanded"); }
     public bool PlatformAffairsExpanded { get=>_platformAffairsExpanded; set=>Set(ref _platformAffairsExpanded,value,"AdminPlatformAffairsExpanded"); }
     public bool ProductTemplateExpanded { get=>_productTemplateExpanded; set=>Set(ref _productTemplateExpanded,value,"AdminProductTemplateGroupExpanded"); }
@@ -101,6 +104,13 @@ public sealed class AdminNavigationExpansionState
 public partial class AdminNavigationViewModel : ObservableObject
 {
     private readonly AdminNavigationExpansionState _expansionState;
+    public const string PlatformFinanceGroupKey = "platform-finance";
+    internal const string PlatformFinanceGroupTitle = "平台财务";
+    internal static bool IsPlatformFinanceSection(string key) => key?.StartsWith("platform-finance-", StringComparison.Ordinal) == true;
+    private readonly AdminNavigationItem _platformFinanceGroup = new(PlatformFinanceGroupKey, PlatformFinanceGroupTitle, "财务", "");
+    [ObservableProperty] private bool _isPlatformFinanceExpanded = true;
+    internal void TogglePlatformFinanceGroup() { if (!IsExpanded) { ToggleSidebar(); IsPlatformFinanceExpanded = true; } else IsPlatformFinanceExpanded = !IsPlatformFinanceExpanded; }
+    partial void OnIsPlatformFinanceExpandedChanged(bool value) { _expansionState.PlatformFinanceExpanded = value; UpdateItems(); }
     public const string PlatformAffairsGroupKey="shop-platform-affairs";
     private readonly AdminNavigationItem _platformAffairsGroup=new(PlatformAffairsGroupKey,"平台事务","平台","");
     [ObservableProperty] private bool _isPlatformAffairsExpanded=true;
@@ -157,8 +167,9 @@ public partial class AdminNavigationViewModel : ObservableObject
     [ObservableProperty] private string _searchText="";
     [ObservableProperty] private string _selectedKey="logs";
     [ObservableProperty] private IReadOnlyList<AdminNavigationItem> _visibleItems=Array.Empty<AdminNavigationItem>();
-    public bool IsAuthorized=>IsPlatformAdmin||IsShopAdmin||IsCommunityCaptain;
-    public string RoleDescription=>IsPlatformAdmin ? "平台维护" : IsCommunityCaptain?"小区维护":"店铺经营配置";
+    [ObservableProperty] private bool _isPlatformFinance;
+    public bool IsAuthorized=>IsPlatformAdmin||IsPlatformFinance||IsShopAdmin||IsCommunityCaptain;
+    public string RoleDescription=>IsPlatformFinance ? "平台维护" : IsCommunityCaptain?"小区维护":"店铺经营配置";
     public string CurrentTitle=>_items.FirstOrDefault(x=>x.Key==SelectedKey)?.Title ?? "维护";
     public bool ShowCheckout=>IsAuthorized&&SelectedKey=="checkout";
     public bool ShowProductAttributes=>IsAuthorized&&SelectedKey == "product-attributes";
@@ -177,6 +188,7 @@ public partial class AdminNavigationViewModel : ObservableObject
     {
         _expansionState=expansionState??new();
         _isPlatformAffairsExpanded=_expansionState.PlatformAffairsExpanded;
+        _isPlatformFinanceExpanded=_expansionState.PlatformFinanceExpanded;
         _desktopExpanded=expanded;_isExpanded=expanded;
         _isShopGroupExpanded=_expansionState.ShopExpanded;
         _isProductTemplateGroupExpanded=_expansionState.ProductTemplateExpanded;
@@ -193,6 +205,7 @@ public partial class AdminNavigationViewModel : ObservableObject
     public void RestoreGroupExpansion()
     {
         IsPlatformAffairsExpanded=_expansionState.PlatformAffairsExpanded;
+        IsPlatformFinanceExpanded=_expansionState.PlatformFinanceExpanded;
         IsShopGroupExpanded=_expansionState.ShopExpanded;
         IsProductTemplateGroupExpanded=_expansionState.ProductTemplateExpanded;
         IsSystemMaintenanceGroupExpanded=_expansionState.SystemMaintenanceExpanded;
@@ -204,9 +217,9 @@ public partial class AdminNavigationViewModel : ObservableObject
         IsShopCustomerGroupExpanded=_expansionState.ShopCustomerExpanded;
         IsShopPromotionGroupExpanded=_expansionState.ShopPromotionExpanded;
     }
-    public void ConfigureAccess(bool platform,bool shop,bool staffOnly=false,bool captain=false)
+    public void ConfigureAccess(bool platform,bool shop,bool staffOnly=false,bool captain=false,bool finance=false)
     {
-        IsPlatformAdmin=platform;IsShopAdmin=shop;IsCommunityCaptain=captain;
+        IsPlatformAdmin=platform;IsShopAdmin=shop;IsCommunityCaptain=captain;IsPlatformFinance=platform||finance;
         List<AdminNavigationItem> items=[];
         if(shop)items.Add(new("shop-home","经营首页","首页",""));
         if(platform)
@@ -227,7 +240,6 @@ public partial class AdminNavigationViewModel : ObservableObject
             items.Add(new("message-settings","私信设置","私信","系统维护","MessageSettings"));
             items.Add(new("festival-calendar","节日日历与街图创作","节日","系统维护","FestivalCalendar"));
             items.Add(new("financial-advisors","财务顾问登记","顾问","系统维护","FinancialAdvisorDirectory"));
-            items.Add(new("platform-expenses","平台财务","财务","","PlatformExpenses"));
             items.Add(new("community-expenses","小区财务","财务","小区管理","CommunityExpenses"));
             items.Add(new("community-districts","小区列表","列表","小区管理","CommunityCaptainWorkspace?section=辖区与任命&mode=list"));
             items.Add(new("community-create","增加小区","增加","小区管理","CommunityCaptainWorkspace?section=辖区与任命&mode=create"));
@@ -235,6 +247,18 @@ public partial class AdminNavigationViewModel : ObservableObject
             items.Add(new("community-composition","店铺归属","店铺","小区管理","CommunityCaptainWorkspace?section=辖区与任命&mode=shops"));
             items.Add(new("ledger-recognition-rules","账单识别规则","识别","系统维护","LedgerRecognitionRules"));
         }
+        if (IsPlatformFinance)
+        {
+            AddFinance("workbench", "财务工作台", "总览");
+            AddFinance("books", "建账与期初", "期初");
+            AddFinance("billing", "收费与出账", "出账");
+            AddFinance("receipts", "收款与核销", "收款");
+            AddFinance("expenses", "支出与责任中心", "支出");
+            AddFinance("reconciliation", "对账与凭证", "对账");
+            AddFinance("close", "月结与账本", "月结");
+        }
+        void AddFinance(string section, string title, string compact) =>
+            items.Add(new($"platform-finance-{section}", title, compact, PlatformFinanceGroupTitle, $"PlatformExpenses?financeSection={section}"));
         if(shop&&!staffOnly)
         {
             items.Add(new("shop-opening-management","开店与期初管理","期初","店铺管理","ShopOpeningManagement"));
@@ -352,6 +376,7 @@ public partial class AdminNavigationViewModel : ObservableObject
     public bool SetCurrentSection(string key, bool revealGroup=true)
     {
         if (!_items.Any(item => item.Key == key)) return false;
+        if (revealGroup && IsPlatformFinanceSection(key)) IsPlatformFinanceExpanded = true;
         if (revealGroup && _items.Any(item => item.Key == key && item.Group == "店铺管理"))
             IsShopGroupExpanded = true;
         if(revealGroup&&_items.Any(item=>item.Key==key&&item.Group=="商品模板"))IsProductTemplateGroupExpanded=true;
@@ -396,7 +421,17 @@ public partial class AdminNavigationViewModel : ObservableObject
         var shops=items.Where(item=>item.Group=="店铺管理").ToArray();
         var menu=new List<AdminNavigationItem>();
         menu.AddRange(items.Where(item=>item.Key=="shop-home"));
-        menu.AddRange(items.Where(item=>item.Key=="platform-expenses"));
+        var platformFinance = items.Where(item => item.Group == PlatformFinanceGroupTitle).ToArray();
+        if (platformFinance.Length > 0)
+        {
+            _platformFinanceGroup.IsGroupHeader = true;
+            _platformFinanceGroup.IsGroupExpanded = IsPlatformFinanceExpanded && IsExpanded;
+            _platformFinanceGroup.IsCompactDisplay = !IsExpanded;
+            _platformFinanceGroup.DisplayTitle = IsExpanded ? _platformFinanceGroup.Title : _platformFinanceGroup.CompactTitle;
+            SetChildren(_platformFinanceGroup, platformFinance);
+            _platformFinanceGroup.HasActiveChild = IsPlatformFinanceSection(SelectedKey);
+            menu.Add(_platformFinanceGroup);
+        }
         if(shops.Length>0)
         {
             // Search reveals matching children even when their accordion was closed.
@@ -541,7 +576,7 @@ public partial class AdminNavigationViewModel : ObservableObject
             _platformAffairsGroup.HasActiveChild=_items.Any(item=>item.Group=="平台事务"&&item.Key==SelectedKey);
             menu.Add(_platformAffairsGroup);
         }
-        menu.AddRange(items.Where(item=>item.Key is not ("shop-home" or "platform-expenses") &&
+        menu.AddRange(items.Where(item=>item.Key != "shop-home" && item.Group != PlatformFinanceGroupTitle &&
             item.Group!="店铺管理"&&item.Group!="商品模板"&&item.Group!="系统维护"&&item.Group!="客户管理"&&item.Group!="小区管理"&&item.Group!="商品管理"&&item.Group!="订单管理"&&item.Group!="财务管理"&&item.Group!="店铺客户管理"&&item.Group!="促销活动"&&item.Group!="平台事务"));
         // Do not replace the layout containing the button that is handling Clicked.
         if (!MenuItems.SequenceEqual(menu))

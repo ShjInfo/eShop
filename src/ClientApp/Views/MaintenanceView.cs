@@ -30,7 +30,7 @@ public sealed class MaintenanceView : ContentPageBase
         {
             if(Shell.Current is not AppShell shell)return;
             await shell.RefreshMaintenanceAccessAsync(force:true);ct.ThrowIfCancellationRequested();if(!_customers.IsCurrent(account))return;
-            if(_host is {} host){host.RefreshAccess();host.SetPageHeader("维护",shell.IsPlatformAdmin?"平台维护":"小区维护");}
+            if(_host is {} host){host.RefreshAccess();host.SetPageHeader("维护",shell.IsPlatformAdmin||shell.IsPlatformFinance?"平台维护":"小区维护");}
             if(!shell.CanMaintain){_body.Add(BusinessPageTypography.Body("当前账号没有维护权限。"));return;}
             if(shell.IsPlatformAdmin)
             {
@@ -52,6 +52,9 @@ public sealed class MaintenanceView : ContentPageBase
             }
             else
             {
+                if (shell.IsPlatformFinance)
+                    _body.Add(Open("财务工作台", "PlatformExpenses"));
+                if (!shell.IsCommunityCaptain) return;
                 _body.Add(Open("小区财务 · 已付支出凭证","CommunityExpenses"));
                 var snapshot=await _service.CommunityAsync<CommunitySnapshot>("",ct);
                 ct.ThrowIfCancellationRequested();if(!_customers.IsCurrent(account))return;
