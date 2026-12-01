@@ -1,0 +1,30 @@
+@inject IHttpClientFactory Clients
+@inject WebWorkspaceContext Workspace
+<header class="product-detail-heading" aria-label="商品详情">
+    <div class="product-detail-shop-actions" role="group" aria-label="商品所属店铺">
+    <a class="product-detail-shop" href="@($"/shops/{ShopId}")" aria-label="查看商品所属店铺信息">@name</a>
+    @if(!AlreadyInShop&&state?.BrowseShop?.Id!=ShopId){
+        @if(state?.SignedIn==true){
+            <form method="post" action="/context/shop" data-enhance="false"><AntiforgeryToken />
+                <input type="hidden" name="kind" value="browse" /><input type="hidden" name="shopId" value="@ShopId" />
+                <input type="hidden" name="returnUrl" value="@($"/?shop={ShopId}&product={ProductId}")" />
+                <button class="product-detail-enter" type="submit" aria-label="进入商品所属店铺">进店</button>
+            </form>
+        }else{<a class="product-detail-enter" href="@($"/?shop={ShopId}&product={ProductId}")" aria-label="进入商品所属店铺">进店</a>}
+    }
+    </div>
+    <a class="product-detail-close" href="@CloseUrl" data-product-detail-close aria-label="关闭商品详情，保留当前店铺">×</a>
+</header>
+@code{
+    [Parameter]public int ShopId{get;set;}
+    [Parameter]public int ProductId{get;set;}
+    [Parameter]public bool AlreadyInShop{get;set;}
+    [Parameter]public string CloseUrl{get;set;}="/";
+    private string name="商品所属店铺";
+    private WebWorkspace? state;
+    protected override async Task OnParametersSetAsync(){
+        state=await Workspace.GetAsync();
+        try{name=(await WebPublicCards.ReadAsync<WebPublicShopCard>(Clients,$"api/public/cards/shops/{ShopId}"))?.Name??"商品所属店铺";}
+        catch(Exception failure)when(failure is WebWorkspaceException or HttpRequestException or TaskCanceledException){ }
+    }
+}

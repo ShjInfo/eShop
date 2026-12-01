@@ -4,7 +4,7 @@ namespace eShop.Identity.API.Controllers;
 [Route("api/identity/admin/accounts")]
 [Authorize(Policy="PlatformAdmin")]
 public sealed class AccountStatusController(ApplicationDbContext db,UserManager<ApplicationUser> users,PersistentAccountSessions sessions,
-    ILogger<AccountStatusController> logger):ControllerBase
+    ILogger<AccountStatusController> logger,IConfiguration configuration):ControllerBase
 {
     [HttpPut("{personGuid:guid}/status")]
     public async Task<IActionResult> SetStatus(Guid personGuid,AccountStatusRequest request,CancellationToken ct)
@@ -22,16 +22,28 @@ public sealed class AccountStatusController(ApplicationDbContext db,UserManager<
         return ChangeStatusAsync(userId,request,ct);
     }
 
-    private async Task<IActionResult> ChangeStatusAsync(string userId,AccountStatusRequest request,CancellationToken ct)
+    [HttpPut("/api/identity/internal/community-account-execution")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ExecuteCommunityDecision(eShop.ServiceDefaults.CommunityAccountExecution request,CancellationToken ct)
+    {
+        if(!Request.Headers.TryGetValue("X-Community-Execution",out var signature)||signature.Count!=1||
+            !request.Verify(configuration,signature.ToString(),DateTimeOffset.UtcNow))return Unauthorized();
+        var actor=await db.AccountPersonBindings.AsNoTracking().Where(x=>x.PersonGuid==request.Actor).Select(x=>x.UserId).SingleOrDefaultAsync(ct);
+        var target=await db.AccountPersonBindings.AsNoTracking().Where(x=>x.PersonGuid==request.Person).Select(x=>x.UserId).SingleOrDefaultAsync(ct);
+        if(actor is null||target is null)return NotFound(new{detail="团长或目标客户尚未关联身份账号。"});
+        return await ChangeStatusAsync(target,new(request.Active,request.Reason,null,request.DecisionId),ct,actor);
+    }
+
+    private async Task<IActionResult> ChangeStatusAsync(string userId,AccountStatusRequest request,CancellationToken ct,string delegatedActor=null)
     {
         Response.Headers.CacheControl="no-store";
         var reason=request.Reason?.Trim();
         if(request.OperationId==Guid.Empty)return BadRequest(new{detail="操作编号无效，请刷新客户列表。"});
         if(string.IsNullOrWhiteSpace(reason)||reason.Length>2000)
             return BadRequest(new{detail="必须填写状态变更理由（1 至 2000 字）。"});
-        var actorId=User.FindFirst("sub")?.Value??User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var actorId=delegatedActor??User.FindFirst("sub")?.Value??User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         var actor=string.IsNullOrWhiteSpace(actorId)?null:await users.FindByIdAsync(actorId);
-        if(actor is null||actor.LockoutEnd>DateTimeOffset.UtcNow||!await users.IsInRoleAsync(actor,SystemAdministrator.Role)
+        if(actor is null||actor.LockoutEnd>DateTimeOffset.UtcNow||(delegatedActor is null&&!await users.IsInRoleAsync(actor,SystemAdministrator.Role))
             ||!await users.IsInRoleAsync(actor,"Registered")||await users.IsInRoleAsync(actor,"Guests"))return Forbid();
         var operationId=request.OperationId??Guid.NewGuid();
         var attempted=false;

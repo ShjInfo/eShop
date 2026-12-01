@@ -1,6 +1,6 @@
 using System.Net.Http.Headers;
-using MimeKit;
 using MailKit.Security;
+using MimeKit;
 
 namespace eShop.Identity.API.Services;
 

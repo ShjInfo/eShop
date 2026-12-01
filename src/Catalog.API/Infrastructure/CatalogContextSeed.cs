@@ -75,6 +75,7 @@ public partial class CatalogContextSeed(
             logger.LogInformation("Seeded catalog with {NumItems} items", context.CatalogItems.Count());
             await context.SaveChangesAsync();
         }
+        await CatalogCategoryTemplateSeed.EnsureAsync(context);
     }
 
     private class CatalogSourceEntry

@@ -10,6 +10,7 @@ public sealed class ProfileRoleCaptionConverter : IValueConverter
         var text=value?.ToString()??"";
         var roles=text.Split([',',';','|'],StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if(roles.Contains("PlatformAdministrators")||roles.Contains("Administrators"))return "平台管理员";
+        if(roles.Contains(eShop.Community.CommunityCaptainRole.SystemName))return eShop.Community.CommunityCaptainRole.Name;
         if(roles.Contains("Investors"))return "投资人";
         if(roles.Contains("ShopAdministrator")||roles.Contains("ShopAdministrators"))return "商家";
         if(roles.Contains("Cashier"))return "收银员";

@@ -22,4 +22,5 @@ public partial class RegionPickerPage : ContentPage
             await Navigation.PopModalAsync();
         }
     }
+    private async void OnCancelClicked(object sender, EventArgs e) => await Navigation.PopModalAsync();
 }

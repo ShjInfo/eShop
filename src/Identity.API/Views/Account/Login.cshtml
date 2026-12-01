@@ -1,33 +1,36 @@
 @model LoginViewModel
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 
 <div class="login-page">
     @if (Model.EnableLocalLogin)
     {
-        <aside class="login-visual" aria-hidden="true">
-            <div class="login-visual-inner">
-                <p class="login-visual-kicker">街商汇</p>
-                <p class="login-visual-line">让每一家街边小店，都有自己的线上窗口。</p>
-            </div>
-        </aside>
+        <partial name="_AccountVisual" />
 
-        <section class="login-card" aria-labelledby="login-title">
+        <section class="login-card" aria-labelledby="login-title" lang="zh-CN">
             <div class="login-card-header">
-                <h1 id="login-title">Login</h1>
+                <h1 id="login-title">登录</h1>
             </div>
 
-            <form asp-route="Login" class="login-form">
+            <form asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl" method="post" class="login-form">
                 <input type="hidden" asp-for="ReturnUrl" />
-                <partial name="_ValidationSummary" />
+                @if (TempData["RegistrationSucceeded"] is true)
+                {
+                    <div class="alert alert-success" role="status">注册成功，请使用新账号登录。</div>
+                }
+                @if (ViewData.ModelState.TryGetValue(string.Empty, out var loginState) && loginState.Errors.Count > 0)
+                {
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                }
 
                 <div class="form-group">
-                    <label asp-for="Username"></label>
-                    <input class="form-control" placeholder="Username" asp-for="Username" autofocus>
+                    <label asp-for="Username">用户名</label>
+                    <input class="form-control" placeholder="请输入用户名" asp-for="Username" autofocus>
                     <span asp-validation-for="Username" class="field-validation-error"></span>
                 </div>
 
                 <div class="form-group">
-                    <label asp-for="Password"></label>
-                    <input type="password" class="form-control" placeholder="Password" asp-for="Password" autocomplete="off">
+                    <label asp-for="Password">密码</label>
+                    <input type="password" class="form-control" placeholder="请输入密码" asp-for="Password" autocomplete="off">
                     <span asp-validation-for="Password" class="field-validation-error"></span>
                 </div>
 
@@ -37,15 +40,17 @@
                         <div class="form-check">
                             <input class="form-check-input" asp-for="RememberLogin">
                             <label class="form-check-label" asp-for="RememberLogin">
-                                Remember me
+                                记住登录状态
                             </label>
                         </div>
                     </div>
                 }
 
-                <p class="login-hint">The default users are alice/bob, password: Pass123$</p>
-
-                <button class="btn btn-primary login-submit" name="button" value="login">Login</button>
+                <button class="btn btn-primary login-submit" name="button" value="login">登录</button>
+                <div class="auth-navigation">
+                    <p class="auth-switch">还没有账号？<a asp-route="WebRegistration" asp-route-returnUrl="@Model.ReturnUrl">立即注册</a></p>
+                    <a href="@Configuration["WebAppClient"]">取消</a>
+                </div>
             </form>
         </section>
     }

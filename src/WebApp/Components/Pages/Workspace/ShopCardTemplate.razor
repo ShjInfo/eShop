@@ -1,0 +1,32 @@
+@page "/operations/card-template"
+@attribute [Authorize]
+@layout Layout.OperationsLayout
+@inject WebWorkspaceContext Workspace
+@inject WebStoreClient Store
+@inject WebStoreContext Context
+@inject WebStoreForms Forms
+@using eShop.ShopCards
+<PageTitle>店铺名片模板 | 街商汇</PageTitle>
+<div class="workspace-page"><header class="workspace-page-heading"><h1>店铺装修 · 名片模板</h1><a href="/operations">返回经营</a></header>
+@if(error is not null){<p role="alert">@error</p>}
+@if(style is not null&&scope is not null){
+    @if(Saved){<p role="status">本店名片模板已保存。</p>}
+    <p>@scope.ShopName。选择模板后保存。小区临时节庆模板有效期间优先显示，到期恢复本店选择。</p>
+    <form method="post" action="/operations/card-template/save" data-enhance="false"><AntiforgeryToken />
+        <input type="hidden" name="Token" value="@Forms.Protect(scope,"card-style",style.Revision)" />
+        <CardTemplateGallery Selected="@style.TemplateId" />
+        <button type="submit" class="workspace-button primary">保存本店模板</button>
+    </form>
+}
+</div>
+@code{
+    [SupplyParameterFromQuery(Name="saved")]public bool Saved{get;set;}
+    private ShopCardStyle? style;private WebStoreScope? scope;private string? error;
+    protected override async Task OnInitializedAsync(){
+        try{
+            var state=await Workspace.GetAsync();
+            if(state.OperationShop is not{CanManage:true,Role:"Owner"} shop){error="请由店主选择本店后设置名片模板。";return;}
+            scope=new(Context.Account().Subject,shop.Id,shop.Name);style=await Store.CardStyleAsync(shop.Id);
+        }catch(Exception e)when(e is WebWorkspaceException or HttpRequestException or TaskCanceledException){error="暂时无法读取模板设置，请刷新重试。";}
+    }
+}

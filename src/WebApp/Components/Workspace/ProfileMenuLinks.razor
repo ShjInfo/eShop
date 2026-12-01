@@ -1,0 +1,15 @@
+<nav class="operations-menu" aria-label="我的功能" data-maintenance-menu>
+    <button type="button" class="maintenance-rail-search" data-maintenance-search-open title="展开并搜索菜单" aria-label="展开并搜索菜单"><WorkspaceMenuIcon Name="search" /></button>
+    <label class="maintenance-menu-search"><input type="search" placeholder="搜索菜单" aria-label="搜索我的菜单" data-maintenance-menu-search autocomplete="off" maxlength="80" /></label>
+    <p class="workspace-muted maintenance-menu-empty" role="status" hidden>没有匹配的菜单</p>
+    @foreach(var group in WebProfileNavigation.Groups){
+        <details class="operations-menu-group" open="@(group.Links.Any(x=>IsCurrent(x.Path)) || Path=="/profile")"><summary title="@group.Title" aria-label="@group.Title"><WorkspaceMenuIcon Name="@group.Title" /><span class="maintenance-menu-text">@group.Title</span></summary><div>
+            @foreach(var item in group.Links){var title=ShopId>0&&item.Path=="/discover"?"本店主页":item.Title;var url=ShopId>0&&item.Path=="/discover"?$"/?shop={ShopId}":item.Path;<a href="@url" title="@title" aria-label="@title" aria-current="@(IsCurrent(item.Path)?"page":null)"><WorkspaceMenuIcon Name="@item.Icon" /><span class="maintenance-menu-text">@title</span></a>}
+        </div></details>
+    }
+</nav>
+@code{
+    [Parameter]public string Path{get;set;}="";
+    [Parameter]public int ShopId{get;set;}
+    private bool IsCurrent(string target)=>WebProfileNavigation.IsCurrent(Path,target);
+}

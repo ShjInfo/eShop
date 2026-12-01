@@ -1,10 +1,10 @@
+using System.Net;
+using System.Net.Http.Json;
 using Dapper;
 using eShop.PlatformAdmin.API;
 using Microsoft.AspNetCore.TestHost;
-using Npgsql;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using System.Net;
-using System.Net.Http.Json;
+using Npgsql;
 
 namespace PlatformAdmin.UnitTests;
 

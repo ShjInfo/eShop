@@ -40,7 +40,27 @@ public sealed record PlatformCustomerSummary(
     [JsonIgnore]
     public string LastActivityAtText=>Time(LastActivityAt);
     [JsonIgnore]
-    public string RolesText=>Roles is {Length:>0}?string.Join("、",Roles):"—";
+    public string RolesText=>Roles is {Length:>0}?string.Join("、",Roles.Select(RoleCaption).Distinct()):"—";
+    public static string RoleCaption(string role)=>role?.ToUpperInvariant() switch
+    {
+        "REGISTERED"=>"注册客户",
+        "COMMUNITYCAPTAINS"=>"小区团长",
+        "PLATFORMADMINISTRATORS"=>"平台管理员",
+        "ADMINISTRATORS"=>"管理员",
+        "SHOPADMINISTRATOR" or "SHOPADMINISTRATORS"=>"商家",
+        "INVESTORS"=>"投资人",
+        "CASHIER"=>"收银员",
+        "ACCOUNTANT"=>"会计",
+        "PLATFORMLEDGERREADERS"=>"账本读者",
+        "GUESTS"=>"游客",
+        "FORUM MODERATORS"=>"社区版主",
+        "VENDORS"=>"供应商",
+        "SALESMANAGER"=>"销售经理",
+        "AFTERSALE"=>"售后服务",
+        "PLATFORMBUYERS"=>"平台采购",
+        "PLATFORMPROCUREMENTFINANCE"=>"平台采购财务",
+        _=>role
+    };
     [JsonIgnore]
     public IReadOnlyList<CustomerDetailPill> Details=>DetailDefinitions.Select(definition=>
         new CustomerDetailPill(definition.Title,string.IsNullOrWhiteSpace(definition.Value(this))?"—":definition.Value(this))).ToArray();

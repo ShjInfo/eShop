@@ -1,0 +1,119 @@
+@using eShop.Chat
+@inject NavigationManager Navigation
+@inject WebWorkspaceContext Workspace
+@inject WebStoreClient Store
+@inject WebStoreContext StoreContext
+@inject WebStoreForms Forms
+
+@if (signedIn)
+{
+    <WorkspaceSidebar Title="通讯录" MenuLabel="通讯录" Id="message-contacts-drawer" ShowHeading="false">
+        <div class="message-directory-tools">
+            <div class="message-directory-heading">
+                <span>通讯录</span>
+                <a href="/messages/contacts" data-contact-open class="message-directory-add" aria-label="添加联系人" title="添加联系人">＋</a>
+            </div>
+            <details class="message-actions-menu">
+                <summary aria-label="私信更多操作" title="私信更多操作">⋯</summary>
+                <nav aria-label="私信操作">
+                    <a href="/messages/chats">全部会话</a>
+                    <a href="/messages/compose?choose=true">正式信件</a>
+                    <a href="/messages/sent">最近发送</a>
+                    <a href="/messages/drafts">草稿箱</a>
+                    <a href="/messages">全部信件与通知</a>
+                    <a href="/messages/chats?history=true">历史店铺咨询</a>
+                    <a href="/messages/contacts">管理通讯录</a>
+                </nav>
+            </details>
+        </div>
+        <details class="contact-requests" data-contact-requests><summary>联系人申请 <span data-contact-request-count>0</span></summary><div data-contact-request-rows></div></details>
+        <nav class="operations-menu message-contacts" aria-label="联系人">
+            @if (contacts.Length > 0)
+            {
+                <label class="maintenance-menu-search"><input type="search" aria-label="搜索联系人"
+                    placeholder="搜索联系人" maxlength="80" autocomplete="off" data-contact-list-search /></label>
+            }
+            @if (unavailable)
+            {
+                <p class="workspace-muted" role="status">暂时无法加载联系人。</p>
+            }
+            else if (contacts.Length == 0)
+            {
+                <p class="workspace-muted">暂无联系人。</p>
+            }
+            else
+            {
+                <ul class="message-contacts-list">
+                    @foreach (var contact in contacts)
+                    {
+                        var url = contact.ContactId is { } id ? $"/messages/contacts/{id:D}/private" : $"/messages/{contact.ThreadId:D}";
+                        <li><a href="@url" aria-current="@(IsSelected(contact) ? "true" : null)" class="message-directory-entry">
+                            <span class="message-directory-heading">
+                                <strong>@contact.Name</strong>
+                                @if (contact.HasPresence)
+                                {
+                                    var presence = WebMessagePresence.Display(contact.LastSeenUtc);
+                                    <span class="message-directory-presence" data-message-presence="@(contact.ContactId ?? contact.ThreadId)" title="@presence.Label">
+                                        <span class="message-presence-light" data-state="@presence.State" role="img" aria-label="@presence.Label"></span>
+                                        <small data-message-last-seen hidden="@(presence.Elapsed is null)">@presence.Elapsed</small>
+                                    </span>
+                                }
+                            </span>
+                            @if (contact.MessageTimeUtc is { } time)
+                            {
+                                <span class="message-directory-summary">
+                                    @if (contact.Unread) { <span class="message-directory-unread" role="img" aria-label="有未读信件"></span> }
+                                    <span title="@contact.Preview">@contact.Preview</span>
+                                    <time datetime="@DateTime.SpecifyKind(time, DateTimeKind.Utc).ToString("O")">@DateTime.SpecifyKind(time, DateTimeKind.Utc).ToLocalTime().ToString("MM-dd HH:mm")</time>
+                                </span>
+                            }
+                        </a></li>
+                    }
+                </ul>
+                <p class="workspace-muted" role="status" data-contact-list-empty hidden>没有匹配的联系人。</p>
+            }
+        </nav>
+    </WorkspaceSidebar>
+    @if (presenceToken is not null)
+    {
+        <form hidden method="post" action="/messages/directory/presence" data-message-directory-presence>
+            <AntiforgeryToken />
+            <input type="hidden" name="Token" value="@presenceToken" />
+        </form>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public string Path { get; set; } = "";
+
+    private bool signedIn;
+    private bool unavailable;
+    private MessageDirectoryEntry[] contacts = [];
+    private Guid? selectedContact;
+    private string? presenceToken;
+
+    private bool IsSelected(MessageDirectoryEntry row) =>
+        (row.ContactId is { } id && (id == selectedContact ||
+            Path.StartsWith($"/messages/contacts/{id:D}/", StringComparison.OrdinalIgnoreCase))) ||
+        (row.ThreadId is { } thread && Path.Equals($"/messages/{thread:D}", StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        signedIn = (await Workspace.GetAsync()).SignedIn;
+        if (!signedIn) return;
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
+        if (query.TryGetValue("contact", out var value) && Guid.TryParse(value, out var selected))
+            selectedContact = selected;
+
+        try
+        {
+            presenceToken = Forms.Protect(StoreContext.Account(), "message-presence");
+            contacts = await Store.MessageDirectoryAsync();
+        }
+        catch (Exception error) when (error is WebWorkspaceException or HttpRequestException
+            or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            unavailable = true;
+        }
+    }
+}

@@ -2,8 +2,8 @@ using System.Data;
 using System.Globalization;
 using System.Security.Cryptography;
 using Dapper;
-using Npgsql;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace eShop.Shop.API;
 

@@ -1,0 +1,13 @@
+.platform-finance h2 { font-size: 16px; font-weight: 400; }
+.platform-finance h3 { font-size: 14px; }
+.platform-finance section section { margin-top: 24px; }
+.finance-controls, .finance-controls form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.finance-controls input { padding: 6px; font: inherit; }
+.finance-totals { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 12px; border: 1px solid #cbdacf; background: #eff6f2; font-size: 14px; }
+.finance-totals dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.finance-scroll { max-width: 100%; overflow-x: auto; }
+.platform-finance table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.platform-finance :is(th,td) { padding: 8px; border-bottom: 1px solid #dbe4e0; white-space: nowrap; text-align: right; }
+.platform-finance tr > :first-child { text-align: left; }
+.platform-finance tfoot { background: #eff6f2; font-size: 14px; font-weight: 700; }
+.platform-finance nav { margin-top: 10px; }

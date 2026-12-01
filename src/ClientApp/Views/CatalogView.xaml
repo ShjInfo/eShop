@@ -24,6 +24,7 @@
     </Shell.TitleView>
     <ContentPage.Resources>
         <ResourceDictionary>
+            <mct:IsStringNotNullOrEmptyConverter x:Key="CatalogHasText" />
 
             <animations:StoryBoard x:Key="ProductsAnimation" Target="{x:Reference Products}">
                 <animations:FadeInAnimation
@@ -40,51 +41,17 @@
         </EventTrigger>
     </ContentPage.Triggers>
     <Grid RowDefinitions="Auto,*">
-        <Grid IsVisible="{Binding IsShopMode}" ColumnDefinitions="56,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto"
-              ColumnSpacing="10" RowSpacing="3" Padding="12,8">
-            <Grid Grid.ColumnSpan="3" HeightRequest="72" BackgroundColor="{Binding StorefrontAccent}">
-                <Image Source="{Binding StorefrontCover}" Aspect="AspectFill" SemanticProperties.Description="店铺封面" />
-            </Grid>
-            <Grid Grid.Row="1" HeightRequest="48" WidthRequest="48" BackgroundColor="{Binding StorefrontAccent}">
-                <Label Text="{Binding ShopInitial}" IsVisible="{Binding UseShopInitial}" TextColor="White" FontSize="21"
-                       HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
-                <Image Source="{Binding StorefrontLogo}" Aspect="AspectFill" SemanticProperties.Description="店铺 Logo" />
-            </Grid>
-            <Label Grid.Row="1" Grid.Column="1" FontSize="18" FontAttributes="Bold" Text="{Binding ShopName}"
-                   LineBreakMode="TailTruncation" VerticalOptions="Center" />
-            <Button Grid.Row="1" Grid.Column="2" Text="返回平台主页" Command="{Binding ReturnToPlatformCommand}" />
-            <Label Grid.Row="2" Grid.ColumnSpan="3" IsVisible="{Binding HasShopAnnouncement}"
-                   Text="{Binding ShopAnnouncement}" MaxLines="3" LineBreakMode="TailTruncation" />
-            <VerticalStackLayout Grid.Row="3" Grid.ColumnSpan="3">
-                <Label Text="{Binding ShopStatus}" />
-                <Label Text="{Binding FocusMessage}" SemanticProperties.Description="{Binding FocusMessage}" />
-                <HorizontalStackLayout Spacing="8">
-                    <Button Text="前台收银" AutomationId="CatalogShopPos" IsVisible="{Binding CanOpenPos}"
-                            Command="{Binding OpenPosCommand}" />
-                    <Button Text="装修" AutomationId="CatalogStorefrontEdit" IsVisible="{Binding CanEditStorefront}"
-                            BackgroundColor="#155E63" TextColor="White"
-                            Clicked="OpenStorefrontEditor" />
-                </HorizontalStackLayout>
-            </VerticalStackLayout>
-            <VerticalStackLayout Grid.Row="4" Grid.ColumnSpan="3" IsVisible="{Binding HasFeaturedProducts}" Spacing="3">
-                <Label Text="推荐商品" FontAttributes="Bold" />
-                <ScrollView Orientation="Horizontal">
-                    <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding FeaturedProducts}">
-                        <BindableLayout.ItemTemplate>
-                            <DataTemplate x:DataType="shops:StorefrontProduct">
-                                <Button Text="{Binding Display}" CommandParameter="{Binding .}" Clicked="OpenFeaturedProduct"
-                                        BackgroundColor="#155E63" TextColor="White" />
-                            </DataTemplate>
-                        </BindableLayout.ItemTemplate>
-                    </HorizontalStackLayout>
-                </ScrollView>
-            </VerticalStackLayout>
-        </Grid>
+        <VerticalStackLayout IsVisible="{Binding IsShopMode}" Spacing="0">
+                <Label Text="{Binding ShopStatus}" Margin="12,4"
+                       IsVisible="{Binding ShopStatus, Converter={StaticResource CatalogHasText}}" />
+                <Label Text="{Binding FocusMessage}" SemanticProperties.Description="{Binding FocusMessage}" Margin="12,4"
+                       IsVisible="{Binding FocusMessage, Converter={StaticResource CatalogHasText}}" />
+        </VerticalStackLayout>
         <Grid Grid.Row="1" ColumnSpacing="0" RowDefinitions="Auto,*" RowSpacing="0">
         <Grid
             x:Name="SearchArea"
             Grid.Row="0"
-            RowDefinitions="50,Auto">
+            RowDefinitions="50,Auto,Auto,Auto">
         <Border
             Grid.Row="0"
             BackgroundColor="#F2F2F2"
@@ -132,7 +99,7 @@
                         FontSize="12"
                         HeightRequest="36"
                         HorizontalOptions="Fill"
-                        Placeholder="输入搜索内容"
+                        Placeholder="{Binding SearchPlaceholder}"
                         PlaceholderColor="{StaticResource PlaceholderTextColor}"
                         ReturnCommand="{Binding SearchCommand}"
                         ReturnType="Search"
@@ -186,8 +153,73 @@
                 WidthRequest="24" />
             </Grid>
         </Border>
+        <Border Grid.Row="1" IsVisible="{Binding IsShopMode}" Padding="12,8"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceMutedColor}, Dark={StaticResource DarkBackgroundColor}}"
+                StrokeThickness="0">
+            <VerticalStackLayout Spacing="4">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                <Label Text="认识本店" FontSize="13" FontAttributes="Bold" VerticalOptions="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource TextColor}, Dark={StaticResource InverseTextColor}}" />
+                <Button Grid.Column="1" Text="客服" Clicked="OpenShopSupport" AutomationId="CatalogShopSupport"
+                        FontSize="13" Padding="12,0" HeightRequest="44" MinimumHeightRequest="44"
+                        BackgroundColor="Transparent" TextColor="{AppThemeBinding Light=#155E63, Dark=#92D7D4}" />
+                <Button Grid.Column="2" Text="留言" Clicked="OpenShopMessage" AutomationId="CatalogShopMessage"
+                        FontSize="13" Padding="12,0" HeightRequest="44" MinimumHeightRequest="44"
+                        BackgroundColor="Transparent" TextColor="{AppThemeBinding Light=#155E63, Dark=#92D7D4}" />
+            </Grid>
+            <Label x:Name="ShopIntroductionLabel" IsVisible="{Binding HasShopIntroduction}"
+                   Text="{Binding ShopIntroduction}" FontSize="13" LineBreakMode="TailTruncation"
+                   MaxLines="{Binding ShopIntroductionMaxLines}" SizeChanged="OnIntroductionSizeChanged"
+                   TextColor="{AppThemeBinding Light={StaticResource TextColor}, Dark={StaticResource InverseTextColor}}"
+                   SemanticProperties.Description="店铺介绍" />
+            <Button x:Name="IntroductionToggle" Text="{Binding ShopIntroductionToggleText}"
+                    Command="{Binding ToggleShopIntroductionCommand}" IsVisible="False"
+                    FontSize="12" HeightRequest="32" MinimumHeightRequest="32" Padding="0"
+                    HorizontalOptions="End" BackgroundColor="Transparent"
+                    TextColor="{AppThemeBinding Light=#155E63, Dark=#92D7D4}" />
+            <Label IsVisible="{Binding HasShopAnnouncement}" Text="{Binding ShopAnnouncement}" FontSize="12"
+                   MaxLines="2" LineBreakMode="TailTruncation" TextColor="{AppThemeBinding Light=#657574, Dark=#B8CBC9}" />
+            </VerticalStackLayout>
+        </Border>
+        <VerticalStackLayout Grid.Row="2" IsVisible="{Binding HasFeaturedProducts}" Margin="12,6" Spacing="4">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
+                <Label Text="本店特色" FontSize="13" FontAttributes="Bold" VerticalOptions="Center" />
+                <Label x:Name="FeaturedPosition" Grid.Column="1" FontSize="12" VerticalOptions="Center" />
+                <Button Grid.Column="2" Text="‹" Clicked="PreviousFeatured" FontSize="20" WidthRequest="36"
+                        HeightRequest="32" MinimumHeightRequest="32" Padding="0" BackgroundColor="Transparent"
+                        TextColor="{AppThemeBinding Light=#155E63, Dark=#92D7D4}" SemanticProperties.Description="上一个特色商品" />
+                <Button x:Name="FeaturedPlayPause" Grid.Column="3" Text="暂停" Clicked="ToggleFeaturedRotation" FontSize="12"
+                        HeightRequest="32" MinimumHeightRequest="32" Padding="6,0" BackgroundColor="Transparent"
+                        TextColor="{AppThemeBinding Light=#155E63, Dark=#92D7D4}" SemanticProperties.Description="播放或暂停特色商品轮播" />
+                <Button Grid.Column="4" Text="›" Clicked="NextFeatured" FontSize="20" WidthRequest="36"
+                        HeightRequest="32" MinimumHeightRequest="32" Padding="0" BackgroundColor="Transparent"
+                        TextColor="{AppThemeBinding Light=#155E63, Dark=#92D7D4}" SemanticProperties.Description="下一个特色商品" />
+            </Grid>
+            <CarouselView x:Name="FeaturedCarousel" HeightRequest="76" ItemsSource="{Binding FeaturedProducts}"
+                          PositionChanged="OnFeaturedPositionChanged" Loop="False" IsBounceEnabled="False">
+                <CarouselView.GestureRecognizers>
+                    <PointerGestureRecognizer PointerEntered="PauseFeatured" PointerExited="ResumeFeatured" />
+                </CarouselView.GestureRecognizers>
+                <CarouselView.ItemTemplate>
+                    <DataTemplate x:DataType="shops:StorefrontProduct">
+                        <Border Padding="12,8" StrokeThickness="0" StrokeShape="RoundRectangle 8"
+                                BackgroundColor="{AppThemeBinding Light=#EDF5F4, Dark=#203C3C}">
+                            <Grid ColumnDefinitions="56,*,Auto" ColumnSpacing="12">
+                                <Image Source="{Binding PictureUri, Converter={StaticResource ProductPictureSource}}" Aspect="AspectFit" HeightRequest="56" WidthRequest="56" />
+                                <Label Grid.Column="1" Text="{Binding Name}" FontSize="15" MaxLines="2" LineBreakMode="TailTruncation" VerticalOptions="Center" />
+                                <Label Grid.Column="2" Text="{Binding PriceText}" FontSize="18" FontAttributes="Bold"
+                                       TextColor="{AppThemeBinding Light=#AD3528, Dark=#FFAAA0}" VerticalOptions="Center" />
+                            </Grid>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OpenFeaturedProduct" CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+                        </Border>
+                    </DataTemplate>
+                </CarouselView.ItemTemplate>
+            </CarouselView>
+        </VerticalStackLayout>
         <mct:Expander
-            Grid.Row="1"
+            Grid.Row="3"
             IsExpanded="{Binding IsFiltering, Mode=TwoWay}">
             <mct:Expander.Content>
                 <Border
@@ -195,8 +227,7 @@
                     Padding="12,8"
                     Stroke="#CCCCCC"
                     StrokeThickness="0">
-                    <ScrollView HeightRequest="220">
-                        <Grid>
+                        <Grid HeightRequest="220">
                             <CollectionView
                                 x:Name="DynamicFilterView"
                                 IsVisible="False"
@@ -223,12 +254,12 @@
                         <Grid
                             x:Name="LegacyFilterGrid"
                             ColumnDefinitions="*,*"
-                            RowDefinitions="Auto,Auto,Auto"
+                            RowDefinitions="Auto,*,Auto"
                             ColumnSpacing="24"
                             RowSpacing="4">
                             <Label Grid.Row="0" Grid.Column="0" FontAttributes="Bold" Text="{Binding BrandFilterTitle}" />
-                            <VerticalStackLayout Grid.Row="1" Grid.Column="0" BindableLayout.ItemsSource="{Binding Brands}" HorizontalOptions="Fill" Spacing="0">
-                                <BindableLayout.ItemTemplate>
+                            <CollectionView Grid.Row="1" Grid.Column="0" ItemsSource="{Binding Brands}" SelectionMode="None" ItemSizingStrategy="MeasureFirstItem">
+                                <CollectionView.ItemTemplate>
                                     <DataTemplate x:DataType="viewmodels:CatalogBrandSelectionViewModel">
                                         <Grid
                                             ColumnDefinitions="*,Auto"
@@ -261,11 +292,11 @@
                                                 VerticalOptions="Center" />
                                         </Grid>
                                     </DataTemplate>
-                                </BindableLayout.ItemTemplate>
-                            </VerticalStackLayout>
+                                </CollectionView.ItemTemplate>
+                            </CollectionView>
                             <Label Grid.Row="0" Grid.Column="1" FontAttributes="Bold" Text="{Binding TypeFilterTitle}" />
-                            <VerticalStackLayout Grid.Row="1" Grid.Column="1" BindableLayout.ItemsSource="{Binding Types}" HorizontalOptions="Fill" Spacing="0">
-                                <BindableLayout.ItemTemplate>
+                            <CollectionView Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Types}" SelectionMode="None" ItemSizingStrategy="MeasureFirstItem">
+                                <CollectionView.ItemTemplate>
                                     <DataTemplate x:DataType="viewmodels:CatalogTypeSelectionViewModel">
                                         <Grid
                                             ColumnDefinitions="*,Auto"
@@ -298,8 +329,8 @@
                                                 VerticalOptions="Center" />
                                         </Grid>
                                     </DataTemplate>
-                                </BindableLayout.ItemTemplate>
-                            </VerticalStackLayout>
+                                </CollectionView.ItemTemplate>
+                            </CollectionView>
                             <HorizontalStackLayout Grid.Row="2" Grid.ColumnSpan="2" HorizontalOptions="End" Spacing="6">
                                 <Button
                                     BackgroundColor="Transparent"
@@ -314,7 +345,6 @@
                             </HorizontalStackLayout>
                         </Grid>
                         </Grid>
-                    </ScrollView>
                 </Border>
             </mct:Expander.Content>
         </mct:Expander>
@@ -385,6 +415,7 @@
             x:Name="Products"
             Grid.Row="1"
             ItemSizingStrategy="MeasureAllItems"
+            IsVisible="{Binding ShowShopResults, Converter={StaticResource InverseBoolConverter}}"
             ItemsSource="{Binding Products, Mode=OneWay}"
             RemainingItemsThreshold="4"
             RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}"
@@ -409,8 +440,72 @@
                             </DataTrigger>
                         </Border.Triggers>
                         <templates:ProductTemplate
-                            OpenDetailsCommand="{Binding ViewCatalogDetailsCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}"
+                            OpenDetailsCommand="{Binding PreviewCatalogItemCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}"
                             AddToCartCommand="{Binding AddCatalogToCartCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}" />
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <!--  SHOP SEARCH RESULTS  -->
+        <CollectionView
+            x:Name="ShopResultsView"
+            Grid.Row="1"
+            IsVisible="{Binding ShowShopResults}"
+            ItemsSource="{Binding ShopResults}"
+            SelectionMode="None"
+            VerticalScrollBarVisibility="Never">
+            <CollectionView.EmptyView>
+                <Label
+                    HorizontalOptions="Center"
+                    Text="{Binding ShopSearchMessage}"
+                    VerticalOptions="Center" />
+            </CollectionView.EmptyView>
+            <CollectionView.ItemsLayout>
+                <GridItemsLayout Orientation="Vertical" Span="{OnIdiom 1, Desktop=3}" />
+            </CollectionView.ItemsLayout>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="shops:ShopDirectoryEntry">
+                    <Border
+                        Margin="4"
+                        Padding="10"
+                        Stroke="#CCCCCC"
+                        StrokeShape="RoundRectangle 8">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer
+                                Command="{Binding OpenShopResultCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}"
+                                CommandParameter="{Binding .}" />
+                        </Border.GestureRecognizers>
+                        <Grid ColumnDefinitions="72,*" ColumnSpacing="10">
+                            <Border
+                                BackgroundColor="#EEEEEE"
+                                HeightRequest="72"
+                                StrokeThickness="0"
+                                WidthRequest="72">
+                                <Image Aspect="AspectFill" Source="{Binding CoverImageUrl}" />
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" Spacing="2">
+                                <Label FontAttributes="Bold" FontSize="15" LineBreakMode="TailTruncation" Text="{Binding Name}" />
+                                <Label FontSize="12" Text="{Binding CategoryName}" />
+                                <Label FontSize="12" LineBreakMode="TailTruncation" MaxLines="1" Text="{Binding Address}" />
+                                <HorizontalStackLayout Spacing="10">
+                                    <Label
+                                        FontSize="12"
+                                        Text="{Binding Rating, StringFormat='评分 {0:0.#}', TargetNullValue='暂无评分'}"
+                                        VerticalOptions="Center" />
+                                    <Button
+                                        Command="{Binding OpenShopResultCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogViewModel}}, x:DataType=viewmodels:CatalogViewModel}"
+                                        CommandParameter="{Binding .}"
+                                        Padding="12,2"
+                                        Text="进店"
+                                        VerticalOptions="Center" />
+                                </HorizontalStackLayout>
+                                <Label FontSize="12" LineBreakMode="WordWrap"
+                                       IsVisible="{Binding IsOpen, Converter={StaticResource InverseBoolConverter}}"
+                                       Text="{Binding BusinessHoursMessage, TargetNullValue='本店休息中，仍可下单，营业后处理。'}"
+                                       TextColor="#B3261E" />
+                            </VerticalStackLayout>
+                        </Grid>
                     </Border>
                 </DataTemplate>
             </CollectionView.ItemTemplate>

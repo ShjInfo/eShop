@@ -2,6 +2,7 @@ using System.Net;
 using eShop.PlatformAdmin.API;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace PlatformAdmin.UnitTests;
@@ -18,8 +19,12 @@ public sealed class IdentityCustomerDirectoryTests
         using var handler=new DirectoryHandler(status,"/api/identity/admin/customers/roles");using var client=new HttpClient(handler);
         var configuration=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
             {["Identity:Url"]="https://identity.test"}).Build();
+        using var services=new ServiceCollection().AddSingleton(new CommunityCaptainService(configuration,new ClientFactory(client))).BuildServiceProvider();
+        context.RequestServices=services;
         var result=await IdentityCustomerDirectory.GetCustomerRolesAsync(context,new ClientFactory(client),configuration,CancellationToken.None);
-        Assert.AreEqual((int)status,((IStatusCodeHttpResult)result).StatusCode);
+        // A successful identity response still needs a bound local administrator for the merged role catalog.
+        // This forwarding fixture deliberately has no authenticated platform person.
+        Assert.AreEqual(status==HttpStatusCode.OK?403:(int)status,((IStatusCodeHttpResult)result).StatusCode);
         Assert.AreEqual("no-store",context.Response.Headers.CacheControl.ToString());
     }
     [TestMethod]
@@ -106,7 +111,6 @@ public sealed class IdentityCustomerDirectoryTests
     }
 
     [TestMethod]
-    [DataRow(HttpStatusCode.OK)]
     [DataRow(HttpStatusCode.Forbidden)]
     [DataRow(HttpStatusCode.ServiceUnavailable)]
     public async Task CustomerEndpointForwardsIdentityResultWithoutLegacyRepository(HttpStatusCode status)

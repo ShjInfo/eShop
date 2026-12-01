@@ -1,0 +1,22 @@
+@inject NavigationManager Navigation
+@inject WebWorkspaceContext Workspace
+
+<div class="maintenance-toolbar">
+    @if(state.SignedIn){
+        <button type="button" class="maintenance-sidebar-toggle" data-maintenance-sidebar-toggle
+                data-navigation-label="我的" data-navigation-drawer="profile-menu-drawer" aria-label="折叠我的菜单"
+                title="折叠／展开我的菜单" aria-expanded="true" aria-controls="profile-menu-drawer-sidebar"><WorkspaceMenuIcon Name="collapse" /></button>
+    }
+    <nav class="maintenance-breadcrumb" aria-label="面包屑导航"><ol>
+        <li><a href="/profile">我的</a></li>
+        @if(Current.Group is {} group){<li><span>@group</span></li>}
+        @if(Current.ParentUrl is {} parent){<li><a href="@parent">@Current.ParentTitle</a></li>}
+        <li><span aria-current="page">@Current.Title</span></li>
+    </ol></nav>
+</div>
+@code{
+    private WebWorkspace state=new();
+    private string Path=>new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+    private (string? Group,string Title,string? ParentUrl,string? ParentTitle) Current=>WebProfileNavigation.Breadcrumb(Path);
+    protected override async Task OnInitializedAsync()=>state=await Workspace.GetAsync();
+}

@@ -39,7 +39,8 @@ public sealed class PosHardwareTests
         Assert.Contains("测试门店", text);
         Assert.Contains("POS-0001", text);
         Assert.Contains("中文商品名称较长用于验证换行", text);
-        Assert.Contains("M-001", text);
+        Assert.Contains("***001", text);
+        Assert.DoesNotContain("M-001",text);
         Assert.Contains("C-001", text);
     }
 
@@ -107,6 +108,30 @@ public sealed class PosHardwareTests
         new PosHardwareOptions("Fake", "", 80, "Fake").Validate();
         Assert.ThrowsExactly<ArgumentException>(() => new PosHardwareOptions("Bogus", "", 80, "Fake").Validate());
         Assert.ThrowsExactly<ArgumentException>(() => new PosHardwareOptions("EscPos", "", 57, "Fake").Validate());
+        Assert.ThrowsExactly<ArgumentException>(() => new PosHardwareOptions("99", "", 80, "Fake").Validate());
+        Assert.ThrowsExactly<ArgumentException>(() => new PosHardwareOptions("Fake", "", 80, "99").Validate());
+    }
+
+    [TestMethod]
+    public void LegacyChineseEncodingProducesExpectedPrinterBytes()
+    {
+        var options=new PosHardwareOptions("Fake","",58,"Fake","GBK");
+        var receipt=PosHardwareTestReceipt.Create("中文","测试终端",DateTimeOffset.UtcNow);
+        var bytes=new EscPosReceiptRenderer(options).Render(receipt);
+        Assert.IsTrue(bytes.AsSpan().IndexOf(new byte[]{0xD6,0xD0,0xCE,0xC4})>=0);
+        Assert.IsFalse(bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes("中文"))>=0);
+    }
+
+    [TestMethod]
+    public async Task DeviceTestReceiptHasNoPaymentOrCustomerClaim()
+    {
+        var receipt=PosHardwareTestReceipt.Create("测试门店","测试终端",DateTimeOffset.UtcNow);
+        Assert.Contains("非交易",receipt.OrderNumber);Assert.AreEqual(0m,receipt.Total);
+        Assert.IsEmpty(receipt.Payments);Assert.IsNull(receipt.ClaimCode);Assert.IsNull(receipt.MemberCode);
+        Assert.AreEqual(0L,receipt.ShiftId);
+        var printer=new FakeReceiptPrinter(new EscPosReceiptRenderer(PosHardwareOptions.Default));
+        await printer.PrintAsync(receipt,TestContext.CancellationToken);
+        Assert.HasCount(1,printer.Prints);Assert.IsEmpty(printer.DrawerReasons);
     }
 
     [TestMethod]

@@ -1,0 +1,6 @@
+{
+  "Identity": "https://jieshanghui.cn/identity",
+  "Gateway": "https://m.jieshanghui.cn",
+  "Basket": "https://grpc.jieshanghui.cn",
+  "UseMocks": false
+}

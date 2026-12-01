@@ -1,9 +1,9 @@
+using System.Security.Claims;
 using eShop.Identity.API.Data;
 using eShop.Identity.API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System.Security.Claims;
 namespace eShop.Identity.API.Controllers;
 [ApiController, Authorize, Route("api/identity/account/addresses")]
 public sealed class AccountAddressController(ApplicationDbContext db) : ControllerBase

@@ -1,0 +1,19 @@
+@using eShop.WebApp.Services.Operations
+@inject WebStoreForms Forms
+<div data-operation-ai>
+    <button type="button" class="workspace-button" data-guidance-open aria-label="AI 业务指导">AI</button>
+    <dialog class="operation-ai-dialog" data-guidance-dialog aria-label="@Caption">
+        <header><h2>@Caption</h2><button type="button" data-guidance-close aria-label="关闭指导">×</button></header>
+        <p class="workspace-muted">仅发送本次问题与后端读取的本店必要脱敏事实；不发送附件照片。指导不代表已核对或已入账。</p>
+        <form action="/operations/guidance" method="post" data-guidance-form><AntiforgeryToken /><input type="hidden" name="Token" value="@Forms.Protect(Scope.Store,"business-guidance-"+Scene,productKey:Guid.NewGuid(),order:Voucher??Guid.Empty)" /><input type="hidden" name="Scene" value="@Scene" />
+            <div class="operation-ai-question"><textarea name="Question" rows="4" maxlength="500" required placeholder="说明需要核对的事实或问题"></textarea><button type="submit" data-guidance-send aria-label="发送指导问题" title="发送指导问题">↑</button></div>
+        </form>
+        <p role="status" data-guidance-status></p><div data-guidance-answer></div><p class="operation-ai-cost" data-guidance-cost>尚未请求指导。</p>
+    </dialog>
+</div>
+@code{
+    [Parameter,EditorRequired]public WebOperationScope Scope{get;set;}=default!;
+    [Parameter]public string Scene{get;set;}="review";
+    [Parameter]public Guid? Voucher{get;set;}
+    private string Caption=>Scene=="voucher-correction"?"凭证分类更正指导":Scene=="bridge"?"存量业务衔接指导":"开店与期初指导";
+}

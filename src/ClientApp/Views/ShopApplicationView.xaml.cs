@@ -97,6 +97,11 @@ public partial class ShopApplicationView : ContentPageBase
     {
         BindingContext = viewModel;
         InitializeComponent();
+        TaskPageNavigation.Attach(this, mayLeave: async () =>
+        {
+            if (viewModel.IsWorking) throw new InvalidOperationException("申请正在保存或提交，请稍后再返回。");
+            return !viewModel.IsDraftDirty || await DisplayAlertAsync("申请尚未保存", "当前修改尚未保存到草稿。可先继续填写并保存草稿，或离开本页。", "离开本页", "继续填写");
+        });
     }
 
     protected override void OnDisappearing()

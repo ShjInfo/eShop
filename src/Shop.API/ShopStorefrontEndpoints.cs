@@ -35,6 +35,10 @@ public static class ShopStorefrontEndpoints
         Func<HttpContext,CancellationToken,Task<ShopCatalogRepository>> repository)
     {
         var group = routes.MapGroup("/storefront/edit").RequireAuthorization();
+        group.MapGet("/featured-products",async Task<IResult>(HttpContext c,string? search)=>await RunOwner(c,repository,async(repo,_,ct)=>
+            Results.Ok(await repo.ReadFeaturedOptionsAsync(search,ct))));
+        group.MapPut("/featured-products",async Task<IResult>(HttpContext c)=>await RunOwner(c,repository,async(repo,actor,ct)=>
+            Results.Ok(await repo.SaveFeaturedProductsAsync(actor,await ShopProcurementEndpoints.BodyAsync<StorefrontFeaturedSave>(c,ct,"特色商品轮播"),ct))));
         group.MapGet("", async Task<IResult> (HttpContext c) => await RunOwner(c, repository, async (repo, _, ct) =>
             Results.Ok(await repo.ReadStorefrontAsync(true, ct))));
         group.MapPut("", async Task<IResult> (HttpContext c) => await RunOwner(c, repository, async (repo, actor, ct) =>

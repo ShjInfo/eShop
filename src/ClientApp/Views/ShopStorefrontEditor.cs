@@ -6,6 +6,7 @@ namespace eShop.ClientApp.Views;
 
 internal sealed class ShopStorefrontEditor : ContentPage
 {
+    protected override bool OnBackButtonPressed() => TaskPageNavigation.HandleSystemBack(this) || base.OnBackButtonPressed();
     private readonly int _shopId;
     private readonly string _shopName;
     private readonly ShopRegistrationService _service;
@@ -45,18 +46,26 @@ internal sealed class ShopStorefrontEditor : ContentPage
         _editor.Children.Add(new Label { Text = "公告" });
         _editor.Children.Add(_announcement);
         _editor.Children.Add(_theme);
-        _editor.Children.Add(new Label { Text = "推荐商品 · 最多 6 件，按下方顺序显示" });
+        _editor.Children.Add(new Label { Text = "轮播图片 · 最多 6 张，同一商品可选多张，按下方顺序显示" });
         _editor.Children.Add(_selected);
         _editor.Children.Add(_search);
         _editor.Children.Add(Button("搜索商品", () => SearchAsync(0)));
         _editor.Children.Add(_results);
         _editor.Children.Add(Buttons(Button("手机预览", () => PreviewAsync(false)), Button("桌面预览", () => PreviewAsync(true))));
         _editor.Children.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = _preview });
-        _editor.Children.Add(Buttons(Button("保存", SaveAsync), Button("取消", () => Navigation.PopAsync())));
+        _editor.Children.Add(Buttons(Button("保存", SaveAsync), TaskPageNavigation.CreateButton(this,"取消")));
         Content = new ScrollView { Content = new VerticalStackLayout { Padding = 20, Spacing = 12, Children = { _status, _editor } } };
         _announcement.TextChanged += (_, _) => RenderPreview();
         _theme.SelectedIndexChanged += (_, _) => RenderPreview();
         _editor.IsVisible = false;
+        TaskPageNavigation.Attach(this, "返回店铺", "//Main/Catalog", mayLeave: async () =>
+        {
+            if (_busy && _loaded is not null) throw new InvalidOperationException("装修操作正在处理，请稍后再返回。");
+            bool dirty = _loaded is not null && ((_announcement.Text??"") != (_loaded.Announcement??"") || SelectedColor != _loaded.ThemeColor ||
+                _logoKey != _loaded.LogoKey || _coverKey != _loaded.CoverKey || _newLogo is not null || _newCover is not null ||
+                !_featured.Select(x=>(x.Id,x.ImageKey)).SequenceEqual(_loaded.Slides.Select(x=>(x.Id,x.ImageKey))));
+            return !dirty || await DisplayAlertAsync("装修尚未保存", "是否离开并放弃本次未保存修改？", "离开", "继续编辑");
+        });
     }
 
     protected override async void OnAppearing()
@@ -84,7 +93,7 @@ internal sealed class ShopStorefrontEditor : ContentPage
         _cover = cover;
         _newLogo = _newCover = null;
         _featured.Clear();
-        _featured.AddRange(draft.Featured);
+        _featured.AddRange(draft.Slides);
         _announcement.Text = draft.Announcement;
         _theme.SelectedIndex = Math.Max(0, Array.IndexOf(Colors, draft.ThemeColor));
         RenderFeatured();
@@ -114,27 +123,23 @@ internal sealed class ShopStorefrontEditor : ContentPage
     private async Task SearchAsync(int page)
     {
         if (page == 0) _searchTerm = _search.Text ?? "";
-        var rows = await _service.GetStoreProductsAsync(_shopId, false, page, _searchTerm, CancellationToken.None, true);
+        var rows = await _service.ReadFeaturedOptionsAsync(_shopId, _searchTerm, CancellationToken.None);
         _resultPage = page;
         _results.Children.Clear();
-        foreach (var product in rows.Data)
+        foreach (var product in rows)
         {
-            _results.Children.Add(Button($"添加 {product.Name}", () =>
+            _results.Children.Add(Button($"添加 {product.Name} · {product.ImageLabel??"当前主图"}", () =>
             {
-                if (_featured.Any(row => row.Id == product.Id)) return Task.CompletedTask;
-                if (_featured.Count >= 6) throw new FormatException("最多可推荐 6 个商品。");
-                _featured.Add(new(product.Id, product.Name, product.Price));
+                if (_featured.Any(row => row.Id == product.Id&&row.ImageKey==product.ImageKey)) return Task.CompletedTask;
+                if (_featured.Count >= 6) throw new FormatException("最多可选择 6 张商品图片。");
+                _featured.Add(product);
                 RenderFeatured();
                 return Task.CompletedTask;
             }));
         }
-        if (rows.Data.Count == 0)
+        if (rows.Length == 0)
             _results.Children.Add(new Label { Text = "未找到已上架商品。" });
-        var previous = Button("上一页", () => SearchAsync(_resultPage - 1));
-        previous.IsEnabled = page > 0;
-        var next = Button("下一页", () => SearchAsync(_resultPage + 1));
-        next.IsEnabled = (page + 1L) * rows.PageSize < rows.Count;
-        _results.Children.Add(Buttons(previous, next));
+        _results.Children.Add(new Label { Text = "最多显示50件匹配商品的可用图片，同一商品可选多张，可输入名称缩小范围。", FontSize = 12 });
     }
 
     private void RenderFeatured()
@@ -147,7 +152,8 @@ internal sealed class ShopStorefrontEditor : ContentPage
             var down = Button("下移", () => MoveAsync(index, index + 1));
             up.IsEnabled = index > 0;
             down.IsEnabled = index + 1 < _featured.Count;
-            _selected.Children.Add(new Label { Text = $"{index + 1}. {_featured[index].Name}" });
+            _selected.Children.Add(new Image{WidthRequest=64,HeightRequest=48,Aspect=Aspect.AspectFit,Source=_service.StorefrontProductImageUrl(_shopId,_featured[index].Id,_featured[index].ImageKey)});
+            _selected.Children.Add(new Label { Text = $"{index + 1}. {_featured[index].Name} · {_featured[index].ImageLabel??"所选图片"}" });
             _selected.Children.Add(Buttons(up, down, Button("移除", () =>
             {
                 _featured.RemoveAt(index);
@@ -182,20 +188,13 @@ internal sealed class ShopStorefrontEditor : ContentPage
         if (_cover is { } cover)
             banner.Children.Add(new Image { Source = ImageSource.FromStream(() => new MemoryStream(cover)), Aspect = Aspect.AspectFill });
         _preview.Children.Add(banner);
-        var identity = new HorizontalStackLayout { Spacing = 10 };
-        if (_logo is { } logo)
-            identity.Children.Add(new Image { Source = ImageSource.FromStream(() => new MemoryStream(logo)),
-                WidthRequest = 42, HeightRequest = 42, Aspect = Aspect.AspectFill });
-        else
-            identity.Children.Add(new Label { Text = _shopName.Length == 0 ? "店" : StringInfo.GetNextTextElement(_shopName),
-                TextColor = ColorsWhite, BackgroundColor = accent, WidthRequest = 42, HeightRequest = 42,
-                HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center });
-        identity.Children.Add(new Label { Text = _shopName, FontAttributes = FontAttributes.Bold, VerticalTextAlignment = TextAlignment.Center });
+        var identity = new ShopBrandView { ShopName = _shopName,
+            Logo = _logo is { } logo ? ImageSource.FromStream(() => new MemoryStream(logo)) : null };
         _preview.Children.Add(identity);
         if (!string.IsNullOrWhiteSpace(_announcement.Text))
             _preview.Children.Add(new Label { Text = _announcement.Text, LineBreakMode = LineBreakMode.WordWrap });
         if (_featured.Count != 0)
-            _preview.Children.Add(new Label { Text = "推荐商品\n" + string.Join(" · ", _featured.Select(item => item.Name)) });
+            _preview.Children.Add(new Label { Text = "轮播图片\n" + string.Join(" · ", _featured.Select(item => item.Name)) });
     }
 
     private static Color ColorsWhite => Microsoft.Maui.Graphics.Colors.White;
@@ -204,7 +203,7 @@ internal sealed class ShopStorefrontEditor : ContentPage
     private async Task SaveAsync()
     {
         var saved = await _service.SaveStorefrontAsync(_shopId, new(_loaded.Revision, _announcement.Text, SelectedColor,
-            _featured.Select(item => item.Id).ToArray(), _logoKey, _coverKey, _newLogo, _newCover), CancellationToken.None);
+            _featured.Select(item => item.Id).Distinct().ToArray(), _logoKey, _coverKey, _newLogo, _newCover,_featured.Select(item=>new StorefrontSlideSelection(item.Id,item.ImageKey)).ToArray()), CancellationToken.None);
         _loaded = saved;
         await Navigation.PopAsync();
     }

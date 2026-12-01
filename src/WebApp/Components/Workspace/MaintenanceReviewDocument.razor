@@ -1,0 +1,21 @@
+@using eShop.WebApp.Services.Maintenance
+@using eShop.WebApp.Services.Operations
+@using eShop.WebApp.Components.Layout
+@using System.Text.Json.Nodes
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>@Action.Title · 维护核对</title><link rel="stylesheet" href="/css/workspace.css" /><link rel="stylesheet" href="/css/operations.css" /></head>
+<body><HeaderBar ShowHero="false" /><main class="workspace-main"><article class="operations-business"><h1>@Action.Title</h1><p><a href="@ReturnUrl">返回维护记录</a></p>
+@if(Error is not null){<p class="workspace-alert" role="alert">@Error</p>}
+@if(Executed){<p class="operation-result" role="status">请求已由后端处理，请核对实际结果。</p><OperationFacts Value="Result" />}
+else{<p>请核对本次对象和内容。确认后才提交，后端会再次校验当前权限、版本和状态。</p><OperationFacts Value="JsonNode.Parse(Intent.Body)" />
+<form method="post" action="@($"/maintenance/work/{Module}/execute")" data-enhance="false"><AntiforgeryToken /><input name="Token" type="hidden" value="@Token" /><label><input type="checkbox" name="Confirmed" value="true" required /> 已核对，确认@Action.Title</label><button class="workspace-button primary" type="submit">确认@Action.Title</button></form>}
+</article></main></body></html>
+@code{
+    [Parameter]public string Module{get;set;}="";
+    [Parameter]public WebOperationIntent Intent{get;set;}=default!;
+    [Parameter]public string Token{get;set;}="";
+    [Parameter]public bool Executed{get;set;}
+    [Parameter]public JsonNode? Result{get;set;}
+    [Parameter]public string? Error{get;set;}
+    private WebOperationAction Action=>WebMaintenanceCatalog.Module(Module).Actions.Single(a=>a.Key==Intent.Action);
+    private string ReturnUrl=>WebMaintenanceCatalog.Url(Module,Intent.View,Intent.Id)+"&"+string.Join("&",Intent.Filters.Select(p=>Uri.EscapeDataString(p.Key)+"="+Uri.EscapeDataString(p.Value)));
+}

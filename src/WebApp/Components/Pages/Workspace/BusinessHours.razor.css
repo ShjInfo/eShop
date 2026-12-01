@@ -1,0 +1,29 @@
+.business-hours-page { font-size:14px; line-height:1.6; }
+.business-hours-page h1 { font-size:16px; font-weight:400; }
+.business-hours-page h2 { font-size:14px; font-weight:600; }
+.store-form { display:grid; gap:8px; max-width:48rem; }
+.store-form label { font-weight:600; }
+.store-form label:has(input[type=checkbox]) { display:flex; align-items:center; gap:8px; }
+.store-form input:not([type=checkbox]), .store-form ::deep select, .store-form ::deep input:not([type=hidden]) { box-sizing:border-box; width:100%; min-width:0; min-height:44px; padding:10px; font:inherit; border:1px solid #b9c9c0; border-radius:8px; background:white; color:#22352b; }
+.store-form input[type=checkbox] { width:20px; height:20px; accent-color:#276746; }
+.store-form p { margin:8px 0; overflow-wrap:anywhere; }
+.store-form .workspace-muted { font-size:12px; }
+.store-form button { justify-self:start; }
+.store-form h3 { font-size:14px; font-weight:600; margin:16px 0 4px; }
+.store-form ::deep [hidden] { display:none !important; }
+.store-form ::deep .hours-day { min-width:0; margin:0 0 12px; padding:12px; border:1px solid #dfe7e3; border-radius:8px; }
+.store-form ::deep legend { font-size:14px; font-weight:600; padding:0 6px; }
+.store-form ::deep .hours-day-heading, .store-form ::deep .hours-period { display:flex; align-items:end; gap:10px; flex-wrap:wrap; }
+.store-form ::deep .hours-day-heading { margin-bottom:8px; }
+.store-form ::deep label { display:grid; gap:4px; font-weight:400; min-width:0; }
+.store-form ::deep .hours-period { padding:10px 0; border-top:1px solid #edf1ef; }
+.store-form ::deep input[type=time] { width:140px; }
+.store-form ::deep .hours-period-divider { padding-bottom:10px; }
+.store-form ::deep .hours-period-note { font-size:12px; color:#65756c; padding-bottom:12px; }
+@media(max-width:480px) {
+    .store-form ::deep .hours-period { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+    .store-form ::deep .hours-period-divider { display:none; }
+    .store-form ::deep input[type=time] { width:100%; }
+    .store-form ::deep .hours-period-note { grid-column:1; align-self:center; padding:0; }
+    .store-form ::deep [data-remove-period] { grid-column:2; justify-self:end; }
+}

@@ -1,5 +1,5 @@
-using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Configuration;
 
 namespace eShop.ServiceDefaults;
 

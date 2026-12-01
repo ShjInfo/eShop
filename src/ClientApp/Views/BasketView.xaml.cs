@@ -6,5 +6,6 @@ public partial class BasketView
     {
         BindingContext = viewModel;
         InitializeComponent();
+        TaskPageNavigation.Attach(this, title:"购物车");
     }
 }

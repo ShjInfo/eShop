@@ -22,7 +22,7 @@ public sealed partial class ShopApplicationTests
         var created=await client.PostAsJsonAsync(url,request);Assert.AreEqual(HttpStatusCode.OK,created.StatusCode);var supplier=(await created.Content.ReadFromJsonAsync<ShopSupplier>())!;
         Assert.AreEqual(supplier.Id,(await client.GetFromJsonAsync<List<SupplierOption>>(url+"/options"))!.Single().Id);
         var productUrl=$"/api/hosted-shops/{id}/api/catalog/items";
-        var productResponse=await client.PostAsJsonAsync(productUrl,new {Name="带条码商品",Price=10,Barcode="0012345678905",SupplierId=supplier.Id,Published=false});
+        var productResponse=await client.PostAsJsonAsync(productUrl,new {ProductKey=Guid.NewGuid(),Name="带条码商品",Price=10,Barcode="0012345678905",SupplierId=supplier.Id,Published=false});
         Assert.AreEqual(HttpStatusCode.OK,productResponse.StatusCode);
         var product=(await productResponse.Content.ReadFromJsonAsync<eShop.Shop.API.ShopCatalogItem>())!;
         Assert.AreEqual("0012345678905",product.Barcode);Assert.AreEqual(supplier.Id,product.SupplierId);

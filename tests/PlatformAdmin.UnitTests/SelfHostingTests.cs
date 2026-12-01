@@ -8,9 +8,9 @@ using Dapper;
 using eShop.PlatformAdmin.API;
 using eShop.SelfHosting;
 using Microsoft.AspNetCore.TestHost;
-using Npgsql;
 using Microsoft.Extensions.Configuration;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Npgsql;
 namespace PlatformAdmin.UnitTests;
 public sealed partial class ShopApplicationTests
 {
@@ -30,7 +30,7 @@ public sealed partial class ShopApplicationTests
         var root=Path.Combine(Path.GetTempPath(),"eshop-install-assets-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
         try
         {
-            foreach(var assetPath in new[]{"runtime/ShopHost.Runtime.exe","agent/ShopHost.Agent.exe","Install.ps1","postgres/bin/initdb.exe","postgres/bin/pg_ctl.exe","postgres/bin/postgres.exe","postgres/bin/pg_dump.exe","postgres/VERSION","postgres/vc_redist.x64.exe","postgres/server_license.txt"})
+            foreach(var assetPath in new[]{"runtime/ShopHost.Runtime.exe","agent/ShopHost.Agent.exe","Install.ps1","postgres/bin/initdb.exe","postgres/bin/pg_ctl.exe","postgres/bin/postgres.exe","postgres/bin/pg_dump.exe","postgres/bin/pg_restore.exe","postgres/VERSION","postgres/vc_redist.x64.exe","postgres/server_license.txt"})
             {Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(root,assetPath))!);await File.WriteAllTextAsync(Path.Combine(root,assetPath),"test asset");}
             await File.WriteAllTextAsync(Path.Combine(root,"runtime/appsettings.json"),"private-platform-connection");
             await File.WriteAllTextAsync(Path.Combine(root,"installation.json"),"private-old-shop-key");

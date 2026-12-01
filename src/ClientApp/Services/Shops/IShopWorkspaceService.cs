@@ -7,7 +7,8 @@ public sealed record ShopDirectoryEntry(
     int? DeliveryRadiusMeters = null, bool SupportsPickup = false,
     string? CoverImageUrl = null,
     string? Announcement = null, string? Phone = null, string? WeChatId = null, string? WeChatQrUrl = null,
-    bool IsStaff = false, string? Role = null);
+    bool IsStaff = false, string? Role = null, string? Introduction = null, string? BusinessHoursMessage = null)
+{ public bool HistoryOnly { get; init; } }
 public sealed record ShopProductPage(int PageIndex,int PageSize,long Count,List<ShopProduct> Data);
 public sealed record ShopMetadataFacet(string Name,long ProductCount,long Id=0,long? ParentId=null,string Path="",int Depth=0)
 {public string DisplayPath=>string.IsNullOrWhiteSpace(Path)?Name:Path;}
@@ -19,7 +20,7 @@ public sealed record ProductGalleryImage(Guid ImageKey,bool IsPrimary,int Displa
 public sealed record ProductGallerySelection(Guid[] ImageKeys,Guid PrimaryKey,Guid[] RemovedImageKeys=null);
 public sealed record ShopMetadataFacetPage(int PageIndex,int PageSize,long Count,List<ShopMetadataFacet> Data);
 public sealed class ShopProductDeletionBlockedException(string message):InvalidOperationException(message);
-public sealed record ShopVariantValue(Guid Id, string Attribute, string Value, decimal PriceAdjustment, int Kind = 0, long? DefinitionId = null, bool Required = false, int Control = 0);
+public sealed record ShopVariantValue(Guid Id, string Attribute, string Value, decimal PriceAdjustment, int Kind = 0, long? DefinitionId = null, bool Required = false, int Control = 0, Guid? ImageKey = null);
 public sealed record ShopVariantCombination(Guid[] ValueIds, decimal PriceAdjustment);
 public sealed record ShopQuantityPrice(int MinimumQuantity, decimal UnitPrice);
 public sealed record ShopProductOffer(bool IsPercentage, decimal Discount, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
@@ -70,9 +71,14 @@ public sealed record ShopProductCapabilities(bool InventoryEnabled, int FeatureV
 
 public interface IShopWorkspaceService
 {
+    Task<PublicMallPage> GetPublicMallProductsAsync(int? afterShop, int? afterProduct, string search, string category, CancellationToken ct)
+        => Task.FromResult(new PublicMallPage([], null, null));
+    Task<ShopPublicNavigation> GetPublicShopNavigationAsync(int shopId,CancellationToken ct)=>Task.FromResult(new ShopPublicNavigation([],[]));
     Task<ShopProductCapabilities> GetProductCapabilitiesAsync(int shopId, CancellationToken ct) =>
         Task.FromResult(new ShopProductCapabilities(false));
     Task<List<ProductGalleryImage>> GetProductGalleryAsync(int shopId,int productId,CancellationToken ct)=>Task.FromResult(new List<ProductGalleryImage>());
+    Task<List<ProductGalleryImage>> GetPublishedProductGalleryAsync(int shopId,int productId,CancellationToken ct)=>Task.FromResult(new List<ProductGalleryImage>());
+    Task<byte[]> GetPublishedProductGalleryPhotoAsync(int shopId,int productId,Guid imageKey,CancellationToken ct)=>Task.FromResult<byte[]>(null);
     Task<byte[]> GetProductGalleryPhotoAsync(int shopId,int productId,Guid imageKey,CancellationToken ct)=>Task.FromResult<byte[]>(null);
     Task UploadProductGalleryPhotoAsync(int shopId,int productId,Guid imageKey,byte[] bytes,CancellationToken ct)=>throw new NotSupportedException();
     Task SaveProductGalleryAsync(int shopId,int productId,ProductGallerySelection selection,CancellationToken ct)=>throw new NotSupportedException();
@@ -87,8 +93,24 @@ public interface IShopWorkspaceService
     }
     Task DeleteShopMetadataAsync(int shopId,string kind,long id,CancellationToken ct)=>throw new NotSupportedException();
     Task<List<ShopDirectoryEntry>> GetStoreDirectoryAsync(bool owned,CancellationToken ct);
+    Task<List<ShopDirectoryEntry>> SearchStoreDirectoryAsync(string search,CancellationToken ct)
+    {
+        return SearchAsync();
+
+        async Task<List<ShopDirectoryEntry>> SearchAsync()
+        {
+            var term=search?.Trim()??string.Empty;
+            var shops=await GetStoreDirectoryAsync(false,ct);
+            return term.Length==0
+                ? shops
+                : shops.Where(shop=>shop.Name.Contains(term,StringComparison.OrdinalIgnoreCase)||
+                                    shop.CategoryName.Contains(term,StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+    }
     async Task<ShopDirectoryEntry?> GetStoreDirectoryEntryAsync(int shopId, CancellationToken ct) =>
         (await GetStoreDirectoryAsync(false, ct)).FirstOrDefault(row => row.Id == shopId);
+    Task<ShopDirectoryEntry?> GetPublicStoreDirectoryEntryAsync(int shopId, CancellationToken ct) =>
+        GetStoreDirectoryEntryAsync(shopId, ct);
     Task<eShop.StoreCommerce.StoreAttributeDefinition[]> GetAttributeDefinitionsAsync(int shopId,CancellationToken ct)
         => Task.FromResult(Array.Empty<eShop.StoreCommerce.StoreAttributeDefinition>());
     Task<ShopProductPage> GetStoreProductsAsync(int shopId,bool management,int page,string search,CancellationToken ct);
@@ -108,3 +130,4 @@ public interface IShopWorkspaceService
     Task<byte[]> GetStoreProductPhotoAsync(int shopId,int productId,bool management,CancellationToken ct)=>Task.FromResult<byte[]>(null);
     Task UploadStoreProductPhotoAsync(int shopId,int productId,byte[] bytes,CancellationToken ct)=>throw new NotSupportedException();
 }
+public sealed record ShopPublicNavigation(string[] Categories,string[] Brands);

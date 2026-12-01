@@ -3,8 +3,9 @@ using Npgsql;
 
 namespace eShop.PlatformAdmin.API;
 
-public sealed partial class PlatformAdminRepository(IConfiguration configuration)
+public sealed partial class PlatformAdminRepository(IConfiguration configuration,WitnessStorageProtection? witnessStorage=null)
 {
+    private WitnessStorageProtection WitnessStorage => witnessStorage??throw new ShopRegistrationException("见证存储加密服务未配置，请联系平台维护。",503);
     private readonly string _connectionString = configuration.GetConnectionString("platformdb")
         ?? throw new InvalidOperationException("Connection string 'platformdb' is required.");
 
@@ -160,6 +161,10 @@ public sealed partial class PlatformAdminRepository(IConfiguration configuration
                 transaction: transaction, cancellationToken: cancellationToken));
             if (lockResult < 0)
                 throw new ShopRegistrationException("店铺 URL 校验暂时无法获得数据库锁，请稍后重试。", 503);
+
+            if (await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+                "SELECT EXISTS(SELECT 1 FROM dbo.Shop WHERE OwnerId=@ownerId);",new{ownerId},transaction,cancellationToken:cancellationToken)))
+                throw new ShopRegistrationException("该客户已是一家店铺的店主，不能再创建第二家店铺；停用店铺仍保留店主归属。",409);
 
             const string duplicateSql = """
                 SELECT Id, Name

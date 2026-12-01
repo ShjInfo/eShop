@@ -344,7 +344,7 @@
                             HorizontalOptions="Start"
                             IsVisible="{Binding IsLoadingIdentity, Converter={StaticResource InverseBoolConverter}}"
                             Style="{StaticResource BadgeOnAccentSmallStyle}">
-                            <Label Style="{StaticResource BadgeTextSmallStyle}" Text="{Binding User.PlatformRole, Converter={StaticResource ProfileRoleCaption}}" />
+                            <Label Style="{StaticResource BadgeTextSmallStyle}" Text="{Binding PlatformRole, Converter={StaticResource ProfileRoleCaption}}" />
                         </Border>
                         <!--  第二行：昵称，大一号、居中  -->
                         <Label

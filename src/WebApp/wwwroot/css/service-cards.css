@@ -1,0 +1,18 @@
+.service-card{border:1px solid #d9e1dc;border-radius:14px;background:#fff;box-shadow:0 2px 8px #143c2210;overflow:hidden;min-width:0;color:#1f3026}
+.service-card-header{display:flex;gap:14px;align-items:center;padding:20px;border-bottom:1px solid #e8ede9;background:#f7faf7}
+.service-card-header>div{flex:1;min-width:0}.service-card h1,.service-card h2{font-weight:400;font-size:16px;line-height:1.5;margin:0;overflow-wrap:anywhere}
+.service-card h2 a{color:inherit;text-decoration:none}.service-card h2 a:hover{text-decoration:underline}
+.service-card-brand{flex:none;object-fit:contain}.service-card-eyebrow{font-size:12px;color:#596c60;margin:0 0 4px}
+.service-card-status{flex:none;font-size:12px;border-radius:999px;padding:5px 9px;border:1px solid #d6ded8;white-space:nowrap}.service-card-status.open{background:#e8f5ed;color:#14532d}.service-card-status.rest{background:#edf0f4;color:#485868}
+.service-card-body{padding:18px 20px;font-size:14px;line-height:1.65;overflow-wrap:anywhere}.service-card-body h2{font-size:14px;font-weight:600;margin:18px 0 6px}
+.service-card-body dl{margin:0;display:grid;grid-template-columns:80px minmax(0,1fr);gap:7px 12px}.service-card-body dt{color:#65736b;font-size:12px}.service-card-body dd{margin:0}
+.service-card-note{font-size:12px;color:#596c60;line-height:1.6}.service-card-description{white-space:pre-wrap;line-height:1.8}
+.service-card-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:16px 20px;border-top:1px solid #e8ede9}.service-card-actions a{min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center}
+.service-card a:focus-visible,.service-card summary:focus-visible,.service-card-detail:focus-visible{outline:3px solid #1672df;outline-offset:3px}
+.service-card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:18px}.public-service-page{max-width:850px}.service-card-breadcrumb{font-size:12px;margin-bottom:16px;line-height:1.8}.service-card-pagination{display:flex;gap:24px;margin-top:24px}
+.service-card-community .service-card-header{background:#f4f3ff}.service-card-community .service-card-eyebrow{color:#5546a3}
+.service-card-promotion{border:1px solid #ead5bf;border-radius:8px;padding:10px;background:#fff9ef;margin-top:18px}.service-card-promotion summary{cursor:pointer;min-height:32px;line-height:32px;font-size:14px;font-weight:600}.service-card-promotion img{object-fit:contain;max-width:100%;height:auto}
+.service-card-message{font-size:13px!important;min-height:44px;display:inline-flex!important;align-items:center;margin:8px 0 4px}.service-card-detail{display:block;min-height:32px;line-height:32px;font-size:12px;color:#14532d}
+.service-card-compact-heading{display:flex;gap:9px;align-items:center;margin-bottom:7px}.service-card-compact-heading img{flex:none}.service-card-compact-heading h2{margin:0!important}.service-card-open-note{color:#14532d;font-size:12px!important}.service-card-rest-note{color:#56616c;font-size:12px!important}
+.street-map-popup{width:min(280px,65vw);max-width:280px;padding:4px}.street-map-popup h2{font-size:16px;font-weight:400}.street-map-popup .service-card-message{display:flex!important;justify-content:center;width:100%;box-sizing:border-box}.street-map-popup p{line-height:1.65}
+@media(max-width:480px){.service-card-header{padding:16px;gap:10px;flex-wrap:wrap}.service-card-body{padding:16px}.service-card-actions{padding:14px 16px}.service-card-actions .primary{width:100%}.service-card-body dl{grid-template-columns:65px minmax(0,1fr)}}

@@ -1,0 +1,9 @@
+@page "/messages/contacts/{Id:guid}/private"
+@attribute [Authorize]
+@layout Layout.MessagesLayout
+<PageTitle>统一会话 | 街商汇</PageTitle>
+<UnifiedConversation ContactId="Id" ThreadId="ThreadId" />
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [SupplyParameterFromQuery(Name = "thread")] public Guid? ThreadId { get; set; }
+}

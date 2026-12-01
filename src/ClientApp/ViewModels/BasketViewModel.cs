@@ -1,10 +1,10 @@
 using eShop.ClientApp.Models.Basket;
-using eShop.ClientApp.Services.Identity;
+using eShop.ClientApp.Models.Shops;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.AppEnvironment;
+using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services.Settings;
 using eShop.ClientApp.Services.Shops;
-using eShop.ClientApp.Models.Shops;
 using eShop.ClientApp.ViewModels.Base;
 
 namespace eShop.ClientApp.ViewModels;

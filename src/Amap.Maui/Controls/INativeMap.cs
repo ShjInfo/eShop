@@ -17,6 +17,7 @@ public interface INativeMap : IView
     bool IsZoomEnabled { get; set; }
 
     bool IsShowingUser { get; set; }
+    bool ShowLocationButton => true;
 
     /// <summary>由 Handler 调用，把原生点击事件冒泡到跨平台事件。</summary>
     void NotifyPinClicked(MapPin pin);

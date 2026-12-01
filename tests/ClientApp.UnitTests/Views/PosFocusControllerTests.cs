@@ -1,4 +1,6 @@
 using eShop.ClientApp.Views;
+using Microsoft.Maui;
+using Microsoft.Maui.Controls;
 
 namespace ClientApp.UnitTests.Views;
 

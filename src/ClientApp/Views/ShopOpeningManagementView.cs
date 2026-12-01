@@ -1,7 +1,7 @@
-﻿using eShop.ClientApp.Services.Help;
+﻿using CommunityToolkit.Maui.Views;
+using eShop.ClientApp.Services.Help;
 using eShop.ClientApp.Services.Shops;
 using eShop.Shop.API;
-using CommunityToolkit.Maui.Views;
 using Microsoft.Maui.Controls.Shapes;
 
 namespace eShop.ClientApp.Views;

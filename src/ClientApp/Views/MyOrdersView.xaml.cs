@@ -5,12 +5,18 @@ namespace eShop.ClientApp.Views;
 public partial class MyOrdersView
 {
     private readonly MyOrdersViewModel _viewModel;
+    private readonly Services.Pos.IPosMemberCheckoutService _memberApi;
+    private readonly Services.Identity.CustomerContext _customers;
+    private readonly Services.Shops.IShopContext _shops;
 
-    public MyOrdersView(MyOrdersViewModel viewModel)
+    public MyOrdersView(MyOrdersViewModel viewModel,Services.Pos.IPosMemberCheckoutService memberApi,
+        Services.Identity.CustomerContext customers,Services.Shops.IShopContext shops)
     {
+        _memberApi=memberApi;_customers=customers;_shops=shops;
         _viewModel = viewModel;
         BindingContext = viewModel;
         InitializeComponent();
+        TaskPageNavigation.Attach(this, title:"我的订单");
     }
 
     private BarcodeScannerView _claimScanner;
@@ -30,7 +36,7 @@ public partial class MyOrdersView
                     _claimScanner = new BarcodeScannerView { IsVisible = false, ZIndex = 100 };
                     _claimScanner.BarcodeDetected += async code => await ClaimAsync(code);
                     _claimScanner.CameraError += async _ => await DisplayAlertAsync("认领小票", "无法打开相机，可手动输入认领码。", "确定");
-                    Microsoft.Maui.Controls.Grid.SetRowSpan(_claimScanner, 3);
+                    Microsoft.Maui.Controls.Grid.SetRowSpan(_claimScanner, 4);
                     OrdersLayout.Children.Add(_claimScanner);
                 }
                 _claimScanner.Open(camera);
@@ -57,32 +63,7 @@ public partial class MyOrdersView
 
     private async void OnMemberClicked(object sender, EventArgs e)
     {
-        var value = await DisplayPromptAsync("店铺会员码", "请输入收银员提供的店铺编号。", keyboard: Keyboard.Numeric);
-        if (value is null) return;
-        if (!int.TryParse(value, out var shop) || shop <= 0)
-        {
-            await DisplayAlertAsync("店铺会员码", "店铺编号无效。", "确定");
-            return;
-        }
-        try
-        {
-            var member = await _viewModel.GetMemberAsync(shop);
-            var png = QRCoder.PngByteQRCodeHelper.GetQRCode(member.MemberCode, QRCoder.QRCodeGenerator.ECCLevel.M, 6);
-            var panel = new VerticalStackLayout { Padding = 24, Spacing = 12 };
-            var page = new ContentPage { Title = "店铺会员码", Content = panel };
-            panel.Children.Add(new Label { Text = "请向本店收银员出示会员码", FontSize = 22, FontAttributes = FontAttributes.Bold });
-            panel.Children.Add(new Image { Source = ImageSource.FromStream(() => new MemoryStream(png)),
-                WidthRequest = 220, HeightRequest = 220, HorizontalOptions = LayoutOptions.Center });
-            panel.Children.Add(new Label { Text = member.MemberCode, HorizontalTextAlignment = TextAlignment.Center });
-            panel.Children.Add(new Label { Text = member.Balance < 0 ? $"积分欠额 {-member.Balance}，新赚积分会优先抵扣" : $"本店积分 {member.Balance}", HorizontalTextAlignment = TextAlignment.Center });
-            var copy = PosButton("复制会员码");
-            copy.Clicked += async (_, _) => await Clipboard.Default.SetTextAsync(member.MemberCode);
-            panel.Children.Add(copy);
-            var close = PosButton("返回我的订单");
-            close.Clicked += async (_, _) => await Navigation.PopModalAsync();
-            panel.Children.Add(close);
-            await Navigation.PushModalAsync(page);
-        }
+        try { await Navigation.PushModalAsync(new PosMemberCheckoutPage(_memberApi,_customers,_shops)); }
         catch (Exception error) { await DisplayAlertAsync("店铺会员码", error.Message, "确定"); }
     }
 

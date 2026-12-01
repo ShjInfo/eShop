@@ -241,6 +241,8 @@ internal static class GroupBuyingEndpoints
                 UPDATE groupbuy.campaign SET status=@next,published_at=CASE WHEN @next=6 THEN now() ELSE published_at END WHERE id=@id;
                 INSERT INTO groupbuy.audit(campaign_id,subject,from_status,to_status,reason) VALUES(@id,@subject,@status,@next,@Note)
                 """, new { id,subject,status,next,input.Note }, tx, cancellationToken: ct));
+            if (input.Action == "settle")
+                await Run("SELECT platform_finance.post_groupbuy_fees(@id)");
         }
         if (notice is not null)
         {

@@ -1,6 +1,6 @@
+using eShop.ClientApp.Services.Shops;
 using eShop.Platform.Finance;
 using eShop.Shop.API;
-using eShop.ClientApp.Services.Shops;
 
 namespace eShop.ClientApp.Views;
 
@@ -8,7 +8,7 @@ public sealed class ShopFinancialServicesView:ShopFinancePage
 {
     private readonly ShopRegistrationService service;
     public ShopFinancialServicesView(ShopRegistrationService service,IShopService direct)
-        :base(service,direct,"shop-financial-services","财务服务",paginated:false){this.service=service;}
+        :base(service,direct,"shop-financial-services","财务顾问",paginated:false){this.service=service;}
     protected override bool CompactWorkspace=>true;
     protected override bool RequiresFinanceRole=>false;
     protected override void ResetShop() { }

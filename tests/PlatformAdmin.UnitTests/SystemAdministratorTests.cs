@@ -1,6 +1,6 @@
 using Dapper;
-using Npgsql;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Npgsql;
 
 namespace PlatformAdmin.UnitTests;
 

@@ -1,10 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using eShop.CurrencyDisplay;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Services.Theme;
 using eShop.ClientApp.ViewModels.Base;
+using eShop.CurrencyDisplay;
 
 namespace eShop.ClientApp.ViewModels;
 

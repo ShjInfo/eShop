@@ -8,6 +8,7 @@ namespace eShop.Shop.API;
 
 internal static partial class ShopPos
 {
+    internal static bool IsPlatformMemberCode(string? code)=>code is {Length:34}&&code.StartsWith("P-",StringComparison.Ordinal)&&code.AsSpan(2).IndexOfAnyExcept("0123456789ABCDEF")<0;
     private const string ShiftColumns = "Id,ShiftKey,TerminalId,OpenedBy,OpeningCash,ClosedOnUtc,CountedCash,ExpectedCash";
 
     internal static async Task<PosTerminal[]> TerminalsAsync(NpgsqlConnection db, string mode, CancellationToken ct) =>
@@ -22,11 +23,11 @@ internal static partial class ShopPos
         return (await db.QueryAsync<PosProduct>(Cmd("""
             SELECT p.Id,p.Gtin Barcode,p.Sku,p.Name,p.Price,p.TrackInventory,
                 CASE WHEN p.TrackInventory THEN COALESCE(b.QuantityAvailable,0) END Available,
-                COALESCE(b.ReorderPoint,0) ReorderPoint
+                COALESCE(b.ReorderPoint,0) ReorderPoint,p.CatalogTypeName Category
             FROM dbo.Product p LEFT JOIN dbo.InventoryBalance b ON b.ProductId=p.Id AND b.WarehouseId=
                 CASE WHEN @terminalId IS NULL THEN (SELECT Id FROM dbo.Warehouse WHERE IsDefault AND IsActive)
                      ELSE (SELECT WarehouseId FROM dbo.PosTerminal WHERE Id=@terminalId AND Mode=@mode) END
-            WHERE NOT p.Deleted AND (p.Gtin=@query OR p.Sku=@query OR strpos(lower(p.Name),lower(@query))>0)
+            WHERE NOT p.Deleted AND (@query='*' OR p.Gtin=@query OR p.Sku=@query OR strpos(lower(p.Name),lower(@query))>0)
             ORDER BY (p.Gtin=@query) DESC NULLS LAST,(p.Sku=@query) DESC NULLS LAST,p.Id LIMIT 30
             """, new { query = query.Trim(), mode, terminalId }, null, ct))).ToArray();
     }
@@ -77,20 +78,12 @@ internal static partial class ShopPos
         ?? throw new ShopOperationException("班次不存在。", 404, "pos_shift_not_found");
 
     internal static async Task<PosMember> MemberAsync(NpgsqlConnection db, string code, CancellationToken ct) =>
-        await db.QuerySingleOrDefaultAsync<PosMember>(Cmd("SELECT MemberCode Code,dbo.member_point_available(Id) Balance FROM dbo.MemberPointAccount WHERE MemberCode=@code",
+        await db.QuerySingleOrDefaultAsync<PosMember>(Cmd("SELECT MemberCode Code,dbo.member_point_available(Id) Balance FROM dbo.MemberPointAccount WHERE MemberCode=@code AND PersonId IS NOT NULL",
             new { code = Code(code) }, null, ct)) ?? throw new ShopOperationException("会员不存在。", 404, "pos_member_not_found");
 
     internal static Task<PosMember> RegisterMemberAsync(NpgsqlConnection db, Guid actor, string mode, string key,
-        PosMemberInput input, CancellationToken ct) => WriteAsync(db, actor, mode, "PosMember", key, input, async tx =>
-    {
-        var code = Code(input.Code);
-        var member = await db.QuerySingleOrDefaultAsync<PosMember>(Cmd("""
-            INSERT INTO dbo.MemberPointAccount(MemberCode) VALUES(@code)
-            ON CONFLICT DO NOTHING RETURNING MemberCode Code,Balance
-            """, new { code }, tx, ct)) ?? throw Conflict("会员编码已存在。", "pos_member_exists");
-        await Audit(db, tx, actor, "PosMember", Guid.NewGuid(), "Register", new { }, ct);
-        return member;
-    }, bindMode: false, ct);
+        PosMemberInput input, CancellationToken ct) => Task.FromException<PosMember>(
+            Invalid("本店会员必须先成为平台会员，并由客户登录平台后自愿加入；不能凭自编号码登记。"));
 
     internal static Task<PosCouponInfo> IssueCouponAsync(NpgsqlConnection db, Guid actor, string mode, string key,
         PosCouponInput input, CancellationToken ct) => WriteAsync(db, actor, mode, "PosCoupon", key, input, async tx =>
@@ -129,7 +122,7 @@ internal static partial class ShopPos
     {
         if (raw is null)
             return null;
-        return await db.ExecuteScalarAsync<long?>(Cmd("SELECT Id FROM dbo.MemberPointAccount WHERE MemberCode=@code",
+        return await db.ExecuteScalarAsync<long?>(Cmd("SELECT Id FROM dbo.MemberPointAccount WHERE MemberCode=@code AND PersonId IS NOT NULL",
             new { code = Code(raw) }, tx, ct)) ?? throw new ShopOperationException("会员不存在。", 404, "pos_member_not_found");
     }
 
@@ -244,6 +237,8 @@ internal static partial class ShopPos
             || input.CountedCard is not { } cardCount || !ValidMoney(cardCount))
             throw Invalid("请填写有效的实点现金、扫码和银行卡金额。");
         await LockShift(db, tx, actor, owner, shiftId, mode, ct);
+        if(await db.ExecuteScalarAsync<bool>(Cmd("SELECT EXISTS(SELECT 1 FROM dbo.PosCustomerCheckout WHERE ShiftId=@shiftId AND State='CustomerReportedPaid')",new{shiftId},tx,ct)))
+            throw Conflict("本班次还有客户付款待核对或待入账，请先处理后再关班。","pos_checkout_pending");
         var summary = await ReadShiftSummaryAsync(db, mode, shiftId, actor, owner, ct, tx);
         var cash = new PosDrawerAmount(summary.ExpectedCash, cashCount);
         var qr = new PosDrawerAmount(summary.QrSales - summary.QrRefunds, qrCount);
@@ -415,10 +410,19 @@ internal static partial class ShopPos
     internal static Task<PosReceipt> SellAsync(NpgsqlConnection db, Guid actor, bool owner, string mode, string key,
         PosSaleInput input, bool sandboxEnabled, Func<CancellationToken, Task<bool>> checkOnline, CancellationToken ct,
         Guid? confirmedAttempt = null, Func<string, CancellationToken, Task<Guid?>>? resolvePhone = null, Action? onReplay = null) =>
-        WriteAsync(db, actor, mode, confirmedAttempt is null ? "PosSale" : "PosConfirmedSale", key, input, async tx =>
+        WriteAsync(db, actor, mode, confirmedAttempt is null ? "PosSale" : "PosConfirmedSale", key, input,
+            tx=>SellCoreAsync(db,tx,actor,owner,mode,key,input,sandboxEnabled,checkOnline,ct,confirmedAttempt,resolvePhone),
+            bindMode:false,ct,onReplay);
+
+    private static async Task<PosReceipt> SellCoreAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid actor,bool owner,
+        string mode,string key,PosSaleInput input,bool sandboxEnabled,Func<CancellationToken,Task<bool>> checkOnline,
+        CancellationToken ct,Guid? confirmedAttempt,Func<string,CancellationToken,Task<Guid?>>? resolvePhone,
+        CheckoutPosting? checkout=null)
         {
             if (input.SaleKey != Guid.Empty)
                 await LockRequestAsync(db, tx, input.SaleKey, ct);
+            if(checkout is null&&await db.ExecuteScalarAsync<bool>(Cmd("SELECT EXISTS(SELECT 1 FROM dbo.PosCustomerCheckout WHERE CheckoutKey=@SaleKey)",new{input.SaleKey},tx,ct)))
+                throw Conflict("此单须从客户清单完成收银，不能另建销售。","pos_checkout_required");
             var attempt = confirmedAttempt is { } attemptKey
                 ? await LockConfirmedAttemptAsync(db, tx, attemptKey, ct) : null;
             if (attempt is null && await db.ExecuteScalarAsync<bool>(Cmd("""
@@ -453,15 +457,21 @@ internal static partial class ShopPos
                 """, new { ids = input.Lines.Select(line => line.ProductId).ToArray() }, tx, ct))).ToDictionary(p => p.Id);
             if (products.Count != input.Lines.Length)
                 throw new ShopOperationException("商品不存在或已删除。", 404, "product_not_found");
-            var member = await FindMemberAsync(db, tx, input.MemberCode, ct);
+            var platformCode=IsPlatformMemberCode(input.MemberCode);
+            var member = platformCode?null:await FindMemberAsync(db, tx, input.MemberCode, ct);
             var hasLinkedMember = member is { } memberId && await db.ExecuteScalarAsync<bool>(Cmd(
                 "SELECT PersonId IS NOT NULL FROM dbo.MemberPointAccount WHERE Id=@memberId", new { memberId }, tx, ct));
-            var verifiedPhone = hasLinkedMember ? null : await VerifyPosPhoneAsync(input.CustomerPhone, resolvePhone, ct);
-            if (member is null && verifiedPhone is { } phonePerson && (await CustomerIdAsync(db, tx, phonePerson, ct)).HasValue)
+            var verifiedPhone = checkout?.PersonId ?? (platformCode
+                ?resolvePhone is null?null:await resolvePhone(input.MemberCode!,ct)
+                :hasLinkedMember ? null : await VerifyPosPhoneAsync(input.CustomerPhone, resolvePhone, ct));
+            if(checkout is not null)
             {
-                var enrolled = await GetOrEnrollMemberAsync(db, tx, phonePerson, ct);
-                member = await FindMemberAsync(db, tx, enrolled.MemberCode, ct);
+                if(member!=checkout.MemberId||member is not null&&await db.ExecuteScalarAsync<Guid?>(Cmd("SELECT PersonId FROM dbo.MemberPointAccount WHERE Id=@member",new{member},tx,ct))!=checkout.PersonId)
+                    throw Conflict("会员归属已变化，请核对本单。","pos_checkout_changed");
+                if(products.Any(p=>!checkout.Prices.TryGetValue(p.Key,out var price)||price!=p.Value.Price))
+                    throw Conflict("清单商品价格已变化，不能按旧金额入账，请核对已收款项。","pos_checkout_changed");
             }
+            if(platformCode&&verifiedPhone is null)throw Invalid("平台会员码无效或已过期，请重新出示。");
             var originalSubtotal = input.Lines.Sum(line => products[line.ProductId].Price * line.Quantity);
             var priceOverrides = input.Lines.Where(line => line.OverridePrice.HasValue).ToArray();
             if (priceOverrides.Any(line => !ValidMoney(line.OverridePrice!.Value)))
@@ -480,7 +490,7 @@ internal static partial class ShopPos
             }
             var coupon = LooksLikeGrant(input.CouponCode)
                 ? await FindClaimedCouponAsync(db, tx, input.CouponCode!, member, input.Lines,
-                    products.ToDictionary(entry => entry.Key, entry => entry.Value.Price), ct)
+                    products.ToDictionary(entry => entry.Key, entry => entry.Value.Price), ct,verifiedPhone)
                 : await FindCouponAsync(db, tx, input.CouponCode, ct);
             var subtotal = input.Lines.Sum(line => products[line.ProductId].Price * line.Quantity);
             var couponDiscount = coupon?.Discount ?? 0;
@@ -539,7 +549,7 @@ internal static partial class ShopPos
                 ON CONFLICT (ShopOrderKey) DO NOTHING RETURNING Id
                 """, new { input.SaleKey, receipt, subtotal, discount, amount, tax, shift.TerminalId, input.ShiftId, memberId = member, input.RedeemPoints }, tx, ct))
                 ?? throw Conflict("销售键已使用，请用原幂等键查询结果。", "duplicate_request");
-            await BindPosCustomerAsync(db, tx, input, orderId, member, actor, verifiedPhone, ct);
+            await BindPosCustomerAsync(db, tx, input, orderId, member, actor, verifiedPhone, ct,checkout is null?null:"ConfirmedCheckout");
             var items = new List<ShopSalesDeliveryRequestLine>();
             foreach (var line in lines)
             {
@@ -556,7 +566,7 @@ internal static partial class ShopPos
             var funding = new ShopPostingRules.PosFunding(account, kind);
             await ShopSales.DeliverPosAsync(db, tx, orderId, input.SaleKey, shift.WarehouseId, items.ToArray(), actor, funding, ct);
             var paymentKey = Guid.NewGuid();
-            var fund = await ShopFunds.PostPosAsync(db, tx, actor, paymentKey, account, amount, refund: false, ct);
+            var fund = await ShopFunds.PostPosAsync(db, tx, actor, paymentKey, account, amount, refund: false, ct,simulated:tender.Provider=="Sandbox");
             await db.ExecuteAsync(Cmd("""
                 WITH payment AS (
                     INSERT INTO dbo.PosPayment(PaymentKey,ShopOrderId,Provider,Amount)
@@ -584,7 +594,7 @@ internal static partial class ShopPos
             await Audit(db, tx, actor, "PosSale", input.SaleKey, "Post", new { orderId, input.ShiftId, shift.TerminalId, amount, tax, discount, memberId = member }, ct);
             await IssueElectronicReceiptAsync(db,tx,orderId,ct);
             return (await ReceiptAsync(db, orderId, mode, tx, ct)) with { LossWarnings = warnings };
-        }, bindMode: false, ct, onReplay);
+        }
 
     internal static Task<PosRefundResult> RefundAsync(NpgsqlConnection db, Guid actor, bool owner, string mode, string key,
         long orderId, PosRefundInput input, Func<CancellationToken, Task<bool>> checkOnline, CancellationToken ct,
@@ -626,7 +636,7 @@ internal static partial class ShopPos
                 throw Conflict("退款金额超过原付款余额或为零。", "pos_refund_exceeds_payment");
             var warnings = refund is null ? await CheckRefundLossAsync(db, tx, actor, mode, "refund", key, new { orderId, input },
                 amount, $"销售单 #{orderId}，退货行 {string.Join(",", input.Lines.Select(line => line.DeliveryItemId))}", ct) : null;
-            var fund = await ShopFunds.PostPosAsync(db, tx, actor, result.ReturnKey, account, amount, refund: true, ct);
+            var fund = await ShopFunds.PostPosAsync(db, tx, actor, result.ReturnKey, account, amount, refund: true, ct,simulated:paid.Provider=="Sandbox");
             if (paid.PosMemberId is { } memberId)
             {
                 var before = paid.Amount - paid.RefundedAmount;

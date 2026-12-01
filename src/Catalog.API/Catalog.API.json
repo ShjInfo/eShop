@@ -1358,6 +1358,31 @@
             ],
             "format": "int32"
           },
+          "navigationRow": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "navigationColumn": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "navigationIcon": {
+            "maxLength": 32,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "type": {
             "type": "string"
           }

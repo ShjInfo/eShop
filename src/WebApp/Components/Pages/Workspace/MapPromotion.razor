@@ -1,0 +1,84 @@
+@page "/operations/map-promotion"
+@attribute [Authorize]
+@layout Layout.OperationsLayout
+@inject WebWorkspaceContext Workspace
+@inject WebStoreClient Store
+@inject WebStoreContext Context
+@inject WebStoreForms Forms
+@using eShop.LocalDiscovery
+
+<PageTitle>街图促销展示 | 街商汇</PageTitle>
+<div class="workspace-page">
+    <header class="workspace-page-heading"><h1>店铺装修 · 街图促销展示</h1><a href="/operations">返回经营</a></header>
+    @if(error is not null){<p class="workspace-alert" role="alert">@error</p>}
+    else if(settings is not null)
+    {
+        <section class="workspace-panel">
+            <h2>@scope!.ShopName</h2>
+            @if(Saved){<p role="status">街图促销配置已保存。</p>}
+            <details class="service-card-promotion"><summary>如何让附近客户找到本店</summary>
+                <p>@LocalDiscoveryMerchantGuidance.Journey</p>
+                <ul><li>@LocalDiscoveryMerchantGuidance.NewShops</li><li>@LocalDiscoveryMerchantGuidance.DailyDeals</li><li>@LocalDiscoveryMerchantGuidance.Lottery</li><li>@LocalDiscoveryMerchantGuidance.Special</li></ul>
+                <p>@LocalDiscoveryMerchantGuidance.Exposure</p>
+            </details>
+            @if(settings.Suppressed){<p class="workspace-alert" role="alert">本店街图促销已被小区团长暂停：@settings.SupervisionReason。修改促销内容后请联系团长复核恢复。</p>}
+            <p>平台统一品牌图钉。启用后，仅在展示期限与商品优惠期限都有效时显示“促”；客户打开店铺名片后点击促销图查看详情。没有商品图片时显示促销文字链接。</p>
+            <form method="post" action="/operations/map-promotion/save" data-enhance="false" class="store-form">
+                <AntiforgeryToken />
+                <input type="hidden" name="Token" value="@Forms.Protect(scope,"map-promotion",settings.Revision)" />
+                <label><input type="checkbox" name="Enabled" value="true" checked="@settings.Enabled" /> 启用街图促销展示</label>
+                <label for="map-promo-product">指定促销商品</label>
+                <select id="map-promo-product" name="ProductId">
+                    <option value="0">请选择本店促销商品</option>
+                    @if(settings.ProductId>0&&!products.Any(p=>p.ProductId==settings.ProductId))
+                    {<option value="@settings.ProductId" selected>原商品已失效，请重新选择或关闭展示</option>}
+                    @foreach(var product in products)
+                    {<option value="@product.ProductId" selected="@(settings.ProductId==product.ProductId)">@product.ProductName（优惠 @Time(product.StartsAt) 至 @Time(product.EndsAt)）</option>}
+                </select>
+                <p class="workspace-muted">最多列出200件已发布且优惠尚未结束的商品。请先在店铺商品管理中设置优惠；未配置有效优惠不会显示图钉促销标识。</p>
+                <label for="map-promo-title">展示标题（最多20字）</label><input id="map-promo-title" name="Title" value="@settings.Title" maxlength="20" />
+                <label for="map-promo-description">简要说明（最多120字）</label><input id="map-promo-description" name="Description" value="@settings.Description" maxlength="120" />
+                <label for="map-promo-start">开始展示（北京时间）</label><input id="map-promo-start" name="StartsAt" type="datetime-local" value="@Value(settings.StartsAt)" required />
+                <p>本小区规则：每次展示 @settings.DisplayDays 天，上次展示结束后，间隔须超过 @settings.IntervalDays 天。结束时间由后端计算，店主不能延长。</p>
+                @if(settings.NextStartAfter is {} next){<p class="workspace-muted">下一次新展示的开始时间须晚于 @Time(next)（北京时间）。本次仍有效时可在原开始时间下修改内容或关闭，不会重置期限与间隔。</p>}
+                <p class="workspace-muted">展示时间必须在所选商品优惠期限内。规则由本小区团长配置，未配置时默认展示3天、间隔超过15天。仅支持单行纯文本；图片采用该商品已有图片。展示不代表领券、入会或承诺成交价格。</p>
+                <button type="submit" class="workspace-button primary">保存展示配置</button>
+            </form>
+            <section class="shop-media-panel">
+                <div class="shop-media-heading"><h2>促销图片</h2>
+                    @if(selectedProduct is not null){<ShopDesignAssistant Scope="scope!" Kind="promotion" ProductId="selectedProduct.ProductId" ProductName="@selectedProduct.ProductName" />}
+                </div>
+                <form action="/operations/map-promotion" method="get" class="design-filter"><label>编辑哪件商品的促销图片<select name="product">
+                    <option value="0">请选择商品</option>
+                    @foreach(var item in products){<option value="@item.ProductId" selected="@(item.ProductId==selectedProduct?.ProductId)">@item.ProductName</option>}
+                </select></label><button class="workspace-button">打开图片</button></form>
+                @if(selectedProduct is not null){<p>@selectedProduct.ProductName</p><img class="shop-media-preview" src="@($"/map/shops/{scope!.ShopId}/promotion/image/{selectedProduct.ProductId}")" alt="当前促销图片" onerror="this.hidden=true" /><a href="@($"/operations/products?product={selectedProduct.ProductId}")">编辑该商品的原图</a>}
+                <p class="workspace-muted">选择和设计图片不会启用促销，也不会改变商品优惠或街图展示期限。</p>
+            </section>
+        </section>
+    }
+</div>
+@code{
+    [SupplyParameterFromQuery(Name="saved")]public bool Saved{get;set;}
+    [SupplyParameterFromQuery(Name="product")]public int ProductId{get;set;}
+    private WebMapPromotionProduct? selectedProduct=>products.FirstOrDefault(p=>p.ProductId==(ProductId>0?ProductId:settings?.ProductId));
+    private WebMapPromotionSettings? settings;
+    private WebMapPromotionProduct[] products=[];
+    private WebStoreScope? scope;
+    private string? error;
+    private static string Value(DateTimeOffset value)=>value.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-ddTHH:mm",System.Globalization.CultureInfo.InvariantCulture);
+    private static string Time(DateTimeOffset value)=>value.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm",System.Globalization.CultureInfo.InvariantCulture);
+    protected override async Task OnInitializedAsync()
+    {
+        try{
+            var state=await Workspace.GetAsync();
+            if(state.OperationsError is {} failure){error=failure;return;}
+            if(state.OperationShop is not{CanManage:true,Role:"Owner"} shop){error="请由本店店主登录后配置街图促销。";return;}
+            scope=new(Context.Account().Subject,shop.Id,shop.Name);
+            settings=await Store.MapPromotionSettingsAsync(shop.Id);
+            products=await Store.MapPromotionProductsAsync(shop.Id);
+        }
+        catch(WebWorkspaceException failure){error=failure.Message;}
+        catch(Exception failure)when(failure is HttpRequestException or TaskCanceledException){error="暂时无法读取街图促销配置，请稍后重试。";}
+    }
+}

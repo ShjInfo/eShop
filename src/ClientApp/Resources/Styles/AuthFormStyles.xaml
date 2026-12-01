@@ -14,8 +14,8 @@
 
     <!--  =====  文字层次  =====  -->
     <Style x:Key="AuthTitleStyle" TargetType="Label">
-        <Setter Property="FontAttributes" Value="Bold" />
-        <Setter Property="FontSize" Value="{StaticResource BigSize}" />
+        <Setter Property="FontAttributes" Value="None" />
+        <Setter Property="FontSize" Value="16" />
         <Setter Property="HorizontalOptions" Value="Center" />
         <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
     </Style>
@@ -52,6 +52,7 @@
 
     <!--  Entry 自身透明，底与描边统一由外层 Border 提供，避免两层边框叠加  -->
     <Style x:Key="AuthInputEntryStyle" TargetType="Entry">
+        <Setter Property="ClassId" Value="AuthInputEntry" />
         <Setter Property="BackgroundColor" Value="Transparent" />
         <Setter Property="FontSize" Value="{StaticResource MediumSize}" />
         <Setter Property="HorizontalOptions" Value="Fill" />

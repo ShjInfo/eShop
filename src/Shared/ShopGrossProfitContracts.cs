@@ -23,3 +23,6 @@ public sealed record ShopGrossProfitDetail(ShopGrossProfitOrder Order, IReadOnly
     IReadOnlyList<ShopGrossProfitEvent> Events, IReadOnlyList<ShopGrossProfitComponent> Components);
 
 public sealed record ShopGrossProfitPage<T>(int PageIndex, int PageSize, long Total, IReadOnlyList<T> Items);
+
+public sealed record ShopBusinessDay(DateTime Day, long OrderCount, decimal Sales, decimal Returns,
+    decimal NetRevenue, decimal? NetCost, decimal? GrossProfit, long MissingCostEvents);

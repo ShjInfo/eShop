@@ -25,9 +25,9 @@ public static class PlatformMessageAccess
         {throw new ShopRegistrationException("联系人服务暂不可用，请稍后刷新。",503);}
     }
     public sealed record Recipient(string Subject,string UserName);
-    public static async Task<Recipient> ResolveRecipientAsync(string userName,HttpContext context)
+    public static async Task<Recipient> ResolveRecipientAsync(string userName,HttpContext context,string? subject=null)
     {
-        if(string.IsNullOrWhiteSpace(userName)||userName.Trim().Length>256)
+        if(subject is null&&(string.IsNullOrWhiteSpace(userName)||userName.Trim().Length>256))
             throw new ShopRegistrationException("请填写收件人的用户名（最多 256 字）。",400);
         var authority=context.RequestServices.GetRequiredService<IConfiguration>()["Identity:Url"]?.TrimEnd('/');
         if(string.IsNullOrWhiteSpace(authority))throw new ShopRegistrationException("暂时无法核验收件人，请稍后重试。",503);
@@ -35,7 +35,7 @@ public static class PlatformMessageAccess
         {
             using var client=context.RequestServices.GetRequiredService<IHttpClientFactory>().CreateClient("PlatformMessageAccess");
             using var request=new HttpRequestMessage(HttpMethod.Post,$"{authority}/api/identity/account/messaging-access/recipient")
-            {Content=JsonContent.Create(new{UserName=userName.Trim()})};
+            {Content=JsonContent.Create(new{UserName=subject is null?userName.Trim():null,Subject=subject})};
             if(!AuthenticationHeaderValue.TryParse(context.Request.Headers.Authorization,out var authorization))throw new ShopRegistrationException("请先登录。",401);
             request.Headers.Authorization=authorization;
             using var response=await client.SendAsync(request,context.RequestAborted);
@@ -43,7 +43,7 @@ public static class PlatformMessageAccess
             if(response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)throw new ShopRegistrationException("当前账号无法发送私信，请刷新登录状态。",(int)response.StatusCode);
             if(!response.IsSuccessStatusCode)throw new ShopRegistrationException("暂时无法核验收件人，请稍后重试。",503);
             var recipient=await response.Content.ReadFromJsonAsync<Recipient>(context.RequestAborted);
-            return recipient is not null&&!string.IsNullOrWhiteSpace(recipient.Subject)?recipient:throw new ShopRegistrationException("收件人核验失败，请稍后重试。",503);
+            return recipient is not null&&!string.IsNullOrWhiteSpace(recipient.Subject)&&(subject is null||recipient.Subject==subject)?recipient:throw new ShopRegistrationException("收件人核验失败，请稍后重试。",503);
         }
         catch(Exception ex)when(ex is HttpRequestException or System.Text.Json.JsonException||ex is TaskCanceledException&&!context.RequestAborted.IsCancellationRequested)
         {throw new ShopRegistrationException("暂时无法核验收件人，请稍后重试。",503);}

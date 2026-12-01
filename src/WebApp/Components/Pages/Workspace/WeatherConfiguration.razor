@@ -1,0 +1,49 @@
+@page "/maintenance/weather"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using eShop.Weather
+@using eShop.WebApp.Services.Maintenance
+@using eShop.WebApp.Services.Operations
+@using System.Text.Json
+@inject WebMaintenanceService Maintenance
+@inject WebStoreClient Client
+<PageTitle>天气服务配置 | 街商汇</PageTitle>
+<link rel="stylesheet" href="/css/weather-settings.css" />
+<script src="/js/weather-settings.js" defer></script>
+<article class="workspace-page weather-settings-page">
+    <h1>天气服务配置</h1>
+    @if(error is not null){<p class="workspace-alert" role="alert">@error</p>}
+    @if(configuration is {} value){
+        <p class="weather-settings-state" data-weather-configuration-state>和风天气 · JWT · @(!value.HasPrivateKey?"待配置":!value.KeyReadable?"私钥待核对":value.Enabled?"已启用":"已停用") · 来源：@value.Source</p>
+        <form method="post" action="/maintenance/weather/save" enctype="multipart/form-data" data-enhance="false" data-weather-settings>
+            <AntiforgeryToken />
+            <input type="hidden" name="Revision" value="@value.Revision" />
+            <fieldset>
+                <legend>接入配置</legend>
+                <label class="weather-enabled"><input type="checkbox" name="Enabled" value="true" checked="@value.Enabled" /> 启用街图天气</label>
+                <div class="weather-settings-fields">
+                    <label>API Host<input name="ApiHost" value="@value.ApiHost" maxlength="150" placeholder="例如 abc.xy.qweatherapi.com" autocomplete="off" spellcheck="false" /><small>填写和风控制台的专属域名，不含 https://、路径或端口。</small></label>
+                    <label>开发者 ID<input name="DeveloperId" value="@value.DeveloperId" maxlength="150" autocomplete="off" spellcheck="false" /></label>
+                    <label>项目 ID<input name="ProjectId" value="@value.ProjectId" maxlength="150" autocomplete="off" spellcheck="false" /></label>
+                    <label>JWT 凭据 ID<input name="CredentialId" value="@value.CredentialId" maxlength="150" autocomplete="off" spellcheck="false" /></label>
+                </div>
+                <label>Ed25519 私钥文件<input type="file" name="PrivateKeyFile" accept=".pem,text/plain,application/x-pem-file" /><small>上传未加密的私钥 PEM 文件，最多16KB。留空沿用已保存或服务器既有私钥；已保存私钥不会回显。</small></label>
+                <p class="weather-key-state" data-weather-key-state>@(value.HasPrivateKey?(value.KeyReadable?"私钥已配置":"私钥无法读取，请重新上传并检查后端数据保护密钥") :"尚未配置私钥")</p>
+                <p class="weather-key-fingerprint" data-weather-key-fingerprint>@(value.KeyFingerprint.Length>0?"公钥DER的SHA-256指纹："+value.KeyFingerprint:"")</p>
+                <details><summary>在哪里获取这些资料？</summary><p>API Host、开发者 ID 在和风控制台“设置”查看；项目 ID 与 JWT 凭据 ID 在“项目管理”查看。将对应公钥添加到和风凭据，本页上传配套私钥。保存后的配置优先于服务器环境变量。</p><p>私钥加密保存在平台数据库中。部署或迁移时须同时保留后端数据保护密钥；连接测试不会保存配置，也不会启用天气。</p><a href="https://dev.qweather.com/docs/configuration/authentication/" target="_blank" rel="noopener noreferrer">和风 JWT 官方说明</a></details>
+            </fieldset>
+            <fieldset>
+                <legend>连接测试</legend>
+                <label>测试平台小区<select name="CommunityId"><option value="">请选择平台小区</option>@foreach(var item in value.Communities){<option value="@item.Id">@item.Name</option>}</select></label>
+                @if(value.Communities.Length==0){<p class="workspace-muted">请先在小区管理中为有效平台小区配置中心位置。</p>}
+                <p class="workspace-muted">使用当前表单和所选小区中心请求实时天气，不发送客户的实际定位；每次点击会调用一次和风接口。</p>
+                <div class="weather-settings-actions"><button class="workspace-button" type="submit" name="Command" value="test" disabled="@(value.Communities.Length==0)">测试连接</button><button class="workspace-button workspace-button-primary" type="submit" name="Command" value="save">保存配置</button><a href="/maintenance/weather">重新读取</a></div>
+            </fieldset>
+            <section class="weather-settings-result" data-weather-settings-result role="status" aria-live="polite" hidden></section>
+        </form>
+    }
+</article>
+@code{
+    private WeatherConfigurationView? configuration;private string? error;
+    protected override async Task OnInitializedAsync(){try{await Maintenance.Scope("weather-settings");configuration=(await Client.MaintenanceAsync("api/platform/weather"))?.Deserialize<WeatherConfigurationView>(WebOperationFields.Json);}catch(Exception e)when(e is WebWorkspaceException or HttpRequestException or JsonException){error=e is WebWorkspaceException?e.Message:"天气配置暂不可用，请稍后重试。";}}
+}

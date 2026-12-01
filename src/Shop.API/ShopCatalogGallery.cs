@@ -1,20 +1,20 @@
-using Dapper;
-using Npgsql;
 using System.Security.Cryptography;
-using Microsoft.AspNetCore.Authorization;
+using Dapper;
 using eShop.ServiceDefaults;
+using Microsoft.AspNetCore.Authorization;
+using Npgsql;
 namespace eShop.Shop.API;
 
 public sealed partial class ShopCatalogRepository
 {
-    public async Task<List<ProductGalleryImage>> GetGalleryAsync(int id,CancellationToken ct)
+    public async Task<List<ProductGalleryImage>> GetGalleryAsync(int id,CancellationToken ct,bool includeUnpublished=true)
     {
         await using var connection=await OpenConnectionAsync(ct);
         var rows=(await connection.QueryAsync<ProductGalleryImage>(new CommandDefinition("""
             SELECT a.ImageKey,a.IsPrimary,a.DisplayOrder FROM dbo.ImageAsset a JOIN dbo.Product p ON p.ProductKey=a.OwnerKey
-            WHERE p.Id=@id AND NOT p.Deleted AND a.OwnerType='Product'
+            WHERE p.Id=@id AND NOT p.Deleted AND (@includeUnpublished OR p.Published) AND a.OwnerType='Product'
             ORDER BY a.DisplayOrder,CASE a.Variant WHEN 'catalog' THEN 0 WHEN 'detail' THEN 1 ELSE 2 END,a.Id
-            """,new{id},cancellationToken:ct))).AsList();
+            """,new{id,includeUnpublished},cancellationToken:ct))).AsList();
         if(rows.Count>0&&!rows.Any(x=>x.IsPrimary))rows[0]=rows[0] with{IsPrimary=true};
         return rows;
     }
@@ -47,6 +47,8 @@ public sealed partial class ShopCatalogRepository
             WHERE existingImage.OwnerType='Product' AND existingImage.OwnerKey=@ProductKey;
             """,new{key,product.ProductKey,objectKey,mime,length=(long)bytes.Length,count,hash},transaction,cancellationToken:ct));
         if(affected==0)throw new ArgumentException("图片不属于当前商品。");
+        if(await connection.ExecuteScalarAsync<bool>(new CommandDefinition("SELECT IsPrimary FROM dbo.ImageAsset WHERE ImageKey=@key",new{key},transaction,cancellationToken:ct)))
+            await connection.ExecuteAsync(new CommandDefinition("UPDATE dbo.ShopDesignActive SET ImageId=NULL,Revision=@revision WHERE Kind='product' AND ProductId=@id",new{id,revision=Guid.NewGuid()},transaction,cancellationToken:ct));
         var row=await connection.QuerySingleAsync<ProductGalleryImage>(new CommandDefinition("SELECT ImageKey,IsPrimary,DisplayOrder FROM dbo.ImageAsset WHERE ImageKey=@key",new{key},transaction,cancellationToken:ct));
         await transaction.CommitAsync(ct);return row;
     }
@@ -61,6 +63,7 @@ public sealed partial class ShopCatalogRepository
         await using var transaction=await connection.BeginTransactionAsync(ct);
         var product=await connection.QuerySingleOrDefaultAsync<ProductImageIdentity>(new CommandDefinition("SELECT ProductKey FROM dbo.Product WHERE Id=@id AND NOT Deleted FOR UPDATE",new{id},transaction,cancellationToken:ct));
         if(product is null)return false;
+        var previousPrimary=await connection.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition("SELECT ImageKey FROM dbo.ImageAsset WHERE OwnerType='Product' AND OwnerKey=@ProductKey AND IsPrimary ORDER BY DisplayOrder LIMIT 1",product,transaction,cancellationToken:ct));
         var keys=(await connection.QueryAsync<Guid>(new CommandDefinition("SELECT ImageKey FROM dbo.ImageAsset WHERE OwnerType='Product' AND OwnerKey=@ProductKey",product,transaction,cancellationToken:ct))).ToHashSet();
         if(!keys.Except(removed).ToHashSet().SetEquals(selection.ImageKeys))throw new ArgumentException("商品图片已变化，请重新打开商品编辑后重试。");
         if(await connection.ExecuteScalarAsync<bool>(new CommandDefinition("SELECT EXISTS(SELECT 1 FROM dbo.ImageAsset WHERE ImageKey=ANY(@removed) AND (OwnerType<>'Product' OR OwnerKey<>@ProductKey))",new{removed,product.ProductKey},transaction,cancellationToken:ct)))
@@ -70,15 +73,16 @@ public sealed partial class ShopCatalogRepository
         for(var index=0;index<selection.ImageKeys.Length;index++)
             await connection.ExecuteAsync(new CommandDefinition("UPDATE dbo.ImageAsset SET IsPrimary=@primary,DisplayOrder=@index WHERE OwnerType='Product' AND OwnerKey=@ProductKey AND ImageKey=@key",
                 new{primary=selection.ImageKeys[index]==selection.PrimaryKey,index,product.ProductKey,key=selection.ImageKeys[index]},transaction,cancellationToken:ct));
+        if(previousPrimary!=selection.PrimaryKey)await connection.ExecuteAsync(new CommandDefinition("UPDATE dbo.ShopDesignActive SET ImageId=NULL,Revision=@revision WHERE Kind='product' AND ProductId=@id",new{id,revision=Guid.NewGuid()},transaction,cancellationToken:ct));
         await transaction.CommitAsync(ct);return true;
     }
-    public async Task<ImageFile?> GetGalleryImageAsync(int id,Guid key,CancellationToken ct)
+    public async Task<ImageFile?> GetGalleryImageAsync(int id,Guid key,CancellationToken ct,bool includeUnpublished=true)
     {
         await using var connection=await OpenConnectionAsync(ct);
         var image=await connection.QuerySingleOrDefaultAsync<ImageLocation>(new CommandDefinition("""
             SELECT a.BucketName,a.ObjectKey,a.MimeType FROM dbo.ImageAsset a JOIN dbo.Product p ON p.ProductKey=a.OwnerKey
-            WHERE p.Id=@id AND NOT p.Deleted AND a.OwnerType='Product' AND a.ImageKey=@key
-            """,new{id,key},cancellationToken:ct));
+            WHERE p.Id=@id AND NOT p.Deleted AND (@includeUnpublished OR p.Published) AND a.OwnerType='Product' AND a.ImageKey=@key
+            """,new{id,key,includeUnpublished},cancellationToken:ct));
         if(image is null)return null;
         var path=GetStoragePath(image.BucketName,image.ObjectKey);return File.Exists(path)?new(path,image.MimeType):null;
     }

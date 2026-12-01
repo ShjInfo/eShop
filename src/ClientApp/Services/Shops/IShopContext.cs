@@ -48,10 +48,8 @@ public sealed class ShopContext : IShopContext
         if (shopId == CurrentShopId) return;
 
         ShopDirectoryEntry? shop;
-        if (scope is { IsAuthenticated: false } && _customers?.Nearby?.Shops.FirstOrDefault(item => item.Id == shopId) is { } nearby)
-            shop = new ShopDirectoryEntry(nearby.Id, nearby.Name, nearby.CategoryName, nearby.Address, false,
-                nearby.Latitude, nearby.Longitude, nearby.Rating, nearby.IsOpen,
-                nearby.DeliveryRadiusMeters, nearby.SupportsPickup, nearby.CoverImageUrl);
+        if (scope is { IsAuthenticated: false })
+            shop = await _directory.GetPublicStoreDirectoryEntryAsync(shopId, CancellationToken.None);
         else
             shop = await _directory.GetStoreDirectoryEntryAsync(shopId, CancellationToken.None);
         if (selection != Interlocked.Read(ref _selection)) return;

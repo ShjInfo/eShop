@@ -1,5 +1,7 @@
-﻿using eShop.WebApp.Components;
-using eShop.ServiceDefaults;
+﻿using eShop.ServiceDefaults;
+using eShop.WebApp.Components;
+using eShop.WebApp.Services.Commerce;
+using eShop.WebApp.Services.Workspace;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,12 +23,17 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-app.UseAntiforgery();
-
 app.UseHttpsRedirection();
 
 app.UseStaticFiles();
+app.UseWebWorkspaceSession();
 
+app.MapWebWorkspace();
+app.MapWebStore();
+app.MapWebMessages();
+app.MapWebChats();
+app.MapWebMap();
+app.MapPublicCardDiscovery();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 app.MapForwarder("/product-images/{id}", "https+http://catalog-api", "/api/catalog/items/{id}/pic");

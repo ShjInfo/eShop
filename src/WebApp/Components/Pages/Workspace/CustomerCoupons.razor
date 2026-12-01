@@ -1,0 +1,24 @@
+@page "/profile/coupons"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.ProfileLayout
+
+<PageTitle>券包 | 街商汇</PageTitle>
+<div class="workspace-page store-body"><header class="workspace-page-heading"><h1>券包</h1><span class="workspace-muted">@Scope?.ShopName</span></header>
+    <StoreGate SignedIn="State.SignedIn" Scope="Scope" Error="@Error"><StoreSectionNav ShowLinks="false" />
+        <p class="workspace-muted">只显示当前账号在本店的券。领券、用券和购物不会自动加入本店会员。</p>
+        @if (wallet.Length == 0 && tasks.Length == 0) { <section class="workspace-panel"><p>暂无本店优惠券。</p></section> }
+        @foreach (var coupon in wallet) { <section class="workspace-panel"><h2>@coupon.Name</h2><p>@coupon.Code</p><p>@Status(coupon.Status) · @coupon.ExpiresOnUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm") 到期</p><p class="workspace-muted">活动券到本店 POS 出示；是否适用由本单券规则核验。</p></section> }
+        @foreach (var coupon in tasks) { <section class="workspace-panel"><h2>@coupon.CouponName</h2><p>@coupon.TaskName · @Status(coupon.Status)</p><p>@coupon.Code</p><p class="workspace-muted">@coupon.ExpiresOnUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm") 到期；可在结算核对步骤填写任务券码。</p></section> }
+    </StoreGate>
+</div>
+@code {
+    private StoreCouponGrant[] wallet = [];
+    private StoreTaskCoupon[] tasks = [];
+    private static string Status(string status) => status switch { "unused" => "可用", "used" => "已用", "expired" => "已过期", "restored" => "已退还", _ => "以后台核验状态为准" };
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync(); if (Scope is null) return;
+        await ReadAsync(async () => { var first = Store.WalletAsync(Scope.ShopId); var second = Store.TaskWalletAsync(Scope.ShopId); await Task.WhenAll(first, second); wallet = await first; tasks = await second; });
+    }
+}

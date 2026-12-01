@@ -1,7 +1,7 @@
 using Dapper;
-using Npgsql;
 using eShop.Shop.API;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace eShop.PlatformAdmin.API;
 

@@ -23,6 +23,8 @@ public sealed class ShopPaymentQrView(ShopRegistrationService service, IShopServ
         var accounts = (await Get<ShopFundAccount[]>("/funds/accounts", ct)).Where(row => row.Kind == 1 && row.IsActive).ToArray();
         var qrs = await Get<PosQr[]>("/pos/payment-qrs", ct);
         ct.ThrowIfCancellationRequested();
+        var target=CurrentOperationsShop;
+        Rows.Children.Add(Action("本店平台付款入口码","ShopPaymentEntry",_=>Navigation.PushModalAsync(new ShopPaymentEntryPage(target.Id,target.Name))));
         Rows.Children.Add(Heading("本店收款码"));
         foreach (var qr in qrs)
         {

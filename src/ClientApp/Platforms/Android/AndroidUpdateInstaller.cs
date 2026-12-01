@@ -1,6 +1,6 @@
 using Android.Content;
-using AndroidSettings = Android.Provider.Settings;
 using AndroidFileProvider = AndroidX.Core.Content.FileProvider;
+using AndroidSettings = Android.Provider.Settings;
 using AndroidUri = Android.Net.Uri;
 
 namespace eShop.ClientApp.Services.Updates;
@@ -13,7 +13,7 @@ internal sealed class AndroidUpdateInstaller : IUpdateInstaller
 
     public Task InstallAsync(string package, UpdateRelease release)
     {
-        var activity = Platform.CurrentActivity ?? throw new UpdateInstallException("请返回应用后重新安装。");
+        var activity = global::Microsoft.Maui.ApplicationModel.Platform.CurrentActivity ?? throw new UpdateInstallException("请返回应用后重新安装。");
         var manager = activity.PackageManager;
         var archive = manager?.GetPackageArchiveInfo(package, 0);
         if (archive?.PackageName != activity.PackageName ||
@@ -40,7 +40,7 @@ internal sealed class AndroidUpdateInstaller : IUpdateInstaller
 
     internal static void OpenInstallSettings()
     {
-        if (!OperatingSystem.IsAndroidVersionAtLeast(26) || Platform.CurrentActivity is not { } activity) return;
+        if (!OperatingSystem.IsAndroidVersionAtLeast(26) || global::Microsoft.Maui.ApplicationModel.Platform.CurrentActivity is not { } activity) return;
         using var settings = new Intent(AndroidSettings.ActionManageUnknownAppSources, AndroidUri.Parse($"package:{activity.PackageName}"));
         activity.StartActivity(settings);
     }

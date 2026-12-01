@@ -12,6 +12,12 @@ namespace eShop.ClientApp.ViewModels;
 
 public partial class LoginViewModel : ViewModelBase
 {
+    public void ClearAuthenticationDraft()
+    {
+        if (IsBusy) throw new InvalidOperationException("认证请求正在处理，请稍后再取消。");
+        Password.Value = ""; ResetCode = RecoveryPassword = RecoveryConfirmPassword = ContactRecoveryCode = "";
+        RecoveryContact = ""; _recoveryChallenge = Guid.Empty; IsContactRecovery = IsPasswordRecovery = false; Message = "";
+    }
     private readonly IAppEnvironmentService _appEnvironmentService;
     private readonly IOpenUrlService _openUrlService;
     private readonly ISettingsService _settingsService;

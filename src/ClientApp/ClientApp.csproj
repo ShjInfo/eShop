@@ -1,5 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup><Compile Include="../Shared/InventoryPrintContracts.cs" Link="Models/InventoryPrintContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/ConsumptionCalendarContracts.cs" Link="Models/ConsumptionCalendarContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/LifeTipContracts.cs" Link="Models/LifeTipContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/PlatformFestivalContracts.cs" Link="Models/PlatformFestivalContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/FestivalPresentation.cs" Link="Models/FestivalPresentation.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../WebApp/Services/Workspace/StreetMapCalendar.cs" Link="Services/Maps/StreetMapCalendar.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/MessageBadgeDisplay.cs" Link="Services/Identity/MessageBadgeDisplay.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/ShopBackupContracts.cs" Link="Models/ShopBackupContracts.cs"/></ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../Shop.API/Resources/Fonts/NotoSansSC-Regular.ttf" LogicalName="Ledger.Reports.NotoSansSC-Regular.ttf" />
+    <EmbeddedResource Include="../Shop.API/Resources/Fonts/OFL.txt" LogicalName="Ledger.Reports.OFL.txt" />
+  </ItemGroup>
   <ItemGroup><Compile Include="../Shared/AccountDeviceContracts.cs" Link="Models/AccountDeviceContracts.cs" /></ItemGroup>
   <PropertyGroup>
     <EshopVersionCode Condition="'$(EshopVersionCode)' == ''">100</EshopVersionCode>
@@ -16,11 +27,13 @@
     <InternalsVisibleTo Include="ClientApp.UnitTests" />
   </ItemGroup>
 
-  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-    <EshopApiBase Condition="'$(EshopApiBase)' == ''">https://m.jieshanghui.cn</EshopApiBase>
-    <EshopIdentityBase Condition="'$(EshopIdentityBase)' == ''">https://jieshanghui.cn/identity</EshopIdentityBase>
-    <EshopBasketBase Condition="'$(EshopBasketBase)' == ''">https://grpc.jieshanghui.cn</EshopBasketBase>
+  <PropertyGroup>
+    <EshopBackendConfigFile Condition="'$(EshopBackendConfigFile)' == '' and '$(Configuration)' == 'Debug'">Configuration/backend.Development.json</EshopBackendConfigFile>
+    <EshopBackendConfigFile Condition="'$(EshopBackendConfigFile)' == ''">Configuration/backend.Production.json</EshopBackendConfigFile>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(EshopBackendConfigFile)" LogicalName="eShop.ClientApp.Backend.json" />
+  </ItemGroup>
   <ItemGroup>
     <AssemblyMetadata Include="EshopApiBase" Value="$(EshopApiBase)" Condition="'$(EshopApiBase)' != ''" />
     <AssemblyMetadata Include="EshopIdentityBase" Value="$(EshopIdentityBase)" Condition="'$(EshopIdentityBase)' != ''" />
@@ -79,6 +92,19 @@
     <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
 
+  <ItemGroup Condition="'$(Configuration)' == 'Debug' and $(TargetFramework.Contains('-windows')) and '$(EshopPromotionDemo)' == 'true'">
+    <RuntimeHostConfigurationOption Include="eShop.PromotionDemo" Value="true" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Debug' and $(TargetFramework.Contains('-windows')) and '$(EshopPersonalLedgerPreview)' == 'true'">
+    <RuntimeHostConfigurationOption Include="eShop.PersonalLedgerPreview" Value="true" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug' and $(TargetFramework.Contains('-android')) and '$(EshopPersonalLedgerPreview)' == 'true'">
+    <DefineConstants>$(DefineConstants);ESHOP_PERSONAL_LEDGER_PREVIEW</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug' and '$(EshopAuthInputPreview)' == 'true'">
+    <DefineConstants>$(DefineConstants);ESHOP_AUTH_INPUT_PREVIEW</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(Configuration)' == 'Debug' and $(TargetFramework.Contains('-windows')) and '$(EshopPosFocusPreview)' == 'true'">
     <RuntimeHostConfigurationOption Include="eShop.PosFocusPreview" Value="true" />
   </ItemGroup>
@@ -135,7 +161,9 @@
     所以提交的 x64/ARM64 方案平台是稳定的分支选择依据；命令行传入的 RID 也可识别。
   -->
   <PropertyGroup>
-    <_AndroidRuntimeInputs>$([System.String]::Copy('$(RuntimeIdentifier);$(RuntimeIdentifiers)').ToLowerInvariant())</_AndroidRuntimeInputs>
+    <!-- An explicit command-line RID wins over stale IDE RuntimeIdentifiers. -->
+    <_AndroidRuntimeInputs>$([System.String]::Copy('$(RuntimeIdentifier)').ToLowerInvariant())</_AndroidRuntimeInputs>
+    <_AndroidRuntimeInputs Condition="'$(RuntimeIdentifier)' == ''">$([System.String]::Copy('$(RuntimeIdentifiers)').ToLowerInvariant())</_AndroidRuntimeInputs>
     <_AndroidUsesX86 Condition="$(TargetFramework.Contains('-android')) and ($([System.String]::Copy('$(_AndroidRuntimeInputs)').Contains('android-x86')) or $([System.String]::Copy('$(_AndroidRuntimeInputs)').Contains('android-x64')) or '$(Platform)' == 'x86' or '$(Platform)' == 'x64')">true</_AndroidUsesX86>
   </PropertyGroup>
 
@@ -188,13 +216,19 @@
     <!-- App Icon -->
     <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.png" Color="#14532D" />
 
-    <!-- Splash Screen -->
-    <MauiSplashScreen Include="Resources\Splash\splash.png">
+    <!-- Android shows the brand mark natively and the poster on the startup page. -->
+    <MauiSplashScreen Condition="$(TargetFramework.Contains('-windows'))" Include="Resources\Splash\splash_windows.png">
       <Color>#FFF8ED</Color>
-      <BaseSize>320,113</BaseSize>
+      <BaseSize>620,300</BaseSize>
     </MauiSplashScreen>
-
-    <MauiImage Condition="$(TargetFramework.Contains('-android'))" Include="Resources\Splash\splash_android.png" BaseSize="360,450" />
+    <MauiSplashScreen Condition="$(TargetFramework.Contains('-android'))" Include="Resources\Splash\splash_brand.svg"
+                      Color="#14532D" BaseSize="288,288" />
+    <MauiImage Condition="$(TargetFramework.Contains('-android'))" Include="Resources\Splash\splash_android.png"
+               BaseSize="360,450" />
+    <MauiSplashScreen Condition="$(TargetFramework.Contains('-ios')) Or $(TargetFramework.Contains('-maccatalyst'))" Include="Resources\Splash\splash_android.png">
+      <Color>#FFF8ED</Color>
+      <BaseSize>360,450</BaseSize>
+    </MauiSplashScreen>
 
     <!-- Images -->
     <MauiImage Include="Resources\Images\*" />
@@ -202,6 +236,8 @@
 
     <!-- Raw Assets (also remove the "Resources\Raw" prefix) -->
     <MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+    <MauiAsset Include="..\WebApp\wwwroot\private-chat\**\*" LogicalName="privatechat/%(RecursiveDir)%(Filename)%(Extension)" />
+    <MauiAsset Include="..\WebApp\wwwroot\contact-discovery\**\*" LogicalName="contactdiscovery/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!--
@@ -315,6 +351,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="IdentityModel.OidcClient" Version="6.0.0" />
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
     <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.90" />
     <PackageReference Include="Microsoft.Maui.Controls.Compatibility" Version="10.0.90" />
     <PackageReference Include="Microsoft.Maui.Controls.Maps" Version="10.0.90" />
@@ -432,6 +469,18 @@
           DependsOnTargets="EnsureLocalDevelopmentBackend"
           Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
 
+  <!-- A Low-labelled apphost starts a Low-integrity process, even for an administrator.
+       It can read existing preferences but cannot update the normal user data directory. -->
+  <Target Name="VerifyWindowsClientIntegrity" AfterTargets="Build"
+          Condition="'$(DesignTimeBuild)' != 'true' and $([MSBuild]::IsOSPlatform('windows')) and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' and Exists('$(TargetDir)$(AssemblyName).exe')">
+    <Exec Command="&quot;$(SystemRoot)\System32\WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\verify-integrity.ps1&quot; -Path &quot;$(TargetDir)$(AssemblyName).exe&quot;"
+          IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="_WindowsClientIntegrityExitCode" />
+    </Exec>
+    <Error Condition="'$(_WindowsClientIntegrityExitCode)' != '0'"
+           Text="Windows ClientApp integrity verification failed. A Low-integrity executable cannot save preferences or offline POS data. Build to a normal user directory with scripts/Build-WindowsClient.ps1; see docs/development/windows-pos-storage.md. Data directories and permissions have not been changed." />
+  </Target>
+
   <Target Name="EnsureLocalDevelopmentBackend" Condition="'$(BuildingInsideVisualStudio)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(Configuration)' == 'Debug' and '$(AutoStartLocalBackend)' == 'true' and $([MSBuild]::IsOSPlatform('windows'))">
     <PropertyGroup>
       <_LocalBackendProbeOptions Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">-RequireAndroidEndpoints</_LocalBackendProbeOptions>
@@ -460,11 +509,16 @@
     <Compile Include="../Shared/ShopAccountingContracts.cs" Link="Models/ShopAccountingContracts.cs" />
     <Compile Include="../Shared/ShopVoucherContracts.cs" Link="Models/ShopVoucherContracts.cs" />
     <Compile Include="../Shared/ShopAiGuidanceContracts.cs" Link="Models/ShopAiGuidanceContracts.cs" />
+    <Compile Include="../Shared/LedgerRecognitionContracts.cs" Link="Models/LedgerRecognitionContracts.cs" />
+    <Compile Include="../Shared/LedgerRecognitionValidation.cs" Link="Models/LedgerRecognitionValidation.cs" />
     <Compile Include="../Shared/FinancialServiceContracts.cs" Link="Models/FinancialServiceContracts.cs" />
+    <Compile Include="../Shared/CommunityCaptainContracts.cs" Link="Models/CommunityCaptainContracts.cs" />
+    <Compile Include="../Shared/PlatformFeeReportContracts.cs" Link="Models/PlatformFeeReportContracts.cs" />
+    <Compile Include="../Shared/ShopCardTemplates.cs" Link="Models/ShopCardTemplates.cs" />
     <Compile Include="../Shared/ShopOpenItemContracts.cs" Link="Models/ShopOpenItemContracts.cs" />
     <Compile Include="../Shared/ShopReportContracts.cs" Link="Models/ShopReportContracts.cs" />
   </ItemGroup>
-  <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="Models/StoreCommerceContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="Models/StoreCommerceContracts.cs" /><Compile Include="../Shared/LocalDiscoveryMerchantGuidance.cs" Link="Models/LocalDiscoveryMerchantGuidance.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shared/CurrencyDisplayContracts.cs" Link="CurrencyDisplayContracts.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shared/SupplierContracts.cs" Link="SupplierContracts.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shared/ShopCoupon.cs" Link="ShopCoupon.cs" /></ItemGroup>
@@ -476,4 +530,5 @@
     <Compile Include="..\Amap.Maui\Controls\MapPrimitives.cs" Link="Services\Maps\MapPrimitives.cs" />
   </ItemGroup>
   <ItemGroup><Compile Include="../Shared/NearbyRadius.cs" Link="NearbyRadius.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/ChatContracts.cs" Link="Models/ChatContracts.cs" /><Compile Include="../Shared/ContactDiscoveryContracts.cs" Link="Models/ContactDiscoveryContracts.cs" /></ItemGroup>
 </Project>

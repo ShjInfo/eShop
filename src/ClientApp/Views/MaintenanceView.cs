@@ -1,0 +1,63 @@
+using eShop.ClientApp.Services.Identity;
+using eShop.ClientApp.Services.Shops;
+using eShop.Community;
+
+namespace eShop.ClientApp.Views;
+
+public sealed class MaintenanceView : ContentPageBase
+{
+    private readonly ShopRegistrationService _service;
+    private readonly AdminNavigationHost _host;
+    private readonly CustomerContext _customers;
+    private readonly VerticalStackLayout _body=new() {Padding=16,Spacing=16};
+    private CancellationTokenSource _scope=new();
+    private CustomerContext.Scope _account;
+    private bool _active;
+    public MaintenanceView(ShopRegistrationService service,CustomerContext customers)
+    {
+        _service=service;_customers=customers;Title="维护";
+        Content=new ScrollView {Content=_body};AdminNavigationHost.WrapChild(this,null,true);_host=(AdminNavigationHost)Content;
+    }
+    protected override async void OnAppearing()
+    {
+        _active=true;_body.Clear();base.OnAppearing();
+        if(_host is {} workspace)await workspace.RefreshPlatformAccessAsync();
+        if(!_active)return;
+        _scope.Dispose();_scope=new();var ct=_scope.Token;var account=_customers.Current.Scope;
+        _account=account;_customers.Changed+=IdentityChanged;
+        _body.Clear();
+        try
+        {
+            if(Shell.Current is not AppShell shell)return;
+            await shell.RefreshMaintenanceAccessAsync(force:true);ct.ThrowIfCancellationRequested();if(!_customers.IsCurrent(account))return;
+            if(_host is {} host){host.RefreshAccess();host.SetPageHeader("维护",shell.IsPlatformAdmin?"平台维护":"小区维护");}
+            if(!shell.CanMaintain){_body.Add(BusinessPageTypography.Body("当前账号没有维护权限。"));return;}
+            if(shell.IsPlatformAdmin)
+            {
+                var report=new PlatformFeeReportView(_service,ct,()=>_active&&_customers.IsCurrent(account));
+                _body.Add(report);
+                _body.Add(BusinessPageTypography.Body("管理平台店铺、客户、系统设置及小区团长任命。"));
+                _body.Add(Open("平台日志","PlatformLogList"));
+                _body.Add(Open("小区管理","CommunityCaptainWorkspace?section="+Uri.EscapeDataString("辖区与任命")+"&mode=list"));
+                await report.LoadAsync();
+            }
+            else
+            {
+                var snapshot=await _service.CommunityAsync<CommunitySnapshot>("",ct);
+                ct.ThrowIfCancellationRequested();if(!_customers.IsCurrent(account))return;
+                _body.Add(BusinessPageTypography.Body("作为平台在本小区的全权代表，办理辖区店铺、客户及其他平台事务。"));
+                foreach(var d in snapshot.Districts)
+                    _body.Add(BusinessPageTypography.Body($"{d.Name} · 店铺 {d.Shops.Count}/100 · 未结事项 {d.Work.Count(w=>w.State is not ("已办结" or "已撤销"))}\n办公地点：{(string.IsNullOrWhiteSpace(d.Office.Address)?"待完善":d.Office.Address)}"));
+                _body.Add(Open("办理今日工作","CommunityCaptainWorkspace"));
+                _body.Add(Open("会议与处置","CommunityCaptainWorkspace?section="+Uri.EscapeDataString("会议与处置")));
+            }
+        }
+        catch(OperationCanceledException)when(ct.IsCancellationRequested){}
+        catch(Exception e){if(_customers.IsCurrent(account))_body.Add(BusinessPageTypography.Body(e is ShopOperationsRequestException or InvalidOperationException?e.Message:"维护信息暂不可用，请重新打开。"));}
+    }
+    private void IdentityChanged()
+    {if(_customers.IsCurrent(_account))return;_scope.Cancel();Dispatcher.Dispatch(()=>{_body.Clear();if(_host is {} host)host.ClearAccess();});}
+    protected override void OnDisappearing(){_active=false;_customers.Changed-=IdentityChanged;_scope.Cancel();_body.Clear();base.OnDisappearing();}
+    private static Button Open(string text,string route)
+    {var b=new Button {Text=text,FontSize=14,MinimumHeightRequest=44,HorizontalOptions=LayoutOptions.Start};b.Clicked+=async(_,_)=>await Shell.Current.GoToAsync(route);return b;}
+}

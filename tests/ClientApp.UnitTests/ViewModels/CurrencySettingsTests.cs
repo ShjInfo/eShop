@@ -1,10 +1,10 @@
 using System.Globalization;
-using CommunityToolkit.Mvvm.ComponentModel;
 using ClientApp.UnitTests.Mocks;
-using eShop.CurrencyDisplay;
+using CommunityToolkit.Mvvm.ComponentModel;
 using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Services.Theme;
 using eShop.ClientApp.Views;
+using eShop.CurrencyDisplay;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Dispatching;
 

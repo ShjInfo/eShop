@@ -18,6 +18,9 @@ public sealed record ManagedShop
     public string OwnerName { get; init; } = "";
     public int ShopCategoryId { get; init; }
     public string CategoryName { get; init; } = "";
+    public Guid? CommunityDistrictId { get; init; }
+    public string? CommunityDistrictName { get; init; }
+    public string CommunityDistrictText=>CommunityDistrictId.HasValue?CommunityDistrictName??"小区名称未填写":"未分配小区";
     public int AddressId { get; init; }
     public string Address { get; init; } = "";
     public int State { get; init; }
@@ -59,3 +62,5 @@ public sealed record ManagedShop
 }
 
 public sealed record ChangeShopStatusRequest(bool IsDisabled, string? Reason, long ExpectedRevision);
+public sealed record ShopDistrictOption(Guid Id,string Name,bool Active);
+public sealed record ShopDistrictFilter(Guid? Id,string Name,bool Unassigned=false);

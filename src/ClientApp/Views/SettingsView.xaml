@@ -173,66 +173,20 @@
             </Grid>
         </Border>
 
-        <!--  MOCK SERVICES  -->
-        <StackLayout Grid.Row="3" Style="{StaticResource SettingsStackLayoutStyle}">
-            <Label Style="{StaticResource SettingsTitleStyle}" Text="{Binding TitleUseAzureServices}" />
-            <Label Style="{StaticResource SettingsDescriptionStyle}" Text="{Binding DescriptionUseAzureServices}" />
-        </StackLayout>
-        <!--  ON / OFF  -->
-        <controls:ToggleButton
-            Grid.Row="3"
-            Grid.Column="1"
-            Checked="{Binding UseAzureServices, Mode=TwoWay}"
-            CheckedImage="{StaticResource ToggleOnImageSource}"
-            Command="{Binding ToggleMockServicesCommand}"
-            Style="{StaticResource SettingsToggleButtonStyle}"
-            UnCheckedImage="{StaticResource ToggleOffImageSource}" />
-        <!--  ENDPOINT  -->
-        <StackLayout
-            Grid.Row="4"
-            Grid.ColumnSpan="2"
-            IsVisible="{Binding UseAzureServices}"
-            Style="{StaticResource SettingsStackLayoutStyle}">
-            <Label Style="{StaticResource HeaderLabelStyle}" Text="Identity Url" />
-            <Entry Text="{Binding IdentityEndpoint, Mode=TwoWay}">
-                <Entry.Style>
-                    <OnPlatform x:TypeArguments="Style">
-                        <On Platform="iOS, Android" Value="{StaticResource SettingsEntryStyle}" />
-                        <On Platform="WinUI" Value="{StaticResource SettingsWinUIEntryStyle}" />
-                    </OnPlatform>
-                </Entry.Style>
-            </Entry>
-
-            <Label Style="{StaticResource HeaderLabelStyle}" Text="Gateway Catalog Url" />
-            <Entry Text="{Binding GatewayCatalogEndpoint, Mode=TwoWay}">
-                <Entry.Style>
-                    <OnPlatform x:TypeArguments="Style">
-                        <On Platform="iOS, Android" Value="{StaticResource SettingsEntryStyle}" />
-                        <On Platform="WinUI" Value="{StaticResource SettingsWinUIEntryStyle}" />
-                    </OnPlatform>
-                </Entry.Style>
-            </Entry>
-
-            <Label Style="{StaticResource HeaderLabelStyle}" Text="Gateway Orders Url" />
-            <Entry Text="{Binding GatewayOrdersEndpoint, Mode=TwoWay}">
-                <Entry.Style>
-                    <OnPlatform x:TypeArguments="Style">
-                        <On Platform="iOS, Android" Value="{StaticResource SettingsEntryStyle}" />
-                        <On Platform="WinUI" Value="{StaticResource SettingsWinUIEntryStyle}" />
-                    </OnPlatform>
-                </Entry.Style>
-            </Entry>
-
-            <Label Style="{StaticResource HeaderLabelStyle}" Text="Gateway Basket Url" />
-            <Entry Text="{Binding GatewayBasketEndpoint, Mode=TwoWay}">
-                <Entry.Style>
-                    <OnPlatform x:TypeArguments="Style">
-                        <On Platform="iOS, Android" Value="{StaticResource SettingsEntryStyle}" />
-                        <On Platform="WinUI" Value="{StaticResource SettingsWinUIEntryStyle}" />
-                    </OnPlatform>
-                </Entry.Style>
-            </Entry>
-        </StackLayout>
+        <!-- Developer-only, read-only deployment information. -->
+        <VerticalStackLayout Grid.Row="3" Grid.ColumnSpan="2" Margin="18,12"
+                             Spacing="6" IsVisible="{Binding ShowBackendConfiguration}">
+            <Label Text="开发连接配置（只读）" FontAttributes="Bold" />
+            <Label Text="服务地址由应用打包配置管理，无需在客户端填写。" FontSize="12" />
+            <Label Text="身份服务" Style="{StaticResource HeaderLabelStyle}" />
+            <Label Text="{Binding IdentityEndpoint}" LineBreakMode="WordWrap" />
+            <Label Text="商品及店铺服务" Style="{StaticResource HeaderLabelStyle}" />
+            <Label Text="{Binding GatewayCatalogEndpoint}" LineBreakMode="WordWrap" />
+            <Label Text="订单服务" Style="{StaticResource HeaderLabelStyle}" />
+            <Label Text="{Binding GatewayOrdersEndpoint}" LineBreakMode="WordWrap" />
+            <Label Text="购物车服务" Style="{StaticResource HeaderLabelStyle}" />
+            <Label Text="{Binding GatewayBasketEndpoint}" LineBreakMode="WordWrap" />
+        </VerticalStackLayout>
         <!--  USE LOCATIONS  -->
         <!--
         <StackLayout

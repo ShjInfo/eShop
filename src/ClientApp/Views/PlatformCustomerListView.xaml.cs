@@ -7,6 +7,19 @@ public partial class PlatformCustomerListView : ContentPageBase
 {
     private Expander _expandedCustomer;
     private bool _passwordResetDialogOpen;
+    private bool _roleDialogOpen;
+    private readonly eShop.ClientApp.Services.Identity.CustomerContext _customers;
+    private async void OnEditCustomerRolesClicked(object sender,EventArgs e)
+    {
+        if(_roleDialogOpen||sender is not Button{BindingContext:PlatformCustomerRowViewModel row})return;
+        _roleDialogOpen=true;
+        try
+        {
+            if(await CustomerRoleEditorDialog.ShowAsync(this,row,_customers))
+                await Shell.Current.GoToAsync("CommunityCaptainWorkspace?section="+Uri.EscapeDataString("辖区与任命")+"&mode=appointments&candidate="+Uri.EscapeDataString(row.Username));
+        }
+        finally{_roleDialogOpen=false;}
+    }
     private async void OnResetCustomerPasswordClicked(object sender,EventArgs e)
     {
         if(_passwordResetDialogOpen||sender is not Button{BindingContext:PlatformCustomerRowViewModel row}||!row.CanResetPassword)return;
@@ -24,8 +37,9 @@ public partial class PlatformCustomerListView : ContentPageBase
         }
         finally{_passwordResetDialogOpen=false;}
     }
-    public PlatformCustomerListView(PlatformCustomerListViewModel viewModel)
+    public PlatformCustomerListView(PlatformCustomerListViewModel viewModel,eShop.ClientApp.Services.Identity.CustomerContext customers)
     {
+        _customers=customers;
         BindingContext = viewModel;
         InitializeComponent();
         AdminNavigationHost.WrapChild(this, "customers");
@@ -50,12 +64,12 @@ public partial class PlatformCustomerListView : ContentPageBase
 
     protected override void OnDisappearing()
     {
-        if(!_passwordResetDialogOpen)(BindingContext as PlatformCustomerListViewModel)?.Stop();
+        if(!_passwordResetDialogOpen&&!_roleDialogOpen)(BindingContext as PlatformCustomerListViewModel)?.Stop();
         base.OnDisappearing();
     }
     protected override void OnAppearing()
     {
         // Returning from password confirmation must retain the selected row and its lifetime.
-        if(!_passwordResetDialogOpen)base.OnAppearing();
+        if(!_passwordResetDialogOpen&&!_roleDialogOpen)base.OnAppearing();
     }
 }

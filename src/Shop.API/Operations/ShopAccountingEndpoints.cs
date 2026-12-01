@@ -11,6 +11,8 @@ internal static class ShopAccountingEndpoints
         Func<HttpContext, ShopOperationsRepository> repository)
     {
         var group = routes.MapGroup("/api/shop/accounting").RequireAuthorization();
+        group.MapGet("/opening-status", async Task<IResult> (HttpContext context) =>
+            await ExecuteAsync(context, repository, false, (db, _, ct) => ShopAccounting.OpeningHomeAsync(db, ct)));
         group.MapGet("/accounts", async Task<IResult> (HttpContext context) =>
             await ExecuteAsync(context, repository, false, (db, _, ct) => ShopAccounting.AccountsAsync(db, ct)));
         group.MapGet("/accounts/tree", async Task<IResult> (HttpContext context) =>

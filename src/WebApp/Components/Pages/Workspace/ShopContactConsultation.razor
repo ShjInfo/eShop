@@ -1,0 +1,43 @@
+@page "/messages/contact/shop/{ShopId:int}"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.MessagesLayout
+@using eShop.Chat
+<PageTitle>联系店主 | 街商汇</PageTitle>
+@if (Error is not null)
+{
+    <div class="workspace-page"><p role="alert">@Error</p><a href="@CloseUrl">返回</a></div>
+}
+else if (target?.Contact is { State: "Accepted" } contact && !target.IsSelf)
+{
+    <UnifiedConversation ContactId="contact.Id" ConsultationName="@productName" CloseUrl="@CloseUrl" CloseLabel="@(ProductId is > 0 ? "返回商品" : "关闭")" />
+}
+else if (target is not null)
+{
+    <section class="workspace-page" data-shop-contact data-shop="@ShopId" data-owner="@target.OwnerPerson">
+        <header class="workspace-page-heading"><h1>联系店主</h1><a href="@CloseUrl">@(ProductId is > 0 ? "返回商品" : "关闭")</a></header>
+        <section class="workspace-panel">
+            <h2>@target.Name</h2>
+            @if (productName is not null) { <p>咨询商品：@productName</p> }
+            @if (target.IsSelf) { <p>这是你经营的店铺，请从通讯录回复客户。</p> }
+            else
+            {
+                <p>核对店主后申请添加。对方同意后，双方在各自设备核对配对码，才可加密沟通。</p>
+                <p data-shop-contact-status role="status">@(target.Contact?.State == "Pending" ? "申请等待处理，可以关闭继续浏览商品。" : target.Contact?.State == "Declined" ? "该申请已拒绝，暂不能重复申请。" : "尚未添加该店主。")</p>
+                <button type="button" data-shop-contact-request disabled="@(target.Contact is { State: "Pending", Incoming: false } || target.Contact is {State:"Declined",UpdatedOnUtc: {} last} && last>DateTime.UtcNow.AddDays(-1))" data-incoming="@(target.Contact is {State: "Pending",Incoming:true} ? target.Contact.Id.ToString() : null)">@(target.Contact is {State: "Pending", Incoming:true} ? "同意添加后核对设备" : "申请添加")</button>
+            }
+        </section>
+    </section>
+    <script src="/js/shop-contact.js?v=1" defer></script>
+}
+@code {
+    [Parameter] public int ShopId { get; set; }
+    [SupplyParameterFromQuery(Name="product")] public int? ProductId { get; set; }
+    private ShopContactTarget? target;
+    private string? productName;
+    private string CloseUrl => ProductId is > 0 ? WebStoreDisplay.ProductUrl(ShopId, ProductId.Value) : "/map";
+    protected override Task OnInitializedAsync()=>ReadAsync(async()=>{
+        target=await Store.ShopContactTargetAsync(ShopId);
+        if(ProductId is > 0)productName=(await Store.ProductAsync(ShopId,ProductId.Value)).Name;
+    });
+}

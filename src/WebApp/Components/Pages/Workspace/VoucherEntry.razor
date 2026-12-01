@@ -1,0 +1,190 @@
+@page "/operations/work/vouchers/new"
+@attribute [Authorize]
+@layout Layout.OperationsLayout
+@using System.Net
+@using System.Text.Json
+@using System.Text.Json.Nodes
+@using eShop.WebApp.Services.Operations
+@inject WebOperationService Service
+@inject eShop.WebApp.Services.Commerce.WebStoreClient StoreClient
+@inject IHttpContextAccessor Http
+
+<PageTitle>填制凭证 | 街商汇</PageTitle>
+<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css" /></HeadContent>
+
+<article class="operations-business voucher-entry">
+    <header class="workspace-page-heading"><h1>填制凭证</h1><a href="/operations/work/vouchers">返回凭证列表</a></header>
+    @if (error is not null)
+    {
+        <p role="alert" class="workspace-alert">@error</p>
+        <p><a class="workspace-button" href="/operations/work/vouchers/new">重新打开</a></p>
+    }
+    else if (page is { } current && token is { } formToken)
+    {
+        <p class="workspace-muted">@current.Scope.Store.ShopName · @RoleName(current.Scope.Role) · @ModeText(current.Scope.WriteMode)</p>
+        <p class="voucher-hint"><strong>操作提示</strong>　填写摘要后按 Enter 选择科目；金额精确到分（两位小数）；借方和贷方只填一侧；合计与大写金额随录入更新。</p>
+
+        <form method="post" action="/operations/work/vouchers/review" class="voucher-form" data-voucher-form
+              data-voucher-accounts="@JsonSerializer.Serialize(accounts, WebOperationFields.Json)" autocomplete="off">
+            <AntiforgeryToken />
+            <input type="hidden" name="Token" value="@formToken" />
+            <input type="hidden" name="body.lines.__count" value="2" data-voucher-line-count />
+            <p class="workspace-alert voucher-error" data-voucher-error hidden role="alert"></p>
+
+            <div class="voucher-toolbar">
+                <span class="voucher-toolbar-title">记账凭证 <span class="voucher-tag">尚未保存</span></span>
+                <div class="voucher-actions">
+                    <button type="button" class="workspace-button" data-voucher-add>＋ 插入分录</button>
+                    <a class="workspace-button" href="/operations/work/vouchers">返回凭证列表</a>
+                    <button type="submit" class="workspace-button primary">核对并继续</button>
+                </div>
+            </div>
+
+            <section class="voucher-paper">
+                <h2>记账凭证</h2>
+                <div class="voucher-meta">
+                    <label>凭证字号<span class="voucher-static">手工草稿 · 待编号</span></label>
+                    <label>凭证日期<input class="voucher-date" type="date" name="body.voucherDate" value="@date" required /></label>
+                    <label>原单资料<span class="voucher-static">保存后可补，最多 5 份</span></label>
+                    <label>凭证备注<input class="voucher-memo" name="body.memo" maxlength="500" placeholder="选填，仅作本凭证说明" /></label>
+                    <label>制单人<span class="voucher-static">@RoleName(current.Scope.Role)</span></label>
+                </div>
+
+                <div class="voucher-table-wrap">
+                    <table class="voucher-table">
+                        <colgroup>
+                            <col class="voucher-col-summary" /><col class="voucher-col-account" /><col class="voucher-col-aux" />
+                            <col class="voucher-col-debit" /><col class="voucher-col-credit" /><col class="voucher-col-action" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th rowspan="2" scope="col">摘要</th>
+                                <th rowspan="2" scope="col">会计科目</th>
+                                <th rowspan="2" scope="col">辅助核算</th>
+                                <th scope="col">借方金额</th>
+                                <th scope="col">贷方金额</th>
+                                <th rowspan="2" scope="col"><span class="voucher-sr">操作</span></th>
+                            </tr>
+                            <tr>
+                                <th class="voucher-ruler" scope="col">
+                                    <span class="voucher-ruler-grid"><span>亿</span><span>千</span><span>百</span><span>十</span><span>万</span><span>千</span><span>百</span><span>十</span><span>元</span><span>角</span><span>分</span></span>
+                                </th>
+                                <th class="voucher-ruler" scope="col">
+                                    <span class="voucher-ruler-grid"><span>亿</span><span>千</span><span>百</span><span>十</span><span>万</span><span>千</span><span>百</span><span>十</span><span>元</span><span>角</span><span>分</span></span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody data-voucher-lines>
+                            @for (var i = 0; i < 2; i++)
+                            {
+                                var index = i;
+                                <tr class="voucher-line" data-voucher-line data-index="@index">
+                                    <td>
+                                        <input type="hidden" name="body.lines.@(index).__present" value="true" />
+                                        <input class="voucher-input" data-voucher-summary name="body.lines.@(index).summary" maxlength="500" placeholder="填写业务摘要" autocomplete="off" />
+                                    </td>
+                                    <td class="voucher-account-cell">
+                                        <input class="voucher-input voucher-account" data-voucher-account name="body.lines.@(index).accountCode" placeholder="编码或名称" autocomplete="off" />
+                                        <span class="voucher-account-name" data-voucher-account-name></span>
+                                        <span class="voucher-account-hint" data-voucher-account-hint></span>
+                                    </td>
+                                    <td>
+                                        <input class="voucher-input" data-voucher-aux name="body.lines.@(index).auxiliaryKey" maxlength="200" placeholder="可选" autocomplete="off" />
+                                    </td>
+                                    <td>
+                                        <input class="voucher-input voucher-amount" data-voucher-amount data-voucher-debit name="body.lines.@(index).debit" inputmode="decimal" placeholder="0.00" autocomplete="off" />
+                                    </td>
+                                    <td>
+                                        <input class="voucher-input voucher-amount" data-voucher-amount data-voucher-credit name="body.lines.@(index).credit" inputmode="decimal" placeholder="0.00" autocomplete="off" />
+                                    </td>
+                                    <td class="voucher-remove-cell">
+                                        <button type="button" class="voucher-remove" data-voucher-remove aria-label="删除这条分录">✕</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td class="voucher-total-label">合计</td>
+                                <td></td>
+                                <td></td>
+                                <td class="voucher-total" data-voucher-total-debit>0.00</td>
+                                <td class="voucher-total" data-voucher-total-credit>0.00</td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                <div class="voucher-balance">
+                    <span class="voucher-balance-pill" data-voucher-balance>尚未录入金额</span>
+                    <span class="voucher-words" data-voucher-words>合计人民币（大写）：—</span>
+                    <span class="voucher-count" data-voucher-count>共 0 条有效分录</span>
+                </div>
+                <div class="voucher-sign"><span>制单人：@RoleName(current.Scope.Role)</span><span>草稿 · 未过账</span></div>
+            </section>
+
+            <p class="voucher-note">核对并继续后会先显示核对页，确认后才会提交到本店；保存只生成草稿，过账、红冲和期间限制继续由后端校验。</p>
+            <div class="voucher-actions voucher-actions-bottom">
+                <a class="workspace-button" href="/operations/work/vouchers">返回凭证列表</a>
+                <button type="submit" class="workspace-button primary">核对并继续</button>
+            </div>
+        </form>
+
+        <div class="voucher-suggest voucher-suggest-float" data-voucher-suggest-float hidden></div>
+        <script src="/js/voucher-entry.js" defer></script>
+    }
+</article>
+
+@code {
+    private WebOperationPage? page;
+    private string? token;
+    private string? error;
+    private string date = "";
+    private VoucherEntryAccount[] accounts = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            page = await Service.Read("vouchers", "vouchers", null, Http.HttpContext!.Request.Query);
+            var action = page.Module.Actions.SingleOrDefault(item => item.Key == "create")
+                ?? throw new KeyNotFoundException("没有填制凭证的入口。");
+            if (!WebOperationService.CanWrite(page.Scope, action, page.View.Key))
+                throw new WebWorkspaceException(HttpStatusCode.Forbidden,
+                    page.Scope.WriteMode == 0 ? "当前岗位不能填制凭证。" : "当前店铺处于期初或只读状态，暂不能填制凭证。");
+            token = await Service.FormTokenAsync(page, action);
+            var baseline = JsonNode.Parse(Service.Inspect(token!).Body)!.AsObject();
+            date = baseline["voucherDate"]?.ToString() ?? DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd");
+            var data = await StoreClient.OperationAsync(page.Scope.Store.ShopId, "api/shop/accounting/accounts");
+            accounts = VoucherEntryAccounts.Read(data);
+            if (accounts.Length == 0)
+                error = "本店暂无启用的明细科目，请先在财务核算中设置科目。";
+        }
+        catch (Exception failure) when (failure is WebWorkspaceException or HttpRequestException or TaskCanceledException or KeyNotFoundException or JsonException)
+        {
+            error = failure is HttpRequestException or TaskCanceledException
+                ? "本店账务暂时无法读取，请稍后刷新。"
+                : failure.Message;
+            page = null;
+            token = null;
+        }
+    }
+
+    private static string RoleName(string? role) => role switch
+    {
+        "Owner" => "店主",
+        "Accountant" => "会计",
+        "Cashier" => "收银员",
+        "Viewer" => "只读人员",
+        _ => role ?? "当前操作员"
+    };
+
+    private static string ModeText(int mode) => mode switch
+    {
+        0 => "正常经营",
+        1 => "期初设置中",
+        2 => "只读维护",
+        _ => "由后端核验"
+    };
+}

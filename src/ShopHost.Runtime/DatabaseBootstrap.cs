@@ -1,9 +1,9 @@
 using System.Reflection;
 using System.Text.Json;
 using Dapper;
-using Npgsql;
 using eShop.SelfHosting;
 using eShop.Shop.API;
+using Npgsql;
 namespace eShop.ShopHost.Runtime;
 
 public static class DatabaseBootstrap

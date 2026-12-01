@@ -13,6 +13,32 @@ internal static class ShopGrossProfit
         count(*) FILTER(WHERE e.EventKind IS NOT NULL AND e.Cost IS NULL) MissingCostEvents
         """;
 
+    internal static async Task<ShopBusinessDay[]> DailyAsync(NpgsqlConnection db, DateOnly from, DateOnly to,
+        CancellationToken ct)
+    {
+        return (await db.QueryAsync<ShopBusinessDay>(new CommandDefinition("""
+            WITH events AS (
+                SELECT (e.OccurredOnUtc AT TIME ZONE 'Asia/Shanghai')::date AS business_day,e.OrderId,e.Revenue,e.Cost
+                FROM dbo.shop_gross_profit_events() e
+                WHERE e.OccurredOnUtc >= @Start AND e.OccurredOnUtc < @End
+            ), days AS (
+                SELECT d::date AS business_day FROM generate_series(@From::timestamp,@To::timestamp,interval '1 day') d
+            )
+            SELECT d.business_day AS "Day",count(DISTINCT e.OrderId) OrderCount,
+                COALESCE(sum(GREATEST(e.Revenue,0)),0) Sales,
+                COALESCE(sum(GREATEST(-e.Revenue,0)),0) Returns,
+                COALESCE(sum(e.Revenue),0) NetRevenue,
+                CASE WHEN count(*) FILTER(WHERE e.OrderId IS NOT NULL AND e.Cost IS NULL)=0
+                    THEN COALESCE(sum(e.Cost),0) END NetCost,
+                CASE WHEN count(*) FILTER(WHERE e.OrderId IS NOT NULL AND e.Cost IS NULL)=0
+                    THEN COALESCE(sum(e.Revenue-e.Cost),0) END GrossProfit,
+                count(*) FILTER(WHERE e.OrderId IS NOT NULL AND e.Cost IS NULL) MissingCostEvents
+            FROM days d LEFT JOIN events e ON e.business_day=d.business_day GROUP BY d.business_day ORDER BY d.business_day DESC
+            """, new { From=from, To=to,
+                Start=DateTime.SpecifyKind(from.ToDateTime(TimeOnly.MinValue).AddHours(-8),DateTimeKind.Utc),
+                End=DateTime.SpecifyKind(to.AddDays(1).ToDateTime(TimeOnly.MinValue).AddHours(-8),DateTimeKind.Utc) },
+                commandTimeout: 60, cancellationToken: ct))).ToArray();
+    }
     internal static Task RefreshAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, CancellationToken ct) =>
         db.ExecuteAsync(Cmd("""
             UPDATE dbo.ShopOrderItem i SET GrossProfit=profit.Value

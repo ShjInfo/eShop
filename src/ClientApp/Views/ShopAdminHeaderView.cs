@@ -13,14 +13,12 @@ internal sealed class ShopAdminHeaderView : ContentView
     private readonly Func<int?> _shopId;
     private readonly Func<Task<bool>> _mayLeave;
     private readonly Label _name=new() {Text="店铺经营",FontSize=16,FontAttributes=FontAttributes.Bold,LineBreakMode=LineBreakMode.TailTruncation,VerticalOptions=LayoutOptions.Center,AutomationId="AdminShopName"};
-    private readonly Label _initial=new() {Text="店",FontSize=18,TextColor=Colors.White,HorizontalTextAlignment=TextAlignment.Center,VerticalTextAlignment=TextAlignment.Center};
-    private readonly Image _logo=new() {Aspect=Aspect.AspectFit,AutomationId="AdminShopLogo"};
+    private readonly ShopBrandView _brand=new() {AutomationId="AdminShopLogo"};
     private readonly Label _user=new() {FontSize=13,MaximumWidthRequest=120,LineBreakMode=LineBreakMode.TailTruncation,VerticalOptions=LayoutOptions.Center,AutomationId="AdminCustomerName"};
     private readonly ImageButton _cart;
-    private readonly ImageButton _messages;
+    private readonly PrivateMessageHeaderView _messages;
     private readonly Button _exit;
     private readonly Label _cartCount=Badge();
-    private readonly Label _unread=Badge();
     private CustomerContext _customers;
     private CustomerContext.Scope _scope;
     private ShopOperationsTarget _target;
@@ -35,14 +33,14 @@ internal sealed class ShopAdminHeaderView : ContentView
         _owner=owner;_shopId=shopId;_mayLeave=mayLeave;
         HorizontalOptions=LayoutOptions.Fill;MinimumHeightRequest=48;
         var grid=new Grid {Padding=new Thickness(8,0),ColumnSpacing=8,ColumnDefinitions={new(GridLength.Auto),new(GridLength.Star),new(GridLength.Auto),new(GridLength.Auto),new(GridLength.Auto),new(GridLength.Auto)}};
-        var logo=new Grid {WidthRequest=36,HeightRequest=36,BackgroundColor=Color.FromArgb("#155E63"),VerticalOptions=LayoutOptions.Center,Children={_initial,_logo}};
-        grid.Add(new Border {StrokeThickness=0,StrokeShape=new RoundRectangle {CornerRadius=8},Content=logo},0,0);
+        var compact=DeviceInfo.Idiom!=DeviceIdiom.Desktop;
+        _user.MaximumWidthRequest=compact?72:120;
+        _brand.IsVisible=false;
+        grid.Add(_brand,0,0);
         grid.Add(_name,1,0);grid.Add(_user,2,0);
         _cart=Icon("title_cart_outline.png","当前账号在本店的购物车","AdminShopCart");
-        _messages=Icon(null,"当前账号私信","AdminPrivateMessages");
-        var messageIcon=new FontImageSource {FontFamily="FontAwesome-Regular",Glyph="\uf0e0",Size=22};
-        messageIcon.SetAppThemeColor(FontImageSource.ColorProperty,Colors.Black,Colors.White);_messages.Source=messageIcon;
-        grid.Add(WithBadge(_cart,_cartCount),3,0);grid.Add(WithBadge(_messages,_unread),4,0);
+        _messages=new PrivateMessageHeaderView {AutomationId="AdminPrivateMessages"};
+        grid.Add(WithBadge(_cart,_cartCount),3,0);grid.Add(_messages,4,0);
         _exit=new Button {Text="退店",AutomationId="AdminExitShop",BackgroundColor=Colors.Transparent,BorderWidth=0,Padding=new Thickness(6,0),FontSize=14,MinimumHeightRequest=40};
         _exit.SetAppThemeColor(Button.TextColorProperty,Colors.Black,Colors.White);
         ToolTipProperties.SetText(_exit,"退出当前店铺，回到平台页面，保留登录");
@@ -51,7 +49,6 @@ internal sealed class ShopAdminHeaderView : ContentView
         _cart.Clicked+=async(_,_)=>await NavigateAsync("Basket",true);
         _messages.Clicked+=async(_,_)=>await NavigateAsync("Notifications",false);
         _exit.Clicked+=async(_,_)=>await ExitAsync();
-        SizeChanged+=(_,_)=>_user.IsVisible=Width>=500;
         UpdateAccount();
     }
     private static ImageButton Icon(string source,string description,string id)
@@ -82,7 +79,7 @@ internal sealed class ShopAdminHeaderView : ContentView
         if(!_active||_customers is null)return;
         _request?.Cancel();_request?.Dispose();_request=new(TimeSpan.FromSeconds(15));var ct=_request.Token;
         var version=++_version;var scope=_customers.Current.Scope;_scope=scope;_target=null;
-        _name.Text="正在读取本店…";_logo.Source=null;_initial.IsVisible=true;_initial.Text="店";UpdateAccount();
+        _name.Text="正在读取本店…";_name.IsVisible=true;_brand.IsVisible=false;_brand.Logo=null;UpdateAccount();
         try
         {
             var registration=Services.GetRequiredService<ShopRegistrationService>();
@@ -91,9 +88,20 @@ internal sealed class ShopAdminHeaderView : ContentView
             var shop=ShopWorkspaceSelection.Resolve(directory,_shopId()).Selected;
             if(shop is null){_name.Text="未进入经营店铺";return;}
             _target=new(shop.Id,shop.Name,false);_name.Text=shop.Name;
-            _initial.Text=string.IsNullOrWhiteSpace(shop.Name)?"店":System.Globalization.StringInfo.GetNextTextElement(shop.Name);
+            _brand.ShopName=shop.Name;
             ToolTipProperties.SetText(_name,shop.Name);UpdateAccount();
-            await Task.WhenAll(ReadLogo(),ReadCart());
+            await Task.WhenAll(ReadLogo(),ReadCart(),ReadUnread());
+            async Task ReadUnread()
+            {
+                if(!scope.IsAuthenticated)return;
+                try
+                {
+                    var unread=await Services.GetRequiredService<IPlatformMessageService>().GetUnreadMessageCountAsync(ct);
+                    if(Current(version,scope))_customers.TrySetUnreadCount(scope,unread.Count);
+                }
+                catch(OperationCanceledException) { }
+                catch(Exception error){System.Diagnostics.Debug.WriteLine($"Management messages unavailable: {error.GetType().Name}");}
+            }
             async Task ReadLogo()
             {
                 try
@@ -101,7 +109,11 @@ internal sealed class ShopAdminHeaderView : ContentView
                     var storefront=await registration.ReadStorefrontAsync(shop.Id,false,ct);
                     if(!Current(version,scope))return;
                     if(storefront.LogoKey is {} key&&Uri.TryCreate(registration.StorefrontImageUrl(shop.Id,key),UriKind.Absolute,out var uri))
-                    {_logo.Source=new UriImageSource {Uri=uri,CachingEnabled=true,CacheValidity=TimeSpan.FromMinutes(5)};_initial.IsVisible=false;}
+                    {
+                        _brand.Logo=new UriImageSource {Uri=uri,CachingEnabled=true,CacheValidity=TimeSpan.FromMinutes(5)};
+                        _brand.IsVisible=true;_name.IsVisible=false;
+                        ToolTipProperties.SetText(_brand,shop.Name);
+                    }
                 }
                 catch(OperationCanceledException) { }
                 catch(Exception error){System.Diagnostics.Debug.WriteLine($"Management logo unavailable: {error.GetType().Name}");}
@@ -134,8 +146,8 @@ internal sealed class ShopAdminHeaderView : ContentView
         _user.Text=current?.Name??"";ToolTipProperties.SetText(_user,_user.Text);
         _cart.IsEnabled=valid&&_target is not null;_messages.IsEnabled=valid;_exit.IsEnabled=_active&&!_navigating;
         var count=valid&&_target is {} target?_customers.GetBasketCount(target.Id):0;
-        _cartCount.Text=count>99?"99+":count.ToString();_cartCount.IsVisible=count>0;
-        var unread=valid?current.UnreadCount:0;_unread.Text=unread>99?"99+":unread.ToString();_unread.IsVisible=unread>0;
+        _cartCount.Text=count>99?"...":count.ToString();_cartCount.IsVisible=count>0;
+        _messages.UnreadCount=valid?current.UnreadCount:0;
     }
     private async Task NavigateAsync(string route,bool basket)
     {
@@ -149,7 +161,8 @@ internal sealed class ShopAdminHeaderView : ContentView
             {
                 var shops=Services.GetRequiredService<IShopContext>();
                 if(shops.CurrentShopId!=target.Id)await shops.SetShopAsync(target.Id);
-                if(_customers.IsCurrent(scope)&&target==_target)await BasketPreviewPage.ShowAsync();
+                if(_customers.IsCurrent(scope)&&target==_target)
+                    await eShop.ClientApp.Services.Basket.CustomerCartNavigation.OpenAsync(Services.GetRequiredService<INavigationService>());
                 return;
             }
             if(route=="Notifications") {await MessagePreviewPage.ShowAsync();return;}

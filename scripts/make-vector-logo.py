@@ -19,6 +19,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 CN = json.loads((ROOT / "docs/brand/outline-cn.json").read_text(encoding="utf-8-sig"))
 EN = json.loads((ROOT / "docs/brand/outline-en.json").read_text(encoding="utf-8-sig"))
+TAG = json.loads((ROOT / "docs/brand/outline-tagline.json").read_text(encoding="utf-8-sig"))
 
 GREEN = "#14532D"
 GREEN_DARK = "#0F3D22"
@@ -193,7 +194,7 @@ def horizontal_ops(light=False):
         else:
             ops.append(stroke(transform(op[1], 8, 30, 280 / 1024), op[2], op[3] * 280 / 1024))
     ops.append(text_ops(CN, 320, 47, 150, WHITE if light else GREEN))
-    ops.append(text_ops(EN, 324, 220, 30, LIGHT_MUTED if light else "#4B5563"))
+    ops.append(text_ops(TAG, 324, 220, 30, LIGHT_MUTED if light else "#4B5563"))
     return ops
 
 

@@ -4,10 +4,6 @@
  x:Class="eShop.ClientApp.Views.ShopProductMetadataView" x:DataType="vm:ShopProductMetadataViewModel" Title="{Binding Title}">
  <Grid Padding="16" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
   <VerticalStackLayout Spacing="8">
-   <Picker Title="选择店铺" ItemsSource="{Binding Shops}" ItemDisplayBinding="{Binding Name,x:DataType=shop:ShopDirectoryEntry}"
-           SelectedItem="{Binding CurrentShop,Mode=OneWay}" IsVisible="{Binding HasMultipleShops}" SelectedIndexChanged="OnShopChanged">
-    <Picker.Triggers><DataTrigger TargetType="Picker" Binding="{Binding IsWorking}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger></Picker.Triggers>
-   </Picker>
    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
     <SearchBar Placeholder="搜索名称" Text="{Binding SearchText}" SearchCommand="{Binding RefreshCommand}"/>
     <Button Grid.Column="1" Text="刷新" Command="{Binding RefreshCommand}"/>

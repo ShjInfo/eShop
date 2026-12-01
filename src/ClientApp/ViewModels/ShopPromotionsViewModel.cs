@@ -16,6 +16,9 @@ public partial class ShopPromotionsViewModel(IShopWorkspaceService service, INav
     private int _page;
     private string _appliedSearch = "";
     public string Section { get; private set; } = "shop-limited-discounts";
+    public string DiscoveryGuidance=>eShop.LocalDiscovery.LocalDiscoveryMerchantGuidance.ForSection(Section);
+    [ObservableProperty]private bool _showDiscoveryGuidance;
+    [RelayCommand]private void ToggleDiscoveryGuidance()=>ShowDiscoveryGuidance=!ShowDiscoveryGuidance;
     public ObservableCollection<ShopProduct> Products { get; } = [];
     public ObservableCollection<ProductQuantityPriceDraft> Tiers { get; } = [];
     public string[] OfferModes { get; } = ["限折（填写折数）", "直降（减价金额）", "免单（减价100%）"];
@@ -43,10 +46,16 @@ public partial class ShopPromotionsViewModel(IShopWorkspaceService service, INav
     [ObservableProperty] private string _lotteryTerms = "";
     public bool CanManage => CurrentShop?.CanManage == true && !IsWorking;
 
+    [RelayCommand] private Task ManageCouponsAsync() => CanManage
+        ? NavigationService.NavigateToAsync("ShopCoupons", new Dictionary<string, object> { ["shopId"] = CurrentShop.Id }) : Task.CompletedTask;
+    [RelayCommand] private Task ManageBundlesAsync() => CanManage
+        ? NavigationService.NavigateToAsync("ShopBundles", new Dictionary<string, object> { ["shopId"] = CurrentShop.Id, ["section"] = "shop-promotion-bundles" }) : Task.CompletedTask;
+
     public override void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         _requestedShop = query.TryGetValue("shopId", out var value) && int.TryParse(value?.ToString(), out var id) ? id : null;
         Section = query.TryGetValue("section", out var section) ? section?.ToString() ?? Section : Section;
+        OnPropertyChanged(nameof(DiscoveryGuidance));
         PageTitle = Section switch
         {
             "shop-full-reductions" => "满减活动（满件阶梯价）", "shop-direct-discounts" => "直降活动",

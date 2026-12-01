@@ -10,7 +10,9 @@
     xmlns:views="clr-namespace:eShop.ClientApp.Views"
     xmlns:models="clr-namespace:eShop.ClientApp.Models.Catalog"
     xmlns:templates="clr-namespace:eShop.ClientApp.Views.Templates"
+    xmlns:commerce="clr-namespace:eShop.StoreCommerce"
     Padding="24"
+    SizeChanged="OnPageSizeChanged"
     x:DataType="viewmodels:CatalogItemViewModel"
     BackgroundColor="#aa000000"
     Shell.NavBarIsVisible="False"
@@ -29,128 +31,209 @@
     </views:ContentPageBase.Triggers>
     <Border
         x:Name="ContentContainer"
-        BackgroundColor="Gray"
+        BackgroundColor="White"
+        Stroke="#E5E7EB"
         StrokeShape="RoundRectangle 8,8,8,8"
         StrokeThickness="1">
         <Grid x:Name="DetailLayout" BackgroundColor="White" RowDefinitions="Auto,*,Auto">
-        <Grid Padding="12,8" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
-            <Grid Grid.Column="1" WidthRequest="36" HeightRequest="36" BackgroundColor="{Binding HeaderAccent}">
-                <Label Text="{Binding HeaderInitial}" IsVisible="{Binding UseHeaderInitial}" TextColor="White"
-                       FontSize="18" HorizontalTextAlignment="Center" VerticalTextAlignment="Center"/>
-                <Image Source="{Binding HeaderLogo}" Aspect="AspectFit" SemanticProperties.Description="所属店铺 Logo"/>
+        <Grid x:Name="DetailHeader" Padding="12,4" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <Border x:Name="ShopIdentityFrame" Padding="3" Stroke="#CBD6D0" StrokeThickness="1"
+                    StrokeShape="RoundRectangle 12" BackgroundColor="White" HorizontalOptions="Start" MaximumWidthRequest="520">
+            <Border.Shadow><Shadow Brush="#203D2F" Offset="0,2" Radius="4" Opacity="0.09" /></Border.Shadow>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="3">
+            <Button Text="{Binding HeaderName}" Clicked="OnDetailShopInfoClicked" IsEnabled="{Binding IsShopProduct}"
+                    FontSize="16" MinimumHeightRequest="44" TextColor="#234E40" Padding="12,0"
+                    BorderColor="#E0E7E2" BorderWidth="1" CornerRadius="8" LineBreakMode="TailTruncation"
+                    SemanticProperties.Description="查看商品所属店铺信息">
+                <Button.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#EDF2EE" Offset="0" /><GradientStop Color="White" Offset="0.28" /><GradientStop Color="White" Offset="1" />
+                </LinearGradientBrush></Button.Background>
+            </Button>
+            <Button Grid.Column="1" Text="进店" Command="{Binding EnterShopCommand}" IsVisible="{Binding CanEnterShop}"
+                    FontSize="13" MinimumHeightRequest="44" MinimumWidthRequest="52" Padding="9,0" TextColor="#23543D"
+                    BorderColor="#A7BCAE" BorderWidth="1" CornerRadius="7" SemanticProperties.Description="进入商品所属店铺">
+                <Button.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="White" Offset="0" /><GradientStop Color="#F3F7F3" Offset="0.46" /><GradientStop Color="#E3ECE5" Offset="1" />
+                </LinearGradientBrush></Button.Background>
+                <Button.Shadow><Shadow Brush="#244734" Offset="0,1" Radius="2" Opacity="0.12" /></Button.Shadow>
+                <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
+                    <VisualState x:Name="Normal" />
+                    <VisualState x:Name="Pressed"><VisualState.Setters>
+                        <Setter Property="Background" Value="#D9E6DC" /><Setter Property="TranslationY" Value="1" />
+                        <Setter Property="BorderColor" Value="#789E86" />
+                    </VisualState.Setters></VisualState>
+                    <VisualState x:Name="Focused"><VisualState.Setters><Setter Property="BorderColor" Value="#367B54" /></VisualState.Setters></VisualState>
+                    <VisualState x:Name="Disabled"><VisualState.Setters><Setter Property="Opacity" Value="0.45" /></VisualState.Setters></VisualState>
+                </VisualStateGroup></VisualStateManager.VisualStateGroups>
+            </Button>
             </Grid>
-            <Label Grid.Column="2" Text="{Binding HeaderName}" FontSize="16" FontAttributes="Bold"
-                   LineBreakMode="TailTruncation" VerticalOptions="Center" SemanticProperties.Description="商品所属店铺"/>
-            <Label Grid.Column="3" Text="{Binding DetailCustomerName}" FontSize="12" VerticalOptions="Center" MaximumWidthRequest="120" LineBreakMode="TailTruncation" ToolTipProperties.Text="{Binding DetailCustomerName}"/>
-            <views:BadgeView Grid.Column="4" IsVisible="{Binding IsShopProduct}" Text="{Binding ShopCartBadgeText}"
-                             IsBadgeVisible="{Binding HasShopCartItems}" BadgeColor="#155E63" TextColor="White" VerticalOptions="Center">
-                <ImageButton Source="title_cart_outline.png" WidthRequest="40" HeightRequest="40" Padding="8"
-                             BackgroundColor="Transparent" SemanticProperties.Description="本店购物车"
-                             ToolTipProperties.Text="预览本店购物车"
-                             IsEnabled="{Binding CanEditShopCart}" Clicked="OnPreviewShopCartClicked"/>
-            </views:BadgeView>
-            <views:BadgeView Grid.Column="5" IsVisible="{Binding IsShopProduct}" Text="{Binding DetailUnreadBadgeText}"
-                             IsBadgeVisible="{Binding HasDetailUnreadMessages}" BadgeColor="#155E63" TextColor="White" VerticalOptions="Center">
-                <ImageButton Clicked="OnPreviewMessagesClicked" IsEnabled="{Binding CanOpenPrivateMessages}"
-                        Source="{DynamicResource PrivateMessageIconForTitleImageSource}" Aspect="AspectFit"
-                        BackgroundColor="Transparent" Padding="8" WidthRequest="40" HeightRequest="40"
-                        SemanticProperties.Description="当前账号私信" ToolTipProperties.Text="私信" />
-            </views:BadgeView>
-            <Button Grid.Column="6" Text="退店" IsVisible="{Binding CanExitShop}" Command="{Binding ExitShopCommand}"
-                    BackgroundColor="Transparent" TextColor="Black" FontSize="14" Padding="4,0"
-                    ToolTipProperties.Text="退出当前店铺，回到平台页面，保留客户登录"/>
+            </Border>
+            <Button Grid.Column="1" Text="×" Command="{Binding DismissCommand}" FontSize="24" WidthRequest="44" MinimumHeightRequest="44"
+                    BackgroundColor="Transparent" TextColor="#155E63" Padding="0"
+                    SemanticProperties.Description="关闭商品详情，保留当前店铺" AutomationId="ProductDetailClose" />
         </Grid>
         <ScrollView Grid.Row="1" x:Name="DetailsScroll" SizeChanged="OnDetailsSizeChanged">
-        <Grid
-            Padding="16"
-            BackgroundColor="White"
-            ColumnDefinitions="*,Auto"
-            RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
-            RowSpacing="8">
-            <Grid Grid.Row="0" Grid.ColumnSpan="2">
-                <Image
-                    x:Name="ProductPicture"
-                    WidthRequest="240"
-                    HeightRequest="240"
-                    Aspect="AspectFit"
-                    HorizontalOptions="Center"
-                    VerticalOptions="Center"
-                    Source="{Binding CatalogItem.PictureUri, Mode=OneWay, Converter={StaticResource ProductPictureSource}}" />
-            </Grid>
-
-            <Label
-                Grid.Row="1"
-                Grid.Column="0"
-                Grid.ColumnSpan="2"
-                FontAttributes="Bold"
-                FontSize="{StaticResource ExtraBigSize}"
-                Style="{StaticResource LargeSizeFontStyle}"
-                Text="{Binding CatalogItem.Name, Mode=OneWay}" />
-            <Label
-                Grid.Row="2"
-                Grid.Column="0"
-                Grid.ColumnSpan="2"
-                Style="{StaticResource MediumSizeFontStyle}"
-                Text="{Binding CatalogItem.CatalogBrand.Brand, Mode=OneWay}" />
-            <Label
-                Grid.Row="3"
-                Grid.Column="0"
-                Grid.ColumnSpan="2"
-                Text="{Binding CatalogItem.Description, Mode=OneWay}" />
-            <FlexLayout Grid.Row="4" Grid.Column="0" Wrap="Wrap" AlignItems="Center">
-                <Label Text="{money:Money CatalogItem.DisplayPrice}" FontSize="24" FontAttributes="Bold" TextColor="#E1251B"/>
-                <Label Text="{Binding CatalogItem.PriceCaption}" Margin="8,0"/>
-                <Label Text="{money:Money CatalogItem.Price}" TextDecorations="Strikethrough"
-                       IsVisible="{Binding CatalogItem.HasActiveOffer}" TextColor="#888888"/>
-            </FlexLayout>
-
-            <Button
-                Grid.Row="4"
-                Grid.Column="1"
-                Margin="8"
-                BackgroundColor="White"
-                BorderColor="Black"
-                BorderWidth="2"
-                Command="{Binding AddCatalogItemCommand, Mode=OneTime}"
-                CornerRadius="8"
-                ImageSource="cart.png"
-                Text="加入购物车"
-                TextColor="Black" />
-            <VerticalStackLayout Grid.Row="5" Grid.ColumnSpan="2" Spacing="12">
-                <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
-                <HorizontalStackLayout Spacing="8">
-                    <Label FontSize="16">
-                        <Label.FormattedText><FormattedString>
-                            <Span Text="{Binding CatalogItem.LitRatingStars}" TextColor="#D99A1A"/>
-                            <Span Text="{Binding CatalogItem.UnlitRatingStars}" TextColor="#D1D5DB"/>
-                        </FormattedString></Label.FormattedText>
-                    </Label>
-                    <Label Text="{Binding CatalogItem.RatingDescription}" VerticalOptions="Center"/>
-                </HorizontalStackLayout>
-                <HorizontalStackLayout Spacing="6" IsVisible="{Binding CatalogItem.HasCountdown}">
-                    <Label Text="◷" TextColor="#29965A"/>
-                    <Label Text="{Binding CatalogItem.CountdownDescription}" FontSize="12"/>
-                    <Label Text="{Binding CatalogItem.CountdownDaysText}"/>
-                    <templates:LedCountdownView Text="{Binding CatalogItem.CountdownClockText}"/>
-                </HorizontalStackLayout>
-                <Label Text="促销活动详情" FontSize="18" FontAttributes="Bold"/>
-                <VerticalStackLayout BindableLayout.ItemsSource="{Binding PromotionDetails}" Spacing="10">
-                    <BindableLayout.ItemTemplate>
-                        <DataTemplate x:DataType="models:CatalogPromotionDetail">
-                            <Border Padding="12" Stroke="#E8E8E8" BackgroundColor="#FAFAFA" StrokeShape="RoundRectangle 8">
-                                <VerticalStackLayout Spacing="6">
-                                    <Label Text="{Binding Title}" FontAttributes="Bold" TextColor="#B52536"/>
-                                    <Label Text="{Binding Description}" LineBreakMode="WordWrap" TextColor="#333333"/>
-                                </VerticalStackLayout>
-                            </Border>
-                        </DataTemplate>
-                    </BindableLayout.ItemTemplate>
+            <VerticalStackLayout x:Name="DetailsBody" Padding="20,16" Spacing="20">
+                <Grid x:Name="ProductOverview" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="16">
+                    <ScrollView x:Name="ThumbnailRail" Grid.Column="0" MaximumHeightRequest="540" WidthRequest="80" VerticalOptions="Start">
+                        <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding PhotoChoices}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="viewmodels:CatalogDetailPhoto">
+                                    <Border Padding="4" Stroke="#E5E7EB" StrokeShape="RoundRectangle 6">
+                                        <Border.Triggers>
+                                            <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True"><Setter Property="Stroke" Value="#155E63"/><Setter Property="StrokeThickness" Value="2"/></DataTrigger>
+                                        </Border.Triggers>
+                                        <VerticalStackLayout Spacing="3">
+                                            <ImageButton Source="{Binding Source}" HeightRequest="54" WidthRequest="54" BackgroundColor="#F5F6F8"
+                                                Command="{Binding SelectPhotoCommand, Source={RelativeSource AncestorType={x:Type viewmodels:CatalogItemViewModel}}, x:DataType=viewmodels:CatalogItemViewModel}" CommandParameter="{Binding .}"
+                                                SemanticProperties.Description="{Binding Caption}"/>
+                                            <Label Text="{Binding Caption}" FontSize="10" HorizontalTextAlignment="Center" LineBreakMode="WordWrap"/>
+                                            <Label Text="暂无型号图" IsVisible="{Binding MissingPhoto}" FontSize="9" TextColor="#9CA3AF" HorizontalTextAlignment="Center"/>
+                                        </VerticalStackLayout>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </ScrollView>
+                    <VerticalStackLayout x:Name="PictureColumn" Grid.Column="1" Spacing="14">
+                    <Border x:Name="PictureFrame" Grid.Row="0" BackgroundColor="#F5F6F8" StrokeThickness="0"
+                            StrokeShape="RoundRectangle 12" Padding="12" VerticalOptions="Start">
+                        <VerticalStackLayout Spacing="10">
+                            <Image x:Name="ProductPicture" WidthRequest="260" HeightRequest="260"
+                                   Aspect="AspectFit" HorizontalOptions="Center" VerticalOptions="Center"
+                                   Source="{Binding SelectedPhoto}">
+                                <Image.GestureRecognizers>
+                                    <SwipeGestureRecognizer Direction="Left" Command="{Binding NextPhotoCommand}"/>
+                                    <SwipeGestureRecognizer Direction="Right" Command="{Binding PreviousPhotoCommand}"/>
+                                </Image.GestureRecognizers>
+                            </Image>
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <Button Text="‹" Command="{Binding PreviousPhotoCommand}" IsEnabled="{Binding HasSeveralPhotos}" WidthRequest="36" Padding="0"/>
+                                <Label Grid.Column="1" Text="{Binding PhotoCaption}" FontSize="12" TextColor="#6B7280" VerticalOptions="Center" HorizontalTextAlignment="Center"/>
+                                <Button Grid.Column="2" Text="›" Command="{Binding NextPhotoCommand}" IsEnabled="{Binding HasSeveralPhotos}" WidthRequest="36" Padding="0"/>
+                            </Grid>
+                        </VerticalStackLayout>
+                    </Border>
+                    <Label Text="{Binding GalleryMessage}" FontSize="11" TextColor="#9A6700"/>
+                    </VerticalStackLayout>
+                    <VerticalStackLayout x:Name="ProductSummary" Grid.Row="1" Grid.ColumnSpan="2" Spacing="12">
+                        <Label x:Name="ProductTitle" Text="{Binding CatalogItem.Name}" FontSize="28"
+                               FontAttributes="Bold" TextColor="#17202A" LineBreakMode="WordWrap" />
+                        <Label Text="{Binding CatalogItem.CatalogBrand.Brand}" FontSize="13" TextColor="#6B7280">
+                            <Label.Triggers>
+                                <DataTrigger TargetType="Label" Binding="{Binding CatalogItem.CatalogBrand}" Value="{x:Null}">
+                                    <Setter Property="IsVisible" Value="False" />
+                                </DataTrigger>
+                            </Label.Triggers>
+                        </Label>
+                        <FlexLayout Wrap="Wrap" AlignItems="Center">
+                            <Label Text="{Binding SelectionPriceText}" FontSize="28" FontAttributes="Bold" TextColor="#E1251B"/>
+                            <Label Text="{Binding SelectionPriceCaption}" Margin="8,0" FontSize="12" TextColor="#6B7280"/>
+                            <Label Text="{money:Money SelectedBasePrice}" TextDecorations="Strikethrough"
+                                   IsVisible="{Binding CatalogItem.HasActiveOffer}" TextColor="#888888"/>
+                        </FlexLayout>
+                        <VerticalStackLayout Spacing="8" IsVisible="{Binding HasOptions}">
+                            <Label Text="型号与规格" FontSize="14" FontAttributes="Bold"/>
+                            <VerticalStackLayout BindableLayout.ItemsSource="{Binding OptionRows}" Spacing="8">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="viewmodels:CatalogDetailOptionRow">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                            <Label Text="{Binding Caption}" FontSize="12" MinimumWidthRequest="50" VerticalOptions="Center"/>
+                                            <Picker Grid.Column="1" Title="请选择" ItemsSource="{Binding Options}" ItemDisplayBinding="{Binding Name, x:DataType=viewmodels:CatalogDetailOption}"
+                                                    SelectedItem="{Binding Selected, Mode=TwoWay}" FontSize="13"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                            <Label Text="{Binding SelectionProblem}" FontSize="12" TextColor="#B52536"/>
+                            <Label Text="{Binding SelectedOptionsText}" FontSize="12" TextColor="#6B7280"/>
+                            <Label Text="选型后更新预估单价，优惠券等以结算时核算为准。" FontSize="11" TextColor="#6B7280"/>
+                        </VerticalStackLayout>
+                        <HorizontalStackLayout Spacing="8" IsVisible="{Binding ShowProductRatingSummary}">
+                            <Label FontSize="15">
+                                <Label.FormattedText><FormattedString>
+                                    <Span Text="{Binding DetailLitRatingStars}" TextColor="#D99A1A"/>
+                                    <Span Text="{Binding DetailUnlitRatingStars}" TextColor="#D1D5DB"/>
+                                </FormattedString></Label.FormattedText>
+                            </Label>
+                            <Label Text="{Binding DetailRatingDescription}" FontSize="12" TextColor="#6B7280" VerticalOptions="Center"/>
+                        </HorizontalStackLayout>
+                        <FlexLayout Wrap="Wrap" AlignItems="Center" IsVisible="{Binding CatalogItem.HasCountdown}">
+                            <Label Text="◷" TextColor="#29965A" Margin="0,0,6,0"/>
+                            <Label Text="{Binding CatalogItem.CountdownDescription}" FontSize="12" Margin="0,0,6,0"/>
+                            <Label Text="{Binding CatalogItem.CountdownDaysText}" Margin="0,0,6,0"/>
+                            <templates:LedCountdownView Text="{Binding CatalogItem.CountdownClockText}" WidthRequest="74" HeightRequest="18"
+                                SemanticProperties.Description="{Binding CatalogItem.CountdownText}"/>
+                        </FlexLayout>
+                        <Label Text="{Binding CatalogItem.Description}" FontSize="14" LineHeight="1.25"
+                               LineBreakMode="WordWrap" TextColor="#4B5563"/>
+                        <Label IsVisible="{Binding IsBundle}" Text="整套销售 · 以下数量为每套所含商品" FontSize="13" TextColor="#155E63" />
+                        <Label IsVisible="{Binding IsBundle}" Text="{Binding BundleContents}" FontSize="14" />
+                        <Button Text="{Binding AddCartCaption}" Command="{Binding AddCatalogItemCommand, Mode=OneTime}"
+                                IsEnabled="{Binding CanAddToCart}" HorizontalOptions="Start"
+                                BackgroundColor="White" TextColor="#155E63" BorderColor="#155E63"
+                                BorderWidth="1" CornerRadius="8" Padding="16,8" />
+                        <Label Text="{Binding Message}" LineBreakMode="WordWrap" FontSize="12" TextColor="#B52536">
+                            <Label.Triggers>
+                                <DataTrigger TargetType="Label" Binding="{Binding Message}" Value="">
+                                    <Setter Property="IsVisible" Value="False"/>
+                                </DataTrigger>
+                            </Label.Triggers>
+                        </Label>
+                    </VerticalStackLayout>
+                </Grid>
+                <VerticalStackLayout IsVisible="{Binding ShowProductReviews}" Spacing="10" Padding="0,12">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Label Text="评论与评分" FontSize="14" FontAttributes="Bold" VerticalOptions="Center"/>
+                        <Button Grid.Column="1" Text="和店主聊聊" Clicked="OnChatWithOwnerClicked" FontSize="14" BackgroundColor="White" TextColor="#155E63" BorderColor="#155E63" BorderWidth="1" CornerRadius="8" Padding="12,8"/>
+                    </Grid>
+                    <Label Text="{Binding ReviewStatus}" FontSize="12" LineBreakMode="WordWrap"/>
+                    <VerticalStackLayout IsVisible="{Binding CanWriteProductReview}" Spacing="8">
+                        <Picker Title="我的评分" ItemsSource="{Binding ReviewScores}" SelectedIndex="{Binding ReviewScoreIndex}" IsVisible="{Binding AllowsProductRatings}" FontSize="14"/>
+                        <Editor Placeholder="说说商品体验或想法（最多2000字）" MaxLength="2000" MinimumHeightRequest="90" AutoSize="TextChanges" Text="{Binding ReviewComment}" FontSize="14"/>
+                        <Button Text="保存评价" Command="{Binding SaveProductReviewCommand}" FontSize="14" HorizontalOptions="Start" BackgroundColor="#155E63" TextColor="White" CornerRadius="8" Padding="12,8"/>
+                    </VerticalStackLayout>
+                    <ActivityIndicator IsRunning="{Binding ReviewsBusy}" IsVisible="{Binding ReviewsBusy}"/>
+                    <Label Text="{Binding ReviewCountText}" FontSize="12"/>
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding ProductReviews}" Spacing="10">
+                        <BindableLayout.ItemTemplate><DataTemplate x:DataType="commerce:StoreProductReview">
+                            <Border Padding="10" Stroke="#DFE8E3" StrokeShape="RoundRectangle 8"><VerticalStackLayout Spacing="6">
+                                <Label Text="{Binding UpdatedOnLocal,StringFormat='客户评价 · {0:yyyy-MM-dd HH:mm}'}" FontSize="12" TextColor="#6B7280"/>
+                                <Label Text="{Binding RatingText}" IsVisible="{Binding AllowsProductRatings,Source={RelativeSource AncestorType={x:Type viewmodels:CatalogItemViewModel}},x:DataType=viewmodels:CatalogItemViewModel}" FontSize="13" TextColor="#966600"/>
+                                <Label Text="{Binding Comment}" FontSize="14" LineBreakMode="WordWrap"/>
+                                <Label Text="{Binding Reply,StringFormat='店主回复：{0}'}" IsVisible="{Binding HasReply}" FontSize="14" LineBreakMode="WordWrap" BackgroundColor="#F2F7F4" Padding="8"/>
+                            </VerticalStackLayout></Border>
+                        </DataTemplate></BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                    <HorizontalStackLayout Spacing="10">
+                        <Button Text="上一页" Command="{Binding PreviousReviewsCommand}" IsVisible="{Binding HasPreviousReviews}" FontSize="13" BackgroundColor="White" TextColor="#155E63" BorderColor="#155E63" BorderWidth="1" CornerRadius="8" Padding="12,8"/>
+                        <Button Text="刷新评价" Command="{Binding RefreshReviewsCommand}" FontSize="13" BackgroundColor="White" TextColor="#155E63" BorderColor="#155E63" BorderWidth="1" CornerRadius="8" Padding="12,8"/>
+                        <Button Text="下一页" Command="{Binding NextReviewsCommand}" IsVisible="{Binding HasNextReviews}" FontSize="13" BackgroundColor="White" TextColor="#155E63" BorderColor="#155E63" BorderWidth="1" CornerRadius="8" Padding="12,8"/>
+                    </HorizontalStackLayout>
+                </VerticalStackLayout>
+                <VerticalStackLayout x:Name="PromotionPanel" Spacing="10">
+                    <Label Text="促销活动详情" FontSize="17" FontAttributes="Bold" TextColor="#17202A"/>
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding PromotionDetails}" Spacing="8">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="models:CatalogPromotionDetail">
+                                <Border Padding="12" Stroke="#E8E8E8" BackgroundColor="#FAFAFA" StrokeShape="RoundRectangle 8">
+                                    <VerticalStackLayout Spacing="5">
+                                        <Label Text="{Binding Title}" FontSize="13" FontAttributes="Bold" TextColor="#B52536"/>
+                                        <Label Text="{Binding Description}" FontSize="13" LineHeight="1.2" LineBreakMode="WordWrap" TextColor="#4B5563"/>
+                                    </VerticalStackLayout>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
                 </VerticalStackLayout>
             </VerticalStackLayout>
-        </Grid>
         </ScrollView>
-        <Button Grid.Row="2" Text="关闭详情" Command="{Binding DismissCommand}" FontSize="14" MinimumHeightRequest="44"
-                HorizontalOptions="End" BackgroundColor="Transparent" TextColor="#155E63" Margin="16,10" />
+        <Border x:Name="PreviewFooter" Grid.Row="2" Padding="16,10"
+                Stroke="#E8ECEB" BackgroundColor="#F7FAF9" IsVisible="False">
+            <Grid>
+                <Label Text="{Binding PreviewHint}" IsVisible="{Binding IsPreview}" FontSize="12" TextColor="#53706A" VerticalOptions="Center"/>
+            </Grid>
+        </Border>
         </Grid>
     </Border>
 </views:ContentPageBase>

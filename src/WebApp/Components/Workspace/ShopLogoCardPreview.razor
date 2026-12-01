@@ -1,0 +1,19 @@
+<figure class="shop-logo-design-preview">
+    <figcaption>@Caption</figcaption>
+    <div class="shop-card-four-rows shop-card-logo has-shop-logo" role="img" aria-label="@($"{ShopName}的名片展示预览，底部联系和导航仅作示意")">
+        <div class="shop-card-logo-backdrop"><img src="@ImageUrl" alt="@($"{ShopName} Logo")" loading="lazy" /></div>
+        <small class="shop-card-logo-state">营业中</small><span class="shop-logo-preview-close" aria-hidden="true">×</span>
+        <div class="street-map-contact-icons" aria-hidden="true">
+            <span class="street-map-contact-icon"><img src="/icons/contact-wechat.svg" alt="" /></span>
+            <span class="street-map-contact-icon"><img src="/icons/contact-phone.svg" alt="" /></span>
+            <span class="street-map-contact-icon"><img src="/icons/contact-message.svg" alt="" /></span>
+        </div>
+        <div class="shop-card-nav" aria-hidden="true"><span>导航到店</span><span class="shop-logo-preview-navigate">导航 ↗</span></div>
+    </div>
+    <p class="workspace-muted">预览按街图实际比例裁切；底部操作仅作展示，请检查标志和店名是否被遮挡。</p>
+</figure>
+@code{
+    [Parameter,EditorRequired]public string ImageUrl{get;set;}="";
+    [Parameter,EditorRequired]public string ShopName{get;set;}="";
+    [Parameter]public string Caption{get;set;}="街图名片预览";
+}

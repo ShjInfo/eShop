@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Dapper;
-using Npgsql;
-using eShop.StoreCommerce;
 using eShop.Shop.API;
+using eShop.StoreCommerce;
+using Npgsql;
 
 namespace eShop.PlatformAdmin.API;
 

@@ -1,0 +1,41 @@
+@using System.Text.Json
+@using eShop.LifeTips
+@inject WebWorkspaceClient Client
+@inject IHttpContextAccessor Http
+
+@if (tips.Length > 0)
+{
+    <section class="workspace-panel life-tips" aria-labelledby="today-life-tips-title">
+        <h2 id="today-life-tips-title">今日生活小贴士</h2>
+        <div class="life-tip-list">
+            @foreach (var tip in tips)
+            {
+                <details>
+                    <summary>
+                        <strong>@tip.Title</strong>
+                        <span>@tip.Advice</span>
+                    </summary>
+                    <ol>
+                        @foreach (var step in tip.Steps)
+                        {
+                            <li>@step</li>
+                        }
+                    </ol>
+                </details>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    private LifeTip[] tips = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { tips = await Client.TodayLifeTipsAsync(Http.HttpContext?.RequestAborted ?? default); }
+        catch (Exception failure) when (failure is HttpRequestException or JsonException or OperationCanceledException)
+        {
+            // An unavailable public tip feed should not hide the customer's calendar.
+        }
+    }
+}

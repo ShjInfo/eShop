@@ -13,6 +13,35 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
+    public Task PosMemberScanLookupIsShopScopedAndReadOnly(bool hosted)=>WithShopsAsync(async fixture=>
+    {
+        await using var hostedApp=hosted?await OpenHostedAsync(fixture):null;
+        using var localApp=hosted?null:OpenDirect("ShopHost.Runtime",fixture.FirstShop);
+        using var client=hosted?hostedApp!.GetTestClient():localApp!.CreateClient();
+        var root=(hosted?"/api/hosted-shops/1":"")+"/api/shop/pos/members/";
+        var first="M-"+Guid.NewGuid().ToString("N")[..30].ToUpperInvariant();
+        var second="M-"+Guid.NewGuid().ToString("N")[..30].ToUpperInvariant();
+        await using var db=new NpgsqlConnection(fixture.FirstShop);await db.OpenAsync(Ct);
+        await db.ExecuteAsync("INSERT INTO dbo.MemberPointAccount(MemberCode,PersonId) VALUES(@code,gen_random_uuid())",new{code=first});
+        var otherConnection=new NpgsqlConnectionStringBuilder(fixture.FirstShop){Database=fixture.Prefix+"_0000000002"}.ConnectionString;
+        await using var other=new NpgsqlConnection(otherConnection);await other.OpenAsync(Ct);
+        await other.ExecuteAsync("INSERT INTO dbo.MemberPointAccount(MemberCode,PersonId) VALUES(@code,gen_random_uuid())",new{code=second});
+        using var response=await SendAsync(client,HttpMethod.Get,root+first.ToLowerInvariant(),Owner);
+        Assert.AreEqual(HttpStatusCode.OK,response.StatusCode,await response.Content.ReadAsStringAsync(Ct));
+        var member=await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.AreEqual(first,member.GetProperty("code").GetString());
+        Assert.AreEqual(0L,member.GetProperty("balance").GetInt64());
+        await ExpectAsync(client,HttpMethod.Get,root+second,Owner,HttpStatusCode.NotFound);
+        await ExpectAsync(client,HttpMethod.Get,root+"UNKNOWN-MEMBER",Owner,HttpStatusCode.NotFound);
+        await ExpectAsync(client,HttpMethod.Get,root+first,Viewer,HttpStatusCode.Forbidden);
+        Assert.AreEqual(1,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.MemberPointAccount"));
+        Assert.AreEqual(0,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.MemberPointTransaction"));
+        Assert.AreEqual(0,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.ShopOrder"));
+    });
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public Task PosLoyaltyAndChannelReportsReconcile(bool hosted) => WithShopsAsync(async fixture =>
     {
         await using var hostedApp = hosted ? await OpenHostedAsync(fixture) : null;
@@ -33,7 +62,8 @@ public sealed partial class ShopOperationsRouteTests
             .GetProperty("id").GetInt64();
         var shift = (await Write("/pos/shifts", new { shiftKey = Guid.NewGuid(), terminalId = terminal, openingCash = 50 }, "shift"))
             .GetProperty("id").GetInt64();
-        await Write("/pos/members", new { code = "MEMBER-G9" }, "member");
+        await ExpectAsync(client,HttpMethod.Post,root+"/pos/members",Owner,HttpStatusCode.BadRequest,new{code="MEMBER-G9"},"member-denied");
+        await db.ExecuteAsync("INSERT INTO dbo.MemberPointAccount(MemberCode,PersonId) VALUES('MEMBER-G9',@Owner)",new{Owner});
         await Write("/pos/coupons", new { code = "COUPON-G9", discount = 4, expiresOnUtc = DateTimeOffset.UtcNow.AddDays(1) }, "coupon");
         var saleKey = Guid.NewGuid();
         var sale = new { saleKey, shiftId = shift, memberCode = "MEMBER-G9", couponCode = "COUPON-G9", expectedAmount = 16,

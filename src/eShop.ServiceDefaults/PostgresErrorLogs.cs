@@ -3,8 +3,8 @@ using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
-using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -86,7 +86,8 @@ public static class LogPrivacy
 {
     private static readonly Regex Secrets=new(@"(?i)(password|pwd|client_secret|access_token|refresh_token|authorization|cookie)""?\s*[:=]\s*(""[^""]*""|'[^']*'|[^\s;,]+)",RegexOptions.Compiled,TimeSpan.FromMilliseconds(100));
     private static readonly Regex Bearer=new(@"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*",RegexOptions.Compiled,TimeSpan.FromMilliseconds(100));
-    public static string Redact(string value)=>Secrets.Replace(Bearer.Replace(value,"Bearer [REDACTED]"),"$1=[REDACTED]");
+    private static readonly Regex MemberPresentation=new(@"(?i)\b[PM]-[0-9A-F]{30,32}\b",RegexOptions.Compiled,TimeSpan.FromMilliseconds(100));
+    public static string Redact(string value)=>Secrets.Replace(Bearer.Replace(MemberPresentation.Replace(value,"[MEMBER CODE REDACTED]"),"Bearer [REDACTED]"),"$1=[REDACTED]");
     public static string Limit(string value,int max)=>value.Length<=max?value:value[..max]+" [truncated]";
     public static string? SafeUrl(string? value)=>string.IsNullOrWhiteSpace(value)?null:Limit(value.Split('?', '#')[0],4000);
 }

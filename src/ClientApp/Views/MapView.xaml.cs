@@ -62,9 +62,6 @@ public partial class MapView
         notice.SetBinding(Label.TextProperty, nameof(MapViewModel.MapNotice));
         var locate = new Button { Text = "定位到当前位置", HorizontalOptions = LayoutOptions.Start };
         locate.SetBinding(Button.CommandProperty, nameof(MapViewModel.LocateCurrentPositionCommand));
-        var quota = new Label();
-        quota.SetBinding(Label.TextProperty, nameof(MapViewModel.QuotaHint));
-        quota.SetBinding(IsVisibleProperty, nameof(MapViewModel.HasQuota));
 
         var list = new CollectionView
         {
@@ -84,7 +81,7 @@ public partial class MapView
                 rating.SetBinding(Label.TextProperty, new Binding(
                     nameof(eShop.ClientApp.Services.Shops.NearbyShop.Rating),
                     stringFormat: "评分 {0:0.##}") { TargetNullValue = "暂无评分" });
-                var status = new Label { Text = "已打烊" };
+                var status = new Label { Text = "休息中，可下单，营业后处理" };
                 var open = new DataTrigger(typeof(Label))
                 {
                     Binding = new Binding(nameof(eShop.ClientApp.Services.Shops.NearbyShop.IsOpen)), Value = true
@@ -96,7 +93,7 @@ public partial class MapView
                     Padding = new Thickness(0, 8),
                     Spacing = 4,
                     Children = { new HorizontalStackLayout { Spacing = 12, Children = { cover, name } },
-                        new HorizontalStackLayout { Spacing = 12, Children = { distance, rating, status } } }
+                        new HorizontalStackLayout { Spacing = 12, Children = { distance, rating } }, status }
                 };
             })
         };
@@ -113,7 +110,7 @@ public partial class MapView
         var header = new VerticalStackLayout
         {
             Spacing = 8,
-            Children = { new Label { Text = "Windows 地图待开通，以下为附近店铺", LineBreakMode = LineBreakMode.WordWrap }, locate, radius, quota, loading, notice }
+            Children = { new Label { Text = "Windows 地图待开通，以下为附近店铺", LineBreakMode = LineBreakMode.WordWrap }, locate, radius, loading, notice }
         };
         var grid = new Grid
         {

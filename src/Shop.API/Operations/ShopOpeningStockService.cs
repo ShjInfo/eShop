@@ -74,7 +74,7 @@ public static partial class ShopOpeningStockService
     }
 
     public static async Task<ShopOpeningResult> ExecuteAsync(NpgsqlConnection db, ShopOpeningRequest? request,
-        Guid actor, CancellationToken ct)
+        Guid actor, CancellationToken ct,IShopOpeningBridgeAudit? bridgeAudit=null)
     {
         if (request is null)
             throw Invalid("请输入期初操作参数。");
@@ -94,7 +94,15 @@ public static partial class ShopOpeningStockService
             var opening = await ReadSnapshotAsync(db, tx, ct);
             if (opening.WarehouseCode != code)
                 throw Conflict("已交割的店铺不能更换期初仓库。", "invalid_state");
+            var priorDraft=await ReadDraftAsync(db,tx,ct);
+            var priorBridgeJson=await db.ExecuteScalarAsync<string?>(new CommandDefinition(
+                "SELECT AfterJson::text FROM dbo.DocumentAudit WHERE EntityType='InventoryOpeningBridge' AND Action='Confirm' ORDER BY Id DESC LIMIT 1",
+                transaction:tx,cancellationToken:ct));
+            var priorBridge=priorBridgeJson is null?null:JsonSerializer.Deserialize<ShopOpeningBridgeConfirmation>(priorBridgeJson);
             await tx.CommitAsync(ct);
+            // The immutable opening record remains authoritative; a replay may complete the platform receipt.
+            if(!request.DryRun&&bridgeAudit is not null&&priorDraft is not null&&priorBridge is not null&&priorBridge.Input.DraftFingerprint==BridgeDraftHash(priorDraft))
+                await bridgeAudit.RecordAsync(db,null,actor,"Apply",priorDraft.Revision,priorBridge,"Committed",ct);
             return opening.Result with { DryRun = request.DryRun, ProductCount = 0 };
         }
 
@@ -109,6 +117,7 @@ public static partial class ShopOpeningStockService
         var plan = await BuildPlanAsync(db, tx, ct);
         if (draft is not null) plan = ApplyDraft(plan, draft);
         var result = Summarize(plan, request.DryRun);
+        if(draft?.Bridge is not null&&bridgeAudit is null)throw BridgeConflict("平台衔接留痕暂不可用，不能进行存量衔接启用。");
         if(draft is not null)
         {
             await ValidateFinanceStateAsync(db,tx,draft,ct);
@@ -137,6 +146,8 @@ public static partial class ShopOpeningStockService
             warehouseId = await ResolveWarehouseAsync(db, tx, code, ct);
         }
 
+        if(draft?.Bridge is {} confirmedBridge)
+            await bridgeAudit!.RecordAsync(db,tx,actor,"Apply",draft.Revision,confirmedBridge,"Prepared",ct);
         await ApplyAsync(db, tx, warehouseId!.Value, shopKey, plan, actor, ct);
         if (draft is not null)
             foreach (var line in draft.Lines)
@@ -151,6 +162,8 @@ public static partial class ShopOpeningStockService
         await ShopAuditWriter.WriteAsync(db, tx, EntityType, shopKey, ApplyAction, actor, null,
             new OpeningSnapshot(code, result, plan.Lines, draft?.OpeningDate), ct);
         await tx.CommitAsync(ct);
+        if(draft?.Bridge is {} appliedBridge)
+            await bridgeAudit!.RecordAsync(db,null,actor,"Apply",draft.Revision,appliedBridge,"Committed",ct);
         return result;
     }
 

@@ -2,7 +2,7 @@ namespace eShop.Shop.API;
 
 public sealed record CatalogPage(int PageIndex, int PageSize, long Count, IReadOnlyList<ShopCatalogItem> Data);
 
-public sealed record ShopVariantValue(Guid Id, string Attribute, string Value, decimal PriceAdjustment, int Kind = 0, long? DefinitionId = null, bool Required = false, int Control = 0);
+public sealed record ShopVariantValue(Guid Id, string Attribute, string Value, decimal PriceAdjustment, int Kind = 0, long? DefinitionId = null, bool Required = false, int Control = 0, Guid? ImageKey = null);
 public sealed record ShopVariantCombination(Guid[] ValueIds, decimal PriceAdjustment);
 public sealed record ShopQuantityPrice(int MinimumQuantity, decimal UnitPrice);
 public sealed record ShopProductOffer(bool IsPercentage, decimal Discount, DateTimeOffset StartsAt, DateTimeOffset EndsAt);

@@ -76,6 +76,7 @@
     <Compile Include="../Shop.API/Operations/ShopOpeningStockService.cs" Link="Operations/ShopOpeningStockService.cs" />
     <Compile Include="../Shop.API/Operations/ShopOpeningDraft.cs" Link="Operations/ShopOpeningDraft.cs" />
     <Compile Include="../Shop.API/Operations/ShopOpeningScan.cs" Link="Operations/ShopOpeningScan.cs" />
+    <Compile Include="../Shop.API/Operations/ShopOpeningBridge.cs" Link="Operations/ShopOpeningBridge.cs" />
     <Compile Include="../Shop.API/Operations/ShopOpeningFinance.cs" Link="Operations/ShopOpeningFinance.cs" />
     <Compile Include="../Shop.API/Operations/ShopOpeningStockEndpoints.cs" Link="Operations/ShopOpeningStockEndpoints.cs" />
     <Compile Include="../Shop.API/Operations/ShopSales.cs" Link="Operations/ShopSales.cs" />
@@ -105,4 +106,5 @@
     <EmbeddedResource Include="../Shop.API/Resources/Fonts/OFL.txt" LogicalName="Shop.Reports.Fonts.OFL.txt" />
     <EmbeddedResource Include="../Shared/ShopSchema/*.sql" Link="Schema/%(Filename)%(Extension)" LogicalName="Shop.Schema.%(Filename)%(Extension)" />
   </ItemGroup>
+  <ItemGroup><Compile Include="../Shared/ShopDesignContracts.cs" Link="ShopDesignContracts.cs" /><Compile Include="../Shop.API/ShopDesignAssets.cs" Link="ShopDesignAssets.cs" /></ItemGroup>
 </Project>

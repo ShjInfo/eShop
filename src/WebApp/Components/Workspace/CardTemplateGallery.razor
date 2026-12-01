@@ -1,0 +1,19 @@
+@using eShop.ShopCards
+<div class="card-template-gallery">
+@foreach(var template in ShopCardTemplates.All){
+    <label class="card-template-option" style="@($"--card-accent:{template.Accent};--card-bg:{template.Background}")">
+        <span class="card-template-caption">@if(Selectable){<input type="radio" name="TemplateId" value="@template.Id" checked="@(Selected==template.Id)" required />} @template.Name · @template.Family</span>
+        <span class="card-template-preview @(template.Artwork is not null?"has-artwork":"")" aria-label="@($"{template.Name}模板预览，内容为示例")">
+            @if(template.Artwork is not null){<img class="card-template-artwork" src="@template.Artwork" alt="" loading="lazy" decoding="async" width="1536" height="1024" />}
+            <span class="card-preview-header"><img src="/icons/map-pin-brand.svg" width="20" height="28" alt="" />店铺名称 <small>营业中</small><span class="card-motif" aria-hidden="true">@template.Motif</span></span>
+            <span class="card-preview-banner">促销图片或店铺简介 <span aria-hidden="true">›</span></span>
+            <span class="card-preview-contacts">微信　｜　电话　｜　站内私信</span>
+            <span class="card-preview-nav">导航到店 <b>导航 ↗</b></span>
+        </span>
+    </label>
+}
+</div>
+@code{
+    [Parameter]public string Selected{get;set;}="plain-white";
+    [Parameter]public bool Selectable{get;set;}=true;
+}

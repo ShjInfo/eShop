@@ -1,7 +1,7 @@
 using Dapper;
-using Npgsql;
-using Microsoft.AspNetCore.Authorization;
 using eShop.ServiceDefaults;
+using Microsoft.AspNetCore.Authorization;
+using Npgsql;
 
 namespace eShop.PlatformAdmin.API;
 

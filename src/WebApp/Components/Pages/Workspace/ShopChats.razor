@@ -1,0 +1,39 @@
+@page "/messages/chats"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.MessagesLayout
+@using eShop.Chat
+<PageTitle>私聊 | 街商汇</PageTitle>
+<div class="@(ContactId.HasValue ? "unified-contact-host" : "workspace-page store-body")">
+ @if (ContactId.HasValue)
+ {
+     <UnifiedConversation ContactId="ContactId" />
+ }
+ else if(ShowHistory)
+ {
+     <header class="workspace-page-heading"><h1>历史店铺咨询</h1><a href="/messages/chats">返回会话</a></header>
+     @if (Error is not null) { <p role="alert">@Error</p> }
+     else
+     {
+         <div data-chat-list data-token="@Forms.Protect(StoreContext.Account(), "chat-list")">
+             @if (rows.Length == 0) { <p>可从通讯录选择联系人，或从店铺名片发起咨询。</p> }
+             <div data-chat-list-items>@foreach(var row in rows){<a class="workspace-panel chat-list-item" href="@($"/messages/chat/{row.Id:D}")"><strong>@row.ShopName · @(row.IsCustomer?"店主":row.CustomerName)</strong><span>@row.Preview</span><small>@row.UpdatedOnUtc.ToLocalTime().ToString("MM-dd HH:mm") @(row.Unread>0?$" · {(row.Unread>99?"...":row.Unread.ToString())} 条未读":"")</small></a>}</div>
+         </div>
+     }
+ }
+ else
+ {
+     <section class="workspace-panel"><p>从左侧通讯录选择联系人，即可在这里沟通。</p><p class="workspace-muted">原有信件和聊天仍按各自权限保留；无需另选一种聊天方式。</p></section>
+ }
+</div>
+@code{
+ [SupplyParameterFromQuery(Name = "contact")] public Guid? ContactId { get; set; }
+ [SupplyParameterFromQuery(Name="history")]public bool ShowHistory{get;set;}
+ private ChatConversation[] rows=[];
+ protected override Task OnInitializedAsync() => ReadAsync(async () =>
+ {
+     StoreContext.Account();
+     if (!ContactId.HasValue&&ShowHistory)
+         rows = await Store.ChatsAsync();
+ });
+}

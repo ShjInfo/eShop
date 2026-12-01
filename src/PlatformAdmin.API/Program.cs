@@ -1,7 +1,7 @@
-using eShop.PlatformAdmin.API;
-using eShop.ServiceDefaults;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using eShop.PlatformAdmin.API;
+using eShop.ServiceDefaults;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
@@ -9,6 +9,19 @@ using Microsoft.AspNetCore.RateLimiting;
 eShop.Shop.API.ShopSchemaMigrator.ValidateResources(typeof(Program).Assembly);
 
 var builder = WebApplication.CreateBuilder(args);
+// The local Windows event source can be read-only; keep console, OTLP and database diagnostics.
+#pragma warning disable CA1416
+if(builder.Environment.IsDevelopment()&&OperatingSystem.IsWindows())
+    builder.Logging.AddFilter<Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider>(null,LogLevel.None);
+#pragma warning restore CA1416
+// A running local AppHost predates credentials added through Windows' environment editor.
+// Import only these explicitly named backend settings, and only for local development.
+if(builder.Environment.IsDevelopment())foreach(var name in new[]{"ApiHost","DeveloperId","ProjectId","CredentialId","PrivateKeyPath"})
+    if(string.IsNullOrWhiteSpace(builder.Configuration["QWeather:"+name])&&Environment.GetEnvironmentVariable("QWeather__"+name,EnvironmentVariableTarget.User) is {} localWeatherSetting)
+        builder.Configuration["QWeather:"+name]=localWeatherSetting;
+// Keep local uploads outside disposable build output; explicit storage configuration wins.
+if(builder.Environment.IsDevelopment()&&string.IsNullOrWhiteSpace(builder.Configuration["ShopProvisioning:StorageRoot"]))
+    builder.Configuration["ShopProvisioning:StorageRoot"]=Path.Combine(builder.Environment.ContentRootPath,"App_Data","hosted-shop-storage");
 HostedCheckoutPayment.ReadBaseUrl(builder.Configuration, builder.Environment);
 builder.AddServiceDefaults();
 builder.AddDefaultAuthentication();
@@ -34,8 +47,18 @@ builder.Services.AddHttpClient("ShopOwnerAuthorization", client => client.Timeou
 builder.Services.AddHttpClient("CustomerPasswordReset", client => client.Timeout = TimeSpan.FromSeconds(30)).RemoveAllResilienceHandlers();
 #pragma warning restore EXTEXP0001
 builder.Services.AddHttpClient("ShopApplicantDirectory", client => client.Timeout = TimeSpan.FromSeconds(5));
+#pragma warning disable EXTEXP0001
+builder.Services.AddHttpClient("ContactDiscovery",client=>client.Timeout=TimeSpan.FromSeconds(30)).RemoveAllResilienceHandlers();
+#pragma warning restore EXTEXP0001
 builder.Services.AddHttpClient("PlatformMessageAccess", client => client.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddHttpClient("CurrencyReferenceRates",client=>client.Timeout=TimeSpan.FromSeconds(15));
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<QWeatherService>();
+builder.Services.AddSingleton<WeatherConfigurationStore>();
+#pragma warning disable EXTEXP0001
+builder.Services.AddHttpClient("QWeather",client=>client.Timeout=TimeSpan.FromSeconds(8))
+    .ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AutomaticDecompression=System.Net.DecompressionMethods.GZip|System.Net.DecompressionMethods.Deflate,AllowAutoRedirect=false}).RemoveAllResilienceHandlers();
+#pragma warning restore EXTEXP0001
 builder.Services.AddHttpClient("ProductShareCatalog", client =>
 {
     var address = builder.Configuration["ProductSharing:CatalogApiBase"] ??
@@ -52,6 +75,7 @@ builder.Services.AddSingleton<EcbCurrencyRateProvider>();
 builder.Services.AddProblemDetails();
 builder.Services.AddRateLimiter(options =>
 {
+    options.AddFixedWindowLimiter("weather-configuration-test",limiter=>{limiter.PermitLimit=6;limiter.Window=TimeSpan.FromMinutes(1);limiter.QueueLimit=0;});
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddFixedWindowLimiter("public-nearby", limiter =>
     {
@@ -60,12 +84,20 @@ builder.Services.AddRateLimiter(options =>
         limiter.QueueLimit = 0;
     });
 });
+builder.Services.AddMessagingTrafficProtection();
 builder.Services.AddDataProtection();
+builder.Services.AddSingleton<WitnessStorageProtection>();
 builder.Services.AddSingleton<PlatformAdminRepository>();
+builder.Services.AddSingleton<ChatImageReader>();
+builder.Services.AddScoped<CommunityCaptainService>();
+#pragma warning disable EXTEXP0001
+builder.Services.AddHttpClient("CommunityAccountExecution", client => client.Timeout = TimeSpan.FromSeconds(15)).RemoveAllResilienceHandlers();
+#pragma warning restore EXTEXP0001
 builder.Services.AddSingleton<ShopProvisioningService>();
 builder.Services.AddSingleton<HostedShopRuntime>();
 builder.AddHostedShopRecovery();
 builder.AddShopAiGuidance();
+builder.AddShopDesign();
 builder.AddFinancialServices();
 builder.Services.AddSingleton<FeaturedProductCache>();
 builder.Services.AddHostedService<HostedShopHealthWorker>();
@@ -77,11 +109,21 @@ builder.Services.AddHostedService<QuotaCloseWorker>();
 builder.Services.AddSingleton<SelfHostedProxy>();
 builder.Services.AddSingleton<SelfHostedPackage>();
 builder.Services.AddHostedService<ShopRuntimeStateWorker>();
+builder.Services.AddHostedService<PrivateMailboxCleanup>();
 
 var app = builder.Build();
 await PlatformDatabase.InitializeAsync(builder.Configuration, CancellationToken.None);
 await app.Services.GetRequiredService<PlatformAdminRepository>().EnsureSystemAdministratorAsync(
     SystemAdministrator.GetPersonGuid(builder.Configuration), CancellationToken.None);
+var witnessRepository=app.Services.GetRequiredService<PlatformAdminRepository>();
+while(true)
+{
+    var migrated=await witnessRepository.MigrateWitnessStorageBatchAsync(25,app.Lifetime.ApplicationStopping);
+    if(migrated.Contracts+migrated.Excerpts==0)break;
+    app.Logger.LogInformation("Witness storage migration committed. Contracts={Contracts} Excerpts={Excerpts}",migrated.Contracts,migrated.Excerpts);
+}
+var witnessVerified=await witnessRepository.VerifyWitnessStorageAsync(app.Lifetime.ApplicationStopping);
+app.Logger.LogInformation("Witness storage verification completed. Contracts={Contracts} Excerpts={Excerpts}",witnessVerified.Contracts,witnessVerified.Excerpts);
 app.MapDefaultEndpoints();
 app.UseExceptionHandler();
 app.UseAuthentication();
@@ -95,20 +137,36 @@ app.MapSelfHosting();
 app.MapHostedShops();
 app.MapHostedShopRecovery();
 app.MapShopAiGuidance();
+app.MapShopDesign();
 app.MapFinancialServices();
 app.MapShopDataExports();
 app.MapNearbyShops();
 app.MapProductSharePages();
 app.MapProductShareCart();
 app.MapShopContacts();
+app.MapShopBusinessHours();
+app.MapPlatformFestivals();
+app.MapLifeTips();
+app.MapShopLocation();
+app.MapShopMapPromotion();
+app.MapCommunityMapOffices();
+app.MapCommunityWeather();
+app.MapWeatherConfiguration();
+app.MapPublicServiceCards();
+app.MapContactInvitations();
+app.MapLocalShopDiscovery();
+app.MapPublicMall();
 app.MapFeaturedProducts();
 app.MapGroupBuying();
 app.MapGovernanceLedger();
+app.MapPlatformFeeReports();
 app.MapCommittee();
 app.MapShopApplicationExtras();
 app.MapShopApplicationImages();
 app.MapShopAgreementSigning();
 app.MapPlatformMessages();
+app.MapPlatformChats();
+app.MapCommunityCaptains();
 app.MapShopCategoryManagement();
 app.MapProductTags();
 app.MapCurrencyDisplay();
@@ -130,6 +188,13 @@ app.MapGet("/api/platform/shop-management", async (HttpContext context, Platform
     if (!await IsPlatformAdminAsync(context, repository, ct)) return Results.Forbid();
     context.Response.Headers.CacheControl = "no-store";
     return Results.Ok(await ShopApplicantDirectory.ResolveShopsAsync(await repository.GetManagedShopsAsync(null, ct), context, clients, configuration, ct));
+}).RequireAuthorization("PlatformAdmin");
+
+app.MapGet("/api/platform/shop-management/districts",async(HttpContext context,PlatformAdminRepository repository,CancellationToken ct)=>
+{
+    if(!await IsPlatformAdminAsync(context,repository,ct))return Results.Forbid();
+    context.Response.Headers.CacheControl="no-store";
+    return Results.Ok(await repository.GetShopDistrictOptionsAsync(ct));
 }).RequireAuthorization("PlatformAdmin");
 
 app.MapGet("/api/platform/shop-management/{id:int}", async (int id, HttpContext context, PlatformAdminRepository repository, IHttpClientFactory clients, IConfiguration configuration, CancellationToken ct) =>
@@ -163,6 +228,8 @@ app.MapGet("/api/platform/shops", async (HttpContext context, PlatformAdminRepos
 
 app.MapGet("/api/platform/customers", IdentityCustomerDirectory.GetAsync).RequireAuthorization("PlatformAdmin");
 app.MapGet("/api/platform/customer-roles",IdentityCustomerDirectory.GetCustomerRolesAsync).RequireAuthorization("PlatformAdmin");
+app.MapGet("/api/platform/customers/accounts/{userId}/roles",IdentityCustomerDirectory.GetRoleEditorAsync).RequireAuthorization("PlatformAdmin");
+app.MapPut("/api/platform/customers/accounts/{userId}/roles",IdentityCustomerDirectory.SetRolesAsync).RequireAuthorization("PlatformAdmin");
 app.MapPost("/api/platform/customers/accounts/{userId}/reset-password",IdentityCustomerDirectory.ResetPasswordAsync).RequireAuthorization("PlatformAdmin");
 app.MapGet("/api/platform/activity-logs",IdentityCustomerDirectory.GetActivitiesAsync).RequireAuthorization("PlatformAdmin");
 app.MapGet("/api/platform/logs",IdentityCustomerDirectory.GetLogsAsync).RequireAuthorization("PlatformAdmin");

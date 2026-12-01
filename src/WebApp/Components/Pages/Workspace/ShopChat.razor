@@ -1,0 +1,41 @@
+@page "/messages/chat/{Id:guid}"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.MessagesLayout
+@using eShop.Chat
+<PageTitle>私聊 | 街商汇</PageTitle>
+<div class="workspace-page store-body">
+ @if(Error is not null){<p role="alert">@Error</p><a href="/messages/chats">返回站内私信</a>}
+ else if(snapshot is not null){
+ <section class="shop-chat" data-shop-chat data-id="@Id" data-product="@Product" data-token="@Forms.Protect(StoreContext.Account(),"chat",order:Id)">
+  <header><div><strong>@snapshot.Conversation.ShopName</strong><small>@(snapshot.Conversation.IsCustomer?"与店主沟通":$"与 {snapshot.Conversation.CustomerName} 沟通") · <span data-chat-connection>正在连接…</span></small></div><a href="@CloseUrl" aria-label="@CloseLabel">@(Product is > 0 ? "返回商品" : "×")</a></header>
+  <AntiforgeryToken />
+  @if(Product is >0){<small class="workspace-muted">咨询商品：@(productName ?? $"#{Product}")</small>}
+  <button type="button" data-chat-older hidden>加载更早的消息</button>
+  <div class="chat-messages" data-chat-messages aria-live="polite"></div>
+  <details class="chat-addresses"><summary>收货信息候选（核对确认后用于订单）</summary><div data-chat-addresses></div></details>
+  <p class="workspace-muted" data-chat-status role="status"></p>
+  <form data-chat-compose><label class="sr-only" for="chat-text">消息</label><textarea id="chat-text" maxlength="4000" rows="3" placeholder="输入消息，Ctrl+Enter 发送；可从消息中识别收货信息"></textarea><div><label class="workspace-button">附件<input data-chat-files type="file" multiple /></label><small data-chat-file-names></small><button class="workspace-button primary" type="submit">发送</button></div></form>
+ </section>
+ }
+</div>
+@code{
+ [Parameter]public Guid Id{get;set;}
+ [SupplyParameterFromQuery(Name="product")]public int? Product{get;set;}
+ private ChatSnapshot? snapshot;
+ private string? productName;
+ private string CloseLabel => Product is > 0 ? "返回商品" : "关闭聊天";
+ private string CloseUrl => snapshot is not null && Product is > 0
+     ? WebStoreDisplay.ProductUrl(snapshot.Conversation.ShopId, Product.Value)
+     : "/messages/chats";
+ protected override Task OnInitializedAsync() => ReadAsync(async () =>
+ {
+     StoreContext.Account();
+     snapshot = await Store.ChatRequestAsync<ChatSnapshot>(Id, "", HttpMethod.Get);
+     if (Product is > 0)
+     {
+         try { productName = (await Store.ProductAsync(snapshot.Conversation.ShopId, Product.Value)).Name; }
+         catch (Exception failure) when (failure is WebWorkspaceException or HttpRequestException or TaskCanceledException) { }
+     }
+ });
+}

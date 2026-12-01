@@ -113,6 +113,15 @@ public sealed class AiGuidanceTests
         Assert.AreEqual(1000L,own.InputTokens);Assert.AreEqual(100L,own.CachedInputTokens);Assert.AreEqual(70L,own.OutputTokens);
         Assert.HasCount(1,own.Items);Assert.AreEqual(0L,other.InputTokens);Assert.HasCount(0,other.Items);
         Assert.Contains("opening-rules",provider.Request!);Assert.Contains("FUNDS",provider.Request!);
+        using var sent=JsonDocument.Parse(provider.Request!);
+        var contextText=sent.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
+        using var context=JsonDocument.Parse(contextText);
+        Assert.AreEqual(AiGuidanceRules.Version,context.RootElement.GetProperty("rulesVersion").GetString());
+        Assert.AreEqual(AiGuidanceRules.DocumentHash,context.RootElement.GetProperty("rulesDocumentSha256").GetString());
+        Assert.AreEqual(8,context.RootElement.GetProperty("serverSnapshot").GetProperty("savedDraftRevision").GetInt32());
+        await using var db=new NpgsqlConnection(_connection);
+        Assert.AreEqual(AiGuidanceRules.Version,await db.ExecuteScalarAsync<string>("SELECT rules_version FROM billing.ai_usage WHERE request_id=@id",new{id=question.RequestId}));
+        Assert.AreEqual(OpeningAiGuidance.Hash(contextText),await db.ExecuteScalarAsync<string>("SELECT context_hash FROM billing.ai_usage WHERE request_id=@id",new{id=question.RequestId}));
     }
     [TestMethod]
     public async Task AiGuidance_InvalidCitationUsesRulesButStillRecordsActualUsage()

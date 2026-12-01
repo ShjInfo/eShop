@@ -1,0 +1,10 @@
+.center-finance h2 { font-size: 16px; font-weight: 400; }
+.center-finance h3 { font-size: 14px; margin-top: 20px; }
+.center-controls, .center-controls form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.center-controls input { font: inherit; padding: 6px; }
+.center-scroll { max-width: 100%; overflow-x: auto; }
+.center-finance table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.center-finance :is(th,td) { padding: 8px; border-bottom: 1px solid #dbe4e0; text-align: right; white-space: nowrap; }
+.center-finance tr > :first-child { text-align: left; }
+.center-finance tfoot, .center-check { background: #eff6f2; font-size: 14px; font-weight: 700; }
+.center-check { border: 1px solid #cbdacf; padding: 10px 12px; }

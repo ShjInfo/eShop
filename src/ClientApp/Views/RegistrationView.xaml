@@ -10,12 +10,14 @@
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
     xmlns:views="clr-namespace:eShop.ClientApp.Views"
     x:DataType="viewmodels:RegistrationViewModel"
+    Shell.NavBarIsVisible="False"
+    Shell.TabBarIsVisible="False"
     Title="注册">
 
     <!--
       注册页与登录页共用 AuthFormStyles.xaml 中的表单令牌，动线保持一致：
       品牌标识 → 标题与说明 → 账号信息（含密码规则）→ 校验提示 → 主操作。
-      本页由 Shell 路由推入，导航栏自带返回入口，故不再重复放返回按钮。
+      页面内固定保留“取消注册”，不依赖系统导航栏是否显示返回箭头。
     -->
     <ContentPage.Resources>
         <ResourceDictionary>

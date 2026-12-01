@@ -19,6 +19,8 @@ namespace EShop.Maui.Amap;
 /// </summary>
 internal static class AmapViewRegistry
 {
+    internal static bool IsResumed { get; private set; }
+    internal static event Action? ActivityVisibilityChanged;
     private static readonly List<WeakReference<AmapMapView>> LiveMaps = new();
 
     private static readonly object SyncRoot = new();
@@ -29,6 +31,10 @@ internal static class AmapViewRegistry
         {
             LiveMaps.Add(new WeakReference<AmapMapView>(mapView));
         }
+        // Consent and Shell navigation can create the map after Activity.OnResume.
+        // Such a view will not receive another activity callback until the app is
+        // backgrounded; initialize its renderer now instead of leaving it paused.
+        if (IsResumed) mapView.OnResume();
     }
 
     public static void Unregister(AmapMapView mapView)
@@ -39,9 +45,19 @@ internal static class AmapViewRegistry
         }
     }
 
-    public static void Resume() => ForEach(mapView => mapView.OnResume());
+    public static void Resume()
+    {
+        IsResumed = true;
+        ForEach(mapView => mapView.OnResume());
+        ActivityVisibilityChanged?.Invoke();
+    }
 
-    public static void Pause() => ForEach(mapView => mapView.OnPause());
+    public static void Pause()
+    {
+        IsResumed = false;
+        ActivityVisibilityChanged?.Invoke();
+        ForEach(mapView => mapView.OnPause());
+    }
 
     public static void Destroy() => ForEach(mapView => mapView.OnDestroy());
 

@@ -2,7 +2,6 @@
 using Microsoft.UI.Xaml;
 using NativeAutomation = Microsoft.UI.Xaml.Automation.AutomationProperties;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace eShop.ClientApp.Views;
@@ -11,7 +10,6 @@ public partial class CatalogView
 {
     private NavigationView _catalogNavigationView;
     private FrameworkElement _catalogRoot;
-    private PointerEventHandler _catalogTabPointer;
 
     partial void AttachCatalogTab()
     {
@@ -24,12 +22,9 @@ public partial class CatalogView
 
             DetachCatalogTab();
             _catalogRoot = root;
-            _catalogTabPointer = OnCatalogTabPressed;
-            _catalogRoot.AddHandler(UIElement.PointerPressedEvent, _catalogTabPointer, true);
             _catalogNavigationView = FindShellTabs(root);
             if (_catalogNavigationView is not null)
             {
-                _catalogNavigationView.ItemInvoked += OnCatalogTabInvoked;
                 _catalogNavigationView.BackRequested += OnCatalogBackRequested;
             }
         });
@@ -37,34 +32,12 @@ public partial class CatalogView
 
     partial void DetachCatalogTab()
     {
-        if (_catalogRoot is not null && _catalogTabPointer is not null)
-            _catalogRoot.RemoveHandler(UIElement.PointerPressedEvent, _catalogTabPointer);
         if (_catalogNavigationView is not null)
         {
-            _catalogNavigationView.ItemInvoked -= OnCatalogTabInvoked;
             _catalogNavigationView.BackRequested -= OnCatalogBackRequested;
         }
         _catalogRoot = null;
-        _catalogTabPointer = null;
         _catalogNavigationView = null;
-    }
-
-    private void OnCatalogTabPressed(object sender, PointerRoutedEventArgs args)
-    {
-        if (!args.GetCurrentPoint(_catalogRoot).Properties.IsLeftButtonPressed) return;
-        for (var current = args.OriginalSource as DependencyObject; current is not null;
-             current = VisualTreeHelper.GetParent(current))
-        {
-            if (current is not NavigationViewItem item) continue;
-            if (IsCatalogTab(item)) _ = OpenCurrentShopPosAsync();
-            break;
-        }
-    }
-
-    private void OnCatalogTabInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
-    {
-        if (args.InvokedItemContainer is NavigationViewItem item && IsCatalogTab(item))
-            _ = OpenCurrentShopPosAsync();
     }
 
     private void OnCatalogBackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args) =>

@@ -1,5 +1,5 @@
-using eShop.Ordering.Infrastructure;
 using eShop.Ordering.API.Services;
+using eShop.Ordering.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
 namespace eShop.Ordering.API.Apis;

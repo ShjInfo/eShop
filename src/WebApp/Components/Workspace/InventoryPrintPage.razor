@@ -1,0 +1,56 @@
+@using eShop.Shop.API
+@using System.Globalization
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta name="robots" content="noindex,nofollow" /><title>@Document.Title · @Document.ShopName</title>
+<link rel="stylesheet" href="/css/inventory-print.css" /><script src="/lib/jsqr/jsQR.js" defer></script><script src="/js/inventory-print.js" defer></script><script src="/js/inventory-verify.js" defer></script></head>
+<body style="--paper-width: @(PaperWidth)mm"><header class="print-toolbar"><h1>进销存打印</h1><a href="@ReturnUrl">返回单据</a>
+<form method="get"><input type="hidden" name="view" value="@ViewKey" /><input type="hidden" name="id" value="@Document.Id" />
+<label>内容<select name="mode"><option value="document" selected="@(Mode=="document")">单据</option><option value="label" selected="@(Mode=="label")">商品／批次标签</option></select></label>
+<label>商品／批次<select name="label">@foreach(var item in Document.Labels){<option value="@item.Key" selected="@(item.Key==SelectedLabel?.Key)">@item.Name @(item.BatchNo is null?"":" · "+item.BatchNo)</option>}</select></label>
+<label>纸宽<select name="width"><option value="58" selected="@(PaperWidth==58)">58mm</option><option value="80" selected="@(PaperWidth==80)">80mm</option></select></label>
+<label>份数<input name="copies" type="number" min="1" max="20" value="@Copies" /></label><button type="submit">更新预览</button></form>
+<p>浏览器通过系统打印，也可保存为 PDF。打印对话框请核对实际纸宽、缩放及页眉页脚；网页不直接连接手机蓝牙。打印不会过账或收款。</p>
+<button type="button" data-inventory-print>打印／保存 PDF</button></header>
+<details class="inventory-verify" data-inventory-verify><summary>扫码核对</summary>
+<p class="verify-help">仅核对本单商品或批次，不办理出入库、不加入收银清单。</p>
+<form action="@($"/operations/print/{Module}/verify")" method="post" data-verify-form>
+<AntiforgeryToken /><input type="hidden" name="Token" value="@VerifyToken" /><input type="hidden" name="View" value="@ViewKey" />
+<label for="inventory-code">单据／商品识别码</label><div class="verify-input"><input id="inventory-code" name="Code" maxlength="256" autocomplete="off" spellcheck="false" placeholder="扫码枪扫描后回车，也可输入核对" required /><button type="submit">核对识别码</button></div>
+<div class="verify-actions"><button type="button" data-verify-camera>相机扫码核对</button><button type="button" data-verify-photo>照片核对</button><input type="file" accept="image/*" data-verify-file hidden aria-label="选择实物标签照片" /></div>
+<p class="verify-help">照片只在本机识读，仅将识别码交给服务器核对。每次对准或选择一张纸的二维码。</p>
+<p class="verify-result" role="status" aria-live="polite" aria-atomic="true" tabindex="-1" data-verify-result></p>
+</form>
+<dialog class="verify-camera-dialog" aria-labelledby="verify-camera-title" data-verify-dialog>
+<div class="verify-dialog-heading"><h2 id="verify-camera-title">相机扫码核对</h2><button type="button" data-verify-close aria-label="关闭相机">关闭</button></div>
+<video autoplay muted playsinline data-verify-video aria-label="相机预览"></video><p role="status" data-verify-camera-state>将一张已打印纸张的完整二维码对准相机，识读后自动关闭。</p>
+</dialog></details>
+@for(var copy=0;copy<Copies;copy++){
+<article class="inventory-sheet"><h2>@Document.ShopName</h2>
+@if(Mode=="label"&&SelectedLabel is {} label){
+<h3>@(label.ReceiptLine is null?"商品识别标签":"商品批次标签")</h3><h3>@label.Name</h3><p>商品 #@label.ProductId</p>
+@if(!string.IsNullOrWhiteSpace(label.Sku)){<p>SKU @label.Sku</p>}@if(!string.IsNullOrWhiteSpace(label.Unit)){<p>单位 @label.Unit</p>}
+@if(!string.IsNullOrWhiteSpace(label.BatchNo)){<p>批次 @label.BatchNo</p>}@if(label.ProductionDate is {} production){<p>生产 @production.ToString("yyyy-MM-dd")</p>}@if(label.ExpiryDate is {} expiry){<p>到期 @expiry.ToString("yyyy-MM-dd")</p>}
+<img class="identification-code" src="@Qr(Document.LabelQr(label))" alt="商品或批次识别二维码" /><p class="center">仅识别商品／批次，不代表库存数量</p>
+}else{
+<h3>@Document.Title</h3><p class="status">@Document.Status</p><p>单号 @Document.Number</p><p>日期 @Document.OccurredOnUtc.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm:ss")</p>
+@foreach(var fact in Document.Facts){<p>@fact</p>}
+@foreach(var row in Document.Rows){<section class="print-row"><strong>@row.Name</strong><p>@row.Detail</p><p>数量 @Number(row.Quantity) @if(row.UnitPrice is {} price){<span> · 单价 @Number(price)</span>}</p>@if(row.Amount is {} amount){<p class="amount">金额 @amount.ToString("0.00",CultureInfo.InvariantCulture)</p>}</section>}
+<p>共 @Document.Rows.Count 项</p>@if(Document.Subtotal is {} subtotal){<p>未税 @subtotal.ToString("0.00",CultureInfo.InvariantCulture)</p>}@if(Document.Tax is {} tax){<p>税额 @tax.ToString("0.00",CultureInfo.InvariantCulture)</p>}@if(Document.Total is {} total){<p><strong>合计 @total.ToString("0.00",CultureInfo.InvariantCulture) @Document.Currency</strong></p>}
+<img class="identification-code" src="@Qr(Document.Qr)" alt="单据识别二维码" /><p class="center">单据识别码 · 非付款码</p>
+}
+<footer>打印不办理过账，请以系统状态为准</footer></article>}
+</body></html>
+@code {
+    [Parameter,EditorRequired] public InventoryPrintDocument Document { get; set; } = default!;
+    [Parameter] public string Module { get; set; } = "";
+    [Parameter] public string VerifyToken { get; set; } = "";
+    [Parameter] public string ReturnUrl { get; set; } = "/operations";
+    [Parameter] public string ViewKey { get; set; } = "";
+    [Parameter] public string Mode { get; set; } = "document";
+    [Parameter] public string? LabelKey { get; set; }
+    [Parameter] public int PaperWidth { get; set; } = 58;
+    [Parameter] public int Copies { get; set; } = 1;
+    private InventoryPrintLabel? SelectedLabel => Document.Labels.FirstOrDefault(x=>x.Key==LabelKey)??Document.Labels.FirstOrDefault();
+    private static string Number(decimal value)=>value.ToString("0.####",CultureInfo.InvariantCulture);
+    private static string Qr(string value)=>"data:image/png;base64,"+Convert.ToBase64String(QRCoder.PngByteQRCodeHelper.GetQRCode(value,QRCoder.QRCodeGenerator.ECCLevel.M,5));
+}

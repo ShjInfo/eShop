@@ -38,6 +38,8 @@ public sealed partial class ShopInventoryOpeningView
     {
         var f=_draft.Finance;
         if(f is null){content.Children.Add(Text("请刷新向导以读取资金和未完成订单。"));return;}
+        content.Children.Add(Text(OpeningOrderCheckStatus,"OpeningOrderCheckStatus"));
+        content.Children.Add(Action("刷新订单核对状态","OpeningRefreshOrderCheck",async ct=>{CaptureDraft();await RefreshOpeningOrderCheckAsync(ct);RenderWizard();}));
         content.Children.Add(Text("核对启用前已有的待发货订单、应收款和应付款。订单金额不等于未收款；已有往来只结转一次，不再补录。旧系统的欠款、预收或预付，请在后续步骤按原单据编号登记。"));
         if(f.ExistingItems.Count==0)content.Children.Add(Text("本系统暂无待处理订单和未清应收、应付。仍需确认是否有系统外的历史款项。"));
         foreach(var item in f.ExistingItems)
@@ -48,11 +50,13 @@ public sealed partial class ShopInventoryOpeningView
         {if(await DisplayAlertAsync("核对已有订单","将暂停本店业务写入，但不会启用库存或财务期初。是否进入核对模式？","进入核对","取消")){CaptureDraft();if(_dirty)await SaveDraftAsync(token);await ChangeModeAsync(1,token);}}));
         _openingOrderRows=new VerticalStackLayout {Spacing=8};content.Children.Add(_openingOrderRows);
         AddCheck(content,"我已核对已有订单及款项；如无，确认本系统无待处理项目","OpeningOrdersConfirmed",f.OrdersConfirmed,
-            value=>_draft=_draft with {Finance=_draft.Finance with {OrdersConfirmed=value,EquityConfirmed=false}});
-        NextFinance(content,"下一步：核对资金余额",3);
+            value=>{_draft=_draft with {Finance=_draft.Finance with {OrdersConfirmed=value,EquityConfirmed=false}};RenderWizard();});
+        content.Children.Add(Action("下一步：核对资金余额","OpeningNext3",async ct=>
+        {if(!await CheckOpeningOrdersAsync(ct))return;CaptureDraft();_step=3;RenderWizard();}));
     }
     private void RenderOpeningFunds(VerticalStackLayout content)
     {
+        if(_draft.Bridge is not null){RenderBridgeFunds(content);return;}
         var f=_draft.Finance;if(f is null)return;
         if(_openingScan?.Path=="ExistingBusiness")
         {
@@ -107,36 +111,84 @@ public sealed partial class ShopInventoryOpeningView
     {
         var f=_draft.Finance;if(f is null)return;
         var lines=other?f.OtherItems:f.Balances;
-        content.Children.Add(Text(other
+        var pageIndex=other?1:0;
+        _moneyPages[pageIndex]=Math.Clamp(_moneyPages[pageIndex],0,MoneyPageCount(other)-1);
+        var pageLines=lines.Skip(_moneyPages[pageIndex]*_moneyPageSizes[pageIndex]).Take(_moneyPageSizes[pageIndex]).ToArray();
+        var guidance=Text(other
             ?"登记押金、未付租金／水电／工资及预付费用。已结清的历史费用只留说明，不再支出；预付费用与欠费分开，不重复扣减现金。"
-            :"仅补录本系统尚未记录的客户欠款、供应商欠款、预收和预付。填写往来方、原单据编号和未结余额，不能把原订单全额当作未结余额。"));
+            :"仅补录本系统尚未记录的客户欠款、供应商欠款、预收和预付。填写往来方、原单据编号和未结余额，不能把原订单全额当作未结余额。");
+        var help=new Grid {ColumnDefinitions=[new(GridLength.Star),new(GridLength.Auto)],ColumnSpacing=8};
+        help.Add(guidance);help.Add(Action("？",other?"OpeningOtherAuxiliaryHelp":"OpeningBalanceAuxiliaryHelp",ct=>ShowAuxiliaryPickerAsync(other,null,ct)),1,0);
+        content.Children.Add(help);
         var codes=other?OtherCodes:BalanceCodes;var names=other?OtherNames:BalanceNames;
-        foreach(var line in lines)
+        content.Children.Add(Text("翻页保留录入、原单据照片和核对状态；退出前请保存草稿。底部的整体核对包含全部页，请检查完所有明细后再确认。"));
+        _moneyPageAnchor=MoneyPager(other,"Top");content.Children.Add(_moneyPageAnchor);
+        var totals=Text("",other?"OpeningOtherPageTotals":"OpeningBalancePageTotals");
+        var bottomTotals=Text("",other?"OpeningOtherBottomTotals":"OpeningBalanceBottomTotals");
+        void RefreshTotals()
+        {
+            string Summary(IEnumerable<ShopOpeningMoneyLine> items)
+            {
+                var values=new decimal[codes.Length];var pending=0;
+                foreach(var item in items)
+                {
+                    var kind=item.Kind;var amount=item.Amount;
+                    if(_moneyInputs.TryGetValue(item.LineKey,out var input))
+                    {
+                        kind=input.Kind.SelectedIndex>=0?codes[input.Kind.SelectedIndex]:kind;
+                        try{amount=ParseDraftNumber(input.Amount);}catch(FormatException){pending++;continue;}
+                    }
+                    var index=Array.IndexOf(codes,kind);
+                    if(!amount.HasValue||index<0){pending++;continue;}
+                    try{values[index]+=amount.Value;}catch(OverflowException){return "金额超出范围，请检查录入";}
+                }
+                return string.Join(" · ",names.Select((name,i)=>$"{name} {values[i]:N2}"))+(pending>0?$" · {pending} 项待填写或修正（金额仅含完整录入部分）":"");
+            }
+            totals.Text=$"本页金额（CNY）：{Summary(pageLines)}\n全部明细金额（CNY）：{Summary(lines)}";
+            bottomTotals.Text=totals.Text;
+        }
+        content.Children.Add(new Border {Padding=12,BackgroundColor=Color.FromArgb("#EFF6FF"),Stroke=Color.FromArgb("#BFDBFE"),Content=totals});
+        foreach(var line in pageLines)
         {
             var kind=new Picker {ItemsSource=names,SelectedIndex=Array.IndexOf(codes,line.Kind),AutomationId=$"OpeningMoneyKind{line.LineKey:N}"};
             var party=new Entry {Text=line.Party,Placeholder="客户／供应商／房东等",MaxLength=100};
             var reference=new Entry {Text=line.Reference,Placeholder="原单据编号（同一单据不可重复）",MaxLength=100};
+            party.AutomationId=$"OpeningParty{line.LineKey:N}";reference.AutomationId=$"OpeningReference{line.LineKey:N}";
             var amount=new Entry {Text=line.Amount?.ToString("0.####",CultureInfo.InvariantCulture),Keyboard=Keyboard.Numeric,Placeholder="实际未结或预付金额"};
-            var due=new DatePicker {Date=line.DueDate?.ToDateTime(TimeOnly.MinValue)??DateTime.Today};
+            var due=new DatePicker {Date=line.DueDate?.ToDateTime(TimeOnly.MinValue)};
             var note=new Entry {Text=line.Note,Placeholder="用途、费用所属期间等",MaxLength=500};
             var confirmed=new CheckBox {IsChecked=line.Confirmed};
-            void Changed(){confirmed.IsChecked=false;_draft=_draft with {Finance=other?_draft.Finance with {OtherConfirmed=false}:_draft.Finance with {BalancesConfirmed=false}};FinanceChanged();}
+            void Changed(){confirmed.IsChecked=false;_draft=_draft with {Finance=other?_draft.Finance with {OtherConfirmed=false}:_draft.Finance with {BalancesConfirmed=false}};FinanceChanged();RefreshTotals();}
             foreach(var entry in new[]{party,reference,amount,note})entry.TextChanged+=(_,_)=>Changed();
             kind.SelectedIndexChanged+=(_,_)=>Changed();due.DateSelected+=(_,_)=>Changed();confirmed.CheckedChanged+=(_,_)=>FinanceChanged();
             _moneyInputs[line.LineKey]=(kind,party,reference,amount,due,note,confirmed);
-            var row=new VerticalStackLayout {Spacing=8,Children={Field("项目类型",kind),Pair(Field("往来方",party),Field("原单据编号",reference)),
+            var auxiliary=Action(AuxiliaryCaption(line),$"OpeningAuxiliary{line.LineKey:N}",ct=>ShowAuxiliaryPickerAsync(other,line.LineKey,ct));
+            kind.SelectedIndexChanged+=(_,_)=>
+            {
+                var current=_draft.Finance;
+                _draft=_draft with {Finance=other
+                    ?current with {OtherItems=current.OtherItems.Select(l=>l.LineKey==line.LineKey?l with {AuxiliaryCode=null}:l).ToArray()}
+                    :current with {Balances=current.Balances.Select(l=>l.LineKey==line.LineKey?l with {AuxiliaryCode=null}:l).ToArray()}};
+                auxiliary.Text="选择常用辅助科目（可选）";
+            };
+            var photoActions=PhotoActions(line,other);
+            var document=new Grid {ColumnDefinitions=[new(GridLength.Star),new(GridLength.Auto)],ColumnSpacing=8};
+            document.Add(reference);document.Add(photoActions,1,0);
+            var row=new VerticalStackLayout {Spacing=8,Children={auxiliary,Field("项目类型",kind),Pair(Field("往来方",PartyCompletion(party)),Field("原单据编号与照片",document)),
                 Pair(Field("金额（CNY）",amount),Field("到期／结清日期",due)),Field("说明",note),new HorizontalStackLayout {Spacing=8,Children={confirmed,Text("本项已核对，未与已有账目重复")}}}};
+            AddPhotoPreviews(row,line,other);
             row.Children.Add(Action("移除此项",$"OpeningRemove{line.LineKey:N}",async token=>
             {if(!await DisplayAlertAsync("移除期初草稿项","仅移除此处草稿明细，不会删除原单据。","移除","保留"))return;CaptureDraft();var current=_draft.Finance;
                 _draft=_draft with {Finance=other?current with {OtherItems=current.OtherItems.Where(l=>l.LineKey!=line.LineKey).ToArray(),OtherConfirmed=false,NoOther=false,EquityConfirmed=false}
                     :current with {Balances=current.Balances.Where(l=>l.LineKey!=line.LineKey).ToArray(),BalancesConfirmed=false,NoBalances=false,EquityConfirmed=false}};DraftChanged();RenderWizard();}));
             content.Children.Add(new Border {Padding=12,Stroke=Colors.LightGray,Content=row});
         }
-        content.Children.Add(Action(other?"添加其他期初项目":"添加历史往来款项",other?"OpeningAddOther":"OpeningAddBalance",token=>
+        RefreshTotals();content.Children.Add(bottomTotals);content.Children.Add(MoneyPager(other,"Bottom"));
+        content.Children.Add(Action(other?"添加其他期初项目":"添加历史往来款项",other?"OpeningAddOther":"OpeningAddBalance",async token=>
         {CaptureDraft();var current=_draft.Finance;var line=new ShopOpeningMoneyLine(Guid.NewGuid(),codes[0],"","",null);
             _draft=_draft with {Finance=other?current with {OtherItems=current.OtherItems.Append(line).ToArray(),OtherConfirmed=false,NoOther=false,EquityConfirmed=false}
-                :current with {Balances=current.Balances.Append(line).ToArray(),BalancesConfirmed=false,NoBalances=false,EquityConfirmed=false}};DraftChanged();RenderWizard();return Task.CompletedTask;}));
-        AddCheck(content,lines.Count==0?(other?"确认无其他期初项目":"确认无需要补录的历史往来款项"):(other?"其他期初项目已逐项核对":"补录往来款项已逐项核对"),
+                :current with {Balances=current.Balances.Append(line).ToArray(),BalancesConfirmed=false,NoBalances=false,EquityConfirmed=false}};ShowMoneyLinePage(other,line.LineKey);DraftChanged();RenderWizard();await ScrollToMeasuredContentAsync(_moneyPageAnchor,token);}));
+        AddCheck(content,lines.Count==0?(other?"确认无其他期初项目":"确认无需要补录的历史往来款项"):(other?"其他期初项目已逐项核对（全部页）":"补录往来款项已逐项核对（全部页）"),
             other?"OpeningOtherConfirmed":"OpeningBalancesConfirmed",other?f.OtherConfirmed:f.BalancesConfirmed,value=>
             {_draft=_draft with {Finance=other?_draft.Finance with {OtherConfirmed=value,NoOther=lines.Count==0&&value,EquityConfirmed=false}
                 :_draft.Finance with {BalancesConfirmed=value,NoBalances=lines.Count==0&&value,EquityConfirmed=false}};});
@@ -151,7 +203,8 @@ public sealed partial class ShopInventoryOpeningView
             if(!_moneyInputs.TryGetValue(line.LineKey,out var input))return line;
             var codes=other?OtherCodes:BalanceCodes;
             return line with {Kind=input.Kind.SelectedIndex>=0?codes[input.Kind.SelectedIndex]:line.Kind,Party=input.Party.Text??"",Reference=input.Reference.Text??"",
-                Amount=ParseDraftNumber(input.Amount),DueDate=DateOnly.FromDateTime(input.Due.Date??DateTime.Today),Note=input.Note.Text,Confirmed=input.Confirmed.IsChecked};
+                Amount=ParseDraftNumber(input.Amount),DueDate=input.Due.Date is {} due?DateOnly.FromDateTime(due):null,Note=input.Note.Text,Confirmed=input.Confirmed.IsChecked,
+                AuxiliaryCode=ShopOpeningAuxiliaries.Find(line.AuxiliaryCode)?.Kind==(input.Kind.SelectedIndex>=0?codes[input.Kind.SelectedIndex]:line.Kind)?line.AuxiliaryCode:null};
         }
         decimal? equity=f.Equity;
         if(_equityInput is not null)
@@ -167,7 +220,7 @@ public sealed partial class ShopInventoryOpeningView
     }
     private void RenderOpeningFinanceReview(VerticalStackLayout content)
     {
-        var f=_draft.Finance;if(f is null)return;
+        var f=BridgeDisplayFinance(_draft);if(f is null)return;
         decimal Sum(string kind)=>f.Balances.Concat(f.OtherItems).Where(l=>l.Kind==kind).Sum(l=>l.Amount??0);
         var stock=_draft.Lines.Sum(l=>(l.Quantity??0)*(l.UnitCost??0));
         var funds=f.Funds.Sum(l=>l.Amount??0);
@@ -176,6 +229,12 @@ public sealed partial class ShopInventoryOpeningView
         var assets=stock+funds+ar+Sum("AdvancePaid")+Sum("DepositPaid")+Sum("PrepaidExpense");
         var liabilities=ap+Sum("AdvanceReceived")+Sum("DepositReceived")+Sum("AccruedExpense");
         content.Children.Add(Text($"资金余额 {funds:N2} · 应收 {ar:N2} · 应付 {ap:N2}\n预付 {Sum("AdvancePaid"):N2} · 预收 {Sum("AdvanceReceived"):N2}\n押金及预付费用 {(Sum("DepositPaid")+Sum("PrepaidExpense")):N2} · 其他欠费／应退押金 {(Sum("AccruedExpense")+Sum("DepositReceived")):N2}\n资产合计 {assets:N2} · 负债合计 {liabilities:N2}\n应结转净资产 {assets-liabilities:N2}（须由店主自行核对）\n已结清历史费用 {Sum("SettledExpense"):N2}：只留说明，不重复入账。","OpeningFinanceTotals"));
+        if(_draft.Bridge is not null)
+        {
+            content.Children.Add(Text($"已确认切点净资产 {f.Equity:N2}；后续投入未重复列入期初。修改草稿后需重新确认衔接。"));
+            content.Children.Add(Action("重新核对存量衔接","OpeningBridgeReview",ShowOpeningBridgeAsync));
+            return;
+        }
         _equityInput=new Entry {Text=f.Equity?.ToString("0.####",CultureInfo.InvariantCulture),Keyboard=Keyboard.Numeric,Placeholder="店主核对后的净资产，可为负数",AutomationId="OpeningEquity"};
         var difference=Text($"核对差额 {(assets-liabilities-(f.Equity??0)):N2}","OpeningFinanceDifference");
         _equityInput.TextChanged+=(_,_)=>{FinanceChanged();difference.Text=decimal.TryParse(_equityInput.Text,out var value)?$"核对差额 {(assets-liabilities-value):N2}":"净资产待核对";};

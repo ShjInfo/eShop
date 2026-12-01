@@ -6,7 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
 
     <!--
-      街商汇平台品牌头：图形标 + 中文名 + 拉丁名组成的标准上下结构字标。
+      街商汇平台品牌头：图形标 + 中文名 + 品牌副标组成的标准上下结构字标。
       图形标由 scripts/make-brand-assets.py 生成 jieshanghui_catalog.png（定位针 + 门头 + 三店汇聚），
       商品目录页的平台 logo 也用它。图形标本身不含文字，中文名仍用文字排版，保证任何字号下都锐利。
       佳庭源百货是本平台上的一个注册店铺，店铺品牌在进店后单独展示。
@@ -31,7 +31,7 @@
                 <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
             </Style>
 
-            <!--  拉丁名：拼音 + 业态，作为字标的副行，弱化处理  -->
+            <!--  品牌副标：捷尚慧 = 快捷、时尚、智慧，作为字标的副行，弱化处理  -->
             <Style x:Key="TaglineStyle" TargetType="Label">
                 <Setter Property="CharacterSpacing" Value="1.5" />
                 <Setter Property="FontSize" Value="{StaticResource LittleSize}" />
@@ -51,7 +51,7 @@
 
         <VerticalStackLayout Spacing="6">
             <Label Style="{StaticResource WordmarkStyle}" Text="街商汇" />
-            <Label Style="{StaticResource TaglineStyle}" Text="JIESHANGHUI LOCAL MARKET" />
+            <Label Style="{StaticResource TaglineStyle}" Text="捷尚慧 · 快捷 时尚 智慧" />
         </VerticalStackLayout>
     </VerticalStackLayout>
 </ContentView>

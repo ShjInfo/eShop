@@ -76,6 +76,8 @@
 *.traineddata binary
 # Captured logs retain their whitespace; apply the repository's existing text line-ending policy.
 docs/deployment/evidence/** -whitespace
+# Preserve the upstream license verbatim.
+src/WebApp/wwwroot/lib/jsqr/LICENSE -whitespace
 src/Identity.API/ContactDiscoveryRuntime/server.cjs linguist-generated=true
 src/WebApp/wwwroot/contact-discovery/psi-client.js linguist-generated=true
 

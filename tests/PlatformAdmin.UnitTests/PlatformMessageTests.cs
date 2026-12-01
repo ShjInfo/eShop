@@ -1,8 +1,8 @@
-using eShop.PlatformAdmin.API;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Microsoft.AspNetCore.TestHost;
 using System.Net;
 using System.Net.Http.Json;
+using eShop.PlatformAdmin.API;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace PlatformAdmin.UnitTests;
 

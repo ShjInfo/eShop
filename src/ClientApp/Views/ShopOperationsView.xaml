@@ -7,7 +7,6 @@
     <ScrollView>
         <VerticalStackLayout Padding="16" Spacing="10">
             <Label Text="{Binding SelectedShop.Name}" FontAttributes="Bold" />
-            <Picker Title="选择店铺" IsVisible="{Binding ShowShopSelector}" ItemsSource="{Binding Shops}" SelectedItem="{Binding SelectedShop}" ItemDisplayBinding="{Binding DisplayName, x:DataType={x:Null}}" />
             <HorizontalStackLayout Spacing="8">
                 <Button Text="刷新" Command="{Binding RefreshCommand}" />
                 <ActivityIndicator IsRunning="{Binding Working}" IsVisible="{Binding Working}" />

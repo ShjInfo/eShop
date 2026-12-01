@@ -12,6 +12,7 @@ internal static class FinancialServiceEndpoints
         builder.Services.AddScoped<IFinancialServiceContext,FinancialServiceContext>();
         builder.Services.AddScoped<FinancialServices>();
         builder.Services.AddScoped<IShopVoucherCorrectionControl,PlatformVoucherCorrectionControl>();
+        builder.Services.AddScoped<IShopOpeningBridgeAudit,PlatformOpeningBridgeAudit>();
     }
     internal static void MapFinancialServices(this WebApplication app)
     {

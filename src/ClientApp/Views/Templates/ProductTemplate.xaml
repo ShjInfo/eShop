@@ -12,7 +12,7 @@
     <Border Stroke="{AppThemeBinding Light=#ECECEC, Dark=#38413B}" StrokeThickness="1"
             StrokeShape="RoundRectangle 12" BackgroundColor="{AppThemeBinding Light=White, Dark=#202520}">
         <Border.GestureRecognizers>
-            <TapGestureRecognizer NumberOfTapsRequired="2"
+            <TapGestureRecognizer NumberOfTapsRequired="1"
                 Command="{Binding OpenDetailsCommand, Source={x:Reference ProductCard}, x:DataType=templates:ProductTemplate}"
                 CommandParameter="{Binding .}" />
         </Border.GestureRecognizers>

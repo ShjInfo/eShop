@@ -1,0 +1,9 @@
+@page "/operations/ai-design"
+@attribute [Authorize]
+@layout Layout.OperationsLayout
+@inject NavigationManager Navigation
+@code {
+    [SupplyParameterFromQuery(Name="kind")]public string? Kind{get;set;}
+    [SupplyParameterFromQuery(Name="product")]public int Product{get;set;}
+    protected override void OnInitialized()=>Navigation.NavigateTo(WebDesignScene.Location(Kind,Product),forceLoad:true);
+}

@@ -5,33 +5,39 @@
     x:Class="eShop.ClientApp.Views.PlatformShopListView" x:DataType="vm:PlatformShopListViewModel" Title="店铺管理">
     <Grid Padding="20" RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="12">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <HorizontalStackLayout Spacing="12">
+                <Label Text="所属小区" FontSize="14" VerticalOptions="Center" />
+                <Picker Title="选择管理小区" ItemsSource="{Binding DistrictFilters}" ItemDisplayBinding="{Binding Name,x:DataType=models:ShopDistrictFilter}" SelectedItem="{Binding SelectedDistrictFilter,Mode=TwoWay}" IsEnabled="{Binding IsLoading,Converter={StaticResource InverseBoolConverter}}" MinimumWidthRequest="200" FontSize="14" />
+                <Label Text="{Binding FilterSummary}" FontSize="12" VerticalOptions="Center" />
+            </HorizontalStackLayout>
             <Button Grid.Column="1" Text="刷新" Command="{Binding RefreshCommand}" />
         </Grid>
         <Label Grid.Row="1" Text="{Binding ErrorMessage}" TextColor="{StaticResource ErrorColor}" LineBreakMode="WordWrap" />
         <ActivityIndicator Grid.Row="2" IsVisible="{Binding IsLoading}" IsRunning="{Binding IsLoading}" />
         <Label Grid.Row="3" Text="{Binding Message}" LineBreakMode="WordWrap" />
         <ScrollView Grid.Row="4" Orientation="Horizontal">
-            <Grid x:Name="Table" WidthRequest="1160" RowDefinitions="Auto,*" RowSpacing="4">
-                <Grid Padding="12" ColumnDefinitions="200,140,140,260,180,200" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceMutedColor},Dark={StaticResource DarkSurfaceColor}}">
+            <Grid x:Name="Table" WidthRequest="1320" RowDefinitions="Auto,*" RowSpacing="4">
+                <Grid Padding="12" ColumnDefinitions="200,140,160,140,260,180,200" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceMutedColor},Dark={StaticResource DarkSurfaceColor}}">
                     <Label Text="名称" FontAttributes="Bold" /><Label Grid.Column="1" Text="所有人" FontAttributes="Bold" />
-                    <Label Grid.Column="2" Text="分类" FontAttributes="Bold" /><Label Grid.Column="3" Text="地址" FontAttributes="Bold" />
-                    <Label Grid.Column="4" Text="状态" FontAttributes="Bold" /><Label Grid.Column="5" Text="操作" FontAttributes="Bold" />
+                    <Label Grid.Column="2" Text="所属小区" FontAttributes="Bold" FontSize="13" /><Label Grid.Column="3" Text="分类" FontAttributes="Bold" />
+                    <Label Grid.Column="4" Text="地址" FontAttributes="Bold" /><Label Grid.Column="5" Text="状态" FontAttributes="Bold" /><Label Grid.Column="6" Text="操作" FontAttributes="Bold" />
                 </Grid>
                 <CollectionView Grid.Row="1" ItemsSource="{Binding Shops}" SelectionMode="None">
                     <CollectionView.EmptyView><Label Text="暂无店铺。可点击刷新重新加载。" Margin="12,24" /></CollectionView.EmptyView>
                     <CollectionView.ItemTemplate>
                         <DataTemplate x:DataType="models:ManagedShop">
                             <Border Padding="12" Stroke="{StaticResource SeparatorLineColor}" StrokeThickness="1">
-                                <Grid ColumnDefinitions="200,140,140,260,180,200" MinimumHeightRequest="64">
+                                <Grid ColumnDefinitions="200,140,160,140,260,180,200" MinimumHeightRequest="64">
                                     <Label Text="{Binding Name}" VerticalOptions="Center" LineBreakMode="WordWrap" />
                                     <Label Grid.Column="1" Text="{Binding OwnerName}" VerticalOptions="Center" LineBreakMode="WordWrap" />
-                                    <Label Grid.Column="2" Text="{Binding CategoryName}" VerticalOptions="Center" LineBreakMode="WordWrap" />
-                                    <Label Grid.Column="3" Text="{Binding Address}" VerticalOptions="Center" LineBreakMode="WordWrap" />
-                                    <VerticalStackLayout Grid.Column="4" VerticalOptions="Center">
+                                    <Label Grid.Column="2" Text="{Binding CommunityDistrictText}" FontSize="13" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                                    <Label Grid.Column="3" Text="{Binding CategoryName}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                                    <Label Grid.Column="4" Text="{Binding Address}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                                    <VerticalStackLayout Grid.Column="5" VerticalOptions="Center">
                                         <Label Text="{Binding StatusText}" IsVisible="{Binding ShowStatusLabel}" LineBreakMode="WordWrap" />
                                         <Button Text="{Binding StatusText}" LineBreakMode="WordWrap" IsVisible="{Binding CanInitialize}" CommandParameter="{Binding .}" Clicked="OnInitializeClicked" />
                                     </VerticalStackLayout>
-                                    <FlexLayout Grid.Column="5" Wrap="Wrap" AlignItems="Center" VerticalOptions="Center">
+                                    <FlexLayout Grid.Column="6" Wrap="Wrap" AlignItems="Center" VerticalOptions="Center">
                                         <Button Text="{Binding PrimaryActionText}" IsVisible="{Binding HasPrimaryAction}" CommandParameter="{Binding .}" Clicked="OnPrimaryActionClicked" />
                                         <Button Text="详情" CommandParameter="{Binding .}" Clicked="OnDetailsClicked" />
                                         <Button Text="装修审核" CommandParameter="{Binding .}" Clicked="OnStorefrontModerationClicked" />

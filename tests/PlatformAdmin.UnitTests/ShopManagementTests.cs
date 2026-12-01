@@ -1,7 +1,7 @@
 using Dapper;
 using eShop.PlatformAdmin.API;
-using Npgsql;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Npgsql;
 
 namespace PlatformAdmin.UnitTests;
 
@@ -11,6 +11,16 @@ public sealed partial class ShopApplicationTests
     public async Task StatusChangeQueuesDurableRuntimeSwitchAndDeliveryPreservesRevision()
     {
         var repository = Repository;
+        var completedFixture=0;
+        await WithCommerceAsync(async(_,_,shop,_)=>
+        {
+            completedFixture=shop;
+            await repository.SetShopStatusAsync(shop,new(true,"测试完成后清理",0),Guid.NewGuid(),CancellationToken.None);
+            await using var pending=new NpgsqlConnection(ConnectionString);
+            Assert.AreEqual(1,await pending.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.ShopRuntimeStateOutbox WHERE ShopId=@shop",new{shop}));
+        });
+        await using(var cleaned=new NpgsqlConnection(ConnectionString))
+            Assert.AreEqual(0,await cleaned.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.ShopRuntimeStateOutbox WHERE ShopId=@completedFixture",new{completedFixture}));
         var owner = await OwnerAsync();
         var application = await repository.SubmitApplicationAsync(Guid.NewGuid().ToString(), Submit(), CancellationToken.None);
         var approved = await repository.ReviewApplicationAsync(application.Id, Guid.NewGuid(), new(Shop(owner), "通过"), true, CancellationToken.None);

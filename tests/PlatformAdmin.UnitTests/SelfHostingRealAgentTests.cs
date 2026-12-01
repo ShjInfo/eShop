@@ -1,17 +1,17 @@
 extern alias PgRuntime;
 using System.Diagnostics;
 using System.IO.Compression;
-using eShop.PlatformAdmin.API;
 using System.Text.Json;
 using Dapper;
+using eShop.PlatformAdmin.API;
 using eShop.SelfHosting;
-using Npgsql;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Npgsql;
-using PgRepo=PgRuntime::eShop.Shop.API.ShopCatalogRepository;
+using Npgsql;
 using PgProduct=PgRuntime::eShop.Shop.API.ShopCatalogItem;
+using PgRepo=PgRuntime::eShop.Shop.API.ShopCatalogRepository;
 using PgStorage=PgRuntime::eShop.Shop.API.ShopStorageOptions;
 namespace PlatformAdmin.UnitTests;
 public sealed partial class ShopApplicationTests

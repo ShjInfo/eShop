@@ -1,235 +1,36 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>附近店铺地图</title>
-<style>
-:root{color-scheme:light dark;font:15px system-ui,sans-serif;color:#182820;background:#eef3ef}
-body{margin:0;overflow:hidden}
-#map{position:absolute;inset:0}
-#toolbar{position:absolute;left:16px;top:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:calc(100% - 32px)}
-#quota,#message,button{padding:8px 12px;border:1px solid #cbd8cf;border-radius:7px;color:inherit;background:#fff}
-button{font:inherit;cursor:pointer}
-[hidden]{display:none!important}
-.bubble{position:relative;width:260px;padding:12px;background:#fff;border:1px solid #cbd8cf;border-radius:10px;box-shadow:0 3px 14px #0003}
-.bubble::after{content:"";position:absolute;bottom:-8px;left:calc(50% - 8px);width:14px;height:14px;background:#fff;border:solid #cbd8cf;border-width:0 1px 1px 0;transform:rotate(45deg)}
-.summary{display:flex;align-items:center;gap:10px}
-.summary img{width:65px;height:49px;object-fit:cover;border-radius:5px;background:#eef3ef}
-.summary strong{display:block;margin-bottom:4px}
-.detail{font-size:13px;color:#415248}
-.actions{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}
-#drawer{position:absolute;top:88px;right:16px;width:min(276px,calc(100% - 32px));max-height:calc(100% - 112px);overflow:auto;box-sizing:border-box;padding:12px;background:#fff;border:1px solid #cbd8cf;border-radius:10px;box-shadow:0 4px 16px #0003;animation:slide .22s ease-out}
-#drawer header{display:flex;justify-content:space-between;align-items:center}
-#products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
-.product{display:flex;flex-direction:column;gap:4px;cursor:pointer;padding:4px;border-radius:5px}
-.product:hover,.product:focus-visible{background:#edf5ef;outline:2px solid #326c48}
-.product img{width:100%;height:72px;object-fit:cover;border-radius:5px;background:#eef3ef}
-@keyframes slide{from{transform:translateX(calc(100% + 16px))}to{transform:translateX(0)}}
-@media(prefers-reduced-motion:reduce){#drawer{animation:none}}
-</style>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>街图 · 街商汇</title><link rel="stylesheet" href="map-workspace.css?v=2">
+<link rel="stylesheet" href="api/festivals/style.css"><script src="map-festival.js" defer></script>
+<link rel="stylesheet" href="api/festivals/calendar.css"><script src="api/festivals/calendar.js" defer></script>
 </head>
 <body>
-<div id="map" aria-label="附近店铺地图"></div>
-<div id="toolbar" hidden>
-    <span id="quota" hidden></span><span id="message" role="status" hidden></span>
-    <select id="radius" aria-label="周边范围" hidden></select>
-    <button id="locate" type="button">定位到当前位置</button>
-    <button id="more" type="button" hidden>加载更多店铺</button>
-</div>
-<aside id="drawer" aria-label="主营产品" hidden>
-    <header><strong>主营产品</strong><button id="fold" type="button">收起</button></header>
-    <p id="status" role="status" hidden></p><div id="products"></div>
+<main id="workspace">
+<div class="context"><span class="street-map-place-weather"><button id="community" type="button" data-community-picker data-community-endpoint="api/community-captains/adjacent/public" title="点击查看附近平台小区">定位平台小区中</button><button type="button" data-community-weather data-weather-endpoint="api/community-captains/{id}/weather/public" hidden></button></span><button id="clock" type="button" data-street-calendar data-calendar-endpoint="api/festivals/calendar"></button><span id="festival"></span></div>
+<section class="banner" aria-label="本地生活探索">
+<h1>看看身边有什么新鲜事</h1>
+<form id="search-form" role="search"><input id="search" type="search" maxlength="80" aria-label="搜索附近店铺" placeholder="想找什么？输入商品、店名、分类或抽奖"><button type="submit" aria-label="搜索附近" title="搜索附近"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button></form>
+</section>
+<div id="layout">
+<section class="surface" aria-label="店铺地图">
+<div id="map" tabindex="0" aria-label="可拖动和缩放的店铺地图"></div>
+<div class="scenes" role="group" aria-label="发现身边的新鲜事，再次点击可取消筛选"><button data-scene="new-shops" aria-pressed="false">新店</button><button data-scene="daily" aria-pressed="false">优惠</button><button data-scene="lottery" aria-pressed="false">抽奖</button><button data-scene="special" aria-pressed="false">特色</button></div>
+<details id="help"><summary title="图标与定位说明" aria-label="图标与定位说明"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.7-2.5 2-2.5 3.5"/><circle cx="12" cy="16.5" r=".8" fill="currentColor" stroke="none"/></svg></summary><div class="help-panel"><button id="help-close" class="close" aria-label="关闭说明">×</button><strong>图标与定位说明</strong><p>使用 Windows 系统获取客户位置，再以最近的平台小区中心显示地图。拖动地图可浏览其他区域，点击右下角定位图标可重新定位。</p><p><img src="icons/map-pin-brand.svg" alt="" width="19" height="25"> 街商汇店铺；灰色表示休息中，仍可下单，营业后处理。</p><p>新店、优惠、抽奖、特色使用店铺已发布的真实内容筛选，再次点击可取消。具体活动请打开店铺查看。</p></div></details>
+<button id="locate" type="button" title="定位到当前位置" aria-label="定位到当前位置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg></button>
+<button id="directory-toggle" aria-controls="directory" aria-expanded="true" aria-label="收起店铺栏" title="收起店铺栏">›</button>
+<p id="map-loading" role="status">正在加载地图…</p>
+</section>
+<div id="resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="调整店铺栏宽度，使用左右方向键" aria-valuemin="240" aria-valuemax="600" aria-valuenow="320"></div>
+<aside id="directory" aria-label="当前地图范围的店铺">
+<header><h2 id="results-title">附近的新鲜事</h2><button id="refresh">刷新附近</button></header>
+<p id="message" role="status">正在读取当前区域店铺…</p><div id="shops"></div>
+<section id="drawer" class="spotlight selected" aria-label="店铺特色商品" hidden><button id="fold" class="close" aria-label="关闭店铺展示">×</button><p id="status" role="status" hidden></p><div id="products"></div><footer><span id="promotion-tags">特色</span><button id="enter">到店</button></footer></section>
+<button id="more" hidden>看看更多附近店铺</button><p id="quota" class="muted" hidden></p>
 </aside>
-<script>
-'use strict';
-const byId = id => document.getElementById(id);
-const send = (action, data = {}) => { location.href = 'eshop-map://' + action + '?' + new URLSearchParams(data); };
-let map, popup, selected, lastCenter, lastProducts;
-byId('radius').onchange = event => send('radius', {meters: event.target.value});
-const markers = new Map();
-
-function element(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-}
-function button(label, callback) {
-    const node = element('button', '', label);
-    node.type = 'button';
-    node.onclick = callback;
-    return node;
-}
-function sameOriginImage(value) {
-    if (!value) return null;
-    try {
-        const url = new URL(value, location.href);
-        return url.origin === location.origin && /^(http|https):$/.test(url.protocol) ? url.href : null;
-    } catch { return null; }
-}
-function openBubble(entry) {
-    const shop = entry.shop;
-    const view = element('section', 'bubble');
-    view.addEventListener('click', event => event.stopPropagation());
-    const summary = element('div', 'summary');
-    const cover = sameOriginImage(shop.cover);
-    if (cover) {
-        const picture = element('img');
-        picture.alt = '';
-        picture.src = cover;
-        summary.append(picture);
-    }
-    const texts = element('div');
-    texts.append(element('strong', '', shop.name), element('span', 'detail',
-        shop.distance + ' 米 · ' + (shop.rating == null ? '暂无评分' : '评分 ' + shop.rating)
-        + ' · ' + (shop.open ? '营业中' : '已打烊')));
-    summary.append(texts);
-    const actions = element('div', 'actions');
-    actions.append(button('主营产品', () => send('open', {shopId: shop.id})),
-        button('关闭', () => send('clear')));
-    const contact = element('div', 'actions');
-    if (shop.phone) contact.append(button('电话', () => send('contact', {shopId: shop.id, kind: 'phone'})));
-    if (shop.wechat) contact.append(button('微信', () => send('contact', {shopId: shop.id, kind: 'wechat'})));
-    const nav = button('导航', () => send('contact', {shopId: shop.id, kind: 'nav'}));
-    nav.disabled = !shop.canNavigate;
-    if (nav.disabled) nav.title = '暂无坐标';
-    contact.append(nav);
-    view.append(summary, contact, actions);
-    popup.setContent(view);
-    popup.open(map, entry.pin.getPosition());
-}
-window.eshopSetShops = shops => {
-    if (!map) return;
-    const ids = new Set(shops.map(shop => shop.id));
-    for (const [id, entry] of markers) {
-        if (!ids.has(id)) {
-            map.remove(entry.pin);
-            markers.delete(id);
-            if (selected === id) { popup.close(); selected = null; }
-        }
-    }
-    for (const shop of shops) {
-        const entry = markers.get(shop.id);
-        if (entry) {
-            if (entry.shop.lat !== shop.lat || entry.shop.lng !== shop.lng)
-                entry.pin.setPosition([shop.lng, shop.lat]);
-            if (selected === shop.id && JSON.stringify(entry.shop) !== JSON.stringify(shop)) {
-                entry.shop = shop;
-                openBubble(entry);
-            }
-            entry.shop = shop;
-            continue;
-        }
-        const pin = new AMap.Marker({position: [shop.lng, shop.lat], title: shop.name, bubble: false});
-        pin.on('click', () => send('pin', {shopId: shop.id}));
-        markers.set(shop.id, {pin, shop});
-        map.add(pin);
-    }
-};
-window.eshopSetMapState = state => {
-    if (!map) return;
-    const radius = byId('radius');
-    if (Array.isArray(state.radiusOptions)) {
-        if (radius.options.length === 0)
-            for (const meters of state.radiusOptions)
-                radius.append(new Option(meters + ' 米', meters));
-        radius.value = state.radiusMeters;
-        radius.hidden = false;
-    }
-    if (state.lat != null && state.lng != null) {
-        const centerKey = state.lng + ',' + state.lat + ',' + (state.radiusMeters || '');
-        if (lastCenter !== centerKey) {
-            lastCenter = centerKey;
-            if (state.radiusMeters) {
-                const lat = state.radiusMeters / 111195;
-                const lng = lat / Math.max(0.01, Math.cos(state.lat * Math.PI / 180));
-                map.setBounds(new AMap.Bounds([state.lng - lng, state.lat - lat], [state.lng + lng, state.lat + lat]));
-            } else map.setCenter([state.lng, state.lat]);
-        }
-    }
-    const entry = markers.get(state.shopId);
-    if (selected !== state.shopId) {
-        popup.close();
-        selected = entry ? state.shopId : null;
-        if (entry) openBubble(entry);
-    }
-    const open = state.featuredOpen && !!entry;
-    byId('drawer').hidden = !open;
-    byId('status').hidden = !state.status;
-    byId('status').textContent = state.status || '';
-    const selection = open ? JSON.stringify([selected, state.products]) : '';
-    if (selection !== lastProducts) {
-        lastProducts = selection;
-        byId('products').replaceChildren(...(open ? state.products.map(product => {
-            const tile = element('div', 'product');
-            tile.tabIndex = 0;
-            const go = () => send('product', {shopId: entry.shop.id, productId: product.id});
-            tile.onclick = go;
-            tile.onkeydown = event => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    go();
-                }
-            };
-            const picture = element('img');
-            picture.alt = '';
-            if (/^data:image\/(webp|png|jpeg|gif);base64,/.test(product.picture || '')) picture.src = product.picture;
-            tile.append(picture, element('span', '', product.name));
-            return tile;
-        }) : []));
-    }
-    byId('quota').textContent = state.quota || '';
-    byId('quota').hidden = !state.quota;
-    byId('message').textContent = state.error || '';
-    byId('message').hidden = !state.error;
-    byId('more').hidden = !state.hasMore;
-};
-
-async function start() {
-    const timeout = setTimeout(() => send('unavailable'), 12000);
-    try {
-        const response = await fetch('./map-config', {cache:'no-store'});
-        if (!response.ok) throw new Error('map unavailable');
-        const config = await response.json();
-        if (!config.key) throw new Error('map key unavailable');
-        if (config.securityJsCode) window._AMapSecurityConfig = {securityJsCode: config.securityJsCode};
-        await new Promise((resolve, reject) => {
-            const script = element('script');
-            script.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(config.key);
-            script.onload = resolve;
-            script.onerror = reject;
-            document.head.append(script);
-        });
-        map = new AMap.Map('map', {viewMode: '2D', zoom: 15, center: [120.1675, 30.248]});
-        popup = new AMap.InfoWindow({isCustom: true, anchor: 'bottom-center', offset: new AMap.Pixel(0, -30),
-            autoMove: false, closeWhenClickMap: false});
-        map.on('click', () => send('clear'));
-        let idleTimer;
-        function notifyIdle() {
-            clearTimeout(idleTimer);
-            idleTimer = setTimeout(() => {
-                const point = map.getCenter();
-                send('camera', {lat: point.getLat(), lng: point.getLng()});
-            }, 200);
-        }
-        map.on('moveend', notifyIdle);
-        map.on('zoomend', notifyIdle);
-        map.on('error', () => { clearTimeout(timeout); send('unavailable'); });
-        map.on('complete', () => {
-            clearTimeout(timeout);
-            byId('toolbar').hidden = false;
-            send('ready');
-        });
-    } catch {
-        clearTimeout(timeout);
-        send('unavailable');
-    }
-}
-byId('fold').onclick = () => send('fold');
-byId('locate').onclick = () => send('locate');
-byId('more').onclick = () => send('more');
-start();
-</script>
+</div>
+</main>
+<script src="map-workspace.js?v=2"></script>
 </body>
 </html>

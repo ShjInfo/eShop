@@ -55,7 +55,7 @@ internal static class PageContextHeader
         page.SetValue(ShopProperty,shopId);
     }
     internal static View Body(ContentPage page)=>page.GetValue(BodyProperty) as View??page.Content;
-    internal static bool IsTransient(ContentPage page)=>page is LoginView or RegistrationView or BasketPreviewPage or MessagePreviewPage or RegionPickerPage or ShopCategorySelectionView or CatalogItemView
+    internal static bool IsTransient(ContentPage page)=>page is LoginView or RegistrationView or MessagePreviewPage or RegionPickerPage or ShopCategorySelectionView or CatalogItemView
         ||page.GetType().Namespace?.Contains(".Development",StringComparison.Ordinal)==true;
 
     internal static bool Ensure(ContentPage page,Func<View> createHeader=null,bool? modal=null)

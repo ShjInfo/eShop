@@ -1,12 +1,30 @@
+using ClientApp.UnitTests.Mocks;
 using eShop.ClientApp.Models.User;
 using eShop.ClientApp.Services.Identity;
-using ClientApp.UnitTests.Mocks;
 
 namespace ClientApp.UnitTests;
 
 [TestClass]
 public class CustomerContextTests
 {
+    [TestMethod]
+    public void FirstGuestHeaderPreservesPublicNearbySnapshot()
+    {
+        var context = new CustomerContext(new MockSettingsService());
+        var scope = context.Current.Scope;
+        var snapshot = new CustomerContext.NearbySnapshot(new(36.8, 121.7), context.NearbyRadiusMeters, 0, []);
+        context.SetNearby(scope, snapshot);
+
+        Assert.IsTrue(context.TrySetIdentity(scope, new UserInfo { UserId = "public-guest", Roles = ["Guests"] }));
+        Assert.AreEqual(scope, context.Current.Scope);
+        Assert.AreSame(snapshot, context.Nearby);
+        Assert.IsFalse(context.Current.Scope.IsAuthenticated);
+
+        context.TrySetIdentity(scope, new UserInfo { UserId = "buyer", PreferredUsername = "buyer" });
+        Assert.IsNull(context.Nearby);
+        Assert.IsFalse(context.IsCurrent(scope));
+    }
+
     [TestMethod]
     public void SwitchingAwayAndBackRejectsOldAccountResults()
     {
@@ -37,7 +55,7 @@ public class CustomerContextTests
         context.TrySetBasketCount(session, null, 1);
         context.TrySetBasketCount(session, 42, 2);
 
-        Assert.AreEqual(1, context.GetBasketCount(null));
+        Assert.AreEqual(2, context.GetBasketCount(null));
         Assert.AreEqual(2, context.GetBasketCount(42));
         Assert.AreEqual(0, context.GetBasketCount(43));
         context.Clear();

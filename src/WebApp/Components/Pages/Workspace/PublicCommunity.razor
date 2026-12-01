@@ -1,0 +1,25 @@
+@page "/community/{Id:guid}"
+@layout Layout.WorkspaceLayout
+@inject IHttpClientFactory Clients
+<PageTitle>@(card?.DistrictName??"小区服务") | 街商汇</PageTitle>
+<div class="workspace-page public-service-page">
+    @if(card is null){<h1>小区服务资料暂不可用</h1><p>@error</p>}
+    else{
+        <article class="service-card service-card-full service-card-community">
+            <header class="service-card-header"><img class="service-card-brand" src="/icons/map-pin-captain.svg" alt="小区团长服务点" width="48" height="54" /><div><p class="service-card-eyebrow">街商汇 · 小区服务</p><h1>@card.DistrictName</h1></div></header>
+            <div class="service-card-body"><dl><dt>小区团长</dt><dd>@card.CaptainName</dd><dt>服务地址</dt><dd>@card.Address</dd><dt>办公时间</dt><dd>@card.Hours</dd></dl>
+                <h2>联系方式</h2><p class="service-card-note">平台推荐使用私信留言，便于双方保存和查看沟通记录。</p>
+                @if(!string.IsNullOrWhiteSpace(card.Contact)){<p>其他对外联系方式：@card.Contact</p>}
+            </div>
+            <footer class="service-card-actions"><a class="workspace-button primary" href="@($"/messages/contact/community/{Id}")">私信留言 · 平台推荐</a><a href="/map">返回街图</a></footer>
+        </article>
+    }
+</div>
+@code{
+    [Parameter]public Guid Id{get;set;}[CascadingParameter]public HttpContext? HttpContext{get;set;}
+    private WebCommunityMapOffice? card;private string? error;
+    protected override async Task OnInitializedAsync(){
+        try{card=await WebPublicCards.ReadAsync<WebCommunityMapOffice>(Clients,$"api/public/cards/communities/{Id}");if(card is null&&HttpContext?.Response.HasStarted==false)HttpContext.Response.StatusCode=404;}
+        catch(Exception failure)when(failure is WebWorkspaceException or HttpRequestException or TaskCanceledException){error="请稍后重新加载。";if(HttpContext?.Response.HasStarted==false)HttpContext.Response.StatusCode=503;}
+    }
+}

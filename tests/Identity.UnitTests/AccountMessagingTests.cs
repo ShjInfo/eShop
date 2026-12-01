@@ -69,6 +69,22 @@ public sealed class AccountMessagingTests
         Assert.AreEqual(expected, result.StatusCode);
     }
 
+    [TestMethod]
+    [DataRow("recipient",false,true,false,200)]
+    [DataRow("recipient",true,true,false,404)]
+    [DataRow("recipient",false,false,false,404)]
+    [DataRow("recipient",false,true,true,404)]
+    [DataRow("missing",false,true,false,404)]
+    public async Task StableSubjectResolutionChecksLiveRecipientStatus(string subject,bool disabled,bool registered,bool guest,int expected)
+    {
+        using var users=new MessagingUsers(false,true,false){RecipientDisabled=disabled,RecipientRegistered=registered,RecipientGuest=guest};
+        var context=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim("sub","customer"),new Claim("security_stamp","current")},"Bearer"))};
+        var controller=new AccountMessagingController(users){ControllerContext=new ControllerContext{HttpContext=context}};
+        var result=await controller.ResolveRecipient(new(null,subject));
+        Assert.AreEqual(expected,result is ObjectResult obj?obj.StatusCode:((StatusCodeResult)result).StatusCode);
+        Assert.IsInstanceOfType<BadRequestResult>(await controller.ResolveRecipient(new("recipient",subject)));
+    }
+
     private sealed class MessagingUsers(bool disabled, bool registered, bool guest)
         : UserManager<ApplicationUser>(new UnusedStore(), Microsoft.Extensions.Options.Options.Create(new IdentityOptions()), new PasswordHasher<ApplicationUser>(),
             [], [], new UpperInvariantLookupNormalizer(), new IdentityErrorDescriber(), null!, NullLogger<UserManager<ApplicationUser>>.Instance)
@@ -81,7 +97,7 @@ public sealed class AccountMessagingTests
         public bool RecipientRegistered {get;init;}=true;
         public bool RecipientGuest {get;init;}
         public override Task<ApplicationUser?> FindByNameAsync(string name)=>Task.FromResult<ApplicationUser?>(name=="missing"?null:new ApplicationUser{Id="recipient",UserName=name,LockoutEnd=RecipientDisabled?DateTimeOffset.UtcNow.AddDays(1):null});
-        public override Task<ApplicationUser?> FindByIdAsync(string id) => Task.FromResult<ApplicationUser?>(new ApplicationUser
+        public override Task<ApplicationUser?> FindByIdAsync(string id) => id=="recipient"?Task.FromResult<ApplicationUser?>(new ApplicationUser{Id=id,UserName="renamed-recipient",LockoutEnd=RecipientDisabled?DateTimeOffset.UtcNow.AddDays(1):null}):Task.FromResult<ApplicationUser?>(id=="missing"?null:new ApplicationUser
         {
             Id = id, LockoutEnd = disabled ? DateTimeOffset.UtcNow.AddDays(1) : null
         });

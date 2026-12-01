@@ -1,0 +1,45 @@
+@page "/maintenance/festivals"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using eShop.Festivals
+@using eShop.WebApp.Services.Maintenance
+@using eShop.WebApp.Services.Operations
+@using System.Text.Json
+@using System.Text.Json.Nodes
+@inject WebMaintenanceService Maintenance
+@inject WebStoreClient Client
+@inject IHttpContextAccessor Http
+<PageTitle>节日日历与街图创作 | 街商汇</PageTitle>
+<link rel="stylesheet" href="/festival/style.css" /><script src="/js/festival-editor.js" defer></script>
+<article class="workspace-page"><h1>节日日历与街图创作</h1>
+@if(error is not null){<p role="alert">@error</p>}
+@if(editors is not null){
+<p class="workspace-muted">2026年初始资料来自提供的节日日历，共27项。日期按北京时间，保存草稿仅供预览，发布后才用于街图。节日日历不改变各店作息。</p>
+<div class="festival-admin-layout"><nav aria-label="节日列表"><a href="/maintenance/festivals?new=true">＋ 新增节日</a>@foreach(var item in editors.OrderBy(x=>x.Draft.Date)){<a href="@($"/maintenance/festivals?id={item.Draft.Id}")">@item.Draft.Date.ToString("yyyy-MM-dd") · @item.Draft.Name @(item.Published is null?"（未发布）":"")</a>}</nav>
+@if(current is not null){var draft=current.Draft;
+<section><form action="/maintenance/festivals/save" method="post" data-enhance="false" data-festival-editor><AntiforgeryToken />
+<input type="hidden" name="Id" value="@draft.Id" /><input type="hidden" name="Revision" value="@current.Revision" />
+<label>节日名称<input name="Name" maxlength="24" required value="@draft.Name" /></label><label>日期<input type="date" name="Date" value="@draft.Date.ToString("yyyy-MM-dd")" required /></label>
+<label>类别<input name="Category" maxlength="30" value="@draft.Category" /></label><label>农历／节气<input name="LunarText" maxlength="60" value="@draft.LunarText" /></label>
+<label>民俗与节日介绍<textarea name="Description" maxlength="600">@draft.Description</textarea></label><label>问候标题<input name="Headline" maxlength="40" value="@draft.Headline" /></label>
+<label>发现入口文案<input name="Invitation" maxlength="40" value="@draft.Invitation" /></label><label>搜索附近好物的关键词<input name="SearchTerm" maxlength="80" value="@draft.SearchTerm" /></label>
+<label>提前展示天数<input name="LeadDays" type="number" min="0" max="366" value="@draft.LeadDays" /></label>
+@foreach(var field in new[]{("Theme","主题色",PlatformFestivalRules.Themes,draft.Theme),("Icon","节日图标",PlatformFestivalRules.Icons,draft.Icon),("Animation","动效",PlatformFestivalRules.Animations,draft.Animation),("Typography","标题字体",new[]{"modern","classic"},draft.Typography)}){
+<label>@field.Item2<select name="@field.Item1">@foreach(var option in field.Item3){<option value="@option" selected="@(field.Item4==option)">@Choice(option)</option>}</select></label>}
+<label><input type="checkbox" name="Enabled" value="true" checked="@draft.Enabled" /> 启用展示</label>
+<label><input type="checkbox" name="ChangePlatformMark" value="true" checked="@draft.ChangePlatformMark" /> 平台图标使用节日装饰（店铺Logo保持原设置）</label>
+<label><input type="checkbox" name="ChangeStreetScene" value="true" checked="@draft.ChangeStreetScene" /> 使用节日街景主题</label>
+<div class="operation-actions"><button type="submit" name="Publish" value="false">保存草稿</button><button type="submit" name="Publish" value="true">发布至街图</button></div>
+</form></section>
+<aside class="festival-editor-preview"><h2>创作预览</h2><p>原栏位保持紧凑，详情以浮窗呈现。试点图标，或在下方查看浮窗。</p><div data-festival-preview data-festival-json="@JsonSerializer.Serialize(draft,WebOperationFields.Json)"><FestivalCreative Festival="draft" DaysLeft="@(draft.Date.DayNumber-DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)).DayNumber)" Expanded="true" /></div></aside>
+}
+</div>}
+</article>
+@code{
+    private FestivalEditor[]? editors;private FestivalEditor? current;private string? error;
+    protected override async Task OnInitializedAsync(){try{await Maintenance.Scope("festival-calendar");editors=(await Client.MaintenanceAsync("api/platform/festivals"))?.Deserialize<FestivalEditor[]>(WebOperationFields.Json)??[];
+        var query=Http.HttpContext!.Request.Query;
+        current=query["new"]=="true"?new(new(Guid.NewGuid(),"",DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)),"","",""),null,0,DateTimeOffset.UtcNow):Guid.TryParse(query["id"],out var id)?editors.FirstOrDefault(x=>x.Draft.Id==id):editors.FirstOrDefault(x=>x.Draft.Date>=DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)))??editors.FirstOrDefault();
+    }catch(Exception e)when(e is WebWorkspaceException or HttpRequestException or JsonException){error=e.Message;}}
+    private static string Choice(string value)=>value switch{"jade"=>"素青","festive-red"=>"节日红","warm-gold"=>"秋日金","winter-blue"=>"冬日蓝","lantern"=>"灯笼","moon"=>"月亮","flower"=>"花朵","gift"=>"礼物","snow"=>"雪花","leaf"=>"绿叶","star"=>"星光","none"=>"静态","glow"=>"微光","float"=>"轻浮","modern"=>"清晰现代","classic"=>"人文宋韵",_=>value};
+}

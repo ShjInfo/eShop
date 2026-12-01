@@ -7,7 +7,7 @@
  x:Class="eShop.ClientApp.Views.ShopProductReviewsView" x:DataType="vm:ShopProductReviewsViewModel" Title="商品评价">
  <ScrollView x:Name="ReviewScroll">
   <VerticalStackLayout Padding="16" Spacing="10">
-   <Label Text="商品评价" FontSize="22" FontAttributes="Bold"/>
+   <Label StyleId="WorkspacePageTitle" Text="商品评价" FontSize="22" FontAttributes="Bold"/>
    <Label Text="{Binding ProductName}"/>
    <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
    <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>

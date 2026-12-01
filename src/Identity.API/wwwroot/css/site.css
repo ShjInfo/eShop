@@ -359,22 +359,43 @@ body {
     flex: 1;
     width: 100%;
     display: grid;
-    grid-template-columns: 1.05fr 0.95fr;
+    grid-template-columns: 2fr 3fr;
     align-items: stretch;
     min-height: 34rem;
 }
 
-/* Brand visual fills what used to be dead space beside the form. */
 .login-visual {
     position: relative;
+    isolation: isolate;
+    overflow: hidden;
     display: flex;
+    align-self: center;
     align-items: flex-end;
-    padding: 2.75rem;
-    background-image:
-        linear-gradient(180deg, rgba(20,20,20,0.10) 0%, rgba(20,20,20,0.60) 100%),
-        url('/images/header.jpg');
-    background-size: cover;
-    background-position: center;
+    width: calc(100% - 3rem);
+    max-width: 28rem;
+    aspect-ratio: 1;
+    margin: 1.5rem auto;
+    padding: clamp(1rem, 2vw, 1.75rem);
+    border-radius: 12px;
+}
+
+.login-visual-image,
+.login-visual::before {
+    position: absolute;
+    inset: 0;
+}
+
+.login-visual-image {
+    z-index: -2;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.login-visual::before {
+    content: "";
+    z-index: -1;
+    background: linear-gradient(180deg, rgba(20,20,20,0.10) 0%, rgba(20,20,20,0.60) 100%);
 }
 
 .login-visual-inner {
@@ -393,7 +414,8 @@ body {
 
 .login-visual-line {
     margin: 0;
-    font-size: clamp(1.75rem, 2.6vw, 2.4rem);
+    font-size: clamp(1.125rem, 1.6vw, 1.5rem);
+    text-wrap: balance;
     font-weight: 700;
     line-height: 1.12;
     letter-spacing: -0.01em;
@@ -405,6 +427,7 @@ body {
     justify-content: center;
     background: #ffffff;
     padding: 3rem 2rem;
+    padding-inline-end: clamp(2rem, 9vw, 8rem);
 }
 
 .login-card-header,
@@ -439,6 +462,7 @@ body {
     .login-card {
         flex: 1;
         padding: 2.5rem 1.5rem;
+        padding-block-end: clamp(2.5rem, 12svh, 6.5rem);
     }
 }
 
@@ -446,6 +470,35 @@ body {
     display: flex;
     flex-direction: column;
     gap: 1rem;
+}
+
+.auth-navigation {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    font-size: 0.875rem;
+}
+
+.auth-switch,
+.auth-field-hint {
+    margin: 0;
+    color: #555;
+    font-size: 0.875rem;
+}
+
+.auth-switch {
+    text-align: center;
+}
+
+.auth-navigation a {
+    color: #24563d;
+    font-weight: 600;
+    text-decoration: underline;
+}
+
+.auth-field-hint {
+    margin-top: 0.45rem;
 }
 
 .login-form .form-group {
@@ -522,13 +575,6 @@ body {
     font-weight: 500;
 }
 
-.login-hint {
-    margin: 0.15rem 0 0;
-    color: #6b6b6b;
-    font-size: 0.9rem;
-    line-height: 1.45;
-}
-
 .login-submit.btn.btn-primary {
     width: 100%;
     margin-top: 0.25rem;
@@ -595,6 +641,12 @@ body {
     font-size: 0.9rem;
 }
 
+.login-form .alert-success {
+    border-color: #b7d7bf;
+    background: #edf7ef;
+    color: #24563d;
+}
+
 .login-form .alert strong {
     display: block;
     margin-bottom: 0.25rem;
@@ -630,7 +682,8 @@ body {
     }
 
     .login-card {
-        padding: 2rem 1.25rem;
+        padding-block-start: 2rem;
+        padding-inline: 1.25rem;
     }
 }
 

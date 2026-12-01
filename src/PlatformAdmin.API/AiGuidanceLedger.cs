@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Dapper;
-using Npgsql;
 using eShop.Platform.AI;
+using Npgsql;
 
 namespace eShop.PlatformAdmin.API;
 
@@ -24,7 +24,7 @@ internal sealed class AiGuidanceLedger(IConfiguration config)
         var start=MonthStart(DateTimeOffset.UtcNow);
         var budget=await db.QuerySingleAsync<Budget>(new CommandDefinition("""
             SELECT COALESCE(sum(COALESCE(estimated_cost,reserved_cost)) FILTER(WHERE shop_id=@shop),0) AS Shop,
-                COALESCE(sum(COALESCE(estimated_cost,reserved_cost)),0) AS Platform,
+                COALESCE(sum(COALESCE(estimated_cost,reserved_cost)),0)+(SELECT COALESCE(sum(COALESCE(estimated_cost,reserved_cost)),0) FROM billing.personal_ledger_ai_usage WHERE created_at>=@start) AS Platform,
                 count(*) FILTER(WHERE shop_id=@shop AND created_at>now()-interval '1 minute') AS Recent
             FROM billing.ai_usage WHERE created_at>=@start
             """,new {shop,start},tx,cancellationToken:ct));

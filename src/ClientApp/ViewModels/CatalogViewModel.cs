@@ -3,14 +3,14 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.Messaging;
 using eShop.ClientApp.Messages;
 using eShop.ClientApp.Models.Catalog;
-using eShop.ClientApp.Services.Identity;
+using eShop.ClientApp.Models.Shops;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.AppEnvironment;
+using eShop.ClientApp.Services.Feedback;
+using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services.Navigation;
 using eShop.ClientApp.Services.Settings;
 using eShop.ClientApp.Services.Shops;
-using eShop.ClientApp.Services.Feedback;
-using eShop.ClientApp.Models.Shops;
 using eShop.ClientApp.ViewModels.Base;
 
 namespace eShop.ClientApp.ViewModels;
@@ -41,6 +41,7 @@ public partial class CatalogViewModel : ViewModelBase
     private readonly IStoreCommerceService? _storeCommerce;
     private int? _requestedShopId;
     private int? _requestedProductId;
+    private int? _browsingShopId;
     private Task _shopReload = Task.CompletedTask;
     private bool _resettingScope;
     private long _focusRevision;
@@ -51,8 +52,15 @@ public partial class CatalogViewModel : ViewModelBase
     private bool _selectingLinkedShop;
     private int _pageRequest;
     private int? _publishedShopId;
+    private int? _mallAfterShop;
+    private int? _mallAfterProduct;
     private readonly IUserFeedbackService _feedbackService;
     public ObservableCollection<FilterGroupConfiguration> FilterGroups { get; } = new();
+    public ObservableCollection<ShopDirectoryEntry> ShopResults { get; } = new();
+
+    [ObservableProperty] private bool _showShopResults;
+    [ObservableProperty] private string _shopSearchMessage = "";
+    private long _shopSearchRequest;
 
 
     [ObservableProperty]
@@ -81,7 +89,7 @@ public partial class CatalogViewModel : ViewModelBase
     public bool IsPlatformMode => !IsShopMode;
     public bool CanOpenPos => _shopContext?.CurrentShop is { IsStaff: true } shop &&
         (shop.Role is null or "Owner" or "Cashier");
-    public bool IsCashierMode => CanOpenPos;
+    public bool IsCashierMode => CanOpenPos && _browsingShopId != CurrentShopId;
     internal int? CurrentShopId => _shopContext?.CurrentShopId;
 
     [RelayCommand]
@@ -95,17 +103,32 @@ public partial class CatalogViewModel : ViewModelBase
     private long _storefrontRequest;
     public bool CanEditStorefront => _shopContext?.CurrentShop is { CanManage: true } && _shopRegistration is not null;
     internal ShopDirectoryEntry? StorefrontShop => _shopContext?.CurrentShop;
+    internal CustomerContext.Scope StorefrontCustomerScope => _customers.Current.Scope;
+    internal bool MatchesStorefrontScope(int shop, CustomerContext.Scope customer) =>
+        _shopContext?.CurrentShopId == shop && _customers.IsCurrent(customer);
     public string ShopInitial => string.IsNullOrEmpty(ShopName) ? "店" : System.Globalization.StringInfo.GetNextTextElement(ShopName);
     public ImageSource? StorefrontLogo => StorefrontImage(_storefront?.LogoKey, null);
     public ImageSource? StorefrontCover => StorefrontImage(_storefront?.CoverKey,
         _storefront is null || _storefront.Revision == Guid.Empty ? _shopContext?.CurrentShop?.CoverImageUrl : null);
     public bool UseShopInitial => _storefront?.LogoKey is null;
     public Color StorefrontAccent => Color.FromArgb(_storefront?.ThemeColor ?? "#155E63");
-    public IReadOnlyList<StorefrontProduct> FeaturedProducts => _storefront?.Featured ?? [];
+    public IReadOnlyList<StorefrontProduct> FeaturedProducts => _storefront?.Featured.Select(product => product with
+        { PictureUri = _products.FirstOrDefault(item => item.Id == product.Id)?.PictureUri ?? "noimage.png" }).ToArray() ?? [];
     public bool HasFeaturedProducts => FeaturedProducts.Count > 0;
+    internal void RefreshFeaturedPictures() => OnPropertyChanged(nameof(FeaturedProducts));
+    public string SearchPlaceholder => IsShopMode ? "搜索本店商品" : "搜索商品、品牌或店铺";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShopIntroductionMaxLines))]
+    [NotifyPropertyChangedFor(nameof(ShopIntroductionToggleText))]
+    private bool _isShopIntroductionExpanded;
+    public int ShopIntroductionMaxLines => IsShopIntroductionExpanded ? -1 : 2;
+    public string ShopIntroductionToggleText => IsShopIntroductionExpanded ? "收起" : "展开";
+    [RelayCommand] private void ToggleShopIntroduction() => IsShopIntroductionExpanded = !IsShopIntroductionExpanded;
     public string? ShopAnnouncement => _storefront is null || _storefront.Revision == Guid.Empty
         ? _shopContext?.CurrentShop?.Announcement : _storefront.Announcement;
     public bool HasShopAnnouncement => !string.IsNullOrWhiteSpace(ShopAnnouncement);
+    public string ShopIntroduction => IsShopMode ? _shopContext?.CurrentShop?.Introduction?.Trim() ?? "" : "";
+    public bool HasShopIntroduction => !string.IsNullOrWhiteSpace(ShopIntroduction);
 
     private ImageSource? StorefrontImage(Guid? key, string? legacy)
     {
@@ -116,8 +139,14 @@ public partial class CatalogViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private Task OpenFeaturedAsync(StorefrontProduct product) => _shopContext?.CurrentShopId is int shop
-        ? FocusShopProductAsync(shop, product.Id) : Task.CompletedTask;
+    private async Task OpenFeaturedAsync(StorefrontProduct product)
+    {
+        if (_shopContext?.CurrentShopId is not int shop || product is null) return;
+        var customer = _customers.Current.Scope;
+        await FocusShopProductAsync(shop, product.Id);
+        if (MatchesStorefrontScope(shop, customer) && _products.FirstOrDefault(item => item.Id == product.Id) is { } item)
+            await PreviewCatalogItemAsync(item);
+    }
 
     private async Task RefreshStorefrontAsync()
     {
@@ -148,6 +177,9 @@ public partial class CatalogViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasFeaturedProducts));
         OnPropertyChanged(nameof(ShopAnnouncement));
         OnPropertyChanged(nameof(HasShopAnnouncement));
+        OnPropertyChanged(nameof(ShopIntroduction));
+        OnPropertyChanged(nameof(HasShopIntroduction));
+        OnPropertyChanged(nameof(SearchPlaceholder));
     }
     public string EmptyCatalogText => string.IsNullOrWhiteSpace(ShopStatus)
         ? (IsShopMode ? "本店暂无商品。" : "NO PRODUCTS FOUND")
@@ -160,6 +192,10 @@ public partial class CatalogViewModel : ViewModelBase
         if (_resettingScope) return;
         if (string.IsNullOrWhiteSpace(value))
         {
+            _shopSearchRequest++;
+            ShowShopResults = false;
+            ShopResults.Clear();
+            ShopSearchMessage = "";
             RestoreSearchableProducts();
             return;
         }
@@ -347,7 +383,7 @@ public partial class CatalogViewModel : ViewModelBase
         finally { _refreshingNotifications = false; }
     }
 
-    public string NotificationBadgeText => FormatBadgeCount(NotificationCount);
+    public string NotificationBadgeText => eShop.Messages.MessageBadgeDisplay.Text(NotificationCount);
 
     private static string FormatBadgeCount(int count) => count > 99 ? "..." : count.ToString();
 
@@ -364,9 +400,16 @@ public partial class CatalogViewModel : ViewModelBase
     [RelayCommand]
     private void SelectSearchField(string field)
     {
-        if (!string.IsNullOrWhiteSpace(field))
+        if (string.IsNullOrWhiteSpace(field))
         {
-            SelectedSearchField = field;
+            return;
+        }
+
+        SelectedSearchField = field;
+        if (ShowShopResults && field != "店铺")
+        {
+            ShowShopResults = false;
+            _ = LoadFirstPageAsync();
         }
     }
 
@@ -395,6 +438,10 @@ public partial class CatalogViewModel : ViewModelBase
             int.TryParse(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture), out var id) && id > 0
             ? id
             : null;
+        if (_requestedShopId is {} shop)
+            _browsingShopId = _requestedProductId.HasValue ||
+                query.TryGetValue("browseShop", out var browse) && bool.TryParse(Convert.ToString(browse), out var enabled) && enabled
+                ? shop : null;
     }
 
     private void OnShopChanged(object? sender, EventArgs args)
@@ -410,8 +457,10 @@ public partial class CatalogViewModel : ViewModelBase
         _startupHeaderLoaded = false;
         ++_storefrontRequest;
         _storefront = null;
+        IsShopIntroductionExpanded = false;
         ShopName = _shopContext?.CurrentShop?.Name ?? "";
-        ShopStatus = _shopContext?.CurrentShop is { IsOpen: false } ? "本店当前已打烊。" : "";
+        ShopStatus = _shopContext?.CurrentShop is { IsOpen: false } shop
+            ? shop.BusinessHoursMessage ?? "本店休息中，仍可下单，营业后处理。" : "";
         OnPropertyChanged(nameof(IsShopMode));
         OnPropertyChanged(nameof(CanOpenPos));
         OnPropertyChanged(nameof(IsCashierMode));
@@ -428,8 +477,17 @@ public partial class CatalogViewModel : ViewModelBase
     private void ClearShopProducts()
     {
         ++_pageRequest;
+        _shopSearchRequest++;
+        ShowShopResults = false;
+        ShopResults.Clear();
+        ShopSearchMessage = "";
         _isLoadingPage = false;
         _publishedShopId = null;
+        _mallAfterShop = null;
+        _mallAfterProduct = null;
+        FilterGroups.Clear();
+        _types.Clear();
+        _brands.Clear();
         _resettingScope = true;
         BarcodeText = "";
         SelectedSearchField = "商品";
@@ -454,6 +512,7 @@ public partial class CatalogViewModel : ViewModelBase
     [RelayCommand]
     private async Task ReturnToPlatformAsync()
     {
+        _browsingShopId = null;
         _requestedShopId = null;
         _requestedProductId = null;
         _shopContext?.ClearShop();
@@ -465,7 +524,7 @@ public partial class CatalogViewModel : ViewModelBase
         var currentShop = _shopContext?.CurrentShopId;
         try
         {
-            await Task.WhenAll(LoadFirstPageAsync(), RefreshBasketCountAsync(), RefreshStorefrontAsync());
+            await Task.WhenAll(LoadFirstPageAsync(), RefreshBasketCountAsync(), RefreshStorefrontAsync(), LoadCatalogFiltersAsync(CatalogScopeRevision,CancellationToken.None));
             if (currentShop != _shopContext?.CurrentShopId) return;
             if (currentShop is null)
             {
@@ -712,8 +771,14 @@ public partial class CatalogViewModel : ViewModelBase
     {
         var scope = _customers.Current.Scope;
         var shopId = _shopContext?.CurrentShopId;
+        if(!scope.IsAuthenticated){_customers.TrySetBasketCount(scope,shopId,0);return;}
         try
         {
+            if(_storeCommerce is not null)
+            {
+                await new Services.Basket.CustomerCartReader(_storeCommerce,_customers).ReadAsync(cancellationToken,shopId);
+                return;
+            }
             var count = shopId is int id
                 ? (_storeCommerce is null ? 0 : (await _storeCommerce.GetStoreCartAsync(id, CancellationToken.None)).Items.Sum(item => item.Quantity))
                 : (await _appEnvironmentService.BasketService.GetBasketAsync().WaitAsync(cancellationToken))?.ItemCount ?? 0;
@@ -722,13 +787,9 @@ public partial class CatalogViewModel : ViewModelBase
         catch (Exception error) when (!cancellationToken.IsCancellationRequested)
         {
             System.Diagnostics.Debug.WriteLine($"[Catalog] Unable to refresh basket count: {error}");
-            _customers.TrySetBasketCount(scope, shopId, 0);
+            if (_storeCommerce is null) _customers.TrySetBasketCount(scope, shopId, 0);
         }
     }
-
-    [RelayCommand]
-    private Task BrowseShopsAsync() => NavigationService.NavigateToAsync("ShopWorkspace",
-        new Dictionary<string, object> { ["manage"] = false });
 
     [RelayCommand]
     private async Task ViewCatalogItemAsync(CatalogItem catalogItem)
@@ -743,11 +804,6 @@ public partial class CatalogViewModel : ViewModelBase
         if (catalogItem.ShopId > 0 && _shopContext is not null)
         {
             await _shopContext.SetShopAsync(catalogItem.ShopId);
-            if (CanOpenPos)
-            {
-                await OpenPosAsync();
-                return;
-            }
         }
         if (_shopContext?.CurrentShopId is int shopId)
         {
@@ -779,7 +835,61 @@ public partial class CatalogViewModel : ViewModelBase
     private async Task SearchAsync()
     {
         ResetRouteFocus();
+        if (await TrySearchShopsAsync()) return;
+        ShowShopResults = false;
         await LoadFirstPageAsync();
+    }
+
+    private bool IsShopScopeSearch =>
+        IsPlatformMode && SelectedSearchField == "店铺" && !string.IsNullOrWhiteSpace(BarcodeText);
+
+    private async Task<bool> TrySearchShopsAsync()
+    {
+        if (!IsShopScopeSearch) return false;
+        var request = ++_shopSearchRequest;
+        var term = BarcodeText.Trim();
+        await IsBusyFor(async () =>
+        {
+            try
+            {
+                var shops = _shopDirectory is null
+                    ? new List<ShopDirectoryEntry>()
+                    : await _shopDirectory.SearchStoreDirectoryAsync(term, CancellationToken.None);
+                if (request != _shopSearchRequest) return;
+                ShopResults.Clear();
+                foreach (var shop in shops.OrderByDescending(shop => shop.IsOpen).ThenBy(shop => shop.Name))
+                {
+                    ShopResults.Add(shop);
+                }
+
+                ShopSearchMessage = ShopResults.Count == 0 ? "没有找到匹配的店铺。" : "";
+                ShowShopResults = true;
+            }
+            catch (Exception error) when (error is HttpRequestException or InvalidOperationException)
+            {
+                if (request != _shopSearchRequest) return;
+                System.Diagnostics.Debug.WriteLine(error);
+                ShopResults.Clear();
+                ShopSearchMessage = "店铺搜索失败，请稍后重试。";
+                ShowShopResults = true;
+            }
+        });
+        return true;
+    }
+
+    [RelayCommand]
+    private async Task OpenShopResultAsync(ShopDirectoryEntry shop)
+    {
+        if (shop is null || _shopContext is null) return;
+        try
+        {
+            await _shopContext.SetShopAsync(shop.Id);
+        }
+        catch (Exception error) when (error is HttpRequestException or InvalidOperationException)
+        {
+            System.Diagnostics.Debug.WriteLine(error);
+            _feedbackService.Publish(FeedbackLevel.Error, "店铺暂不可访问", "店铺可能已停用，请稍后再试。");
+        }
     }
 
     public void RestoreCatalogAfterNoResults()
@@ -825,6 +935,15 @@ public partial class CatalogViewModel : ViewModelBase
     private async Task<bool> LoadCatalogFiltersAsync(long scope, CancellationToken cancellationToken)
     {
         var environment = _customers.Current.Scope.Environment;
+        if (_shopContext?.CurrentShopId is int shop)
+        {
+            var navigation=_shopDirectory is null?new ShopPublicNavigation([],[]):await _shopDirectory.GetPublicShopNavigationAsync(shop,cancellationToken);
+            if (shop!=_shopContext?.CurrentShopId||scope!=CatalogScopeRevision||environment!=_customers.Current.Scope.Environment)return false;
+            FilterGroups.Clear();
+            _types.ReloadData(navigation.Categories.Select((name,index)=>new CatalogTypeSelectionViewModel{Value=new CatalogType{Id=index+1,Type=name}}));
+            _brands.ReloadData(navigation.Brands.Select((name,index)=>new CatalogBrandSelectionViewModel{Value=new CatalogBrand{Id=index+1,Brand=name}}));
+            OnPropertyChanged(nameof(BrandFilterTitle));OnPropertyChanged(nameof(TypeFilterTitle));return true;
+        }
         var service = _appEnvironmentService.CatalogService;
         var brandsTask = service.GetCatalogBrandAsync();
         var typesTask = service.GetCatalogTypeAsync();
@@ -866,7 +985,7 @@ public partial class CatalogViewModel : ViewModelBase
         var environment = _customers.Current.Scope.Environment;
         var expectedRequest = _pageRequest + 1;
         await LoadPageAsync(0, true, cancellationToken);
-        if (shopId is not null || _shopContext?.CurrentShopId is not null) return _products.ToArray();
+        if (shopId is not null || _shopContext?.CurrentShopId is not null || _shopDirectory is not null) return _products.ToArray();
 
         // Keep the existing public catalog endpoint as a fallback for guests. This
         // handles deployments where the new paginated route is unavailable or
@@ -910,6 +1029,7 @@ public partial class CatalogViewModel : ViewModelBase
             };
             var requestTask = shopId is int id
                 ? LoadShopPageAsync(id, pageIndex, search)
+                : _shopDirectory is not null ? LoadPublicMallPageAsync(pageIndex, search, request, cancellationToken)
                 : _appEnvironmentService.CatalogService.GetCatalogPageAsync(
                     search, searchField, SelectedBrand?.Id, SelectedType?.Id, pageIndex, PageSize);
             var page = await requestTask.WaitAsync(cancellationToken);
@@ -923,7 +1043,7 @@ public partial class CatalogViewModel : ViewModelBase
             _pageIndex = page.PageIndex;
             _totalItems = page.Count;
             var pagedItems = data.Count(item => item.Bundle is null);
-            HasMoreItems = (pageIndex * (long)Math.Max(1, page.PageSize) + pagedItems) < _totalItems && pagedItems > 0;
+            HasMoreItems = page.HasMore ?? ((pageIndex * (long)Math.Max(1, page.PageSize) + pagedItems) < _totalItems && pagedItems > 0);
             _searchableProducts = _products.ToArray();
             RefreshProductNames();
             // Keep the binding valid even when a platform CollectionView does not
@@ -932,6 +1052,32 @@ public partial class CatalogViewModel : ViewModelBase
             _searchReturnedNoResults = replace && data.Count == 0;
         }
         finally { if (request == _pageRequest) _isLoadingPage = false; }
+    }
+
+    private async Task<CatalogRoot> LoadPublicMallPageAsync(int pageIndex, string? search, long request, CancellationToken ct)
+    {
+        var directory = _shopDirectory ?? throw new InvalidOperationException("店铺目录服务未配置。");
+        var afterShop = pageIndex == 0 ? null : _mallAfterShop;
+        var afterProduct = pageIndex == 0 ? null : _mallAfterProduct;
+        PublicMallPage page;
+        do
+        {
+            page = await directory.GetPublicMallProductsAsync(afterShop, afterProduct, search, SelectedType?.Type, ct);
+            if (request != _pageRequest) throw new OperationCanceledException();
+            if (page.NextShopId == afterShop && page.NextProductId == afterProduct && page.NextShopId.HasValue)
+                throw new InvalidOperationException("商城分页未前进，请重试。");
+            afterShop = page.NextShopId;
+            afterProduct = page.NextProductId;
+        } while (page.Items.Length == 0 && afterShop.HasValue);
+        _mallAfterShop = afterShop;
+        _mallAfterProduct = afterProduct;
+        var items = page.Items.Where(row => row.ShopId > 0 && row.ProductId > 0).Select(row => new CatalogItem
+        {
+            Id = row.ProductId, ShopId = row.ShopId, Name = row.Name, Price = row.Price,
+            PublicDisplay = row.Display, IsPublicMallSummary = true,
+            PictureUri = row.HasImage ? _shopRegistration?.StorefrontProductImageUrl(row.ShopId, row.ProductId, null) ?? "noimage.png" : "noimage.png"
+        }).ToList();
+        return new CatalogRoot { PageIndex = pageIndex, PageSize = 24, Count = items.Count, Data = items, HasMore = afterShop.HasValue };
     }
 
     private async Task<CatalogRoot> LoadShopPageAsync(int shopId, int pageIndex, string? search, int? productId = null)
@@ -944,7 +1090,7 @@ public partial class CatalogViewModel : ViewModelBase
         {
             Id = product.Id, ProductKey = product.ProductKey, ShopId = shopId, Name = product.Name,
             Description = product.Description, Price = product.Price, Variants = product.Variants,
-            AvailableStock = product.AvailableStock,
+            AvailableStock = product.AvailableStock,PictureUri=_shopRegistration?.StorefrontProductImageUrl(shopId,product.Id,null)??"noimage.png",
             CatalogTypeId = product.CatalogTypeId, CatalogBrandId = product.CatalogBrandId, Tags = product.Tags
         }).ToList();
         // Bundles have their own identity and are not part of the server's product pagination.
@@ -957,7 +1103,7 @@ public partial class CatalogViewModel : ViewModelBase
                 .Select(bundle => new CatalogItem
                 {
                     Id = 0, ShopId = shopId, Name = bundle.Name, Description = bundle.Contents,
-                    Price = bundle.TotalPrice, AvailableStock = bundle.AvailableStock, Bundle = bundle
+                    Price = bundle.TotalPrice, AvailableStock = bundle.AvailableStock, Bundle = bundle,PictureUri=_shopRegistration?.StorefrontProductImageUrl(shopId,bundle.Components[0].ProductId,null)??"noimage.png"
                 }));
         }
         return new CatalogRoot
@@ -1007,6 +1153,9 @@ public partial class CatalogViewModel : ViewModelBase
     {
         item.IsRouteFocused = true;
         FocusedProduct = item;
+#if ANDROID && DEBUG
+        Android.Util.Log.Info("eShop.ShopEntry",$"Focused shop={_shopContext?.CurrentShopId} product={item.Id} name={item.Name}");
+#endif
     }
 
     internal async Task ExpireFocusAsync(CatalogItem item)
@@ -1112,6 +1261,7 @@ public partial class CatalogViewModel : ViewModelBase
         await IsBusyFor(
             async () =>
             {
+                ShowShopResults = false;
                 await LoadFirstPageAsync();
 
                 IsFiltering = false;
@@ -1124,6 +1274,7 @@ public partial class CatalogViewModel : ViewModelBase
         await IsBusyFor(
             async () =>
             {
+                ShowShopResults = false;
                 SelectCatalogBrand(default);
                 SelectCatalogType(default);
                 await LoadFirstPageAsync();
@@ -1134,13 +1285,17 @@ public partial class CatalogViewModel : ViewModelBase
     [RelayCommand]
     private async Task ViewBasket()
     {
-        await Views.BasketPreviewPage.ShowAsync();
+        await Services.Basket.CustomerCartNavigation.OpenAsync(NavigationService);
     }
 
     [RelayCommand]
     private Task ViewNotificationsAsync()
     {
+#if WINDOWS
+        return Views.MessagePreviewPage.ShowAsync();
+#else
         return NavigationService.NavigateToAsync("Notifications");
+#endif
     }
 
     [RelayCommand]

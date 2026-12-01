@@ -143,7 +143,7 @@ def horizontal(mark, text_color=GREEN, sub_color=MUTED):
     img.alpha_composite(m, (10, 40))
     d = ImageDraw.Draw(img)
     d.text((500, 190), "街商汇", font=font(170), fill=text_color, anchor="lm")
-    d.text((506, 330), "JIESHANGHUI  LOCAL MARKET", font=font(34, False), fill=sub_color, anchor="lm")
+    d.text((506, 330), "捷尚慧 · 快捷 时尚 智慧", font=font(34, False), fill=sub_color, anchor="lm")
     bbox = img.getbbox()
     return img.crop((max(0, bbox[0] - 10), max(0, bbox[1] - 10),
                      min(img.width, bbox[2] + 10), min(img.height, bbox[3] + 10)))

@@ -234,8 +234,18 @@ public sealed class HostedInventoryReservationTests
     {
         var product = await ProductAsync(db, track: true);
         await PostStockAsync(db, product, 2);
-        await db.ExecuteAsync("UPDATE dbo.Warehouse SET IsDefault=false");
         var cart = await service.ChangeAsync("missing-warehouse", new(product, 1, 0), Ct);
+        // Checkout reads availability again. Lose the warehouse only after that read, at order insert,
+        // to exercise the reservation failure and transaction rollback rather than the earlier 409 guard.
+        await db.ExecuteAsync("""
+            CREATE FUNCTION dbo.test_lose_checkout_warehouse() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                UPDATE dbo.Warehouse SET IsDefault=false WHERE IsDefault;
+                RETURN NEW;
+            END; $$;
+            CREATE TRIGGER test_lose_checkout_warehouse BEFORE INSERT ON dbo.ShopOrder
+                FOR EACH ROW EXECUTE FUNCTION dbo.test_lose_checkout_warehouse();
+            """);
         var error = await Assert.ThrowsExactlyAsync<ShopOperationException>(
             () => service.CheckoutAsync("missing-warehouse", Guid.NewGuid(), Checkout(cart), Ct));
         Assert.AreEqual(503, error.StatusCode);
@@ -243,6 +253,7 @@ public sealed class HostedInventoryReservationTests
         Assert.AreEqual(0, await CountAsync(db, "SELECT count(*) FROM dbo.ShopOrder"));
         Assert.AreEqual(0, await CountAsync(db, "SELECT count(*) FROM dbo.InventoryReservation"));
         Assert.AreEqual(1, await CountAsync(db, "SELECT count(*) FROM dbo.HostedCartItem"));
+        Assert.AreEqual(1, await CountAsync(db, "SELECT count(*) FROM dbo.Warehouse WHERE IsDefault AND IsActive"));
     });
 
     [TestMethod]

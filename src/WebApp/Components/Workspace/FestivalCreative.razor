@@ -1,0 +1,7 @@
+@using eShop.Festivals
+@if(Festival is not null){@((MarkupString)FestivalPresentation.Html(Festival,DaysLeft,Expanded))}
+@code {
+    [Parameter]public PlatformFestival? Festival{get;set;}
+    [Parameter]public int DaysLeft{get;set;}
+    [Parameter]public bool Expanded{get;set;}
+}

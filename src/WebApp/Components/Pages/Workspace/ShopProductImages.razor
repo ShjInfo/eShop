@@ -1,0 +1,48 @@
+@page "/operations/products"
+@attribute [Authorize]
+@layout Layout.OperationsLayout
+@inject WebWorkspaceContext Workspace
+@inject WebStoreClient Store
+@inject WebStoreContext Context
+@inject WebStoreForms Forms
+@using eShop.ShopDesign
+
+<PageTitle>商品图片 | 街商汇</PageTitle>
+<div class="workspace-page shop-media-page">
+    <header class="workspace-page-heading"><h1>商品图片</h1><a href="/operations">返回经营</a></header>
+    @if(error is not null){<p class="workspace-alert" role="alert">@error</p>}
+    @if(scope is not null){
+        <form action="/operations/products" method="get" class="design-filter"><label>商品名称<input name="search" value="@Search" maxlength="80" /></label><button class="workspace-button">查找</button></form>
+        @if(product is not null){
+            <section class="workspace-panel shop-media-panel">
+                <div class="shop-media-heading"><h2>@product.Name · 商品主图</h2><ShopDesignAssistant Scope="scope" Kind="product" ProductId="product.Id" ProductName="@product.Name" /></div>
+                <img class="shop-media-preview" src="@($"/operations/media/product/{product.Id}/image")" alt="@($"{product.Name}当前主图")" onerror="this.hidden=true" />
+                <form action="/operations/media/upload" method="post" enctype="multipart/form-data" data-enhance="false" class="store-form">
+                    <AntiforgeryToken /><input type="hidden" name="Kind" value="product" /><input type="hidden" name="Token" value="@Forms.Protect(scope,"media-product",product:product.Id,productKey:product.ProductKey)" />
+                    <label>选择真实商品图片<input type="file" name="Image" accept="image/png,image/jpeg,image/webp" required /></label>
+                    <span class="workspace-muted">不超过4MB。AI 辅助设计以已保存的真实原图为依据。</span><button type="submit" class="workspace-button">保存商品主图</button>
+                </form>
+            </section>
+            <section class="workspace-panel"><h2>商品相册</h2><p class="workspace-muted">最多20张。可调整排序、选择主图或移除图片。</p>
+                @if(gallery.Length>0){<form action="/operations/media/gallery" method="post" data-enhance="false"><AntiforgeryToken /><input type="hidden" name="Action" value="save" /><input type="hidden" name="Token" value="@Forms.Protect(scope,"gallery-save",lines:[new(product.Id,null,gallery.Select(x=>x.ImageKey).ToArray(),product.ProductKey)],product:product.Id,productKey:product.ProductKey,order:gallery.First(x=>x.IsPrimary).ImageKey)" />
+                    <div class="shop-gallery">@foreach(var photo in gallery){<fieldset><img src="@($"/operations/media/product/{product.Id}/gallery/{photo.ImageKey}")" alt="@($"{product.Name} 商品图片 {photo.DisplayOrder+1}")" loading="lazy" /><label><input type="radio" name="Primary" value="@photo.ImageKey" checked="@photo.IsPrimary" /> 主图</label><label>排序<input type="number" name="@("Order."+photo.ImageKey)" value="@photo.DisplayOrder" /></label><label><input type="checkbox" name="Remove" value="@photo.ImageKey" /> 移除</label></fieldset>}</div>
+                    <button class="workspace-button" type="submit">保存相册排序与主图</button></form>}
+                <form action="/operations/media/gallery" method="post" enctype="multipart/form-data" data-enhance="false"><AntiforgeryToken /><input type="hidden" name="Action" value="upload" /><input type="hidden" name="Token" value="@Forms.Protect(scope,"gallery-upload",product:product.Id,productKey:product.ProductKey,order:Guid.NewGuid())" /><label>添加商品图片<input type="file" name="Image" accept="image/png,image/jpeg,image/webp" required /></label><p class="workspace-muted">每张不超过10MB。</p><button class="workspace-button" type="submit">上传图片</button></form>
+            </section>
+        }
+        <section class="workspace-panel"><h2>本店商品</h2>
+            @if(products.Length==0){<p>没有匹配的商品。</p>}
+            @foreach(var item in products){<a class="workspace-row" href="@($"/operations/products?product={item.Id}")">@item.Name<span>@(item.Published?"已发布":"未发布") ›</span></a>}
+            <p class="workspace-muted">最多显示50件，可按名称查找后打开商品图片。</p>
+        </section>
+    }
+</div>
+@code{
+    [SupplyParameterFromQuery(Name="product")]public int ProductId{get;set;}
+    [SupplyParameterFromQuery(Name="search")]public string? Search{get;set;}
+    private WebStoreScope? scope;private ShopDesignProduct[] products=[];private WebProduct? product;private string? error;private eShop.Shop.API.ProductGalleryImage[] gallery=[];
+    protected override async Task OnInitializedAsync(){
+        try{var state=await Workspace.GetAsync();if(state.OperationShop is not{CanManage:true,Role:"Owner"} shop){error="请由本店店主编辑商品图片。";return;}scope=new(Context.Account().Subject,shop.Id,shop.Name);products=await Store.DesignProductsAsync(shop.Id,Search);if(ProductId>0){product=await Store.OperationProductAsync(shop.Id,ProductId);gallery=await Store.GalleryAsync(shop.Id,ProductId);}}
+        catch(Exception e)when(e is WebWorkspaceException or HttpRequestException or TaskCanceledException){error=e is WebWorkspaceException?e.Message:"暂时无法读取商品图片。";}
+    }
+}

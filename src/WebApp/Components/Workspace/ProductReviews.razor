@@ -1,0 +1,80 @@
+@using eShop.StoreCommerce
+@inherits StorePageBase
+@inject IHttpClientFactory Clients
+
+<section id="product-reviews" class="workspace-panel product-reviews" aria-label="商品评价">
+    <div class="product-review-heading"><h2>评论与评分</h2>
+        <a class="workspace-button" href="@ContactUrl" data-enhance-nav="false">和店主聊聊</a>
+    </div>
+    @if(Error is not null){<p role="alert">@Error</p>}
+    @if(Message is not null){<p role="status">@Message</p>}
+    @if(reviews is not null){
+        @if(reviews.AllowsComments){
+            @if(SignedIn&&Review is not null){
+                <EditForm Model="Review" FormName="product-review" OnSubmit="SaveAsync" class="store-form">
+                    <input type="hidden" name="Review.Token" value="@Review.Token" />
+                    @if(reviews.AllowsRatings){
+                        <fieldset class="product-rating"><legend>我的评分</legend>
+                            <label><input type="radio" name="Review.Rating" value="" checked="@(Review.Rating is null)" />暂不评分</label>
+                            @for(var score=1;score<=5;score++){<label><input type="radio" name="Review.Rating" value="@score" checked="@(Review.Rating==score)" /><span aria-hidden="true">★</span> @score 分</label>}
+                        </fieldset>
+                    }
+                    <label>我的评论<textarea name="Review.Comment" maxlength="2000" rows="3" placeholder="说说商品体验或想法">@Review.Comment</textarea></label>
+                    <p class="workspace-muted">每个账号对本商品保留一条评价，可再次编辑保存。最多 2000 字。</p>
+                    <button type="submit" class="workspace-button primary">保存评价</button>
+                </EditForm>
+            }else{<p><a href="@LoginUrl">登录后评论@(reviews.AllowsRatings?"和评分":"")</a></p>}
+        }else{<p class="workspace-muted">店主暂未开放评论。</p>}
+        @if(!reviews.AllowsRatings){<p class="workspace-muted">本商品暂未开放评分。</p>}
+        <p class="workspace-muted">共 @reviews.TotalCount 条评价</p>
+        @foreach(var review in reviews.Items){
+            <article class="product-review-row">
+                <p class="workspace-muted">客户评价 · @review.UpdatedOnLocal.ToString("yyyy-MM-dd HH:mm")
+                    @if(reviews.AllowsRatings&&review.Rating is {} rating){<span class="review-stars" aria-label="@($"{rating}分，共5分")">@(new string('★',rating))@(new string('☆',5-rating))</span>}
+                </p>
+                @if(!string.IsNullOrWhiteSpace(review.Comment)){<p class="product-review-text">@review.Comment</p>}
+                @if(review.HasReply){<p class="product-review-reply">店主回复：@review.Reply</p>}
+            </article>
+        }
+        @if(reviews.Items.Length==0){<p>还没有评价。</p>}
+        <nav class="workspace-actions" aria-label="评价分页">
+            @if(Page>0){<a href="@PageUrl(Page-1)">上一页</a>}
+            @if(reviews.HasNext){<a href="@PageUrl(Page+1)">下一页</a>}
+        </nav>
+    }
+</section>
+@code{
+    [Parameter]public int ShopId{get;set;}
+    [Parameter]public int ProductId{get;set;}
+    [Parameter]public bool SignedIn{get;set;}
+    [SupplyParameterFromQuery(Name="reviewPage")]public int Page{get;set;}
+    [SupplyParameterFromForm(FormName="product-review")]public WebProductReviewInput? Review{get;set;}
+    private StoreReviewPage? reviews;
+    private string DetailUrl=>WebStoreDisplay.ProductUrl(ShopId,ProductId);
+    private string LoginUrl=>"/user/login?returnUrl="+Uri.EscapeDataString(DetailUrl);
+    private string ContactUrl=>SignedIn?$"/messages/contact/shop/{ShopId}?product={ProductId}":"/user/login?returnUrl="+Uri.EscapeDataString($"/messages/contact/shop/{ShopId}?product={ProductId}");
+    private string PageUrl(int page){var uri=new Uri(Navigation.Uri);var query=Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).ToDictionary(p=>p.Key,p=>p.Value.ToString());query["reviewPage"]=page.ToString();return Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(uri.AbsolutePath,query!)+"#product-reviews";}
+    protected override async Task OnInitializedAsync(){
+        await ReadReviewsAsync(async()=>{
+            if(SignedIn){
+                Scope=await StoreContext.ForProductAsync(ShopId);
+                reviews=await Store.ProductReviewsAsync(ShopId,ProductId,Math.Max(0,Page));
+                var product=await Store.ProductAsync(ShopId,ProductId);
+                Review??=new(){Token=Forms.Protect(Scope,"product-review",product:ProductId,productKey:product.ProductKey),Comment=reviews.OwnReview?.Comment,Rating=reviews.OwnReview?.Rating};
+            }else reviews=await WebPublicCards.ReadAsync<StoreReviewPage>(Clients,$"api/public/mall/shops/{ShopId}/products/{ProductId}/reviews?page={Math.Max(0,Page)}");
+        });
+    }
+    private async Task ReadReviewsAsync(Func<Task> read){
+        try{await read();}
+        catch(WebWorkspaceException failure){Error=failure.Message;}
+        catch(Exception failure)when(failure is HttpRequestException or TaskCanceledException){Error="商品评价暂时无法读取，请刷新重试。";}
+    }
+    private async Task SaveAsync(EditContext _){
+        if(Review is null||!SignedIn)return;
+        if(await ChangeAsync(()=>Commands.SaveProductReviewAsync(Review,ShopId,ProductId))){
+            Message="评价已保存。";
+            await ReadReviewsAsync(async()=>reviews=await Store.ProductReviewsAsync(ShopId,ProductId,0));
+            Page=0;
+        }
+    }
+}

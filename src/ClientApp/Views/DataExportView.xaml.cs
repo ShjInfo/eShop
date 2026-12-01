@@ -6,6 +6,7 @@ namespace eShop.ClientApp.Views;
 
 public partial class DataExportView : ContentPage, IQueryAttributable
 {
+    protected override bool OnBackButtonPressed() => TaskPageNavigation.HandleSystemBack(this) || base.OnBackButtonPressed();
     private readonly ShopDataExportService _service;
     private int? _shopId;
     private CancellationTokenSource? _lifetime;
@@ -17,6 +18,7 @@ public partial class DataExportView : ContentPage, IQueryAttributable
     {
         _service = service;
         InitializeComponent();
+        TaskPageNavigation.Attach(this);
         TypePicker.ItemsSource = new[] { "订单", "顾客" };
         TypePicker.SelectedIndex = 0;
     }

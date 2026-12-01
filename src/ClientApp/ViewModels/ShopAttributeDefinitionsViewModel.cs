@@ -14,7 +14,9 @@ public partial class ShopAttributeDefinitionsViewModel(ShopRegistrationService s
     private CancellationTokenSource _lifetime = new();
     public string[] Kinds { get; } = ["枚举", "数字", "布尔"];
     [ObservableProperty] private ShopDirectoryEntry[] _shops = [];
-    [ObservableProperty] private ShopDirectoryEntry _currentShop;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowShopSelector))]
+    private ShopDirectoryEntry _currentShop;
     [ObservableProperty] private StoreAttributeDefinition[] _items = [];
     [ObservableProperty] private bool _isWorking;
     [ObservableProperty] private bool _isEditing;
@@ -25,9 +27,10 @@ public partial class ShopAttributeDefinitionsViewModel(ShopRegistrationService s
     [NotifyPropertyChangedFor(nameof(ShowValues))]
     private int _kind;
     public bool ShowValues => Kind != 2;
+    public bool ShowShopSelector => CurrentShop is null && Shops.Length > 1;
 
     public override void ApplyQueryAttributes(IDictionary<string, object> query)
-        => _shopId = query.TryGetValue("shopId", out var value) && int.TryParse(value?.ToString(), out var id) ? id : null;
+        => _shopId = query.TryGetValue("shopId", out var value) ? int.TryParse(value?.ToString(), out var id) && id>0 ? id : 0 : null;
 
     public override Task InitializeAsync() => RunAsync(async ct =>
     {
@@ -35,10 +38,11 @@ public partial class ShopAttributeDefinitionsViewModel(ShopRegistrationService s
         CurrentShop = null;
         IsEditing = false;
         Shops = (await service.GetStoreDirectoryAsync(true, ct)).Where(shop => shop.CanManage).ToArray();
-        var id = _shopId ?? CurrencyDisplayState.Current.LastShopId;
-        var shop = Shops.FirstOrDefault(item => item.Id == id) ?? (!_shopId.HasValue && Shops.Length == 1 ? Shops[0] : null);
+        var selection = ShopWorkspaceSelection.Resolve(Shops,_shopId,previous:CurrencyDisplayState.Current.LastShopId);
+        var shop = selection.Selected;
+        OnPropertyChanged(nameof(ShowShopSelector));
         if (shop is not null) await LoadShopAsync(shop, ct);
-        else Message = "请选择要管理的店铺。";
+        else Message = selection.Message;
     });
 
     public void Stop() => _lifetime.Cancel();

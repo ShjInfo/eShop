@@ -83,19 +83,10 @@
         Size="22"
         Color="{AppThemeBinding Dark={StaticResource DarkForegroundColor},
                                 Light={StaticResource LightForegroundColor}}" />
-    <FontImageSource
-        x:Key="NotificationIconForTitleImageSource"
-        FontFamily="FontAwesome-Regular"
-        Glyph="{StaticResource NotificationIcon}"
-        Size="22"
-        Color="{AppThemeBinding Dark={StaticResource DarkForegroundColor},
-                                Light={StaticResource LightForegroundColor}}" />
-    <FontImageSource
-        x:Key="PrivateMessageIconForTitleImageSource"
-        FontFamily="FontAwesome-Regular"
-        Glyph="&#xf0e0;"
-        Size="22"
-        Color="{AppThemeBinding Dark={StaticResource DarkForegroundColor}, Light={StaticResource LightForegroundColor}}" />
+    <FileImageSource x:Key="NotificationIconForTitleImageSource"
+        File="{AppThemeBinding Light=title_message_outline.png, Dark=title_message_outline_light.png}" />
+    <FileImageSource x:Key="PrivateMessageIconForTitleImageSource"
+        File="{AppThemeBinding Light=title_message_outline.png, Dark=title_message_outline_light.png}" />
     <FontImageSource
         x:Key="CampaignIconImageSource"
         FontFamily="FontAwesome-Solid"

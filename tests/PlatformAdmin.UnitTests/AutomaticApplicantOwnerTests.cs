@@ -1,7 +1,7 @@
 using Dapper;
 using eShop.PlatformAdmin.API;
-using Npgsql;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Npgsql;
 
 namespace PlatformAdmin.UnitTests;
 
@@ -19,8 +19,10 @@ public sealed partial class ShopApplicationTests
         Assert.AreEqual(1,await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.Person WHERE PersonGuid=@person AND Username=@name;",new{person,name}));
         Assert.AreEqual(0,await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.PersonRoles r JOIN dbo.Person p ON p.Id=r.Person_Id WHERE p.PersonGuid=@legacy;",new{legacy}));
         await Repository.CompleteApplicationAuthorizationAsync(first.Id,CancellationToken.None);
-        var second=await Repository.SubmitApplicationAsync(subject,Submit(),CancellationToken.None);
-        await Repository.ReviewApplicationAsync(second.Id,Guid.NewGuid(),new(Shop(person),"通过"),true,CancellationToken.None,new(person,name));
+        var retry=await Repository.ReviewApplicationAsync(first.Id,Guid.NewGuid(),new(Shop(person),"通过"),true,CancellationToken.None,new(person,name));
+        Assert.AreEqual(first.ShopId,retry.ShopId);
+        var second=await Assert.ThrowsExactlyAsync<ShopRegistrationException>(()=>Repository.SubmitApplicationAsync(subject,Submit(),CancellationToken.None));
+        Assert.AreEqual(409,second.StatusCode);
         Assert.AreEqual(1,await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.Person WHERE PersonGuid=@person;",new{person}));
         Assert.AreEqual(1,await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.PersonRoles r JOIN dbo.Person p ON p.Id=r.Person_Id JOIN dbo.CustomerRole role ON role.Id=r.CustomerRole_Id WHERE p.PersonGuid=@person AND role.SystemName='ShopAdministrators';",new{person}));
     }

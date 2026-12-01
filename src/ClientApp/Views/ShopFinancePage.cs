@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Net;
-using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Services.Help;
-using eShop.ClientApp.Views.Help;
+using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Services.Theme;
+using eShop.ClientApp.Views.Help;
 using eShop.Shop.API;
 
 namespace eShop.ClientApp.Views;
@@ -14,7 +14,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     private readonly ShopRegistrationService _service;
     private readonly IShopService _direct;
     private readonly string _section;
-    private readonly Picker _shops = new() { Title = "选择店铺", AutomationId = "FinanceShop" };
+    private readonly Picker _shops = new() { IsVisible = false, AutomationId = "FinanceShop" };
     private readonly Label _shopName = new() { FontAttributes = FontAttributes.Bold, AutomationId = "FinanceShopName" };
     private readonly Label _notice = new() { AutomationId = "FinanceAccess" };
     private readonly Label _message = new() { AutomationId = "FinanceMessage" };
@@ -24,6 +24,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     private readonly Button _query;
     private readonly HelpButton _pageHelp;
     private readonly ScrollView _scroll;
+    private ContentView _fixedWorkspace;
     private readonly HelpService _help = new();
     private readonly HelpSheet _helpSheet;
     private readonly Label _helpSummary = new() { AutomationId = "FinanceHelpSummary" };
@@ -47,7 +48,8 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
         _section = section;
         Title = title;
         _helpSheet = new HelpSheet(_help);
-        var titleLabel = Heading(title);
+        var titleLabel = BusinessPageTypography.Title(title);
+        titleLabel.StyleId="WorkspacePageTitle";
         SemanticProperties.SetHeadingLevel(titleLabel, SemanticHeadingLevel.Level1);
         var header = new Grid
         {
@@ -80,7 +82,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
         View pagination;
         if (StreamlinedQuery)
         {
-            var footer = new Grid { ColumnDefinitions = [new(GridLength.Star),new(GridLength.Auto),new(GridLength.Auto)], ColumnSpacing=8 };
+            var footer = new Grid { IsVisible=paginated,ColumnDefinitions = [new(GridLength.Star),new(GridLength.Auto),new(GridLength.Auto)], ColumnSpacing=8 };
             _page.VerticalOptions=LayoutOptions.Center;
             footer.Add(_page);footer.Add(_previous,1);footer.Add(_next,2);pagination=footer;
             header.IsVisible=false;_helpSummary.IsVisible=false;shopField.IsVisible=false;
@@ -114,7 +116,16 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
                 area.ChildRemoved+=(_,_)=>area.IsVisible=area.Children.Count>0;
             }
         }
-        PageSurface.Children.Add(_scroll);
+        if(UsesFixedWorkspace)
+        {
+            var normal=(VerticalStackLayout)_scroll.Content;
+            normal.Children.Remove(_message);normal.Children.Remove(_errorHelp);
+            _fixedWorkspace=new ContentView {IsVisible=false};
+            var frame=new Grid {RowDefinitions=[new(GridLength.Auto),new(GridLength.Star)]};
+            frame.Add(new VerticalStackLayout {Spacing=4,Padding=new Thickness(12,0),Children={_message,_errorHelp}});
+            frame.Add(_scroll,0,1);frame.Add(_fixedWorkspace,0,1);PageSurface.Children.Add(frame);
+        }
+        else PageSurface.Children.Add(_scroll);
         if(CompactWorkspace)
         {
             _message.IsVisible=!string.IsNullOrWhiteSpace(_message.Text);
@@ -178,7 +189,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
         if (status is 401 or 403)
             context = context with { Role = null, FeatureVersion = 0 };
         _errorHelp.Children.Add(new HelpErrorCard(_helpSheet, _help, context, status));
-        await _scroll.ScrollToAsync(_errorHelp, ScrollToPosition.MakeVisible, false);
+        if(_fixedWorkspace is null)await _scroll.ScrollToAsync(_errorHelp, ScrollToPosition.MakeVisible, false);
     }
 
     protected sealed class HelpValidationException(string code, string message) : FormatException(message)
@@ -197,6 +208,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     protected virtual bool CompactWorkspace => false;
     protected virtual bool RequiresFinanceRole => true;
     protected virtual bool StreamlinedQuery => false;
+    protected virtual bool UsesFixedWorkspace => false;
     protected Button QueryButton => _query;
     protected View QueryHelp => _pageHelp;
     protected virtual string NavigationSection => _section;
@@ -240,6 +252,13 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     }
 
     protected Grid PageSurface { get; } = new();
+
+    protected bool SetWorkspaceEnabled(bool enabled)
+    {
+        var previous=_fixedWorkspace?.IsEnabled??true;
+        if(_fixedWorkspace is not null)_fixedWorkspace.IsEnabled=enabled;
+        return previous;
+    }
 
     protected override void OnDisappearing()
     {
@@ -288,7 +307,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
             _shops.ItemsSource = shops;
             _shops.SelectedItem = selected;
             _shops.IsEnabled = !selection.Locked;
-            _shops.IsVisible = !selection.Locked && shops.Length > 1;
+            _shops.IsVisible = false;
             _shopName.IsVisible = !_shops.IsVisible;
             _shopName.Text = selected?.Name ?? "未进入经营店铺";
             _choosingShop = false;
@@ -360,6 +379,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
 
     private void ClearContent()
     {
+        ClearFixedWorkspace();
         Rows.Children.Clear();
         Detail.Children.Clear();
         Editor.Children.Clear();
@@ -367,6 +387,19 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     }
 
     protected abstract Task LoadPageAsync(int pageIndex, CancellationToken ct);
+    protected void SetFixedWorkspace(View content)
+    {
+        if(_fixedWorkspace is null)throw new InvalidOperationException("Fixed workspace is not enabled.");
+        content.Margin=new Thickness(12,8);_fixedWorkspace.Content=content;
+        _scroll.IsVisible=false;_fixedWorkspace.IsVisible=true;
+    }
+
+    private void ClearFixedWorkspace()
+    {
+        if(_fixedWorkspace is null)return;
+        // Keep the old native tree attached until reused controls have been detached by the next build.
+        _fixedWorkspace.IsVisible=false;_scroll.IsVisible=true;
+    }
     protected abstract void ResetShop();
     protected Task RefreshAsync(CancellationToken ct) => LoadAsync(0, ct);
 
@@ -414,6 +447,9 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
         }
         catch (Exception error) when (!ct.IsCancellationRequested)
         {
+#if DEBUG
+            Console.Error.WriteLine($"[ShopFinance.{GetType().Name}] {error}");
+#endif
             if(Handler?.MauiContext?.Services.GetService(typeof(eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore)) is eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore log)
                 await log.AddAsync(error,$"ShopFinance.{GetType().Name}");
             _message.Text = "财务数据暂不可用，请重试。";
@@ -431,6 +467,10 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     }
 
     protected void Message(string message) => _message.Text = message;
+    protected void ReplaceMessage(string expected, string message)
+    {
+        if (string.Equals(_message.Text, expected, StringComparison.Ordinal)) Message(message);
+    }
     protected Task ScrollToPageStartAsync() => _scroll.ScrollToAsync(0,0,false);
     protected Task ScrollToPageContentAsync(View target) => _scroll.ScrollToAsync(target,ScrollToPosition.Start,false);
     protected async Task ShowDetailAsync(CancellationToken ct)

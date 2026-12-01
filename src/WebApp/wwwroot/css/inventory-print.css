@@ -1,0 +1,17 @@
+body{margin:0;background:#eef3ef;color:#172922;font:14px system-ui,sans-serif}.print-toolbar{max-width:920px;margin:16px auto;padding:16px;background:white;border-radius:12px}.print-toolbar h1{font-size:16px}.print-toolbar form{display:flex;flex-wrap:wrap;gap:12px}.print-toolbar label{display:grid;gap:4px}.print-toolbar input{width:65px}button,select,input{font:inherit;padding:8px}.inventory-sheet{box-sizing:border-box;width:var(--paper-width);max-width:100%;margin:16px auto;padding:3mm;background:#fff;color:#000;font-size:12px;overflow-wrap:anywhere}.inventory-sheet h2{font-size:18px;text-align:center}.inventory-sheet h3{font-size:14px}.inventory-sheet p{margin:5px 0;white-space:pre-wrap}.status{font-weight:bold;text-align:center;border-block:1px dashed;padding:6px}.print-row{border-top:1px dashed #444;padding-top:7px;margin-top:9px;break-inside:avoid}.amount{text-align:right}.identification-code{display:block;width:34mm;max-width:85%;height:auto;margin:10px auto;image-rendering:pixelated}.center,footer{text-align:center}footer{font-size:11px;margin-top:10px;border-top:1px dashed;padding-top:7px}@media print{@page{size:auto;margin:0}.print-toolbar{display:none}body{background:#fff}.inventory-sheet{margin:0;break-after:page}.inventory-sheet:last-child{break-after:auto}}
+/* Verification is a screen-only, read-only part of the original document. */
+.inventory-verify{box-sizing:border-box;max-width:952px;margin:16px auto;padding:16px;background:white;border:1px solid #cbdcd2;border-radius:12px}
+.inventory-verify summary{cursor:pointer;font-size:14px;font-weight:600}
+.inventory-verify form{margin-top:12px}.verify-help{font-size:12px;color:#53665d;line-height:1.65}
+.verify-input,.verify-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+.verify-input input{box-sizing:border-box;flex:1 1 240px;min-width:0;width:100%}
+.verify-input button{flex:0 0 auto}.inventory-verify button,.inventory-verify input{border:1px solid #bacdc2;border-radius:6px;background:white;color:inherit}
+.inventory-verify button{cursor:pointer}.inventory-verify button:hover{background:#eff6f1}.inventory-verify :focus-visible{outline:2px solid #1b6441;outline-offset:2px}
+.verify-result{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;background:#edf6f0;border:1px solid #bfd5c7;border-radius:6px;padding:12px;font-size:14px;font-weight:600}
+.verify-result:empty{display:none}.verify-result.verify-failed{background:#fff8ed;border-color:#dcc8a7}
+.verify-camera-dialog{box-sizing:border-box;width:min(600px,calc(100% - 24px));max-height:90dvh;overflow:auto;border:1px solid #b8cfc1;border-radius:12px;padding:16px;color:#172922}
+.verify-camera-dialog::backdrop{background:#0009}.verify-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.verify-dialog-heading h2{font-size:16px;font-weight:400;margin:0}.verify-camera-dialog video{display:block;max-height:60dvh;width:100%;object-fit:contain;background:#101b15;border-radius:6px}
+.verify-camera-dialog p{font-size:12px;line-height:1.6}.inventory-verify [hidden]{display:none!important}
+@media(max-width:600px){.inventory-verify,.print-toolbar{margin:12px 8px;padding:12px}.verify-input button{width:100%}.verify-actions button{flex:1}.print-toolbar{box-sizing:border-box}}
+@media print{.inventory-verify,.verify-camera-dialog{display:none!important}}

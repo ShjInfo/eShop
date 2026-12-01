@@ -196,9 +196,10 @@ internal static class ShopFunds
             new Posting(refundKey, accountId, 2, amount, "Refund", refundKey, occurredOnUtc, null, null), ct);
 
     internal static Task<ShopFundTransaction> PostPosAsync(NpgsqlConnection db, NpgsqlTransaction tx,
-        Guid actor, Guid key, long accountId, decimal amount, bool refund, CancellationToken ct) =>
+        Guid actor, Guid key, long accountId, decimal amount, bool refund, CancellationToken ct,bool simulated=false) =>
         PostAsync(db, tx, actor, null,
-            new Posting(key, accountId, refund ? 2 : 1, amount, refund ? "PosRefund" : "PosSale", key, null, null, null), ct);
+            new Posting(key, accountId, refund ? 2 : 1, amount, refund ? "PosRefund" : "PosSale", key, null,
+                simulated?refund?"模拟POS退款（未退真钱）":"模拟POS销售收款（未扣真钱）":null, null), ct);
 
     internal static Task<ShopFundTransaction> PostSettlementAsync(NpgsqlConnection db, NpgsqlTransaction tx,
         Guid actor, Guid settlementKey, long accountId, decimal amount, DateTime occurredOnUtc, CancellationToken ct)
@@ -210,11 +211,11 @@ internal static class ShopFunds
     }
 
     internal static Task<ShopFundTransaction> PostOpeningAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid actor,
-        Guid shopKey,long accountId,decimal difference,CancellationToken ct)
+        Guid shopKey,long accountId,decimal difference,CancellationToken ct,DateTime? occurredOnUtc=null)
     {
         var key=new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"ShopOpening:{shopKey:D}:{accountId}")).AsSpan(0,16));
         return PostAsync(db,tx,actor,null,new Posting(key,accountId,difference>0?1:2,Math.Abs(difference),
-            "Opening",shopKey,null,"开店期初：补齐至店主核对余额",null),ct);
+            "Opening",shopKey,occurredOnUtc,"开店期初：补齐至店主核对余额",null),ct);
     }
 
     private static async Task<ShopFundTransaction> PostAsync(NpgsqlConnection db, NpgsqlTransaction tx,

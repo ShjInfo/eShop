@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using Dapper;
-using Npgsql;
 using eShop.SelfHosting;
 using eShop.ShopHost.Runtime;
+using Npgsql;
 
 namespace eShop.PlatformAdmin.API;
 
@@ -88,7 +88,10 @@ public sealed class ShopProvisioningService(IConfiguration configuration, Platfo
             await HostedShopRuntime.VerifyAsync(configuration,shopId,shop.ShopInstanceKey,shop.OwnerGlobalPersonId,database,ct);
             var storage=Path.GetFullPath(configuration["ShopProvisioning:StorageRoot"]??Path.Combine(AppContext.BaseDirectory,"hosted-shop-storage"));
             Directory.CreateDirectory(Path.Combine(storage,shopId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-            await platform.ExecuteAsync(new CommandDefinition("UPDATE dbo.Shop SET DatabaseProvisioningStatus=2 WHERE Id=@shopId",new{shopId},cancellationToken:ct));
+            await platform.ExecuteAsync(new CommandDefinition("""
+                UPDATE dbo.Shop SET DatabaseProvisioningStatus=2,DatabaseProvisionedOnUtc=COALESCE(DatabaseProvisionedOnUtc,now())
+                WHERE Id=@shopId
+                """,new{shopId},cancellationToken:ct));
         }
         catch(OperationCanceledException)when(ct.IsCancellationRequested){throw;}
         catch(Exception ex)

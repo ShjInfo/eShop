@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Net;
 using CommunityToolkit.Maui.Storage;
-using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Services.Help;
+using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Services.Theme;
 using eShop.ClientApp.ViewModels;
 using eShop.ClientApp.Views.Help;
@@ -15,7 +15,7 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
     private const int PageSize = 20;
     private readonly ShopRegistrationService _service;
     private readonly IShopService _direct;
-    private readonly Picker _shops = new() { Title = "选择店铺" };
+    private readonly Picker _shops = new() { IsVisible = false };
     private readonly Label _shopName = new() { FontAttributes = FontAttributes.Bold, AutomationId = "PurchasingShopName" };
     private readonly Picker _kind = new() { Title = "选择报表或库存单据" };
     private readonly Picker _warehouse = new() { Title = "全部仓库" };
@@ -27,6 +27,7 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
     private readonly Entry _expiryDays = new() { Placeholder = "临期范围（天，默认 30）", Keyboard = Keyboard.Numeric };
     private readonly Picker _purchaseStatus = new() { Title = "采购状态" };
     private readonly ScrollView _scroll;
+    private readonly Grid _purchasingSurface;
     private readonly Label _notice = new() { FontAttributes = FontAttributes.Bold };
     private readonly Label _message = new() { AutomationId = "PurchasingMessage" };
     private readonly Label _pageLabel = new();
@@ -96,7 +97,8 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
         };
         _scroll = new ScrollView { Content = stack };
         _helpSheet = new HelpSheet(_purchasingHelp);
-        Content = new Grid { Children = { _scroll, _helpSheet } };
+        _purchasingSurface = new Grid { Children = { _scroll, _helpSheet } };
+        Content = _purchasingSurface;
         UpdateControls();
     }
 
@@ -142,6 +144,7 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
     {
         _visible = false;
         _helpSheet.Close();
+        CloseInventoryPrint();
         _scope.Cancel();
         base.OnDisappearing();
     }
@@ -184,7 +187,7 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
             _loadingShops = true;
             _shops.ItemsSource = shops;
             _shops.SelectedItem = chosen;
-            _shops.IsVisible = !selection.Locked && shops.Length > 1;
+            _shops.IsVisible = false;
             _shopName.IsVisible = !_shops.IsVisible;
             _shopName.Text = chosen?.Name ?? "未进入经营店铺";
             _loadingShops = false;
@@ -206,6 +209,7 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
 
     private void Reset(ShopOperationsTarget shop)
     {
+        CloseInventoryPrint();
         _shop = shop;
         _capabilities = null;
         SetReportKinds(_kinds);
@@ -396,6 +400,7 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
         var order = await Get<ShopPurchaseOrder>($"/purchases/{id}", ct);
         ct.ThrowIfCancellationRequested();
         ShowDetail($"{order.OrderNumber} · {order.StatusLabel} · {order.SupplierName} · {order.WarehouseName}\n未税 {order.Subtotal:N2} · 税额 {order.TaxAmount:N2} · 含税 {order.TotalAmount:N2} CNY");
+        AddInventoryPrint("purchase", id);
         SetPurchasingHelp(HelpKeys.Receiving, order.Status switch
         {
             0 or 1 => "采购单尚未审核。请等店主审核后再登记收货。",
@@ -426,6 +431,7 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
         var doc = await Get<ShopGoodsReceipt>($"/purchase-receipts/{id}", ct);
         ct.ThrowIfCancellationRequested();
         ShowDetail($"收货 {doc.ReceiptNumber} · {DocumentStatus(doc.Status)} · 含税 {doc.TotalAmount:N2}");
+        AddInventoryPrint("receipt", id);
         SetPurchasingHelp(HelpKeys.Receiving, doc.Status == 0
             ? "收货单尚未过账。退货前请由店主或仓管核对并过账收货。"
             : "收货单已过账。请核对入库与暂估应付，需退货时按原收货行办理。");
@@ -445,6 +451,7 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
         var doc = await Get<ShopPurchaseReturn>($"/purchase-returns/{id}", ct);
         ct.ThrowIfCancellationRequested();
         ShowDetail($"采购退货 {doc.ReturnNumber} · {DocumentStatus(doc.Status)} · 含税 {doc.TotalAmount:N2}");
+        AddInventoryPrint("return", id);
         SetPurchasingHelp(HelpKeys.PurchaseReturns, doc.Status == 1
             ? "退货单已过账。请核对库存出库和暂估应付冲减。" : null);
         foreach (var line in doc.Lines)
@@ -460,6 +467,7 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
         var doc = await Get<ShopStocktakeDocument>($"/inventory/stocktakes/{id}", ct);
         ct.ThrowIfCancellationRequested();
         ShowDetail($"盘点 #{id} · {DocumentStatus(doc.Status)} · {WarehouseName(doc.WarehouseId)}");
+        AddInventoryPrint("stocktake", id);
         SetPurchasingHelp(HelpKeys.Stocktake, doc.Status == 1
             ? "盘点单已过账。请在库存变动中核对盘盈或盘亏。" : null);
         foreach (var line in doc.Lines)
@@ -473,6 +481,7 @@ public sealed partial class ShopPurchasingView : ContentPageBase, IQueryAttribut
         var doc = await Get<ShopStockTransferDocument>($"/inventory/transfers/{id}", ct);
         ct.ThrowIfCancellationRequested();
         ShowDetail($"调拨 #{id} · {DocumentStatus(doc.Status)} · {WarehouseName(doc.FromWarehouseId)} → {WarehouseName(doc.ToWarehouseId)}");
+        AddInventoryPrint("transfer", id);
         SetPurchasingHelp(HelpKeys.Transfer, doc.Status == 1
             ? "调拨单已过账。请核对源仓出库和目标仓入库。" : null);
         foreach (var line in doc.Lines)

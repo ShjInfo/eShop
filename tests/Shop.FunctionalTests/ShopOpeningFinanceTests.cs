@@ -6,6 +6,33 @@ namespace Shop.FunctionalTests;
 
 public sealed partial class ShopOpeningStockTests
 {
+    [TestMethod]
+    public Task AuxiliaryAndPhotoDraftRoundTripsWithoutPostingAndRejectsForgedInput() => WithShopAsync(async db=>
+    {
+        var draft=await ShopOpeningStockService.GetDraftAsync(db,Ct);
+        using var bitmap=new SkiaSharp.SKBitmap(2,2);
+        bitmap.Erase(SkiaSharp.SKColors.White);
+        using var image=SkiaSharp.SKImage.FromBitmap(bitmap);
+        using var png=image.Encode(SkiaSharp.SKEncodedImageFormat.Png,100);
+        var photo=new ShopOpeningDocumentPhoto(Guid.NewGuid(),"receipt.png","image/png",png.ToArray());
+        var line=new ShopOpeningMoneyLine(Guid.NewGuid(),"Receivable","历史客户甲","OLD-001",10,AuxiliaryCode:"WL-YS-01",Photos:[photo]);
+        var saved=await ShopOpeningStockService.SaveDraftAsync(db,draft with {Finance=draft.Finance! with {Balances=[line]}},Owner,Ct);
+        var reloaded=await ShopOpeningStockService.GetDraftAsync(db,Ct);
+        Assert.AreEqual("WL-YS-01",reloaded.Finance!.Balances.Single().AuxiliaryCode);
+        CollectionAssert.AreEqual(photo.Data,reloaded.Finance.Balances.Single().Photos!.Single().Data);
+        Assert.Contains("历史客户甲",await ShopOpeningStockService.OpeningPartiesAsync(db,Ct));
+        Assert.IsFalse(await EnabledAsync(db));
+        Assert.AreEqual(0,await CountAsync(db,"SELECT count(*) FROM dbo.OpeningBalance"));
+        Task Save(ShopOpeningMoneyLine invalid)=>ShopOpeningStockService.SaveDraftAsync(db,saved with {Finance=saved.Finance! with {Balances=[invalid]}},Owner,Ct);
+        await Assert.ThrowsAsync<ShopOperationException>(()=>Save(line with {AuxiliaryCode="QT-YJ-01"}));
+        await Assert.ThrowsAsync<ShopOperationException>(()=>Save(line with {AuxiliaryCode="forged"}));
+        await Assert.ThrowsAsync<ShopOperationException>(()=>Save(line with {Photos=[photo with {ContentType="image/jpeg"}]}));
+        await Assert.ThrowsAsync<ShopOperationException>(()=>Save(line with {Photos=[photo with {Data=[1,2,3]}]}));
+        await Assert.ThrowsAsync<ShopOperationException>(()=>Save(line with {Photos=[photo with {Data=new byte[ShopOpeningAuxiliaries.MaxPhotoBytes+1]}]}));
+        await Assert.ThrowsAsync<ShopOperationException>(()=>Save(line with {Photos=[photo with {FileName="../receipt.png"}]}));
+        Assert.AreEqual(saved.Revision,(await ShopOpeningStockService.GetDraftAsync(db,Ct)).Revision);
+    });
+
     private static ShopOpeningDraft ReadyFinance(ShopOpeningDraft draft)
     {
         var f=draft.Finance!;

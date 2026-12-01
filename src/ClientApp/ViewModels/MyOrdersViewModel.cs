@@ -1,10 +1,10 @@
-using eShop.ClientApp.Models.Orders;
-using eShop.ClientApp.Services.Shops;
-using eShop.Shop.API;
 using System.Collections;
+using eShop.ClientApp.Models.Orders;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.AppEnvironment;
+using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.ViewModels.Base;
+using eShop.Shop.API;
 
 namespace eShop.ClientApp.ViewModels;
 
@@ -15,6 +15,7 @@ public partial class MyOrdersViewModel : ViewModelBase
     private readonly ShopRegistrationService _shops;
     public ObservableCollectionEx<PosCustomerOrderRow> PosOrders { get; } = new();
     [ObservableProperty] private string _posNotice;
+    [ObservableProperty] private string _orderNotice;
     [ObservableProperty] private bool _hasMorePosOrders;
     public bool ShowPosOrders => string.IsNullOrWhiteSpace(_addressFilter);
     public bool ShowEmptyOrders => _orders.Count == 0 && PosOrders.Count == 0 && !IsBusy;
@@ -29,7 +30,7 @@ public partial class MyOrdersViewModel : ViewModelBase
     }
 
     public IList<Order> Orders => _orders;
-    [RelayCommand] private Task StoreOrdersAsync()=>NavigationService.NavigateToAsync("StoreCheckout");
+    [RelayCommand] private Task StoreOrdersAsync()=>NavigationService.NavigateToAsync("StoreCheckout",new Dictionary<string,object>{{"section","orders"}});
 
     private string _addressFilter;
     public override Task InitializeAsync() => RefreshAsync();
@@ -51,8 +52,17 @@ public partial class MyOrdersViewModel : ViewModelBase
         {
             PosOrders.Clear();
             HasMorePosOrders = false;
-            var orders = await _appEnvironmentService.OrderService.GetOrdersAsync();
-            _orders.ReloadData(string.IsNullOrWhiteSpace(_addressFilter) ? orders : orders.Where(order => order.AddressId?.ToString() == _addressFilter));
+            OrderNotice="";
+            _orders.Clear();
+            try
+            {
+                var orders = await _appEnvironmentService.OrderService.GetOrdersAsync();
+                _orders.ReloadData(string.IsNullOrWhiteSpace(_addressFilter) ? orders : orders.Where(order => order.AddressId?.ToString() == _addressFilter));
+            }
+            catch (eShop.ClientApp.Exceptions.ServiceAuthenticationException)
+            { OrderNotice="平台订单认证失败，请重新登录后重试；店铺订单可从下方入口单独查看。"; }
+            catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+            { OrderNotice="平台订单暂时无法加载，请稍后刷新重试；店铺订单可从下方入口单独查看。"; }
             if (ShowPosOrders)
                 await LoadPosAsync(null);
         });
@@ -68,7 +78,7 @@ public partial class MyOrdersViewModel : ViewModelBase
             HasMorePosOrders = page.HasNext;
             PosNotice = page.UnavailableShops == 0 ? "" : "部分门店暂不可访问，刷新后可重试。";
         }
-        catch (Exception error) when (error is HttpRequestException or ShopOperationsRequestException or InvalidOperationException or TaskCanceledException)
+        catch (Exception error) when (error is HttpRequestException or ShopOperationsRequestException or InvalidOperationException or TaskCanceledException or eShop.ClientApp.Exceptions.ServiceAuthenticationException)
         {
             PosNotice = "暂无法读取线下订单，请刷新重试。";
         }

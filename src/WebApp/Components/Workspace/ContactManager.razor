@@ -1,0 +1,50 @@
+@inherits StorePageBase
+@using eShop.Chat
+@if (token is not null)
+{
+    <div data-contacts data-token="@token" data-invite="@invitation" data-auto-open="@(new Uri(Navigation.Uri).AbsolutePath == "/messages/contacts" ? "true" : null)">
+        <AntiforgeryToken />
+        <dialog class="contact-dialog" data-contact-dialog aria-label="添加联系人">
+            <header><h2>添加联系人</h2><button type="button" data-contact-close aria-label="关闭添加联系人">×</button></header>
+            <nav class="contact-tabs" aria-label="名片操作"><button type="button" data-contact-tab="add" aria-pressed="true">添加联系人</button><button type="button" data-contact-tab="card" aria-pressed="false">我的名片</button></nav>
+            <section data-contact-panel="add">
+                <details data-discovery-privacy><summary>手机号发现隐私设置</summary>
+                    <p class="workspace-muted">发现手机通讯录好友请在 Android 端主动开启。本机备注和候选留在手机，申请及同意结果在三端同步。</p>
+                    <label><input type="checkbox" data-discovery-allow disabled />允许通过已验证手机号找到我</label>
+                    <p class="workspace-muted" data-discovery-hint>默认关闭；申请仍需同意，私聊仍需双方设备核对。</p>
+                </details>
+                <p class="workspace-muted">识别后先核对名片，由对方决定是否同意添加。</p>
+                <div class="contact-methods"><button type="button" data-contact-camera>▣ 扫码</button><label>▧ 从图片识别<input data-contact-photo type="file" accept="image/*" /></label></div>
+                <video data-contact-video playsinline muted hidden></video><button type="button" data-contact-stop hidden>关闭相机</button>
+                <form data-contact-preview class="store-form"><label>名片码或邀请链接<input name="code" required maxlength="2048" placeholder="扫码枪输入、粘贴名片码或邀请链接" autocomplete="off" /></label><button type="submit">识别名片</button></form>
+                <section data-contact-candidate class="contact-namecard" hidden><span class="contact-avatar" data-contact-avatar></span><div><strong data-contact-name></strong><small>平台名片 · <span data-contact-source></span></small><small data-contact-expiry></small></div></section>
+                <button class="workspace-button primary" data-contact-request type="button" hidden>申请添加</button>
+            </section>
+            <section data-contact-panel="card" hidden>
+                <p class="workspace-muted">向对方展示名片，或按账号发送邀请。添加后仍需在各自设备核对。</p>
+                <button type="button" data-card>获取有效名片</button>
+                <div data-card-view class="contact-my-card" hidden><strong data-card-name></strong><img data-card-qr width="180" height="180" alt="我的通讯录邀请二维码" /><small data-card-expiry></small><input aria-label="邀请链接" data-card-link readonly /><div><button type="button" data-card-link-copy>复制邀请链接</button><button type="button" data-card-link-share>分享邀请</button><a data-card-open target="_blank" rel="noopener noreferrer">预览名片</a></div><input aria-label="可复制的名片码" data-card-code readonly /><div><button type="button" data-card-copy>复制名片码</button><a data-card-save download="街商汇-我的名片.png">保存二维码</a></div></div>
+                <details><summary>按账号发送我的名片</summary><form data-card-share class="store-form"><label>收件人用户名<input name="userName" required maxlength="256" autocomplete="off" /></label><button type="submit">发送添加邀请</button></form></details>
+            </section>
+            <p data-contact-status role="status"></p>
+            <a data-contact-chat class="workspace-button primary" hidden>打开私聊 · 核对本机设备</a>
+            <small class="workspace-muted">同意添加后，在私聊内核对双方屏幕上的配对码，完成后才可加密沟通。</small>
+        </dialog>
+        <template data-contact-initial>@System.Text.Json.JsonSerializer.Serialize(rows, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))</template>
+    </div>
+}
+else if (Error is not null)
+{
+    <p class="workspace-alert" role="alert">通讯录暂时无法读取，请刷新重试。@Error</p>
+}
+@code {
+    private string? token;
+    private string? invitation;
+    private ContactEntry[] rows=[];
+    protected override Task OnInitializedAsync()=>ReadAsync(async()=>{
+        if (!(await Workspace.GetAsync()).SignedIn) return;
+        rows=await Store.ContactsAsync();token=Forms.Protect(StoreContext.Account(),"contacts");
+        var query=Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
+        if(new Uri(Navigation.Uri).AbsolutePath=="/messages/contacts"&&query.TryGetValue("invite",out var value)&&Guid.TryParseExact(value,"D",out var id)&&id!=Guid.Empty)invitation=id.ToString("D");
+    });
+}

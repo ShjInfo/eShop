@@ -1,11 +1,11 @@
+using System.Net.Http.Json;
+using System.Text.Json;
 using eShop.ClientApp.Models.Token;
 using eShop.ClientApp.Models.User;
-using eShop.ClientApp.Services.Settings;
-using IdentityModel.OidcClient;
-using IdentityModel.Client;
 using eShop.ClientApp.Services.Diagnostics;
-using System.Text.Json;
-using System.Net.Http.Json;
+using eShop.ClientApp.Services.Settings;
+using IdentityModel.Client;
+using IdentityModel.OidcClient;
 using IBrowser = IdentityModel.OidcClient.Browser.IBrowser;
 
 namespace eShop.ClientApp.Services.Identity;

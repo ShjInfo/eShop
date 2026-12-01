@@ -1,8 +1,16 @@
 var builder = WebApplication.CreateBuilder(args);
+#pragma warning disable CA1416
+if(builder.Environment.IsDevelopment()&&OperatingSystem.IsWindows())
+    builder.Logging.AddFilter<Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider>(null,LogLevel.None);
+#pragma warning restore CA1416
 
 builder.AddServiceDefaults();
 
 builder.Services.AddControllersWithViews();
+builder.Services.AddSingleton<eShop.Identity.API.Services.ContactDiscoveryRuntime>();
+builder.Services.AddHealthChecks().AddCheck<eShop.Identity.API.Services.ContactDiscoveryReadiness>("contact-discovery",tags:["ready"]);
+builder.Services.AddSingleton<eShop.Identity.API.Services.ContactDiscoverySessions>();
+builder.Services.AddHostedService(services=>services.GetRequiredService<eShop.Identity.API.Services.ContactDiscoverySessions>());
 
 builder.AddNpgsqlDbContext<ApplicationDbContext>("identitydb");
 
@@ -45,9 +53,17 @@ builder.Services.AddScoped<AccountIdentityDirectory>();
 builder.Services.AddScoped<AccountSessionAuthority>();
 builder.Services.AddScoped<AccountSessionService>();
 builder.Services.AddScoped<PersistentAccountSessions>();
+builder.Services.AddSingleton(TimeProvider.System);
+var ledgerRelayLimits = builder.Configuration.GetSection("LedgerRelay").Get<LedgerRelayLimits>() ?? new();
+ledgerRelayLimits.Validate();
+builder.Services.AddSingleton(ledgerRelayLimits);
+builder.Services.AddSingleton<LedgerRelayCache>();
+builder.Services.AddSingleton<LedgerRelayHub>();
+builder.Services.AddHostedService(services => services.GetRequiredService<LedgerRelayHub>());
 builder.Services.AddScoped<GuestAccountService>();
 builder.Services.AddScoped<CustomerPasswordResetService>();
 builder.Services.AddContactRecovery();
+builder.Services.AddPosCustomerTrafficProtection();
 builder.Services.AddScoped<DatabaseAccountPermissions>();
 builder.Services.AddScoped<IAccountPermissionStore>(services=>services.GetRequiredService<DatabaseAccountPermissions>());
 
@@ -70,6 +86,8 @@ builder.Services.AddIdentityServer(options =>
     // are enabled. Clients and token validators use the HTTPS endpoint.
     options.IssuerUri = eShop.Identity.API.Configuration.PublicIdentityEndpoint.GetIssuer(builder.Configuration);
     options.Authentication.CookieLifetime = TimeSpan.FromHours(2);
+    // API authentication uses Bearer, while browser authorization must read the Identity login cookie.
+    options.Authentication.CookieAuthenticationScheme = IdentityConstants.ApplicationScheme;
 
     options.Events.RaiseErrorEvents = true;
     options.Events.RaiseInformationEvents = true;
@@ -119,6 +137,7 @@ app.UseStaticFiles();
 app.UseCookiePolicy(new CookiePolicyOptions { MinimumSameSitePolicy = SameSiteMode.Lax });
 app.UseMiddleware<eShop.Identity.API.Middleware.ExceptionLogMiddleware>();
 app.UseRouting();
+app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 app.UseRateLimiter();
 app.UseIdentityServer();
 app.UseAuthorization();

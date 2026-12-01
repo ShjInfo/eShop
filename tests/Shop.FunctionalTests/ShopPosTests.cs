@@ -14,6 +14,34 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
+    public Task PosQuickProductsStayInsideShopAndExposeCategories(bool hosted) => WithShopsAsync(async fixture =>
+    {
+        await using var hostedApp=hosted?await OpenHostedAsync(fixture):null;
+        using var localApp=hosted?null:OpenDirect("ShopHost.Runtime",fixture.FirstShop);
+        using var client=hosted?hostedApp!.GetTestClient():localApp!.CreateClient();
+        var path=(hosted?"/api/hosted-shops/1":"")+"/api/shop/pos/products?query=*";
+        await using var db=new NpgsqlConnection(fixture.FirstShop);await db.OpenAsync(Ct);
+        await db.ExecuteAsync("""
+            INSERT INTO dbo.Product(Name,Price,CatalogTypeName) VALUES('POS quick hat',12.5,'帽子');
+            INSERT INTO dbo.Product(Name,Price,CatalogTypeName,Deleted) VALUES('POS hidden hat',1,'帽子',true);
+            """);
+        var otherConnection=new NpgsqlConnectionStringBuilder(fixture.FirstShop){Database=fixture.Prefix+"_0000000002"}.ConnectionString;
+        await using var other=new NpgsqlConnection(otherConnection);await other.OpenAsync(Ct);
+        await other.ExecuteAsync("INSERT INTO dbo.Product(Name,Price) VALUES('POS other shop',9)");
+        using var response=await SendAsync(client,HttpMethod.Get,path,Owner);
+        Assert.AreEqual(HttpStatusCode.OK,response.StatusCode,await response.Content.ReadAsStringAsync(Ct));
+        var rows=(await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).EnumerateArray().ToArray();
+        Assert.IsTrue(rows.Length<=30);
+        var hat=rows.Single(x=>x.GetProperty("name").GetString()=="POS quick hat");
+        Assert.AreEqual("帽子",hat.GetProperty("category").GetString());
+        Assert.AreEqual(12.5m,hat.GetProperty("price").GetDecimal());
+        Assert.IsFalse(rows.Any(x=>x.GetProperty("name").GetString() is "POS hidden hat" or "POS other shop"));
+        await ExpectAsync(client,HttpMethod.Get,path,Viewer,HttpStatusCode.Forbidden);
+    });
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public Task PosSaleReturnAndShiftReconcile(bool hosted) => WithShopsAsync(async fixture =>
     {
         await using var hostedApp = hosted ? await OpenHostedAsync(fixture) : null;

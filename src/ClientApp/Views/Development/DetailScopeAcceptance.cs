@@ -76,15 +76,21 @@ internal sealed class DetailScopeAcceptancePage : ContentPage
         button.Clicked += async (_, _) =>
         {
             var services = Handler.MauiContext.Services;
-            var customers = services.GetRequiredService<CustomerContext>();
-            if (!customers.Current.Scope.IsAuthenticated) return;
-            services.GetRequiredService<Services.AppEnvironment.IAppEnvironmentService>().UpdateDependencies(false);
-            services.GetRequiredService<CatalogViewModel>().ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = shop });
-            var shell = new AppShell(services.GetRequiredService<INavigationService>());
-            shell.ApplySession(await services.GetRequiredService<IIdentityService>().GetUserInfoAsync());
-            var main = shell.Items.Single(item => item.Route == "Main");
-            main.CurrentItem = main.Items.First(section => section.Items.Any(content => content.Route == "Catalog"));
-            Window.Page = shell;
+            if (!services.GetRequiredService<CustomerContext>().Current.Scope.IsAuthenticated) return;
+            button.IsEnabled = false;
+            try
+            {
+                services.GetRequiredService<Services.AppEnvironment.IAppEnvironmentService>().UpdateDependencies(false);
+                var user = await services.GetRequiredService<IIdentityService>().GetUserInfoAsync();
+                await services.GetRequiredService<IShopContext>().SetShopAsync(shop);
+                var shell = new AppShell(services.GetRequiredService<INavigationService>());
+                shell.ApplySession(user);
+                var main = shell.Items.Single(item => item.Route == "Main");
+                main.CurrentItem = main.Items.First(section => section.Items.Any(content => content.Route == "Catalog"));
+                Window.Page = shell;
+            }
+            catch (Exception error) { await DisplayAlertAsync("暂时无法进入验收店", error.Message, "确定"); }
+            finally { button.IsEnabled = true; }
         };
         return button;
     }

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Dapper;
-using Npgsql;
 using eShop.Shop.API;
+using Npgsql;
 
 namespace eShop.PlatformAdmin.API;
 

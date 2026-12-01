@@ -2,8 +2,8 @@
 using eShop.ClientApp.Helpers;
 using eShop.ClientApp.Models.Catalog;
 using eShop.ClientApp.Services.FixUri;
-using eShop.ClientApp.Services.Images;
 using eShop.ClientApp.Services.Identity;
+using eShop.ClientApp.Services.Images;
 using eShop.ClientApp.Services.RequestProvider;
 using eShop.ClientApp.Services.Settings;
 

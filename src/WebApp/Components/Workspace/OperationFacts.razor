@@ -1,0 +1,27 @@
+@using System.Text.Json.Nodes
+@using eShop.WebApp.Services.Operations
+@if(Value is JsonArray array){
+    @if(array.Count>0){
+        @if(array.All(x=>x is JsonValue)){
+            <p>@string.Join("、",array.Select(x=>x?.ToString()))</p>
+        }else{
+            var columns=array.OfType<JsonObject>().SelectMany(x=>x.SelectMany(p=>p.Value is JsonObject nested?nested.Where(n=>n.Value is JsonValue).Select(n=>p.Key+"."+n.Key):p.Value is JsonValue?[p.Key]:Array.Empty<string>())).Where(k=>WebOperationText.Known(k.Split('.').Last())&&!WebOperationText.Technical(k.Split('.').Last())).Distinct(StringComparer.OrdinalIgnoreCase).Take(14).ToArray();
+            <div class="operation-table-wrap"><table class="operation-table"><thead><tr>@foreach(var column in columns){<th scope="col">@WebOperationText.Label(column.Split('.').Last())</th>}@if(SelectUrl is not null){<th scope="col">操作</th>}</tr></thead>
+            <tbody>@foreach(var row in array.OfType<JsonObject>()){
+                <tr>@foreach(var column in columns){<td>@WebOperationText.Display(column.Split('.').Last(),WebOperationFields.Find(row,column))</td>}
+                @if(SelectUrl is not null){<td>@if(WebOperationFields.Find(row,IdField) is {} id){<a href="@(SelectUrl+Uri.EscapeDataString(id.ToString()))">打开</a>}</td>}</tr>
+            }</tbody></table></div>
+            @if(columns.Length==0){@foreach(var row in array){<OperationFacts Value="row" />}}
+        }
+    }else{<p class="workspace-muted">暂无记录。</p>}
+}else if(Value is JsonObject obj){
+    <dl class="operation-facts">@foreach(var pair in obj.Where(p=>p.Value is JsonValue&&WebOperationText.Known(p.Key)&&!WebOperationText.Technical(p.Key))){<dt>@WebOperationText.Label(pair.Key)</dt><dd>@WebOperationText.Display(pair.Key,pair.Value)</dd>}</dl>
+    @foreach(var pair in obj.Where(p=>p.Value is JsonArray or JsonObject&&!WebOperationText.Technical(p.Key))){
+        <section class="operation-detail"><h3>@(WebOperationText.Known(pair.Key)?WebOperationText.Label(pair.Key):"明细")</h3><OperationFacts Value="pair.Value" /></section>
+    }
+}else if(Value is not null){<p>@Value.ToString()</p>}
+@code{
+    [Parameter]public JsonNode? Value{get;set;}
+    [Parameter]public string? SelectUrl{get;set;}
+    [Parameter]public string IdField{get;set;}="id";
+}

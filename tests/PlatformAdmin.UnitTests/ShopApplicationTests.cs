@@ -6,14 +6,16 @@ using Dapper;
 using eShop.PlatformAdmin.API;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.TestHost;
-using Npgsql;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Npgsql;
 
 [assembly: DoNotParallelize]
 
@@ -24,7 +26,9 @@ public sealed partial class ShopApplicationTests
 {
     private static readonly string Database = "eshop_shop_app_tests_" + Guid.NewGuid().ToString("N");
     private static string ConnectionString = "";
-    private static PlatformAdminRepository Repository => new(Configuration);
+    private static readonly IDataProtectionProvider TestWitnessProvider=new EphemeralDataProtectionProvider();
+    private static readonly WitnessStorageProtection TestWitnessStorage=new(TestWitnessProvider);
+    private static PlatformAdminRepository Repository => new(Configuration,TestWitnessStorage);
     private static IConfiguration Configuration => new ConfigurationBuilder().AddInMemoryCollection(
         new Dictionary<string,string?> { ["ConnectionStrings:platformdb"]=ConnectionString }).Build();
 
@@ -180,14 +184,23 @@ public sealed partial class ShopApplicationTests
         Assert.AreEqual(1, identity.Preflights);
     }
 
-    private static async Task<WebApplication> TestAppAsync(HttpMessageHandler? identityHandler = null, HttpMessageHandler? messageAccessHandler = null,IEnumerable<KeyValuePair<string,string?>>? selfHostingSettings=null,bool network=false,bool dataExports=false,bool governance=false,bool financialServices=false)
+    private static async Task<WebApplication> TestAppAsync(HttpMessageHandler? identityHandler = null, HttpMessageHandler? messageAccessHandler = null,IEnumerable<KeyValuePair<string,string?>>? selfHostingSettings=null,bool network=false,bool dataExports=false,bool governance=false,bool financialServices=false,bool feeReport=false)
     {
         var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders().AddConsole();
         if(network)builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");else builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Identity:Url"] = "https://identity.example" });
         if(selfHostingSettings is not null)builder.Configuration.AddInMemoryCollection(selfHostingSettings);
         if(governance)builder.Configuration.AddInMemoryCollection(new Dictionary<string,string?> { ["ConnectionStrings:platformdb"]=ConnectionString });
         builder.Services.AddSingleton(Repository);
+        builder.Services.AddMessagingTrafficProtection();
+        builder.Services.AddRateLimiter(options => options.AddFixedWindowLimiter("public-nearby", limiter =>
+        {
+            limiter.PermitLimit = 300;
+            limiter.Window = TimeSpan.FromMinutes(1);
+            limiter.QueueLimit = 0;
+        }));
+        builder.Services.AddSingleton<ChatImageReader>();
         builder.Services.AddSingleton<HostedShopRuntime>();
         if(financialServices)builder.AddFinancialServices();
         if (dataExports) builder.Services.AddShopDataExports();
@@ -204,15 +217,24 @@ public sealed partial class ShopApplicationTests
                 .RequireAssertion(c => c.User.IsInRole("Registered") && !c.User.IsInRole("Guests")))
             .AddPolicy("PlatformAdmin", policy => policy.RequireAuthenticatedUser().RequireClaim("scope", "platform-admin"));
         var app = builder.Build();
-        app.UseAuthentication(); app.UseAuthorization(); app.MapShopApplications(); app.MapSelfHosting(); app.MapShopApplicationExtras(); app.MapShopApplicationImages(); app.MapShopAgreementSigning();
+        app.UseAuthentication(); app.UseAuthorization(); app.UseRateLimiter(); app.MapShopApplications(); app.MapSelfHosting(); app.MapShopApplicationExtras(); app.MapShopApplicationImages(); app.MapShopAgreementSigning();
         app.MapPlatformMessages();
+        app.MapPlatformChats();
+        app.MapContactInvitations();
         if(financialServices)app.MapFinancialServices();
         app.MapShopCategoryManagement();
         app.MapProductTags();
         app.MapHostedShops();
+        app.MapShopBusinessHours();
+        app.MapShopLocation();
+        app.MapPublicServiceCards();
+        app.MapLocalShopDiscovery();
+        app.MapPublicMall();
+        app.MapShopMapPromotion();
         if (dataExports) app.MapShopDataExports();
         app.MapNearbyShops();
         if(governance){app.MapGovernanceLedger();app.MapCommittee();app.MapGroupBuying();}
+        if(feeReport)app.MapPlatformFeeReports();
         await app.StartAsync();
         return app;
     }
@@ -280,6 +302,7 @@ public sealed partial class ShopApplicationTests
             }
             if(user=="investor")claims.Add(new(ClaimTypes.Role,"Investors"));
             if(user=="ledger-reader")claims.Add(new(ClaimTypes.Role,"PlatformLedgerReaders"));
+            if(user=="procurement-finance")claims.Add(new(ClaimTypes.Role,"PlatformProcurementFinance"));
             if(user=="system-admin")claims.Add(new(ClaimTypes.Role,"Administrators"));
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, "Test")), "Test")));
         }

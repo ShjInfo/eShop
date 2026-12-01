@@ -1,0 +1,28 @@
+@page "/discover"
+@layout Layout.WorkspaceLayout
+@inject IHttpClientFactory Clients
+@inject IConfiguration Configuration
+@inject NavigationManager Navigation
+<PageTitle>公开店铺目录 | 街商汇</PageTitle>
+<HeadContent><meta name="description" content="浏览街商汇公开店铺，查看地址、营业状态和联系方式，使用平台推荐的私信留言。" /><link rel="canonical" href="@WebPublicCards.Url(Configuration,Navigation.BaseUri,Page<=1?"/discover":$"/discover?page={Page}")" /></HeadContent>
+<div class="workspace-page">
+    <header class="workspace-page-heading"><h1>公开店铺目录</h1><a href="/map">在街图中查看</a></header>
+    @if(error is not null){<p role="alert">@error</p>}
+    else if(directory is not null){
+        <p class="workspace-muted">共 @directory.Total 家公开店铺。无需登录即可查看资料，登录后可私信留言。</p>
+        <div class="service-card-grid">@foreach(var card in directory.Items){<PublicShopServiceCard Card="card" />}</div>
+        <nav class="service-card-pagination" aria-label="店铺目录分页">
+            @if(Page>1){<a href="@($"/discover?page={Page-1}")" rel="prev">上一页</a>}
+            @if(Page*24<directory.Total){<a href="@($"/discover?page={Page+1}")" rel="next">下一页</a>}
+        </nav>
+    }
+</div>
+@code{
+    [SupplyParameterFromQuery(Name="page")]public int Page{get;set;}=1;
+    private WebPublicShopPage? directory;private string? error;
+    protected override async Task OnInitializedAsync(){
+        Page=Math.Clamp(Page,1,50000);
+        try{directory=await WebPublicCards.ReadAsync<WebPublicShopPage>(Clients,$"api/public/cards/shops?page={Page}");}
+        catch(Exception failure)when(failure is WebWorkspaceException or HttpRequestException or TaskCanceledException){error="公开店铺目录暂时无法读取，请稍后重试。";}
+    }
+}

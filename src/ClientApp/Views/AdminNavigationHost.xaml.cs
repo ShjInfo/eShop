@@ -1,6 +1,6 @@
 using eShop.ClientApp.Services.Help;
-using eShop.ClientApp.Views.Help;
 using eShop.ClientApp.Services.Shops;
+using eShop.ClientApp.Views.Help;
 using eShop.Shop.API;
 
 namespace eShop.ClientApp.Views;
@@ -53,6 +53,8 @@ public partial class AdminNavigationHost : ContentView
     private readonly ShopAdminHeaderView _shopHeader;
     private readonly CustomerHeaderView _platformHeader;
     private PosFocusController _posFocus;
+    private Task _platformActivation=Task.CompletedTask;
+    private CancellationTokenSource _platformScope;
 
     public AdminNavigationHost(ContentPage owner, View editor, AdminNavigationViewModel navigation,
         Func<string, Task> navigate, string currentSection = null, bool navigateCurrent = false)
@@ -75,13 +77,16 @@ public partial class AdminNavigationHost : ContentView
             ||!platformMaintenance&&(owner is ShopInventoryOpeningView||owner is AdminView&&(Shell.Current as AppShell)?.IsShopAdmin==true))
         {
             _shopHeader=PageContextHeader.Operations(owner,()=>CurrentShopId(owner),
-                ()=>owner is ShopInventoryOpeningView opening?opening.ConfirmLeavingOpeningAsync():Task.FromResult(true));
+                ()=>owner is ShopInventoryOpeningView opening?opening.ConfirmLeavingOpeningAsync():TaskPageNavigation.MayLeaveAsync(owner));
         }
         else
         {
             // Platform maintenance uses the same customer actions as the platform map/catalog.
             _platformHeader=PageContextHeader.Customer(owner);
         }
+        // Explicitly marked legacy headings are replaced by the host's single function title.
+        foreach(var heading in editor.GetVisualTreeDescendants().OfType<VisualElement>().Where(view=>view.StyleId=="WorkspacePageTitle"))
+            heading.IsVisible=false;
         if(owner is ShopInventoryOpeningView)SetPageHeader(owner.Title,null);
         else if(_shopHeader is null&&navigateCurrent&&!string.IsNullOrWhiteSpace(owner.Title))SetPageHeader(owner.Title,"平台维护");
         editor.SetBinding(BindingContextProperty, new Binding(nameof(BindingContext), source: owner));
@@ -96,12 +101,11 @@ public partial class AdminNavigationHost : ContentView
         SizeChanged += (_, _) => navigation.SetViewport(Width);
         owner.Appearing += async (_, _) =>
         {
-            RefreshAccess();
-            if(_shopHeader is not null)await _shopHeader.ActivateAsync();
-            else await RefreshPlatformHeaderAsync();
+            if(_shopHeader is not null){RefreshAccess();await _shopHeader.ActivateAsync();}
+            else await RefreshPlatformAccessAsync();
             await RefreshOpeningAccessAsync();
         };
-        owner.Disappearing += (_,_)=>{_openingScope?.Cancel();_shopHeader?.Deactivate();};
+        owner.Disappearing += (_,_)=>{_platformScope?.Cancel();_openingScope?.Cancel();_shopHeader?.Deactivate();};
     }
 
     public static void WrapChild(ContentPage owner, string section, bool navigateCurrent = false)
@@ -119,6 +123,21 @@ public partial class AdminNavigationHost : ContentView
     {
         _currentSection=section;
         _navigation.SetCurrentSection(section);
+    }
+    internal void ClearAccess()=>_navigation.ConfigureAccess(false,false);
+    internal Task RefreshPlatformAccessAsync()
+    {
+        if(!_platformActivation.IsCompleted)return _platformActivation;
+        return _platformActivation=ActivatePlatformAsync();
+    }
+    private async Task ActivatePlatformAsync()
+    {
+        _platformScope?.Cancel();_platformScope?.Dispose();_platformScope=new();var ct=_platformScope.Token;
+        ClearAccess();
+        await RefreshPlatformHeaderAsync();
+        if(ct.IsCancellationRequested)return;
+        if(Shell.Current is AppShell shell)await shell.RefreshMaintenanceAccessAsync(force:true);
+        if(!ct.IsCancellationRequested)RefreshAccess();
     }
 
     internal void SetPageHeader(string title,string shopName)
@@ -139,6 +158,7 @@ public partial class AdminNavigationHost : ContentView
     internal bool RestorePosChrome()=>_posFocus?.Restore()==true;
     internal bool IsPosChromeCollapsed=>_posFocus?.IsCollapsed==true;
     internal void CollapsePosChrome()=>_posFocus?.Collapse();
+    private void OnFullscreenClicked(object sender,EventArgs args)=>_posFocus?.Collapse();
 
     private async Task RefreshPlatformHeaderAsync()
     {
@@ -161,6 +181,8 @@ public partial class AdminNavigationHost : ContentView
         ShopWorkspaceViewModel vm when !vm.IsCustomerBrowse&&vm.CurrentShop?.CanManage==true=>vm.CurrentShop.Id,
         ShopProductMetadataViewModel vm=>vm.CurrentShop?.Id,
         CurrencySettingsViewModel vm=>vm.CurrentShop?.Id,
+        ShopBusinessHoursViewModel vm=>vm.CurrentShop?.Id,
+        ShopLocationViewModel vm=>vm.CurrentShop?.Id,
         ShopSuppliersViewModel vm=>vm.CurrentShop?.Id,
         ShopCouponsViewModel vm=>vm.CurrentShop?.Id,
         ShopPromotionsViewModel vm=>vm.CurrentShop?.Id,
@@ -176,6 +198,11 @@ public partial class AdminNavigationHost : ContentView
         if (item is null) return;
         navigation.SetCurrentSection(key);
         var shell = Shell.Current;
+        if (key == "shop-home")
+        {
+            await shell.GoToAsync("//Main/ShopOperations");
+            return;
+        }
         if (key == "help-center")
         {
             var parameters = new ShellNavigationQueryParameters();
@@ -188,21 +215,23 @@ public partial class AdminNavigationHost : ContentView
         var destination = $"//Main/{root}";
         // The maintenance tab owns logs; editors and other lists are siblings above it.
         if (item.Route is null)
-            destination += root == "PlatformMaintenance"
+            destination += root is "PlatformMaintenance" or "ShopOperations"
                 ? $"/AdminEditor?section={Uri.EscapeDataString(key)}"
                 : $"?section={Uri.EscapeDataString(key)}";
         else if (key != "logs" || root != "PlatformMaintenance")
         {
-            var route=item.Route;var currentShop=shopId??shell.Handler?.MauiContext?.Services.GetService<eShop.ClientApp.Services.Shops.IShopContext>()?.CurrentShopId;
+            var route=item.Route;
+            // Hours belong to the operations shop; a customer's browsing shop is not a management selection.
+            var currentShop=shopId??(key is "shop-business-hours" or "shop-location"?null:shell.Handler?.MauiContext?.Services.GetService<eShop.ClientApp.Services.Shops.IShopContext>()?.CurrentShopId);
             var operations = key is "shop-pos" or "shop-payment-qrs" or "shop-orders" or "shop-returns" or "shop-finance-inventory" or "shop-purchases" or "shop-payables" or "shop-inventory-reports"
                 or "shop-finance-cashflow" or "shop-finance-analysis" or "shop-finance-inventory-opening" or "shop-opening-management" or "shop-backups"
-                or "shop-finance-accounting" or "shop-finance-vouchers" or "shop-finance-reports" or "shop-finance-close" or "shop-financial-services";
+                or "shop-finance-accounting" or "shop-finance-vouchers" or "shop-finance-reports" or "shop-finance-close" or "shop-service-costs" or "shop-financial-services";
             if (operations && directShop)
             {
                 route += (route.Contains('?')?'&':'?')+"direct=true";
                 if(currentShop.HasValue)route+=$"&shopId={currentShop.Value}";
             }
-            else if ((operations || key is "shop-currency" or "shop-suppliers" or "shop-coupons" or "shop-bundles"
+            else if ((operations || key is "shop-currency" or "shop-business-hours" or "shop-location" or "shop-suppliers" or "shop-coupons" or "shop-bundles"
                 or "shop-product-reviews" or "shop-product-attributes" or "shop-promotion-bundles"
                 or "shop-full-reductions" or "shop-limited-discounts" or "shop-direct-discounts" or "shop-free-offers"
                 or "shop-offer-previews" or "shop-trials" or "shop-lotteries"
@@ -213,11 +242,13 @@ public partial class AdminNavigationHost : ContentView
         await shell.GoToAsync(destination);
     }
 
-    private void RefreshAccess()
+    internal void RefreshAccess()
     {
         _navigation.RestoreGroupExpansion();
         var shell = Shell.Current as AppShell;
-        _navigation.ConfigureAccess(shell?.IsPlatformAdmin == true, shell?.IsShopAdmin == true, shell?.ShopStaffOnly == true);
+        var maintenance=Shell.Current?.CurrentItem?.CurrentItem?.CurrentItem?.Route=="PlatformMaintenance";
+        _navigation.ConfigureAccess(shell?.IsPlatformAdmin == true, !maintenance&&shell?.IsShopAdmin == true, !maintenance&&shell?.ShopStaffOnly == true,
+            captain:maintenance&&shell?.IsCommunityCaptain==true);
         _navigation.RestoreExpanded(DesktopSidebarExpanded);
         if (_currentSection is not null)
             _navigation.SetCurrentSection(_currentSection, revealGroup: false);
@@ -231,6 +262,7 @@ public partial class AdminNavigationHost : ContentView
         var ct=_openingScope.Token;
         _openingTarget=null;_openingState=null;
         _navigation.ConfigureOpeningAccess(null);
+        if(Shell.Current?.CurrentItem?.CurrentItem?.CurrentItem?.Route=="PlatformMaintenance")return;
         try
         {
             var services=_owner.Handler?.MauiContext?.Services??Application.Current?.Handler?.MauiContext?.Services;
@@ -301,6 +333,18 @@ public partial class AdminNavigationHost : ContentView
         return choice=="只读查看";
     }
 
+    private void OnNavigationPointerEntered(object sender, PointerEventArgs e)
+    {
+        if(sender is Grid row && row.Children.OfType<Border>().FirstOrDefault(view=>view.StyleId=="NavigationHover") is {} hover)
+            hover.Opacity=0.06;
+    }
+
+    private void OnNavigationPointerExited(object sender, PointerEventArgs e)
+    {
+        if(sender is Grid row && row.Children.OfType<Border>().FirstOrDefault(view=>view.StyleId=="NavigationHover") is {} hover)
+            hover.Opacity=0;
+    }
+
     private void OnToggleNavigationClicked(object sender, EventArgs e)
     {
         _navigation.ToggleSidebar();
@@ -321,7 +365,7 @@ public partial class AdminNavigationHost : ContentView
             ||key==AdminNavigationViewModel.SystemMaintenanceGroupKey||key==AdminNavigationViewModel.CustomerGroupKey
             ||key==AdminNavigationViewModel.ShopProductGroupKey||key==AdminNavigationViewModel.ShopOrderGroupKey
             ||key==AdminNavigationViewModel.ShopFinanceGroupKey||key==AdminNavigationViewModel.ShopCustomerGroupKey
-            ||key==AdminNavigationViewModel.ShopPromotionGroupKey||key==AdminNavigationViewModel.PlatformAffairsGroupKey)
+            ||key==AdminNavigationViewModel.ShopPromotionGroupKey||key==AdminNavigationViewModel.PlatformAffairsGroupKey||key==AdminNavigationViewModel.CommunityGroupKey)
         {
             // The group header is synthetic; it never appears in VisibleItems.
             if (!_navigation.MenuItems.Any(item => item.Key == key))
@@ -330,6 +374,7 @@ public partial class AdminNavigationHost : ContentView
             else if(key==AdminNavigationViewModel.ProductTemplateGroupKey)_navigation.ToggleProductTemplateGroup();
             else if(key==AdminNavigationViewModel.SystemMaintenanceGroupKey)_navigation.ToggleSystemMaintenanceGroup();
             else if(key==AdminNavigationViewModel.CustomerGroupKey)_navigation.ToggleCustomerGroup();
+            else if(key==AdminNavigationViewModel.CommunityGroupKey)_navigation.ToggleCommunityGroup();
             else if(key==AdminNavigationViewModel.ShopProductGroupKey)_navigation.ToggleShopProductGroup();
             else if(key==AdminNavigationViewModel.ShopOrderGroupKey)_navigation.ToggleShopOrderGroup();
             else if(key==AdminNavigationViewModel.ShopFinanceGroupKey)_navigation.ToggleShopFinanceGroup();
@@ -348,12 +393,24 @@ public partial class AdminNavigationHost : ContentView
         try
         {
             _navigating = true;
+            if(_owner is ShopInventoryOpeningView opening&&!await opening.ConfirmLeavingOpeningAsync())return;
+            if(!await TaskPageNavigation.MayLeaveAsync(_owner))return;
             if(!await AllowOpeningNavigationAsync(key))return;
             await _navigate(key);
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            await _owner.DisplayAlertAsync("维护导航", "页面打开失败，请重试。", "确定");
+            System.Diagnostics.Debug.WriteLine($"[Workspace.Navigation.{key}] {error}");
+            try
+            {
+                var errors=(_owner.Handler?.MauiContext?.Services??Application.Current?.Handler?.MauiContext?.Services)?.GetService<eShop.ClientApp.Services.Diagnostics.ClientErrorLogStore>();
+                if(errors is not null)await errors.AddAsync(error,$"Workspace.Navigation.{key}");
+            }
+            catch(Exception loggingError){System.Diagnostics.Debug.WriteLine($"Navigation error could not be recorded: {loggingError.GetType().Name}");}
+#if DEBUG
+            Console.Error.WriteLine($"[Workspace.Navigation.{key}] {error}");
+#endif
+            await _owner.DisplayAlertAsync(_shopHeader is null?"维护导航":"经营导航", "页面打开失败，请重试。", "确定");
         }
         finally { _navigating = false; }
     }

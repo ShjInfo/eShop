@@ -1,0 +1,29 @@
+<nav class="operations-menu" aria-label="维护功能" data-maintenance-menu>
+    <button type="button" class="maintenance-rail-search" data-maintenance-search-open title="展开并搜索菜单" aria-label="展开并搜索菜单"><WorkspaceMenuIcon Name="search" /></button>
+    <label class="maintenance-menu-search"><input type="search" placeholder="搜索菜单" aria-label="搜索维护菜单" data-maintenance-menu-search autocomplete="off" maxlength="80" /></label>
+    <p class="workspace-muted maintenance-menu-empty" role="status" hidden>没有匹配的菜单</p>
+    @foreach(var group in eShop.WebApp.Services.Maintenance.WebMaintenanceCatalog.Modules.Where(m=>!m.AdminOnly||State.IsPlatformAdmin).GroupBy(m=>m.Group)){
+        <details class="operations-menu-group" open="@(Path=="/maintenance"||group.Any(m=>eShop.WebApp.Services.Maintenance.WebMaintenanceCatalog.IsCurrent(Path,m)))"><summary title="@group.Key" aria-label="@group.Key"><WorkspaceMenuIcon Name="@group.Key" /><span class="maintenance-menu-text">@group.Key</span></summary><div>
+            @foreach(var module in group){<a href="@eShop.WebApp.Services.Maintenance.WebMaintenanceCatalog.Url(module.Key)" title="@module.Title" aria-label="@module.Title" aria-current="@(eShop.WebApp.Services.Maintenance.WebMaintenanceCatalog.IsCurrent(Path,module)?"page":null)"><WorkspaceMenuIcon Name="@module.Key" /><span class="maintenance-menu-text">@module.Title</span></a>}
+        </div></details>
+    }
+    @if (State.IsPlatformAdmin)
+    {
+        <a href="/maintenance/platform-finance" title="平台财务" aria-label="平台财务" aria-current="@(Path=="/maintenance/platform-finance"?"page":null)"><WorkspaceMenuIcon Name="财务管理" /><span class="maintenance-menu-text">平台财务</span></a>
+    }
+    @if (State.CanMaintain)
+    {
+        <a href="/maintenance/responsibility-centers" title="小区财务" aria-label="小区财务" aria-current="@(Path=="/maintenance/responsibility-centers"?"page":null)"><WorkspaceMenuIcon Name="财务管理" /><span class="maintenance-menu-text">小区财务</span></a>
+    }
+    @if(State.IsCommunityCaptain){
+        <details class="operations-menu-group" open><summary title="小区街图" aria-label="小区街图"><WorkspaceMenuIcon Name="小区街图" /><span class="maintenance-menu-text">小区街图</span></summary><div>
+            <a href="/maintenance/map-promotion-policy" title="促销规则与监督" aria-label="促销规则与监督" aria-current="@(IsCommunityPage?"page":null)"><WorkspaceMenuIcon Name="promotion" /><span class="maintenance-menu-text">促销规则与监督</span></a>
+        </div></details>
+    }
+    <a href="/maintenance/help" title="帮助中心" aria-label="帮助中心" aria-current="@(Path=="/maintenance/help"?"page":null)"><WorkspaceMenuIcon Name="help" /><span class="maintenance-menu-text">帮助中心</span></a>
+</nav>
+@code{
+    [Parameter,EditorRequired]public WebWorkspace State{get;set;}=default!;
+    [Parameter]public string Path{get;set;}="";
+    private bool IsCommunityPage=>Path=="/maintenance/map-promotion-policy"||Path.StartsWith("/maintenance/community/",StringComparison.Ordinal);
+}

@@ -11,6 +11,8 @@ internal sealed record PosQrState(long RowVersion, bool Value);
 internal sealed record PosTerminalInput(Guid TerminalKey, string Name, long WarehouseId, decimal TaxRate = 0);
 internal sealed record PosPickupInput(string? Code, long TerminalId);
 internal sealed record PosPickupResult(string OrderNumber, string ElectronicToken);
+internal sealed record PosPickupLine(string ProductName,decimal Quantity,decimal Amount);
+internal sealed record PosPickupPreview(string OrderNumber,string ShopName,string CurrencyCode,decimal Amount,PosPickupLine[] Lines);
 internal sealed record PosTerminal(long Id, Guid TerminalKey, string Name, string Mode, long WarehouseId, decimal TaxRate)
 {
     [JsonIgnore]
@@ -91,11 +93,12 @@ internal sealed record PosRefundResult(ShopSalesReturn Return, decimal Amount, d
     public string[]? LossWarnings { get; init; }
 }
 internal sealed record PosProduct(long Id, string? Barcode, string? Sku, string Name, decimal Price,
-    bool? TrackInventory = null, decimal? Available = null, decimal ReorderPoint = 0);
+    bool? TrackInventory = null, decimal? Available = null, decimal ReorderPoint = 0,string? Category = null);
 internal sealed record PosLowStock(long ProductId, string Name, decimal Available, decimal ReorderPoint);
 internal sealed record PosReorderPoint(decimal? Quantity);
 internal sealed record PosMemberInput(string Code);
 internal sealed record PosMember(string Code, long Balance);
+internal sealed record PosPlatformMemberLookup(string Code);
 internal sealed record PosCouponInput(string Code, decimal Discount, DateTimeOffset ExpiresOnUtc);
 internal sealed record PosCouponQuote(string Code, string? MemberCode, PosSaleLine[] Lines);
 internal sealed record PosCouponCampaign(string Code, string Name, bool IsPercentage, decimal Discount, int? AllowedShopId,
@@ -118,6 +121,39 @@ internal sealed record PosShiftSummary(long Id, DateTime? ClosedOnUtc, decimal O
 }
 
 public sealed record PosMemberIdentity(string MemberCode, long Balance = 0);
+public sealed record PlatformMemberNotice(int ShopId,Guid CheckoutKey,DateTimeOffset ExpiresOnUtc);
+public sealed record PlatformMemberState(string Code,DateTimeOffset ExpiresOnUtc,PlatformMemberNotice[] Checkouts);
+public sealed record ShopMemberConsumptionPlan(int ShopId,bool Enabled,string Name,string ConsumptionTerms,long Version);
+internal sealed record ShopMemberConsumptionPlanWrite(bool Enabled,string Name,string ConsumptionTerms,long ExpectedVersion);
+public sealed record CustomerConsumptionItem(string Name,decimal Quantity,decimal UnitPrice,decimal Amount);
+public sealed record CustomerConsumptionOrder(long Id,string Number,DateTime CreatedOnUtc,string CurrencyCode,decimal Amount,string Status,string Channel,bool IsSimulated=false)
+{
+    public CustomerConsumptionItem[] Items {get;init;}=[];
+    public bool HasReturns {get;init;}
+}
+public sealed record CustomerConsumptionPage(int ShopId,string ShopName,int PageIndex,int PageSize,long Total,CustomerConsumptionOrder[] Orders);
+internal sealed record PosCustomerCheckoutInput(Guid CheckoutKey,long ShiftId,string MemberCode,PosSaleLine[] Lines,
+    decimal ExpectedAmount,string? CouponCode=null,long RedeemPoints=0,PosSaleScope? Scope=null);
+public sealed record PosCheckoutDecision(bool Confirm);
+public sealed record PosCheckoutPaymentReport(string Method,decimal Amount,string? Reference=null);
+internal sealed record PosCheckoutReceiptReview(string Result,string Note);
+internal sealed record PosCheckoutCompletion(bool Simulated=false,long? QrId=null,long? FundAccountId=null,string? Reference=null);
+public sealed record PosCheckoutItem(long ProductId,string Name,decimal Quantity,decimal UnitPrice,decimal Amount);
+public sealed record PosCustomerCheckout(Guid CheckoutKey,int ShopId,string ShopName,string State,DateTime CreatedOnUtc,
+    DateTime ExpiresOnUtc,decimal Subtotal,decimal Discount,decimal Amount,PosCheckoutItem[] Items)
+{
+    public string Currency=>"CNY";
+    public bool PaymentAvailable=>false;
+    public string PaymentHint=>"本店尚未开通在线支付，确认清单不会扣款；请与收银员核对付款安排。";
+    public string? ReportedMethod {get;init;}
+    public string? ReportedReference {get;init;}
+    public string? ReceiptReview {get;init;}
+    public string? ReceiptReviewNote {get;init;}
+    public string[] PaymentMethods {get;init;}=[];
+    public long? CompletedOrderId {get;init;}
+    public string? ReceiptNumber {get;init;}
+    public bool IsSimulated {get;init;}
+}
 public sealed record PosOrderClaim(Guid Code);
 public sealed record PosCustomerReview(string Comment, int? Rating);
 public sealed record PosCustomerOrderRow(int ShopId, Guid SaleKey, string ShopName, string ReceiptNumber,

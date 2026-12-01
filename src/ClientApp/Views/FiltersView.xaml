@@ -25,24 +25,25 @@
             <VerticalStackLayout Spacing="12">
                 <Label FontAttributes="Bold" FontSize="18" Text="过滤器" />
                 <Picker
+                    x:Name="BrandPicker"
                     BackgroundColor="Transparent"
                     FontSize="14"
                     HeightRequest="44"
                     Title="品牌"
                     ios:Picker.UpdateMode="WhenFinished"
                     ItemDisplayBinding="{Binding Value.Brand, x:DataType=viewmodels:CatalogBrandSelectionViewModel}"
-                    ItemsSource="{Binding Brands}"
-                    SelectedItem="{Binding SelectedBrand, Mode=TwoWay}" />
+                    ItemsSource="{Binding Brands}" />
                 <Picker
+                    x:Name="TypePicker"
                     BackgroundColor="Transparent"
                     FontSize="14"
                     HeightRequest="44"
                     Title="类别"
                     ios:Picker.UpdateMode="WhenFinished"
                     ItemDisplayBinding="{Binding Value.Type, x:DataType=viewmodels:CatalogTypeSelectionViewModel}"
-                    ItemsSource="{Binding Types}"
-                    SelectedItem="{Binding SelectedType, Mode=TwoWay}" />
+                    ItemsSource="{Binding Types}" />
                 <HorizontalStackLayout HorizontalOptions="End" Spacing="8">
+                    <Button Clicked="CancelClicked" Text="取消" />
                     <Button Clicked="ClearClicked" Text="清除" />
                     <Button Clicked="ApplyClicked" Text="应用" />
                 </HorizontalStackLayout>

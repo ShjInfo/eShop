@@ -1,9 +1,9 @@
  #nullable enable
 using System.Collections.ObjectModel;
-using System.Text.Json;
 using System.Net;
-using eShop.ClientApp.Services.RequestProvider;
+using System.Text.Json;
 using eShop.ClientApp.Exceptions;
+using eShop.ClientApp.Services.RequestProvider;
 
 namespace eShop.ClientApp.Services.Feedback;
 

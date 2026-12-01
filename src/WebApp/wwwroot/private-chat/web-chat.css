@@ -1,0 +1,210 @@
+body:has(.private-chat-window) {
+    display: flex;
+    flex-direction: column;
+    min-height: 21rem;
+    height: var(--private-chat-viewport, 100dvh);
+    padding-bottom: 0;
+}
+
+body:has(.private-chat-window) > :is(.workspace-header, .workspace-nav) { flex: none; }
+
+.workspace-main:has(.private-chat-window) {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    height: 0;
+    overflow: hidden;
+    padding-bottom: 1rem;
+}
+
+.workspace-main:has(.private-chat-window) > .profile-shell {
+    width: 100%;
+    grid-template-rows: minmax(0, 1fr);
+}
+
+.profile-shell:has(.private-chat-window) > .operations-content {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+.message-workspace:has(.private-chat-window) {
+    margin: 0;
+    height: 100%;
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    overflow: hidden;
+}
+
+.message-workspace:has(.private-chat-window) > .message-workspace-content {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+.message-workspace:has(.private-chat-window) .message-workspace-tools { flex: none; }
+.unified-contact-host { display: flex; flex: 1; min-height: 0; }
+
+.private-chat-page {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding-top: .75rem;
+}
+
+.private-chat-window {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    max-height: calc(100dvh - 11rem);
+    border: 1px solid #dce7df;
+    border-radius: .75rem;
+    background: #fff;
+}
+
+.private-chat-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .75rem;
+    padding: .5rem .75rem;
+    border-bottom: 1px solid #dce7df;
+}
+
+.private-chat-back, .private-chat-menu summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .3rem;
+    min-height: 44px;
+    color: #19553a;
+}
+
+.private-chat-back { text-decoration: none; padding-inline: .25rem; }
+.private-chat-back span { font-size: 1.55rem; line-height: 1; }
+.private-chat-heading { text-align: center; min-width: 0; }
+.private-chat-heading h1 {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 1rem;
+    line-height: 1.35;
+}
+
+.private-chat-security, .private-chat-menu { position: relative; }
+.private-chat-security summary {
+    color: #476052;
+    font-size: .78rem;
+    cursor: pointer;
+}
+
+.private-chat-security p, .private-chat-menu a {
+    position: absolute;
+    z-index: 2;
+    margin: .35rem 0 0;
+    padding: .65rem .75rem;
+    border: 1px solid #dce7df;
+    border-radius: .5rem;
+    background: #fff;
+    box-shadow: 0 4px 12px #21382914;
+}
+
+.private-chat-security p {
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    width: min(18rem, 60vw);
+    text-align: start;
+    font-size: .85rem;
+}
+
+.private-chat-menu summary { min-width: 44px; font-size: 1.35rem; cursor: pointer; }
+.private-chat-menu summary::-webkit-details-marker { display: none; }
+.private-chat-menu a { inset-inline-end: 0; color: #19553a; white-space: nowrap; text-decoration: none; }
+.private-chat-menu a:hover, .private-chat-back:hover { text-decoration: underline; }
+.private-chat-header summary:focus-visible { outline: 2px solid #548167; outline-offset: 2px; }
+
+.private-chat-window > [role="alert"]:empty { display: none; }
+.private-chat-window > [role="alert"] { margin: 1rem; color: #814617; overflow-wrap: anywhere; }
+.private-chat-window > .private-chat-panel { margin: .75rem; }
+
+.private-chat-conversation {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.private-chat-conversation[hidden] { display: none; }
+
+.private-chat-window .private-chat-log {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: .75rem clamp(.75rem, 3vw, 2rem);
+}
+
+.private-chat-day, .private-chat-empty { text-align: center; color: #476052; font-size: .8rem; }
+.private-chat-day { margin: .35rem 0 .8rem; }
+.private-chat-empty { margin-top: 1.5rem; }
+.private-chat-entry {
+    display: flex;
+    align-items: flex-start;
+    flex-direction: column;
+    max-width: min(82%, 36rem);
+    margin-bottom: .8rem;
+}
+
+.private-chat-entry.is-own { margin-inline-start: auto; align-items: flex-end; }
+.private-chat-entry .private-chat-note { margin: 0; background: #f1f5f2; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+.private-chat-entry.is-own .private-chat-note { background: #def0e4; }
+.private-chat-meta { margin-top: .2rem; font-size: .75rem; color: #476052; }
+.private-chat-meta.is-pending { color: #814617; }
+
+.private-chat-window .private-chat-send {
+    flex: none;
+    align-items: stretch;
+    margin: 0;
+    padding: .65rem .75rem;
+    border-top: 1px solid #dce7df;
+}
+
+.private-chat-window .private-chat-send textarea {
+    display: block;
+    min-height: 44px;
+    max-height: 7rem;
+    resize: vertical;
+}
+
+.private-chat-window .private-chat-send button { min-height: 44px; align-self: end; margin: 0; color: #fff; background: #17603d; }
+
+.private-chat-window.private-media-chat .composer-toolbar .composer-icon {
+    color: #195c40; background: transparent; border: 0; align-self: center;
+}
+.private-chat-window.private-media-chat .windows-composer textarea { resize: none; border: 0; }
+
+@media (max-width: 760px) {
+    body:has(.private-chat-window) > .workspace-nav.mobile { position: static; }
+    body:has(.private-chat-window textarea:focus) > .workspace-nav.mobile { display: none; }
+    .workspace-main:has(.private-chat-window) { padding-bottom: .5rem; }
+    .private-chat-window .private-chat-send textarea { font-size: 16px; scroll-margin: 0; }
+}
+
+@media (max-width: 800px) {
+    .message-workspace:has(.private-chat-window) { display: flex; flex-direction: column; gap: .4rem; }
+    .message-workspace:has(.private-chat-window) > .operations-mobile-menu { flex: none; }
+    .message-workspace:has(.private-chat-window) > .message-workspace-content { flex: 1; height: 0; }
+}
+
+/* The directory menu anchors to its own toolbar; a conversation menu anchors here. */
+.private-chat-header > .message-actions-menu { position: relative; min-width: 34px; }
+.private-chat-header > .message-actions-menu > summary { position: static; }
+.private-chat-header > .message-actions-menu > nav { position: absolute; inset-inline-end: 0; top: 100%; z-index: 4; min-width: 10rem; box-shadow: 0 4px 12px #21382914; }

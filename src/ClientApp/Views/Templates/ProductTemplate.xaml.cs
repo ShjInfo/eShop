@@ -3,28 +3,28 @@
 public partial class ProductTemplate : ContentView
 {
 #if WINDOWS
-    private Microsoft.UI.Xaml.UIElement _doubleTapRoot;
-    private readonly Microsoft.UI.Xaml.Input.DoubleTappedEventHandler _doubleTapHandler;
+    private Microsoft.UI.Xaml.UIElement _tapRoot;
+    private readonly Microsoft.UI.Xaml.Input.TappedEventHandler _tapHandler;
 
     protected override void OnHandlerChanged()
     {
-        if (_doubleTapRoot is not null)
-            _doubleTapRoot.RemoveHandler(Microsoft.UI.Xaml.UIElement.DoubleTappedEvent, _doubleTapHandler);
-        _doubleTapRoot = null;
+        if (_tapRoot is not null)
+            _tapRoot.RemoveHandler(Microsoft.UI.Xaml.UIElement.TappedEvent, _tapHandler);
+        _tapRoot = null;
         base.OnHandlerChanged();
         if (Handler?.PlatformView is Microsoft.UI.Xaml.UIElement root)
         {
-            // TextBlock may handle DoubleTapped before MAUI's parent recognizer sees it.
-            _doubleTapRoot = root;
-            root.AddHandler(Microsoft.UI.Xaml.UIElement.DoubleTappedEvent, _doubleTapHandler, true);
+            // Include nested text and images without treating button clicks as card clicks.
+            _tapRoot = root;
+            root.AddHandler(Microsoft.UI.Xaml.UIElement.TappedEvent, _tapHandler, true);
         }
     }
 
-    private void OnNativeDoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs args)
+    private void OnNativeTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs args)
     {
-        // Buttons retain their own click behavior; a double click on + must not open details.
+        // Quick add retains its own click behavior.
         for (var source = args.OriginalSource as Microsoft.UI.Xaml.DependencyObject;
-             source is not null && source != _doubleTapRoot;
+             source is not null && source != _tapRoot;
              source = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(source))
             if (source is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase) return;
         if (OpenDetailsCommand?.CanExecute(BindingContext) != true) return;
@@ -87,7 +87,7 @@ public partial class ProductTemplate : ContentView
     public ProductTemplate()
     {
 #if WINDOWS
-        _doubleTapHandler = OnNativeDoubleTapped;
+        _tapHandler = OnNativeTapped;
 #endif
         InitializeComponent();
 #if WINDOWS

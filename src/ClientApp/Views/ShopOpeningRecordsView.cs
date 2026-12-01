@@ -1,8 +1,8 @@
+using System.Text.Json;
 using CommunityToolkit.Maui.Storage;
 using eShop.ClientApp.Services.Help;
 using eShop.ClientApp.Services.Shops;
 using eShop.Shop.API;
-using System.Text.Json;
 
 namespace eShop.ClientApp.Views;
 
@@ -33,7 +33,11 @@ public sealed class ShopOpeningRecordsView(ShopRegistrationService service,IShop
             Editor.Children.Add(Text($"资金 {summary.Funds:N2} · 应收 {summary.Receivables:N2} · 应付 {summary.Payables:N2}\n预付 {summary.AdvancesPaid:N2} · 预收 {summary.AdvancesReceived:N2}\n其他资产 {summary.OtherAssets:N2} · 其他负债 {summary.OtherLiabilities:N2}\n净资产 {summary.ExpectedEquity:N2} · 差额 {summary.Difference:N2}"));
             foreach(var fund in finance.Detail.Funds)Editor.Children.Add(Text($"资金账户 {fund.Name} · 期初余额 {fund.Amount:N2}"));
             foreach(var item in finance.Detail.Balances.Concat(finance.Detail.OtherItems))
-                Editor.Children.Add(Text($"{item.Kind} · {item.Party} · 原单据 {item.Reference}\n金额 {item.Amount:N2} · 日期 {item.DueDate:yyyy-MM-dd} · {item.Note}"));
+            {
+                var auxiliary=ShopOpeningAuxiliaries.Find(item.AuxiliaryCode);
+                Editor.Children.Add(Text($"{item.Kind} · {item.Party} · 原单据 {item.Reference}\n{auxiliary?.Code} {auxiliary?.Name}\n金额 {item.Amount:N2} · 日期 {item.DueDate:yyyy-MM-dd} · {item.Note}"));
+                foreach(var photo in item.Photos??[])Editor.Children.Add(Action("查看原单据照片",$"OpeningRecordPhoto{photo.Id:N}",ct=>OpeningPhotoViewer.ShowAsync(PageSurface,photo,ct)));
+            }
             Editor.Children.Add(Text("历史欠款与费用保留为会计期初辅助明细，不生成虚构销售／采购单，也不再次记为当期收入或支出。"));
             Editor.Children.Add(Action("导出财务期初明细","OpeningFinancialExport",async token=>
             {

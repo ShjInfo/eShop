@@ -1,0 +1,22 @@
+@inherits LayoutComponentBase
+@layout WorkspaceLayout
+@inject NavigationManager Navigation
+
+<div class="operations-shell message-workspace workspace-icon-navigation" data-navigation-key="message-contacts">
+    <MessageContactsSidebar Path="@Path" />
+    <div class="operations-content message-workspace-content">
+        <div class="message-workspace-tools">
+            <button type="button" class="maintenance-sidebar-toggle" data-maintenance-sidebar-toggle
+                    data-navigation-panel-label="通讯录" data-navigation-drawer="message-contacts-drawer"
+                    aria-label="折叠通讯录" title="折叠／展开通讯录" aria-expanded="true"
+                    aria-controls="message-contacts-drawer-sidebar"><WorkspaceMenuIcon Name="collapse" /></button>
+            <span class="message-workspace-title">站内私信</span>
+        </div>
+        @Body
+    </div>
+</div>
+<ContactManager />
+
+@code {
+    private string Path => new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+}

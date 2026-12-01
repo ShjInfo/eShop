@@ -6,12 +6,21 @@
  x:Class="eShop.ClientApp.Views.ShopPromotionsView" x:DataType="vm:ShopPromotionsViewModel" Title="{Binding PageTitle}">
  <ScrollView>
   <VerticalStackLayout Padding="16" Spacing="10">
-   <Label Text="{Binding PageTitle}" FontSize="22" FontAttributes="Bold"/>
+   <Label StyleId="WorkspacePageTitle" Text="{Binding PageTitle}" FontSize="16" FontAttributes="None"/>
    <Label Text="{Binding CurrentShop.Name}"/>
    <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
    <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>
+   <Border Padding="12" Stroke="#D8E5DC" BackgroundColor="#F4F8F5"><VerticalStackLayout Spacing="6">
+    <Button Text="如何让附近客户找到本店 · 查看提示" Command="{Binding ToggleDiscoveryGuidanceCommand}" FontSize="14" HorizontalOptions="Start"/>
+    <Label Text="对应街图新店、优惠日用、抽奖与新品特色发现，展开查看配置要求。" FontSize="12" LineBreakMode="WordWrap"/>
+    <Label Text="{Binding DiscoveryGuidance}" IsVisible="{Binding ShowDiscoveryGuidance}" FontSize="12" LineBreakMode="WordWrap"/>
+   </VerticalStackLayout></Border>
    <VerticalStackLayout Spacing="10" IsEnabled="{Binding CanManage}">
     <Label Text="选择商品配置活动。券、组使用对应管理页；限折、直降、免单共用一个限时活动，未来开始的活动自动显示预告。" LineBreakMode="WordWrap"/>
+    <FlexLayout Wrap="Wrap">
+     <Button Text="券 · 优惠券管理" Command="{Binding ManageCouponsCommand}" Margin="0,0,8,8"/>
+     <Button Text="组 · 组合优惠管理" Command="{Binding ManageBundlesCommand}" Margin="0,0,8,8"/>
+    </FlexLayout>
     <Entry Text="{Binding Search}" Placeholder="搜索商品名称"/>
     <HorizontalStackLayout Spacing="8">
      <Button Text="搜索 / 刷新" Command="{Binding SearchProductsCommand}"/>
@@ -33,7 +42,7 @@
     </VerticalStackLayout>
     <Border Padding="12" IsVisible="{Binding IsEditing}">
      <VerticalStackLayout Spacing="10">
-      <Label Text="{Binding EditingProduct.Name}" FontSize="18" FontAttributes="Bold"/>
+      <Label Text="{Binding EditingProduct.Name}" FontSize="16" FontAttributes="None"/>
       <HorizontalStackLayout Spacing="8"><Label Text="券 · 本商品允许用券" VerticalOptions="Center"/><Switch IsToggled="{Binding AllowsCoupons}"/></HorizontalStackLayout>
       <Label Text="限折 / 直降 / 免单 / 预告" FontAttributes="Bold"/>
       <HorizontalStackLayout Spacing="8"><Label Text="启用限时活动" VerticalOptions="Center"/><Switch IsToggled="{Binding HasOffer}"/></HorizontalStackLayout>

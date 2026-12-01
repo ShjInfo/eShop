@@ -1,0 +1,38 @@
+<div class="store-cart-line cart-product-row">
+    <img class="cart-product-picture" src="@PictureUrl" alt="@Line.Name" loading="lazy" />
+    <div class="store-line-main">
+        <h3 title="@Line.Name">@Line.Name</h3>
+        @if(!string.IsNullOrWhiteSpace(Line.AttributeText)){<p class="workspace-muted">@Line.AttributeText</p>}
+        @if(Line.Components.Length>0){<p class="workspace-muted">@Line.Contents</p>}
+        <div class="cart-line-purchase">
+            <div class="cart-line-prices">
+                <span>@WebStoreDisplay.Money(Line.UnitPrice,Currency) / @(Line.BundleId.HasValue?"套":"件")</span>
+                <strong>小计 @WebStoreDisplay.Money(Line.Total,Currency)</strong>
+            </div>
+            <div class="store-quantity cart-line-controls">
+                <label class="cart-quantity-label" for="@QuantityId">@Line.Name 数量</label>
+                <div class="cart-quantity-stepper">
+                    <button type="button" class="workspace-button" data-cart-step="-1" data-cart-index="@Index" disabled="@(ReadOnly||Line.Quantity<=1)" aria-label="@($"减少{Line.Name}数量")">−</button>
+                    <input id="@QuantityId" type="number" name="@($"Input.Quantities[{Index}]")" value="@Quantity" min="0" max="999" disabled="@ReadOnly" />
+                    <button type="button" class="workspace-button" data-cart-step="1" data-cart-index="@Index" disabled="@(ReadOnly||Line.Quantity>=999)" aria-label="@($"增加{Line.Name}数量")">＋</button>
+                </div>
+                @if(!ReadOnly){
+                    <button type="submit" class="store-link-button" data-cart-update="@Index" name="Input.Action" value="@($"update:{Index}")">更新</button>
+                    <button type="submit" class="store-link-button" name="Input.Action" value="@($"remove:{Index}")" formnovalidate>移除</button>
+                }
+            </div>
+        </div>
+        @if(Line.Problem is not null){<p class="workspace-alert" role="alert">@Line.Problem</p>}
+    </div>
+</div>
+@code{
+    [Parameter,EditorRequired] public StoreCartLine Line{get;set;}=null!;
+    [Parameter,EditorRequired] public string Currency{get;set;}="";
+    [Parameter] public int ShopId{get;set;}
+    [Parameter] public int Index{get;set;}
+    [Parameter] public string Quantity{get;set;}="";
+    [Parameter] public bool ReadOnly{get;set;}
+    private string QuantityId=>$"quantity-{ShopId}-{Index}";
+    private string PictureUrl=>(Line.ProductId>0?Line.ProductId:Line.Components.FirstOrDefault()?.ProductId??0) is >0 and var product
+        ?WebStoreDisplay.ImageUrl(ShopId,product):"/images/store-placeholder.svg";
+}

@@ -1,0 +1,21 @@
+@using eShop.WebApp.Services.Operations
+@using eShop.WebApp.Components.Layout
+@using System.Text.Json.Nodes
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>修改本次操作 | 街商汇</title><link rel="stylesheet" href="/css/workspace.css" /><link rel="stylesheet" href="/css/operations.css" /><script src="/js/operations.js" defer></script></head>
+<body><HeaderBar ShowHero="false" /><main class="workspace-page"><h1>@Action.Title</h1><p role="alert" class="workspace-alert">@Error</p><p>@ShopName · 请修正后重新核对。若有附件，请重新选择文件。</p>
+<form action="@(PostUrl??$"/operations/work/{Module}/review")" method="post" enctype="multipart/form-data" class="operation-form"><AntiforgeryToken /><input type="hidden" name="Token" value="@Token" />
+<CascadingValue Value="Lookups" Name="OperationLookups">@foreach(var field in Schema){<OperationField Field="field" Value="Values[field.Name]" Prefix="@("body."+field.Name)" />}</CascadingValue>
+<button type="submit" class="workspace-button primary">重新核对</button><a href="@(BackUrl??WebOperationCatalog.Url(Module))">返回查询</a></form></main></body></html>
+@code{
+    [Parameter]public string Module{get;set;}="";
+    [Parameter]public string? PostUrl{get;set;}
+    [Parameter]public string? BackUrl{get;set;}
+    [Parameter]public string Token{get;set;}="";
+    [Parameter]public string ShopName{get;set;}="";
+    [Parameter]public string Error{get;set;}="";
+    [Parameter]public WebOperationAction Action{get;set;}=default!;
+    [Parameter]public WebOperationField[] Schema{get;set;}=[];
+    [Parameter]public JsonObject Values{get;set;}=new();
+    [Parameter]public IReadOnlyDictionary<string,WebOperationOption[]> Lookups{get;set;}=new Dictionary<string,WebOperationOption[]>();
+}

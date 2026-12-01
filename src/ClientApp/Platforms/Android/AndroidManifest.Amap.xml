@@ -8,9 +8,12 @@
   需在高德控制台把两个 SHA1 都填上，否则 Release 包会白屏而 Debug 正常，极难排查。
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <!-- usesCleartextTraffic=false：禁止明文 HTTP，与 Google 版清单保持一致。
          Debug 构建的本地联调例外由 Platforms/Android/DevConfig/ 提供，见 ClientApp.csproj。 -->
-    <application android:allowBackup="true" android:supportsRtl="true" android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/network_security_config">
+    <application android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round" android:allowBackup="true" android:supportsRtl="true" android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/network_security_config">
         <!-- 高德 Key。${AMAP_API_KEY} 是构建期占位符，由 csproj 的 AndroidManifestPlaceholders
              从环境变量 AMAP_ANDROID_API_KEY 注入，密钥不落入版本库。
              未设置该环境变量时回退为 YOUR_AMAP_KEY_GOES_HERE：构建不中断，但地图会白屏。
@@ -26,6 +29,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -35,6 +40,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <!-- 高德 SDK 会读取设备状态用于风控与定位质量判断 -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <!-- 瓦片与离线数据缓存 -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>

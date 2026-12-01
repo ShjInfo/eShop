@@ -1,6 +1,6 @@
-using eShop.Shop.API;
-using eShop.Platform.AI;
 using eShop.ClientApp.Services.Shops;
+using eShop.Platform.AI;
+using eShop.Shop.API;
 using Microsoft.Maui.Layouts;
 
 namespace eShop.ClientApp.Views;
@@ -23,7 +23,7 @@ public sealed partial class ShopFinanceVouchersView
         var cases=await Get<ShopVoucherCorrection[]>($"{Root}/vouchers/{original.Header.VoucherKey}/corrections",ct);
         var policy=await CorrectionPolicyAsync(ct);
         ct.ThrowIfCancellationRequested();
-        Detail.Children.Add(Heading("前账科目审计更正"));
+        Detail.Children.Add(BusinessPageTypography.Section("前账科目审计更正"));
         Detail.Children.Add(Text(policy.Notice,"VoucherCorrectionPolicy"));
         Detail.Children.Add(Text("保留原凭证，写明原因、原单与科目依据。按本店配置办理，平台和店铺双重留痕；留痕不代表收费、扣费或平台认定账目正确。科目更正不重复收付款，也不代表期初已通过。"));
         if(CurrentHelpContext.WriteMode==1)
@@ -88,7 +88,7 @@ public sealed partial class ShopFinanceVouchersView
         _closeCorrectionAi?.Invoke();
         RenderVoucher(original,compactFinding:true);
         var formHeader=new Grid {ColumnDefinitions=[new(GridLength.Star),new(GridLength.Auto)],ColumnSpacing=10};
-        formHeader.Add(Heading("前账科目更正申请 · 尚未入账"));Detail.Children.Add(formHeader);
+        formHeader.Add(BusinessPageTypography.Section("前账科目更正申请 · 尚未入账"));Detail.Children.Add(formHeader);
         Detail.Children.Add(Text("仅调整科目分类，不重复收付款。"));
         Detail.Children.Add(Text(policy.Notice,"VoucherCorrectionFormPolicy"));
         var modes=new List<string>();
@@ -187,34 +187,37 @@ public sealed partial class ShopFinanceVouchersView
             LineBreakMode=LineBreakMode.TailTruncation,AutomationId="VoucherCorrectionAiUsage"};
         var request=Guid.NewGuid();var lastQuestion="";var regenerate=false;var asking=false;
         VoucherAiDraft suggestion=null;var analysedShop=CurrentOperationsShop;var answeredText="";
-        VoucherCorrectionAiDialog dialog=null;CancellationTokenSource popupLifetime=null;
+        VoucherCorrectionAiDialog dialog=null;CancellationTokenSource popupLifetime=null;CancellationTokenSource activeRequest=null;
         void Closed(){dialog=null;popupLifetime?.Cancel();popupLifetime?.Dispose();popupLifetime=null;}
         void Close(){dialog?.Close();}
         _closeCorrectionAi=Close;
         body.Children.Add(Text($"{CurrentOperationsShop?.Name} · 原凭证 {original.Header.VoucherNumber} · 科目更正"));
         body.Children.Add(CorrectionHelp("发送内容说明","读取本凭证的科目、金额、时间与性质线索，并发送你在此输入的描述；不自动发送原单说明原文、图片、PDF、往来方或业务表单内容。","VoucherCorrectionAiPrivacy"));
-        body.Children.Add(question);
+        var generate=new AiQuestionComposer(question,"VoucherCorrectionAiAsk");
+        generate.StopRequested+=(_,_)=>activeRequest?.Cancel();
+        body.Children.Add(generate);
         body.Children.Add(status);body.Children.Add(answer);
-        var generate=new Button {Text="生成建议",AutomationId="VoucherCorrectionAiAsk"};
         var fill=new Button {Text="预览并填入表单",IsVisible=false,AutomationId="VoucherCorrectionAiApply"};
         question.TextChanged+=(_,_)=>fill.IsEnabled=!asking&&suggestion is not null&&question.Text?.Trim()==answeredText;
-        generate.Clicked+=async(_,_)=>
+        generate.SubmitRequested+=async(_,_)=>
         {
             if(asking||popupLifetime is null)return;
-            var ct=popupLifetime.Token;
             if(CurrentOperationsShop is not {} shop)return;
             if(shop.Direct){status.Text="自托管店铺尚未接入 AI 授权代理，请依据平台规则人工核对。未调用模型。";return;}
             var text=question.Text?.Trim()??"";
             if(string.IsNullOrWhiteSpace(text)){status.Text="请先用自然语言说明已核实的业务事实。";return;}
             if(text!=lastQuestion||regenerate){request=Guid.NewGuid();lastQuestion=text;regenerate=false;}
-            asking=true;generate.IsEnabled=false;fill.IsVisible=false;suggestion=null;generate.Text="生成建议";
+            var pending=CancellationTokenSource.CreateLinkedTokenSource(popupLifetime.Token);
+            activeRequest=pending;var ct=pending.Token;
+            asking=true;generate.IsBusy=true;fill.IsVisible=false;suggestion=null;generate.ActionHint=null;
             status.Text="正在依据平台规则核查本凭证…";answer.Children.Clear();
             try
             {
                 var result=await _voucherAi.AskOpeningAiAsync(shop.Id,new(request,"voucher-correction",text,VoucherKey:original.Header.VoucherKey),ct);
                 ct.ThrowIfCancellationRequested();if(CurrentOperationsShop!=shop)return;
                 status.Text=result.Source=="Model"?"AI 建议 · 请核实依据后由会计处理":"平台规则帮助 · 本次非模型回答";
-                AddSection("先看结论",[result.Advice]);AddSection("重点核对",result.Checks);
+                answer.Children.Add(AiGuidancePresentation.Conclusion(result.Advice,"VoucherCorrectionAiConclusion"));
+                AddSection("重点核对",result.Checks);
                 // Use the validated draft for debit/credit instructions so model prose cannot contradict the fields being filled.
                 AddSection("建议步骤",result.SuggestedVoucher is {} validated
                     ?validated.Lines.Select(line=>$"核对 {line.AccountCode} {accounts.FirstOrDefault(a=>a.AccountCode==line.AccountCode)?.Name}：借方 {line.Debit:N4}，贷方 {line.Credit:N4}。")
@@ -223,7 +226,7 @@ public sealed partial class ShopFinanceVouchersView
                 AddSection("请你确认",result.Questions);
                 if(!string.IsNullOrWhiteSpace(result.DraftNotice))answer.Children.Add(Text(result.DraftNotice));
                 if(result.Usage is not null&&result.SuggestedVoucher is null&&result.Questions.Length==0)
-                {regenerate=true;generate.Text="重新生成草稿（重新计量）";}
+                {regenerate=true;generate.ActionHint="重新生成草稿（重新计量）";}
                 if(result.SuggestedVoucher is {} draft)
                 {
                     AddSection("待填入的更正草稿",[$"记账日期：{draft.PostingDate}",$"更正原因：{draft.Reason}",$"核查依据：{draft.Evidence}"]);
@@ -240,14 +243,15 @@ public sealed partial class ShopFinanceVouchersView
                     :result.EstimatedCost is null?"用量待对账 · 未扣费":"未调用模型 · 未扣费";
                 ToolTipProperties.SetText(usage,result.Notice);
             }
-            catch(OperationCanceledException)when(ct.IsCancellationRequested){status.Text="已关闭分析视图；再次打开可查看或重取本次结果。";}
+            catch(OperationCanceledException)when(ct.IsCancellationRequested)
+            {status.Text="已停止等待，本次后台分析可能仍会完成。";usage.Text="本次用量可能仍会记录，请查看后台费用 · 未扣费";}
             catch(ShopOperationsRequestException error){status.Text=error.Message;usage.Text="未完成分析，用量见本店后台费用 · 未扣费";}
             catch(Exception){status.Text="AI 分析暂不可用，可继续填写业务表单；用量状态请查看本店后台费用。";}
-            finally{asking=false;generate.IsEnabled=true;fill.IsEnabled=suggestion is not null&&question.Text?.Trim()==answeredText;}
+            finally{activeRequest=null;pending.Dispose();asking=false;generate.IsBusy=false;fill.IsEnabled=suggestion is not null&&question.Text?.Trim()==answeredText;}
             void AddSection(string title,string[] items)
             {
                 if(items.Length==0)return;
-                answer.Children.Add(Heading(title));
+                answer.Children.Add(BusinessPageTypography.Section(title));
                 foreach(var item in items)answer.Children.Add(Text(item));
             }
         };
@@ -266,9 +270,9 @@ public sealed partial class ShopFinanceVouchersView
             finally{asking=false;generate.IsEnabled=true;fill.IsEnabled=suggestion is not null&&question.Text?.Trim()==answeredText;}
         };
         var close=new Button {Text="×",AutomationId="VoucherCorrectionAiClose",WidthRequest=40,FontSize=22};close.Clicked+=(_,_)=>Close();
-        var header=new Grid {ColumnDefinitions=[new(GridLength.Star),new(GridLength.Auto)]};header.Add(Heading("AI 辅助填写"));header.Add(close,1,0);
-        var footer=new FlexLayout {Direction=FlexDirection.Row,Wrap=FlexWrap.Wrap,Children={generate,fill}};
-        generate.Margin=new Thickness(0,0,8,0);
+        var header=new Grid {ColumnDefinitions=[new(GridLength.Star),new(GridLength.Auto)]};header.Add(BusinessPageTypography.Title("AI 辅助填写"));header.Add(close,1,0);
+        var footer=new FlexLayout {Direction=FlexDirection.Row,Wrap=FlexWrap.Wrap,Children={fill},IsVisible=false};
+        fill.PropertyChanged+=(_,e)=>{if(e.PropertyName==IsVisibleProperty.PropertyName)footer.IsVisible=fill.IsVisible;};
         var panel=new Grid {Padding=16,RowSpacing=10,RowDefinitions=[new(GridLength.Auto),new(GridLength.Star),new(GridLength.Auto),new(GridLength.Auto)]};
         panel.Add(header);panel.Add(new ScrollView {Content=body},0,1);panel.Add(footer,0,2);panel.Add(usage,0,3);
         var icon=Action("AI","VoucherCorrectionAiToggle",_=>

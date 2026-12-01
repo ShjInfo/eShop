@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Globalization;
 using eShop.ClientApp.Services.Pos;
 using eShop.ClientApp.Services.Shops;
@@ -10,6 +10,8 @@ namespace eShop.ClientApp.Views;
 
 public sealed partial class ShopPosView : ShopFinancePage
 {
+    private readonly PosNetworkMonitor _network = new(Connectivity.Current,
+        error => System.Diagnostics.Debug.WriteLine($"POS network status unavailable: {error.GetType().Name}"));
     private readonly Picker _terminal = new() { AutomationId = "PosTerminal" };
     private readonly Entry _pickupCode = Input("PosPickupCode");
     private readonly Entry _terminalName = Input("PosTerminalName");
@@ -58,7 +60,7 @@ public sealed partial class ShopPosView : ShopFinancePage
     private bool CanRefund => _permissions.Contains("pos.refund", StringComparer.Ordinal);
     private bool CanOverride => _permissions.Contains("pos.price_override", StringComparer.Ordinal);
     private bool CanClose => _permissions.Contains("pos.close", StringComparer.Ordinal);
-    private readonly Queue<string> _scans = new();
+    private readonly Queue<PosScanFrame> _scans = new();
     private readonly Dictionary<string, PosProduct> _knownBarcodes = new(StringComparer.Ordinal);
     private readonly PosCashQueue _cashQueue = new(Path.Combine(FileSystem.AppDataDirectory, "PosCashQueue"));
     private PosSaleScope _saleScope;
@@ -83,7 +85,7 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     public ShopPosView(ShopRegistrationService service, IShopService direct,
         IShopContext customerShop = null, Services.Identity.CustomerContext customerContext = null)
-        : base(service, direct, "shop-pos", "门店 POS")
+        : base(service, direct, "shop-pos", "门店 POS", paginated:false)
     {
         _posService = service;
         _customerShop = customerShop;
@@ -96,7 +98,8 @@ public sealed partial class ShopPosView : ShopFinancePage
                 await RunAsync(TerminalChangedAsync);
         };
         _barcode.Completed += async (_, _) => await SubmitBarcodeAsync();
-        _member.TextChanged += (_, _) => { _selectedMember = null; _memberStatus.Text = ""; _redeemPoints.Text = ""; };
+        _member.TextChanged += (_, _) => InvalidateMember();
+        _member.Completed += async (_,_)=>await SubmitMemberBarcodeAsync();
         _redeemPoints.TextChanged += (_, _) => RenderCart();
         _coupon.TextChanged += (_, _) => { _selectedCoupon = null; _couponStatus.Text = ""; RenderCart(); };
     }
@@ -125,6 +128,7 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     private void OnCustomerContextChanged()
     {
+        if(_pickupPreviewSession.Code is not null&&_customerContext?.IsCurrent(_pickupPreviewCustomerScope)!=true)ClosePickupPreview();
         if (_catalogShop is null || _closingCatalogPos) return;
         if (_customerContext?.IsCurrent(_customerScope) == true &&
             _customerShop?.CurrentShopId == _catalogShop && _customerShop.CurrentShop?.IsStaff == true) return;
@@ -141,26 +145,35 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     protected override void OnAppearing()
     {
+        _scannerVisible=true;
         if (_customerContext is not null) _customerContext.Changed += OnCustomerContextChanged;
-        Connectivity.Current.ConnectivityChanged += OnConnectivityChanged;
+        _network.Start(OnConnectivityChanged);
         base.OnAppearing();
         StartQueuePolling();
+        Dispatcher.Dispatch(StartDirectScanner);
     }
 
     protected override void OnDisappearing()
     {
+        CloseReceiptPreview();
+        ClosePickupPreview();
+        _scannerVisible=false;StopDirectScanner();
+        ClosePosAssistance();
         if (_customerContext is not null) _customerContext.Changed -= OnCustomerContextChanged;
         _cameraScanner?.Close();
         CloseElectronicReceipt();
-        Connectivity.Current.ConnectivityChanged -= OnConnectivityChanged;
+        _network.Stop();
         StopQueuePolling();
         base.OnDisappearing();
     }
 
     protected override bool OnBackButtonPressed()
     {
+        if(_receiptPreview is not null){CloseReceiptPreview();return true;}
+        if(_pickupPreviewOverlay is not null){ClosePickupPreview();return true;}
+        if(_posAssistance is not null){ClosePosAssistance();return true;}
         if(_electronicReceiptOverlay is not null){CloseElectronicReceipt();return true;}
-        if(Content is AdminNavigationHost workspace&&workspace.RestorePosChrome())return true;
+        if(RestoreWorkspaceChrome())return true;
         if (_cameraScanner?.IsVisible != true)
         {
             if (_catalogShop is not null) _customerShop?.ClearShop();
@@ -187,6 +200,9 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     protected override void ResetShop()
     {
+        CloseReceiptPreview();
+        ClosePickupPreview();
+        ClosePosAssistance();
         _cameraScanner?.Close();
         _loadingTerminals = true;
         _terminal.ItemsSource = null;
@@ -198,7 +214,9 @@ public sealed partial class ShopPosView : ShopFinancePage
         _permissions = [];
         _syncResult = null;
         _knownBarcodes.Clear();
+        _posFound.Clear();_posProductTiles.Children.Clear();_posStockStatus.IsVisible=false;
         _usingStockCache = false;
+        _stockCacheUnavailable = false;
         _stockPanel.Children.Clear();
         _syncPanel.Children.Clear();
         _scans.Clear();
@@ -211,6 +229,9 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     private void ResetSale()
     {
+        _customerCheckout=null;
+        ResetDirectScanner();
+        _memberScanOnly=false;RefreshMemberScanButton();
         _cart.Clear();
         _overrides.Clear();
         _matches.Children.Clear();
@@ -261,7 +282,6 @@ public sealed partial class ShopPosView : ShopFinancePage
         _permissions = permissions;
         if (!CanOverride) _overrides.Clear();
         RenderCart();
-        await LoadLossAsync(ct);
         var terminals = await Get<PosTerminal[]>("/pos/terminals", ct);
         ct.ThrowIfCancellationRequested();
         var selected = Preferences.Default.Get(TerminalPreference, "");
@@ -271,92 +291,11 @@ public sealed partial class ShopPosView : ShopFinancePage
             (terminals.Length == 1 ? terminals[0] : null);
         _loadingTerminals = false;
         if (SelectedTerminal is { } activeTerminal)
-            Preferences.Default.Set(TerminalPreference, activeTerminal.TerminalKey.ToString("N"));
-        if (_shiftStatus.Parent is Layout oldShift) oldShift.Children.Remove(_shiftStatus);
-        Editor.Children.Add(Pair(Field("终端", _terminal), _shiftStatus));
-        if(FeatureVersion>=38 && !CurrentOperationsShop.Direct && CanWrite &&
-            _permissions.Contains("pos.cashier",StringComparer.Ordinal))
-        {
-            Editor.Children.Add(Heading("核销自提"));
-            Editor.Children.Add(Pair(Field("提货码",_pickupCode),WriteAction("确认核销","PosRedeemPickup",RedeemPickupAsync)));
-            if(OperatingSystem.IsAndroid()||OperatingSystem.IsIOS())
-                Editor.Children.Add(Action("扫提货码","PosScanPickup",ct=>OpenBarcodeCameraAsync(ct,member:false,pickup:true)));
-        }
-        if (Role == "Owner" && CanWrite)
-        {
-            Editor.Children.Add(Pair(Field("新终端名称", _terminalName), Field("仓库 ID", _warehouse)));
-            Editor.Children.Add(Pair(Field("税率（小数）", _tax), Action("登记终端", "PosRegisterTerminal", RegisterTerminalAsync)));
-        }
-        Editor.Children.Add(Field(FeatureVersion >= 27 ? "开班期初现金" : "备用金或实点现金", _cash));
-        Editor.Children.Add(WriteAction("开班", "PosOpenShift", OpenAsync));
-        Editor.Children.Add(Action("查看班次 X/Z", "PosShiftSummary", SummaryAsync));
-        if (CanClose && FeatureVersion >= 27)
-            await AddDrawerControlsAsync(ct);
-        else if (CanClose)
-        {
-            Editor.Children.Add(Field("实点手工扫码", _qrCount));
-            Editor.Children.Add(Field("扫码差异说明", _qrNote));
-            Editor.Children.Add(Pair(WriteAction("关班", "PosCloseShift", CloseAsync),
-                WriteAction("关班后扫码对账", "PosQrReconcile", ReconcileQrAsync)));
-        }
-        Editor.Children.Add(_summaryPanel);
-        AddQueuePanel();
-        if (FeatureVersion >= 29)
-            AddStockPanels();
-        Editor.Children.Add(Heading("购物车"));
-        var find = Action("查找商品", "PosFindProduct", ct => FindAsync(_barcode.Text, false, ct));
-        var barcodeField = Field("商品条码、货号或名称", _barcode);
-        if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
-        {
-            var actions = new HorizontalStackLayout { Spacing = 4, Children =
-                { find, Action("扫一扫", "PosCameraScan", OpenBarcodeCameraAsync) } };
-            var barcodeRow = new Grid { ColumnSpacing = 8, ColumnDefinitions =
-                { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
-            barcodeRow.Add(barcodeField);
-            barcodeRow.Add(actions, 1, 0);
-            Editor.Children.Add(barcodeRow);
-        }
-        else
-            Editor.Children.Add(Pair(barcodeField, find));
-        Editor.Children.Add(_scanStatus);
-        Editor.Children.Add(_matches);
-        Editor.Children.Add(_cartPanel);
-        var findMember = Action("查询会员", "PosFindMember", ct => MemberAsync(false, ct));
-        View memberActions = findMember;
-        if (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
-            memberActions = new HorizontalStackLayout { Spacing = 8, Children =
-                { findMember, Action("扫会员码", "PosScanMember", ct => OpenBarcodeCameraAsync(ct, member: true)) } };
-        Editor.Children.Add(Pair(Field("会员码", _member), memberActions));
-        Editor.Children.Add(WriteAction("登记会员", "PosRegisterMember", ct => MemberAsync(true, ct)));
-        if (FeatureVersion >= 28)
-        {
-            Editor.Children.Add(Text($"获取本店会员码时使用店铺编号 {CurrentOperationsShop.Id}"));
-            _customerPhone.Keyboard = Keyboard.Telephone;
-            Editor.Children.Add(Field("已验证顾客手机号（会员码优先，可留空）", _customerPhone));
-        }
-        Editor.Children.Add(_memberStatus);
-        Editor.Children.Add(Field($"抵扣积分（{PosPointPolicy.PointsPerYuan} 分抵 1 元）", _redeemPoints));
-        Editor.Children.Add(Pair(Field("优惠券码", _coupon), Action("应用优惠券", "PosApplyCoupon", ApplyCouponAsync)));
-        if (CanOverride && CanWrite)
-            Editor.Children.Add(Pair(Field("券面额（有效期 7 天）", _discount), Action("发行单次券", "PosIssueCoupon", IssueCouponAsync)));
-        Editor.Children.Add(_couponStatus);
-        Editor.Children.Add(_total);
-        Editor.Children.Add(WriteAction("结算", "PosPay", PayAsync));
-        Editor.Children.Add(Heading("小票与退货"));
-        Editor.Children.Add(Pair(Field("原单 ID", _receiptId), Action("查询小票", "PosReadReceipt", ReadReceiptAsync)));
-        Editor.Children.Add(_receiptPanel);
-        if (CanRefund)
-        {
-            Editor.Children.Add(Pair(Field("退货行", _returnLine), Field("退货数量", _returnQuantity)));
-            Editor.Children.Add(WriteAction("原单退货", "PosRefund", RefundAsync));
-        }
-        Editor.Children.Add(Heading("小票打印与钱箱"));
-        Editor.Children.Add(Pair(Field("设备", _hardware), Field("纸宽", _paper)));
-        Editor.Children.Add(Field("Windows 打印机名称", _printer));
-        Editor.Children.Add(Pair(Action("打印小票", "PosPrint", PrintAsync), WriteAction("测试钱箱", "PosDrawer", DrawerAsync)));
-        Editor.Children.Add(Action("保存小票 PDF", "PosSavePdf", SavePdfAsync));
+            RememberPreference(TerminalPreference, activeTerminal.TerminalKey.ToString("N"));
+        await BuildPosWorkspaceAsync(ct);
         await LoadShiftAsync(ct);
         EnsurePosViewModeButton();
+        await RestoreCustomerCheckoutAsync(ct);
         await RefreshStockPanelsAsync(ct);
         await RefreshQueuePanelAsync(ct);
     }
@@ -393,7 +332,7 @@ public sealed partial class ShopPosView : ShopFinancePage
         var terminal = await Post<PosTerminalInput, PosTerminal>("/pos/terminals",
             new(key, _terminalName.Text ?? "", warehouse, tax), key.ToString("N"), ct);
         _pending.Remove("terminal");
-        Preferences.Default.Set(TerminalPreference, terminal.TerminalKey.ToString("N"));
+        RememberPreference(TerminalPreference, terminal.TerminalKey.ToString("N"));
         await RefreshAsync(ct);
         Message("终端已登记。");
     }
@@ -407,13 +346,17 @@ public sealed partial class ShopPosView : ShopFinancePage
         _pending.Remove("open");
         _lastShift = _shift.Id;
         ShowCurrentShift();
-        Message("开班成功。");
+        SelectPosSection(0);
+        Message(IsMobilePos?"已开始收银。":"开班成功，可点击“全视图”专注收银。");
     }
 
-    private void ShowCurrentShift() => _shiftStatus.Text = _shift is null ? "未开班" :
-        $"营业中 · 班次 #{_shift.Id} · 收银员 {_shift.OpenedBy}";
+    private void ShowCurrentShift()
+    {
+        _shiftStatus.Text=IsMobilePos?(_shift is null?"未开始收银":"收银中"):_shift is null?"未开班":$"营业中 · 班次 #{_shift.Id}";
+        RefreshPosCheckout();
+    }
 
-    private async Task AddDrawerControlsAsync(CancellationToken ct)
+    private async Task AddDrawerControlsAsync(CancellationToken ct,VerticalStackLayout target)
     {
         var calendar = await Get<PosDayCut>("/pos/day-cut", ct);
         ct.ThrowIfCancellationRequested();
@@ -422,25 +365,27 @@ public sealed partial class ShopPosView : ShopFinancePage
             _businessDay.Date = calendar.BusinessDay.ToDateTime(TimeOnly.MinValue);
             _dayInitialized = true;
         }
-        Editor.Children.Add(Heading("关班与交接班"));
-        Editor.Children.Add(Pair(Field("实点现金", _countedCash), Field("实点扫码", _qrCount)));
-        Editor.Children.Add(Pair(Field("实点银行卡", _countedCard), Field("差异原因（有差异时必填）", _qrNote)));
-        Editor.Children.Add(WriteAction("关班", "PosCloseShift", CloseAsync));
-        Editor.Children.Add(Pair(Field("新班期初现金（留空承接实点）", _nextOpening), Field("调整期初原因", _nextReason)));
-        Editor.Children.Add(Field("接班人 ID（留空为本人）", _nextCashier));
-        Editor.Children.Add(WriteAction("交接班", "PosHandover", HandoverAsync));
-        Editor.Children.Add(Heading("营业日日结"));
-        Editor.Children.Add(Field("营业日", _businessDay));
-        Editor.Children.Add(Pair(WriteAction("生成日结", "PosDayClose", token => ShowDayAsync(true, token)),
+        target.Children.Add(BusinessPageTypography.Section(IsMobilePos?"结束本次收银":"关班与交接班"));
+        target.Children.Add(Pair(Field("实点现金", _countedCash), Field("实点扫码", _qrCount)));
+        target.Children.Add(Pair(Field("实点银行卡", _countedCard), Field("差异原因（有差异时必填）", _qrNote)));
+        target.Children.Add(WriteAction(IsMobilePos?"结束收银": "关班", "PosCloseShift", CloseAsync));
+        var handover=new VerticalStackLayout {Spacing=8};
+        handover.Children.Add(Pair(Field("新班期初现金（留空承接实点）", _nextOpening), Field("调整期初原因", _nextReason)));
+        handover.Children.Add(Field("接班人 ID（留空为本人）", _nextCashier));
+        handover.Children.Add(WriteAction("交接班", "PosHandover", HandoverAsync));
+        target.Children.Add(IsMobilePos?PosSection("更换收银员（可选）",handover,expanded:false):handover);
+        target.Children.Add(BusinessPageTypography.Section("营业日日结"));
+        target.Children.Add(Field("营业日", _businessDay));
+        target.Children.Add(Pair(WriteAction("生成日结", "PosDayClose", token => ShowDayAsync(true, token)),
             Action("查看日结", "PosDayRead", token => ShowDayAsync(false, token))));
-        Editor.Children.Add(Action("导出 CSV", "PosDayCsv", ExportDayAsync));
+        target.Children.Add(Action("导出 CSV", "PosDayCsv", ExportDayAsync));
         if (Role == "Owner")
         {
             _cutover.Text = calendar.Cutover.ToString("HH:mm", CultureInfo.InvariantCulture);
-            Editor.Children.Add(Pair(Field("营业日切换时间（北京时间 HH:mm）", _cutover),
+            target.Children.Add(Pair(Field("营业日切换时间（北京时间 HH:mm）", _cutover),
                 WriteAction("保存日切时间", "PosSaveDayCut", SaveDayCutAsync)));
         }
-        Editor.Children.Add(_dayPanel);
+        target.Children.Add(_dayPanel);
     }
 
     private async Task EnsureCashSyncedAsync(long shift, CancellationToken ct)
@@ -474,7 +419,7 @@ public sealed partial class ShopPosView : ShopFinancePage
         var shift = RequireShift();
         if (FeatureVersion >= 27)
         {
-            var input = await ConfirmDrawerAsync(shift, "确认关班", ct);
+            var input = await ConfirmDrawerAsync(shift, IsMobilePos?"确认结束收银":"确认关班", ct);
             if (input is null) return;
             var fingerprint = ShopRegistrationService.OperationFingerprint(input);
             var requestKey = OperationKey("close", $"{shift}|{fingerprint}");
@@ -494,9 +439,9 @@ public sealed partial class ShopPosView : ShopFinancePage
     {
         _pending.Remove("close");
         _shift = null;
-        _shiftStatus.Text = $"已关班 · 班次 #{shift}";
+        _shiftStatus.Text = IsMobilePos?"本次收银已结束":$"已关班 · 班次 #{shift}";
         await SummaryAsync(ct);
-        Message(WithLossWarnings("关班成功。", warnings));
+        Message(WithLossWarnings(IsMobilePos?"本次收银已结束。":"关班成功。", warnings));
     }
 
     private async Task HandoverAsync(CancellationToken ct)
@@ -645,9 +590,10 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     private async Task SubmitBarcodeAsync()
     {
+        if(SuppressScannerTextSubmit){_barcode.Text="";return;}
         if (_saleScope is null || string.IsNullOrWhiteSpace(_barcode.Text))
             return;
-        _scans.Enqueue(_barcode.Text);
+        _scans.Enqueue(new PosScanFrame(_barcode.Text,_memberScanOnly));
         _barcode.Text = "";
         _barcode.Focus();
         await RunAsync(ScanAsync);
@@ -709,7 +655,9 @@ public sealed partial class ShopPosView : ShopFinancePage
                     return;
                 }
                 _barcode.Text = value;
+                var previousUnits=_cart.Values.Sum(line=>line.Quantity);
                 await SubmitBarcodeAsync();
+                if(IsMobilePos&&_cart.Values.Sum(line=>line.Quantity)>previousUnits)ShowMobileSalePane(true);
             };
             _cameraScanner.CameraError += async _ => await DisplayAlertAsync("扫码",
                 "无法使用相机或读取图片。可从相册选择图片，或取消后手动输入。", "确定");
@@ -728,19 +676,21 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     private async Task RedeemPickupAsync(CancellationToken ct)
     {
-        if(SelectedTerminal is not { } terminal)
-            throw new InvalidOperationException("请选择本店终端。");
-        var receipt=await Post<PosPickupInput,PosPickupResult>("/pos/pickup/redeem",
-            new(_pickupCode.Text??"",terminal.Id),null,ct);
-        _pickupCode.Text="";
-        ShowElectronicReceipt(receipt.OrderNumber,_posService.ElectronicReceiptUrl(CurrentOperationsShop,receipt.ElectronicToken));
+        await PreviewPickupAsync(_pickupCode.Text??"",ct);
     }
 
     private async Task ScanAsync(CancellationToken ct)
     {
-        while (_scans.TryDequeue(out var code))
+        while (_scans.TryDequeue(out var scan))
         {
-            if (FeatureVersion >= 28 && IsLinkedMemberCode(code))
+            var code=scan.Code;
+            if(_pickupPreviewSession.Code is not null)continue;
+            if(PosPickupCode.IsPickup(code))
+            {
+                await PreviewPickupAsync(code,ct);
+                continue;
+            }
+            if (scan.MemberOnly || FeatureVersion >= 28 && scan.IsMemberFor(_selectedMember?.Code))
             {
                 _member.Text = code.ToUpperInvariant();
                 await MemberAsync(false, ct);
@@ -751,8 +701,7 @@ public sealed partial class ShopPosView : ShopFinancePage
     }
 
     private static bool IsLinkedMemberCode(string code) =>
-        code.Length == 32 && code.StartsWith("M-", StringComparison.OrdinalIgnoreCase) &&
-        code.AsSpan(2).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0;
+        PosMemberCode.IsLinked(code);
 
     private async Task FindAsync(string code, bool scanner, CancellationToken ct)
     {
@@ -765,13 +714,12 @@ public sealed partial class ShopPosView : ShopFinancePage
                 path += $"&terminalId={terminal.Id}";
             found = await Get<PosProduct[]>(path, ct);
             _usingStockCache = false;
-            if (FeatureVersion >= 29 && SelectedTerminal is { } onlineTerminal)
-                await _stockCache.RememberAsync(_saleScope, CurrentOperationsShop.Direct, onlineTerminal.Id, found, ct);
         }
         catch (Exception error) when ((scanner || FeatureVersion >= 29) && IsTemporary(error, ct))
         {
             if (FeatureVersion >= 29 && SelectedTerminal is { } cachedTerminal)
             {
+                if (_stockCacheUnavailable) throw new FormatException("本机离线库存缓存不可用，请联网后查找商品。");
                 _usingStockCache = true;
                 found = (await _stockCache.MatchAsync(_saleScope, CurrentOperationsShop.Direct, cachedTerminal.Id, query, ct))
                     .Select(row => row.Product).ToArray();
@@ -780,8 +728,11 @@ public sealed partial class ShopPosView : ShopFinancePage
                 found = _knownBarcodes.TryGetValue(query, out var cached) ? [cached] : [];
         }
         ct.ThrowIfCancellationRequested();
-        _matches.Children.Clear();
-        _scanStatus.Text = _usingStockCache ? "离线库存缓存可能过期，补传时由服务器复核。" : "";
+        if (!_usingStockCache && FeatureVersion >= 29 && SelectedTerminal is { } onlineTerminal)
+            await RememberStockCacheAsync(onlineTerminal, found, ct);
+        ct.ThrowIfCancellationRequested();
+        _scanStatus.Text = _usingStockCache ? "离线库存缓存可能过期，补传时由服务器复核。"
+            : _stockCacheUnavailable ? "本机无法保存离线库存缓存，请保持联网收银。" : "";
         var exact = found.Where(item => string.Equals(item.Barcode, query, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(item.Sku, query, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (scanner && exact.Length == 1)
@@ -793,46 +744,28 @@ public sealed partial class ShopPosView : ShopFinancePage
             return;
         }
         _knownBarcodes.Remove(query);
+        _matches.Children.Clear();_posFound.Clear();
         if (found.Length == 0 || scanner && exact.Length == 0)
             _scanStatus.Text = _usingStockCache ? "离线库存缓存可能过期；缓存中未找到匹配商品。" : "未找到商品。";
         else if (scanner && exact.Length > 1)
             _scanStatus.Text = "条码匹配多个商品，请手工选择。";
-        foreach (var item in found)
-            _matches.Children.Add(Action($"添加 {item.Name} · {Money(item.Price)}", $"PosProduct{item.Id}",
-                _ => { AddProduct(item); return Task.CompletedTask; }));
+        foreach (var item in found)RenderPosProductMatch(item);
+        RefreshPosCategories();
+        if(query=="*"&&!_usingStockCache&&!_stockCacheUnavailable)_scanStatus.Text="快捷商品最多显示 30 项；更多商品请按名称、货号或条码查找。";
+        RefreshPosCheckout();
     }
 
     private void AddProduct(PosProduct item)
     {
+        if(HasCustomerCheckout)throw new FormatException("请先撤回手机清单，再修改本单。");
         _cart[item.Id] = (item, _cart.TryGetValue(item.Id, out var row) ? row.Quantity + 1 : 1);
         if (!_usingStockCache && item.ReorderPoint > 0 && item.Available is { } quantity && quantity < item.ReorderPoint)
             _scanStatus.Text = $"低库存 · {item.Name} · 可用 {quantity:0.####}，阈值 {item.ReorderPoint:0.####}";
         RenderCart();
+        _barcode.Focus();
     }
 
-    private void RenderCart()
-    {
-        _cartPanel.Children.Clear();
-        foreach (var item in _cart.Values)
-        {
-            var remove = Action("减一件", $"PosRemove{item.Product.Id}", _ =>
-            {
-                if (item.Quantity == 1)
-                {
-                    _cart.Remove(item.Product.Id);
-                    _overrides.Remove(item.Product.Id);
-                }
-                else _cart[item.Product.Id] = (item.Product, item.Quantity - 1);
-                RenderCart();
-                return Task.CompletedTask;
-            });
-            View actions = remove;
-            if (CanOverride)
-                actions = Pair(remove, WriteAction("改价", $"PosPriceOverride{item.Product.Id}", ct => OverridePriceAsync(item.Product, ct)));
-            _cartPanel.Children.Add(Pair(Text($"{item.Product.Name} × {item.Quantity} · {Money(UnitPrice(item.Product) * item.Quantity)}"), actions));
-        }
-        _total.Text = $"商品合计 {Money(Subtotal)} · 优惠 {Money(Discount)} · 应收 {Money(Subtotal - Discount)}";
-    }
+    private void RenderCart()=>RenderPosCartRows();
 
     private async Task OverridePriceAsync(PosProduct product, CancellationToken ct)
     {
@@ -853,7 +786,9 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     private async Task MemberAsync(bool create, CancellationToken ct)
     {
-        var code = PosBarcode.Normalize(_member.Text);
+        if(!create){await ReadMemberAsync(ct);return;}
+        InvalidateMember();
+        var code = PosMemberCode.Normalize(_member.Text);
         if (create)
         {
             var key = OperationKey("member", code);
@@ -862,7 +797,7 @@ public sealed partial class ShopPosView : ShopFinancePage
         }
         else
             _selectedMember = await Get<PosMember>("/pos/members/" + Uri.EscapeDataString(code), ct);
-        _memberStatus.Text = $"会员 {_selectedMember.Code} · 积分 {_selectedMember.Balance}";
+        _memberStatus.Text = $"本店会员 {PosMemberCode.Mask(_selectedMember.Code)} · 可用积分 {_selectedMember.Balance}";
     }
 
     private async Task ApplyCouponAsync(CancellationToken ct)
@@ -893,6 +828,7 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     private async Task PayAsync(CancellationToken ct)
     {
+        if(HasCustomerCheckout)throw new FormatException("手机清单尚未收款，请先撤回后再选择线下收款方式。");
         var shift = RequireShift();
         var saleTerminal = SelectedTerminal;
         var saleTarget = CurrentOperationsShop;
@@ -920,7 +856,7 @@ public sealed partial class ShopPosView : ShopFinancePage
         var lines = _cart.Values.OrderBy(row => row.Product.Id)
             .Select(row => new PosSaleLine(row.Product.Id, row.Quantity,
                 _overrides.TryGetValue(row.Product.Id, out var price) ? price : null)).ToArray();
-        var stockOffline = FeatureVersion >= 29 && (_usingStockCache || Connectivity.Current.NetworkAccess == NetworkAccess.None);
+        var stockOffline = FeatureVersion >= 29 && (_usingStockCache || _network.IsOffline);
         if (stockOffline)
         {
             if (method != PosPaymentMethod.Cash || provider != "Manual" || _selectedMember is not null || _selectedCoupon is not null ||
@@ -968,7 +904,7 @@ public sealed partial class ShopPosView : ShopFinancePage
         ApiReceipt receipt;
         if (queueable)
         {
-            var sendNow = !stockOffline && Connectivity.Current.NetworkAccess != NetworkAccess.None &&
+            var sendNow = !stockOffline && !_network.IsOffline &&
                 await PosCashQueue.Sender.WaitAsync(0, ct);
             (ApiReceipt Receipt, bool Permanent) result = default;
             try
@@ -1009,8 +945,10 @@ public sealed partial class ShopPosView : ShopFinancePage
     private void MarkCashPending()
     {
         CompleteCheckout();
-        Message("现金单已保存到本机，等待联网入账。请勿重复开单。");
+        Message(CashPendingNotice);
     }
+
+    private const string CashPendingNotice = "现金单已保存到本机，等待联网入账。请勿重复开单。";
 
     private void CompleteCheckout()
     {
@@ -1103,7 +1041,7 @@ public sealed partial class ShopPosView : ShopFinancePage
         foreach (var line in receipt.Lines)
             _receiptPanel.Children.Add(Text($"{line.ProductName} × {line.Quantity} · {Money(line.Amount)}"));
         _receiptPanel.Children.Add(Text($"优惠 {Money(receipt.Discount)} · 税 {Money(receipt.Tax)} · 合计 {Money(receipt.Amount)}\n"
-            + $"{(receipt.Reference is null ? receipt.Method : "手工扫码")} · 实收 {Money(receipt.Received)} · 找零 {Money(receipt.ChangeDue)} · 累计退款 {Money(receipt.RefundedAmount)}"
+            + $"{(receipt.Provider=="Sandbox"?"模拟付款（未扣真钱）":receipt.Reference is null ? receipt.Method : "手工扫码")} · 实收 {Money(receipt.Received)} · 找零 {Money(receipt.ChangeDue)} · 累计退款 {Money(receipt.RefundedAmount)}"
             + (receipt.Reference is { } reference ? $"\n到账参考号 {reference}" : ""),
             "PosReceiptTotals"));
         if (receipt.ElectronicToken is not null)
@@ -1140,10 +1078,11 @@ public sealed partial class ShopPosView : ShopFinancePage
         CloseElectronicReceipt();
         var close=new Button { Text="关闭",AutomationId="PosCloseElectronicReceipt" };
         close.Clicked+=(_,_)=>CloseElectronicReceipt();
-        var panel=new Border { Padding=24, Margin=20,HorizontalOptions=LayoutOptions.Center,VerticalOptions=LayoutOptions.Center,
-            Content=new VerticalStackLayout {Spacing=12,Children={Heading("电子小票"),
-                Text(caption),Text("顾客可用手机相机扫码查看小票与申请发票。"),
-                ElectronicQr(url),close}} };
+        var layout=new Grid{RowSpacing=12,RowDefinitions=[new(GridLength.Auto),new(GridLength.Star),new(GridLength.Auto)]};
+        layout.Add(new VerticalStackLayout{Spacing=8,Children={BusinessPageTypography.Title("电子小票"),
+            new Label{Text=caption,FontSize=13},new Label{Text="顾客可扫码查看小票与申请发票。",FontSize=12}}});
+        layout.Add(new ScrollView{Content=ElectronicQr(url)},0,1);layout.Add(close,0,2);
+        var panel=new Border {Padding=18,Margin=16,Content=layout};
         panel.SetAppThemeColor(BackgroundColorProperty,Colors.White,Color.FromArgb("#26332B"));
         _electronicReceiptOverlay=new Grid {BackgroundColor=Color.FromArgb("#99000000"),ZIndex=110,Children={panel}};
         PageSurface.Children.Add(_electronicReceiptOverlay);
@@ -1182,26 +1121,32 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     private async Task PrintAsync(CancellationToken ct)
     {
+        var receipt=CurrentPrintReceipt();
+        try
+        {
+            var printer = Printer();
+            await printer.PrintAsync(receipt, ct);
+            Message(printer is FakeReceiptPrinter fake ? $"模拟小票已生成 · {fake.Prints[^1].Length} 字节" : IsMobilePos?"小票数据已发送，请核对实际出纸；不会自动重打。":"小票已发送到 Windows 打印队列。");
+        }
+        catch (Exception error) when (error is ArgumentException or Win32Exception or InvalidOperationException or IOException or TimeoutException or NotSupportedException or PermissionException)
+        {
+            Message($"出纸未确认 · {error.Message}；不会自动重打，请核对打印机后操作。销售入账状态不受打印影响。");
+        }
+    }
+
+    private Receipt CurrentPrintReceipt()
+    {
         var source = _receipt ?? throw new FormatException("请先查询或生成小票。");
         var memberCode = source.MemberCode is { } member ? "***" + member[^Math.Min(3, member.Length)..] : null;
-        var receipt = new Receipt(source.ShopName, source.ReceiptNumber, source.Terminal,
-            source.Cashier.ToString("N")[..8], source.CreatedOnUtc,
+        return new Receipt(source.ShopName, source.ReceiptNumber, source.Terminal,
+            source.Cashier.ToString("N")[..8], new DateTimeOffset(DateTime.SpecifyKind(source.CreatedOnUtc,DateTimeKind.Utc)),
             source.Lines.Select(line => new eShop.ClientApp.Services.Pos.PosReceiptLine(
                 line.ProductName, line.Quantity, line.UnitPrice, line.Amount, line.Discount)).ToArray(),
             source.Amount + source.Discount, source.Discount, source.Tax, source.Amount,
             [new(Enum.Parse<PosPaymentMethod>(source.Method), source.Amount, source.ChangeDue, source.Reference)],
             source.ChangeDue, memberCode, source.PointsEarned, source.PointsBalance, source.CouponCode, source.PointsRedeemed, source.ClaimCode,
-            source.ElectronicToken is null?null:ElectronicUrl(source),source.ShopAddress,source.ShiftId,source.Received,source.RefundedAmount);
-        try
-        {
-            var printer = Printer();
-            await printer.PrintAsync(receipt, ct);
-            Message(printer is FakeReceiptPrinter fake ? $"模拟小票已生成 · {fake.Prints[^1].Length} 字节" : "小票已发送到 Windows 打印队列。");
-        }
-        catch (Exception error) when (error is ArgumentException or Win32Exception or InvalidOperationException)
-        {
-            Message($"打印失败 · {error.Message}");
-        }
+            source.ElectronicToken is null?null:ElectronicUrl(source),source.ShopAddress,source.ShiftId,source.Received,source.RefundedAmount,
+            string.Equals(source.Provider,"Sandbox",StringComparison.OrdinalIgnoreCase)?PosReceiptKind.SimulatedSale:PosReceiptKind.Sale);
     }
 
     private async Task SavePdfAsync(CancellationToken ct)
@@ -1228,15 +1173,19 @@ public sealed partial class ShopPosView : ShopFinancePage
 
     private IReceiptPrinter Printer()
     {
-        var real = _hardware.SelectedIndex == 1;
-        var options = new PosHardwareOptions(real ? "WindowsSpooler" : "Fake", _printer.Text ?? "",
-            _paper.SelectedIndex == 1 ? 58 : 80, real ? "PrinterPulse" : "Fake");
-        options.Validate();
+        var options=ReadHardwareOptions();
+        if(IsMobilePos&&options.Receipt==ReceiptAdapter.Fake)throw new FormatException("尚未连接打印机，请先到“设备”配置蓝牙或 Wi-Fi。");
         if (_printerOptions != options)
         {
             _printerOptions = options;
             var renderer = new EscPosReceiptRenderer(options);
-            _printerDevice = real ? new WindowsPosPrinter(options.PrinterName, renderer) : new FakeReceiptPrinter(renderer);
+            _printerDevice = options.Receipt switch
+            {
+                ReceiptAdapter.WindowsSpooler=>new WindowsPosPrinter(options.PrinterName,renderer),
+                ReceiptAdapter.Network=>new TcpPosPrinter(options,renderer),
+                ReceiptAdapter.Bluetooth=>CreateMobileBluetoothPrinter(options,renderer),
+                _=>new FakeReceiptPrinter(renderer)
+            };
         }
         return _printerDevice;
     }
@@ -1251,7 +1200,7 @@ public sealed partial class ShopPosView : ShopFinancePage
     }
 
     private long RequireShift() => _shift is { } shift && shift.TerminalId == SelectedTerminal?.Id
-        ? shift.Id : throw new FormatException("请先在当前终端开班。");
+        ? shift.Id : throw new FormatException(IsMobilePos?"请先在“营业”中开始本人的收银记录。":"请先在当前终端开班。");
 
     private static Entry Input(string id, bool numeric = false) => new() { AutomationId = id, Keyboard = numeric ? Keyboard.Numeric : Keyboard.Default };
 

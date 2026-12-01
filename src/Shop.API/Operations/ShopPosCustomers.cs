@@ -24,12 +24,12 @@ internal static partial class ShopPos
         """;
 
     private static async Task BindPosCustomerAsync(NpgsqlConnection db, NpgsqlTransaction tx, PosSaleInput input,
-        long orderId, long? member, Guid actor, Guid? verifiedPhone, CancellationToken ct)
+        long orderId, long? member, Guid actor, Guid? verifiedPhone, CancellationToken ct,string? customerSource=null)
     {
         Guid? person = input.MemberCode is not null && member is { } memberId
             ? await db.ExecuteScalarAsync<Guid?>(Cmd("SELECT PersonId FROM dbo.MemberPointAccount WHERE Id=@memberId", new { memberId }, tx, ct))
             : null;
-        var source = person.HasValue ? "Member" : "VerifiedPhone";
+        var source = customerSource ?? (person.HasValue ? "Member" : "VerifiedPhone");
         person ??= verifiedPhone;
         var customer = person is { } id ? await CustomerIdAsync(db, tx, id, ct) : null;
         var claim = customer.HasValue ? (Guid?)null : Guid.NewGuid();
@@ -70,6 +70,7 @@ internal static partial class ShopPos
 
     private static async Task<PosMemberIdentity> GetOrEnrollMemberAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid person, CancellationToken ct)
     {
+        if(person==Guid.Empty)throw Invalid("必须先成为平台会员，才能加入本店会员。");
         var existing = await db.QuerySingleOrDefaultAsync<PosMemberIdentity>(Cmd(
             "SELECT MemberCode,dbo.member_point_expire(Id) Balance FROM dbo.MemberPointAccount WHERE PersonId=@person", new { person }, tx, ct));
         if (existing is not null)
@@ -90,9 +91,9 @@ internal static partial class ShopPos
         var person = await db.ExecuteScalarAsync<Guid?>(Cmd(
             "SELECT GlobalPersonId FROM dbo.ShopOrder WHERE Id=@order", new { order }, tx, ct));
         if (person is null) return;
-        var member = await GetOrEnrollMemberAsync(db, tx, person.Value, ct);
-        var account = (await FindMemberAsync(db, tx, member.MemberCode, ct))!.Value;
-        await PostPointsAsync(db, tx, account, order, payment, earned, 0, ct);
+        var account = await db.ExecuteScalarAsync<long?>(Cmd("SELECT Id FROM dbo.MemberPointAccount WHERE PersonId=@person",new{person},tx,ct));
+        if(account is null)return; // A purchase never opts the platform customer into shop marketing.
+        await PostPointsAsync(db, tx, account.Value, order, payment, earned, 0, ct);
         await Audit(db, tx, person.Value, "OnlineLoyalty", payment, "Earn", new { order, earned }, ct);
     }
 
@@ -175,6 +176,71 @@ internal static partial class ShopPos
     }
 
     private sealed record CustomerShift(Guid Cashier, long ShiftId);
+
+    internal static async Task<ShopMemberConsumptionPlan> MemberConsumptionPlanAsync(NpgsqlConnection db,bool owner,CancellationToken ct)
+    {
+        var plan=await db.QuerySingleAsync<ShopMemberConsumptionPlan>(Cmd("""
+            SELECT GlobalShopId ShopId,MemberPlanEnabled Enabled,MemberPlanName Name,
+                MemberConsumptionTerms ConsumptionTerms,MemberPlanVersion Version FROM dbo.ShopInstance WHERE Id=1
+            """,null,null,ct));
+        return owner||plan.Enabled?plan:new(plan.ShopId,false,"","",0);
+    }
+
+    internal static async Task<ShopMemberConsumptionPlan> SaveMemberConsumptionPlanAsync(NpgsqlConnection db,Guid actor,
+        ShopMemberConsumptionPlanWrite input,CancellationToken ct)
+    {
+        var name=input.Name?.Trim()??"";var terms=input.ConsumptionTerms?.Trim()??"";
+        if(name.Length>120||terms.Length>8000||input.ExpectedVersion<0||input.Enabled&&name.Length==0)
+            throw Invalid("请填写计划名称；名称最多120字，消费条款最多8000字。");
+        await using var tx=await db.BeginTransactionAsync(ct);
+        await ShopOperationGate.EnsureWritableAsync(db,tx,ct);
+        var before=await db.QuerySingleAsync<ShopMemberConsumptionPlan>(Cmd("""
+            SELECT GlobalShopId ShopId,MemberPlanEnabled Enabled,MemberPlanName Name,
+                MemberConsumptionTerms ConsumptionTerms,MemberPlanVersion Version FROM dbo.ShopInstance WHERE Id=1 FOR UPDATE
+            """,null,tx,ct));
+        if(before.Version!=input.ExpectedVersion)throw Conflict("计划已更新，请刷新后重试。","stale_version");
+        await db.ExecuteAsync(Cmd("""
+            UPDATE dbo.ShopInstance SET MemberPlanEnabled=@Enabled,MemberPlanName=@name,
+                MemberConsumptionTerms=@terms,MemberPlanVersion=MemberPlanVersion+1 WHERE Id=1
+            """,new{input.Enabled,name,terms},tx,ct));
+        var after=before with{Enabled=input.Enabled,Name=name,ConsumptionTerms=terms,Version=before.Version+1};
+        await ShopAuditWriter.WriteAsync(db,tx,"ShopMemberConsumptionPlan",Guid.NewGuid(),"Update",actor,before,after,ct);
+        await tx.CommitAsync(ct);return after;
+    }
+
+    internal static async Task<CustomerConsumptionPage> CustomerConsumptionAsync(NpgsqlConnection db,Guid person,int page,int size,CancellationToken ct)
+    {
+        if(page<0||page>100000||size is <1 or >50)throw Invalid("分页参数无效。");
+        const string owned="""
+            FROM dbo.ShopOrder o LEFT JOIN dbo.PosPayment p ON p.ShopOrderId=o.Id
+            WHERE o.GlobalPersonId=@person AND (o.PaymentStatus=2 OR p.Id IS NOT NULL
+                OR EXISTS(SELECT 1 FROM dbo.OnlineStockPayment paid WHERE paid.ShopOrderId=o.Id AND paid.Status='Applied'))
+            """;
+        await using var tx=await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead,ct);
+        var shop=await db.QuerySingleAsync<ConsumptionShop>(Cmd("SELECT GlobalShopId Id,Name FROM dbo.ShopInstance WHERE Id=1",null,tx,ct));
+        var total=await db.ExecuteScalarAsync<long>(Cmd("SELECT count(*) "+owned,new{person},tx,ct));
+        var orders=(await db.QueryAsync<CustomerConsumptionOrder>(Cmd("""
+            SELECT o.Id,o.OrderNumber Number,o.CreatedOnUtc,o.CurrencyCode,o.PayableAmount Amount,
+                COALESCE(p.Status,CASE WHEN o.OrderStatus=4 THEN 'Cancelled' ELSE 'Paid' END) Status,o.Channel,
+                COALESCE(p.Provider='Sandbox',false) IsSimulated
+            """+" "+owned+" ORDER BY o.CreatedOnUtc DESC,o.Id DESC LIMIT @size OFFSET @offset",new{person,size,offset=page*size},tx,ct))).ToArray();
+        var items=(await db.QueryAsync<ConsumptionLine>(Cmd("""
+            SELECT i.ShopOrderId OrderId,i.ProductName Name,i.Quantity,i.UnitPrice,i.LineTotal Amount
+            FROM dbo.ShopOrderItem i JOIN dbo.ShopOrder o ON o.Id=i.ShopOrderId
+            WHERE o.GlobalPersonId=@person AND o.Id=ANY(@ids) ORDER BY i.ShopOrderId,i.Id
+            """,new{person,ids=orders.Select(x=>x.Id).ToArray()},tx,ct))).ToLookup(x=>x.OrderId);
+        var returned=(await db.QueryAsync<long>(Cmd("""
+            SELECT DISTINCT r.ShopOrderId FROM dbo.SalesReturn r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId
+            WHERE o.GlobalPersonId=@person AND o.Id=ANY(@ids)
+            """,new{person,ids=orders.Select(x=>x.Id).ToArray()},tx,ct))).ToHashSet();
+        await tx.CommitAsync(ct);
+        return new(shop.Id,shop.Name,page,size,total,orders.Select(order=>order with{
+            HasReturns=returned.Contains(order.Id),
+            CreatedOnUtc=DateTime.SpecifyKind(order.CreatedOnUtc,DateTimeKind.Utc),
+            Items=items[order.Id].Select(x=>new CustomerConsumptionItem(x.Name,x.Quantity,x.UnitPrice,x.Amount)).ToArray()}).ToArray());
+    }
+    private sealed record ConsumptionShop(int Id,string Name);
+    private sealed record ConsumptionLine(long OrderId,string Name,decimal Quantity,decimal UnitPrice,decimal Amount);
 
     internal static async Task<Guid> ClaimCustomerOrderAsync(NpgsqlConnection db, Guid person, Guid code, CancellationToken ct)
     {
@@ -278,6 +344,25 @@ internal static class PosCustomerEndpoints
             await using var db = await repository(c).OpenAsync(ct);
             return Results.Ok(await ShopPos.EnrollPosMemberAsync(db, Customer(c)!.Value, ct));
         });
+        group.MapGet("/member-plan",async(HttpContext c,CancellationToken ct)=>
+        {await using var db=await repository(c).OpenAsync(ct);return Results.Ok(await ShopPos.MemberConsumptionPlanAsync(db,false,ct));});
+        group.MapGet("/consumption-history",async(HttpContext c,CancellationToken ct,int page=0,int size=20)=>
+        {await using var db=await repository(c).OpenAsync(ct);return Results.Ok(await ShopPos.CustomerConsumptionAsync(db,Customer(c)!.Value,page,size,ct));});
+        group.MapGet("/checkouts",async(HttpContext c,CancellationToken ct)=>
+        {
+            await using var db=await repository(c).OpenAsync(ct);
+            return Results.Ok(await ShopPos.CustomerCheckoutsAsync(db,Customer(c)!.Value,ct));
+        });
+        group.MapPost("/checkouts/{key:guid}/payment-report",async(HttpContext c,Guid key,PosCheckoutPaymentReport input,CancellationToken ct)=>
+        {
+            await using var db=await repository(c).OpenAsync(ct);
+            return Results.Ok(await ShopPos.ReportCustomerPaymentAsync(db,key,Customer(c)!.Value,input,ct));
+        });
+        group.MapPost("/checkouts/{key:guid}/decision",async(HttpContext c,Guid key,PosCheckoutDecision input,CancellationToken ct)=>
+        {
+            await using var db=await repository(c).OpenAsync(ct);
+            return Results.Ok(await ShopPos.DecideCustomerCheckoutAsync(db,key,Customer(c)!.Value,input.Confirm,ct));
+        });
         group.MapPut("/orders/{saleKey:guid}/products/{productId:long}/review",
             async (HttpContext c, Guid saleKey, long productId, PosCustomerReview input, CancellationToken ct) =>
             {
@@ -300,13 +385,13 @@ internal static class ShopPosPhoneResolver
     {
         var services = context.RequestServices;
         var config = services.GetRequiredService<IConfiguration>();
-        var key = config["PosCustomerLookup:Key"];
+        var key = eShop.ServiceDefaults.PosCustomerServiceCredential.Get(config);
         if (string.IsNullOrWhiteSpace(key) || key.Length < 32 ||
-            !Uri.TryCreate(config["PosCustomerLookup:IdentityUrl"], UriKind.Absolute, out var authority)
+            !Uri.TryCreate(config["PosCustomerLookup:IdentityUrl"]??config["Identity:Url"], UriKind.Absolute, out var authority)
             || authority.Scheme is not ("http" or "https"))
             throw new ShopOperationException("手机号验证服务暂不可用，可清空手机号并使用小票认领。", 503, "pos_identity_unavailable");
         using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(authority, "/api/identity/internal/pos-customer"))
-        { Content = JsonContent.Create(new { phone }) };
+        { Content = JsonContent.Create(new { phone=ShopPos.IsPlatformMemberCode(phone)?null:phone,code=ShopPos.IsPlatformMemberCode(phone)?phone:null }) };
         message.Headers.Add("X-Pos-Customer-Key", key);
         try
         {
@@ -321,5 +406,18 @@ internal static class ShopPosPhoneResolver
         catch (HttpRequestException) { }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
         throw new ShopOperationException("手机号验证服务暂不可用，可清空手机号并使用小票认领。", 503, "pos_identity_unavailable");
+    }
+
+    internal static async Task NotifyAsync(HttpContext context,string code,PosCustomerCheckout checkout,CancellationToken ct)
+    {
+        var config=context.RequestServices.GetRequiredService<IConfiguration>();
+        var authority=config["PosCustomerLookup:IdentityUrl"]??config["Identity:Url"];
+        if(!Uri.TryCreate(authority,UriKind.Absolute,out var uri))throw new ShopOperationException("清单已保存，客户通知暂不可用，请用原请求重试。",503,"pos_identity_unavailable");
+        using var request=new HttpRequestMessage(HttpMethod.Post,new Uri(uri,"/api/identity/internal/pos-customer/notice"))
+        {Content=JsonContent.Create(new{code,checkout.ShopId,checkout.CheckoutKey,checkout.ExpiresOnUtc})};
+        request.Headers.Add("X-Pos-Customer-Key",eShop.ServiceDefaults.PosCustomerServiceCredential.Get(config));
+        using var budget=CancellationTokenSource.CreateLinkedTokenSource(ct);budget.CancelAfter(TimeSpan.FromSeconds(3));
+        using var response=await Client.SendAsync(request,budget.Token);
+        if(!response.IsSuccessStatusCode)throw new ShopOperationException("清单已保存，但通知失败，请核对现有清单后重试，勿重复收款。",503,"pos_identity_unavailable");
     }
 }

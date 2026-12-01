@@ -2,11 +2,12 @@ using System.Text.Json.Serialization;
 using eShop.ClientApp.Models.Basket;
 using eShop.ClientApp.Models.Catalog;
 using eShop.ClientApp.Models.Orders;
-using eShop.ClientApp.Models.Token;
 using eShop.ClientApp.Models.Shops;
+using eShop.ClientApp.Models.Token;
 
 namespace eShop.ClientApp.Services;
 
+[JsonSerializable(typeof(eShop.ClientApp.Services.Shops.PublicMallPage))]
 [JsonSourceGenerationOptions(
     PropertyNameCaseInsensitive = true,
     NumberHandling = JsonNumberHandling.AllowReadingFromString)]
@@ -107,6 +108,9 @@ namespace eShop.ClientApp.Services;
 [JsonSerializable(typeof(List<eShop.ClientApp.Services.Shops.CustomerRoleSummary>))]
 [JsonSerializable(typeof(PlatformLogPage))]
 [JsonSerializable(typeof(CustomerStatusChange))]
+[JsonSerializable(typeof(CustomerRolesChange))]
+[JsonSerializable(typeof(CustomerRoleEditor))]
+[JsonSerializable(typeof(List<ShopDistrictOption>))]
 [JsonSerializable(typeof(CustomerStatusResult))]
 [JsonSerializable(typeof(CustomerPasswordResetAuthorization))]
 [JsonSerializable(typeof(CustomerPasswordResetResult))]
@@ -151,6 +155,34 @@ namespace eShop.ClientApp.Services;
 [JsonSerializable(typeof(List<ViewModels.AddressBookEntry>))]
 [JsonSerializable(typeof(eShop.ClientApp.Services.Shops.ShopCategoryCopyRequest))]
 [JsonSerializable(typeof(eShop.ClientApp.Services.Shops.ShopCategoryCopyResult))]
+[JsonSerializable(typeof(eShop.ClientApp.Services.Shops.ShopPublicNavigation))]
+[JsonSerializable(typeof(eShop.StoreCommerce.StorePointsAccount))]
+[JsonSerializable(typeof(eShop.Chat.ChatConversation[]))]
+[JsonSerializable(typeof(eShop.Chat.ChatSnapshot))]
+[JsonSerializable(typeof(eShop.Chat.ChatSend))]
+[JsonSerializable(typeof(eShop.Chat.ChatDraft))]
+[JsonSerializable(typeof(eShop.Chat.ChatRecognize))]
+[JsonSerializable(typeof(eShop.Chat.ChatAddressEdit))]
+[JsonSerializable(typeof(eShop.Chat.ChatAddressCandidate))]
+[JsonSerializable(typeof(eShop.Chat.ChatOrder[]))]
+[JsonSerializable(typeof(eShop.Chat.ChatAddressApply))]
+[JsonSerializable(typeof(eShop.Chat.ChatAddressApplied))]
+[JsonSerializable(typeof(eShop.Chat.ContactCode))]
+[JsonSerializable(typeof(eShop.Chat.ContactCodeInput))]
+[JsonSerializable(typeof(eShop.Chat.ContactShareInput))]
+[JsonSerializable(typeof(eShop.Chat.ContactDecision))]
+[JsonSerializable(typeof(eShop.Chat.ContactEntry))]
+[JsonSerializable(typeof(eShop.Chat.ContactEntry[]))]
+[JsonSerializable(typeof(eShop.Chat.ShopContactTarget))]
+[JsonSerializable(typeof(eShop.Chat.ShopContactRequest))]
+[JsonSerializable(typeof(eShop.Chat.MessageDirectoryEntry[]))]
+[JsonSerializable(typeof(eShop.Chat.WitnessStart))]
+[JsonSerializable(typeof(eShop.Chat.WitnessDecision))]
+[JsonSerializable(typeof(eShop.Chat.WitnessCase[]))]
+[JsonSerializable(typeof(eShop.Chat.WitnessReceipt))]
+[JsonSerializable(typeof(System.Text.Json.JsonElement))]
+[JsonSerializable(typeof(Guid))]
+[JsonSerializable(typeof(bool))]
 internal partial class EShopJsonSerializerContext : JsonSerializerContext
 {
 }

@@ -14,6 +14,7 @@ namespace EShop.Maui.Amap;
 /// </summary>
 public class NativeMap : View, INativeMap
 {
+    public bool ShowLocationButton { get; set; } = true;
     public static readonly BindableProperty PinsProperty =
         BindableProperty.Create(
             nameof(Pins),
@@ -113,10 +114,17 @@ public class NativeMap : View, INativeMap
     public event EventHandler<MapPinClickedEventArgs>? PinClicked;
 
     public event EventHandler<Location>? CameraIdle;
+    /// <summary>Device position in WGS-84, independent of the current camera center.</summary>
+    public event EventHandler<Location>? UserLocationChanged;
+    public event EventHandler? LocationFailed;
     public event EventHandler? MapTapped;
+    public event EventHandler<bool>? RegionStatusChanged;
+    internal void NotifyRegionStatus(bool ready)=>RegionStatusChanged?.Invoke(this,ready);
 
     internal void NotifyCameraIdle(Location center) => CameraIdle?.Invoke(this, center);
     internal void NotifyMapTapped() => MapTapped?.Invoke(this, EventArgs.Empty);
+    internal void NotifyUserLocationChanged(Location location) => UserLocationChanged?.Invoke(this, location);
+    internal void NotifyLocationFailed() => LocationFailed?.Invoke(this, EventArgs.Empty);
 
     public void NotifyPinClicked(MapPin pin) =>
         PinClicked?.Invoke(this, new MapPinClickedEventArgs(pin));
@@ -140,4 +148,4 @@ public sealed class MapPinClickedEventArgs(MapPin pin) : EventArgs
 }
 
 public sealed record MapPinDetails(string Name, string Summary, string? CoverUrl,
-    bool HasPhone = false, bool HasWechat = false, bool CanNavigate = false);
+    bool HasPhone = false, bool HasWechat = false, bool CanNavigate = false, double BottomInsetDp = 0);

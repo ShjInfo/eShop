@@ -1,0 +1,43 @@
+@page "/maintenance"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@inject WebWorkspaceContext Workspace
+
+<PageTitle>维护 | 街商汇</PageTitle>
+<div class="workspace-page">
+    @if (state.MaintenanceError is { } error)
+    {
+        <section class="workspace-panel"><p role="alert" class="workspace-alert">@error</p><a href="/maintenance">重新核验</a></section>
+    }
+    else if (!state.CanMaintain)
+    {
+        <section class="workspace-panel"><p role="alert">当前账号没有维护权限。</p><a href="/profile">返回我的</a></section>
+    }
+    else
+    {
+        @if (state.IsPlatformAdmin)
+        {
+            <PlatformOpeningPanel HttpContext="@HttpContext" />
+            <PlatformFeeReportPanel Month="@FeeMonth" DistrictId="@FeeDistrict" ShopId="@FeeShop" HttpContext="@HttpContext" />
+        }
+        <section class="workspace-panel">
+            <h2>@(state.IsPlatformAdmin ? "平台维护工作台" : "小区维护工作台")</h2>
+            <p class="workspace-summary">已核验当前账号的@(state.IsPlatformAdmin ? "平台管理员" : "小区团长")权限。</p>
+            @if(state.IsCommunityCaptain){<p class="workspace-muted">从维护菜单进入小区街图促销规则与监督，设置名片临时换肤、团长服务点并查看本区店铺活动。</p>}
+            <p class="workspace-muted">从维护菜单进入对应业务。查询后打开记录，再办理审核、配置或处置；所有提交均需核对并确认，权限与业务状态由真实后端核验。</p>
+        </section>
+    }
+</div>
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+    [SupplyParameterFromQuery] public string? FeeMonth { get; set; }
+    [SupplyParameterFromQuery] public Guid? FeeDistrict { get; set; }
+    [SupplyParameterFromQuery] public int? FeeShop { get; set; }
+    private WebWorkspace state = new();
+    protected override async Task OnInitializedAsync()
+    {
+        state = await Workspace.GetAsync();
+        if (!state.CanMaintain && HttpContext?.Response.HasStarted == false)
+            HttpContext.Response.StatusCode = state.MaintenanceError is null ? 403 : 503;
+    }
+}

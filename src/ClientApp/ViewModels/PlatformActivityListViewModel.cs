@@ -1,9 +1,9 @@
 using System.Collections.ObjectModel;
-using Microsoft.Extensions.Logging;
 using eShop.ClientApp.Models.Shops;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.ViewModels.Base;
+using Microsoft.Extensions.Logging;
 
 namespace eShop.ClientApp.ViewModels;
 

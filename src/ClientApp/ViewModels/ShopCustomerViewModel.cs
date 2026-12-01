@@ -32,14 +32,25 @@ public sealed record ShopCustomerCoupon(string Name, string Code, string Status,
 }
 public sealed record ShopCustomerCouponUse(string OrderNumber, string Discount, string Used, string Restored);
 
-public partial class ShopCustomerViewModel(CustomerContext customers, IShopContext shops, IStoreCommerceService commerce) : ObservableObject
+public partial class ShopCustomerViewModel(CustomerContext customers, IShopContext shops, IStoreCommerceService commerce,
+    eShop.ClientApp.Services.INavigationService navigation = null) : ObservableObject
 {
+    [RelayCommand] private Task CheckoutAsync() => OpenCheckoutAsync(false);
+    [RelayCommand] private Task ViewOrdersAsync() => OpenCheckoutAsync(true);
+    private Task OpenCheckoutAsync(bool orders)
+    {
+        if (!customers.Current.Scope.IsAuthenticated || shops.CurrentShopId is not int shopId) return Task.CompletedTask;
+        return navigation?.NavigateToAsync("StoreCheckout",new Dictionary<string,object>
+            {{"shopId",shopId},{"lockShop",true},{"section",orders?"orders":"cart"}}) ?? Task.CompletedTask;
+    }
     private CancellationTokenSource _request;
     private long _version;
     private bool _active;
     private CustomerContext.Scope _loadedCustomer;
     private ShopDirectoryEntry _loadedShop;
     [ObservableProperty] private string _shopName = "";
+    [ObservableProperty] private long _pointsBalance;
+    [ObservableProperty] private string _pointsMessage = "";
     [ObservableProperty] private string _customerName = "";
     [ObservableProperty] private string _roleText = "";
     [ObservableProperty] private string _message = "";
@@ -79,7 +90,7 @@ public partial class ShopCustomerViewModel(CustomerContext customers, IShopConte
         var scope = customers.Current.Scope; var shop = shops.CurrentShop;
         _loadedCustomer = scope; _loadedShop = shop;
         Orders.Clear(); Coupons.Clear(); CartItems.Clear(); _cart = null; CartTotal = ""; CartMessage = ""; IsCartWorking = false;
-        OrdersMessage = ""; OrdersTotal = ""; WalletMessage = ""; Message = ""; IsWorking = false;
+        OrdersMessage = ""; OrdersTotal = ""; WalletMessage = ""; Message = ""; IsWorking = false;PointsBalance=0;PointsMessage="";
         ShopName = shop?.Name ?? ""; CustomerName = customers.Current.Name;
         RoleText = shop is null ? "" : !scope.IsAuthenticated ? "游客" : shop.Role switch {
             "Owner" => "店主", "Cashier" => "收银员", "Staff" => "店员", "Member" => "会员", "Customer" => "普通客户",
@@ -88,8 +99,9 @@ public partial class ShopCustomerViewModel(CustomerContext customers, IShopConte
         if (!scope.IsAuthenticated) { Message = "登录后可编辑本店购物车、查看订单和券包。"; return; }
         bool Current() => version == _version && !ct.IsCancellationRequested && customers.IsCurrent(scope) && shops.CurrentShopId == shop.Id;
         IsWorking = true;
-        try { await Task.WhenAll(ReadOrders(), ReadWallet(), ReadCart()); }
+        try { await Task.WhenAll(ReadOrders(), ReadWallet(), ReadCart(),ReadPoints()); }
         finally { if (Current()) IsWorking = false; }
+        async Task ReadPoints(){try{var points=await commerce.GetStorePointsAsync(shop.Id,ct);if(!Current())return;PointsBalance=points.Balance;PointsMessage=points.IsMember?"仅限本店使用，抵扣条件由本店结算规则核验。":"您尚未加入本店会员。查看积分、购买和领券不会自动入会。";}catch(OperationCanceledException)when(!Current()){}catch(Exception){if(Current())PointsMessage="本店积分暂时无法加载，请刷新重试。";}}
         async Task ReadOrders()
         {
             try

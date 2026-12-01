@@ -1,6 +1,6 @@
+using System.Text.Json;
 using Dapper;
 using Npgsql;
-using System.Text.Json;
 
 namespace eShop.Shop.API;
 
@@ -13,7 +13,7 @@ public static partial class ShopOpeningStockService
             SELECT a.AfterJson::text FROM dbo.DocumentAudit a JOIN dbo.ShopInstance s ON s.Id=1 AND s.ShopInstanceKey=a.EntityId
             WHERE a.EntityType='InventoryOpeningDraft' AND a.Action='Save' ORDER BY a.Id DESC LIMIT 1
             """, transaction: tx, cancellationToken: ct));
-        return json is null ? null : JsonSerializer.Deserialize<ShopOpeningDraft>(json);
+        return json is null ? null : await AttachBridgeAsync(db,tx,JsonSerializer.Deserialize<ShopOpeningDraft>(json)!,ct);
     }
 
     private static async Task LockDraftAsync(NpgsqlConnection db, NpgsqlTransaction tx, CancellationToken ct)
@@ -36,7 +36,7 @@ public static partial class ShopOpeningStockService
             stored?.GetValueOrDefault(p.Id)?.Quantity, stored?.GetValueOrDefault(p.Id)?.UnitCost,
             stored?.GetValueOrDefault(p.Id)?.Confirmed ?? false)).ToArray();
         var draft = new ShopOpeningDraft(existing?.Revision ?? 0, existing?.OpeningDate ?? DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)),
-            existing?.WarehouseCode ?? "MAIN", lines, existing?.SavedAtUtc,await ReadFinanceAsync(db,tx,existing?.Finance,ct));
+            existing?.WarehouseCode ?? "MAIN", lines, existing?.SavedAtUtc,await ReadFinanceAsync(db,tx,existing?.Finance,ct),existing?.Bridge);
         await tx.CommitAsync(ct);
         return draft;
     }

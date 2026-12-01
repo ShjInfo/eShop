@@ -9,12 +9,14 @@ public sealed partial class ShopPosView
     private readonly PosStockCache _stockCache = new(Path.Combine(FileSystem.AppDataDirectory, "PosStockCache"));
     private readonly VerticalStackLayout _stockPanel = new() { Spacing = 4 };
     private bool _usingStockCache;
+    private bool _stockCacheUnavailable;
+    private readonly Label _posStockStatus = new() {IsVisible=false};
 
-    private void AddStockPanels()
+    private void AddStockPanels(VerticalStackLayout target)
     {
-        Editor.Children.Add(_stockPanel);
+        target.Children.Add(_stockPanel);
         if (Role == "Owner")
-            Editor.Children.Add(WriteAction("设置低库存阈值", "PosSetStockThreshold", SetStockThresholdAsync));
+            target.Children.Add(WriteAction("设置低库存阈值", "PosSetStockThreshold", SetStockThresholdAsync));
     }
 
     private async Task<IReadOnlyList<PosSaleInput>> OutstandingCashAsync(CancellationToken ct)
@@ -27,10 +29,28 @@ public sealed partial class ShopPosView
 
     private async Task EnsureOfflineStockAsync(PosSaleLine[] lines, CancellationToken ct)
     {
+        if (_stockCacheUnavailable) throw new FormatException("本机无法保存离线库存缓存，请联网后收银。");
         var terminal = SelectedTerminal ?? throw new FormatException("请先选择已同步的终端。");
         var outstanding = await OutstandingCashAsync(ct);
         if (!await _stockCache.CoversAsync(_saleScope, CurrentOperationsShop.Direct, terminal.Id, lines, outstanding, ct))
             throw new FormatException("离线库存缓存不足或缺失。缓存可能过期，请减少数量或联网刷新后收款。");
+    }
+
+    private async Task RememberStockCacheAsync(PosTerminal terminal, PosProduct[] products, CancellationToken ct)
+    {
+        try
+        {
+            await _stockCache.RememberAsync(_saleScope, CurrentOperationsShop.Direct, terminal.Id, products, ct);
+            ct.ThrowIfCancellationRequested();
+            // An empty query creates no files and does not prove that writes have recovered.
+            if (products.Any(product => product.TrackInventory.HasValue))
+                _stockCacheUnavailable = false;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            _stockCacheUnavailable = true;
+            System.Diagnostics.Debug.WriteLine($"POS offline stock cache unavailable: {error.GetType().Name}");
+        }
     }
 
     private async Task DebitStockCacheAsync(PosSaleInput sale, bool direct, CancellationToken ct)
@@ -42,6 +62,7 @@ public sealed partial class ShopPosView
 
     private async Task RefreshStockPanelsAsync(CancellationToken ct)
     {
+        _posStockStatus.IsVisible=false;
         if (FeatureVersion < 29 || SelectedTerminal is not { } terminal) return;
         _stockPanel.Children.Clear();
         try
@@ -50,6 +71,8 @@ public sealed partial class ShopPosView
             ct.ThrowIfCancellationRequested();
             if (rows.Length > 0)
             {
+                _posStockStatus.Text=$"有 {rows.Length} 项商品低库存，请到“设备与工具 → 库存预警”查看。";
+                _posStockStatus.IsVisible=true;
                 _stockPanel.Children.Add(Heading("低库存提醒"));
                 foreach (var row in rows)
                     _stockPanel.Children.Add(Text($"{row.Name} · 可用 {row.Available:0.####} / 阈值 {row.ReorderPoint:0.####} · #{row.ProductId}", "PosLowStock"));
@@ -57,6 +80,7 @@ public sealed partial class ShopPosView
         }
         catch (Exception error) when (IsTemporary(error, ct) || error is ShopOperationsRequestException)
         {
+            _posStockStatus.Text="暂无法刷新低库存提醒。";_posStockStatus.IsVisible=true;
             _stockPanel.Children.Add(Text("暂无法刷新低库存提醒。"));
         }
     }

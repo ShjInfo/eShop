@@ -1,3 +1,4 @@
+#nullable enable
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -30,8 +31,10 @@ public sealed class AccountMessagingController(UserManager<ApplicationUser> user
         var access = await Check();
         if (access is not NoContentResult) return access;
         var name = request.UserName?.Trim();
-        if (string.IsNullOrWhiteSpace(name) || name.Length > 256) return BadRequest();
-        var recipient = await users.FindByNameAsync(name);
+        var subject=request.Subject?.Trim();
+        if(string.IsNullOrWhiteSpace(subject)&&string.IsNullOrWhiteSpace(name)||
+            !string.IsNullOrWhiteSpace(subject)&&!string.IsNullOrWhiteSpace(name)||name?.Length>256||subject?.Length>256)return BadRequest();
+        var recipient = !string.IsNullOrWhiteSpace(subject) ? await users.FindByIdAsync(subject) : await users.FindByNameAsync(name!);
         if (recipient is null || recipient.LockoutEnd > DateTimeOffset.UtcNow
             || !await users.IsInRoleAsync(recipient, "Registered") || await users.IsInRoleAsync(recipient, "Guests"))
             return NotFound();
@@ -78,5 +81,5 @@ public sealed class AccountMessagingController(UserManager<ApplicationUser> user
     }
 }
 
-public sealed record MessagingRecipientRequest(string UserName);
+public sealed record MessagingRecipientRequest(string? UserName,string? Subject=null);
 public sealed record MessagingContacts(bool CanSeePlatformUsers,string[] PlatformUsers,string[] SupportUsers);

@@ -1,15 +1,15 @@
+using System.Text.Json;
 using eShop.ClientApp.BasketGrpcClient;
 using eShop.ClientApp.Models.Basket;
+using eShop.ClientApp.Services.Diagnostics;
 using eShop.ClientApp.Services.FixUri;
 using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services.Settings;
 using Google.Protobuf;
 using Grpc.Core;
 using Grpc.Net.Client;
-using System.Text.Json;
 using BasketItem = eShop.ClientApp.Models.Basket.BasketItem;
 using GuestBasketEntry = eShop.ClientApp.Models.Basket.GuestBasketEntry;
-using eShop.ClientApp.Services.Diagnostics;
 
 namespace eShop.ClientApp.Services.Basket;
 

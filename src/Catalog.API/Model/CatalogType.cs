@@ -13,6 +13,9 @@ public class CatalogType
     public int DisplayOrder { get; set; }
 
     public int? ParentId { get; set; }
+    public int? NavigationRow { get; set; }
+    public int? NavigationColumn { get; set; }
+    [MaxLength(32)] public string? NavigationIcon { get; set; }
 
     [Required]
     public string Type { get; set; }

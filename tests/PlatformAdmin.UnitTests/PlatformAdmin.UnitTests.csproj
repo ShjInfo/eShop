@@ -8,6 +8,7 @@
     <Platforms>AnyCPU;ARM32;x64;ARM64</Platforms>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="Fixtures/chat-address.png" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/PlatformAdmin.API/PlatformAdmin.API.csproj" />
     <ProjectReference Include="../../src/ShopHost.Runtime/ShopHost.Runtime.csproj" Aliases="PgRuntime" />
     <ProjectReference Include="../../src/ShopAdmin.API/ShopAdmin.API.csproj" Aliases="HostedShopAdmin" />

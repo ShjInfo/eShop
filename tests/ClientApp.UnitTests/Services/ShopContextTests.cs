@@ -33,7 +33,9 @@ public class ShopContextTests
 
         await catalog.InitializeAsync();
         Assert.IsNotEmpty(catalog.Products);
-        Assert.IsEmpty(handler.Paths);
+        Assert.IsTrue(catalog.Products.All(item => item.ShopId > 0));
+        Assert.AreEqual("/platform-admin-api/api/public/mall/products", handler.Paths.Single());
+        handler.Paths.Clear();
 
         catalog.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = "12" });
         await catalog.InitializeAsync();
@@ -197,8 +199,14 @@ public class ShopContextTests
             var shopId = path.Contains("/12/", StringComparison.Ordinal) ? 12 : 13;
             var title = shopId == 12 ? "A" : "B";
             if (request.Method != HttpMethod.Get) Writes.Add(shopId);
-            var body = path.EndsWith("/directory", StringComparison.Ordinal)
+            var body = path == "/platform-admin-api/api/public/mall/products"
+                ? """{"items":[{"shopId":12,"productId":7,"name":"A","price":10,"currencyCode":"CNY","hasImage":false}],"nextShopId":null,"nextProductId":null}"""
+                : path.EndsWith("/directory", StringComparison.Ordinal)
                 ? $$"""[{"id":12,"name":"A","isStaff":{{(Role is null ? "false" : "true")}},"role":{{System.Text.Json.JsonSerializer.Serialize(Role)}}},{"id":13,"name":"B"}]"""
+                : path.Contains("/api/public/mall/") && path.EndsWith("/navigation") ? "{\"categories\":[],\"brands\":[]}"
+                : path.Contains("/api/public/mall/") && path.EndsWith("/bundles") ? "[]"
+                : path.Contains("/api/public/mall/") && path.EndsWith("/catalog")
+                    ? $$"""{"pageIndex":0,"pageSize":20,"count":1,"data":[{"id":7,"name":"{{title}}","published":true}]}"""
                 : path.EndsWith("/commerce/bundles", StringComparison.Ordinal) ? "[]"
                 : path.EndsWith("/items", StringComparison.Ordinal) && request.Method == HttpMethod.Get && path.Contains("/catalog/")
                     ? $$"""{"pageIndex":0,"pageSize":20,"count":1,"data":[{"id":7,"name":"{{title}}"}]}"""

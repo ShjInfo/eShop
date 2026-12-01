@@ -20,8 +20,7 @@ internal sealed class PosFocusController
     internal PosFocusController(ContentPage page,Grid root,View toolbar,Grid body,View operations,Func<string> identity)
     {
         _page=page;_root=root;_toolbar=toolbar;_body=body;_operations=operations;_identity=identity;
-        CollapseButton=new Button {Text="▲",AutomationId="PosChromeCollapse",FontSize=12,Padding=0,MinimumHeightRequest=0,
-            HeightRequest=18,WidthRequest=72,BackgroundColor=Colors.Transparent,BorderWidth=0,CornerRadius=0};
+        CollapseButton=PageChromeButton.Create(true,"PosChromeCollapse");
         CollapseButton.SetAppThemeColor(Button.TextColorProperty,Color.FromArgb("#155E63"),Colors.White);
         SemanticProperties.SetDescription(CollapseButton,"收起顶栏和导航");
         ToolTipProperties.SetText(CollapseButton,"收起顶栏、TabBar和侧栏");
@@ -35,8 +34,7 @@ internal sealed class PosFocusController
         CollapseButton.Unfocused+=(_,_)=>CollapseButton.Opacity=0;
 #endif
         CollapseButton.Clicked+=(_,_)=>Collapse();
-        _restore=new Button {AutomationId="PosChromeRestore",FontSize=10,Padding=new Thickness(10,0),MinimumHeightRequest=0,HeightRequest=22,
-            BackgroundColor=Colors.Transparent,BorderWidth=0,CornerRadius=0};
+        _restore=PageChromeButton.Create(false,"PosChromeRestore");_restore.FontSize=10;_restore.Padding=new Thickness(10,0);_restore.WidthRequest=-1;
         _restore.SetAppThemeColor(Button.TextColorProperty,Color.FromArgb("#155E63"),Colors.White);
         ToolTipProperties.SetText(_restore,"恢复顶栏、TabBar和侧栏");
         _restore.Clicked+=(_,_)=>Restore();
@@ -69,7 +67,7 @@ internal sealed class PosFocusController
     }
     internal void RefreshIdentity()
     {
-        var name=_identity();_restore.Text=string.IsNullOrWhiteSpace(name)?"街商汇":name;
+        var name=_identity();_restore.Text="▼ "+(string.IsNullOrWhiteSpace(name)?"街商汇":name);
         SemanticProperties.SetDescription(_restore,_restore.Text+"，点击恢复顶栏和导航");
     }
     internal void Collapse()

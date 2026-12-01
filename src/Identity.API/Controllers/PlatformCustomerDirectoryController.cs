@@ -5,32 +5,32 @@ namespace eShop.Identity.API.Controllers;
 [Authorize(Policy = "PlatformAdmin")]
 public sealed class PlatformCustomerDirectoryController(ApplicationDbContext db, UserManager<ApplicationUser> users) : ControllerBase
 {
+    [HttpGet("registration-count")]
+    public async Task<IActionResult> RegistrationCount(DateOnly before, CancellationToken ct)
+    {
+        if (!await IsCurrentPlatformAdminAsync()) return Forbid();
+        if (before.Year < 2000) return BadRequest();
+        Response.Headers.CacheControl = "no-store";
+        var cutoff = new DateTimeOffset(before.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(8)).UtcDateTime;
+        var bindings = await (from user in RegisteredCustomers().Where(u => u.RegisteredAt == null || u.RegisteredAt < cutoff)
+                              join binding in db.AccountPersonBindings on user.Id equals binding.UserId into matches
+                              from binding in matches.DefaultIfEmpty()
+                              select binding == null ? (Guid?)null : binding.PersonGuid).ToArrayAsync(ct);
+        return Ok(new { total = bindings.Length, people = bindings.OfType<Guid>().ToArray() });
+    }
+
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct, int page = 1, int pageSize = 50)
     {
-        var actorId = User.FindFirst("sub")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        var actor = string.IsNullOrWhiteSpace(actorId) ? null : await users.FindByIdAsync(actorId);
-        if (actor is null || actor.LockoutEnd > DateTimeOffset.UtcNow
-            || !await users.IsInRoleAsync(actor, "PlatformAdministrators")
-            || !await users.IsInRoleAsync(actor, "Registered") || await users.IsInRoleAsync(actor, "Guests"))
-            return Forbid();
+        if (!await IsCurrentPlatformAdminAsync()) return Forbid();
         if (page < 1 || pageSize < 1 || pageSize > 100 || page > int.MaxValue / pageSize)
             return BadRequest(new { detail = "分页参数无效，每页最多 100 条。" });
 
         Response.Headers.CacheControl = "no-store";
         var now = DateTimeOffset.UtcNow;
-        var registered = from membership in db.UserRoles
-                         join role in db.Roles on membership.RoleId equals role.Id
-                         where role.NormalizedName == "REGISTERED"
-                         select membership.UserId;
-        var guests = from membership in db.UserRoles
-                     join role in db.Roles on membership.RoleId equals role.Id
-                     where role.NormalizedName == "GUESTS"
-                     select membership.UserId;
         // 与日志、活动两个目录保持同一套分页契约：先算总数，再按稳定排序取当页。
         // 排序必须包含唯一的 Id 作次序键 —— 只按 UserName 排时同名用户顺序不定，翻页会重复或漏行。
-        var eligible = db.Users.AsNoTracking()
-            .Where(user => registered.Contains(user.Id) && !guests.Contains(user.Id));
+        var eligible = RegisteredCustomers();
         var total = await eligible.CountAsync(ct);
         var rows = await (from user in eligible
                           join binding in db.AccountPersonBindings on user.Id equals binding.UserId into bindings
@@ -62,6 +62,28 @@ public sealed class PlatformCustomerDirectoryController(ApplicationDbContext db,
             group=>group.Select(membership=>membership.Name).Where(name=>name!=null).OrderBy(name=>name).ToArray());
         rows=rows.Select(row=>row with{Roles=roles.GetValueOrDefault(row.Id)??[]}).ToList();
         return Ok(new IdentityCustomerPage(rows, total, page, pageSize));
+    }
+
+    private async Task<bool> IsCurrentPlatformAdminAsync()
+    {
+        var actorId = User.FindFirst("sub")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var actor = string.IsNullOrWhiteSpace(actorId) ? null : await users.FindByIdAsync(actorId);
+        return actor is not null && !(actor.LockoutEnd > DateTimeOffset.UtcNow)
+            && await users.IsInRoleAsync(actor, "PlatformAdministrators")
+            && await users.IsInRoleAsync(actor, "Registered") && !await users.IsInRoleAsync(actor, "Guests");
+    }
+
+    private IQueryable<ApplicationUser> RegisteredCustomers()
+    {
+        var registered = from membership in db.UserRoles
+                         join role in db.Roles on membership.RoleId equals role.Id
+                         where role.NormalizedName == "REGISTERED"
+                         select membership.UserId;
+        var guests = from membership in db.UserRoles
+                     join role in db.Roles on membership.RoleId equals role.Id
+                     where role.NormalizedName == "GUESTS"
+                     select membership.UserId;
+        return db.Users.AsNoTracking().Where(user => registered.Contains(user.Id) && !guests.Contains(user.Id));
     }
 
     private static string MaskCardNumber(string number)

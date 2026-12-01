@@ -1,0 +1,28 @@
+@using eShop.WebApp.Services.Operations
+
+<nav class="operations-menu" aria-label="店铺经营功能" data-maintenance-menu>
+    <button type="button" class="maintenance-rail-search" data-maintenance-search-open title="展开并搜索菜单" aria-label="展开并搜索菜单"><WorkspaceMenuIcon Name="search" /></button>
+    <label class="maintenance-menu-search"><input type="search" placeholder="搜索菜单" aria-label="搜索经营菜单" data-maintenance-menu-search autocomplete="off" maxlength="80" /></label>
+    <p class="workspace-muted maintenance-menu-empty" role="status" hidden>没有匹配的菜单</p>
+    <a class="operations-home-link" href="/operations" title="本店工作台" aria-label="本店工作台" aria-current="@(Path=="/operations"?"page":null)"><WorkspaceMenuIcon Name="shops" /><span class="maintenance-menu-text">本店工作台</span></a>
+    @foreach(var group in Groups){
+        <details class="operations-menu-group" open="@(group.Any(m=>IsCurrent(WebOperationCatalog.Url(m.Key)))||Path=="/operations"&&group.Key=="商品管理"||group.Key=="商品管理"&&Path=="/operations/products")">
+            <summary title="@group.Key" aria-label="@group.Key"><WorkspaceMenuIcon Name="@group.Key" /><span class="maintenance-menu-text">@group.Key</span></summary><div>
+                @foreach(var module in group){<a href="@WebOperationCatalog.Url(module.Key)" title="@module.Title" aria-label="@module.Title" aria-current="@(IsCurrent(WebOperationCatalog.Url(module.Key))?"page":null)"><WorkspaceMenuIcon Name="@group.Key" /><span class="maintenance-menu-text">@module.Title</span></a>}
+                @if(group.Key=="商品管理"&&Role=="Owner"){<a href="/operations/products" title="商品图片" aria-label="商品图片" aria-current="@(IsCurrent("/operations/products")?"page":null)"><WorkspaceMenuIcon Name="image" /><span class="maintenance-menu-text">商品图片</span></a>}
+            </div>
+        </details>
+    }
+    @if(Role=="Owner"){
+        <details class="operations-menu-group" open="@Decoration.Any(x=>IsCurrent(x.Path))"><summary title="店铺装修" aria-label="店铺装修"><WorkspaceMenuIcon Name="店铺装修" /><span class="maintenance-menu-text">店铺装修</span></summary><div>
+            @foreach(var item in Decoration){<a href="@item.Path" title="@item.Title" aria-label="@item.Title" aria-current="@(IsCurrent(item.Path)?"page":null)"><WorkspaceMenuIcon Name="@item.Icon" /><span class="maintenance-menu-text">@item.Title</span></a>}
+        </div></details>
+    }
+</nav>
+@code{
+    [Parameter]public string? Role{get;set;}
+    [Parameter]public string Path{get;set;}="";
+    private bool IsCurrent(string path)=>Path==path;
+    private IEnumerable<IGrouping<string,WebOperationModule>> Groups=>WebOperationsNavigation.Groups(Role);
+    private static readonly (string Path,string Title,string Icon)[] Decoration=WebOperationsNavigation.Decoration;
+}

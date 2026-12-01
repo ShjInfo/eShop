@@ -1,8 +1,8 @@
 using Dapper;
-using Npgsql;
-using eShop.Suppliers;
 using eShop.ServiceDefaults;
+using eShop.Suppliers;
 using Microsoft.AspNetCore.Authorization;
+using Npgsql;
 
 namespace eShop.Shop.API;
 

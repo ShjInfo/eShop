@@ -1,0 +1,39 @@
+<article class="service-card @(Detailed?"service-card-full":"")" aria-labelledby="@($"shop-card-title-{Card.Id}")">
+    <header class="service-card-header">
+        <img class="service-card-brand" src="@(Card.LogoDesignId is {} logo?$"/map/shops/{Card.Id}/design-public/logo?v={logo}":"/icons/map-pin-brand.svg")" alt="店铺标志" width="44" height="58" />
+        <div><p class="service-card-eyebrow">街商汇 · @Card.CategoryName</p>
+            @if(Detailed){<h1 id="@($"shop-card-title-{Card.Id}")">@Card.Name</h1>}
+            else{<h2 id="@($"shop-card-title-{Card.Id}")"><a href="@($"/shops/{Card.Id}")">@Card.Name</a></h2>}
+        </div>
+        <span class="service-card-status @(Card.IsOpen?"open":"rest")">@(Card.IsOpen?"营业中":"休息中")</span>
+    </header>
+    <div class="service-card-body">
+        <dl><dt>店铺地址</dt><dd>@Card.Address</dd></dl>
+        @if(!Card.IsOpen){<p class="service-card-note">@(Card.BusinessHoursMessage??"本店休息中，仍可下单，营业后处理。")</p>}
+        @if(Detailed&&!string.IsNullOrWhiteSpace(Card.Introduction)){<h2>店铺介绍</h2><p class="service-card-description">@Card.Introduction</p>}
+        @if(Detailed&&!string.IsNullOrWhiteSpace(Card.Announcement)){<h2>店铺公告</h2><p class="service-card-description">@Card.Announcement</p>}
+        @if(Detailed){
+            <h2>联系方式</h2><p class="service-card-note">平台推荐使用私信留言，便于双方保存和查看沟通记录。</p>
+            @if(!string.IsNullOrWhiteSpace(Card.Phone)){<dl><dt>公开电话</dt><dd>@Card.Phone</dd></dl>}
+            @if(!string.IsNullOrWhiteSpace(Card.WeChatId)){<dl><dt>公开微信</dt><dd>@Card.WeChatId</dd></dl>}
+        }
+        @ChildContent
+        @if(Detailed&&Card.LeafletDesignId is {} leaflet){<section><h2>店铺宣传页</h2><a href="@($"/map/shops/{Card.Id}/design-public/leaflet?v={leaflet}")" target="_blank" rel="noopener"><img style="max-width:100%;max-height:440px;object-fit:contain" src="@($"/map/shops/{Card.Id}/design-public/leaflet?v={leaflet}")" alt="店铺确认发布的宣传页" loading="lazy" /></a></section>}
+    </div>
+    <footer class="service-card-actions">
+        @if(Card.Latitude is not null&&Card.Longitude is not null){<a class="workspace-button" href="@($"/map?shop={Card.Id}")">在街图查看本店</a>}
+        @if(Detailed){
+            @if(SignedIn){<form action="/context/shop" method="post" data-enhance="false"><AntiforgeryToken /><input type="hidden" name="kind" value="browse" /><input type="hidden" name="shopId" value="@Card.Id" /><input type="hidden" name="returnUrl" value="/" /><button type="submit" class="workspace-button primary">逛这家店</button></form>}
+            else{<a class="workspace-button primary" href="@($"/user/login?returnUrl=%2Fshops%2F{Card.Id}")">登录后逛这家店</a>}
+        }
+        <a class="workspace-button" href="@($"/messages/contact/shop/{Card.Id}")">私信留言 · 平台推荐</a>
+        @if(!Detailed){<a class="workspace-button" href="@($"/shops/{Card.Id}")">查看店铺详情</a>}
+        else{<a class="workspace-button" href="/map">返回街图</a>}
+    </footer>
+</article>
+@code{
+    [Parameter,EditorRequired]public WebPublicShopCard Card{get;set;}=null!;
+    [Parameter]public bool Detailed{get;set;}
+    [Parameter]public bool SignedIn{get;set;}
+    [Parameter]public RenderFragment? ChildContent{get;set;}
+}

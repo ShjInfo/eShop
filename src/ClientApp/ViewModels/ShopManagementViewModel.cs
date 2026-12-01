@@ -1,8 +1,8 @@
+using System.Collections.ObjectModel;
+using eShop.ClientApp.Models.Shops;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.ViewModels.Base;
-using System.Collections.ObjectModel;
-using eShop.ClientApp.Models.Shops;
 
 namespace eShop.ClientApp.ViewModels;
 

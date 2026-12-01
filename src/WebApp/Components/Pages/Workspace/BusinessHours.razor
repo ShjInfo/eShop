@@ -1,0 +1,68 @@
+@page "/operations/business-hours"
+@attribute [Authorize]
+@layout Layout.OperationsLayout
+@inject WebWorkspaceContext Workspace
+@inject WebStoreClient Store
+@inject WebStoreContext Context
+@inject WebStoreForms Forms
+
+<PageTitle>店铺作息 | 街商汇</PageTitle>
+<div class="workspace-page business-hours-page">
+    <header class="workspace-page-heading"><h1>店铺作息</h1><a href="/operations">返回经营</a></header>
+    @if (error is not null)
+    { <section class="workspace-panel"><p class="workspace-alert" role="alert">@error</p></section> }
+    else if (hours is not null)
+    {
+        <section class="workspace-panel">
+            <h2>@scope!.ShopName</h2>
+            @if (Saved) { <p role="status">作息已保存。</p> }
+            <p>休息时仍允许浏览和下单，客户会看到“本店休息中，仍可下单，营业后处理。”</p>
+            <form method="post" action="/operations/business-hours/save" data-enhance="false" class="store-form" data-hours-editor>
+                <AntiforgeryToken />
+                <input type="hidden" name="Token" value="@Forms.Protect(scope, "business-hours", hours.Revision)" />
+                <input type="hidden" name="EditorVersion" value="2" />
+                <label><input type="checkbox" name="Enabled" value="true" checked="@hours.Enabled" /> 按作息时间营业</label>
+                <label for="hours-zone">店铺时区</label><input id="hours-zone" name="TimeZoneId" maxlength="100" value="@hours.TimeZoneId" required />
+                <p class="workspace-muted">中国使用 Asia/Shanghai。关闭作息后沿用原营业开关。</p>
+                <h3>每周作息</h3>
+                <p class="workspace-muted">选择休息、全天营业或指定时段。结束早于开始表示跨午夜；结束选择午夜零点表示营业至次日零点。</p>
+                @for (var day = 0; day < 7; day++)
+                {
+                    <BusinessHoursDayEditor Prefix="@($"Day{day}")" Title="@DayNames[day]" Periods="@(hours.Weekly.FirstOrDefault(item => item.DayOfWeek == day)?.Periods ?? [])" />
+                }
+                <h3>指定日期例外</h3>
+                <p class="workspace-muted">节假日或临时调整时添加日期。当天设置优先于每周作息和前一天跨午夜的营业时段。</p>
+                <div data-hours-exceptions>
+                    @for (var index = 0; index < hours.Exceptions.Length; index++)
+                    {
+                        var exception = hours.Exceptions[index];
+                        <BusinessHoursDayEditor Prefix="@($"Exception{index}")" Title="日期例外" Periods="@exception.Periods" ExceptionRow="@index.ToString()" Date="@exception.Date" />
+                    }
+                </div>
+                <button type="button" class="workspace-button" data-add-exception>添加日期例外</button>
+                <p data-hours-editor-error class="workspace-alert" role="alert" hidden></p>
+                <button type="submit" class="workspace-button primary" data-hours-save disabled>保存作息</button>
+                <noscript><p role="alert">请启用 JavaScript 后使用时间选择器。</p></noscript>
+                <template data-hours-period-template><BusinessHoursPeriodEditor Prefix="__PREFIX__" Period="@(new("09:00", "18:00"))" /></template>
+                <template data-hours-exception-template><BusinessHoursDayEditor Prefix="Exception__EXCEPTION__" Title="日期例外" ExceptionRow="__EXCEPTION__" /></template>
+            </form>
+        </section>
+    }
+</div>
+@code {
+    [SupplyParameterFromQuery(Name = "saved")] public bool Saved { get; set; }
+    private static readonly string[] DayNames = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    private WebBusinessHours? hours;
+    private WebStoreScope? scope;
+    private string? error;
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            scope = WebBusinessHours.OperationScope(await Workspace.GetAsync(), Context.Account().Subject);
+            hours = await Store.BusinessHoursAsync(scope.ShopId);
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or TaskCanceledException) { error = "暂时无法读取本店作息，请稍后重试。"; }
+    }
+}

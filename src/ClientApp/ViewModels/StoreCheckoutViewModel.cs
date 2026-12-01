@@ -1,8 +1,8 @@
 using System.Collections.ObjectModel;
 using eShop.ClientApp.Services;
-using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services.OpenUrl;
+using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.ViewModels.Base;
 using eShop.StoreCommerce;
 
@@ -12,8 +12,11 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
 {
     private CustomerContext.Scope _cartCustomerScope;
     private int? _requestedShop;
+    [ObservableProperty] private bool _isOrdersMode;
+    public string PageTitle => IsOrdersMode ? "店铺订单" : "购物车结算";
+    partial void OnIsOrdersModeChanged(bool value) => OnPropertyChanged(nameof(PageTitle));
     [ObservableProperty] private bool _isShopLocked;
-    public bool CanChooseShop => !IsShopLocked;
+    public bool CanChooseShop => false;
     partial void OnIsShopLockedChanged(bool value) => OnPropertyChanged(nameof(CanChooseShop));
     private CancellationTokenSource _lifetime=new();
     private StoreCheckoutRequest _pending;
@@ -33,7 +36,13 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     public ObservableCollection<ShopDirectoryEntry> Shops {get;}=[];
     public ObservableCollection<StoreOrder> Orders {get;}=[];
     public ObservableCollection<StoreBundleOption> Bundles {get;}=[];
-    [ObservableProperty] private ShopDirectoryEntry _currentShop;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BusinessHoursNotice))]
+    [NotifyPropertyChangedFor(nameof(HasBusinessHoursNotice))]
+    private ShopDirectoryEntry _currentShop;
+    public string BusinessHoursNotice => CurrentShop is { IsOpen: false } shop
+        ? shop.BusinessHoursMessage ?? "本店休息中，仍可下单，营业后处理。" : "";
+    public bool HasBusinessHoursNotice => BusinessHoursNotice.Length > 0;
     [ObservableProperty] private StoreCart _cart;
     [ObservableProperty] private bool _isWorking;
     [ObservableProperty] private string _message="";
@@ -69,9 +78,12 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     partial void OnAddressChanged(string value)=>OnPropertyChanged(nameof(CanSubmit));
     public override void ApplyQueryAttributes(IDictionary<string,object> query)
     {
+        IsOrdersMode=query.TryGetValue("section",out var section)&&section?.ToString()=="orders";
         _requestedShop=ShopContext.ReadShopId(query);
         IsShopLocked=query.TryGetValue("lockShop",out var locked)&&bool.TryParse(locked?.ToString(),out var value)&&value;
         if(IsShopLocked&&!_requestedShop.HasValue)throw new ArgumentException("本店购物车必须指定所属店铺。");
+        _requestedShop ??= customers?.CurrentShop?.Id;
+        if(_requestedShop.HasValue)IsShopLocked=true;
     }
     public override Task InitializeAsync()
     {
@@ -83,7 +95,7 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
                 if(!IsShopLocked||shop.Id==_requestedShop)Shops.Add(shop);
             var selected=_requestedShop.HasValue?Shops.FirstOrDefault(x=>x.Id==_requestedShop):Shops.Count==1?Shops[0]:null;
             if(selected is not null){if(_verifiedPickupShop!=selected.Id)ClearPickup();CurrentShop=selected;await LoadAsync(ct);}
-            else { ClearReceipt();ClearPickup(); Message=IsShopLocked?"商品所属店铺暂不可访问，请返回商品列表重试。":"请选择要查看购物车和订单的店铺。"; }
+            else { ClearReceipt();ClearPickup(); Message=IsShopLocked?"商品所属店铺暂不可访问，请返回商品列表重试。":"请从街图、商品或订单入口进入本店。"; }
         });
     }
     public void Stop()=>_lifetime.Cancel();
@@ -114,7 +126,7 @@ public partial class StoreCheckoutViewModel(IStoreCommerceService service,IDialo
     {
         if(CurrentShop is null)return;
         Cart=null;Bundles.Clear();CouponInput=PointInput=CampaignCode=TaskGrantCode=TaskInviteCode="";
-        try
+        if (!IsOrdersMode) try
         {
             Cart=await service.GetStoreCartAsync(CurrentShop.Id,ct);
             CouponInput=Cart.CouponCode??"";

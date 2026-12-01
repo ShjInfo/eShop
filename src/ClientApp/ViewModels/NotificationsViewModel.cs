@@ -24,13 +24,22 @@ public partial class NotificationsViewModel : ViewModelBase
     private string _reviewOwnerSubject;
     private Guid? _previewThreadId;
     private string _previewSubject;
+    private bool _composeFromDirectory;
+    private string _directoryRecipient;
+    private Guid? _formalContactId;
+    [ObservableProperty] private bool _isLetterUncertain;
+    [ObservableProperty] private string _draftStatus="";
+    public bool CanEditLetter=>CanInteract&&!IsLetterUncertain;
+    public bool CanRecordLetter=>!IsWorking&&!IsLetterUncertain;
+    public string LetterSendLabel=>IsLetterUncertain?"使用原请求重试":"核对并发送";
+    partial void OnIsLetterUncertainChanged(bool value){OnPropertyChanged(nameof(CanEditLetter));OnPropertyChanged(nameof(CanChangeRecipients));OnPropertyChanged(nameof(CanRecordLetter));OnPropertyChanged(nameof(LetterSendLabel));}
     public NotificationsViewModel(IPlatformMessageService service,IAppEnvironmentService environment,INavigationService navigation,ILocalMessageStore local=null,IShopApplicationLocationService reviewIssues=null):base(navigation)
     {
         this.service=service;this.environment=environment;_local=local??new MemoryLocalMessageStore();_reviewIssues=reviewIssues;
         Conversation.CollectionChanged+=(_,_)=>OnPropertyChanged(nameof(HasConversation));
     }
     public bool HasReviewContext=>_reviewContext is not null;
-    public bool CanChangeRecipients=>CanInteract&&!HasReviewContext;
+    public bool CanChangeRecipients=>CanEditLetter&&!HasReviewContext&&!_formalContactId.HasValue;
     public string ReviewContextTitle=>_reviewContext is {} context?$"当前审核：{context.ShopName}":"";
     public ObservableCollection<PlatformMessage> ReviewMessages {get;}=new();
     [ObservableProperty] private string _reviewMessagesMessage="";
@@ -39,6 +48,10 @@ public partial class NotificationsViewModel : ViewModelBase
         base.ApplyQueryAttributes(query);
         _previewThreadId=query.TryGetValue("previewThreadId",out var thread)&&Guid.TryParse(thread?.ToString(),out var id)?id:null;
         _previewSubject=query.TryGetValue("previewSubject",out var subject)?subject?.ToString():null;
+        _composeFromDirectory=query.TryGetValue("composeFromDirectory",out var compose)&&compose is true;
+        _directoryRecipient=query.TryGetValue("directoryRecipient",out var recipient)?recipient as string:null;
+        _formalContactId=query.TryGetValue("directoryContactId",out var bound)&&Guid.TryParse(bound?.ToString(),out var contact)?contact:null;
+        IsLetterUncertain=false;
         if(query.TryGetValue("reviewMessageContext",out var value)&&value is ReviewMessageContext context&&context.ApplicationId!=Guid.Empty){_reviewContext=context;HasSentReviewSummary=context.SentMessageId.HasValue;}
         NotifyReviewContext();
     }
@@ -80,11 +93,11 @@ public partial class NotificationsViewModel : ViewModelBase
     [ObservableProperty] private string _contactsMessage="";
     [ObservableProperty] private bool _showEmojiPicker;
     [ObservableProperty] private bool _showReplyEmojiPicker;
-    [RelayCommand] private void ToggleEmojis(){if(CanInteract)ShowEmojiPicker=!ShowEmojiPicker;}
+    [RelayCommand] private void ToggleEmojis(){if(CanEditLetter)ShowEmojiPicker=!ShowEmojiPicker;}
     [RelayCommand] private void ToggleReplyEmojis(){if(CanInteract)ShowReplyEmojiPicker=!ShowReplyEmojiPicker;}
     public int InsertEmoji(string emoji,bool reply,int cursor,int selectionLength)
     {
-        if(!CanInteract||reply&&!CanReply||!CommonEmojis.Contains(emoji))return cursor;
+        if(!CanInteract||!reply&&!CanEditLetter||reply&&!CanReply||!CommonEmojis.Contains(emoji))return cursor;
         try
         {
             var result=MessageTextEditing.Insert(reply?ReplyText:LetterText,emoji,cursor,selectionLength);
@@ -124,26 +137,31 @@ public partial class NotificationsViewModel : ViewModelBase
     {
         if(_restoringDraft||IsWorking||_mailbox is null)return;
         _draftSave?.Cancel();_draftSave=new();
+        DraftStatus="待保存";
         _=SaveDraftAfterDelayAsync(_draftSave.Token);
     }
     private async Task SaveDraftAfterDelayAsync(CancellationToken ct)
     {
         try{await Task.Delay(500,ct);await SaveDraftLocallyAsync();}
         catch(OperationCanceledException){}
-        catch(Exception ex){ErrorMessage="草稿本地保存失败："+ex.Message;}
+        catch(Exception ex){DraftStatus="保存失败";ErrorMessage="草稿本地保存失败："+ex.Message;}
     }
     public async Task SaveDraftLocallyAsync()
     {
         if(_mailbox is null||_restoringDraft||!await IsSameAccountAsync())return;
+        if(IsLetterUncertain)return;
+        DraftStatus="保存中…";
         var draft=string.IsNullOrEmpty(RecipientUserName)&&string.IsNullOrEmpty(LetterSubject)&&string.IsNullOrEmpty(LetterText)&&PendingAttachments.Count==0
-            ?null:new SendPlatformMessage(_sendId,RecipientUserName,LetterSubject,LetterText,PendingAttachments.ToArray(),_reviewContext?.ApplicationId);
+            ?null:new SendPlatformMessage(_sendId,RecipientUserName,LetterSubject,LetterText,PendingAttachments.ToArray(),_reviewContext?.ApplicationId,ExpectedSenderSubject:_formalContactId.HasValue?_subject:null,ContactId:_formalContactId);
         if(_reviewContext is {} context)
         {
             if(draft is null){_mailbox.ReviewDrafts.Remove(context.ApplicationId);_mailbox.ReviewDraftSources.Remove(context.ApplicationId);}
             else{_mailbox.ReviewDrafts[context.ApplicationId]=draft;_mailbox.ReviewDraftSources[context.ApplicationId]=_reviewSourceBlocks;}
         }
+        else if(_formalContactId is {} contactId){if(draft is null)_mailbox.ContactLetterDrafts.Remove(contactId);else _mailbox.ContactLetterDrafts[contactId]=draft;}
         else _mailbox.Draft=draft;
         await _local.SaveAsync(_subject,_userName,_mailbox);
+        DraftStatus=_local is MemoryLocalMessageStore?"仅保留本次运行":_local is LocalMessageStore {IsTemporary:true}?"已保存至临时缓存":$"✓ 已保存 {DateTime.Now:HH:mm}";
     }
     [RelayCommand]
     private async Task SaveDraftAsync()
@@ -175,7 +193,7 @@ public partial class NotificationsViewModel : ViewModelBase
         _restoringDraft=true;
         try
         {
-            var draft=_mailbox.Draft;
+            var draft=_formalContactId is {} contactId?_mailbox.ContactLetterDrafts.GetValueOrDefault(contactId):_mailbox.Draft;
             if(_reviewContext is {} context)
             {
                 var stored=_mailbox.ReviewDrafts.GetValueOrDefault(context.ApplicationId);
@@ -194,6 +212,8 @@ public partial class NotificationsViewModel : ViewModelBase
                 RecipientUserName=draft.RecipientUserName;LetterSubject=draft.Subject;LetterText=draft.Text;
                 PendingAttachments.Clear();foreach(var file in draft.Attachments??[])PendingAttachments.Add(file);
                 _sendId=draft.Id;IsComposing=true;OnPropertyChanged(nameof(AttachmentSummary));
+                IsLetterUncertain=_mailbox.PendingLetterIds.Contains(draft.Id);
+                if(IsLetterUncertain)Message="发送结果尚未确认，内容已锁定。请使用原请求重试，不要另写同一封信件。";
             }
         }
         finally{_restoringDraft=false;}
@@ -222,7 +242,7 @@ public partial class NotificationsViewModel : ViewModelBase
     private Guid _sendId=Guid.NewGuid();
     private readonly HashSet<Guid> _selectedInboxIds=[];
     [ObservableProperty] private bool _isRecording;
-    partial void OnIsRecordingChanged(bool value){OnPropertyChanged(nameof(CanInteract));OnPropertyChanged(nameof(CanReply));OnPropertyChanged(nameof(CanChangeRecipients));OnPropertyChanged(nameof(CanSendLetter));}
+    partial void OnIsRecordingChanged(bool value){OnPropertyChanged(nameof(CanInteract));OnPropertyChanged(nameof(CanEditLetter));OnPropertyChanged(nameof(CanReply));OnPropertyChanged(nameof(CanChangeRecipients));OnPropertyChanged(nameof(CanSendLetter));}
     public int SelectedInboxCount=>_selectedInboxIds.Count;
     public void SelectInbox(Guid id,bool selected)
     {if(selected)_selectedInboxIds.Add(id);else _selectedInboxIds.Remove(id);OnPropertyChanged(nameof(SelectedInboxCount));}
@@ -262,7 +282,7 @@ public partial class NotificationsViewModel : ViewModelBase
     partial void OnMaxAttachmentBytesChanged(long value)=>OnPropertyChanged(nameof(AttachmentSummary));
     public async Task AddAttachmentAsync(string name,Stream source)
     {
-        if(IsWorking)return;
+        if(IsWorking||IsLetterUncertain)return;
         IsWorking=true;ErrorMessage=Message="";
         try
         {
@@ -281,7 +301,7 @@ public partial class NotificationsViewModel : ViewModelBase
     }
     [RelayCommand]
     private void RemoveAttachment(MessageAttachmentFile file)
-    {if(IsWorking)return;PendingAttachments.Remove(file);_sendId=Guid.NewGuid();OnPropertyChanged(nameof(AttachmentSummary));QueueDraftSave();}
+    {if(!CanEditLetter)return;PendingAttachments.Remove(file);_sendId=Guid.NewGuid();OnPropertyChanged(nameof(AttachmentSummary));QueueDraftSave();}
     public async Task<MessageAttachmentFile> DownloadAttachmentAsync(MessageAttachmentInfo info)
     {
         if(!await IsSameAccountAsync())throw new InvalidOperationException("账号已切换，请重新打开私信。");
@@ -304,7 +324,7 @@ public partial class NotificationsViewModel : ViewModelBase
     partial void OnRecipientUserNameChanged(string value){if(!IsWorking)_sendId=Guid.NewGuid();QueueDraftSave();}
     partial void OnLetterSubjectChanged(string value){if(!IsWorking)_sendId=Guid.NewGuid();QueueDraftSave();}
     partial void OnLetterTextChanged(string value){if(!IsWorking)_sendId=Guid.NewGuid();QueueDraftSave();}
-    private void ClearLetter(){IsComposing=false;RecipientUserName=LetterSubject=LetterText="";PendingAttachments.Clear();OnPropertyChanged(nameof(AttachmentSummary));_sendId=Guid.NewGuid();}
+    private void ClearLetter(){IsLetterUncertain=false;IsComposing=false;RecipientUserName=LetterSubject=LetterText="";PendingAttachments.Clear();OnPropertyChanged(nameof(AttachmentSummary));_sendId=Guid.NewGuid();DraftStatus="";}
     [ObservableProperty] private bool _isWorking;
     [ObservableProperty] private string _errorMessage="";
     [ObservableProperty] private string _message="";
@@ -313,7 +333,7 @@ public partial class NotificationsViewModel : ViewModelBase
     public bool HasConversation=>Conversation.Count>0;
     public bool CanReply=>CanInteract&&SelectedMessage is { IsGroupBuying:false };
     public bool CanInteract=>!IsWorking&&!IsRecording;
-    partial void OnIsWorkingChanged(bool value){OnPropertyChanged(nameof(CanInteract));OnPropertyChanged(nameof(CanReply));OnPropertyChanged(nameof(CanChangeRecipients));OnPropertyChanged(nameof(CanSendLetter));}
+    partial void OnIsWorkingChanged(bool value){OnPropertyChanged(nameof(CanInteract));OnPropertyChanged(nameof(CanEditLetter));OnPropertyChanged(nameof(CanRecordLetter));OnPropertyChanged(nameof(CanReply));OnPropertyChanged(nameof(CanChangeRecipients));OnPropertyChanged(nameof(CanSendLetter));}
     public ObservableCollection<PlatformMessage> Items {get;}=new();
     public ObservableCollection<PlatformMessage> Conversation {get;}=new();
     partial void OnSelectedMessageChanged(PlatformMessage value)=>OnPropertyChanged(nameof(CanReply));
@@ -322,11 +342,34 @@ public partial class NotificationsViewModel : ViewModelBase
     {
         if(_lifetime.IsCancellationRequested){_lifetime.Dispose();_lifetime=new();}
         await RefreshAsync();
-        var requested=_previewThreadId;var expectedSubject=_previewSubject;
-        _previewThreadId=null;_previewSubject=null;
-        if(requested.HasValue&&expectedSubject==_subject&&await IsSameAccountAsync()&&
-            Items.FirstOrDefault(row=>row.ThreadId==requested.Value) is {} message)
-            await OpenAsync(message);
+        var requested=_previewThreadId;var expectedSubject=_previewSubject;var compose=_composeFromDirectory;
+        var recipient = _directoryRecipient;
+        _previewThreadId=null;_previewSubject=null;_composeFromDirectory=false;_directoryRecipient=null;
+        if ((!requested.HasValue && !compose) || _lifetime.IsCancellationRequested || expectedSubject!=_subject
+            || !await IsSameAccountAsync() || _lifetime.IsCancellationRequested) return;
+        if(compose&&_formalContactId.HasValue&&!HasReviewContext)
+        {
+            Compose();
+            if(string.IsNullOrEmpty(RecipientUserName))RecipientUserName=recipient??"已添加的联系人";
+            OnPropertyChanged(nameof(CanChangeRecipients));return;
+        }
+        if (requested.HasValue)
+        {
+            if (Items.FirstOrDefault(row => row.ThreadId == requested.Value) is { } message)
+                await OpenAsync(message);
+            else if (string.IsNullOrWhiteSpace(ErrorMessage))
+                ErrorMessage = "找不到这封信件，请刷新通讯录后重试。";
+        }
+        else if (compose && !HasReviewContext)
+        {
+            Compose();
+            if (string.IsNullOrWhiteSpace(recipient)) return;
+            if (string.IsNullOrWhiteSpace(RecipientUserName) && string.IsNullOrWhiteSpace(LetterSubject)
+                && string.IsNullOrWhiteSpace(LetterText) && PendingAttachments.Count == 0)
+                RecipientUserName = recipient;
+            else if (!string.Equals(RecipientUserName, recipient, StringComparison.OrdinalIgnoreCase))
+                Message = $"当前已恢复原草稿。处理后可重新向 {recipient} 发私信。";
+        }
     }
     public void Stop(){_draftSave?.Cancel();_lifetime.Cancel();}
     private async Task<bool> IsSameAccountAsync()
@@ -429,16 +472,23 @@ public partial class NotificationsViewModel : ViewModelBase
         if(HasReviewContext&&HasSentReviewSummary){ErrorMessage="本次申请的审核问题已汇总发送，无需逐项重复发信。";return;}
         ErrorMessage=Message="";
         var recipients=(RecipientUserName??"").Split(['，',',','/','|'],StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
-        if(recipients.Length==0||recipients.Any(x=>x.Length>256)){ErrorMessage="请填写收件人的用户名，每个用户名最多 256 字。";return;}
+        if(!_formalContactId.HasValue&&(recipients.Length==0||recipients.Any(x=>x.Length>256))){ErrorMessage="请填写收件人的用户名，每个用户名最多 256 字。";return;}
         if(string.IsNullOrWhiteSpace(LetterSubject)||LetterSubject.Trim().Length>500){ErrorMessage="请填写标题（1 至 500 字）。";return;}
         if(string.IsNullOrWhiteSpace(LetterText)||LetterText.Trim().Length>4000){ErrorMessage="请填写内容（1 至 4000 字）。";return;}
+        var wasUncertain=IsLetterUncertain;
         IsWorking=true;
         try
         {
             if(!await IsSameAccountAsync())return;
             await SaveDraftLocallyAsync();
-            var request=new SendPlatformMessage(_sendId,RecipientUserName.Trim(),LetterSubject.Trim(),LetterText.Trim(),PendingAttachments.ToArray(),_reviewContext?.ApplicationId);
-            await service.SendMessageAsync(request,_lifetime.Token);
+            var request=IsLetterUncertain?(_formalContactId is {} bound?_mailbox.ContactLetterDrafts.GetValueOrDefault(bound):HasReviewContext?_mailbox.ReviewDrafts.GetValueOrDefault(_reviewContext.ApplicationId):_mailbox.Draft)
+                :new SendPlatformMessage(_sendId,RecipientUserName.Trim(),LetterSubject.Trim(),LetterText.Trim(),PendingAttachments.ToArray(),_reviewContext?.ApplicationId,ExpectedSenderSubject:_formalContactId.HasValue?_subject:null,ContactId:_formalContactId);
+            if(request is null)throw new InvalidOperationException("原发送请求不可用，请先核对发件记录。");
+            if(_formalContactId is {} boundContact)_mailbox.ContactLetterDrafts[boundContact]=request;
+            else if(_reviewContext is {} reviewContext)_mailbox.ReviewDrafts[reviewContext.ApplicationId]=request;
+            else _mailbox.Draft=request;
+            _mailbox.PendingLetterIds.Add(request.Id);await _local.SaveAsync(_subject,_userName,_mailbox);IsLetterUncertain=true;
+            if(!await service.SendMessageAsync(request,_lifetime.Token))throw new HttpRequestException("发送回执尚未确认。");
             _lifetime.Token.ThrowIfCancellationRequested();
             if(!await IsSameAccountAsync())return;
             var files=new List<MessageAttachmentInfo>();
@@ -446,14 +496,23 @@ public partial class NotificationsViewModel : ViewModelBase
             {var id=Guid.NewGuid();await _local.SaveFileAsync(_subject,_userName,id,file);files.Add(new(id,file.FileName,file.Content.LongLength));}
             var sent=new LocalSentLetter(request.Id,request.RecipientUserName,request.Subject,request.Text,DateTime.UtcNow,files,request.ApplicationId);
             _mailbox.Sent.RemoveAll(x=>x.Id==request.Id);_mailbox.Sent.Insert(0,sent);
-            if(_reviewContext is {} context){_mailbox.ReviewDrafts.Remove(context.ApplicationId);_mailbox.ReviewDraftSources.Remove(context.ApplicationId);HasSentReviewSummary=true;}else _mailbox.Draft=null;
+            _mailbox.PendingLetterIds.Remove(request.Id);
+            if(_reviewContext is {} context){_mailbox.ReviewDrafts.Remove(context.ApplicationId);_mailbox.ReviewDraftSources.Remove(context.ApplicationId);HasSentReviewSummary=true;}else if(_formalContactId is {} boundId)_mailbox.ContactLetterDrafts.Remove(boundId);else _mailbox.Draft=null;
             await _local.SaveAsync(_subject,_userName,_mailbox);
             SentItems.Clear();foreach(var row in _mailbox.Sent)SentItems.Add(row);
-            ClearLetter();Message="私信已发送，并保存到本地发件箱。";
+            ClearLetter();Message="正式信件已发送，并保存到本地发件箱。";
             await RefreshReviewMessagesAsync();
         }
         catch(OperationCanceledException)when(_lifetime.IsCancellationRequested){}
-        catch(Exception ex){ErrorMessage=ex is HttpRequestException or TaskCanceledException?"发送结果未确认，可保持内容不变后重试，不会重复发送。":ex.Message;}
+        catch(Exception ex)
+        {
+            if(!wasUncertain&&ex is MessageDeliveryException {StatusCode:System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Conflict or System.Net.HttpStatusCode.RequestEntityTooLarge or System.Net.HttpStatusCode.UnprocessableEntity}&&_mailbox is not null)
+            {
+                _mailbox.PendingLetterIds.Remove(_sendId);IsLetterUncertain=false;
+                try{await _local.SaveAsync(_subject,_userName,_mailbox);}catch(Exception saveError){DraftStatus="保存失败";ErrorMessage=saveError.Message;}
+            }
+            ErrorMessage=ex is HttpRequestException or TaskCanceledException?"发送结果未确认，可保持内容不变后重试，不会重复发送。":ex.Message;
+        }
         finally{IsWorking=false;}
     }
     [RelayCommand]

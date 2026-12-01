@@ -1,6 +1,6 @@
 using System.Globalization;
-using eShop.Nearby;
 using Dapper;
+using eShop.Nearby;
 using Npgsql;
 
 namespace eShop.PlatformAdmin.API;
@@ -29,13 +29,29 @@ public static class NearbyShopEndpoints
             return Results.BadRequest("附近店铺查询参数无效。");
 
         var sort = query.TryGetValue("sort", out var value) ? value.ToString() : "distance";
+        var keyword=query["q"].ToString().Trim();var openOnly=false;
+        if(keyword.Length>80||query["q"].Count>1||query["openOnly"].Count>1||query.ContainsKey("openOnly")&&!bool.TryParse(query["openOnly"],out openOnly))return Results.BadRequest("搜索条件无效。");
         if (sort is not ("distance" or "rating"))
             return Results.BadRequest("排序方式须为 distance 或 rating。");
         if (!publicListing && !context.Items.ContainsKey(typeof(QuotaMiddleware)) &&
             await PlatformMessageAccess.CheckAsync(context) is { } denied) return denied;
         context.Response.Headers.CacheControl = "no-store";
-        var page = await repository.GetNearbyShopsAsync(lat, lng, radius,
-            category == 0 ? null : category, sort == "rating", take, skip, ct);
+        NearbyShopPage page;
+        if(keyword.Length==0)page=await repository.GetNearbyShopsAsync(lat,lng,radius,category==0?null:category,sort=="rating",take,skip,ct,null,openOnly);
+        else{
+            var runtime=context.RequestServices.GetRequiredService<HostedShopRuntime>();
+            var candidates=await repository.GetNearbyShopsAsync(lat,lng,radius,category==0?null:category,sort=="rating",100,0,ct,null,openOnly);
+            var matches=new System.Collections.Concurrent.ConcurrentDictionary<int,string[]>();
+            var unavailable=0;
+            await Parallel.ForEachAsync(candidates.Items,new ParallelOptions{MaxDegreeOfParallelism=3,CancellationToken=ct},async(shop,token)=>{
+                if((keyword.Contains("抽奖")||keyword.Contains("优惠")||keyword.Contains("促销"))&&(await repository.ReadMapPromotionSettingsAsync(shop.Id,token)).Suppressed)return;
+                if(shop.Name.Contains(keyword,StringComparison.OrdinalIgnoreCase)||shop.CategoryName.Contains(keyword,StringComparison.OrdinalIgnoreCase)){matches[shop.Id]=[];return;}
+                try{var names=await(await runtime.OpenAsync(shop.Id,token)).ReadMatchingPublicProductNamesAsync(keyword,token);if(names.Length>0)matches[shop.Id]=names;}
+                catch(Exception error)when(error is ShopRegistrationException or NpgsqlException or InvalidDataException){Interlocked.Increment(ref unavailable);}
+            });
+            var found=candidates.Items.Where(shop=>matches.ContainsKey(shop.Id)).Select(shop=>shop with{MatchingProducts=matches[shop.Id]}).ToArray();
+            page=new(found.Length,found.Skip(skip).Take(take).ToArray(),candidates.Total>100||unavailable>0);
+        }
         if (publicListing)
             page = page with { Items = page.Items.Select(shop => shop with
                 { Phone = null, WeChatId = null, WeChatQrUrl = null }).ToArray() };
@@ -54,17 +70,18 @@ public static class NearbyShopEndpoints
     }
 }
 
-public sealed record NearbyShopPage(int Total, NearbyShopEntry[] Items);
+public sealed record NearbyShopPage(int Total, NearbyShopEntry[] Items,bool SearchLimited=false);
 
 public sealed record NearbyShopEntry(int Id, string Name, string CategoryName, string Address,
     double Latitude, double Longitude, int DistanceMeters, decimal? Rating, bool IsOpen,
     int DeliveryRadiusMeters, bool SupportsPickup, string? CoverImageUrl,
-    string? Phone = null, string? WeChatId = null, string? WeChatQrUrl = null);
+    string? Phone = null, string? WeChatId = null, string? WeChatQrUrl = null, string? BusinessHoursMessage = null,DateTime? OpenedOnUtc=null)
+{public string[]? MatchingProducts{get;init;}}
 
 public sealed partial class PlatformAdminRepository
 {
     public async Task<NearbyShopPage> GetNearbyShopsAsync(double latitude, double longitude, int radiusMeters,
-        int? categoryId, bool byRating, int take, int skip, CancellationToken ct)
+        int? categoryId, bool byRating, int take, int skip, CancellationToken ct,string? keyword=null,bool openOnly=false)
     {
         const string sql = """
             WITH latest AS (
@@ -80,7 +97,8 @@ public sealed partial class PlatformAdminRepository
                 CASE WHEN s.showphone THEN s.phone END Phone,
                 CASE WHEN s.showwechat THEN s.wechatid END WeChatId,
                 CASE WHEN s.showwechat AND s.wechatqr IS NOT NULL
-                    THEN '/platform-admin-api/api/shops/'||s.id||'/contact/qr' END WeChatQrUrl
+                    THEN '/platform-admin-api/api/shops/'||s.id||'/contact/qr' END WeChatQrUrl,
+                NULL::text BusinessHoursMessage,s.DatabaseProvisionedOnUtc OpenedOnUtc
             FROM dbo.Shop s
             JOIN latest l ON l.ShopId=s.Id AND l.Status=2 AND l.HostingMode='platform'
             JOIN dbo.Person p ON p.Id=s.OwnerId AND p.Active AND NOT p.Deleted
@@ -92,9 +110,17 @@ public sealed partial class PlatformAdminRepository
                 AND (l.Latitude <> 0 OR l.Longitude <> 0);
             """;
         await using var db = new NpgsqlConnection(_connectionString);
-        var rows = await db.QueryAsync<NearbyShopEntry>(new CommandDefinition(sql, new { categoryId }, cancellationToken: ct));
-        var within = rows.Select(shop => (Shop: shop, Distance: Distance(latitude, longitude, shop.Latitude, shop.Longitude)))
-            .Where(item => item.Distance <= radiusMeters).ToArray();
+        var rows = (await db.QueryAsync<NearbyShopEntry>(new CommandDefinition(sql, new { categoryId }, cancellationToken: ct))).ToArray();
+        var hours = await ReadBusinessHoursAsync(rows.Select(shop=>shop.Id).ToArray(),ct);
+        var now = DateTimeOffset.UtcNow;
+        var within = rows.Select(shop =>
+            {
+                var status = ShopBusinessClock.Evaluate(shop.Id,shop.IsOpen,false,hours.GetValueOrDefault(shop.Id)??ShopBusinessHours.Default,now);
+                return (Shop: shop with { IsOpen = status.IsOpen, BusinessHoursMessage = status.Message },
+                    Distance: Distance(latitude, longitude, shop.Latitude, shop.Longitude));
+            })
+            .Where(item => item.Distance <= radiusMeters&&(!openOnly||item.Shop.IsOpen)
+                &&(string.IsNullOrWhiteSpace(keyword)||item.Shop.Name.Contains(keyword,StringComparison.OrdinalIgnoreCase)||item.Shop.CategoryName.Contains(keyword,StringComparison.OrdinalIgnoreCase))).ToArray();
         var ordered = byRating
             ? within.OrderByDescending(item => item.Shop.Rating).ThenBy(item => item.Distance)
             : within.OrderBy(item => item.Distance);

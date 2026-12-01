@@ -1,5 +1,5 @@
-using eShop.ClientApp.Services.Settings;
 using eShop.ClientApp.Services.Diagnostics;
+using eShop.ClientApp.Services.Settings;
 
 namespace eShop.ClientApp.Services;
 
@@ -41,11 +41,12 @@ public class MauiNavigationService : INavigationService
 
     public Task NavigateToAsync(string route, IDictionary<string, object> routeParameters = null)
     {
+        if(route=="Basket")return Basket.CustomerCartNavigation.OpenAsync(this);
         return NavigateAsync(
             shell =>
             {
                 var shellNavigation = new ShellNavigationState(route);
-                if (routeParameters is not null && route is "//Main/Catalog" or "ShopCatalogItem" or "ViewCatalogItem")
+                if (routeParameters is not null && route is "//Main/Catalog" or "//Main/Profile" or "ShopCatalogItem" or "ViewCatalogItem")
                 {
                     // Catalog selections are commands, not retained state to replay after closing a shop.
                     var once = new ShellNavigationQueryParameters();

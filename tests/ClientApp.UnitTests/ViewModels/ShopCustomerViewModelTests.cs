@@ -9,6 +9,36 @@ namespace ClientApp.UnitTests.ViewModels;
 public class ShopCustomerViewModelTests
 {
     [TestMethod]
+    public async Task CheckoutAndOrdersUseCurrentShopAndDoNotNavigateAfterLeavingShop()
+    {
+        var navigation=new ShopNavigation();
+        var (vm,_,shops,_)=Create("Customer",navigation:navigation);
+        await shops.SetShopAsync(1);
+        await vm.CheckoutCommand.ExecuteAsync(null);
+        Assert.AreEqual("StoreCheckout",navigation.Route);
+        Assert.AreEqual(1,navigation.Parameters!["shopId"]);
+        Assert.AreEqual(true,navigation.Parameters["lockShop"]);
+        Assert.AreEqual("cart",navigation.Parameters["section"]);
+        await shops.SetShopAsync(2);
+        await vm.ViewOrdersCommand.ExecuteAsync(null);
+        Assert.AreEqual(2,navigation.Parameters["shopId"]);
+        Assert.AreEqual(true,navigation.Parameters["lockShop"]);
+        Assert.AreEqual("orders",navigation.Parameters["section"]);
+        shops.ClearShop();
+        await vm.CheckoutCommand.ExecuteAsync(null);
+        await vm.ViewOrdersCommand.ExecuteAsync(null);
+        Assert.AreEqual(2,navigation.Calls);
+    }
+    private sealed class ShopNavigation : INavigationService
+    {
+        public string? Route;public IDictionary<string,object>? Parameters;public int Calls;
+        public Task InitializeAsync()=>Task.CompletedTask;
+        public void SetAuthenticationState(bool authenticated){}
+        public Task PopAsync()=>Task.CompletedTask;
+        public Task NavigateToAsync(string route,IDictionary<string,object>? routeParameters=null)
+        {Route=route;Parameters=routeParameters;Calls++;return Task.CompletedTask;}
+    }
+    [TestMethod]
     [DataRow("Owner", "店主")]
     [DataRow("Cashier", "收银员")]
     [DataRow("Customer", "普通客户")]
@@ -144,7 +174,7 @@ public class ShopCustomerViewModelTests
         Assert.IsEmpty(vm.CartItems); Assert.AreEqual("",vm.CartTotal);
         await vm.RemoveCartCommand.ExecuteAsync(old); Assert.IsEmpty(backend.Changes); vm.Deactivate();
     }
-    private static (ShopCustomerViewModel, CustomerContext, ShopContext, Double) Create(string role, bool guest = false)
+    private static (ShopCustomerViewModel, CustomerContext, ShopContext, Double) Create(string role, bool guest = false, INavigationService? navigation=null)
     {
         var customers = new CustomerContext();
         if (!guest) customers.TrySetIdentity(customers.Current.Scope, new() { UserId = "buyer-a", PreferredUsername = "buyer-a" });
@@ -153,7 +183,7 @@ public class ShopCustomerViewModelTests
         var commerce = DispatchProxy.Create<IStoreCommerceService, Double>();
         var backend = (Double)(object)commerce;
         var shops = new ShopContext(directory, customers);
-        return (new(customers, shops, commerce), customers, shops, backend);
+        return (new(customers, shops, commerce,navigation), customers, shops, backend);
     }
     public class Double : DispatchProxy
     {
@@ -167,7 +197,7 @@ public class ShopCustomerViewModelTests
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
             var shop = (int)args![0]!;
-            if (method!.Name == nameof(IShopWorkspaceService.GetStoreDirectoryEntryAsync))
+            if (method!.Name is nameof(IShopWorkspaceService.GetStoreDirectoryEntryAsync) or nameof(IShopWorkspaceService.GetPublicStoreDirectoryEntryAsync))
                 return Task.FromResult(new ShopDirectoryEntry(shop, "店铺" + shop, "", "", false, Role: Role));
             Reads++;
             if(method.Name==nameof(IStoreCommerceService.GetStoreCartAsync)) return Task.FromResult(Cart(shop));

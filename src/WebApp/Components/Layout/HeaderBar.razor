@@ -1,48 +1,50 @@
 @using Microsoft.AspNetCore.Components.Endpoints
+@inject IHttpClientFactory Clients
+@inject WebWorkspaceContext Workspace
 
-<header class="eshop-topbar">
-    <div class="eshop-topbar-inner">
-        <a class="eshop-brand" href="" aria-label="街商汇首页">
-            <img alt="街商汇" src="images/logo-header.png" />
-        </a>
-        <nav class="eshop-topnav" aria-label="Primary">
-            <a class="eshop-topnav-link @(IsCatalog ? "is-current" : "")" href="">Shop all</a>
-        </nav>
-        <div class="eshop-topbar-actions">
-            <UserMenu />
-            <CartMenu />
+<header class="workspace-header">
+    <div class="workspace-header-inner">
+        @if(shopBrand is {} shop){<a class="workspace-brand workspace-shop-brand" href="@($"/?shop={shop.Id}")" aria-label="@($"{shop.Name}主页")"><img alt="@shop.Name" src="@($"/map/shops/{shop.Id}/design-public/logo")" onerror="this.hidden=true;this.nextElementSibling.hidden=false" /><span hidden>@shop.Name</span></a>}
+        else{<link rel="stylesheet" href="/festival/style.css" /><a class="workspace-brand" href="/" aria-label="街商汇首页" data-festival-platform="@(festival?.ChangePlatformMark==true?festival.Theme:null)" data-festival-glyph="@(festival?.ChangePlatformMark==true?eShop.Festivals.PlatformFestivalRules.Glyph(festival.Icon):null)"><img alt="街商汇" src="/images/logo-header.png" /></a>}
+        <WorkspaceNavigation Placement="desktop" />
+        <div class="workspace-header-actions">
+            <UserMenu ShopId="@(shopBrand?.Id??0)">
+            @if(ShowHero||operationShopId.HasValue){<CartMenu EntryShopId="@operationShopId" />}
+            else{<a class="workspace-cart" href="/cart" aria-label="购物车"><img src="/icons/cart.svg" alt="" /></a>}
+            </UserMenu>
         </div>
     </div>
 </header>
 
-<div class="eshop-hero @(IsCatalog ? "is-home" : "") @(IsCompactHero ? "is-compact" : "")">
-    @{
-        var headerImage = IsCatalog ? "images/header-home.webp" : "images/header.webp";
-    }
-    <div class="eshop-hero-media">
-        <img role="presentation" src="@headerImage" />
-    </div>
-    <div class="eshop-hero-content">
-        <div class="eshop-hero-intro">
-            <h1><SectionOutlet SectionName="page-header-title" /></h1>
-            <p><SectionOutlet SectionName="page-header-subtitle" /></p>
+@if (ShowHero)
+{
+    <div class="eshop-hero @(IsCatalog ? "is-home" : "") @(IsCompactHero ? "is-compact" : "")">
+        <div class="eshop-hero-media"><img role="presentation" src="@(IsCatalog ? "images/header-home.webp" : "images/header.webp")" /></div>
+        <div class="eshop-hero-content">
+            <div class="eshop-hero-intro"><h1><SectionOutlet SectionName="page-header-title" /></h1><p><SectionOutlet SectionName="page-header-subtitle" /></p></div>
         </div>
     </div>
-</div>
+}
 
 @code {
-    [CascadingParameter]
-    public HttpContext? HttpContext { get; set; }
-
-    // We can use Endpoint Metadata to determine the page currently being visited
+    private WebPublicShopCard? shopBrand;
+    private eShop.Festivals.PlatformFestival? festival;
+    private int? operationShopId;
+    protected override async Task OnInitializedAsync(){
+        festival=(await WebFestivalCalendar.Read(Clients)).Festival;
+        if(HttpContext is not {} http)return;
+        var shop=0;
+        if(http.Request.Path.Value is "/" or "/catalog")int.TryParse(http.Request.Query["shop"],out shop);
+        else{var path=http.Request.Path.Value?.Split('/',StringSplitOptions.RemoveEmptyEntries);if(path is ["store",_,"product",_] or ["store",_,"bundle",_])int.TryParse(path[1],out shop);}
+        if(http.Request.Path.StartsWithSegments("/operations")){operationShopId=(await Workspace.GetAsync()).OperationShop?.Id;shop=operationShopId??0;}
+        else if(shop<=0&&(http.Request.Path.StartsWithSegments("/profile")||http.Request.Path.StartsWithSegments("/user/orders")||http.Request.Path.Value is "/cart" or "/checkout"))shop=(await Workspace.GetAsync()).BrowseShop?.Id??0;
+        if(shop<=0)return;
+        try{shopBrand=await WebPublicCards.ReadAsync<WebPublicShopCard>(Clients,$"api/public/cards/shops/{shop}");}
+        catch(Exception e)when(e is WebWorkspaceException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException){ }
+    }
+    [Parameter] public bool ShowHero { get; set; } = true;
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
     private Type? PageComponentType => HttpContext?.GetEndpoint()?.Metadata.OfType<ComponentTypeMetadata>().FirstOrDefault()?.Type;
     private bool IsCatalog => PageComponentType == typeof(Pages.Catalog.Catalog);
-    private bool IsItemPage => PageComponentType == typeof(Pages.Item.ItemPage);
-
-    // Pages whose content should sit near the top under a shorter hero band.
-    private bool IsCompactHero =>
-        IsItemPage
-        || PageComponentType == typeof(Pages.Cart.CartPage)
-        || PageComponentType == typeof(Pages.User.Orders)
-        || PageComponentType == typeof(Pages.Checkout.Checkout);
+    private bool IsCompactHero => !IsCatalog;
 }

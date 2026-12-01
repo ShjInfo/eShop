@@ -1,0 +1,13 @@
+.fee-report-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.fee-report-heading h2 { font-size: 16px; font-weight: 400; margin: 0; }
+.fee-report-heading form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.fee-report-heading input { font: inherit; padding: 6px; }
+.fee-report-scroll { max-width: 100%; overflow-x: auto; }
+.fee-report table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.fee-report :is(th,td) { border-bottom: 1px solid #dbe4e0; text-align: right; padding: 8px; white-space: nowrap; }
+.fee-report tr > :first-child { text-align: left; }
+.fee-report tfoot { background: #eff6f2; font-size: 14px; font-weight: 700; }
+.fee-report tfoot > tr > * { border-block: 1px solid #cbdacf; }
+.fee-report-part { margin-top: 20px; }
+.fee-report-part h3, .fee-report-details h4 { font-size: 14px; }
+.fee-report-details { margin-top: 12px; }

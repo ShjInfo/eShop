@@ -431,6 +431,9 @@ namespace eShop.Identity.API.Data.Migrations
                     b.Property<Guid?>("AddressId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AllowPhoneDiscovery")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("CardHolderName")
                         .IsRequired()
                         .HasColumnType("text");
@@ -445,6 +448,24 @@ namespace eShop.Identity.API.Data.Migrations
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("text");
+
+                    b.Property<int>("ContactDiscoveryBudgetCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ContactDiscoveryBudgetDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ContactDiscoveryConsentVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ContactDiscoveryLastRun")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ContactDiscoveryVisibilityVersion")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("DiscoverContacts")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Email")
                         .HasMaxLength(256)

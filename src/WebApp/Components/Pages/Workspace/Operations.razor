@@ -1,0 +1,199 @@
+@page "/operations"
+@attribute [Authorize]
+@layout Layout.OperationsLayout
+@inject WebWorkspaceContext Workspace
+@inject WebWorkspaceClient Client
+@inject eShop.WebApp.Services.Commerce.WebStoreClient StoreClient
+
+<PageTitle>经营 | 街商汇</PageTitle>
+<div class="workspace-page">
+    @if (error is not null)
+    {
+        <section class="workspace-panel"><p class="workspace-alert" role="alert">@error</p><a href="/operations">重新核验</a></section>
+    }
+    else if (!state.CanOperate)
+    {
+        <section class="workspace-panel"><p role="alert">当前账号没有可经营的店铺。</p><a href="/profile">返回我的</a></section>
+    }
+    else if (state.OperationShop is not { } shop)
+    {
+        <section class="workspace-panel"><h2>暂未确定经营店铺</h2><p>系统按账号权限确定本店；请从已有店铺业务入口进入，归属异常时联系平台核对。</p><a class="workspace-button" href="/operations">重新核验</a></section>
+    }
+    else
+    {
+        @if (shop.Role is "Owner" or "Accountant" or "Viewer")
+        {
+            <section class="workspace-panel">
+                <h2>财务期初</h2>
+                @if(openingError is not null){<p class="workspace-alert" role="alert">@openingError</p>}
+                else if(opening is not null){
+                    <p><strong>@(opening.State switch{"Applied"=>"已完成财务开账","Draft"=>"财务期初草稿待确认",_=>"财务期初待办理"})</strong>
+                        @if(opening.OpeningDate is {} date){<span> · 开账日期 @date.ToString("yyyy-MM-dd")</span>}
+                        @if(opening.CurrentPeriod is {} period){<span> · 会计期间 @period.Year-@period.Month.ToString("00")（@(period.Status==0?"开放":"已结账")）</span>}
+                    </p>
+                    @if(opening.State=="Applied"){
+                    <details>
+                        <summary>查看财务期初摘要</summary>
+                        @OpeningSummary()
+                    </details>
+                    }else{
+                        @OpeningSummary()
+                        <ul>@foreach(var pending in opening.Pending){<li>@pending</li>}</ul>
+                    }
+                    <div class="operation-actions">
+                        @if(shop.Role=="Owner"){
+                            <a href="/operations/work/opening?view=reconciliation">库存账实核对</a>
+                            <a class="workspace-button" href="@($"/operations/work/opening?view={(opening.State=="Applied"?"financial-record":"draft")}")">@(opening.State=="Applied"?"查看开账记录":opening.State=="Draft"?"继续办理开账":"开始开账")</a>
+                        }
+                        <a href="@OpeningBalanceUrl">查看期间期初余额</a>
+                        @if(opening.CurrentPeriod is {} current){
+                            <a href="@($"/operations/work/reports?view=trial&year={current.Year}&month={current.Month}")">本期发生与期末余额</a>
+                        }
+                    </div>
+                }
+            </section>
+            <section class="workspace-panel">
+                <h2>经营概览</h2>
+                <form method="get" action="/operations" class="operation-filters">
+                    <label>开始日期<input type="date" name="From" value="@Start.ToString("yyyy-MM-dd")" required /></label>
+                    <label>结束日期<input type="date" name="To" value="@End.ToString("yyyy-MM-dd")" required /></label>
+                    <button class="workspace-button" type="submit">查询</button>
+                </form>
+                <nav class="operation-tabs" aria-label="经营日期">
+                    @foreach(var period in Periods){<a href="@period.Url">@period.Name</a>}
+                </nav>
+                <p class="workspace-muted">人民币，北京时间，按发货和退货确认。销售净额已扣退货，成本沿用原出库成本。订单数为发生销售或退货的订单数，每日去重。</p>
+                @if (reportError is not null){<p role="alert" class="workspace-alert">@reportError</p>}
+                else if (days is not null)
+                {
+                    <div class="workspace-summary">
+                        销售额 @Money(days.Sum(x=>x.Sales)) · 退货额 @Money(days.Sum(x=>x.Returns)) ·
+                        销售净额 @Money(days.Sum(x=>x.NetRevenue)) ·
+                        销售成本 @(CompleteCost?Money(days.Sum(x=>x.NetCost??0)):"待核实") ·
+                        净毛利 @(CompleteCost?Money(days.Sum(x=>x.GrossProfit??0)):"待核实")
+                    </div>
+                    @if(!CompleteCost){<p role="status">存在缺失成本记录，净毛利尚未完整确认。</p>}
+                    <div class="business-daily-table" tabindex="0" role="region" aria-label="本店经营日报">
+                        <table><thead><tr><th>日期</th><th>订单数</th><th>销售额</th><th>退货额</th><th>销售净额</th><th>销售成本</th><th>净毛利</th><th>毛利率</th></tr></thead>
+                        <tbody>@foreach(var day in days){
+                            <tr><th scope="row">@day.Day.ToString("yyyy-MM-dd")</th><td>@day.OrderCount</td>
+                                <td>@Money(day.Sales)</td><td>@Money(day.Returns)</td><td>@Money(day.NetRevenue)</td>
+                                <td>@(day.NetCost is {} cost?Money(cost):"待核实")</td>
+                                <td>@(day.GrossProfit is {} profit?Money(profit):"待核实")</td>
+                                <td>@(day.GrossProfit is {} margin&&day.NetRevenue>0?(margin/day.NetRevenue).ToString("P1",System.Globalization.CultureInfo.InvariantCulture):"—")</td></tr>
+                        }</tbody></table>
+                    </div>
+                    @if(days.All(x=>x.OrderCount==0)){<p class="workspace-muted">所选日期暂无已确认的销售和退货。</p>}
+                }
+                <div class="operation-actions">
+                    <a href="/operations/work/analysis">毛利明细</a>
+                    <a href="/operations/work/funds">资金收支</a>
+                    <a href="/operations/work/open-items?view=receivables">应收未清</a>
+                    <a href="/operations/work/open-items?view=payables">应付未清</a>
+                </div>
+            </section>
+        }
+        @if(shop.Role is "Owner" or "Warehouse" or "Purchaser"){
+        <section class="workspace-panel">
+            <h2>本店待办与库存</h2>
+            @if(shop.Role is "Owner" or "Warehouse"){
+                <a class="workspace-button" href="/operations/work/orders">订单与待发货</a>
+                <a class="workspace-button" href="/operations/work/inventory-reports?view=low">低库存</a>
+            }
+            @if(shop.Role is "Owner" or "Warehouse" or "Purchaser"){
+                <a class="workspace-button" href="/operations/work/purchases">采购与待收货</a>
+                <a class="workspace-button" href="/operations/work/inventory-reports?view=expiry">临期商品</a>
+            }
+        </section>
+        }
+        <section class="workspace-panel"><h2>开始办理业务</h2><p class="workspace-muted">从经营菜单进入商品、订单、收银、进销存和财务。打开具体业务后，菜单会标明当前位置。</p></section>
+    }
+</div>
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+    [SupplyParameterFromQuery] public string? From {get;set;}
+    [SupplyParameterFromQuery] public string? To {get;set;}
+    private DateOnly Start,End;
+    private eShop.Shop.API.ShopBusinessDay[]? days;
+    private string? reportError;
+    private eShop.Shop.API.ShopOpeningHome? opening;
+    private string? openingError;
+    private string OpeningBalanceUrl=>opening?.CurrentPeriod is {} p
+        ?$"/operations/work/accounting?view=opening&year={p.Year}&month={p.Month}"
+        :$"/operations/work/accounting?view=opening&year={(opening?.OpeningDate??Start).Year}&month={(opening?.OpeningDate??Start).Month}";
+    private RenderFragment OpeningSummary()=>builder=>{
+        var seq=0;
+        void Item(string title,decimal? amount){
+            builder.OpenElement(seq++,"p");builder.AddContent(seq++,title+"："+(amount is {} a?Money(a):"待核实"));builder.CloseElement();
+        }
+        builder.OpenElement(seq++,"div");builder.AddAttribute(seq++,"class","workspace-summary");
+        Item("期初现金",opening!.Cash);Item("期初银行",opening.Bank);
+        Item("期初应收",opening.Receivables);Item("期初应付",opening.Payables);Item("期初库存金额",opening.Stock);
+        if(opening.State=="Applied")Item("开账期间库存账与交割金额差额",opening.StockDifference);
+        builder.CloseElement();
+        builder.OpenElement(seq++,"p");
+        builder.AddContent(seq++,opening.CurrentPeriod is null?"会计期间尚未建立，借贷余额待核验。":$"当前期间期初借方 {Money(opening.Debit)}，贷方 {Money(opening.Credit)}，差额 {Money(opening.Debit-opening.Credit)}。");
+        builder.CloseElement();
+    };
+    private bool CompleteCost=>days?.All(x=>x.MissingCostEvents==0)==true;
+    private static string Money(decimal amount)=>amount.ToString("N2",System.Globalization.CultureInfo.InvariantCulture)+" 元";
+    private IEnumerable<(string Name,string Url)> Periods
+    {
+        get{
+            var today=DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow,"Asia/Shanghai"));
+            string Url(DateOnly from,DateOnly to)=>$"/operations?From={from:yyyy-MM-dd}&To={to:yyyy-MM-dd}";
+            yield return ("今日",Url(today,today));
+            yield return ("昨日",Url(today.AddDays(-1),today.AddDays(-1)));
+            yield return ("本周",Url(today.AddDays(-(((int)today.DayOfWeek+6)%7)),today));
+            yield return ("本月",Url(new(today.Year,today.Month,1),today));
+        }
+    }
+    private WebWorkspace state = new();
+    private WebShopCapabilities? capabilities;
+    private string? error;
+    protected override async Task OnInitializedAsync()
+    {
+        state = await Workspace.GetAsync();
+        error = state.OperationsError;
+        if (error is null && state.OperationShop is { } shop && HttpContext is not null)
+        {
+            try
+            {
+                var token = await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.GetTokenAsync(HttpContext, "access_token");
+                capabilities = await Client.CapabilitiesAsync(shop.Id, token!, HttpContext.RequestAborted);
+                if (capabilities.Role != shop.Role) { capabilities = null; error = "本店权限已变更，请刷新核验。"; }
+                if(error is null && shop.Role is "Owner" or "Accountant" or "Viewer")
+                {
+                    try{
+                        var status=await StoreClient.OperationAsync(shop.Id,"api/shop/accounting/opening-status");
+                        opening=System.Text.Json.JsonSerializer.Deserialize<eShop.Shop.API.ShopOpeningHome>(
+                            status?.ToJsonString()??"null",new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
+                            ??throw new System.Text.Json.JsonException();
+                    }catch(Exception failure)when(failure is WebWorkspaceException or HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+                    {openingError="财务期初状态暂时无法核验，请刷新后重试。";}
+                    var today=DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow,"Asia/Shanghai"));
+                    Start=new(today.Year,today.Month,1);End=today;
+                    if((From is not null&&!DateOnly.TryParseExact(From,"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out Start))||
+                       (To is not null&&!DateOnly.TryParseExact(To,"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out End))||
+                       Start>End||End.DayNumber-Start.DayNumber>365||Start.Year<2000||End.Year>9998)
+                        reportError="请选择不超过366天的有效日期范围。";
+                    else
+                    {
+                        try{
+                            var data=await StoreClient.OperationAsync(shop.Id,$"api/shop/reports/gross-profit/daily?from={Start:yyyy-MM-dd}&to={End:yyyy-MM-dd}");
+                            days=System.Text.Json.JsonSerializer.Deserialize<eShop.Shop.API.ShopBusinessDay[]>(data?.ToJsonString()??"null",new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
+                                ??throw new System.Text.Json.JsonException();
+                        }
+                        catch(Exception failure)when(failure is WebWorkspaceException or HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+                        {reportError="经营日报暂时无法读取，请稍后刷新或打开毛利明细。";}
+                    }
+                }
+            }
+            catch (WebWorkspaceException failure) { error = failure.Message; }
+            catch (Exception failure) when (failure is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+            { error = "本店状态暂时无法核验，请稍后刷新重试。"; }
+        }
+        if (HttpContext?.Response.HasStarted == false && (error is not null || !state.CanOperate))
+            HttpContext.Response.StatusCode = error is null ? 403 : 503;
+    }
+}

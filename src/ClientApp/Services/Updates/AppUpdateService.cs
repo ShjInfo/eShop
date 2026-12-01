@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Net.Security;
-using System.Security.Cryptography;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace eShop.ClientApp.Services.Updates;

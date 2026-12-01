@@ -1,8 +1,8 @@
 using System.Text.Json;
-using Microsoft.Extensions.Configuration;
 using Dapper;
 using eShop.PlatformAdmin.API;
 using eShop.Shop.API;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
 
 namespace PlatformAdmin.UnitTests;

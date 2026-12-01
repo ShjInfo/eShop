@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Net;
-using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Services.Help;
+using eShop.ClientApp.Services.Shops;
 using eShop.Shop.API;
 
 namespace eShop.ClientApp.Views;
@@ -80,38 +80,38 @@ public abstract class ShopAccountingPage : ShopFinancePage
     {
         Detail.Children.Clear();
         var header = voucher.Header;
-        Detail.Children.Add(Heading($"{header.VoucherNumber ?? "手工草稿"} · {header.VoucherDate} · {VoucherStatus(header.Status)}"));
+        Detail.Children.Add(BusinessPageTypography.Title($"{header.VoucherNumber ?? "手工草稿"} · {header.VoucherDate} · {VoucherStatus(header.Status)}"));
         var facts = new VerticalStackLayout { Spacing = 6 };
-        facts.Children.Add(Text($"凭证来源：{VoucherSource(header.SourceType)} · 记账日期：{header.VoucherDate}"));
+        facts.Children.Add(BusinessPageTypography.Body($"凭证来源：{VoucherSource(header.SourceType)} · 记账日期：{header.VoucherDate}"));
         if (voucher.FundSource is {} source)
         {
             var business = header.SourceType == "ManualReceipt" ? "收款" : header.SourceType == "ManualPayment" ? "付款" : "资金业务";
-            facts.Children.Add(Text($"{business}说明：{(string.IsNullOrWhiteSpace(source.Remark) ? "原单未填写" : source.Remark)}"));
-            facts.Children.Add(Text($"{business}发生时间：{VoucherTime(source.OccurredOnUtc)}"));
-            facts.Children.Add(Text($"原单录入时间：{VoucherTime(source.CreatedOnUtc)}"));
-            facts.Children.Add(Text($"资金账户：{source.AccountName}（编号 {source.AccountId}） · 资金流水编号：{source.Id}"));
+            facts.Children.Add(BusinessPageTypography.Body($"{business}说明：{(string.IsNullOrWhiteSpace(source.Remark) ? "原单未填写" : source.Remark)}"));
+            facts.Children.Add(BusinessPageTypography.Body($"{business}发生时间：{VoucherTime(source.OccurredOnUtc)}"));
+            facts.Children.Add(BusinessPageTypography.Body($"原单录入时间：{VoucherTime(source.CreatedOnUtc)}"));
+            facts.Children.Add(BusinessPageTypography.Body($"资金账户：{source.AccountName}（编号 {source.AccountId}） · 资金流水编号：{source.Id}"));
         }
         else if (header.SourceType == "ManualReceipt")
-            facts.Children.Add(Text("收款原单信息暂缺：未查到关联资金流水，无法确认收款说明及发生时间。"));
+            facts.Children.Add(BusinessPageTypography.Body("收款原单信息暂缺：未查到关联资金流水，无法确认收款说明及发生时间。"));
         else
         {
-            facts.Children.Add(Text($"业务说明：{(string.IsNullOrWhiteSpace(header.Memo) ? "原凭证未填写" : header.Memo)}"));
-            facts.Children.Add(Text("业务发生时间：原单未提供具体时分秒，请结合记账日期和原单核对。"));
+            facts.Children.Add(BusinessPageTypography.Body($"业务说明：{(string.IsNullOrWhiteSpace(header.Memo) ? "原凭证未填写" : header.Memo)}"));
+            facts.Children.Add(BusinessPageTypography.Body("业务发生时间：原单未提供具体时分秒，请结合记账日期和原单核对。"));
         }
-        facts.Children.Add(Text($"凭证过账时间：{(header.PostedOnUtc is null ? "尚未过账" : VoucherTime(header.PostedOnUtc))}"));
-        if (!string.IsNullOrWhiteSpace(header.Memo)) facts.Children.Add(Text($"凭证备注：{header.Memo}"));
-        facts.Children.Add(Text($"来源标识：{header.SourceId}"));
+        facts.Children.Add(BusinessPageTypography.Body($"凭证过账时间：{(header.PostedOnUtc is null ? "尚未过账" : VoucherTime(header.PostedOnUtc))}"));
+        if (!string.IsNullOrWhiteSpace(header.Memo)) facts.Children.Add(BusinessPageTypography.Body($"凭证备注：{header.Memo}"));
+        facts.Children.Add(BusinessPageTypography.Body($"来源标识：{header.SourceId}"));
         Detail.Children.Add(new Border { Padding = 12, Stroke = Color.FromArgb("#CBD5E1"), Content = facts,
             AutomationId = "VoucherSourceFacts" });
         Detail.Children.Add(VoucherDocuments(voucher));
         if (voucher.Finding is {} finding)
         {
             var body = new VerticalStackLayout { Spacing = 7 };
-            body.Children.Add(Heading(finding.Title));
+            body.Children.Add(BusinessPageTypography.Section(finding.Title));
             var explanation=new VerticalStackLayout {Spacing=7,IsVisible=!compactFinding};
-            explanation.Children.Add(Text($"发现依据：{finding.Evidence}"));
-            explanation.Children.Add(Text($"问题说明：{finding.Explanation}"));
-            explanation.Children.Add(Text($"处理建议：{finding.NextStep}"));
+            explanation.Children.Add(BusinessPageTypography.Body($"发现依据：{finding.Evidence}"));
+            explanation.Children.Add(BusinessPageTypography.Body($"问题说明：{finding.Explanation}"));
+            explanation.Children.Add(BusinessPageTypography.Body($"处理建议：{finding.NextStep}"));
             if(compactFinding)
             {
                 var toggle=new Button {Text="ⓘ 问题依据与处理建议",AutomationId="VoucherCorrectionFindingHelp",FontSize=12,HorizontalOptions=LayoutOptions.Start};
@@ -122,11 +122,11 @@ public abstract class ShopAccountingPage : ShopFinancePage
                 BackgroundColor = Color.FromArgb("#FFFBEB"), Content = body, AutomationId = "VoucherFinding" });
         }
         if (header.IsReversal)
-            Detail.Children.Add(Text($"红冲原凭证 ID {header.ReversalOfVoucherId}"));
-        Detail.Children.Add(Heading("T 型分录 · 左借右贷"));
-        Detail.Children.Add(Text("仅展示本张凭证的发生额，不代表账户累计余额。"));
+            Detail.Children.Add(BusinessPageTypography.Body($"红冲原凭证 ID {header.ReversalOfVoucherId}"));
+        Detail.Children.Add(BusinessPageTypography.Section("T 型分录 · 左借右贷"));
+        Detail.Children.Add(BusinessPageTypography.Body("仅展示本张凭证的发生额，不代表账户累计余额。"));
         Detail.Children.Add(VoucherTAccounts(voucher.Lines));
-        Detail.Children.Add(Text($"凭证合计  借方 {Money(header.TotalDebit)}  ·  贷方 {Money(header.TotalCredit)}"));
+        Detail.Children.Add(BusinessPageTypography.Body($"凭证合计  借方 {Money(header.TotalDebit)}  ·  贷方 {Money(header.TotalCredit)}"));
     }
 
     private static string VoucherTime(DateTime? value) => value is {} time
@@ -137,11 +137,11 @@ public abstract class ShopAccountingPage : ShopFinancePage
         var documents = voucher.Documents ?? [];
         var panel = new VerticalStackLayout { Spacing = 6 };
         Border container = null;
-        panel.Children.Add(Heading($"原单资料（{documents.Length}份）"));
-        if (documents.Length == 0) panel.Children.Add(Text("未附原单资料。历史单据不会自动生成或借用其他单据的图片。"));
+        panel.Children.Add(BusinessPageTypography.Section($"原单资料（{documents.Length}份）"));
+        if (documents.Length == 0) panel.Children.Add(BusinessPageTypography.Body("未附原单资料。历史单据不会自动生成或借用其他单据的图片。"));
         foreach (var document in documents)
         {
-            panel.Children.Add(Text($"{document.FileName} · {(document.ContentType == "application/pdf" ? "PDF" : "图片")} · {document.Length / 1024d:N1} KB · 附于 {VoucherTime(document.CreatedOnUtc)}"));
+            panel.Children.Add(BusinessPageTypography.Body($"{document.FileName} · {(document.ContentType == "application/pdf" ? "PDF" : "图片")} · {document.Length / 1024d:N1} KB · 附于 {VoucherTime(document.CreatedOnUtc)}"));
             panel.Children.Add(Action(document.ContentType == "application/pdf" ? "打开原单 PDF" : "查看原单图片",
                 $"VoucherDocument{document.DocumentKey:N}", async ct =>
                 {
@@ -194,7 +194,7 @@ public abstract class ShopAccountingPage : ShopFinancePage
                 if (index >= 0) Detail.Children[index] = VoucherDocuments(updated);
                 Message("原单资料已保存在本店数据库，未改变分录、资金或期初状态。");
             }));
-            panel.Children.Add(Text("每张凭证最多5份，每份最多2 MB；仅补充证据，不改变原账。"));
+            panel.Children.Add(BusinessPageTypography.Body("每张凭证最多5份，每份最多2 MB；仅补充证据，不改变原账。"));
         }
         container = new Border { Content = panel, Padding = 12, Stroke = Color.FromArgb("#CBD5E1"), AutomationId = "VoucherDocuments" };
         return container;
@@ -250,10 +250,10 @@ public abstract class ShopAccountingPage : ShopFinancePage
         var account = lines[0];
         var ink = Color.FromArgb("#334155");
         var body = new VerticalStackLayout { Spacing = 0 };
-        body.Children.Add(new Label { Text = $"{account.AccountCode}  {account.AccountName}", FontSize = 17,
+        body.Children.Add(new Label { Text = $"{account.AccountCode}  {account.AccountName}", FontSize = BusinessPageTypography.SectionSize,
             FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 0, 5) });
         body.Children.Add(new Label { Text = account.CurrencyCode == "CNY" ? "人民币 · 元" : account.CurrencyCode,
-            FontSize = 12, TextColor = Color.FromArgb("#64748B"), HorizontalTextAlignment = TextAlignment.Center,
+            FontSize = BusinessPageTypography.CaptionSize, TextColor = Color.FromArgb("#64748B"), HorizontalTextAlignment = TextAlignment.Center,
             Margin = new Thickness(0, 0, 0, 10) });
         body.Children.Add(new BoxView { HeightRequest = 2, Color = ink });
         var table = new Grid { ColumnDefinitions = { new(GridLength.Star), new(new GridLength(1)), new(GridLength.Star) },
@@ -263,16 +263,16 @@ public abstract class ShopAccountingPage : ShopFinancePage
         foreach (var debit in new[] { true, false })
         {
             var column = debit ? 0 : 2;
-            table.Add(new Label { Text = debit ? "借方" : "贷方", FontSize = 14, FontAttributes = FontAttributes.Bold,
+            table.Add(new Label { Text = debit ? "借方" : "贷方", FontSize = BusinessPageTypography.BodySize, FontAttributes = FontAttributes.Bold,
                 HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(10, 10) }, column, 0);
             var entries = new VerticalStackLayout { Spacing = 9, Padding = new Thickness(12, 0, 12, 12), MinimumHeightRequest = 68 };
             foreach (var line in lines.Where(line => debit ? line.Debit != 0 : line.Credit != 0))
             {
                 entries.Children.Add(new Label { Text = $"{Money(debit ? line.Debit : line.Credit)}",
-                    FontSize = 18, HorizontalTextAlignment = TextAlignment.End });
+                    FontSize = BusinessPageTypography.BodySize, HorizontalTextAlignment = TextAlignment.End });
                 var note = string.Join(" · ", new[] { $"分录 {line.LineNo}", VoucherAuxiliary(line.AuxiliaryKey), line.Summary }
                     .Where(value => !string.IsNullOrWhiteSpace(value)));
-                entries.Children.Add(new Label { Text = note, FontSize = 12, TextColor = Color.FromArgb("#64748B") });
+                entries.Children.Add(new Label { Text = note, FontSize = BusinessPageTypography.CaptionSize, TextColor = Color.FromArgb("#64748B") });
             }
             if (entries.Children.Count == 0)
                 entries.Children.Add(new Label { Text = "—", TextColor = Color.FromArgb("#94A3B8"), HorizontalTextAlignment = TextAlignment.Center });
@@ -280,7 +280,7 @@ public abstract class ShopAccountingPage : ShopFinancePage
             var total = new VerticalStackLayout { Padding = 10, Spacing = 5 };
             total.Children.Add(new BoxView { HeightRequest = 1, Color = Color.FromArgb("#CBD5E1") });
             total.Children.Add(new Label { Text = $"合计 {Money(lines.Sum(line => debit ? line.Debit : line.Credit))}",
-                FontSize = 14, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.End });
+                FontSize = BusinessPageTypography.BodySize, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.End });
             table.Add(total, column, 2);
         }
         body.Children.Add(table);

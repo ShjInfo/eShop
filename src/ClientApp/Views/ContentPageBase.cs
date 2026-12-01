@@ -1,9 +1,9 @@
-using eShop.ClientApp.ViewModels.Base;
-using eShop.ClientApp.Services.Feedback;
-using Microsoft.Extensions.DependencyInjection;
 using System.ComponentModel;
+using eShop.ClientApp.Services.Feedback;
 using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Services.Theme;
+using eShop.ClientApp.ViewModels.Base;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace eShop.ClientApp.Views;
 
@@ -22,6 +22,7 @@ public abstract class ContentPageBase : ContentPage
 
     protected virtual bool InitializeViewModelOnAppearing => true;
     protected virtual bool RefreshCurrencyOnAppearing => true;
+    protected override bool OnBackButtonPressed() => TaskPageNavigation.HandleSystemBack(this) || base.OnBackButtonPressed();
 
     protected override async void OnAppearing()
     {
@@ -56,6 +57,7 @@ public abstract class ContentPageBase : ContentPage
 
     protected override void OnDisappearing()
     {
+        TaskPageNavigation.Restore(this);
         _currencyLoadVersion++;
         _appearanceVersion++;
         if(_currencyModel is not null)_currencyModel.PropertyChanged-=OnCurrencyScopeChanged;

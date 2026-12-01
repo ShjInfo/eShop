@@ -21,6 +21,8 @@ public sealed record ManagedShop
     public string OwnerName { get; init; } = "";
     public int ShopCategoryId { get; init; }
     public string CategoryName { get; init; } = "";
+    public Guid? CommunityDistrictId { get; init; }
+    public string? CommunityDistrictName { get; init; }
     public int AddressId { get; init; }
     public string Address { get; init; } = "";
     public bool IsOpen { get; init; } = true;
@@ -34,6 +36,7 @@ public sealed record ManagedShop
     internal string? WeChatQrUrl { get; init; }
     internal double? DirectoryLatitude { get; init; }
     internal double? DirectoryLongitude { get; init; }
+    internal string? ApplicationDescription { get; init; }
     public int State { get; init; }
     public byte DatabaseProvisioningStatus { get; init; }
     public string? DatabaseName { get; init; }
@@ -47,6 +50,11 @@ public sealed record ManagedShop
 
 public sealed partial class PlatformAdminRepository
 {
+    public async Task<IReadOnlyList<ShopDistrictOption>> GetShopDistrictOptionsAsync(CancellationToken ct)
+    {
+        await using var db=new NpgsqlConnection(_connectionString);
+        return (await db.QueryAsync<ShopDistrictOption>(new CommandDefinition("SELECT id,document->>'name' name,(document->>'active')::boolean active FROM community.district ORDER BY document->>'name',id",cancellationToken:ct))).AsList();
+    }
     public async Task<eShop.ServiceDefaults.OwnedResource> GetShopOwnershipAsync(int shopId, CancellationToken ct)
     {
         await using var connection = new NpgsqlConnection(_connectionString);
@@ -64,6 +72,7 @@ public sealed partial class PlatformAdminRepository
     {
         const string sql = """
             SELECT s.Id,s.Name,s.OwnerId,COALESCE(NULLIF(p.Username,''),'所有人信息缺失') AS OwnerName,
+                district.id CommunityDistrictId,district.document->>'name' CommunityDistrictName,
                 s.ShopCategoryId,COALESCE(NULLIF(c.Name,''),'分类信息缺失') AS CategoryName,
                 s.AddressId,COALESCE(NULLIF(LTRIM(RTRIM(CONCAT(a.City,' ',a.Address1,' ',a.Address2))),''),'地址未填写') AS Address,
                 s.State,s.DatabaseProvisioningStatus,s.DatabaseName,s.Url,s.SslEnabled,s.SecureUrl,s.ShortDescription,s.FullDescription,
@@ -76,6 +85,7 @@ public sealed partial class PlatformAdminRepository
             LEFT JOIN dbo.Person p ON p.Id=s.OwnerId
             LEFT JOIN dbo.ShopCategory c ON c.Id=s.ShopCategoryId
             LEFT JOIN dbo.Address a ON a.Id=s.AddressId
+            LEFT JOIN community.district district ON district.document->'shops' @> jsonb_build_array(s.id)
             WHERE @shopId IS NULL OR s.Id=@shopId
             ORDER BY s.Name,s.Id;
             """;
@@ -86,7 +96,8 @@ public sealed partial class PlatformAdminRepository
             .ToDictionary(group => group.Key, group => group.OrderByDescending(a => a.CreatedOnUtc).ThenByDescending(a => a.Id).First());
         var result = rows.Select(shop => linked.TryGetValue(shop.Id, out var application)
             ? shop with { ApplicationId = application.Id, ApplicantSubject = application.ApplicantSubject, OwnerSubject = application.ApplicantSubject, OwnerName = $"申请人（{application.ApplicantSubject}）", ApplicationStatus = application.Status, HostingMode = application.HostingMode, Deployment=application.Deployment,
-                DirectoryLatitude = application.Latitude, DirectoryLongitude = application.Longitude }
+                DirectoryLatitude = application.Latitude, DirectoryLongitude = application.Longitude,
+                ApplicationDescription = application.Status == 2 ? application.Description : null }
             : shop).ToList();
         if (!shopId.HasValue)
         {
@@ -158,3 +169,4 @@ public sealed partial class PlatformAdminRepository
 }
 
 public sealed record ChangeShopStatusRequest(bool IsDisabled, string? Reason, long ExpectedRevision);
+public sealed record ShopDistrictOption(Guid Id,string Name,bool Active);

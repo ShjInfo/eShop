@@ -24,7 +24,12 @@ public sealed partial class ShopInventoryOpeningView
         var passed=scan.Issues.Count(i=>i.Severity=="Pass");
         var route=scan.Path switch {"ExistingBusiness"=>"已有业务：先核查并衔接历史账目","HistoricalBalances"=>"已有前账：先核对切点余额","Completed"=>"已启用：查看历史记录",_=>"新店：按步骤填写期初"};
         var summary=new VerticalStackLayout {Spacing=10};
-        summary.Children.Add(Heading(_showOpeningScan?"先扫描本店账目":"本店账目扫描"));
+        var scanActions=new HorizontalStackLayout {Spacing=8};
+        if(!_showOpeningScan)
+            scanActions.Children.Add(OpeningTool("查看问题","OpeningShowScan","查看问题与账目摘要",async ct=>
+            {CaptureDraft();_showOpeningScan=true;RenderWizard();await ScrollToPageStartAsync();}));
+        scanActions.Children.Add(OpeningTool("重新扫描","OpeningRescan","重新扫描本店账目（只读，不改账）",RescanOpeningAsync));
+        summary.Children.Add(OpeningHeader(Heading(_showOpeningScan?"先扫描本店账目":"本店账目扫描"),scanActions));
         if(_showOpeningScan)summary.Children.Add(Text(route,"OpeningScanPath"));
         var counts=new FlexLayout {Wrap=Microsoft.Maui.Layouts.FlexWrap.Wrap,AutomationId="OpeningScanCounts"};
         counts.Children.Add(OpeningStatus($"{blockers} 项需处理","#9A5B13","#FFF4DF"));
@@ -36,12 +41,8 @@ public sealed partial class ShopInventoryOpeningView
             summary.Children.Add(OpeningCaption($"切点 {scan.OpeningDate:yyyy-MM-dd} · 草稿 v{scan.DraftRevision} · 扫描于 {scan.ScannedAtUtc.ToLocalTime():HH:mm:ss}"));
             summary.Children.Add(OpeningCaption("只读检查，不保存输入、不改账、不启用；不调用 AI、不产生用量。"));
         }
-        var scanActions=new FlexLayout {Wrap=Microsoft.Maui.Layouts.FlexWrap.Wrap};
-        var rescan=Action("重新扫描（只读）","OpeningRescan",RescanOpeningAsync);rescan.Margin=new Thickness(0,0,8,0);
-        scanActions.Children.Add(rescan);summary.Children.Add(scanActions);
         if(!_showOpeningScan)
         {
-            scanActions.Children.Add(Action("查看问题与账目摘要","OpeningShowScan",async ct=>{CaptureDraft();_showOpeningScan=true;RenderWizard();await ScrollToPageStartAsync();}));
             if(scan.BlocksActivation)summary.Children.Add(Text("仍有未解决的启用限制；可以补全草稿，不能正式启用。"));
             else if(!ScanReady)summary.Children.Add(Text("日期或草稿已变化，正式启用前需重新扫描。"));
         }
@@ -55,7 +56,7 @@ public sealed partial class ShopInventoryOpeningView
             foreach(var issue in found)
             {
                 var body=new VerticalStackLayout {Spacing=10};body.Children.Add(Heading(issue.Title));body.Children.Add(Text(issue.Description));
-                var next=Action(issue.Action switch {"Vouchers"=>"查看凭证与更正","Management"=>"查看期初管理",_=>$"核对第 {issue.Step+1} 步"},
+                var next=Action(issue.Action switch {"Vouchers"=>"查看凭证与更正","Management"=>"查看期初管理","Bridge"=>"核对存量业务衔接",_=>$"核对第 {issue.Step+1} 步"},
                     $"OpeningScanAction{issue.Code}",ct=>FollowOpeningIssueAsync(issue,ct));
                 next.HorizontalOptions=LayoutOptions.Start;body.Children.Add(next);
                 var border=OpeningPanel(body,severity=="Blocker"?"#FFFCF5":"#FFFFFF",severity=="Blocker"?"#EEE1C6":"#E2E8F0");
@@ -90,6 +91,7 @@ public sealed partial class ShopInventoryOpeningView
     }
     private async Task FollowOpeningIssueAsync(ShopOpeningScanIssue issue,CancellationToken ct)
     {
+        if(issue.Action=="Bridge"){await ShowOpeningBridgeAsync(ct);return;}
         if(issue.Action is "Vouchers" or "Management")
         {
             var shop=CurrentOperationsShop;var root=Shell.Current.CurrentItem.CurrentItem.CurrentItem.Route;

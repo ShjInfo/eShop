@@ -10,12 +10,13 @@
     xmlns:views="clr-namespace:eShop.ClientApp.Views"
     x:DataType="viewmodels:LoginViewModel"
     Shell.FlyoutBehavior="Disabled"
-    Shell.TabBarIsVisible="True"
+    Shell.NavBarIsVisible="False"
+    Shell.TabBarIsVisible="False"
     Title="登录">
 
     <!--
-      与注册页同一套骨架：导航栏承载页面标题（左上角），
-      内容区只放品牌头、标题与表单，不再让齿轮单独悬浮在内容之上。
+      与注册页同一套骨架：页面内固定取消栏承载普通字号标题，隐藏系统标题栏与主标签栏。
+      内容区保留品牌头与表单。
       表单令牌（Auth*）见 AuthFormStyles.xaml，品牌头见 BrandLockupView.xaml。
     -->
     <ContentPage.Resources>
@@ -84,9 +85,15 @@
 
                 <VerticalStackLayout IsVisible="{Binding IsPasswordRecovery}" Spacing="12">
                     <Label Style="{StaticResource AuthFieldLabelStyle}" Text="请输入管理员交付的复位码。复位码 30 分钟内有效，只能使用一次。" />
-                    <Entry x:Name="ResetCodeEntry" Placeholder="一次性复位码" Text="{Binding ResetCode}" MaxLength="128" IsTextPredictionEnabled="False" />
-                    <Entry Placeholder="新密码（至少 8 位，包含大小写字母、数字和符号）" Text="{Binding RecoveryPassword}" IsPassword="True" MaxLength="1024" />
-                    <Entry Placeholder="再次输入新密码" Text="{Binding RecoveryConfirmPassword}" IsPassword="True" MaxLength="1024" />
+                    <Border Style="{StaticResource AuthInputBorderStyle}">
+                        <Entry x:Name="ResetCodeEntry" Placeholder="一次性复位码" Text="{Binding ResetCode}" MaxLength="128" IsTextPredictionEnabled="False" Style="{StaticResource AuthInputEntryStyle}" />
+                    </Border>
+                    <Border Style="{StaticResource AuthInputBorderStyle}">
+                        <Entry Placeholder="新密码（至少 8 位，包含大小写字母、数字和符号）" Text="{Binding RecoveryPassword}" IsPassword="True" MaxLength="1024" Style="{StaticResource AuthInputEntryStyle}" />
+                    </Border>
+                    <Border Style="{StaticResource AuthInputBorderStyle}">
+                        <Entry Placeholder="再次输入新密码" Text="{Binding RecoveryConfirmPassword}" IsPassword="True" MaxLength="1024" Style="{StaticResource AuthInputEntryStyle}" />
+                    </Border>
                     <Button Text="设置新密码" Command="{Binding CompletePasswordResetCommand}" Style="{StaticResource AuthPrimaryButtonStyle}" />
                 </VerticalStackLayout>
                 <VerticalStackLayout Spacing="12">

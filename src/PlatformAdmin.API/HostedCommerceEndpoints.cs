@@ -22,6 +22,7 @@ public static class HostedCommerceEndpoints
         attributes.MapDelete("/{id:long}",async(long id,HttpContext c,CancellationToken ct)=>
             await Service(c).DeleteAttributeDefinitionAsync(id,ct) ? Results.NoContent() : Results.NotFound());
         var cart=routes.MapGroup("/commerce").WithMetadata(new HostedCustomerOperation());
+        cart.MapGet("/points",async(HttpContext c,CancellationToken ct)=>ReviewPerson(c) is {} person?Results.Ok(await Service(c).ReadMyPointsAsync(person,ct)):Results.Forbid());
         cart.MapGet("/cart",async(HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).GetCartAsync(Subject(c),ct)));
         cart.MapPost("/pickup/entry",async(int shopId,StorePickupEntry request,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
         {
@@ -102,7 +103,9 @@ public static class HostedCommerceEndpoints
         cart.MapPost("/checkout",async(int shopId,StoreCheckoutRequest request,HttpContext c,ILogger<HostedShopCommerce> logger,PlatformAdminRepository repo,CancellationToken ct)=>
         {
             if(!Guid.TryParse(c.User.FindFirst("global_person_id")?.Value,out var person)||person==Guid.Empty)return Results.Problem("客户身份未完成同步，请重新登录后重试。",statusCode:403);
-            if(request.Pickup)await RequirePickupOpenAsync(repo,shopId,ct);
+            // Resting shops still accept orders for processing when they reopen.
+            if(request.Pickup && !await repo.PickupEnabledAsync(shopId,ct))
+                throw new ShopRegistrationException("本店当前未提供自提服务。",403);
             var gateway=HostedCheckoutPayment.BaseUrl(c);
             var shop=Service(c);
             var order=await shop.CheckoutAsync(Subject(c),person,request,ct);

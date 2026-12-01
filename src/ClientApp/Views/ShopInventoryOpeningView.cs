@@ -1,8 +1,8 @@
+using System.Text.Json;
 using CommunityToolkit.Maui.Storage;
 using eShop.ClientApp.Services.Help;
 using eShop.ClientApp.Services.Shops;
 using eShop.Shop.API;
-using System.Text.Json;
 
 namespace eShop.ClientApp.Views;
 
@@ -19,7 +19,7 @@ public sealed partial class ShopInventoryOpeningView : ShopFinancePage
         :base(service,direct,HelpKeys.InventoryOpening,"店主开店向导",paginated:false) { _aiGuidance=service; }
     protected override void ResetShop()
     {
-        _preview=null;_state=null;_ordersPage=0;_warehouse.Text="主仓库";ResetWizard();
+        _preview=null;_state=null;_ordersPage=0;_unreviewedOpeningOrders=null;_warehouse.Text="主仓库";ResetWizard();
     }
     protected override async Task LoadPageAsync(int page,CancellationToken ct)
     {
@@ -73,7 +73,9 @@ public sealed partial class ShopInventoryOpeningView : ShopFinancePage
             {
                 if(choice.SelectedIndex<0||string.IsNullOrWhiteSpace(reason.Text))throw new FormatException("请选择核对结果并填写原因。");
                 await Post<ShopOpeningOrderReviewRequest,ShopOpeningOrderDto>($"/inventory/opening/orders/{order.ShopOrderId}/review",new(new[]{"Reserve","Ignore","AlreadyShipped"}[choice.SelectedIndex],reason.Text.Trim()),null,token);
-                DraftChanged();Message("本单核对已保存，请重新核对期初汇总。");
+                CaptureDraft();_draft=_draft with {Finance=_draft.Finance with {OrdersConfirmed=false,EquityConfirmed=false}};
+                DraftChanged();await RefreshOpeningOrderCheckAsync(token);RenderWizard();await LoadOrdersAsync(_ordersPage,token);
+                Message("本单核对已保存，请在第三步确认全部订单及款项已核对。");
             }));
         }
         if(page>0)orderRows.Children.Add(Action("上一页订单","OpeningPreviousOrders",token=>LoadOrdersAsync(_ordersPage-1,token)));

@@ -1,18 +1,18 @@
 extern alias HostedShopAdmin;
-using HostedShop = HostedShopAdmin::eShop.Shop.API;
-using Dapper;
-using eShop.PlatformAdmin.API;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Npgsql;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Options;
 using System.Net;
 using System.Net.Http.Json;
+using Dapper;
+using eShop.PlatformAdmin.API;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Npgsql;
+using HostedShop = HostedShopAdmin::eShop.Shop.API;
 
 namespace PlatformAdmin.UnitTests;
 

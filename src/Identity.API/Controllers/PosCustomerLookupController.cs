@@ -20,14 +20,18 @@ public sealed class PosCustomerLookupController(ApplicationDbContext db, UserMan
     public async Task<IActionResult> Lookup(PosPhoneLookup request, CancellationToken ct)
     {
         Response.Headers.CacheControl = "no-store";
-        var expected = configuration["PosCustomerLookup:Key"];
-        if (string.IsNullOrWhiteSpace(expected) || expected.Length < 32 ||
-            !Request.Headers.TryGetValue("X-Pos-Customer-Key", out var key) || key.Count != 1 ||
-            !CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(expected)),
-                SHA256.HashData(Encoding.UTF8.GetBytes(key.ToString()))))
+        if (!Request.Headers.TryGetValue("X-Pos-Customer-Key", out var key) || key.Count != 1 ||
+            !eShop.ServiceDefaults.PosCustomerServiceCredential.Matches(configuration, key.ToString(), DateTimeOffset.UtcNow))
             return Unauthorized();
         if (request.Phone is null || request.Phone.Length > 32)
-            return BadRequest();
+        {
+            if(request.Code is null)return BadRequest();
+            var ticket=PlatformMemberTickets.Resolve(request.Code,DateTimeOffset.UtcNow);
+            if(ticket is null)return NotFound();
+            var state=await HttpContext.RequestServices.GetRequiredService<AccountSessionAuthority>().GetAsync(ticket.Principal,ct);
+            if(state is null||state.PersonGuid!=ticket.Person||state.Roles.Contains("Guests")||!AccountPermissions.IsRegistered(state.Roles))return NotFound();
+            return Ok(ticket.Person);
+        }
         string normalized;
         try { normalized = ContactVerificationService.Normalize("sms", request.Phone); }
         catch (PasswordResetException) { return BadRequest(); }
@@ -48,5 +52,14 @@ public sealed class PosCustomerLookupController(ApplicationDbContext db, UserMan
         return person is { } id && id != Guid.Empty ? Ok(id) : NotFound();
     }
 
-    public sealed record PosPhoneLookup(string? Phone);
+    [HttpPost("notice")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Notice(PosCheckoutNotice input,CancellationToken ct)
+    {
+        var resolved=await Lookup(new(null,input.Code),ct);
+        if(resolved is not OkObjectResult)return resolved;
+        return PlatformMemberTickets.Notify(input.Code,input.ShopId,input.CheckoutKey,input.ExpiresOnUtc,DateTimeOffset.UtcNow)?NoContent():BadRequest();
+    }
+    public sealed record PosPhoneLookup(string? Phone,string? Code=null);
+    public sealed record PosCheckoutNotice(string Code,int ShopId,Guid CheckoutKey,DateTimeOffset ExpiresOnUtc);
 }

@@ -1,13 +1,21 @@
 using System.Reflection;
 using ClientApp.UnitTests.Mocks;
-using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Models.Catalog;
+using eShop.ClientApp.Services.Shops;
 
 namespace ClientApp.UnitTests.ViewModels;
 
 [TestClass]
 public class ShopPromotionsViewModelTests
 {
+    [TestMethod]
+    public void MerchantHintsDescribeLocalDemandAndRequireExplicitShopEntryWithoutAdvertisingApproval()
+    {
+        var (vm,_)=Create();vm.ApplyQueryAttributes(new Dictionary<string,object>{{"section","shop-lotteries"}});
+        Assert.Contains("购买门槛",vm.DiscoveryGuidance);Assert.Contains("搜索结果落实到具体店铺",vm.DiscoveryGuidance);
+        Assert.Contains("3天",vm.DiscoveryGuidance);Assert.IsFalse(vm.ShowDiscoveryGuidance);
+        vm.ToggleDiscoveryGuidanceCommand.Execute(null);Assert.IsTrue(vm.ShowDiscoveryGuidance);
+    }
     [TestMethod]
     [DataRow(0, "8", true, 20)]
     [DataRow(1, "15", false, 15)]
@@ -110,6 +118,32 @@ public class ShopPromotionsViewModelTests
         var vm = new ShopPromotionsViewModel(service, new MockNavigationService());
         vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = 73129 });
         return (vm, backend);
+    }
+
+    [TestMethod]
+    public async Task CouponAndBundleShortcutsKeepCurrentShopAndCannotRunWithoutManagementAccess()
+    {
+        var service = DispatchProxy.Create<IShopWorkspaceService, ServiceDouble>();
+        var backend = (ServiceDouble)(object)service;
+        var navigation = new PromotionNavigation();
+        var vm = new ShopPromotionsViewModel(service, navigation);
+        vm.ApplyQueryAttributes(new Dictionary<string, object> { ["shopId"] = 73129 });
+        await vm.InitializeAsync();
+        await vm.ManageCouponsCommand.ExecuteAsync(null); await vm.ManageBundlesCommand.ExecuteAsync(null);
+        CollectionAssert.AreEqual(new[] { "ShopCoupons", "ShopBundles" }, navigation.Calls.Select(row => row.Route).ToArray());
+        Assert.IsTrue(navigation.Calls.All(row => (int)row.Query["shopId"] == 73129));
+        backend.Owner = false; await vm.InitializeAsync();
+        await vm.ManageCouponsCommand.ExecuteAsync(null); await vm.ManageBundlesCommand.ExecuteAsync(null);
+        Assert.HasCount(2, navigation.Calls);
+    }
+    private sealed class PromotionNavigation : INavigationService
+    {
+        public List<(string Route, IDictionary<string, object> Query)> Calls { get; } = [];
+        public Task InitializeAsync() => Task.CompletedTask;
+        public void SetAuthenticationState(bool value) { }
+        public Task PopAsync() => Task.CompletedTask;
+        public Task NavigateToAsync(string route, IDictionary<string, object>? query = null)
+        { Calls.Add((route, query!)); return Task.CompletedTask; }
     }
     public class ServiceDouble : DispatchProxy
     {

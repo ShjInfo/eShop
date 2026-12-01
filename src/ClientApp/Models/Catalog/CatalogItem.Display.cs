@@ -6,7 +6,9 @@ namespace eShop.ClientApp.Models.Catalog;
 public partial class CatalogItem
 {
     [JsonIgnore] public DateOnly? PreviewDay { get; set; }
-    internal ProductDisplayInput DisplayInput => new(Price,
+    [JsonIgnore] public ProductDisplayInput PublicDisplay { get; set; }
+    [JsonIgnore] public bool IsPublicMallSummary { get; set; }
+    internal ProductDisplayInput DisplayInput => PublicDisplay ?? new(Price,
         Variants?.Offer is { } offer ? new(offer.IsPercentage, offer.Discount, offer.StartsAt, offer.EndsAt) : null,
         Variants?.QuantityPrices?.Select(tier => new DisplayTier(tier.MinimumQuantity, tier.UnitPrice)).ToArray(),
         HasPriceOptions, CanUseCoupons, HasBundleOffer, Variants?.TrialMode ?? TrialMode.ToString(),

@@ -54,6 +54,7 @@ public partial class ProductVariantValueDraft : ObservableObject
     [ObservableProperty] private string _attribute = "";
     [ObservableProperty] private string _value = "";
     [ObservableProperty] private string _adjustment = "0";
+    [ObservableProperty] private Guid? _imageKey;
     [ObservableProperty] private bool _isSelected;
 }
 
@@ -129,7 +130,7 @@ public partial class ShopWorkspaceViewModel
                 Kind = value.Kind,
                 Value = value.Kind == 1 && decimal.TryParse(value.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
                     ? number.ToString(CultureInfo.CurrentCulture) : value.Value,
-                Adjustment = value.PriceAdjustment.ToString(CultureInfo.CurrentCulture)
+                Adjustment = value.PriceAdjustment.ToString(CultureInfo.CurrentCulture), ImageKey = value.ImageKey
             };
             draft.PropertyChanged += VariantDraftChanged;
             VariantValues.Add(draft);
@@ -328,7 +329,7 @@ public partial class ShopWorkspaceViewModel
             var adjustment = ParseAdjustment(draft.Adjustment);
             for (var index = 0; index < options.Length; index++)
                 values.Add(new(index == 0 ? draft.Id : draft.GetValueId(options[index]), draft.Attribute?.Trim() ?? "", options[index], adjustment,
-                    draft.Kind, draft.Settings.DefinitionId, draft.Settings.Required, draft.Settings.Control));
+                    draft.Kind, draft.Settings.DefinitionId, draft.Settings.Required, draft.Settings.Control, draft.ImageKey));
         }
         return new(
             values.ToArray(),

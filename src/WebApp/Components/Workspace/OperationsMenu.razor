@@ -1,0 +1,13 @@
+@inject WebWorkspaceContext Workspace
+@inject NavigationManager Navigation
+
+@if(shop is not null){
+    <WorkspaceSidebar Title="店铺经营" ShowHeading="false" MenuLabel="经营菜单" Id="operations-menu-drawer">
+        <OperationsMenuLinks Role="@shop.Role" Path="@Path" />
+    </WorkspaceSidebar>
+}
+@code{
+    private WebShop? shop;
+    private string Path=>new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+    protected override async Task OnInitializedAsync()=>shop=(await Workspace.GetAsync()).OperationShop;
+}

@@ -2,6 +2,7 @@ using eShop.StoreCommerce;
 namespace eShop.ClientApp.Services.Shops;
 public interface IStoreCommerceService
 {
+    Task<StorePointsAccount> GetStorePointsAsync(int shopId,CancellationToken ct)=>Task.FromResult(new StorePointsAccount(false,0));
     Task<StorePickupEntry> ValidatePickupEntryAsync(int shop,StorePickupEntry request,CancellationToken ct)
         => throw new NotSupportedException();
     Task<StorePickupEntry> RotatePickupEntryAsync(int shop,CancellationToken ct)

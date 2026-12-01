@@ -40,21 +40,21 @@
 
     <TabBar Route="Main">
         <ShellContent
-            Title="MAP"
+            Title="街图"
             ContentTemplate="{DataTemplate views:MapView}"
             Icon="{StaticResource MapIconImageSource}"
             Route="Map" />
         <ShellContent
-            Title="CATALOG"
+            Title="商汇"
             ContentTemplate="{DataTemplate views:CatalogView}"
             Icon="{StaticResource CatalogIconImageSource}"
             Route="Catalog" />
         <ShellContent
             Title="我的"
             ContentTemplate="{DataTemplate views:ProfileView}"
-            Icon="{StaticResource BasketIconImageSource}"
+            Icon="{StaticResource ProfileIconImageSource}"
             Route="Profile" />
-        <ShellContent Title="维护" Icon="{StaticResource PlatformMaintenanceIconImageSource}" ContentTemplate="{DataTemplate views:PlatformLogListView}" Route="PlatformMaintenance" IsVisible="{Binding IsPlatformAdmin, Source={x:Reference RootShell}}" />
-        <ShellContent Title="经营" Icon="{StaticResource ShopOperationsIconImageSource}" ContentTemplate="{DataTemplate views:AdminView}" Route="ShopOperations" IsVisible="{Binding IsShopAdmin, Source={x:Reference RootShell}}" />
+        <ShellContent Title="维护" Icon="{StaticResource PlatformMaintenanceIconImageSource}" ContentTemplate="{DataTemplate views:MaintenanceView}" Route="PlatformMaintenance" IsVisible="{Binding CanMaintain, Source={x:Reference RootShell}}" />
+        <ShellContent Title="经营" Icon="{StaticResource ShopOperationsIconImageSource}" ContentTemplate="{DataTemplate views:ShopBusinessHomeView}" Route="ShopOperations" IsVisible="{Binding IsShopAdmin, Source={x:Reference RootShell}}" />
     </TabBar>
 </Shell>

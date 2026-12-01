@@ -9,6 +9,18 @@ namespace eShop.ClientApp.ViewModels;
 public partial class PlatformShopListViewModel(IShopManagementService service, INavigationService navigation,IShopRegistrationService initialization=null,IDialogService dialogs=null) : ViewModelBase(navigation)
 {
     private CancellationTokenSource _lifetime = new();
+    private List<ManagedShop> _allShops=[];
+    public ObservableCollection<ShopDistrictFilter> DistrictFilters {get;}=[new(null,"全部小区"),new(null,"未分配小区",true)];
+    [ObservableProperty] private ShopDistrictFilter _selectedDistrictFilter=new(null,"全部小区");
+    [ObservableProperty] private string _filterSummary="";
+    partial void OnSelectedDistrictFilterChanged(ShopDistrictFilter value)=>ApplyDistrictFilter();
+    private void ApplyDistrictFilter()
+    {
+        var filter=SelectedDistrictFilter;
+        var rows=_allShops.Where(x=>filter?.Unassigned==true?!x.CommunityDistrictId.HasValue:filter?.Id is Guid id?x.CommunityDistrictId==id:true);
+        Shops.Clear();foreach(var row in rows)Shops.Add(row);
+        FilterSummary=$"{filter?.Name??"全部小区"} · 共 {Shops.Count} 家店铺";
+    }
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private bool _isInitializing;
     [ObservableProperty] private string _message="";
@@ -30,8 +42,8 @@ public partial class PlatformShopListViewModel(IShopManagementService service, I
             ct.ThrowIfCancellationRequested();
             if(result.DatabaseProvisioningStatus==1&&updated.DatabaseProvisioningStatus is 0 or 3)
                 updated=updated with{DatabaseProvisioningStatus=1};
-            var index=Shops.IndexOf(shop);
-            if(index>=0)Shops[index]=updated;
+            var index=_allShops.FindIndex(x=>x.Id==shop.Id);
+            if(index>=0){_allShops[index]=updated;ApplyDistrictFilter();}
             Message=result.DatabaseProvisioningStatus==1?"店铺装修包初始化已启动，请稍后刷新查看结果。":result.StatusText;
         }
         catch(OperationCanceledException)when(ct.IsCancellationRequested){}
@@ -57,10 +69,17 @@ public partial class PlatformShopListViewModel(IShopManagementService service, I
         var ct = _lifetime.Token;
         try
         {
-            var rows = await service.GetManagedShopsAsync(ct);
+            var rowsTask=service.GetManagedShopsAsync(ct);var districtsTask=service.GetShopDistrictOptionsAsync(ct);
+            await Task.WhenAll(rowsTask,districtsTask);
+            var rows=await rowsTask;var districts=await districtsTask;
             ct.ThrowIfCancellationRequested();
-            Shops.Clear();
-            foreach (var row in rows) Shops.Add(row);
+            _allShops=rows;
+            var previous=SelectedDistrictFilter;
+            DistrictFilters.Clear();DistrictFilters.Add(new(null,"全部小区"));DistrictFilters.Add(new(null,"未分配小区",true));
+            foreach(var district in districts.Concat(rows.Where(x=>x.CommunityDistrictId.HasValue).Select(x=>new ShopDistrictOption(x.CommunityDistrictId!.Value,x.CommunityDistrictName??"未命名小区",true))).DistinctBy(x=>x.Id).OrderBy(x=>x.Name))
+                DistrictFilters.Add(new(district.Id,district.Name+(district.Active?"":"（已暂停）")));
+            SelectedDistrictFilter=DistrictFilters.FirstOrDefault(x=>x.Id==previous?.Id&&x.Unassigned==(previous?.Unassigned??false))??DistrictFilters[0];
+            ApplyDistrictFilter();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex) { ErrorMessage = ex is HttpRequestException or TaskCanceledException ? "店铺列表加载失败，请检查网络后点击刷新。" : ex.Message; }

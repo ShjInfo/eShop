@@ -101,6 +101,14 @@ public sealed partial class ShopRegistrationService(
         => SendAsync(HttpMethod.Get, $"/products/{productId}/reviews?page={page}", null,
             EShopJsonSerializerContext.Default.StoreReviewPage, ct, $"api/hosted-shops/{shopId}/commerce");
 
+    public async Task<eShop.StoreCommerce.StoreReviewPage> GetPublicProductReviewsAsync(int shopId,int productId,int page,CancellationToken ct)
+    {
+        using var response=await client.GetAsync(PublicUrl($"api/public/mall/shops/{shopId}/products/{productId}/reviews?page={page}"),ct);
+        await EnsureSupplierResponseAsync(response,ct);
+        return await response.Content.ReadFromJsonAsync(EShopJsonSerializerContext.Default.StoreReviewPage,ct)
+            ?? throw new InvalidOperationException("商品评价暂时无法读取。");
+    }
+
     public Task<eShop.StoreCommerce.StoreReviewPage> GetManagedReviewsAsync(int shopId, int page, CancellationToken ct,
         string productName, int? rating, bool? replied, DateTimeOffset? from, DateTimeOffset? until, bool oldestFirst, int pageSize)
         => SendAsync(HttpMethod.Get, $"?page={page}&pageSize={pageSize}&productName={Uri.EscapeDataString(productName ?? "")}"
@@ -132,8 +140,8 @@ public sealed partial class ShopRegistrationService(
     private string StoreProductPicture(int shopId,int productId,eShop.StoreCommerce.StoreBundleComponent[] components)
         => (productId>0?productId:components.FirstOrDefault()?.ProductId) is >0 and var id
             ? PublicUrl($"api/hosted-shops/{shopId}/api/catalog/items/{id}/pic") : null;
-    public Task<eShop.StoreCommerce.StoreBundleOption[]> GetStoreBundleOptionsAsync(int shopId,CancellationToken ct)
-        =>SendAsync(HttpMethod.Get,"/bundles",null,EShopJsonSerializerContext.Default.StoreBundleOptionArray,ct,$"api/hosted-shops/{shopId}/commerce");
+    public async Task<eShop.StoreCommerce.StoreBundleOption[]> GetStoreBundleOptionsAsync(int shopId,CancellationToken ct)
+    {using var response=await client.GetAsync(PublicUrl($"api/public/mall/shops/{shopId}/bundles"),ct);response.EnsureSuccessStatusCode();return await response.Content.ReadFromJsonAsync(EShopJsonSerializerContext.Default.StoreBundleOptionArray,ct)??[];}
     public Task<Guid> CreateTaskInviteAsync(int shopId,CancellationToken ct)
         =>SendAsync(HttpMethod.Post,"/tasks/invite",null,EShopJsonSerializerContext.Default.Guid,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<bool> BindTaskInviteAsync(int shopId,Guid code,CancellationToken ct)
@@ -167,6 +175,7 @@ public sealed partial class ShopRegistrationService(
         =>SendAsync(HttpMethod.Post,$"/pickup/{id:D}/cancel",null,EShopJsonSerializerContext.Default.StoreOrder,ct,$"api/hosted-shops/{shop}/commerce");
     public Task<eShop.StoreCommerce.StoreOrder> ResumeStorePaymentAsync(int shopId,Guid requestId,CancellationToken ct)
         =>SendAsync(HttpMethod.Post,$"/payment/{requestId}",null,EShopJsonSerializerContext.Default.StoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
+    public Task<eShop.StoreCommerce.StorePointsAccount> GetStorePointsAsync(int shopId,CancellationToken ct)=>SendAsync(HttpMethod.Get,"/points",null,EShopJsonSerializerContext.Default.StorePointsAccount,ct,$"api/hosted-shops/{shopId}/commerce");
     public async Task<List<eShop.StoreCommerce.StoreOrder>> GetStoreOrdersAsync(int shopId,CancellationToken ct)
     {
         var orders = await SendAsync(HttpMethod.Get,"/orders",null,EShopJsonSerializerContext.Default.ListStoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
@@ -178,8 +187,25 @@ public sealed partial class ShopRegistrationService(
         =>SendAsync(HttpMethod.Post,$"/orders/{requestId}/cancel",null,EShopJsonSerializerContext.Default.StoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<List<ShopDirectoryEntry>> GetStoreDirectoryAsync(bool owned,CancellationToken ct) =>
         ReadDirectoryAsync($"?owned={owned.ToString().ToLowerInvariant()}", ct);
+    public Task<List<ShopDirectoryEntry>> SearchStoreDirectoryAsync(string search,CancellationToken ct)
+    {
+        var term=search?.Trim();
+        return string.IsNullOrEmpty(term)
+            ? GetStoreDirectoryAsync(false,ct)
+            : ReadDirectoryAsync($"?owned=false&search={Uri.EscapeDataString(term)}",ct);
+    }
     public async Task<ShopDirectoryEntry> GetStoreDirectoryEntryAsync(int shopId, CancellationToken ct) =>
         (await ReadDirectoryAsync($"?shopId={shopId}", ct)).FirstOrDefault(row => row.Id == shopId);
+    public async Task<ShopDirectoryEntry?> GetPublicStoreDirectoryEntryAsync(int shopId, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(shopId);
+        using var response=await client.GetAsync(PublicUrl($"api/public/cards/shops/{shopId}"),ct);
+        if(response.StatusCode==HttpStatusCode.NotFound)return null;
+        response.EnsureSuccessStatusCode();
+        var shop=await response.Content.ReadFromJsonAsync(EShopJsonSerializerContext.Default.ShopDirectoryEntry,ct);
+        if(shop is null||shop.Id!=shopId)throw new InvalidOperationException("店铺公开资料无效，请稍后重试。");
+        return shop with { CanManage=false,IsStaff=false,Role=null };
+    }
     private async Task<List<ShopDirectoryEntry>> ReadDirectoryAsync(string query, CancellationToken ct)
     {
         var entries = await SendAsync(HttpMethod.Get, query, null,
@@ -206,6 +232,7 @@ public sealed partial class ShopRegistrationService(
         =>await SendAsync(HttpMethod.Delete,$"/{id}",null,EShopJsonSerializerContext.Default.Boolean,ct,$"api/hosted-shops/{shopId}/api/catalog/metadata/{Uri.EscapeDataString(kind)}");
     public async Task<byte[]> GetStoreProductPhotoAsync(int shopId,int productId,bool management,CancellationToken ct)
     {
+        if(!management){using var photo=await client.GetAsync(PublicUrl($"api/shops/{shopId}/local-discovery/image/{productId}"),ct);if(photo.StatusCode==HttpStatusCode.NotFound)return null;photo.EnsureSuccessStatusCode();return await photo.Content.ReadAsByteArrayAsync(ct);}
         using var request=new HttpRequestMessage(HttpMethod.Get,PublicUrl($"api/hosted-shops/{shopId}/api/catalog/items/{productId}/pic?includeUnpublished={management.ToString().ToLowerInvariant()}"));
         var token=await identity.GetAuthTokenAsync();request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
         request.Headers.TryAddWithoutValidation("X-Machine-Id",settings.MachineId);
@@ -216,6 +243,14 @@ public sealed partial class ShopRegistrationService(
     }
     public Task<List<ProductGalleryImage>> GetProductGalleryAsync(int shopId,int productId,CancellationToken ct)
         =>SendAsync(HttpMethod.Get,"",null,EShopJsonSerializerContext.Default.ListProductGalleryImage,ct,$"api/hosted-shops/{shopId}/api/catalog/items/{productId}/images");
+    public async Task<List<ProductGalleryImage>> GetPublishedProductGalleryAsync(int shopId,int productId,CancellationToken ct)
+    {using var response=await client.GetAsync(PublicUrl($"api/public/mall/shops/{shopId}/products/{productId}"),ct);response.EnsureSuccessStatusCode();using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));return json.RootElement.TryGetProperty("images",out var images)?images.Deserialize(EShopJsonSerializerContext.Default.ListProductGalleryImage)??[]:[];}
+    public async Task<byte[]> GetPublishedProductGalleryPhotoAsync(int shopId,int productId,Guid imageKey,CancellationToken ct)
+    {
+        using var request=new HttpRequestMessage(HttpMethod.Get,PublicUrl($"api/shops/{shopId}/local-discovery/image/{productId}/{imageKey}"));
+        using var response=await client.SendAsync(request,ct);
+        response.EnsureSuccessStatusCode();return await response.Content.ReadAsByteArrayAsync(ct);
+    }
     public async Task<byte[]> GetProductGalleryPhotoAsync(int shopId,int productId,Guid imageKey,CancellationToken ct)
     {
         using var request=new HttpRequestMessage(HttpMethod.Get,PublicUrl($"api/hosted-shops/{shopId}/api/catalog/items/{productId}/images/{imageKey}"));
@@ -263,6 +298,12 @@ public sealed partial class ShopRegistrationService(
         using var response=await SendWithSessionRefreshAsync(request,token,ct);
         if(!response.IsSuccessStatusCode)throw new InvalidOperationException("商品图片上传失败，请确认图片格式及本店管理权限。");
     }
+    public async Task<ShopPublicNavigation> GetPublicShopNavigationAsync(int shopId,CancellationToken ct)
+    {
+        using var response=await client.GetAsync(PublicUrl($"api/public/mall/shops/{shopId}/navigation"),ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync(EShopJsonSerializerContext.Default.ShopPublicNavigation,ct)??new([],[]);
+    }
     public Task<ShopProductPage> GetStoreProductsAsync(int shopId,bool management,int page,string search,CancellationToken ct)
         =>GetStoreProductsAsync(shopId,management,page,search,ct,null);
     public Task<ShopProductPage> GetStoreProductsAsync(int shopId,bool management,int page,string search,CancellationToken ct,bool? published)
@@ -272,8 +313,12 @@ public sealed partial class ShopRegistrationService(
     public Task<ShopProductPage> GetStoreProductsAsync(int shopId,bool management,int page,string search,CancellationToken ct,bool? published,string category,string brand,string tag,int? productId)
         =>GetStoreProductsAsync(shopId,management,page,search,ct,published,category,brand,tag,productId,null);
     public Task<ShopProductPage> GetStoreProductsAsync(int shopId,bool management,int page,string search,CancellationToken ct,bool? published,string category,string brand,string tag,int? productId,long? supplierId)
-        =>SendAsync(HttpMethod.Get,$"?pageIndex={page}&pageSize=20&includeUnpublished={management.ToString().ToLowerInvariant()}&name={Uri.EscapeDataString(search??"")}"+(published.HasValue?$"&published={published.Value.ToString().ToLowerInvariant()}":"")
+        =>!management?ReadPublicStoreProductsAsync(shopId,page,search,category,brand,productId,ct):SendAsync(HttpMethod.Get,$"?pageIndex={page}&pageSize=20&includeUnpublished={management.ToString().ToLowerInvariant()}&name={Uri.EscapeDataString(search??"")}"+(published.HasValue?$"&published={published.Value.ToString().ToLowerInvariant()}":"")
             +(category is not null?$"&category={Uri.EscapeDataString(category)}":"")+(brand is not null?$"&brand={Uri.EscapeDataString(brand)}":"")+(tag is not null?$"&tag={Uri.EscapeDataString(tag)}":"")+(productId.HasValue?$"&productId={productId.Value}":"")+(supplierId.HasValue?$"&supplierId={supplierId.Value}":""),null,EShopJsonSerializerContext.Default.ShopProductPage,ct,$"api/hosted-shops/{shopId}/api/catalog/items");
+    private async Task<ShopProductPage> ReadPublicStoreProductsAsync(int shop,int page,string search,string category,string brand,int? product,CancellationToken ct){
+        var url=PublicUrl($"api/public/mall/shops/{shop}/catalog?pageIndex={page}&pageSize=20&name={Uri.EscapeDataString(search??"")}"+(category is null?"":$"&category={Uri.EscapeDataString(category)}")+(brand is null?"":$"&brand={Uri.EscapeDataString(brand)}")+(product.HasValue?$"&productId={product.Value}":""));
+        using var response=await client.GetAsync(url,ct);response.EnsureSuccessStatusCode();return await response.Content.ReadFromJsonAsync(EShopJsonSerializerContext.Default.ShopProductPage,ct)??throw new InvalidOperationException("本店商品暂时无法读取。");
+    }
     public Task<ShopProductCapabilities> GetProductCapabilitiesAsync(int shopId, CancellationToken ct)
         => SendAsync(HttpMethod.Get, "", null, EShopJsonSerializerContext.Default.ShopProductCapabilities, ct,
             $"api/hosted-shops/{shopId}/api/shop/capabilities");
@@ -377,8 +422,14 @@ public sealed partial class ShopRegistrationService(
         => SendAsync(HttpMethod.Post,$"/{id}/replies",JsonContent.Create(request,EShopJsonSerializerContext.Default.ReplyPlatformMessage),EShopJsonSerializerContext.Default.Boolean,ct,"api/messages");
     public Task<List<ManagedShop>> GetManagedShopsAsync(CancellationToken ct)
         => SendAsync(HttpMethod.Get, "", null, EShopJsonSerializerContext.Default.ListManagedShop, ct, "api/platform/shop-management");
+    public Task<List<ShopDistrictOption>> GetShopDistrictOptionsAsync(CancellationToken ct)
+        =>SendAsync(HttpMethod.Get,"/districts",null,EShopJsonSerializerContext.Default.ListShopDistrictOption,ct,"api/platform/shop-management");
     public Task<PlatformCustomerPage> GetCustomersAsync(int page,int pageSize,CancellationToken ct)
         =>SendAsync(HttpMethod.Get, $"?page={page}&pageSize={pageSize}", null, EShopJsonSerializerContext.Default.PlatformCustomerPage, ct, "api/platform/customers");
+    public Task<CustomerRoleEditor> GetCustomerRoleEditorAsync(string userId,CancellationToken ct)
+        =>SendAsync(HttpMethod.Get,$"/accounts/{Uri.EscapeDataString(userId)}/roles",null,EShopJsonSerializerContext.Default.CustomerRoleEditor,ct,"api/platform/customers");
+    public Task<CustomerRoleEditor> SaveCustomerRolesAsync(string userId,CustomerRolesChange request,CancellationToken ct)
+        =>SendAsync(HttpMethod.Put,$"/accounts/{Uri.EscapeDataString(userId)}/roles",JsonContent.Create(request,EShopJsonSerializerContext.Default.CustomerRolesChange),EShopJsonSerializerContext.Default.CustomerRoleEditor,ct,"api/platform/customers");
 
     public Task<CustomerPasswordResetResult> ResetCustomerPasswordAsync(string userId,CustomerPasswordResetAuthorization request,CancellationToken ct)
         =>SendAsync(HttpMethod.Post,$"/accounts/{Uri.EscapeDataString(userId)}/reset-password",JsonContent.Create(request,EShopJsonSerializerContext.Default.CustomerPasswordResetAuthorization),
@@ -407,6 +458,15 @@ public sealed partial class ShopRegistrationService(
         var endpoint = settings.GatewayCatalogEndpointBase;
         if (string.IsNullOrWhiteSpace(endpoint)) endpoint = LocalBackendEndpoints.Gateway;
         return $"{endpoint.TrimEnd('/')}/platform-admin-api/{path.TrimStart('/')}";
+    }
+    public async Task<PublicMallPage> GetPublicMallProductsAsync(int? afterShop, int? afterProduct, string search, string category, CancellationToken ct)
+    {
+        var path = $"api/public/mall/products?q={Uri.EscapeDataString(search ?? "")}&category={Uri.EscapeDataString(category ?? "")}";
+        if (afterShop.HasValue) path += $"&afterShop={afterShop.Value}&afterProduct={afterProduct ?? 0}";
+        using var response = await client.GetAsync(PublicUrl(path), ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync(EShopJsonSerializerContext.Default.PublicMallPage, ct)
+            ?? throw new InvalidOperationException("商城商品暂时无法读取。");
     }
     public Task<ShopApplicationFile> GetAgreementArchiveAsync(Guid id,string kind,CancellationToken ct)
         => SendAsync(HttpMethod.Get,$"/{id}/agreement-archive/{Uri.EscapeDataString(kind)}",null,EShopJsonSerializerContext.Default.ShopApplicationFile,ct,"api/shop-applications");
@@ -524,6 +584,8 @@ public sealed partial class ShopRegistrationService(
                     _ => message
                 };
             var deletionBlocked=false;
+            if(root.StartsWith("api/personal-ledger-",StringComparison.Ordinal)&&response.StatusCode==HttpStatusCode.Forbidden)
+                message="当前账号不能使用个人记账指导，请使用正式登录账号。";
             string operationProblemType = null;
             try
             {
@@ -541,6 +603,8 @@ public sealed partial class ShopRegistrationService(
             }
             catch (JsonException) { }
             if (shopOperation) throw new ShopOperationsRequestException(response.StatusCode, message, operationProblemType);
+            if(root=="api/messages"&&method==HttpMethod.Post&&path=="")throw new MessageDeliveryException(response.StatusCode,message);
+            if(root==ChatsRoot)throw new ChatRequestException(response.StatusCode,message);
             if(deletionBlocked)throw new ShopProductDeletionBlockedException(message);
             throw new InvalidOperationException(message);
         }

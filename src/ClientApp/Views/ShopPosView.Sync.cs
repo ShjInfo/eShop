@@ -14,18 +14,32 @@ public sealed partial class ShopPosView
     private bool _syncing;
     private string _syncResult;
 
-    private string TerminalPreference => $"pos-terminal/{CurrentOperationsShop.Direct}/{CurrentOperationsShop.Id}";
+    private string TerminalPreference => IsMobilePos?PosTerminalPreferences.Key(CurrentOperationsShop.Direct,_saleScope)
+        :$"pos-terminal/{CurrentOperationsShop.Direct}/{CurrentOperationsShop.Id}";
 
     private async Task TerminalChangedAsync(CancellationToken ct)
     {
+        ClosePickupPreview();
         if (SelectedTerminal is { } terminal)
-            Preferences.Default.Set(TerminalPreference, terminal.TerminalKey.ToString("N"));
+            RememberPreference(TerminalPreference, terminal.TerminalKey.ToString("N"));
         _syncResult = null;
         _lastShift = null;
         ResetSale();
+        LoadHardwareSettings();
         await LoadShiftAsync(ct);
         await RefreshStockPanelsAsync(ct);
         await RefreshQueuePanelAsync(ct);
+    }
+
+    // Convenience preferences and a copy of server rules are optional. Sales and loss journals are not.
+    private static bool RememberPreference(string key, string value)
+    {
+        try { Preferences.Default.Set(key, value); return true; }
+        catch (Exception error) when (error is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+        {
+            System.Diagnostics.Debug.WriteLine($"POS preference could not be saved: {error.GetType().Name}");
+            return false;
+        }
     }
 
     private void StartQueuePolling()
@@ -48,14 +62,17 @@ public sealed partial class ShopPosView
         try
         {
             while (await timer.WaitForNextTickAsync(ct))
+            {
                 await TryAutomaticSyncAsync(ct);
+                await PollCustomerCheckoutAsync(ct);
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
 
     private async Task TryAutomaticSyncAsync(CancellationToken ct)
     {
-        if (ct.IsCancellationRequested || Connectivity.Current.NetworkAccess == NetworkAccess.None ||
+        if (ct.IsCancellationRequested || _network.IsOffline ||
             !CanWrite || _saleScope is null || SelectedTerminal is null)
             return;
         try { await SyncCashAsync(ct, force: false); }
@@ -67,13 +84,13 @@ public sealed partial class ShopPosView
         }
     }
 
-    private void AddQueuePanel()
+    private void AddQueuePanel(VerticalStackLayout target)
     {
         if (_syncStatus.Parent is Layout parent) parent.Children.Remove(_syncStatus);
-        Editor.Children.Add(Heading("现金单同步"));
-        Editor.Children.Add(_syncStatus);
-        Editor.Children.Add(Action("立即同步", "PosSyncCash", SyncCashAsync));
-        Editor.Children.Add(_syncPanel);
+        target.Children.Add(BusinessPageTypography.Section("现金单同步"));
+        target.Children.Add(_syncStatus);
+        target.Children.Add(Action("立即同步", "PosSyncCash", SyncCashAsync));
+        target.Children.Add(_syncPanel);
     }
 
     private async Task<IReadOnlyList<PosCashItem>> ReadQueueAsync(CancellationToken ct) =>
@@ -149,7 +166,11 @@ public sealed partial class ShopPosView
                 else break;
             }
             if (scope == _saleScope && terminal == SelectedTerminal && target == CurrentOperationsShop)
+            {
                 _syncResult = $"本次入账 {posted} 笔，转待核对 {rejected} 笔 · {DateTime.Now:HH:mm:ss}";
+                if (posted > 0 || rejected > 0)
+                    ReplaceMessage(CashPendingNotice, $"本次现金单补传：已入账 {posted} 笔，转待核对 {rejected} 笔。请查看同步状态和原小票。");
+            }
         }
         finally
         {

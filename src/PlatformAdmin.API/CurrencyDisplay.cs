@@ -1,10 +1,10 @@
 using System.Data;
 using System.Text.RegularExpressions;
 using Dapper;
-using Npgsql;
 using eShop.CurrencyDisplay;
 using eShop.ServiceDefaults;
 using Microsoft.AspNetCore.Authorization;
+using Npgsql;
 
 namespace eShop.PlatformAdmin.API;
 

@@ -1,0 +1,42 @@
+@page "/messages/contacts/{Id:guid}/witness"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.MessagesLayout
+@using eShop.Chat
+
+<PageTitle>合约见证 | 街商汇</PageTitle>
+<div class="workspace-page store-body">
+    <header class="workspace-page-heading"><h1>合约见证</h1><a href="/messages/contacts">通讯录</a></header>
+    @if (Error is not null) { <p role="alert">@Error</p> }
+    @if (token is not null)
+    {
+        <section class="workspace-panel" data-witness data-token="@token" data-contact="@Id">
+            <AntiforgeryToken />
+            <p>和 @name 核对同一份合约正文及附件后，双方可自愿交由平台保存和读取。这份托管记录不属于普通私聊的端到端加密范围。</p>
+            <p class="workspace-muted">发起时只提交文件指纹。请先与对方交换并阅读原文件，确认时双方应选择相同的文件名和附件顺序。</p>
+            <label>合约正文 <input type="file" data-witness-main /></label>
+            <label>附件（最多四份，含正文合计不超过 4 MB） <input type="file" data-witness-files multiple /></label>
+            <button type="button" class="workspace-button" data-witness-start>发起并同意见证</button>
+            <p data-witness-status role="status"></p>
+            <h2>见证记录</h2>
+            <button type="button" class="workspace-button" data-witness-refresh>刷新</button>
+            <div data-witness-list></div>
+            <div data-witness-receipt></div>
+        </section>
+    }
+</div>
+<script src="/js/contract-witness.js" defer></script>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private string? token, name;
+
+    protected override Task OnInitializedAsync() => ReadAsync(async () =>
+    {
+        var account = StoreContext.Account();
+        var contact = (await Store.ContactsAsync()).SingleOrDefault(x => x.Id == Id && x.State == "Accepted");
+        if (contact is null) return;
+        name = contact.Name;
+        token = Forms.Protect(account, "contract-witness", order: Id);
+    });
+}

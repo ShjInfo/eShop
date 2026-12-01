@@ -1,8 +1,8 @@
+using eShop.Identity.API.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using eShop.Identity.API.Data;
 
 namespace eShop.Identity.API.Controllers;
 

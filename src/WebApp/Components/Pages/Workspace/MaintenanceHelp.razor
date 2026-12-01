@@ -1,0 +1,27 @@
+@page "/maintenance/help"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using eShop.ClientApp.Services.Help
+@inject WebWorkspaceContext Workspace
+
+<PageTitle>帮助中心 | 街商汇</PageTitle>
+<article class="operations-business"><header class="workspace-page-heading"><h1>帮助中心</h1><a href="/maintenance">返回维护</a></header>
+@if(!allowed){<p role="alert" class="workspace-alert">当前账号没有维护权限。</p>}
+else{
+    <p class="workspace-muted">共用 ClientApp 的页面帮助、财务术语与任务向导。帮助用于说明业务，实际权限与处理结果由后端核验。</p>
+    <form method="get" class="operation-filters"><label>搜索帮助<input type="search" name="search" value="@Search" maxlength="100" /></label><label>分类<select name="category">@foreach(var category in Enum.GetValues<HelpCategory>()){<option value="@category" selected="@(Category==category)">@Caption(category)</option>}</select></label><button class="workspace-button" type="submit">查找</button></form>
+    @if(topics.Length==0){<p>暂无匹配帮助。</p>}
+    @foreach(var topic in topics){<details class="workspace-panel"><summary>@topic.Title</summary><p>@topic.Summary</p>@foreach(var block in topic.Blocks){
+        @switch(block){case HelpParagraph paragraph:<p>@paragraph.Text</p>break;case HelpHeading heading:<h2>@heading.Text</h2>break;case HelpSteps steps:<ol>@foreach(var step in steps.Steps){<li>@step</li>}</ol>break;case HelpBullets bullets:<ul>@foreach(var item in bullets.Items){<li>@item</li>}</ul>break;case HelpWarning warning:<p class="workspace-alert">@warning.Text</p>break;case HelpExample example:<p>@example.Text</p>break;}
+    }</details>}
+}
+</article>
+@code{
+    [SupplyParameterFromQuery(Name="search")]public string? Search{get;set;}
+    [SupplyParameterFromQuery(Name="category")]public string? CategoryValue{get;set;}
+    private HelpCategory Category=>Enum.TryParse<HelpCategory>(CategoryValue,out var category)&&Enum.IsDefined(category)?category:HelpCategory.Pages;
+    [CascadingParameter]public HttpContext? HttpContext{get;set;}
+    private bool allowed;private HelpTopic[] topics=[];
+    private static string Caption(HelpCategory category)=>category switch{HelpCategory.Pages=>"页面帮助",HelpCategory.Glossary=>"财务术语",_=>"任务向导"};
+    protected override async Task OnInitializedAsync(){var state=await Workspace.GetAsync();allowed=state.CanMaintain&&state.MaintenanceError is null;if(allowed)topics=new HelpService().Search(HelpContext.Unselected,Category,Search?[..Math.Min(Search.Length,100)]);else if(HttpContext?.Response.HasStarted==false)HttpContext.Response.StatusCode=state.MaintenanceError is null?403:503;}
+}

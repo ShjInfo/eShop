@@ -1,5 +1,5 @@
-using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace eShop.Identity.API.Services;
 
@@ -18,6 +18,9 @@ public static class ContactRecoveryExtensions
         services.AddRateLimiter(options=>
         {
             options.RejectionStatusCode=429;
+            options.AddPolicy("ContactDiscovery",context=>RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirst("sub")?.Value??context.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions
+                {PermitLimit=30,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
             options.AddPolicy("ContactRecovery",context=>RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions
                 {PermitLimit=requestsPerMinute,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));

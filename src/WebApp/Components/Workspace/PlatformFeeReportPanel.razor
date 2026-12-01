@@ -1,0 +1,145 @@
+@using System.Globalization
+@using eShop.PlatformBilling
+@using Microsoft.AspNetCore.Authentication
+@inject WebWorkspaceClient Client
+
+<section class="workspace-panel fee-report" id="fee-report">
+    <div class="fee-report-heading">
+        <h2>平台收费月报</h2>
+        <a href="@($"/maintenance/platform-finance?month={Uri.EscapeDataString(report?.Month ?? Month ?? CurrentMonth)}")">平台账套对账</a>
+        <form action="/maintenance#fee-report" method="get">
+            <label>统计月份 <input name="feeMonth" type="month" value="@(report?.Month ?? Month ?? CurrentMonth)" min="2000-01" max="@CurrentMonth" required /></label>
+            <button class="workspace-button" type="submit">查询</button>
+        </form>
+    </div>
+    @if (error is not null)
+    {
+        <p class="workspace-alert" role="alert">@error</p>
+    }
+    @if (report is { } data)
+    {
+        <p class="workspace-muted">金额单位为元。开店和注册客户数为截至所选月末的累计数。预计收费汇总数据齐全的待出账店铺。</p>
+        @if (data.Total.MissingSales + data.Total.MissingToolStatus > 0)
+        {
+            <p role="status">销售待核对 @data.Total.MissingSales 家，工具费待确认 @data.Total.MissingToolStatus 家。相关金额列仅汇总已取得的数据。</p>
+        }
+        @if (data.Total.ChangedBillingBases > 0)
+        {
+            <p role="status">有 @data.Total.ChangedBillingBases 家店的销售净额在出账后发生变化，请查看逐店明细核对。</p>
+        }
+        @foreach (var receipts in new[] { false, true })
+        {
+            var heading = receipts ? "实收" : "应收";
+            var anchor = receipts ? "fee-receipts-details" : "fee-receivables-details";
+            <section class="fee-report-part" aria-label="@heading">
+                <h3>@heading</h3>
+                @if (receipts) { <p class="workspace-muted">按所选账单月份统计截至查询时的到账。</p> }
+                <div class="fee-report-scroll" tabindex="0" aria-label="@($"按小区汇总{heading}")">
+                    <table>
+                        <thead><tr><th scope="col">小区</th>
+                            @if (receipts) { <th scope="col">实收</th><th scope="col">未收</th> }
+                            else
+                            {
+                                <th scope="col">开店数量</th><th scope="col">注册客户</th><th scope="col">计费营收</th><th scope="col">交易服务费（1%）</th><th scope="col">工具费</th><th scope="col">预计收费</th><th scope="col">已出账应收</th><th scope="col">待核对店数<br />销售／工具费</th>
+                            }
+                        </tr></thead>
+                        <tbody>
+                            @foreach (var row in data.Districts)
+                            {
+                                <tr>
+                                    <th scope="row"><a href="@($"/maintenance?feeMonth={data.Month}&feeDistrict={row.DistrictId}#{anchor}")" aria-label="@($"查看{row.Name}逐店{heading}明细")">@row.Name</a></th>
+                                    @SummaryCells(row, receipts)
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot><tr><th scope="row">@data.Total.Name</th>@SummaryCells(data.Total, receipts)</tr></tfoot>
+                    </table>
+                </div>
+                @if (data.Districts.FirstOrDefault(d => d.DistrictId == DistrictId) is { } district)
+                {
+                    <section class="fee-report-details" id="@anchor" aria-label="@($"逐店{heading}明细")">
+                        <h4>@district.Name · 逐店@(heading)明细</h4>
+                        @if (district.Shops.Length == 0) { <p>该小区当月没有已开通店铺。</p> }
+                        else
+                        {
+                            <div class="fee-report-scroll" tabindex="0" aria-label="@($"逐店{heading}表")">
+                                <table>
+                                    <thead><tr><th scope="col">店铺</th>
+                                        @if (receipts) { <th scope="col">实收</th><th scope="col">未收</th> }
+                                        else
+                                        {
+                                            <th scope="col">计费营收</th><th scope="col">交易服务费</th><th scope="col">工具费</th><th scope="col">预计收费</th><th scope="col">已出账应收</th>
+                                        }
+                                        <th scope="col">收费资料</th>
+                                    </tr></thead>
+                                    <tbody>
+                                        @foreach (var shop in district.Shops)
+                                        {
+                                            <tr>
+                                                <th scope="row">@shop.Name @if (!receipts && shop.BillingBasisChanged) { <small>出账后营收变化</small> }</th>
+                                                @if (receipts) { <td>@Money(shop.Received)</td><td>@Money(shop.Outstanding)</td> }
+                                                else
+                                                {
+                                                    <td>@Money(shop.NetSales, "待核对")</td><td>@Money(shop.TransactionFee)</td><td>@Money(shop.ToolFee, "待确认")</td><td>@Money(shop.Estimated)</td><td>@Money(shop.Receivable)</td>
+                                                }
+                                                <td><a href="@($"/maintenance?feeMonth={data.Month}&feeDistrict={district.DistrictId}&feeShop={shop.Id}#fee-record")" aria-label="@($"查看及登记{shop.Name}收费资料")">查看及登记</a></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </section>
+                }
+            </section>
+        }
+        @if (data.Districts.FirstOrDefault(d => d.DistrictId == DistrictId) is { } selectedDistrict &&
+            selectedDistrict.Shops.FirstOrDefault(s => s.Id == ShopId) is { } selected)
+        {
+            <PlatformFeeRecord Shop="selected" Month="@data.Month" DistrictId="selectedDistrict.DistrictId" Accounting="accounting" />
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public HttpContext? HttpContext { get; set; }
+    [Parameter] public string? Month { get; set; }
+    [Parameter] public Guid? DistrictId { get; set; }
+    [Parameter] public int? ShopId { get; set; }
+    private PlatformFeeReport? report;
+    private PlatformFeeAccountingHeader? accounting;
+    private string? error;
+    private static string CurrentMonth => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    private static string Money(decimal? value, string missing = "—") => value?.ToString("N2", CultureInfo.InvariantCulture) ?? missing;
+    private static RenderFragment SummaryCells(PlatformFeeSummary row, bool receipts) => @<text>
+        @if (receipts) { <td>@Money(row.Received)</td><td>@Money(row.Outstanding)</td> }
+        else
+        {
+            <td>@row.OpenedShops</td><td>@row.RegisteredCustomers</td><td>@Money(row.NetSales)</td><td>@Money(row.TransactionFee)</td>
+            <td>@Money(row.ToolFee)</td><td>@Money(row.Estimated)</td><td>@Money(row.Receivable)</td><td>@row.MissingSales / @row.MissingToolStatus</td>
+        }
+    </text>;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        report = null;
+        accounting = null;
+        error = null;
+        if (HttpContext is null) return;
+        try
+        {
+            var token = await HttpContext.GetTokenAsync("access_token");
+            if (string.IsNullOrEmpty(token)) { error = "请重新登录后查看收费月报。"; return; }
+            report = await Client.PlatformFeeReportAsync(Month, token, HttpContext.RequestAborted);
+            if (ShopId.HasValue)
+            {
+                try { accounting = await Client.PlatformFeeAccountingHeaderAsync(token, HttpContext.RequestAborted); }
+                catch (Exception failure) when (failure is WebWorkspaceException or HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+                { error = "平台账套资料暂不可用，收费入账和核销请刷新后办理。"; }
+            }
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        { error = "收费月报暂不可用，请稍后刷新。"; }
+    }
+}

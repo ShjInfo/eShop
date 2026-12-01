@@ -1,0 +1,31 @@
+@using eShop.WebApp.Services.Operations
+@using System.Text.Json.Nodes
+@using eShop.WebApp.Components.Layout
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>@Definition.Title · 操作核对</title><link rel="stylesheet" href="/css/workspace.css" /><link rel="stylesheet" href="/css/operations.css" /></head>
+<body><HeaderBar ShowHero="false" /><main id="main-content" class="workspace-main"><div class="workspace-page operations-business">
+    <header class="workspace-page-heading"><h1>@Definition.Title · @Action.Title</h1><a href="@ReturnUrl">返回业务记录</a></header>
+    <p class="workspace-muted">@ShopName @if(Intent.Id is not null){<span> · 记录 @Intent.Id</span>}</p>
+    @if(Error is not null){<p role="alert" class="workspace-alert">@Error</p>}
+    @if(Executed){<p role="status" class="operation-result">本次请求已由后端处理，请核对以下结果。</p><OperationFacts Value="Result" /><a class="workspace-button" href="@ReturnUrl">返回查询最新记录</a>}
+    else{
+        <p>请核对本次内容。点击确认后才会提交到本店，权限、单据状态、库存和金额仍由后端再次校验。</p>
+        @if(Action.Path.Contains("{year}",StringComparison.Ordinal)){<p>会计期间：@Intent.Filters.GetValueOrDefault("year") 年 @Intent.Filters.GetValueOrDefault("month") 月</p>}
+        <OperationFacts Value="JsonNode.Parse(Intent.Body)" />
+        @if(Intent.Quote is not null){<section class="operation-result"><h2>本店核对金额</h2><OperationFacts Value="JsonNode.Parse(Intent.Quote)" /></section>}
+        <form action="@($"/operations/work/{Intent.Module}/execute")" method="post" data-enhance="false"><AntiforgeryToken /><input type="hidden" name="Token" value="@Token" />
+            <label><input type="checkbox" name="Confirmed" value="true" required /> 已核对，确认@Action.Title</label><button type="submit" class="workspace-button primary">确认@Action.Title</button>
+        </form>
+    }
+</div></main></body></html>
+@code{
+    [Parameter,EditorRequired]public WebOperationIntent Intent{get;set;}=default!;
+    [Parameter]public string Token{get;set;}="";
+    [Parameter]public string ShopName{get;set;}="";
+    [Parameter]public string? Error{get;set;}
+    [Parameter]public bool Executed{get;set;}
+    [Parameter]public JsonNode? Result{get;set;}
+    private WebOperationModule Definition=>WebOperationCatalog.Module(Intent.Module);
+    private WebOperationAction Action=>Definition.Actions.Single(x=>x.Key==Intent.Action);
+    private string ReturnUrl=>WebOperationCatalog.Url(Intent.Module,Intent.View,Intent.Id)+"&"+string.Join("&",Intent.Filters.Where(p=>p.Key is not("shop" or "revision" or "rowVersion" or "version")).Select(p=>Uri.EscapeDataString(p.Key)+"="+Uri.EscapeDataString(p.Value)));
+}

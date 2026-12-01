@@ -1,0 +1,19 @@
+<aside id="@(Id+"-sidebar")" class="operations-sidebar" aria-label="@(Title+"侧栏")">
+    @if(ShowHeading){<div class="operations-sidebar-heading"><span>@Title</span>@if(Caption is not null){<small>@Caption</small>}</div>}
+    @ChildContent
+</aside>
+<div class="operations-mobile-menu">
+    <button type="button" class="operations-menu-toggle" data-workspace-menu-open aria-controls="@Id" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">☰</span> @MenuLabel</button>
+    <dialog id="@Id" class="operations-menu-drawer" aria-label="@(Title+"菜单")" data-workspace-menu-drawer>
+        <header class="operations-sidebar-heading"><span>@Title</span><button type="button" data-workspace-menu-close aria-label="@( "关闭"+Title+"菜单")">×</button></header>
+        @ChildContent
+    </dialog>
+</div>
+@code{
+    [Parameter,EditorRequired]public string Title{get;set;}="";
+    [Parameter]public string? Caption{get;set;}
+    [Parameter]public bool ShowHeading{get;set;}=true;
+    [Parameter,EditorRequired]public string MenuLabel{get;set;}="";
+    [Parameter,EditorRequired]public string Id{get;set;}="";
+    [Parameter,EditorRequired]public RenderFragment ChildContent{get;set;}=default!;
+}

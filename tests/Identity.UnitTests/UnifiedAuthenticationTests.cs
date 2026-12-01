@@ -962,14 +962,16 @@ public sealed partial class UnifiedAuthenticationTests
         return(await response.Content.ReadFromJsonAsync<LiveContext>())!;
     }
     private sealed record LiveContext(string Subject,Guid PersonGuid,string[] Roles,string[] Scopes);
-    private static async Task<WebApplication> CreateApp(int recoveryLimit=1000,bool contactRecoveryEnabled=true)
+    private static async Task<WebApplication> CreateApp(int recoveryLimit=1000,bool contactRecoveryEnabled=true,bool browserLogoutHarness=false)
     {
         var builder=WebApplication.CreateBuilder();builder.WebHost.UseTestServer();builder.Logging.ClearProviders();
         builder.Configuration["Identity:Url"]="https://identity.unified.test";
+        if(browserLogoutHarness) builder.Configuration["WebAppClient"]="https://web.logout.test";
         builder.Configuration["RecoveryDelivery:Enabled"]=contactRecoveryEnabled.ToString();
         builder.Services.AddDbContext<ApplicationDbContext>(o=>o.UseNpgsql(_connection,n=>n.EnableRetryOnFailure()));
         builder.Services.AddIdentity<ApplicationUser,IdentityRole>().AddEntityFrameworkStores<ApplicationDbContext>().AddDefaultTokenProviders();
         builder.Services.AddIdentityServer(o=>{o.IssuerUri="https://identity.unified.test";o.KeyManagement.Enabled=false;
+            o.Authentication.CookieAuthenticationScheme=IdentityConstants.ApplicationScheme;
             o.Events.RaiseSuccessEvents=true;o.Events.RaiseFailureEvents=true;o.Events.RaiseErrorEvents=true;})
             .AddInMemoryClients(Config.GetClients(builder.Configuration)).AddInMemoryApiResources(Config.GetApis()).AddInMemoryApiScopes(Config.GetApiScopes())
             .AddInMemoryIdentityResources(Config.GetResources()).AddAspNetIdentity<ApplicationUser>()
@@ -986,13 +988,18 @@ public sealed partial class UnifiedAuthenticationTests
         builder.Services.AddScoped<AccessTokenValidator>();builder.Services.AddScoped<SessionTokenIssuer>();builder.Services.AddScoped<GuestAccountService>();
         builder.Services.AddScoped<CustomerPasswordResetService>();
         builder.Services.AddContactRecovery(recoveryLimit);
+        builder.Services.AddPosCustomerTrafficProtection();
+        builder.Services.AddSingleton<ContactDiscoveryRuntime>();builder.Services.AddSingleton<ContactDiscoverySessions>();
         builder.Services.AddSingleton<IContactCodeDelivery>(ContactDelivery);
         builder.Services.AddTransient<Duende.IdentityServer.Validation.IExtensionGrantValidator,GuestGrantValidator>();
-        builder.Services.AddAuthentication(o=>{o.DefaultAuthenticateScheme="TestBearer";o.DefaultChallengeScheme="TestBearer";}).AddScheme<AuthenticationSchemeOptions,TestBearer>("TestBearer",_=>{});
+        builder.Services.AddAuthentication(o=>{o.DefaultAuthenticateScheme="TestBearer";o.DefaultChallengeScheme="TestBearer";}).AddScheme<AuthenticationSchemeOptions,TestBearer>("TestBearer",_=>{}).AddScheme<AuthenticationSchemeOptions,TestBearer>("Bearer",_=>{});
         builder.Services.AddAuthorization(o=>o.AddPolicy("PlatformAdmin",SystemAdministrator.ConfigurePolicy));
         builder.Services.AddControllers().AddApplicationPart(typeof(AccountAuthenticationController).Assembly);
+        if(browserLogoutHarness) builder.Services.AddControllersWithViews();
         var app=builder.Build();app.UseRouting();app.UseAuthentication();app.UseRateLimiter();app.UseIdentityServer();app.UseAuthorization();app.MapControllers();
-        app.MapGet("/platform-check",()=>"allowed").RequireAuthorization("PlatformAdmin");await app.StartAsync();return app;
+        app.MapGet("/platform-check",()=>"allowed").RequireAuthorization("PlatformAdmin");
+        if(browserLogoutHarness) MapBrowserLogoutHarness(app);
+        await app.StartAsync();return app;
     }
     private sealed class TestBearer(IOptionsMonitor<AuthenticationSchemeOptions> options,ILoggerFactory logs,UrlEncoder encoder):AuthenticationHandler<AuthenticationSchemeOptions>(options,logs,encoder)
     {

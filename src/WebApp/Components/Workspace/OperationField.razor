@@ -1,0 +1,59 @@
+@using eShop.WebApp.Services.Operations
+@using System.Text.Json.Nodes
+@if(!Field.Hidden){
+    @if(Field.Kind=="file"){
+        <label class="operation-field">@Field.Title<input type="file" name="@Prefix" /></label><p class="workspace-muted">不超过 @(Field.MaximumFileBytes/1024/1024)MB。@(Value is not null?"已保存附件，不选择新文件则保留。":"")</p>
+    }else if(Field.Item is not null){
+        var rows=Value as JsonArray??new JsonArray();var depth=Prefix.Count(c=>c=='.');var marker="__row"+depth+"__";
+        <fieldset class="operation-lines" data-operation-lines data-line-limit="@Field.MaximumItems" data-row-marker="@marker"><legend>@Field.Title</legend>
+            <input type="hidden" name="@(Prefix+".__count")" value="@rows.Count" data-line-count />
+            <div data-line-container>
+            @for(var i=0;i<rows.Count;i++){var index=i;<div class="operation-line" data-operation-line><input type="hidden" name="@(Prefix+"."+index+".__present")" value="true" /><OperationField Field="Field.Item" Value="rows[index]" Prefix="@(Prefix+"."+index)" LookupKey="@Field.Name" /><button type="button" data-remove-line class="workspace-button">移除此行</button></div>}
+            </div>
+            <template data-line-template><div class="operation-line" data-operation-line><input type="hidden" name="@(Prefix+"."+marker+".__present")" value="true" /><OperationField Field="Field.Item" Value="WebOperationFields.NewField(Field.Item)" Prefix="@(Prefix+"."+marker)" LookupKey="@Field.Name" /><button type="button" data-remove-line class="workspace-button">移除此行</button></div></template>
+            <button type="button" data-add-line class="workspace-button">添加明细</button>
+        </fieldset>
+    }else if(Field.Children.Length>0){
+        <fieldset class="operation-field-group"><legend>@Field.Title</legend>
+            @if(Field.Optional){<label><input type="checkbox" name="@(Prefix+".__enabled")" value="true" checked="@(Value is not null)" /> 配置此项</label>}
+            @if(Field.Name=="variants"){
+                <h3 style="font-size:14px">评论与评分</h3>
+                @foreach(var toggle in Field.Children.Where(child=>child.Name is "allowsComments" or "allowsRatings")){<OperationField Field="toggle" Value="@(Value is JsonObject settings?settings[toggle.Name]:null)" Prefix="@(Prefix+"."+toggle.Name)" />}
+                <p class="workspace-muted">开关对本商品生效。评分需同时开启评论；关闭后停止新增评价，已有评价保留。</p>
+            }
+            @foreach(var child in Field.Children.Where(child=>Field.Name!="variants"||child.Name is not ("allowsComments" or "allowsRatings"))){<OperationField Field="child" Value="@(Value is JsonObject obj?obj[child.Name]:null)" Prefix="@(Prefix+"."+child.Name)" />}
+        </fieldset>
+    }else if(Field.Type==typeof(bool)&&Field.Name is "allowsComments" or "allowsRatings"){
+        <label class="operation-field"><input type="checkbox" role="switch" name="@Prefix" value="true" checked="@(Value?.ToString()=="true")" /> @Field.Title</label>
+        <input type="hidden" name="@Prefix" value="false" />
+    }else if(Field.Type==typeof(bool)&&Field.Optional){
+        <label class="operation-field">@Field.Title<select name="@Prefix"><option value="" selected="@(Value is null)">沿用默认规则</option><option value="true" selected="@(Value?.ToString()=="true")">是</option><option value="false" selected="@(Value?.ToString()=="false")">否</option></select></label>
+    }else if(Field.Type==typeof(bool)){
+        <label class="operation-field"><input type="checkbox" name="@Prefix" value="true" checked="@(Value?.ToString()=="true")" /> @Field.Title</label>
+    }else if(LookupValues is {Length:>0} categories&&Field.Name=="catalogTypeName"){
+        <label class="operation-field">@Field.Title<input name="@Prefix" list="@("reference-"+Prefix)" value="@Value?.ToString()" /><datalist id="@("reference-"+Prefix)">@foreach(var category in categories){<option value="@category.Value">@category.Text</option>}</datalist></label><p class="workspace-muted">可选择本店分类或平台分类模板，也可填写本店自定义分类。</p>
+    }else if(LookupValues is {Length:>0} ownerReferences&&Field.Name=="ownerGlobalPersonId"){
+        <label class="operation-field">@Field.Title<input name="@Prefix" list="@("reference-"+Prefix)" value="@Value?.ToString()" /><datalist id="@("reference-"+Prefix)">@foreach(var reference in ownerReferences){<option value="@reference.Value">@reference.Text</option>}</datalist></label><p class="workspace-muted">可从候选账号选择，或填写客户列表中已核实的人员身份编号。</p>
+    }else if(LookupValues is {Length:>0} references){
+        <label class="operation-field">@Field.Title<select name="@Prefix"><option value="">请选择</option>
+            @if(Value is not null&&Value.ToString() is not("0" or "" or "00000000-0000-0000-0000-000000000000")&&!references.Any(r=>r.Value==Value.ToString())){<option value="@Value.ToString()" selected>已选 @Value.ToString()</option>}
+            @foreach(var reference in references){<option value="@reference.Value" selected="@(Value?.ToString()==reference.Value)">@reference.Text</option>}
+        </select></label>
+    }else if(WebOperationText.Options(Field) is {Length:>0} options){
+        <label class="operation-field">@Field.Title<select name="@Prefix">@if(Field.Optional){<option value="">不设置</option>}@foreach(var option in options){<option value="@option.Value" selected="@(Value?.ToString()==option.Value)">@option.Text</option>}</select></label>
+    }else{
+        <label class="operation-field">@Field.Title
+        @if(Field.Name is "remark" or "memo" or "reason" or "evidence" or "note" or "summary" or "text" or "description" or "fullDescription"){
+            <textarea name="@Prefix" rows="3" maxlength="12000">@WebOperationFields.Input(Field,Value)</textarea>
+        }else{<input name="@Prefix" type="@Field.Kind" value="@WebOperationFields.Input(Field,Value)" step="@(Field.Kind=="number"?"any":null)" maxlength="@(Field.Kind=="text"?"12000":null)" />}
+        </label>
+    }
+}
+@code{
+    [Parameter,EditorRequired]public WebOperationField Field{get;set;}=default!;
+    [Parameter]public JsonNode? Value{get;set;}
+    [Parameter,EditorRequired]public string Prefix{get;set;}="";
+    [Parameter]public string? LookupKey{get;set;}
+    [CascadingParameter(Name="OperationLookups")]public IReadOnlyDictionary<string,WebOperationOption[]>? Lookups{get;set;}
+    private WebOperationOption[]? LookupValues=>Lookups?.GetValueOrDefault(LookupKey??Field.Name);
+}

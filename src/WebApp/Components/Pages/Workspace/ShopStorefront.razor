@@ -1,0 +1,66 @@
+@page "/operations/storefront"
+@attribute [Authorize]
+@layout Layout.OperationsLayout
+@inject WebWorkspaceContext Workspace
+@inject WebStoreClient Store
+@inject WebStoreContext Context
+@inject WebStoreForms Forms
+
+<PageTitle>Logo 与宣传图片 | 街商汇</PageTitle>
+<div class="workspace-page shop-media-page">
+    <header class="workspace-page-heading"><h1>店铺装修 · Logo 与宣传图片</h1><a href="/operations">返回经营</a></header>
+    @if(error is not null){<p role="alert" class="workspace-alert">@error</p>}
+    @if(scope is not null&&view is not null){
+        <p class="workspace-muted">@scope.ShopName</p>
+        @if(view.Hidden){<p role="status">当前装修图片已被平台隐藏。更新图片不会自动解除隐藏。</p>}
+        <section id="featured-carousel" class="workspace-panel shop-media-panel">
+            <h2>特色商品轮播</h2>
+            @if(FeaturedSaved){<p role="status" class="workspace-muted">轮播设置已保存。</p>}
+            <p class="workspace-muted">选择最多 6 张本店已发布商品的图片，同一商品可选多张，按下列顺序展示在街图选中店铺中。留空的位置不展示。</p>
+            <form action="/operations/storefront#featured-carousel" method="get" class="store-search">
+                <input type="search" name="featuredSearch" value="@FeaturedSearch" maxlength="120" placeholder="按商品名称查找候选商品" aria-label="查找轮播商品" /><button class="workspace-button">查找商品</button>
+            </form>
+            <p class="workspace-muted">每次列出前 50 件匹配商品。查找前请先保存已修改的顺序。</p>
+            <form action="/operations/media/featured" method="post" data-enhance="false" data-featured-editor data-shop-id="@scope.ShopId">
+                <AntiforgeryToken /><input type="hidden" name="Token" value="@Forms.Protect(scope,"storefront-featured",order:view.Revision)" />
+                @for(var index=0;index<6;index++){
+                    var current=view.Slides.ElementAtOrDefault(index);
+                    <div class="featured-editor-row">
+                        <label for="@($"featured-{index}")">@(index+1)</label>
+                        <img data-featured-preview src="@(current is null?null:$"/map/shops/{scope.ShopId}/discovery/image/{current.Id}"+(current.ImageKey is {} key?$"/{key:D}":""))" alt="@(current?.Name??"")" hidden="@(current is null)" loading="lazy" />
+                        <select id="@($"featured-{index}")" name="Slide" aria-label="@($"第{index+1}张特色商品")">
+                            <option value="">不展示</option>
+                            @foreach(var option in options){<option value="@option.Value" selected="@(current?.Id==option.Id&&current?.ImageKey==option.ImageKey)">@option.Label</option>}
+                        </select>
+                        <button type="button" class="workspace-button" data-featured-up aria-label="@($"第{index+1}张上移")" disabled="@(index==0)">↑</button>
+                        <button type="button" class="workspace-button" data-featured-down aria-label="@($"第{index+1}张下移")" disabled="@(index==5)">↓</button>
+                    </div>
+                }
+                <button class="workspace-button primary" type="submit">保存轮播设置</button><span class="workspace-muted" data-featured-editor-status role="status"></span>
+            </form>
+        </section>
+        @foreach(var kind in new[]{"logo","leaflet"}){
+            var key=kind=="logo"?view.LogoKey:view.CoverKey;var caption=kind=="logo"?"店铺 Logo":"店铺宣传图片";
+            <section class="workspace-panel shop-media-panel">
+                <div class="shop-media-heading"><h2>@caption</h2><ShopDesignAssistant Scope="scope" Kind="@kind" /></div>
+                @if(key is not null){<img class="shop-media-preview" src="@($"/operations/media/storefront/{key}/image")" alt="@($"当前{caption}")" />}
+                else{<p class="workspace-muted">尚未配置@(caption)。</p>}
+                <form action="/operations/media/upload" method="post" enctype="multipart/form-data" data-enhance="false" class="store-form">
+                    <AntiforgeryToken /><input type="hidden" name="Kind" value="@kind" /><input type="hidden" name="Token" value="@Forms.Protect(scope,"media-"+kind,order:view.Revision)" />
+                    <label>选择图片<input type="file" name="Image" accept="image/png,image/jpeg,image/webp" required /></label>
+                    <span class="workspace-muted">静态 PNG、JPEG 或 WebP，不超过2MB。</span><button class="workspace-button" type="submit">保存@(caption)</button>
+                </form>
+            </section>
+        }
+    }
+</div>
+@code{
+    [SupplyParameterFromQuery(Name="featuredSaved")]public bool FeaturedSaved{get;set;}
+    [SupplyParameterFromQuery(Name="featuredSearch")]public string? FeaturedSearch{get;set;}
+    private WebStorefrontFeaturedOption[] options=[];
+    private WebStoreScope? scope;private WebStorefront? view;private string? error;
+    protected override async Task OnInitializedAsync(){
+        try{var state=await Workspace.GetAsync();if(state.OperationShop is not{CanManage:true,Role:"Owner"} shop){error="请由本店店主编辑装修图片。";return;}scope=new(Context.Account().Subject,shop.Id,shop.Name);view=await Store.StorefrontAsync(shop.Id);options=(await Store.FeaturedOptionsAsync(shop.Id,FeaturedSearch)).Concat(view.Slides.Select(p=>new WebStorefrontFeaturedOption(p.Id,p.Name,p.ImageKey))).DistinctBy(p=>(p.Id,p.ImageKey)).ToArray();}
+        catch(Exception e)when(e is WebWorkspaceException or HttpRequestException or TaskCanceledException){error=e is WebWorkspaceException?e.Message:"暂时无法读取店铺装修图片。";}
+    }
+}

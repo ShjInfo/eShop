@@ -48,6 +48,15 @@ public sealed partial class ShopSalesApiTests
             """, new { first = first.Id, second = second.Id, returned = returned.Id, order });
         await ErrorAsync(client, $"{Orders(order)}/returns", "profit-closed-return", Return(first.Items.Single().Id, 1), 409, "invalid_state");
 
+        var daily=await GetAsync<ShopBusinessDay[]>(client,
+            GrossProfitRoot+"/daily?from=2026-10-15&to=2026-12-01",Viewer);
+        Assert.AreEqual(48,daily.Length);
+        Assert.AreEqual(18m,daily.Sum(x=>x.NetRevenue));
+        Assert.AreEqual(12m,daily.Sum(x=>x.NetCost));
+        Assert.AreEqual(6m,daily.Sum(x=>x.GrossProfit));
+        Assert.AreEqual(9m,daily.Single(x=>x.Day==new DateTime(2026,12,1)).Returns);
+        using var invalidDaily=await SendAsync(client,HttpMethod.Get,GrossProfitRoot+"/daily?from=2026-12-01&to=2026-01-01",Owner);
+        Assert.AreEqual(HttpStatusCode.BadRequest,invalidDaily.StatusCode);
         var detail = await GetAsync<ShopGrossProfitDetail>(client, $"{GrossProfitRoot}/order/{order}", Viewer);
         Assert.AreEqual(2m, detail.Order.NetQuantity);
         Assert.AreEqual(18m, detail.Order.NetRevenue);
@@ -93,6 +102,8 @@ public sealed partial class ShopSalesApiTests
         Assert.AreEqual(6m, (await GetAsync<ShopGrossProfitDetail>(client, $"{GrossProfitRoot}/order/{order}", accountant)).Order.GrossProfit);
         using var deniedCashier = await SendAsync(client, HttpMethod.Get, GrossProfitRoot + "/orders", cashier);
         Assert.AreEqual(HttpStatusCode.Forbidden, deniedCashier.StatusCode);
+        using var deniedDaily=await SendAsync(client,HttpMethod.Get,GrossProfitRoot+"/daily",cashier);
+        Assert.AreEqual(HttpStatusCode.Forbidden,deniedDaily.StatusCode);
     });
 }
 

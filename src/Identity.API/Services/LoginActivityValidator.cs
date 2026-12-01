@@ -1,7 +1,7 @@
-using Duende.IdentityServer.Validation;
-using Microsoft.AspNetCore.Identity;
-using eShop.Identity.API.Models;
 using System.Security.Claims;
+using Duende.IdentityServer.Validation;
+using eShop.Identity.API.Models;
+using Microsoft.AspNetCore.Identity;
 
 namespace eShop.Identity.API.Services;
 

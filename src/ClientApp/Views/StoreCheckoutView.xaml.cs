@@ -2,13 +2,56 @@ namespace eShop.ClientApp.Views;
 public partial class StoreCheckoutView:ContentPageBase
 {
     private readonly eShop.ClientApp.Services.Shops.ShopRegistrationService _shops;
+    private readonly StoreCheckoutViewModel _model;
     private BarcodeScannerView _pickupScanner;
     private Func<string,Task> _scanResult;
     public StoreCheckoutView(StoreCheckoutViewModel viewModel,eShop.ClientApp.Services.Shops.ShopRegistrationService shops)
     {
         _shops=shops;
+        _model=viewModel;
         BindingContext=viewModel;
         InitializeComponent();
+        TaskPageNavigation.Attach(this,mayLeave:()=>
+        {
+            if (viewModel.IsWorking) throw new InvalidOperationException("结算操作正在处理，请核对处理结果后再返回。");
+            return Task.FromResult(true);
+        });
+        SizeChanged+=(_,_)=>ArrangeCheckout();
+        UpdateCheckoutSection();
+    }
+
+    protected override void OnAppearing()
+    {
+        _model.PropertyChanged-=OnCheckoutStateChanged;
+        _model.PropertyChanged+=OnCheckoutStateChanged;
+        UpdateCheckoutSection();
+        base.OnAppearing();
+    }
+    private void OnCheckoutStateChanged(object sender,System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if(e.PropertyName is nameof(_model.HasShop) or nameof(_model.IsOrdersMode))UpdateCheckoutSection();
+    }
+    private void ArrangeCheckout()
+    {
+        var wide=Width>=900;
+        CheckoutColumns.ColumnDefinitions=wide?[new(new GridLength(1.35,GridUnitType.Star)),new(GridLength.Star)]:[new(GridLength.Star)];
+        Grid.SetColumn(CheckoutSide,wide?1:0);Grid.SetRow(CheckoutSide,wide?0:1);
+    }
+    private void UpdateCheckoutSection()
+    {
+        CheckoutColumns.IsVisible=_model.HasShop&&!_model.IsOrdersMode;
+        OrdersPane.IsVisible=_model.HasShop&&_model.IsOrdersMode;
+    }
+    private static void ToggleCheckoutSection(VerticalStackLayout panel,object sender,string caption)
+    {panel.IsVisible=!panel.IsVisible;if(sender is Button button)button.Text=caption+(panel.IsVisible?" ▴":" ▾");}
+    private void OnToggleBundles(object sender,EventArgs e)=>ToggleCheckoutSection(BundleChoices,sender,"组合商品");
+    private void OnToggleBenefits(object sender,EventArgs e)=>ToggleCheckoutSection(BenefitsPanel,sender,"优惠与券包");
+    private void OnToggleOwnerTools(object sender,EventArgs e)=>ToggleCheckoutSection(OwnerTools,sender,"店主工具");
+    private void OnToggleOrderItems(object sender,EventArgs e)
+    {
+        if(sender is not Button button||button.Parent is not VerticalStackLayout parent)return;
+        if(parent.Children.OfType<VerticalStackLayout>().FirstOrDefault(v=>v.AutomationId=="StoreOrderItems") is {} items)
+            ToggleCheckoutSection(items,sender,"商品明细");
     }
 
     private async void OnManageTasksClicked(object sender,EventArgs e)
@@ -80,11 +123,11 @@ public partial class StoreCheckoutView:ContentPageBase
         var bytes=qr.GetGraphic(8);
         var close=new Button {Text="关闭"};
         var page=new ContentPage {Content=new VerticalStackLayout {Padding=24,Spacing=12,Children=
-            {new Label {Text=title,FontSize=22},new Image {Source=ImageSource.FromStream(()=>new MemoryStream(bytes)),HeightRequest=240},
+            {new Label {Text=title,FontSize=16},new Image {Source=ImageSource.FromStream(()=>new MemoryStream(bytes)),HeightRequest=240},
              new Label {Text=code,LineBreakMode=LineBreakMode.CharacterWrap},close}}};
         close.Clicked+=async(_,_)=>await Navigation.PopModalAsync();
         await Navigation.PushModalAsync(page);
     }
 
-    protected override void OnDisappearing(){_pickupScanner?.Close();(BindingContext as StoreCheckoutViewModel)?.Stop();base.OnDisappearing();}
+    protected override void OnDisappearing(){_model.PropertyChanged-=OnCheckoutStateChanged;_pickupScanner?.Close();(BindingContext as StoreCheckoutViewModel)?.Stop();base.OnDisappearing();}
 }

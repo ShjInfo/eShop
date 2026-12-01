@@ -4,6 +4,7 @@
     x:Class="eShop.ClientApp.Views.MyOrdersView"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:mct="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
     xmlns:pos="clr-namespace:eShop.Shop.API"
     xmlns:templates="clr-namespace:eShop.ClientApp.Views.Templates"
     xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
@@ -11,18 +12,20 @@
     Title="{DynamicResource MyOrdersTitle}"
     x:DataType="viewmodels:MyOrdersViewModel">
     <views:ContentPageBase.Resources>
+        <mct:IsStringNotNullOrEmptyConverter x:Key="IsNotNullOrEmptyConverter" />
         <Style x:Key="PosOrderButton" TargetType="Button">
             <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#2A7951,Dark=#426C55}" />
             <Setter Property="TextColor" Value="White" />
             <Setter Property="MinimumHeightRequest" Value="44" />
         </Style>
     </views:ContentPageBase.Resources>
-    <Grid x:Name="OrdersLayout" RowDefinitions="*,Auto,Auto">
-        <HorizontalStackLayout Grid.Row="2" Spacing="8" IsVisible="{Binding ShowPosOrders}">
+    <Grid x:Name="OrdersLayout" RowDefinitions="*,Auto,Auto,Auto" RowSpacing="8" Padding="12">
+        <HorizontalStackLayout Grid.Row="3" Spacing="8" IsVisible="{Binding ShowPosOrders}">
             <Button Text="认领小票" Style="{StaticResource PosOrderButton}" Clicked="OnClaimClicked" AutomationId="PosClaimButton" />
-            <Button Text="获取店铺会员码" Style="{StaticResource PosOrderButton}" Clicked="OnMemberClicked" AutomationId="PosMemberIdentityButton" />
+            <Button Text="会员付款码" Style="{StaticResource PosOrderButton}" Clicked="OnMemberClicked" AutomationId="PosMemberIdentityButton" />
         </HorizontalStackLayout>
-        <Button Grid.Row="1" Text="查看店铺订单" Command="{Binding StoreOrdersCommand}" BackgroundColor="{AppThemeBinding Light=White,Dark=#26332B}" TextColor="{AppThemeBinding Light=#183D28,Dark=White}" BorderColor="#26834A" BorderWidth="1" />
+        <Label Grid.Row="1" Text="{Binding OrderNotice}" FontSize="12" IsVisible="{Binding OrderNotice, Converter={StaticResource IsNotNullOrEmptyConverter}}" />
+        <Button Grid.Row="2" Text="查看店铺订单" Command="{Binding StoreOrdersCommand}" BackgroundColor="{AppThemeBinding Light=White,Dark=#26332B}" TextColor="{AppThemeBinding Light=#183D28,Dark=White}" BorderColor="#26834A" BorderWidth="1" />
         <Label
             HorizontalOptions="Center"
             IsVisible="{Binding ShowEmptyOrders}"
@@ -37,7 +40,7 @@
             SelectionMode="Single">
             <CollectionView.Header>
                 <VerticalStackLayout IsVisible="{Binding ShowPosOrders}" Spacing="6" Padding="12">
-                    <Label Text="线下订单" FontAttributes="Bold" FontSize="18" />
+                    <Label Text="线下订单" FontAttributes="Bold" FontSize="14" />
                     <Label Text="{Binding PosNotice}" />
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding PosOrders}" Spacing="6">
                         <BindableLayout.ItemTemplate>

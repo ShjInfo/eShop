@@ -1,0 +1,74 @@
+@page "/maintenance/life-tips"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using System.Text.Json
+@using eShop.LifeTips
+@using eShop.WebApp.Services.Maintenance
+@inject WebMaintenanceService Maintenance
+@inject WebStoreClient Client
+@inject WebStoreContext Account
+@inject WebStoreForms Forms
+
+<PageTitle>生活小贴士 | 街商汇</PageTitle>
+<article class="operations-business">
+    <header class="workspace-page-heading"><h1>生活小贴士</h1><a href="/maintenance">返回维护</a></header>
+    @if (error is not null)
+    {
+        <p class="workspace-alert" role="alert">@error</p>
+    }
+    else
+    {
+        @if (Saved)
+        {
+            <p role="status">展示状态已更新。</p>
+        }
+        <section class="workspace-panel life-tip-maintenance">
+            @foreach (var tip in tips)
+            {
+                var published = !tip.Published;
+                <div class="life-tip-review">
+                    <details>
+                        <summary>
+                            <strong>@tip.Title</strong>
+                            <span>@tip.Category · @(tip.Published ? "轮换中" : "已下架")</span>
+                        </summary>
+                        <p>@tip.Advice</p>
+                        <ol>
+                            @foreach (var step in tip.Steps)
+                            {
+                                <li>@step</li>
+                            }
+                        </ol>
+                    </details>
+                    <form action="/maintenance/life-tips/visibility" method="post">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="id" value="@tip.Id" />
+                        <input type="hidden" name="published" value="@published.ToString()" />
+                        <input type="hidden" name="token" value="@Forms.Protect(Account.Account(), $"life-tip:{tip.Id}:{published}")" />
+                        <button class="workspace-button" type="submit" aria-label="@($"{(tip.Published ? "下架" : "恢复")}：{tip.Title}")">
+                            @(tip.Published ? "下架" : "恢复")
+                        </button>
+                    </form>
+                </div>
+            }
+        </section>
+    }
+</article>
+
+@code {
+    [SupplyParameterFromQuery] public bool Saved { get; set; }
+    private LifeTip[] tips = [];
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await Maintenance.Scope("life-tips");
+            tips = (await Client.MaintenanceAsync("api/platform/life-tips"))?.Deserialize<LifeTip[]>(JsonSerializerOptions.Web) ?? [];
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or JsonException or TaskCanceledException)
+        { error = "暂时无法读取贴士，请稍后刷新。"; }
+    }
+}

@@ -1,0 +1,31 @@
+@page "/messages/sent"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.MessagesLayout
+@inject WebMessageOutbox Outbox
+
+<PageTitle>最近发送 | 街商汇</PageTitle>
+<div class="workspace-page store-body">
+    <header class="workspace-page-heading"><h1>最近发送</h1><a class="workspace-button" href="/messages/compose?choose=true">正式信件</a></header>
+    <p><a href="/messages">返回收件箱</a></p>
+    <p class="workspace-muted">保留当前账号在本浏览器最近发送的 20 个会话入口；正文从后端重新核验读取。清除浏览器会话后这些入口不再保留。</p>
+    @if (Error is not null) { <p class="workspace-alert" role="alert">@Error</p> }
+    else if (rows.Count == 0) { <section class="workspace-panel"><p>本浏览器暂无最近发送记录。</p></section> }
+    @foreach (var row in rows)
+    { <section class="workspace-panel"><h2>@row.Subject</h2><p class="workspace-muted">@row.TimeText</p><a class="workspace-button" href="@($"/messages/{row.ThreadId:D}")">查看会话</a></section> }
+</div>
+@code {
+    private List<WebPrivateMessage> rows = [];
+    protected override async Task OnInitializedAsync()
+    {
+        await ReadAsync(async () =>
+        {
+            StoreContext.Account();
+            foreach (var id in Outbox.Read())
+            {
+                try { var thread = await Store.MessagesAsync(id); var sent = thread.Where(m => !m.IsIncoming).MaxBy(m => m.CreatedOnUtc); if (sent is not null) rows.Add(sent); }
+                catch (WebWorkspaceException failure) when (failure.Status is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Forbidden) { }
+            }
+        });
+    }
+}

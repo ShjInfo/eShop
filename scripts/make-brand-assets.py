@@ -150,17 +150,7 @@ def horizontal(mark: Image.Image, *, light: bool = False) -> Image.Image:
     title_color = WHITE if light else GREEN
     sub_color = LIGHT_MUTED if light else MUTED
     d.text((320, 122), "街商汇", font=font(150), fill=title_color, anchor="lm")
-    d.text((324, 235), "JIESHANGHUI  LOCAL MARKET", font=font(30, False), fill=sub_color, anchor="lm")
-    return trim(img)
-
-
-def splash() -> Image.Image:
-    w, h = 1000, 320
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    img.alpha_composite(draw_mark(260).resize((260, 260), Image.LANCZOS), (8, 30))
-    d = ImageDraw.Draw(img)
-    d.text((300, 118), "街商汇", font=font(140), fill=GREEN, anchor="lm")
-    d.text((304, 226), "JIESHANGHUI  LOCAL MARKET", font=font(28, False), fill=MUTED, anchor="lm")
+    d.text((324, 232), "捷尚慧 · 快捷 时尚 智慧", font=font(30, False), fill=sub_color, anchor="lm")
     return trim(img)
 
 
@@ -284,11 +274,10 @@ def main():
     # MAUI platform mark used by the login header and the catalog top bar.
     write(square, ROOT / "src/ClientApp/Resources/Images/jieshanghui_catalog.png", (512, 512))
 
-    # MAUI icon foreground / splash
+    # MAUI icon foreground; startup splash is generated separately by
+    # scripts/make-splash-poster.py so the splash copy stays independent.
     write(icon_fg, ROOT / "src/ClientApp/Resources/AppIcon/appiconfg.png")
-    write(splash(), ROOT / "src/ClientApp/Resources/Splash/splash.png")
     write(icon_fg, ROOT / "src/HybridApp/Resources/AppIcon/appiconfg.png")
-    write(splash(), ROOT / "src/HybridApp/Resources/Splash/splash.png")
 
     sheet = brand_sheet(dark, light, square)
     out = ROOT / "img" / "街商汇-logo方案.png"

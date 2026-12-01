@@ -52,7 +52,8 @@
         <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.png" Color="#14532D" />
 
         <!-- Splash Screen -->
-        <MauiSplashScreen Include="Resources\Splash\splash.png" Color="#FFF8ED" BaseSize="320,113" />
+        <MauiSplashScreen Condition="$(TargetFramework.Contains('-windows'))" Include="Resources\Splash\splash_windows.png" Color="#FFF8ED" BaseSize="620,300" />
+        <MauiSplashScreen Condition="$(TargetFramework.Contains('-android')) Or $(TargetFramework.Contains('-ios')) Or $(TargetFramework.Contains('-maccatalyst'))" Include="Resources\Splash\splash_android.png" Color="#FFF8ED" BaseSize="360,450" />
 
         <!-- Images -->
         <MauiImage Include="Resources\Images\*" />

@@ -65,14 +65,6 @@ public sealed class FeaturedProductTests
             app.MapFeaturedProducts();
 
             await using var db = new NpgsqlConnection(cs.ConnectionString);
-            var owner = await db.ExecuteScalarAsync<int>("""
-                INSERT INTO dbo.person(PersonGuid,Username,PasswordFormatId,IsTaxExempt,Active,Deleted,Star,
-                    IsSystemAccount,CreatedOnUtc,LastActivityDateUtc)
-                VALUES(gen_random_uuid(),'b6a-test',0,false,true,false,0,false,now(),now()) RETURNING id
-                """);
-            await db.ExecuteAsync("""
-                INSERT INTO dbo.PersonRoles SELECT @owner,id FROM dbo.CustomerRole WHERE SystemName='ShopAdministrators'
-                """, new { owner });
             var shop = await CreateShop("B6a fixtures");
             var empty = await CreateShop("B6a empty");
 
@@ -158,6 +150,14 @@ public sealed class FeaturedProductTests
 
             async Task<int> CreateShop(string name)
             {
+                var owner = await db.ExecuteScalarAsync<int>("""
+                    INSERT INTO dbo.person(PersonGuid,Username,PasswordFormatId,IsTaxExempt,Active,Deleted,Star,
+                        IsSystemAccount,CreatedOnUtc,LastActivityDateUtc)
+                    VALUES(gen_random_uuid(),'b6a-test',0,false,true,false,0,false,now(),now()) RETURNING id
+                    """);
+                await db.ExecuteAsync("""
+                    INSERT INTO dbo.PersonRoles SELECT @owner,id FROM dbo.CustomerRole WHERE SystemName='ShopAdministrators'
+                    """, new { owner });
                 var id = await db.ExecuteScalarAsync<int>("""
                     INSERT INTO dbo.shop(Name,State,OwnerId,ShopCategoryId,StorageId,Url,SslEnabled,AddressId,ShopInstanceKey)
                     VALUES (@name,1,@owner,1,1,@url,false,1,gen_random_uuid()) RETURNING id

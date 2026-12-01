@@ -7,7 +7,9 @@ public enum ReceiptAdapter
 {
     EscPos,
     WindowsSpooler,
-    Fake
+    Fake,
+    Network,
+    Bluetooth
 }
 
 public enum DrawerAdapter
@@ -83,6 +85,8 @@ public sealed record PosReceiptPayment(
     decimal Change = 0,
     string? Reference = null);
 
+public enum PosReceiptKind { Sale, DeviceTest, LayoutSample, SimulatedSale }
+
 public sealed record PosReceipt(
     string StoreName,
     string OrderNumber,
@@ -106,7 +110,8 @@ public sealed record PosReceipt(
     string? ShopAddress = null,
     long ShiftId = 0,
     decimal? Received = null,
-    decimal RefundedAmount = 0);
+    decimal RefundedAmount = 0,
+    PosReceiptKind Kind = PosReceiptKind.Sale);
 
 public interface IReceiptRenderer
 {
@@ -124,12 +129,20 @@ public interface ICashDrawer
     Task OpenAsync(CashDrawerReason reason, CancellationToken ct = default);
 }
 
+public interface IRawDocumentPrinter
+{
+    Task PrintRawAsync(byte[] bytes, CancellationToken ct = default);
+}
+
 public sealed record PosHardwareOptions(
     string ReceiptAdapter,
     string PrinterName,
     int PaperWidth,
     string DrawerAdapter,
-    string EncodingName = "UTF-8")
+    string EncodingName = "UTF-8",
+    string? NetworkAddress = null,
+    int NetworkPort = 9100,
+    string? BluetoothAddress = null)
 {
     public static PosHardwareOptions Default { get; } = new("EscPos", "", 80, "PrinterPulse");
 
@@ -137,14 +150,24 @@ public sealed record PosHardwareOptions(
 
     public void Validate()
     {
-        if (!Enum.TryParse<ReceiptAdapter>(ReceiptAdapter, ignoreCase: true, out _))
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        if (!Enum.TryParse<ReceiptAdapter>(ReceiptAdapter, ignoreCase: true, out var receipt) || !Enum.IsDefined(receipt))
             throw new ArgumentException("小票适配器无效。", nameof(ReceiptAdapter));
-        if (!Enum.TryParse<DrawerAdapter>(DrawerAdapter, ignoreCase: true, out _))
+        if (!Enum.TryParse<DrawerAdapter>(DrawerAdapter, ignoreCase: true, out var drawer) || !Enum.IsDefined(drawer))
             throw new ArgumentException("钱箱适配器无效。", nameof(DrawerAdapter));
         if (PaperWidth is not (58 or 80))
             throw new ArgumentException("小票纸宽只支持 58mm 或 80mm。", nameof(PaperWidth));
         if (PrinterName.Length > 200)
             throw new ArgumentException("打印机名称过长。", nameof(PrinterName));
+        if(receipt==global::eShop.ClientApp.Services.Pos.ReceiptAdapter.Network)
+        {
+            if(!System.Net.IPAddress.TryParse(NetworkAddress,out var address)||address.Equals(System.Net.IPAddress.Any)||address.Equals(System.Net.IPAddress.IPv6Any))
+                throw new ArgumentException("请填写打印机的有效 IP 地址。",nameof(NetworkAddress));
+            if(NetworkPort is <1 or >65535)throw new ArgumentException("打印端口应为 1 至 65535。",nameof(NetworkPort));
+        }
+        if(receipt==global::eShop.ClientApp.Services.Pos.ReceiptAdapter.Bluetooth&&
+            (BluetoothAddress?.Split(':') is not {Length:6} parts||parts.Any(part=>part.Length!=2||!byte.TryParse(part,System.Globalization.NumberStyles.HexNumber,System.Globalization.CultureInfo.InvariantCulture,out _))))
+            throw new ArgumentException("请先选择已配对的蓝牙打印机。",nameof(BluetoothAddress));
         try
         {
             Encoding.GetEncoding(EncodingName);

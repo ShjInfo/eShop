@@ -1,18 +1,18 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
+using CommunityToolkit.Maui.Views;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
+using eShop.ClientApp.Messages;
 using eShop.ClientApp.Models.User;
-using CommunityToolkit.Maui.Views;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.AppEnvironment;
+using eShop.ClientApp.Services.Feedback;
 using eShop.ClientApp.Services.RequestProvider;
 using eShop.ClientApp.Services.Settings;
-using eShop.ClientApp.Services.Feedback;
 using eShop.ClientApp.ViewModels.Base;
 using eShop.ClientApp.Views;
-using eShop.ClientApp.Messages;
-using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Maui.Media;
 using Microsoft.Maui.Storage;
 
@@ -161,7 +161,7 @@ public partial class ProfileViewModel : ViewModelBase
     public IReadOnlyList<RegionOption> CityOptions => _chinaRegions.FirstOrDefault(x => x.Code == SelectedProvince?.Code)?.Children.Select(x => new RegionOption(x.Name, x.Code)).ToArray() ?? Array.Empty<RegionOption>();
     public IReadOnlyList<RegionOption> CountyOptions => _chinaRegions.SelectMany(x => x.Children).FirstOrDefault(x => x.Code == SelectedCity?.Code)?.Children.Select(x => new RegionOption(x.Name, x.Code)).ToArray() ?? Array.Empty<RegionOption>();    public string DisplayName => string.Join(" ", new[] { User.Name, User.LastName }.Where(x => !string.IsNullOrWhiteSpace(x))).Trim();
     public string AccountName => User.PreferredUsername ?? string.Empty;
-    public string PlatformRole => IsLoadingIdentity || string.IsNullOrWhiteSpace(User.UserId) ? string.Empty : User.PlatformRole;
+    public string PlatformRole => IsLoadingIdentity || string.IsNullOrWhiteSpace(User.UserId) ? string.Empty : HasCommunityAppointment?eShop.Community.CommunityCaptainRole.SystemName:User.PlatformRole;
     public string AddressText => string.Join(", ", new[] { User.Street, User.Address, User.State, User.ZipCode, User.Country }.Where(x => !string.IsNullOrWhiteSpace(x)));
     public string MaskedCardNumber => string.IsNullOrWhiteSpace(User.CardNumber) ? string.Empty : User.CardNumber.Length <= 4 ? User.CardNumber : $"•••• •••• •••• {User.CardNumber[^4..]}";
     public bool CanApplyShop => !IsShopManager || ShopApplicationStatus.HasApplications;
@@ -444,8 +444,8 @@ public partial class ProfileViewModel : ViewModelBase
     [RelayCommand] private Task OpenGovernanceCommitteeAsync() => NavigationService.NavigateToAsync("GovernanceCommittee");
     [RelayCommand] private Task OpenGovernanceLedgerAsync() => NavigationService.NavigateToAsync("GovernanceLedger");
     [RelayCommand] private Task BrowseShopsAsync() => NavigationService.NavigateToAsync("ShopWorkspace",new Dictionary<string,object>{{"manage",false}});
-    [RelayCommand] private Task StoreOrdersAsync()=>NavigationService.NavigateToAsync("StoreCheckout");
-    [RelayCommand] private Task ViewBasketAsync()=>NavigationService.NavigateToAsync("Basket");
+    [RelayCommand] private Task StoreOrdersAsync()=>NavigationService.NavigateToAsync("StoreCheckout",new Dictionary<string,object>{{"section","orders"}});
+    [RelayCommand] private Task ViewBasketAsync()=>Services.Basket.CustomerCartNavigation.OpenAsync(NavigationService);
     [RelayCommand] private Task ApplyShopAsync() => ShopApplicationStatus.OpenCommand.ExecuteAsync(null);
     [RelayCommand] private Task OpenSettingsAsync() => NavigationService.NavigateToAsync("Settings");
 }

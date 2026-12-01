@@ -1,130 +1,104 @@
-﻿@page "/checkout"
-@using System.Globalization
-@using System.ComponentModel.DataAnnotations
-@inject BasketState Basket
-@inject NavigationManager Nav
+@page "/checkout"
 @attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.WorkspaceLayout
 
-<PageTitle>Checkout | 街商汇</PageTitle>
-<SectionContent SectionName="page-header-title">Checkout</SectionContent>
-
-<div class='checkout'>
-    <EditForm EditContext="@editContext" FormName="checkout" OnSubmit="@HandleSubmitAsync" Enhance>
-        <DataAnnotationsValidator />
-        <div class="form">
-            <div class="form-section">
-                <h2>Shipping address</h2>
-                <label>
-                    Address
-                    <InputText @bind-Value="@Info.Street" />
-                    <ValidationMessage For="@(() => Info.Street)" />
-                </label>
-                <div class="form-group">
-                    <div class="form-group-item">
-                        <label>
-                            City
-                            <InputText @bind-Value="@Info.City" />
-                            <ValidationMessage For="@(() => Info.City)" />
-                        </label>
-                    </div>
-                    <div class="form-group-item">
-                        <label>
-                            State
-                            <InputText @bind-Value="@Info.State" />
-                            <ValidationMessage For="@(() => Info.State)" />
-                        </label>
-                    </div>
-                    <div class="form-group-item">
-                        <label>
-                            Zip code
-                            <InputText @bind-Value="@Info.ZipCode" />
-                            <ValidationMessage For="@(() => Info.ZipCode)" />
-                        </label>
-                    </div>
-                </div>
-                <div>
-                    <label>
-                        Country
-                        <InputText @bind-Value="@Info.Country" />
-                        <ValidationMessage For="@(() => Info.Country)" />
-                    </label>
-                </div>
-            </div>
-            <div class="form-section">
-                <div class="form-buttons">
-                    <a href="cart" class="button button-secondary"><img role="presentation" src="icons/arrow-left.svg" />Back to the shopping bag</a>
-                    <button class="button button-primary" type="submit">Place order</button>
-                </div>
-            </div>
-        </div>
-        <ValidationSummary />
-    </EditForm>
+<PageTitle>核对并下单 | 街商汇</PageTitle>
+<div class="workspace-page store-body">
+    <header class="workspace-page-heading"><h1>核对并下单</h1><a href="/cart">返回购物车</a></header>
+    <StoreGate SignedIn="State.SignedIn" Scope="Scope" Error="@Error">
+        <StoreSectionNav ShowLinks="false" ShopId="Scope?.ShopId" />
+        @if (Message is not null) { <p class="workspace-alert" role="alert">@Message</p> }
+        @if (Input is not null && reviewed?.Checkout is { } request)
+        {
+            <section class="workspace-panel"><h2>请确认本次订单</h2>
+                <dl class="store-review"><dt>店铺</dt><dd>@Scope!.ShopName</dd><dt>应付金额</dt><dd><strong>@WebStoreDisplay.Money(request.ExpectedTotal, reviewed.CurrencyCode ?? "")</strong></dd>
+                    <dt>履约方式</dt><dd>@(request.Pickup ? "到店自提" : "配送")</dd>
+                    @if (!request.Pickup) { <dt>收件人</dt><dd>@request.Shipping.Recipient · @request.Shipping.Phone</dd><dt>收货地址</dt><dd>@request.Shipping.Address</dd> }
+                    @if (request.RedeemPoints > 0) { <dt>使用积分</dt><dd>@request.RedeemPoints 分</dd> }
+                </dl>
+                <p class="workspace-summary">提交后生成待付款订单并预留库存。实际支付和到账以收银台及后端状态为准。</p>
+                <EditForm Model="Input" FormName="store-checkout" OnSubmit="HandleAsync">
+                    <input type="hidden" name="Input.Token" value="@Input.Token" />
+                    <input type="hidden" name="Input.Confirmation" value="@Input.Confirmation" />
+                    <button class="workspace-button primary" type="submit" name="Input.Action" value="submit">确认生成待付款订单</button>
+                    <a class="workspace-button" href="@CheckoutUrl">返回修改</a>
+                </EditForm>
+                <p class="workspace-muted">若回执中断，可使用本页原提交标识重试，或先到 <a href="/user/orders">我的订单</a> 核对结果。</p>
+            </section>
+        }
+        else if (cart is not null && Input is not null)
+        {
+            <section class="workspace-panel"><h2>@Scope!.ShopName · 购物清单</h2>
+                @foreach (var line in cart.Items) { <p>@line.Name × @line.Quantity <span class="workspace-muted">@line.AttributeText</span><strong class="store-inline-total">@WebStoreDisplay.Money(line.Total, cart.CurrencyCode)</strong></p> }
+                <p class="workspace-summary">购物车应付：@WebStoreDisplay.Money(cart.Total, cart.CurrencyCode)</p>
+                @if (!cart.CanCheckout) { <p class="workspace-alert">当前清单不能下单，请 <a href="/cart">返回购物车</a> 处理商品、库存或优惠提示。</p> }
+                else
+                {
+                    @if (!cart.HasPaymentCashier) { <p class="workspace-alert">本店暂未配置在线收银台。下单仅生成待付款订单，不表示已付款；后续付款安排需与店铺确认。</p> }
+                    <EditForm Model="Input" FormName="store-checkout" OnSubmit="HandleAsync">
+                        <input type="hidden" name="Input.Token" value="@Input.Token" />
+                        <h2>收货信息</h2>
+                        @if (addresses.Length > 0)
+                        {
+                            <div class="store-field"><label for="saved-address">使用已保存地址</label><select id="saved-address" name="Input.SavedAddress"><option value="">手工填写</option>@foreach (var address in addresses) { <option value="@address.Id" selected="@(Input.SavedAddress == address.Id.ToString())">@address.RecipientName · @address.FullAddress</option> }</select></div>
+                            <p class="workspace-muted">选择已保存地址后，核对步骤将读取该地址的最新资料。</p>
+                        }
+                        <div class="store-field"><label for="recipient">收件人</label><InputText id="recipient" @bind-Value="Input.Recipient" maxlength="100" autocomplete="name" /></div>
+                        <div class="store-field"><label for="phone">联系电话</label><InputText id="phone" @bind-Value="Input.Phone" maxlength="50" autocomplete="tel" /></div>
+                        <div class="store-field"><label for="address">完整收货地址</label><InputTextArea id="address" @bind-Value="Input.Address" maxlength="1000" autocomplete="street-address" /></div>
+                        @if (cart.HasPaymentCashier && State.BrowseShop?.SupportsPickup == true)
+                        { <details class="store-help"><summary>到店自提</summary><label class="store-check"><InputCheckbox @bind-Value="Input.Pickup" /> 本单到店自提，付款后向店员出示提货码</label><div class="store-field"><label for="pickup-code">本店入口码</label><InputText id="pickup-code" @bind-Value="Input.PickupEntryCode" maxlength="200" /></div></details> }
+                        <details class="store-help"><summary>任务券与积分（自愿使用）</summary>
+                            <p>不要求加入本店会员。券与积分是否适用由本店后端核验。</p>
+                            <div class="store-field"><label for="grant-code">任务券码</label><InputText id="grant-code" @bind-Value="Input.GrantCode" maxlength="100" /></div>
+                            <div class="store-field"><label for="points">使用积分</label><InputText id="points" @bind-Value="Input.Points" inputmode="numeric" maxlength="18" /><small>每 100 分抵 1 元，仅限 CNY，需保留正数待付款金额。</small></div>
+                        </details>
+                        <button class="workspace-button primary" type="submit" name="Input.Action" value="review">核对下单信息</button>
+                    </EditForm>
+                }
+            </section>
+        }
+    </StoreGate>
 </div>
-
 @code {
-    private EditContext editContext = default!;
-    private ValidationMessageStore extraMessages = default!;
-
-    [SupplyParameterFromForm]
-    public BasketCheckoutInfo Info { get; set; } = default!;
-
-    [CascadingParameter]
-    public HttpContext HttpContext { get; set; } = default!;
-
-    protected override void OnInitialized()
+    [SupplyParameterFromQuery(Name="shop")]public int? CheckoutShop{get;set;}
+    private string CheckoutUrl=>CheckoutShop.HasValue?$"/checkout?shop={CheckoutShop.Value}":"/checkout";
+    [SupplyParameterFromForm] public WebCheckoutInput? Input { get; set; }
+    private StoreCart? cart;
+    private WebStoreIntent? reviewed;
+    private WebAddress[] addresses = [];
+    protected override async Task OnInitializedAsync()
     {
-        if (Info is null)
+        if(CheckoutShop.HasValue)
+        {State=await Workspace.GetAsync();await ReadAsync(async()=>Scope=await StoreContext.ForProductAsync(CheckoutShop.Value));}
+        else await base.OnInitializedAsync();
+        if (Scope is null) return;
+        await ReadAsync(async () =>
         {
-            PopulateFormWithDefaultInfo();
+            if (!string.IsNullOrWhiteSpace(Input?.Confirmation))
+            { reviewed = Forms.Read(Input.Confirmation, Scope, "confirm-checkout"); return; }
+            cart = await Store.CartAsync(Scope.ShopId);
+            Input ??= new WebCheckoutInput { Token = Forms.Protect(Scope, "checkout", cart.Revision) };
+            // Address-book availability must not prevent manual checkout.
+            try { addresses = await Store.AddressesAsync(); }
+            catch (Exception failure) when (failure is WebWorkspaceException or HttpRequestException or TaskCanceledException)
+            { addresses = []; }
+        });
+    }
+    private async Task HandleAsync(EditContext _)
+    {
+        if (Input is null || Scope is null) return;
+        if (Input.Action == "review")
+        {
+            await ChangeAsync(async () =>
+            { Input.Confirmation = await Commands.ReviewCheckoutAsync(Input,CheckoutShop); reviewed = Forms.Read(Input.Confirmation, Scope, "confirm-checkout"); });
+            return;
         }
-
-        editContext = new EditContext(Info!);
-        extraMessages = new ValidationMessageStore(editContext);
+        if (Input.Action != "submit") { Message = "请选择核对或提交订单。"; return; }
+        StoreOrder? result = null;
+        if (await ChangeAsync(async () => result = await Commands.SubmitCheckoutAsync(Input.Confirmation,CheckoutShop),
+            "提交结果尚未确认。请先查看我的订单，或使用本页原标识重试；不会自动更换提交标识。"))
+            Navigation.NavigateTo(WebStoreDisplay.OrderUrl(Scope.ShopId, result!.RequestId));
     }
-
-    private void PopulateFormWithDefaultInfo()
-    {
-        Info = new BasketCheckoutInfo
-        {
-            Street = ReadClaim("address_street"),
-            City = ReadClaim("address_city"),
-            State = ReadClaim("address_state"),
-            Country = ReadClaim("address_country"),
-            ZipCode = ReadClaim("address_zip_code"),
-            RequestId = Guid.NewGuid()
-        };
-
-        string? ReadClaim(string type)
-            => HttpContext.User.Claims.FirstOrDefault(x => x.Type == type)?.Value;
-    }
-
-    private async Task HandleSubmitAsync()
-    {
-        await PerformCustomValidationAsync();
-
-        if (editContext.Validate())
-        {
-            await HandleValidSubmitAsync();
-        }
-    }
-
-    private async Task HandleValidSubmitAsync()
-    {
-        Info.CardTypeId = 1;
-        await Basket.CheckoutAsync(Info);
-        Nav.NavigateTo("user/orders");
-    }
-
-    private async Task PerformCustomValidationAsync()
-    {
-        extraMessages.Clear();
-
-        if ((await Basket.GetBasketItemsAsync()).Count == 0)
-        {
-            extraMessages.Add(new FieldIdentifier(Info, ""), "Your cart is empty");
-        }
-    }
-
-    private static DateTime? ParseExpiryDate(string? mmyy)
-        => DateTime.TryParseExact($"01/{mmyy}", "dd/MM/yy", null, DateTimeStyles.None, out var result) ? result.ToUniversalTime() : null;
 }

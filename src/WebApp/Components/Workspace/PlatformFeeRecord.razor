@@ -1,0 +1,80 @@
+@using System.Globalization
+@using eShop.PlatformBilling
+
+<section class="workspace-panel" id="fee-record">
+    <h3>@Shop.Name · @Month 收费资料</h3>
+    @if (Shop.ToolReference is { } toolReference) { <p>工具费依据：@toolReference</p> }
+    @if (Shop.BillReference is { } billReference)
+    {
+        <p>账单 @billReference · 出账日期 @Shop.BillDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</p>
+        @if (Shop.BillVoucherId.HasValue)
+        {
+            <a href="@($"/maintenance/platform-finance?month={Month}&shopId={Shop.Id}#fee-vouchers")">查看平台凭证与核销</a>
+        }
+    }
+    @if (Shop.BillReference is null)
+    {
+        <details>
+            <summary>登记工具费资格</summary>
+            <form method="post" action="@Action" class="operation-form" data-enhance="false">
+                <AntiforgeryToken />
+                <input type="hidden" name="Action" value="tool" />
+                <label>本月工具费
+                    <select name="ToolBillable" required>
+                        <option value="">请选择</option>
+                        <option value="true">应收 199 元</option>
+                        <option value="false">免收</option>
+                    </select>
+                </label>
+                <label>协议、免收决定或其他依据 <input name="Reference" maxlength="200" required /></label>
+                <label><input name="Confirmed" type="checkbox" value="true" required /> 已核对该店本月收费资格</label>
+                <button type="submit" class="workspace-button">保存工具费资格</button>
+            </form>
+        </details>
+        @if (Shop.Estimated is { } expected && Accounting?.LegalName is { } legalName)
+        {
+            <details>
+                <summary>确认出账</summary>
+                <form method="post" action="@Action" class="operation-form" data-enhance="false">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="Action" value="bill" />
+                    <input type="hidden" name="Amount" value="@expected.ToString("0.00", CultureInfo.InvariantCulture)" />
+                    <p>出账主体 @legalName。交易服务费 @Shop.TransactionFee?.ToString("N2") 元，工具费 @Shop.ToolFee?.ToString("N2") 元。</p>
+                    <label>已有账单编号（选填） <input name="Reference" maxlength="200" /></label>
+                    <label><input name="Confirmed" type="checkbox" value="true" required /> 已核对收费依据及金额 @expected.ToString("N2") 元，确认出账并记入平台应收</label>
+                    <button type="submit" class="workspace-button">出账并入账</button>
+                </form>
+            </details>
+        }
+        else if (Shop.Estimated.HasValue && Accounting is { LegalName: null })
+        {
+            <p><a href="/maintenance/platform-finance#fee-account-setup">确认实际签约主体</a>后可出账。</p>
+        }
+    }
+    else if (Shop.Outstanding is > 0 && Shop.BillDate is { } issued)
+    {
+        @if (Accounting?.BankAccounts is { Length: > 0 } banks)
+        {
+        <details>
+            <summary>核对到账并核销</summary>
+            <form method="post" action="@Action" class="operation-form" data-enhance="false">
+                <AntiforgeryToken />
+                <input type="hidden" name="Action" value="receipt" />
+                <PlatformBankReceiptFields Banks="banks" BillDate="issued" Outstanding="Shop.Outstanding.GetValueOrDefault()" />
+            </form>
+        </details>
+        }
+        else if (Accounting is not null)
+        {
+            <p><a href="/maintenance/platform-finance#fee-account-setup">登记平台银行账户</a>后可核销。</p>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public PlatformFeeShop Shop { get; set; } = default!;
+    [Parameter, EditorRequired] public string Month { get; set; } = "";
+    [Parameter] public Guid DistrictId { get; set; }
+    [Parameter] public PlatformFeeAccountingHeader? Accounting { get; set; }
+    private string Action => $"/maintenance/fee-report/{Month}/{DistrictId}/{Shop.Id}";
+}

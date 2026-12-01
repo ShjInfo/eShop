@@ -1,10 +1,10 @@
+using Dapper;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Dapper;
 using static eShop.Shop.API.ShopReportEndpoints;
 
 namespace eShop.Shop.API;

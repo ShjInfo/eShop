@@ -64,9 +64,10 @@ public sealed class LiveCatalogAcceptancePage : ContentPage
             {
                 var services = Handler.MauiContext.Services;
                 var settings = services.GetRequiredService<ISettingsService>();
-                settings.IdentityEndpointBase = "https://localhost:5243";
-                settings.GatewayCatalogEndpointBase = "http://localhost:11632";
-                settings.UseMocks = false;
+                var localGateway = Environment.GetEnvironmentVariable("ESHOP_CATALOG_LIVE_GATEWAY");
+                if (!string.IsNullOrWhiteSpace(localGateway) &&
+                    !string.Equals(localGateway.TrimEnd('/'), settings.GatewayCatalogEndpointBase.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("验收地址与应用配置不同，请通过 EshopBackendConfigFile 或 EshopApiBase 重新构建验收包。");
                 _identity = services.GetRequiredService<IIdentityService>();
                 _commerce = services.GetRequiredService<IStoreCommerceService>();
                 _directory = services.GetRequiredService<IShopWorkspaceService>();
@@ -93,8 +94,7 @@ public sealed class LiveCatalogAcceptancePage : ContentPage
             var services = Handler.MauiContext.Services;
             services.GetRequiredService<Services.AppEnvironment.IAppEnvironmentService>().UpdateDependencies(false);
             var navigation = services.GetRequiredService<INavigationService>();
-            services.GetRequiredService<ViewModels.CatalogViewModel>().ApplyQueryAttributes(
-                new Dictionary<string, object> { ["shopId"] = _shop });
+            await services.GetRequiredService<IShopContext>().SetShopAsync(_shop);
             var shell = new AppShell(navigation);
             shell.ApplySession(user);
             var main = shell.Items.Single(item => item.Route == "Main");

@@ -18,7 +18,7 @@ public sealed record NearbyShop(
     bool IsOpen,
     int DeliveryRadiusMeters,
     bool SupportsPickup,
-    string? CoverImageUrl, string? Phone = null, string? WeChatId = null, string? WeChatQrUrl = null);
+    string? CoverImageUrl, string? Phone = null, string? WeChatId = null, string? WeChatQrUrl = null, string? BusinessHoursMessage = null,DateTime? OpenedOnUtc=null);
 
 public sealed record NearbyShopPage(int Total, NearbyShop[] Items);
 

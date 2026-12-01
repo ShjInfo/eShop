@@ -1,7 +1,7 @@
 using Dapper;
 using eShop.PlatformAdmin.API;
-using Npgsql;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Npgsql;
 namespace PlatformAdmin.UnitTests;
 public sealed partial class ShopApplicationTests
 {
@@ -31,7 +31,7 @@ public sealed partial class ShopApplicationTests
         Assert.AreEqual($"shop-{application.Id:N}",row.Url);Assert.IsFalse(row.SslEnabled);
         Assert.AreEqual("",row.SecureUrl);Assert.AreEqual("",row.Hosts);
         var other=await Repository.SubmitApplicationAsync(Guid.NewGuid().ToString(),Submit() with{HostingMode="self"},CancellationToken.None);
-        var fallback=await Repository.ReviewApplicationAsync(other.Id,Guid.NewGuid(),new(Shop(owner),"通过"),true,CancellationToken.None);
+        var fallback=await Repository.ReviewApplicationAsync(other.Id,Guid.NewGuid(),new(Shop(await OwnerAsync()),"通过"),true,CancellationToken.None);
         Assert.AreEqual($"shop-{other.Id:N}",await connection.QuerySingleAsync<string>("SELECT Url FROM dbo.Shop WHERE Id=@id",new{id=fallback.ShopId}));
     }
     [TestMethod]

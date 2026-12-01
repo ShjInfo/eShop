@@ -1,7 +1,7 @@
-using eShop.Shop.API;
-using Npgsql;
 using eShop.ServiceDefaults;
+using eShop.Shop.API;
 using Microsoft.AspNetCore.Authorization;
+using Npgsql;
 
 namespace eShop.PlatformAdmin.API;
 
@@ -37,32 +37,40 @@ public static class HostedShopEndpoints
     public static void MapHostedShops(this WebApplication app)
     {
         app.MapPlatformPosCustomerOrders();
-        app.MapGet("/api/shops/directory",async(bool? owned,bool? history,bool? operations,int? shopId,HttpContext context,PlatformAdminRepository repository,CancellationToken ct)=>
+        app.MapGet("/api/shops/directory",async(bool? owned,bool? history,bool? operations,int? shopId,string? search,HttpContext context,PlatformAdminRepository repository,CancellationToken ct)=>
         {
             if(await PlatformMessageAccess.CheckAsync(context) is {} denied)return denied;
             context.Response.Headers.CacheControl="no-store";
             var result=new List<ShopDirectoryEntry>();
             Guid.TryParse(context.User.FindFirst("global_person_id")?.Value,out var actor);
-            if(operations==true&&actor==Guid.Empty)
+            if((operations==true||owned==true)&&actor==Guid.Empty)
                 return Results.Forbid();
-            foreach(var shop in await repository.GetManagedShopsAsync(shopId,ct))
+            var term=string.IsNullOrWhiteSpace(search)?null:search.Trim();
+            var shops=await repository.GetManagedShopsAsync(shopId,ct);
+            var hours=await repository.ReadBusinessHoursAsync(shops.Select(shop=>shop.Id).ToArray(),ct);
+            var now=DateTimeOffset.UtcNow;
+            foreach(var shop in shops)
             {
                 if(shop.HostingMode=="self"||shop.ApplicationStatus is 0 or 1 or 3)continue;
                 if(history==true?string.IsNullOrEmpty(shop.DatabaseName):shop.IsDisabled||shop.DatabaseProvisioningStatus!=2)continue;
+                if(term is not null&&!shop.Name.Contains(term,StringComparison.OrdinalIgnoreCase)&&
+                   !shop.CategoryName.Contains(term,StringComparison.OrdinalIgnoreCase))continue;
                 var resource=await repository.GetShopOwnershipAsync(shop.Id,ct);
                 if(!resource.Active&&history!=true)continue;
                 var manage=(await context.RequestServices.GetRequiredService<IAuthorizationService>().AuthorizeAsync(context.User,resource,OwnershipRequirement.Shop)).Succeeded;
                 if(owned==true&&!manage)continue;
-                var role = actor != Guid.Empty && (shopId.HasValue || operations == true)
+                var role = actor != Guid.Empty && (shopId.HasValue || operations == true || owned == true)
                     ? await GetDirectoryRoleAsync(context,shop.Id,actor,ct) : null;
                 if(operations==true&&role is null)continue;
+                var status=ShopBusinessClock.Evaluate(shop.Id,shop.IsOpen,shop.IsDisabled,hours.GetValueOrDefault(shop.Id)??ShopBusinessHours.Default,now);
                 result.Add(new(shop.Id,shop.Name,shop.CategoryName,shop.Address,manage,
-                    shop.DirectoryLatitude,shop.DirectoryLongitude, Rating: shop.Rating, IsOpen: shop.IsOpen,
+                    shop.DirectoryLatitude,shop.DirectoryLongitude, Rating: shop.Rating, IsOpen: status.IsOpen,
                     DeliveryRadiusMeters: shop.DeliveryRadiusMeters, SupportsPickup: shop.SupportsPickup, CoverImageUrl: shop.CoverImageUrl, Announcement: shop.Announcement,
                     Phone: shop.ApplicationStatus == 2 && !shop.IsDisabled ? shop.Phone : null,
                     WeChatId: shop.ApplicationStatus == 2 && !shop.IsDisabled ? shop.WeChatId : null,
                     WeChatQrUrl: shop.ApplicationStatus == 2 && !shop.IsDisabled ? shop.WeChatQrUrl : null,
-                    IsStaff: ShopStaffAuthorization.CanUsePos(role), Role: role));
+                    IsStaff: ShopStaffAuthorization.CanUsePos(role), Role: role, Introduction: shop.ApplicationDescription,
+                    BusinessHoursMessage: status.Message));
             }
             return Results.Ok(result);
         }).RequireAuthorization("ShopApplicant");
@@ -252,6 +260,11 @@ public static class HostedShopEndpoints
         routes.MapDelete("/api/catalog/metadata/{kind}/{id:long}",async(string kind,long id,HttpContext c,CancellationToken ct)=>
             await ShopCatalogMetadataEndpoints.ExecuteAsync(async()=>await Catalog(c).DeleteMetadataAsync(kind,id,ct)?Results.Ok(true):Results.NotFound())).WithMetadata(new HostedManagementOperation());
         routes.MapGet("/api/catalog/items/{id:int}/images",async(int id,HttpContext c,CancellationToken ct)=>Results.Ok(await Catalog(c).GetGalleryAsync(id,ct))).WithMetadata(new HostedManagementOperation());
+        routes.MapGet("/api/catalog/items/{id:int}/gallery",async(int id,HttpContext c,CancellationToken ct)=>
+            Results.Ok(await Catalog(c).GetGalleryAsync(id,ct,includeUnpublished:false)));
+        routes.MapGet("/api/catalog/items/{id:int}/gallery/{key:guid}",async(int id,Guid key,HttpContext c,CancellationToken ct)=>
+            await Catalog(c).GetGalleryImageAsync(id,key,ct,includeUnpublished:false) is {} image
+                ? Results.File(image.Path,image.MimeType) : Results.NotFound());
         routes.MapPut("/api/catalog/items/{id:int}/images/{key:guid}",async(int id,Guid key,HttpContext c,CancellationToken ct)=>
             await ShopCatalogMetadataEndpoints.ExecuteAsync(async()=>Results.Ok(await Catalog(c).UploadGalleryImageAsync(id,key,c.Request.Body,ct)))).WithMetadata(new HostedManagementOperation());
         routes.MapPut("/api/catalog/items/{id:int}/images",async(int id,ProductGallerySelection request,HttpContext c,CancellationToken ct)=>
@@ -267,5 +280,5 @@ public sealed record ShopDirectoryEntry(
     int? DeliveryRadiusMeters = null, bool SupportsPickup = false,
     string? CoverImageUrl = null,
     string? Announcement = null, string? Phone = null, string? WeChatId = null, string? WeChatQrUrl = null,
-    bool IsStaff = false, string? Role = null);
+    bool IsStaff = false, string? Role = null, string? Introduction = null, string? BusinessHoursMessage = null);
 public sealed record HostedManagementOperation;

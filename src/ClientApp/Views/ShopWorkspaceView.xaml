@@ -15,11 +15,11 @@
  </ContentPage.Resources>
  <Grid>
  <ScrollView x:Name="LegacyWorkspace"><VerticalStackLayout Padding="20" Spacing="12" MaximumWidthRequest="900">
-  <Label Text="店铺与商品" FontSize="24" FontAttributes="Bold"/>
-  <Button Text="重新加载店铺列表" Style="{StaticResource Action}" Command="{Binding InitializeAsyncCommand}"/>
+  <Label StyleId="WorkspacePageTitle" Text="店铺与商品" FontSize="24" FontAttributes="Bold"/>
+  <Button Text="{Binding ReloadShopText}" Style="{StaticResource Action}" Command="{Binding InitializeAsyncCommand}"/>
   <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>
   <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
-  <VerticalStackLayout BindableLayout.ItemsSource="{Binding Shops}" Spacing="8">
+  <VerticalStackLayout IsVisible="{Binding ShowShopList}" BindableLayout.ItemsSource="{Binding Shops}" Spacing="8">
    <BindableLayout.ItemTemplate><DataTemplate x:DataType="shop:ShopDirectoryEntry">
     <Border Padding="12" Stroke="#26834A" StrokeShape="RoundRectangle 8"><VerticalStackLayout Spacing="6">
      <Label Text="{Binding Name}" FontAttributes="Bold"/><Label Text="{Binding CategoryName}"/><Label Text="{Binding Address}"/>
@@ -31,7 +31,7 @@
    <Label Text="{Binding CurrentShop.Name}" FontSize="22" FontAttributes="Bold"/>
    <Button Text="店铺联系方式" Style="{StaticResource Action}" Clicked="OnContactSettingsClicked" IsVisible="{Binding CanManage}"/>
    <Button Text="数据导出" Style="{StaticResource Action}" Command="{Binding OpenDataExportCommand}" IsVisible="{Binding CanManage}" />
-   <Button Text="本店购物车 / 结算 / 我的订单" Style="{StaticResource Action}" Command="{Binding CartCommand}"/>
+   <Button Text="本店购物车" Style="{StaticResource Action}" Command="{Binding CartCommand}"/>
    <SearchBar Text="{Binding SearchText}" Placeholder="按商品名称搜索" SearchCommand="{Binding RefreshCommand}"/>
    <Button Text="查询 / 刷新商品" Style="{StaticResource Action}" Command="{Binding RefreshCommand}"/>
    <Button Text="新增商品" Style="{StaticResource Action}" Command="{Binding AddCommand}" IsVisible="{Binding CanManage}"/>
@@ -305,18 +305,12 @@
      </VerticalStackLayout>
      <Label Text="{Binding VariantMessage}" LineBreakMode="WordWrap"/>
     </VerticalStackLayout>
-    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" IsEnabled="{Binding CanEditMetadata}">
-     <CheckBox IsChecked="{Binding AllowsComments}" SemanticProperties.Description="允许评论"/>
-     <Label Grid.Column="1" Text="允许评论" VerticalOptions="Center"/>
-     <Label Grid.Column="2" Text="显示评论设置" VerticalOptions="Center"/>
-     <Switch Grid.Column="3" IsToggled="{Binding IsCommentSettingsVisible}" SemanticProperties.Description="显示评论设置"/>
-    </Grid>
-    <Border IsVisible="{Binding IsCommentSettingsVisible}" IsEnabled="{Binding CanEditMetadata}" Padding="8" Stroke="LightGray">
-     <HorizontalStackLayout Spacing="8" IsEnabled="{Binding AllowsComments}">
-      <CheckBox IsChecked="{Binding AllowsRatings}" SemanticProperties.Description="允许打分"/>
-      <Label Text="允许打分" VerticalOptions="Center"/>
-     </HorizontalStackLayout>
-    </Border>
+    <VerticalStackLayout IsEnabled="{Binding CanEditMetadata}" Spacing="8">
+     <Label Text="评论与评分" FontSize="14" FontAttributes="Bold"/>
+     <Grid ColumnDefinitions="*,Auto"><Label Text="允许评论" FontSize="14" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding AllowsComments}" SemanticProperties.Description="本商品允许评论"/></Grid>
+     <Grid ColumnDefinitions="*,Auto" IsEnabled="{Binding AllowsComments}"><Label Text="允许评分" FontSize="14" VerticalOptions="Center"/><Switch Grid.Column="1" IsToggled="{Binding AllowsRatings}" SemanticProperties.Description="本商品允许1至5分评分"/></Grid>
+     <Label Text="评分需同时开启评论。关闭后停止新增评价，已有评价保留；随商品修改一起保存。" FontSize="12" LineBreakMode="WordWrap"/>
+    </VerticalStackLayout>
     <Label Text="{Binding InventorySummary}"/>
     <VerticalStackLayout BindableLayout.ItemsSource="{Binding WarehouseStock}">
      <BindableLayout.ItemTemplate><DataTemplate x:DataType="x:String">

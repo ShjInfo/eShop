@@ -37,8 +37,14 @@ namespace IdentityServerHost.Quickstart.UI
         /// Entry point into the login workflow
         /// </summary>
         [HttpGet]
-        public async Task<IActionResult> Login(string returnUrl)
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> Login(string returnUrl, bool expiredForm = false)
         {
+            if (expiredForm)
+            {
+                ModelState.AddModelError(string.Empty, "登录页面已失效，请重新输入密码后登录。");
+            }
+
             // build a model so we know what to show on the login page
             var vm = await BuildLoginViewModelAsync(returnUrl);
 
@@ -58,6 +64,8 @@ namespace IdentityServerHost.Quickstart.UI
         /// </summary>
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [RecoverExpiredLoginForm]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public async Task<IActionResult> Login(LoginInputModel model, string button)
         {
             // check if we are in the context of an authorization request
@@ -178,8 +186,10 @@ namespace IdentityServerHost.Quickstart.UI
         /// Show logout page
         /// </summary>
         [HttpGet]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public async Task<IActionResult> Logout(string logoutId)
         {
+            await AuthenticateBrowserSessionAsync();
             // build a model so the logout page knows what to display
             var vm = await BuildLogoutViewModelAsync(logoutId);
 
@@ -198,16 +208,18 @@ namespace IdentityServerHost.Quickstart.UI
         /// </summary>
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public async Task<IActionResult> Logout(LogoutInputModel model)
         {
+            await AuthenticateBrowserSessionAsync();
             // build a model so the logged out page knows what to display
             var vm = await BuildLoggedOutViewModelAsync(model.LogoutId);
 
+            // Always expire browser cookies, including a stale or expired login cookie.
+            await _signInManager.SignOutAsync();
+
             if (User?.Identity.IsAuthenticated == true)
             {
-                // delete local authentication cookie
-                await _signInManager.SignOutAsync();
-
                 // raise the logout event
                 await _events.RaiseAsync(new UserLogoutSuccessEvent(User.GetSubjectId(), User.GetDisplayName()));
             }
@@ -237,6 +249,16 @@ namespace IdentityServerHost.Quickstart.UI
         /*****************************************/
         /* helper APIs for the AccountController */
         /*****************************************/
+        private async Task AuthenticateBrowserSessionAsync()
+        {
+            // APIs use Bearer by default; browser logout must read the Identity SSO cookie.
+            // An unrelated API principal must never stand in for this browser session.
+            var browser = await HttpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+            HttpContext.User = browser.Succeeded && browser.Principal != null
+                ? browser.Principal
+                : new ClaimsPrincipal(new ClaimsIdentity());
+        }
+
         private async Task<LoginViewModel> BuildLoginViewModelAsync(string returnUrl)
         {
             var context = await _interaction.GetAuthorizationContextAsync(returnUrl);

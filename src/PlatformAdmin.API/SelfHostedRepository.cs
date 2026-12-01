@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 using Dapper;
-using Npgsql;
 using eShop.SelfHosting;
+using Npgsql;
 namespace eShop.PlatformAdmin.API;
 
 public sealed record InstallationShop(int Id,Guid ShopInstanceKey,string Name,Guid OwnerGlobalPersonId,string OwnerUsername,int PlatformStoreId);

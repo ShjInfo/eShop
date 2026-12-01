@@ -15,3 +15,8 @@ public sealed record ShopAccountingOpeningLine(long AccountId, decimal Debit, de
     string? AuxiliaryKey, string? Note);
 public sealed record ShopAccountingOpeningBalances(ShopAccountingPeriod? Period, ShopAccountingOpeningLine[] Lines);
 public sealed record ShopAccountingOpeningUpdate(int Year, int Month, long Revision, ShopAccountingOpeningLine[] Lines);
+
+public sealed record ShopOpeningHome(string State, DateOnly? OpeningDate, DateTimeOffset? SavedAtUtc,
+    ShopAccountingPeriod? CurrentPeriod, decimal Debit, decimal Credit,
+    decimal? Cash, decimal? Bank, decimal? Receivables, decimal? Payables, decimal? Stock, decimal? StockDifference,
+    string[] Pending);

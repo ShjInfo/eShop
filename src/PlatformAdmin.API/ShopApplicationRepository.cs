@@ -68,6 +68,11 @@ public sealed partial class PlatformAdminRepository
             return existing;
         }
         await CheckDraftRevisionAsync(connection,transaction,subject,request,ct);
+        if (await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS(SELECT 1 FROM dbo.Shop s WHERE s.OwnerSubject=@subject
+                OR EXISTS(SELECT 1 FROM dbo.ShopApplication a WHERE a.ShopId=s.Id AND a.ApplicantSubject=@subject AND a.Status IN (1,2)));
+            """,new{subject},transaction,cancellationToken:ct)))
+            throw new ShopRegistrationException("您已是一家店铺的店主，不能再申请第二家店铺。",409);
         if (await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             "SELECT CAST(COUNT(*) AS integer) FROM dbo.ShopApplication WHERE ApplicantSubject=@subject AND Status IN (0,1);", new { subject }, transaction, cancellationToken: ct)) > 0)
             throw new ShopRegistrationException("您已有待处理的申请，请刷新申请状态。", 409);

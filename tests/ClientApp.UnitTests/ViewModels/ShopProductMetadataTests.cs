@@ -1,7 +1,7 @@
-using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Models.Catalog;
 using eShop.ClientApp.Services.AppEnvironment;
 using eShop.ClientApp.Services.Catalog;
+using eShop.ClientApp.Services.Shops;
 
 namespace ClientApp.UnitTests.ViewModels;
 

@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.AppEnvironment;
+using eShop.ClientApp.Services.Feedback;
 using eShop.ClientApp.Services.Settings;
 using eShop.ClientApp.Services.Theme;
-using eShop.ClientApp.Services.Feedback;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace eShop.ClientApp;
@@ -11,6 +11,7 @@ namespace eShop.ClientApp;
 public partial class App : Application
 {
 #if DEBUG && WINDOWS
+    private static bool IsPromotionDemo => AppContext.TryGetSwitch("eShop.PromotionDemo", out var enabled) && enabled;
     private static bool IsCatalogPreview => Environment.GetEnvironmentVariable("ESHOP_CATALOG_PREVIEW") == "1";
     private static bool IsCatalogLiveAcceptance => Environment.GetEnvironmentVariable("ESHOP_CATALOG_LIVE_ACCEPTANCE") == "1";
 #endif
@@ -47,8 +48,11 @@ public partial class App : Application
 
         InitializeComponent();
 
+#if DEBUG && ANDROID && ESHOP_PERSONAL_LEDGER_PREVIEW
+        if (Views.Development.PersonalLedgerPreview.Enabled) { Current.UserAppTheme = AppTheme.Light; return; }
+#endif
 #if DEBUG && WINDOWS
-        if (IsCatalogPreview || IsCatalogLiveAcceptance || Views.Development.DetailScopeAcceptance.Enabled || Views.Development.PosFocusPreview.Enabled) { Current.UserAppTheme = AppTheme.Light; return; }
+        if (IsPromotionDemo || IsCatalogPreview || IsCatalogLiveAcceptance || Views.Development.DetailScopeAcceptance.Enabled || Views.Development.PosFocusPreview.Enabled || Views.Development.PersonalLedgerPreview.Enabled) { Current.UserAppTheme = AppTheme.Light; return; }
 #endif
         InitApp();
 
@@ -58,9 +62,18 @@ public partial class App : Application
 
     protected override Window CreateWindow(IActivationState activationState)
     {
+#if DEBUG && ANDROID && ESHOP_PERSONAL_LEDGER_PREVIEW
+        if (Views.Development.PersonalLedgerPreview.Enabled)
+            return new Window(Views.Development.PersonalLedgerPreview.Create());
+#endif
 #if DEBUG && WINDOWS
+        if(Views.Development.PersonalLedgerPreview.Enabled)
+            return new Window(Views.Development.PersonalLedgerPreview.Create()) {Title="小账本 · 布局验收样例",Width=440,Height=650};
         if(Views.Development.PosFocusPreview.Enabled)
             return new Window(Views.Development.PosFocusPreview.CreateShell()) {Title="街商汇 · POS专注布局预览",Width=1280,Height=900};
+        if (IsPromotionDemo)
+            return new Window(Views.Development.PromotionDemoPage.CreateShell())
+            { Title = "街商汇 · 全优惠模拟演示", Width = 1380, Height = 940 };
         if (Views.Development.DetailScopeAcceptance.Enabled)
             return new Window(new Views.Development.DetailScopeAcceptancePage())
             { Title = "街商汇 · 旧详情作用域验收", Width = 1220, Height = 950 };
@@ -89,14 +102,8 @@ public partial class App : Application
                 try {await messages.DismissAsync();}catch(Exception ex){CaptureError(ex,"Window.CloseMessagePreview");}
                 return;
             }
-            if(shell.Navigation.ModalStack.LastOrDefault() is Views.BasketPreviewPage preview)
-            {
-                args.Cancel=true;
-                try {await preview.DismissAsync();}catch(Exception ex){CaptureError(ex,"Window.CloseBasketPreview");}
-                return;
-            }
             var authentication = shell.CurrentPage is Views.LoginView or Views.RegistrationView;
-            var checkout = shell.CurrentPage is Views.BasketView or Views.StoreCheckoutView or Views.MyOrdersView or Views.NotificationsView;
+            var checkout = shell.CurrentPage is Views.BasketView or Views.CustomerCartPage or Views.StoreCheckoutView or Views.MyOrdersView or Views.NotificationsView;
             if (!authentication && !checkout) return;
 
             args.Cancel = true;
@@ -122,6 +129,19 @@ public partial class App : Application
         Microsoft.UI.Windowing.AppWindow nativeWindow = null;
         window.Created += (_, _) =>
         {
+#if DEBUG
+            // Optional process-local setup for map-to-shop acceptance; never changes saved GPS settings.
+            var mapCenter = Environment.GetEnvironmentVariable("ESHOP_MAP_ACCEPTANCE_CENTER")?.Split(',');
+            if (mapCenter is { Length: 2 } &&
+                double.TryParse(mapCenter[0],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var mapLat) &&
+                double.TryParse(mapCenter[1],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var mapLng) &&
+                double.IsFinite(mapLat) && double.IsFinite(mapLng) && mapLat is >= -90 and <= 90 && mapLng is >= -180 and <= 180)
+            {
+                var acceptanceServices=window.Handler.MauiContext.Services;
+                acceptanceServices.GetRequiredService<eShop.ClientApp.Services.Identity.CustomerContext>().Location = new(mapLat,mapLng);
+                acceptanceServices.GetRequiredService<eShop.ClientApp.ViewModels.MapViewModel>().SetCenter(mapLat,mapLng);
+            }
+#endif
             if (window.Handler?.PlatformView is Microsoft.UI.Xaml.Window platformWindow)
             {
                 nativeWindow = platformWindow.AppWindow;
@@ -187,38 +207,19 @@ public partial class App : Application
 
     private void InitApp()
     {
-        const string backendModeMigrationKey = "backend_mode_migration_v2";
-
-        if (VersionTracking.IsFirstLaunchEver)
-        {
-            // Backend services are the normal runtime path. Keep mock data opt-in
-            // through the settings screen instead of enabling it on first launch.
-            _settingsService.UseMocks = false;
-        }
-
-        // Existing installations created by older builds persisted UseMocks=true.
-        // Migrate those users once so an upgrade starts against Identity and the
-        // other backend services without requiring a manual settings change.
-        if (!Preferences.Get(backendModeMigrationKey, false))
-        {
-            _settingsService.UseMocks = false;
-            if (_settingsService.IdentityEndpointBase.StartsWith("http://localhost:5223", StringComparison.OrdinalIgnoreCase))
-                _settingsService.IdentityEndpointBase = "https://localhost:5243";
-            Preferences.Set(backendModeMigrationKey, true);
-        }
-
-        if (!_settingsService.UseMocks)
-        {
-            _appEnvironmentService.UpdateDependencies(_settingsService.UseMocks);
-        }
+        // Old URL and mock preferences no longer participate in deployment selection.
+        _appEnvironmentService.UpdateDependencies(_settingsService.UseMocks);
     }
 
     protected override async void OnStart()
     {
+#if DEBUG && ANDROID && ESHOP_PERSONAL_LEDGER_PREVIEW
+        if (Views.Development.PersonalLedgerPreview.Enabled) return;
+#endif
         base.OnStart();
 
 #if DEBUG && WINDOWS
-        if (IsCatalogPreview || IsCatalogLiveAcceptance || Views.Development.DetailScopeAcceptance.Enabled || Views.Development.PosFocusPreview.Enabled) return;
+        if (IsCatalogPreview || IsCatalogLiveAcceptance || Views.Development.DetailScopeAcceptance.Enabled || Views.Development.PosFocusPreview.Enabled || Views.Development.PersonalLedgerPreview.Enabled) return;
 #endif
         if (_reportStarted) return;
         _reportStarted = true;
@@ -369,6 +370,7 @@ public partial class App : Application
 
     protected override void OnSleep()
     {
+        Views.LedgerPrivacyGate.LockAll();
         SetStatusBar();
         RequestedThemeChanged -= App_RequestedThemeChanged;
     }

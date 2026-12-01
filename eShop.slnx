@@ -179,6 +179,7 @@
       <Platform Solution="*|ARM64" Project="ARM64" />
       <Platform Solution="*|x64" Project="x64" />
     </Project>
+    <Project Path="tests/WebApp.UnitTests/WebApp.UnitTests.csproj" />
     <Project Path="tests/Webhooks.FunctionalTests/Webhooks.FunctionalTests.csproj">
       <Platform Solution="*|ARM32" Project="ARM32" />
       <Platform Solution="*|ARM64" Project="ARM64" />

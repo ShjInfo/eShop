@@ -1,7 +1,7 @@
 using ClientApp.UnitTests.Mocks;
-using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Models.Catalog;
 using eShop.ClientApp.Services.Identity;
+using eShop.ClientApp.Services.Shops;
 
 namespace ClientApp.UnitTests.ViewModels;
 [TestClass]
@@ -619,6 +619,9 @@ public class ShopWorkspaceTests
     }
     private sealed class Templates:CatalogMockService,ICatalogService
     {
+        Task<IEnumerable<eShop.ClientApp.Models.Catalog.CatalogType>> ICatalogService.GetCatalogTypeAsync()=>Task.FromResult<IEnumerable<eShop.ClientApp.Models.Catalog.CatalogType>>([
+            new(){Id=1000,Type="电脑"},new(){Id=1001,Type="CPU",ParentId=1000}
+        ]);
         public CatalogItem Item {get;}=new(){Id=88,IsPlatformTemplate=true,Name="平台模板",Description="模板说明",Price=12.5m,AvailableStock=900};
         public int Calls,Page;public string? Search;public bool Fail;
         public TaskCompletionSource<CatalogRoot>? Pending;

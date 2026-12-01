@@ -1,6 +1,7 @@
 #if WINDOWS || MAP_AMAP
 #nullable enable
 using eShop.ClientApp.Services.Shops;
+using eShop.ClientApp.Models.Shops;
 using CommunityToolkit.Maui.Storage;
 using EShop.Maui.Amap;
 
@@ -22,6 +23,7 @@ public partial class MapView
                 "phone" => string.IsNullOrWhiteSpace(shop.Phone),
                 "wechat" => string.IsNullOrWhiteSpace(shop.WeChatId) && string.IsNullOrWhiteSpace(shop.WeChatQrUrl),
                 "nav" => !HasCoordinates(shop),
+                "message" => false,
                 _ => true
             }) return;
 
@@ -30,6 +32,11 @@ public partial class MapView
         _contactInProgress = true;
         try
         {
+            if(kind=="message")
+            {
+                await OpenMapShopMessageAsync(service,shop);
+                return;
+            }
             if (kind == "phone" && !await DisplayAlertAsync("联系店铺", $"拨打 {shop.Phone}？", "确认", "取消"))
                 return;
             if (_viewModel.SelectedShop?.Id != shop.Id) return;
@@ -84,6 +91,14 @@ public partial class MapView
         {
             _contactInProgress = false;
         }
+    }
+
+    private async Task OpenMapShopMessageAsync(ShopRegistrationService service,NearbyShop shop)
+    {
+        var customers=Handler?.MauiContext?.Services.GetService<eShop.ClientApp.Services.Identity.CustomerContext>();
+        var scope=customers?.Current.Scope;
+        if(scope?.IsAuthenticated!=true){await DisplayAlertAsync("联系店主","请先登录，再与店主沟通。","确定");return;}
+        await Navigation.PushModalAsync(new ContactDirectoryPage(service,customers!,scope,shop:shop.Id));
     }
 }
 #endif

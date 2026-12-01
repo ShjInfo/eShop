@@ -1,0 +1,136 @@
+@using System.Text.Json
+@using System.Text.Json.Nodes
+@using System.Globalization
+@using eShop.WebApp.Services.Operations
+@using eShop.WebApp.Services.Commerce
+@inject WebOperationService Service
+@inject WebStoreClient Client
+@inject WebStoreForms Forms
+
+@if(problem is not null){<p class="workspace-alert" role="alert">@problem</p>}
+@if(model is not null){
+<section class="web-pos" data-pos-workspace data-recovery-key="@RecoveryKey" data-shift-id="@model.Shift?["id"]" data-can-sell="@(model.SaleToken is not null?"true":"false")" data-can-override="@CanOverride.ToString().ToLowerInvariant()">
+    <div class="pos-context">
+        <form method="get" action="/operations/work/pos" class="pos-terminal-form">
+            <input name="view" type="hidden" value="session" />
+            <label>收银台<select name="id" aria-label="当前收银台" data-pos-terminal>@foreach(var terminal in model.Terminals){<option value="@terminal?["id"]" selected="@(terminal?["id"]?.ToString()==model.TerminalId.ToString())">@terminal?["name"]</option>}</select></label>
+            <button type="submit" class="pos-tool">使用</button>
+        </form>
+        <span class="pos-shift">@(model.Shift is null?"尚未开班":"班次 #"+model.Shift["id"])</span>
+        <span class="pos-connection" data-pos-network>联网收银</span>
+        <a class="pos-tool" href="@RefreshUrl">↻ <span>刷新</span></a>
+        <button type="button" class="pos-tool" data-pos-focus aria-label="收起顶栏与经营菜单" aria-pressed="false" title="收起／恢复顶栏与菜单">▲</button>
+        <span class="pos-focus-shop">@model.Scope.Store.ShopName</span>
+    </div>
+    <nav class="pos-tabs" aria-label="POS 功能">
+        <button type="button" data-pos-tab="sale" aria-selected="true">收银</button>
+        <button type="button" data-pos-tab="business" aria-selected="false"><span class="pos-desktop-label">班次与交接</span><span class="pos-mobile-label">营业</span></button>
+        <button type="button" data-pos-tab="receipts" aria-selected="false"><span class="pos-desktop-label">小票与退货</span><span class="pos-mobile-label">小票</span></button>
+        <button type="button" data-pos-tab="devices" aria-selected="false"><span class="pos-desktop-label">设备与工具</span><span class="pos-mobile-label">设备</span></button>
+    </nav>
+    @if(model.Scope.WriteMode!=0){<p class="workspace-alert">当前店铺处于期初或只读状态，暂不能收银。</p>}
+    @if(model.TerminalId==0){<p class="workspace-alert">本店尚未配置收银台。<a href="/operations/work/pos-settings">配置收银台</a></p>}
+    else if(model.Shift is null){<p class="pos-notice">先开班后收款。手机可按本人营业记录使用，无需每笔交班。<a href="/operations/work/pos-shifts?view=session&amp;action=open">开班</a></p>}
+    <p role="status" aria-live="polite" class="pos-message" data-pos-message></p>
+    <form method="post" action="/operations/pos/quote" data-pos-form>
+        <AntiforgeryToken />
+        <input type="hidden" name="ContextToken" value="@model.ContextToken" />
+        <input type="hidden" name="SaleToken" value="@model.SaleToken" />
+        <input type="hidden" name="SendToken" value="@model.SendToken" />
+        <div data-pos-section="sale">
+            <div class="pos-search-row">
+                <div class="pos-search"><input type="search" data-pos-search maxlength="128" placeholder="商品名称、货号或条码，扫码后回车" aria-label="查找收银商品" autocomplete="off" /><button type="button" data-pos-search-button aria-label="查找商品" title="查找商品"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="m15 15 5 5" /></svg></button></div>
+                <button type="button" class="pos-tool" data-pos-scan>相机扫码</button>
+                <select data-pos-category aria-label="当前结果分类"><option value="">全部分类</option></select>
+            </div>
+            <div class="pos-mobile-panes"><button type="button" data-pos-pane="products" aria-pressed="true">选商品</button><button type="button" data-pos-pane="cart" aria-pressed="false">本单 · <span data-pos-count>0</span></button></div>
+            <div class="pos-sale-grid" data-pos-current-pane="products">
+                <section class="pos-products-panel" aria-label="收银商品">
+                    <div class="pos-panel-heading"><h2>选商品</h2><span data-pos-search-note>当前最多显示30项，可搜索缩小范围</span></div>
+                    <div class="pos-products" data-pos-products>
+                        @foreach(var product in model.Products){<button type="button" class="pos-product" data-pos-product="@product!.ToJsonString(WebOperationFields.Json)"><strong>@product["name"]</strong><span>@(product["sku"]??product["barcode"])</span><span class="pos-product-bottom"><b>¥@Money(product["price"])</b><small>@Stock(product)</small></span></button>}
+                    </div>
+                    <p data-pos-empty-products hidden>没有匹配商品，请更换名称、货号或条码。</p>
+                </section>
+                <section class="pos-cart-panel" aria-label="本单商品">
+                    <div class="pos-panel-heading"><h2>本单 <span data-pos-count>0</span> 件</h2><button type="button" class="pos-link" data-pos-clear>清空</button></div>
+                    <details class="pos-member"><summary>会员／优惠 <span data-pos-member-note>散客</span></summary>
+                        <div class="pos-member-fields">
+                            <label>会员码<input name="body.memberCode" maxlength="512" placeholder="扫描或输入会员码" autocomplete="off" /></label>
+                            <label>已验证手机号<input name="body.customerPhone" type="tel" maxlength="20" placeholder="会员码优先" autocomplete="off" /></label>
+                            <label>优惠券码<input name="body.couponCode" maxlength="120" autocomplete="off" /></label>
+                            <label>抵扣积分<input name="body.redeemPoints" type="number" min="0" step="1" value="0" /></label>
+                        </div><p>平台会员结账无需加入本店会员；优惠、积分与实际应收以本店核对结果为准。</p>
+                        <a href="/operations/work/pos?action=identify">查询平台会员</a>
+                    </details>
+                    <div class="pos-cart-items" data-pos-cart><p class="pos-empty-cart">扫描条码或点左侧商品，加入本单。</p></div>
+                </section>
+                <footer class="pos-checkout">
+                    <div class="pos-cart-summary"><span data-pos-summary>本单尚无商品</span><span>预估额 <strong data-pos-estimate>¥0.00</strong></span></div>
+                    <div class="pos-payment-actions"><button type="button" class="pos-tool" data-pos-send disabled="@(model.SendToken is null)">发客户清单</button><button type="button" class="pos-primary" data-pos-pay disabled="@(model.SaleToken is null)">收款 · 核对金额</button></div>
+                    <small>商品、库存、优惠和应收由后端核对；网页当前需联网收银。</small>
+                </footer>
+            </div>
+        </div>
+        <section data-pos-section="business" class="pos-tools-panel" hidden>
+            <h2>本人营业与班次</h2><p>当前收银台：@TerminalName · @(model.Shift is null?"尚未开班":"班次 #"+model.Shift["id"])</p>
+            <div class="pos-tool-links"><a href="/operations/work/pos-shifts?view=session&amp;action=open">开班</a>
+            @if(model.Shift is not null){<a href="@($"/operations/work/pos-shifts?view=shift&shiftId={model.Shift["id"]}")">本班汇总／交班</a><a href="@($"/operations/work/pos?view=checkouts&shiftId={model.Shift["id"]}")">客户清单与到账核实</a>}
+            <a href="/operations/work/pos-shifts?view=day">营业日报</a></div>
+            <p class="pos-help">交班用于汇总核对；每笔销售仍由后端独立入账。个人手机不必进行人员交接。</p>
+        </section>
+        <section data-pos-section="receipts" class="pos-tools-panel" hidden>
+            <h2>小票与退货</h2><p>按订单编号查询销售小票、下载打印或办理原单退货。</p>
+            <div class="pos-receipt-search"><label>订单编号<input data-pos-receipt-id type="number" min="1" step="1" /></label><button type="button" class="pos-tool" data-pos-open-receipt>查询小票</button></div>
+            <div data-pos-last-receipt></div><p class="pos-help">退货权限、原单数量和已退款金额由后端核验。</p>
+        </section>
+        <section data-pos-section="devices" class="pos-tools-panel" hidden>
+            <h2>设备与工具</h2>
+            <dl><dt>扫码枪</dt><dd>使用键盘输入模式，焦点放在商品搜索框，扫码后回车；条码精确匹配才自动加一件。</dd><dt>手机相机</dt><dd>点「相机扫码」调用本机摄像头。识读能力取决于浏览器；不支持的条码可用扫码枪或手工输入。</dd><dt>小票打印</dt><dd>收银成功后打开后端生成的小票 PDF，使用浏览器／系统打印。蓝牙或 USB 直连打印仍使用 Windows、Android 客户端。</dd><dt>网络</dt><dd>网页不暂存离线销售。断网时保留本页清单，恢复网络后重新核对金额；已提交但回执不明时保留原请求，不另开一单。</dd></dl>
+            <div class="pos-tool-links"><a href="/operations/work/pos?view=products">商品查询</a><a href="/operations/work/pos?action=pickup-preview">核对自提商品</a>@if(model.Scope.Role=="Owner"){<a href="/operations/work/pos-settings">收银设置／防损规则</a><a href="/operations/work/payment-qrs">商户收款码</a>}</div>
+        </section>
+        <dialog class="pos-payment-dialog" data-pos-payment aria-labelledby="pos-payment-title">
+            <div class="pos-dialog-heading"><h2 id="pos-payment-title" data-pos-payment-title>核对收款</h2><button type="button" class="pos-tool" data-pos-close-payment aria-label="关闭收款窗口">×</button></div>
+            <p data-pos-payment-shop>@model.Scope.Store.ShopName</p>
+            <div data-pos-tender-fields class="pos-tender-fields">
+                <label>收款方式<select name="body.tender.method"><option value="Cash">现金</option><option value="BankCard">银行卡</option><option value="AggregateQr">手工扫码</option></select></label>
+                <input type="hidden" name="body.tender.provider" value="Manual" />
+                <label>实际收到金额<input name="body.tender.received" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+                <label data-pos-account-field hidden>入账资金账户<select name="body.tender.fundAccountId"><option value="">使用后端默认账户</option></select></label>
+                <label data-pos-qr-field hidden>商户收款码<select name="body.tender.qrId"><option value="">请选择已配置收款码</option></select></label>
+                <label>收款参考号<input name="body.tender.reference" maxlength="120" placeholder="银行卡／扫码按实际凭证填写" /></label>
+            </div>
+            <p data-pos-send-hint hidden>仅发送本单给客户核对，不扣款、不登记销售。客户付款后仍需核实实际到账。</p>
+            <div data-pos-quote class="pos-authoritative" aria-live="polite">先核对后端金额，再确认实际到账。</div>
+            <p role="alert" class="pos-dialog-error" data-pos-payment-error></p>
+            <div class="pos-dialog-actions"><button type="button" class="pos-tool" data-pos-quote-button>核对金额</button><button type="button" class="pos-primary" data-pos-confirm disabled>确认到账并收银</button></div>
+            <label class="pos-confirm-check"><input type="checkbox" data-pos-confirmed /> <span data-pos-confirm-label>已核对本单及实际到账；确认后登记销售。</span></label>
+        </dialog>
+        <dialog class="pos-camera-dialog" data-pos-camera><div class="pos-dialog-heading"><h2>相机扫码</h2><button type="button" class="pos-tool" data-pos-close-camera aria-label="关闭相机">×</button></div><video data-pos-video autoplay playsinline muted></video><p data-pos-camera-status>正在打开相机…</p></dialog>
+    </form>
+    <noscript><p>收银工作区需要启用 JavaScript，也可使用<a href="@($"/operations/work/pos?view=session&id={model.TerminalId}&action=sale")">普通收银表单</a>。</p></noscript>
+</section>
+}
+
+@code {
+    [Parameter] public WebOperationPage? Page { get; set; }
+    [Parameter] public string? Error { get; set; }
+    private WebPosWorkspaceData? model;
+    private WebOperationPage? loadedPage;
+    private string? problem;
+    private string RecoveryKey => "jsh-pos:"+Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(model!.Scope.Store.Subject+":"+model.Scope.Store.ShopId+":"+model.TerminalId)));
+    private bool CanOverride => model!.Scope.Role=="Owner"||model.Scope.PosPermissions?.Contains("pos.price_override",StringComparer.Ordinal)==true;
+    private string RefreshUrl => "/operations/work/pos?view=session"+(model?.TerminalId>0?"&id="+model.TerminalId:"");
+    private string TerminalName => model?.Terminals.FirstOrDefault(t=>t?["id"]?.ToString()==model.TerminalId.ToString())?["name"]?.ToString()??"未配置";
+    private static string Money(JsonNode? value) => decimal.TryParse(value?.ToString(),CultureInfo.InvariantCulture,out var amount)?amount.ToString("0.00",CultureInfo.InvariantCulture):"0.00";
+    private static string Stock(JsonNode p) => p["trackInventory"]?.ToString().Equals("true",StringComparison.OrdinalIgnoreCase)==true?"可售 "+p["available"]:"不跟踪库存";
+    protected override async Task OnParametersSetAsync(){
+        problem=Error;
+        if(Page is null){model=null;return;}
+        if(ReferenceEquals(Page,loadedPage))return;
+        loadedPage=Page;
+        model=null;
+        try{model=await WebPosWorkspace.Load(Page,Service,Client,Forms);}
+        catch(Exception e)when(e is eShop.WebApp.Services.Workspace.WebWorkspaceException or HttpRequestException or TaskCanceledException){problem=e is HttpRequestException or TaskCanceledException?"收银资料暂时无法读取，请刷新重试。":e.Message;}
+    }
+}

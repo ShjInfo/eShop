@@ -71,7 +71,9 @@ public sealed class PlatformCustomerDirectoryTests
             { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
             controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("sub", "admin-pg") }, "Test"));
             var result = (OkObjectResult)await controller.Get(CancellationToken.None);
-            var rows = ((System.Collections.Generic.IEnumerable<IdentityCustomerSummary>)result.Value!).ToArray();
+            var page = (IdentityCustomerPage)result.Value!;
+            Assert.AreEqual(3, page.TotalCount);
+            var rows = page.Items.ToArray();
             Assert.AreEqual(3, rows.Length);
             Assert.AreEqual(person, rows.Single(row => row.Id == "customer-pg").PersonGuid);
             var details=rows.Single(row=>row.Id=="customer-pg");

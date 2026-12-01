@@ -8,6 +8,11 @@ public partial class RegistrationView : ContentPageBase
     {
         BindingContext = _viewModel = viewModel;
         InitializeComponent();
+        TaskPageNavigation.Attach(this,"取消注册","//Main/Map",fullscreen:false,mayLeave:()=>
+        {
+            if (viewModel.IsBusy) throw new InvalidOperationException("注册或验证请求正在处理，请稍后再取消。");
+            viewModel.ResetForm(); return Task.FromResult(true);
+        },fallbackAction:AuthenticationPageNavigation.ReturnToBrowsingAsync,backIconOnly:true);
     }
 
     protected override void OnAppearing()

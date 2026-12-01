@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- The packaged OpenMined Emscripten build creates its own static embind invokers.
+     This isolated local page permits that SDK binding only; it loads no remote scripts. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>发现通讯录好友</title><link rel="stylesheet" href="discovery.css"><script src="_framework/hybridwebview.js"></script></head>
+<body><main>
+<section class="settings"><label class="setting"><span>发现通讯录好友<small>主动选择号码后匹配，可随时关闭。</small></span><input type="checkbox" role="switch" id="discover" disabled></label>
+<label class="setting"><span>允许通过手机号找到我<small>仅展示站内名片，手机号不公开。</small></span><input type="checkbox" role="switch" id="allow" disabled></label><p id="phone" class="hint"></p></section>
+<p class="hint">本机备注不上传。号码在本机规范化并经 PSI 加密匹配；只展示已注册、手机号已验证且允许被找到的对象。</p>
+<section id="android" hidden><div class="actions"><button id="pick" disabled>选择联系人</button><button id="read" disabled>读取手机通讯录</button></div>
+<p class="hint">优先选择需要联系的人。本次最多显示 2048 个本机号码，每次匹配最多 256 个。</p>
+<div id="selected"></div><div class="actions"><button id="find" disabled>匹配所选联系人</button><button id="clear" disabled>清空本机列表</button></div><p id="count" class="hint"></p></section>
+<p id="status" role="status" aria-live="polite"></p><section id="results" aria-label="发现结果"></section>
+<p class="rule">逐个申请 → 对方同意 → 双方设备核对。发现成功不代表已成为联系人；已发送的申请与同意结果在网页、Android、Windows 同步。</p>
+</main><script src="psi-client.js"></script><script src="native.js"></script></body></html>

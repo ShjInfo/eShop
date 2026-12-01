@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "sources": {
+    "server.cjs": "675b138c302dbf53cb60ee6f399f8d9b670c0b4c575291aeb5affd71db5853e1",
+    "client.js": "251e25735e9174df9e5a7e606e3fdbcdf1bcde5486e7edc42452ba41235fcbad",
+    "build.cjs": "2df8304f10e640c3dcaa4d5c881ff7dcb11ecea29118c5d9cbb4789998b962eb",
+    "package.json": "97fbcf7537a3a0bc69aa970d5f8381602e382cba757aa96f618fd8bbc8586273",
+    "package-lock.json": "182b1168f34b87a6af3f7cbce7c9ddd109c24560d4a647b88dcefdde0dc67c91"
+  },
+  "outputs": {
+    "server.cjs": "8ecd35e0fc0e5b4232b8b58411c6d11da97e1c682bb546af9de1eb3e7b12b4cb",
+    "psi-client.js": "efa8721745122dd452c0b50baf9698e76f6968110e5e4f308f4d050df075e762"
+  }
+}

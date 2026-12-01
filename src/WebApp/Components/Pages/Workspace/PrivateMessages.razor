@@ -1,0 +1,45 @@
+@page "/messages"
+@page "/messages/{ThreadId:guid}"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.MessagesLayout
+
+<PageTitle>私信 | 街商汇</PageTitle>
+@if (ThreadId.HasValue)
+{
+    <UnifiedConversation ThreadId="ThreadId" />
+}
+else
+{
+<div class="workspace-page store-body">
+    <header class="workspace-page-heading"><h1>信件与通知</h1><a class="workspace-button primary" href="/messages/chats">返回会话</a></header>
+    @if (Error is not null) { <p class="workspace-alert" role="alert">@Error</p> }
+    else if (rows.Length == 0) { <section class="workspace-panel"><p>暂无私信。</p></section> }
+    else
+    {
+        @foreach (var thread in rows.GroupBy(m => m.ThreadId).OrderByDescending(g => g.Max(m => m.CreatedOnUtc)))
+        {
+            var last = thread.OrderByDescending(m => m.CreatedOnUtc).First();
+            <section class="workspace-panel">
+                <h2>@last.Subject @if (thread.Any(m => m.IsIncoming && !m.IsRead)) { <span class="workspace-tag">未读</span> }</h2>
+                <p class="workspace-muted">@last.FromName · @last.TimeText</p>
+                <p class="store-description">@(last.Text.Length > 120 ? last.Text[..120] + "…" : last.Text)</p>
+                <a class="workspace-button" href="@($"/messages/{last.ThreadId:D}")">查看会话</a>
+                <form action="/messages/read" method="post" data-enhance="false">
+                    <AntiforgeryToken /><input type="hidden" name="Token" value="@Forms.Protect(StoreContext.Account(), "message-read", order: last.ThreadId)" />
+                    <button class="workspace-button" type="submit">标为已读</button>
+                </form>
+            </section>
+        }
+    }
+</div>
+}
+@code {
+    [Parameter] public Guid? ThreadId { get; set; }
+    private WebPrivateMessage[] rows = [];
+    protected override async Task OnInitializedAsync()
+    {
+        if (!ThreadId.HasValue)
+            await ReadAsync(async () => { StoreContext.Account(); rows = await Store.MessagesAsync(); });
+    }
+}

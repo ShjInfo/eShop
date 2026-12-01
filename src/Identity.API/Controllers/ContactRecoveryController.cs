@@ -1,5 +1,5 @@
-using Microsoft.AspNetCore.RateLimiting;
 using System.Diagnostics;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace eShop.Identity.API.Controllers;
 

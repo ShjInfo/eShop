@@ -20,18 +20,34 @@ public class ShopOpeningNavigationTests
         var state=new ShopCapabilitiesDto(1,14,enabled?0:1,enabled,enabled,"Owner");
         vm.ConfigureOpeningAccess(state);
         var item=vm.Select("shop-financial-services");Assert.IsNotNull(item);
-        Assert.AreEqual("财务服务",item.Title);Assert.AreEqual("财务管理",item.Group);
+        Assert.AreEqual("财务顾问",item.Title);Assert.AreEqual("店铺管理",item.Group);
         Assert.IsFalse(ShopOpeningAccess.Menu(item.Key,state).Restricted);
         Assert.IsTrue(AdminNavigationViewModel.IsShopWorkspaceSection(item.Key));
         vm.ConfigureAccess(false,true,true);Assert.IsNull(vm.Select("shop-financial-services"));
         vm.ConfigureAccess(false,false);Assert.IsNull(vm.Select("shop-financial-services"));
     }
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ShopServiceCostsRemainReadOnlyAndAccessibleBeforeAndAfterOpening(bool enabled)
+    {
+        var vm=new AdminNavigationViewModel();vm.ConfigureAccess(false,true);
+        vm.ConfigureOpeningAccess(new(1,40,enabled?0:1,enabled,enabled,"Owner"));
+        var item=vm.Select("shop-service-costs");
+        Assert.IsNotNull(item);Assert.AreEqual("后台费用",item.Title);
+        Assert.AreEqual("财务管理",item.Group);Assert.AreEqual("ShopServiceCosts",item.Route);
+        Assert.IsTrue(AdminNavigationViewModel.IsShopWorkspaceSection(item.Key));
+        Assert.IsFalse(ShopOpeningAccess.IsBusinessMenu(item.Key));
+        vm.ConfigureAccess(false,false);Assert.IsNull(vm.Select("shop-service-costs"));
+    }
+
+    [TestMethod]
     public void OpeningManagementRemainsInShopDecorationAfterInitialOpeningCompletes()
     {
         var vm=new AdminNavigationViewModel();
         vm.ConfigureAccess(false,true);
         vm.ConfigureOpeningAccess(new(1,40,0,true,true,"Owner"));
+        Assert.IsFalse(vm.CanContinueOpening);
         var entry=vm.Select("shop-opening-management");
         Assert.IsNotNull(entry);
         Assert.AreEqual("店铺管理",entry.Group);
@@ -40,6 +56,19 @@ public class ShopOpeningNavigationTests
         vm.SearchText="期初管理";
         Assert.IsTrue(vm.VisibleItems.Any(item=>item.Key=="shop-opening-management"));
         Assert.IsNull(vm.Select("shop-finance-inventory-opening"));
+    }
+
+    [TestMethod]
+    public void EveryShopWorkspaceMenuUsesTheSharedShopHeader()
+    {
+        var vm=new AdminNavigationViewModel();
+        vm.ConfigureAccess(false,true);
+        Assert.IsTrue(vm.VisibleItems.Any(item=>item.Key=="my-shops"));
+        foreach(var item in vm.VisibleItems.Where(item=>item.Key!="help-center"))
+            Assert.IsTrue(AdminNavigationViewModel.IsShopWorkspaceSection(item.Key),item.Key);
+        foreach(var key in new[]{"logs","applications","customers","registration","currencies","help-center"})
+            Assert.IsFalse(AdminNavigationViewModel.IsShopWorkspaceSection(key),key);
+        Assert.IsFalse(AdminNavigationViewModel.IsShopWorkspaceSection(null!));
     }
 
     [TestMethod]

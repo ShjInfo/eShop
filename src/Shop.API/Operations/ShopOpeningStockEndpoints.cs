@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace eShop.Shop.API;
@@ -31,7 +32,8 @@ public static class ShopOpeningStockEndpoints
                 if (!await ShopStaffAuthorization.HasRoleAsync(db, actor,
                         HttpMethods.IsGet(context.Request.Method) && !context.Request.Path.Value!.TrimEnd('/').EndsWith("/draft", StringComparison.OrdinalIgnoreCase)
                             && !context.Request.Path.Value!.TrimEnd('/').EndsWith("/financial-record", StringComparison.OrdinalIgnoreCase)
-                            && !context.Request.Path.Value!.TrimEnd('/').EndsWith("/scan", StringComparison.OrdinalIgnoreCase) ? "Viewer" : "Owner", ct))
+                            && !context.Request.Path.Value!.TrimEnd('/').EndsWith("/scan", StringComparison.OrdinalIgnoreCase)
+                            && !context.Request.Path.Value!.TrimEnd('/').EndsWith("/bridge", StringComparison.OrdinalIgnoreCase) ? "Viewer" : "Owner", ct))
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
                 context.Items[ScopeKey] = new RequestScope(db, actor);
                 try
@@ -59,8 +61,20 @@ public static class ShopOpeningStockEndpoints
 
         group.MapGet("/opening/scan",(HttpContext context,DateOnly? openingDate,CancellationToken ct)=>
             ShopOpeningStockService.ScanAsync(Scope(context).Connection,openingDate,ct));
+        group.MapGet("/opening/bridge",(HttpContext context,DateOnly? openingDate,CancellationToken ct)=>
+            ShopOpeningStockService.BridgeAsync(Scope(context).Connection,openingDate,context.RequestServices.GetService<IShopOpeningBridgeAudit>() is not null,ct));
+        group.MapPost("/opening/bridge/preview",(HttpContext context,ShopOpeningBridgeRequest request,CancellationToken ct)=>
+            ShopOpeningStockService.PreviewBridgeAsync(Scope(context).Connection,request,context.RequestServices.GetService<IShopOpeningBridgeAudit>() is not null,ct));
+        group.MapPost("/opening/bridge/confirm",(HttpContext context,ShopOpeningBridgeRequest request,CancellationToken ct)=>
+            ShopOpeningStockService.ConfirmBridgeAsync(Scope(context).Connection,request,Scope(context).Actor,context.RequestServices.GetService<IShopOpeningBridgeAudit>(),ct));
         group.MapGet("/opening/draft", (HttpContext context, CancellationToken ct) =>
             ShopOpeningStockService.GetDraftAsync(Scope(context).Connection, ct));
+        group.MapGet("/opening/parties", async (HttpContext context,CancellationToken ct) =>
+        {
+            var scope=Scope(context);
+            if(!await ShopStaffAuthorization.HasRoleAsync(scope.Connection,scope.Actor,"Owner",ct))return Results.Forbid();
+            return Results.Ok(await ShopOpeningStockService.OpeningPartiesAsync(scope.Connection,ct));
+        });
         group.MapPut("/opening/draft", (HttpContext context, ShopOpeningDraft request, CancellationToken ct) =>
             ShopOpeningStockService.SaveDraftAsync(Scope(context).Connection, request, Scope(context).Actor, ct));
         group.MapPost("/opening/draft/preview", (HttpContext context, ShopOpeningRequest request, CancellationToken ct) =>
@@ -73,7 +87,7 @@ public static class ShopOpeningStockEndpoints
             (HttpContext context, long id, ShopOpeningOrderReviewRequest? request, CancellationToken ct) =>
                 ShopOpeningStockService.ReviewAsync(Scope(context).Connection, id, request, Scope(context).Actor, ct));
         group.MapPost("/opening", (HttpContext context, ShopOpeningRequest? request, CancellationToken ct) =>
-            ShopOpeningStockService.ExecuteAsync(Scope(context).Connection, request, Scope(context).Actor, ct));
+            ShopOpeningStockService.ExecuteAsync(Scope(context).Connection, request, Scope(context).Actor, ct,context.RequestServices.GetService<IShopOpeningBridgeAudit>()));
         group.MapGet("/reconciliation", (HttpContext context, CancellationToken ct) =>
             ShopOpeningStockService.ReconcileAsync(Scope(context).Connection, ct));
         group.MapGet("/opening/export", async Task<IResult> (HttpContext context, string? format, CancellationToken ct) =>

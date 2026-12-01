@@ -1,6 +1,6 @@
+using eShop.ClientApp.Services.Shops;
 using eShop.Platform.Finance;
 using eShop.Shop.API;
-using eShop.ClientApp.Services.Shops;
 
 namespace eShop.ClientApp.Views;
 
@@ -12,7 +12,7 @@ public class FinancialAdvisorWorkspaceView:ContentPageBase
     private CancellationTokenSource _scope=new();
     private bool _busy;
     public FinancialAdvisorWorkspaceView(ShopRegistrationService service)
-    {_service=service;Title="财务顾问工作台";Content=new ScrollView {Content=_body};}
+    {_service=service;Title="财务顾问工作台";Content=new ScrollView {Content=_body};TaskPageNavigation.Attach(this);}
     protected override async void OnAppearing()
     {base.OnAppearing();_scope.Dispose();_scope=new();await Run(Load);}
     protected override void OnDisappearing(){_scope.Cancel();base.OnDisappearing();}
@@ -94,6 +94,8 @@ public sealed class FinancialAdvisorDirectoryView:ContentPageBase
         _service=service;Title="财务顾问登记";
         var username=new Entry {Placeholder="已注册账号的用户名"};var name=new Entry {Placeholder="顾问对外显示名称"};var specialty=new Entry {Placeholder="专长，例如期初核对、零售对账"};var active=new CheckBox {IsChecked=true};var message=new Label();
         var button=new Button {Text="保存顾问登记",HorizontalOptions=LayoutOptions.Start};
+        (string User, string Name, string Specialty, bool Active) Snapshot() => (username.Text??"",name.Text??"",specialty.Text??"",active.IsChecked);
+        var saved = Snapshot();
         button.Clicked+=async(_,_)=>
         {
             button.IsEnabled=false;
@@ -101,11 +103,18 @@ public sealed class FinancialAdvisorDirectoryView:ContentPageBase
             {
                 var result=await _service.FinancialServiceAsync<FinancialAdvisor>("/advisors",CancellationToken.None,new FinancialAdvisorRegistration(username.Text??"",name.Text??"",specialty.Text??"",active.IsChecked),HttpMethod.Put);
                 message.Text=$"{result.Name}：{(result.Active?"已登记；仍须店主按事项授权":"已停用，停止后续事项访问")}。";
+                saved = Snapshot();
             }
             catch(ShopOperationsRequestException e){message.Text=e.Message;}
             catch(Exception){message.Text="保存失败，请检查连接后重试。";}
             finally{button.IsEnabled=true;}
         };
         Content=new ScrollView {Content=new VerticalStackLayout {Padding=20,Spacing=12,Children={new Label {Text="仅平台管理员可登记或停用。顾问登记不会授予任何店铺的默认财务权限。"},username,name,specialty,new Grid {ColumnDefinitions=[new(GridLength.Auto),new(GridLength.Star)]}.WithCheck(active,"启用顾问资格"),button,message}}};
+        TaskPageNavigation.Attach(this, fallback:"//Main/PlatformMaintenance", fullscreen:false, mayLeave:async()=>
+        {
+            if (!button.IsEnabled) throw new InvalidOperationException("登记正在保存，请稍后再返回。");
+            return saved == Snapshot() || await DisplayAlertAsync("登记尚未保存", "是否离开并放弃本次未保存修改？", "离开", "继续填写");
+        });
+        AdminNavigationHost.WrapChild(this,"financial-advisors");
     }
 }

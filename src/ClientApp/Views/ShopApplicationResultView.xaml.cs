@@ -8,6 +8,7 @@ public partial class ShopApplicationResultView : ContentPageBase
         _service = service;
         BindingContext = viewModel;
         InitializeComponent();
+        TaskPageNavigation.Attach(this);
     }
 
     private async void OnViewImageClicked(object sender, EventArgs e)

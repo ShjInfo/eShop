@@ -89,6 +89,10 @@ public sealed partial class ShopOperationsRouteTests
         Assert.AreEqual(1,await Grants("REVIEW"));
         var wallet=await Send(HttpMethod.Get,root+"/commerce/tasks/wallet",member);
         var grant=wallet.EnumerateArray().Single(row=>row.GetProperty("taskName").GetString()=="停用签到").GetProperty("code").GetString();
+        var platformQuote=await ShopPos.QuoteClaimedCouponAsync(db,new PosCouponQuote(grant!,"P-"+Guid.NewGuid().ToString("N").ToUpperInvariant(),[new(product,1)]),Ct,member);
+        Assert.AreEqual(2m,platformQuote.Discount);
+        Assert.AreEqual(0,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.MemberPointAccount"),"Platform task coupon quoting must not create shop marketing membership.");
+        await Assert.ThrowsAsync<ShopOperationException>(async()=>await ShopPos.QuoteClaimedCouponAsync(db,new PosCouponQuote(grant!,null,[new(product,1)]),Ct,other));
         var cart=await Send(HttpMethod.Get,root+"/commerce/cart",member);
         cart=await Send(HttpMethod.Put,root+"/commerce/cart",member,new {productId=product,quantity=1,expectedRevision=cart.GetProperty("revision").GetInt64()});
         var revision=cart.GetProperty("revision").GetInt64();
@@ -109,6 +113,7 @@ public sealed partial class ShopOperationsRouteTests
             .Single(row=>row.GetProperty("code").GetString()==grant).GetProperty("history");
         Assert.AreEqual(1,restoredHistory.GetArrayLength());
         Assert.AreEqual(JsonValueKind.String,restoredHistory[0].GetProperty("restoredOnUtc").ValueKind);
+        Assert.AreEqual(0,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.MemberPointAccount"),"Task coupons are open to platform members without shop marketing enrollment.");
         await db.ExecuteAsync("UPDATE dbo.ShopCouponClaimRule SET ExpiresOnUtc=now()-interval '1 second'");
         Assert.IsTrue((await Send(HttpMethod.Get,root+"/commerce/tasks/wallet",member)).EnumerateArray()
             .All(row=>row.GetProperty("status").GetString()=="expired"));

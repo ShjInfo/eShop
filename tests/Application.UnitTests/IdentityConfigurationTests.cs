@@ -10,11 +10,16 @@ public class IdentityConfigurationTests
     [TestMethod]
     public void ApiResourcesAndScopesStayAligned()
     {
-        var resources = Config.GetApis().Select(resource => resource.Name).Order().ToArray();
-        var scopes = Config.GetApiScopes().Select(scope => scope.Name).Order().ToArray();
+        string[] expectedScopes = ["basket", "orders", "platform-admin", "shops", "webhooks"];
+        var resources = Config.GetApis().ToArray();
+        var scopes = Config.GetApiScopes().Select(scope => scope.Name).ToArray();
 
-        CollectionAssert.AreEqual(resources, scopes);
-        CollectionAssert.AreEquivalent(new[] { "basket", "orders", "webhooks" }, scopes);
+        CollectionAssert.AreEquivalent(expectedScopes, scopes);
+        CollectionAssert.AreEquivalent(expectedScopes, resources.Select(resource => resource.Name).ToArray());
+        foreach (var resource in resources)
+        {
+            CollectionAssert.AreEqual(new[] { resource.Name }, resource.Scopes.ToArray());
+        }
     }
 
     [TestMethod]
@@ -34,9 +39,14 @@ public class IdentityConfigurationTests
         var clients = Config.GetClients(configuration).ToDictionary(client => client.ClientId);
 
         CollectionAssert.Contains(clients["webapp"].RedirectUris.ToList(), "https://webapp.test/signin-oidc");
+        CollectionAssert.Contains(clients["webapp"].RedirectUris.ToList(), "https://webapp.test/user/oidc/callback");
         CollectionAssert.Contains(clients["webhooksclient"].AllowedScopes.ToList(), "webhooks");
         CollectionAssert.Contains(clients["maui"].AllowedScopes.ToList(), "basket");
         CollectionAssert.Contains(clients["maui"].AllowedScopes.ToList(), "orders");
+        foreach (var clientId in new[] { "webapp", "maui" })
+        {
+            CollectionAssert.IsSubsetOf(new[] { "shops", "platform-admin" }, clients[clientId].AllowedScopes.ToArray());
+        }
     }
 
     [TestMethod]

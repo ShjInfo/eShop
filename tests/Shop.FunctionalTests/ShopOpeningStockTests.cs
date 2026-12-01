@@ -213,6 +213,8 @@ public sealed partial class ShopOpeningStockTests
             Assert.AreEqual(HttpStatusCode.Forbidden, draftDenied.StatusCode);
         using (var financeDenied = await client.GetAsync(root + "/opening/FINANCIAL-RECORD/", Ct))
             Assert.AreEqual(HttpStatusCode.Forbidden, financeDenied.StatusCode);
+        using (var partiesDenied = await client.GetAsync(root + "/opening/parties", Ct))
+            Assert.AreEqual(HttpStatusCode.Forbidden, partiesDenied.StatusCode);
         var page = await client.GetFromJsonAsync<ShopOpeningOrderPage>(root + "/opening/orders?status=1", Ct);
         Assert.AreEqual(0L, page!.Count);
         using (var denied = await client.PostAsJsonAsync(root + "/opening", new ShopOpeningRequest(false), Ct))

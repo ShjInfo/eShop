@@ -1,6 +1,7 @@
 #nullable enable
 using System.Text.Json.Serialization;
 namespace eShop.StoreCommerce;
+public sealed record StorePointsAccount(bool IsMember,long Balance);
 
 public sealed record StoreAttributeInput(string Name, int Kind, string Values);
 public sealed record StoreAttributeDefinition(long Id, string Name, int Kind, string Values)
@@ -114,6 +115,11 @@ public sealed record StoreCart(long Revision,string CurrencyCode,List<StoreCartL
     public decimal Subtotal=>decimal.Round(Items.Sum(x=>x.Total),2,MidpointRounding.AwayFromZero);
     public decimal Total=>Subtotal-CouponDiscount;
     public bool CanCheckout=>Items.Count>0&&CouponProblem is null&&Items.All(x=>x.Problem is null);
+}
+public sealed record StoreCartGroup(int ShopId,string ShopName,StoreCart? Cart,string? Error=null,bool HistoryOnly=false)
+{
+    public bool CanCheckout=>!HistoryOnly&&Error is null&&Cart?.CanCheckout==true;
+    public int Quantity=>Cart?.Items.Sum(line=>line.Quantity)??0;
 }
 public sealed record StoreSelectedAttribute(Guid Id, string Attribute, string Value);
 public sealed record StoreOrderLine(int ProductId,string ProductName,decimal UnitPrice,int Quantity,decimal Total)

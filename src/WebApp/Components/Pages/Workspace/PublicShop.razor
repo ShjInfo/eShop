@@ -1,0 +1,59 @@
+@page "/shops/{Id:int}"
+@layout Layout.WorkspaceLayout
+@inject IHttpClientFactory Clients
+@inject IConfiguration Configuration
+@inject NavigationManager Navigation
+@inject WebWorkspaceContext Workspace
+
+<PageTitle>@(card?.Name??"店铺资料") | 街商汇</PageTitle>
+<HeadContent>
+    <meta name="description" content="@(card is null?"街商汇公开店铺资料":$"{card.Name}，{card.CategoryName}，地址：{card.Address}。查看营业状态及联系方式，可通过街商汇私信留言。")" />
+    <meta name="robots" content="@(card is null?"noindex,follow":"index,follow")" />
+    @if(card is not null){<link rel="canonical" href="@Canonical" /><script type="application/ld+json">@((MarkupString)WebPublicCards.ShopJson(card,Canonical))</script>}
+</HeadContent>
+<div class="workspace-page public-service-page">
+    <nav aria-label="面包屑" class="service-card-breadcrumb"><a href="/discover">公开店铺目录</a><span aria-hidden="true"> / </span><span>@card?.Name</span></nav>
+    @if(error is not null){<h1>店铺资料暂不可用</h1><p role="alert">@error</p>}
+    else if(card is null){<h1>店铺暂不可访问</h1><p>店铺不存在或当前未公开，请返回目录查看。</p>}
+    else{
+        <PublicShopServiceCard Card="card" Detailed="true" SignedIn="signedIn">
+            @if(promotion is not null){
+                <details class="service-card-promotion" data-public-promotion><summary>促销活动 · 展开查看</summary>
+                    <h2>@promotion.Title</h2><p>@promotion.ProductName</p><p>@promotion.Description</p>
+                    @if(promotion.HasImage){<img data-promotion-image="@($"/map/shops/{Id}/promotion/image/{promotion.ProductId}")" alt="@promotion.ProductName 促销商品图" width="320" height="220" />}
+                    <p class="service-card-note">具体规格、适用条件及价格以商品和结算页为准。</p>
+                </details>
+            }
+            @if(discovery is not null){
+                @foreach(var group in new[]{"daily","lottery","special"}){
+                    var products=discovery.Items.Where(item=>group=="daily"?item.DailyDeal:group=="lottery"?item.Lottery:item.NewOrSpecial).Take(12).ToArray();
+                    @if(products.Length>0){<details class="service-card-promotion"><summary>@(group=="daily"?"日用优惠":group=="lottery"?"购买抽奖活动":"近期新增与特色商品")</summary>
+                        @foreach(var product in products){<section><h2>@product.Name</h2><p>商品标价：@discovery.CurrencyCode @product.Price.ToString("0.00")</p>@if(product.OfferDescription is not null){<p>@product.OfferDescription</p>}@if(group=="lottery"){<p>@product.LotteryTerms</p>}</section>}
+                        <p class="service-card-note">具体规格和成交金额请进店核对；查看不代表购买、报名或取得中奖资格。</p>
+                    </details>}
+                }
+            }
+        </PublicShopServiceCard>
+    }
+</div>
+@code{
+    [Parameter]public int Id{get;set;}
+    [CascadingParameter]public HttpContext? HttpContext{get;set;}
+    private WebPublicShopCard? card;private WebMapPromotion? promotion;private WebLocalShopDiscovery? discovery;private string? error;private bool signedIn;
+    private string Canonical=>WebPublicCards.Url(Configuration,Navigation.BaseUri,$"/shops/{Id}");
+    protected override async Task OnInitializedAsync(){
+        try{
+            card=await WebPublicCards.ReadAsync<WebPublicShopCard>(Clients,$"api/public/cards/shops/{Id}");
+            if(card is null){if(HttpContext?.Response.HasStarted==false)HttpContext.Response.StatusCode=404;return;}
+            try{
+                signedIn=(await Workspace.GetAsync()).SignedIn;
+                discovery=await WebPublicCards.ReadAsync<WebLocalShopDiscovery>(Clients,$"api/shops/{Id}/local-discovery");
+            }catch(Exception failure)when(failure is WebWorkspaceException or HttpRequestException or TaskCanceledException){ }
+            try{
+                using var reply=await Clients.CreateClient("WebPlatform").GetAsync($"api/shops/{Id}/map-promotion");
+                if(reply.IsSuccessStatusCode&&reply.StatusCode!=System.Net.HttpStatusCode.NoContent)promotion=await reply.Content.ReadFromJsonAsync<WebMapPromotion>();
+            }catch(Exception failure)when(failure is HttpRequestException or TaskCanceledException){ /* Core public details remain available without promotion. */ }
+        }
+        catch(Exception failure)when(failure is WebWorkspaceException or HttpRequestException or TaskCanceledException){error="暂时无法读取店铺资料，请稍后重试。";if(HttpContext?.Response.HasStarted==false)HttpContext.Response.StatusCode=503;}
+    }
+}

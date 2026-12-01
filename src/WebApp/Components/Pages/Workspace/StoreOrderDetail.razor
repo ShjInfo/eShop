@@ -1,0 +1,76 @@
+@page "/user/orders/{ShopId:int}/{RequestId:guid}"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.ProfileLayout
+
+<PageTitle>订单详情 | 街商汇</PageTitle>
+<div class="workspace-page store-body">
+    <header class="workspace-page-heading"><h1>订单详情</h1><a href="/cart">返回购物车</a><a href="/user/orders">我的订单</a></header>
+    <StoreGate SignedIn="State.SignedIn" Scope="Scope" Error="@Error">
+        <StoreSectionNav ShowLinks="false" ShopId="ShopId" />
+        @if (Message is not null) { <p class="workspace-alert" role="alert">@Message</p> }
+        @if (order is not null && Input is not null)
+        {
+            <section class="workspace-panel"><div class="store-order-heading"><h2>@order.OrderNumber</h2><span class="workspace-tag">@order.StatusText</span></div>
+                <p>@Scope!.ShopName</p><p class="workspace-muted">@order.CreatedOnUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</p>
+                @foreach (var line in order.Items)
+                {
+                    <div class="store-order-line"><div><p>@line.ProductName × @line.Quantity</p>
+                        @if (line.Attributes.Length > 0) { <p class="workspace-muted">@line.AttributeText</p> }
+                        @if (line.Components.Length > 0) { <p class="workspace-muted">@line.Contents</p> }
+                    </div><span>@WebStoreDisplay.Money(line.Total, order.CurrencyCode)</span></div>
+                }
+                <dl class="store-review"><dt>优惠金额</dt><dd>@WebStoreDisplay.Money(order.CouponDiscount, order.CurrencyCode)</dd><dt>订单金额</dt><dd><strong>@WebStoreDisplay.Money(order.Total, order.CurrencyCode)</strong></dd></dl>
+                @if (shipping is not null && !string.IsNullOrWhiteSpace(shipping.Address)) { <p>收货信息：@shipping.Recipient · @shipping.Phone<br />@shipping.Address</p> }
+                @if (order.HasPickupCode) { <p class="workspace-summary">本单提货码：@order.PickupCode<br />请仅向本店店员出示。</p> }
+                @if (WebStoreCommands.PaymentLink(order) is { } payUrl)
+                { <p>订单状态以后台核对结果为准，打开收银台不表示付款完成。</p><a class="workspace-button primary" href="@payUrl" target="_blank" rel="noopener noreferrer">前往本单收银台</a> }
+                @if (order.PaymentStatus == 0 && !order.CanResumePayment) { <p class="workspace-muted">当前未提供可继续付款的在线收银台，请与店铺核对付款安排。</p> }
+                <div class="workspace-actions"><a class="workspace-button" href="@WebStoreDisplay.OrderUrl(ShopId, RequestId)">刷新订单状态</a></div>
+            </section>
+            @if (order.CanResumePayment || order.CanCancel || order.CanCancelPickup)
+            {
+                <section class="workspace-panel"><h2>订单操作</h2>
+                    <EditForm Model="Input" FormName="store-order" OnSubmit="HandleAsync">
+                        <input type="hidden" name="Input.Token" value="@Input.Token" />
+                        @if (order.CanResumePayment) { <button class="workspace-button" name="Input.Action" value="payment" type="submit">重新获取收银台</button> }
+                        @if (order.CanCancel || order.CanCancelPickup)
+                        {
+                            <details class="store-help"><summary>@(order.CanCancel ? "取消待付款订单" : "申请取消自提订单")</summary>
+                                <p>@(order.CanCancel ? "取消后将释放本单预留库存。" : "此操作提交取消及退款请求，退款结果以后台处理状态为准。")</p>
+                                <label class="store-check"><InputCheckbox @bind-Value="Input.ConfirmCancel" /> 我确认取消这张订单</label>
+                                <button class="workspace-button" type="submit" name="Input.Action" value="@(order.CanCancel ? "cancel" : "cancel-pickup")">@(order.CanCancel ? "确认取消订单" : "提交取消申请")</button>
+                            </details>
+                        }
+                    </EditForm>
+                </section>
+            }
+        }
+    </StoreGate>
+</div>
+@code {
+    protected override bool AllowHistory => true;
+    [Parameter] public int ShopId { get; set; }
+    [Parameter] public Guid RequestId { get; set; }
+    [SupplyParameterFromForm] public WebOrderInput? Input { get; set; }
+    private StoreOrder? order;
+    private StoreShippingAddress? shipping;
+    protected override async Task OnInitializedAsync()
+    {
+        State=await Workspace.GetAsync();
+        await ReadAsync(async () =>
+        {
+            Scope = await StoreContext.ForOrderAsync(ShopId);
+            order = (await Store.OrdersAsync(ShopId)).SingleOrDefault(row => row.RequestId == RequestId)
+                ?? throw new WebWorkspaceException(System.Net.HttpStatusCode.NotFound, "本店订单不存在或不属于当前账号。");
+            try { shipping = System.Text.Json.JsonSerializer.Deserialize<StoreShippingAddress>(order.ShippingAddressJson); }
+            catch (System.Text.Json.JsonException) { shipping = null; }
+            Input ??= new WebOrderInput { Token = Forms.Protect(Scope, "order", order: RequestId) };
+        });
+    }
+    private async Task HandleAsync(EditContext _)
+    {
+        if (Input is not null && await ChangeAsync(async () => order = await Commands.OrderActionAsync(Input,ShopId)))
+        { Message = Input.Action == "payment" ? "已按后台当前状态核对收银台，请查看本单付款入口。" : "已收到后台处理结果，请核对本单最新状态。"; Input.ConfirmCancel = false; }
+    }
+}

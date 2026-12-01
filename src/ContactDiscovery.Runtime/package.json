@@ -1,0 +1,9 @@
+{
+  "name": "@jieshanghui/contact-discovery-runtime",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {"build": "node build.cjs", "test": "node --test test.cjs"},
+  "dependencies": {"@openmined/psi.js": "2.0.6", "libphonenumber-js": "1.13.17"},
+  "devDependencies": {"esbuild": "0.25.12"},
+  "overrides": {"adm-zip": "0.6.1"}
+}

@@ -29,13 +29,16 @@ public sealed class ShopDirectoryEntryTests
         Assert.IsNull(legacy.WeChatQrUrl);
         Assert.IsFalse(legacy.IsStaff);
         Assert.IsNull(legacy.Role);
+        Assert.IsNull(legacy.Introduction);
+        Assert.IsNull(legacy.BusinessHoursMessage);
 
         var entry = legacy with
         {
             Latitude = 0, Longitude = 121.4737, Rating = 4.75m, IsOpen = false,
             DeliveryRadiusMeters = 3500, SupportsPickup = true, CoverImageUrl = "https://example.test/cover.png",
             Announcement = "欢迎光临", Phone = "12345678901", WeChatId = "demo-shop",
-            WeChatQrUrl = "https://example.test/wechat.png", IsStaff = true, Role = "Cashier"
+            WeChatQrUrl = "https://example.test/wechat.png", IsStaff = true, Role = "Cashier", Introduction = "申请时填写的店铺介绍",
+            BusinessHoursMessage = "本店休息中，仍可下单，营业后处理。"
         };
         var json = JsonSerializer.Serialize(new List<ShopDirectoryEntry> { entry }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         using var document = JsonDocument.Parse(json);
@@ -43,7 +46,7 @@ public sealed class ShopDirectoryEntryTests
         {
             "id", "name", "categoryName", "address", "canManage", "latitude", "longitude",
             "rating", "isOpen", "deliveryRadiusMeters", "supportsPickup", "coverImageUrl",
-            "announcement", "phone", "weChatId", "weChatQrUrl", "isStaff", "role"
+            "announcement", "phone", "weChatId", "weChatQrUrl", "isStaff", "role", "introduction", "businessHoursMessage", "historyOnly"
         }, document.RootElement[0].EnumerateObject().Select(p => p.Name).ToArray());
         Assert.AreEqual(entry, JsonSerializer.Deserialize(json, type)!.Single());
     }

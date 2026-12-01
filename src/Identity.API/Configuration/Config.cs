@@ -121,6 +121,8 @@ namespace eShop.Identity.API.Configuration
                     RequirePkce = false,
                     RedirectUris = new List<string>
                     {
+                        $"{configuration["WebAppClient"]}/user/login/complete",
+                        $"{configuration["WebAppClient"]}/user/oidc/callback",
                         $"{configuration["WebAppClient"]}/signin-oidc"
                     },
                     PostLogoutRedirectUris = new List<string>
@@ -136,7 +138,9 @@ namespace eShop.Identity.API.Configuration
                         "orders",
                         "basket",
                         "webshoppingagg",
-                        "webhooks"
+                        "webhooks",
+                        "shops",
+                        "platform-admin"
                     },
                     AccessTokenLifetime = 60*60*2, // 2 hours
                     IdentityTokenLifetime= 60*60*2 // 2 hours

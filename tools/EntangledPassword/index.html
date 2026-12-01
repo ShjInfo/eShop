@@ -1,0 +1,1114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>纠缠密码 · 离线同频的密码对</title>
+<style>
+  :root{
+    --bg:#060910;
+    --panel:#0b1220;
+    --line:rgba(126,160,255,.14);
+    --text:#e7eeff;
+    --muted:#8fa0c4;
+    --teal:#5eead4;
+    --indigo:#818cf8;
+    --amber:#fbbf24;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  body.locked{overflow:hidden}
+  [hidden]{display:none !important}
+
+  .aurora{
+    position:fixed;inset:0;z-index:-1;pointer-events:none;
+    background:
+      radial-gradient(900px 520px at 8% -10%, rgba(45,212,191,.16), transparent 60%),
+      radial-gradient(900px 560px at 95% 0%, rgba(99,102,241,.18), transparent 62%),
+      radial-gradient(700px 700px at 50% 110%, rgba(56,189,248,.08), transparent 60%);
+  }
+  .aurora::after{
+    content:"";position:absolute;inset:0;
+    background-image:radial-gradient(rgba(255,255,255,.09) 1px, transparent 1px);
+    background-size:34px 34px;
+    mask-image:radial-gradient(ellipse at 50% 20%, #000 20%, transparent 72%);
+    opacity:.35;
+  }
+
+  .page{max-width:1180px;margin:0 auto;padding:34px 28px 64px}
+
+  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:22px;flex-wrap:wrap}
+  .brand{display:flex;gap:14px;align-items:center;min-width:0}
+  .brand .mark{flex:none;filter:drop-shadow(0 0 18px rgba(94,234,212,.25))}
+  .brand h1{font-size:26px;margin:0;letter-spacing:.04em;font-weight:650}
+  .brand p{margin:4px 0 0;color:var(--muted);font-size:13px}
+  .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+
+  button{
+    font:inherit;
+    border:1px solid rgba(255,255,255,.12);
+    background:rgba(255,255,255,.04);
+    color:#dbe6ff;
+    padding:9px 14px;
+    border-radius:10px;
+    cursor:pointer;
+    transition:background .18s,border-color .18s,transform .12s;
+  }
+  button:hover{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.2)}
+  button:active{transform:translateY(1px)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{
+    background:linear-gradient(135deg,#2dd4bf,#6366f1);
+    border:0;color:#03121a;font-weight:700;
+    box-shadow:0 10px 30px -12px rgba(94,234,212,.7);
+  }
+  button.primary:hover{filter:brightness(1.06);background:linear-gradient(135deg,#2dd4bf,#6366f1)}
+  button.ghost{background:transparent}
+  button.small{padding:7px 11px;font-size:13px}
+
+  .seg{display:flex;padding:3px;border-radius:11px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+  .seg button{border:0;background:transparent;padding:7px 12px;border-radius:8px;font-size:13px;color:var(--muted)}
+  .seg button:hover{background:rgba(255,255,255,.05)}
+  .seg button.on{background:rgba(94,234,212,.14);color:#c7fff4;box-shadow:inset 0 0 0 1px rgba(94,234,212,.25)}
+
+  .select{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);
+    background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+  .select select{background:transparent;border:0;color:var(--text);font:inherit;outline:none;cursor:pointer}
+  .select select option{background:#0b1220}
+  .select select:disabled{opacity:.5;cursor:not-allowed}
+
+  .syncbar{display:flex;justify-content:center;margin:22px 0 14px}
+  .pill{
+    font-size:12px;letter-spacing:.08em;padding:6px 12px;border-radius:99px;
+    border:1px solid var(--line);color:var(--muted);background:rgba(255,255,255,.03);
+    transition:color .2s,border-color .2s,background .2s;
+  }
+  .pill.ok{color:#9ff7e6;border-color:rgba(94,234,212,.35);background:rgba(94,234,212,.08)}
+  .pill.warn{color:#ffd58a;border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.08)}
+
+  .pair{display:grid;grid-template-columns:minmax(0,1fr) 72px minmax(0,1fr);align-items:stretch;gap:0}
+
+  .card{
+    position:relative;
+    border-radius:22px;
+    padding:22px 22px 18px;
+    background:linear-gradient(180deg,rgba(20,28,48,.94),rgba(9,14,26,.96));
+    border:1px solid rgba(120,160,255,.16);
+    box-shadow:0 34px 80px -46px rgba(80,120,255,.55), inset 0 1px 0 rgba(255,255,255,.05);
+    overflow:hidden;
+    transition:border-color .3s,box-shadow .3s;
+  }
+  .card::before{
+    content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;
+    background:radial-gradient(620px 200px at 18% 0%, rgba(94,234,212,.11), transparent 60%);
+  }
+  .card[data-dev="B"]::before{
+    background:radial-gradient(620px 200px at 82% 0%, rgba(129,140,248,.13), transparent 60%);
+  }
+  .card.stale{
+    border-color:rgba(251,191,36,.42);
+    box-shadow:0 34px 80px -46px rgba(251,191,36,.35), inset 0 1px 0 rgba(255,255,255,.05);
+  }
+
+  .card-top{display:flex;align-items:center;gap:9px;min-width:0}
+  .orb{
+    width:9px;height:9px;border-radius:50%;background:var(--teal);flex:none;
+    box-shadow:0 0 0 4px rgba(94,234,212,.1),0 0 16px rgba(94,234,212,.9);
+    animation:orb 2.8s ease-in-out infinite;
+  }
+  .card[data-dev="B"] .orb{background:var(--indigo);box-shadow:0 0 0 4px rgba(129,140,248,.1),0 0 16px rgba(129,140,248,.9);animation-delay:1.4s}
+  @keyframes orb{0%,100%{opacity:.55;transform:scale(.9)}50%{opacity:1;transform:scale(1.08)}}
+  .dev{font-size:14px;letter-spacing:.06em;color:#c8d6f5}
+  .fp{
+    margin-left:auto;font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;
+    font-size:11px;color:var(--muted);letter-spacing:.08em;white-space:nowrap;
+  }
+
+  .code{
+    margin:22px 0 16px;
+    font-family:ui-monospace,"Cascadia Mono",Consolas,"SFMono-Regular",monospace;
+    font-size:clamp(22px,2.9vw,34px);
+    font-weight:650;
+    letter-spacing:.12em;
+    color:#eef5ff;
+    min-height:1.25em;
+    white-space:nowrap;
+    text-shadow:0 0 26px rgba(94,234,212,.22);
+    cursor:copy;
+    user-select:all;
+  }
+  .code.tick{animation:tick .45s ease-out}
+  @keyframes tick{
+    0%{opacity:.25;transform:translateY(3px);filter:blur(3px)}
+    100%{opacity:1;transform:none;filter:none}
+  }
+
+  .track{height:4px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+  .track i{display:block;height:100%;width:0;border-radius:inherit;
+    background:linear-gradient(90deg,var(--teal),var(--indigo));transition:width .12s linear}
+
+  .meta{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px;
+    font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .meta .epoch{font-family:ui-monospace,Consolas,monospace}
+
+  .card-foot{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin-top:16px;padding-top:13px;border-top:1px solid rgba(255,255,255,.06);
+    font-size:12px;color:var(--muted);
+  }
+  .badge{
+    color:#ffd58a;border:1px solid rgba(251,191,36,.4);background:rgba(251,191,36,.08);
+    padding:3px 9px;border-radius:99px;font-size:11px;letter-spacing:.05em;
+  }
+
+  .wire{position:relative;align-self:center;height:2px;margin:0 6px;
+    background:linear-gradient(90deg,transparent,rgba(94,234,212,.35),rgba(129,140,248,.35),transparent)}
+  .wire i{position:absolute;top:-2px;left:0;width:6px;height:6px;border-radius:50%;
+    background:var(--teal);box-shadow:0 0 12px var(--teal);animation:flow 2.6s linear infinite;opacity:0}
+  .wire i:nth-child(2){background:var(--indigo);box-shadow:0 0 12px var(--indigo);animation-delay:.85s}
+  .wire i:nth-child(3){animation-delay:1.7s}
+  @keyframes flow{
+    0%{left:0;opacity:0}
+    12%{opacity:1}
+    88%{opacity:1}
+    100%{left:100%;opacity:0}
+  }
+
+  .panel{
+    margin-top:28px;border-radius:22px;padding:22px;
+    background:rgba(11,18,32,.78);
+    border:1px solid rgba(120,160,255,.12);
+    backdrop-filter:blur(6px);
+  }
+  .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:18px}
+  .panel-head h2{margin:0;font-size:17px;letter-spacing:.03em}
+  .panel-head p{margin:5px 0 0;color:var(--muted);font-size:13px;line-height:1.55;max-width:640px}
+  .tag{
+    flex:none;font-size:11px;color:#a9b8dc;border:1px solid var(--line);
+    padding:5px 10px;border-radius:99px;background:rgba(255,255,255,.03);letter-spacing:.04em;
+  }
+
+  .console-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px}
+  .field{display:block}
+  .field > span{display:block;font-size:12px;color:var(--muted);margin-bottom:7px;letter-spacing:.03em}
+  input[type=text], textarea{
+    width:100%;font:inherit;color:var(--text);
+    background:rgba(3,7,16,.65);
+    border:1px solid rgba(255,255,255,.1);
+    border-radius:10px;padding:10px 12px;outline:none;
+    transition:border-color .18s,box-shadow .18s;
+  }
+  input[type=text]:focus, textarea:focus{
+    border-color:rgba(94,234,212,.45);
+    box-shadow:0 0 0 3px rgba(94,234,212,.08);
+  }
+  input[type=text]::placeholder, textarea::placeholder{color:#5f6f92}
+  textarea{resize:vertical;min-height:74px;font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:12px;line-height:1.5}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+  .row.end{justify-content:flex-end}
+
+  .status{
+    margin:16px 0 0;font-size:13px;line-height:1.6;color:var(--muted);
+    padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.025);
+    border:1px solid transparent;
+  }
+  .status.good{color:#a7f8e8;background:rgba(94,234,212,.06);border-color:rgba(94,234,212,.18)}
+  .status.bad{color:#ffb4b4;background:rgba(248,113,113,.07);border-color:rgba(248,113,113,.22)}
+
+  .foot{margin-top:30px;color:#68789c;font-size:12px;line-height:1.7;text-align:center}
+
+  .modal{
+    position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;
+    background:rgba(3,6,14,.74);backdrop-filter:blur(9px);
+  }
+  .sheet{
+    position:relative;width:100%;max-width:720px;max-height:86vh;overflow:auto;
+    background:#0a101e;border:1px solid rgba(120,160,255,.2);border-radius:20px;
+    padding:26px;box-shadow:0 50px 120px -30px rgba(0,0,0,.9);
+  }
+  .sheet h2{margin:0 0 8px;font-size:19px}
+  .sheet h3{margin:20px 0 8px;font-size:15px;color:#cfe0ff}
+  .sheet p{color:var(--muted);font-size:13.5px;line-height:1.75;margin:9px 0}
+  .sheet b{color:#dce8ff;font-weight:600}
+  .sheet ul{color:var(--muted);font-size:13.5px;line-height:1.8;padding-left:20px;margin:8px 0}
+  .sheet .dim{color:#68789c;font-size:12px;margin-top:18px}
+  .x{
+    position:absolute;top:14px;right:14px;width:32px;height:32px;padding:0;
+    display:grid;place-items:center;font-size:18px;line-height:1;border-radius:9px;
+  }
+  .sheet .status{margin-top:14px}
+  .sheet textarea{margin-top:6px}
+
+  @media (max-width:900px){
+    .page{padding:24px 18px 50px}
+    .pair{grid-template-columns:1fr;gap:14px}
+    .wire{display:none}
+    .console-grid{grid-template-columns:1fr}
+    .top{align-items:flex-start}
+    .controls{width:100%}
+    .code{font-size:clamp(21px,6.4vw,32px);letter-spacing:.1em}
+  }
+  @media (max-width:520px){
+    .brand h1{font-size:22px}
+    .brand p{font-size:12px}
+    .card{padding:18px 16px 15px}
+    .code{font-size:clamp(19px,6.9vw,27px);letter-spacing:.08em}
+    .fp{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="aurora" aria-hidden="true"></div>
+
+<div class="page">
+  <header class="top">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 48 48" width="46" height="46" aria-hidden="true">
+        <defs>
+          <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#5eead4"></stop>
+            <stop offset="1" stop-color="#818cf8"></stop>
+          </linearGradient>
+        </defs>
+        <circle cx="19" cy="24" r="10.5" fill="none" stroke="url(#lg)" stroke-width="2"></circle>
+        <circle cx="29" cy="24" r="10.5" fill="none" stroke="url(#lg)" stroke-width="2" opacity=".65"></circle>
+        <circle cx="19" cy="24" r="2" fill="#5eead4"></circle>
+        <circle cx="29" cy="24" r="2" fill="#818cf8"></circle>
+      </svg>
+      <div>
+        <h1>纠缠密码</h1>
+        <p>同一颗种子 · 同一个时钟 · 不联网也同频</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="seg" role="group" aria-label="密码模式">
+        <button type="button" data-mode="auto" class="on">自动轮换</button>
+        <button type="button" data-mode="fixed">固定密码</button>
+      </div>
+      <label class="select">轮换
+        <select id="period" aria-label="自动轮换周期">
+          <option value="10">10 秒</option>
+          <option value="30" selected>30 秒</option>
+          <option value="60">1 分钟</option>
+          <option value="300">5 分钟</option>
+          <option value="3600">1 小时</option>
+        </select>
+      </label>
+      <button type="button" id="pairBtn" class="ghost">配对</button>
+      <button type="button" id="regen" class="ghost">重新纠缠</button>
+      <button type="button" id="helpBtn" class="ghost">原理</button>
+    </div>
+  </header>
+
+  <div class="syncbar">
+    <span class="pill" id="syncPill">● 初始化</span>
+  </div>
+
+  <section class="pair" aria-label="纠缠密码对">
+    <!-- 卡片由 JS 从模板插入，A 与 B 中间插入连接线 -->
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>经典信道</h2>
+        <p>手动改密是新信息。离线时它只能被“带过去”，不能被瞬间感应。同步口令用当前种子加密，只有同一对种子能解开。</p>
+      </div>
+      <span class="tag">AES-256-GCM · 一次性</span>
+    </div>
+
+    <div class="console-grid">
+      <div>
+        <label class="field" for="newPass">
+          <span>新口令（可选，会混入派生）</span>
+          <input type="text" id="newPass" maxlength="64" autocomplete="off" placeholder="例如：只有我俩知道的一个词">
+        </label>
+        <div class="row">
+          <button type="button" id="changeA" class="primary">让 A 改密</button>
+          <button type="button" id="changeB">让 B 改密</button>
+        </div>
+      </div>
+
+      <div>
+        <label class="field" for="packet">
+          <span>同步口令</span>
+          <textarea id="packet" rows="3" spellcheck="false" placeholder="改密后生成；复制到另一端，或点“应用到另一端”。"></textarea>
+        </label>
+        <div class="row">
+          <button type="button" id="copyPacket">复制</button>
+          <button type="button" id="applyPacket" class="primary">应用到另一端</button>
+          <button type="button" id="clearPacket" class="ghost">清空</button>
+        </div>
+      </div>
+    </div>
+
+    <p class="status" id="status" role="status">两端共享同一颗 256 位种子；密码由种子和时钟各自算出。</p>
+  </section>
+
+  <footer class="foot">
+    两端不互发消息：同一颗种子 + 同一个时钟 = 同一个密码。手动改密，必须走一次“经典信道”。
+  </footer>
+</div>
+
+<template id="cardTpl">
+  <article class="card">
+    <div class="card-top">
+      <span class="orb" aria-hidden="true"></span>
+      <span class="dev"></span>
+      <span class="fp" title="种子指纹">指纹 —</span>
+    </div>
+    <div class="code" data-code title="点击复制当前密码" role="textbox" aria-readonly="true">···· ···· ···· ····</div>
+    <div class="track" aria-hidden="true"><i data-bar></i></div>
+    <div class="meta">
+      <span data-count>—</span>
+      <span class="epoch" data-epoch>—</span>
+      <span data-gen>第 0 代</span>
+    </div>
+    <div class="card-foot">
+      <span data-state>自动轮换</span>
+      <span class="badge" data-stale hidden>待同步</span>
+    </div>
+  </article>
+</template>
+
+<div class="modal" id="helpModal" hidden role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+  <div class="sheet">
+    <button type="button" class="x" data-close aria-label="关闭">×</button>
+    <h2 id="helpTitle">它为什么“像”纠缠？</h2>
+    <p><b>不是通信，是共因。</b>两端没有互发消息。它们各自拿同一颗种子、同一个时钟、同一个代数，算出同一个密码。看起来像“一个变了另一个立刻变”，其实是“两边同时算出同一个结果”。</p>
+    <p><b>真量子纠缠也做不到传密码。</b>纠缠只让两端的测量结果相关，不能把“我选了新密码”这条信息瞬间送到对面（no-communication theorem）。所以任何声称“离线也能瞬间同步任意改密”的工具，都不符合物理。</p>
+    <p><b>手动改密必须走一次经典信道。</b>新口令、二维码、碰一碰、局域网、U 盘都算。同步口令用当前种子派生的密钥加密，只能被持有同一颗种子的另一端解开；改一次代，旧的同步口令就失效。</p>
+
+    <h3>两种模式</h3>
+    <ul>
+      <li><b>自动轮换：</b>适合临时通行码、双人暗号、一次性口令。两端时钟要准（开 NTP），否则会错位。</li>
+      <li><b>固定密码：</b>更像传统账号密码。离线时一端改密，另一端不会知道；把同步口令带过去才恢复同频。</li>
+    </ul>
+
+    <h3>边界</h3>
+    <ul>
+      <li>这是本地演示，种子与口令保存在本机浏览器里，没有上传；但也没有做内存加密和防截屏。</li>
+      <li>配对码和同步口令等同钥匙本身，只通过你信任的方式传递。</li>
+      <li>不要用它保管真实账号密码；需要产品化时，应加系统安全存储、扫码配对、防重放和审计。</li>
+    </ul>
+
+    <p class="dim">实现：HKDF-SHA-256 派生 · Crockford Base32 展示 · AES-256-GCM 同步口令 · 256 位种子 · 纯本地离线运行</p>
+  </div>
+</div>
+
+<div class="modal" id="pairModal" hidden role="dialog" aria-modal="true" aria-labelledby="pairTitle">
+  <div class="sheet">
+    <button type="button" class="x" data-close aria-label="关闭">×</button>
+    <h2 id="pairTitle">把这对密码带到另一台设备</h2>
+    <p>配对码里是两颗种子和口令，<b>等同钥匙本身</b>。只通过你信任的方式传递。当前是同屏演示版：它可以把整对状态复制到另一个浏览器。真正分两台设备使用时，每台应只显示自己那一端；单端角色模式可以在这个原型上继续加。</p>
+
+    <label class="field" for="pairOut">
+      <span>本机配对码</span>
+      <textarea id="pairOut" rows="3" readonly spellcheck="false"></textarea>
+    </label>
+    <div class="row">
+      <button type="button" id="copyPair">复制配对码</button>
+    </div>
+
+    <label class="field" for="pairIn" style="margin-top:18px">
+      <span>在另一台导入</span>
+      <textarea id="pairIn" rows="3" spellcheck="false" placeholder="粘贴另一台生成的配对码"></textarea>
+    </label>
+    <div class="row">
+      <button type="button" id="importPair" class="primary">导入并覆盖本机</button>
+    </div>
+    <p class="status" id="pairStatus"></p>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const ALPH = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  const STORE_KEY = 'entangled-password/v1';
+  const PERIODS = [10, 30, 60, 300, 3600];
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const other = id => (id === 'A' ? 'B' : 'A');
+
+  const state = { mode: 'auto', period: 30 };
+  const devices = { A: { id: 'A' }, B: { id: 'B' } };
+  let busy = false;
+  let lastFocus = null;
+
+  if (!window.isSecureContext || !window.crypto || !crypto.subtle) {
+    document.body.innerHTML = '<div style="max-width:620px;margin:18vh auto;padding:0 24px;font:15px/1.8 \'Microsoft YaHei\',sans-serif;color:#e7eeff">' +
+      '<h1 style="font-size:20px">需要安全上下文</h1>' +
+      '<p style="color:#8fa0c4">浏览器的加密接口只在 file://、https:// 或 localhost 下可用。请直接双击打开这个 HTML 文件，或把它放到 https / localhost 上。</p></div>';
+    return;
+  }
+
+  /* ---------- 编码与派生 ---------- */
+
+  function b64(buf) {
+    const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    let s = '';
+    for (const b of bytes) s += String.fromCharCode(b);
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function unb64(str) {
+    const s = String(str).replace(/-/g, '+').replace(/_/g, '/');
+    const pad = s.length % 4 ? '='.repeat(4 - (s.length % 4)) : '';
+    const bin = atob(s + pad);
+    return Uint8Array.from(bin, c => c.charCodeAt(0));
+  }
+
+  function base32(bytes) {
+    let bits = 0, val = 0, out = '';
+    for (const b of bytes) {
+      val = (val << 8) | b;
+      bits += 8;
+      while (bits >= 5) {
+        out += ALPH[(val >>> (bits - 5)) & 31];
+        bits -= 5;
+      }
+    }
+    if (bits > 0) out += ALPH[(val << (5 - bits)) & 31];
+    return out;
+  }
+
+  async function sha256(bytes) {
+    return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  }
+
+  async function hkdf(seed, info, bits = 256, salt = 'entangled-pw/v1') {
+    const key = await crypto.subtle.importKey('raw', seed, 'HKDF', false, ['deriveBits']);
+    const out = await crypto.subtle.deriveBits(
+      { name: 'HKDF', hash: 'SHA-256', salt: enc.encode(salt), info: enc.encode(info) },
+      key,
+      bits
+    );
+    return new Uint8Array(out);
+  }
+
+  async function deriveCode(dev, epoch) {
+    const info = dev.mode === 'auto'
+      ? `auto|g:${dev.gen}|e:${epoch}|p:${dev.tag}`
+      : `fixed|g:${dev.gen}|p:${dev.tag}`;
+    const bits = await hkdf(dev.seed, info, 128);
+    const raw = base32(bits).slice(0, 16);
+    return raw.match(/.{4}/g).join(' ');
+  }
+
+  /* ---------- 卡片 ---------- */
+
+  function mountCards() {
+    const tpl = $('#cardTpl');
+    const pair = $('.pair');
+    const wire = document.createElement('div');
+    wire.className = 'wire';
+    wire.setAttribute('aria-hidden', 'true');
+    wire.innerHTML = '<i></i><i></i><i></i>';
+
+    for (const id of ['A', 'B']) {
+      const node = tpl.content.firstElementChild.cloneNode(true);
+      node.dataset.dev = id;
+      node.querySelector('.dev').textContent = `设备 ${id}`;
+      pair.appendChild(node);
+      if (id === 'A') pair.appendChild(wire);
+
+      const d = devices[id];
+      Object.assign(d, {
+        el: node,
+        codeEl: node.querySelector('[data-code]'),
+        barEl: node.querySelector('[data-bar]'),
+        countEl: node.querySelector('[data-count]'),
+        epochEl: node.querySelector('[data-epoch]'),
+        genEl: node.querySelector('[data-gen]'),
+        fpEl: node.querySelector('.fp'),
+        stateEl: node.querySelector('[data-state]'),
+        staleEl: node.querySelector('[data-stale]'),
+        seed: null,
+        gen: 0,
+        pass: '',
+        mode: 'auto',
+        period: 30,
+        tag: '',
+        fp: '',
+        code: '',
+        version: 0,
+        renderSeq: 0,
+        lastEpoch: -1
+      });
+
+      d.codeEl.addEventListener('click', () => copyCode(d));
+    }
+  }
+
+  function labelPeriod(sec) {
+    if (sec === 60) return '1 分钟';
+    if (sec === 300) return '5 分钟';
+    if (sec === 3600) return '1 小时';
+    return `${sec} 秒`;
+  }
+
+  function updateCountdown(d, now = Date.now()) {
+    if (d.mode === 'fixed') {
+      d.countEl.textContent = '固定';
+      d.epochEl.textContent = '—';
+      d.barEl.style.width = '100%';
+      return;
+    }
+    const periodMs = d.period * 1000;
+    const left = periodMs - (now % periodMs);
+    d.countEl.textContent = `剩余 ${(left / 1000).toFixed(1)}s`;
+    d.epochEl.textContent = `E${Math.floor(now / periodMs)}`;
+    d.barEl.style.width = `${((periodMs - left) / periodMs) * 100}%`;
+  }
+
+  async function renderCode(d) {
+    if (!d.seed) return;
+    const seq = ++d.renderSeq;
+    const version = d.version;
+    const epoch = d.mode === 'auto' ? Math.floor(Date.now() / (d.period * 1000)) : 0;
+    const code = await deriveCode(d, epoch);
+    if (seq !== d.renderSeq || version !== d.version) return;
+
+    d.code = code;
+    d.lastEpoch = epoch;
+    d.codeEl.textContent = code;
+    d.codeEl.classList.remove('tick');
+    void d.codeEl.offsetWidth;
+    d.codeEl.classList.add('tick');
+    updateCountdown(d);
+  }
+
+  async function refreshDevice(d) {
+    if (!d.seed) return;
+    const version = ++d.version;
+    const [tagBytes, fpBytes] = await Promise.all([
+      sha256(enc.encode(d.pass)),
+      sha256(d.seed)
+    ]);
+    if (version !== d.version) return;
+
+    d.tag = base32(tagBytes).slice(0, 8);
+    d.fp = base32(fpBytes).slice(0, 10);
+    d.fpEl.textContent = `指纹 ${d.fp.slice(0, 5)}-${d.fp.slice(5)}`;
+    d.genEl.textContent = `第 ${d.gen} 代`;
+    d.stateEl.textContent = d.mode === 'auto'
+      ? `自动轮换 · ${labelPeriod(d.period)}`
+      : '固定密码';
+    d.staleEl.hidden = true;
+    d.el.classList.remove('stale');
+
+    await renderCode(d);
+    updateSyncPill();
+    save();
+  }
+
+  async function refreshAll() {
+    await Promise.all([refreshDevice(devices.A), refreshDevice(devices.B)]);
+    updateSyncPill();
+  }
+
+  function updateSyncPill() {
+    const a = devices.A, b = devices.B;
+    const pill = $('#syncPill');
+    if (!a.seed || !b.seed || !a.fp || !b.fp) {
+      pill.textContent = '● 初始化';
+      pill.className = 'pill';
+      return;
+    }
+    const same = a.gen === b.gen && a.fp === b.fp && a.tag === b.tag;
+    pill.textContent = same ? '● 两端同频' : '● 两端不同步';
+    pill.className = `pill ${same ? 'ok' : 'warn'}`;
+
+    const behind = a.gen === b.gen ? null : (a.gen < b.gen ? 'A' : 'B');
+    for (const d of [a, b]) {
+      const show = !same && (!behind || d.id === behind);
+      d.staleEl.hidden = !show;
+      d.el.classList.toggle('stale', show);
+    }
+  }
+
+  function tick() {
+    const now = Date.now();
+    for (const d of [devices.A, devices.B]) {
+      if (!d.seed) continue;
+      if (d.mode === 'auto') {
+        const epoch = Math.floor(now / (d.period * 1000));
+        if (epoch !== d.lastEpoch) renderCode(d);
+      }
+      updateCountdown(d, now);
+    }
+  }
+
+  /* ---------- 状态存取 ---------- */
+
+  function serialize(d) {
+    return {
+      seed: Array.from(d.seed),
+      gen: d.gen,
+      pass: d.pass,
+      mode: d.mode,
+      period: d.period
+    };
+  }
+
+  function validSeed(arr) {
+    return Array.isArray(arr) && arr.length === 32 &&
+      arr.every(x => Number.isInteger(x) && x >= 0 && x <= 255);
+  }
+
+  function save() {
+    try {
+      const a = devices.A, b = devices.B;
+      if (!a.seed || !b.seed) return;
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        v: 1,
+        mode: state.mode,
+        period: state.period,
+        packet: $('#packet') ? $('#packet').value : '',
+        A: serialize(a),
+        B: serialize(b)
+      }));
+    } catch (_) { /* 隐私模式下可能不可用 */ }
+  }
+
+  function loadStored() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return false;
+      const obj = JSON.parse(raw);
+      if (!obj || obj.v !== 1 || !obj.A || !obj.B) return false;
+      if (!validSeed(obj.A.seed) || !validSeed(obj.B.seed)) return false;
+
+      const mode = obj.mode === 'fixed' ? 'fixed' : 'auto';
+      const period = PERIODS.includes(+obj.period) ? +obj.period : 30;
+      state.mode = mode;
+      state.period = period;
+
+      for (const id of ['A', 'B']) {
+        const s = obj[id];
+        Object.assign(devices[id], {
+          seed: Uint8Array.from(s.seed),
+          gen: Number.isInteger(s.gen) && s.gen >= 0 ? s.gen : 0,
+          pass: typeof s.pass === 'string' ? s.pass : '',
+          mode: s.mode === 'fixed' ? 'fixed' : 'auto',
+          period: PERIODS.includes(+s.period) ? +s.period : period
+        });
+      }
+      if ($('#packet')) {
+        $('#packet').value = typeof obj.packet === 'string' ? obj.packet : '';
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /* ---------- 配对与改密 ---------- */
+
+  async function applyNext(d, next) {
+    d.seed = next.seed.slice();
+    d.gen = next.gen;
+    d.pass = next.pass || '';
+    d.mode = next.mode === 'fixed' ? 'fixed' : 'auto';
+    d.period = PERIODS.includes(+next.period) ? +next.period : d.period;
+    await refreshDevice(d);
+  }
+
+  async function buildChange(src, pass) {
+    const newSeed = crypto.getRandomValues(new Uint8Array(32));
+    const next = {
+      seed: newSeed,
+      gen: src.gen + 1,
+      pass,
+      mode: src.mode,
+      period: src.period
+    };
+
+    const inner = {
+      v: 1,
+      from: src.id,
+      gen: next.gen,
+      pass,
+      mode: src.mode,
+      period: src.period,
+      seed: Array.from(newSeed)
+    };
+
+    const keyBits = await hkdf(src.seed, `sync|g:${src.gen}`, 256, 'entangled-sync/v1');
+    const key = await crypto.subtle.importKey('raw', keyBits, 'AES-GCM', false, ['encrypt']);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      key,
+      enc.encode(JSON.stringify(inner))
+    ));
+
+    const outer = { v: 1, from: src.id, g: src.gen, iv: b64(iv), ct: b64(ct) };
+    return {
+      token: b64(enc.encode(JSON.stringify(outer))),
+      next
+    };
+  }
+
+  function readHeader(token) {
+    try {
+      const p = JSON.parse(dec.decode(unb64(String(token).replace(/\s+/g, ''))));
+      if (!p || p.v !== 1) return null;
+      if (p.from !== 'A' && p.from !== 'B') return null;
+      if (!Number.isInteger(p.g) || p.g < 0) return null;
+      if (typeof p.iv !== 'string' || typeof p.ct !== 'string') return null;
+      return p;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function openPacket(target, p) {
+    if (!target.seed) throw new Error('目标端还没有种子');
+    if (p.g !== target.gen) {
+      if (p.g < target.gen) throw new Error('这段同步口令已经用过了');
+      throw new Error(`目标端还在第 ${target.gen} 代，这段口令来自第 ${p.g} 代；请先应用更早的同步口令`);
+    }
+
+    const keyBits = await hkdf(target.seed, `sync|g:${target.gen}`, 256, 'entangled-sync/v1');
+    const key = await crypto.subtle.importKey('raw', keyBits, 'AES-GCM', false, ['decrypt']);
+
+    let plain;
+    try {
+      plain = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: unb64(p.iv) },
+        key,
+        unb64(p.ct)
+      );
+    } catch (_) {
+      throw new Error('解不开：两端不是同一对种子，或这段口令被改动过');
+    }
+
+    let data;
+    try {
+      data = JSON.parse(dec.decode(plain));
+    } catch (_) {
+      throw new Error('同步口令内容损坏');
+    }
+
+    if (!data || data.v !== 1 || data.from !== p.from || data.gen !== p.g + 1) {
+      throw new Error('同步口令内容不一致');
+    }
+    if (!validSeed(data.seed)) throw new Error('同步口令里的种子不合法');
+
+    return {
+      seed: Uint8Array.from(data.seed),
+      gen: data.gen,
+      pass: typeof data.pass === 'string' ? data.pass : '',
+      mode: data.mode,
+      period: data.period
+    };
+  }
+
+  async function change(id) {
+    if (busy) return;
+    const src = devices[id];
+    const dst = devices[other(id)];
+    if (!src.seed) return;
+    if (dst.gen !== src.gen || dst.fp !== src.fp) {
+      setStatus(`设备 ${other(id)} 还停在第 ${dst.gen} 代。先应用上一次的同步口令，再继续改密。`, true);
+      return;
+    }
+    busy = true;
+    try {
+      const pass = $('#newPass').value.trim();
+      const built = await buildChange(src, pass);
+      await applyNext(src, built.next);
+      $('#packet').value = built.token;
+      $('#newPass').value = '';
+      save();
+      setStatus(`设备 ${id} 已改密，进入第 ${src.gen} 代。把同步口令带到设备 ${other(id)}，或点“应用到另一端”。`);
+      updateSyncPill();
+    } catch (err) {
+      setStatus(`改密失败：${err.message}`, true);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function applyPacket() {
+    if (busy) return;
+    const token = $('#packet').value.trim();
+    if (!token) {
+      setStatus('先让一端改密，或粘贴一段同步口令。', true);
+      return;
+    }
+
+    busy = true;
+    try {
+      const header = readHeader(token);
+      if (!header) throw new Error('同步口令格式不对');
+      const targetId = header.from === 'B' ? 'A' : 'B';
+      const target = devices[targetId];
+      const next = await openPacket(target, header);
+      await applyNext(target, next);
+      $('#packet').value = '';
+      save();
+      updateSyncPill();
+      setStatus(`设备 ${targetId} 已接收，两端回到第 ${target.gen} 代，重新同频。`, false, true);
+    } catch (err) {
+      setStatus(`应用失败：${err.message}`, true);
+    } finally {
+      busy = false;
+    }
+  }
+
+  /* ---------- 生成 / 配对码 ---------- */
+
+  async function makePair() {
+    const seed = crypto.getRandomValues(new Uint8Array(32));
+    if ($('#packet')) $('#packet').value = '';
+    for (const id of ['A', 'B']) {
+      const d = devices[id];
+      Object.assign(d, {
+        seed: seed.slice(),
+        gen: 0,
+        pass: '',
+        mode: state.mode,
+        period: state.period
+      });
+      await refreshDevice(d);
+    }
+    updateSyncPill();
+    save();
+  }
+
+  async function regenerate() {
+    if (!window.confirm('重新生成一对全新的密码？当前配对码和未同步的改动会被丢弃。')) return;
+    await makePair();
+    setStatus('已生成新的纠缠对：两端共享一颗全新的 256 位种子。', false, true);
+  }
+
+  function exportPair() {
+    if (!devices.A.seed || !devices.B.seed) return '';
+    return b64(enc.encode(JSON.stringify({
+      v: 1,
+      mode: state.mode,
+      period: state.period,
+      A: serialize(devices.A),
+      B: serialize(devices.B)
+    })));
+  }
+
+  async function importPair() {
+    const text = $('#pairIn').value.trim();
+    const out = $('#pairStatus');
+    if (!text) {
+      out.textContent = '先粘贴一段配对码。';
+      out.className = 'status bad';
+      return;
+    }
+
+    try {
+      const obj = JSON.parse(dec.decode(unb64(text.replace(/\s+/g, ''))));
+      if (!obj || obj.v !== 1) throw new Error('配对码版本不支持');
+      if (!validSeed(obj.A && obj.A.seed) || !validSeed(obj.B && obj.B.seed)) {
+        throw new Error('配对码里的种子不完整');
+      }
+
+      const mode = obj.mode === 'fixed' ? 'fixed' : 'auto';
+      const period = PERIODS.includes(+obj.period) ? +obj.period : 30;
+
+      state.mode = mode;
+      state.period = period;
+      $('#packet').value = '';
+      for (const id of ['A', 'B']) {
+        const s = obj[id];
+        Object.assign(devices[id], {
+          seed: Uint8Array.from(s.seed),
+          gen: Number.isInteger(s.gen) && s.gen >= 0 ? s.gen : 0,
+          pass: typeof s.pass === 'string' ? s.pass : '',
+          mode: s.mode === 'fixed' ? 'fixed' : 'auto',
+          period: PERIODS.includes(+s.period) ? +s.period : period
+        });
+      }
+
+      syncControls();
+      await refreshAll();
+      save();
+      out.textContent = '导入成功。';
+      out.className = 'status good';
+      setStatus('配对码已导入，本机与另一端重新同频。', false, true);
+      setTimeout(() => closeModals(), 650);
+    } catch (err) {
+      out.textContent = `导入失败：${err.message}`;
+      out.className = 'status bad';
+    }
+  }
+
+  /* ---------- 界面 ---------- */
+
+  function setStatus(text, bad = false, good = false) {
+    const el = $('#status');
+    el.textContent = text;
+    el.className = `status${bad ? ' bad' : good ? ' good' : ''}`;
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (_) { /* ignore */ }
+      ta.remove();
+      return ok;
+    }
+  }
+
+  async function copyCode(d) {
+    if (!d.code) return;
+    const ok = await copyText(d.code.replace(/\s/g, ''));
+    setStatus(ok ? `已复制设备 ${d.id} 的当前密码。` : '复制失败，请手动选择。', !ok, ok);
+  }
+
+  function syncControls() {
+    $$('.seg button').forEach(btn => {
+      btn.classList.toggle('on', btn.dataset.mode === state.mode);
+    });
+    const period = $('#period');
+    period.value = String(state.period);
+    period.disabled = state.mode === 'fixed';
+  }
+
+  async function setMode(mode) {
+    if (mode !== 'fixed') mode = 'auto';
+    if (mode === state.mode && devices.A.mode === mode && devices.B.mode === mode) return;
+    state.mode = mode;
+    for (const d of [devices.A, devices.B]) d.mode = mode;
+    syncControls();
+    await refreshAll();
+    setStatus(mode === 'fixed'
+      ? '已切到固定密码：只有手动改密才会变；离线改密后要带一次同步口令。'
+      : '已切到自动轮换：两端不通信，靠同一个时钟各自算出新密码。');
+  }
+
+  async function setPeriod(sec) {
+    if (!PERIODS.includes(sec)) return;
+    state.period = sec;
+    for (const d of [devices.A, devices.B]) d.period = sec;
+    await refreshAll();
+    setStatus(`轮换周期已改为 ${labelPeriod(sec)}。两端仍靠同一个时钟各自变化。`);
+  }
+
+  function openModal(modal) {
+    lastFocus = document.activeElement;
+    modal.hidden = false;
+    document.body.classList.add('locked');
+    const close = modal.querySelector('[data-close]');
+    if (close) close.focus();
+  }
+
+  function closeModals() {
+    $$('.modal').forEach(m => { m.hidden = true; });
+    document.body.classList.remove('locked');
+    if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+  }
+
+  function openPairModal() {
+    $('#pairOut').value = exportPair();
+    $('#pairIn').value = '';
+    const st = $('#pairStatus');
+    st.textContent = '';
+    st.className = 'status';
+    openModal($('#pairModal'));
+  }
+
+  function bindControls() {
+    $$('.seg button').forEach(btn => {
+      btn.addEventListener('click', () => setMode(btn.dataset.mode));
+    });
+    $('#period').addEventListener('change', e => setPeriod(+e.target.value));
+
+    $('#changeA').addEventListener('click', () => change('A'));
+    $('#changeB').addEventListener('click', () => change('B'));
+
+    $('#newPass').addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        change('A');
+      }
+    });
+
+    $('#copyPacket').addEventListener('click', async () => {
+      const text = $('#packet').value.trim();
+      if (!text) return setStatus('还没有同步口令。', true);
+      const ok = await copyText(text);
+      setStatus(ok ? '同步口令已复制。把它带到另一端。' : '复制失败，请手动选择。', !ok, ok);
+    });
+
+    $('#applyPacket').addEventListener('click', applyPacket);
+    $('#clearPacket').addEventListener('click', () => { $('#packet').value = ''; save(); });
+
+    $('#regen').addEventListener('click', regenerate);
+    $('#pairBtn').addEventListener('click', openPairModal);
+    $('#helpBtn').addEventListener('click', () => openModal($('#helpModal')));
+
+    $('#copyPair').addEventListener('click', async () => {
+      const text = $('#pairOut').value;
+      const ok = await copyText(text);
+      const st = $('#pairStatus');
+      st.textContent = ok ? '配对码已复制。' : '复制失败，请手动选择。';
+      st.className = `status ${ok ? 'good' : 'bad'}`;
+    });
+    $('#importPair').addEventListener('click', importPair);
+
+    $$('.modal').forEach(m => {
+      m.addEventListener('click', e => { if (e.target === m) closeModals(); });
+      m.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeModals));
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeModals();
+    });
+  }
+
+  /* ---------- 启动 ---------- */
+
+  async function boot() {
+    mountCards();
+    bindControls();
+
+    if (loadStored()) {
+      syncControls();
+      await refreshAll();
+      setStatus('已恢复本机保存的纠缠对。');
+    } else {
+      await makePair();
+      syncControls();
+      setStatus('两端共享同一颗 256 位种子；密码由种子和时钟各自算出。');
+    }
+
+    setInterval(tick, 100);
+    tick();
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

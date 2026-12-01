@@ -1,12 +1,12 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dotnet;
-using Npgsql;
+using eShop.Admin.AppHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.EventLog;
-using eShop.Admin.AppHost;
+using Npgsql;
 
 var builder = DistributedApplication.CreateBuilder(args);
 

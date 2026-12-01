@@ -1,0 +1,110 @@
+@page "/map"
+@layout Layout.WorkspaceLayout
+@inject WebWorkspaceContext Workspace
+@inject IConfiguration Configuration
+@inject IHttpClientFactory Clients
+
+<PageTitle>街图 | 街商汇</PageTitle>
+<link rel="stylesheet" href="/festival/style.css" /><script src="/js/festival-interactions.js" defer></script>
+<link rel="stylesheet" href="/map/calendar.css" /><script src="/map/calendar.js" defer></script>
+<div class="workspace-page street-map-page" data-street-map data-mode="discover" data-lat="@Latitude" data-lng="@Longitude" data-focus-shop="@(focused?.Id??0)">
+    @if(focused is not null){<p class="workspace-muted">正在查看：@focused.Name · @focused.Address（店铺位置）</p>}
+    @if(focusError is not null){<p role="alert" class="workspace-alert">@focusError</p>}
+    <div class="street-map-banner-context">
+        @{var calendar=festivalDisplay;var beijing=calendar.ServerNow.ToOffset(TimeSpan.FromHours(8));}
+        <div class="street-map-banner-meta">
+            <div class="street-map-place-weather"><button type="button" class="street-map-banner-place" data-banner-place data-community-picker data-community-endpoint="/map/communities" title="点击查看附近平台小区"><span aria-hidden="true">⌖</span><span data-banner-place-name>位置待确认</span><span aria-hidden="true">⌄</span></button><button type="button" data-community-weather data-weather-endpoint="/map/communities/{id}/weather" hidden></button></div>
+            <button type="button" data-street-calendar data-calendar-endpoint="/map/calendar/month"><time data-banner-clock datetime="@calendar.ServerNow.ToString("O")" title="公历日期 · 北京时间"><span class="street-map-time-full" data-banner-time-full>公历 @beijing.ToString("yyyy-MM-dd ddd HH:mm",System.Globalization.CultureInfo.GetCultureInfo("zh-CN"))</span><span class="street-map-time-compact" data-banner-time-compact>公历 @beijing.ToString("MM/dd HH:mm")</span></time></button>
+            <span class="street-map-banner-festival" data-banner-festival><FestivalCreative Festival="calendar.Festival" DaysLeft="@(calendar.DaysLeft??0)" /></span>
+        </div>
+        <div id="street-map-location-detail" class="street-map-banner-location-detail" data-banner-place-detail hidden>尚未确认当前位置。</div>
+    </div>
+    <section class="street-map-discovery-banner @(festivalDisplay.Festival?.ChangeStreetScene==true?"festival-street-theme theme-"+festivalDisplay.Festival.Theme:"")" data-festival-decor="@(festivalDisplay.Festival?.ChangeStreetScene==true?eShop.Festivals.PlatformFestivalRules.Glyph(festivalDisplay.Festival.Icon)+"　✦":"")" aria-label="本地生活探索">
+        <img class="street-map-discovery-backdrop" src="/images/street-discovery-neighborhood-v1.png" alt="" aria-hidden="true" fetchpriority="high" />
+        <h1>看看身边有什么新鲜事</h1>
+        <form class="street-map-customer-search" data-map-shop-search-form>
+        <input id="map-shop-keyword" data-map-shop-keyword type="search" aria-label="搜索附近店铺" maxlength="80" placeholder="想找什么？输入商品、店名、分类或抽奖" />
+        <button type="submit" class="workspace-button street-map-search-submit" aria-label="搜索附近" title="搜索附近"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg></button>
+        </form>
+    </section>
+    <span data-map-location-status hidden>当前位置尚未确认。</span>
+    <div class="street-map-layout">
+        <section class="street-map-surface" aria-label="店铺地图">
+            <div id="street-map-canvas" tabindex="0" aria-label="可拖动、缩放的店铺地图"></div>
+            <div class="street-map-scenes" data-map-scenes role="group" aria-label="发现身边的新鲜事，重复点击可取消筛选">
+                <button type="button" data-map-scene="new-shops" aria-pressed="false" title="查看新店，再次点击显示全部">新店</button>
+                <button type="button" data-map-scene="daily" aria-pressed="false" title="查看优惠，再次点击显示全部">优惠</button>
+                <button type="button" data-map-scene="lottery" aria-pressed="false" title="查看抽奖，再次点击显示全部">抽奖</button>
+                <button type="button" data-map-scene="special" aria-pressed="false" title="查看特色，再次点击显示全部">特色</button>
+            </div>
+            <details class="street-map-help">
+                <summary aria-label="图标与定位说明" title="图标与定位说明"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.7-2.5 2-2.5 3.5" /><circle cx="12" cy="16.5" r=".8" fill="currentColor" stroke="none" /></svg></summary>
+                <div class="street-map-help-panel">
+                    <p class="workspace-muted">进入街图后会尝试获取当前位置，请按浏览器提示允许定位。可拖动地图浏览其他区域，或点击地图上的定位图标重新定位。休息中的店铺仍可下单，营业后处理。</p>
+                    <div class="street-map-legend" aria-label="街商汇店铺图钉图例">
+                        <span><img src="/icons/map-pin-brand.svg" alt="" />街商汇 · 营业中</span>
+                        <span><img class="rest" src="/icons/map-pin-brand.svg" alt="" />休息中，仍可下单</span>
+                        <span><b>促</b>有促销，在店铺卡片中展开查看</span>
+                        <span><img src="/icons/map-pin-captain.svg" alt="" />小区团长服务点</span>
+                    </div>
+                </div>
+            </details>
+            <button type="button" class="workspace-button street-map-locate" data-map-locate-shortcut title="重新定位当前位置" aria-label="重新定位当前位置" disabled>◎</button>
+            <button type="button" class="street-map-directory-toggle" data-map-directory-toggle aria-controls="street-map-directory" aria-expanded="true" aria-label="收起店铺栏" title="收起店铺栏">›</button>
+            <p class="street-map-loading" data-map-loading role="status">正在加载地图…</p>
+        </section>
+        <div class="street-map-directory-resizer" data-map-directory-resizer role="separator" tabindex="0" aria-orientation="vertical" aria-label="调整店铺栏宽度，左右方向键调整" aria-valuemin="240" aria-valuemax="600" aria-valuenow="360"></div>
+        <section id="street-map-directory" class="street-map-directory" aria-label="当前地图范围的店铺">
+            <div class="street-map-results"><h2 data-map-results-title>附近的新鲜事</h2><button type="button" class="workspace-button" data-map-refresh>刷新附近</button></div>
+            <div data-map-discovery-section><p data-map-discovery-status role="status">定位后，看看附近店铺有什么新内容…</p><div data-map-discovery-shops></div><p class="workspace-muted">先看当前已加载店铺的近期内容；可加载更多店铺或调整范围。具体活动在店铺卡片中展开，购买抽奖不代表免费参与。</p></div>
+            <div data-map-shop-section hidden>
+            <p data-map-status role="status">正在读取当前区域店铺…</p>
+            <div data-map-shops></div>
+            <button type="button" class="workspace-button" data-map-more hidden>加载更多店铺</button>
+            </div>
+            <button type="button" class="workspace-button" data-map-discovery-more hidden>看看更多附近店铺</button>
+            <div data-map-office-section hidden>
+            <p data-map-office-status role="status">定位后读取本区域服务点…</p>
+            <div data-map-offices></div>
+            </div>
+        </section>
+    </div>
+    @if (state.SignedIn)
+    {
+        <template data-map-shop-form>
+            <form action="/context/shop" method="post" data-enhance="false"><AntiforgeryToken /><input type="hidden" name="kind" value="browse" />
+                <input type="hidden" name="shopId" value="0" /><input type="hidden" name="returnUrl" value="/" />
+                <button type="submit" class="workspace-button primary">逛这家店</button>
+            </form>
+        </template>
+    }
+    <noscript><p class="workspace-alert">请启用 JavaScript 查看地图和附近店铺。</p></noscript>
+</div>
+@code {
+    [SupplyParameterFromQuery(Name="shop")]public int? FocusShop{get;set;}
+    private WebPublicShopCard? focused;
+    private string? focusError;
+    private WebWorkspace state = new();
+    private eShop.Festivals.FestivalDisplay festivalDisplay=eShop.Festivals.PlatformFestivalRules.Display([],DateTimeOffset.UtcNow);
+    private (double Latitude, double Longitude) Center => EShop.Maui.Amap.CoordinateConverter.Wgs84ToGcj02(
+        Coordinate(focused?.Latitude??state.BrowseShop?.Latitude, "WebMap:DefaultLatitude", 30.248, 90),
+        Coordinate(focused?.Longitude??state.BrowseShop?.Longitude, "WebMap:DefaultLongitude", 120.1675, 180));
+    private string Latitude => Center.Latitude.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+    private string Longitude => Center.Longitude.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+    private double Coordinate(double? selected, string key, double fallback, int limit)
+    {
+        var value = selected ?? (double.TryParse(Configuration[key], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var configured) ? configured : fallback);
+        return double.IsFinite(value) && Math.Abs(value) <= limit ? value : fallback;
+    }
+    protected override async Task OnInitializedAsync(){
+        state=await Workspace.GetAsync();
+        festivalDisplay=await WebFestivalCalendar.Read(Clients);
+        if(FocusShop is >0){
+            try{
+                var card=await WebPublicCards.ReadAsync<WebPublicShopCard>(Clients,$"api/public/cards/shops/{FocusShop.Value}");
+                if(card?.Latitude is {} lat&&card.Longitude is {} lng&&double.IsFinite(lat)&&double.IsFinite(lng)&&Math.Abs(lat)<=90&&Math.Abs(lng)<=180&&(lat!=0||lng!=0))focused=card;
+                else focusError="该店暂未公开或尚未设置地图位置，可在公开店铺目录中查看。";
+            }catch(Exception e)when(e is WebWorkspaceException or HttpRequestException or TaskCanceledException){focusError="暂时无法读取该店位置，请刷新重试。";}
+        }
+    }
+}

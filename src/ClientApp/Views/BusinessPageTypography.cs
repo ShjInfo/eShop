@@ -13,6 +13,11 @@ internal static class BusinessPageTypography
     internal static Label Title(string text,string id=null)=>Create(text,id,TitleSize,false,SemanticHeadingLevel.Level1);
     internal static Label Section(string text,string id=null)=>Create(text,id,SectionSize,true,SemanticHeadingLevel.Level2);
     internal static Label Body(string text,string id=null)=>Create(text,id,BodySize,false);
+    internal static void ApplyPageTitle(ContentPage page)
+    {
+        NavigationPage.SetTitleView(page,Title(page.Title));
+        Shell.SetTitleView(page,Title(page.Title));
+    }
 
     private static Label Create(string text,string id,double size,bool bold,SemanticHeadingLevel heading=SemanticHeadingLevel.None)
     {

@@ -8,6 +8,11 @@ public partial class LoginView
     {
         BindingContext = _viewModel = viewModel;
         InitializeComponent();
+        TaskPageNavigation.Attach(this,"取消登录","//Main/Map",fullscreen:false,mayLeave:()=>
+        {
+            if (viewModel.IsBusy) throw new InvalidOperationException("认证请求正在处理，请稍后再取消。");
+            viewModel.ClearAuthenticationDraft(); return Task.FromResult(true);
+        },fallbackAction:AuthenticationPageNavigation.ReturnToBrowsingAsync,backIconOnly:true);
     }
 
     protected override void OnAppearing()

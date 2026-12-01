@@ -31,9 +31,9 @@
         <key>NSMicrophoneUsageDescription</key>
         <string>为私信录制语音附件，仅在点击开始录音后使用麦克风。</string>
         <key>NSCameraUsageDescription</key>
-        <string>使用相机扫描商品条码、二维码，或拍摄私信照片。</string>
+        <string>使用相机扫描商品条码、二维码，拍摄私信照片或小账本凭据。</string>
         <key>NSPhotoLibraryUsageDescription</key>
-        <string>允许从相册选择头像。</string>
+        <string>允许从相册选择头像、照片或小账本凭据。</string>
         <key>NSLocationWhenInUseUsageDescription</key>
         <string>Can we use your location when your app is being used?</string>
         <key>NSAppTransportSecurity</key>    

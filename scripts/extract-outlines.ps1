@@ -62,3 +62,10 @@ function Export-Outline {
 $cnText = [string]::Concat([char]0x8857, [char]0x5546, [char]0x6C47)
 Export-Outline -Text $cnText -Style ([System.Drawing.FontStyle]::Bold) -FileName 'outline-cn.json'
 Export-Outline -Text 'JIESHANGHUI  LOCAL MARKET' -Style ([System.Drawing.FontStyle]::Regular) -FileName 'outline-en.json'
+
+$tagline = [string]::Concat(
+    [char]0x6377, [char]0x5C1A, [char]0x6167, [char]0x20, [char]0x00B7, [char]0x20,
+    [char]0x5FEB, [char]0x6377, [char]0x20, [char]0x65F6, [char]0x5C1A, [char]0x20,
+    [char]0x667A, [char]0x6167
+)
+Export-Outline -Text $tagline -Style ([System.Drawing.FontStyle]::Regular) -FileName 'outline-tagline.json'

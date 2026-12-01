@@ -21,77 +21,30 @@ public sealed class EscPosReceiptRenderer : IReceiptRenderer
 
     public byte[] Render(PosReceipt receipt)
     {
-        ArgumentNullException.ThrowIfNull(receipt);
-        using var output = new MemoryStream();
-        Write(output, Initialise);
-        WriteLine(output, receipt.StoreName, center: true, bold: true);
-        if(!string.IsNullOrWhiteSpace(receipt.ShopAddress))WriteWrapped(output,receipt.ShopAddress);
-        WriteLine(output, receipt.OrderNumber, center: true);
-        if(receipt.ShiftId>0)WriteLine(output,$"班次 #{receipt.ShiftId}",center:true);
-        WriteLine(output, $"{receipt.TerminalName} / {receipt.CashierName}", center: true);
-        WriteLine(output, receipt.CreatedOnUtc.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)+" UTC", center: true);
-        WriteLine(output, new string('-', _options.Columns));
-        foreach (var line in receipt.Lines)
-        {
-            WriteWrapped(output, line.Name);
-            var quantity = $"{line.Quantity:0.###} x {line.UnitPrice:0.00}";
-            WritePair(output, quantity, line.Amount.ToString("0.00", CultureInfo.InvariantCulture));
-            if (line.Discount > 0)
-                WritePair(output, "折扣", "-" + line.Discount.ToString("0.00", CultureInfo.InvariantCulture));
-        }
-        WriteLine(output, new string('-', _options.Columns));
-        WritePair(output, "小计", receipt.Subtotal.ToString("0.00", CultureInfo.InvariantCulture));
-        if (receipt.Discount > 0)
-            WritePair(output, "优惠", "-" + receipt.Discount.ToString("0.00", CultureInfo.InvariantCulture));
-        WritePair(output, "税额", receipt.Tax.ToString("0.00", CultureInfo.InvariantCulture));
-        WritePair(output, "合计", receipt.Total.ToString("0.00", CultureInfo.InvariantCulture), bold: true);
-        foreach (var payment in receipt.Payments)
-        {
-            var label = payment.Method switch
-            {
-                PosPaymentMethod.Cash => "现金",
-                PosPaymentMethod.BankCard => "银行卡",
-                _ => payment.Reference is null ? "聚合扫码" : "手工扫码"
-            };
-            WritePair(output, label, payment.Amount.ToString("0.00", CultureInfo.InvariantCulture));
-            if (!string.IsNullOrWhiteSpace(payment.Reference))
-                WriteLine(output, "参考号 " + payment.Reference);
-        }
-        if(receipt.Received is { } received)WritePair(output,"实收",received.ToString("0.00",CultureInfo.InvariantCulture));
-        WritePair(output, "找零", receipt.Change.ToString("0.00", CultureInfo.InvariantCulture));
-        if(receipt.RefundedAmount>0)WritePair(output,"累计退款",receipt.RefundedAmount.ToString("0.00",CultureInfo.InvariantCulture));
-        if (!string.IsNullOrWhiteSpace(receipt.MemberCode))
-            WriteLine(output, "会员 " + receipt.MemberCode);
-        if (receipt.PointsEarned != 0 || receipt.PointsBalance != 0)
-            WritePair(output, "本单积分 / 余额", $"{receipt.PointsEarned} / {receipt.PointsBalance}");
-        if (receipt.PointsRedeemed > 0)
-            WritePair(output, "抵扣积分", receipt.PointsRedeemed.ToString(CultureInfo.InvariantCulture));
-        if (!string.IsNullOrWhiteSpace(receipt.CouponCode))
-            WriteLine(output, "优惠券 " + receipt.CouponCode);
-        WriteLine(output, new string('-', _options.Columns));
-        if (!string.IsNullOrEmpty(receipt.ClaimCode))
-        {
-            WriteLine(output, "打开我的订单扫码认领", center: true);
-            WriteClaimQr(output, receipt.ClaimCode);
-            WriteWrapped(output, receipt.ClaimCode);
-        }
-        if(!string.IsNullOrWhiteSpace(receipt.ElectronicReceiptUrl))
-        {
-            WriteLine(output,"电子小票 · 扫码查看",center:true);
-            WriteClaimQr(output,receipt.ElectronicReceiptUrl);
-        }
-        WriteLine(output, "谢谢惠顾", center: true);
-        Write(output, Cut);
-        return output.ToArray();
+        var layout=PosReceiptPrintLayout.Create(receipt,_options);
+        return Render(layout);
     }
 
-    private static void WriteClaimQr(Stream output, string code)
+    public byte[] Render(PosReceiptPrintLayout layout)
     {
-        var payload = Encoding.ASCII.GetBytes(code);
+        if(layout.PaperWidth!=_options.PaperWidth||layout.EncodingName!=_options.EncodingName)
+            throw new ArgumentException("打印预览与设备纸宽或编码不一致。");
+        using var output=new MemoryStream();Write(output,Initialise);
+        foreach(var element in layout.Elements)
+        {
+            if(element.Kind==PosReceiptElementKind.Qr)WriteClaimQr(output,element.Text,element.QrModuleSize);
+            else WriteTextLine(output,element);
+        }
+        Write(output,[0x1B,0x64,3]); // Feed below the final line before cutting.
+        Write(output,Cut);return output.ToArray();
+    }
+    private static void WriteClaimQr(Stream output, string code,int moduleSize)
+    {
+        var payload = Encoding.UTF8.GetBytes(code);
         var size = payload.Length + 3;
         Write(output, [0x1B, 0x61, 1]); // Center the QR symbol.
         Write(output, [0x1D, 0x28, 0x6B, 4, 0, 49, 65, 50, 0]); // QR model 2.
-        Write(output, [0x1D, 0x28, 0x6B, 3, 0, 49, 67, 5]); // Module size.
+        Write(output, [0x1D, 0x28, 0x6B, 3, 0, 49, 67, (byte)moduleSize]); // Module size.
         Write(output, [0x1D, 0x28, 0x6B, 3, 0, 49, 69, 49]); // ECC M.
         Write(output, [0x1D, 0x28, 0x6B, (byte)size, (byte)(size >> 8), 49, 80, 48]);
         Write(output, payload);
@@ -100,46 +53,17 @@ public sealed class EscPosReceiptRenderer : IReceiptRenderer
 
     public static byte[] OpenCashDrawer() => DrawerPulse;
 
-    private void WritePair(Stream output, string left, string right, bool bold = false)
+    private void WriteTextLine(Stream output,PosReceiptPrintElement element)
     {
-        var width = _options.Columns;
-        var leftWidth = DisplayWidth(left);
-        var rightWidth = DisplayWidth(right);
-        if (leftWidth + rightWidth + 1 > width)
-        {
-            WriteWrapped(output, left);
-            WriteLine(output, new string(' ', Math.Max(0, width - rightWidth)) + right, bold: bold);
-            return;
-        }
-        WriteLine(output, left + new string(' ', width - leftWidth - rightWidth) + right, bold: bold);
+        Write(output,[0x1B,0x61,(byte)element.Alignment]);
+        Write(output,[0x1B,0x45,(byte)(element.Bold?1:0)]);
+        Write(output,[0x1D,0x21,(byte)((element.DoubleHeight?1:0)|(element.DoubleWidth?16:0))]);
+        Write(output,_encoding.GetBytes(element.Text));Write(output,[0x0A]);
+        Write(output,[0x1D,0x21,0,0x1B,0x45,0,0x1B,0x61,0]);
     }
-
-    private void WriteWrapped(Stream output, string text)
-    {
-        foreach (var line in Wrap(text ?? "", _options.Columns))
-            WriteLine(output, line);
-    }
-
-    private void WriteLine(Stream output, string text, bool center = false, bool bold = false)
-    {
-        var line = text ?? "";
-        if (center)
-        {
-            var width = DisplayWidth(line);
-            if (width < _options.Columns)
-                line = new string(' ', (_options.Columns - width) / 2) + line;
-        }
-        if (bold)
-            Write(output, [0x1B, 0x45, 0x01]);
-        Write(output, _encoding.GetBytes(line));
-        Write(output, [0x0A]);
-        if (bold)
-            Write(output, [0x1B, 0x45, 0x00]);
-    }
-
     private static void Write(Stream output, ReadOnlySpan<byte> bytes) => output.Write(bytes);
 
-    internal static string[] Wrap(string text, int columns)
+    internal static string[] Wrap(string text, int columns,Encoding? encoding=null)
     {
         var lines = new List<string>();
         var line = new StringBuilder();
@@ -155,7 +79,7 @@ public sealed class EscPosReceiptRenderer : IReceiptRenderer
                 width = 0;
                 continue;
             }
-            var elementWidth = DisplayWidth(element);
+            var elementWidth = DisplayWidth(element,encoding);
             if (width > 0 && width + elementWidth > columns)
             {
                 lines.Add(line.ToString());
@@ -170,14 +94,14 @@ public sealed class EscPosReceiptRenderer : IReceiptRenderer
         return lines.ToArray();
     }
 
-    internal static int DisplayWidth(string text)
+    internal static int DisplayWidth(string text,Encoding? encoding=null)
     {
         var width = 0;
         var elements = StringInfo.GetTextElementEnumerator(text);
         while (elements.MoveNext())
         {
             var element = elements.GetTextElement();
-            width += element.Any(character => character is >= '\u1100' and <= '\uFFEF' or >= '\u2E80' and <= '\u9FFF')
+            width += encoding?.CodePage is 936 or 54936 ? (encoding.GetByteCount(element)>1?2:1) : element.Any(character => character is >= '\u1100' and <= '\uFFEF' or >= '\u2E80' and <= '\u9FFF')
                 ? 2
                 : 1;
         }

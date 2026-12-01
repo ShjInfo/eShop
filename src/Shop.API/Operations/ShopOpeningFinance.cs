@@ -12,6 +12,21 @@ public static partial class ShopOpeningStockService
     private static readonly string[] BalanceKinds = ["Receivable", "Payable", "AdvancePaid", "AdvanceReceived"];
     private static readonly string[] OtherKinds = ["DepositPaid", "DepositReceived", "AccruedExpense", "PrepaidExpense", "SettledExpense"];
 
+    public static async Task<string[]> OpeningPartiesAsync(NpgsqlConnection db,CancellationToken ct)
+        => (await db.QueryAsync<string>(new CommandDefinition("""
+            WITH history AS (
+                SELECT COALESCE(a.AfterJson->'Finance',a.AfterJson->'finance',a.AfterJson->'Detail',a.AfterJson->'detail','{}'::jsonb) f
+                FROM dbo.DocumentAudit a JOIN dbo.ShopInstance s ON s.Id=1 AND s.ShopInstanceKey=a.EntityId
+                WHERE a.EntityType IN ('InventoryOpeningDraft','ShopFinancialOpening') ORDER BY a.Id DESC LIMIT 200
+            ), names AS (
+                SELECT Name name FROM dbo.CatalogSupplier
+                UNION SELECT CustomerNumber FROM dbo.Customer WHERE CustomerNumber IS NOT NULL
+                UNION SELECT COALESCE(item->>'Party',item->>'party') FROM history
+                CROSS JOIN LATERAL jsonb_array_elements(
+                    COALESCE(f->'Balances',f->'balances','[]'::jsonb)||COALESCE(f->'OtherItems',f->'otherItems','[]'::jsonb)) item
+            ) SELECT DISTINCT trim(name) FROM names WHERE length(trim(name)) BETWEEN 1 AND 100 ORDER BY 1 LIMIT 1000
+            """,cancellationToken:ct))).ToArray();
+
     private static async Task<ShopOpeningFinance> ReadFinanceAsync(NpgsqlConnection db, NpgsqlTransaction tx,
         ShopOpeningFinance? stored, CancellationToken ct)
     {
@@ -70,6 +85,8 @@ public static partial class ShopOpeningStockService
             throw Invalid("资金金额无效，最多保留四位小数；账户不能重复。");
         var keys=new HashSet<Guid>();
         var references=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        long photoBytes=0;
+        var photoIds=new HashSet<Guid>();
         ShopOpeningMoneyLine CleanLine(ShopOpeningMoneyLine line,string[] kinds)
         {
             if(!kinds.Contains(line.Kind)||line.LineKey==Guid.Empty||!keys.Add(line.LineKey)||!Amount(line.Amount)
@@ -77,6 +94,24 @@ public static partial class ShopOpeningStockService
                 ||line.Reference.Length>100||line.Note?.Length>500||line.DueDate<new DateOnly(2000,1,1)
                 ||(line.Party+line.Reference+line.Note).Any(char.IsControl))
                 throw Invalid("请填写有效的项目类型、往来方、原单据编号和金额，明细键不得重复。");
+            if(line.AuxiliaryCode is not null && ShopOpeningAuxiliaries.Find(line.AuxiliaryCode)?.Kind!=line.Kind)
+                throw Invalid("辅助科目与项目类型不匹配，请重新选择。");
+            if(line.Photos is {Count:>3})throw Invalid("每项原单据最多保留3张照片。");
+            foreach(var photo in line.Photos??[])
+            {
+                if(photo is null||photo.Id==Guid.Empty||!photoIds.Add(photo.Id)||photo.Data is not {Length:>0}
+                    ||photo.Data.Length>ShopOpeningAuxiliaries.MaxPhotoBytes||string.IsNullOrWhiteSpace(photo.FileName)
+                    ||photo.FileName.Length>120||photo.FileName.Any(c=>char.IsControl(c)||c is '/' or '\\')
+                    ||photo.ContentType is not ("image/jpeg" or "image/png"))throw Invalid("原单据照片无效，仅支持每张不超过2 MB的JPEG或PNG图片。");
+                photoBytes+=photo.Data.Length;
+                if(photoBytes>ShopOpeningAuxiliaries.MaxDraftPhotoBytes)throw Invalid("本份期初草稿的照片合计不能超过8 MB。");
+                using var codec=SkiaSharp.SKCodec.Create(new MemoryStream(photo.Data,false));
+                if(codec is null||codec.Info.Width<=0||codec.Info.Height<=0||(long)codec.Info.Width*codec.Info.Height>16_000_000
+                    ||(photo.ContentType=="image/jpeg"?codec.EncodedFormat!=SkiaSharp.SKEncodedImageFormat.Jpeg:codec.EncodedFormat!=SkiaSharp.SKEncodedImageFormat.Png))
+                    throw Invalid("原单据照片格式或尺寸无效，请重新选择照片。");
+                using var bitmap=SkiaSharp.SKBitmap.Decode(photo.Data);
+                if(bitmap is null)throw Invalid("原单据照片无法读取，请重新选择。");
+            }
             if(line.Reference.Trim().Length>0&&!references.Add(line.Reference.Trim()))throw Invalid("同一原单据编号不能重复补录，请合并或按明确的分项编号录入。");
             if(line.Reference.Trim().Length>0&&finance.ExistingItems.Any(e=>string.Equals(e.Reference.Trim(),line.Reference.Trim(),StringComparison.OrdinalIgnoreCase)))
                 throw Conflict("该单据已在本系统中，请核对已有记录，不要再次补录。","opening_duplicate_balance");
@@ -88,7 +123,7 @@ public static partial class ShopOpeningStockService
 
     private static ShopOpeningFinanceSummary SummarizeFinance(ShopOpeningDraft draft,decimal stockCost,bool requireComplete)
     {
-        var f=draft.Finance??throw Conflict("请重新打开向导，补充资金和往来期初。","opening_finance_incomplete");
+        var f=(draft.Finance is null?null:EffectiveBridgeFinance(draft))??throw Conflict("请重新打开向导，补充资金和往来期初。","opening_finance_incomplete");
         f=ValidateFinanceDraft(f);
         if(requireComplete&&(!f.OrdersConfirmed||!f.FundsConfirmed||!f.BalancesConfirmed||!f.OtherConfirmed
             ||f.NoFunds!=f.Funds.All(l=>l.Amount==0)||f.NoBalances!=(f.Balances.Count==0)
@@ -118,6 +153,12 @@ public static partial class ShopOpeningStockService
         var live=await ReadFinanceAsync(db,tx,null,ct);
         if(draft.Finance is null||live.Fingerprint!=draft.Finance.Fingerprint)
             throw Conflict("资金账户、订单或往来款项已变化，请重新打开向导核对。","opening_finance_changed");
+        if(draft.Bridge is {} bridge)
+        {
+            var report=await BuildBridgeAsync(db,tx,draft,bridge.Input,true,ct);
+            if(!report.Eligible)throw BridgeConflict(string.Join("；",report.Blockers));
+            return;
+        }
         // Opening balances belong to a period boundary. Never layer them over posted business in that period.
         if(draft.OpeningDate.Day!=1)
             throw Conflict("含财务期初时，请以启用月份的1日作为期初日期，避免与当月业务重复计算。","opening_finance_date");
@@ -140,13 +181,17 @@ public static partial class ShopOpeningStockService
     private static async Task ApplyFinanceAsync(NpgsqlConnection db,NpgsqlTransaction tx,ShopOpeningDraft draft,
         ShopOpeningResult result,Guid shopKey,Guid actor,CancellationToken ct)
     {
-        var f=draft.Finance!;
+        var f=EffectiveBridgeFinance(draft);
         // Lock all accounts in a stable order; the shop's exclusive opening lock already excludes normal writes.
         await db.ExecuteAsync(new CommandDefinition("SELECT Id FROM dbo.FundAccount ORDER BY Id FOR UPDATE",transaction:tx,cancellationToken:ct));
         foreach(var line in f.Funds)
         {
-            var delta=line.Amount!.Value-line.CurrentBalance;
-            if(delta!=0)await ShopFunds.PostOpeningAsync(db,tx,actor,shopKey,line.AccountId,delta,ct);
+            var recorded=draft.Bridge is null?line.CurrentBalance:await db.ExecuteScalarAsync<decimal>(new CommandDefinition(
+                "SELECT COALESCE(sum(CASE Direction WHEN 1 THEN Amount ELSE -Amount END),0) FROM dbo.FundTransaction WHERE FundAccountId=@id AND OccurredOnUtc<@boundary",
+                new{id=line.AccountId,boundary=BridgeBoundary(draft.OpeningDate)},tx,cancellationToken:ct));
+            var delta=line.Amount!.Value-recorded;
+            if(delta!=0)await ShopFunds.PostOpeningAsync(db,tx,actor,shopKey,line.AccountId,delta,ct,
+                draft.Bridge is null?null:BridgeBoundary(draft.OpeningDate));
         }
         var periodId=await db.ExecuteScalarAsync<long>(new CommandDefinition("""
             INSERT INTO dbo.AccountingPeriod(Year,Month) VALUES(@year,@month)
@@ -166,7 +211,8 @@ public static partial class ShopOpeningStockService
                 "Receivable"=>("1122",true),"Payable"=>("220202",false),"AdvancePaid"=>("1123",true),
                 "AdvanceReceived"=>("2203",false),"DepositPaid"=>("1221",true),"DepositReceived"=>("2241",false),
                 "AccruedExpense"=>("2241",false),"PrepaidExpense"=>("1123",true),_=>("",true)};
-            if(code!="")Add(code,line.Party,(line.Amount??0)*(debit?1:-1),$"{line.Reference} {line.Note}".Trim());
+            var auxiliary=ShopOpeningAuxiliaries.Find(line.AuxiliaryCode);
+            if(code!="")Add(code,line.Party,(line.Amount??0)*(debit?1:-1),$"{auxiliary?.Code} {auxiliary?.Name} {line.Reference} {line.Note}".Trim());
         }
         // Net assets are explicitly confirmed by the owner, never silently filled as an unexplained income.
         Add("3999","",-(f.Equity??0),"店主确认的启用前净资产结转，资本与留存收益待会计细分");

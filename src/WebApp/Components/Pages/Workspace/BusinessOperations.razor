@@ -1,0 +1,95 @@
+@page "/operations/work/{Module}"
+@attribute [Authorize]
+@layout Layout.OperationsLayout
+@using eShop.WebApp.Services.Operations
+@using System.Text.Json.Nodes
+@inject WebOperationService Service
+@inject WebOperationLookups LookupService
+@inject IHttpContextAccessor Http
+
+<PageTitle>@(page?.Module.Title??"经营业务") | 街商汇</PageTitle>
+@if(Module=="pos"&&(View is null or "session")&&Action is null){
+    <PosWorkspace Page="page" Error="@error" />
+}else{
+<article class="operations-business">
+    <header class="workspace-page-heading"><h1>@(page?.Module.Title??"经营业务")</h1><a href="/operations">返回经营</a></header>
+    @if(error is not null){<p role="alert" class="workspace-alert">@error</p>}
+    @if(page is not null){
+        <p class="workspace-muted">@(page.Scope.Store.ShopName) @if(page.Module.TenantStateRequired){<span> · @Mode</span>}</p>
+        @if(Module=="opening"&&page.Scope.Role=="Owner"){<OperationAiGuidance Scope="page.Scope" Scene="@(page.View.Key=="bridge"?"bridge":"review")" />}
+        @if(Module=="vouchers"&&Guid.TryParse(page.Id,out var aiVoucher)&&page.Scope.Role is "Owner" or "Accountant"){<OperationAiGuidance Scope="page.Scope" Scene="voucher-correction" Voucher="aiVoucher" />}
+        <nav class="operation-tabs" aria-label="查询范围">@foreach(var view in page.Module.Views.Where(v=>v.Roles is null||v.Roles.Contains(page.Scope.Role,StringComparer.Ordinal))){<a href="@WebOperationCatalog.Url(Module,view.Key)" aria-current="@(view.Key==page.View.Key?"page":null)">@view.Title</a>}</nav>
+        <form method="get" action="@WebOperationCatalog.Url(Module)" class="operation-filters"><input type="hidden" name="view" value="@(page.View.Key)" />
+            @foreach(var key in page.View.Filters??[]){<label>@WebOperationText.Label(key)<input name="@key" type="@(key is "from" or "to" or "day" or "asOf"?"date":key.EndsWith("Id",StringComparison.Ordinal)||key is "year" or "month" or "status" or "paymentStatus" or "deliveryStatus"?"number":key is "lowStock" or "includeClosed"?"checkbox":"search")" value="@(key is "lowStock" or "includeClosed"?"true":page.Filters.GetValueOrDefault(key))" checked="@(key is "lowStock" or "includeClosed"&&page.Filters.GetValueOrDefault(key)=="true")" /></label>}
+            <button class="workspace-button" type="submit">查询</button>
+        </form>
+        @if(!string.IsNullOrWhiteSpace(page.Id)){<p><a href="@WebOperationCatalog.Url(Module,page.View.Key)">返回列表</a> · 当前记录 @(page.Id)</p>}
+        @if(Summary is not null){<OperationFacts Value="Summary" />}
+        <OperationFacts Value="Rows??page.Data" SelectUrl="@(page.Id is null&&(page.View.Detail is not null||page.Module.Actions.Any(a=>a.Selected))?PageUrl(PageNumber)+"&id=":null)" IdField="@(page.View.IdField)" />
+        @if(Module=="reports"||Module=="inventory-reports"&&page.View.Key=="expiry"){
+            <nav class="operation-actions" aria-label="导出当前报表">@foreach(var format in Module=="reports"?new[]{"csv","xlsx","pdf"}:new[]{"csv","xlsx"}){<a class="workspace-button" href="@FileUrl("export",format)">下载 @format.ToUpperInvariant()</a>}</nav>
+        }
+        @if(Module=="pos"&&page.View.Key=="receipt"&&page.Id is not null){<a class="workspace-button" href="@FileUrl("receipt")">下载购物小票</a>}
+        @if(Module=="pos-shifts"&&page.View.Key=="day"){<a class="workspace-button" href="@FileUrl("export")">下载收银营业日报</a>}
+        @if(Module=="pos"&&page.View.Key=="session"&&page.Data?["shift"]?["id"] is {} checkoutShift){<a class="workspace-button" href="@($"/operations/work/pos?view=checkouts&shiftId={checkoutShift}")">查看本班客户购物清单</a>}
+        @if(Module=="pos"&&selectedAction?.Key=="member"){<p class="workspace-alert">仅在客户自愿加入本店会员且已具有有效平台身份时办理；识别会员码、购物和用券不会自动入会。</p>}
+        @if(Module=="backups"){<a class="workspace-button" href="@FileUrl("key")">下载本店恢复密钥</a><p class="workspace-muted">请单独妥善保存恢复密钥，确认已保存后再标记。</p>}
+        @if(Module=="opening"){<a class="workspace-button" href="@FileUrl("export","csv")">导出期初库存</a>}
+        @if(Module=="payment-qrs"&&page.Id is not null){<a class="workspace-button" href="@FileUrl("image")">查看收款码图片</a>}
+        @if(Module=="vouchers"&&page.Id is not null){
+            <a class="workspace-button" href="@($"/operations/work/voucher-corrections?view=corrections&voucherKey={Uri.EscapeDataString(page.Id)}")">查看更正记录</a>
+            @if(page.Data?["documents"] is JsonArray documents){@foreach(var document in documents){<a class="workspace-row" href="@(FileUrl("document")+"&document="+document?["documentKey"])">下载原单资料 · @document?["fileName"]</a>}}
+        }
+        @if(Module=="pos-shifts"&&page.View.Key=="session"&&page.Data?["shift"]?["id"] is {} activeShift){<a class="workspace-button" href="@($"/operations/work/pos-shifts?view=shift&shiftId={activeShift}")">班次汇总与交班</a>}
+        @if(Module is "catalog" or "promotions"&&int.TryParse(page.Id,out var imageProduct)){<a class="workspace-button" href="@($"/operations/products?product={imageProduct}")">编辑商品图片</a>}
+        @if(Module=="catalog"&&page.Id is not null){<a class="workspace-button" href="@($"/operations/work/expiry-settings?productId={page.Id}")">设置商品效期</a>}
+        @if(Module=="purchases"&&page.Id is not null){<a class="workspace-button" href="@($"/operations/work/receipts?parentId={page.Id}")">本单收货记录</a>}
+        @if(WebInventoryPrinting.Supports(Module)&&page.Id is not null){<a class="workspace-button" href="@($"/operations/print/{Module}?view={page.View.Key}&id={Uri.EscapeDataString(page.Id)}")">打印单据／商品标签</a>}
+        @if(Module=="receipts"&&page.Id is not null){<a class="workspace-button" href="@($"/operations/work/purchase-returns?parentId={page.Id}")">本单退货记录</a>}
+        @if(Module=="suppliers"&&page.Id is not null&&page.Data?["documents"] is JsonArray supplierDocuments){@foreach(var file in supplierDocuments){<a class="workspace-row" href="@FileUrl(file?["kind"]?.ToString()??"")">下载 · @file?["fileName"]</a>}}
+        @if(page.Data is null){<p class="workspace-muted">请填写上方的查询条件后查询。</p>}
+        @if(page.Id is null&&Rows is not null&&page.Data is JsonObject){<div class="operation-paging">@if(PageNumber>0){<a href="@PageUrl(PageNumber-1)">上一页</a>}<span>第 @(PageNumber+1) 页</span>@if(HasNext){<a href="@PageUrl(PageNumber+1)">下一页</a>}</div>}
+        <div class="operation-actions">
+            @foreach(var action in page.Module.Actions.Where(a=>WebOperationService.CanWrite(page.Scope,a,page.View.Key)&&(!a.Selected||page.Id is not null)))
+            {
+                if(Module=="vouchers"&&action.Key=="create")
+                {
+                    <a class="workspace-button primary" href="/operations/work/vouchers/new">填制凭证</a>
+                }
+                else
+                {
+                    <a class="workspace-button" href="@ActionUrl(action)">@action.Title</a>
+                }
+            }
+        </div>
+        @if(selectedAction is not null&&token is not null){
+            <section class="workspace-panel"><h2>@selectedAction.Title</h2>
+                <form action="@($"/operations/work/{Module}/review")" method="post" enctype="multipart/form-data" data-enhance="false" class="operation-form"><AntiforgeryToken /><input type="hidden" name="Token" value="@token" />
+                    <CascadingValue Value="lookups" Name="OperationLookups">@foreach(var field in schema){<OperationField Field="field" Value="baseline?[field.Name]" Prefix="@("body."+field.Name)" />}</CascadingValue>
+                    <p class="workspace-muted">本次先核对内容，下一步确认后才提交。</p><button class="workspace-button primary" type="submit">核对并继续</button>
+                </form>
+            </section>
+        }
+    }
+</article>
+}
+@code{
+    [Parameter]public string Module{get;set;}="";
+    [SupplyParameterFromQuery(Name="view")]public string? View{get;set;}
+    [SupplyParameterFromQuery(Name="id")]public string? Id{get;set;}
+    [SupplyParameterFromQuery(Name="action")]public string? Action{get;set;}
+    private WebOperationPage? page;private string? error;private WebOperationAction? selectedAction;private string? token;private WebOperationField[] schema=[];private JsonObject? baseline;
+    private IReadOnlyDictionary<string,WebOperationOption[]> lookups=new Dictionary<string,WebOperationOption[]>();
+    private JsonArray? Rows=>page?.Id is not null?null:page?.Data as JsonArray??(page?.Data as JsonObject)?["data"] as JsonArray??(page?.Data as JsonObject)?["items"] as JsonArray;
+    private JsonObject? Summary=>Rows is not null&&page?.Data is JsonObject data?new JsonObject(data.Where(p=>p.Value is JsonValue&&p.Key is not("pageIndex" or "pageSize" or "count" or "total" or "totalCount" or "hasMore" or "hasNext")).Select(p=>KeyValuePair.Create(p.Key,p.Value?.DeepClone()))):null;
+    private bool HasNext{get{var data=page?.Data as JsonObject;if(bool.TryParse(data?["hasNext"]?.ToString()??data?["hasMore"]?.ToString(),out var more))return more;if(long.TryParse((data?["count"]??data?["total"]??data?["totalCount"])?.ToString(),out var total))return total>(PageNumber+1)*20;return Rows?.Count>=20;}}
+    private int PageNumber=>int.TryParse(page?.Filters.GetValueOrDefault("pageIndex"),out var p)?p:0;
+    private string FileUrl(string kind,string? format=null)=>$"/operations/work/{Module}/file/{kind}?view={Uri.EscapeDataString(page!.View.Key)}"+(page.Id is null?"":"&id="+Uri.EscapeDataString(page.Id))+"&"+string.Join("&",page.Filters.Where(p=>p.Key is not("shop" or "view" or "id")).Select(p=>Uri.EscapeDataString(p.Key)+"="+Uri.EscapeDataString(p.Value)))+(format is null?"":"&format="+format);
+    private string Mode=>page?.Scope.WriteMode switch{0=>"正常经营",1=>"期初设置中",2=>"只读维护",_=>"由后端核验本店状态"};
+    private string PageUrl(int index)=>WebOperationCatalog.Url(Module,page!.View.Key)+"&"+string.Join("&",page.Filters.Where(p=>p.Key is not("page" or "pageIndex" or "pageSize")).Select(p=>Uri.EscapeDataString(p.Key)+"="+Uri.EscapeDataString(p.Value)))+"&page="+index;
+    private string ActionUrl(WebOperationAction action)=>WebOperationCatalog.Url(Module,page!.View.Key,action.Selected?page.Id:null)+"&action="+action.Key+"&page="+PageNumber+"&"+string.Join("&",page.Filters.Where(p=>p.Key is not("page" or "pageIndex" or "pageSize")).Select(p=>Uri.EscapeDataString(p.Key)+"="+Uri.EscapeDataString(p.Value)));
+    protected override async Task OnInitializedAsync(){
+        try{page=await Service.Read(Module,View,Id,Http.HttpContext!.Request.Query);if(Action is not null){selectedAction=page.Module.Actions.SingleOrDefault(a=>a.Key==Action)??throw new KeyNotFoundException("没有此业务操作。");if(!WebOperationService.CanWrite(page.Scope,selectedAction,page.View.Key))throw new WebWorkspaceException(System.Net.HttpStatusCode.Forbidden,"当前状态或岗位不能办理此操作。");token=await Service.FormTokenAsync(page,selectedAction);baseline=JsonNode.Parse(Service.Inspect(token).Body)!.AsObject();schema=WebOperationService.Schema(selectedAction,page.Scope);lookups=await LookupService.Load(page,schema);}}
+        catch(Exception e)when(e is WebWorkspaceException or HttpRequestException or TaskCanceledException or KeyNotFoundException){error=e is HttpRequestException or TaskCanceledException?"本店业务暂时无法读取，请稍后刷新。":e.Message;selectedAction=null;}
+    }
+}

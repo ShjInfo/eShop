@@ -1,6 +1,7 @@
 namespace eShop.Platform.AI;
 
 public sealed record OpeningAiQuestion(Guid RequestId,string Field,string Question,string? CurrentValue=null,Guid? VoucherKey=null);
+public sealed record PersonalLedgerAiQuestion(Guid RequestId,string Scene,string Question);
 public sealed record GuidanceRule(string Id,string Title,string Text,string Source);
 public sealed record AiTokenUsage(long InputTokens,long CachedInputTokens,long OutputTokens);
 public sealed record AiPriceSnapshot(string Version,decimal InputPerMillion,decimal CachePerMillion,decimal OutputPerMillion,string Currency="CNY");

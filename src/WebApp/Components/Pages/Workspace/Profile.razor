@@ -1,0 +1,37 @@
+@page "/profile"
+@layout Layout.ProfileLayout
+@inject WebWorkspaceContext Workspace
+
+<PageTitle>我的 | 街商汇</PageTitle>
+<div class="workspace-page">
+    @if (!state.SignedIn)
+    {
+        <section class="workspace-panel workspace-welcome">
+            <WorkspaceIcon Name="profile" />
+            <h2>欢迎来到街商汇</h2>
+            <p>登录后管理个人资料、查看消费记录和私信。</p>
+            <a class="workspace-button primary" href="/user/login?returnUrl=%2Fprofile" data-enhance-nav="false">登录账号</a>
+        </section>
+    }
+    else if (state.BrowseShop is null)
+    {
+        <div class="profile-consumption">
+            <TodayLifeTips />
+            <ConsumptionCalendar />
+            <NextMonthConsumptionPlan />
+        </div>
+    }
+    else
+    {
+            <section class="workspace-panel">
+                <h2>@(state.BrowseShop is {} shop?$"{shop.Name} · 我的消费":"我的消费")</h2>
+                <p class="workspace-muted">@(state.BrowseShop is not null?"购物车、订单、积分和券包均属于当前店铺。退店后保留账号登录。":"从我的菜单查看消费记录，或管理个人资料与收货地址。")</p>
+                @if(state.BrowseShop is {} current){<a class="workspace-button" href="@($"/?shop={current.Id}")">本店主页</a>}
+            </section>
+    }
+</div>
+
+@code {
+    private WebWorkspace state = new();
+    protected override async Task OnInitializedAsync()=>state=await Workspace.GetAsync();
+}

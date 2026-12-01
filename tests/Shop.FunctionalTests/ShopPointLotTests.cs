@@ -10,7 +10,7 @@ public sealed partial class ShopOperationsRouteTests
     public Task OnlinePointsSpendEarliestLotAndRejectDoubleSpend() => WithShopsAsync(async fixture =>
     {
         await using var db = new NpgsqlConnection(fixture.FirstShop);
-        var account = await db.ExecuteScalarAsync<long>("INSERT INTO dbo.MemberPointAccount(MemberCode) VALUES('F6-TEST') RETURNING Id");
+        var account = await db.ExecuteScalarAsync<long>("INSERT INTO dbo.MemberPointAccount(MemberCode,PersonId) VALUES('F6-TEST',gen_random_uuid()) RETURNING Id");
         var order = await db.ExecuteScalarAsync<long>("""
             INSERT INTO dbo.ShopOrder(PlatformOrderGroupKey,PlatformShopOrderKey,OrderNumber,CurrencyCode,Subtotal,PayableAmount)
             VALUES (gen_random_uuid(),gen_random_uuid(),'F6-POINTS','CNY',10,10) RETURNING Id

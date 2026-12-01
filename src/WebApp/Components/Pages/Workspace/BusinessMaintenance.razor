@@ -1,0 +1,84 @@
+@page "/maintenance/work/{Module}"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using eShop.WebApp.Services.Maintenance
+@using eShop.WebApp.Services.Operations
+@using System.Text.Json.Nodes
+@inject WebMaintenanceService Service
+@inject WebStoreClient Client
+@inject IHttpContextAccessor Http
+
+<PageTitle>@(page?.Module.Title??"维护业务") | 街商汇</PageTitle>
+<article class="operations-business">
+    <header class="workspace-page-heading"><h1>@(page?.Module.Title??"维护业务")</h1><a href="/maintenance">返回维护</a></header>
+    @if(error is not null){<p role="alert" class="workspace-alert">@error</p>}
+    @if(page is not null){
+        <nav class="operation-tabs" aria-label="查询范围">@foreach(var view in page.Module.Views){<a href="@WebMaintenanceCatalog.Url(Module,view.Key)" aria-current="@(view.Key==page.View.Key?"page":null)">@view.Title</a>}</nav>
+        @if((page.View.Filters??[]).Length>0||page.Module.District){
+            <form method="get" action="@($"/maintenance/work/{Module}")" class="operation-filters"><input type="hidden" name="view" value="@(page.View.Key)" />
+                @if(page.Module.District&&page.Snapshot?["districts"] is JsonArray districts){<label>维护小区<select name="districtId"><option value="">请选择维护小区</option>@foreach(var district in districts){<option value="@district?["id"]" selected="@(district?["id"]?.ToString()==page.Filters.GetValueOrDefault("districtId"))">@district?["name"]</option>}</select></label>}
+                @foreach(var filter in (page.View.Filters??[]).Where(k=>k!="districtId")){<label>@WebOperationText.Label(filter)<input name="@filter" value="@(page.Filters.GetValueOrDefault(filter))" maxlength="120" /></label>}
+                <button class="workspace-button" type="submit">查询</button>
+            </form>
+        }
+        @if(page.District is not null){<p class="workspace-muted">维护小区：@(page.District["name"]) · 操作按当前辖区和资料版本核验</p>}
+        @if(page.Id is not null){<p><a href="@Url()">返回列表</a> · 当前记录 @(page.Id)</p>}
+        <OperationFacts Value="@WebMaintenancePresentation.Display(page.Id is null?WebMaintenanceService.Rows(page.Data)??page.Data:page.Data,Module)" SelectUrl="@(page.Id is null&&(page.View.Detail is not null||page.Module.Actions.Any(a=>a.Selected))?Url()+"&id=":null)" IdField="@(page.View.IdField)" />
+        @if(page.Data is null){<p class="workspace-muted">请先填写查询条件或选择当前维护小区。</p>}
+        @if(page.Id is null&&page.Data is JsonObject&&WebMaintenanceService.Rows(page.Data) is {} rows){<div class="operation-paging">@if(PageNumber>1){<a href="@Url(PageNumber-1)">上一页</a>}<span>第 @PageNumber 页</span>@if(rows.Count>=20){<a href="@Url(PageNumber+1)">下一页</a>}</div>}
+        @if(Module=="shops"&&page.Id is not null){<a class="workspace-button" href="@($"/maintenance/work/storefront?shopId={page.Id}")">查看店铺装修审核</a>}
+        @if(Module=="shops"&&page.Id is not null){<a class="workspace-button" href="@($"/maintenance/work/contact-review?shopId={page.Id}")">查看联系资料审核</a>}
+        @if(Module=="applications"&&page.Id is not null){<a class="workspace-button" href="@($"/maintenance/work/applications?view=issues&applicationId={page.Id}")">查看审核问题</a>}
+        @if(Module=="applications"&&page.Id is not null){<a class="workspace-button" href="@($"/maintenance/work/applications?view=messages&applicationId={page.Id}")">查看申请往来私信</a>}
+        @if(Module=="applications"&&page.Id is not null){
+            <div class="operation-actions">@foreach(var attachment in new[]{("hasLogo","logo","Logo"),("hasBusinessLicense","license","营业执照"),("hasStorefront","storefront","门店照片"),("hasAgreementSignature","signature","签名"),("hasSignedAgreementFile","signed","签署文件"),("hasAgreementSigning","source","签署时协议")}){@if(page.Data?[attachment.Item1]?.ToString()=="true"){<a class="workspace-button" href="@($"/maintenance/files/{attachment.Item2}?application={page.Id}")">下载@attachment.Item3</a>}}</div>
+        }
+        @if(page.District is not null&&page.Id is not null){
+            @foreach(var file in Evidence){<a class="workspace-row" href="@($"/maintenance/files/evidence?district={page.District["id"]}&file={file?["id"]}")">下载证据 · @file?["name"]</a>}
+        }
+        @if(Module=="agreement"){<a class="workspace-button" href="/maintenance/files/agreement">查看当前开店协议</a>}
+        <div class="operation-actions">@foreach(var action in page.Module.Actions.Where(a=>WebMaintenanceService.Allowed(page.Scope,a,page.View.Key)&&(!a.Selected||page.Id is not null)&&(!page.Module.District||page.District is not null))){<a class="workspace-button" href="@(Url()+(action.Selected?"&id="+Uri.EscapeDataString(page.Id!):"")+"&action="+action.Key)">@action.Title</a>}</div>
+        @if(selectedAction is not null&&token is not null){
+            <section class="workspace-panel"><h2>@selectedAction.Title</h2>
+                @if(selectedAction.Body==typeof(WebCustomerReset)){<p class="workspace-alert">核验当前管理员密码后签发一次性重设凭据；系统不会替客户设置新密码。请填写本次重设原因。</p>}
+                @if(Module=="shops"&&selectedAction.Key=="status"){<p class="workspace-alert">勾选“平台停止运营”将停止该店运营并从商城隐藏其商品；取消勾选为恢复运营。停止时必须填写原因，核对并确认后生效。店铺日常作息不在这里修改。</p>}
+                @if(selectedAction.Key=="execute"){<p class="workspace-alert">执行的是已备案处置。请核对对象、依据及后端显示的实际执行结果，备案本身不代表已执行。</p>}
+                <form action="@($"/maintenance/work/{Module}/review")" method="post" enctype="multipart/form-data" class="operation-form" data-enhance="false" data-location-editor="@(HasMap?"true":null)" data-location-latitude="@("body."+CoordinatePrefix+"latitude")" data-location-longitude="@("body."+CoordinatePrefix+"longitude")"><AntiforgeryToken /><input name="Token" type="hidden" value="@token" />
+                    <CascadingValue Value="lookups" Name="OperationLookups">@foreach(var field in schema){
+                        @if(IsCenter&&field.Name=="center"){
+                            <input type="hidden" name="body.center.__enabled" value="true" />
+                            <input type="hidden" name="body.center.latitude" value="@(baseline?["center"]?["latitude"])" />
+                            <input type="hidden" name="body.center.longitude" value="@(baseline?["center"]?["longitude"])" />
+                        }else{<OperationField Field="field" Value="baseline?[field.Name]" Prefix="@("body."+field.Name)" />}
+                    }</CascadingValue>
+                    @if(IsCenter){<p class="workspace-muted">根据本小区正常运营且有有效位置的店铺计算建议中心；也可直接在地图上选点。建议和选点均需核对保存后生效。</p><button type="button" class="workspace-button" data-center-suggestion="@($"/maintenance/districts/{page.Id}/center-suggestion")" data-center-version="@(page.District?["version"])">根据本小区店铺建议中心</button>}
+                    @if(HasMap){<p class="workspace-muted" data-location-selection role="status">可在地图中选择位置；选择后需另外核对并保存，尚未修改后台记录。</p><iframe src="@MapUrl" data-location-map title="选择维护记录的位置" allow="geolocation 'self'" style="width:100%;height:380px;border:1px solid #dce6df;border-radius:8px"></iframe>}
+                    <p class="workspace-muted">先核对内容，确认后才执行。当前权限、状态和版本由真实后端再次校验。</p><button type="submit" class="workspace-button primary">核对并继续</button>
+                </form>
+            </section>
+        }
+    }
+</article>
+@code{
+    [Parameter]public string Module{get;set;}="";
+    [SupplyParameterFromQuery(Name="view")]public string? View{get;set;}
+    [SupplyParameterFromQuery(Name="id")]public string? Id{get;set;}
+    [SupplyParameterFromQuery(Name="action")]public string? Action{get;set;}
+    private WebMaintenancePage? page;private string? error,token;private WebOperationAction? selectedAction;private WebOperationField[] schema=[];private JsonObject? baseline;
+    private IReadOnlyDictionary<string,WebOperationOption[]> lookups=new Dictionary<string,WebOperationOption[]>();
+    private int PageNumber=>int.TryParse(page?.Filters.GetValueOrDefault("page"),out var number)?number:1;
+    private bool IsCenter=>Module=="districts"&&selectedAction?.Key=="center";
+    private bool HasMap=>IsCenter||selectedAction?.Body==typeof(WebApplicationLocation)||selectedAction?.Body==typeof(eShop.Community.CommunityCommand)&&selectedAction.Key=="office";
+    private string CoordinatePrefix=>IsCenter?"center.":selectedAction?.Body==typeof(WebApplicationLocation)?"":"office.";
+    private string MapUrl{
+        get{var source=CoordinatePrefix.Length==0?baseline:baseline?[IsCenter?"center":"office"] as JsonObject;var lat=source?["latitude"]?.ToString();var lng=source?["longitude"]?.ToString();return "/map/picker?embedded=1"+(string.IsNullOrWhiteSpace(lat)||string.IsNullOrWhiteSpace(lng)?"":"&lat="+Uri.EscapeDataString(lat)+"&lng="+Uri.EscapeDataString(lng));}
+    }
+    private IEnumerable<JsonNode?> Evidence=>(page?.Data?["files"] as JsonArray??page?.Data?["evidence"] as JsonArray??page?.Data?["decision"]?["evidence"] as JsonArray??[]);
+    private string Url(int? number=null)=>WebMaintenanceCatalog.Url(Module,page!.View.Key)+"&"+string.Join("&",page.Filters.Where(p=>p.Key is not("page" or "pageIndex" or "pageSize")).Select(p=>Uri.EscapeDataString(p.Key)+"="+Uri.EscapeDataString(p.Value)))+"&page="+(number??PageNumber);
+    protected override async Task OnInitializedAsync(){
+        try{
+            page=await Service.Read(Module,View,Id,Http.HttpContext!.Request.Query);
+            if(Action is not null){selectedAction=page.Module.Actions.SingleOrDefault(a=>a.Key==Action)??throw new KeyNotFoundException("没有此维护操作。");token=await Service.EditToken(page,selectedAction);baseline=JsonNode.Parse(Service.Inspect(token).Body)!.AsObject();schema=WebMaintenanceService.Schema(selectedAction);lookups=await WebMaintenanceLookups.Load(page,selectedAction,Client);}
+        }catch(Exception e)when(e is WebWorkspaceException or KeyNotFoundException or HttpRequestException or TaskCanceledException){error=e is HttpRequestException or TaskCanceledException?"维护服务暂时不可用，请稍后重新加载。":e.Message;selectedAction=null;if(Http.HttpContext?.Response.HasStarted==false&&e is WebWorkspaceException failure)Http.HttpContext.Response.StatusCode=(int)failure.Status;}
+    }
+}

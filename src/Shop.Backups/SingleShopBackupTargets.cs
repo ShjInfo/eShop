@@ -1,7 +1,7 @@
+using System.Text.Json;
 using Dapper;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
-using System.Text.Json;
 
 namespace eShop.Shop.Backups;
 

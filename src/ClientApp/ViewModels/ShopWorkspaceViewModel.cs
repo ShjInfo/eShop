@@ -1,12 +1,12 @@
-using eShop.Shop.API;
 using System.Collections.ObjectModel;
 using System.Globalization;
-using eShop.Suppliers;
+using eShop.ClientApp.Models.Catalog;
 using eShop.ClientApp.Services;
+using eShop.ClientApp.Services.AppEnvironment;
 using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.ViewModels.Base;
-using eShop.ClientApp.Models.Catalog;
-using eShop.ClientApp.Services.AppEnvironment;
+using eShop.Shop.API;
+using eShop.Suppliers;
 
 namespace eShop.ClientApp.ViewModels;
 
@@ -665,6 +665,8 @@ public partial class ShopWorkspaceViewModel(IShopWorkspaceService service,IDialo
     partial void OnIsEditingChanged(bool value){if(!value)CloseImagePreview();ExpirySettingsAvailable=value&&_editingId>0&&operations is not null;ExpirySettingsVisible=false;OnPropertyChanged(nameof(CanCopyPlatformTemplate));OnPropertyChanged(nameof(CanFilterProducts));OnPropertyChanged(nameof(CanEditMetadata));OnPropertyChanged(nameof(CanEditImages));}
     public bool HasShop=>CurrentShop is not null;
     public bool IsCustomerBrowse=>!_owned;
+    public bool ShowShopList=>!_owned;
+    public string ReloadShopText=>_owned?"刷新本店资料":"重新加载店铺列表";
     public string PageText=>$"第 {_page+1} 页 · 共 {_count} 件商品";
     public string ManagementPageText=>$"共 {_count} 条 · 第 {_page+1} / {Math.Max(1,(_count+19)/20)} 页";
     public bool CanPreviousPage=>HasShop&&!IsWorking&&_page>0;
@@ -693,9 +695,11 @@ public partial class ShopWorkspaceViewModel(IShopWorkspaceService service,IDialo
         if(_lifetime.IsCancellationRequested){_lifetime.Dispose();_lifetime=new();ct=_lifetime.Token;}
         Products.Clear();_page=0;_count=0;CurrentShop=null;IsEditing=false;Shops.Clear();
         foreach(var shop in await service.GetStoreDirectoryAsync(_owned,ct))Shops.Add(shop);
-        var selected=_requestedShop.HasValue?Shops.FirstOrDefault(x=>x.Id==_requestedShop):Shops.Count==1?Shops[0]:null;
+        var selection=_owned?ShopWorkspaceSelection.Resolve(Shops.ToArray(),_requestedShop,shopContext?.CurrentShopId):null;
+        var selected=_owned?selection.Selected:_requestedShop.HasValue?Shops.FirstOrDefault(x=>x.Id==_requestedShop):Shops.Count==1?Shops[0]:null;
+        OnPropertyChanged(nameof(ShowShopList));OnPropertyChanged(nameof(ReloadShopText));
         if(selected is not null){await OpenShopCoreAsync(selected,ct);}
-        else Message=_requestedShop.HasValue?"本店当前不可访问，请刷新申请状态或联系平台。":Shops.Count==0?(_owned?"暂无已开通且有管理权限的店铺，请先查看我的申请。":"暂无可浏览的店铺。"):"请选择店铺。";
+        else Message=_owned?selection.Message:_requestedShop.HasValue?"本店当前不可访问，请刷新申请状态或联系平台。":Shops.Count==0?"暂无可浏览的店铺。":"请选择店铺。";
     });
     public void Stop(){CloseImagePreview();_lifetime.Cancel();}
     private async Task RunAsync(Func<CancellationToken,Task> action)
@@ -749,7 +753,12 @@ public partial class ShopWorkspaceViewModel(IShopWorkspaceService service,IDialo
         => IsCustomerBrowse && CurrentShop is not null
             ? NavigationService.NavigateToAsync("ShopProductReviews",new Dictionary<string,object>{{"shopId",CurrentShop.Id},{"productId",product.Id}})
             : Task.CompletedTask;
-    [RelayCommand] private Task CartAsync()=>NavigationService.NavigateToAsync("StoreCheckout",CurrentShop is null?null:new Dictionary<string,object>{{"shopId",CurrentShop.Id}});
+    [RelayCommand] private async Task CartAsync()
+    {
+        if(CurrentShop is null)return;
+        if(shopContext is not null)await shopContext.SetShopAsync(CurrentShop.Id);
+        await Services.Basket.CustomerCartNavigation.OpenAsync(NavigationService);
+    }
     [RelayCommand] private Task AddToCartAsync(ShopProduct product)=>RunAsync(async ct=>
     {
         if(CurrentShop is null||product is null||commerce is null||!product.Published||product.AvailableStock<=0){Message="该商品当前不可购买。";return;}
@@ -809,6 +818,23 @@ public partial class ShopWorkspaceViewModel(IShopWorkspaceService service,IDialo
             var category=ProductCategoryName;var brand=ProductBrandName;var categoryId=_productCategoryId;var brandId=_productBrandId;
             CategoryOptions.Clear();foreach(var name in categories)CategoryOptions.Add(name);
             ReplaceCategoryChoices(categoryRows);
+            if(environment?.CatalogService is {} catalogService){
+                try{
+                    var templates=(await catalogService.GetCatalogTypeAsync().WaitAsync(ct)??[]).Where(x=>x.Id>0&&!string.IsNullOrWhiteSpace(x.Type)).DistinctBy(x=>x.Id).ToDictionary(x=>x.Id);
+                    if(!IsEditing||CurrentShop?.Id!=shopId)return;
+                    string TemplatePath(eShop.ClientApp.Models.Catalog.CatalogType node){
+                        var parts=new List<string>();var seen=new HashSet<int>();
+                        while(seen.Add(node.Id)){parts.Insert(0,node.Type.Trim());if(node.ParentId is not {} parent||!templates.TryGetValue(parent,out var next))break;node=next;}
+                        return string.Join(" / ",parts);
+                    }
+                    foreach(var path in templates.Values.Select(TemplatePath).Distinct(StringComparer.OrdinalIgnoreCase).Order()){
+                        if(!CategoryOptions.Contains(path))CategoryOptions.Add(path);
+                        if(!CategoryChoices.Any(x=>x.Name==path))CategoryChoices.Add(new(0,path,"平台模板 / "+path));
+                    }
+                    RebuildEditorCategoryRows();
+                }catch(OperationCanceledException)when(ct.IsCancellationRequested){throw;}
+                catch(Exception){MetadataMessage="平台分类模板暂时无法读取，本店分类仍可使用。";}
+            }
             BrandOptions.Clear();foreach(var name in brands)BrandOptions.Add(name);
             SetProductMetadata(categoryId,category,brandId,brand,ProductTags);
             TagOptions.Clear();foreach(var tag in tags)AddTagOption(tag);SyncTagOptions();

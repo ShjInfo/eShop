@@ -15,12 +15,12 @@ public sealed partial class ShopPosView
     private VerticalStackLayout _lossResults = new() { Spacing = 8 };
 
     private string LossCacheKey => $"pos.loss.{CurrentOperationsShop.Id}.{CurrentOperationsShop.Direct}.{_saleScope.Cashier:N}";
-    private bool LossOffline => _usingStockCache || Connectivity.Current.NetworkAccess == NetworkAccess.None;
+    private bool LossOffline => _usingStockCache || _network.IsOffline;
 
     private static string WithLossWarnings(string message, string[] warnings) =>
         warnings is { Length: > 0 } ? message + "\n防损提醒：" + string.Join("；", warnings) : message;
 
-    private async Task LoadLossAsync(CancellationToken ct)
+    private async Task LoadLossAsync(CancellationToken ct,VerticalStackLayout target)
     {
         _lossScanTimes.Clear();
         _pendingLossScan = null;
@@ -43,30 +43,30 @@ public sealed partial class ShopPosView
             Message(_hasCachedLossRules ? "已载入上次联网时的防损规则。" : "尚无本店防损规则缓存，请先联网。");
         }
 
-        Editor.Children.Add(Action("同步防损记录", "PosLossSync", SyncLossAsync));
+        target.Children.Add(Action("同步防损记录", "PosLossSync", SyncLossAsync));
         if (Role == "Owner" || CanRefund)
         {
-            Editor.Children.Add(Heading("POS 防损"));
+            target.Children.Add(BusinessPageTypography.Section("POS 防损"));
             if (Role == "Owner")
             {
-                Editor.Children.Add(WriteAction("设置防损规则", "PosLossRules", EditLossRulesAsync));
-                Editor.Children.Add(Action("查询防损日志", "PosLossLog", SearchLossAsync));
+                target.Children.Add(WriteAction("设置防损规则", "PosLossRules", EditLossRulesAsync));
+                target.Children.Add(Action("查询防损日志", "PosLossLog", SearchLossAsync));
             }
-            Editor.Children.Add(Action("待审批事项", "PosLossApprovals", LoadLossApprovalsAsync));
-            Editor.Children.Add(_lossResults);
+            target.Children.Add(Action("待审批事项", "PosLossApprovals", LoadLossApprovalsAsync));
+            target.Children.Add(_lossResults);
         }
     }
 
     private void RememberLossRules(PosLossRules rules)
     {
-        Preferences.Default.Set(LossCacheKey, JsonSerializer.Serialize(rules, ShopOperationsJsonContext.Default.PosLossRules));
+        RememberPreference(LossCacheKey, JsonSerializer.Serialize(rules, ShopOperationsJsonContext.Default.PosLossRules));
         _lossRules = rules;
         _hasCachedLossRules = true;
     }
 
     private async Task SyncLossAsync(CancellationToken ct)
     {
-        if (Connectivity.Current.NetworkAccess == NetworkAccess.None)
+        if (_network.IsOffline)
             throw new FormatException("请联网后同步防损记录。");
         RememberLossRules(await Get<PosLossRules>("/pos/loss/rules", ct));
         await FlushLossScansAsync(ct);

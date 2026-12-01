@@ -139,6 +139,9 @@ namespace eShop.Catalog.API.Infrastructure.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.Property<int?>("ParentId").HasColumnType("integer");
+                    b.Property<int?>("NavigationRow").HasColumnType("integer");
+                    b.Property<int?>("NavigationColumn").HasColumnType("integer");
+                    b.Property<string>("NavigationIcon").HasMaxLength(32).HasColumnType("character varying(32)");
 
                     b.HasKey("Id");
                     b.HasIndex("ParentId");

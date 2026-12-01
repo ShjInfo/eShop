@@ -129,7 +129,7 @@ public class PlatformMessagesViewModelTests
         await vm.AddAttachmentAsync("photo.png",new MemoryStream([1,2,3]));
         vm.RecipientUserName="a，b/c|d";vm.LetterSubject="标题";vm.LetterText="正文";
         await vm.SendCommand.ExecuteAsync(null);
-        Assert.HasCount(1,service.Sent.Single().Attachments!);Assert.HasCount(0,vm.PendingAttachments);Assert.AreEqual("私信已发送，并保存到本地发件箱。",vm.Message);
+        Assert.HasCount(1,service.Sent.Single().Attachments!);Assert.HasCount(0,vm.PendingAttachments);Assert.AreEqual("正式信件已发送，并保存到本地发件箱。",vm.Message);
     }
     [TestMethod]
     public async Task ComposeValidatesAndRetainsRequestOnUncertainSend()
@@ -144,7 +144,7 @@ public class PlatformMessagesViewModelTests
         service.FailReply=false;await vm.SendCommand.ExecuteAsync(null);
         Assert.AreEqual(service.Sent[0].Id,service.Sent[1].Id);
         Assert.AreEqual("recipient",service.Sent[1].RecipientUserName);
-        Assert.IsFalse(vm.IsComposing);Assert.AreEqual("",vm.LetterText);Assert.AreEqual("私信已发送，并保存到本地发件箱。",vm.Message);
+        Assert.IsFalse(vm.IsComposing);Assert.AreEqual("",vm.LetterText);Assert.AreEqual("正式信件已发送，并保存到本地发件箱。",vm.Message);
     }
     [TestMethod]
     public async Task InboxReadUpdatesHomepageBadgeAndReplyRetryKeepsSameMessageId()
@@ -201,6 +201,43 @@ public class PlatformMessagesViewModelTests
         app.Identity.User=new(){UserId="another-account"};service.Pending.SetResult(new(7));
         await refresh;Assert.AreEqual(0,catalog.NotificationCount);
     }
+    [TestMethod]
+    public async Task FormalContactDraftHasStableIdentityAndDoesNotOverwriteGenericDraft()
+    {
+        var store=new MemoryLocalMessageStore();var app=new EnvironmentStub();var service=new MessageStub();var id=Guid.NewGuid();
+        var generic=new NotificationsViewModel(service,app,new MockNavigationService(),store);await generic.InitializeAsync();
+        generic.RecipientUserName="other";generic.LetterSubject="原草稿";generic.LetterText="保留";await generic.SaveDraftLocallyAsync();generic.Stop();
+        var vm=new NotificationsViewModel(service,app,new MockNavigationService(),store);
+        vm.ApplyQueryAttributes(new Dictionary<string,object>{{"previewSubject",app.Identity.User.UserId},{"composeFromDirectory",true},{"directoryRecipient","相同昵称"},{"directoryContactId",id}});
+        await vm.InitializeAsync();Assert.IsFalse(vm.CanChangeRecipients);Assert.AreEqual("相同昵称",vm.RecipientUserName);
+        vm.LetterSubject="正式通知";vm.LetterText="准确投递";await vm.SendCommand.ExecuteAsync(null);
+        Assert.AreEqual(id,service.Sent.Single().ContactId);Assert.AreEqual(app.Identity.User.UserId,service.Sent.Single().ExpectedSenderSubject);
+        var restored=new NotificationsViewModel(service,app,new MockNavigationService(),store);await restored.InitializeAsync();Assert.AreEqual("原草稿",restored.LetterSubject);vm.Stop();restored.Stop();
+    }
+
+    [TestMethod]
+    public async Task FormalLetterUncertainRequestSurvivesRestartAndRetriesOriginalPayload()
+    {
+        var store=new MemoryLocalMessageStore();var app=new EnvironmentStub();var service=new MessageStub{FailReply=true};
+        var first=new NotificationsViewModel(service,app,new MockNavigationService(),store);await first.InitializeAsync();
+        first.RecipientUserName="recipient";first.LetterSubject="标题";first.LetterText="原文";await first.SendCommand.ExecuteAsync(null);
+        var original=service.Sent.Single();Assert.IsTrue(first.IsLetterUncertain);Assert.IsFalse(first.CanEditLetter);first.Stop();
+        var next=new NotificationsViewModel(service,app,new MockNavigationService(),store);await next.InitializeAsync();Assert.IsTrue(next.IsLetterUncertain);
+        next.LetterText="不能代替原请求";await next.SaveDraftLocallyAsync();service.FailReply=false;await next.SendCommand.ExecuteAsync(null);
+        Assert.AreEqual(original,service.Sent.Last());Assert.IsFalse(next.IsLetterUncertain);Assert.IsFalse(next.IsComposing);next.Stop();
+    }
+
+    [TestMethod]
+    public async Task DefinitiveInitialRejectionAllowsCorrectionButNeverUnlocksAnAlreadyUncertainRequest()
+    {
+        var app=new EnvironmentStub();var service=new MessageStub{DeliveryError=new MessageDeliveryException(System.Net.HttpStatusCode.BadRequest,"收件人不存在")};
+        var vm=new NotificationsViewModel(service,app,new MockNavigationService());await vm.InitializeAsync();vm.RecipientUserName="missing";vm.LetterSubject="标题";vm.LetterText="内容";
+        await vm.SendCommand.ExecuteAsync(null);Assert.IsFalse(vm.IsLetterUncertain);Assert.IsTrue(vm.CanEditLetter);
+        service.DeliveryError=null;service.FailReply=true;vm.RecipientUserName="recipient";await vm.SendCommand.ExecuteAsync(null);Assert.IsTrue(vm.IsLetterUncertain);
+        service.FailReply=false;service.DeliveryError=new MessageDeliveryException(System.Net.HttpStatusCode.BadRequest,"目前无法接收");await vm.SendCommand.ExecuteAsync(null);
+        Assert.IsTrue(vm.IsLetterUncertain);Assert.IsFalse(vm.CanEditLetter);Assert.AreEqual(service.Sent[1].Id,service.Sent[2].Id);vm.Stop();
+    }
+
     private sealed class MessageStub(bool procurement = false):IPlatformMessageService
     {
         public List<PlatformMessage> Related {get;}=[];
@@ -218,11 +255,12 @@ public class PlatformMessagesViewModelTests
             "平台", false, true, DateTime.UtcNow) { IsGroupBuying = procurement };
         private int _count=1;
         public bool FailReply {get;set;}
+        public Exception? DeliveryError{get;set;}
         public TaskCompletionSource<UnreadMessageCount>? Pending {get;set;}
         public List<ReplyPlatformMessage> Replies {get;}=[];
         public List<SendPlatformMessage> Sent {get;}=[];
         public Task<bool> SendMessageAsync(SendPlatformMessage request,CancellationToken ct)
-        {Sent.Add(request);if(FailReply)throw new HttpRequestException();return Task.FromResult(true);}
+        {Sent.Add(request);if(DeliveryError is not null)throw DeliveryError;if(FailReply)throw new HttpRequestException();return Task.FromResult(true);}
         public Task<UnreadMessageCount> GetUnreadMessageCountAsync(CancellationToken ct)=>Pending?.Task??Task.FromResult(new UnreadMessageCount(_count));
         public Task<List<PlatformMessage>> GetMessagesAsync(CancellationToken ct)=>Offline?throw new HttpRequestException():Task.FromResult(new List<PlatformMessage>{_notice});
         public Task<List<PlatformMessage>> GetMessageThreadAsync(Guid id,CancellationToken ct)=>Threads.TryGetValue(id,out var rows)?Task.FromResult(rows):GetMessagesAsync(ct);

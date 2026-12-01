@@ -11,6 +11,8 @@
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'ShopAdmin.API' Or '$(MSBuildProjectName)' == 'PlatformAdmin.API' Or '$(MSBuildProjectName)' == 'ShopHost.Runtime'">
     <Compile Include="$(MSBuildThisFileDirectory)src/Shop.API/Operations/ShopClaimedCoupons.cs" Link="Operations/ShopClaimedCoupons.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)src/Shop.API/Operations/ShopPosCustomers.cs" Link="Operations/ShopPosCustomers.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src/Shop.API/Operations/ShopPosCustomerCheckouts.cs" Link="Operations/ShopPosCustomerCheckouts.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src/Shop.API/Operations/ShopPosCustomerCheckoutCompletion.cs" Link="Operations/ShopPosCustomerCheckoutCompletion.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)src/Shop.API/Operations/ShopPosLoss.cs" Link="Operations/ShopPosLoss.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)src/Shop.API/ShopStorefront.cs" Link="ShopStorefront.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)src/Shop.API/ShopStorefrontEndpoints.cs" Link="ShopStorefrontEndpoints.cs" />

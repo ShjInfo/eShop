@@ -1,0 +1,31 @@
+@page "/maintenance/community/{District:guid}/shops/{Shop:int}/promotions"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@inject WebStoreClient Store
+<PageTitle>本区店铺促销监督 | 街商汇</PageTitle>
+<div class="workspace-page">
+    <header class="workspace-page-heading"><h1>本区店铺优惠与抽奖活动</h1><a href="/maintenance/map-promotion-policy">返回本区监督</a></header>
+    @if(error is not null){<p class="workspace-alert" role="alert">@error</p>}
+    else if(activities is not null){
+        <p>店铺编号：@activities.ShopId。店主无需申请；本页供在任团长日常监督，不代替店主修改活动或办理交易。</p>
+        <section class="workspace-panel"><h2>已发布商品的当前／预告优惠</h2>
+            @if(activities.Offers.Length==0){<p>当前暂无符合条件的商品优惠。</p>}
+            @foreach(var offer in activities.Offers){<details><summary>@offer.ProductName</summary><p>@(offer.IsPercentage?$"优惠 {offer.Discount:0.##}%":$"直降 {activities.CurrencyCode} {offer.Discount:0.00}")</p><p>@offer.StartsAt.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm") 至 @offer.EndsAt.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm")（北京时间）</p>
+                @if(offer.HasImage){<img src="@($"/maintenance/map-promotion/image/{District}/{Shop}/{offer.ProductId}")" alt="@offer.ProductName" loading="lazy" style="max-width:100%;max-height:220px" />}
+            </details>}
+        </section>
+        <section class="workspace-panel"><h2>购买抽奖活动</h2>
+            @if(activities.Lotteries.Length==0){<p>当前暂无已发布的购买抽奖活动。</p>}
+            @foreach(var item in activities.Lotteries){<details><summary>@item.Name</summary><p>@item.LotteryTerms</p></details>}
+        </section>
+    }
+</div>
+@code{
+    [Parameter]public Guid District{get;set;}[Parameter]public int Shop{get;set;}
+    private WebCommunityShopActivities? activities;private string? error;
+    protected override async Task OnInitializedAsync(){
+        try{activities=await Store.CommunityShopActivitiesAsync(District,Shop);}
+        catch(WebWorkspaceException failure){error=failure.Message;}
+        catch(Exception failure)when(failure is HttpRequestException or TaskCanceledException){error="暂时无法读取本区店铺活动，请稍后重试。";}
+    }
+}

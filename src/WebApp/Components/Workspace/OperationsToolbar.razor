@@ -1,0 +1,21 @@
+@inject NavigationManager Navigation
+@inject WebWorkspaceContext Workspace
+
+<div class="maintenance-toolbar">
+    @if(shop is not null){
+        <button type="button" class="maintenance-sidebar-toggle" data-maintenance-sidebar-toggle data-navigation-label="经营" data-navigation-drawer="operations-menu-drawer" aria-label="折叠经营菜单" title="折叠／展开经营菜单" aria-expanded="true" aria-controls="operations-menu-drawer-sidebar"><WorkspaceMenuIcon Name="collapse" /></button>
+    }
+    <nav class="maintenance-breadcrumb" aria-label="面包屑导航"><ol>
+        <li><a href="/operations" aria-current="@(Path=="/operations"?"page":null)">经营</a></li>
+        @if(Path!="/operations"){
+            @if(Current.Group is {} group){<li><span>@group</span></li>}
+            <li><span aria-current="page">@Current.Title</span></li>
+        }
+    </ol></nav>
+</div>
+@code{
+    private WebShop? shop;
+    private string Path=>new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+    private (string? Group,string Title) Current=>WebOperationsNavigation.Breadcrumb(Path,shop?.Role);
+    protected override async Task OnInitializedAsync()=>shop=(await Workspace.GetAsync()).OperationShop;
+}

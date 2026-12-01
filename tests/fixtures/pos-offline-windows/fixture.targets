@@ -1,0 +1,6 @@
+<Project>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'ClientApp' and '$(PosOfflineGeneratedMauiProgram)' != ''">
+    <Compile Remove="App.xaml.cs;MauiProgram.cs" />
+    <Compile Include="$(PosOfflineGeneratedMauiProgram);$(MSBuildThisFileDirectory)FixtureApp.cs;$(MSBuildThisFileDirectory)FixtureServices.cs" />
+  </ItemGroup>
+</Project>

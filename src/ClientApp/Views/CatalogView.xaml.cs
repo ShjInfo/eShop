@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using eShop.ClientApp.Models.Catalog;
 using CommunityToolkit.Mvvm.Messaging;
 using eShop.ClientApp.Messages;
+using eShop.ClientApp.Models.Catalog;
 using eShop.ClientApp.ViewModels.Base;
 
 namespace eShop.ClientApp.Views;
@@ -17,15 +17,16 @@ public partial class CatalogView
         await Navigation.PushAsync(new ShopStorefrontEditor(shop.Id, shop.Name, service, images));
     }
 
-    private async void OpenFeaturedProduct(object sender, EventArgs args)
+    private async void OpenFeaturedProduct(object sender, TappedEventArgs args)
     {
-        if (sender is Button { CommandParameter: Services.Shops.StorefrontProduct product })
+        PauseFeaturedForInteraction();
+        if (args.Parameter is Services.Shops.StorefrontProduct product)
             await _viewModel.OpenFeaturedCommand.ExecuteAsync(product);
     }
 
     private bool _openingScanner;
-    private bool _openingPos;
     private bool _catalogVisible;
+    private int _catalogAppearance;
     private Microsoft.Maui.Dispatching.IDispatcherTimer _promotionTimer;
     private readonly CatalogViewModel _viewModel;
     private CancellationTokenSource _messagePolling;
@@ -54,6 +55,7 @@ public partial class CatalogView
         });
 
         InitializeComponent();
+        ConfigureWindowsShopCatalog();
         Loaded += (_, _) => AttachCatalogTab();
         Scanner.BarcodeDetected += value => viewModel.BarcodeText = value;
         Scanner.CameraError += async ex =>
@@ -143,17 +145,23 @@ public partial class CatalogView
         }
     }
 
-    protected override bool InitializeViewModelOnAppearing => DeviceInfo.Platform != DevicePlatform.Android;
+    // This page initializes below after refreshing its header. Running the base
+    // initializer as well can consume a first navigation before Shell applies
+    // the one-shot shop selection, leaving the platform catalog on screen.
+    protected override bool InitializeViewModelOnAppearing => false;
     protected override bool RefreshCurrencyOnAppearing =>
         DeviceInfo.Platform != DevicePlatform.Android || !_viewModel.CanUsePlatformCatalogSnapshot;
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        var appearance = ++_catalogAppearance;
         _catalogVisible = true;
+        RefreshWindowsShopCatalog(null);
         _viewModel.PropertyChanged -= OnCatalogChanged;
         _viewModel.PropertyChanged += OnCatalogChanged;
         SchedulePromotionRefresh();
+        StartFeaturedRotation();
         AttachCatalogTab();
         var isAndroid = DeviceInfo.Platform == DevicePlatform.Android;
         _messagePolling?.Cancel();
@@ -169,7 +177,6 @@ public partial class CatalogView
                 await _viewModel.InitializeAsync();
             else
                 System.Diagnostics.Debug.WriteLine("[Catalog] Displaying the startup snapshot.");
-            await OpenCurrentShopPosAsync();
             if (!_catalogVisible) return;
             var hasDynamicFilters = _viewModel.FilterGroups.Count > 0;
             DynamicFilterView.IsVisible = hasDynamicFilters;
@@ -180,7 +187,10 @@ public partial class CatalogView
             System.Diagnostics.Debug.WriteLine($"Failed to initialize {GetType().Name}: {ex}");
         }
 
+        if (!_catalogVisible || appearance != _catalogAppearance) return;
         _viewModel.RestoreCatalogAfterNoResults();
+        WeakReferenceMessenger.Default.Unregister<ProductCountChangedMessage>(this);
+        WeakReferenceMessenger.Default.Unregister<NotificationCountChangedMessage>(this);
         WeakReferenceMessenger.Default
             .Register<CatalogView, ProductCountChangedMessage>(
                 this,
@@ -208,8 +218,10 @@ public partial class CatalogView
 
     protected override void OnDisappearing()
     {
+        ++_catalogAppearance;
         _catalogVisible = false;
         _promotionTimer?.Stop();
+        _featuredTimer?.Stop();
         _viewModel.PropertyChanged -= OnCatalogChanged;
         DetachCatalogTab();
         base.OnDisappearing();
@@ -231,20 +243,19 @@ public partial class CatalogView
 
     protected override bool OnBackButtonPressed() => ReturnToPlatform() || base.OnBackButtonPressed();
 
-    private async Task OpenCurrentShopPosAsync()
-    {
-        if (!_catalogVisible || _openingPos || !_viewModel.IsCashierMode ||
-            Shell.Current?.CurrentPage != this) return;
-        _openingPos = true;
-        try { await _viewModel.OpenPosCommand.ExecuteAsync(null); }
-        finally { _openingPos = false; }
-    }
-
     private void OnCatalogChanged(object sender, PropertyChangedEventArgs args)
     {
+        RefreshWindowsShopCatalog(args.PropertyName);
+        if (args.PropertyName is nameof(CatalogViewModel.ShopIntroduction) or nameof(CatalogViewModel.IsShopIntroductionExpanded))
+            Dispatcher.Dispatch(UpdateIntroductionToggle);
+        if (args.PropertyName == nameof(CatalogViewModel.FeaturedProducts))
+        {
+            FeaturedCarousel.Position = 0;
+            UpdateFeaturedPosition();
+        }
+        if (args.PropertyName == nameof(CatalogViewModel.Products))
+            _viewModel.RefreshFeaturedPictures();
         if (args.PropertyName == nameof(CatalogViewModel.Products)) SchedulePromotionRefresh();
-        if (args.PropertyName == nameof(CatalogViewModel.IsCashierMode) && _viewModel.IsCashierMode)
-            _ = Dispatcher.DispatchAsync(OpenCurrentShopPosAsync);
         if (args.PropertyName == nameof(CatalogViewModel.FocusedProduct) &&
             _viewModel.FocusedProduct is CatalogItem product)
         {
@@ -254,7 +265,7 @@ public partial class CatalogView
                 // Let the native collection measure any row just appended by the ID lookup.
                 await Task.Delay(150);
                 if (!ReferenceEquals(_viewModel.FocusedProduct, product)) return;
-                Products.ScrollTo(product, position: ScrollToPosition.Start, animate: false);
+                ActiveCatalogProducts.ScrollTo(product, position: ScrollToPosition.Start, animate: false);
                 await _viewModel.ExpireFocusAsync(product);
             });
         }
@@ -262,11 +273,23 @@ public partial class CatalogView
                  _displayedScope != _viewModel.CatalogScopeRevision && _viewModel.Products.Count > 0)
         {
             _displayedScope = _viewModel.CatalogScopeRevision;
-            Dispatcher.Dispatch(() => Products.ScrollTo(0, position: ScrollToPosition.Start, animate: false));
+            Dispatcher.Dispatch(() => ActiveCatalogProducts.ScrollTo(0, position: ScrollToPosition.Start, animate: false));
         }
     }
 
     private int _displayedScope;
+    private CollectionView ActiveCatalogProducts
+    {
+        get
+        {
+#if WINDOWS
+            if(_viewModel.IsShopMode&&_windowsShopProducts is not null)return _windowsShopProducts;
+#endif
+            return Products;
+        }
+    }
+    partial void ConfigureWindowsShopCatalog();
+    partial void RefreshWindowsShopCatalog(string? propertyName);
     partial void AttachCatalogTab();
     partial void DetachCatalogTab();
 }

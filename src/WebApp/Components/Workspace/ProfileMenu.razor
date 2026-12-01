@@ -1,0 +1,12 @@
+@inject WebWorkspaceContext Workspace
+@inject NavigationManager Navigation
+@if(state.SignedIn){
+    <WorkspaceSidebar Title="我的" ShowHeading="false" MenuLabel="我的菜单" Id="profile-menu-drawer">
+        <ProfileMenuLinks Path="@Path" ShopId="@(state.BrowseShop?.Id??0)" />
+    </WorkspaceSidebar>
+}
+@code{
+    private WebWorkspace state=new();
+    private string Path=>new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+    protected override async Task OnInitializedAsync()=>state=await Workspace.GetAsync();
+}

@@ -1,60 +1,23 @@
-﻿@using System.Net
-@attribute [StreamRendering]
-@inject BasketState Basket
-@inject LogOutService LogOutService
-@inject NavigationManager NavigationManager
-@implements IDisposable
-
-@if (TotalQuantity is int qty && qty > 0)
-{
-    <a class="cart-button" aria-label="@AriaLabel" href="cart">
-        <img class="cart-button-icon" role="presentation" src="icons/cart.svg" />
-        <span class="cart-button-count" @key="qty">@(qty > 99 ? "99+" : qty.ToString())</span>
-    </a>
+@inject WebCustomerCarts Carts
+@inject WebWorkspaceContext Workspace
+@if(EntryShopId is {} shop){
+<form class="workspace-cart-form" action="/context/shop" method="post" data-enhance="false" data-cart-entry-shop="@shop">
+    <AntiforgeryToken /><input type="hidden" name="kind" value="browse" /><input type="hidden" name="shopId" value="@shop" /><input type="hidden" name="returnUrl" value="/cart" />
+    <button class="workspace-cart cart-button" type="submit" aria-label="购物车" title="@(partial?"本店购物车暂不可读":"购物车")">@CartIcon</button>
+</form>
+}else{
+<a class="workspace-cart cart-button" href="/cart" aria-label="购物车" title="@(partial?"部分店铺购物车暂不可读":"购物车")">@CartIcon</a>
 }
-else
-{
-    <a class="icon-button" aria-label="Shopping bag" href="cart">
-        <img role="presentation" src="icons/cart.svg" />
-    </a>
-}
-
-@code {
-    IDisposable? basketStateSubscription;
-    private IReadOnlyCollection<BasketItem>? basketItems;
-
-    [CascadingParameter]
-    public HttpContext? HttpContext { get; set; }
-
-    private int? TotalQuantity => basketItems?.Sum(i => i.Quantity);
-
-    private string AriaLabel => $"Shopping bag, {TotalQuantity} item{(TotalQuantity == 1 ? "" : "s")}";
-
-    protected override async Task OnInitializedAsync()
-    {
-        // The basket contents may change during the lifetime of this component (e.g., when an item is
-        // added during the current request). If this EventCallback is invoked, it will cause this
-        // component to re-render with the updated data.
-        basketStateSubscription = Basket.NotifyOnChange(
-            EventCallback.Factory.Create(this, UpdateBasketItemsAsync));
-
-        try
-        {
-            await UpdateBasketItemsAsync();
-        }
-        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
-        {
-            await LogOutService.LogOutAsync(HttpContext!);
-        }
-    }
-
-    public void Dispose()
-    {
-        basketStateSubscription?.Dispose();
-    }
-
-    private async Task UpdateBasketItemsAsync()
-    {
-        basketItems = await Basket.GetBasketItemsAsync();
+@code{
+    [Parameter] public int? EntryShopId {get;set;}
+    private RenderFragment CartIcon=>@<text>
+    <img class="cart-button-icon" src="/icons/cart.svg" alt="" />
+    @if(quantity>0){<span class="cart-button-count">@(quantity>99?"...":quantity.ToString())</span>}
+    </text>;
+    private int quantity;private bool partial;
+    protected override async Task OnInitializedAsync(){
+        var state=await Workspace.GetAsync();if(!state.SignedIn)return;
+        try{var groups=await Carts.ReadAsync(EntryShopId??state.BrowseShop?.Id);quantity=groups.Sum(group=>group.Quantity);partial=groups.Any(group=>group.Error is not null);}
+        catch(Exception failure)when(failure is WebWorkspaceException or HttpRequestException or TaskCanceledException){partial=true;}
     }
 }

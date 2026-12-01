@@ -17,6 +17,48 @@ namespace PlatformAdmin.UnitTests;
 public sealed class ProductDeletionTests
 {
     [TestMethod]
+    public async Task CustomerGalleryOnlyReadsPublishedProductsAndTheirOwnImages()
+    {
+        var configured = Environment.GetEnvironmentVariable("ESHOP_TEST_PLATFORM_CONNECTION");
+        if (string.IsNullOrWhiteSpace(configured)) Assert.Inconclusive("Set ESHOP_TEST_PLATFORM_CONNECTION for isolated PostgreSQL tests.");
+        var database = "eshop_gallery_test_" + Guid.NewGuid().ToString("N");
+        var storage = Path.Combine(Path.GetTempPath(), database);
+        await using var master = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(configured) { Database = "postgres", Pooling = false }.ConnectionString);
+        await master.OpenAsync(); await master.ExecuteAsync($"CREATE DATABASE \"{database}\"");
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(configured) { Database = database }.ConnectionString;
+            await using var db = new NpgsqlConnection(connection); await db.OpenAsync();
+            using var schema = typeof(HostedShopCommerce).Assembly.GetManifestResourceStream("ShopHost.Runtime.Schema.sql")!;
+            using var reader = new StreamReader(schema); await db.ExecuteAsync(await reader.ReadToEndAsync());
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:shopdb"] = connection }).Build();
+            var repository = new ShopCatalogRepository(config, new TestEnvironment(), Options.Create(new ShopStorageOptions { Root = storage }));
+            var ids = (await db.QueryAsync<int>("INSERT INTO dbo.Product(Name,Price,Published) VALUES('公开',100,true),('草稿',100,false),('其他商品',100,true) RETURNING Id::int")).ToArray();
+            var ct = CancellationToken.None;
+            var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK2YAAAAASUVORK5CYII=");
+            var key = Guid.NewGuid(); var draftKey = Guid.NewGuid();
+            await repository.UploadGalleryImageAsync(ids[0], key, new MemoryStream(png), ct);
+            await repository.UploadGalleryImageAsync(ids[1], draftKey, new MemoryStream(png), ct);
+            Assert.HasCount(1, await repository.GetGalleryAsync(ids[0], ct, includeUnpublished: false));
+            Assert.IsNotNull(await repository.GetGalleryImageAsync(ids[0], key, ct, includeUnpublished: false));
+            Assert.HasCount(0, await repository.GetGalleryAsync(ids[1], ct, includeUnpublished: false));
+            Assert.IsNull(await repository.GetGalleryImageAsync(ids[1], draftKey, ct, includeUnpublished: false));
+            Assert.IsNull(await repository.GetGalleryImageAsync(ids[2], key, ct, includeUnpublished: false));
+            Assert.HasCount(1, await repository.GetGalleryAsync(ids[1], ct)); // Management still sees drafts.
+            await db.ExecuteAsync("UPDATE dbo.Product SET Deleted=true WHERE Id=@id", new { id = ids[0] });
+            Assert.HasCount(0, await repository.GetGalleryAsync(ids[0], ct, includeUnpublished: false));
+            Assert.IsNull(await repository.GetGalleryImageAsync(ids[0], key, ct, includeUnpublished: false));
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools(); await master.ExecuteAsync($"DROP DATABASE \"{database}\" WITH (FORCE)");
+            Assert.IsTrue(Path.GetFullPath(storage).StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase));
+            Assert.AreEqual(database, Path.GetFileName(storage));
+            if (Directory.Exists(storage)) Directory.Delete(storage, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public async Task DeletionRejectsStockOrdersAndCartsAndPreservesProduct()
     {
         var configured=Environment.GetEnvironmentVariable("ESHOP_TEST_PLATFORM_CONNECTION");

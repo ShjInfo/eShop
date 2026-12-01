@@ -28,6 +28,8 @@ internal static class PlatformPosCustomerOrders
             catch (Exception error) when (IsUnavailable(error, c.RequestAborted))
             { return Results.Problem("店铺订单暂不可用，请稍后重试。", statusCode: 503); }
         });
+        group.MapPost("/member-code",async Task<IResult>(HttpContext c)=>await ForwardMemberAsync(c,"code",HttpMethod.Post));
+        group.MapGet("/member-inbox",async Task<IResult>(HttpContext c)=>await ForwardMemberAsync(c,"inbox",HttpMethod.Get));
         group.MapGet("", async (HttpContext c, DateTimeOffset? before, Guid? beforeKey, int? beforeShop,
             PlatformAdminRepository repo, HostedShopRuntime runtime, CancellationToken ct) =>
         {
@@ -92,6 +94,43 @@ internal static class PlatformPosCustomerOrders
             await using var db = await HistoryRepositoryAsync(runtime, shopId, ct);
             return Results.Ok(await ShopPos.EnrollPosMemberAsync(db, PosCustomerEndpoints.Customer(c)!.Value, ct));
         });
+        group.MapGet("/{shopId:int}/checkouts",async(int shopId,HttpContext c,PlatformAdminRepository repo,HostedShopRuntime runtime,CancellationToken ct)=>
+        {
+            var shop=await FindAsync(repo,shopId,ct);
+            if(shop.HostingMode=="self")return Reply(await ForwardAsync(c,shopId,"GET","/checkouts",null,ct));
+            await using var db=await HistoryRepositoryAsync(runtime,shopId,ct);
+            return Results.Ok(await ShopPos.CustomerCheckoutsAsync(db,PosCustomerEndpoints.Customer(c)!.Value,ct));
+        });
+        group.MapGet("/{shopId:int}/member-plan",async(int shopId,HttpContext c,PlatformAdminRepository repo,HostedShopRuntime runtime,CancellationToken ct)=>
+        {
+            var shop=await FindAsync(repo,shopId,ct);
+            if(shop.HostingMode=="self")return Reply(await ForwardAsync(c,shopId,"GET","/member-plan",null,ct));
+            await using var db=await HistoryRepositoryAsync(runtime,shopId,ct);return Results.Ok(await ShopPos.MemberConsumptionPlanAsync(db,false,ct));
+        });
+        group.MapGet("/{shopId:int}/consumption-history",async(int shopId,HttpContext c,PlatformAdminRepository repo,HostedShopRuntime runtime,CancellationToken ct,int page=0,int size=20)=>
+        {
+            if(page<0||page>100000||size is <1 or >50)return Results.BadRequest();
+            var shop=await FindAsync(repo,shopId,ct);
+            if(shop.HostingMode=="self")return Reply(await ForwardAsync(c,shopId,"GET",$"/consumption-history?page={page}&size={size}",null,ct));
+            await using var db=await HistoryRepositoryAsync(runtime,shopId,ct);
+            return Results.Ok(await ShopPos.CustomerConsumptionAsync(db,PosCustomerEndpoints.Customer(c)!.Value,page,size,ct));
+        });
+        group.MapPost("/{shopId:int}/checkouts/{key:guid}/decision",async(int shopId,Guid key,PosCheckoutDecision input,
+            HttpContext c,PlatformAdminRepository repo,HostedShopRuntime runtime,CancellationToken ct)=>
+        {
+            var shop=await FindAsync(repo,shopId,ct);
+            if(shop.HostingMode=="self")return Reply(await ForwardAsync(c,shopId,"POST",$"/checkouts/{key:D}/decision",input,ct));
+            await using var db=await HistoryRepositoryAsync(runtime,shopId,ct);
+            return Results.Ok(await ShopPos.DecideCustomerCheckoutAsync(db,key,PosCustomerEndpoints.Customer(c)!.Value,input.Confirm,ct));
+        });
+        group.MapPost("/{shopId:int}/checkouts/{key:guid}/payment-report",async(int shopId,Guid key,PosCheckoutPaymentReport input,
+            HttpContext c,PlatformAdminRepository repo,HostedShopRuntime runtime,CancellationToken ct)=>
+        {
+            var shop=await FindAsync(repo,shopId,ct);
+            if(shop.HostingMode=="self")return Reply(await ForwardAsync(c,shopId,"POST",$"/checkouts/{key:D}/payment-report",input,ct));
+            await using var db=await HistoryRepositoryAsync(runtime,shopId,ct);
+            return Results.Ok(await ShopPos.ReportCustomerPaymentAsync(db,key,PosCustomerEndpoints.Customer(c)!.Value,input,ct));
+        });
         group.MapPut("/{shopId:int}/{key:guid}/products/{productId:long}/review",
             async (int shopId, Guid key, long productId, PosCustomerReview input, HttpContext c,
                 PlatformAdminRepository repo, HostedShopRuntime runtime, CancellationToken ct) =>
@@ -108,6 +147,19 @@ internal static class PlatformPosCustomerOrders
     private static bool HasOrderHistory(ManagedShop shop) => shop.HostingMode == "self"
         ? shop.ApplicationStatus == 2 && !shop.IsDisabled
         : shop.DatabaseName is not null && shop.DatabaseProvisioningStatus == 2;
+
+    private static async Task<IResult> ForwardMemberAsync(HttpContext c,string path,HttpMethod method)
+    {
+        var authority=c.RequestServices.GetRequiredService<IConfiguration>()["Identity:Url"]?.TrimEnd('/');
+        if(string.IsNullOrWhiteSpace(authority))throw new ShopRegistrationException("平台会员服务暂不可用。",503);
+        using var client=c.RequestServices.GetRequiredService<IHttpClientFactory>().CreateClient("PlatformMessageAccess");
+        using var request=new HttpRequestMessage(method,$"{authority}/api/identity/account/platform-member/{path}");
+        if(!System.Net.Http.Headers.AuthenticationHeaderValue.TryParse(c.Request.Headers.Authorization,out var auth))return Results.Unauthorized();
+        request.Headers.Authorization=auth;
+        using var budget=CancellationTokenSource.CreateLinkedTokenSource(c.RequestAborted);budget.CancelAfter(TimeSpan.FromSeconds(5));
+        using var response=await client.SendAsync(request,budget.Token);
+        return Results.Content(await response.Content.ReadAsStringAsync(budget.Token),"application/json",statusCode:(int)response.StatusCode);
+    }
 
     private static async Task<ManagedShop> FindAsync(PlatformAdminRepository repo, int id, CancellationToken ct) =>
         (await repo.GetManagedShopsAsync(id, ct)).SingleOrDefault(HasOrderHistory)

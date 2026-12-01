@@ -1,140 +1,72 @@
-﻿@page "/cart"
-@inject NavigationManager Nav
-@inject BasketState Basket
-@inject IProductImageUrlProvider ProductImages
-@attribute [StreamRendering]
+@page "/cart"
+@page "/store/{ShopId:int}/cart"
 @attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.WorkspaceLayout
 
-<PageTitle>Shopping Bag | 街商汇</PageTitle>
-<SectionContent SectionName="page-header-title">Shopping bag</SectionContent>
-
-<div class='cart'>
-    @if (basketItems is null)
-    {
-        <p class="cart-empty">Loading...</p>
-    }
-    else if (basketItems.Count == 0)
-    {
-        <div class="cart-empty">
-            <span class="cart-empty-icon" aria-hidden="true">
-                <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 16h24l-2 22H14z" />
-                    <path d="M18 16v-2a6 6 0 0 1 12 0v2" />
-                </svg>
-            </span>
-            <h2>Your shopping bag is empty</h2>
-            <p>Browse the catalog and add the gear you love. Anything you add shows up here, ready to check out.</p>
-            <a class="button button-primary" href="/">Start shopping</a>
-        </div>
-    }
-    else
-    {
-        <div class='cart-items'>
-            <div class='cart-item-header'>
-                <div class='catalog-item-info'>Products</div>
-                <div class='catalog-item-quantity'>Quantity</div>
-                <div class='catalog-item-total'>Total</div>
-            </div>
-            @foreach (var item in basketItems)
-            {
-                var quantity = CurrentOrPendingQuantity(item.ProductId, item.Quantity);
-                <div class="cart-item" @key="@item.Id">
-                    <div class="catalog-item-info">
-                        <img alt="@item.ProductName" src="@ProductImages.GetProductImageUrl(item.ProductId)" />
-                        <div class="catalog-item-content">
-                            <p class="name">@item.ProductName</p>
-                            <p class="price">$@item.UnitPrice.ToPriceDisplay()</p>
-                        </div>
+<PageTitle>购物车 | 街商汇</PageTitle>
+<div class="workspace-page store-body shop-customer-cart">
+    <header class="workspace-page-heading"><h1>购物车</h1><span class="workspace-muted">@(Scope?.ShopName??State.BrowseShop?.Name??"平台购物车")</span></header>
+    @if(ShopId==0){<CustomerCartOverview ShopId="State.BrowseShop?.Id" />}
+    else{
+    <a href="/cart">所有店铺的购物车</a>
+    <StoreGate SignedIn="State.SignedIn" Scope="Scope" Error="@Error">
+        <StoreSectionNav ShowLinks="false" ShopId="ShopId" />
+        @if (Notice == "added") { <p class="store-success" role="status">已加入本店购物车。</p> }
+        @if (Message is not null) { <p class="workspace-alert" role="alert">@Message <a href="/cart">重新加载购物车</a></p> }
+        @if (cart is { Items.Count: 0 })
+        { <section class="workspace-panel"><h2>购物车还是空的</h2><p>这里显示你在 @Scope!.ShopName 选择的商品。</p><a class="workspace-button primary" href="@($"/?shop={Scope.ShopId}")">去逛逛</a></section> }
+        else if (cart is not null && Input is not null)
+        {
+            <EditForm Model="Input" FormName="store-cart" OnSubmit="ChangeCartAsync">
+                <input type="hidden" name="Input.Token" value="@Input.Token" />
+                @for (var i = 0; i < cart.Items.Count; i++)
+                {
+                    var line = cart.Items[i];
+                    <CustomerCartLine ShopId="ShopId" Line="line" Currency="@cart.CurrencyCode" Index="i" Quantity="@(i < Input.Quantities.Count ? Input.Quantities[i] : line.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture))" />
+                }
+                <section class="workspace-panel">
+                    <h2>优惠码</h2><div class="store-coupon-form"><InputText @bind-Value="Input.CouponCode" aria-label="优惠码" maxlength="100" />
+                        <button class="workspace-button" name="Input.Action" value="coupon" type="submit">应用优惠码</button>
+                        @if (cart.CouponCode is not null) { <button class="store-link-button" name="Input.Action" value="remove-coupon" type="submit" formnovalidate>移除优惠码</button> }
                     </div>
-                    <div class="catalog-item-quantity">
-                        <form method="post" data-enhance class="cart-quantity">
-                            <input type="hidden" name="_handler" value="update-cart" />
-                            <AntiforgeryToken />
-                            <input type="hidden" name="UpdateQuantityId" value="@item.ProductId" />
-                            <button type="submit" class="cart-quantity-apply" name="UpdateQuantityValue" value="@quantity" data-cart-quantity-apply tabindex="-1" aria-hidden="true">Apply</button>
-
-                            <div class="quantity-stepper">
-                                <button type="submit" class="quantity-step" name="UpdateQuantityValue" value="@(quantity - 1)"
-                                        aria-label="Decrease quantity of @item.ProductName" disabled="@(quantity <= 1)">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /></svg>
-                                </button>
-                                <input class="quantity-value" type="number" min="1" inputmode="numeric"
-                                       value="@quantity" aria-label="Quantity of @item.ProductName" data-cart-quantity-input />
-                                <button type="submit" class="quantity-step" name="UpdateQuantityValue" value="@(quantity + 1)"
-                                        aria-label="Increase quantity of @item.ProductName">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-                                </button>
-                            </div>
-
-                            <button type="submit" class="cart-remove" name="UpdateQuantityValue" value="0"
-                                    aria-label="Remove @item.ProductName from your bag">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13" />
-                                </svg>
-                                <span>Remove</span>
-                            </button>
-                        </form>
-                    </div>
-                    <div class="catalog-item-total">
-                        $@((item.UnitPrice * quantity).ToPriceDisplay())
-                    </div>
-                </div>
-            }
-        </div>
-       
-
-        <div class="cart-summary">
-            <div class="cart-summary-container">
-                <div class="cart-summary-header">
-                    <img role="presentation" src="icons/cart.svg" />
-                    Your shopping bag
-                    <span class="filter-badge">@TotalQuantity</span>
-                </div>
-                <div class="cart-summary-total">
-                    <div>Total</div>
-                    <div>$@TotalPrice?.ToPriceDisplay()</div>
-                </div>
-                <a href="checkout" class="button button-primary">Check out</a>
-                <a href="" class="cart-summary-link">
-                    <img role="presentation" src="icons/arrow-left.svg" />
-                    <p>Continue shopping</p>
-                </a>
-            </div>
-        </div>
+                    @if (cart.CouponCode is not null) { <p>已选优惠码：@cart.CouponCode</p> }
+                    @if (cart.CouponProblem is not null) { <p class="workspace-alert" role="alert">@cart.CouponProblem</p> }
+                    <a href="/profile/coupons">查看本店券包</a>
+                </section>
+            </EditForm>
+            <section class="workspace-panel store-cart-summary">
+                <div class="shop-cart-total"><span>商品数量 @cart.Items.Sum(line=>line.Quantity) <small>件／组</small></span><strong>合计 @WebStoreDisplay.Money(cart.Total, cart.CurrencyCode)</strong></div>
+                <details><summary>金额明细</summary><dl><dt>商品金额</dt><dd>@WebStoreDisplay.Money(cart.Subtotal, cart.CurrencyCode)</dd><dt>优惠金额</dt><dd>−@WebStoreDisplay.Money(cart.CouponDiscount, cart.CurrencyCode)</dd><dt>应付金额</dt><dd><strong>@WebStoreDisplay.Money(cart.Total, cart.CurrencyCode)</strong></dd></dl></details>
+                @if (cart.CanCheckout) { <a class="workspace-button primary" href="@($"/checkout?shop={ShopId}")">核对并下单</a> }
+                else { <p class="workspace-alert">请先处理商品、库存或优惠提示，再进入结算。</p> }
+            </section>
+        }
+    </StoreGate>
     }
 </div>
-
-<form @formname="update-cart" @onsubmit="@UpdateQuantityAsync"></form>
-
 @code {
-    private IReadOnlyCollection<BasketItem>? basketItems;
-
-    [SupplyParameterFromForm]
-    public int? UpdateQuantityId { get; set; }
-
-    [SupplyParameterFromForm]
-    public int? UpdateQuantityValue { get; set; }
-
+    [Parameter]public int ShopId{get;set;}
+    [SupplyParameterFromQuery(Name="returnUrl")]public string? ReturnUrl{get;set;}
+    [SupplyParameterFromQuery] public string? Notice { get; set; }
+    [SupplyParameterFromForm] public WebCartInput? Input { get; set; }
+    private StoreCart? cart;
     protected override async Task OnInitializedAsync()
     {
-        basketItems = await Basket.GetBasketItemsAsync();
+        State=await Workspace.GetAsync();
+        if(ShopId==0)return;
+        await ReadAsync(async () =>
+        {
+            Scope=await StoreContext.ForProductAsync(ShopId);
+            cart = await Store.CartAsync(Scope.ShopId);
+            Input ??= new WebCartInput { Token = Forms.Protect(Scope, "cart", cart.Revision,
+                cart.Items.Select(line => new WebLineIdentity(line.ProductId, line.BundleId, line.AttributeValueIds, line.ProductKey)).ToArray()),
+                Quantities = cart.Items.Select(line => line.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList(), CouponCode = cart.CouponCode };
+            Input.Quantities ??= [];
+        });
     }
-
-    private decimal? TotalPrice => basketItems?.Sum(i => i.Quantity * i.UnitPrice);
-    private decimal? TotalQuantity => basketItems?.Sum(i => i.Quantity);
-
-    // While an update post is in process, we want to show the pending quantity, not the one
-    // that is committed to the cart (otherwise the UI briefly shows the old data)
-    private int CurrentOrPendingQuantity(int productId, int cartQuantity)
-        => UpdateQuantityId.GetValueOrDefault(-1) == productId
-        ? UpdateQuantityValue!.Value
-        : cartQuantity;
-
-    private async Task UpdateQuantityAsync()
+    private async Task ChangeCartAsync(EditContext _)
     {
-        var id = UpdateQuantityId!.Value;
-        var quantity = UpdateQuantityValue!.Value;
-        await Basket.SetQuantityAsync(id, quantity);
-        basketItems = await Basket.GetBasketItemsAsync();
+        if (ShopId>0&&Input is not null && await ChangeAsync(() => Commands.ChangeCartAsync(Input,ShopId))) Navigation.NavigateTo(WebLocalUrl.Normalize(ReturnUrl,$"/store/{ShopId}/cart"));
     }
 }

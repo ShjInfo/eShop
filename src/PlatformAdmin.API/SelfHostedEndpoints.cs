@@ -1,7 +1,7 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Authorization;
-using eShop.ServiceDefaults;
 using eShop.SelfHosting;
+using eShop.ServiceDefaults;
+using Microsoft.AspNetCore.Authorization;
 namespace eShop.PlatformAdmin.API;
 public static class SelfHostedEndpoints
 {

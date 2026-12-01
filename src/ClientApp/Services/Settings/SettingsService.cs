@@ -18,15 +18,10 @@ public class SettingsService : ISettingsService
     private static readonly string SessionVaultResource = $"eShop.ClientApp.Session/{Environment.MachineName}";
     private static readonly object MachineIdGate = new();
 #endif
-    private const string IdUseMocks = "use_mocks";
-    private const string IdIdentityBase = "url_base";
     private const string DefaultClientId = "maui";
     private const string DefaultClientSecret = "secret";
     private const string DefaultCallbackUri = "maui://authcallback";
     private const string IdGatewayMarketingBase = "url_marketing";
-    private const string IdGatewayShoppingBase = "url_shopping";
-    private const string IdGatewayOrdersBase = "url_orders";
-    private const string IdGatewayBasketBase = "url_basket";
     private const string IdUseFakeLocation = "use_fake_location";
     private const string IdLatitude = "latitude";
     private const string IdLongitude = "longitude";
@@ -35,7 +30,6 @@ public class SettingsService : ISettingsService
     private const string IdCatalogBackgroundColor = "catalog_background_color";
     private const string IdCurrencyCode = "currency_code";
     private const string IdLanguageRegionCode = "language_region_code";
-    private readonly bool UseMocksDefault = false;
     private readonly bool UseFakeLocationDefault = false;
     private readonly bool AllowGpsLocationDefault = true;
     private readonly double FakeLatitudeDefault = 47.604610d;
@@ -154,8 +148,8 @@ public class SettingsService : ISettingsService
 
     public bool UseMocks
     {
-        get => Preferences.Get(IdUseMocks, UseMocksDefault);
-        set => Preferences.Set(IdUseMocks, value);
+        get => LocalBackendEndpoints.UseMocks;
+        set { } // Retain interface compatibility; deployment configuration owns this value.
     }
     public bool DiagnosticsEnabled { get => Preferences.Get(IdDiagnosticsEnabled, true); set => Preferences.Set(IdDiagnosticsEnabled, value); }
 
@@ -236,14 +230,14 @@ public class SettingsService : ISettingsService
 
     public string IdentityEndpointBase
     {
-        get => ReadLocalEndpoint(IdIdentityBase, LocalBackendEndpoints.Identity);
-        set => Preferences.Set(IdIdentityBase, value);
+        get => LocalBackendEndpoints.Identity;
+        set { }
     }
 
     public string GatewayCatalogEndpointBase
     {
-        get => ReadLocalEndpoint(IdGatewayShoppingBase, LocalBackendEndpoints.Gateway);
-        set => Preferences.Set(IdGatewayShoppingBase, value);
+        get => LocalBackendEndpoints.Gateway;
+        set { }
     }
 
     public string GatewayMarketingEndpointBase
@@ -254,18 +248,15 @@ public class SettingsService : ISettingsService
     
     public string GatewayOrdersEndpointBase
     {
-        get => ReadLocalEndpoint(IdGatewayOrdersBase, LocalBackendEndpoints.Gateway);
-        set => Preferences.Set(IdGatewayOrdersBase, value);
+        get => LocalBackendEndpoints.Gateway;
+        set { }
     }
 
     public string GatewayBasketEndpointBase
     {
-        get => ReadLocalEndpoint(IdGatewayBasketBase, LocalBackendEndpoints.Basket);
-        set => Preferences.Set(IdGatewayBasketBase, value);
+        get => LocalBackendEndpoints.Basket;
+        set { }
     }
-
-    private static string ReadLocalEndpoint(string key, string fallback) =>
-        LocalBackendEndpoints.ResolveSavedDefault(Preferences.Get(key, fallback), fallback);
 
     public bool UseFakeLocation
     {

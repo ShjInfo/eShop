@@ -43,6 +43,8 @@ public static class HelpKeys
     public const string PeriodMissing = "state/period-missing";
 
     public const string OpeningUnbalanced = "opening_unbalanced";
+    public const string OpeningFinanceDate = "opening_finance_date";
+    public const string OpeningExistingFinance = "opening_existing_finance";
     public const string VoucherUnbalanced = "voucher_unbalanced";
     public const string PeriodClosed = "period_closed";
     public const string PeriodCloseBlocked = "period_close_blocked";

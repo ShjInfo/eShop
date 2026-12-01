@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>选择店铺位置</title><link rel="stylesheet" href="leaflet/leaflet.css">
 <style>html,body{height:100%;margin:0;font:16px sans-serif}body{display:flex;flex-direction:column}#map{flex:1}header{padding:12px}button{padding:8px;margin-left:12px}#error{color:#a22}</style></head>
-<body><header>拖动、缩放地图，点击店铺所在位置。<span id="position"></span><button id="confirm" disabled>确认选点</button><div id="error"></div></header><div id="map"></div>
+<body><header>拖动、缩放地图，点击店铺所在位置。<span id="position"></span><button id="locate" type="button">◎ 当前位置</button><button id="confirm" disabled>确认选点</button><div id="error" role="status"></div></header><div id="map"></div>
 <script src="leaflet/leaflet.js"></script><script>
 'use strict';
 const query=new URLSearchParams(location.search);
@@ -19,5 +19,21 @@ function choose(a,b){lat=a;lng=b;if(pin)map.removeLayer(pin);pin=L.circleMarker(
 document.getElementById('position').textContent=a.toFixed(6)+', '+b.toFixed(6)+'（WGS84）';document.getElementById('confirm').disabled=readOnly;}
 map.on('click',e=>{if(!readOnly)choose(e.latlng.lat,e.latlng.wrap().lng);});
 if(selected)choose(lat,lng);
-document.getElementById('confirm').onclick=()=>{location.href='eshop-location://select?lat='+lat.toFixed(6)+'&lng='+lng.toFixed(6);};
+const locate=document.getElementById('locate');
+let currentPosition;
+locate.onclick=()=>{
+document.getElementById('error').textContent='正在获取当前位置，请在浏览器中选择是否允许定位。';
+locate.disabled=true;map.locate({setView:false,enableHighAccuracy:true,timeout:10000,maximumAge:0});
+};
+map.on('locationfound',e=>{
+locate.disabled=false;document.getElementById('error').textContent='已定位。点击店铺所在位置并确认；当前位置不会自动保存为店铺位置。';
+if(currentPosition)map.removeLayer(currentPosition);
+currentPosition=L.circleMarker(e.latlng,{radius:7,color:'#166ad8',fillOpacity:1}).bindTooltip('当前位置',{permanent:true,direction:'top'}).addTo(map);
+map.setView(e.latlng,16);
+});
+map.on('locationerror',()=>{locate.disabled=false;document.getElementById('error').textContent='无法获取当前位置，请检查位置权限，或直接拖动地图选点。';});
+document.getElementById('confirm').onclick=()=>{
+if(query.get('embedded')==='1'&&window.parent!==window){window.parent.postMessage({type:'eshop-location-selected',lat:Number(lat.toFixed(6)),lng:Number(lng.toFixed(6))},location.origin);}
+else location.href='eshop-location://select?lat='+lat.toFixed(6)+'&lng='+lng.toFixed(6);
+};
 </script></body></html>

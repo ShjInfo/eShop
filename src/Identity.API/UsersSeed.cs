@@ -110,8 +110,9 @@ public class UsersSeed(
             if (!updateResult.Succeeded)
                 throw new InvalidOperationException(updateResult.Errors.First().Description);
         }
-        await RemovePlatformAdminRoleAsync(alice);
-        await RemovePlatformAdminRoleAsync(bob);
+        // Initial demo-account cleanup must not overwrite a later administrator role decision.
+        if(!await context.AccountSecurityEvents.AnyAsync(x=>x.UserId==alice.Id&&x.Kind=="customer_roles_changed"))await RemovePlatformAdminRoleAsync(alice);
+        if(!await context.AccountSecurityEvents.AnyAsync(x=>x.UserId==bob.Id&&x.Kind=="customer_roles_changed"))await RemovePlatformAdminRoleAsync(bob);
         foreach (var role in new[] { "Administrators", "ShopAdministrator", "Forum Moderators", "Registered", "Guests", "Vendors", "SalesManager", "AfterSale", "Accountant", "Cashier", "PlatformBuyers", "PlatformProcurementFinance", "PlatformAdministrators", "Investors", "PlatformLedgerReaders" })
             await EnsureRoleAsync(role);
         var admin = await EnsureSystemAdminAsync();

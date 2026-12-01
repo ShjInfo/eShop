@@ -68,6 +68,30 @@ public sealed partial class ShopInventoryOpeningView
         return button;
     }
 
+    private Button OpeningTool(string text,string id,string hint,Func<CancellationToken,Task> work,double width=88)
+    {
+        var button=Action(text,id,work);
+        button.WidthRequest=button.MinimumWidthRequest=width;
+        button.HeightRequest=button.MinimumHeightRequest=DeviceInfo.Idiom==DeviceIdiom.Phone?44:36;
+        button.Margin=0;button.Padding=new Thickness(8,0);button.FontSize=12;
+        ToolTipProperties.SetText(button,hint);SemanticProperties.SetDescription(button,hint);
+        return button;
+    }
+
+    private static Grid OpeningHeader(View title,View tools)
+    {
+        var header=new Grid {ColumnDefinitions=[new(GridLength.Star),new(GridLength.Auto)],
+            RowDefinitions=[new(GridLength.Auto),new(GridLength.Auto)],ColumnSpacing=12,RowSpacing=8};
+        title.VerticalOptions=LayoutOptions.Center;header.Add(title);header.Add(tools,1,0);
+        header.SizeChanged+=(_,_)=>
+        {
+            var narrow=header.Width>0&&header.Width<430;
+            Grid.SetRow(tools,narrow?1:0);Grid.SetColumn(tools,narrow?0:1);Grid.SetColumnSpan(tools,narrow?2:1);
+            tools.HorizontalOptions=narrow?LayoutOptions.Start:LayoutOptions.End;
+        };
+        return header;
+    }
+
     private Border OpeningStepCard(int index,string title,string description,bool complete,VerticalStackLayout body,string statusOverride=null)
     {
         var active=_step==index;

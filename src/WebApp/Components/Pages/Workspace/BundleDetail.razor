@@ -1,0 +1,46 @@
+@page "/store/{ShopId:int}/bundle/{BundleId:long}"
+@inherits StorePageBase
+@layout Layout.ProductDetailLayout
+
+<PageTitle>商品组合 | 街商汇</PageTitle>
+<div class="workspace-page store-body">
+    <ProductDetailHeading ShopId="ShopId" CloseUrl="@CloseUrl" />
+    <StoreGate SignedIn="State.SignedIn" Scope="Scope" Error="@Error">
+        @if (bundle is not null && Input is not null && cart is not null)
+        {
+            <section class="workspace-panel"><h2>@bundle.Name</h2><p>@bundle.Contents</p><p class="store-price">@WebStoreDisplay.Money(bundle.TotalPrice, cart.CurrencyCode)</p>
+                @if (Message is not null) { <p class="workspace-alert" role="alert">@Message</p> }
+                <EditForm Model="Input" FormName="store-bundle" OnSubmit="AddAsync">
+                    <input type="hidden" name="Input.Token" value="@Input.Token" />
+                    <div class="store-field"><label for="bundle-quantity">套数</label><InputNumber id="bundle-quantity" @bind-Value="Input.Quantity" min="1" max="999" /></div>
+                    @if (bundle.CanPurchase) { <button class="workspace-button primary" type="submit">整套加入购物车</button> }
+                    else { <p class="workspace-alert">组合当前无货或已不可购买。</p> }
+                </EditForm>
+            </section>
+        }
+    </StoreGate>
+</div>
+@code {
+    [Parameter] public int ShopId { get; set; }
+    [Parameter] public long BundleId { get; set; }
+    [SupplyParameterFromQuery(Name="returnUrl")]public string? ReturnUrl{get;set;}
+    private string CloseUrl=>WebLocalUrl.Normalize(ReturnUrl,State.BrowseShop is {} shop?$"/?shop={shop.Id}":"/");
+    [SupplyParameterFromForm] public WebProductInput? Input { get; set; }
+    private StoreBundleOption? bundle;
+    private StoreCart? cart;
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        if (Scope is null) return;
+        await ReadAsync(async () =>
+        {
+            Scope = await StoreContext.RequireAsync(ShopId);
+            bundle = (await Store.BundlesAsync(ShopId)).SingleOrDefault(row => row.Id == BundleId)
+                ?? throw new WebWorkspaceException(System.Net.HttpStatusCode.NotFound, "组合不存在或已下架。");
+            cart = await Store.CartAsync(ShopId);
+            Input ??= new WebProductInput { Token = Forms.Protect(Scope, "bundle", cart.Revision, [new WebLineIdentity(0, BundleId, [], Guid.Empty)]) };
+        });
+    }
+    private async Task AddAsync(EditContext _)
+    { if (Input is not null && await ChangeAsync(() => Commands.AddBundleAsync(Input))) Navigation.NavigateTo(CloseUrl); }
+}

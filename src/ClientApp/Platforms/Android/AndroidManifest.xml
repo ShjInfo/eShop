@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <!--
       usesCleartextTraffic 已由 true 改为 false：本应用会传输银行卡号与卡片安全码，
       不允许任何明文 HTTP。与 networkSecurityConfig 形成双保险——清单同时声明
       networkSecurityConfig 时以后者为准，但两处都禁止可防止将来误删配置引用。
       Debug 构建所需的本地联调明文例外见 Platforms/Android/DevConfig/。
     -->
-    <application android:allowBackup="true" android:supportsRtl="true" android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/network_security_config">
+    <application android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round" android:allowBackup="true" android:supportsRtl="true" android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/network_security_config">
         <meta-data android:name="com.google.android.geo.API_KEY" android:value="${GOOGLE_API_KEY}"/>
         <meta-data android:name="com.google.android.gms.version" android:value="@integer/google_play_services_version"/>
         <provider android:name="androidx.core.content.FileProvider"
@@ -18,7 +21,9 @@
     </application>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>

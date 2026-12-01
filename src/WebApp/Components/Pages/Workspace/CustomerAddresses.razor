@@ -1,0 +1,20 @@
+@page "/profile/addresses"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.ProfileLayout
+
+<PageTitle>收货地址 | 街商汇</PageTitle>
+<div class="workspace-page store-body"><header class="workspace-page-heading"><h1>收货地址</h1><a href="/profile">返回我的</a></header>
+    @if (Error is not null) { <p class="workspace-alert" role="alert">@Error</p> }
+    else
+    {
+        <p class="workspace-muted">读取当前账号已有的地址，可在结算时选择使用。地址维护仍可通过客户端办理。</p>
+        @if (addresses.Length == 0) { <section class="workspace-panel"><p>暂无已保存地址，结算时可手工填写收货信息。</p></section> }
+        @foreach (var address in addresses) { <section class="workspace-panel"><h2>@address.RecipientName @if (address.IsDefault) { <span class="workspace-tag">默认</span> }</h2><p>@address.Phone</p><p>@address.FullAddress</p></section> }
+    }
+</div>
+@code {
+    private WebAddress[] addresses = [];
+    protected override async Task OnInitializedAsync()
+    { State = await Workspace.GetAsync(); await ReadAsync(async () => { StoreContext.Account(); addresses = await Store.AddressesAsync(); }); }
+}

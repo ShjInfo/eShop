@@ -4,6 +4,9 @@ namespace eShop.ClientApp.Services.Shops;
 
 internal static class InventoryOpeningGuide
 {
+    internal static string? OpeningDateIssue(DateOnly date,bool hasFinance) => hasFinance&&date.Day!=1
+        ?$"当前期初日期为 {date:yyyy-MM-dd}。本店包含财务期初，请在第一步点击“使用所选月份的1日”，将建账日期核对为 {date.Year:0000}-{date.Month:00}-01 后再继续。这里只提示，不会自动修改日期或启用本店。"
+        :null;
     internal static readonly string[] Steps =
     [
         "审核通过后店主进入本店开店向导，确认建账月份的1日与期初仓库；默认显示主仓库。",

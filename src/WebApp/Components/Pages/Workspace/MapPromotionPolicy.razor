@@ -1,0 +1,99 @@
+@page "/maintenance/map-promotion-policy"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@inject WebStoreClient Store
+@inject WebStoreContext Context
+@inject WebStoreForms Forms
+
+<PageTitle>小区街图促销 | 街商汇</PageTitle>
+<div class="workspace-page">
+    <header class="workspace-page-heading"><h1>小区街图促销规则与监督</h1><a href="/maintenance">返回维护</a></header>
+    @if(error is not null){<p class="workspace-alert" role="alert">@error</p>}
+    @if(Saved){<p role="status">设置已保存。</p>}
+    @foreach(var district in districts)
+    {
+        <section class="workspace-panel">
+            <h2>@district.Name</h2>
+            <details><summary>名片临时换肤 · 节庆与特定日期</summary>
+                <p>仅影响本小区店铺的名片外观。使用北京时间；开始时生效，结束后自动恢复店主选择，可提前取消。替换安排会覆盖本小区原安排，操作留痕。</p>
+                @if(district.CardTheme is {} theme){<p>当前安排：@theme.TemplateId，@theme.StartsAt.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm") 至 @theme.EndsAt.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm")</p>}
+                <form method="post" action="/maintenance/card-theme/save" data-enhance="false" class="store-form"><AntiforgeryToken />
+                    <input type="hidden" name="DistrictId" value="@district.Id" />
+                    <input type="hidden" name="Token" value="@Forms.Protect(new(Context.Account().Subject,0,district.Name),"card-theme",district.Version,order:district.Id)" />
+                    <CardTemplateGallery Selected="@(district.CardTheme?.TemplateId??"festival-red")" />
+                    <label>开始时间（北京时间）<input name="StartsAt" type="datetime-local" value="@ThemeTime(district.CardTheme?.StartsAt??DateTimeOffset.UtcNow)" required /></label>
+                    <label>结束时间（北京时间）<input name="EndsAt" type="datetime-local" value="@ThemeTime(district.CardTheme?.EndsAt??DateTimeOffset.UtcNow.AddDays(3))" required /></label>
+                    <div><button type="submit" name="Action" value="save" class="workspace-button primary">保存临时换肤安排</button>
+                    <button type="submit" name="Action" value="cancel" formnovalidate class="workspace-button">取消临时换肤</button></div>
+                </form>
+            </details>
+            <details>
+                <summary>团长办公／服务点位置</summary>
+                <p class="workspace-muted">保存后在公开街图显示。请填写对外服务地址和服务联系方式，不填写私人实时位置。</p>
+                <form method="post" action="/maintenance/community-office/save" data-enhance="false" class="store-form" data-location-editor>
+                    <AntiforgeryToken />
+                    <input type="hidden" name="DistrictId" value="@district.Id" />
+                    <input type="hidden" name="Token" value="@Forms.Protect(new(Context.Account().Subject,0,district.Name),"community-office",district.Version,order:district.Id)" />
+                    <label>服务地址<input name="Address" maxlength="300" value="@district.Office?.Address" required /></label>
+                    <label>办公时间<input name="Hours" maxlength="200" value="@district.Office?.Hours" required /></label>
+                    <p class="workspace-muted">服务卡片提供平台推荐的私信留言，无需公开个人账号。</p>
+                    <label>其他对外联系方式（选填）<input name="Contact" maxlength="100" value="@district.Office?.Contact" /></label>
+                    <input type="hidden" name="Latitude" value="@Number(district.Office?.Latitude)" /><input type="hidden" name="Longitude" value="@Number(district.Office?.Longitude)" />
+                    <p data-location-selection role="status">@(district.Office?.Latitude is not null?$"已选位置：{Number(district.Office.Latitude)}, {Number(district.Office.Longitude)}（WGS84）":"尚未选择服务点位置")</p>
+                    <iframe src="@OfficeMap(district)" data-location-map title="选择团长服务点位置" allow="geolocation 'self'" style="width:100%;height:380px;border:1px solid #ddd;border-radius:8px"></iframe>
+                    <button type="submit" class="workspace-button">保存本小区服务点</button>
+                </form>
+            </details>
+            <form method="post" action="/maintenance/map-promotion-policy/save" data-enhance="false" class="store-form">
+                <AntiforgeryToken />
+                <input type="hidden" name="DistrictId" value="@district.Id" />
+                <input type="hidden" name="Token" value="@Forms.Protect(new(Context.Account().Subject,0,district.Name),"map-policy",district.Version,order:district.Id)" />
+                <label>每次展示天数<input type="number" name="DisplayDays" min="1" max="30" value="@district.MapPromotionPolicy.DisplayDays" required /></label>
+                <label>上次结束后须间隔超过的天数<input type="number" name="IntervalDays" min="1" max="365" value="@district.MapPromotionPolicy.IntervalDays" required /></label>
+                <p class="workspace-muted">平台默认展示3天、间隔超过15天。更改适用于后续新展示；已安排的展示不延长，历史间隔保留，店铺换商品、关闭或迁区均不重置。</p>
+                <button type="submit" class="workspace-button primary">保存本小区规则</button>
+            </form>
+            <h3>促销真实性与合规监督</h3>
+            <p class="workspace-muted">店主配置“促”无需申请或事前审批。团长可查看本区各店已发布商品的当前／预告优惠及购买抽奖，包括未启用图钉“促”的店铺。发现问题可填写原因并暂停街图促销展示，整改复核后恢复；每次操作留痕，不改变正常交易规则。</p>
+            @foreach(var review in reviews.Where(r=>r.DistrictId==district.Id))
+            {
+                <details class="workspace-panel">
+                    <summary>@review.ShopName · @(review.Suppressed?"已暂停":review.Enabled?"店主已启用":"店主未启用")</summary>
+                    <a class="workspace-button" href="@($"/maintenance/community/{district.Id}/shops/{review.ShopId}/promotions")">查看本店优惠与抽奖活动</a>
+                    @if(!review.Configured){<p class="workspace-muted">尚未配置图钉展示；不影响团长查看本店已发布的商品活动。</p>}
+                    <p>@review.Title</p><p>@review.Description</p>
+                    <p>商品编号：@review.ProductId；展示：@review.StartsAt?.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm") 至 @review.EndsAt?.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm")（北京时间）</p>
+                    @if(review.Suppressed){<p class="workspace-alert">监督原因：@review.Reason</p>}
+                    @if(review.ProductId>0){<details><summary>查看关联商品图片</summary><img src="@($"/maintenance/map-promotion/image/{district.Id}/{review.ShopId}/{review.ProductId}")" alt="@review.ShopName 关联促销商品图片" loading="lazy" style="max-width:100%;max-height:220px" /></details>}
+                    <form method="post" action="/maintenance/map-promotion/supervise" data-enhance="false" class="store-form">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="DistrictId" value="@district.Id" /><input type="hidden" name="ShopId" value="@review.ShopId" />
+                        <input type="hidden" name="Token" value="@Forms.Protect(new(Context.Account().Subject,0,district.Name),"map-supervision",district.Version,product:review.ShopId,order:district.Id)" />
+                        <label>监督／复核原因<input name="Reason" maxlength="500" required /></label>
+                        <button type="submit" name="Action" value="@(review.Suppressed?"restore":"hide")" class="workspace-button">@(review.Suppressed?"复核后恢复展示":"暂停街图促销展示")</button>
+                    </form>
+                </details>
+            }
+        </section>
+    }
+</div>
+@code{
+    [SupplyParameterFromQuery(Name="saved")]public bool Saved{get;set;}
+    private WebCommunityMapDistrict[] districts=[];
+    private WebCommunityPromotionReview[] reviews=[];
+    private string? error;
+    private static string ThemeTime(DateTimeOffset value)=>value.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-ddTHH:mm",System.Globalization.CultureInfo.InvariantCulture);
+    private static string Number(double? value)=>value?.ToString("R",System.Globalization.CultureInfo.InvariantCulture)??"";
+    private static string OfficeMap(WebCommunityMapDistrict district)=>"/map/picker?embedded=1"+(district.Office?.Latitude is not null&&district.Office.Longitude is not null?$"&lat={Number(district.Office.Latitude)}&lng={Number(district.Office.Longitude)}":"");
+    protected override async Task OnInitializedAsync()
+    {
+        try{
+            var snapshot=await Store.CommunityMapRulesAsync();
+            districts=snapshot.Districts.Where(d=>d.Active&&d.CaptainId==snapshot.Actor.Id).ToArray();
+            if(districts.Length==0)error="当前账号没有在任的小区团长任命，不能配置展示规则。";
+            else reviews=await Store.CommunityPromotionReviewsAsync();
+        }
+        catch(WebWorkspaceException failure){error=failure.Message;}
+        catch(Exception failure)when(failure is HttpRequestException or TaskCanceledException){error="暂时无法读取本小区规则，请稍后重试。";}
+    }
+}

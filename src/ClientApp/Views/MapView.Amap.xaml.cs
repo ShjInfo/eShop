@@ -47,6 +47,7 @@ public partial class MapView
     protected override void OnAppearing()
     {
         _viewModel.SetVisible(true);
+        _ = EnableNativeLocationAsync();
         _ = RefreshCustomerHeaderAsync();
         base.OnAppearing();
     }
@@ -54,6 +55,7 @@ public partial class MapView
     protected override void OnDisappearing()
     {
         _viewModel.SetVisible(false);
+        if (_mapControl is not null) _mapControl.IsShowingUser = false;
         _viewModel.ClearShopCommand.Execute(null);
         base.OnDisappearing();
     }
@@ -100,6 +102,7 @@ public partial class MapView
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if(Dispatcher.IsDispatchRequired){Dispatcher.Dispatch(()=>OnViewModelPropertyChanged(sender,e));return;}
         if (e.PropertyName == nameof(MapViewModel.Stores))
         {
             ProjectStores(_viewModel.Stores);
@@ -110,7 +113,7 @@ public partial class MapView
         }
         else if (e.PropertyName == nameof(MapViewModel.IsShowingUser) && _mapControl is not null)
         {
-            _mapControl.IsShowingUser = _viewModel.IsShowingUser;
+            _ = EnableNativeLocationAsync();
         }
         else if ((e.PropertyName is nameof(MapViewModel.MapCenter) or nameof(MapViewModel.RadiusMeters)) &&
                  _mapControl is not null && _viewModel.MapCenter is not null)
@@ -183,12 +186,26 @@ public partial class MapView
         {
             IsScrollEnabled = true,
             IsZoomEnabled = true,
-            IsShowingUser = _viewModel.IsShowingUser,
+            IsShowingUser = false,
+            ShowLocationButton = false,
         };
 
         _mapControl.PinClicked += OnPinClicked;
         _mapControl.CameraIdle += OnCameraIdle;
+        _mapControl.UserLocationChanged += (_, location) =>
+            MainThread.BeginInvokeOnMainThread(() => _viewModel.UpdateNativeLocation(location));
+        _mapControl.LocationFailed += (_, _) => MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (_viewModel.CanUseNativeLocation && _viewModel.CurrentLocation is null)
+                _viewModel.LocationNotice = "暂时无法获取当前位置，可移动地图选择区域。";
+        });
         _mapControl.MapTapped += OnMapTapped;
+        const string waiting="底图暂未定位到本小区，请重试；仍可从下方查看店铺。";
+        _mapControl.RegionStatusChanged+=(_,ready)=>MainThread.BeginInvokeOnMainThread(()=>
+        {
+            if(!ready)_viewModel.LocationNotice=waiting;
+            else if(_viewModel.LocationNotice==waiting)_viewModel.LocationNotice=null;
+        });
         _mapControl.InfoWindowAction += OnInfoWindowAction;
         _mapControl.InfoWindowContact += async (_, kind) => await OpenContactAsync(kind);
 
@@ -202,8 +219,19 @@ public partial class MapView
         }
 
         ContentHost.Content = _mapControl;
+        _ = EnableNativeLocationAsync();
 
         return true;
+    }
+
+    private async Task EnableNativeLocationAsync()
+    {
+        if (_mapControl is null) return;
+        var granted = await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>();
+        // Do not request permission from the handler or start location while hidden.
+        _mapControl.IsShowingUser = _viewModel.CanUseNativeLocation && granted == PermissionStatus.Granted;
+        if (_viewModel.CanUseNativeLocation && granted != PermissionStatus.Granted)
+            _viewModel.IsShowingUser = false;
     }
 
     private void ProjectStores(IEnumerable<Store>? stores)
@@ -241,6 +269,9 @@ public partial class MapView
 
     private void CenterMap(Location location)
     {
+#if ANDROID && DEBUG
+        global::Android.Util.Log.Info("eShop.MapRegion",$"Request center={location.Latitude:R},{location.Longitude:R} handler={_mapControl?.Handler is not null}");
+#endif
         var span = eShop.Nearby.NearbyRadius.Span(location.Latitude, _viewModel.RadiusMeters);
         _mapControl!.Region = new MapRegion(new GeoPoint(location.Latitude, location.Longitude),
             span.Latitude, span.Longitude);
@@ -257,9 +288,10 @@ public partial class MapView
         var shop = _viewModel.SelectedShop;
         var pin = shop is null ? null : map.Pins.FirstOrDefault(item => item.Tag is Store store && store.ShopId == shop.Id);
         map.ShowInfoWindow(pin, shop is null ? null : new MapPinDetails(shop.Name,
-            $"{shop.DistanceMeters} 米  {_viewModel.SelectedRating}  {_viewModel.SelectedBusinessHours}", shop.CoverImageUrl,
+            $"{shop.DistanceMeters} 米  {_viewModel.SelectedRating}  {_viewModel.SelectedBusinessHours}",
+            Handler?.MauiContext?.Services.GetService<Services.Shops.ShopRegistrationService>()?.PublicUrl($"api/shops/{shop.Id}/design-public/logo") ?? shop.CoverImageUrl,
             !string.IsNullOrWhiteSpace(shop.Phone),
-            !string.IsNullOrWhiteSpace(shop.WeChatId) || !string.IsNullOrWhiteSpace(shop.WeChatQrUrl), HasCoordinates(shop)));
+            !string.IsNullOrWhiteSpace(shop.WeChatId) || !string.IsNullOrWhiteSpace(shop.WeChatQrUrl), HasCoordinates(shop), Math.Min(260,Math.Max(0,map.Height)*.62)));
     }
 
     private async void OnInfoWindowAction(object? sender, bool openProducts)

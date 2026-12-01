@@ -50,8 +50,17 @@ internal sealed class AiGuidanceModel(IHttpClientFactory clients,IConfiguration 
         using var response=await clients.CreateClient("ShopAiGuidance").SendAsync(request,HttpCompletionOption.ResponseHeadersRead,ct);
         // Do not expose provider bodies, headers or request prompts in logs/errors.
         if(!response.IsSuccessStatusCode)throw new HttpRequestException("模型请求未成功，未取得可核实用量。",null,response.StatusCode);
+        const int maxResponseBytes = 128 * 1024;
+        if(response.Content.Headers.ContentLength > maxResponseBytes)throw new InvalidDataException("模型响应超过安全大小限制。");
         await using var stream=await response.Content.ReadAsStreamAsync(ct);
-        using var json=await JsonDocument.ParseAsync(stream,new JsonDocumentOptions {MaxDepth=32},ct);
+        using var buffer = new MemoryStream(); var block = new byte[8192]; int read;
+        while((read=await stream.ReadAsync(block,ct))>0)
+        {
+            if(buffer.Length+read>maxResponseBytes)throw new InvalidDataException("模型响应超过安全大小限制。");
+            buffer.Write(block,0,read);
+        }
+        buffer.Position=0;
+        using var json=await JsonDocument.ParseAsync(buffer,new JsonDocumentOptions {MaxDepth=32},ct);
         var root=json.RootElement;
         if(!root.TryGetProperty("usage",out var usage))throw new InvalidDataException("服务商未返回 Token 用量。");
         var input=usage.GetProperty("prompt_tokens").GetInt64();var output=usage.GetProperty("completion_tokens").GetInt64();

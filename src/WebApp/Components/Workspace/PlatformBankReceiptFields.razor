@@ -1,0 +1,21 @@
+@using System.Globalization
+@using eShop.PlatformBilling
+
+<label>到账银行账户
+    <select name="BankAccountId" required>
+        <option value="">请选择实际到账账户</option>
+        @foreach (var bank in Banks) { <option value="@bank.Id">@bank.Label</option> }
+    </select>
+</label>
+<label>实际到账日期 <input name="ReceiptDate" type="date" min="@BillDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" max="@Today" required /></label>
+<label>银行流水编号 <input name="Reference" maxlength="200" required /></label>
+<label>到账金额（元） <input name="Amount" type="number" step="0.01" min="0.01" max="@Outstanding.ToString("0.00", CultureInfo.InvariantCulture)" required /></label>
+<label><input name="Confirmed" type="checkbox" value="true" required /> 已核对银行到账记录，确认核销本账单</label>
+<button type="submit" class="workspace-button">确认到账并核销</button>
+
+@code {
+    [Parameter, EditorRequired] public PlatformFeeBankAccount[] Banks { get; set; } = [];
+    [Parameter, EditorRequired] public DateOnly BillDate { get; set; }
+    [Parameter, EditorRequired] public decimal Outstanding { get; set; }
+    private static string Today => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}

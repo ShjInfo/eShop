@@ -19,8 +19,10 @@ public sealed class CustomerContext
 
     internal CustomerContext() { }
     private readonly Dictionary<int, int> _basketCounts = new();
+    private bool _hasShopBasketCounts;
     private Header? _header;
     private ShopDirectoryEntry? _currentShop;
+    private readonly List<ShopDirectoryEntry> _recentShops = new();
     private DeviceLocation? _location;
     private NearbySnapshot? _nearby;
     private int _nearbyRadius = NearbyRadius.Default;
@@ -70,6 +72,12 @@ public sealed class CustomerContext
         get { ReadEnvironment(); lock (_gate) return _currentShop; }
     }
 
+    // Session-only, customer/environment-scoped visit history. Leaving a shop keeps its shortcut.
+    public IReadOnlyList<ShopDirectoryEntry> RecentShops
+    {
+        get { ReadEnvironment(); lock (_gate) return _recentShops.ToArray(); }
+    }
+
     internal bool TrySetShop(Scope expected, ShopDirectoryEntry? shop)
     {
         ReadEnvironment();
@@ -77,6 +85,12 @@ public sealed class CustomerContext
         {
             if (_header!.Scope != expected) return false;
             _currentShop = shop;
+            if (shop is not null)
+            {
+                _recentShops.RemoveAll(item => item.Id == shop.Id);
+                _recentShops.Insert(0, shop);
+                if (_recentShops.Count > 10) _recentShops.RemoveAt(10);
+            }
         }
         Changed?.Invoke();
         return true;
@@ -107,7 +121,10 @@ public sealed class CustomerContext
             var scope = _header!.Scope;
             if (scope != expected) return false;
 
-            var subject = string.IsNullOrWhiteSpace(user.UserId) ? null : user.UserId;
+            // A guest profile is the existing anonymous customer, not an
+            // account switch. Preserve public nearby results during its first
+            // header refresh so entering a visible shop can use that snapshot.
+            var subject = user.IsGuestIdentity || string.IsNullOrWhiteSpace(user.UserId) ? null : user.UserId;
             var authenticated = subject is not null && !user.IsGuestIdentity;
             if (scope.UserId != subject || scope.IsAuthenticated != authenticated)
                 Reset(scope.Environment, subject, authenticated, scope.Revision + 1);
@@ -127,7 +144,7 @@ public sealed class CustomerContext
     public int GetBasketCount(int? shopId)
     {
         ReadEnvironment();
-        lock (_gate) return _basketCounts.GetValueOrDefault(shopId ?? 0);
+        lock (_gate) return shopId is null&&_hasShopBasketCounts?_basketCounts.Where(pair=>pair.Key>0).Sum(pair=>pair.Value):_basketCounts.GetValueOrDefault(shopId ?? 0);
     }
 
     public bool TrySetBasketCount(Scope expected, int? shopId, int count)
@@ -137,9 +154,23 @@ public sealed class CustomerContext
         {
             if (_header!.Scope != expected) return false;
             _basketCounts[shopId ?? 0] = Math.Max(0, count);
+            if(shopId>0)_hasShopBasketCounts=true;
         }
         Changed?.Invoke();
         return true;
+    }
+
+    public bool TryReplaceShopBasketCounts(Scope expected,IReadOnlyDictionary<int,int> counts,bool complete)
+    {
+        ReadEnvironment();
+        lock(_gate)
+        {
+            if(_header!.Scope!=expected)return false;
+            if(complete)foreach(var key in _basketCounts.Keys.Where(key=>key>0).ToArray())_basketCounts.Remove(key);
+            foreach(var pair in counts.Where(pair=>pair.Key>0))_basketCounts[pair.Key]=Math.Max(0,pair.Value);
+            _hasShopBasketCounts=true;
+        }
+        Changed?.Invoke();return true;
     }
 
     public bool TrySetUnreadCount(Scope expected, int count)
@@ -175,7 +206,9 @@ public sealed class CustomerContext
     private void Reset(Backend environment, string? userId, bool authenticated, long revision)
     {
         _basketCounts.Clear();
+        _hasShopBasketCounts=false;
         _currentShop = null;
+        _recentShops.Clear();
         _nearby = null;
         _header = new Header(new Scope(environment, userId, authenticated, revision), "", [], 0);
     }

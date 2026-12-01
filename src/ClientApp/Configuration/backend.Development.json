@@ -1,0 +1,6 @@
+{
+  "Identity": "https://{deviceHost}:5243",
+  "Gateway": "http://{loopbackHost}:11632",
+  "Basket": "http://{deviceHost}:5221",
+  "UseMocks": false
+}

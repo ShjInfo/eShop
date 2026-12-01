@@ -16,21 +16,31 @@ namespace Identity.UnitTests;
 [DoNotParallelize]
 public sealed class IdentityApiIntegrationTests
 {
-    private static readonly HttpClient Client = new(new HttpClientHandler
-    {
-        // The development Identity host uses the local HTTPS certificate.
-        ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
-    })
-    {
-        BaseAddress = new Uri("https://localhost:5243")
-    };
+    private HttpClient Client = null!;
+    private string _connectionString = string.Empty;
 
     [TestInitialize]
     public async Task ResetUsersAsync()
     {
+        var address = Environment.GetEnvironmentVariable("ESHOP_TEST_IDENTITY_API_BASE");
+        var connection = Environment.GetEnvironmentVariable("ESHOP_TEST_IDENTITY_API_CONNECTION");
+        if (string.IsNullOrWhiteSpace(address) || string.IsNullOrWhiteSpace(connection))
+            Assert.Inconclusive("Live legacy tests require an explicitly isolated ESHOP_TEST_IDENTITY_API_BASE and ESHOP_TEST_IDENTITY_API_CONNECTION; never use the running business Identity host.");
+        Assert.IsTrue(Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.IsLoopback && uri.Scheme is "http" or "https", "Use a dedicated loopback Identity test host.");
+        var configured = new NpgsqlConnectionStringBuilder(connection);
+        Assert.IsTrue(configured.Database?.StartsWith("eshop_identity_api_tests_", StringComparison.Ordinal) == true, "The dedicated API database must have the eshop_identity_api_tests_ prefix.");
+        _connectionString = configured.ConnectionString;
+        Client = new(new HttpClientHandler
+        {
+            // Only an explicitly configured loopback test host can use its local development certificate.
+            ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+        }) { BaseAddress = uri };
         using var response = await Client.PostAsync("api/identity/test/reset-users", new StringContent(string.Empty));
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, "测试用户重置失败");
     }
+
+    [TestCleanup]
+    public void DisposeClient() => Client?.Dispose();
 
     [TestMethod]
     public async Task DevelopmentIdentityApiFullUsernameAndGuestLoop()
@@ -55,7 +65,7 @@ public sealed class IdentityApiIntegrationTests
         var registration = await Client.SendAsync(registrationRequest);
         Assert.AreEqual(HttpStatusCode.OK, registration.StatusCode);
 
-        await using var db = new NpgsqlConnection("Host=localhost;Port=17282;Database=identitydb;Username=postgres;Password=mPnZ!0{k5SKQpGn21exXVX");
+        await using var db = new NpgsqlConnection(_connectionString);
         await db.OpenAsync();
         await using var history = new NpgsqlCommand("SELECT COUNT(*) FROM \"UsernameHistories\" WHERE \"UserName\" = @name", db);
         history.Parameters.AddWithValue("name", unique);
@@ -98,7 +108,8 @@ public sealed class IdentityApiIntegrationTests
         var token = await GetTokenAsync("alice");
         using var request = new HttpRequestMessage(HttpMethod.Post, "api/identity/account/machine-binding");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        request.Content = JsonContent.Create(new { machineId = "integration-formal-machine" });
+        // The password token is bound to the client machine; a different machine must be rejected.
+        request.Content = JsonContent.Create(new { machineId = "integration-test" });
 
         using var response = await Client.SendAsync(request);
 
@@ -118,13 +129,13 @@ public sealed class IdentityApiIntegrationTests
         Assert.IsFalse(string.IsNullOrWhiteSpace(json.RootElement.GetProperty("access_token").GetString()));
     }
 
-    private static async Task<string> GetTokenAsync(string userName)
+    private async Task<string> GetTokenAsync(string userName)
     {
         using var content = new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["client_id"] = "identity-integration", ["client_secret"] = "integration-secret",
             ["grant_type"] = "password", ["username"] = userName, ["password"] = "Pass123$",
-            ["scope"] = "openid profile roles"
+            ["scope"] = "openid profile roles", ["machine_id"] = "integration-test"
         });
         var response = await Client.PostAsync("connect/token", content);
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
@@ -132,7 +143,7 @@ public sealed class IdentityApiIntegrationTests
         return json.RootElement.GetProperty("access_token").GetString()!;
     }
 
-    private static async Task<string> GetGuestTokenAsync()
+    private async Task<string> GetGuestTokenAsync()
     {
         using var content = new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -145,7 +156,7 @@ public sealed class IdentityApiIntegrationTests
         return json.RootElement.GetProperty("access_token").GetString()!;
     }
 
-    private static async Task<HttpStatusCode> UpdateUsernameAsync(string token, string userName)
+    private async Task<HttpStatusCode> UpdateUsernameAsync(string token, string userName)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "api/identity/account/username");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);

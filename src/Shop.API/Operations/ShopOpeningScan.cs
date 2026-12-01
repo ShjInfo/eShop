@@ -70,13 +70,15 @@ public static partial class ShopOpeningStockService
         var inventoryLedger=await db.ExecuteScalarAsync<bool>(new CommandDefinition("SELECT EXISTS(SELECT 1 FROM dbo.InventoryLedger)",transaction:tx,cancellationToken:ct));
         var afterFunds=funds.Sum(f=>f.AfterCount);var beforeFunds=funds.Sum(f=>f.BeforeCount);
         var existing=afterFunds>0||voucherCounts.After>0||periodBlock||inventoryLedger;
-        if(existing)Add("EXISTING_BUSINESS","Blocker","已有业务：需要存量账目衔接",
-            $"期初日后有{afterFunds}笔资金流水、{voucherCounts.After}张已过账／红冲凭证。当前版本仍禁止直接叠加首次期初；先核查并补全草稿，科目更正后也须重新扫描，不会自动解除此限制。",3);
+        if(existing)Add("EXISTING_BUSINESS",saved?.Bridge is not null?"Pass":"Blocker",
+            saved?.Bridge is not null?"存量业务衔接已核对":"已有业务：需要存量账目衔接",
+            $"期初后有{afterFunds}笔资金流水、{voucherCounts.After}张已过账／红冲凭证。请区分切点余额、后续收支与当前余额，先核实科目及原单，再确认衔接口径；不会自动启用或重复收付款。",3,"Bridge");
         if(periodBlock)Add("PERIOD","Blocker","期间或期初余额已经建立","相关月份存在非开放期间或会计期初记录，不能通过重选日期或重复启用覆盖。",6,"Vouchers");
         if(inventoryLedger)Add("STOCK_LEDGER","Blocker","已存在库存台账","不能重复建立库存期初，请从开店与期初管理选择经营调整。",1,"Management");
         if(funds.Any(f=>!f.Active&&f.CurrentBalance!=0))Add("INACTIVE_FUNDS","Blocker","停用账户仍有余额","需要核对停用账户，不能漏计其资金。",3);
         var needsFundReview=beforeFunds>0||afterFunds>0||saved?.Finance is not {FundsConfirmed:true}||
             saved.Finance.Funds.Any(f=>!f.Confirmed||f.Amount is null);
+        if(saved?.Bridge is not null)needsFundReview=false;
         if(funds.Length>0)Add("FUND_CUTOFF",needsFundReview?"Confirm":"Pass",needsFundReview?"核对切点余额与后续收支":"资金草稿已核对",
             "下方只还原本系统已记录流水，不代表实际盘点余额。期初日后的合法收支须保留；不能把启用时实际余额填零来冲减后续投入。",3);
         var products=(await db.QueryAsync<long>(new CommandDefinition("SELECT Id FROM dbo.Product WHERE TrackInventory AND NOT Deleted ORDER BY Id",transaction:tx,cancellationToken:ct))).ToArray();

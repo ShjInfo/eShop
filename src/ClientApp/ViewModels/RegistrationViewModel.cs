@@ -1,10 +1,10 @@
-using eShop.ClientApp.Models.User;
 using CommunityToolkit.Mvvm.Messaging;
+using eShop.ClientApp.Models.User;
 using eShop.ClientApp.Services;
+using eShop.ClientApp.Services.AppEnvironment;
 using eShop.ClientApp.Services.Feedback;
 using eShop.ClientApp.Services.RequestProvider;
 using eShop.ClientApp.Services.Settings;
-using eShop.ClientApp.Services.AppEnvironment;
 
 namespace eShop.ClientApp.ViewModels;
 

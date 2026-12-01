@@ -1,7 +1,7 @@
 using Dapper;
-using eShop.Suppliers;
-using eShop.Shop.API;
 using eShop.PlatformAdmin.API;
+using eShop.Shop.API;
+using eShop.Suppliers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;

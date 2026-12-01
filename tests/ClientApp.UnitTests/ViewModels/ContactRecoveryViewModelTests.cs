@@ -1,7 +1,7 @@
 using ClientApp.UnitTests.Mocks;
 using eShop.ClientApp.Models.User;
-using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services.Feedback;
+using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services.RequestProvider;
 
 namespace ClientApp.UnitTests.ViewModels;

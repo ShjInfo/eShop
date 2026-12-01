@@ -1,0 +1,25 @@
+@inject IHttpClientFactory Clients
+@inject NavigationManager Navigation
+
+@if(error is not null){<section class="workspace-panel"><p role="alert">@error</p><a href="/">返回商汇</a></section>}
+else if(detail is not null){
+    <section class="workspace-panel product-detail-card" data-product-detail><div class="product-detail-overview">
+        <ProductPhotoGallery ShopId="ShopId" ProductId="ProductId" Name="@detail.Product.Name" />
+        <div class="product-detail-summary"><h1>@detail.Product.Name</h1><p class="store-price">@WebStoreDisplay.Money(detail.Product.ReferencePrice(DateTimeOffset.UtcNow),detail.CurrencyCode)</p>
+            <p class="workspace-muted">@detail.ShopName</p>
+            @if(!SignedIn){<a class="workspace-button primary" href="@($"/user/login?returnUrl={Uri.EscapeDataString(WebStoreDisplay.ProductUrl(ShopId,ProductId))}")" data-enhance-nav="false">登录后选购</a>}
+        </div>
+    </div>
+    @if(!string.IsNullOrWhiteSpace(detail.Product.Description)){<section class="product-detail-description"><h2>商品说明</h2><p class="store-description">@System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(detail.Product.Description,"<[^>]+>"," "))</p></section>}
+    </section>
+}
+@code{
+    [Parameter]public int ShopId{get;set;}
+    [Parameter]public int ProductId{get;set;}
+    [Parameter]public bool SignedIn{get;set;}
+    private WebPublicProductDetail? detail;private string? error;
+    protected override async Task OnInitializedAsync(){
+        try{detail=await WebPublicCards.ReadAsync<WebPublicProductDetail>(Clients,$"api/public/mall/shops/{ShopId}/products/{ProductId}");if(detail is null)error="商品不存在或已下架。";}
+        catch(Exception e)when(e is WebWorkspaceException or HttpRequestException or TaskCanceledException){error="商品暂时无法读取，请稍后重试。";}
+    }
+}

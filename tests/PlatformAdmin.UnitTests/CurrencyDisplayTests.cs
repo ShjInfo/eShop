@@ -43,11 +43,11 @@ public sealed class CurrencyDisplayTests
                 """,new{id});
             var ownerId=await Person(owner);var adminId=await Person(admin);
             await db.ExecuteAsync("INSERT INTO dbo.PersonRoles SELECT @adminId,Id FROM dbo.CustomerRole WHERE SystemName='PlatformAdministrators'",new{adminId});
-            async Task<int> Shop()=>await db.ExecuteScalarAsync<int>("""
+            async Task<int> Shop(int shopOwner)=>await db.ExecuteScalarAsync<int>("""
                 INSERT INTO dbo.Shop(Name,State,OwnerId,ShopCategoryId,StorageId,Url,SslEnabled,AddressId,ShopInstanceKey)
                 VALUES('币种店铺',0,@ownerId,1,1,@url,false,1,@key) RETURNING Id
-                """,new{ownerId,url=Guid.NewGuid().ToString("N"),key=Guid.NewGuid()});
-            var shop=await Shop();var otherShop=await Shop();var repository=new PlatformAdminRepository(config);var ct=CancellationToken.None;
+                """,new{ownerId=shopOwner,url=Guid.NewGuid().ToString("N"),key=Guid.NewGuid()});
+            var shop=await Shop(ownerId);var otherShop=await Shop(await Person(Guid.NewGuid()));var repository=new PlatformAdminRepository(config);var ct=CancellationToken.None;
             var initial=await repository.GetCurrencyDisplayAsync(ct);Assert.AreEqual("CNY",initial.PlatformCurrency);Assert.HasCount(11,initial.Currencies);
             foreach(var preset in CommonDisplayCurrencies.Presets)
             {var row=initial.Currencies.Single(x=>x.Code==preset.Code);Assert.AreEqual(0m,row.Rate);Assert.IsFalse(row.Enabled);Assert.AreEqual(preset.Name,row.Name);}

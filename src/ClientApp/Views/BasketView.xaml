@@ -1,116 +1,60 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<views:ContentPageBase
-    x:Class="eShop.ClientApp.Views.BasketView"
-    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme"
-    xmlns:templates="clr-namespace:eShop.ClientApp.Views.Templates"
-    xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels"
-    xmlns:views="clr-namespace:eShop.ClientApp.Views"
-    Title="{Binding BasketTitle}"
-    x:DataType="viewmodels:BasketViewModel">
-    <ContentPage.Resources>
-        <ResourceDictionary />
-    </ContentPage.Resources>
-    <Grid RowDefinitions="*,Auto,Auto">
-        <Button Grid.Row="2" Text="店铺购物车与订单" Command="{Binding StoreOrdersCommand}" BackgroundColor="{AppThemeBinding Light=White,Dark=#26332B}" TextColor="{AppThemeBinding Light=#183D28,Dark=White}" BorderColor="#26834A" BorderWidth="1" />
-        <!--  CART ITEMS  -->
-        <CollectionView
-            Grid.Row="0"
-            ItemsSource="{Binding BasketItems}"
-            SelectionChangedCommand="{Binding AddCommand}"
-            SelectionChangedCommandParameter="{Binding SelectedItem, Source={RelativeSource Self}, x:DataType=CollectionView}">
-            <CollectionView.ItemTemplate>
-                <DataTemplate>
-                    <templates:BasketItemTemplate />
-                </DataTemplate>
-            </CollectionView.ItemTemplate>
-            <CollectionView.EmptyView>
-                <!--  EMPTY SHOPPING CART  -->
-                <Label
-                    HorizontalTextAlignment="Center"
-                    Text="EMPTY SHOPPING CART"
-                    VerticalTextAlignment="Center" />
-            </CollectionView.EmptyView>
-        </CollectionView>
-        <!--  CHECKOUT  -->
-        <Grid
-            Grid.Row="1"
-            Padding="16"
-            BackgroundColor="{StaticResource LightGrayColor}"
-            ColumnDefinitions="40,*,40"
-            ColumnSpacing="4"
-            RowDefinitions="auto,3,auto,auto,auto"
-            RowSpacing="4">
-            <Image
-                Grid.Row="0"
-                Grid.Column="0"
-                HeightRequest="32"
-                Source="cart.png"
-                WidthRequest="32" />
-            <Label
-                Grid.Row="0"
-                Grid.Column="1"
-                HorizontalTextAlignment="Center"
-                Text="Your Shopping bag"
-                VerticalTextAlignment="Center" />
-            <Border
-                Grid.Row="0"
-                Grid.Column="2"
-                BackgroundColor="Black"
-                HorizontalOptions="Center"
-                MinimumHeightRequest="32"
-                MinimumWidthRequest="32"
-                StrokeShape="RoundRectangle 16"
-                VerticalOptions="Center">
-                <Label
-                    HorizontalTextAlignment="Center"
-                    Text="{Binding BasketItems.Count}"
-                    TextColor="White"
-                    VerticalTextAlignment="Center" />
-            </Border>
-            <BoxView
-                Grid.Row="1"
-                Grid.Column="0"
-                Grid.ColumnSpan="3"
-                HeightRequest="1"
-                VerticalOptions="End"
-                Color="Black" />
-            <Label
-                Grid.Row="2"
-                Grid.Column="0"
-                HorizontalTextAlignment="Center"
-                Text="Total" />
-            <Label
-                Grid.Row="2"
-                Grid.Column="0"
-                Grid.ColumnSpan="3"
-                HorizontalTextAlignment="End">
-                <Label.FormattedText>
-                    <FormattedString>
-                        <Span Text="{money:Money Total}" />
-                    </FormattedString>
-                </Label.FormattedText>
-            </Label>
-            <VerticalStackLayout Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" IsVisible="{Binding IsDetailsVisible}" Spacing="2">
-                <Label Text="金额明细" FontAttributes="Bold" />
-                <Label Text="{money:Money Subtotal, Prefix='商品小计：'}" TextColor="Gray" />
-                <Label Text="{money:Money TierPriceDiscount, Prefix='梯级价格优惠：-'}" />
-                <Label Text="{money:Money ShopDiscount, Prefix='店铺折扣：-'}" />
-                <Label Text="{money:Money PlatformDiscount, Prefix='平台折扣：-'}" />
-                <Label Text="{money:Money GiftCardAmount, Prefix='礼品券抵扣：-'}" />
-                <Label Text="{money:Money RewardPointsAmount, Prefix='积分抵扣：-'}" />
-                <Label Text="{money:Money FreightAmount, Prefix='运费：'}" />
-                <Label Text="{money:Money Total, Prefix='最终应付：'}" FontAttributes="Bold" TextColor="{StaticResource ImportantColor}" />
-            </VerticalStackLayout>
-            <Button Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3" BackgroundColor="Transparent" Command="{Binding ToggleDetailsCommand}" Text="查看金额明细" TextColor="Black" />
-            <Button
-                Grid.Row="2"
-                Grid.Column="0"
-                Grid.ColumnSpan="3"
-                BackgroundColor="Black"
-                Command="{Binding CheckoutCommand}"
-                CornerRadius="4"
-                Text="Check out" />
+<?xml version='1.0' encoding='utf-8'?>
+<views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:ns3="clr-namespace:eShop.ClientApp.Views.Templates" xmlns:views="clr-namespace:eShop.ClientApp.Views" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="eShop.ClientApp.Views.BasketView" Title="{Binding BasketTitle}" x:DataType="viewmodels:BasketViewModel" xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme" xmlns:templates="clr-namespace:eShop.ClientApp.Views.Templates" xmlns:viewmodels="clr-namespace:eShop.ClientApp.ViewModels" BackgroundColor="{AppThemeBinding Light=#F4F7F6,Dark=#18221E}">
+  <ContentPage.Resources>
+    <ResourceDictionary />
+  </ContentPage.Resources>
+  <Grid Padding="16" RowDefinitions="*,Auto" RowSpacing="12">
+    <Border Padding="14" Stroke="{AppThemeBinding Light=#DFE7E2,Dark=#486052}" StrokeShape="RoundRectangle 10" BackgroundColor="{AppThemeBinding Light=White,Dark=#26332B}">
+      <CollectionView ItemsSource="{Binding BasketItems}" SelectionChangedCommand="{Binding AddCommand}" SelectionChangedCommandParameter="{Binding SelectedItem, Source={RelativeSource Self}, x:DataType=CollectionView}">
+        <CollectionView.ItemTemplate>
+          <DataTemplate>
+            <ns3:BasketItemTemplate />
+          </DataTemplate>
+        </CollectionView.ItemTemplate>
+        <CollectionView.EmptyView>
+          <VerticalStackLayout Spacing="8" HorizontalOptions="Center" VerticalOptions="Center" Padding="24">
+            <Label Text="购物车为空" FontSize="14" HorizontalTextAlignment="Center" />
+            <Label Text="选好商品后，在这里核对数量和金额。" FontSize="12" TextColor="Gray" HorizontalTextAlignment="Center" />
+          </VerticalStackLayout>
+        </CollectionView.EmptyView>
+      </CollectionView>
+    </Border>
+    <Border Padding="14" Stroke="{AppThemeBinding Light=#DFE7E2,Dark=#486052}" StrokeShape="RoundRectangle 10" BackgroundColor="{AppThemeBinding Light=White,Dark=#26332B}" Grid.Row="1">
+      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+        <Label Text="商品数量" FontSize="12" TextColor="Gray" />
+        <Label Text="{Binding BadgeCount}" FontSize="13" Grid.Column="1" />
+        <Label Text="合计" FontSize="14" Grid.Row="1" />
+        <Label Grid.Row="1" Grid.Column="1" HorizontalTextAlignment="End" FontSize="14" FontAttributes="Bold">
+          <Label.FormattedText>
+            <FormattedString>
+              <Span Text="{money:Money Total}" />
+            </FormattedString>
+          </Label.FormattedText>
+        </Label>
+        <ScrollView Grid.Row="2" Grid.ColumnSpan="2" IsVisible="{Binding IsDetailsVisible}" MaximumHeightRequest="180">
+          <VerticalStackLayout IsVisible="{Binding IsDetailsVisible}" Spacing="2">
+            <Label Text="金额明细" FontAttributes="Bold" FontSize="12" />
+            <Label Text="{money:Money Subtotal, Prefix='商品小计：'}" TextColor="Gray" FontSize="12" />
+            <Label Text="{money:Money TierPriceDiscount, Prefix='梯级价格优惠：-'}" FontSize="12" />
+            <Label Text="{money:Money ShopDiscount, Prefix='店铺折扣：-'}" FontSize="12" />
+            <Label Text="{money:Money PlatformDiscount, Prefix='平台折扣：-'}" FontSize="12" />
+            <Label Text="{money:Money GiftCardAmount, Prefix='礼品券抵扣：-'}" FontSize="12" />
+            <Label Text="{money:Money RewardPointsAmount, Prefix='积分抵扣：-'}" FontSize="12" />
+            <Label Text="{money:Money FreightAmount, Prefix='运费：'}" FontSize="12" />
+            <Label Text="{money:Money Total, Prefix='最终应付：'}" FontAttributes="Bold" TextColor="{StaticResource ImportantColor}" FontSize="12" />
+          </VerticalStackLayout>
+        </ScrollView>
+        <Grid Grid.Row="3" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+          <Button BackgroundColor="Transparent" Command="{Binding ToggleDetailsCommand}" Text="金额明细" TextColor="{AppThemeBinding Light=#176C59,Dark=White}" FontSize="14" MinimumHeightRequest="44" />
+          <Button BackgroundColor="#176C59" Command="{Binding CheckoutCommand}" CornerRadius="8" Text="去结算" FontSize="14" MinimumHeightRequest="44" Grid.Column="1" TextColor="White">
+            <Button.Triggers>
+              <DataTrigger TargetType="Button" Binding="{Binding BadgeCount}" Value="0">
+                <Setter Property="IsEnabled" Value="False" />
+              </DataTrigger>
+            </Button.Triggers>
+          </Button>
         </Grid>
-    </Grid>
+      </Grid>
+    </Border>
+  </Grid>
 </views:ContentPageBase>

@@ -11,6 +11,8 @@ public sealed class LocalMailbox
     public List<PlatformMessage> Inbox {get;set;}=[];
     public List<LocalSentLetter> Sent {get;set;}=[];
     public SendPlatformMessage Draft {get;set;}
+    public Dictionary<Guid,SendPlatformMessage> ContactLetterDrafts {get;set;}=[];
+    public HashSet<Guid> PendingLetterIds {get;set;}=[];
     public Dictionary<Guid,SendPlatformMessage> ReviewDrafts {get;set;}=[];
     public Dictionary<Guid,string[]> ReviewDraftSources {get;set;}=[];
     public Dictionary<Guid,List<PlatformMessage>> Threads {get;set;}=[];

@@ -1,9 +1,9 @@
 using System.Collections.ObjectModel;
-using eShop.Suppliers;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Services.Theme;
 using eShop.ClientApp.ViewModels.Base;
+using eShop.Suppliers;
 
 namespace eShop.ClientApp.ViewModels;
 

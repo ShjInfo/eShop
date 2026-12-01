@@ -3,9 +3,9 @@ using System.Text;
 using System.Text.Json;
 using ClientApp.UnitTests.Mocks;
 using eShop.ClientApp.Models.Shops;
+using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services.Shops;
-using eShop.ClientApp.Services;
 using eShop.ClientApp.ViewModels;
 using eShop.Shop.API;
 
@@ -14,6 +14,18 @@ namespace ClientApp.UnitTests.Services;
 [TestClass]
 public class ShopRegistrationServiceTests
 {
+    [TestMethod]
+    public async Task MapDiscoveryReadsPublicBackendWithoutRefreshingCustomerIdentity()
+    {
+        using var handler=new ResponseHandler(request=>{
+            Assert.AreEqual("/platform-admin-api/api/shops/12/local-discovery",request.RequestUri!.AbsolutePath);
+            Assert.IsNull(request.Headers.Authorization);
+            return Task.FromResult(Json(HttpStatusCode.OK,"""{"items":[{"id":1,"dailyDeal":true,"lottery":false,"newOrSpecial":true}],"currencyCode":"CNY"}"""));
+        });
+        using var client=new HttpClient(handler);var identity=new RefreshingIdentity();
+        var data=await Create(client,identity).GetMapDiscoveryAsync(12,CancellationToken.None);
+        Assert.IsTrue(data.Items.Single().DailyDeal);Assert.IsTrue(data.Items.Single().NewOrSpecial);Assert.AreEqual(0,identity.Refreshes);
+    }
     [TestMethod]
     public void VoucherDraftFreshnessUsesSupportedTypedFingerprintAndDetectsChangedEntries()
     {
@@ -27,6 +39,46 @@ public class ShopRegistrationServiceTests
         Assert.AreNotEqual(ShopRegistrationService.OperationFingerprint(original),ShopRegistrationService.OperationFingerprint(changed));
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task CartPicturesKeepTheirShopAndRemainPresentAfterQuantityChanges(bool update)
+    {
+        using var handler=new ResponseHandler(request=>
+        {
+            Assert.AreEqual("/platform-admin-api/api/hosted-shops/12/commerce/cart",request.RequestUri!.AbsolutePath);
+            Assert.AreEqual(update?HttpMethod.Put:HttpMethod.Get,request.Method);
+            return Task.FromResult(Json(HttpStatusCode.OK,"""
+                {"revision":2,"currencyCode":"CNY","items":[
+                {"productId":7,"productKey":"11111111-1111-1111-1111-111111111111","name":"单品","unitPrice":10,"quantity":2,"availableStock":100,"published":true,"deleted":false,"keyMatches":true},
+                {"productId":0,"productKey":"00000000-0000-0000-0000-000000000000","name":"组合","unitPrice":20,"quantity":1,"availableStock":100,"published":true,"deleted":false,"keyMatches":true,"bundleId":4,"components":[{"productId":9,"name":"成员","quantity":1}]}]}
+                """));
+        });
+        using var client=new HttpClient(handler);var identity=new IdentityMockService();await identity.SignInAsync();
+        var service=Create(client,identity);
+        var cart=update?await service.ChangeStoreCartAsync(12,new(7,2,1),TestContext.CancellationToken)
+            :await service.GetStoreCartAsync(12,TestContext.CancellationToken);
+        Assert.AreEqual("https://gateway.example/platform-admin-api/api/hosted-shops/12/api/catalog/items/7/pic",cart.Items[0].PictureUrl);
+        Assert.AreEqual("https://gateway.example/platform-admin-api/api/hosted-shops/12/api/catalog/items/9/pic",cart.Items[1].PictureUrl);
+        Assert.AreEqual(2,cart.Items[0].Quantity);
+    }
+    [TestMethod]
+    public async Task OrderPicturesAlwaysUseTheOrderShopAndBundleMemberRatherThanPlatformProductIds()
+    {
+        using var handler=new ResponseHandler(request=>
+        {
+            Assert.AreEqual("/platform-admin-api/api/hosted-shops/12/commerce/orders",request.RequestUri!.AbsolutePath);
+            return Task.FromResult(Json(HttpStatusCode.OK,"""
+                [{"requestId":"11111111-1111-1111-1111-111111111111","orderNumber":"ORDER12","total":30,"currencyCode":"CNY","orderStatus":1,"paymentStatus":0,"createdOnUtc":"2026-11-20T00:00:00Z","shippingAddressJson":"{}","items":[
+                {"productId":7,"productName":"单品","unitPrice":10,"quantity":1,"total":10},
+                {"productId":0,"productName":"组合","unitPrice":20,"quantity":1,"total":20,"components":[{"productId":9,"name":"成员","quantity":1}]}]}]
+                """));
+        });
+        using var client=new HttpClient(handler); var identity=new IdentityMockService(); await identity.SignInAsync();
+        var order=(await Create(client,identity).GetStoreOrdersAsync(12,TestContext.CancellationToken)).Single();
+        Assert.AreEqual("https://gateway.example/platform-admin-api/api/hosted-shops/12/api/catalog/items/7/pic",order.Items[0].PictureUrl);
+        Assert.AreEqual("https://gateway.example/platform-admin-api/api/hosted-shops/12/api/catalog/items/9/pic",order.Items[1].PictureUrl);
+    }
     [TestMethod]
     public async Task ShopOperationRoutesKeepTheIdempotencyHeaderOnSessionRenewal()
     {

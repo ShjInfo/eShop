@@ -1,0 +1,34 @@
+@inject WebWorkspaceContext Workspace
+@inject IHttpContextAccessor Http
+
+<nav class="workspace-nav @Placement" aria-label="@(Placement == "mobile" ? "底部主导航" : "主导航")">
+    @foreach (var entry in Entries)
+    {
+        if (entry.Key == "maintenance" && !state.CanMaintain || entry.Key == "operations" && !state.CanOperate) continue;
+        var active = IsActive(entry.Key);
+        <a href="@entry.Path" class="workspace-nav-link @(active ? "is-current" : "")" aria-current="@(active ? "page" : null)" data-enhance-nav="false">
+            <WorkspaceIcon Name="@entry.Key" /><span>@entry.Title</span>
+        </a>
+    }
+</nav>
+
+@code {
+    [Parameter] public string Placement { get; set; } = "desktop";
+    private WebWorkspace state = new();
+    private static readonly (string Key, string Title, string Path)[] Entries =
+    [ ("map", "街图", "/map"), ("catalog", "商汇", "/"), ("profile", "我的", "/profile"),
+      ("maintenance", "维护", "/maintenance"), ("operations", "经营", "/operations") ];
+    protected override async Task OnInitializedAsync() => state = await Workspace.GetAsync();
+    private bool IsActive(string key)
+    {
+        var path = Http.HttpContext?.Request.Path.Value?.TrimEnd('/') ?? "";
+        return key switch
+        {
+            "map" => path == "/map",
+            "catalog" => path is "" or "/catalog" || path.StartsWith("/store/", StringComparison.Ordinal),
+            "profile" => path == "/profile" || path.StartsWith("/profile/", StringComparison.Ordinal) || path.StartsWith("/user/", StringComparison.Ordinal) || path == "/messages" || path.StartsWith("/messages/", StringComparison.Ordinal) || path is "/cart" or "/checkout",
+            "maintenance" => path.StartsWith("/maintenance", StringComparison.Ordinal),
+            _ => path.StartsWith("/operations", StringComparison.Ordinal)
+        };
+    }
+}

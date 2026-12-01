@@ -1,18 +1,57 @@
-﻿using eShop.Identity.API.Models;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.EntityFrameworkCore;
+﻿using System.ComponentModel.DataAnnotations;
 using eShop.Identity.API.Data;
+using eShop.Identity.API.Models;
 using eShop.Identity.API.Services;
-using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace eShop.Identity.API.Controllers;
 
 [ApiController]
 [Route("api/identity/account")]
-public sealed class AccountRegistrationController(UserManager<ApplicationUser> users, ApplicationDbContext db, AccessTokenValidator tokenValidator,ContactVerificationService contacts) : ControllerBase
+public sealed class AccountRegistrationController(UserManager<ApplicationUser> users, ApplicationDbContext db, AccessTokenValidator tokenValidator,ContactVerificationService contacts) : Controller
 {
+    [HttpGet("/Account/Register", Name = "WebRegistration")]
+    [AllowAnonymous]
+    public IActionResult RegistrationPage(string returnUrl)
+        => View("~/Views/Account/Register.cshtml", new WebRegistrationInput { ReturnUrl = SafeReturnUrl(returnUrl) });
+
+    [HttpPost("/Account/Register")]
+    [AllowAnonymous]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SubmitRegistration([FromForm] WebRegistrationInput input)
+    {
+        input.ReturnUrl = SafeReturnUrl(input.ReturnUrl);
+        ModelState.Remove(nameof(input.ReturnUrl));
+
+        if (string.IsNullOrWhiteSpace(input.UserName) || input.UserName.Trim().Length > 256)
+            ModelState.AddModelError(nameof(input.UserName), "请输入用户名（最多 256 个字符）。");
+        if (string.IsNullOrWhiteSpace(input.Password))
+            ModelState.AddModelError(nameof(input.Password), "请输入密码。");
+        if (string.IsNullOrWhiteSpace(input.ConfirmPassword) || input.Password != input.ConfirmPassword)
+            ModelState.AddModelError(nameof(input.ConfirmPassword), "请再次输入相同的密码。");
+
+        if (ModelState.IsValid)
+        {
+            var result = await Register(new RegisterRequest(input.UserName, input.Password, input.ConfirmPassword));
+            if (result is OkObjectResult)
+            {
+                TempData["RegistrationSucceeded"] = true;
+                return RedirectToAction("Login", "Account", new { returnUrl = input.ReturnUrl });
+            }
+
+            ModelState.AddModelError(string.Empty, result is ConflictObjectResult
+                ? "该用户名已被使用，请换一个。"
+                : "请检查用户名是否符合规则，以及密码是否满足下方要求。");
+        }
+
+        return View("~/Views/Account/Register.cshtml", input);
+    }
+
+    private string SafeReturnUrl(string returnUrl) => Url.IsLocalUrl(returnUrl) ? returnUrl : null;
+
     [HttpPost("username")]
     [AllowAnonymous]
     public async Task<IActionResult> UpdateUsername(UpdateUsernameRequest request)
@@ -151,4 +190,12 @@ public sealed record RegisterRequest(string UserName, string Password, string Co
     [MaxLength(128)]string EmailVerificationToken=null,[MaxLength(128)]string PhoneVerificationToken=null);
 public sealed record UpdateUsernameRequest(string UserName);
 public sealed record UpdateProfileRequest(string Nickname, string Email, string PhoneNumber);
+
+public sealed class WebRegistrationInput
+{
+    public string UserName { get; set; }
+    public string Password { get; set; }
+    public string ConfirmPassword { get; set; }
+    public string ReturnUrl { get; set; }
+}
 

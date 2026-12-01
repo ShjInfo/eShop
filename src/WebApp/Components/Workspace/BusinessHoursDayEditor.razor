@@ -1,0 +1,33 @@
+<fieldset class="hours-day" data-hours-day data-prefix="@Prefix">
+    <legend>@Title</legend>
+    <div class="hours-day-heading">
+        @if (ExceptionRow is not null)
+        {
+            <input type="hidden" name="ExceptionRows" value="@ExceptionRow" />
+            <label>日期<input type="date" name="@(Prefix + ".Date")" value="@(Date?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))" required aria-label="例外日期" /></label>
+        }
+        <label>营业安排
+            <select name="@(Prefix + ".Mode")" data-hours-mode aria-label="@($"{Title}营业安排")">
+                <option value="closed" selected="@(Mode == "closed")">休息</option>
+                <option value="all-day" selected="@(Mode == "all-day")">全天营业</option>
+                <option value="periods" selected="@(Mode == "periods")">指定时段</option>
+            </select>
+        </label>
+        @if (ExceptionRow is not null) { <button type="button" class="workspace-button" data-remove-exception>删除日期例外</button> }
+    </div>
+    <div data-hours-periods hidden="@(Mode != "periods")">
+        <div data-hours-rows>
+            @foreach (var period in Periods)
+            { <BusinessHoursPeriodEditor Prefix="@Prefix" Period="@period" Disabled="@(Mode != "periods")" /> }
+        </div>
+        <button type="button" class="workspace-button" data-add-period>添加营业时段</button>
+    </div>
+</fieldset>
+@code {
+    [Parameter, EditorRequired] public string Prefix { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public WebBusinessPeriod[] Periods { get; set; } = [];
+    [Parameter] public string? ExceptionRow { get; set; }
+    [Parameter] public DateOnly? Date { get; set; }
+    private string Mode => Periods.Length == 0 ? "closed" : Periods is [{ Start: "00:00", End: "24:00" }] ? "all-day" : "periods";
+}

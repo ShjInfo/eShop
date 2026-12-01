@@ -1,0 +1,20 @@
+@inject NavigationManager Navigation
+@if (!SignedIn)
+{
+    <section class="workspace-panel"><h2>登录后查看本店消费记录</h2><p>购物车与订单按你的账号和当前店铺分别读取。</p><a class="workspace-button primary" href="@Pages.User.LogIn.Url(Navigation)">登录账号</a></section>
+}
+else if (Error is not null)
+{
+    <section class="workspace-panel"><p class="workspace-alert" role="alert">@Error</p><div class="workspace-actions"><a class="workspace-button" href="@Navigation.Uri">重新加载</a><a href="/map">返回街图</a></div></section>
+}
+else if (Scope is null)
+{
+    <section class="workspace-panel"><h2>尚未进入店铺</h2><p>从街图或商品进入店铺后，这里会显示本店的购物车和订单。</p><a class="workspace-button primary" href="/map">逛逛街图</a></section>
+}
+else { @ChildContent }
+@code {
+    [Parameter] public bool SignedIn { get; set; }
+    [Parameter] public WebStoreScope? Scope { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

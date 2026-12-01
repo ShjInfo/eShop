@@ -1,16 +1,16 @@
 using System.Net;
 using Dapper;
-using eShop.PlatformAdmin.API;
 using eShop.Bundles;
+using eShop.PlatformAdmin.API;
+using eShop.ProductDisplay;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Npgsql;
-using eShop.ProductDisplay;
 
 namespace PlatformAdmin.UnitTests;
 
@@ -93,11 +93,6 @@ public class ProductSharePageTests
             app.UseRateLimiter();
             app.MapProductSharePages();
             await using var db = new NpgsqlConnection(cs);
-            var owner = await db.ExecuteScalarAsync<int>("""
-                INSERT INTO dbo.person(PersonGuid,Username,PasswordFormatId,IsTaxExempt,Active,Deleted,Star,IsSystemAccount,CreatedOnUtc,LastActivityDateUtc)
-                VALUES(gen_random_uuid(),'share-test',0,false,true,false,0,false,now(),now()) RETURNING id
-                """);
-            await db.ExecuteAsync("INSERT INTO dbo.PersonRoles SELECT @owner,id FROM dbo.CustomerRole WHERE SystemName='ShopAdministrators'", new { owner });
             var first = await CreateShop("分享店甲");
             var second = await CreateShop("分享店乙");
             var a = await app.Services.GetRequiredService<HostedShopRuntime>().OpenAsync(first, TestContext.CancellationToken);
@@ -130,6 +125,11 @@ public class ProductSharePageTests
 
             async Task<int> CreateShop(string name)
             {
+                var owner = await db.ExecuteScalarAsync<int>("""
+                    INSERT INTO dbo.person(PersonGuid,Username,PasswordFormatId,IsTaxExempt,Active,Deleted,Star,IsSystemAccount,CreatedOnUtc,LastActivityDateUtc)
+                    VALUES(gen_random_uuid(),'share-test',0,false,true,false,0,false,now(),now()) RETURNING id
+                    """);
+                await db.ExecuteAsync("INSERT INTO dbo.PersonRoles SELECT @owner,id FROM dbo.CustomerRole WHERE SystemName='ShopAdministrators'", new { owner });
                 var id = await db.ExecuteScalarAsync<int>("""
                     INSERT INTO dbo.shop(Name,State,OwnerId,ShopCategoryId,StorageId,Url,SslEnabled,AddressId,ShopInstanceKey)
                     VALUES (@name,1,@owner,1,1,@url,false,1,gen_random_uuid()) RETURNING id

@@ -5,9 +5,9 @@ using Dapper;
 using eShop.Shop.API;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -77,6 +77,7 @@ public sealed partial class ShopOperationsRouteTests
         Assert.AreEqual(0, lookups, "Bound member code takes precedence over the phone.");
         var verifiedReceipt = await Sell(Sale() with { CustomerPhone = "13800000001" });
         Assert.IsNull(verifiedReceipt.ClaimCode);
+        Assert.AreEqual(1,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.MemberPointAccount"),"Verified platform customer must not be automatically enrolled in shop marketing.");
         var unverifiedReceipt = await Sell(Sale() with { CustomerPhone = "13800000002" });
         Assert.IsNotNull(unverifiedReceipt.ClaimCode);
         Assert.AreEqual(2, lookups);

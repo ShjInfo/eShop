@@ -1,8 +1,8 @@
-using eShop.ClientApp.Services.Shops;
-using eShop.ClientApp.Services.Help;
-using eShop.Shop.API;
-using CommunityToolkit.Maui.Storage;
 using System.Globalization;
+using CommunityToolkit.Maui.Storage;
+using eShop.ClientApp.Services.Help;
+using eShop.ClientApp.Services.Shops;
+using eShop.Shop.API;
 
 namespace eShop.ClientApp.Views;
 

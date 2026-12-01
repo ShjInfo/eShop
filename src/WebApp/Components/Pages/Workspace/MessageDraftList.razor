@@ -1,0 +1,27 @@
+@page "/messages/drafts"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.MessagesLayout
+@inject WebMessageService Messages
+
+<PageTitle>草稿箱 | 街商汇</PageTitle>
+<div class="workspace-page store-body">
+    <header class="workspace-page-heading"><h1>草稿箱</h1><a class="workspace-button primary" href="/messages/compose?new=true">新建草稿</a></header>
+    <p><a href="/messages">返回私信</a></p>
+    <p class="workspace-muted">当前账号的草稿、附件和待确认请求会在本 WebApp 持久保存，刷新或重启后可继续。草稿不会自动发送。</p>
+    @if (Error is not null) { <p class="workspace-alert" role="alert">@Error</p> }
+    else if (rows.Length == 0) { <section class="workspace-panel"><p>暂无草稿。</p></section> }
+    @foreach (var row in rows)
+    {
+        <section class="workspace-panel"><h2>@(string.IsNullOrWhiteSpace(row.Title) ? "未填写标题" : row.Title)</h2>
+            <p>@(row.Parent.HasValue ? "回复给" : "收件人")：@(string.IsNullOrWhiteSpace(row.Recipient) ? "尚未填写" : row.Recipient)</p>
+            <p class="workspace-muted">@row.UpdatedOnUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm") · @row.FileCount 个附件</p>
+            @if (row.Uncertain) { <p class="workspace-alert">发送结果未确认，请按原请求核对／重试。</p> }
+            <a class="workspace-button" href="@(WebMessageEndpoints.DraftUrl(row.Id)+"&source=drafts")">@(row.Ready ? "继续核对" : "继续编辑")</a>
+        </section>
+    }
+</div>
+@code {
+    private WebDraftSummary[] rows = [];
+    protected override async Task OnInitializedAsync() => await ReadAsync(async () => rows = await Messages.ListAsync());
+}

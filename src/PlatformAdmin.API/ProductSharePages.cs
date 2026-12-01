@@ -2,8 +2,8 @@ using System.Globalization;
 using System.Net;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using eShop.Shop.API;
 using eShop.ProductDisplay;
+using eShop.Shop.API;
 
 namespace eShop.PlatformAdmin.API;
 

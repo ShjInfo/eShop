@@ -1,0 +1,10 @@
+@page "/profile/points"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.ProfileLayout
+<PageTitle>我的积分 | 街商汇</PageTitle>
+<div class="workspace-page store-body"><header class="workspace-page-heading"><h1>我的积分</h1><span class="workspace-muted">@Scope?.ShopName</span></header>
+<StoreGate SignedIn="State.SignedIn" Scope="Scope" Error="@Error"><StoreSectionNav ShowLinks="false" />
+@if(points is {} balance){<section class="workspace-panel"><h2>本店可用积分</h2><p class="store-price">@balance.Balance <small>分</small></p><p class="workspace-muted">@(balance.IsMember?"仅限本店使用，抵扣条件由本店结算规则核验。":"您尚未加入本店会员。查看积分、购买和领券不会自动入会。")</p></section>}
+</StoreGate></div>
+@code{private StorePointsAccount? points;protected override async Task OnInitializedAsync(){await base.OnInitializedAsync();if(Scope is not null)await ReadAsync(async()=>points=await Store.PointsAsync(Scope.ShopId));}}

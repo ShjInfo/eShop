@@ -43,6 +43,7 @@ public partial class AppShell : Shell
         {
             SetPlatformAdmin(false);
             SetShopAdmin(false);
+            ClearCommunityMaintenance();
         }
 
         var loginItem = Items.FirstOrDefault(item => item.Route == "Login");
@@ -66,6 +67,7 @@ public partial class AppShell : Shell
         var tab = Services.Navigation.ManagementNavigationPolicy.GetTab(roles);
         SetPlatformAdmin(tab == Services.Navigation.ManagementTab.Maintenance);
         SetShopAdmin(tab == Services.Navigation.ManagementTab.Operations);
+        _ = RefreshMaintenanceAccessAsync();
     }
 
     public Task ShowMainMapAsync()
@@ -94,6 +96,7 @@ public partial class AppShell : Shell
         if (IsPlatformAdmin == value) return;
         IsPlatformAdmin = value;
         OnPropertyChanged(nameof(IsPlatformAdmin));
+        OnPropertyChanged(nameof(CanMaintain));
     }
 
     public void SetShopAdmin(bool value, bool staffOnly = false)
@@ -111,7 +114,8 @@ public partial class AppShell : Shell
         //Routing.RegisterRoute("Login", typeof(LoginView));
         Routing.RegisterRoute("Filter", typeof(FiltersView));
         Routing.RegisterRoute("ViewCatalogItem", typeof(CatalogItemView));
-        Routing.RegisterRoute("Basket", typeof(BasketView));
+        Routing.RegisterRoute("ShopCatalogItem", typeof(ShopCatalogItemView));
+        Routing.RegisterRoute("MyOrders", typeof(MyOrdersView));
         Routing.RegisterRoute("Settings", typeof(SettingsView));
         Routing.RegisterRoute("AccountDevices",typeof(AccountDevicesView));
         Routing.RegisterRoute("Notifications", typeof(NotificationsView));
@@ -127,6 +131,8 @@ public partial class AppShell : Shell
         Routing.RegisterRoute("ShopPromotions",typeof(ShopPromotionsView));
         Routing.RegisterRoute("ShopSuppliers",typeof(ShopSuppliersView));
         Routing.RegisterRoute("CurrencySettings",typeof(CurrencySettingsView));
+        Routing.RegisterRoute("ShopBusinessHours",typeof(ShopBusinessHoursView));
+        Routing.RegisterRoute("ShopLocation",typeof(ShopLocationView));
         Routing.RegisterRoute("GovernanceCommittee", typeof(eShop.ClientApp.Views.Governance.CommitteeView));
         Routing.RegisterRoute("GovernanceLedger", typeof(eShop.ClientApp.Views.Governance.LedgerView));
         Routing.RegisterRoute("ShopWorkspace", typeof(ShopWorkspaceView));
@@ -139,9 +145,13 @@ public partial class AppShell : Shell
         Routing.RegisterRoute("ShopOpeningRecords", typeof(ShopOpeningRecordsView));
         Routing.RegisterRoute("ShopOpeningManagement", typeof(ShopOpeningManagementView));
         Routing.RegisterRoute("ShopBackups", typeof(ShopBackupView));
+        Routing.RegisterRoute("ShopServiceCosts", typeof(ShopServiceCostsView));
         Routing.RegisterRoute("ShopFinancialServices", typeof(ShopFinancialServicesView));
         Routing.RegisterRoute("FinancialAdvisorWorkspace", typeof(FinancialAdvisorWorkspaceView));
+        Routing.RegisterRoute("CommunityCaptainWorkspace", typeof(CommunityCaptainWorkspaceView));
+        Routing.RegisterRoute("CommunityService", typeof(CommunityServiceView));
         Routing.RegisterRoute("FinancialAdvisorDirectory", typeof(FinancialAdvisorDirectoryView));
+        Routing.RegisterRoute("LedgerRecognitionRules", typeof(LedgerRecognitionRulesPage));
         Routing.RegisterRoute("ShopPaymentQr", typeof(ShopPaymentQrView));
         Routing.RegisterRoute("ShopFinanceAnalysis", typeof(ShopFinanceAnalysisView));
         Routing.RegisterRoute("ShopFinanceAccounting", typeof(ShopFinanceAccountingView));
@@ -151,6 +161,7 @@ public partial class AppShell : Shell
         Routing.RegisterRoute(Views.Help.HelpCenterPage.Route, typeof(Views.Help.HelpCenterPage));
         Routing.RegisterRoute("ShopProductMetadata",typeof(ShopProductMetadataView));
         Routing.RegisterRoute("StoreCheckout", typeof(StoreCheckoutView));
+        Routing.RegisterRoute(Services.Basket.CustomerCartNavigation.Route, typeof(CustomerCartPage));
         Routing.RegisterRoute("ShopApplicationReview", typeof(ShopApplicationReviewView));
         Routing.RegisterRoute("PlatformShopList", typeof(PlatformShopListView));
         Routing.RegisterRoute("PlatformCustomerList", typeof(PlatformCustomerListView));
@@ -166,6 +177,7 @@ public partial class AppShell : Shell
         Routing.RegisterRoute("PlatformShopDetail", typeof(PlatformShopDetailView));
         Routing.RegisterRoute("ShopAgreementAdmin", typeof(ShopAgreementAdminView));
         Routing.RegisterRoute("MessageSettings", typeof(MessageSettingsView));
+        Routing.RegisterRoute("FestivalCalendar", typeof(PlatformFestivalView));
         Routing.RegisterRoute("ShopRegistration", typeof(ShopRegistrationView));
     }
 }

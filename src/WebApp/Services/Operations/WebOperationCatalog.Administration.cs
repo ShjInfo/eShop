@@ -1,0 +1,25 @@
+using eShop.CurrencyDisplay;
+using eShop.Platform.Finance;
+using eShop.Shop.API;
+using eShop.Shop.Backups;
+
+namespace eShop.WebApp.Services.Operations;
+public sealed record WebShopContact(string? Phone,string? WeChatId,byte[]? Qr,bool ShowPhone,bool ShowWechat,Guid? Revision=null);
+public static partial class WebOperationCatalog
+{
+    private static WebOperationModule[] AdministrationModules(){
+        string[] owner=["Owner"];
+        WebOperationAction A<T>(string key,string title,string path,bool selected=false,string method="POST",int[]? modes=null,string? source=null,string? sourceField=null)=>new(key,title,path,typeof(T),method,selected,owner,WriteModes:modes??[-1,0,1,2],BodySource:source,BodySourceField:sourceField);
+        WebOperationAction N(string key,string title,string path,bool selected=false,string method="POST")=>new(key,title,path,null,method,selected,owner,WriteModes:[-1,0,1,2]);
+        return [
+            new("contacts","店铺联系方式","店铺管理",[new("contacts","公开联系方式","@api/shops/{shop}/contact/settings")],[A<WebShopContact>("save","保存联系方式","@api/shops/{shop}/contact/settings",method:"PUT",source:"@api/shops/{shop}/contact/settings")],owner,false),
+            new("currency","货币显示","店铺管理",[new("currency","本店货币显示","@api/shops/{shop}/currency-display")],[A<SelectShopCurrency>("save","设置本店显示货币","@api/shops/{shop}/currency-display",method:"PUT",source:"@api/shops/{shop}/currency-display"),N("reset","恢复默认显示货币","@api/shops/{shop}/currency-display",method:"DELETE")],owner,false),
+            new("backups","备份与数据恢复","店铺管理",[new("status","备份与恢复状态","@api/shop-recovery/{shop}"),new("backups","备份记录","@api/shop-recovery/{shop}",DataField:"backups"),new("cases","恢复申请","@api/shop-recovery/{shop}",DataField:"cases")],[N("key-saved","确认已妥善保存恢复密钥","@api/shop-recovery/{shop}/key-saved"),N("backup","手动备份","@api/shop-recovery/{shop}/backup"),A<BackupPolicy>("policy","保存备份策略","@api/shop-recovery/{shop}/policy",method:"PUT",source:"@api/shop-recovery/{shop}",sourceField:"policy"),A<CloudStorageInput>("cloud","配置外部存储","@api/shop-recovery/{shop}/cloud"),N("verify","校验所选备份","@api/shop-recovery/{shop}/backups/{id}/verify",true),A<RecoverySubmission>("request","提交恢复申请","@api/shop-recovery/{shop}/cases"),A<RecoveryDecision>("decision","处理恢复申请","@api/shop-recovery/{shop}/cases/{id}/decision",true)],owner,false),
+            new("financial-services","财务顾问","店铺管理",[new("cases","本店服务申请","@api/financial-services/shops/{shop}"),new("advisors","顾问目录","@api/financial-services/advisors")],[A<FinancialServiceCreate>("create","请求财务服务","@api/financial-services/shops/{shop}"),A<FinancialServiceGrantRequest>("grant","授权本次资料","@api/financial-services/shops/{shop}/{id}/grant",true),A<FinancialServiceVersion>("revoke","撤销本次授权","@api/financial-services/shops/{shop}/{id}/revoke",true),A<FinancialServiceVersion>("acknowledge","确认已阅服务意见","@api/financial-services/shops/{shop}/{id}/acknowledge",true),A<FinancialServiceVersion>("close","关闭本次服务","@api/financial-services/shops/{shop}/{id}/close",true)],owner,false),
+            new("service-costs","后台费用","财务",[new("usage","AI 指导用量与费用","@api/shop-ai/{shop}/usage"),new("design","图片设计记录","@api/shops/{shop}/design/drafts",Roles:["Owner"])],[],["Owner","Accountant"],false),
+            new("staff","员工收银权限","店铺管理",[new("permissions","岗位权限","api/shops/{shop}/staff/permissions",IdField:"userId")],[A<PosStaffPermissionChange>("permissions","保存员工收银权限","api/shops/{shop}/staff/{id}/permissions",true,"PUT",[0])],owner),
+            new("member-plan","本店会员方案","店铺客户",[new("plan","消费与积分方案","api/shop/pos/member-plan")],[A<ShopMemberConsumptionPlanWrite>("plan","保存会员方案","api/shop/pos/member-plan",method:"PUT",modes:[0],source:"api/shop/pos/member-plan")],owner),
+            new("opening","开店与期初管理","店铺管理",[new("scan","期初核对","api/shop/inventory/opening/scan",["openingDate"]),new("draft","期初草稿","api/shop/inventory/opening/draft"),new("orders","待核对订单","api/shop/inventory/opening/orders",["status"],"shopOrderId"),new("bridge","存量业务衔接","api/shop/inventory/opening/bridge",["openingDate"]),new("financial-record","期初财务记录","api/shop/inventory/opening/financial-record"),new("reconciliation","库存对账","api/shop/inventory/reconciliation")],[A<ShopOpeningBridgeRequest>("bridge-preview","核对存量衔接","api/shop/inventory/opening/bridge/preview",modes:[0,1],source:"api/shop/inventory/opening/bridge") with{Views=["bridge"]},A<ShopOpeningBridgeRequest>("bridge-confirm","确认存量衔接","api/shop/inventory/opening/bridge/confirm",modes:[0,1],source:"api/shop/inventory/opening/bridge") with{Views=["bridge"]},A<ShopOpeningDraft>("draft","保存期初草稿","api/shop/inventory/opening/draft",method:"PUT",modes:[0,1],source:"api/shop/inventory/opening/draft"),A<ShopOpeningRequest>("preview","预览期初核对结果","api/shop/inventory/opening/draft/preview",modes:[0,1],source:"api/shop/inventory/opening/draft"),A<ShopOpeningOrderReviewRequest>("order","核对历史订单","api/shop/inventory/opening/orders/{id}/review",true,modes:[0,1]),A<ShopOpeningRequest>("confirm","确认首次期初","api/shop/inventory/opening",modes:[0,1],source:"api/shop/inventory/opening/draft")],owner)
+        ];
+    }
+}

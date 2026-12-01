@@ -1,0 +1,86 @@
+@inherits StorePageBase
+@using System.Security.Cryptography
+@using System.Text
+@using eShop.Chat
+<link rel="stylesheet" href="/private-chat/chat.css?v=18" />
+<link rel="stylesheet" href="/private-chat/web-chat.css?v=6" />
+<div class="workspace-page private-chat-page">
+    @if (Error is not null) { <p role="alert">@Error</p> }
+    else if (loaded)
+    {
+        <section class="private-chat-window" aria-label="统一会话" data-private-chat
+                 data-contact="@contact?.Id" data-token="@token" data-scope="@scopeKey" data-name="@name"
+                 data-focus-thread="@ThreadId" data-consultation="@ConsultationName" data-readonly="@(contact is null ? "true" : null)">
+            <header class="private-chat-header">
+                <a class="private-chat-back" href="@(CloseUrl ?? "/messages/chats")">@(CloseUrl is null ? "‹ 会话" : "‹ " + CloseLabel)</a>
+                <div class="private-chat-heading">
+                    <h1>@name</h1>
+                    <details class="private-chat-security">
+                        <summary><span role="status" data-chat-status>正在打开会话…</span></summary>
+                        <p>新消息使用双方已核对的加密设备。根据双方投递设置，自动即时发送、限期加密离线投递或本机待发。历史信件按原权限查看，投递不等于同意见证。</p>
+                    </details>
+                </div>
+                @if (contact is not null) { <details class="message-actions-menu"><summary aria-label="会话更多操作">⋯</summary><nav aria-label="会话操作"><a href="/messages/compose?contact=@contact.Id">写成正式信件</a><a href="/messages/contacts/@contact.Id/witness">合约见证</a></nav></details> }
+                else if (!system) { <a class="private-chat-back" href="/messages/contacts">添加联系人</a> }
+            </header>
+            @if (contact is null)
+            { <p class="conversation-access-note">@(system ? "平台通知，仅供查看。" : "双方同意添加联系人并核对配对码后，可在此加密回复。")</p> }
+            <div data-conversation-letters hidden>
+                @foreach (var row in letters.OrderBy(row => row.CreatedOnUtc).ThenBy(row => row.Id))
+                {
+                    <details class="conversation-letter" data-letter-id="@row.Id" data-letter-thread="@row.ThreadId"
+                             data-letter-created="@DateTime.SpecifyKind(row.CreatedOnUtc, DateTimeKind.Utc).ToString("O")" open="@(row.ThreadId == ThreadId)">
+                        <summary><span>@(row.IsSystem || row.IsGroupBuying ? "通知" : "历史信件") · @row.Subject</span><small>@row.FromName · @row.TimeText</small></summary>
+                        <p class="store-description">@row.Text</p>
+                        @foreach (var attachment in row.Attachments)
+                        {
+                            var fileToken = Forms.Protect(StoreContext.Account(), "message-attachment", order: attachment.Id);
+                            var link = $"/messages/attachments/{attachment.Id:D}?token={Uri.EscapeDataString(fileToken)}";
+                            <p><a href="@link" target="_blank" rel="noopener noreferrer">查看附件：@attachment.FileName</a> · <a href="@(link + "&download=true")">下载</a></p>
+                        }
+                        @if (row.IsIncoming && !row.IsRead)
+                        {
+                            <form action="/messages/read" method="post" data-enhance="false"><AntiforgeryToken /><input type="hidden" name="Token" value="@Forms.Protect(StoreContext.Account(), "message-read", order: row.ThreadId)" /><button class="private-chat-button" type="submit">标为已读</button></form>
+                        }
+                    </details>
+                }
+            </div>
+            <AntiforgeryToken />
+        </section>
+        <script type="module" src="/private-chat/chat.mjs?v=21"></script>
+    }
+</div>
+@code {
+    [Parameter] public Guid? ContactId { get; set; }
+    [Parameter] public Guid? ThreadId { get; set; }
+    [Parameter] public string? ConsultationName { get; set; }
+    [Parameter] public string? CloseUrl { get; set; }
+    [Parameter] public string CloseLabel { get; set; } = "返回商品";
+    private WebPrivateMessage[] letters = [];
+    private ContactEntry? contact;
+    private string? token, scopeKey, name;
+    private bool loaded, system;
+    protected override Task OnInitializedAsync() => ReadAsync(async () =>
+    {
+        var account = StoreContext.Account();
+        Guid? id = ContactId;
+        if (ThreadId is { } thread)
+        {
+            letters = await Store.MessagesAsync(thread);
+            if (letters.Length == 0) throw new WebWorkspaceException(System.Net.HttpStatusCode.NotFound, "信件不存在或无权查看。");
+            system = letters.Any(row => row.IsSystem || row.IsGroupBuying);
+            id = system ? null : letters.Select(row => row.ContactId).FirstOrDefault(value => value.HasValue);
+            if (ContactId.HasValue && id != ContactId) throw new WebWorkspaceException(System.Net.HttpStatusCode.NotFound, "信件不属于此联系人。");
+            name = system ? letters[0].FromName : letters.FirstOrDefault(row => row.IsIncoming)?.FromName ?? "信件会话";
+        }
+        if (id is { } accepted)
+        {
+            contact = await Store.AcceptedContactAsync(accepted);
+            letters = await Store.ContactLettersAsync(accepted);
+            name = contact.Name;
+            token = Forms.Protect(account, "private-olm", order: accepted);
+            scopeKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(account.Subject)));
+        }
+        loaded = true;
+    });
+}

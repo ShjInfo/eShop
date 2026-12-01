@@ -9,57 +9,33 @@
     x:DataType="viewmodels:CatalogViewModel">
     <Grid
         BackgroundColor="{DynamicResource CatalogBackgroundColor}"
-        ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto"
+        ColumnDefinitions="*,Auto,Auto,Auto,Auto"
         ColumnSpacing="6"
         Padding="8,0">
+        <Grid Grid.Column="0" HorizontalOptions="Start" MaximumWidthRequest="{OnPlatform 132, WinUI=180}">
+        <HorizontalStackLayout Spacing="6" IsVisible="{Binding IsPlatformMode}">
         <Image
-            Grid.Column="0"
             Aspect="AspectFit"
             HeightRequest="36"
             Source="{Binding ShopLogo}" IsVisible="{Binding IsPlatformMode}"
             VerticalOptions="Center"
             WidthRequest="36" />
-        <Grid
-            Grid.Column="0"
-            BackgroundColor="{Binding StorefrontAccent}"
-            HeightRequest="36"
-            IsVisible="{Binding IsShopMode}"
-            VerticalOptions="Center"
-            WidthRequest="36">
-            <Label
-                FontSize="18"
-                HorizontalTextAlignment="Center"
-                IsVisible="{Binding UseShopInitial}"
-                Text="{Binding ShopInitial}"
-                TextColor="White"
-                VerticalTextAlignment="Center" />
-            <Image Aspect="AspectFill" Source="{Binding StorefrontLogo}" />
+        <Label FontAttributes="Bold" FontSize="16" Text="{Binding PlatformName}" VerticalTextAlignment="Center" />
+        </HorizontalStackLayout>
+        <views:ShopBrandView IsVisible="{Binding IsShopMode}" Logo="{Binding StorefrontLogo}" ShopName="{Binding ShopName}" />
+        <Label x:Name="FestivalMark" Text="" FontSize="16" HorizontalOptions="Start" VerticalOptions="Start" Margin="25,0,0,0" IsVisible="{Binding IsPlatformMode}" InputTransparent="True" />
         </Grid>
         <Label
             Grid.Column="1"
-            FontAttributes="Bold"
-            FontSize="16"
-            Text="{Binding PlatformName}" IsVisible="{Binding IsPlatformMode}"
-            VerticalTextAlignment="Center" />
-        <Label
-            Grid.Column="2"
-            FontAttributes="Bold"
-            FontSize="16"
-            HorizontalOptions="Start"
-            IsVisible="{Binding IsShopMode}"
-            LineBreakMode="TailTruncation"
-            Text="{Binding ShopName}"
-            VerticalTextAlignment="Center" />
-        <Label
-            Grid.Column="3"
             FontSize="14"
             HorizontalTextAlignment="End"
             Text="{Binding CustomerName}"
-            MaximumWidthRequest="120" LineBreakMode="TailTruncation" ToolTipProperties.Text="{Binding CustomerName}"
+            MaximumWidthRequest="72" LineBreakMode="TailTruncation" ToolTipProperties.Text="{Binding CustomerName}"
+            SemanticProperties.Description="{Binding CustomerName}"
             VerticalTextAlignment="Center" />
         <views:BadgeView
             x:Name="badge"
-            Grid.Column="4"
+            Grid.Column="2"
             BadgeColor="{AppThemeBinding Light={StaticResource DarkBackgroundColor}, Dark={StaticResource LightBackgroundColor}}"
             HorizontalOptions="End"
             IsBadgeVisible="{Binding HasBasketItems}"
@@ -81,34 +57,15 @@
                 </ImageButton.Behaviors>
             </ImageButton>
         </views:BadgeView>
-        <views:BadgeView
+        <views:PrivateMessageHeaderView
             x:Name="notificationBadge"
-            Grid.Column="5"
-            BadgeColor="{AppThemeBinding Light={StaticResource DarkBackgroundColor}, Dark={StaticResource LightBackgroundColor}}"
+            Grid.Column="3"
             HorizontalOptions="End"
-            IsBadgeVisible="{Binding HasNotifications}"
-            Text="{Binding NotificationBadgeText}"
-            TextColor="{AppThemeBinding Light={StaticResource DarkForegroundColor}, Dark={StaticResource LightForegroundColor}}"
-            VerticalOptions="Center">
-            <Grid>
-            <ImageButton
-                IsVisible="{Binding IsPlatformMode}"
-                Aspect="AspectFit"
-                BackgroundColor="Transparent"
-                Clicked="OnMessagePreviewClicked"
-                HeightRequest="40"
-                Padding="8"
-                SemanticProperties.Description="消息通知"
-                Source="{DynamicResource NotificationIconForTitleImageSource}"
-                WidthRequest="40" />
-            <ImageButton IsVisible="{Binding IsShopMode}" IsEnabled="{Binding IsAuthenticated}"
-                    Clicked="OnMessagePreviewClicked" BackgroundColor="Transparent"
-                    Source="{DynamicResource PrivateMessageIconForTitleImageSource}" Aspect="AspectFit"
-                    Padding="8" HeightRequest="40" WidthRequest="40" SemanticProperties.Description="当前账号私信" ToolTipProperties.Text="私信" />
-            </Grid>
-        </views:BadgeView>
+            UnreadCount="{Binding NotificationCount}"
+            Clicked="OnMessagePreviewClicked"
+            VerticalOptions="Center" />
         <Button
-            Grid.Column="6"
+            Grid.Column="4"
             Padding="4,0"
             BackgroundColor="Transparent"
             Command="{Binding SwitchAccountCommand}"

@@ -8,7 +8,7 @@
  x:Class="eShop.ClientApp.Views.ShopCouponsView" x:DataType="vm:ShopCouponsViewModel" Title="优惠券管理">
  <ScrollView>
   <VerticalStackLayout Padding="16" Spacing="12">
-   <Label Text="优惠券管理" FontSize="22" FontAttributes="Bold"/>
+   <Label StyleId="WorkspacePageTitle" Text="优惠券管理" FontSize="22" FontAttributes="Bold"/>
    <Label Text="{Binding CurrentShop.Name}"/>
    <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
    <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>

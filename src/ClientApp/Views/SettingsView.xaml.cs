@@ -11,6 +11,7 @@ public partial class SettingsView : ContentPageBase
         _updates = updates;
         BindingContext = viewModel;
         InitializeComponent();
+        TaskPageNavigation.Attach(this, title:"设置");
         UpdateSettings.IsVisible = updates.IsSupported;
         InstalledVersion.Text = $"当前版本 {updates.CurrentVersion}";
     }

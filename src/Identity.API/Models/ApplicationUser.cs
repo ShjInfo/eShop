@@ -3,6 +3,13 @@
     // Add profile data for application users by adding properties to the ApplicationUser class
     public class ApplicationUser : IdentityUser
     {
+        public bool DiscoverContacts { get; set; }
+        public bool AllowPhoneDiscovery { get; set; }
+        public int ContactDiscoveryConsentVersion { get; set; }
+        public Guid? ContactDiscoveryVisibilityVersion { get; set; }
+        public DateTime? ContactDiscoveryBudgetDate { get; set; }
+        public int ContactDiscoveryBudgetCount { get; set; }
+        public DateTime? ContactDiscoveryLastRun { get; set; }
         public bool PasswordResetRequired { get; set; }
         public DateTime LastActivityAt { get; set; } = DateTime.UtcNow;
         public DateTime? GuestExpiresAt { get; set; }

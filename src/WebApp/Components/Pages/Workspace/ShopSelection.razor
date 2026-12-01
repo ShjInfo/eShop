@@ -1,0 +1,13 @@
+@page "/shops"
+@attribute [Authorize]
+@layout Layout.WorkspaceLayout
+
+<PageTitle>店铺入口 | 街商汇</PageTitle>
+<section class="workspace-page workspace-panel">
+    <p>系统根据账号权限或到店入口确定当前店铺。</p>
+    <a class="workspace-button primary" href="@(Operating ? "/operations" : "/map")">@(Operating ? "返回经营" : "逛逛街图")</a>
+</section>
+@code {
+    [SupplyParameterFromQuery] public string? Kind { get; set; }
+    private bool Operating => string.Equals(Kind, "operations", StringComparison.OrdinalIgnoreCase);
+}

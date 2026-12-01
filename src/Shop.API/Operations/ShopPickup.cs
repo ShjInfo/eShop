@@ -75,6 +75,33 @@ internal static class ShopPickup
         }
     }
 
+    internal static async Task<PosPickupPreview> PreviewAsync(NpgsqlConnection db,PosPickupInput request,bool shopOpen,CancellationToken ct)
+    {
+        await ShopOperationGate.EnsureInventoryReadableAsync(db,ct);
+        var shop=await db.QuerySingleOrDefaultAsync<PickupPreviewShop>(new CommandDefinition("""
+            SELECT s.GlobalShopId,s.Name FROM dbo.ShopInstance s
+            JOIN dbo.PosTerminal t ON t.Id=@TerminalId AND t.Mode='platform'
+            JOIN dbo.Warehouse w ON w.Id=t.WarehouseId AND w.IsActive WHERE s.Id=1
+            """,request,cancellationToken:ct));
+        if(shop is null)throw new ShopOperationException("请选择本店有效终端。",400,"pickup_terminal_required");
+        if(!shopOpen||!TryReadCode(request.Code,"PICKUP",out var shopId,out var token)||shopId!=shop.GlobalShopId)
+            throw new ShopOperationException("提货码无效或不属于当前营业店铺。",403,"pickup_rejected");
+        var order=await db.QuerySingleOrDefaultAsync<PickupPreviewOrder>(new CommandDefinition("""
+            SELECT o.Id,o.OrderNumber,o.CurrencyCode,o.PayableAmount Amount
+            FROM dbo.StorePickup p JOIN dbo.ShopOrder o ON o.Id=p.OrderId
+            WHERE p.Token=@token AND o.OrderStatus=2 AND o.PaymentStatus=2 AND p.CompletedAt IS NULL
+                AND p.RefundKey IS NULL AND p.ExpiresAt>clock_timestamp()
+            """,new{token},cancellationToken:ct));
+        if(order is null)throw new ShopOperationException("提货码已使用、已过期或尚未付款，请核对订单。",409,"pickup_rejected");
+        var lines=(await db.QueryAsync<PosPickupLine>(new CommandDefinition("""
+            SELECT ProductName,Quantity,LineTotal Amount FROM dbo.ShopOrderItem WHERE ShopOrderId=@Id ORDER BY Id
+            """,order,cancellationToken:ct))).ToArray();
+        return new(order.OrderNumber,shop.Name,order.CurrencyCode,order.Amount,lines);
+    }
+
+    private sealed record PickupPreviewShop(int GlobalShopId,string Name);
+    private sealed record PickupPreviewOrder(long Id,string OrderNumber,string CurrencyCode,decimal Amount);
+
     private sealed record PickupShop(int GlobalShopId,long WarehouseId);
     private sealed record PickupOrder(long Id,Guid ShopOrderKey,string OrderNumber,int OrderStatus,int PaymentStatus,
         DateTime? CompletedAt,Guid? RefundKey,bool? IsCurrent);

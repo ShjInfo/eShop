@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
-using eShop.ClientApp.Services.AppEnvironment;
 using eShop.ClientApp.Models.Catalog;
 using eShop.ClientApp.Services;
+using eShop.ClientApp.Services.AppEnvironment;
 using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.ViewModels.Base;
 
@@ -177,10 +177,10 @@ public partial class ShopProductMetadataViewModel(IShopWorkspaceService service,
     private long? _editingId;
     public bool CanManage=>CurrentShop is not null&&!IsWorking;
     public string EditorTitle=>_editingId.HasValue?"编辑名称":"新增资料";
-    partial void OnCurrentShopChanged(ShopDirectoryEntry value)=>OnPropertyChanged(nameof(CanManage));
+    partial void OnCurrentShopChanged(ShopDirectoryEntry value){OnPropertyChanged(nameof(CanManage));OnPropertyChanged(nameof(HasMultipleShops));}
     public string Title=>_kind switch{"brands"=>"商品品牌","tags"=>"商品标签",_=>"商品分类"};
     public string Section=>_kind switch{"brands"=>"shop-product-brands","tags"=>"shop-product-tags",_=>"shop-product-categories"};
-    public bool HasMultipleShops=>Shops.Count>1;
+    public bool HasMultipleShops=>CurrentShop is null&&Shops.Count>1;
     public string PageText=>IsCategoryPage?$"共 {_count} 个分类":$"共 {_count} 条 · 第 {_page+1} / {Math.Max(1,(_count+PageSize-1)/PageSize)} 页";
     public bool CanPrevious=>!IsCategoryPage&&!IsWorking&&_page>0;
     public bool CanNext=>!IsCategoryPage&&!IsWorking&&(_page+1)*PageSize<_count;
@@ -198,9 +198,10 @@ public partial class ShopProductMetadataViewModel(IShopWorkspaceService service,
         IsEditing=false;IsPlatformCategoryPickerVisible=false;PlatformCategories.Clear();PlatformCategoryRows.Clear();_collapsedPlatformCategories.Clear();SelectedPlatformCategory=null;_allCategories.Clear();CategoryRows.Clear();_collapsedCategories.Clear();Items.Clear();Shops.Clear();CurrentShop=null;_count=0;_page=0;
         foreach(var shop in await service.GetStoreDirectoryAsync(true,ct))if(shop.CanManage)Shops.Add(shop);
         OnPropertyChanged(nameof(HasMultipleShops));
-        CurrentShop=_requestedShop.HasValue?Shops.FirstOrDefault(x=>x.Id==_requestedShop):Shops.Count==1?Shops[0]:null;
+        var selection=ShopWorkspaceSelection.Resolve(Shops.ToArray(),_requestedShop);
+        CurrentShop=selection.Selected;
         if(CurrentShop is not null)await LoadAsync(0,ct);
-        else Message=Shops.Count==0?"暂无可管理的店铺。":_requestedShop.HasValue?"当前店铺不可访问。":"请选择店铺。";
+        else Message=selection.Message;
     });
     public void Stop()=>_lifetime.Cancel();
     private async Task RunAsync(Func<CancellationToken,Task> action)

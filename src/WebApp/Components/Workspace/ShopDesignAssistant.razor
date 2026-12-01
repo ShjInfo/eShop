@@ -1,0 +1,87 @@
+@using eShop.ShopDesign
+@inject WebStoreClient Store
+@inject WebStoreForms Forms
+@inject IHttpContextAccessor Http
+
+<div class="design-assistant" data-design-assistant>
+    <button class="design-open" type="button" data-design-open aria-label="@($"AI 辅助设计{Caption}")" title="@($"AI 辅助设计{Caption}")">AI</button>
+    <dialog class="design-dialog" data-design-dialog data-design-kind="@Kind" data-design-auto-open="@(AutoOpen?"true":null)" aria-label="@($"{TargetName} · {Caption}辅助设计")">
+        <header><h2>@TargetName · @Caption</h2><button type="button" data-design-close aria-label="关闭辅助设计">×</button></header>
+        @if(error is not null){<p role="alert">@error</p>}
+        @if(config is not null){
+            @if(!config.Available){<p role="status" class="workspace-muted">@config.Message</p>}
+            @if(Kind=="logo"){
+                <p class="workspace-muted">Logo 用作横向 8∶5 名片底图。标志和店名放在上方，底部约四成留给半透明联系与导航栏。</p>
+                @if(target?.ImageId is {} currentLogo){<ShopLogoCardPreview ImageUrl="@Image(currentLogo)" ShopName="@Scope.ShopName" Caption="当前 Logo 的街图名片预览" />}
+            }
+            <form action="/operations/ai-design/generate" method="post" data-enhance="false" class="store-form">
+                <AntiforgeryToken />
+                <input type="hidden" name="Token" value="@Forms.Protect(Scope,$"design-generate-{Kind}",product:ProductId,productKey:requestId)" />
+                <input type="hidden" name="Kind" value="@Kind" /><input type="hidden" name="ProductId" value="@ProductId" />
+                <details><summary>发送范围与设计规则</summary>
+                    <p>@(ProductId>0?"发送店名、当前商品的名称、描述、标价、优惠期限、当前主图和本次需求到千问图像服务。商品图需先上传本店真实原图。":"发送店名和本次需求到千问图像服务，不发送商品照片。") 不发送客户、订单、财务和联系方式。</p>
+                    <p>生成仅为草稿。核对外观、文字、价格、期限与使用权后，再确认使用。关闭弹窗不会取消已开始的生成。</p>
+                    <p>规则 @config.RulesVersion · @config.RulesHash</p>
+                </details>
+                <label><input type="checkbox" name="Consent" value="true" required /> 同意按上述范围发送资料并生成一张草稿</label>
+                <div class="design-question"><textarea name="Brief" maxlength="1200" rows="4" required placeholder="@Placeholder"></textarea><button type="submit" class="design-send" disabled="@(!config.Available)" aria-label="生成当前图片的设计草稿" title="生成一张草稿">↑</button></div>
+            </form>
+            <details class="design-results" open="@(drafts.Length>0)"><summary>本项图片的设计草稿与恢复</summary>
+                @if(drafts.Length==0){<p class="workspace-muted">这张图片还没有设计草稿。</p>}
+                @if(drafts.Any(d=>d.State is "Queued" or "Running")){<p role="status" data-design-pending>正在处理，请勿重复提交。生成后会在这里显示。</p>}
+                <div class="design-drafts">
+                @foreach(var draft in drafts){
+                    <section id="@($"draft-{draft.Id}")"><p>@State(draft.State) · @draft.CreatedAt.ToOffset(TimeSpan.FromHours(8)).ToString("MM-dd HH:mm")</p><p>@draft.Brief</p>
+                    @if(draft.Message is not null){<p role="status">@draft.Message</p>}
+                    @if(draft.State=="Ready"){
+                        @if(Kind=="logo"){
+                            <ShopLogoCardPreview ImageUrl="@Image(draft.Id)" ShopName="@Scope.ShopName" Caption="草稿的街图名片预览" />
+                            <a href="@Image(draft.Id)" target="_blank" rel="noopener">查看原图</a>
+                        }else{
+                            <a href="@Image(draft.Id)" target="_blank" rel="noopener"><img src="@Image(draft.Id)" alt="@($"{Caption}待确认草稿")" loading="lazy" /></a>
+                        }
+                        @if(target?.ImageId==draft.Id){<p class="design-active">当前使用此图</p>}
+                        else if(target is not null){<form action="/operations/ai-design/publish" method="post" data-enhance="false"><AntiforgeryToken />
+                            <input type="hidden" name="Token" value="@Forms.Protect(Scope,"design-publish",productKey:draft.Id,order:target.Revision)" />
+                            <label><input name="Confirmed" type="checkbox" value="true" required /> 已核对内容，确认用于当前@Caption</label><button class="workspace-button" type="submit">确认使用此图</button>
+                        </form>}
+                    }</section>
+                }
+                </div>
+                @if(target is not null){
+                    @foreach(var old in history.Where(x=>x.Id!=target.ImageId)){
+                        <form action="/operations/ai-design/restore" method="post" data-enhance="false"><AntiforgeryToken />
+                            <input type="hidden" name="Kind" value="@Kind" /><input type="hidden" name="ProductId" value="@ProductId" />
+                            <input type="hidden" name="Token" value="@Forms.Protect(Scope,$"design-restore-{Kind}-{ProductId}",productKey:old.Id,order:target.Revision)" />
+                            <label><input type="checkbox" name="Confirmed" value="true" required /> 确认恢复 @(new DateTimeOffset(DateTime.SpecifyKind(old.CreatedAt,DateTimeKind.Utc)).ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm")) 的版本</label><button class="workspace-button">恢复此版本</button>
+                        </form>
+                    }
+                    @if(target.ImageId is not null){<form action="/operations/ai-design/restore" method="post" data-enhance="false"><AntiforgeryToken />
+                        <input type="hidden" name="Kind" value="@Kind" /><input type="hidden" name="ProductId" value="@ProductId" />
+                        <input type="hidden" name="Token" value="@Forms.Protect(Scope,$"design-restore-{Kind}-{ProductId}",order:target.Revision)" />
+                        <label><input name="Confirmed" type="checkbox" value="true" required /> 确认恢复原手工图片</label><button class="workspace-button">恢复原图</button>
+                    </form>}
+                }
+            </details>
+            <p class="design-usage">@CostCaption · 不执行店铺扣费</p>
+        }
+    </dialog>
+</div>
+@code{
+    [Parameter,EditorRequired]public WebStoreScope Scope{get;set;}=default!;
+    [Parameter,EditorRequired]public string Kind{get;set;}="";
+    [Parameter]public int ProductId{get;set;}
+    [Parameter]public string? ProductName{get;set;}
+    private string Caption=>ShopDesignKinds.Name(Kind);
+    private string TargetName=>ProductId>0?ProductName??$"商品 {ProductId}":Scope.ShopName;
+    private bool AutoOpen=>string.Equals(Http.HttpContext?.Request.Query["design"].ToString(),Kind,StringComparison.Ordinal);
+    private string Placeholder=>Kind switch{"product"=>"例如：保留真实包装和商品外观，清理背景并改善光线。","logo"=>"例如：绿色店铺标志与店名放在名片上方并尽量放大，底部留给联系和导航，不绘制按钮。","promotion"=>"例如：围绕当前商品的真实优惠设计海报，不添加额外优惠。",_=>"例如：设计清爽的店铺宣传页，突出本店风格，不编造商品或承诺。"};
+    private readonly Guid requestId=Guid.NewGuid();private string? error;private ShopDesignConfig? config;private ShopDesignDraft[] drafts=[];private ShopDesignTarget? target;private ShopDesignPublication[] history=[];
+    private string CostCaption=>drafts.FirstOrDefault(d=>d.ActualCost.HasValue)?.ActualCost is {} cost?$"最近一次参考费用 ¥{cost:0.####}":config?.EstimatedPerImage is {} fee?$"参考费用 ¥{fee:0.####}/张":"参考费用待配置";
+    private string Image(Guid id)=>$"/operations/ai-design/image/{Scope.ShopId}/{id}";
+    private static string State(string value)=>value switch{"Queued"=>"等待生成","Running"=>"生成中","Ready"=>"待确认","Failed"=>"尚未生成","NeedsReconciliation"=>"结果待核对",_=>value};
+    protected override async Task OnInitializedAsync(){
+        try{config=await Store.DesignConfigAsync(Scope.ShopId);drafts=(await Store.DesignDraftsAsync(Scope.ShopId)).Where(d=>d.Kind==Kind&&d.ProductId==ProductId).ToArray();target=await Store.DesignTargetAsync(Scope.ShopId,Kind,ProductId);history=await Store.DesignHistoryAsync(Scope.ShopId,Kind,ProductId);}
+        catch(Exception e)when(e is WebWorkspaceException or HttpRequestException or TaskCanceledException){error=e is WebWorkspaceException?e.Message:"辅助设计暂不可用，请稍后重试。";}
+    }
+}

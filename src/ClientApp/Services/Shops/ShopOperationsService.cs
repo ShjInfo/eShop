@@ -40,6 +40,22 @@ public sealed partial class ShopRegistrationService
 
     public Task<PosMemberIdentity> GetPosMemberCodeAsync(int shop, CancellationToken ct) =>
         SendAsync(HttpMethod.Post, $"/{shop}/member", null, OperationsJson<PosMemberIdentity>(), ct, "api/pos-orders", shopOperation: true);
+    public Task<PlatformMemberState> GetPlatformMemberStateAsync(bool issue,CancellationToken ct)=>
+        SendAsync(issue?HttpMethod.Post:HttpMethod.Get,issue?"/member-code":"/member-inbox",null,OperationsJson<PlatformMemberState>(),ct,"api/pos-orders",shopOperation:true);
+    public Task<ShopMemberConsumptionPlan> GetMemberConsumptionPlanAsync(int shop,CancellationToken ct)=>
+        SendAsync(HttpMethod.Get,$"/{shop}/member-plan",null,OperationsJson<ShopMemberConsumptionPlan>(),ct,"api/pos-orders",shopOperation:true);
+    public Task<CustomerConsumptionPage> GetCustomerConsumptionHistoryAsync(int shop,int page,CancellationToken ct)=>
+        SendAsync(HttpMethod.Get,$"/{shop}/consumption-history?page={page}&size=20",null,OperationsJson<CustomerConsumptionPage>(),ct,"api/pos-orders",shopOperation:true);
+
+    public Task<PosCustomerCheckout[]> GetPosCustomerCheckoutsAsync(int shop,CancellationToken ct)=>
+        SendAsync(HttpMethod.Get,$"/{shop}/checkouts",null,OperationsJson<PosCustomerCheckout[]>(),ct,"api/pos-orders",shopOperation:true);
+    public Task<PosCustomerCheckout> DecidePosCustomerCheckoutAsync(int shop,Guid key,bool confirm,CancellationToken ct)=>
+        SendAsync(HttpMethod.Post,$"/{shop}/checkouts/{key:D}/decision",
+            JsonContent.Create(new PosCheckoutDecision(confirm),OperationsJson<PosCheckoutDecision>()),
+            OperationsJson<PosCustomerCheckout>(),ct,"api/pos-orders",shopOperation:true);
+    public Task<PosCustomerCheckout> ReportPosCustomerPaymentAsync(int shop,Guid key,PosCheckoutPaymentReport report,CancellationToken ct)=>
+        SendAsync(HttpMethod.Post,$"/{shop}/checkouts/{key:D}/payment-report",JsonContent.Create(report,OperationsJson<PosCheckoutPaymentReport>()),
+            OperationsJson<PosCustomerCheckout>(),ct,"api/pos-orders",shopOperation:true);
 
     public Task SavePosCustomerReviewAsync(int shop, Guid key, long product, PosCustomerReview input, CancellationToken ct) =>
         SendAsync(HttpMethod.Put, $"/{shop}/{key:D}/products/{product}/review", JsonContent.Create(input, OperationsJson<PosCustomerReview>()),
@@ -89,8 +105,16 @@ public sealed partial class ShopRegistrationService
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(PosTerminal[]))]
+[JsonSerializable(typeof(PosCustomerCheckoutInput))]
+[JsonSerializable(typeof(PosCustomerCheckout))]
+[JsonSerializable(typeof(PosCustomerCheckout[]))]
+[JsonSerializable(typeof(PosCheckoutDecision))]
+[JsonSerializable(typeof(PosCheckoutPaymentReport))]
+[JsonSerializable(typeof(PosCheckoutReceiptReview))]
+[JsonSerializable(typeof(PosCheckoutCompletion))]
 [JsonSerializable(typeof(PosPickupInput))]
 [JsonSerializable(typeof(PosPickupResult))]
+[JsonSerializable(typeof(PosPickupPreview))]
 [JsonSerializable(typeof(PosQr[]))]
 [JsonSerializable(typeof(PosQr))]
 [JsonSerializable(typeof(PosQrWrite))]
@@ -124,6 +148,11 @@ public sealed partial class ShopRegistrationService
 [JsonSerializable(typeof(PosCustomerOrderPage))]
 [JsonSerializable(typeof(PosCustomerOrderDetail))]
 [JsonSerializable(typeof(PosMemberIdentity))]
+[JsonSerializable(typeof(PlatformMemberState))]
+[JsonSerializable(typeof(PlatformMemberNotice))]
+[JsonSerializable(typeof(ShopMemberConsumptionPlan))]
+[JsonSerializable(typeof(ShopMemberConsumptionPlanWrite))]
+[JsonSerializable(typeof(CustomerConsumptionPage))]
 [JsonSerializable(typeof(PosOrderClaim))]
 [JsonSerializable(typeof(PosCustomerReview))]
 [JsonSerializable(typeof(Guid))]
@@ -131,6 +160,7 @@ public sealed partial class ShopRegistrationService
 [JsonSerializable(typeof(PosRefundResult))]
 [JsonSerializable(typeof(PosMember))]
 [JsonSerializable(typeof(PosMemberInput))]
+[JsonSerializable(typeof(PosPlatformMemberLookup))]
 [JsonSerializable(typeof(PosCouponInfo))]
 [JsonSerializable(typeof(PosCouponQuote))]
 [JsonSerializable(typeof(PosCouponInput))]
@@ -198,6 +228,8 @@ public sealed partial class ShopRegistrationService
 [JsonSerializable(typeof(ShopOpeningOrderPage))]
 [JsonSerializable(typeof(ShopOpeningOrderDto))]
 [JsonSerializable(typeof(ShopOpeningScan))]
+[JsonSerializable(typeof(ShopOpeningBridgeReport))]
+[JsonSerializable(typeof(ShopOpeningBridgeRequest))]
 [JsonSerializable(typeof(ShopOpeningOrderReviewRequest))]
 [JsonSerializable(typeof(ShopMaintenanceRequest))]
 [JsonSerializable(typeof(ShopInventoryLedgerPage))]
@@ -232,4 +264,6 @@ public sealed partial class ShopRegistrationService
 [JsonSerializable(typeof(ShopInventoryReportPage<ShopStockMovementRow>))]
 [JsonSerializable(typeof(ShopInventoryReportPage<ShopLowStockRow>))]
 [JsonSerializable(typeof(ShopInventoryReportPage<ShopStockAgeRow>))]
+[JsonSerializable(typeof(eShop.Shop.API.ShopBusinessDay[]))]
+[JsonSerializable(typeof(ShopOpeningHome))]
 internal partial class ShopOperationsJsonContext : JsonSerializerContext;

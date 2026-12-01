@@ -43,6 +43,8 @@ public sealed partial class ShopOperationsRouteTests
         var (product,warehouse)=await SeedRealTimeProductAsync(db,10);
         var cashier=Guid.NewGuid();
         var buyer=Guid.NewGuid();
+        // This scenario explicitly includes local member points; platform checkout alone no longer enrolls buyers.
+        await db.ExecuteAsync("INSERT INTO dbo.MemberPointAccount(MemberCode,PersonId) VALUES('PICKUP-OPTED-IN',@buyer)",new{buyer});
         const string barcode="6901234567892";
         await db.ExecuteAsync("""
             UPDATE dbo.Product SET Gtin=@barcode WHERE Id=@product;
@@ -83,12 +85,20 @@ public sealed partial class ShopOperationsRouteTests
                 .GetProperty("id").GetInt64();
 
             var first=await Checkout(3);
+            await Expect(HttpMethod.Post,pos+"/pickup/preview",Viewer,HttpStatusCode.Forbidden,new PosPickupInput("PICKUP:1:"+new string('0',32),terminal));
             Assert.AreEqual(new StockBalance(10,3,7,30),await StockAsync(db,product));
             Assert.IsFalse(first.TryGetProperty("pickupCode",out var codeBefore)&&codeBefore.ValueKind==JsonValueKind.String);
             await Pay(first);
             var ready=await Order(first);
             Assert.AreEqual("ready",ready.GetProperty("pickupStatus").GetString());
             var code=ready.GetProperty("pickupCode").GetString()!;
+            var previewRequest=new PosPickupInput(code,terminal);
+            var preview=await Read(HttpMethod.Post,pos+"/pickup/preview",cashier,previewRequest);
+            Assert.AreEqual(30m,preview.GetProperty("amount").GetDecimal());
+            Assert.AreEqual(3m,preview.GetProperty("lines")[0].GetProperty("quantity").GetDecimal());
+            Assert.AreEqual(0,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.SalesDelivery"));
+            await Expect(HttpMethod.Post,pos+"/pickup/preview",cashier,HttpStatusCode.Forbidden,previewRequest with{Code=code.Replace("PICKUP:1:","PICKUP:2:")});
+            await Expect(HttpMethod.Post,pos+"/pickup/preview",cashier,HttpStatusCode.BadRequest,previewRequest with{TerminalId=long.MaxValue});
             Assert.AreEqual(new StockBalance(7,0,7,21),await StockAsync(db,product));
             var redemption=new PosPickupInput(code,terminal);
             await Expect(HttpMethod.Post,pos+"/pickup/redeem",Viewer,HttpStatusCode.Forbidden,redemption);
@@ -109,6 +119,7 @@ public sealed partial class ShopOperationsRouteTests
             var receiptData=await readReceipt.Content.ReadFromJsonAsync<JsonElement>(Ct);
             Assert.AreEqual(30m,receiptData.GetProperty("amount").GetDecimal());
             Assert.AreEqual("completed",(await Order(first)).GetProperty("pickupStatus").GetString());
+            await Expect(HttpMethod.Post,pos+"/pickup/preview",cashier,HttpStatusCode.Conflict,previewRequest);
             await Expect(HttpMethod.Post,commerce+$"/pickup/{Id(first)}/cancel",buyer,HttpStatusCode.Conflict);
             Assert.AreEqual(new StockBalance(7,0,7,21),await StockAsync(db,product));
             Assert.AreEqual(1,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.SalesDelivery"));

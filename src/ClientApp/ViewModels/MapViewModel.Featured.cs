@@ -14,20 +14,24 @@ public partial class MapViewModel
     [ObservableProperty] private bool _featuredOpen;
     [ObservableProperty] private string _featuredStatus = "";
 
+    [ObservableProperty] private string _selectedPromotionTags="特色";
+    [ObservableProperty] private FeaturedProductRow? _currentFeatured;
     public bool HasFeaturedProducts => FeaturedRows.Count != 0;
     public bool HasSelectedShop => SelectedShop is not null;
     public string SelectedRating => SelectedShop?.Rating is { } rating ? $"评分 {rating:0.##}" : "暂无评分";
-    public string SelectedBusinessHours => SelectedShop?.IsOpen == true ? "营业中" : "已打烊";
+    public string SelectedBusinessHours => SelectedShop?.IsOpen == true ? "营业中"
+        : SelectedShop?.BusinessHoursMessage ?? "本店休息中，仍可下单，营业后处理。";
 
     partial void OnSelectedShopChanged(NearbyShop? value)
     {
         CloseFeatured();
-        if (value is not null) _ = SelectCurrentShopAsync(value);
+        if (value is not null) _ = OpenFeaturedAsync();
         OnPropertyChanged(nameof(HasSelectedShop));
         OnPropertyChanged(nameof(SelectedRating));
         OnPropertyChanged(nameof(SelectedBusinessHours));
     }
 
+    public async Task<string> DirectoryIntroductionAsync(NearbyShop shop){try{return await (_discovery?.GetMapIntroductionAsync(shop.Id,CancellationToken.None)??Task.FromResult<string?>(null))??shop.CategoryName;}catch(Exception e)when(e is HttpRequestException or InvalidOperationException or OperationCanceledException){return shop.CategoryName;}}
     public Location? SelectPin(int shopId)
     {
         var shop = NearbyShops.FirstOrDefault(item => item.Id == shopId);
@@ -38,18 +42,6 @@ public partial class MapViewModel
         return _selectedCameraCenter;
     }
 
-    private async Task SelectCurrentShopAsync(NearbyShop shop)
-    {
-        try
-        {
-            if (_shops is not null) await _shops.SetShopAsync(shop.Id);
-        }
-        catch (Exception error) when (error is HttpRequestException or InvalidOperationException or OperationCanceledException)
-        {
-            if (SelectedShop?.Id == shop.Id) FeaturedStatus = "暂时无法打开店铺，请重试。";
-        }
-    }
-
     [RelayCommand]
     private void ClearShop()
     {
@@ -57,16 +49,24 @@ public partial class MapViewModel
     }
 
     [RelayCommand]
-    private Task OpenSelectedShopAsync() => SelectedShop is { } shop
-        ? NavigationService.NavigateToAsync("//Main/Catalog", new Dictionary<string, object> { ["shopId"] = shop.Id })
-        : Task.CompletedTask;
+    private Task OpenSelectedShopAsync()
+    {
+        if(SelectedShop is not {} shop)return Task.CompletedTask;
+        var product=CurrentFeatured is {} selected&&FeaturedRows.Contains(selected)?selected.Product:null;
+#if ANDROID && DEBUG
+        Android.Util.Log.Info("eShop.ShopEntry",$"Enter shop={shop.Id} product={product?.Id} name={product?.Name}");
+#endif
+        var query=new Dictionary<string,object>{["shopId"]=shop.Id,["browseShop"]=true};
+        if(product is not null)query["productId"]=product.Id;
+        return NavigationService.NavigateToAsync("//Main/Catalog",query);
+    }
 
     [RelayCommand]
     private void CloseFeatured()
     {
         _featuredCts?.Cancel();
         FeaturedOpen = false;
-        FeaturedRows = [];
+        FeaturedRows = [];CurrentFeatured=null;SelectedPromotionTags="特色";
         FeaturedStatus = "";
     }
 
@@ -80,10 +80,14 @@ public partial class MapViewModel
         _featuredCts = cts;
         try
         {
+            if(_discovery is not null){
+                try{var facts=await _discovery.GetMapDiscoveryAsync(shop.Id,cts.Token);cts.Token.ThrowIfCancellationRequested();var tags=new List<string>();if(facts.Items.Any(p=>p.DailyDeal))tags.Add("优惠");if(facts.Items.Any(p=>p.Lottery))tags.Add("抽奖");tags.Add("特色");SelectedPromotionTags=string.Join(" · ",tags);}
+                catch(Exception e)when(e is HttpRequestException or InvalidOperationException){ }
+            }
             var products = _featured is null ? [] : await _featured.GetFeaturedAsync(shop.Id, cts.Token);
             cts.Token.ThrowIfCancellationRequested();
             var rows = products.Take(6).Select(product => new FeaturedProductRow(product)).ToArray();
-            FeaturedRows = rows;
+            FeaturedRows = rows;CurrentFeatured=rows.FirstOrDefault();
             FeaturedStatus = rows.Length == 0 ? "暂无推荐。" : "";
             if (_featured is not null)
                 await Task.WhenAll(rows.Select(row => LoadPhotoAsync(shop.Id, row, cts.Token)));
@@ -122,7 +126,8 @@ public partial class MapViewModel
         return NavigationService.NavigateToAsync("//Main/Catalog", new Dictionary<string, object>
         {
             ["shopId"] = shop.Id,
-            ["productId"] = row.Product.Id
+            ["productId"] = row.Product.Id,
+            ["browseShop"] = true
         });
     }
 }

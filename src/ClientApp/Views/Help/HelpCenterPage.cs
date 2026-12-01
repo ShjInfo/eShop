@@ -5,6 +5,7 @@ namespace eShop.ClientApp.Views.Help;
 
 public sealed class HelpCenterPage : ContentPage, IQueryAttributable
 {
+    protected override bool OnBackButtonPressed() => TaskPageNavigation.HandleSystemBack(this) || base.OnBackButtonPressed();
     public const string Route = "ShopHelpCenter";
     internal const string ContextParameter = "helpContext";
     private readonly HelpService _service;
@@ -30,6 +31,7 @@ public sealed class HelpCenterPage : ContentPage, IQueryAttributable
         _content.Children.Add(_results);
         _content.Children.Add(_checklist);
         Content = new Grid { Children = { new ScrollView { Content = _content }, _sheet } };
+        TaskPageNavigation.Attach(this, "返回业务页面", "//Main/ShopOperations");
     }
 
     public void ApplyQueryAttributes(IDictionary<string, object> query)

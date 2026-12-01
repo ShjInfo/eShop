@@ -19,37 +19,30 @@
                     </HorizontalStackLayout>
                 </VerticalStackLayout>
                 <Button Grid.Column="2" Text="关闭" Command="{Binding ClearShopCommand}" />
-                <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" HorizontalOptions="Start"
-                        Text="主营产品" Command="{Binding OpenFeaturedCommand}" />
+                <HorizontalStackLayout Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Spacing="8">
+                    <Button Text="进店" Command="{Binding OpenSelectedShopCommand}" />
+                    <Button Text="主营产品" Command="{Binding OpenFeaturedCommand}" />
+                </HorizontalStackLayout>
             </Grid>
         </Border>
-        <Border x:Name="FeaturedDrawer" IsVisible="{Binding FeaturedOpen}" Padding="10"
-                HorizontalOptions="End" WidthRequest="272" ZIndex="1"
+        <Border x:Name="FeaturedDrawer" IsVisible="{Binding FeaturedOpen}" Padding="0"
+                HorizontalOptions="Fill" MaximumWidthRequest="400" HeightRequest="160" ZIndex="1" SizeChanged="OnFeaturedSizeChanged"
                 Stroke="{AppThemeBinding Light=#CDD9D2, Dark=#566860}"
-                BackgroundColor="{AppThemeBinding Light=#FAFCFA, Dark=#1D2922}" StrokeShape="RoundRectangle 12">
-            <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
-                <Grid ColumnDefinitions="*,Auto">
-                    <Label Text="主营产品" FontAttributes="Bold" FontSize="17" VerticalOptions="Center" />
-                    <Button Grid.Column="1" Text="收起" Command="{Binding CloseFeaturedCommand}" />
+                BackgroundColor="{AppThemeBinding Light=White, Dark=#1D2922}" StrokeShape="RoundRectangle 12">
+            <Grid RowDefinitions="*,38">
+                <CarouselView x:Name="FeaturedCarousel" ItemsSource="{Binding FeaturedRows}" CurrentItem="{Binding CurrentFeatured,Mode=TwoWay}"
+                              IsVisible="{Binding HasFeaturedProducts}" Loop="True">
+                    <CarouselView.GestureRecognizers><PointerGestureRecognizer PointerEntered="OnFeaturedPointerEntered" PointerExited="OnFeaturedPointerExited" /></CarouselView.GestureRecognizers>
+                    <CarouselView.ItemTemplate><DataTemplate x:DataType="vm:FeaturedProductRow"><Image Source="{Binding Picture}" Aspect="AspectFit" SemanticProperties.Description="{Binding Product.Name}" /></DataTemplate></CarouselView.ItemTemplate>
+                </CarouselView>
+                <Label Text="{Binding FeaturedStatus}" HorizontalOptions="Center" VerticalOptions="Center" FontSize="12" InputTransparent="True" />
+                <Button Text="‹" HorizontalOptions="Start" VerticalOptions="Center" Margin="4" Padding="0" WidthRequest="36" HeightRequest="44" BackgroundColor="#CCFFFFFF" TextColor="#34513E" Clicked="OnPreviousFeatured" IsVisible="{Binding HasFeaturedProducts}" />
+                <Button Text="›" HorizontalOptions="End" VerticalOptions="Center" Margin="4" Padding="0" WidthRequest="36" HeightRequest="44" BackgroundColor="#CCFFFFFF" TextColor="#34513E" Clicked="OnNextFeatured" IsVisible="{Binding HasFeaturedProducts}" />
+                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Padding="8,0" BackgroundColor="{AppThemeBinding Light=#F3F8F4, Dark=#25352A}">
+                    <Label Text="{Binding SelectedPromotionTags}" FontSize="11" VerticalOptions="Center" />
+                    <Button Grid.Column="1" Text="到店" Padding="12,0" FontSize="12" BackgroundColor="#14532D" TextColor="White" Pressed="OnEnterShopPressed" Command="{Binding OpenSelectedShopCommand}" />
                 </Grid>
-                <Label Grid.Row="1" Text="{Binding FeaturedStatus}" VerticalOptions="Center" />
-                <ScrollView Grid.Row="1" Orientation="Horizontal" HorizontalScrollBarVisibility="Default"
-                            IsVisible="{Binding HasFeaturedProducts}">
-                    <HorizontalStackLayout Spacing="10" BindableLayout.ItemsSource="{Binding FeaturedRows}">
-                        <BindableLayout.ItemTemplate>
-                            <DataTemplate x:DataType="vm:FeaturedProductRow">
-                                <VerticalStackLayout WidthRequest="104" Spacing="4" AutomationProperties.IsInAccessibleTree="True"
-                                                     SemanticProperties.Description="{Binding Product.Name}">
-                                    <VerticalStackLayout.GestureRecognizers>
-                                        <TapGestureRecognizer CommandParameter="{Binding .}" Tapped="OnProductTapped" />
-                                    </VerticalStackLayout.GestureRecognizers>
-                                    <Image HeightRequest="64" Aspect="AspectFill" Source="{Binding Picture}" />
-                                    <Label Text="{Binding Product.Name}" LineBreakMode="TailTruncation" />
-                                </VerticalStackLayout>
-                            </DataTemplate>
-                        </BindableLayout.ItemTemplate>
-                    </HorizontalStackLayout>
-                </ScrollView>
+                <Button Text="×" IsVisible="{Binding ShowShopCard, Source={x:Reference Preview}, x:DataType=views:MapShopPreview}" HorizontalOptions="End" VerticalOptions="Start" Margin="2" Padding="0" WidthRequest="32" HeightRequest="32" BackgroundColor="#DDFFFFFF" TextColor="#34513E" Command="{Binding ClearShopCommand}" />
             </Grid>
         </Border>
     </Grid>

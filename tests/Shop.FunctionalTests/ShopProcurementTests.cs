@@ -641,7 +641,7 @@ public sealed partial class ShopProcurementTests
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
     }
 
-    private Task WithApiAsync(Func<NpgsqlConnection, HttpClient, ShopPurchaseOrderCreateRequest, Task> run) =>
+    private Task WithApiAsync(Func<NpgsqlConnection, HttpClient, ShopPurchaseOrderCreateRequest, Task> run,bool sandboxEnabled=false) =>
         WithDatabaseAsync(async db =>
         {
             var repository = new ShopOperationsRepository(db.ConnectionString);
@@ -659,6 +659,7 @@ public sealed partial class ShopProcurementTests
             app.UseAuthorization();
             app.MapGroup("").MapHostedShopOperations(_ => repository);
             builder.Configuration["ConnectionStrings:shopdb"] = db.ConnectionString;
+            builder.Configuration["Pos:SandboxEnabled"] = sandboxEnabled.ToString();
             var catalog = new ShopCatalogRepository(builder.Configuration, builder.Environment, Options.Create(new ShopStorageOptions()));
             app.MapGroup("/api/catalog/suppliers").RequireAuthorization().MapSupplierOperations(_ => catalog);
             await app.StartAsync(Ct);

@@ -1,35 +1,71 @@
-﻿@using Microsoft.AspNetCore.Authentication.Cookies;
-@using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 @using Microsoft.AspNetCore.Components.Authorization
-@using Microsoft.AspNetCore.Authentication
-@inject LogOutService LogOutService
-@inject NavigationManager Nav
+@inject IHttpContextAccessor RequestContext
+@inject WebStoreContext StoreContext
+@inject WebStoreClient StoreClient
 
+<AuthorizeView Context="accountState">
+    <Authorized>
+        <span class="workspace-username" aria-label="当前登录用户名">@(accountState.User.FindFirst("preferred_username")?.Value ?? accountState.User.FindFirst("unique_name")?.Value ?? accountState.User.FindFirst("name")?.Value ?? "已登录用户")</span>
+    </Authorized>
+</AuthorizeView>
+@ChildContent
+<details class="workspace-message-preview" data-message-preview>
+    <summary class="workspace-account workspace-messages" aria-label="@MessageLabel" title="@MessageLabel"
+             data-message-badge-link="@(messageAccount is null ? null : "")" data-message-account="@messageAccount">
+        <img src="/icons/messages.svg" alt="" />
+        <span class="workspace-message-badge" data-message-badge hidden="@(unreadCount==0)" aria-hidden="true">@eShop.Messages.MessageBadgeDisplay.Text(unreadCount)</span>
+    </summary>
+    <section class="workspace-message-preview-panel" aria-labelledby="header-message-preview-title">
+        <div class="workspace-message-preview-heading">
+            <h2 id="header-message-preview-title">私信通知</h2>
+            <span class="workspace-notification-chip" data-notification-count="@unreadCount">未读 @unreadCount 条</span>
+            <div class="workspace-notification-pager">
+                <button type="button" data-notification-prev aria-label="上一条，更新的通知" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></button>
+                <span data-notification-position aria-live="polite">0/0</span>
+                <button type="button" data-notification-next aria-label="下一条，更早的通知" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg></button>
+            </div>
+            <button type="button" data-message-preview-close aria-label="关闭私信通知"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg></button>
+        </div>
+        @if (messageAccount is not null)
+        {
+            <div class="workspace-notification-filter-row"><label class="workspace-notification-filter"><input type="checkbox" data-notification-unread />只看未读</label><span>翻看不会标记已读</span></div>
+            <button type="button" data-notification-refresh hidden>有新通知，点击刷新</button>
+        }
+        <p data-message-preview-status role="status">@(messageAccount is null ? "登录后可查看私信摘要。" : "正在读取私信…")</p>
+        <ul data-message-preview-rows></ul>
+        @if (messageAccount is not null)
+        {
+            <form hidden data-message-notification-form><AntiforgeryToken /></form>
+            <a class="workspace-button primary" href="/messages/chats" data-message-workspace-link>打开私信</a>
+        }
+    </section>
+</details>
 <AuthorizeView>
     <Authorized>
-        <div class="user-menu">
-            <button type="button" class="icon-button" aria-label="Account" aria-haspopup="true">
-                <img role="presentation" src="icons/user.svg" />
-            </button>
-            <div class="user-menu-panel">
-                <p class="user-menu-name">@context.User.Identity?.Name</p>
-                <a class="user-menu-item" href="user/orders">My orders</a>
-                <form class="user-menu-item" method="post" action="user/logout" @formname="logout" @onsubmit="LogOutAsync">
-                    <AntiforgeryToken />
-                    <button type="submit">Log out</button>
-                </form>
-            </div>
-        </div>
+        @if(ShopId>0){<form class="workspace-logout" action="/context/shop/leave" method="post" data-enhance="false"><AntiforgeryToken /><button type="submit" aria-label="退出当前店铺">退店</button></form>}
+        else{
+        <form class="workspace-logout" action="/user/logout" method="post" data-enhance="false">
+            <AntiforgeryToken />
+            <button type="submit" aria-label="退出登录">退出</button>
+        </form>
+        }
     </Authorized>
-    <NotAuthorized>
-        <a class="icon-button" aria-label="Sign in" href="@Pages.User.LogIn.Url(Nav)"><img role="presentation" src="icons/user.svg" /></a>
-    </NotAuthorized>
+    <NotAuthorized>@if(ShopId>0){<a class="workspace-account" href="/" aria-label="退出当前店铺">退店</a>}else{<a class="workspace-account" href="/user/login?returnUrl=%2Fprofile" data-enhance-nav="false"><img src="/icons/user.svg" alt="" /><span>登录</span></a>}</NotAuthorized>
 </AuthorizeView>
 
 @code {
-    [CascadingParameter]
-    public HttpContext? HttpContext { get; set; }
-
-    private Task LogOutAsync()
-        => LogOutService.LogOutAsync(HttpContext!);
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public int ShopId { get; set; }
+    private int unreadCount;
+    private string? messageAccount;
+    private string MessageLabel=>unreadCount>0?$"私信，{unreadCount}条未读":"私信";
+    protected override async Task OnInitializedAsync()
+    {
+        if (RequestContext.HttpContext is not { } http || http.User.Identity?.IsAuthenticated != true) return;
+        try{
+            messageAccount=StoreContext.Account().Subject;
+            unreadCount=Math.Max(0,(await StoreClient.UnreadMessagesAsync()).Count);
+        }
+        catch(Exception failure)when(failure is WebWorkspaceException or HttpRequestException or TaskCanceledException){unreadCount=0;}
+    }
 }

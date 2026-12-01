@@ -1,8 +1,8 @@
 using ClientApp.UnitTests.Mocks;
-using eShop.ClientApp.Models.Catalog;
-using eShop.ClientApp.Services.Identity;
 using CommunityToolkit.Mvvm.Messaging;
 using eShop.ClientApp.Messages;
+using eShop.ClientApp.Models.Catalog;
+using eShop.ClientApp.Services.Identity;
 
 namespace ClientApp.UnitTests.ViewModels;
 

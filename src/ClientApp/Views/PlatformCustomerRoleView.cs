@@ -22,8 +22,11 @@ public sealed class PlatformCustomerRoleView:ContentPageBase
             var id=new Label{FontSize=12};id.SetBinding(Label.TextProperty,new Binding(nameof(CustomerRoleSummary.Id),stringFormat:"编号：{0}"));
             var count=new Label{FontSize=12};count.SetBinding(Label.TextProperty,new Binding(nameof(CustomerRoleSummary.MemberCount),stringFormat:"关联账号数：{0}"));
             var normalized=new Label{FontSize=12};normalized.SetBinding(Label.TextProperty,new Binding(nameof(CustomerRoleSummary.NormalizedName),stringFormat:"标准名称：{0}"));
+            var appoint=new Button {Text="任命",FontSize=14,HorizontalOptions=LayoutOptions.Start,MinimumHeightRequest=44,AutomationId="AppointCommunityCaptain"};
+            appoint.SetBinding(IsVisibleProperty,nameof(CustomerRoleSummary.CanAppointCaptain));
+            appoint.Clicked+=async(_,_)=>await Shell.Current.GoToAsync("CommunityCaptainWorkspace?section="+Uri.EscapeDataString("辖区与任命"));
             return new Border{Padding=12,Margin=new Thickness(0,0,0,6),Stroke=Colors.LightGray,
-                Content=new VerticalStackLayout{Spacing=6,Children={name,id,count,normalized}}};
+                Content=new VerticalStackLayout{Spacing=6,Children={name,id,count,normalized,appoint}}};
         });
         _search.TextChanged+=(_,_)=>Filter();_refresh.Clicked+=async(_,_)=>await LoadAsync();
         var toolbar=new Grid{ColumnDefinitions=[new(GridLength.Star),new(GridLength.Auto)],ColumnSpacing=8};

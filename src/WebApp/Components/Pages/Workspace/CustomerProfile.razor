@@ -1,0 +1,49 @@
+@page "/profile/details"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.ProfileLayout
+
+<PageTitle>个人资料 | 街商汇</PageTitle>
+<div class="workspace-page store-body">
+    <header class="workspace-page-heading"><h1>个人资料</h1><a href="/profile">返回我的</a></header>
+    @if (Error is not null) { <p class="workspace-alert" role="alert">@Error</p> }
+    @if (Message is not null) { <p class="workspace-alert" role="status">@Message</p> }
+    @if (Input is not null)
+    {
+        <section class="workspace-panel"><p class="workspace-muted">资料属于当前账号，不随浏览或经营店铺切换。修改邮箱或电话后，原核验状态将由身份服务重新判定。</p>
+            <EditForm Model="Input" FormName="customer-profile" OnValidSubmit="SaveAsync">
+                <DataAnnotationsValidator /><ValidationSummary />
+                <input type="hidden" name="Input.Token" value="@Input.Token" />
+                <div class="store-field"><label for="nickname">昵称</label><InputText id="nickname" @bind-Value="Input.Nickname" maxlength="100" /></div>
+                <div class="store-field"><label for="email">邮箱</label><InputText id="email" @bind-Value="Input.Email" type="email" maxlength="256" autocomplete="email" /></div>
+                <div class="store-field"><label for="profile-phone">联系电话</label><InputText id="profile-phone" @bind-Value="Input.PhoneNumber" maxlength="30" autocomplete="tel" /></div>
+                <button class="workspace-button primary" type="submit">保存个人资料</button>
+            </EditForm>
+        </section>
+    }
+</div>
+@code {
+    [SupplyParameterFromForm] public WebProfileInput? Input { get; set; }
+    protected override async Task OnInitializedAsync()
+    {
+        State = await Workspace.GetAsync();
+        await ReadAsync(async () =>
+        {
+            var account = StoreContext.Account();
+            if (Input is not null) return;
+            var profile = await Store.ProfileAsync();
+            string Text(string key) => profile.TryGetProperty(key, out var item) ? item.ToString() : "";
+            Input = new WebProfileInput { Token = Forms.Protect(account, "profile"), Nickname = Text("name"), Email = Text("email"), PhoneNumber = Text("phone_number") };
+        });
+    }
+    private async Task SaveAsync()
+    {
+        if (Input is null) return;
+        await ChangeAsync(async () =>
+        {
+            Forms.Read(Input.Token, StoreContext.Account(), "profile");
+            await Store.SaveProfileAsync(Input);
+            Message = "个人资料已保存。";
+        });
+    }
+}

@@ -1,0 +1,14 @@
+@inject WebWorkspaceContext Workspace
+@if (shop is { IsOpen: false, HistoryOnly: false })
+{
+    <p class="workspace-alert" role="status">@(shop.BusinessHoursMessage ?? "本店休息中，仍可下单，营业后处理。")</p>
+}
+@if(ShowLinks){<nav class="store-section-nav" aria-label="本店消费">
+    <a href="@(shop is null?"/":$"/?shop={shop.Id}")">本店商品</a><a href="/cart">购物车</a><a href="/user/orders">我的订单</a><a href="/profile/points">我的积分</a><a href="/profile/coupons">券包</a>
+</nav>}
+@code {
+    [Parameter]public bool ShowLinks{get;set;}=true;
+    [Parameter]public int? ShopId{get;set;}
+    private WebShop? shop;
+    protected override async Task OnInitializedAsync(){var state=await Workspace.GetAsync();shop=ShopId.HasValue?state.BrowseShops.FirstOrDefault(item=>item.Id==ShopId):state.BrowseShop;}
+}

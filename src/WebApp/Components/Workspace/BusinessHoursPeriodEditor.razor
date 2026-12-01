@@ -1,0 +1,12 @@
+<div class="hours-period" data-hours-period>
+    <label>开始时间<input type="time" step="60" name="@(Prefix + ".Start")" value="@Period.Start" required disabled="@Disabled" data-hours-start /></label>
+    <span class="hours-period-divider" aria-hidden="true">至</span>
+    <label>结束时间<input type="time" step="60" name="@(Prefix + ".End")" value="@(Period.End == "24:00" ? "00:00" : Period.End)" required disabled="@Disabled" data-hours-end /></label>
+    <span class="hours-period-note" data-hours-next-day></span>
+    <button type="button" class="workspace-button" data-remove-period>删除时段</button>
+</div>
+@code {
+    [Parameter, EditorRequired] public string Prefix { get; set; } = "";
+    [Parameter, EditorRequired] public WebBusinessPeriod Period { get; set; } = new("09:00", "18:00");
+    [Parameter] public bool Disabled { get; set; }
+}

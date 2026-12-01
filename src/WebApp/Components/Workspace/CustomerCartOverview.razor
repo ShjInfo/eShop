@@ -1,0 +1,42 @@
+@inject WebCustomerCarts Carts
+@inject WebStoreForms Forms
+@inject WebStoreContext Context
+@if(error is not null){<p class="workspace-alert" role="alert">@error <a href="/cart">重新加载</a></p>}
+else if(groups is null){<p>正在读取购物车…</p>}
+else if(groups.Count==0){<section class="workspace-panel"><h2>@(ShopId.HasValue?"本店购物车还是空的":"购物车还是空的")</h2><a class="workspace-button" href="@(ShopId.HasValue?$"/?shop={ShopId.Value}":"/")">去选商品</a></section>}
+else{
+    <p class="workspace-muted">@(ShopId.HasValue?"本店商品，仅在本店结算。":"各店分别下单、分别付款，优惠仅限对应店铺。")</p>
+    @foreach(var group in groups){
+        <section class="workspace-panel cart-shop-group" data-cart-shop="@group.ShopId">
+            <header class="cart-shop-heading"><h2><a href="@($"/shops/{group.ShopId}")">@group.ShopName</a></h2><span>@group.Quantity 件／套</span></header>
+            <StoreSectionNav ShopId="group.ShopId" ShowLinks="false" />
+            @if(group.Error is not null){<p class="workspace-alert" role="alert">@group.Error</p>}
+            @if(group.Cart is {} cart){
+                <form method="post" action="@($"/store/{group.ShopId}/cart?returnUrl=%2Fcart")" data-enhance="false">
+                    <AntiforgeryToken /><input type="hidden" name="_handler" value="store-cart" />
+                    <input type="hidden" name="Input.Token" value="@Token(group,cart)" />
+                    @for(var i=0;i<cart.Items.Count;i++){
+                        var line=cart.Items[i];
+                        <CustomerCartLine ShopId="group.ShopId" Line="line" Currency="@cart.CurrencyCode" Index="i" Quantity="@line.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture)" ReadOnly="group.HistoryOnly" />
+                    }
+                </form>
+                <footer class="cart-group-footer"><div>
+                    @if(cart.CouponDiscount!=0){<p>本店优惠 −@WebStoreDisplay.Money(cart.CouponDiscount,cart.CurrencyCode)</p>}
+                    <strong>本店小计 @WebStoreDisplay.Money(cart.Total,cart.CurrencyCode)</strong>
+                    @if(cart.CouponProblem is not null){<p class="workspace-alert">@cart.CouponProblem</p>}
+                </div><div class="cart-group-actions">
+                    @if(!group.HistoryOnly){<a class="workspace-button" href="@($"/store/{group.ShopId}/cart")">优惠与明细</a>}
+                    @if(group.CanCheckout){<a class="workspace-button primary" href="@($"/checkout?shop={group.ShopId}")">结算本店</a>}
+                    else{<span class="workspace-muted">@(group.HistoryOnly?"本店当前不可购买":"请先处理本店商品或优惠提示")</span>}
+                </div></footer>
+            }
+        </section>
+    }
+}
+@code{
+    [Parameter]public int? ShopId{get;set;}
+    private IReadOnlyList<StoreCartGroup>? groups;private string? error;
+    protected override async Task OnInitializedAsync(){try{groups=await Carts.ReadAsync(ShopId);}catch(Exception failure)when(failure is WebWorkspaceException or HttpRequestException or TaskCanceledException){error="购物车暂时无法读取，请刷新重试。";}}
+    private string Token(StoreCartGroup group,StoreCart cart)=>Forms.Protect(Context.Account() with{ShopId=group.ShopId,ShopName=group.ShopName,Active=!group.HistoryOnly},"cart",cart.Revision,
+        cart.Items.Select(line=>new WebLineIdentity(line.ProductId,line.BundleId,line.AttributeValueIds,line.ProductKey)).ToArray());
+}

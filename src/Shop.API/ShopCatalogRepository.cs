@@ -2,8 +2,8 @@ using System.Data;
 using System.Globalization;
 using System.Security.Cryptography;
 using Dapper;
-using Npgsql;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace eShop.Shop.API;
 
@@ -155,6 +155,7 @@ public sealed partial class ShopCatalogRepository
             """;
         await using var imageTransaction=await connection.BeginTransactionAsync(cancellationToken);
         await connection.ExecuteAsync(new CommandDefinition("SELECT Id FROM dbo.Product WHERE Id=@id FOR UPDATE",new{id},imageTransaction,cancellationToken:cancellationToken));
+        await connection.ExecuteAsync(new CommandDefinition("UPDATE dbo.ShopDesignActive SET ImageId=NULL,Revision=@revision WHERE Kind='product' AND ProductId=@id",new{id,revision=Guid.NewGuid()},imageTransaction,cancellationToken:cancellationToken));
         await connection.ExecuteAsync(new CommandDefinition(sql, new
         {
             identity.ProductKey,
@@ -170,6 +171,7 @@ public sealed partial class ShopCatalogRepository
 
     public async Task<ImageFile?> GetImageAsync(int id, CancellationToken cancellationToken)
     {
+        if(await ReadDesignProductFileAsync(id,cancellationToken) is {} design)return design;
         const string sql = """
             SELECT a.BucketName,a.ObjectKey,a.MimeType
             FROM dbo.Product p

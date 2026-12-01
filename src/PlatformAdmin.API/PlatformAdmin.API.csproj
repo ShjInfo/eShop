@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup><ProjectReference Include="../Shop.Backups/Shop.Backups.csproj"/></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/LifeTipContracts.cs" Link="Contracts/LifeTipContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/ContactInvitationPage.cs" Link="Contracts/ContactInvitationPage.cs" /></ItemGroup>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <UserSecretsId>eshop-platform-ai-local</UserSecretsId>
@@ -8,8 +10,10 @@
     <Platforms>AnyCPU;ARM32;x64;ARM64</Platforms>
   </PropertyGroup>
 
-  <ItemGroup><Compile Include="../ShopHost.Agent/Contracts.cs" Link="SelfHostingContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../ShopHost.Agent/Contracts.cs" Link="SelfHostingContracts.cs" /><Compile Include="../Shared/ContactDiscoveryContracts.cs" Link="ContactDiscoveryContracts.cs" /></ItemGroup>
   <ItemGroup>
+    <PackageReference Include="lunar-csharp" />
+    <PackageReference Include="BouncyCastle.Cryptography" />
     <PackageReference Include="ClosedXML" />
     <PackageReference Include="PDFsharp" />
     <PackageReference Include="Dapper" />
@@ -25,12 +29,22 @@
   </ItemGroup>
 
   <ItemGroup><Content Include="AgreementTemplate.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
-  <ItemGroup><EmbeddedResource Include="Schema.sql" /></ItemGroup>
-  <ItemGroup><EmbeddedResource Include="QuotaSchema.sql" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="Schema.sql" /><EmbeddedResource Include="ShopBusinessHours.Schema.sql" /><EmbeddedResource Include="ShopMapPromotion.Schema.sql" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="CommunityCaptains.Schema.sql" /><Compile Include="../Shared/CommunityCaptainContracts.cs" Link="CommunityCaptainContracts.cs" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="QuotaSchema.sql" /><EmbeddedResource Include="Seeds/festivals-2026.json" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/PlatformFeeReportContracts.cs" Link="PlatformFeeReportContracts.cs" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="PlatformFeeAccounting.Schema.sql" /><EmbeddedResource Include="PlatformResponsibilityCenters.Schema.sql" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/PlatformFestivalContracts.cs" Link="PlatformFestivalContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/FestivalPresentation.cs" Link="FestivalPresentation.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/StreetCalendarPresentation.cs" Link="StreetCalendarPresentation.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/WeatherConfigurationContracts.cs" Link="WeatherConfigurationContracts.cs" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="AiGuidance.Schema.sql" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="AiRules/opening.rules.json" LogicalName="PlatformAdmin.API.AiRules.opening.rules.json" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="AiRules/personal-ledger.rules.json" LogicalName="PlatformAdmin.API.AiRules.personal-ledger.rules.json" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="AiRules/ledger-recognition.rules.json" LogicalName="PlatformAdmin.API.AiRules.ledger-recognition.rules.json" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="FinancialServices.Schema.sql" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/FinancialServiceContracts.cs" Link="FinancialServiceContracts.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/ShopAiGuidanceContracts.cs" Link="ShopAiGuidanceContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/ShopAiGuidanceContracts.cs" Link="ShopAiGuidanceContracts.cs" /><Compile Include="../Shared/LedgerRecognitionContracts.cs" Link="LedgerRecognitionContracts.cs" /><Compile Include="../Shared/LedgerRecognitionValidation.cs" Link="LedgerRecognitionValidation.cs" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="PlatformAdmin.UnitTests" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="HostedCommerce.Schema.sql" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="StoreCommerceContracts.cs" /></ItemGroup>
@@ -98,6 +112,7 @@
     <Compile Include="../Shop.API/Operations/ShopOpeningStockService.cs" Link="Operations/ShopOpeningStockService.cs" />
     <Compile Include="../Shop.API/Operations/ShopOpeningDraft.cs" Link="Operations/ShopOpeningDraft.cs" />
     <Compile Include="../Shop.API/Operations/ShopOpeningScan.cs" Link="Operations/ShopOpeningScan.cs" />
+    <Compile Include="../Shop.API/Operations/ShopOpeningBridge.cs" Link="Operations/ShopOpeningBridge.cs" />
     <Compile Include="../Shop.API/Operations/ShopOpeningFinance.cs" Link="Operations/ShopOpeningFinance.cs" />
     <Compile Include="../Shop.API/Operations/ShopOpeningStockEndpoints.cs" Link="Operations/ShopOpeningStockEndpoints.cs" />
     <Compile Include="../Shop.API/Operations/ShopSales.cs" Link="Operations/ShopSales.cs" />
@@ -133,4 +148,14 @@
     <Compile Include="../Shared/CatalogPreviewData.cs" Link="CatalogPreviewData.cs" />
     <Content Include="../ClientApp/Resources/Images/fake_product_*.png" Link="PreviewImages/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup><Compile Include="../Shared/ShopCardTemplates.cs" Link="ShopCardTemplates.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/ShopDesignContracts.cs" Link="ShopDesignContracts.cs" />
+    <Compile Include="../Shop.API/ShopDesignAssets.cs" Link="ShopDesignAssets.cs" />
+    <EmbeddedResource Include="ShopDesign.Schema.sql" />
+    <EmbeddedResource Include="AiRules/shop-design.rules.json" LogicalName="PlatformAdmin.API.AiRules.shop-design.rules.json" />
+  </ItemGroup>
+  <ItemGroup><Compile Include="../Shared/ChatContracts.cs" Link="Contracts/ChatContracts.cs" /><EmbeddedResource Include="Chat.Schema.sql" /><PackageReference Include="Tesseract" /></ItemGroup>
+  <ItemGroup><Content Include="OcrData/*.traineddata;OcrData/LICENSE;OcrData/README.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /><EmbeddedResource Include="AiRules/chat-address.rules.json" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="PlatformAdmin.UnitTests" /></ItemGroup>
 </Project>

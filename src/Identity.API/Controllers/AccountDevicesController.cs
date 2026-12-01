@@ -1,5 +1,5 @@
-using eShop.Accounts;
 using System.Text.Json;
+using eShop.Accounts;
 
 namespace eShop.Identity.API.Controllers;
 

@@ -1,0 +1,30 @@
+@inject NavigationManager Navigation
+@inject WebWorkspaceContext Workspace
+@using eShop.WebApp.Services.Maintenance
+
+<div class="maintenance-toolbar">
+    @if (state.CanMaintain && state.MaintenanceError is null)
+    {
+        <button type="button" class="maintenance-sidebar-toggle" data-maintenance-sidebar-toggle data-navigation-label="维护" data-navigation-drawer="maintenance-menu-drawer" aria-label="折叠维护菜单" title="折叠／展开维护菜单" aria-expanded="true" aria-controls="maintenance-menu-drawer-sidebar"><WorkspaceMenuIcon Name="collapse" /></button>
+    }
+    <nav class="maintenance-breadcrumb" aria-label="面包屑导航">
+        <ol>
+            <li><a href="/maintenance" aria-current="@(Path=="/maintenance"?"page":null)">维护</a></li>
+            @if (Module is {} module)
+            {
+                <li><span>@module.Group</span></li>
+                <li><span aria-current="page">@module.Title</span></li>
+            }
+            else if (Path!="/maintenance")
+            {
+                <li><span aria-current="page">@(Path switch { "/maintenance/help" => "帮助中心", "/maintenance/platform-finance" => "平台财务", "/maintenance/responsibility-centers" => "小区财务", _ => "小区街图促销规则与监督" })</span></li>
+            }
+        </ol>
+    </nav>
+</div>
+@code {
+    private WebWorkspace state=new();
+    private string Path=>new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+    private WebMaintenanceModule? Module=>WebMaintenanceCatalog.Modules.FirstOrDefault(m=>WebMaintenanceCatalog.IsCurrent(Path,m)&&(!m.AdminOnly||state.IsPlatformAdmin));
+    protected override async Task OnInitializedAsync()=>state=await Workspace.GetAsync();
+}

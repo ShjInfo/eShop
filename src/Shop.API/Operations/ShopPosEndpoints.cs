@@ -1,3 +1,5 @@
+using System.Threading.RateLimiting;
+using Dapper;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -5,8 +7,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Dapper;
-using System.Threading.RateLimiting;
 
 namespace eShop.Shop.API;
 
@@ -26,7 +26,16 @@ internal static class ShopPosEndpoints
         Func<HttpContext,CancellationToken,Task<bool>>? pickupOpen=null)
     {
         var mode = hosted ? "platform" : "local";
+        var checkoutConfiguration=routes.ServiceProvider.GetRequiredService<IConfiguration>();
         var group = routes.MapGroup("/api/shop/pos").RequireAuthorization();
+        if(hosted&&pickupOpen is not null)
+            group.MapPost("/pickup/preview",(HttpContext c,PosPickupInput request)=>
+                Run(c,false,async(db,actor,_,ct)=>
+                {
+                    using var lease=PickupLimiter.AttemptAcquire((actor,c.Request.RouteValues["shopId"]?.ToString()??""));
+                    if(!lease.IsAcquired)throw new ShopOperationException("提货查询过于频繁。",429,"pickup_rate_limited");
+                    return await ShopPickup.PreviewAsync(db,request,await pickupOpen(c,ct),ct);
+                },permission:ShopStaffAuthorization.Cashier));
         if (hosted && pickupOpen is not null)
             group.MapPost("/pickup/redeem", (HttpContext c,PosPickupInput request) =>
                 Run(c,false,async(db,actor,_,ct)=>
@@ -86,13 +95,52 @@ internal static class ShopPosEndpoints
             Run(c, false, (db, actor, owner, ct) => ShopPos.ActiveAsync(db, mode, id, actor, owner, ct)));
         group.MapGet("/shifts/{id:long}/summary", (HttpContext c, long id) =>
             Run(c, false, (db, actor, owner, ct) => ShopPos.SummaryAsync(db, mode, id, actor, owner, ct), reportRead: true));
-        group.MapGet("/members/{code}", (HttpContext c, string code) => Run(c, false, (db, _, _, ct) => ShopPos.MemberAsync(db, code, ct)));
+        group.MapGet("/members/{code}", (HttpContext c, string code) => Run(c, false,(db, _, _, ct) =>ShopPos.MemberAsync(db, code, ct)));
+        group.MapGet("/member-plan",async Task<IResult>(HttpContext c)=>await Run(c,true,(db,_,_,ct)=>ShopPos.MemberConsumptionPlanAsync(db,true,ct)));
+        group.MapPut("/member-plan",async Task<IResult>(HttpContext c)=>await Run(c,true,async(db,actor,_,ct)=>
+            await ShopPos.SaveMemberConsumptionPlanAsync(db,actor,await ShopProcurementEndpoints.BodyAsync<ShopMemberConsumptionPlanWrite>(c,ct,"会员消费条款"),ct)));
+        group.MapPost("/platform-customer/identify",async Task<IResult>(HttpContext c)=>await Run(c,false,async(_,_,_,ct)=>
+        {
+            var input=await ShopProcurementEndpoints.BodyAsync<PosPlatformMemberLookup>(c,ct,"识别平台会员");
+            if(!ShopPos.IsPlatformMemberCode(input.Code)||await ShopPosPhoneResolver.ResolveAsync(c,input.Code,ct) is null)
+                throw new ShopOperationException("平台会员码无效或已过期。",404,"pos_member_not_found");
+            return new PosMember(input.Code,0);
+        }));
+        group.MapPost("/customer-checkouts",async Task<IResult>(HttpContext c)=>await Run(c,false,async(db,actor,owner,ct)=>
+        {
+            var input=await ShopProcurementEndpoints.BodyAsync<PosCustomerCheckoutInput>(c,ct,"发送平台客户预结算清单");
+            var result=await ShopPos.PrepareCustomerCheckoutAsync(db,actor,owner,mode,input,ct,(code,token)=>ShopPosPhoneResolver.ResolveAsync(c,code,token));
+            if(ShopPos.IsPlatformMemberCode(input.MemberCode))await ShopPosPhoneResolver.NotifyAsync(c,input.MemberCode,result,ct);
+            return result;
+        }));
+        group.MapGet("/customer-checkouts/{key:guid}",(HttpContext c,Guid key)=>Run(c,false,async(db,actor,owner,ct)=>
+            await ShopPos.ReadCustomerCheckoutAsync(db,key,null,actor,owner,mode,ct)
+                ??throw new ShopOperationException("清单不存在。",404,"not_found")));
+        group.MapGet("/customer-checkouts/active",(HttpContext c,long shiftId)=>Run(c,false,
+            (db,actor,_,ct)=>ShopPos.ActiveStaffCheckoutsAsync(db,actor,mode,shiftId,ct)));
+        group.MapPost("/customer-checkouts/{key:guid}/receipt-review",async Task<IResult>(HttpContext c,Guid key)=>await Run(c,false,async(db,actor,owner,ct)=>
+            await ShopPos.ReviewCustomerReceiptAsync(db,key,actor,owner,mode,
+                await ShopProcurementEndpoints.BodyAsync<PosCheckoutReceiptReview>(c,ct,"核对客户付款申报"),ct)));
+        group.MapPost("/customer-checkouts/{key:guid}/cancel",(HttpContext c,Guid key)=>Run(c,false,
+            (db,actor,owner,ct)=>ShopPos.CancelCustomerCheckoutAsync(db,key,actor,owner,mode,ct)));
+        group.MapGet("/customer-checkouts/options",async Task<IResult>(HttpContext c)=>await Run(c,false,(_,_,_,_)=>
+            Task.FromResult(checkoutConfiguration.GetValue<bool>("Pos:SandboxEnabled"))));
+        group.MapPost("/customer-checkouts/{key:guid}/complete",async Task<IResult>(HttpContext c,Guid key)=>await Run(c,false,
+            async(db,actor,owner,ct)=>await ShopPos.CompleteCustomerCheckoutAsync(db,key,actor,owner,mode,
+                await ShopProcurementEndpoints.BodyAsync<PosCheckoutCompletion>(c,ct,"确认到账并完成收银"),
+                checkoutConfiguration.GetValue<bool>("Pos:SandboxEnabled"),token=>CheckOnlineAsync(checkoutConfiguration,token),ct)));
         group.MapPost("/members", async Task<IResult> (HttpContext c) => await Run(c, false, async (db, actor, _, ct) =>
             await ShopPos.RegisterMemberAsync(db, actor, mode, Key(c),
                 await ShopProcurementEndpoints.BodyAsync<PosMemberInput>(c, ct, "会员"), ct)));
         group.MapPost("/coupons/quote", async Task<IResult> (HttpContext c) => await Run(c, false, async (db, _, _, ct) =>
-            await ShopPos.QuoteClaimedCouponAsync(db,
-                await ShopProcurementEndpoints.BodyAsync<PosCouponQuote>(c, ct, "优惠券试算"), ct)));
+        {
+            var input=await ShopProcurementEndpoints.BodyAsync<PosCouponQuote>(c,ct,"优惠券试算");
+            var person=ShopPos.IsPlatformMemberCode(input.MemberCode)?await ShopPosPhoneResolver.ResolveAsync(c,input.MemberCode!,ct):null;
+            return await ShopPos.QuoteClaimedCouponAsync(db,input,ct,person);
+        }));
+        group.MapPost("/quote",async Task<IResult>(HttpContext c)=>await Run(c,false,async(db,actor,owner,ct)=>
+            await ShopPos.PrepareCustomerCheckoutAsync(db,actor,owner,mode,await ShopProcurementEndpoints.BodyAsync<PosCustomerCheckoutInput>(c,ct,"收银核对"),ct,
+                (code,token)=>ShopPosPhoneResolver.ResolveAsync(c,code,token),preview:true)));
         group.MapPost("/coupons/campaigns", async Task<IResult> (HttpContext c) => await Run(c, true, async (db, actor, _, ct) =>
             await ShopPos.CreateCouponCampaignAsync(db, actor, mode, Key(c),
                 await ShopProcurementEndpoints.BodyAsync<PosCouponCampaign>(c, ct, "领券活动"), ct)));

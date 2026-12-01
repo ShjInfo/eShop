@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="56" height="62" viewBox="0 0 56 62">
+  <title>街商汇小区团长服务点</title>
+  <path d="M14 2h28l12 12v28L28 60 2 42V14Z" fill="#4338ca" stroke="#fffbea" stroke-width="3"/>
+  <circle cx="28" cy="21" r="6" fill="#fffbea"/>
+  <circle cx="14" cy="27" r="4" fill="#c7d2fe"/>
+  <circle cx="42" cy="27" r="4" fill="#c7d2fe"/>
+  <path d="M19 39v-3a9 9 0 0 1 18 0v3Z" fill="#fffbea"/>
+  <path d="M7 39v-2a7 7 0 0 1 10-6v8Zm32 0v-8a7 7 0 0 1 10 6v2Z" fill="#c7d2fe"/>
+</svg>

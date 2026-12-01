@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="52" height="68" viewBox="0 0 52 68">
+  <title>街商汇品牌店铺图钉</title>
+  <path d="M26 66C22 60 2 39 2 26a24 24 0 0 1 48 0c0 13-20 34-24 40Z" fill="#fffbea" stroke="#14532d" stroke-width="2"/>
+  <circle cx="26" cy="26" r="18" fill="#14532d"/>
+  <path d="M13 21h26v10H13z" fill="#be3829"/>
+  <path d="M15 18h22l3 6H12z" fill="#db4932"/>
+  <path d="M16 29h20v15H16z" fill="#fffbea"/>
+  <path d="M23 34h7v10h-7z" fill="#14532d"/>
+  <circle cx="28" cy="38" r="1" fill="#db4932"/>
+</svg>

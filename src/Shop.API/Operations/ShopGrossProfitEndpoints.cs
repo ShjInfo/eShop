@@ -12,7 +12,23 @@ internal static class ShopGrossProfitEndpoints
         Func<HttpContext, ShopOperationsRepository> repository)
     {
         var group = routes.MapGroup("/api/shop/reports/gross-profit").RequireAuthorization();
-        group.MapGet("/orders", async Task<IResult> (HttpContext context) =>
+        group.MapGet("/daily", async Task<IResult> (HttpContext context) =>
+            await ReadAsync(context, repository, (db, ct) =>
+            {
+                var today=DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow,"Asia/Shanghai"));
+                DateOnly Date(string key,DateOnly fallback)
+                {
+                    if(!context.Request.Query.TryGetValue(key,out var values))return fallback;
+                    if(values.Count!=1||!DateOnly.TryParseExact(values[0],"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var value))
+                        throw new ShopOperationException("经营日报日期无效。",400,"validation_error");
+                    return value;
+                }
+                var from=Date("from",new(today.Year,today.Month,1));
+                var to=Date("to",today);
+                if(from>to||to.DayNumber-from.DayNumber>365||from.Year<2000||to.Year>9998)
+                    throw new ShopOperationException("请选择不超过366天的有效日期范围。",400,"validation_error");
+                return ShopGrossProfit.DailyAsync(db,from,to,ct);
+            }));        group.MapGet("/orders", async Task<IResult> (HttpContext context) =>
             await ReadAsync(context, repository, (db, ct) => ShopGrossProfit.OrdersAsync(db, Filter(context.Request.Query, true), ct)));
         group.MapGet("/products", async Task<IResult> (HttpContext context) =>
             await ReadAsync(context, repository, (db, ct) => ShopGrossProfit.ProductsAsync(db, Filter(context.Request.Query, false), ct)));

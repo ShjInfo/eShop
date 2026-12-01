@@ -15,7 +15,7 @@
         <views:CustomerHeaderView />
     </Shell.TitleView>
     <Grid RowDefinitions="Auto,*">
-    <views:MapShopPreview />
+    <views:MapDiscoveryControls Margin="8,2,8,6" Grid.Row="0" />
     <Grid Grid.Row="1">
         <maps:Map
             x:Name="MapControl"
@@ -35,25 +35,15 @@
             </DataTemplate>
         </maps:Map.ItemTemplate>
         </maps:Map>
-        <VerticalStackLayout Margin="16" HorizontalOptions="Start" VerticalOptions="Start">
-            <Label Padding="8" BackgroundColor="{AppThemeBinding Light=White, Dark=#222222}"
-                   Text="{Binding QuotaHint}" IsVisible="{Binding HasQuota}" />
-            <Label Padding="8" BackgroundColor="{AppThemeBinding Light=White, Dark=#222222}"
-                   Text="{Binding MapNotice}" IsVisible="{Binding HasMapNotice}" />
-            <Picker Title="周边范围" ItemsSource="{Binding RadiusOptions}" SelectedItem="{Binding RadiusMeters, Mode=OneWay}"
-                    ItemDisplayBinding="{Binding ., StringFormat='{0} 米'}" SelectedIndexChanged="OnRadiusSelected"
-                    BackgroundColor="{AppThemeBinding Light=White, Dark=#222222}" />
-        </VerticalStackLayout>
-        <Button Margin="16" HorizontalOptions="Start" VerticalOptions="End" Text="加载更多店铺"
-                IsVisible="{Binding HasMore}" Command="{Binding LoadMoreCommand}" />
+        <views:MapShopDirectory Margin="8" ZIndex="3" />
         <Button
             Margin="16"
-            Padding="14,10"
+            Padding="0" WidthRequest="44" HeightRequest="44" CornerRadius="22"
             HorizontalOptions="End"
-            VerticalOptions="End"
+            VerticalOptions="Center"
             Command="{Binding LocateCurrentPositionCommand}"
             IsEnabled="{Binding IsLocating, Converter={StaticResource InverseBoolConverter}}"
-            Text="定位到当前位置" />
+            SemanticProperties.Description="定位到当前位置" Text="◎" />
     </Grid>
     </Grid>
 </views:ContentPageBase>

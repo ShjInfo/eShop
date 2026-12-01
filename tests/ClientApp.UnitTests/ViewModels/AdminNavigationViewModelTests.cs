@@ -4,6 +4,18 @@ namespace ClientApp.UnitTests.ViewModels;
 public class AdminNavigationViewModelTests
 {
     [TestMethod]
+    public void OperationsStartsAtHomeAndRetainsLegacyEditors()
+    {
+        var vm=new AdminNavigationViewModel();
+        vm.ConfigureAccess(false,true);
+        Assert.AreEqual("shop-home",vm.SelectedKey);
+        Assert.AreEqual("shop-home",vm.MenuItems.First().Key);
+        Assert.AreEqual(1,vm.MenuItems.Count(item=>item.Key=="shop-home"));
+        Assert.IsNotNull(vm.Select("checkout"));
+        vm.ConfigureAccess(false,false);
+        Assert.IsNull(vm.Select("shop-home"));
+    }
+    [TestMethod]
     public void PlatformAffairsKeepsBothPagesUnderOneGroupAndRestoresSelection()
     {
         var state=new AdminNavigationExpansionState();
@@ -42,7 +54,9 @@ public class AdminNavigationViewModelTests
         }
         Assert.AreEqual("商品评价", vm.CurrentTitle);
         vm.SearchText = "财务";
-        Assert.AreEqual(AdminNavigationViewModel.ShopFinanceGroupKey, vm.MenuItems.Single().Key);
+        CollectionAssert.AreEquivalent(new[]{AdminNavigationViewModel.ShopGroupKey,AdminNavigationViewModel.ShopFinanceGroupKey},
+            vm.MenuItems.Select(x=>x.Key).ToArray());
+        Assert.AreEqual("shop-financial-services",vm.MenuItems.Single(x=>x.Key==AdminNavigationViewModel.ShopGroupKey).Children.Single().Key);
         vm.SearchText = "";
         vm.ToggleSidebar();
         Assert.IsTrue(vm.MenuItems.Where(x => keys.Contains(x.Key)).All(x => x.DisplayTitle.Length == 2));
@@ -88,13 +102,14 @@ public class AdminNavigationViewModelTests
     [DataRow("template-brands", AdminNavigationViewModel.ProductTemplateGroupKey)]
     [DataRow("message-settings", AdminNavigationViewModel.SystemMaintenanceGroupKey)]
     [DataRow("customer-roles", AdminNavigationViewModel.CustomerGroupKey)]
+    [DataRow("community-districts", AdminNavigationViewModel.CommunityGroupKey)]
     public void NavigationPreservesCollapsedGroupsAndOpensOnlyDestinationGroup(string section, string groupKey)
     {
         var state=new AdminNavigationExpansionState();
         var source=new AdminNavigationViewModel(expansionState:state);
         source.ConfigureAccess(true,false);
         source.ToggleShopGroup();source.ToggleProductTemplateGroup();
-        source.ToggleSystemMaintenanceGroup();source.ToggleCustomerGroup();
+        source.ToggleSystemMaintenanceGroup();source.ToggleCustomerGroup();source.ToggleCommunityGroup();
 
         var destination=new AdminNavigationViewModel(expansionState:state);
         destination.ConfigureAccess(true,false);
@@ -142,24 +157,50 @@ public class AdminNavigationViewModelTests
         Assert.IsFalse(vm.MenuItems.Any(x=>x.Key==AdminNavigationViewModel.CustomerGroupKey));
     }
     [TestMethod]
+    public void CommunityManagementIsAnAdministratorTopLevelGroupWithEditableDistrictRoutes()
+    {
+        var vm=new AdminNavigationViewModel();vm.ConfigureAccess(true,false);
+        var group=vm.MenuItems.Single(x=>x.Key==AdminNavigationViewModel.CommunityGroupKey);
+        Assert.AreEqual("小区管理",group.Title);Assert.IsTrue(group.IsGroupHeader);
+        CollectionAssert.AreEqual(new[]{"小区列表","增加小区","团长任命","店铺归属"},group.Children.Select(x=>x.Title).ToArray());
+        Assert.IsFalse(vm.MenuItems.Any(x=>x.Key=="community-districts"));
+        vm.ToggleCommunityGroup();Assert.IsFalse(group.HasVisibleChildren);
+        vm.SetCurrentSection("community-composition");Assert.IsTrue(group.HasActiveChild);Assert.IsTrue(group.HasVisibleChildren);
+        Assert.IsTrue(vm.Select("community-composition").Route.EndsWith("mode=shops"));
+        vm.ConfigureAccess(false,false,captain:true);Assert.IsFalse(vm.MenuItems.Any(x=>x.Key==AdminNavigationViewModel.CommunityGroupKey));
+        Assert.IsNull(vm.Select("community-create"));
+    }
+    [TestMethod]
     public void SystemMaintenanceGroupsExistingRoutesAndRevealsSearchAndCurrentPage()
     {
         var vm=new AdminNavigationViewModel();vm.ConfigureAccess(true,false);
         var group=vm.MenuItems.Single(x=>x.Key==AdminNavigationViewModel.SystemMaintenanceGroupKey);
         Assert.AreEqual("系统维护",group.Title);Assert.IsTrue(group.IsGroupHeader);
-        CollectionAssert.AreEqual(new[]{"activities","logs","currencies","message-settings","help-center"},group.Children.Select(x=>x.Key).ToArray());
+        CollectionAssert.AreEqual(new[]{"activities","logs","currencies","message-settings","festival-calendar","financial-advisors","ledger-recognition-rules","help-center"},group.Children.Select(x=>x.Key).ToArray());
         Assert.IsFalse(vm.MenuItems.Any(x=>x.Key is "activities" or "logs" or "message-settings"));
         Assert.IsTrue(group.HasActiveChild);
         vm.ToggleSystemMaintenanceGroup();Assert.IsFalse(group.HasVisibleChildren);Assert.AreEqual("logs",vm.SelectedKey);
         vm.SearchText="私信";Assert.AreEqual("message-settings",group.Children.Single().Key);
-        vm.SearchText="系统维护";Assert.HasCount(5,group.Children);
+        vm.SearchText="系统维护";Assert.HasCount(8,group.Children);
         vm.SearchText="";Assert.IsFalse(group.HasVisibleChildren);
         vm.SetCurrentSection("activities");Assert.IsTrue(vm.IsSystemMaintenanceGroupExpanded);
         Assert.IsTrue(group.Children.Single(x=>x.Key=="activities").IsSelected);
         Assert.AreEqual("PlatformActivityList",vm.Select("activities")?.Route);
         Assert.AreEqual("PlatformLogList",vm.Select("logs")?.Route);
         Assert.AreEqual("MessageSettings",vm.Select("message-settings")?.Route);
+        Assert.AreEqual("CommunityCaptainWorkspace?section=辖区与任命&mode=appointments",vm.Select("community-captains")?.Route);
         vm.ConfigureAccess(false,true);Assert.IsFalse(vm.MenuItems.Any(x=>x.Key==AdminNavigationViewModel.SystemMaintenanceGroupKey));
+    }
+    [TestMethod]
+    public void CaptainMaintenanceShowsLocalDutiesWithoutAdministratorOrShopFinancePowers()
+    {
+        var vm=new AdminNavigationViewModel();vm.ConfigureAccess(false,false,captain:true);
+        Assert.IsTrue(vm.IsAuthorized);Assert.AreEqual("小区维护",vm.RoleDescription);
+        foreach(var key in new[]{"community-dashboard","community-shops","community-customers","community-work","community-complaints","community-decisions","community-notices","community-reports","community-office"})
+            Assert.IsNotNull(vm.Select(key));
+        foreach(var key in new[]{"logs","customers","customer-roles","template-products","currencies","message-settings","community-captains","financial-advisors","checkout","shop-finance-vouchers"})
+            Assert.IsNull(vm.Select(key));
+        vm.ConfigureAccess(false,false);Assert.IsEmpty(vm.MenuItems);Assert.IsFalse(vm.IsAuthorized);
     }
     [TestMethod]
     public void ProductTemplatesGroupHasTwoRoutesSupportsSearchAndUsesPlatformPermissions()
@@ -216,7 +257,7 @@ public class AdminNavigationViewModelTests
         Assert.IsTrue(vm.IsExpanded);
         vm.ConfigureAccess(false, true);
         Assert.IsFalse(vm.SetCurrentSection("applications"));
-        Assert.AreEqual("checkout", vm.SelectedKey);
+        Assert.AreEqual("shop-home", vm.SelectedKey);
     }
 
     [TestMethod]
@@ -277,7 +318,7 @@ public class AdminNavigationViewModelTests
         Assert.HasCount(1,vm.VisibleItems);Assert.AreEqual("agreement",vm.VisibleItems[0].Key);
         vm.SearchText = "店铺管理";
         CollectionAssert.AreEquivalent(
-            new[] { "applications", "shop-categories", "registration", "agreement", "shop-opening-management", "shop-backups", "shop-currency", "my-shops", "checkout" },
+            new[] { "applications", "shop-categories", "registration", "agreement", "shop-opening-management", "shop-backups", "shop-financial-services", "shop-currency", "shop-business-hours", "shop-location", "my-shops", "checkout" },
             vm.VisibleItems.Select(item => item.Key).ToArray());
         vm.SearchText="";vm.Select("product-attributes");
         Assert.IsTrue(vm.ShowProductAttributes);Assert.IsFalse(vm.ShowCheckout);Assert.IsFalse(vm.ShowCombinations);

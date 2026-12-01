@@ -1,0 +1,25 @@
+@inject IHttpClientFactory Clients
+<section class="product-photo-gallery" data-product-gallery aria-label="商品图片">
+    <div class="product-thumbnail-rail" role="group" aria-label="选择商品图片">
+        @for(var index=0;index<photos.Length;index++){
+            <button type="button" data-product-thumbnail data-image-src="@PhotoUrl(photos[index].ImageKey)" data-image-key="@photos[index].ImageKey" aria-label="@($"商品图片 {index+1}")" aria-pressed="@(index==0?"true":"false")"><img src="@PhotoUrl(photos[index].ImageKey)" alt="" loading="lazy" /><span>@(index+1)</span></button>
+        }
+        @if(photos.Length==0){<button type="button" aria-pressed="true" aria-label="商品主图"><img src="@MainUrl" alt="" /></button>}
+    </div>
+    <div class="product-picture-frame">
+        <img class="product-main-picture" data-product-main src="@(photos.Length>0?PhotoUrl(photos[0].ImageKey):MainUrl)" alt="@Name" data-store-image />
+        <div class="product-photo-controls"><button type="button" data-product-previous aria-label="上一张商品图片" disabled="@(photos.Length<2)">‹</button><span data-product-caption>1 / @Math.Max(1,photos.Length)</span><button type="button" data-product-next aria-label="下一张商品图片" disabled="@(photos.Length<2)">›</button></div>
+    </div>
+</section>
+@code{
+    [Parameter]public int ShopId{get;set;}
+    [Parameter]public int ProductId{get;set;}
+    [Parameter]public string Name{get;set;}="商品图片";
+    private WebPublicProductPhoto[] photos=[];
+    private string MainUrl=>$"/map/shops/{ShopId}/discovery/image/{ProductId}";
+    private string PhotoUrl(Guid key)=>MainUrl+$"/{key:D}";
+    protected override async Task OnInitializedAsync(){
+        try{photos=(await WebPublicCards.ReadAsync<WebPublicProductDetail>(Clients,$"api/public/mall/shops/{ShopId}/products/{ProductId}"))?.Images.OrderByDescending(p=>p.IsPrimary).ThenBy(p=>p.DisplayOrder).Take(20).ToArray()??[];}
+        catch(Exception e)when(e is WebWorkspaceException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException){ }
+    }
+}

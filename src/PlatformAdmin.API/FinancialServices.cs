@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Dapper;
-using Npgsql;
 using eShop.Platform.Finance;
 using eShop.Shop.API;
+using Npgsql;
 
 namespace eShop.PlatformAdmin.API;
 

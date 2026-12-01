@@ -1,68 +1,37 @@
-﻿@page "/user/orders"
+@page "/user/orders"
 @attribute [Authorize]
-@attribute [StreamRendering]
-@inject OrderingService OrderingService
+@inherits StorePageBase
+@layout Layout.ProfileLayout
 
-<PageTitle>Orders | 街商汇</PageTitle>
-<SectionContent SectionName="page-header-title">Orders</SectionContent>
-<OrdersRefreshOnStatusChange />
-
-<div class="orders">
-@if (orders is null)
-{
-    <p class="orders-loading" role="status">Loading your orders...</p>
-}
-else if (orders.Length == 0)
-{
-    <div class="orders-empty">
-        <span class="orders-empty-icon" aria-hidden="true">
-            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 16h24l-2 22H14z" />
-                <path d="M18 16v-2a6 6 0 0 1 12 0v2" />
-            </svg>
-        </span>
-        <h2>No orders yet</h2>
-        <p>When you place an order, it shows up here with its status and total.</p>
-        <a class="button button-primary" href="/">Start shopping</a>
-    </div>
-}
-else
-{
-    <ul class="orders-list">
-        <li class="orders-header orders-item">
-            <div>Number</div>
-            <div>Date</div>
-            <div class="total-header">Total</div>
-            <div>Status</div>
-        </li>
-        @foreach (var order in orders)
+<PageTitle>我的订单 | 街商汇</PageTitle>
+<div class="workspace-page store-body">
+    <header class="workspace-page-heading"><h1>我的订单</h1><span class="workspace-muted">@Scope?.ShopName · 线上订单</span></header>
+    <StoreGate SignedIn="State.SignedIn" Scope="Scope" Error="@Error">
+        <StoreSectionNav ShowLinks="false" />
+        <div class="store-results-heading"><p>仅显示当前账号在本店的线上订单。</p><a href="/user/orders">刷新订单状态</a></div>
+        @if (orders.Count == 0)
+        { <section class="workspace-panel"><h2>暂无线上订单</h2><p>下单后可在这里查看清单和处理状态。</p><a class="workspace-button primary" href="@($"/?shop={Scope!.ShopId}")">浏览本店商品</a></section> }
+        @foreach (var order in orders.Skip((PageNumber - 1) * 20).Take(20))
         {
-            <li class="orders-item">
-                <div class="order-number">
-                    @order.OrderNumber
-                </div>
-                <div class="order-date">
-                    @order.Date
-                </div>
-                <div class="order-total">
-                   $@order.Total.ToPriceDisplay()
-                </div>
-                <div class="order-status">
-                    <span class="status @order.Status.ToLower()">
-                        @order.Status
-                    </span>
-                </div>
-            </li>
+            <section class="workspace-panel store-order-card">
+                <div class="store-order-heading"><h2>@order.OrderNumber</h2><span class="workspace-tag">@order.StatusText</span></div>
+                <p class="workspace-muted">@order.CreatedOnUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</p>
+                @foreach (var line in order.Items) { <p>@line.ProductName × @line.Quantity @if (!string.IsNullOrEmpty(line.AttributeText)) { <span class="workspace-muted">（@line.AttributeText）</span> }</p> }
+                <div class="store-order-heading"><strong>@WebStoreDisplay.Money(order.Total, order.CurrencyCode)</strong><a class="workspace-button" href="@WebStoreDisplay.OrderUrl(Scope!.ShopId, order.RequestId)">查看订单</a></div>
+            </section>
         }
-    </ul>
-}
+        @if (orders.Count > 20) { <nav class="store-pagination" aria-label="订单分页">@if (PageNumber > 1) { <a href="@($"/user/orders?page={PageNumber-1}")">上一页</a> }<span>第 @PageNumber 页</span>@if (PageNumber * 20 < orders.Count) { <a href="@($"/user/orders?page={PageNumber+1}")">下一页</a> }</nav> }
+    </StoreGate>
 </div>
-
 @code {
-    private OrderRecord[]? orders;
-
+    protected override bool AllowHistory => true;
+    [SupplyParameterFromQuery] public int? Page { get; set; }
+    private int PageNumber => Math.Clamp(Page ?? 1, 1, 100000);
+    private List<StoreOrder> orders = [];
     protected override async Task OnInitializedAsync()
     {
-        orders = await OrderingService.GetOrders();
+        await base.OnInitializedAsync();
+        if (Scope is null) return;
+        await ReadAsync(async () => orders = (await Store.OrdersAsync(Scope.ShopId)).OrderByDescending(order => order.CreatedOnUtc).ToList());
     }
 }

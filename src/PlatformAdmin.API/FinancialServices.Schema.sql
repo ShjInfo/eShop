@@ -12,3 +12,8 @@ CREATE TABLE IF NOT EXISTS dbo.VoucherCorrectionAudit(
     Version bigint NOT NULL, Phase varchar(16) NOT NULL, ActorId uuid NOT NULL, Action varchar(30) NOT NULL,
     Payload jsonb NOT NULL, CreatedAt timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(ShopId,CorrectionKey,Version,Phase));
+CREATE TABLE IF NOT EXISTS dbo.OpeningBridgeAudit(
+    Id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, ShopId int NOT NULL, ConfirmationKey uuid NOT NULL,
+    DraftRevision bigint NOT NULL, ActorId uuid NOT NULL, Action varchar(20) NOT NULL, Phase varchar(16) NOT NULL,
+    Payload jsonb NOT NULL, CreatedAt timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(ShopId,ConfirmationKey,Action,Phase));

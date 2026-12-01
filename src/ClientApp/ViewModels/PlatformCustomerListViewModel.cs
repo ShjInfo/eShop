@@ -1,9 +1,9 @@
 using System.Collections.ObjectModel;
-using Microsoft.Extensions.Logging;
 using eShop.ClientApp.Models.Shops;
 using eShop.ClientApp.Services;
 using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.ViewModels.Base;
+using Microsoft.Extensions.Logging;
 
 namespace eShop.ClientApp.ViewModels;
 
@@ -76,6 +76,16 @@ public partial class PlatformCustomerRowViewModel:ObservableObject
     private readonly Func<CancellationToken> _token;
     private Guid _operationId=Guid.NewGuid();
     public PlatformCustomerSummary Customer{get;private set;}
+    public Task<CustomerRoleEditor> GetRoleEditorAsync()=>_service.GetCustomerRoleEditorAsync(Customer.Id,_token());
+    public async Task SaveRolesAsync(CustomerRolesChange input)
+    {
+        var ct=_token();var result=await _service.SaveCustomerRolesAsync(Customer.Id,input,ct);ct.ThrowIfCancellationRequested();
+        var roles=result.Roles.AsEnumerable();
+        if(Customer.Roles.Contains("CommunityCaptains"))roles=roles.Append("CommunityCaptains");
+        Customer=Customer with{Roles=roles.Distinct(StringComparer.OrdinalIgnoreCase).ToArray()};
+        OnPropertyChanged(nameof(Customer));OnPropertyChanged(nameof(RolesText));OnPropertyChanged(nameof(CanResetPassword));
+        StatusMessage=result.Message;
+    }
     [ObservableProperty] private int _selectedStatusIndex;
     [ObservableProperty] private string _statusReason="";
     [ObservableProperty] private string _statusMessage="";

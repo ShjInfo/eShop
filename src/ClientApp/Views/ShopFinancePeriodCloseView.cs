@@ -1,5 +1,5 @@
-using eShop.ClientApp.Services.Shops;
 using eShop.ClientApp.Services.Help;
+using eShop.ClientApp.Services.Shops;
 using eShop.Shop.API;
 
 namespace eShop.ClientApp.Views;

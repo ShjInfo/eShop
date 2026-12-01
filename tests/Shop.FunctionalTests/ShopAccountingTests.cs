@@ -116,6 +116,9 @@ public sealed partial class ShopProcurementTests
         var request = new ShopAccountingOpeningUpdate(2026, 11, 0,
             [new(cash, 10.1234m, 0, null, null), new(stock, 20, 0, "Product:1/Warehouse:1", null),
              new(equity, 0, 30.1234m, null, null)]);
+        var home=await ReadAsync<ShopOpeningHome>(client,HttpMethod.Get,Accounting+"/opening-status",actor:Viewer);
+        Assert.AreEqual("NotStarted",home.State);
+        Assert.IsNotEmpty(home.Pending);
         var empty = await ReadAsync<ShopAccountingOpeningBalances>(client, HttpMethod.Get, balances + AccountingNovember, actor: Viewer);
         Assert.IsNull(empty.Period);
         Assert.IsEmpty(empty.Lines);

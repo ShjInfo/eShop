@@ -10,6 +10,68 @@ internal static class ShopAccounting
     private const string MappingColumns = "Id,MappingKey,PeriodId,BusinessEvent,DebitAccountCode,CreditAccountCode,TaxAccountCode,Auxiliary,IsActive,Revision";
     private const string OpeningColumns = "AccountId,Debit,Credit,Nullif(AuxiliaryKey,'') AuxiliaryKey,Note";
 
+    internal static async Task<ShopOpeningHome> OpeningHomeAsync(NpgsqlConnection db,CancellationToken ct)
+    {
+        await using var tx=await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead,ct);
+        async Task<string?> Audit(string entity,string action)=>await db.ExecuteScalarAsync<string?>(
+            Command("""
+                SELECT a.AfterJson::text FROM dbo.DocumentAudit a JOIN dbo.ShopInstance s ON s.Id=1 AND s.ShopInstanceKey=a.EntityId
+                WHERE a.EntityType=@entity AND a.Action=@action ORDER BY a.Id DESC LIMIT 1
+                """,new{entity,action},tx,ct));
+        var options=new System.Text.Json.JsonSerializerOptions{PropertyNameCaseInsensitive=true};
+        var applied=await Audit("ShopFinancialOpening","Apply");
+        var record=applied is null?null:System.Text.Json.JsonSerializer.Deserialize<ShopOpeningFinancialRecord>(applied,options);
+        var saved=await Audit("InventoryOpeningDraft","Save");
+        var draft=saved is null?null:System.Text.Json.JsonSerializer.Deserialize<ShopOpeningDraft>(saved,options);
+        var period=await db.QuerySingleOrDefaultAsync<ShopAccountingPeriod>(Command(
+            "SELECT "+PeriodColumns+" FROM dbo.AccountingPeriod ORDER BY CASE WHEN Status=0 THEN 0 ELSE 1 END,Year DESC,Month DESC LIMIT 1",null,tx,ct));
+        var totals=period is null?[]:(await OpeningLinesAsync(db,tx,period.Id,ct));
+        var inventory=await Audit("InventoryOpening","Apply");
+        decimal? stock=null;
+        if(inventory is not null){
+            using var json=System.Text.Json.JsonDocument.Parse(inventory);
+            if(json.RootElement.TryGetProperty("Result",out var result)&&result.TryGetProperty("TotalCost",out var cost))
+                stock=cost.GetDecimal();
+        }
+        var finance=record?.Detail??draft?.Finance;
+        if(stock is null&&draft is not null&&draft.Lines.All(x=>x.Quantity.HasValue&&x.UnitCost.HasValue))
+            stock=draft.Lines.Sum(x=>x.Quantity!.Value*x.UnitCost!.Value);
+        decimal? Funds(int kind)=>finance is null?null:
+            finance.Funds.Where(x=>x.Kind==kind).Any(x=>x.Amount is null)?null:
+            finance.Funds.Where(x=>x.Kind==kind).Sum(x=>x.Amount??0);
+        decimal? stockDifference=null;
+        if(record?.OpeningDate is {} openingDate&&stock is not null){
+            var book=await db.QuerySingleOrDefaultAsync<decimal?>(Command("""
+                SELECT COALESCE(sum(CASE WHEN a.AccountCode='1405' THEN b.Debit-b.Credit ELSE 0 END),0)
+                FROM dbo.AccountingPeriod p LEFT JOIN dbo.OpeningBalance b ON b.PeriodId=p.Id
+                LEFT JOIN dbo.Account a ON a.Id=b.AccountId
+                WHERE p.Year=@year AND p.Month=@month GROUP BY p.Id
+                """,new{year=openingDate.Year,month=openingDate.Month},tx,ct));
+            if(book is not null)stockDifference=book-stock;
+        }
+        var pending=new List<string>();
+        if(record?.OpeningDate is null){
+            if(draft?.SavedAtUtc is null)pending.Add("尚未保存开账草稿");
+            if(finance is null)pending.Add("财务期初资料待填写");
+            else{
+                if(!finance.OrdersConfirmed)pending.Add("存量订单待核对");
+                if(!finance.FundsConfirmed)pending.Add("现金及银行余额待确认");
+                if(!finance.BalancesConfirmed)pending.Add("应收应付待确认");
+                if(!finance.OtherConfirmed)pending.Add("其他资产负债待确认");
+                if(!finance.EquityConfirmed)pending.Add("期初净资产待确认");
+            }
+            if(draft?.Lines.Any(x=>!x.Confirmed||x.Quantity is null||x.UnitCost is null)==true)
+                pending.Add("期初库存数量及成本待确认");
+            pending.Add("须完成开账确认后才显示已完成");
+        }
+        await tx.CommitAsync(ct);
+        return new(record?.OpeningDate is not null?"Applied":draft?.SavedAtUtc is not null?"Draft":"NotStarted",
+            record?.OpeningDate??draft?.OpeningDate,draft?.SavedAtUtc,period,
+            totals.Sum(x=>x.Debit),totals.Sum(x=>x.Credit),Funds(0),Funds(1),
+            record?.Summary?.Receivables??finance?.Balances.Where(x=>x.Kind=="Receivable").Sum(x=>x.Amount??0),
+            record?.Summary?.Payables??finance?.Balances.Where(x=>x.Kind=="Payable").Sum(x=>x.Amount??0),
+            stock,stockDifference,pending.ToArray());
+    }
     internal static Task<IEnumerable<ShopAccountingAccount>> AccountsAsync(NpgsqlConnection db, CancellationToken ct) =>
         db.QueryAsync<ShopAccountingAccount>(Command("SELECT " + AccountColumns + " FROM dbo.Account ORDER BY AccountCode", null, null, ct));
 

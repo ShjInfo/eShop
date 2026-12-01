@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<views:ContentPageBase
-    x:Class="eShop.ClientApp.Views.NotificationsView"
+<ContentView
+    x:Class="eShop.ClientApp.Views.NotificationsContentView" x:Name="MessageMailbox"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:views="clr-namespace:eShop.ClientApp.Views"
     xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
     xmlns:models="clr-namespace:eShop.ClientApp.Models.Shops"
     xmlns:shops="clr-namespace:eShop.ClientApp.Services.Shops"
-    x:DataType="vm:NotificationsViewModel"
-    Title="私信">
+    x:DataType="vm:NotificationsViewModel">
     <ScrollView x:Name="MessagesScroll">
         <VerticalStackLayout Padding="24" Spacing="14" MaximumWidthRequest="1000">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                <Button Grid.Column="1" Text="写信" IsEnabled="{Binding CanInteract}" Command="{Binding ComposeCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="{StaticResource WhiteColor}" MinimumHeightRequest="44" />
+            <Grid x:Name="MailboxToolbar" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <Button Grid.Column="0" Text="{OnPlatform Default=实时聊天, WinUI=站内私信, Android=站内私信}" Clicked="OnRealtimeChatClicked" MinimumHeightRequest="44" />
+                <Button Grid.Column="1" Text="正式信件" IsEnabled="{Binding CanInteract}" Command="{Binding ComposeCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="{StaticResource WhiteColor}" MinimumHeightRequest="44" />
                 <Button Grid.Column="2" Text="刷新消息" IsEnabled="{Binding CanInteract}" Command="{Binding RefreshCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="{StaticResource WhiteColor}" MinimumHeightRequest="44" />
             </Grid>
             <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}" />
@@ -39,9 +38,10 @@
                     </VerticalStackLayout>
                 </VerticalStackLayout>
             </Border>
+            <ContentView x:Name="ComposerArea">
             <Border IsVisible="{Binding IsComposing}" Padding="16" Stroke="{StaticResource SeparatorLineColor}">
-                <VerticalStackLayout Spacing="12">
-                    <Label Text="写私信" FontSize="14" FontAttributes="Bold" />
+                <Grid x:Name="LetterComposeLayout" RowDefinitions="Auto,*,Auto" RowSpacing="8"><Label Text="正式信件" FontSize="16"/><ScrollView Grid.Row="1"><VerticalStackLayout Spacing="10">
+                    <Label Text="1 撰写 › 2 核对 › 3 发送" FontSize="12" TextColor="#65796C"/><Label Text="正文和附件发送后由平台保存，不使用私聊的端到端加密，也不会自动成为见证记录。草稿按当前账号保存在本机。" FontSize="12" LineBreakMode="WordWrap"/><Label Text="发送结果尚未确认，内容已锁定，请使用原请求重试。" IsVisible="{Binding IsLetterUncertain}" FontSize="12" TextColor="#99662A"/>
                     <Label Text="收件人用户名" />
                     <Entry Text="{Binding RecipientUserName}" IsEnabled="{Binding CanChangeRecipients}" Placeholder="多个用户名用 ， / | 分隔" />
                     <VerticalStackLayout IsVisible="{Binding CanChangeRecipients}" Spacing="8">
@@ -63,20 +63,20 @@
                     <Label Text="{Binding ContactsMessage}" LineBreakMode="WordWrap" />
                     </VerticalStackLayout>
                     <Label Text="标题" />
-                    <Entry Text="{Binding LetterSubject}" IsEnabled="{Binding CanInteract}" Placeholder="输入标题（最多 500 字）" MaxLength="500" />
+                    <Entry Text="{Binding LetterSubject}" IsEnabled="{Binding CanEditLetter}" Placeholder="输入标题（最多 500 字）" MaxLength="500" />
                     <Label Text="内容" />
-                    <Editor x:Name="LetterEditor" Text="{Binding LetterText}" FontFamily="{OnPlatform WinUI='Segoe UI'}" IsEnabled="{Binding CanInteract}" Placeholder="输入内容（发送前请汇总为最多 4000 字）" MaxLength="{Binding MessageBodyMaxLength}" AutoSize="TextChanges" MinimumHeightRequest="140" />
-                    <Button Text="选择表情" Command="{Binding ToggleEmojisCommand}" IsEnabled="{Binding CanInteract}" HorizontalOptions="Start" BackgroundColor="{StaticResource AccentColor}" TextColor="White" />
+                    <Editor x:Name="LetterEditor" Text="{Binding LetterText}" FontFamily="{OnPlatform WinUI='Segoe UI'}" IsEnabled="{Binding CanEditLetter}" Placeholder="输入内容（发送前请汇总为最多 4000 字）" MaxLength="{Binding MessageBodyMaxLength}" AutoSize="TextChanges" MinimumHeightRequest="140" />
+                    <Button Text="☺" AutomationProperties.Name="选择表情" Command="{Binding ToggleEmojisCommand}" IsEnabled="{Binding CanEditLetter}" HorizontalOptions="Start" BackgroundColor="{StaticResource AccentColor}" TextColor="White" />
                     <FlexLayout IsVisible="{Binding ShowEmojiPicker}" Wrap="Wrap" BindableLayout.ItemsSource="{Binding CommonEmojis}">
                         <BindableLayout.ItemTemplate><DataTemplate x:DataType="x:String">
                             <Button Text="{Binding .}" CommandParameter="{Binding .}" Clicked="OnEmojiClicked" FontFamily="{OnPlatform WinUI='Segoe UI Emoji'}" FontSize="26" Margin="0,0,6,6" MinimumWidthRequest="44" MinimumHeightRequest="44" BackgroundColor="#F0F7F6" TextColor="Black" />
                         </DataTemplate></BindableLayout.ItemTemplate>
                     </FlexLayout>
-                    <HorizontalStackLayout Spacing="12">
-                        <Button Text="添加照片" Clicked="OnAddPhotoClicked" IsEnabled="{Binding CanInteract}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" />
-                        <Button Text="添加文件" Clicked="OnAddFileClicked" IsEnabled="{Binding CanInteract}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" />
-                        <Button x:Name="RecordButton" Text="开始录音" Clicked="OnRecordClicked" BackgroundColor="{StaticResource AccentColor}" TextColor="White" />
-                    </HorizontalStackLayout>
+                    <FlexLayout Wrap="Wrap">
+                        <Button Text="▧" AutomationProperties.Name="添加照片" Clicked="OnAddPhotoClicked" IsEnabled="{Binding CanEditLetter}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" />
+                        <Button Text="📎" AutomationProperties.Name="添加文件" Clicked="OnAddFileClicked" IsEnabled="{Binding CanEditLetter}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" />
+                        <Button x:Name="RecordButton" Text="🎙" AutomationProperties.Name="开始或停止录音" IsEnabled="{Binding CanRecordLetter}" Clicked="OnRecordClicked" BackgroundColor="{StaticResource AccentColor}" TextColor="White" />
+                    </FlexLayout>
                     <Label x:Name="RecordingStatus" Text="点击开始录音，结束后作为附件发送。录音计入附件总大小。" LineBreakMode="WordWrap" />
                     <Label Text="{Binding AttachmentSummary}" />
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding PendingAttachments}" Spacing="8">
@@ -84,20 +84,22 @@
                             <DataTemplate x:DataType="models:MessageAttachmentFile">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                     <Label Text="{Binding DisplayName}" VerticalOptions="Center" LineBreakMode="WordWrap" />
-                                    <Button Grid.Column="1" Text="移除" Clicked="OnRemoveAttachmentClicked" CommandParameter="{Binding .}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" />
+                                    <Button Grid.Column="1" Text="×" AutomationProperties.Name="移除附件" Clicked="OnRemoveAttachmentClicked" IsEnabled="{Binding BindingContext.CanEditLetter, Source={x:Reference MessageMailbox}, x:DataType={x:Null}}" CommandParameter="{Binding .}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" />
                                 </Grid>
                             </DataTemplate>
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
                     <Label Text="收件人须为未被平台禁用的注册客户。发送后，对方首页的信件图标会显示未读数量。" LineBreakMode="WordWrap" />
-                    <HorizontalStackLayout Spacing="12">
-                        <Button Text="确认并发送" IsEnabled="{Binding CanSendLetter}" Command="{Binding SendCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="{StaticResource WhiteColor}" MinimumHeightRequest="44" />
-                        <Button Text="保存草稿" IsEnabled="{Binding CanInteract}" Command="{Binding SaveDraftCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="{StaticResource WhiteColor}" MinimumHeightRequest="44" />
-                        <Button Text="收起" IsEnabled="{Binding CanInteract}" Command="{Binding CancelComposeCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="{StaticResource WhiteColor}" MinimumHeightRequest="44" />
-                    </HorizontalStackLayout>
-                    <Button Text="保存草稿并返回当前审核" IsVisible="{Binding HasReviewContext}" IsEnabled="{Binding CanInteract}" Command="{Binding ReturnToReviewCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" MinimumHeightRequest="44" />
-                </VerticalStackLayout>
+
+                    <Button Text="保存草稿并返回当前审核" IsVisible="{Binding HasReviewContext}" IsEnabled="{Binding CanEditLetter}" Command="{Binding ReturnToReviewCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" MinimumHeightRequest="44" />
+                </VerticalStackLayout></ScrollView><FlexLayout Grid.Row="2" Wrap="Wrap" AlignItems="Center" JustifyContent="End"><Label Text="{Binding DraftStatus}" FontSize="12" Margin="0,0,10,0"/>
+                        <Button Text="{Binding LetterSendLabel}" IsEnabled="{Binding CanSendLetter}" Clicked="OnSendLetterClicked" BackgroundColor="{StaticResource AccentColor}" TextColor="{StaticResource WhiteColor}" MinimumHeightRequest="44" />
+                        <Button Text="保存草稿" IsEnabled="{Binding CanEditLetter}" Command="{Binding SaveDraftCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="{StaticResource WhiteColor}" MinimumHeightRequest="44" />
+                        <Button Text="收起" IsEnabled="{Binding CanEditLetter}" Command="{Binding CancelComposeCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="{StaticResource WhiteColor}" MinimumHeightRequest="44" />
+                    </FlexLayout></Grid>
             </Border>
+            </ContentView>
+            <VerticalStackLayout x:Name="InboxArea" Spacing="10">
             <Label Text="收件箱" FontSize="14" FontAttributes="Bold" />
             <HorizontalStackLayout Spacing="10">
                 <Button Text="清理选中" Clicked="OnClearSelectedClicked" IsEnabled="{Binding CanInteract}" BackgroundColor="{StaticResource AccentColor}" TextColor="White" />
@@ -122,6 +124,7 @@
                         </Border>
                     </DataTemplate>
                 </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
             </VerticalStackLayout>
             <VerticalStackLayout x:Name="ConversationPanel" IsVisible="{Binding HasConversation}" Spacing="12">
                 <Label Text="消息与回复" FontSize="14" FontAttributes="Bold" />
@@ -153,6 +156,7 @@
                 </FlexLayout>
                 <Button Text="发送回复" IsEnabled="{Binding CanReply}" Command="{Binding ReplyCommand}" BackgroundColor="{StaticResource AccentColor}" TextColor="{StaticResource WhiteColor}" MinimumHeightRequest="44" />
             </VerticalStackLayout>
+            <VerticalStackLayout x:Name="SentArea" Spacing="10">
             <Label Text="本地发件箱" FontSize="14" FontAttributes="Bold" />
             <VerticalStackLayout BindableLayout.ItemsSource="{Binding SentItems}" Spacing="10">
                 <BindableLayout.EmptyView><Label Text="本机暂无发件记录" /></BindableLayout.EmptyView>
@@ -174,6 +178,7 @@
                     </DataTemplate>
                 </BindableLayout.ItemTemplate>
             </VerticalStackLayout>
+            </VerticalStackLayout>
         </VerticalStackLayout>
     </ScrollView>
-</views:ContentPageBase>
+</ContentView>

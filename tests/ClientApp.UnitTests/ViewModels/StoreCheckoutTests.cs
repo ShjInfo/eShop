@@ -1,14 +1,60 @@
 using ClientApp.UnitTests.Mocks;
-using eShop.ClientApp.Services.Shops;
-using eShop.StoreCommerce;
+using eShop.ClientApp.Models.User;
 using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services.OpenUrl;
-using eShop.ClientApp.Models.User;
+using eShop.ClientApp.Services.Shops;
+using eShop.StoreCommerce;
 
 namespace ClientApp.UnitTests.ViewModels;
 [TestClass]
 public class StoreCheckoutTests
 {
+    [TestMethod]
+    public async Task CheckoutWithoutRouteShopUsesCurrentCustomerShopAndDoesNotAllowManualSwitch()
+    {
+        var customers=new CustomerContext();
+        customers.TrySetIdentity(customers.Current.Scope,new(){UserId="current-shop-customer",PreferredUsername="customer"});
+        customers.TrySetShop(customers.Current.Scope,new(12,"本店","","",false));
+        var vm=new StoreCheckoutViewModel(new Commerce(),new Dialogs(),new MockNavigationService(),customers:customers);
+        vm.ApplyQueryAttributes(new Dictionary<string,object>());await vm.InitializeAsync();
+        Assert.AreEqual(12,vm.CurrentShop.Id);Assert.IsTrue(vm.IsShopLocked);Assert.IsFalse(vm.CanChooseShop);
+        await vm.OpenStoreCommand.ExecuteAsync(new ShopDirectoryEntry(13,"其他店","","",false));
+        Assert.AreEqual(12,vm.CurrentShop.Id);
+    }
+    [TestMethod]
+    public void RestingShopShowsProcessingNoticeAndClearsItWhenSwitchingShop()
+    {
+        var vm=new StoreCheckoutViewModel(new Commerce(),new Dialogs(),new MockNavigationService());
+        vm.CurrentShop=new(12,"本店","分类","地址",false,IsOpen:false,
+            BusinessHoursMessage:"本店休息中，仍可下单，营业后处理。");
+        Assert.IsTrue(vm.HasBusinessHoursNotice);
+        Assert.AreEqual("本店休息中，仍可下单，营业后处理。",vm.BusinessHoursNotice);
+        vm.CurrentShop=new(13,"另一家店","分类","地址",false);
+        Assert.IsFalse(vm.HasBusinessHoursNotice);
+        Assert.AreEqual("",vm.BusinessHoursNotice);
+    }
+    [TestMethod]
+    public async Task OrdersEntryDoesNotLoadCartOrOfferCheckoutAndKeepsShopLock()
+    {
+        var service=new Commerce {CartUnavailable=true};
+        var vm=new StoreCheckoutViewModel(service,new Dialogs(),new MockNavigationService());
+        vm.ApplyQueryAttributes(new Dictionary<string,object>{{"shopId",12},{"lockShop",true},{"section","orders"}});
+        await vm.InitializeAsync();
+        Assert.IsTrue(vm.IsOrdersMode);
+        Assert.AreEqual("店铺订单",vm.PageTitle);
+        Assert.AreEqual(12,vm.CurrentShop.Id);
+        Assert.IsFalse(vm.CanChooseShop);
+        Assert.IsNull(vm.Cart);
+        Assert.IsFalse(vm.CanSubmit);
+        Assert.HasCount(1,vm.Orders);
+        Assert.AreEqual(0,service.LastShop);
+        await vm.OpenStoreCommand.ExecuteAsync(new ShopDirectoryEntry(13,"其他店","","",false));
+        Assert.AreEqual(12,vm.CurrentShop.Id);
+        vm.ApplyQueryAttributes(new Dictionary<string,object>{{"shopId",12}});
+        Assert.IsFalse(vm.IsOrdersMode);
+        Assert.AreEqual("购物车结算",vm.PageTitle);
+    }
+
     [TestMethod]
     public async Task DetailCartIsLockedToItsShopAndStillAllowsQuantityEdits()
     {
@@ -146,7 +192,7 @@ public class StoreCheckoutTests
         Assert.IsNull(vm.Cart);Assert.AreEqual(1,vm.Orders.Count);Assert.IsFalse(vm.CanSubmit);
     }
     [TestMethod]
-    public async Task ProfileStoreOrdersCommandOpensCheckoutWithoutShopFilter()
+    public async Task ProfileOrdersAndCartHaveSeparateDestinations()
     {
         var navigation = new CheckoutNavigation();
         var environment = new ApplicationStatusTestEnvironment();
@@ -156,11 +202,16 @@ public class StoreCheckoutTests
         await profile.StoreOrdersCommand.ExecuteAsync(null);
 
         Assert.AreEqual("StoreCheckout", navigation.Route);
-        Assert.IsNull(navigation.Parameters);
+        Assert.IsNotNull(navigation.Parameters);
+        Assert.AreEqual("orders",navigation.Parameters["section"]);
+        Assert.IsFalse(navigation.Parameters.ContainsKey("shopId"));
+        await profile.ViewBasketCommand.ExecuteAsync(null);
+        Assert.AreEqual("CustomerCart",navigation.Route);
+        Assert.IsTrue(navigation.Parameters is null || !navigation.Parameters.ContainsKey("shopId"));
     }
 
     [TestMethod]
-    public async Task WorkspaceCartCommandOpensCheckoutWithCurrentShop()
+    public async Task WorkspaceCartCommandOpensIndependentCartAndRetainsItsStore()
     {
         var navigation = new CheckoutNavigation();
         var workspace = new ShopWorkspaceViewModel(null!, new Dialogs(), navigation)
@@ -170,9 +221,8 @@ public class StoreCheckoutTests
 
         await workspace.CartCommand.ExecuteAsync(null);
 
-        Assert.AreEqual("StoreCheckout", navigation.Route);
-        Assert.IsNotNull(navigation.Parameters);
-        Assert.AreEqual(12, navigation.Parameters["shopId"]);
+        Assert.AreEqual("CustomerCart", navigation.Route);
+        Assert.AreEqual(12,workspace.CurrentShop.Id);
     }
 
     private sealed class CheckoutNavigation : INavigationService

@@ -2,8 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using Dapper;
 using eShop.PlatformAdmin.API;
-using eShop.StoreCommerce;
 using eShop.Shop.API;
+using eShop.StoreCommerce;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,6 +13,35 @@ using Npgsql;
 namespace PlatformAdmin.UnitTests;
 public sealed partial class ShopApplicationTests
 {
+    [TestMethod]
+    public Task ShopMessagesResolveOwnerRetainShopScopeAndSupportReplyWithoutDuplicateDelivery()=>WithCommerceAsync(async(service,db,id,config)=>
+    {
+        var ct=CancellationToken.None;
+        var owner=(await Repository.GetManagedShopsAsync(id,ct)).Single().OwnerSubject!;
+        var buyer="shop-message-buyer-"+Guid.NewGuid();
+        await using var app=await TestAppAsync(selfHostingSettings:config.AsEnumerable());
+        using var client=app.GetTestClient();
+        client.DefaultRequestHeaders.Add("X-Test-User","customer");
+        client.DefaultRequestHeaders.Add("X-Test-Subject",buyer);
+        client.DefaultRequestHeaders.Authorization=new("Bearer","customer-token");
+        var request=new SendPlatformMessage(Guid.NewGuid(),"must-not-receive","店铺留言","请问营业时间？",ShopId:id,ExpectedSenderSubject:buyer);
+        using var sent=await client.PostAsJsonAsync("/api/messages",request);Assert.AreEqual(HttpStatusCode.OK,sent.StatusCode);
+        using var retry=await client.PostAsJsonAsync("/api/messages",request);Assert.AreEqual(HttpStatusCode.OK,retry.StatusCode);
+        var inbox=await Repository.GetMessagesAsync(owner,null,ct);
+        Assert.AreEqual(1,inbox.Count(x=>x.Id==request.Id));
+        Assert.IsFalse((await Repository.GetMessagesAsync("recipient-account",null,ct)).Any(x=>x.Id==request.Id));
+        await using var platform=new NpgsqlConnection(ConnectionString);
+        Assert.AreEqual(id,await platform.ExecuteScalarAsync<int>("SELECT ShopId FROM dbo.PlatformPrivateMessage WHERE Id=@Id",new{request.Id}));
+        using var conflict=await client.PostAsJsonAsync("/api/messages",request with{Text="其他内容"});Assert.AreEqual(HttpStatusCode.Conflict,conflict.StatusCode);
+        using var invalid=await client.PostAsJsonAsync("/api/messages",request with{Id=Guid.NewGuid(),ShopId=int.MaxValue});Assert.AreEqual(HttpStatusCode.Conflict,invalid.StatusCode);
+        using var mixed=await client.PostAsJsonAsync("/api/messages",request with{Id=Guid.NewGuid(),ApplicationId=Guid.NewGuid()});Assert.AreEqual(HttpStatusCode.BadRequest,mixed.StatusCode);
+        using var accountChanged=await client.PostAsJsonAsync("/api/messages",request with{Id=Guid.NewGuid(),ExpectedSenderSubject="previous-customer"});Assert.AreEqual(HttpStatusCode.Conflict,accountChanged.StatusCode);
+        await Repository.ReplyMessageAsync(request.Id,new(Guid.NewGuid(),"营业时间已告知"),owner,null,"店主",ct);
+        Assert.AreEqual("营业时间已告知",(await Repository.GetMessagesAsync(buyer,null,ct)).Single().Text);
+        await platform.ExecuteAsync("UPDATE dbo.Shop SET IsDisabled=true WHERE Id=@id",new{id});
+        using var disabled=await client.PostAsJsonAsync("/api/messages",request with{Id=Guid.NewGuid()});Assert.AreEqual(HttpStatusCode.Conflict,disabled.StatusCode);
+    });
+
     private static async Task WithCommerceAsync(Func<HostedShopCommerce,NpgsqlConnection,int,IConfiguration,Task> test)
     {
         var application=await Repository.SubmitApplicationAsync("commerce-"+Guid.NewGuid(),Submit(),CancellationToken.None);
@@ -39,6 +68,13 @@ public sealed partial class ShopApplicationTests
         finally
         {
             Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(database,"^eshop_commerce_test_[a-f0-9]{8}_[0-9]{10}$"));
+            // This fixture owns the runtime it is about to delete. Do not leave delivery work
+            // pointing at that deleted database for a later test's global synchronizer.
+            await using(var platform=new NpgsqlConnection(ConnectionString))
+                await platform.ExecuteAsync("""
+                    DELETE FROM dbo.ShopRuntimeStateOutbox WHERE ShopId=@id AND DatabaseName=@database;
+                    UPDATE dbo.Shop SET DatabaseName=NULL,DatabaseProvisioningStatus=0 WHERE Id=@id AND DatabaseName=@database;
+                    """,new{id,database});
             await using var master=new NpgsqlConnection(new NpgsqlConnectionStringBuilder(ConnectionString){Database="postgres",Pooling=false}.ConnectionString);
             await master.ExecuteAsync($"DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)");
         }
@@ -393,6 +429,8 @@ public sealed partial class ShopApplicationTests
         Assert.AreEqual(HttpStatusCode.Unauthorized,(await client.GetAsync(root+"/cart")).StatusCode);
         client.DefaultRequestHeaders.Add("X-Test-User","customer");client.DefaultRequestHeaders.Add("X-Test-Subject","customer-a");
         client.DefaultRequestHeaders.Add("X-Test-Person",Guid.NewGuid().ToString());client.DefaultRequestHeaders.Authorization=new("Bearer","customer-token");
+        var directory=(await client.GetFromJsonAsync<List<ShopDirectoryEntry>>($"/api/shops/directory?shopId={id}"))!;
+        Assert.AreEqual(Submit().Description,directory.Single().Introduction);
         var product=await db.ExecuteScalarAsync<int>("SELECT Id::int FROM dbo.Product WHERE Name='本店商品'");
         var result=await client.PutAsJsonAsync(root+"/cart",new StoreCartChange(product,2,0));Assert.AreEqual(HttpStatusCode.OK,result.StatusCode);
         var cart=(await result.Content.ReadFromJsonAsync<StoreCart>())!;

@@ -1,0 +1,101 @@
+.street-map-intro{align-items:flex-start;gap:16px}.street-map-intro h1{font-size:20px;font-weight:400;margin:0}.street-map-intro p{font-size:13px;color:#596d61;margin:6px 0 0;line-height:1.6}.street-map-intro>a{font-size:12px;white-space:nowrap}
+.street-map-location-status{flex:1 1 200px;min-width:0;font-size:12px;line-height:1.5;color:#53675a;overflow-wrap:anywhere}.street-map-location-action{flex:none;font-size:12px;min-height:38px;padding:6px 10px}
+.street-map-discovery-banner{position:relative;isolation:isolate;overflow:hidden;padding:22px 20px 16px;border:1px solid #dde5d7;border-radius:14px;background:#f4f5e9}
+.street-map-discovery-backdrop{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:center 48%;pointer-events:none}
+.street-map-discovery-banner::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#fafbf1d9 0%,#fafbf180 40%,#fafbf110 75%);pointer-events:none}
+.street-map-discovery-banner h1{margin:0 0 24px;color:#194c35;font-size:26px;font-weight:600;line-height:1.4;text-shadow:0 1px 2px #fff9}
+.street-map-discovery-banner .street-map-customer-search{position:relative;display:block;margin:0}
+.street-map-discovery-banner .street-map-customer-search input{width:100%;padding-right:52px;background:rgb(255 255 255 / 55%);color:#183f2b;box-shadow:0 2px 10px #294c3010}
+.street-map-discovery-banner .street-map-customer-search input::placeholder{color:#385342;opacity:1}
+.street-map-discovery-banner .street-map-customer-search button{position:absolute;top:0;right:0;display:flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;padding:10px;background:transparent;color:#183f2b;border:0;border-radius:8px;box-shadow:none}
+.street-map-discovery-banner .street-map-customer-search button:hover{background:rgb(255 255 255 / 28%)}
+.street-map-discovery-banner .street-map-customer-search button:active{background:rgb(255 255 255 / 45%)}
+.workspace-main:has(>.street-map-page){padding-top:8px}
+@media(max-width:900px){.workspace-main:has(>.street-map-page){padding-top:0}}
+.street-map-banner-context{position:relative;z-index:20;margin-bottom:4px}.street-map-banner-meta{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;font-size:12px;line-height:16px;color:#315541;white-space:nowrap}
+.street-map-banner-meta time,.street-map-banner-festival{font-variant-numeric:tabular-nums;background:transparent;padding:0}
+.street-map-banner-meta time{background:transparent}
+.street-map-banner-meta .street-map-banner-place{display:flex;align-items:center;gap:3px;min-width:0;min-height:0;max-width:100%;width:max-content;margin:0;padding:0;border:0;border-radius:3px;background:transparent;color:inherit;font:inherit;line-height:16px;cursor:pointer;text-align:left}
+.street-map-banner-place [data-banner-place-name]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.street-map-time-compact{display:none}
+.street-map-place-weather{display:flex;align-items:center;gap:5px;min-width:0}.street-map-place-weather .street-map-banner-place{min-width:0;flex:0 1 auto}.street-map-place-weather [data-banner-place-name]{overflow:hidden;text-overflow:ellipsis}.street-map-place-weather [data-community-weather]{flex:none}
+.street-map-banner-location-detail{position:absolute;left:0;top:22px;z-index:5;max-width:min(360px,100%);padding:8px 10px;background:#fffffff5;border:1px solid #c8d9cb;border-radius:6px;box-shadow:0 3px 12px #203c2c20;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.street-map-banner-location-detail[hidden]{display:none}
+@media(max-width:600px){.street-map-banner-meta{gap:5px;font-size:11px;line-height:14px}.street-map-banner-meta .street-map-banner-place{line-height:14px}.street-map-time-full{display:none}.street-map-time-compact{display:inline}.street-map-banner-location-detail{left:0;max-width:100%}}
+@media(max-width:600px){.street-map-discovery-banner{padding:18px 12px 12px;border-radius:12px}.street-map-discovery-banner h1{font-size:22px;margin-bottom:22px}.street-map-discovery-backdrop{object-position:65% 48%}.street-map-discovery-banner::after{background:linear-gradient(90deg,#fafbf1df,#fafbf170 70%,#fafbf110)}}
+
+.street-map-scenes{position:absolute;top:12px;left:12px;right:12px;z-index:10;display:flex;gap:8px;flex-wrap:nowrap;width:max-content;max-width:calc(100% - 24px);padding:0}.street-map-scenes button{font-size:13px;padding:9px 14px;background:rgb(255 255 255 / 92%);border:1px solid #ccd9d0;border-radius:20px;min-width:48px;min-height:40px;white-space:nowrap;cursor:pointer;color:#34513e;box-shadow:0 2px 7px #183b2520;backdrop-filter:blur(6px)}.street-map-scenes button[aria-pressed=true]{background:#14532d;border-color:#14532d;color:white}
+.street-map-customer-search{display:flex;gap:8px;align-items:center;margin:12px 0}.street-map-search-label{font-size:12px;color:#5d6e63}.street-map-customer-search input{min-width:0;flex:1;min-height:44px;border:1px solid #bdcfc3;border-radius:8px;padding:10px 12px;font:14px inherit;box-sizing:border-box}.street-map-customer-search button{min-height:44px;white-space:nowrap}
+.street-map-filters{padding:0 0 10px;border:0;border-radius:0;gap:8px 12px;font-size:12px}.street-map-filters select{font-size:12px;min-height:38px;padding:6px}.street-map-filters .street-map-open-filter{display:flex;align-items:center;gap:6px}.street-map-filters input[type=checkbox]{flex:none;min-width:18px;width:18px;min-height:18px;height:18px}.street-map-help{font-size:12px;color:#5c7061;margin:0 0 12px}.street-map-help>summary{cursor:pointer;min-height:28px;line-height:28px}
+.street-map-change-place{position:relative;margin-left:auto}.street-map-change-place summary{cursor:pointer;min-height:36px;line-height:36px}.street-map-change-place form{position:absolute;right:0;top:40px;width:min(380px,75vw);box-sizing:border-box;padding:12px;display:flex;gap:8px;flex-wrap:wrap;background:white;box-shadow:0 6px 25px #15321f25;border:1px solid #d7e1da;border-radius:10px;z-index:15}.street-map-change-place form input{min-width:0;width:100%;font-size:14px}.street-map-change-place form label{font-size:12px}
+.street-map-discovery-labels{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}.street-map-discovery-labels span{font-size:11px;line-height:1.6;color:#5d4b1e;background:#faf4e5;border:1px solid #eee2c3;border-radius:5px;padding:3px 5px}
+.street-map-local-details details{border-top:1px solid #dce4df;margin-top:8px;padding-top:7px}.street-map-local-details summary{font-size:13px;line-height:32px;cursor:pointer;color:#14532d}.street-map-local-product{padding:8px;background:#f6f9f6;border-radius:7px;margin:5px 0}.street-map-local-product h3{font-size:14px;font-weight:600;margin:0 0 5px}.street-map-local-product p{font-size:12px}
+.street-map-local-product img{display:block;max-width:100%;height:110px;object-fit:contain;border-radius:6px;background:white}
+.street-map-customer-search[hidden]{display:none!important}
+@media(max-width:800px){.street-map-page[data-mode=discover] .street-map-directory,.street-map-page[data-mode=services] .street-map-directory{order:0}.street-map-page[data-mode=discover] .street-map-surface,.street-map-page[data-mode=services] .street-map-surface{order:1}.street-map-search-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.street-map-customer-search{flex-wrap:nowrap}}
+@media(max-width:800px){.street-map-change-place form{left:0;right:auto;width:min(360px,85vw)}}
+.street-map-page button:focus-visible,.street-map-page summary:focus-visible{outline:3px solid #1672df;outline-offset:3px}.street-map-page .street-map-layout{grid-template-columns:minmax(0,1fr) 360px}
+@media(max-width:800px){.street-map-page .street-map-layout{grid-template-columns:minmax(0,1fr)}.street-map-intro h1{font-size:18px}.street-map-intro>a{display:none}.street-map-intro p{font-size:12px}.street-map-customer-search{flex-wrap:wrap}.street-map-search-label{width:100%}.street-map-scenes{top:10px;left:10px;right:10px;gap:6px;padding:0;max-width:calc(100% - 20px)}.street-map-scenes button{padding:8px 12px;font-size:12px;min-height:44px;min-width:44px}.street-map-help{margin-bottom:6px}.street-map-page .street-map-surface{height:43vh;min-height:260px;max-height:420px}.street-map-filters{gap:7px}.street-map-change-place{margin-left:0}.street-map-customer-search input{font-size:13px}}
+
+.street-map-surface .street-map-help{position:absolute;top:12px;left:12px;right:12px;z-index:12;margin:0;pointer-events:none}
+.street-map-surface .street-map-help>summary{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:40px;height:40px;min-height:40px;margin-left:auto;padding:0;border:0;border-radius:50%;background:rgb(255 255 255 / 92%);box-shadow:0 2px 7px #183b2520;color:#34513e;list-style:none;pointer-events:auto;backdrop-filter:blur(6px)}
+.street-map-help>summary::-webkit-details-marker{display:none}
+.street-map-help>summary:focus-visible,.street-map-scenes button:focus-visible{outline:2px solid #14532d;outline-offset:2px}
+.street-map-help-panel{box-sizing:border-box;width:min(320px,100%);max-height:min(240px,30vh);overflow:auto;overscroll-behavior:contain;margin:8px 0 0 auto;padding:12px;background:#fffffff5;border:1px solid #ccd9d0;border-radius:10px;box-shadow:0 4px 16px #183b2526;pointer-events:auto}
+.street-map-help-panel p{margin:0 0 10px;font-size:12px;line-height:1.6}
+@media(max-width:800px){.street-map-surface .street-map-help{top:10px;left:10px;right:10px}.street-map-surface .street-map-help>summary{width:44px;height:44px;min-height:44px}.street-map-scenes{max-width:calc(100% - 74px)}}
+.street-map-help>summary svg{display:block;flex:none}
+
+.street-map-category{margin:0 0 12px;border-bottom:1px solid #dfe7e3;padding-bottom:8px}
+.street-map-category>summary{padding:10px 0;color:#34513e;font-size:14px;font-weight:600;cursor:pointer}
+.street-map-directory .street-map-shop.is-selected{background:#edf7ef;outline:2px solid #24754c;outline-offset:-2px;box-shadow:0 3px 10px #14532d18}
+.street-map-directory .street-map-shop.is-selected h2{color:#14532d}
+.street-map-directory .street-map-spotlight{padding:0;margin:0 0 10px;overflow:hidden;border:1px solid #d7e3db;border-radius:10px;background:#fff}
+.street-shop-heading{margin:0}
+.street-shop-select{display:flex;align-items:center;gap:12px;width:100%;min-height:76px;padding:10px 12px;border:0;border-radius:0;background:transparent;color:#243e30;text-align:left;cursor:pointer}
+.street-shop-select img{display:block;flex:none;width:52px;height:52px;object-fit:contain;border:1px solid #e7ede9;border-radius:8px;background:white}
+.street-shop-select h2{margin:0;font-size:14px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+.street-shop-strip{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px;padding:4px 8px;border-top:1px solid #e2ebe5;background:#f5f8f5;box-sizing:border-box}
+.street-shop-tags{display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden;white-space:nowrap}
+.street-shop-tags span{flex:none;padding:2px 5px;border:1px solid #eadfbe;border-radius:4px;background:#fff9e9;color:#6c5826;font-size:11px;line-height:18px}
+.street-shop-strip>.workspace-button{flex:none;min-height:28px;padding:4px 12px;font-size:12px;line-height:20px;border-radius:6px;text-decoration:none}
+@media(max-width:800px){.street-shop-strip{min-height:48px}.street-shop-strip>.workspace-button{min-height:36px;display:flex;align-items:center}}
+.street-map-directory-toggle{position:absolute;right:12px;top:64px;z-index:10;width:36px;height:44px;padding:0;border:1px solid #ccd9d0;border-radius:8px;background:#fffffff0;color:#34513e;font:26px/1 system-ui;cursor:pointer;box-shadow:0 2px 7px #183b2520}
+.street-map-directory-resizer{position:relative;align-self:stretch;min-height:300px;cursor:col-resize;touch-action:none}
+.street-map-directory-resizer::after{content:"";position:absolute;left:6px;top:40%;width:4px;height:48px;border-radius:3px;background:#c1cec5}
+.street-map-directory-resizer:hover::after,.street-map-directory-resizer:focus-visible::after{background:#14532d}
+.is-resizing-directory{user-select:none;cursor:col-resize}
+@media(min-width:801px){.street-map-page .street-map-layout{grid-template-columns:minmax(0,1fr) 16px var(--street-directory-width,360px);gap:0}.street-map-page[data-directory-collapsed=true] .street-map-layout{grid-template-columns:minmax(0,1fr)}.street-map-page[data-directory-collapsed=true] .street-map-directory,.street-map-page[data-directory-collapsed=true] .street-map-directory-resizer{display:none}}
+@media(max-width:800px){.street-map-directory-toggle,.street-map-directory-resizer{display:none}.street-map-page[data-mode=discover] .street-map-surface{order:0}.street-map-page[data-mode=discover] .street-map-directory{order:1}}
+
+/* Directory cards load promotional pictures only while selected. */
+.street-map-spotlight [hidden]{display:none!important}
+.street-map-spotlight .street-shop-select{display:block;padding:10px 12px;min-height:44px;width:100%;text-align:left}
+.street-shop-name{display:block;font-size:14px;line-height:1.6;font-weight:500;overflow-wrap:anywhere}
+.street-map-spotlight .street-shop-select:has(img:not([hidden])){padding:0;aspect-ratio:8 / 3}
+.street-map-spotlight .street-shop-select img{width:100%;height:100%;object-fit:cover;object-position:center 35%;border:0;border-radius:0}
+.street-shop-introduction{position:fixed;z-index:1000;width:280px;max-width:calc(100vw - 16px);max-height:126px;overflow:auto;box-sizing:border-box;padding:10px 12px;border:1px solid #bdcfc4;border-radius:8px;background:#fffffff5;box-shadow:0 4px 16px #17382426;font:13px/1.6 system-ui;color:#243e30;pointer-events:none}
+.street-shop-strip>form{margin:0;flex:none}.street-shop-strip>form>.workspace-button{min-height:28px;padding:4px 12px;font-size:12px;line-height:20px;border-radius:6px}
+.street-shop-gallery{position:relative;background:#f4f7f4}.street-shop-product{display:block;aspect-ratio:8 / 5;overflow:hidden}.street-shop-product img{display:block;width:100%;height:100%;object-fit:contain}
+ .street-shop-carousel-previous,.street-shop-carousel-next{position:absolute;top:50%;transform:translateY(-50%);z-index:1;display:flex;align-items:center;justify-content:center;width:32px;min-height:40px;padding:0;border:1px solid #cfdbd3;border-radius:6px;background:#ffffffc9;color:#34513e;font:26px/1 system-ui;cursor:pointer}
+.street-shop-carousel-previous{left:6px}.street-shop-carousel-next{right:6px}
+@media(pointer:coarse){.street-shop-carousel-previous,.street-shop-carousel-next,.street-shop-strip>form>.workspace-button{min-height:44px;min-width:44px}}
+
+.street-shop-strip>.street-shop-tags{flex:1}
+.street-map-spotlight{position:relative}
+.street-shop-collapse{position:absolute;top:2px;right:2px;z-index:2;display:flex;align-items:center;justify-content:center;width:32px;min-height:32px;padding:0;border:0;border-radius:50%;background:#ffffffd9;color:#526458;font:22px/1 system-ui;cursor:pointer}
+.street-shop-collapse:hover{background:#e3ece5}
+@media(pointer:coarse){.street-shop-collapse{width:44px;min-height:44px}}
+
+.street-map-spotlight .street-shop-heading{display:flex;align-items:center}
+.street-map-spotlight .street-shop-select{flex:1;min-width:0}
+.street-shop-details{flex:none;margin-right:10px;padding:4px 9px;min-height:30px;border:1px solid #c5d5ca;border-radius:5px;background:#fff;color:#34513e;font:12px/1.5 system-ui;cursor:pointer;white-space:nowrap}
+.street-shop-details:hover{background:#edf5ef}
+@media(pointer:coarse){.street-shop-details{min-height:44px}}
+
+/* All selected shops keep the same overall card ratio, regardless of photo shape. */
+.street-map-directory .street-map-spotlight.is-selected{display:flex;flex-direction:column;aspect-ratio:8 / 5;min-height:0;box-sizing:border-box}
+.street-map-spotlight.is-selected>.street-shop-gallery,.street-map-spotlight.is-selected>.street-shop-heading{flex:1;min-height:0;overflow:hidden}
+.street-map-spotlight.is-selected>.street-shop-strip{flex:none}
+.street-map-spotlight.is-selected .street-shop-product{height:100%;width:100%;aspect-ratio:auto}
+.street-map-spotlight.is-selected .street-shop-select:has(img:not([hidden])){height:100%;aspect-ratio:auto}

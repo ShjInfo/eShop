@@ -1,10 +1,10 @@
+using System.Security.Claims;
+using System.Text.RegularExpressions;
 using Dapper;
 using eShop.ServiceDefaults;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Npgsql;
-using System.Security.Claims;
-using System.Text.RegularExpressions;
 
 namespace eShop.PlatformAdmin.API;
 

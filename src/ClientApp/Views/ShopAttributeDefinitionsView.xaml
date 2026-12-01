@@ -8,15 +8,8 @@
  x:Class="eShop.ClientApp.Views.ShopAttributeDefinitionsView" x:DataType="vm:ShopAttributeDefinitionsViewModel" Title="商品属性">
  <ScrollView x:Name="AttributeScroll">
   <VerticalStackLayout Padding="16" Spacing="10">
-   <Label Text="商品属性" FontSize="22" FontAttributes="Bold"/>
+   <Label StyleId="WorkspacePageTitle" Text="商品属性" FontSize="22" FontAttributes="Bold"/>
    <Label Text="{Binding CurrentShop.Name}"/>
-   <FlexLayout BindableLayout.ItemsSource="{Binding Shops}" Wrap="Wrap">
-    <BindableLayout.ItemTemplate>
-     <DataTemplate x:DataType="shop:ShopDirectoryEntry">
-      <Button Text="{Binding Name}" Clicked="OnShopClicked" Margin="0,0,8,4"/>
-     </DataTemplate>
-    </BindableLayout.ItemTemplate>
-   </FlexLayout>
    <Label Text="{Binding Message}" LineBreakMode="WordWrap"/>
    <ActivityIndicator IsRunning="{Binding IsWorking}" IsVisible="{Binding IsWorking}"/>
    <HorizontalStackLayout Spacing="8">

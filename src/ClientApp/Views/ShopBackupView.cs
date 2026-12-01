@@ -1,8 +1,8 @@
+using System.Text;
 using CommunityToolkit.Maui.Storage;
+using CommunityToolkit.Maui.Views;
 using eShop.ClientApp.Services.Shops;
 using eShop.Shop.Backups;
-using System.Text;
-using CommunityToolkit.Maui.Views;
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Layouts;
 

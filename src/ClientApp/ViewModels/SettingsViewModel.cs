@@ -18,11 +18,7 @@ public class SettingsViewModel : ViewModelBase
     private readonly ILocationService _locationService;
     private readonly ISettingsService _settingsService;
     private bool _allowGpsLocation;
-    private string _gatewayBasketEndpoint;
-    private string _gatewayCatalogEndpoint;
-    private string _gatewayOrdersEndpoint;
     private string _gpsWarningMessage;
-    private string _identityEndpoint;
     private double _latitude;
     private double _longitude;
     private string _mapPrivacyConsentStatus = string.Empty;
@@ -84,33 +80,12 @@ public class SettingsViewModel : ViewModelBase
                 StringComparison.OrdinalIgnoreCase)) ?? LanguageRegionOptions[0];
 
         _useAzureServices = !_settingsService.UseMocks;
-        _identityEndpoint = _settingsService.IdentityEndpointBase;
         _latitude = double.Parse(_settingsService.Latitude, CultureInfo.InvariantCulture);
         _longitude = double.Parse(_settingsService.Longitude, CultureInfo.InvariantCulture);
         _useFakeLocation = _settingsService.UseFakeLocation;
         _allowGpsLocation = _settingsService.AllowGpsLocation;
         _gpsWarningMessage = string.Empty;
         _mapPrivacyConsentStatus = GetInitialMapConsentStatus();
-
-        IdentityEndpoint =
-            !string.IsNullOrEmpty(_settingsService.IdentityEndpointBase)
-                ? _settingsService.IdentityEndpointBase
-                : LocalBackendEndpoints.Identity;
-
-        GatewayCatalogEndpoint =
-            !string.IsNullOrEmpty(_settingsService.GatewayCatalogEndpointBase)
-                ? _settingsService.GatewayCatalogEndpointBase
-                : LocalBackendEndpoints.Gateway;
-
-        GatewayBasketEndpoint =
-            !string.IsNullOrEmpty(_settingsService.GatewayBasketEndpointBase)
-                ? _settingsService.GatewayBasketEndpointBase
-                : LocalBackendEndpoints.Basket;
-
-        GatewayOrdersEndpoint =
-            !string.IsNullOrEmpty(_settingsService.GatewayOrdersEndpointBase)
-                ? _settingsService.GatewayOrdersEndpointBase
-                : LocalBackendEndpoints.Gateway;
 
         ToggleMockServicesCommand = new RelayCommand(ToggleMockServices);
 
@@ -224,58 +199,11 @@ public class SettingsViewModel : ViewModelBase
         set => SetProperty(ref _gpsWarningMessage, value);
     }
 
-    public string IdentityEndpoint
-    {
-        get => _identityEndpoint;
-        set
-        {
-            SetProperty(ref _identityEndpoint, value);
-            if (!string.IsNullOrEmpty(value))
-            {
-                UpdateIdentityEndpoint();
-            }
-        }
-    }
-
-    public string GatewayCatalogEndpoint
-    {
-        get => _gatewayCatalogEndpoint;
-        set
-        {
-            SetProperty(ref _gatewayCatalogEndpoint, value);
-            if (!string.IsNullOrEmpty(value))
-            {
-                UpdateGatewayShoppingEndpoint();
-            }
-        }
-    }
-
-    public string GatewayOrdersEndpoint
-    {
-        get => _gatewayOrdersEndpoint;
-        set
-        {
-            SetProperty(ref _gatewayOrdersEndpoint, value);
-            if (!string.IsNullOrEmpty(value))
-            {
-                UpdateGatewayOrdersEndpoint();
-            }
-        }
-    }
-
-    public string GatewayBasketEndpoint
-    {
-        get => _gatewayBasketEndpoint;
-        set
-        {
-            SetProperty(ref _gatewayBasketEndpoint, value);
-            if (!string.IsNullOrEmpty(value))
-            {
-                UpdateGatewayBasketEndpoint();
-            }
-        }
-    }
-
+    public bool ShowBackendConfiguration => LocalBackendEndpoints.IsDeveloperBuild;
+    public string IdentityEndpoint => _settingsService.IdentityEndpointBase;
+    public string GatewayCatalogEndpoint => _settingsService.GatewayCatalogEndpointBase;
+    public string GatewayOrdersEndpoint => _settingsService.GatewayOrdersEndpointBase;
+    public string GatewayBasketEndpoint => _settingsService.GatewayBasketEndpointBase;
     public double Latitude
     {
         get => _latitude;
@@ -435,31 +363,6 @@ public class SettingsViewModel : ViewModelBase
     {
         // Save use mocks services to local storage
         _settingsService.UseMocks = !UseAzureServices;
-        _ = _customers?.Current;
-    }
-
-    private void UpdateIdentityEndpoint()
-    {
-        // Update remote endpoint (save to local storage)
-        _settingsService.IdentityEndpointBase = _identityEndpoint;
-        _ = _customers?.Current;
-    }
-
-    private void UpdateGatewayShoppingEndpoint()
-    {
-        _settingsService.GatewayCatalogEndpointBase = _gatewayCatalogEndpoint;
-        _ = _customers?.Current;
-    }
-    
-    private void UpdateGatewayOrdersEndpoint()
-    {
-        _settingsService.GatewayOrdersEndpointBase = _gatewayOrdersEndpoint;
-        _ = _customers?.Current;
-    }
-    
-    private void UpdateGatewayBasketEndpoint()
-    {
-        _settingsService.GatewayBasketEndpointBase = _gatewayBasketEndpoint;
         _ = _customers?.Current;
     }
 

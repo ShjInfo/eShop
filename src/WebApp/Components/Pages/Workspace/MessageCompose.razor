@@ -1,0 +1,130 @@
+@page "/messages/compose"
+@page "/messages/contact/community/{ContactDistrictId:guid}"
+@page "/messages/reply/{ThreadId:guid}/{ParentId:guid}"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.MessagesLayout
+@inject WebMessageService Messages
+
+<PageTitle>正式信件 | 街商汇</PageTitle>
+<link rel="stylesheet" href="/css/letter-compose.css?v=1" />
+<div class="workspace-page store-body letter-compose" data-message-draft-root data-draft-url="@DraftUrl">
+    <header class="letter-heading"><div><h1>正式信件</h1><p>用于商业通知、长文及多收件人投递；日常沟通请进入统一会话。</p></div><a href="@ReturnUrl">@ReturnLabel</a></header>
+    <p class="letter-storage-note">正文和附件发送后由平台保存，网页草稿也保存在本 WebApp。此信件不使用私聊的端到端加密，不会自动成为见证记录。</p>
+    @if (loading) { <p class="workspace-muted" role="status">正在读取信件资料…</p> }
+    else if (Error is not null) { <p class="workspace-alert" role="alert">@Error</p> }
+    else if(ChooseRecipients)
+    {
+        <section class="workspace-panel letter-recipient-picker"><h2>选择收件人</h2>
+            <div class="letter-recipient-options">@foreach(var person in accepted){<a class="workspace-button" href="/messages/compose?contact=@person.Id">@person.Name</a>}</div>
+            @if(contacts.Length>0){<h3>客服及授权联系人</h3><div class="letter-recipient-options">@foreach(var person in contacts){<a class="workspace-button" href="@($"/messages/compose?new=true&recipient={Uri.EscapeDataString(person)}")">@person</a>}</div>}
+            <p><a href="/messages/compose?new=true">填写收件账号／多个收件人</a> · <a href="/messages/drafts">继续已有草稿</a></p>
+        </section>
+    }
+    else if (draft is not null)
+    {
+        <ol class="letter-steps" aria-label="信件发送进度"><li aria-current="@(!draft.Ready&&!draft.Sent?"step":null)">1 撰写</li><li aria-current="@(draft.Ready&&!draft.Sent?"step":null)">2 核对</li><li aria-current="@(draft.Sent?"step":null)">3 @(draft.Uncertain?"等待确认":"发送")</li></ol>
+        @if (draft.Error is not null) { <p class="workspace-alert" role="alert">@draft.Error</p> }
+        @if (draft.Uncertain) { <p class="workspace-alert">结果尚未确认，请勿另写同一封信件。只能使用原请求核对／重试。</p> }
+        @if (draft.Sent)
+        {
+            <section class="workspace-panel letter-success"><span class="letter-success-mark" aria-hidden="true">✓</span><h2>正式信件已发送</h2><p>收件人：@draft.Recipient</p><p>@draft.Title · @draft.Attachments.Length 个附件</p>
+                <div class="workspace-actions"><a class="workspace-button primary" href="@($"/messages/{draft.Thread ?? draft.Id:D}")">查看会话</a><a href="/messages/compose?choose=true">再写一封</a><a href="/messages/sent">最近发送</a></div>
+                @if(!draft.HasBoundRecipient&&draft.Recipient.Contains(',')){<small>已分别投递给各收件人，不创建群聊；此入口打开首个会话。</small>}
+            </section>
+        }
+        else if (draft.Ready)
+        {
+            <section class="workspace-panel letter-review"><h2>核对后发送</h2><dl class="letter-envelope"><dt>收件人</dt><dd>@draft.Recipient</dd><dt>标题</dt><dd>@draft.Title</dd></dl><p class="store-description letter-body">@draft.Text</p>
+                <div class="letter-attachments">@foreach(var file in draft.Attachments){<span class="letter-attachment">@file.FileName <small>@((file.Content.LongLength/1024d).ToString("0.#")) KB</small></span>}</div>
+                <div class="letter-footer"><form action="/messages/send" method="post" data-enhance="false"><AntiforgeryToken/><input type="hidden" name="Token" value="@Messages.Token(draft)"/><button type="submit" class="workspace-button primary">@(draft.Uncertain?"使用原请求重试":"确认发送")</button></form>
+                @if(!draft.Uncertain){<form action="/messages/edit" method="post" data-enhance="false"><AntiforgeryToken/><input type="hidden" name="Token" value="@Messages.Token(draft)"/><button class="store-link-button" type="submit">返回修改</button></form>}</div>
+                <small>请核对收件人和平台保存方式。核对内容、附件和原请求编号已持久保存；刷新或重启后可继续，不会因重试重复发送。</small>
+            </section>
+        }
+        else
+        {
+            <section class="workspace-panel letter-editor-panel"><form action="/messages/prepare" method="post" enctype="multipart/form-data" data-enhance="false" data-message-compose data-draft-id="@draft.Id" data-version="@draft.Version" data-attachment-limit="@(settings?.MaxAttachmentBytes??0)">
+                <AntiforgeryToken/><input type="hidden" name="Token" value="@Messages.Token(draft)"/>
+                <div class="letter-envelope-fields">
+                    @if(draft.Parent.HasValue||draft.HasBoundRecipient){<div class="letter-bound-recipient"><span>收件人</span><strong>@draft.Recipient</strong><small>由后端核验收件身份</small></div>}
+                    else{<div class="store-field"><label for="recipient-name">收件人账号</label><input id="recipient-name" name="Recipient" value="@draft.Recipient" list="message-contacts" required autocomplete="off" placeholder="选择联系人或填写真实用户名"/><datalist id="message-contacts">@foreach(var person in contacts){<option value="@person"></option>}</datalist><div class="letter-recipient-chips" data-letter-recipient-chips></div><small>多个账号用逗号、斜杠或竖线分隔；发送时全部核验后统一投递。</small></div>}
+                    @if(!draft.Parent.HasValue){<div class="store-field"><label for="message-title">标题</label><input id="message-title" name="Title" value="@draft.Title" maxlength="500" required/></div>}
+                    else{<p>标题：@draft.Title</p>}
+                </div>
+                <div class="store-field letter-text-field"><label for="message-text">正文 <small data-letter-count>@draft.Text.Length / 4000</small></label><textarea id="message-text" name="Text" maxlength="4000" rows="10" required placeholder="填写需要正式投递的内容">@draft.Text</textarea></div>
+                @if(!draft.Parent.HasValue)
+                {
+                    <div class="letter-file-tools"><label for="message-files">📎 添加附件</label><input id="message-files" type="file" name="Files" multiple/><small>最多 @((settings!.MaxAttachmentBytes/1048576d).ToString("0.##")) MB；新选择整组替换已保存附件。</small></div>
+                    <div data-saved-files class="letter-attachments" hidden="@(draft.Attachments.Length==0)">@for(var i=0;i<draft.Attachments.Length;i++){var file=draft.Attachments[i];<span class="letter-attachment">@file.FileName <small>@((file.Content.LongLength/1024d).ToString("0.#")) KB</small><button type="submit" name="RemoveAttachment" data-version="@draft.Version" value="@i" formaction="/messages/remove-attachment" formnovalidate aria-label="移除附件 @file.FileName">×</button></span>}</div>
+                    <div data-selected-files class="letter-attachments" hidden></div><p class="workspace-alert" data-message-file-error role="alert" hidden></p>
+                }
+                <div class="letter-footer"><span class="letter-draft-status" data-draft-save-status data-state="saved" role="status">✓ 已保存 @draft.UpdatedOnUtc.ToLocalTime().ToString("HH:mm")</span><button type="submit" class="store-link-button" formaction="/messages/save" formnovalidate>保存草稿</button><button type="submit" class="workspace-button primary">核对发送内容</button></div>
+            </form></section>
+        }
+    }
+</div>
+@code {
+    [Parameter] public Guid? ThreadId { get; set; }
+    [Parameter] public int? ContactShopId{get;set;}
+    [SupplyParameterFromQuery(Name="product")]public int? ContactProductId{get;set;}
+    [Parameter] public Guid? ContactDistrictId{get;set;}
+    [Parameter] public Guid? ParentId { get; set; }
+    [SupplyParameterFromQuery(Name = "draft")] public string? DraftToken { get; set; }
+    [SupplyParameterFromQuery(Name = "id")] public Guid? DraftId { get; set; }
+    [SupplyParameterFromQuery(Name = "contact")] public Guid? ContactId { get; set; }
+    [SupplyParameterFromQuery(Name = "new")] public bool StartNew { get; set; }
+    [SupplyParameterFromQuery(Name="choose")]public bool ChooseRecipients{get;set;}
+    [SupplyParameterFromQuery(Name="recipient")]public string? InitialRecipient{get;set;}
+    [SupplyParameterFromQuery(Name="source")]public string? Source{get;set;}
+    private eShop.Chat.ContactEntry[] accepted=[];
+    private string ReturnUrl=>Source=="drafts"?"/messages/drafts":draft?.ContactId is {} id?$"/messages/contacts/{id:D}/private":draft?.Thread is {} thread?$"/messages/{thread:D}":"/messages/chats";
+    private string ReturnLabel=>Source=="drafts"?"返回草稿箱":"返回会话";
+    private WebMessageDraft? draft;
+    private string? DraftUrl => draft is null ? null : WebMessageEndpoints.DraftUrl(draft.Id)
+        + (ContactId is { } id ? $"&contact={id:D}" : "")+(Source=="drafts"?"&source=drafts":"");
+    private bool loading = true;
+    private WebMessageSettings? settings;
+    private string[] contacts = [];
+    protected override async Task OnInitializedAsync()
+    {
+        await ReadAsync(async () =>
+        {
+            StoreContext.Account();
+            if(ChooseRecipients)
+            {
+                accepted=(await Store.ContactsAsync()).Where(x=>x.State=="Accepted").ToArray();
+                var people=await Store.MessageContactsAsync();
+                contacts=(people.SupportUsers??[]).Concat(people.CanSeePlatformUsers?people.PlatformUsers??[]:[]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                return;
+            }
+            if (ContactDistrictId.HasValue)
+                draft = await Messages.CreateCardContactAsync(ContactShopId, ContactDistrictId);
+            else if (DraftId is { } draftId)
+                draft = await Messages.LoadByIdAsync(draftId);
+            else if (DraftToken is not null)
+                draft = await Messages.LoadAsync(DraftToken);
+            else if (ContactId is { } contactId && !ParentId.HasValue && !ThreadId.HasValue)
+                draft = await Messages.CreateContactMessageAsync(contactId);
+            else
+                draft = await Messages.CreateAsync(ThreadId, ParentId, StartNew);
+            if(StartNew&&InitialRecipient is not null&&!draft.HasBoundRecipient&&string.IsNullOrEmpty(draft.Recipient))
+            {
+                var people=await Store.MessageContactsAsync();
+                if(!(people.SupportUsers??[]).Concat(people.CanSeePlatformUsers?people.PlatformUsers??[]:[]).Contains(InitialRecipient,StringComparer.OrdinalIgnoreCase))
+                    throw new WebWorkspaceException(System.Net.HttpStatusCode.BadRequest,"请从当前授权联系人中选择收件人。");
+                await Messages.SaveAsync(Messages.Token(draft),InitialRecipient,draft.Title,draft.Text,new FormFileCollection());
+                draft=await Messages.LoadByIdAsync(draft.Id);
+            }
+            if (!draft.Ready && !draft.Sent && !draft.Parent.HasValue)
+            {
+                settings = await Store.MessageSettingsAsync();
+                if(!draft.IsCardContact){
+                    var people = await Store.MessageContactsAsync();
+                    contacts = (people.SupportUsers ?? []).Concat(people.CanSeePlatformUsers ? people.PlatformUsers ?? [] : []).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                }
+            }
+        });
+        loading = false;
+    }
+}

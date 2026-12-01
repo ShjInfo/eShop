@@ -159,10 +159,13 @@ public sealed partial class HostedShopCommerce
 public sealed partial class PlatformAdminRepository
 {
     internal async Task<bool> PickupIsOpenAsync(int shopId,CancellationToken ct)
+        => await PickupEnabledAsync(shopId,ct) && (await BusinessStatusAsync(shopId,false,ct))?.IsOpen == true;
+
+    internal async Task<bool> PickupEnabledAsync(int shopId,CancellationToken ct)
     {
         await using var db=new NpgsqlConnection(_connectionString);
         return await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
-            SELECT EXISTS(SELECT 1 FROM dbo.Shop WHERE Id=@shopId AND IsOpen AND SupportsPickup AND NOT IsDisabled)
+            SELECT EXISTS(SELECT 1 FROM dbo.Shop WHERE Id=@shopId AND SupportsPickup AND NOT IsDisabled)
             """,new{shopId},cancellationToken:ct));
     }
 }

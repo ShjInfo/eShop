@@ -6,5 +6,6 @@ public partial class OrderDetailView
     {
         BindingContext = viewModel;
         InitializeComponent();
+        TaskPageNavigation.Attach(this, "返回订单", title:"订单详情");
     }
 }

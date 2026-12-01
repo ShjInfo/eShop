@@ -1,0 +1,33 @@
+@inject IHttpClientFactory Clients
+<aside class="mall-category-slot" aria-label="商品分类导航">
+    <section class="mall-category-panel" data-mall-magnet-panel>
+        <header class="mall-category-toolbar">
+            <button type="button" class="mall-category-handle" data-mall-drag-handle aria-label="移动分类导航面板，方向键移动，Home 键复位" title="拖动分类导航"><span aria-hidden="true">⠿</span><span>分类导航</span></button>
+            <button type="button" class="mall-category-home" data-mall-panel-home aria-label="回到搜索栏下方左上角" title="回到左上角"><WorkspaceMenuIcon Name="dock" /></button>
+            <button type="button" class="mall-category-collapse" data-mall-panel-collapse aria-controls="mall-category-links" aria-expanded="true" aria-label="收起分类导航"><span aria-hidden="true">⌃</span></button>
+        </header>
+        <nav id="mall-category-links" class="mall-category-links" aria-label="商品分类">
+            <a class="mall-category-all" href="@(ShopId>0?$"/?shop={ShopId}":"/")" aria-current="@(string.IsNullOrWhiteSpace(Search)&&string.IsNullOrWhiteSpace(Category)?"page":null)"><WorkspaceMenuIcon Name="商品模板" /><span>全部商品</span></a>
+            @if(error is not null){<p class="workspace-muted" role="status">@error</p>}
+            @if(ShopId>0){foreach(var category in shopCategories){<div class="mall-category-row"><WorkspaceMenuIcon Name="商品模板" /><ol><li><a href="@($"/?shop={ShopId}&category={Uri.EscapeDataString(category)}")" aria-current="@(Category==category?"page":null)">@category</a></li></ol></div>}}
+            @foreach(var row in categories.Where(c=>c.NavigationRow.HasValue).GroupBy(c=>c.NavigationRow).OrderBy(g=>g.Key)){
+                <div class="mall-category-row"><WorkspaceMenuIcon Name="@(row.First().NavigationIcon??"商品模板")" /><ol aria-label="商品分类组">
+                    @foreach(var category in row.OrderBy(c=>c.NavigationColumn)){<li><a href="@($"/?{(ShopId>0?$"shop={ShopId}&":"")}q={Uri.EscapeDataString(category.Type)}")" aria-current="@(string.Equals(Search?.Trim(),category.Type,StringComparison.OrdinalIgnoreCase)?"page":null)">@category.Type</a></li>}
+                </ol></div>
+            }
+        </nav>
+        <span class="mall-panel-status" role="status" data-mall-panel-status></span>
+    </section>
+</aside>
+@code{
+    [Parameter]public int ShopId{get;set;}
+    [Parameter]public string? Search{get;set;}
+    [Parameter]public string? Category{get;set;}
+    private string[] shopCategories=[];
+    private sealed record ShopNavigation(string[] Categories,string[] Brands);
+    private WebCategoryTemplate[] categories=[];private string? error;
+    protected override async Task OnInitializedAsync(){
+        try{if(ShopId>0)shopCategories=(await WebPublicCards.ReadAsync<ShopNavigation>(Clients,$"api/public/mall/shops/{ShopId}/navigation"))?.Categories??[];else categories=await WebCategoryTemplates.ReadAsync(Clients);}
+        catch(Exception e)when(e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException){error="分类导航暂时无法读取，仍可搜索商品。";}
+    }
+}

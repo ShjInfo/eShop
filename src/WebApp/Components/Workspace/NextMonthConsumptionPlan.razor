@@ -1,0 +1,97 @@
+@using System.Globalization
+@using System.Text.Json
+@using eShop.ConsumptionCalendar
+@using Microsoft.AspNetCore.Authentication
+@inject IHttpContextAccessor Http
+@inject WebWorkspaceClient Client
+@inject WebStoreContext StoreContext
+@inject WebStoreForms Forms
+
+<section class="workspace-panel consumption-plan" aria-labelledby="consumption-plan-title">
+    <h2 id="consumption-plan-title">下月消费计划 · @month.ToString("yyyy 年 M 月", CultureInfo.InvariantCulture)</h2>
+    @if (error is not null)
+    {
+        <p class="workspace-alert" role="alert">@error</p>
+    }
+    @if (saved)
+    {
+        <p role="status">消费计划已保存。</p>
+    }
+    @if (Input is not null)
+    {
+        <EditForm Model="Input" FormName="next-month-consumption-plan" OnValidSubmit="SaveAsync">
+            <input type="hidden" name="Input.Token" value="@Input.Token" />
+            <label for="consumption-plan-amount">计划支出（元）</label>
+            <div class="consumption-plan-fields">
+                <InputNumber id="consumption-plan-amount" @bind-Value="Input.Amount" min="0" max="1000000000" step="0.01" required
+                             DisplayName="计划支出" ParsingErrorMessage="请输入有效的计划支出金额。" />
+                <button type="submit" class="workspace-button primary">保存计划</button>
+            </div>
+            <ValidationMessage For="() => Input.Amount" />
+        </EditForm>
+    }
+</section>
+
+@code {
+    private const string Purpose = "next-month-consumption-plan";
+    [SupplyParameterFromForm] public PlanInput? Input { get; set; }
+
+    private DateOnly month = ConsumptionPlan.NextMonth(DateTimeOffset.UtcNow);
+    private string? error;
+    private bool saved;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Input is not null) return;
+        await UseAccountAsync(async (token, ct) =>
+        {
+            var plan = await Client.ReadConsumptionPlanAsync(token, ct);
+            month = plan.Month;
+            Input = new PlanInput { Amount = plan.Amount, Token = Forms.Protect(StoreContext.Account(), Purpose, month.DayNumber) };
+        });
+    }
+
+    private async Task SaveAsync()
+    {
+        if (Input is null) return;
+        if (Input.Amount is not { } amount || amount < 0 || amount > 1_000_000_000m || decimal.Round(amount, 2) != amount)
+        {
+            error = "请填写有效金额，最多保留两位小数。";
+            return;
+        }
+        await UseAccountAsync(async (token, ct) =>
+        {
+            var intent = Forms.Read(Input.Token, StoreContext.Account(), Purpose);
+            if (intent.Revision != month.DayNumber)
+            {
+                error = "月份已切换，请刷新页面后再保存。";
+                return;
+            }
+            await Client.SaveConsumptionPlanAsync(new(month, amount), token, ct);
+            Input.Token = Forms.Protect(StoreContext.Account(), Purpose, month.DayNumber);
+            saved = true;
+        });
+    }
+
+    private async Task UseAccountAsync(Func<string, CancellationToken, Task> action)
+    {
+        var http = Http.HttpContext;
+        try
+        {
+            var token = http is null ? null : await http.GetTokenAsync("access_token");
+            if (string.IsNullOrEmpty(token)) { error = "请重新登录后查看消费计划。"; return; }
+            await action(token, http!.RequestAborted);
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or JsonException or TaskCanceledException)
+        {
+            error = "暂时无法处理消费计划，请稍后重试。";
+        }
+    }
+
+    public sealed class PlanInput
+    {
+        public string? Token { get; set; }
+        public decimal? Amount { get; set; }
+    }
+}

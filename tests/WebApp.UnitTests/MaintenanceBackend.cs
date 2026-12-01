@@ -1,0 +1,46 @@
+using System.Net;
+using System.Text.Json.Nodes;
+namespace eShop.WebApp.UnitTests;
+public sealed partial class CommerceBackend
+{
+    public List<(string Path,JsonObject? Body)> MaintenanceWrites{get;}=[];
+    public bool LoseMaintenanceResponse{get;set;}
+    public bool MaintenanceCommunityFixture{get;set;}
+    public long MaintenanceVersion{get;private set;}=7;
+    public long WeatherRevision{get;private set;}=7;
+    public bool WeatherEnabled{get;private set;}
+    public static readonly Guid WorkId=Guid.Parse("99999999-9999-9999-9999-999999999999");
+    private async Task<HttpResponseMessage?> RespondMaintenanceAsync(HttpRequestMessage request){
+        var path=request.RequestUri!.AbsolutePath;var subject=request.Headers.Authorization?.Parameter;
+        if(path=="/api/catalog/items"&&request.Method==HttpMethod.Get)return Json(new{pageIndex=0,pageSize=20,count=1,data=new[]{new{id=1,name="平台模板测试商品",price=5}}});
+        if(MaintenanceCommunityFixture&&path==$"/api/community-captains/districts/{CommunityId}/center-suggestion")return subject=="admin"?Json(new{districtId=CommunityId,version=MaintenanceVersion,totalShops=1,usedShops=1,center=new{latitude=36.85,longitude=121.73}}):new(HttpStatusCode.Forbidden);
+        if(MaintenanceCommunityFixture&&path=="/api/community-captains")return Json(new{actor=new{id=Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),name="测试团长",admin=false},districts=new[]{new{id=CommunityId,name="测试辖区",captainId=Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),version=MaintenanceVersion,active=true,shops=new[]{10},customers=Array.Empty<Guid>(),work=new[]{new{id=WorkId,kind="投诉",title="测试事项",state="待受理",detail="核对事实"}},decisions=Array.Empty<object>(),notices=Array.Empty<object>()}},meetings=Array.Empty<object>(),shops=new[]{new{id=10,name="测试店铺"}},people=Array.Empty<object>()});
+        var communityCommand=MaintenanceCommunityFixture&&path==$"/api/community-captains/districts/{CommunityId}/commands";
+        if(!path.StartsWith("/api/platform/",StringComparison.Ordinal)&&!communityCommand)return null;
+        if(!communityCommand&&subject!="admin")return new(HttpStatusCode.Forbidden);
+        object WeatherState()=>new eShop.Weather.WeatherConfigurationView(WeatherRevision,WeatherEnabled,"test.qweatherapi.com","developer","project","credential",true,true,"SYNTHETIC-PUBLIC-FINGERPRINT","维护后台",DateTimeOffset.UtcNow,[new(CommunityId,"测试平台小区")]);
+        if(path=="/api/platform/weather"&&request.Method==HttpMethod.Get)return Json(WeatherState());
+        if(path is "/api/platform/weather" or "/api/platform/weather/test")
+        {
+            var weatherBody=JsonNode.Parse(await request.Content!.ReadAsStringAsync())!.AsObject();var draft=(path.EndsWith("/test")?weatherBody["configuration"]:weatherBody)!;
+            if(draft["expectedRevision"]!.GetValue<long>()!=WeatherRevision)return new(HttpStatusCode.Conflict);
+            MaintenanceWrites.Add((path,weatherBody.DeepClone().AsObject()));
+            if(path.EndsWith("/test"))return Json(new eShop.Weather.WeatherConnectionResult(true,"连接测试通过，本次未保存配置。","测试平台小区",DateTimeOffset.UtcNow,new(true,"","少云","9.2","102","8.1","西北风 3级","69",DateTimeOffset.UtcNow,false,["和风天气","隔离测试来源"])));
+            WeatherRevision++;WeatherEnabled=draft["enabled"]!.GetValue<bool>();return Json(WeatherState());
+        }
+        if(request.Method==HttpMethod.Get){
+            if(path=="/api/platform/shop-management/10")return Json(new{id=10,name="测试店铺",isDisabled=false,statusRevision=3});
+            if(path=="/api/platform/shop-management")return Json(new[]{new{id=10,name="测试店铺",isDisabled=false,statusRevision=3}});
+            if(path=="/api/platform/customers")return Json(new{items=new[]{new{id="target",username="测试客户",active=true,roles=new[]{"Registered"}}},totalCount=1,page=1,pageSize=20});
+            if(path=="/api/platform/customers/accounts/target/roles")return Json(new{userId="target",username="测试客户",roles=new[]{"Registered"},options=new[]{"Registered","Cashier"},readOnly=false});
+            return Json(Array.Empty<object>());
+        }
+        var body=request.Content is null?null:JsonNode.Parse(await request.Content.ReadAsStringAsync())?.AsObject();
+        if(path.EndsWith("/status",StringComparison.Ordinal)&&path.Contains("shop-management",StringComparison.Ordinal)&&body?["expectedRevision"]?.GetValue<int>()!=3)return new(HttpStatusCode.Conflict);
+        if(communityCommand){if(body?["version"]?.GetValue<long>()!=MaintenanceVersion)return new(HttpStatusCode.Conflict);if(body?["action"]?.ToString()=="work"&&body?["itemId"]?.ToString()!=WorkId.ToString())return new(HttpStatusCode.Conflict);if(body?["action"]?.ToString()=="configure"&&(subject!="admin"||body?["personId"]?.ToString()!="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"))return new(HttpStatusCode.Conflict);MaintenanceVersion++;}
+        MaintenanceWrites.Add((path,body?.DeepClone().AsObject()));
+        if(LoseMaintenanceResponse){LoseMaintenanceResponse=false;throw new HttpRequestException("Synthetic committed response lost");}
+        if(path.EndsWith("reset-password",StringComparison.Ordinal))return Json(new{userId="target",resetCode="SYNTHETIC-ONE-TIME-CODE",message="仅供隔离测试"});
+        return Json(new{message="后端已处理",version=MaintenanceVersion});
+    }
+}

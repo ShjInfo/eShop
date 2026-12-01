@@ -1,8 +1,8 @@
-using Microsoft.AspNetCore.Authorization;
 using eShop.ServiceDefaults;
 using eShop.Shop.API;
-using Microsoft.AspNetCore.Mvc;
 using eShop.Shop.Backups;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 
 eShop.Shop.API.ShopSchemaMigrator.ValidateResources(typeof(Program).Assembly);
 

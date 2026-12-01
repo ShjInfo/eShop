@@ -15,6 +15,7 @@ public sealed class BarcodeScannerView : ContentView
     public event Action<string> BarcodeDetected;
     public event Action<Exception> CameraError;
     public event Action ImageBarcodeNotFound;
+    public bool LastDetectionFromImage { get; private set; }
 
     public BarcodeScannerView()
     {
@@ -67,6 +68,7 @@ public sealed class BarcodeScannerView : ContentView
         }
 
         Interlocked.Increment(ref _session);
+        LastDetectionFromImage = false;
         _useCamera = useCamera;
         _isOpen = true;
         IsVisible = true;
@@ -128,6 +130,9 @@ public sealed class BarcodeScannerView : ContentView
     private void OnCameraLoaded(object sender, EventArgs e) => StartCamera();
 
     private async void OnGalleryClicked(object sender, EventArgs e)
+        => await PickImageAsync();
+
+    public async Task PickImageAsync()
     {
         if (!_isOpen || _pickingImage)
         {
@@ -161,6 +166,7 @@ public sealed class BarcodeScannerView : ContentView
             }
 
             Close();
+            LastDetectionFromImage = true;
             BarcodeDetected?.Invoke(value);
         }
         catch (Exception ex)
@@ -203,6 +209,7 @@ public sealed class BarcodeScannerView : ContentView
             }
 
             Close();
+            LastDetectionFromImage = false;
             BarcodeDetected?.Invoke(value);
         });
     }

@@ -133,6 +133,7 @@
                             </BindableLayout.ItemTemplate>
                         </VerticalStackLayout>
                         <Label Text="{Binding CartTotal}" FontAttributes="Bold" TextColor="{StaticResource GreenColor}" />
+                        <Button Text="去结算" Command="{Binding CheckoutCommand}" MinimumHeightRequest="44" FontSize="14" />
                     </VerticalStackLayout>
                 </mct:Expander>
             </Border>
@@ -158,6 +159,7 @@
                     <VerticalStackLayout Spacing="8" Padding="0,10,0,0">
                         <BoxView HeightRequest="1" Color="{StaticResource GreenColor}" />
                         <Label Text="{Binding OrdersMessage}" Style="{StaticResource Hint}" IsVisible="{Binding OrdersMessage, Converter={StaticResource HasText}}" />
+                        <Button Text="查看订单与付款" Command="{Binding ViewOrdersCommand}" MinimumHeightRequest="44" FontSize="14" />
                         <VerticalStackLayout BindableLayout.ItemsSource="{Binding Orders}">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ShopCustomerOrder">

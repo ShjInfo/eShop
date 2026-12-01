@@ -1,0 +1,55 @@
+@page "/operations/location"
+@attribute [Authorize]
+@layout Layout.OperationsLayout
+@inject WebWorkspaceContext Workspace
+@inject WebStoreClient Store
+@inject WebStoreContext Context
+@inject WebStoreForms Forms
+
+<PageTitle>店铺位置 | 街商汇</PageTitle>
+<div class="workspace-page">
+    <header class="workspace-page-heading"><h1>店铺装修 · 店铺位置</h1><a href="/operations">返回经营</a></header>
+    @if (error is not null) { <p class="workspace-alert" role="alert">@error</p> }
+    else if (location is not null)
+    {
+        <section class="workspace-panel">
+            <h2>@scope!.ShopName</h2>
+            @if (Saved) { <p role="status">店铺位置已保存。</p> }
+            <p>填写客户可识别的地址，在地图上选点并确认后保存。网页端与客户端街图共用此位置。</p>
+            <form method="post" action="/operations/location/save" data-enhance="false" class="store-form" data-location-editor>
+                <AntiforgeryToken />
+                <input type="hidden" name="Token" value="@Forms.Protect(scope, "shop-location", location.Revision, order: location.ApplicationId)" />
+                <input type="hidden" name="ApplicationId" value="@location.ApplicationId" />
+                <label for="shop-location-address">店铺地址</label>
+                <textarea id="shop-location-address" name="Location" maxlength="500" rows="3" required>@location.Location</textarea>
+                <input type="hidden" name="Latitude" value="@Number(location.Latitude)" />
+                <input type="hidden" name="Longitude" value="@Number(location.Longitude)" />
+                <p data-location-selection role="status">@(location.Latitude.HasValue ? $"已选位置：{Number(location.Latitude)}, {Number(location.Longitude)}（WGS84）" : "请在地图上选择店铺位置")</p>
+                <iframe src="@MapUrl" title="选择店铺位置" data-location-map allow="geolocation 'self'" style="width:100%;height:460px;border:1px solid #ddd;border-radius:8px"></iframe>
+                <button type="submit" class="workspace-button primary">保存店铺位置</button>
+                <noscript><p>请启用 JavaScript 后在地图上选择位置。</p></noscript>
+            </form>
+        </section>
+    }
+</div>
+@code {
+    [SupplyParameterFromQuery(Name = "saved")] public bool Saved { get; set; }
+    private WebShopLocation? location;
+    private WebStoreScope? scope;
+    private string? error;
+    private static string Number(double? n) => n?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+    private string MapUrl => "/map/picker?embedded=1" + (location?.Latitude is not null && location.Longitude is not null ? $"&lat={Number(location.Latitude)}&lng={Number(location.Longitude)}" : "");
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var state = await Workspace.GetAsync();
+            if (state.OperationsError is { } failure) { error = failure; return; }
+            if (state.OperationShop is not { CanManage: true, Role: "Owner" } shop) { error = "请由本店店主登录后配置位置。"; return; }
+            scope = new(Context.Account().Subject, shop.Id, shop.Name);
+            location = await Store.ShopLocationAsync(shop.Id);
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or TaskCanceledException) { error = "暂时无法读取本店位置，请稍后重试。"; }
+    }
+}

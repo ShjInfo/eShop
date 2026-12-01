@@ -158,9 +158,11 @@
 
                                             <Label Grid.Column="2" Style="{StaticResource TableCellStyle}" Text="{Binding RegisteredAtText}" />
                                             <Label Grid.Column="3" Style="{StaticResource TableCellStyle}" Text="{Binding LastActivityAtText}" />
-                                            <Label Grid.Column="4" Style="{StaticResource TableCellStyle}" Text="{Binding RolesText}" />
+                                            <Label Grid.Column="4" Style="{StaticResource TableCellStyle}" LineBreakMode="WordWrap" MaxLines="-1" Text="{Binding RolesText}" />
 
-                                            <Button Grid.Column="5" CommandParameter="{x:Reference CustomerExpander}" Clicked="OnToggleCustomerClicked" Margin="0"
+                                            <VerticalStackLayout Grid.Column="5" Spacing="6">
+                                            <Button Clicked="OnEditCustomerRolesClicked" Style="{StaticResource GhostButtonStyle}" Text="编辑角色" FontSize="13" MinimumWidthRequest="76" Margin="0" />
+                                            <Button CommandParameter="{x:Reference CustomerExpander}" Clicked="OnToggleCustomerClicked" Margin="0"
                                                 MinimumWidthRequest="76" Style="{StaticResource GhostButtonStyle}" Text="展开" VerticalOptions="Center"
                                                 SemanticProperties.Description="展开或收起客户详细资料">
                                                 <Button.Triggers>
@@ -169,6 +171,7 @@
                                                     </DataTrigger>
                                                 </Button.Triggers>
                                             </Button>
+                                            </VerticalStackLayout>
                                         </Grid>
 
                                         <!--  以下区块横跨整行，不参与表格分列  -->

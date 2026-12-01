@@ -1,0 +1,45 @@
+@model eShop.Identity.API.Controllers.WebRegistrationInput
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+
+<div class="login-page">
+    <partial name="_AccountVisual" />
+
+    <section class="login-card" aria-labelledby="registration-title" lang="zh-CN">
+        <div class="login-card-header">
+            <h1 id="registration-title">创建账号</h1>
+        </div>
+
+        <form asp-route="WebRegistration" method="post" class="login-form">
+            <input type="hidden" asp-for="ReturnUrl" />
+            @if (ViewData.ModelState.TryGetValue(string.Empty, out var registrationState) && registrationState.Errors.Count > 0)
+            {
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+            }
+
+            <div class="form-group">
+                <label asp-for="UserName">用户名</label>
+                <input asp-for="UserName" class="form-control" placeholder="请输入用户名" autocomplete="username" maxlength="256" required>
+                <span asp-validation-for="UserName" class="field-validation-error"></span>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="Password">密码</label>
+                <input asp-for="Password" type="password" class="form-control" placeholder="请输入密码" autocomplete="new-password" aria-describedby="registration-password-hint" required>
+                <p class="auth-field-hint" id="registration-password-hint">至少 6 位，包含大写字母、小写字母、数字和符号。</p>
+                <span asp-validation-for="Password" class="field-validation-error"></span>
+            </div>
+
+            <div class="form-group">
+                <label asp-for="ConfirmPassword">确认密码</label>
+                <input asp-for="ConfirmPassword" type="password" class="form-control" placeholder="请再次输入密码" autocomplete="new-password" required>
+                <span asp-validation-for="ConfirmPassword" class="field-validation-error"></span>
+            </div>
+
+            <button class="btn btn-primary login-submit" type="submit">注册</button>
+            <div class="auth-navigation">
+                <p class="auth-switch">已有账号？<a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl">返回登录</a></p>
+                <a href="@Configuration["WebAppClient"]">取消</a>
+            </div>
+        </form>
+    </section>
+</div>
