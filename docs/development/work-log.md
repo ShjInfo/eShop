@@ -179,3 +179,4 @@
 - 验证：WebApp 单元测试 161/161；维护定向 10/10（含财务岗位权限与子页顺序）；PlatformAdmin 定向 17/17；全量 293 项中 291 成功、1 跳过、1 项 `RealHostedShares...` 因缺 `ESHOP_SELFHOST_BUNDLE` 且数据库读超时失败，沿用 WK-20261201-03 的环境限制。使用一次性 PostgreSQL 18.6 容器执行两次建表脚本验证幂等；期间发现并修复旧账单唯一索引在重复执行时与红冲轮次冲突的问题。网页与平台 API 构建均 0 警告、0 错误。
 - 未做：Windows/Android 维护侧栏子菜单；平台财务对账单导出；银行账户停用/更名；月结明细导入与发布办理表单。未重启运行中的实例，未做运行网页实点验收，正式账未写入。
 - 提交：`5210da8`、`54dd64a`（红冲后保留收费页月份与店铺定位）。状态：待验收。
+- 运行实例（2026-12-01 19:07）：停止 Aspire 实例，重建 WebApp 与 PlatformAdmin.API（0 警告、0 错误）并以 `aspire start --no-build` 重启。重启时见证密钥目录为空，已从 `D:\netmaui\eShop-backups\witness-storage-keys` 恢复原密钥并保留新密钥；启动日志显示 `Witness storage verification completed. Contracts=3 Excerpts=1`。网页 https://localhost:7298 与平台 API 均健康，新页面未登录时返回登录跳转、新接口返回 401，说明路由已加载。清理了 `artifacts\platform-backend-tests` 旧验证产物以释放 D 盘空间。
