@@ -12,7 +12,7 @@
         <p>请核对本次内容。点击确认后才会提交到本店，权限、单据状态、库存和金额仍由后端再次校验。</p>
         @if(Action.Path.Contains("{year}",StringComparison.Ordinal)){<p>会计期间：@Intent.Filters.GetValueOrDefault("year") 年 @Intent.Filters.GetValueOrDefault("month") 月</p>}
         var facts = JsonNode.Parse(Intent.Body)!.AsObject();
-        var voucherDocuments = Action.Body == typeof(eShop.Shop.API.ShopVoucherDraft) ? facts["documents"] as JsonArray : null;
+        var voucherDocuments = SavesVoucherDraft ? facts["documents"] as JsonArray : null;
         if (voucherDocuments is not null) facts.Remove("documents");
         <OperationFacts Value="facts" />
         @if (voucherDocuments is { Count: > 0 })
@@ -30,7 +30,8 @@
         }
         @if(Intent.Quote is not null){<section class="operation-result"><h2>本店核对金额</h2><OperationFacts Value="JsonNode.Parse(Intent.Quote)" /></section>}
         <form action="@($"/operations/work/{Intent.Module}/execute")" method="post" data-enhance="false"><AntiforgeryToken /><input type="hidden" name="Token" value="@Token" />
-            <label><input type="checkbox" name="Confirmed" value="true" required /> 已核对，确认@Action.Title</label><button type="submit" class="workspace-button primary">确认@Action.Title</button>
+            <label><input type="checkbox" name="Confirmed" value="true" required /> @ConfirmationText</label>
+            <button type="submit" class="workspace-button primary">@ConfirmButtonText</button>
         </form>
     }
 </div></main></body></html>
@@ -43,5 +44,8 @@
     [Parameter]public JsonNode? Result{get;set;}
     private WebOperationModule Definition=>WebOperationCatalog.Module(Intent.Module);
     private WebOperationAction Action=>Definition.Actions.Single(x=>x.Key==Intent.Action);
+    private bool SavesVoucherDraft => Action.Body == typeof(eShop.Shop.API.ShopVoucherDraft);
+    private string ConfirmationText => SavesVoucherDraft ? "已核对，确认保存为草稿" : $"已核对，确认{Action.Title}";
+    private string ConfirmButtonText => SavesVoucherDraft ? "保存草稿" : $"确认{Action.Title}";
     private string ReturnUrl=>WebOperationCatalog.Url(Intent.Module,Intent.View,Intent.Id)+"&"+string.Join("&",Intent.Filters.Where(p=>p.Key is not("shop" or "revision" or "rowVersion" or "version")).Select(p=>Uri.EscapeDataString(p.Key)+"="+Uri.EscapeDataString(p.Value)));
 }

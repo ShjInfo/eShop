@@ -55,6 +55,9 @@ public sealed class BusinessOperationTests
         Assert.AreEqual(HttpStatusCode.OK, review.StatusCode, Regex.Match(reviewHtml, "role=\"alert\"[^>]*>([^<]+)").Groups[1].Value);
         Assert.Contains("第 1 行 · fixture.pdf", reviewHtml);
         Assert.Contains("整张凭证 · voucher.pdf", reviewHtml);
+        Assert.Contains("已核对，确认保存为草稿", reviewHtml);
+        Assert.Contains(">保存草稿</button>", reviewHtml);
+        Assert.DoesNotContain("确认@Action.Title", reviewHtml);
         Assert.IsEmpty(host.Backend.Commerce.OperationWrites);
         var confirm = Fields(reviewHtml, "/operations/work/vouchers/execute");
         confirm["Confirmed"] = "true";
