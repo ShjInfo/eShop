@@ -15,6 +15,12 @@ public sealed class ChatImageReader(IConfiguration configuration)
             using var doc=await JsonDocument.ParseAsync(rules,cancellationToken:ct);
             if(doc.RootElement.GetProperty("schemaVersion").GetInt32()!=1)throw new ShopRegistrationException("地址识别规则无效，请手工核对。",503);
         }
+        return await ReadTextAsync(file.Content, PageSegMode.SingleBlock, ct);
+    }
+
+    internal async Task<string> ReadTextAsync(byte[] content, PageSegMode mode, CancellationToken ct)
+    {
+        ValidateImage(content);
         var data=configuration["ChatOcr:DataPath"]??Path.Combine(AppContext.BaseDirectory,"OcrData");
         if(!File.Exists(Path.Combine(data,"chi_sim.traineddata"))||!File.Exists(Path.Combine(data,"eng.traineddata")))
             throw new ShopRegistrationException("平台本地图片识别语言包未安装，请联系维护人员；可复制文字或手工填写。",503);
@@ -26,7 +32,7 @@ public sealed class ChatImageReader(IConfiguration configuration)
                 // Chinese model includes digits/Latin characters. English-first segmentation can
                 // misclassify short Chinese field labels and split a single address into columns.
                 using var engine=new TesseractEngine(data,"chi_sim",EngineMode.LstmOnly);
-                using var image=Pix.LoadFromMemory(file.Content);using var page=engine.Process(image,PageSegMode.SingleBlock);
+                using var image=Pix.LoadFromMemory(content);using var page=engine.Process(image,mode);
                 var text=page.GetText();if(string.IsNullOrWhiteSpace(text)||text.Length>12000)throw new ShopRegistrationException("图片未识别出清晰文字，请换清晰图片或手工填写。",400);
                 return text;
             },ct);

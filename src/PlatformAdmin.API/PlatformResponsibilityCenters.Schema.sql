@@ -139,6 +139,14 @@ CREATE TABLE IF NOT EXISTS platform_finance.gl_attachment (
     mime text NOT NULL,
     content bytea NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 2097152)
 );
+CREATE TABLE IF NOT EXISTS platform_finance.gl_evidence (
+    voucher_id uuid NOT NULL REFERENCES platform_finance.gl_voucher(id),
+    evidence_key uuid NOT NULL,
+    name text NOT NULL,
+    mime text NOT NULL,
+    content bytea NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 2097152),
+    PRIMARY KEY(voucher_id,evidence_key)
+);
 
 CREATE OR REPLACE FUNCTION platform_finance.prevent_posted_gl_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

@@ -13,6 +13,7 @@ internal static partial class PlatformFeeAccounting
     private sealed record JournalRow(Guid Id, int Revision, DateOnly PostingDate, string Summary, string? SourceReference,
         string State, Guid? ReversedVoucher, string Lines, string? AttachmentName, Guid? SettlesVoucher);
     private sealed record JournalAttachmentRow(string Name, string Mime, byte[] Content);
+    private sealed record JournalEvidenceRow(Guid VoucherId, Guid Key, string Name, string Mime);
     private const string JournalSelect = """
         SELECT id,revision,posting_date PostingDate,summary,source_reference SourceReference,
             state,reversed_voucher ReversedVoucher,lines::text Lines,
@@ -28,6 +29,8 @@ internal static partial class PlatformFeeAccounting
         routes.MapPost("/accounting/journal", SaveJournalAsync);
         routes.MapPost("/accounting/journal/{id:guid}/reverse", ReverseJournalAsync);
         routes.MapGet("/accounting/journal/{id:guid}/attachment", ReadJournalAttachmentAsync);
+        routes.MapGet("/accounting/journal/{id:guid}/evidence/{key:guid}", ReadJournalEvidenceAsync);
+        routes.MapPost("/accounting/journal/recognize", RecognizeJournalEvidenceAsync);
     }
 
     private static async Task<IResult> ReadJournalTrialAsync(string? month, HttpContext http,
@@ -62,14 +65,19 @@ internal static partial class PlatformFeeAccounting
             SELECT id,label FROM platform_finance.bank_account WHERE district_id IS NULL AND active ORDER BY id;
             """ + JournalSelect + """
              WHERE posting_date>=@period AND posting_date<@next ORDER BY posting_date DESC,changed_at DESC,id;
+            SELECT e.voucher_id VoucherId,e.evidence_key Key,e.name,e.mime FROM platform_finance.gl_evidence e
+            JOIN platform_finance.gl_voucher v ON v.id=e.voucher_id WHERE v.posting_date>=@period AND v.posting_date<@next;
             """, new { period, next = period.AddMonths(1) }, cancellationToken: ct));
         var opening = await result.ReadSingleOrDefaultAsync<DateOnly?>();
         var closed = await result.ReadSingleAsync<bool>();
         var accounts = (await result.ReadAsync<PlatformJournalAccount>()).ToArray();
         var banks = (await result.ReadAsync<PlatformFeeBankAccount>()).ToArray();
-        var vouchers = (await result.ReadAsync<JournalRow>()).Select(row => new PlatformJournalVoucher(row.Id,
+        var journalRows = (await result.ReadAsync<JournalRow>()).ToArray();
+        var evidence = (await result.ReadAsync<JournalEvidenceRow>()).ToLookup(item => item.VoucherId);
+        var vouchers = journalRows.Select(row => new PlatformJournalVoucher(row.Id,
             row.Revision, row.PostingDate, row.Summary, row.SourceReference, row.State, row.ReversedVoucher,
-            JsonSerializer.Deserialize<PlatformJournalLine[]>(row.Lines, JournalStorage)!, row.AttachmentName, row.SettlesVoucher)).ToArray();
+            JsonSerializer.Deserialize<PlatformJournalLine[]>(row.Lines, JournalStorage)!, row.AttachmentName, row.SettlesVoucher)
+            { Evidence = evidence[row.Id].Select(item => new PlatformJournalEvidence(item.Key, item.Name, item.Mime)).ToArray() }).ToArray();
         return Results.Ok(new PlatformJournalPage(period.ToString("yyyy-MM", CultureInfo.InvariantCulture),
             opening, closed, accounts, banks, vouchers));
     }
@@ -95,6 +103,15 @@ internal static partial class PlatformFeeAccounting
         if (attachment is not null && (mime is null || string.IsNullOrWhiteSpace(attachment.Name) ||
             attachment.Name.Length > 120 || attachment.Name.Any(char.IsControl)))
             return Results.BadRequest(new { detail = "附件限 2 MB 内的 PDF、PNG 或 JPEG。" });
+        var evidence = input.Evidence ?? [];
+        var evidenceKeys = input.Lines.Where(line => line.EvidenceKey.HasValue).Select(line => line.EvidenceKey!.Value).ToArray();
+        if (evidenceKeys.Contains(Guid.Empty) || evidenceKeys.Distinct().Count() != evidenceKeys.Length ||
+            evidence.Length > 5 || evidenceKeys.Length > 5 ||
+            evidence.Any(item => item is null || JournalAttachmentMime(item.Content) is null ||
+                string.IsNullOrWhiteSpace(item.Name) || item.Name.Length > 120 || item.Name.Any(char.IsControl) ||
+                item.Key != Guid.Empty && !evidenceKeys.Contains(item.Key)) ||
+            evidence.Select(item => item.Key).Distinct().Count() != evidence.Length)
+            return Results.BadRequest(new { detail = "凭据限 2 MB 内的 PDF、PNG 或 JPEG，请核对附件及所属分录。" });
 
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
         await db.OpenAsync(ct);
@@ -160,6 +177,21 @@ internal static partial class PlatformFeeAccounting
                     INSERT INTO platform_finance.gl_attachment(voucher_id,name,mime,content) VALUES(@Id,@Name,@mime,@Content)
                     ON CONFLICT(voucher_id) DO UPDATE SET name=excluded.name,mime=excluded.mime,content=excluded.content
                     """, new { input.Id, attachment.Name, mime, attachment.Content }, tx, cancellationToken: ct));
+            await db.ExecuteAsync(new CommandDefinition("""
+                DELETE FROM platform_finance.gl_evidence
+                WHERE voucher_id=@Id AND evidence_key<>@common AND NOT (evidence_key=ANY(@evidenceKeys))
+                """, new { input.Id, common = Guid.Empty, evidenceKeys }, tx, cancellationToken: ct));
+            foreach (var item in evidence)
+                await db.ExecuteAsync(new CommandDefinition("""
+                    INSERT INTO platform_finance.gl_evidence(voucher_id,evidence_key,name,mime,content)
+                    VALUES(@Id,@Key,@Name,@Type,@Content)
+                    ON CONFLICT(voucher_id,evidence_key) DO UPDATE SET name=excluded.name,mime=excluded.mime,content=excluded.content
+                    """, new { input.Id, item.Key, item.Name, Type = JournalAttachmentMime(item.Content), item.Content }, tx, cancellationToken: ct));
+            var storedKeys = (await db.QueryAsync<Guid>(new CommandDefinition("""
+                SELECT evidence_key FROM platform_finance.gl_evidence WHERE voucher_id=@Id
+                """, args, tx, cancellationToken: ct))).ToHashSet();
+            if (evidenceKeys.Any(key => !storedKeys.Contains(key)) || storedKeys.Count > 5)
+                return Results.BadRequest(new { detail = "凭据已变更或超过五份，请重新核对。" });
             await tx.CommitAsync(ct);
             return Results.NoContent();
         }
@@ -167,6 +199,33 @@ internal static partial class PlatformFeeAccounting
         {
             return Results.Conflict(new { detail = "该来源编号已过账，请核对原凭证。" });
         }
+    }
+
+    private static async Task<IResult> RecognizeJournalEvidenceAsync(PlatformJournalAttachment file, HttpContext http,
+        PlatformAdminRepository repository, ChatImageReader reader, CancellationToken ct)
+    {
+        if (await PlatformFeeReports.ActorAsync(http, repository, ct) is null) return Results.Forbid();
+        if (JournalAttachmentMime(file.Content) is not ("image/png" or "image/jpeg"))
+            return Results.BadRequest(new { detail = "请选择 2 MB 以内的 PNG 或 JPEG 图片。" });
+        http.Response.Headers.CacheControl = "no-store";
+        try
+        {
+            var text = await reader.ReadTextAsync(file.Content, Tesseract.PageSegMode.Auto, ct);
+            return Results.Ok(new { text });
+        }
+        catch (ShopRegistrationException error) { return Results.Problem(error.Message, statusCode: error.StatusCode); }
+    }
+
+    private static async Task<IResult> ReadJournalEvidenceAsync(Guid id, Guid key, HttpContext http,
+        PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
+    {
+        if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
+        http.Response.Headers.CacheControl = "no-store";
+        await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
+        var file = await db.QuerySingleOrDefaultAsync<JournalAttachmentRow>(new CommandDefinition("""
+            SELECT name,mime,content FROM platform_finance.gl_evidence WHERE voucher_id=@id AND evidence_key=@key
+            """, new { id, key }, cancellationToken: ct));
+        return file is null ? Results.NotFound() : Results.File(file.Content, file.Mime, file.Name);
     }
 
     private static string? JournalAttachmentMime(byte[]? bytes)

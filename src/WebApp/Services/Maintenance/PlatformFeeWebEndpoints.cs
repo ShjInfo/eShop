@@ -15,6 +15,40 @@ internal static class PlatformFeeWebEndpoints
     internal static void MapPlatformFeeWeb(this WebApplication app)
     {
         app.MapPost("/maintenance/platform-finance/journal/{operation}", JournalFormAsync).RequireAuthorization();
+        app.MapPost("/maintenance/platform-finance/journal/recognize", async (HttpContext http,
+            IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
+        {
+            try { await antiforgery.ValidateRequestAsync(http); }
+            catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新。"); }
+            if (!(await workspace.GetAsync()).IsPlatformAdmin) return Results.Forbid();
+            var form = await http.Request.ReadFormAsync(http.RequestAborted);
+            if (form.Files.GetFile("Image") is not { Length: > 0 and <= 2097152 } file)
+                return Results.BadRequest("请选择 2 MB 以内的 PNG 或 JPEG 图片。");
+            try
+            {
+                var attachment = await ReadJournalUploadAsync(file, http.RequestAborted);
+                var result = await client.MaintenanceAsync("api/platform/fee-report/accounting/journal/recognize",
+                    HttpMethod.Post, JsonSerializer.SerializeToNode(attachment));
+                http.Response.Headers.CacheControl = "no-store";
+                return Results.Json(result);
+            }
+            catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+        }).RequireAuthorization();
+        app.MapGet("/maintenance/platform-finance/journal/{id:guid}/evidence/{key:guid}", async (Guid id, Guid key,
+            bool? preview, HttpContext http, WebWorkspaceContext workspace, WebStoreClient client) =>
+        {
+            if (!CanFinance(await workspace.GetAsync())) return Results.Forbid();
+            try
+            {
+                var (bytes, mime) = await client.MaintenanceFileAsync($"api/platform/fee-report/accounting/journal/{id}/evidence/{key}");
+                var extension = mime switch { "application/pdf" => "pdf", "image/png" => "png", "image/jpeg" => "jpg", _ => null };
+                if (extension is null) return Results.StatusCode(502);
+                http.Response.Headers.CacheControl = "no-store";
+                http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                return Results.File(bytes, mime, preview == true && mime.StartsWith("image/", StringComparison.Ordinal) ? null : $"PGV-{id}-{key}.{extension}");
+            }
+            catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+        }).RequireAuthorization();
         app.MapGet("/maintenance/platform-finance/journal/{id:guid}/attachment", async (Guid id,
             HttpContext http, WebWorkspaceContext workspace, WebStoreClient client) =>
         {
@@ -362,6 +396,7 @@ internal static class PlatformFeeWebEndpoints
         {
             if (!int.TryParse(form["Revision"], out var revision)) return Results.BadRequest();
             List<PlatformJournalLine> lines = [];
+            List<PlatformJournalEvidenceUpload> evidence = [];
             for (var index = 0; index < 50; index++)
             {
                 var code = form[$"Account{index}"].ToString().Trim();
@@ -370,7 +405,10 @@ internal static class PlatformFeeWebEndpoints
                 var bank = form[$"Bank{index}"].ToString();
                 var debit = form[$"Debit{index}"].ToString();
                 var credit = form[$"Credit{index}"].ToString();
-                if (code.Length + auxiliary.Length + note.Length + bank.Length + debit.Length + credit.Length == 0) continue;
+                var upload = form.Files.GetFile($"EvidenceFile{index}");
+                var existingKey = form[$"EvidenceKey{index}"].ToString();
+                if (code.Length + auxiliary.Length + note.Length + bank.Length + debit.Length + credit.Length == 0 &&
+                    upload is not { Length: > 0 } && existingKey.Length == 0) continue;
                 if (!TryJournalAmount(debit, out var dr) || !TryJournalAmount(credit, out var cr))
                     return Results.BadRequest($"第 {index + 1} 行金额无效。");
                 long? bankId = null;
@@ -379,7 +417,27 @@ internal static class PlatformFeeWebEndpoints
                     if (!long.TryParse(bank, out var accountId)) return Results.BadRequest("银行账户编号无效。");
                     bankId = accountId;
                 }
-                lines.Add(new(code, auxiliary, bankId, dr, cr, note.Length == 0 ? null : note));
+                Guid? evidenceKey = null;
+                if (existingKey.Length > 0)
+                {
+                    if (!Guid.TryParse(existingKey, out var parsedKey) || parsedKey == Guid.Empty)
+                        return Results.BadRequest("分录附件编号无效。");
+                    evidenceKey = parsedKey;
+                }
+                if (upload is { Length: > 0 })
+                {
+                    if (upload.Length > 2097152 || evidence.Count >= 5)
+                        return Results.BadRequest("最多上传五份凭据，每份不得超过 2 MB。");
+                    var fileData = await ReadJournalUploadAsync(upload, http.RequestAborted);
+                    if (form[$"EvidenceScope{index}"] == "voucher")
+                        evidence.Add(new(Guid.Empty, fileData.Name, fileData.Content));
+                    else
+                    {
+                        evidenceKey ??= Guid.NewGuid();
+                        evidence.Add(new(evidenceKey.Value, fileData.Name, fileData.Content));
+                    }
+                }
+                lines.Add(new(code, auxiliary, bankId, dr, cr, note.Length == 0 ? null : note, evidenceKey));
             }
             PlatformJournalAttachment? attachment = null;
             if (form.Files.GetFile("Attachment") is { Length: > 0 } file)
@@ -399,7 +457,7 @@ internal static class PlatformFeeWebEndpoints
                 settlesVoucher = originalId;
             }
             input = new PlatformJournalInput(id, revision, postingDate, form["Summary"].ToString(),
-                form["SourceReference"].ToString(), lines.ToArray(), form["Submit"] == "post", attachment, settlesVoucher);
+                form["SourceReference"].ToString(), lines.ToArray(), form["Submit"] == "post", attachment, settlesVoucher, evidence.ToArray());
         }
         else return Results.NotFound();
         try
@@ -410,6 +468,13 @@ internal static class PlatformFeeWebEndpoints
         catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
         { return Results.Problem("凭证结果暂未确认，请返回凭证列表核对。", statusCode: 503); }
+    }
+
+    private static async Task<PlatformJournalAttachment> ReadJournalUploadAsync(IFormFile file, CancellationToken ct)
+    {
+        using var buffer = new MemoryStream((int)file.Length);
+        await file.CopyToAsync(buffer, ct);
+        return new(Path.GetFileName(file.FileName), buffer.ToArray());
     }
 
     private static bool TryJournalAmount(string value, out decimal amount) =>

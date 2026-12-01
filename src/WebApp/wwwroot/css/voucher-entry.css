@@ -29,6 +29,13 @@
 .platform-voucher-table .voucher-col-bank { width: 14%; }
 .platform-voucher-table :is(.voucher-col-debit, .voucher-col-credit) { width: 15%; }
 .platform-finance td.journal-payment-note { white-space: normal; overflow-wrap: anywhere; }
+.journal-evidence { padding: 0 8px 8px; font-size: 12px; }
+.journal-evidence :is(input[type="file"], select, textarea, button):not([hidden]) { display: block; box-sizing: border-box; max-width: 100%; }
+.journal-evidence :is(input[type="file"], textarea) { width: 100%; }
+.journal-evidence :is(select, button, textarea) { margin-top: 4px; }
+.journal-evidence img { width: 64px; max-height: 64px; object-fit: contain; vertical-align: middle; }
+.journal-printed-evidence { break-inside: avoid; margin: 12px 0; }
+.journal-printed-evidence img { max-width: 100%; max-height: 22cm; object-fit: contain; }
 .voucher-table th, .voucher-table td { border: 1px solid #c7d8ce; padding: 0; vertical-align: middle; }
 .voucher-table thead th { padding: 7px 10px; background: #eef5f1; font-size: 13px; font-weight: 600; text-align: left; color: #234b3c; }
 .voucher-table thead th.voucher-ruler { padding: 0; }

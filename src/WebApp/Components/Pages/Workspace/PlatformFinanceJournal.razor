@@ -9,7 +9,7 @@
 @inject WebWorkspaceClient Client
 
 <PageTitle>记账凭证 | 街商汇</PageTitle>
-<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=3" /></HeadContent>
+<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=5" /></HeadContent>
 <section class="workspace-panel platform-finance @(Print ? "journal-print" : "")">
     @if (error is not null)
     {
@@ -69,7 +69,20 @@
                                 <input name="SettlesVoucher" required value="@(draft?.SettlesVoucher ?? SettleId)" placeholder="PGV- 原凭证编号" />
                             </label>
                         }
-                        <label>附件（PDF、PNG 或 JPEG，最多 2 MB） <input name="Attachment" type="file" accept=".pdf,.png,.jpg,.jpeg" /></label>
+                        @if (draft is { } savedDraft)
+                        {
+                            <details>
+                                <summary>已保存凭据 @(savedDraft.Evidence.Length + (savedDraft.AttachmentName is null ? 0 : 1)) 份</summary>
+                                @if (savedDraft.AttachmentName is { } savedName)
+                                {
+                                    <a href="@($"/maintenance/platform-finance/journal/{savedDraft.Id}/attachment")">@savedName</a>
+                                }
+                                @foreach (var common in savedDraft.Evidence.Where(item => item.Key == Guid.Empty))
+                                {
+                                    <a href="@EvidenceLink(savedDraft.Id, common.Key)">@common.Name</a>
+                                }
+                            </details>
+                        }
                         </div>
                         <div class="voucher-table-wrap">
                             <table class="voucher-table platform-voucher-table">
@@ -94,8 +107,30 @@
                                         var line = DraftLines.ElementAtOrDefault(i);
                                         var prefill = Codes.ElementAtOrDefault(i);
                                         <tr class="voucher-line" data-voucher-line data-index="@i">
-                                            <td><input class="voucher-input" data-voucher-summary aria-label="@($"第{i+1}行款项备注")"
-                                                name="@($"PaymentNote{i}")" maxlength="200" value="@line?.PaymentNote" placeholder="选填" /></td>
+                                            <td>
+                                                <input class="voucher-input" data-voucher-summary aria-label="@($"第{i+1}行款项备注")"
+                                                    name="@($"PaymentNote{i}")" maxlength="200" value="@line?.PaymentNote" placeholder="选填" />
+                                                <input type="hidden" name="@($"EvidenceKey{i}")" data-evidence-key value="@line?.EvidenceKey" />
+                                                <details class="journal-evidence" data-evidence-panel>
+                                                    <summary>添加凭据</summary>
+                                                    @if (line?.EvidenceKey is { } key && draft is { } sourceDraft &&
+                                                        sourceDraft.Evidence.FirstOrDefault(item => item.Key == key) is { } savedEvidence)
+                                                    {
+                                                        <a data-evidence-saved href="@EvidenceLink(sourceDraft.Id, key)">@savedEvidence.Name</a>
+                                                    }
+                                                    <input data-evidence-file type="file" name="@($"EvidenceFile{i}")"
+                                                        aria-label="选择凭据文件" accept=".pdf,.png,.jpg,.jpeg" />
+                                                    <select data-evidence-scope name="@($"EvidenceScope{i}")" aria-label="凭据归属">
+                                                        <option value="line">本分录</option>
+                                                        <option value="voucher">整张凭证</option>
+                                                    </select>
+                                                    <img data-evidence-thumbnail hidden alt="所选凭据" />
+                                                    <button type="button" data-evidence-recognize>识别图片文字</button>
+                                                    <p data-evidence-status role="status"></p>
+                                                    <textarea data-evidence-text aria-label="识别结果，核对后可修改" rows="3" hidden></textarea>
+                                                    <button type="button" data-evidence-accept hidden>采用为款项备注</button>
+                                                </details>
+                                            </td>
                                             <td class="voucher-account-cell">
                                                 <input class="voucher-input voucher-account" data-voucher-account aria-label="@($"第{i+1}行科目")" name="@($"Account{i}")"
                                                     placeholder="编码或名称" value="@(line?.AccountCode ?? prefill)" />
@@ -166,6 +201,10 @@
                 {
                     <p>附件 1 份 · <a href="@($"/maintenance/platform-finance/journal/{voucher.Id}/attachment")">@attachment</a></p>
                 }
+                @foreach (var common in voucher.Evidence.Where(item => item.Key == Guid.Empty))
+                {
+                    <p>整张凭证 · <a href="@EvidenceLink(voucher.Id, common.Key)">@common.Name</a></p>
+                }
                 @if (voucher.ReversedVoucher is { } reversed) { <p>原凭证 PGV-@reversed</p> }
                 @if (voucher.SettlesVoucher is { } settled) { <p>关联应收凭证 PGV-@settled</p> }
                 <table class="workspace-table">
@@ -173,7 +212,12 @@
                     <tbody>
                         @foreach (var line in voucher.Lines)
                         {
-                            <tr><td class="journal-payment-note">@line.PaymentNote</td><td>@line.AccountCode @(page.Accounts.FirstOrDefault(a => a.Code == line.AccountCode)?.Name)</td>
+                            <tr><td class="journal-payment-note">@line.PaymentNote
+                                    @if (line.EvidenceKey is { } key && voucher.Evidence.FirstOrDefault(item => item.Key == key) is { } evidence)
+                                    {
+                                        <div><a href="@EvidenceLink(voucher.Id, key)">@evidence.Name</a></div>
+                                    }
+                                </td><td>@line.AccountCode @(page.Accounts.FirstOrDefault(a => a.Code == line.AccountCode)?.Name)</td>
                                 <td>@line.Auxiliary @if (line.BankAccountId is { } bank) { <text> · 银行账户 @bank</text> }</td>
                                 <td>@Amount(line.Debit)</td><td>@Amount(line.Credit)</td></tr>
                         }
@@ -216,9 +260,26 @@
                 }
             </article>
         }
+        @if (Print && PrintEvidence)
+        {
+            @foreach (var voucher in page.Vouchers.Where(v => v.State == "posted" && (!VoucherId.HasValue || v.Id == VoucherId)))
+            {
+                @foreach (var evidence in voucher.Evidence.Where(item => item.Mime.StartsWith("image/", StringComparison.Ordinal)))
+                {
+                    <figure class="journal-printed-evidence">
+                        <figcaption>PGV-@voucher.Id · @evidence.Name</figcaption>
+                        <img src="@($"{EvidenceLink(voucher.Id, evidence.Key)}?preview=true")" alt="@evidence.Name" />
+                    </figure>
+                }
+            }
+        }
         @if (Print)
         {
             <p class="journal-screen">使用浏览器打印功能输出当前预览。</p>
+            @if (!PrintEvidence)
+            {
+                <a class="journal-screen" href="@($"/maintenance/platform-finance/journal?month={page.Month}&print=true&printEvidence=true{(VoucherId is { } voucherId ? $"&voucherId={voucherId}" : "")}")">附打印图片凭据</a>
+            }
         }
     }
 </section>
@@ -231,6 +292,8 @@
     [SupplyParameterFromQuery] public Guid? VoucherId { get; set; }
     [SupplyParameterFromQuery] public Guid? SettleId { get; set; }
     [SupplyParameterFromQuery] public bool Print { get; set; }
+    [SupplyParameterFromQuery] public bool PrintEvidence { get; set; }
+    private static string EvidenceLink(Guid id, Guid key) => $"/maintenance/platform-finance/journal/{id}/evidence/{key}";
     private static DateOnly Today => DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).DateTime);
     private static string Date(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private static DateOnly DefaultDate(string month) => month == Date(Today)[..7] ? Today :

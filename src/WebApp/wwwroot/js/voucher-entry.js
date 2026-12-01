@@ -196,6 +196,11 @@ function initializeVoucherEntry() {
                 element.setAttribute('aria-label', element.getAttribute('aria-label').replace(/^第\d+行/, `第${nextIndex + 1}行`));
         });
         row.querySelectorAll('input:not([type="hidden"]), select').forEach(element => { element.value = ''; });
+        if (platform) {
+            row.querySelector('[data-evidence-key]').value = '';
+            row.querySelector('[data-evidence-saved]')?.remove();
+            row.querySelector('[data-evidence-scope]').value = 'line';
+        }
         row.querySelectorAll('[data-voucher-account-name], [data-voucher-account-hint]').forEach(element => { element.textContent = ''; });
         row.querySelectorAll('[aria-invalid]').forEach(element => element.setAttribute('aria-invalid', 'false'));
         const present = row.querySelector('input[name$=".__present"]');
@@ -422,6 +427,80 @@ function initializeVoucherEntry() {
     form.addEventListener('submit', event => {
         if (!validate(platform && event.submitter?.value === 'draft')) event.preventDefault();
     });
+
+    if (platform) {
+        form.addEventListener('change', event => {
+            const input = event.target;
+            if (!input.matches('[data-evidence-file]')) return;
+            const panel = input.closest('[data-evidence-panel]');
+            const image = panel.querySelector('[data-evidence-thumbnail]');
+            if (image.getAttribute('src')) URL.revokeObjectURL(image.getAttribute('src'));
+            image.removeAttribute('src');
+            image.hidden = true;
+            panel.querySelector('[data-evidence-text]').hidden = true;
+            panel.querySelector('[data-evidence-accept]').hidden = true;
+            const file = input.files[0];
+            if (file?.size > 2097152) {
+                input.value = '';
+                panel.querySelector('[data-evidence-status]').textContent = '每份凭据不得超过 2 MB。';
+                return;
+            }
+            if (file && ['image/png', 'image/jpeg'].includes(file.type)) {
+                image.src = URL.createObjectURL(file);
+                image.hidden = false;
+            }
+            panel.querySelector('[data-evidence-status]').textContent = file ? file.name : '';
+        });
+        form.addEventListener('click', async event => {
+            const button = event.target.closest('[data-evidence-recognize], [data-evidence-accept]');
+            if (!button) return;
+            const panel = button.closest('[data-evidence-panel]');
+            const result = panel.querySelector('[data-evidence-text]');
+            const status = panel.querySelector('[data-evidence-status]');
+            if (button.matches('[data-evidence-accept]')) {
+                const note = panel.closest('[data-voucher-line]').querySelector('[data-voucher-summary]');
+                const text = result.value.trim().replace(/\s+/g, ' ');
+                if (!text || text.length > note.maxLength) {
+                    status.textContent = '请先将识别结果整理为 200 字以内的备注。';
+                    return;
+                }
+                note.value = text;
+                note.dispatchEvent(new Event('input', { bubbles: true }));
+                status.textContent = '已采用为本分录备注。';
+                return;
+            }
+            const input = panel.querySelector('[data-evidence-file]');
+            const file = input.files[0];
+            if (!file || !['image/png', 'image/jpeg'].includes(file.type)) {
+                status.textContent = '请先选择 PNG 或 JPEG 图片。';
+                return;
+            }
+            const payload = new FormData();
+            payload.append('Image', file);
+            payload.append('__RequestVerificationToken', form.elements.__RequestVerificationToken.value);
+            button.disabled = true;
+            status.textContent = '正在识别图片…';
+            result.hidden = true;
+            panel.querySelector('[data-evidence-accept]').hidden = true;
+            try {
+                const response = await fetch('/maintenance/platform-finance/journal/recognize', { method: 'POST', body: payload });
+                const data = await response.json();
+                if (input.files[0] !== file || !panel.isConnected) return;
+                if (!response.ok || !data.text) {
+                    status.textContent = data.detail || '未识别出清晰文字，可手工填写。';
+                    return;
+                }
+                result.value = data.text;
+                result.hidden = false;
+                panel.querySelector('[data-evidence-accept]').hidden = false;
+                status.textContent = '请核对并编辑识别结果，再选择是否采用。';
+            } catch {
+                if (input.files[0] === file) status.textContent = '识别暂不可用，可手工填写。';
+            } finally {
+                button.disabled = false;
+            }
+        });
+    }
 
     window.addEventListener('scroll', hideSuggest, { passive: true });
     window.addEventListener('resize', hideSuggest, { passive: true });
