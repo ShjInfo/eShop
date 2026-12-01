@@ -21,6 +21,7 @@
                 <summary>红冲并重开账单</summary>
                 <form method="post" action="@($"/maintenance/platform-finance/bills/{Month}/{Shop.Id}/reverse")" class="operation-form" data-enhance="false">
                     <AntiforgeryToken />
+                    <input type="hidden" name="District" value="@DistrictId" />
                     <p>红冲会用红字凭证冲回原账单的应收和收入，再把该店该月恢复为待出账；随后按更正后的金额重新出账。原账单和红冲记录都会保留，不能删除。</p>
                     <label>红冲原因 <textarea name="Reason" minlength="2" maxlength="200" required placeholder="说明原账单错在哪里，例如销售净额更正"></textarea></label>
                     <label><input name="Confirmed" type="checkbox" value="true" required /> 已核对该店该月没有到账，确认红冲并重开</label>

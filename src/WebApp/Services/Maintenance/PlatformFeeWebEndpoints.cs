@@ -161,7 +161,8 @@ internal static class PlatformFeeWebEndpoints
             {
                 await client.MaintenanceAsync($"api/platform/fee-report/accounting/bills/{key}/{shopId}/reverse", HttpMethod.Post,
                     JsonSerializer.SerializeToNode(new PlatformFeeReversalRequest(form["Reason"].ToString())));
-                return Results.LocalRedirect($"{FinanceRoot}/billing?month={key}&shopId={shopId}#billing");
+                return Results.LocalRedirect($"{FinanceRoot}/billing?month={key}&shopId={shopId}"
+                    + (Guid.TryParse(form["District"], out var district) ? $"&district={district:D}" : "") + "#billing");
             }
             catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
             catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
