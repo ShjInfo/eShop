@@ -58,7 +58,12 @@
                         <section class="voucher-paper">
                         <h2>记账凭证</h2>
                         <div class="voucher-meta">
-                        <label>凭证字号<span class="voucher-static">@(draft is null ? "草稿 · 待编号" : $"PGV-{draft.Id}")</span></label>
+                        <label>凭证字号
+                            <span class="voucher-static">
+                                @if (draft is null) { <text>草稿 · 待编号</text> }
+                                else { @ScreenVoucherNumber(draft.Id) }
+                            </span>
+                        </label>
                         <label>凭证日期 <input class="voucher-date" type="date" name="PostingDate" required min="@Date(page.OpeningDate.Value)"
                             max="@Date(Today)" value="@Date(draft?.PostingDate ?? DefaultDate(page.Month))" /></label>
                         <label>凭证摘要 <input class="voucher-memo" name="Summary" required maxlength="200" value="@(draft?.Summary ?? TemplateName)" /></label>
@@ -233,7 +238,7 @@
         {
             <article class="finance-step journal-voucher">
                 <h3>@voucher.Summary</h3>
-                <p>@(voucher.State == "posted" ? "已过账" : "草稿") · @Date(voucher.PostingDate) · PGV-@voucher.Id</p>
+                <p>@(voucher.State == "posted" ? "已过账" : "草稿") · @Date(voucher.PostingDate) · @DisplayVoucherNumber(voucher.Id)</p>
                 @if (voucher.SourceReference is { } source) { <p>来源编号 @source</p> }
                 @if (voucher.AttachmentName is { } attachment)
                 {
@@ -243,8 +248,8 @@
                 {
                     <p>整张凭证 · <a href="@EvidenceLink(voucher.Id, common.Key)">@common.Name</a></p>
                 }
-                @if (voucher.ReversedVoucher is { } reversed) { <p>原凭证 PGV-@reversed</p> }
-                @if (voucher.SettlesVoucher is { } settled) { <p>关联应收凭证 PGV-@settled</p> }
+                @if (voucher.ReversedVoucher is { } reversed) { <p>原凭证 @DisplayVoucherNumber(reversed)</p> }
+                @if (voucher.SettlesVoucher is { } settled) { <p>关联应收凭证 @DisplayVoucherNumber(settled)</p> }
                 <table class="workspace-table">
                     <thead><tr><th>款项备注</th><th>会计科目</th><th>辅助核算</th><th>借方（元）</th><th>贷方（元）</th></tr></thead>
                     <tbody>
@@ -331,6 +336,12 @@
     [SupplyParameterFromQuery] public Guid? SettleId { get; set; }
     [SupplyParameterFromQuery] public bool Print { get; set; }
     [SupplyParameterFromQuery] public bool PrintEvidence { get; set; }
+    private RenderFragment DisplayVoucherNumber(Guid id) => Print ? @<text>PGV-@id</text> : ScreenVoucherNumber(id);
+    private static RenderFragment ScreenVoucherNumber(Guid id)
+    {
+        var number = id.ToString("D");
+        return @<span title="@($"PGV-{number}")">@($"{number[..3]}~{number[^4..]}")</span>;
+    }
     private static string EvidenceLink(Guid id, Guid key) => $"/maintenance/platform-finance/journal/{id}/evidence/{key}";
     private static DateOnly Today => DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).DateTime);
     private static string Date(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
