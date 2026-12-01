@@ -195,7 +195,7 @@ function initializeVoucherEntry() {
             if (platform && element.hasAttribute('aria-label'))
                 element.setAttribute('aria-label', element.getAttribute('aria-label').replace(/^第\d+行/, `第${nextIndex + 1}行`));
         });
-        row.querySelectorAll('input:not([type="hidden"]), select').forEach(element => { element.value = ''; });
+        row.querySelectorAll('input:not([type="hidden"]), select, textarea').forEach(element => { element.value = ''; });
         if (platform) {
             row.querySelector('[data-evidence-key]').value = '';
             row.querySelector('[data-evidence-count]').hidden = true;
@@ -386,6 +386,7 @@ function initializeVoucherEntry() {
         const target = event.target;
         if (!(target instanceof HTMLElement)) return;
         if (target.matches('[data-voucher-summary]') && event.key === 'Enter') {
+            if (target instanceof HTMLTextAreaElement && (event.shiftKey || event.isComposing)) return;
             event.preventDefault();
             const row = target.closest('[data-voucher-line]');
             const account = row?.querySelector('[data-voucher-account]');

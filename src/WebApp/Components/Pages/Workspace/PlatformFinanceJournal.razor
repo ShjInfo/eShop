@@ -9,7 +9,7 @@
 @inject WebWorkspaceClient Client
 
 <PageTitle>记账凭证 | 街商汇</PageTitle>
-<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=6" /></HeadContent>
+<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=7" /></HeadContent>
 <section class="workspace-panel platform-finance @(Print ? "journal-print" : "")">
     @if (error is not null)
     {
@@ -99,8 +99,8 @@
                                         var prefill = Codes.ElementAtOrDefault(i);
                                         <tr class="voucher-line" data-voucher-line data-index="@i">
                                             <td><div class="journal-note-cell">
-                                                <input class="voucher-input" data-voucher-summary aria-label="@($"第{i+1}行款项备注")"
-                                                    name="@($"PaymentNote{i}")" maxlength="200" value="@line?.PaymentNote" placeholder="选填" />
+                                                <textarea class="voucher-input journal-note-input" data-voucher-summary aria-label="@($"第{i+1}行款项备注")"
+                                                    name="@($"PaymentNote{i}")" rows="2" maxlength="200" placeholder="选填">@line?.PaymentNote</textarea>
                                                 <input type="hidden" name="@($"EvidenceKey{i}")" data-evidence-key value="@line?.EvidenceKey" />
                                                 <button type="button" class="journal-clip" data-evidence-open aria-haspopup="dialog" aria-label="凭据" title="查看凭据">
                                                     <span aria-hidden="true">📎</span><span class="journal-clip-count" data-evidence-count hidden></span>
@@ -255,7 +255,7 @@
                     <tbody>
                         @foreach (var line in voucher.Lines)
                         {
-                            <tr><td class="journal-payment-note">@line.PaymentNote
+                            <tr><td class="journal-payment-note"><span class="journal-note-text">@line.PaymentNote</span>
                                     @foreach (var evidence in voucher.Evidence.Where(item => item.Scope == line.EvidenceKey))
                                     {
                                         <div><a href="@EvidenceLink(voucher.Id, evidence.Key)">@evidence.Name</a></div>

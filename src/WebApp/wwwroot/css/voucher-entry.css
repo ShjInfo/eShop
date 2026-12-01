@@ -29,8 +29,10 @@
 .platform-voucher-table .voucher-col-bank { width: 14%; }
 .platform-voucher-table :is(.voucher-col-debit, .voucher-col-credit) { width: 15%; }
 .platform-finance td.journal-payment-note { white-space: normal; overflow-wrap: anywhere; }
-.journal-note-cell { display: flex; align-items: center; padding-right: 8px; gap: 4px; }
-.journal-note-cell input { min-width: 0; }
+.journal-note-cell { display: flex; align-items: flex-start; padding-right: 8px; gap: 4px; }
+.journal-note-cell .journal-note-input { flex: 1; min-width: 0; min-height: 36px; padding: 9px 6px 9px 10px; font-size: .8125rem; line-height: 1.4; field-sizing: content; resize: none; overflow-wrap: anywhere; }
+.journal-note-cell .journal-clip { margin-top: 2px; }
+.journal-note-text { font-size: .8125rem; white-space: pre-wrap; }
 .journal-clip { flex: 0 0 32px; position: relative; width: 32px; height: 32px; border: 1px solid transparent; border-radius: 8px; background: transparent; font-size: 16px; cursor: pointer; }
 .journal-clip:hover, .journal-clip:focus-visible { background: #eef5f1; border-color: #b9cdc0; }
 .journal-clip-count { position: absolute; right: -4px; top: -3px; min-width: 17px; padding: 1px 3px; box-sizing: border-box; border: 1px solid white; border-radius: 12px; background: #245940; color: #fff; font: 11px/14px system-ui; }
