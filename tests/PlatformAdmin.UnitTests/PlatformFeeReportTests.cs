@@ -80,6 +80,64 @@ public sealed partial class ShopApplicationTests
                 using var result = await client.PostAsJsonAsync($"{url}/{month}/{shop}", command, ct);
                 return result.StatusCode;
             }
+            async Task CheckFeePostingAsync(decimal received, params (string Reference, decimal Amount)[] receipts)
+            {
+                const decimal receivable = 206.50m;
+                var outstanding = receivable - received;
+                var report = await ReadAsync($"?month={month}");
+                var fee = GetShop(report);
+                var districtReport = report.Districts.Single(row => row.DistrictId == district);
+                var accounting = (await client.GetFromJsonAsync<PlatformFeeAccountingReport>(
+                    $"{url}/accounting?month={month}&shopId={shop}", ct))!;
+                var consolidated = (await client.GetFromJsonAsync<PlatformResponsibilityReport>(
+                    $"/api/platform/responsibility-centers?month={month}", ct))!;
+                var center = consolidated.Centers.Single(row => row.Key == district.ToString("D"));
+                var control = consolidated.Control!;
+                var expected = (receivable, received, outstanding);
+                Assert.AreEqual(((decimal?)receivable, received, (decimal?)outstanding),
+                    (fee.Receivable, fee.Received, fee.Outstanding));
+                Assert.AreEqual(expected, (districtReport.Receivable, districtReport.Received, districtReport.Outstanding));
+                Assert.AreEqual(expected, (accounting.Totals.Receivable, accounting.Totals.Received, accounting.Totals.Outstanding));
+                Assert.AreEqual(expected, (center.Receivable, center.Received, center.Outstanding));
+                Assert.AreEqual(expected, (control.Receivable, control.Received, control.Outstanding));
+                Assert.AreEqual(outstanding, accounting.Totals.LedgerBalance);
+                Assert.AreEqual((outstanding, received, receivable, receivable + received, receivable + received),
+                    (control.ArBalance, control.CashIn, control.Income, control.Debit, control.Credit));
+                Assert.IsTrue(consolidated.Balanced);
+                Assert.AreEqual(0, accounting.Totals.Discrepancies);
+
+                var sourceBill = await platform.QuerySingleAsync<(string Reference, decimal Net, decimal Transaction, decimal Tool, Guid District)>("""
+                    SELECT bill_reference,net_sales,transaction_fee,billed_tool_fee,district_id
+                    FROM billing.platform_shop_fee_month WHERE month_start=@period AND shop_id=@shop
+                    """, new { period, shop });
+                Assert.AreEqual(("bill-1", 750m, 7.50m, 199m, district), sourceBill);
+                var sourceReceipts = (await platform.QueryAsync<(string Reference, decimal Amount)>("""
+                    SELECT reference,amount FROM billing.platform_shop_fee_receipt
+                    WHERE month_start=@period AND shop_id=@shop ORDER BY reference
+                    """, new { period, shop })).ToArray();
+                CollectionAssert.AreEqual(receipts, sourceReceipts);
+
+                var bill = accounting.Vouchers.Single(voucher => voucher.Kind == "bill");
+                Assert.AreEqual(fee.BillVoucherId, bill.Id);
+                Assert.AreEqual((sourceBill.Reference, sourceBill.Transaction, sourceBill.Tool),
+                    (bill.Reference, bill.TransactionFee, bill.ToolFee));
+                async Task CheckEntriesAsync(long id, params (string Account, decimal Debit, decimal Credit)[] entries)
+                {
+                    var actual = (await platform.QueryAsync<(string Account, decimal Debit, decimal Credit)>("""
+                        SELECT account_code,debit,credit FROM platform_finance.fee_entry
+                        WHERE voucherid=@id ORDER BY account_code
+                        """, new { id })).ToArray();
+                    CollectionAssert.AreEqual(entries, actual);
+                }
+                await CheckEntriesAsync(bill.Id, ("1122", receivable, 0m), ("6001-01", 0m, 7.50m), ("6001-02", 0m, 199m));
+                Assert.AreEqual(1 + receipts.Length, accounting.Vouchers.Length);
+                foreach (var source in receipts)
+                {
+                    var posted = accounting.Vouchers.Single(voucher => voucher.Kind == "receipt" && voucher.Reference == source.Reference);
+                    Assert.AreEqual((source.Amount, today, "测试银行（尾号 2010）"), (posted.CashAmount, posted.PostingDate, posted.BankLabel));
+                    await CheckEntriesAsync(posted.Id, ("1002", source.Amount, 0m), ("1122", 0m, source.Amount));
+                }
+            }
 
             var initial = await ReadAsync();
             Assert.AreEqual(month, initial.Month);
@@ -104,6 +162,7 @@ public sealed partial class ShopApplicationTests
             Assert.AreEqual(HttpStatusCode.Conflict, await RecordAsync(new("bill", "bill-1", null, 200)));
             Assert.AreEqual(HttpStatusCode.NoContent, await RecordAsync(new("bill", "bill-1", null, 206.50m)));
             Assert.AreEqual(HttpStatusCode.NoContent, await RecordAsync(new("bill", "bill-1", null, 206.50m)));
+            await CheckFeePostingAsync(0m);
             Assert.AreEqual(HttpStatusCode.Conflict, await RecordAsync(new("tool", "exemption", false, null)));
             Assert.AreEqual(HttpStatusCode.Conflict, await RecordAsync(new("receipt", "receipt-1", null, 50)));
             Assert.AreEqual(HttpStatusCode.Conflict, await RecordAsync(new("receipt", "receipt-1", null, 50, today.AddDays(1), bankId)));
@@ -111,6 +170,7 @@ public sealed partial class ShopApplicationTests
             Assert.AreEqual(HttpStatusCode.NoContent, await RecordAsync(new("receipt", "receipt-1", null, 50, today, bankId)));
             Assert.AreEqual(HttpStatusCode.NoContent, await RecordAsync(new("receipt", "receipt-1", null, 50, today, bankId)));
             Assert.AreEqual(HttpStatusCode.Conflict, await RecordAsync(new("receipt", "receipt-2", null, 160, today, bankId)));
+            await CheckFeePostingAsync(50m, ("receipt-1", 50m));
 
             await platform.ExecuteAsync("UPDATE community.district SET document=jsonb_set(document,'{shops}','[]') WHERE id=@district", new { district });
             await SaveFeeVoucherAsync(store, period, owner, "SalesReturn", -10, true);
@@ -161,6 +221,8 @@ public sealed partial class ShopApplicationTests
             Assert.AreEqual(100m, migrated.Accounts.Single(a => a.Code == "1012-01").Debit);
 
             Assert.AreEqual(HttpStatusCode.NoContent, await RecordAsync(new("receipt", "receipt-2", null, 156.50m, today, bankId)));
+            Assert.AreEqual(HttpStatusCode.NoContent, await RecordAsync(new("receipt", "receipt-2", null, 156.50m, today, bankId)));
+            await CheckFeePostingAsync(206.50m, ("receipt-1", 50m), ("receipt-2", 156.50m));
             var settled = GetShop(await ReadAsync());
             Assert.AreEqual(206.50m, settled.Received);
             Assert.AreEqual(0m, settled.Outstanding);
