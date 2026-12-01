@@ -192,6 +192,72 @@ internal static class PlatformFeeWebEndpoints
             { return Results.Problem("归集结果暂未确认，请返回收款与核销核对原凭据。", statusCode: 503); }
         }).RequireAuthorization();
 
+        app.MapPost("/maintenance/platform-finance/close/{operation}", async (string operation, HttpContext http,
+            IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
+        {
+            try { await antiforgery.ValidateRequestAsync(http); }
+            catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新后重新核对。"); }
+            if (!(await workspace.GetAsync()).IsPlatformAdmin) return Results.Forbid();
+            var form = await http.Request.ReadFormAsync(http.RequestAborted);
+            var month = form["Month"].ToString();
+            if (!DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+                || form["Confirmed"] != "true")
+                return Results.BadRequest("请核对账本月份并确认操作。");
+
+            var sourceReference = form["SourceReference"].ToString().Trim();
+            object input;
+            var path = operation;
+            switch (operation)
+            {
+                case "import":
+                    var rows = form["Lines"].ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    if (rows.Length is 0 or > 10000 || sourceReference.Length is 0 or > 200)
+                        return Results.BadRequest("请填写来源批次及 1 至 10000 行损益明细。");
+                    var lines = new List<object>(rows.Length);
+                    foreach (var row in rows)
+                    {
+                        var fields = row.Split(',', StringSplitOptions.TrimEntries);
+                        if (fields.Length != 2 || fields[0] is not ("收入" or "成本")
+                            || !decimal.TryParse(fields[1], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                                CultureInfo.InvariantCulture, out var amount)
+                            || decimal.Round(amount, 2) != amount || amount is <= -100000000000000m or >= 100000000000000m)
+                            return Results.BadRequest($"第 {lines.Count + 1} 行无效，请按“收入,金额”或“成本,金额”填写。");
+                        lines.Add(new { category = fields[0] == "收入" ? "revenue" : "cost", amount });
+                    }
+                    path = "lines/import";
+                    input = new { month, sourceReference, lines };
+                    break;
+                case "close":
+                    if (sourceReference.Length is 0 or > 200
+                        || !int.TryParse(form["CoveredShops"], NumberStyles.None, CultureInfo.InvariantCulture, out var coveredShops)
+                        || !int.TryParse(form["EligibleShops"], NumberStyles.None, CultureInfo.InvariantCulture, out var eligibleShops)
+                        || coveredShops > eligibleShops
+                        || !decimal.TryParse(form["FeePercent"], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var rate)
+                        || rate is < 0 or > 3 || decimal.Round(rate, 4) != rate)
+                        return Results.BadRequest("请核对来源批次、覆盖店铺数、应覆盖店铺数和服务费率。");
+                    input = new { month, sourceReference, coveredShops, eligibleShops, serviceFeeRate = rate / 100 };
+                    break;
+                case "publish":
+                    input = new { month };
+                    break;
+                case "reopen":
+                    var reason = form["Reason"].ToString().Trim();
+                    if (reason.Length is 0 or > 1000) return Results.BadRequest("请填写重开原因。");
+                    input = new { month, reason };
+                    break;
+                default:
+                    return Results.NotFound();
+            }
+            try
+            {
+                await client.MaintenanceAsync($"api/governance/ledger/{path}", HttpMethod.Post, JsonSerializer.SerializeToNode(input));
+                return Results.LocalRedirect($"{FinanceRoot}/close?month={month}");
+            }
+            catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+            catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+            { return Results.Problem("办理结果暂未确认，请刷新月结状态后核对。", statusCode: 503); }
+        }).RequireAuthorization();
+
         // Published ledger downloads use the signed-in administrator session, never an anonymous API URL.
         app.MapGet("/maintenance/platform-finance/ledger-export", async (string month, string format,
             WebWorkspaceContext workspace, WebStoreClient client) =>

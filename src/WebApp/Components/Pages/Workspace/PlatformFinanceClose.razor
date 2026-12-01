@@ -71,7 +71,59 @@
                 {
                     <p class="workspace-muted">数据来源：@source</p>
                 }
-                <p class="workspace-muted">损益按自然月汇总，净收益等于收入减成本，服务费率上限 3%。导入、月结确认、发布和重开在公开账本后台办理。</p>
+                <p class="workspace-muted">损益按自然月汇总，净收益等于收入减成本，服务费率上限 3%。</p>
+                @if (data.State is "empty" or "open" or "closed")
+                {
+                    <details>
+                        <summary>导入损益明细</summary>
+                        <form method="post" action="/maintenance/platform-finance/close/import">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="Month" value="@data.Month" />
+                            <p><label>来源批次 <input name="SourceReference" maxlength="200" required /></label></p>
+                            <p><label>每行填写「收入,金额」或「成本,金额」<br />
+                                <textarea name="Lines" rows="6" maxlength="350000" required></textarea>
+                            </label></p>
+                            <p>同一来源批次重新导入会替换该批明细。明细变更后需重新月结。</p>
+                            <p><label><input type="checkbox" name="Confirmed" value="true" required /> 我已核对月份、批次和金额</label></p>
+                            <button type="submit" class="workspace-button">导入明细</button>
+                        </form>
+                    </details>
+                }
+                @if (data.State == "open")
+                {
+                    <form method="post" action="/maintenance/platform-finance/close/close">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="Month" value="@data.Month" />
+                        <p><label>已导入的来源批次 <input name="SourceReference" maxlength="200" required /></label></p>
+                        <p><label>覆盖店铺数 <input name="CoveredShops" type="number" min="0" step="1" required /></label></p>
+                        <p><label>应覆盖店铺数 <input name="EligibleShops" type="number" min="0" step="1" required /></label></p>
+                        <p><label>服务费率（%） <input name="FeePercent" type="number" min="0" max="3" step="0.0001" required /></label></p>
+                        <p><label><input type="checkbox" name="Confirmed" value="true" required /> 我已核对当月损益、店铺数和费率</label></p>
+                        <button type="submit" class="workspace-button">确认月结</button>
+                    </form>
+                }
+                @if (data.State == "closed")
+                {
+                    <form method="post" action="/maintenance/platform-finance/close/publish">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="Month" value="@data.Month" />
+                        <p><label><input type="checkbox" name="Confirmed" value="true" required /> 我已核对月结结果并确认发布</label></p>
+                        <button type="submit" class="workspace-button">发布账本</button>
+                    </form>
+                }
+                @if (data.State == "published")
+                {
+                    <details>
+                        <summary>重开已发布月份</summary>
+                        <form method="post" action="/maintenance/platform-finance/close/reopen">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="Month" value="@data.Month" />
+                            <p><label>重开原因 <input name="Reason" maxlength="1000" required /></label></p>
+                            <p><label><input type="checkbox" name="Confirmed" value="true" required /> 我确认撤回当月已发布账本</label></p>
+                            <button type="submit" class="workspace-button">确认重开</button>
+                        </form>
+                    </details>
+                }
             }
         }
     </section>
