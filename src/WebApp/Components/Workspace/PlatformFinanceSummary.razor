@@ -3,67 +3,219 @@
 @using Microsoft.AspNetCore.Authentication
 @inject WebWorkspaceClient Client
 
-<section class="workspace-panel platform-finance-summary" id="finance-summary">
-    @if (ShowHeading) { <h2>财务工作台</h2> }
+<section class="workspace-panel platform-finance-summary@(WorkbenchLayout ? " finance-workbench" : "")" id="finance-summary">
+    @if (ShowHeading)
+    {
+        <div class="finance-wb-head">
+            <h2>财务工作台</h2>
+            @if (WorkbenchLayout && error is null && report is { } headData && accounting is not null)
+            {
+                <form class="finance-wb-month" action="@FormAction" method="get">
+                    <label>财务月份 <input name="month" type="month" value="@headData.Month" min="2000-01" max="@CurrentMonth" required /></label>
+                    <button class="workspace-button" type="submit">查询</button>
+                </form>
+            }
+        </div>
+    }
     else { <h2>平台财务摘要</h2> }
     @if (error is not null) { <p class="workspace-alert" role="alert">@error</p> }
     else if (report is { } data && accounting is { } ledger)
     {
-        <div class="finance-controls">
-            <form action="@FormAction" method="get">
-                <label>财务月份 <input name="month" type="month" value="@data.Month" min="2000-01" max="@CurrentMonth" required /></label>
-                <button class="workspace-button" type="submit">查询</button>
-            </form>
-            <a href="@($"{FinanceRoot}/billing?month={data.Month}")">收费与出账</a>
-            <a href="@($"{FinanceRoot}/reconciliation?month={data.Month}")">对账与凭证</a>
-        </div>
-        <p class="workspace-muted">金额单位为元。开店数量、注册用户数为截至所选月末的累计数；实收按所选账单月份统计。</p>
-        @if (opening is { } book)
+        @if (WorkbenchLayout)
         {
-            <p role="status">
-                <strong>@(book.Record?.Confirmed == true ? "平台财务期初已确认" : book.Record is not null ? "期初草稿待确认" : "期初待办理")</strong>
-                · 签约主体 @(book.LegalName ?? "待确认")
-                · 总部银行账户 @(ledger.Header.BankAccounts.Length) 个
-            </p>
-            @if (book.Record?.Confirmed != true)
+            var openingConfirmed = opening?.Record?.Confirmed == true;
+            var discrepancyCount = ledger.Totals.Discrepancies;
+            var balanceMismatch = ledger.Totals.LedgerBalance != ledger.Totals.Outstanding - ledger.Totals.CustomerCredit + ledger.Totals.GroupBuyingOutstanding;
+            var consistent = discrepancyCount == 0 && !balanceMismatch;
+            <section class="finance-wb-conclusion" aria-label="建账进度与对账结论">
+                <p class="finance-wb-progress">
+                    <strong>@(openingConfirmed ? "平台财务期初已确认" : opening?.Record is not null ? "期初草稿待确认" : "期初待办理")</strong>
+                    · 签约主体 @(opening?.LegalName ?? "待确认")
+                    · 总部银行账户 @(ledger.Header.BankAccounts.Length) 个
+                    @if (!openingConfirmed)
+                    {
+                        <a class="workspace-button" href="@($"{FinanceRoot}/books#book-opening")">@(opening?.Record is null ? "开始办理建账与期初" : "继续办理期初")</a>
+                    }
+                </p>
+                @if (consistent)
+                {
+                    <p class="finance-wb-verdict ok" role="status">本月收费单据与账套凭证金额一致。</p>
+                }
+                else
+                {
+                    <p class="finance-wb-verdict warn" role="alert">@(discrepancyCount > 0 ? $"发现 {discrepancyCount} 项凭证与账单金额或余额差异。" : "应收账款净余额与未收、商户贷方及集采未收不一致。")<a href="@($"{FinanceRoot}/reconciliation?month={data.Month}")">核对对账与凭证</a></p>
+                }
+                <p class="workspace-muted">金额单位为元。开店数量、注册用户数为截至所选月末的累计数；实收按所选账单月份统计。</p>
+            </section>
+
+            <div class="finance-wb-groups">
+                <section class="finance-wb-group" aria-labelledby="wb-billing-heading">
+                    <h3 id="wb-billing-heading">本月收费</h3>
+                    <dl class="finance-wb-metrics">
+                        <div><dt>计费营收</dt><dd>@Money(data.Total.NetSales)</dd></div>
+                        <div><dt>预计收费</dt><dd>@Money(data.Total.Estimated)</dd></div>
+                        <div><dt>应收</dt><dd>@Money(data.Total.Receivable)</dd></div>
+                        <div><dt>实收</dt><dd>@Money(data.Total.Received)</dd></div>
+                        <div><dt>未收</dt><dd>@Money(data.Total.Outstanding)</dd></div>
+                        @if (ledger.Totals.CustomerCredit > 0)
+                        {
+                            <div><dt>商户贷方余额</dt><dd>@Money(ledger.Totals.CustomerCredit)</dd></div>
+                        }
+                    </dl>
+                </section>
+                <section class="finance-wb-group" aria-labelledby="wb-scale-heading">
+                    <h3 id="wb-scale-heading">平台规模</h3>
+                    <dl class="finance-wb-metrics">
+                        <div><dt>开店数量</dt><dd>@data.Total.OpenedShops</dd></div>
+                        <div><dt>注册用户数</dt><dd>@data.Total.RegisteredCustomers</dd></div>
+                    </dl>
+                </section>
+                <section class="finance-wb-group" aria-labelledby="wb-groupbuy-heading">
+                    <h3 id="wb-groupbuy-heading">集采服务费</h3>
+                    <dl class="finance-wb-metrics">
+                        <div><dt>应收</dt><dd>@Money(ledger.Totals.GroupBuyingReceivable)</dd></div>
+                        <div><dt>实收</dt><dd>@Money(ledger.Totals.GroupBuyingReceived)</dd></div>
+                        <div><dt>未收</dt><dd>@Money(ledger.Totals.GroupBuyingOutstanding)</dd></div>
+                    </dl>
+                </section>
+            </div>
+
+            var todoItems = new (string Label, string Value, string Href)[]
             {
-                <p><a class="workspace-button" href="@($"{FinanceRoot}/books#book-opening")">@(book.Record is null ? "开始办理建账与期初" : "继续办理期初")</a></p>
-            }
-        }
-        <dl class="finance-totals" aria-label="平台财务摘要统计">
-            <div><dt>开店数量</dt><dd>@data.Total.OpenedShops</dd></div>
-            <div><dt>注册用户数</dt><dd>@data.Total.RegisteredCustomers</dd></div>
-            <div><dt>计费营收</dt><dd>@Money(data.Total.NetSales)</dd></div>
-            <div><dt>预计收费</dt><dd>@Money(data.Total.Estimated)</dd></div>
-            <div><dt>应收</dt><dd>@Money(data.Total.Receivable)</dd></div>
-            <div><dt>实收</dt><dd>@Money(data.Total.Received)</dd></div>
-            <div><dt>未收</dt><dd>@Money(data.Total.Outstanding)</dd></div>
-            <div><dt>待出账店铺</dt><dd>@PendingBills</dd></div>
-            <div><dt>待确认工具费</dt><dd>@data.Total.MissingToolStatus</dd></div>
-            <div><dt>销售待核对</dt><dd>@data.Total.MissingSales</dd></div>
-            <div><dt>集采服务费未收</dt><dd>@Money(ledger.Totals.GroupBuyingOutstanding)</dd></div>
-            <div><dt>历史到账待归集</dt><dd>@ledger.Totals.LegacyReceipts</dd></div>
-        </dl>
-        @if (data.Total.ChangedBillingBases > 0)
-        {
-            <p role="status">有 @data.Total.ChangedBillingBases 家店出账后营收发生变化，请核对账单是否需要红冲重开。</p>
-        }
-        @if (ledger.Totals.Discrepancies > 0)
-        {
-            <p class="workspace-alert" role="alert">发现 @ledger.Totals.Discrepancies 项凭证与账单金额或余额差异，请核对明细。</p>
+                ("待确认工具费", $"{data.Total.MissingToolStatus} 家", $"{FinanceRoot}/billing?month={data.Month}"),
+                ("销售待核对", $"{data.Total.MissingSales} 家", $"{FinanceRoot}/billing?month={data.Month}"),
+                ("待出账店铺", $"{PendingBills} 家", $"{FinanceRoot}/billing?month={data.Month}"),
+                ("出账后营收变化", $"{data.Total.ChangedBillingBases} 家", $"{FinanceRoot}/billing?month={data.Month}"),
+                ("历史到账待归集", $"{ledger.Totals.LegacyReceipts} 笔", $"{FinanceRoot}/receipts?month={data.Month}"),
+                ("凭证差异", $"{discrepancyCount} 项", $"{FinanceRoot}/reconciliation?month={data.Month}")
+            };
+            <section class="finance-wb-group" aria-labelledby="wb-todo-heading">
+                <h3 id="wb-todo-heading">本月待办</h3>
+                @if (todoItems.All(item => item.Value.StartsWith("0 ", StringComparison.Ordinal)))
+                {
+                    <p class="workspace-muted" role="status">本月暂无待办：工具费依据齐全，没有待出账店铺，历史到账已归集，凭证无差异。</p>
+                }
+                else
+                {
+                    <ul class="finance-wb-todos">
+                        @foreach (var item in todoItems.Where(item => !item.Value.StartsWith("0 ", StringComparison.Ordinal)))
+                        {
+                            <li><span class="todo-label">@item.Label</span><strong>@item.Value</strong><a href="@item.Href">去处理</a></li>
+                        }
+                    </ul>
+                }
+            </section>
+
+            var flowItems = new (string Title, string Description, string Href)[]
+            {
+                ("建账与期初", "确认签约主体、登记总部银行账户、办理期初余额。", $"{FinanceRoot}/books"),
+                ("收费与出账", "逐店核对收费依据，确认出账形成应收。", $"{FinanceRoot}/billing?month={data.Month}"),
+                ("收款与核销", "银行到账后核销账单，归集历史到账。", $"{FinanceRoot}/receipts?month={data.Month}"),
+                ("支出与责任中心", "登记总部已付支出，查看各责任中心汇总。", $"{FinanceRoot}/expenses?month={data.Month}"),
+                ("对账与凭证", "核对账、单、款是否一致，查看科目与凭证。", $"{FinanceRoot}/reconciliation?month={data.Month}"),
+                ("月结与账本", "核对月度损益状态，导出已发布账本。", $"{FinanceRoot}/close?month={data.Month}")
+            };
+            <nav class="finance-wb-flow" aria-label="财务子项">
+                @for (var i = 0; i < flowItems.Length; i++)
+                {
+                    var item = flowItems[i];
+                    <a class="finance-wb-step" href="@item.Href">
+                        <span class="step-index" aria-hidden="true">@(i + 1)</span>
+                        <span class="step-title">@item.Title</span>
+                        <span class="step-desc">@item.Description</span>
+                    </a>
+                }
+            </nav>
+
+            <section class="finance-wb-vouchers" aria-labelledby="wb-vouchers-heading">
+                <h3 id="wb-vouchers-heading">最近凭证</h3>
+                @if (ledger.Vouchers.Length == 0)
+                {
+                    <p class="workspace-muted">所选月份暂无凭证。</p>
+                }
+                else
+                {
+                    <div class="finance-scroll" tabindex="0" aria-label="最近凭证">
+                        <table>
+                            <thead><tr><th scope="col">凭证</th><th scope="col">过账日</th><th scope="col">店铺</th><th scope="col">业务</th><th scope="col">金额</th></tr></thead>
+                            <tbody>
+                                @foreach (var voucher in ledger.Vouchers.Take(10))
+                                {
+                                    var bill = voucher.Kind == "bill";
+                                    var procurement = voucher.CampaignId.HasValue;
+                                    <tr>
+                                        <th scope="row">PFV-@voucher.Id</th>
+                                        <td>@voucher.PostingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                                        <td>@voucher.ShopName</td>
+                                        <td>@(procurement ? (bill ? "集采服务费出账" : "集采服务费核销") : (bill ? "收费出账" : "到账核销"))</td>
+                                        <td>@Money(bill ? (procurement ? voucher.GroupBuyingFee : voucher.TransactionFee + voucher.ToolFee) : voucher.CashAmount)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="finance-wb-more"><a href="@($"{FinanceRoot}/reconciliation?month={data.Month}#vouchers")">查看全部凭证与对账</a></p>
+                }
+            </section>
         }
         else
         {
-            <p class="workspace-muted" role="status">收费单据与账套凭证金额一致。</p>
+            <div class="finance-controls">
+                <form action="@FormAction" method="get">
+                    <label>财务月份 <input name="month" type="month" value="@data.Month" min="2000-01" max="@CurrentMonth" required /></label>
+                    <button class="workspace-button" type="submit">查询</button>
+                </form>
+                <a href="@($"{FinanceRoot}/billing?month={data.Month}")">收费与出账</a>
+                <a href="@($"{FinanceRoot}/reconciliation?month={data.Month}")">对账与凭证</a>
+            </div>
+            <p class="workspace-muted">金额单位为元。开店数量、注册用户数为截至所选月末的累计数；实收按所选账单月份统计。</p>
+            @if (opening is { } book)
+            {
+                <p role="status">
+                    <strong>@(book.Record?.Confirmed == true ? "平台财务期初已确认" : book.Record is not null ? "期初草稿待确认" : "期初待办理")</strong>
+                    · 签约主体 @(book.LegalName ?? "待确认")
+                    · 总部银行账户 @(ledger.Header.BankAccounts.Length) 个
+                </p>
+                @if (book.Record?.Confirmed != true)
+                {
+                    <p><a class="workspace-button" href="@($"{FinanceRoot}/books#book-opening")">@(book.Record is null ? "开始办理建账与期初" : "继续办理期初")</a></p>
+                }
+            }
+            <dl class="finance-totals" aria-label="平台财务摘要统计">
+                <div><dt>开店数量</dt><dd>@data.Total.OpenedShops</dd></div>
+                <div><dt>注册用户数</dt><dd>@data.Total.RegisteredCustomers</dd></div>
+                <div><dt>计费营收</dt><dd>@Money(data.Total.NetSales)</dd></div>
+                <div><dt>预计收费</dt><dd>@Money(data.Total.Estimated)</dd></div>
+                <div><dt>应收</dt><dd>@Money(data.Total.Receivable)</dd></div>
+                <div><dt>实收</dt><dd>@Money(data.Total.Received)</dd></div>
+                <div><dt>未收</dt><dd>@Money(data.Total.Outstanding)</dd></div>
+                <div><dt>待出账店铺</dt><dd>@PendingBills</dd></div>
+                <div><dt>待确认工具费</dt><dd>@data.Total.MissingToolStatus</dd></div>
+                <div><dt>销售待核对</dt><dd>@data.Total.MissingSales</dd></div>
+                <div><dt>集采服务费未收</dt><dd>@Money(ledger.Totals.GroupBuyingOutstanding)</dd></div>
+                <div><dt>历史到账待归集</dt><dd>@ledger.Totals.LegacyReceipts</dd></div>
+            </dl>
+            @if (data.Total.ChangedBillingBases > 0)
+            {
+                <p role="status">有 @data.Total.ChangedBillingBases 家店出账后营收发生变化，请核对账单是否需要红冲重开。</p>
+            }
+            @if (ledger.Totals.Discrepancies > 0)
+            {
+                <p class="workspace-alert" role="alert">发现 @ledger.Totals.Discrepancies 项凭证与账单金额或余额差异，请核对明细。</p>
+            }
+            else
+            {
+                <p class="workspace-muted" role="status">收费单据与账套凭证金额一致。</p>
+            }
+            <nav class="finance-controls" aria-label="财务子项">
+                <a href="@($"{FinanceRoot}/books")">建账与期初</a>
+                <a href="@($"{FinanceRoot}/billing?month={data.Month}")">收费与出账</a>
+                <a href="@($"{FinanceRoot}/receipts?month={data.Month}")">收款与核销</a>
+                <a href="@($"{FinanceRoot}/expenses?month={data.Month}")">支出与责任中心</a>
+                <a href="@($"{FinanceRoot}/reconciliation?month={data.Month}")">对账与凭证</a>
+                <a href="@($"{FinanceRoot}/close?month={data.Month}")">月结与账本</a>
+            </nav>
         }
-        <nav class="finance-controls" aria-label="财务子项">
-            <a href="@($"{FinanceRoot}/books")">建账与期初</a>
-            <a href="@($"{FinanceRoot}/billing?month={data.Month}")">收费与出账</a>
-            <a href="@($"{FinanceRoot}/receipts?month={data.Month}")">收款与核销</a>
-            <a href="@($"{FinanceRoot}/expenses?month={data.Month}")">支出与责任中心</a>
-            <a href="@($"{FinanceRoot}/reconciliation?month={data.Month}")">对账与凭证</a>
-            <a href="@($"{FinanceRoot}/close?month={data.Month}")">月结与账本</a>
-        </nav>
     }
     else if (report is not null)
     {
@@ -75,6 +227,7 @@
     [Parameter] public HttpContext? HttpContext { get; set; }
     [Parameter] public string? Month { get; set; }
     [Parameter] public bool ShowHeading { get; set; } = true;
+    [Parameter] public bool WorkbenchLayout { get; set; }
     [Parameter] public string FormAction { get; set; } = "/maintenance/platform-finance";
     private const string FinanceRoot = "/maintenance/platform-finance";
     private PlatformFeeReport? report;

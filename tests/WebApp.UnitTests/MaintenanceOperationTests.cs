@@ -25,10 +25,24 @@ public sealed class MaintenanceOperationTests
         Assert.Contains("/maintenance/platform-finance/billing", homeHtml);
         // The detailed fee report moved off the maintenance home.
         Assert.DoesNotContain("平台收费月报", homeHtml);
+        // The home keeps the compact summary; the grouped workbench layout belongs to the workbench page.
+        Assert.DoesNotContain("finance-wb-flow", homeHtml);
+        Assert.Contains("finance-totals", homeHtml);
 
         using var workbench = await browser.GetAsync("/maintenance/platform-finance");
         Assert.AreEqual(HttpStatusCode.OK, workbench.StatusCode);
-        Assert.Contains("财务工作台", await Html(workbench));
+        var workbenchHtml = await Html(workbench);
+        Assert.Contains("财务工作台", workbenchHtml);
+        // The workbench groups metrics, lists todos with entries, shows the flow and recent vouchers.
+        Assert.Contains("finance-wb-conclusion", workbenchHtml);
+        Assert.Contains("本月收费", workbenchHtml);
+        Assert.Contains("平台规模", workbenchHtml);
+        Assert.Contains("集采服务费", workbenchHtml);
+        Assert.Contains("本月待办", workbenchHtml);
+        Assert.Contains("finance-wb-flow", workbenchHtml);
+        Assert.Contains("/maintenance/platform-finance/expenses", workbenchHtml);
+        Assert.Contains("/maintenance/platform-finance/close", workbenchHtml);
+        Assert.Contains("最近凭证", workbenchHtml);
 
         using var books = await browser.GetAsync("/maintenance/platform-finance/books");
         Assert.AreEqual(HttpStatusCode.OK, books.StatusCode);
