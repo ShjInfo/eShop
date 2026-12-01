@@ -39,7 +39,7 @@ public sealed class BusinessOperationTests
         fields["body.lines.1.accountCode"] = "3101";
         fields["body.lines.0.summary"] = "隔离回单";
         fields["body.lines.0.debit"] = fields["body.lines.1.credit"] = "10";
-        fields["body.lines.0.credit"] = fields["body.lines.1.debit"] = "0";
+        fields["body.lines.0.credit"] = fields["body.lines.1.debit"] = "";
         var key = Guid.NewGuid();
         fields["EvidenceUpload"] = $"{key}:{Guid.Empty}";
         using var body = new MultipartFormDataContent();
@@ -61,6 +61,8 @@ public sealed class BusinessOperationTests
         Assert.AreEqual(key.ToString(), document["documentKey"]!.ToString());
         Assert.AreEqual(Convert.ToBase64String(data), document["data"]!.ToString());
         Assert.AreEqual("隔离回单", write.Body["lines"]![0]!["summary"]!.ToString());
+        Assert.AreEqual(0m, write.Body["lines"]![0]!["credit"]!.GetValue<decimal>());
+        Assert.AreEqual(0m, write.Body["lines"]![1]!["debit"]!.GetValue<decimal>());
     }
 
     [TestMethod]

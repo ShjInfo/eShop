@@ -77,6 +77,8 @@ public static class WebOperationFields
         if(f.Children.Length>0){if(f.Optional&&form[key+".__enabled"]!="true")return null;return Bind(f.Children,baseline as JsonObject??NewFields(f.Children,null),form,key);}
         if(f.Type==typeof(bool))return f.Optional&&string.IsNullOrWhiteSpace(form[key])?null:JsonValue.Create(form[key].Contains("true"));
         var text=f.Kind=="password"?form[key].ToString():form[key].ToString().Trim();if(text.Length>12000)throw new FormatException(f.Title+"内容过长。");
+        if(text.Length==0 && f.OwnerType=="ShopVoucherLineInput" && f.Name is "debit" or "credit")
+            return JsonValue.Create(0m);
         if(text.Length==0&&f.Optional)return null;
         if(f.Type==typeof(string))return JsonValue.Create(text);
         if(f.Type==typeof(Guid)&&Guid.TryParse(text,out var guid))return JsonValue.Create(guid);
