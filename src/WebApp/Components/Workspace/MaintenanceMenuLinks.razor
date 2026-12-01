@@ -2,16 +2,24 @@
     <button type="button" class="maintenance-rail-search" data-maintenance-search-open title="展开并搜索菜单" aria-label="展开并搜索菜单"><WorkspaceMenuIcon Name="search" /></button>
     <label class="maintenance-menu-search"><input type="search" placeholder="搜索菜单" aria-label="搜索维护菜单" data-maintenance-menu-search autocomplete="off" maxlength="80" /></label>
     <p class="workspace-muted maintenance-menu-empty" role="status" hidden>没有匹配的菜单</p>
-    @foreach(var group in eShop.WebApp.Services.Maintenance.WebMaintenanceCatalog.Modules.Where(m=>!m.AdminOnly||State.IsPlatformAdmin).GroupBy(m=>m.Group)){
+    @foreach(var group in eShop.WebApp.Services.Maintenance.WebMaintenanceCatalog.Modules.Where(m=>!m.AdminOnly||State.IsPlatformAdmin).Where(m=>!m.District||State.IsCommunityCaptain||State.IsPlatformAdmin).GroupBy(m=>m.Group)){
         <details class="operations-menu-group" open="@(Path=="/maintenance"||group.Any(m=>eShop.WebApp.Services.Maintenance.WebMaintenanceCatalog.IsCurrent(Path,m)))"><summary title="@group.Key" aria-label="@group.Key"><WorkspaceMenuIcon Name="@group.Key" /><span class="maintenance-menu-text">@group.Key</span></summary><div>
             @foreach(var module in group){<a href="@eShop.WebApp.Services.Maintenance.WebMaintenanceCatalog.Url(module.Key)" title="@module.Title" aria-label="@module.Title" aria-current="@(eShop.WebApp.Services.Maintenance.WebMaintenanceCatalog.IsCurrent(Path,module)?"page":null)"><WorkspaceMenuIcon Name="@module.Key" /><span class="maintenance-menu-text">@module.Title</span></a>}
         </div></details>
     }
-    @if (State.IsPlatformAdmin)
+    @if (State.IsPlatformFinance)
     {
-        <a href="/maintenance/platform-finance" title="平台财务" aria-label="平台财务" aria-current="@(Path=="/maintenance/platform-finance"?"page":null)"><WorkspaceMenuIcon Name="财务管理" /><span class="maintenance-menu-text">平台财务</span></a>
+        <details class="operations-menu-group" open="@(FinanceMenus.Any(menu => menu.Path == Path))">
+            <summary title="平台财务" aria-label="平台财务"><WorkspaceMenuIcon Name="财务管理" /><span class="maintenance-menu-text">平台财务</span></summary>
+            <div>
+                @foreach (var menu in FinanceMenus)
+                {
+                    <a href="@menu.Path" title="@menu.Title" aria-label="@menu.Title" aria-current="@(Path==menu.Path?"page":null)"><WorkspaceMenuIcon Name="@menu.Icon" /><span class="maintenance-menu-text">@menu.Title</span></a>
+                }
+            </div>
+        </details>
     }
-    @if (State.CanMaintain)
+    @if (State.IsPlatformAdmin || State.IsCommunityCaptain)
     {
         <a href="/maintenance/responsibility-centers" title="小区财务" aria-label="小区财务" aria-current="@(Path=="/maintenance/responsibility-centers"?"page":null)"><WorkspaceMenuIcon Name="财务管理" /><span class="maintenance-menu-text">小区财务</span></a>
     }
@@ -26,4 +34,14 @@
     [Parameter,EditorRequired]public WebWorkspace State{get;set;}=default!;
     [Parameter]public string Path{get;set;}="";
     private bool IsCommunityPage=>Path=="/maintenance/map-promotion-policy"||Path.StartsWith("/maintenance/community/",StringComparison.Ordinal);
+    private static readonly (string Path,string Title,string Icon)[] FinanceMenus =
+    [
+        ("/maintenance/platform-finance","财务工作台","activities"),
+        ("/maintenance/platform-finance/books","建账与期初","agreement"),
+        ("/maintenance/platform-finance/billing","收费与出账","订单管理"),
+        ("/maintenance/platform-finance/receipts","收款与核销","currencies"),
+        ("/maintenance/platform-finance/expenses","支出与责任中心","小区管理"),
+        ("/maintenance/platform-finance/reconciliation","对账与凭证","logs"),
+        ("/maintenance/platform-finance/close","月结与账本","财务管理")
+    ];
 }

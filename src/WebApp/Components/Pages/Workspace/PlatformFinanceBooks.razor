@@ -1,0 +1,112 @@
+@page "/maintenance/platform-finance/books"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using eShop.PlatformBilling
+@using Microsoft.AspNetCore.Authentication
+@inject WebWorkspaceContext Workspace
+@inject WebWorkspaceClient Client
+
+<PageTitle>建账与期初 | 街商汇</PageTitle>
+<div class="workspace-page platform-finance">
+    <section class="workspace-panel">
+        <h2>建账与期初</h2>
+        <p class="workspace-muted">先确认实际签约主体，再登记总部收款账户，最后办理开账日和期初余额。期初确认后不能覆盖；如需更正，按平台财务的红冲与重开规则处理。</p>
+        @if (!state.IsPlatformFinance)
+        {
+            <p role="alert" class="workspace-alert">@(state.MaintenanceError ?? "当前账号没有平台财务权限。")</p>
+        }
+        else if (error is not null)
+        {
+            <p role="alert" class="workspace-alert">@error</p>
+        }
+        else if (header is { } data)
+        {
+            <section id="book-subject" class="finance-step" aria-labelledby="book-subject-heading">
+                <h3 id="book-subject-heading">1. 哪家公司作为签约主体？</h3>
+                @if (data.LegalName is { } legalName)
+                {
+                    <p><strong>已确认</strong> · @legalName</p>
+                }
+                else if (state.IsPlatformAdmin)
+                {
+                    <p>待确认。请按实际签约资料填写公司全称，确认后可登记该公司的银行账户和办理期初。</p>
+                    <form action="/maintenance/platform-finance/setup" method="post" class="operation-form" data-enhance="false">
+                        <AntiforgeryToken />
+                        <label>实际签约公司全称 <input name="LegalName" maxlength="160" required /></label>
+                        <label><input name="Confirmed" type="checkbox" value="true" required /> 已核对实际签约主体</label>
+                        <button class="workspace-button" type="submit">确认签约主体</button>
+                    </form>
+                }
+                else
+                {
+                    <p>待平台管理员确认实际签约主体。平台财务岗位可查看，但不能代确认。</p>
+                }
+            </section>
+
+            <section id="book-bank" class="finance-step" aria-labelledby="book-bank-heading">
+                <h3 id="book-bank-heading">2. 用哪个银行账户收款？</h3>
+                @if (data.LegalName is { } bankOwner)
+                {
+                    @if (data.BankAccounts.Length > 0)
+                    {
+                        <p><strong>已登记 @data.BankAccounts.Length 个总部银行账户</strong></p>
+                        <ul>@foreach (var bank in data.BankAccounts) { <li>@bank.Label</li> }</ul>
+                    }
+                    else
+                    {
+                        <p>待登记。登记总部实际收付款账户后，可用该账户核销到账或登记已付支出。</p>
+                    }
+                    @if (state.IsPlatformAdmin)
+                    {
+                        <details open="@(data.BankAccounts.Length == 0)">
+                            <summary>登记银行账户</summary>
+                            <form action="/maintenance/platform-finance/setup" method="post" class="operation-form" data-enhance="false">
+                                <AntiforgeryToken />
+                                <input type="hidden" name="LegalName" value="@bankOwner" />
+                                <label>平台银行账户简称 <input name="BankLabel" maxlength="80" required placeholder="开户行简称和账户尾号" /></label>
+                                <label><input name="Confirmed" type="checkbox" value="true" required /> 已核对账户属于 @bankOwner</label>
+                                <button class="workspace-button" type="submit">保存银行账户</button>
+                            </form>
+                        </details>
+                    }
+                }
+                else
+                {
+                    <p>先确认签约主体，再登记该公司的实际收款账户。</p>
+                }
+            </section>
+
+            <div id="book-opening" class="finance-step finance-opening-step">
+                <PlatformOpeningPanel HttpContext="@HttpContext" Edit="@state.IsPlatformAdmin" />
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+    private WebWorkspace state = new();
+    private PlatformFeeAccountingHeader? header;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        state = await Workspace.GetAsync();
+        if (!state.IsPlatformFinance)
+        {
+            if (HttpContext?.Response.HasStarted == false)
+                HttpContext.Response.StatusCode = state.MaintenanceError is null ? 403 : 503;
+            return;
+        }
+        if (HttpContext is null) { error = "暂时无法核验平台财务会话。"; return; }
+        try
+        {
+            var token = await HttpContext.GetTokenAsync("access_token");
+            if (string.IsNullOrWhiteSpace(token)) { error = "请重新登录后查看建账与期初。"; return; }
+            header = await Client.PlatformFeeAccountingHeaderAsync(token, HttpContext.RequestAborted);
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        { error = "建账资料暂不可用，请稍后刷新。"; }
+    }
+}

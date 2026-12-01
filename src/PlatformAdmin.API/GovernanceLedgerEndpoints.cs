@@ -16,6 +16,7 @@ internal static partial class GovernanceLedgerEndpoints
         ledger.MapGet("", QueryAsync);
         ledger.MapGet("/export", QueryAsync);
         MapCloseEndpoints(ledger);
+        MapLedgerStatus(ledger);
     }
 
     private static async Task<IResult> QueryAsync(HttpContext context, IConfiguration configuration, string month,

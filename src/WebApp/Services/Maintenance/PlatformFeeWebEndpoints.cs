@@ -9,6 +9,9 @@ namespace eShop.WebApp.Services.Maintenance;
 
 internal static class PlatformFeeWebEndpoints
 {
+    private const string FinanceRoot = "/maintenance/platform-finance";
+    private static bool CanFinance(WebWorkspace state) => state.IsPlatformAdmin || state.IsPlatformFinance;
+
     internal static void MapPlatformFeeWeb(this WebApplication app)
     {
         app.MapPost("/maintenance/platform-finance/expenses",
@@ -46,7 +49,7 @@ internal static class PlatformFeeWebEndpoints
         {
             try { await antiforgery.ValidateRequestAsync(http); }
             catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新后重新核对。"); }
-            if (!(await workspace.GetAsync()).IsPlatformAdmin) return Results.Forbid();
+            if (!CanFinance(await workspace.GetAsync())) return Results.Forbid();
             if (!DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var period))
                 return Results.BadRequest("统计月份无效。");
             var form = await http.Request.ReadFormAsync(http.RequestAborted);
@@ -64,11 +67,13 @@ internal static class PlatformFeeWebEndpoints
             try
             {
                 await client.MaintenanceAsync($"api/platform/fee-report/{key}/{shop}", HttpMethod.Post, JsonSerializer.SerializeToNode(input));
-                return Results.LocalRedirect($"/maintenance?feeMonth={key}&feeDistrict={district}&feeShop={shop}#fee-record");
+                return Results.LocalRedirect(action == "receipt"
+                    ? $"{FinanceRoot}/receipts?month={key}&shopId={shop}#receipts"
+                    : $"{FinanceRoot}/billing?month={key}&district={district}&shopId={shop}#billing");
             }
             catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
             catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
-            { return Results.Problem("登记结果暂未确认，请返回月报核对原凭据。", statusCode: 503); }
+            { return Results.Problem("登记结果暂未确认，请返回收费办理核对原凭据。", statusCode: 503); }
         }).RequireAuthorization();
 
         app.MapPost("/maintenance/platform-finance/opening",async(HttpContext http,IAntiforgery antiforgery,
@@ -90,7 +95,7 @@ internal static class PlatformFeeWebEndpoints
                 await client.MaintenanceAsync("api/platform/fee-report/accounting/opening",HttpMethod.Post,
                     JsonSerializer.SerializeToNode(new PlatformOpeningInput(revision,date,amounts[0],amounts[1],amounts[2],
                         amounts[3],amounts[4],amounts[5],amounts[6],confirm)));
-                return Results.LocalRedirect("/maintenance/platform-finance#platform-opening");
+                return Results.LocalRedirect($"{FinanceRoot}/books#book-opening");
             }catch(WebWorkspaceException error){return Results.Problem(error.Message,statusCode:(int)error.Status);}
             catch(Exception error)when(error is HttpRequestException or TaskCanceledException){
                 return Results.Problem("保存结果暂未确认，请返回财务期初记录核对后重试。",statusCode:503);
@@ -108,11 +113,12 @@ internal static class PlatformFeeWebEndpoints
             try
             {
                 await client.MaintenanceAsync("api/platform/fee-report/accounting/setup", HttpMethod.Post, JsonSerializer.SerializeToNode(input));
-                return Results.LocalRedirect("/maintenance/platform-finance#fee-account-setup");
+                return Results.LocalRedirect(string.IsNullOrWhiteSpace(input.BankLabel)
+                    ? $"{FinanceRoot}/books#book-subject" : $"{FinanceRoot}/books#book-bank");
             }
             catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
             catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
-            { return Results.Problem("登记结果暂未确认，请返回平台财务核对。", statusCode: 503); }
+            { return Results.Problem("登记结果暂未确认，请返回建账与期初核对。", statusCode: 503); }
         }).RequireAuthorization();
 
         app.MapPost("/maintenance/platform-finance/group-buying/{campaignId:long}/{shopId:int}/receipt", async (
@@ -120,7 +126,7 @@ internal static class PlatformFeeWebEndpoints
         {
             try { await antiforgery.ValidateRequestAsync(http); }
             catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新后重新核对。"); }
-            if (!(await workspace.GetAsync()).IsPlatformAdmin) return Results.Forbid();
+            if (!CanFinance(await workspace.GetAsync())) return Results.Forbid();
             var form = await http.Request.ReadFormAsync(http.RequestAborted);
             if (form["Confirmed"] != "true" || !DateOnly.TryParseExact(form["ReceiptDate"], "yyyy-MM-dd", CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out var date) || !long.TryParse(form["BankAccountId"], NumberStyles.None,
@@ -133,11 +139,75 @@ internal static class PlatformFeeWebEndpoints
             {
                 await client.MaintenanceAsync($"api/platform/fee-report/accounting/group-buying/{campaignId}/{shopId}/receipt",
                     HttpMethod.Post, JsonSerializer.SerializeToNode(input));
-                return Results.LocalRedirect($"/maintenance/platform-finance?month={month}&shopId={shopId}#fee-vouchers");
+                return Results.LocalRedirect($"{FinanceRoot}/receipts?month={month}&shopId={shopId}#group-buying");
             }
             catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
             catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
-            { return Results.Problem("登记结果暂未确认，请返回平台财务核对原凭据。", statusCode: 503); }
+            { return Results.Problem("登记结果暂未确认，请返回收款与核销核对原凭据。", statusCode: 503); }
+        }).RequireAuthorization();
+
+        app.MapPost("/maintenance/platform-finance/bills/{month}/{shopId:int}/reverse", async (string month, int shopId,
+            HttpContext http, IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
+        {
+            try { await antiforgery.ValidateRequestAsync(http); }
+            catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新后重新核对。"); }
+            if (!CanFinance(await workspace.GetAsync())) return Results.Forbid();
+            if (!DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var period))
+                return Results.BadRequest("账单月份无效。");
+            var form = await http.Request.ReadFormAsync(http.RequestAborted);
+            if (form["Confirmed"] != "true") return Results.BadRequest("请核对红冲原因后确认。");
+            var key = period.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+            try
+            {
+                await client.MaintenanceAsync($"api/platform/fee-report/accounting/bills/{key}/{shopId}/reverse", HttpMethod.Post,
+                    JsonSerializer.SerializeToNode(new PlatformFeeReversalRequest(form["Reason"].ToString())));
+                return Results.LocalRedirect($"{FinanceRoot}/billing?month={key}&shopId={shopId}#billing");
+            }
+            catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+            catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+            { return Results.Problem("红冲结果暂未确认，请返回收费与出账核对原账单。", statusCode: 503); }
+        }).RequireAuthorization();
+
+        app.MapPost("/maintenance/platform-finance/legacy-receipts/{voucherId:long}/allocate", async (long voucherId,            HttpContext http, IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
+        {
+            try { await antiforgery.ValidateRequestAsync(http); }
+            catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新后重新核对。"); }
+            // Old receipts are reclassified into a bank account by the platform owner only.
+            if (!(await workspace.GetAsync()).IsPlatformAdmin) return Results.Forbid();
+            var form = await http.Request.ReadFormAsync(http.RequestAborted);
+            var month = form["Month"].ToString();
+            if (form["Confirmed"] != "true"
+                || !DateOnly.TryParseExact(form["ValueDate"], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var valueDate)
+                || !long.TryParse(form["BankAccountId"], NumberStyles.None, CultureInfo.InvariantCulture, out var bankId))
+                return Results.BadRequest("请核对银行账户、入账日期和归集依据。");
+            try
+            {
+                await client.MaintenanceAsync($"api/platform/fee-report/accounting/legacy-receipts/{voucherId}/allocate", HttpMethod.Post,
+                    JsonSerializer.SerializeToNode(new PlatformLegacyReceiptAllocation(bankId, valueDate, form["Reason"].ToString())));
+                return Results.LocalRedirect($"{FinanceRoot}/receipts?month={month}#legacy");
+            }
+            catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+            catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+            { return Results.Problem("归集结果暂未确认，请返回收款与核销核对原凭据。", statusCode: 503); }
+        }).RequireAuthorization();
+
+        // Published ledger downloads use the signed-in administrator session, never an anonymous API URL.
+        app.MapGet("/maintenance/platform-finance/ledger-export", async (string month, string format,
+            WebWorkspaceContext workspace, WebStoreClient client) =>
+        {
+            if (!(await workspace.GetAsync()).IsPlatformAdmin) return Results.Forbid();
+            if (format is not ("csv" or "pdf") || !DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+                return Results.BadRequest();
+            try
+            {
+                var (bytes, mime) = await client.MaintenanceFileAsync(
+                    $"api/governance/ledger/export?month={Uri.EscapeDataString(month)}&format={format}");
+                return Results.File(bytes, mime, $"platform-ledger-{month}.{format}");
+            }
+            catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+            catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+            { return Results.Problem("账本导出暂不可用，请稍后重试。", statusCode: 503); }
         }).RequireAuthorization();
     }
 
@@ -164,7 +234,7 @@ internal static class PlatformFeeWebEndpoints
                 HttpMethod.Post, JsonSerializer.SerializeToNode(input));
             return Results.LocalRedirect(districtId.HasValue
                 ? $"/maintenance/responsibility-centers?month={month}#expenses"
-                : $"/maintenance/platform-finance?month={month}#headquarters-expenses");
+                : $"{FinanceRoot}/expenses?month={month}#headquarters");
         }
         catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException)

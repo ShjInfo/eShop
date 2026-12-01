@@ -1,0 +1,253 @@
+@page "/maintenance/platform-finance/receipts"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using System.Globalization
+@using eShop.PlatformBilling
+@using Microsoft.AspNetCore.Authentication
+@inject WebWorkspaceContext Workspace
+@inject WebWorkspaceClient Client
+
+<PageTitle>收款与核销 | 街商汇</PageTitle>
+<div class="workspace-page platform-finance">
+    <section class="workspace-panel">
+        <h2>收款与核销</h2>
+        @if (!state.IsPlatformFinance)
+        {
+            <p role="alert" class="workspace-alert">@(state.MaintenanceError ?? "当前账号没有平台财务权限。")</p>
+        }
+        else if (error is not null)
+        {
+            <p role="alert" class="workspace-alert">@error</p>
+        }
+        else if (report is { } data && accounting is { } ledger)
+        {
+            <div class="finance-controls">
+                <form action="/maintenance/platform-finance/receipts" method="get">
+                    <label>账单月份 <input name="month" type="month" value="@data.Month" min="2000-01" max="@CurrentMonth" required /></label>
+                    @if (ShopId is { } shop) { <input type="hidden" name="shopId" value="@shop" /> }
+                    <button class="workspace-button" type="submit">查询</button>
+                </form>
+                <a href="@($"/maintenance/platform-finance/billing?month={data.Month}")">收费与出账</a>
+                <a href="@($"/maintenance/platform-finance/reconciliation?month={data.Month}")">对账与凭证</a>
+                @if (ShopId.HasValue) { <a href="@($"/maintenance/platform-finance/receipts?month={data.Month}")">查看全平台</a> }
+            </div>
+            <p class="workspace-muted">金额单位为元。到账按银行实际流水登记；同一账户的同一流水只能核销一次，可分次核销，金额不能超过该账单未收。已有到账的账单不能红冲。</p>
+            @if (BankAccounts.Length == 0)
+            {
+                <p class="workspace-alert" role="alert">尚未登记总部银行账户，暂不能登记到账。请先<a href="/maintenance/platform-finance/books#book-bank">登记银行账户</a>。</p>
+            }
+
+            <section id="receipts" aria-labelledby="receipts-heading">
+                <h3 id="receipts-heading">交易服务费与工具费待核销</h3>
+                @if (Bills.Length == 0)
+                {
+                    <p class="workspace-muted">所选月份没有未收的平台收费账单。</p>
+                }
+                else
+                {
+                    <div class="finance-scroll" tabindex="0" aria-label="平台收费待核销账单">
+                        <table>
+                            <thead><tr><th scope="col">小区</th><th scope="col">店铺</th><th scope="col">账单</th><th scope="col">出账日</th><th scope="col">应收</th><th scope="col">已收</th><th scope="col">未收</th><th scope="col">到账登记</th></tr></thead>
+                            <tbody>
+                                @foreach (var row in Bills)
+                                {
+                                    <tr>
+                                        <td>@row.District.Name</td>
+                                        <th scope="row">@row.Shop.Name</th>
+                                        <td>@row.Shop.BillReference</td>
+                                        <td>@(row.Shop.BillDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "—")</td>
+                                        <td>@Money(row.Shop.Receivable)</td>
+                                        <td>@Money(row.Shop.Received)</td>
+                                        <td>@Money(row.Shop.Outstanding)</td>
+                                        <td>
+                                            @if (BankAccounts.Length > 0 && row.Shop.BillDate is { } billDate)
+                                            {
+                                                <details>
+                                                    <summary>登记到账</summary>
+                                                    <form action="@($"/maintenance/fee-report/{data.Month}/{row.District.DistrictId}/{row.Shop.Id}")" method="post" class="operation-form" data-enhance="false">
+                                                        <AntiforgeryToken />
+                                                        <input type="hidden" name="Action" value="receipt" />
+                                                        <PlatformBankReceiptFields Banks="BankAccounts" BillDate="billDate" Outstanding="row.Shop.Outstanding.GetValueOrDefault()" />
+                                                    </form>
+                                                </details>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="workspace-muted">已收 合计 @Money(Bills.Sum(b => b.Shop.Received)) · 未收 合计 @Money(Bills.Sum(b => b.Shop.Outstanding.GetValueOrDefault()))</p>
+                }
+            </section>
+
+            <section id="group-buying" aria-labelledby="group-buying-heading">
+                <h3 id="group-buying-heading">集采服务费待核销</h3>
+                @if (GroupBills.Length == 0)
+                {
+                    <p class="workspace-muted">所选月份没有未收的集采服务费账单。</p>
+                }
+                else
+                {
+                    <div class="finance-scroll" tabindex="0" aria-label="集采服务费待核销账单">
+                        <table>
+                            <thead><tr><th scope="col">店铺</th><th scope="col">集采账单</th><th scope="col">出账日</th><th scope="col">服务费</th><th scope="col">未收</th><th scope="col">到账登记</th></tr></thead>
+                            <tbody>
+                                @foreach (var bill in GroupBills)
+                                {
+                                    <tr>
+                                        <th scope="row">@bill.ShopName</th>
+                                        <td>@bill.Reference</td>
+                                        <td>@bill.PostingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                                        <td>@Money(bill.GroupBuyingFee)</td>
+                                        <td>@Money(bill.GroupBuyingOutstanding)</td>
+                                        <td>
+                                            @if (BankAccounts.Length > 0)
+                                            {
+                                                <details>
+                                                    <summary>登记到账</summary>
+                                                    <form action="@($"/maintenance/platform-finance/group-buying/{bill.CampaignId}/{bill.ShopId}/receipt")" method="post" class="operation-form" data-enhance="false">
+                                                        <AntiforgeryToken />
+                                                        <input type="hidden" name="Month" value="@data.Month" />
+                                                        <PlatformBankReceiptFields Banks="BankAccounts" BillDate="bill.PostingDate" Outstanding="bill.GroupBuyingOutstanding!.Value" />
+                                                    </form>
+                                                </details>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+
+            <section id="legacy" aria-labelledby="legacy-heading">
+                <h3 id="legacy-heading">历史到账待归集</h3>
+                <p class="workspace-muted">早期到账只登记了金额和日期，没有银行账户。平台管理员核对银行流水后，可把每笔到账归集到总部账户；归集后按实际账户计入银行科目，待归集笔数相应减少。</p>
+                @if (legacy.Length == 0)
+                {
+                    <p class="workspace-muted">所选月份没有历史到账记录。</p>
+                }
+                else
+                {
+                    <div class="finance-scroll" tabindex="0" aria-label="历史到账归集">
+                        <table>
+                            <thead><tr><th scope="col">店铺</th><th scope="col">流水编号</th><th scope="col">登记日期</th><th scope="col">金额</th><th scope="col">归集账户</th><th scope="col">入账日期</th><th scope="col">归集</th></tr></thead>
+                            <tbody>
+                                @foreach (var receipt in legacy)
+                                {
+                                    <tr>
+                                        <th scope="row">@receipt.ShopName</th>
+                                        <td>@receipt.Reference</td>
+                                        <td>@receipt.PostingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                                        <td>@Money(receipt.Amount)</td>
+                                        <td>@(receipt.BankLabel ?? "待归集")</td>
+                                        <td>@(receipt.ValueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "—")</td>
+                                        <td>
+                                            @if (receipt.Allocated)
+                                            {
+                                                <span class="workspace-muted">已归集</span>
+                                            }
+                                            else if (state.IsPlatformAdmin && BankAccounts.Length > 0)
+                                            {
+                                                <details>
+                                                    <summary>归集到银行账户</summary>
+                                                    <form action="@($"/maintenance/platform-finance/legacy-receipts/{receipt.Id}/allocate")" method="post" class="operation-form" data-enhance="false">
+                                                        <AntiforgeryToken />
+                                                        <input type="hidden" name="Month" value="@data.Month" />
+                                                        <label>银行账户
+                                                            <select name="BankAccountId" required>
+                                                                <option value="">请选择实际入账账户</option>
+                                                                @foreach (var bank in BankAccounts) { <option value="@bank.Id">@bank.Label</option> }
+                                                            </select>
+                                                        </label>
+                                                        <label>银行入账日期 <input name="ValueDate" type="date" min="2000-01-01" max="@Today" value="@receipt.PostingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" required /></label>
+                                                        <label>归集依据 <input name="Reason" maxlength="200" minlength="2" required placeholder="银行流水核对说明" /></label>
+                                                        <label><input name="Confirmed" type="checkbox" value="true" required /> 已核对银行流水，确认归集到所选账户</label>
+                                                        <button class="workspace-button" type="submit">确认归集</button>
+                                                    </form>
+                                                </details>
+                                            }
+                                            else if (!state.IsPlatformAdmin)
+                                            {
+                                                <span class="workspace-muted">由平台管理员归集</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        }
+    </section>
+</div>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+    [SupplyParameterFromQuery] public string? Month { get; set; }
+    [SupplyParameterFromQuery] public int? ShopId { get; set; }
+    private WebWorkspace state = new();
+    private PlatformFeeReport? report;
+    private PlatformFeeAccountingReport? accounting;
+    private PlatformFeeVoucher[] groupBills = [];
+    private PlatformLegacyReceipt[] legacy = [];
+    private PlatformFeeBankAccount[] BankAccounts = [];
+    private string? error;
+    private static string Today => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string CurrentMonth => Today[..7];
+    private static string Money(decimal value) => value.ToString("N2", CultureInfo.InvariantCulture);
+    private static string Money(decimal? value) => value?.ToString("N2", CultureInfo.InvariantCulture) ?? "—";
+    private sealed record BillRow(PlatformFeeSummary District, PlatformFeeShop Shop);
+
+    private BillRow[] Bills => report?.Districts
+        .SelectMany(district => district.Shops
+            .Where(shop => shop.BillReference is not null && shop.Outstanding is > 0)
+            .Select(shop => new BillRow(district, shop)))
+        .ToArray() ?? [];
+
+    private PlatformFeeVoucher[] GroupBills => groupBills;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        report = null;
+        accounting = null;
+        legacy = [];
+        BankAccounts = [];
+        error = null;
+        state = await Workspace.GetAsync();
+        if (!state.IsPlatformFinance)
+        {
+            if (HttpContext?.Response.HasStarted == false)
+                HttpContext.Response.StatusCode = state.MaintenanceError is null ? 403 : 503;
+            return;
+        }
+        if (HttpContext is null) { error = "暂时无法核验平台财务会话。"; return; }
+        try
+        {
+            var token = await HttpContext.GetTokenAsync("access_token");
+            if (string.IsNullOrWhiteSpace(token)) { error = "请重新登录后查看收款与核销。"; return; }
+            report = await Client.PlatformFeeReportAsync(Month, token, HttpContext.RequestAborted);
+            // Group-buying bills may sit beyond the first voucher page, so collect all pages before filtering.
+            var vouchers = new List<PlatformFeeVoucher>();
+            var page = 1;
+            PlatformFeeAccountingReport ledger;
+            do
+            {
+                ledger = await Client.PlatformFeeAccountingAsync(report.Month, ShopId, page, token, HttpContext.RequestAborted);
+                vouchers.AddRange(ledger.Vouchers);
+                page++;
+            } while (ledger.HasNextPage && page <= 40);
+            accounting = ledger;
+            groupBills = vouchers.Where(voucher => voucher.CampaignId.HasValue && voucher.GroupBuyingOutstanding is > 0).ToArray();
+            legacy = await Client.PlatformLegacyReceiptsAsync(report.Month, token, HttpContext.RequestAborted);
+            var header = await Client.PlatformFeeAccountingHeaderAsync(token, HttpContext.RequestAborted);
+            BankAccounts = header.BankAccounts;
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        { error = "收款与核销数据暂不可用，请稍后刷新。"; }
+    }
+}

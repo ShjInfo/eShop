@@ -46,7 +46,9 @@ public sealed class WebWorkspaceContext(IHttpContextAccessor accessor, WebWorksp
             BrowseShops = browseShops ?? [], OperationShops = allowedOperations,
             BrowseShop = Resolve(ShopContextKind.Browse, browseShops ?? [], browseError),
             OperationShop = Resolve(ShopContextKind.Operations, allowedOperations, operationsError),
-            IsPlatformAdmin = access?.Admin == true, IsCommunityCaptain = access?.Captain == true,
+            IsPlatformAdmin = access?.Admin == true,
+            IsPlatformFinance = access?.Admin == true || access?.Finance == true,
+            IsCommunityCaptain = access?.Captain == true,
             BrowseError = browseError, OperationsError = operationsError, MaintenanceError = maintenanceError
         };
 

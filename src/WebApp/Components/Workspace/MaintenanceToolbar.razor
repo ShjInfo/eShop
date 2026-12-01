@@ -17,7 +17,25 @@
             }
             else if (Path!="/maintenance")
             {
-                <li><span aria-current="page">@(Path switch { "/maintenance/help" => "帮助中心", "/maintenance/platform-finance" => "平台财务", "/maintenance/responsibility-centers" => "小区财务", _ => "小区街图促销规则与监督" })</span></li>
+                @if (Path.StartsWith("/maintenance/platform-finance",StringComparison.Ordinal))
+                {
+                    <li><span>平台财务</span></li>
+                    <li><span aria-current="page">@(Path switch
+                        {
+                            "/maintenance/platform-finance" => "财务工作台",
+                            "/maintenance/platform-finance/books" => "建账与期初",
+                            "/maintenance/platform-finance/billing" => "收费与出账",
+                            "/maintenance/platform-finance/receipts" => "收款与核销",
+                            "/maintenance/platform-finance/expenses" => "支出与责任中心",
+                            "/maintenance/platform-finance/reconciliation" => "对账与凭证",
+                            "/maintenance/platform-finance/close" => "月结与账本",
+                            _ => "平台财务"
+                        })</span></li>
+                }
+                else
+                {
+                    <li><span aria-current="page">@(Path switch { "/maintenance/help" => "帮助中心", "/maintenance/responsibility-centers" => "小区财务", _ => "小区街图促销规则与监督" })</span></li>
+                }
             }
         </ol>
     </nav>

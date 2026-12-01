@@ -9,31 +9,67 @@ public sealed class MaintenanceOperationTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task PlatformFinancePutsSetupQuestionsBeforeReconciliation(bool hasSubject)
+    public async Task PlatformFinanceSplitsSetupBillingAndReconciliationIntoSubpages(bool hasSubject)
     {
         await using var host = await WorkspaceTestHost.StartAsync();
         if (hasSubject) host.Backend.Commerce.PlatformFinanceLegalName = "测试签约公司";
         using var browser = host.Browser();
         using var login = await browser.GetAsync("/__test/signin/admin");
-        const string reportPath = "/maintenance/platform-finance?month=2026-11&shopId=10&page=2";
-        using var page = await browser.GetAsync(reportPath);
-        Assert.AreEqual(HttpStatusCode.OK, page.StatusCode);
-        var html = await Html(page);
-        var baseUrl = new Uri(new Uri("https://web.test"), Regex.Match(html, "<base href=\"([^\"]+)\"").Groups[1].Value);
-        var subject = html.IndexOf("id=\"fee-account-setup\"", StringComparison.Ordinal);
-        var bank = html.IndexOf("id=\"fee-bank-account\"", StringComparison.Ordinal);
-        var opening = html.IndexOf("id=\"platform-opening\"", StringComparison.Ordinal);
-        var reconciliation = html.IndexOf("id=\"fee-reconciliation-heading\"", StringComparison.Ordinal);
-        var vouchers = html.IndexOf("id=\"fee-vouchers\"", StringComparison.Ordinal);
-        Assert.IsTrue(subject >= 0 && subject < bank && bank < opening && opening < reconciliation && reconciliation < vouchers);
+
+        using var home = await browser.GetAsync("/maintenance");
+        Assert.AreEqual(HttpStatusCode.OK, home.StatusCode);
+        var homeHtml = await Html(home);
+        Assert.Contains("平台财务摘要", homeHtml);
+        Assert.Contains("开店数量", homeHtml);
+        Assert.Contains("注册用户数", homeHtml);
+        Assert.Contains("/maintenance/platform-finance/billing", homeHtml);
+        // The detailed fee report moved off the maintenance home.
+        Assert.DoesNotContain("平台收费月报", homeHtml);
+
+        using var workbench = await browser.GetAsync("/maintenance/platform-finance");
+        Assert.AreEqual(HttpStatusCode.OK, workbench.StatusCode);
+        Assert.Contains("财务工作台", await Html(workbench));
+
+        using var books = await browser.GetAsync("/maintenance/platform-finance/books");
+        Assert.AreEqual(HttpStatusCode.OK, books.StatusCode);
+        var html = await Html(books);
+        var subject = html.IndexOf("id=\"book-subject\"", StringComparison.Ordinal);
+        var bank = html.IndexOf("id=\"book-bank\"", StringComparison.Ordinal);
+        var opening = html.IndexOf("id=\"book-opening\"", StringComparison.Ordinal);
+        Assert.IsTrue(subject >= 0 && subject < bank && bank < opening);
         Assert.AreEqual(hasSubject, html.Contains("name=\"BankLabel\"", StringComparison.Ordinal));
         Assert.AreEqual(hasSubject, html.Contains("name=\"OpeningDate\"", StringComparison.Ordinal));
         Assert.Contains(hasSubject ? "资产是否等于负债加权益？" : "先完成第 1 步确认签约主体", html);
+        Assert.DoesNotContain("id=\"fee-account-setup\"", html);
 
-        var link = Regex.Match(html, "<a\\b[^>]*\\bhref=\"([^\"]+)\"[^>]*>\\s*登记平台银行账户\\s*</a>");
-        Assert.IsTrue(link.Success);
-        var target = hasSubject ? "#fee-bank-account" : "#fee-account-setup";
-        Assert.AreEqual("https://web.test" + reportPath + target, new Uri(baseUrl, link.Groups[1].Value).AbsoluteUri);
+        using var billing = await browser.GetAsync("/maintenance/platform-finance/billing?month=2026-11");
+        Assert.AreEqual(HttpStatusCode.OK, billing.StatusCode);
+        Assert.Contains("收费与出账", await Html(billing));
+    }
+
+    [TestMethod]
+    public async Task PlatformFinanceRoleReachesSubpagesButNotAdminModules()
+    {
+        await using var host = await WorkspaceTestHost.StartAsync();
+        using var browser = host.Browser();
+        using var login = await browser.GetAsync("/__test/signin/finance");
+
+        using var home = await browser.GetAsync("/maintenance");
+        Assert.AreEqual(HttpStatusCode.OK, home.StatusCode);
+        var html = await Html(home);
+        Assert.Contains("平台财务摘要", html);
+        // A finance-only account must not receive the owner's community finance entry.
+        Assert.DoesNotContain("小区财务", html);
+
+        using var books = await browser.GetAsync("/maintenance/platform-finance/books");
+        Assert.AreEqual(HttpStatusCode.OK, books.StatusCode);
+        var booksHtml = await Html(books);
+        Assert.DoesNotContain("name=\"BankLabel\"", booksHtml);
+        Assert.DoesNotContain("name=\"OpeningDate\"", booksHtml);
+        Assert.Contains("平台管理员", booksHtml);
+
+        using var denied = await browser.GetAsync("/maintenance/work/shops");
+        Assert.AreEqual(HttpStatusCode.Forbidden, denied.StatusCode);
     }
 
     [TestMethod]

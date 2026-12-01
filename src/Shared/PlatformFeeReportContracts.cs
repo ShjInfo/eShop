@@ -30,6 +30,23 @@ public sealed record PlatformFeeVoucher(long Id, int ShopId, string ShopName, st
 public sealed record PlatformFeeAccountingReport(string Month, PlatformFeeAccountingHeader Header,
     PlatformFeeAccountingTotals Totals, PlatformFeeLedgerAccount[] Accounts, PlatformFeeVoucher[] Vouchers, bool HasNextPage);
 
+// A corrected bill keeps its original voucher and adds a red reversal plus a new billing round.
+public sealed record PlatformFeeReversalRequest(string Reason);
+public sealed record PlatformFeeReversal(long Id, long VoucherId, int ShopId, string ShopName, string Reference,
+    DateOnly PostingDate, decimal TransactionFee, decimal ToolFee, string Reason, Guid Actor, DateTime RecordedAt);
+// Older receipts without a bank account can be allocated to one by the platform owner.
+public sealed record PlatformLegacyReceiptAllocation(long BankAccountId, DateOnly ValueDate, string Reason);
+public sealed record PlatformLegacyReceipt(long Id, int ShopId, string ShopName, string Reference, DateOnly PostingDate,
+    decimal Amount, long? BankAccountId, string? BankLabel, DateOnly? ValueDate, string? Reason, Guid? Actor, DateTime? RecordedAt)
+{
+    public bool Allocated => BankAccountId.HasValue;
+}
+
+// Platform monthly ledger state for the finance verification page.
+public sealed record PlatformLedgerMonthStatus(string Month, string State, decimal Revenue, decimal Cost,
+    decimal NetIncome, int CoveredShops, int EligibleShops, decimal ServiceFeeRate, string? SourceReference,
+    DateTime? PublishedAt, int LineCount);
+
 public sealed record PlatformResponsibilityCenterRow(string Key, string Name, bool Active,
     decimal Receivable, decimal Received, decimal Outstanding, decimal CustomerCredit,
     decimal Income, decimal GroupBuyingIncome, decimal CashIn, decimal Expense)

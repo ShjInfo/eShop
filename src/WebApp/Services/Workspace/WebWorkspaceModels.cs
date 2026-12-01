@@ -20,7 +20,7 @@ public sealed record WebShop(int Id, string Name, string CategoryName, string Ad
     };
 }
 
-public sealed record WebMaintenanceAccess(bool Admin, bool Captain);
+public sealed record WebMaintenanceAccess(bool Admin, bool Captain, bool Finance = false);
 public sealed record WebShopCapabilities(int SchemaVersion, int FeatureVersion, int WriteMode,
     bool InventoryEnabled, bool OpeningCompleted, string Role);
 
@@ -33,8 +33,9 @@ public sealed record WebWorkspace
     public WebShop? BrowseShop { get; init; }
     public WebShop? OperationShop { get; init; }
     public bool IsPlatformAdmin { get; init; }
+    public bool IsPlatformFinance { get; init; }
     public bool IsCommunityCaptain { get; init; }
-    public bool CanMaintain => IsPlatformAdmin || IsCommunityCaptain;
+    public bool CanMaintain => IsPlatformAdmin || IsPlatformFinance || IsCommunityCaptain;
     public bool CanOperate => OperationShops.Length > 0;
     public string? BrowseError { get; init; }
     public string? OperationsError { get; init; }

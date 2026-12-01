@@ -1,0 +1,108 @@
+@using System.Globalization
+@using eShop.PlatformBilling
+@using Microsoft.AspNetCore.Authentication
+@inject WebWorkspaceClient Client
+
+<section class="workspace-panel platform-finance-summary" id="finance-summary">
+    @if (ShowHeading) { <h2>财务工作台</h2> }
+    else { <h2>平台财务摘要</h2> }
+    @if (error is not null) { <p class="workspace-alert" role="alert">@error</p> }
+    else if (report is { } data && accounting is { } ledger)
+    {
+        <div class="finance-controls">
+            <form action="@FormAction" method="get">
+                <label>财务月份 <input name="month" type="month" value="@data.Month" min="2000-01" max="@CurrentMonth" required /></label>
+                <button class="workspace-button" type="submit">查询</button>
+            </form>
+            <a href="@($"{FinanceRoot}/billing?month={data.Month}")">收费与出账</a>
+            <a href="@($"{FinanceRoot}/reconciliation?month={data.Month}")">对账与凭证</a>
+        </div>
+        <p class="workspace-muted">金额单位为元。开店数量、注册用户数为截至所选月末的累计数；实收按所选账单月份统计。</p>
+        @if (opening is { } book)
+        {
+            <p role="status">
+                <strong>@(book.Record?.Confirmed == true ? "平台财务期初已确认" : book.Record is not null ? "期初草稿待确认" : "期初待办理")</strong>
+                · 签约主体 @(book.LegalName ?? "待确认")
+                · 总部银行账户 @(ledger.Header.BankAccounts.Length) 个
+            </p>
+            @if (book.Record?.Confirmed != true)
+            {
+                <p><a class="workspace-button" href="@($"{FinanceRoot}/books#book-opening")">@(book.Record is null ? "开始办理建账与期初" : "继续办理期初")</a></p>
+            }
+        }
+        <dl class="finance-totals" aria-label="平台财务摘要统计">
+            <div><dt>开店数量</dt><dd>@data.Total.OpenedShops</dd></div>
+            <div><dt>注册用户数</dt><dd>@data.Total.RegisteredCustomers</dd></div>
+            <div><dt>计费营收</dt><dd>@Money(data.Total.NetSales)</dd></div>
+            <div><dt>预计收费</dt><dd>@Money(data.Total.Estimated)</dd></div>
+            <div><dt>应收</dt><dd>@Money(data.Total.Receivable)</dd></div>
+            <div><dt>实收</dt><dd>@Money(data.Total.Received)</dd></div>
+            <div><dt>未收</dt><dd>@Money(data.Total.Outstanding)</dd></div>
+            <div><dt>待出账店铺</dt><dd>@PendingBills</dd></div>
+            <div><dt>待确认工具费</dt><dd>@data.Total.MissingToolStatus</dd></div>
+            <div><dt>销售待核对</dt><dd>@data.Total.MissingSales</dd></div>
+            <div><dt>集采服务费未收</dt><dd>@Money(ledger.Totals.GroupBuyingOutstanding)</dd></div>
+            <div><dt>历史到账待归集</dt><dd>@ledger.Totals.LegacyReceipts</dd></div>
+        </dl>
+        @if (data.Total.ChangedBillingBases > 0)
+        {
+            <p role="status">有 @data.Total.ChangedBillingBases 家店出账后营收发生变化，请核对账单是否需要红冲重开。</p>
+        }
+        @if (ledger.Totals.Discrepancies > 0)
+        {
+            <p class="workspace-alert" role="alert">发现 @ledger.Totals.Discrepancies 项凭证与账单金额或余额差异，请核对明细。</p>
+        }
+        else
+        {
+            <p class="workspace-muted" role="status">收费单据与账套凭证金额一致。</p>
+        }
+        <nav class="finance-controls" aria-label="财务子项">
+            <a href="@($"{FinanceRoot}/books")">建账与期初</a>
+            <a href="@($"{FinanceRoot}/billing?month={data.Month}")">收费与出账</a>
+            <a href="@($"{FinanceRoot}/receipts?month={data.Month}")">收款与核销</a>
+            <a href="@($"{FinanceRoot}/expenses?month={data.Month}")">支出与责任中心</a>
+            <a href="@($"{FinanceRoot}/reconciliation?month={data.Month}")">对账与凭证</a>
+            <a href="@($"{FinanceRoot}/close?month={data.Month}")">月结与账本</a>
+        </nav>
+    }
+    else if (report is not null)
+    {
+        <p class="workspace-muted">账套汇总暂时不可用，请刷新重试。</p>
+    }
+</section>
+
+@code {
+    [Parameter] public HttpContext? HttpContext { get; set; }
+    [Parameter] public string? Month { get; set; }
+    [Parameter] public bool ShowHeading { get; set; } = true;
+    [Parameter] public string FormAction { get; set; } = "/maintenance/platform-finance";
+    private const string FinanceRoot = "/maintenance/platform-finance";
+    private PlatformFeeReport? report;
+    private PlatformFeeAccountingReport? accounting;
+    private PlatformOpeningStatus? opening;
+    private string? error;
+    private static string CurrentMonth => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    private static string Money(decimal value) => value.ToString("N2", CultureInfo.InvariantCulture);
+    private int PendingBills => report?.Districts.SelectMany(d => d.Shops)
+        .Count(s => s.Estimated.HasValue && s.BillReference is null) ?? 0;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        report = null;
+        accounting = null;
+        opening = null;
+        error = null;
+        if (HttpContext is null) { error = "暂时无法核验平台财务会话。"; return; }
+        try
+        {
+            var token = await HttpContext.GetTokenAsync("access_token");
+            if (string.IsNullOrWhiteSpace(token)) { error = "请重新登录后查看平台财务。"; return; }
+            report = await Client.PlatformFeeReportAsync(Month, token, HttpContext.RequestAborted);
+            accounting = await Client.PlatformFeeAccountingAsync(report.Month, null, 1, token, HttpContext.RequestAborted);
+            opening = await Client.PlatformOpeningAsync(token, HttpContext.RequestAborted);
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        { error = "平台财务摘要暂不可用，请稍后刷新。"; }
+    }
+}

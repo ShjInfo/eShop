@@ -66,6 +66,18 @@ public sealed class WebWorkspaceClient(IHttpClientFactory clients)
             FormattableString.Invariant($"api/platform/fee-report/accounting?month={Uri.EscapeDataString(month ?? "")}&page={page}") +
             (shopId is { } id ? FormattableString.Invariant($"&shopId={id}") : ""), token, ct);
 
+    public Task<eShop.PlatformBilling.PlatformFeeReversal[]> PlatformFeeReversalsAsync(string? month, string token, CancellationToken ct) =>
+        GetAsync<eShop.PlatformBilling.PlatformFeeReversal[]>("WebPlatform",
+            $"api/platform/fee-report/accounting/reversals?month={Uri.EscapeDataString(month ?? "")}", token, ct);
+
+    public Task<eShop.PlatformBilling.PlatformLegacyReceipt[]> PlatformLegacyReceiptsAsync(string? month, string token, CancellationToken ct) =>
+        GetAsync<eShop.PlatformBilling.PlatformLegacyReceipt[]>("WebPlatform",
+            $"api/platform/fee-report/accounting/legacy-receipts?month={Uri.EscapeDataString(month ?? "")}", token, ct);
+
+    public Task<eShop.PlatformBilling.PlatformLedgerMonthStatus> PlatformLedgerMonthAsync(string month, string token, CancellationToken ct) =>
+        GetAsync<eShop.PlatformBilling.PlatformLedgerMonthStatus>("WebPlatform",
+            $"api/governance/ledger/status?month={Uri.EscapeDataString(month)}", token, ct);
+
     public Task<WebShop[]> HistoryShopsAsync(string token, CancellationToken ct) =>
         GetAsync<WebShop[]>("WebPlatform", "api/shops/directory?history=true", token, ct);
 

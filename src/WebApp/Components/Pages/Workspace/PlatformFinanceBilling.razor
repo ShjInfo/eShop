@@ -1,0 +1,38 @@
+@page "/maintenance/platform-finance/billing"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@inject WebWorkspaceContext Workspace
+
+<PageTitle>收费与出账 | 街商汇</PageTitle>
+<div class="workspace-page platform-finance">
+    @if (!state.IsPlatformFinance)
+    {
+        <section class="workspace-panel">
+            <p role="alert" class="workspace-alert">@(state.MaintenanceError ?? "当前账号没有平台财务权限。")</p>
+            <a href="/maintenance">返回维护首页</a>
+        </section>
+    }
+    else
+    {
+        <section class="workspace-panel">
+            <h2>收费与出账</h2>
+            <p class="workspace-muted">按小区和店铺核对计费营收、交易服务费与工具费依据，确认后出账形成应收。出账后如金额有误，可在账单区红冲并重新出账；已有到账核销的账单不能直接红冲。</p>
+        </section>
+        <PlatformFeeReportPanel Month="@Month" DistrictId="@DistrictId" ShopId="@ShopId" HttpContext="@HttpContext" />
+    }
+</div>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+    [SupplyParameterFromQuery] public string? Month { get; set; }
+    [SupplyParameterFromQuery] public Guid? DistrictId { get; set; }
+    [SupplyParameterFromQuery] public int? ShopId { get; set; }
+    private WebWorkspace state = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        state = await Workspace.GetAsync();
+        if (!state.IsPlatformFinance && HttpContext?.Response.HasStarted == false)
+            HttpContext.Response.StatusCode = state.MaintenanceError is null ? 403 : 503;
+    }
+}

@@ -1,0 +1,189 @@
+@page "/maintenance/platform-finance/reconciliation"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using System.Globalization
+@using eShop.PlatformBilling
+@using Microsoft.AspNetCore.Authentication
+@inject WebWorkspaceContext Workspace
+@inject WebWorkspaceClient Client
+
+<PageTitle>对账与凭证 | 街商汇</PageTitle>
+<div class="workspace-page platform-finance">
+    <section class="workspace-panel">
+        <h2>对账与凭证</h2>
+        @if (!state.IsPlatformFinance)
+        {
+            <p role="alert" class="workspace-alert">@(state.MaintenanceError ?? "当前账号没有平台财务权限。")</p>
+        }
+        else if (error is not null)
+        {
+            <p role="alert" class="workspace-alert">@error</p>
+        }
+        else if (report is { } data)
+        {
+            <div class="finance-controls">
+                <form action="/maintenance/platform-finance/reconciliation" method="get">
+                    <label>账单月份 <input name="month" type="month" value="@data.Month" min="2000-01" max="@CurrentMonth" required /></label>
+                    @if (ShopId.HasValue) { <input type="hidden" name="shopId" value="@ShopId" /> }
+                    <button class="workspace-button" type="submit">查询</button>
+                </form>
+                <a href="@($"/maintenance/platform-finance/billing?month={data.Month}")">收费与出账</a>
+                <a href="@($"/maintenance/platform-finance/receipts?month={data.Month}")">收款与核销</a>
+                @if (ShopId.HasValue) { <a href="@($"/maintenance/platform-finance/reconciliation?month={data.Month}")">查看全平台</a> }
+            </div>
+            <p class="workspace-muted">按账单月份汇总，凭证保留实际过账日期；金额单位为元。凭证不可修改：账单金额有误请在收费与出账红冲后重新出账。</p>
+            @if (data.Totals.Discrepancies > 0 || data.Totals.LedgerBalance != data.Totals.Outstanding - data.Totals.CustomerCredit + data.Totals.GroupBuyingOutstanding)
+            {
+                <p class="workspace-alert" role="alert">发现凭证与账单金额或余额有差异，请核对明细。</p>
+            }
+            else
+            {
+                <p class="workspace-muted" role="status">收费单据与账套凭证金额一致。</p>
+            }
+            <dl class="finance-totals">
+                <div><dt>应收</dt><dd>@Money(data.Totals.Receivable)</dd></div>
+                <div><dt>实收</dt><dd>@Money(data.Totals.Received)</dd></div>
+                <div><dt>未收</dt><dd>@Money(data.Totals.Outstanding)</dd></div>
+                @if (data.Totals.CustomerCredit > 0)
+                {
+                    <div><dt>商户贷方余额</dt><dd>@Money(data.Totals.CustomerCredit)</dd></div>
+                }
+                <div><dt>集采服务费应收</dt><dd>@Money(data.Totals.GroupBuyingReceivable)</dd></div>
+                <div><dt>集采服务费实收</dt><dd>@Money(data.Totals.GroupBuyingReceived)</dd></div>
+                <div><dt>集采服务费未收</dt><dd>@Money(data.Totals.GroupBuyingOutstanding)</dd></div>
+                <div><dt>历史到账待归集</dt><dd>@data.Totals.LegacyReceipts</dd></div>
+            </dl>
+
+            <section aria-labelledby="accounts-heading">
+                <h3 id="accounts-heading">收费及核销科目汇总</h3>
+                <p>应收账款净余额（含集采服务费） @Money(data.Totals.LedgerBalance) 元</p>
+                @if (data.Accounts.Length == 0) { <p class="workspace-muted">所选范围暂无科目发生额。</p> }
+                else
+                {
+                    <div class="finance-scroll" tabindex="0" aria-label="科目借贷汇总">
+                        <table>
+                            <thead><tr><th scope="col">科目</th><th scope="col">借方</th><th scope="col">贷方</th></tr></thead>
+                            <tbody>
+                                @foreach (var account in data.Accounts)
+                                {
+                                    <tr><th scope="row">@account.Code @account.Name</th><td>@Money(account.Debit)</td><td>@Money(account.Credit)</td></tr>
+                                }
+                            </tbody>
+                            <tfoot><tr><th scope="row">合计</th><td>@Money(data.Accounts.Sum(a => a.Debit))</td><td>@Money(data.Accounts.Sum(a => a.Credit))</td></tr></tfoot>
+                        </table>
+                    </div>
+                }
+            </section>
+
+            <section id="vouchers" aria-labelledby="vouchers-heading">
+                <h3 id="vouchers-heading">收费与核销凭证</h3>
+                @if (data.Vouchers.Length == 0) { <p class="workspace-muted">所选范围暂无凭证。</p> }
+                else
+                {
+                    <div class="finance-scroll" tabindex="0" aria-label="收费与核销凭证">
+                        <table>
+                            <thead><tr><th scope="col">凭证</th><th scope="col">过账日</th><th scope="col">店铺</th><th scope="col">业务</th><th scope="col">源单号或银行流水</th><th scope="col">银行账户</th><th scope="col">交易服务费</th><th scope="col">工具费</th><th scope="col">集采服务费</th><th scope="col">核销金额</th></tr></thead>
+                            <tbody>
+                                @foreach (var voucher in data.Vouchers)
+                                {
+                                    var bill = voucher.Kind == "bill";
+                                    var procurement = voucher.CampaignId.HasValue;
+                                    <tr>
+                                        <th scope="row">PFV-@voucher.Id</th><td>@voucher.PostingDate.ToString("yyyy-MM-dd")</td>
+                                        <td><a href="@($"/maintenance/platform-finance/reconciliation?month={data.Month}&shopId={voucher.ShopId}#vouchers")">@voucher.ShopName</a></td>
+                                        <td>@(procurement ? (bill ? "集采服务费出账" : "集采服务费核销") : (bill ? "收费出账" : "到账核销"))</td>
+                                        <td>@voucher.Reference</td>
+                                        <td>@(bill ? "—" : voucher.BankLabel ?? "历史到账待归集")</td>
+                                        <td>@(bill && !procurement ? Money(voucher.TransactionFee) : "—")</td>
+                                        <td>@(bill && !procurement ? Money(voucher.ToolFee) : "—")</td>
+                                        <td>@(bill && procurement ? Money(voucher.GroupBuyingFee) : "—")</td>
+                                        <td>@(bill ? "—" : Money(voucher.CashAmount))</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                @if (PageNumber > 1 || data.HasNextPage)
+                {
+                    <nav class="finance-controls" aria-label="凭证分页">
+                        @if (PageNumber > 1) { <a href="@PageLink(data.Month, PageNumber - 1)">上一页</a> }
+                        <span>第 @PageNumber 页</span>
+                        @if (data.HasNextPage) { <a href="@PageLink(data.Month, PageNumber + 1)">下一页</a> }
+                    </nav>
+                }
+            </section>
+
+            <section id="reversals" aria-labelledby="reversals-heading">
+                <h3 id="reversals-heading">红冲记录</h3>
+                @if (reversals.Length == 0)
+                {
+                    <p class="workspace-muted">所选月份没有红冲记录。</p>
+                }
+                else
+                {
+                    <div class="finance-scroll" tabindex="0" aria-label="红冲记录">
+                        <table>
+                            <thead><tr><th scope="col">店铺</th><th scope="col">原账单</th><th scope="col">出账日</th><th scope="col">红冲交易服务费</th><th scope="col">红冲工具费</th><th scope="col">原因</th><th scope="col">办理时间</th></tr></thead>
+                            <tbody>
+                                @foreach (var reversal in reversals)
+                                {
+                                    <tr>
+                                        <th scope="row">@reversal.ShopName</th>
+                                        <td>@reversal.Reference</td>
+                                        <td>@reversal.PostingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                                        <td>@Money(reversal.TransactionFee)</td>
+                                        <td>@Money(reversal.ToolFee)</td>
+                                        <td>@reversal.Reason</td>
+                                        <td>@reversal.RecordedAt.ToUniversalTime().AddHours(8).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        }
+    </section>
+</div>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+    [SupplyParameterFromQuery] public string? Month { get; set; }
+    [SupplyParameterFromQuery] public int? ShopId { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public int? Page { get; set; }
+    private WebWorkspace state = new();
+    private PlatformFeeAccountingReport? report;
+    private PlatformFeeReversal[] reversals = [];
+    private string? error;
+    private int PageNumber => Math.Max(1, Page ?? 1);
+    private static string CurrentMonth => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    private static string Money(decimal value) => value.ToString("N2", CultureInfo.InvariantCulture);
+    private string PageLink(string month, int page) =>
+        $"/maintenance/platform-finance/reconciliation?month={month}&page={page}" + (ShopId is { } id ? $"&shopId={id}" : "") + "#vouchers";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        report = null;
+        reversals = [];
+        error = null;
+        state = await Workspace.GetAsync();
+        if (!state.IsPlatformFinance)
+        {
+            if (HttpContext?.Response.HasStarted == false)
+                HttpContext.Response.StatusCode = state.MaintenanceError is null ? 403 : 503;
+            return;
+        }
+        if (HttpContext is null) { error = "暂时无法核验平台财务会话。"; return; }
+        try
+        {
+            var token = await HttpContext.GetTokenAsync("access_token");
+            if (string.IsNullOrWhiteSpace(token)) { error = "请重新登录后查看对账与凭证。"; return; }
+            report = await Client.PlatformFeeAccountingAsync(Month, ShopId, PageNumber, token, HttpContext.RequestAborted);
+            reversals = await Client.PlatformFeeReversalsAsync(report.Month, token, HttpContext.RequestAborted);
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        { error = "对账与凭证暂不可用，请稍后刷新。"; }
+    }
+}

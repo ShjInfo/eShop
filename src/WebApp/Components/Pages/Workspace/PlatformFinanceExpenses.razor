@@ -1,0 +1,135 @@
+@page "/maintenance/platform-finance/expenses"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using System.Globalization
+@using eShop.PlatformBilling
+@using Microsoft.AspNetCore.Authentication
+@inject WebWorkspaceContext Workspace
+@inject WebWorkspaceClient Client
+
+<PageTitle>支出与责任中心 | 街商汇</PageTitle>
+<div class="workspace-page platform-finance">
+    <section class="workspace-panel">
+        <h2>支出与责任中心</h2>
+        @if (!state.IsPlatformFinance)
+        {
+            <p role="alert" class="workspace-alert">@(state.MaintenanceError ?? "当前账号没有平台财务权限。")</p>
+        }
+        else if (error is not null)
+        {
+            <p role="alert" class="workspace-alert">@error</p>
+        }
+        else if (centers is { } data)
+        {
+            <div class="finance-controls">
+                <form action="/maintenance/platform-finance/expenses" method="get">
+                    <label>统计月份 <input name="month" type="month" value="@data.Month" min="2000-01" max="@CurrentMonth" required /></label>
+                    <button class="workspace-button" type="submit">查询</button>
+                </form>
+                <a href="@($"/maintenance/responsibility-centers?month={data.Month}#expenses")">小区财务录入</a>
+                <a href="@($"/maintenance/platform-finance/reconciliation?month={data.Month}")">对账与凭证</a>
+            </div>
+            <p class="workspace-muted">金额单位为元。应收、实收和未收按账单所属月统计；收入、到账和支出按实际过账月统计。总部支出由平台管理员登记，小区支出由在任团长在本区「小区财务」登记。</p>
+            @if (data.Control is { } ledger)
+            {
+                <p role="status" class="@((data.Balanced is true) ? "center-check" : "workspace-alert")">
+                    @if (data.Balanced is true) { <text>小区、总部及未归属合计与总账一致。</text> }
+                    else { <text>责任中心合计与总账有差异，请核对凭证。</text> }
+                    当月借方 @Money(ledger.Debit)，贷方 @Money(ledger.Credit)，已付支出 @Money(ledger.Expense)，银行出账 @Money(ledger.BankOut)。
+                </p>
+            }
+            <h3>责任中心汇总</h3>
+            <div class="center-scroll" tabindex="0" aria-label="责任中心汇总">
+                <table>
+                    <thead><tr><th scope="col">责任中心</th><th scope="col">应收</th><th scope="col">实收</th><th scope="col">未收</th><th scope="col">收入</th><th scope="col">其中集采服务费</th><th scope="col">已付支出</th><th scope="col">实际到账</th></tr></thead>
+                    <tbody>
+                        @foreach (var center in data.Centers)
+                        {
+                            <tr>
+                                <th scope="row">@(center.Active ? center.Name : $"{center.Name}（已停用）")</th>
+                                <td>@Money(center.Receivable)</td><td>@Money(center.Received)</td><td>@Money(center.Outstanding)</td>
+                                <td>@Money(center.Income)</td><td>@Money(center.GroupBuyingIncome)</td>
+                                <td>@Money(center.Expense)</td><td>@Money(center.CashIn)</td>
+                            </tr>
+                        }
+                    </tbody>
+                    @if (data.Control is not null)
+                    {
+                        <tfoot><tr><th scope="row">合计</th>
+                            <td>@Money(data.Centers.Sum(c => c.Receivable))</td><td>@Money(data.Centers.Sum(c => c.Received))</td>
+                            <td>@Money(data.Centers.Sum(c => c.Outstanding))</td><td>@Money(data.Centers.Sum(c => c.Income))</td>
+                            <td>@Money(data.Centers.Sum(c => c.GroupBuyingIncome))</td><td>@Money(data.Centers.Sum(c => c.Expense))</td>
+                            <td>@Money(data.Centers.Sum(c => c.CashIn))</td></tr></tfoot>
+                    }
+                </table>
+            </div>
+
+            <section id="headquarters" aria-labelledby="headquarters-heading">
+                <h3 id="headquarters-heading">总部支出凭证</h3>
+                @if (book is { } hq)
+                {
+                    <p><strong>总部当月已付支出 @Money(hq.Total) 元</strong></p>
+                    @if (state.IsPlatformAdmin)
+                    {
+                        @if (data.BankAccounts.Length > 0)
+                        {
+                            <PlatformExpenseForm Action="/maintenance/platform-finance/expenses" Banks="data.BankAccounts" />
+                        }
+                        else
+                        {
+                            <p>请先<a href="/maintenance/platform-finance/books#book-bank">登记总部银行账户</a>。</p>
+                        }
+                    }
+                    else
+                    {
+                        <p class="workspace-muted">平台财务岗位可查看总部支出，登记由平台管理员办理。</p>
+                    }
+                    <PlatformExpenseList Expenses="hq.RecentExpenses" />
+                }
+            </section>
+
+            <section id="centers" aria-labelledby="centers-heading">
+                <h3 id="centers-heading">当月支出凭证明细</h3>
+                <p class="workspace-muted">按实际付款月份列出各责任中心已入账支出。团长只能登记本区支出，跨区代录由后端拒绝。</p>
+                <PlatformExpenseList Expenses="data.RecentExpenses" />
+            </section>
+        }
+    </section>
+</div>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+    [SupplyParameterFromQuery] public string? Month { get; set; }
+    private WebWorkspace state = new();
+    private PlatformResponsibilityReport? centers;
+    private PlatformExpenseBook? book;
+    private string? error;
+    private static string Today => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string CurrentMonth => Today[..7];
+    private static string Money(decimal value) => value.ToString("N2", CultureInfo.InvariantCulture);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        centers = null;
+        book = null;
+        error = null;
+        state = await Workspace.GetAsync();
+        if (!state.IsPlatformFinance)
+        {
+            if (HttpContext?.Response.HasStarted == false)
+                HttpContext.Response.StatusCode = state.MaintenanceError is null ? 403 : 503;
+            return;
+        }
+        if (HttpContext is null) { error = "暂时无法核验平台财务会话。"; return; }
+        try
+        {
+            var token = await HttpContext.GetTokenAsync("access_token");
+            if (string.IsNullOrWhiteSpace(token)) { error = "请重新登录后查看支出与责任中心。"; return; }
+            centers = await Client.PlatformResponsibilityCentersAsync(Month, token, HttpContext.RequestAborted);
+            book = await Client.PlatformHeadquartersExpensesAsync(centers.Month, token, HttpContext.RequestAborted);
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        { error = "支出与责任中心数据暂不可用，请稍后刷新。"; }
+    }
+}

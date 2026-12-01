@@ -20,12 +20,13 @@ internal static partial class PlatformFeeAccounting
         routes.MapGet("/accounting", ReadAsync);
         routes.MapPost("/accounting/setup", SetupAsync);
         routes.MapPost("/accounting/group-buying/{campaignId:long}/{shopId:int}/receipt", GroupBuyingReceiptAsync);
+        MapPlatformFeeCorrections(routes);
     }
 
     private static async Task<IResult> HeaderAsync(HttpContext http, PlatformAdminRepository repository,
         IConfiguration config, CancellationToken ct)
     {
-        if (await PlatformFeeReports.ActorAsync(http, repository, ct) is null) return Results.Forbid();
+        if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
         using var rows = await db.QueryMultipleAsync(new CommandDefinition(HeaderSql, cancellationToken: ct));
         return Results.Ok(await ReadHeaderAsync(rows));
@@ -71,7 +72,7 @@ internal static partial class PlatformFeeAccounting
     private static async Task<IResult> ReadAsync(string? month, int? shopId, int? page, HttpContext http,
         PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
     {
-        if (await PlatformFeeReports.ActorAsync(http, repository, ct) is null) return Results.Forbid();
+        if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
         if (!PlatformFeeReports.TryMonth(month, out var period)) return PlatformFeeReports.InvalidMonth();
         if (shopId is <= 0 || page is < 1 or > 1000000) return Results.BadRequest();
         var offset = ((page ?? 1) - 1) * PageSize;
@@ -96,7 +97,7 @@ internal static partial class PlatformFeeAccounting
     private static async Task<IResult> GroupBuyingReceiptAsync(long campaignId, int shopId, PlatformFeeReceipt input, HttpContext http,
         PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
     {
-        if (await PlatformFeeReports.ActorAsync(http, repository, ct) is not { } actor) return Results.Forbid();
+        if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is not { } actor) return Results.Forbid();
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
         await db.OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(ct);
@@ -182,10 +183,13 @@ internal static partial class PlatformFeeAccounting
             COALESCE(sum(GREATEST(l.Received-l.Receivable,0)),0) CustomerCredit,
             (SELECT COALESCE(sum(Debit-Credit),0) FROM platform_finance.fee_entry
               WHERE account_code='1122' AND month_start=@period AND (@shopId IS NULL OR shop_id=@shopId)) LedgerBalance,
-            (count(*) FILTER (WHERE d.Receivable IS DISTINCT FROM l.Receivable OR d.Received IS DISTINCT FROM l.Received))::integer
+            (count(*) FILTER (WHERE COALESCE(d.Receivable,0) IS DISTINCT FROM COALESCE(l.Receivable,0)
+                OR COALESCE(d.Received,0) IS DISTINCT FROM COALESCE(l.Received,0)))::integer
                 +(SELECT Differences FROM procurement_diff) Discrepancies,
-            (SELECT count(*)::integer FROM platform_finance.fee_voucher
-              WHERE kind='receipt' AND legacy AND month_start=@period AND (@shopId IS NULL OR shop_id=@shopId)) LegacyReceipts,
+            (SELECT count(*)::integer FROM platform_finance.fee_voucher v
+              WHERE v.kind='receipt' AND v.legacy AND v.month_start=@period
+                AND (@shopId IS NULL OR v.shop_id=@shopId)
+                AND NOT EXISTS(SELECT 1 FROM platform_finance.legacy_receipt_allocation a WHERE a.voucher_id=v.id)) LegacyReceipts,
             (SELECT Receivable FROM procurement) GroupBuyingReceivable,(SELECT Received FROM procurement) GroupBuyingReceived,
             (SELECT Outstanding FROM procurement) GroupBuyingOutstanding
         FROM documents d FULL JOIN ledger l USING(shop_id);
@@ -210,7 +214,8 @@ internal static partial class PlatformFeeAccounting
             v.campaign_id CampaignId,v.groupbuy_fee GroupBuyingFee,
             CASE WHEN v.kind='bill' THEN GREATEST(g.Receivable-g.Received,0) END GroupBuyingOutstanding
         FROM platform_finance.fee_voucher v JOIN dbo.shop s ON s.id=v.shop_id
-        LEFT JOIN platform_finance.bank_account b ON b.id=v.bank_account_id
+        LEFT JOIN platform_finance.legacy_receipt_allocation a ON a.voucher_id=v.id
+        LEFT JOIN platform_finance.bank_account b ON b.id=COALESCE(a.bank_account_id,v.bank_account_id)
         LEFT JOIN platform_finance.groupbuy_fee_balance g
             ON g.month_start=v.month_start AND g.campaign_id=v.campaign_id AND g.shop_id=v.shop_id
         WHERE v.month_start=@period AND (@shopId IS NULL OR v.shop_id=@shopId)

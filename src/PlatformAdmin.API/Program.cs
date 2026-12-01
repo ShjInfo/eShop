@@ -39,6 +39,11 @@ builder.Services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.Authenticatio
 });
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("PlatformAdmin", SystemAdministrator.ConfigurePolicy)
+    // Platform finance staff may read the ledger and record billing/collections; the
+    // account setup, opening and allocation endpoints still require PlatformAdmin.
+    .AddPolicy("PlatformFinance", policy => policy.RequireAuthenticatedUser()
+        .RequireAssertion(context => context.User.IsInRole("Registered") && !context.User.IsInRole("Guests")
+            && (context.User.IsInRole(SystemAdministrator.Role) || context.User.IsInRole("PlatformProcurementFinance"))))
     .AddPolicy("ShopApplicant", policy => policy.RequireAuthenticatedUser().RequireClaim("scope", "shops")
         .RequireAssertion(context => context.User.IsInRole("Registered") && !context.User.IsInRole("Guests")));
 builder.Services.AddHttpClient("ShopOwnerAuthorization", client => client.Timeout = TimeSpan.FromSeconds(30));

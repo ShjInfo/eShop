@@ -18,11 +18,21 @@ public sealed partial class CommerceBackend
         if(MaintenanceCommunityFixture&&path=="/api/community-captains")return Json(new{actor=new{id=Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),name="测试团长",admin=false},districts=new[]{new{id=CommunityId,name="测试辖区",captainId=Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),version=MaintenanceVersion,active=true,shops=new[]{10},customers=Array.Empty<Guid>(),work=new[]{new{id=WorkId,kind="投诉",title="测试事项",state="待受理",detail="核对事实"}},decisions=Array.Empty<object>(),notices=Array.Empty<object>()}},meetings=Array.Empty<object>(),shops=new[]{new{id=10,name="测试店铺"}},people=Array.Empty<object>()});
         var communityCommand=MaintenanceCommunityFixture&&path==$"/api/community-captains/districts/{CommunityId}/commands";
         if(!path.StartsWith("/api/platform/",StringComparison.Ordinal)&&!communityCommand)return null;
-        if(!communityCommand&&subject!="admin")return new(HttpStatusCode.Forbidden);
+        if(!communityCommand&&subject is not ("admin" or "finance"))return new(HttpStatusCode.Forbidden);
         if (path == "/api/platform/fee-report/accounting" && request.Method == HttpMethod.Get)
             return Json(new eShop.PlatformBilling.PlatformFeeAccountingReport("2026-11", new(PlatformFinanceLegalName, []),
                 new(0, 0, 0, 0, 50, 0, 0, 50, 0, 50), [],
                 [new(1, 10, "测试店铺", "bill", "GB-1-10", new(2026, 11, 1), 0, 0, 0, null, false, 1, 50, 50)], false));
+        if (path == "/api/platform/fee-report" && request.Method == HttpMethod.Get)
+            return Json(new eShop.PlatformBilling.PlatformFeeReport("2026-11",
+                new(Guid.Empty, "全平台合计", 3, 5, 750, 7.5m, 199, 206.5m, 206.5m, 50, 156.5m, 1, 1, 0, []),
+                [new(Guid.Empty, "未归属小区", 3, 5, 750, 7.5m, 199, 206.5m, 206.5m, 50, 156.5m, 1, 1, 0, [])]));
+        if (path == "/api/platform/fee-report/accounting/legacy-receipts" && request.Method == HttpMethod.Get)
+            return Json(Array.Empty<eShop.PlatformBilling.PlatformLegacyReceipt>());
+        if (path == "/api/platform/fee-report/accounting/reversals" && request.Method == HttpMethod.Get)
+            return Json(Array.Empty<eShop.PlatformBilling.PlatformFeeReversal>());
+        if (path == "/api/platform/fee-report/accounting/header" && request.Method == HttpMethod.Get)
+            return Json(new eShop.PlatformBilling.PlatformFeeAccountingHeader(PlatformFinanceLegalName, []));
         if (path == "/api/platform/fee-report/accounting/opening" && request.Method == HttpMethod.Get)
             return Json(new eShop.PlatformBilling.PlatformOpeningStatus(PlatformFinanceLegalName, null, 0, 0));
         object WeatherState()=>new eShop.Weather.WeatherConfigurationView(WeatherRevision,WeatherEnabled,"test.qweatherapi.com","developer","project","credential",true,true,"SYNTHETIC-PUBLIC-FINGERPRINT","维护后台",DateTimeOffset.UtcNow,[new(CommunityId,"测试平台小区")]);

@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @layout Layout.MaintenanceLayout
 @inject WebWorkspaceContext Workspace
+@inject NavigationManager Navigation
 
 <PageTitle>维护 | 街商汇</PageTitle>
 <div class="workspace-page">
@@ -15,14 +16,13 @@
     }
     else
     {
-        @if (state.IsPlatformAdmin)
+        @if (state.IsPlatformFinance)
         {
-            <PlatformOpeningPanel HttpContext="@HttpContext" />
-            <PlatformFeeReportPanel Month="@FeeMonth" DistrictId="@FeeDistrict" ShopId="@FeeShop" HttpContext="@HttpContext" />
+            <PlatformFinanceSummary HttpContext="@HttpContext" />
         }
         <section class="workspace-panel">
-            <h2>@(state.IsPlatformAdmin ? "平台维护工作台" : "小区维护工作台")</h2>
-            <p class="workspace-summary">已核验当前账号的@(state.IsPlatformAdmin ? "平台管理员" : "小区团长")权限。</p>
+            <h2>@(state.IsPlatformAdmin ? "平台维护工作台" : state.IsPlatformFinance ? "平台财务工作台" : "小区维护工作台")</h2>
+            <p class="workspace-summary">已核验当前账号的@(state.IsPlatformAdmin ? "平台管理员" : state.IsPlatformFinance ? "平台财务" : "小区团长")权限。</p>
             @if(state.IsCommunityCaptain){<p class="workspace-muted">从维护菜单进入小区街图促销规则与监督，设置名片临时换肤、团长服务点并查看本区店铺活动。</p>}
             <p class="workspace-muted">从维护菜单进入对应业务。查询后打开记录，再办理审核、配置或处置；所有提交均需核对并确认，权限与业务状态由真实后端核验。</p>
         </section>
@@ -39,5 +39,13 @@
         state = await Workspace.GetAsync();
         if (!state.CanMaintain && HttpContext?.Response.HasStarted == false)
             HttpContext.Response.StatusCode = state.MaintenanceError is null ? 403 : 503;
+        // The detailed fee report moved to its own subpage; keep old bookmarks working.
+        if (state.IsPlatformFinance && !string.IsNullOrWhiteSpace(FeeMonth))
+        {
+            var path = $"/maintenance/platform-finance/billing?month={Uri.EscapeDataString(FeeMonth)}"
+                + (FeeDistrict is { } district ? $"&district={district:D}" : "")
+                + (FeeShop is { } shop ? $"&shopId={shop}" : "") + "#billing";
+            Navigation.NavigateTo(path);
+        }
     }
 }

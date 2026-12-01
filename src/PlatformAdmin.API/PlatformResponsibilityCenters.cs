@@ -30,16 +30,18 @@ internal static class PlatformResponsibilityCenters
         if (RegisteredActor(http) is not { } actor) return Results.Forbid();
         var admin = (await authorization.AuthorizeAsync(http.User, null, "PlatformAdmin")).Succeeded
             && await PlatformFeeReports.ActorAsync(http, repository, ct) is not null;
+        // Platform finance staff read the consolidated centers but cannot record expenses.
+        var readAll = admin || await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is not null;
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
         await db.OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
-        var args = new { actor, admin, period, next = period.AddMonths(1) };
+        var args = new { actor, admin = readAll, period, next = period.AddMonths(1) };
         var centers = (await db.QueryAsync<PlatformResponsibilityCenterRow>(
             new CommandDefinition(CentersSql, args, tx, cancellationToken: ct))).ToArray();
-        if (!admin && centers.Length == 0) return Results.Forbid();
+        if (!readAll && centers.Length == 0) return Results.Forbid();
         PlatformResponsibilityReconciliation? control = null;
         PlatformFeeBankAccount[] banks = [];
-        if (admin)
+        if (readAll)
         {
             using var rows = await db.QueryMultipleAsync(new CommandDefinition(ControlSql, args, tx, cancellationToken: ct));
             control = await rows.ReadSingleAsync<PlatformResponsibilityReconciliation>();
@@ -71,7 +73,7 @@ internal static class PlatformResponsibilityCenters
         PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "no-store";
-        if (await PlatformFeeReports.ActorAsync(http, repository, ct) is null) return Results.Forbid();
+        if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
         if (!PlatformFeeReports.TryMonth(month, out var period)) return PlatformFeeReports.InvalidMonth();
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
         await db.OpenAsync(ct);

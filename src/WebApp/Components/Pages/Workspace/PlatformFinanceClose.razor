@@ -1,0 +1,121 @@
+@page "/maintenance/platform-finance/close"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using System.Globalization
+@using eShop.PlatformBilling
+@using Microsoft.AspNetCore.Authentication
+@inject WebWorkspaceContext Workspace
+@inject WebWorkspaceClient Client
+
+<PageTitle>月结与账本 | 街商汇</PageTitle>
+<div class="workspace-page platform-finance">
+    <section class="workspace-panel">
+        <h2>月结与账本</h2>
+        @if (!state.IsPlatformFinance)
+        {
+            <p role="alert" class="workspace-alert">@(state.MaintenanceError ?? "当前账号没有平台财务权限。")</p>
+        }
+        else
+        {
+            <div class="finance-controls">
+                <form action="/maintenance/platform-finance/close" method="get">
+                    <label>账本月份 <input name="month" type="month" value="@(status?.Month ?? Month ?? CurrentMonth)" min="2000-01" max="@CurrentMonth" required /></label>
+                    <button class="workspace-button" type="submit">查询</button>
+                </form>
+                <a href="@($"/maintenance/platform-finance/reconciliation?month={status?.Month ?? Month ?? CurrentMonth}")">对账与凭证</a>
+            </div>
+            <p class="workspace-muted">平台月度损益按自然月汇总，收入减成本为净收益；服务费率上限 3%。已发布账本才能对外查询和导出，发布后如需改动须先重开并保留原因。</p>
+            @if (!state.IsPlatformAdmin)
+            {
+                <p class="workspace-alert" role="alert">月结导入、月结确认、发布与重开由平台管理员办理；平台财务岗位可核对已发布账本，本页不提供代发布入口。</p>
+            }
+            else if (error is not null)
+            {
+                <p role="alert" class="workspace-alert">@error</p>
+            }
+            else if (status is { } data)
+            {
+                <p role="status">
+                    <strong>@StateCaption(data.State)</strong>
+                    @if (data.PublishedAt is { } published)
+                    {
+                        <text> · 发布于 @published.ToUniversalTime().AddHours(8).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</text>
+                    }
+                </p>
+                <dl class="finance-totals">
+                    <div><dt>收入</dt><dd>@Money(data.Revenue)</dd></div>
+                    <div><dt>成本</dt><dd>@Money(data.Cost)</dd></div>
+                    <div><dt>净收益</dt><dd>@Money(data.NetIncome)</dd></div>
+                    <div><dt>覆盖店铺数</dt><dd>@data.CoveredShops</dd></div>
+                    <div><dt>应覆盖店铺数</dt><dd>@data.EligibleShops</dd></div>
+                    <div><dt>服务费率</dt><dd>@data.ServiceFeeRate.ToString("0.##%", CultureInfo.InvariantCulture)</dd></div>
+                    <div><dt>明细行数</dt><dd>@data.LineCount</dd></div>
+                </dl>
+                @if (data.SourceReference is { } source)
+                {
+                    <p class="workspace-muted">数据来源：@source</p>
+                }
+                @if (data.State == "published")
+                {
+                    <p>
+                        <a class="workspace-button" href="@($"/maintenance/platform-finance/ledger-export?month={data.Month}&format=csv")">导出 CSV</a>
+                        <a class="workspace-button" href="@($"/maintenance/platform-finance/ledger-export?month={data.Month}&format=pdf")">导出 PDF</a>
+                    </p>
+                }
+                else if (data.State == "empty")
+                {
+                    <p class="workspace-muted">该月尚未导入损益明细。请先导入收入与成本明细，再办理月结。</p>
+                }
+                else if (data.State == "open")
+                {
+                    <p class="workspace-muted">已导入 @data.LineCount 行明细，尚未月结。核对收入、成本、覆盖店铺数和服务费率后办理月结。</p>
+                }
+                else
+                {
+                    <p class="workspace-muted">该月已月结，尚未发布。发布后店铺与委员会可查询和导出该月账本；发布前可重新导入明细。</p>
+                }
+                <p class="workspace-muted">月度损益明细的导入、月结确认、发布与重开沿用公开账本后台的既有规则，本页负责核对状态与导出已发布账本。维护侧直接办理表单尚未提供，不在此处代替办理。</p>
+            }
+        }
+    </section>
+</div>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+    [SupplyParameterFromQuery] public string? Month { get; set; }
+    private WebWorkspace state = new();
+    private PlatformLedgerMonthStatus? status;
+    private string? error;
+    private static string CurrentMonth => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    private static string Money(decimal value) => value.ToString("N2", CultureInfo.InvariantCulture);
+    private static string StateCaption(string state) => state switch
+    {
+        "published" => "已发布",
+        "closed" => "已月结待发布",
+        "open" => "已导入明细，待月结",
+        _ => "未开始"
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        status = null;
+        error = null;
+        state = await Workspace.GetAsync();
+        if (!state.IsPlatformFinance)
+        {
+            if (HttpContext?.Response.HasStarted == false)
+                HttpContext.Response.StatusCode = state.MaintenanceError is null ? 403 : 503;
+            return;
+        }
+        if (!state.IsPlatformAdmin || HttpContext is null) return;
+        try
+        {
+            var token = await HttpContext.GetTokenAsync("access_token");
+            if (string.IsNullOrWhiteSpace(token)) { error = "请重新登录后查看月结与账本。"; return; }
+            status = await Client.PlatformLedgerMonthAsync(Month ?? CurrentMonth, token, HttpContext.RequestAborted);
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        { error = "月结状态暂不可用，请稍后刷新。"; }
+    }
+}

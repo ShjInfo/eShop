@@ -18,7 +18,9 @@ public sealed class WebMaintenanceService(WebWorkspaceContext workspace,WebStore
         var definition=WebMaintenanceCatalog.Module(module);var state=await workspace.GetAsync();var verified=http.HttpContext?.Items[WebSessionEvents.AccountKey] as WebAccount;
         if(verified is null)throw new WebWorkspaceException(HttpStatusCode.Unauthorized,"请重新登录。");
         if(state.MaintenanceError is not null)throw new WebWorkspaceException(HttpStatusCode.ServiceUnavailable,state.MaintenanceError);
-        if(!state.CanMaintain||definition.AdminOnly&&!state.IsPlatformAdmin)throw new WebWorkspaceException(HttpStatusCode.Forbidden,"当前账号没有此维护权限。");
+        if(!state.CanMaintain||definition.AdminOnly&&!state.IsPlatformAdmin
+            ||definition.District&&!state.IsCommunityCaptain&&!state.IsPlatformAdmin)
+            throw new WebWorkspaceException(HttpStatusCode.Forbidden,"当前账号没有此维护权限。");
         return new(account.Account().Subject,verified.PersonGuid,state.IsPlatformAdmin,state.IsCommunityCaptain);
     }
     public static bool Allowed(WebMaintenanceScope scope,WebOperationAction action,string view)=>(action.Roles is null||action.Roles.Contains(scope.Role,StringComparer.Ordinal)||scope.Captain&&action.Roles.Contains("Captain",StringComparer.Ordinal))&&(action.Views is null||action.Views.Contains(view,StringComparer.Ordinal))&&(!(action.Body==typeof(eShop.Community.CommunityCommand)&&action.Key is "propose" or "file" or "withdraw-decision" or "execute")||scope.Captain);

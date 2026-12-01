@@ -6,7 +6,7 @@
 <section class="workspace-panel fee-report" id="fee-report">
     <div class="fee-report-heading">
         <h2>平台收费月报</h2>
-        <a href="@($"/maintenance/platform-finance?month={Uri.EscapeDataString(report?.Month ?? Month ?? CurrentMonth)}")">平台账套对账</a>
+        <a href="@($"/maintenance/platform-finance/reconciliation?month={Uri.EscapeDataString(report?.Month ?? Month ?? CurrentMonth)}")">平台账套对账</a>
         <form action="/maintenance#fee-report" method="get">
             <label>统计月份 <input name="feeMonth" type="month" value="@(report?.Month ?? Month ?? CurrentMonth)" min="2000-01" max="@CurrentMonth" required /></label>
             <button class="workspace-button" type="submit">查询</button>

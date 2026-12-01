@@ -165,6 +165,25 @@ public sealed partial class ShopApplicationTests
             Assert.AreEqual(206.50m, settled.Received);
             Assert.AreEqual(0m, settled.Outstanding);
 
+            // A bill with receipts cannot be reversed; the owner-only setup stays closed to finance staff.
+            using (var blockedReversal = await client.PostAsJsonAsync($"{url}/accounting/bills/{month}/{shop}/reverse",
+                new PlatformFeeReversalRequest("销售净额更正"), ct))
+                Assert.AreEqual(HttpStatusCode.Conflict, blockedReversal.StatusCode);
+            var financeActor = await OwnerAsync();
+            GovernanceIdentity(client, "procurement-finance", "fee-finance");
+            client.DefaultRequestHeaders.Remove("X-Test-Person");
+            client.DefaultRequestHeaders.Add("X-Test-Person", financeActor.ToString("D"));
+            using (var financeReport = await client.GetAsync(url, ct))
+                Assert.AreEqual(HttpStatusCode.OK, financeReport.StatusCode);
+            using (var financeOpening = await client.GetAsync(url + "/accounting/opening", ct))
+                Assert.AreEqual(HttpStatusCode.OK, financeOpening.StatusCode);
+            using (var financeSetup = await client.PostAsJsonAsync(url + "/accounting/setup",
+                new PlatformFeeAccountingSetup("代确认主体", "代登记账户"), ct))
+                Assert.AreEqual(HttpStatusCode.Forbidden, financeSetup.StatusCode);
+            GovernanceIdentity(client, "shop-platform-admin", "fee-admin");
+            client.DefaultRequestHeaders.Remove("X-Test-Person");
+            client.DefaultRequestHeaders.Add("X-Test-Person", admin.ToString("D"));
+
             const string setupProcurement = """
                 WITH cluster AS (
                     INSERT INTO groupbuy.cluster(name,hub_type,captain,latitude,longitude)
@@ -327,6 +346,84 @@ public sealed partial class ShopApplicationTests
             await master.ExecuteAsync($"""DROP DATABASE IF EXISTS "{database}" WITH (FORCE)""");
             // The isolated platform database is dropped in ClassCleanup. Posted center references remain auditable.
         }
+    }
+
+    [TestMethod]
+    public async Task BillReversalAndLegacyAllocationStayBalancedAndReopenBilling()
+    {
+        var ct = CancellationToken.None;
+        var local = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8));
+        var period = new DateOnly(local.Year, local.Month, 1);
+        var today = DateOnly.FromDateTime(local.Date);
+        var admin = await OwnerAsync();
+        var owner = await OwnerAsync();
+        var application = await Repository.SubmitApplicationAsync($"correction-{Guid.NewGuid():N}", Submit(), ct);
+        var approval = await Repository.ReviewApplicationAsync(application.Id, admin, new(Shop(owner), "通过"), true, ct);
+        var shop = approval.ShopId!.Value;
+        await PlatformDatabase.InitializeAsync(Configuration, ct);
+        await using var db = new NpgsqlConnection(ConnectionString);
+        await db.ExecuteAsync("""
+            INSERT INTO billing.platform_shop_fee_month(month_start,shop_id,tool_billable,tool_reference,tool_recorded_by)
+            VALUES(@period,@shop,true,'tool-agreement',@admin);
+            INSERT INTO platform_finance.bank_account(label,registered_by)
+            SELECT '红冲测试总部账户',@admin WHERE NOT EXISTS(SELECT 1 FROM platform_finance.bank_account WHERE label='红冲测试总部账户');
+            """, new { period, shop, admin });
+        var bank = await db.ExecuteScalarAsync<long>(
+            "SELECT id FROM platform_finance.bank_account WHERE label='红冲测试总部账户'");
+        var bill = await db.ExecuteScalarAsync<long>("""
+            INSERT INTO platform_finance.fee_voucher(month_start,shop_id,kind,reference,posting_date,transaction_fee,tool_fee,actor)
+            VALUES(@period,@shop,'bill','PF-correction',@today,10,199,@admin) RETURNING id
+            """, new { period, shop, today, admin });
+        Assert.AreEqual(209m, await db.ExecuteScalarAsync<decimal>(
+            "SELECT Receivable FROM platform_finance.fee_balance WHERE month_start=@period AND shop_id=@shop", new { period, shop }));
+
+        // The red reversal nets the bill to zero without changing the original voucher.
+        await db.ExecuteAsync("""
+            INSERT INTO platform_finance.bill_reversal(voucher_id,month_start,shop_id,transaction_fee,tool_fee,reason,actor)
+            VALUES(@bill,@period,@shop,10,199,'销售净额更正',@admin)
+            """, new { bill, period, shop, admin });
+        Assert.AreEqual(0m, await db.ExecuteScalarAsync<decimal>(
+            "SELECT Receivable FROM platform_finance.fee_balance WHERE month_start=@period AND shop_id=@shop", new { period, shop }));
+        Assert.AreEqual(0m, await db.ExecuteScalarAsync<decimal>("""
+            SELECT COALESCE(sum(Debit-Credit),0) FROM platform_finance.fee_entry
+            WHERE month_start=@period AND shop_id=@shop AND account_code='1122'
+            """, new { period, shop }));
+        var reopened = await db.ExecuteAsync("""
+            UPDATE billing.platform_shop_fee_month
+            SET billed_at=NULL,bill_reference=NULL,billed_by=NULL,net_sales=NULL,transaction_fee=NULL,billed_tool_fee=NULL
+            WHERE month_start=@period AND shop_id=@shop
+            """, new { period, shop });
+        Assert.AreEqual(1, reopened);
+
+        // Billing again is a new round; the reversed round remains in the ledger history.
+        await db.ExecuteAsync("""
+            INSERT INTO platform_finance.fee_voucher(month_start,shop_id,kind,reference,posting_date,transaction_fee,tool_fee,actor,billing_round)
+            VALUES(@period,@shop,'bill','PF-correction-R2',@today,12,199,@admin,2)
+            """, new { period, shop, today, admin });
+        Assert.AreEqual(211m, await db.ExecuteScalarAsync<decimal>(
+            "SELECT Receivable FROM platform_finance.fee_balance WHERE month_start=@period AND shop_id=@shop", new { period, shop }));
+
+        // A legacy receipt enters 1012-01 until the owner allocates it to a real bank account.
+        await db.ExecuteAsync("""
+            INSERT INTO billing.platform_shop_fee_receipt(month_start,shop_id,reference,amount,recorded_by)
+            VALUES(@period,@shop,'legacy-correction',50,@admin)
+            """, new { period, shop, admin });
+        var legacy = await db.ExecuteScalarAsync<long>("""
+            INSERT INTO platform_finance.fee_voucher(month_start,shop_id,kind,reference,posting_date,cash_amount,legacy,actor)
+            VALUES(@period,@shop,'receipt','legacy-correction',@today,50,true,@admin) RETURNING id
+            """, new { period, shop, today, admin });
+        Assert.AreEqual("1012-01", await db.ExecuteScalarAsync<string>(
+            "SELECT account_code FROM platform_finance.fee_entry WHERE VoucherId=@legacy AND debit>0", new { legacy }));
+        await db.ExecuteAsync("""
+            INSERT INTO platform_finance.legacy_receipt_allocation(voucher_id,bank_account_id,value_date,reason,actor)
+            VALUES(@legacy,@bank,@today,'银行流水核对归集',@admin)
+            """, new { legacy, bank, today, admin });
+        Assert.AreEqual("1002", await db.ExecuteScalarAsync<string>(
+            "SELECT account_code FROM platform_finance.fee_entry WHERE VoucherId=@legacy AND debit>0", new { legacy }));
+        Assert.AreEqual(bank, await db.ExecuteScalarAsync<long>(
+            "SELECT bank_account_id FROM platform_finance.fee_entry WHERE VoucherId=@legacy AND debit>0", new { legacy }));
+        Assert.AreEqual(0, await db.ExecuteScalarAsync<int>(
+            "SELECT count(*)::integer FROM platform_finance.fee_entry WHERE VoucherId=@legacy AND account_code='1012-01'", new { legacy }));
     }
 
     private static async Task SaveFeeVoucherAsync(NpgsqlConnection db, DateOnly date, Guid actor, string source, decimal amount, bool posted)

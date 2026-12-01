@@ -52,8 +52,6 @@ CREATE TABLE IF NOT EXISTS platform_finance.fee_voucher (
         OR (kind='receipt' AND transaction_fee=0 AND tool_fee=0 AND cash_amount>0
             AND ((legacy AND bank_account_id IS NULL) OR (NOT legacy AND bank_account_id IS NOT NULL))))
 );
-CREATE UNIQUE INDEX IF NOT EXISTS ux_platform_fee_bill_voucher
-    ON platform_finance.fee_voucher(month_start,shop_id) WHERE kind='bill' AND campaign_id IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_platform_fee_shop_source
     ON platform_finance.fee_voucher(month_start,shop_id,kind,reference) WHERE campaign_id IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_platform_groupbuy_fee_bill
@@ -63,12 +61,52 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_platform_fee_bank_reference
 CREATE INDEX IF NOT EXISTS ix_platform_fee_voucher_month_id
     ON platform_finance.fee_voucher(month_start,id DESC);
 
+-- A corrected bill keeps the original voucher and posts a reversal; re-billing adds
+-- a new round instead of overwriting or deleting the confirmed document.
+ALTER TABLE platform_finance.fee_voucher ADD COLUMN IF NOT EXISTS billing_round integer NOT NULL DEFAULT 1;
+DROP INDEX IF EXISTS platform_finance.ux_platform_fee_bill_voucher;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_platform_fee_bill_round
+    ON platform_finance.fee_voucher(month_start,shop_id,billing_round) WHERE kind='bill' AND campaign_id IS NULL;
+
+-- Red-ink reversal of one platform fee bill. The original voucher stays immutable.
+CREATE TABLE IF NOT EXISTS platform_finance.bill_reversal (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    voucher_id bigint NOT NULL UNIQUE REFERENCES platform_finance.fee_voucher(id),
+    month_start date NOT NULL,
+    shop_id integer NOT NULL,
+    transaction_fee numeric(22,2) NOT NULL CHECK(transaction_fee>=0),
+    tool_fee numeric(22,2) NOT NULL CHECK(tool_fee>=0),
+    reason text NOT NULL CHECK(length(trim(reason)) BETWEEN 1 AND 200),
+    actor uuid NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now(),
+    CHECK(transaction_fee+tool_fee>0)
+);
+CREATE INDEX IF NOT EXISTS ix_platform_bill_reversal_month
+    ON platform_finance.bill_reversal(month_start,shop_id);
+
+-- Older receipts did not capture a bank account. Allocation records the verified
+-- account and value date without changing the original receipt voucher.
+CREATE TABLE IF NOT EXISTS platform_finance.legacy_receipt_allocation (
+    voucher_id bigint PRIMARY KEY REFERENCES platform_finance.fee_voucher(id),
+    bank_account_id bigint NOT NULL REFERENCES platform_finance.bank_account(id),
+    value_date date NOT NULL,
+    reason text NOT NULL CHECK(length(trim(reason)) BETWEEN 1 AND 200),
+    actor uuid NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE OR REPLACE FUNCTION platform_finance.prevent_fee_voucher_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'platform_fee_voucher_is_immutable' USING ERRCODE='23514';
 END $$;
 DROP TRIGGER IF EXISTS platform_fee_voucher_immutable ON platform_finance.fee_voucher;
 CREATE TRIGGER platform_fee_voucher_immutable BEFORE UPDATE OR DELETE ON platform_finance.fee_voucher
+    FOR EACH ROW EXECUTE FUNCTION platform_finance.prevent_fee_voucher_change();
+DROP TRIGGER IF EXISTS platform_bill_reversal_immutable ON platform_finance.bill_reversal;
+CREATE TRIGGER platform_bill_reversal_immutable BEFORE UPDATE OR DELETE ON platform_finance.bill_reversal
+    FOR EACH ROW EXECUTE FUNCTION platform_finance.prevent_fee_voucher_change();
+DROP TRIGGER IF EXISTS platform_legacy_allocation_immutable ON platform_finance.legacy_receipt_allocation;
+CREATE TRIGGER platform_legacy_allocation_immutable BEFORE UPDATE OR DELETE ON platform_finance.legacy_receipt_allocation
     FOR EACH ROW EXECUTE FUNCTION platform_finance.prevent_fee_voucher_change();
 
 -- Carry forward confirmed records only. Older receipts did not capture the bank account
@@ -123,24 +161,42 @@ CREATE OR REPLACE VIEW platform_finance.fee_entry AS
 SELECT v.id VoucherId,v.month_start,v.shop_id,entry.account_code,entry.bank_account_id,
     GREATEST(entry.signed_debit,0) Debit,GREATEST(-entry.signed_debit,0) Credit
 FROM platform_finance.fee_voucher v
+LEFT JOIN platform_finance.legacy_receipt_allocation a ON a.voucher_id=v.id
 CROSS JOIN LATERAL (VALUES
   ('1122',NULL::bigint,v.transaction_fee+v.tool_fee+v.groupbuy_fee-v.cash_amount),
   ('6001-01',NULL::bigint,-v.transaction_fee),
   ('6001-02',NULL::bigint,-v.tool_fee),
   ('6001-03',NULL::bigint,-v.groupbuy_fee),
-  (CASE WHEN v.legacy THEN '1012-01' ELSE '1002' END,v.bank_account_id,v.cash_amount)
+  (CASE WHEN v.legacy AND a.voucher_id IS NULL THEN '1012-01' ELSE '1002' END,
+   CASE WHEN v.legacy THEN a.bank_account_id ELSE v.bank_account_id END,
+   v.cash_amount)
 ) AS entry(account_code,bank_account_id,signed_debit)
+WHERE entry.signed_debit<>0
+UNION ALL
+SELECT r.voucher_id,r.month_start,r.shop_id,entry.account_code,NULL::bigint,
+    GREATEST(entry.signed_debit,0),GREATEST(-entry.signed_debit,0)
+FROM platform_finance.bill_reversal r
+CROSS JOIN LATERAL (VALUES
+  ('1122',-(r.transaction_fee+r.tool_fee)),
+  ('6001-01',r.transaction_fee),
+  ('6001-02',r.tool_fee)
+) AS entry(account_code,signed_debit)
 WHERE entry.signed_debit<>0;
 
 CREATE OR REPLACE VIEW platform_finance.fee_balance AS
-SELECT month_start,shop_id,
-    MAX(posting_date) FILTER(WHERE kind='bill') BillDate,
-    MAX(id) FILTER(WHERE kind='bill') BillVoucherId,
-    COALESCE(sum(transaction_fee+tool_fee) FILTER(WHERE kind='bill'),0) Receivable,
-    COALESCE(sum(cash_amount) FILTER(WHERE kind='receipt'),0) Received
-FROM platform_finance.fee_voucher
-WHERE campaign_id IS NULL
-GROUP BY month_start,shop_id;
+SELECT v.month_start,v.shop_id,
+    MAX(v.posting_date) FILTER(WHERE v.kind='bill') BillDate,
+    MAX(v.id) FILTER(WHERE v.kind='bill') BillVoucherId,
+    COALESCE(sum(v.transaction_fee+v.tool_fee) FILTER(WHERE v.kind='bill'),0)
+        -COALESCE(MAX(r.reversed),0) Receivable,
+    COALESCE(sum(v.cash_amount) FILTER(WHERE v.kind='receipt'),0) Received
+FROM platform_finance.fee_voucher v
+LEFT JOIN (
+    SELECT month_start,shop_id,sum(transaction_fee+tool_fee) reversed
+    FROM platform_finance.bill_reversal GROUP BY month_start,shop_id
+) r ON r.month_start=v.month_start AND r.shop_id=v.shop_id
+WHERE v.campaign_id IS NULL
+GROUP BY v.month_start,v.shop_id;
 
 CREATE OR REPLACE VIEW platform_finance.groupbuy_fee_balance AS
 SELECT month_start,campaign_id,shop_id,

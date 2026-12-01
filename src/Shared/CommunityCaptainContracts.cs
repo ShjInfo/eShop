@@ -13,7 +13,7 @@ public static class CommunityCaptainRole
 public sealed record CommunityRoleSummary(string Id,string Name,string NormalizedName,int MemberCount);
 
 public sealed record CommunityActor(Guid Id, string Name, bool Admin);
-public sealed record CommunityAccess(bool Admin, bool Captain);
+public sealed record CommunityAccess(bool Admin, bool Captain, bool Finance = false);
 public sealed record CommunityPerson(Guid Id, string Name);
 public sealed record CommunityShop(int Id, string Name, bool Disabled, string Address = "", string OwnerName = "", string Contact = "");
 public sealed record CommunityOffice(string Address = "", string Hours = "", string Contact = "", double? Latitude = null, double? Longitude = null);

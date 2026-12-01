@@ -68,7 +68,8 @@ internal sealed class CommunityCaptainService(IConfiguration configuration, IHtt
     internal async Task<CommunityAccess> Access(ClaimsPrincipal user,CancellationToken ct)
     {
         await using var s=await Open(user,ct);
-        return new(s.Actor.Admin,s.Districts.Any(d=>CommunityCaptainRules.Captain(d,s.Actor)));
+        return new(s.Actor.Admin,s.Districts.Any(d=>CommunityCaptainRules.Captain(d,s.Actor)),
+            user.IsInRole("PlatformProcurementFinance"));
     }
     internal async Task<CommunityCenterSuggestion> SuggestCenter(ClaimsPrincipal user,Guid id,CancellationToken ct)
     {

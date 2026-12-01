@@ -215,7 +215,10 @@ public sealed partial class ShopApplicationTests
         builder.Services.AddAuthorizationBuilder()
             .AddPolicy("ShopApplicant", policy => policy.RequireAuthenticatedUser().RequireClaim("scope", "shops")
                 .RequireAssertion(c => c.User.IsInRole("Registered") && !c.User.IsInRole("Guests")))
-            .AddPolicy("PlatformAdmin", policy => policy.RequireAuthenticatedUser().RequireClaim("scope", "platform-admin"));
+            .AddPolicy("PlatformAdmin", policy => policy.RequireAuthenticatedUser().RequireClaim("scope", "platform-admin"))
+            .AddPolicy("PlatformFinance", policy => policy.RequireAuthenticatedUser()
+                .RequireAssertion(c => c.User.IsInRole("Registered") && !c.User.IsInRole("Guests")
+                    && (c.User.IsInRole("PlatformAdministrators") || c.User.IsInRole("PlatformProcurementFinance"))));
         var app = builder.Build();
         app.UseAuthentication(); app.UseAuthorization(); app.UseRateLimiter(); app.MapShopApplications(); app.MapSelfHosting(); app.MapShopApplicationExtras(); app.MapShopApplicationImages(); app.MapShopAgreementSigning();
         app.MapPlatformMessages();

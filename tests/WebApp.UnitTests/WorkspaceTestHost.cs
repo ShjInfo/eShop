@@ -169,7 +169,7 @@ public sealed class WorkspaceBackend
                 subject == "old" ? ["orders", "basket"] : ["orders", "basket", "shops", "platform-admin"], true));
         }
         if (PlatformUnavailable) return new(HttpStatusCode.ServiceUnavailable);
-        if (path == "/api/community-captains/access") return Json(new WebMaintenanceAccess(subject == "admin", subject == "captain"));
+        if (path == "/api/community-captains/access") return Json(new WebMaintenanceAccess(subject == "admin", subject == "captain", subject == "finance"));
         WebShop[] shops = [new(10, "春风便利店", "便利店", "示例街 10 号", subject != "bob", Role: "Owner"),
             new(20, "邻里生鲜", "生鲜店", "示例街 20 号", subject == "bob", IsStaff: subject == "bob", Role: "Cashier")];
         if (ShopResting) shops = shops.Select(shop=>shop with { IsOpen=false, BusinessHoursMessage="本店休息中，仍可下单，营业后处理。" }).ToArray();

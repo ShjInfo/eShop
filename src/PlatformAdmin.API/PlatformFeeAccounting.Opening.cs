@@ -15,7 +15,7 @@ internal static partial class PlatformFeeAccounting
     private static async Task<IResult> OpeningAsync(HttpContext http,PlatformAdminRepository repository,
         IConfiguration config,CancellationToken ct)
     {
-        if(await PlatformFeeReports.ActorAsync(http,repository,ct) is null)return Results.Forbid();
+        if(await PlatformFeeReports.FinanceActorAsync(http,repository,ct) is null)return Results.Forbid();
         await using var db=new NpgsqlConnection(config.GetConnectionString("platformdb"));
         await db.OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(IsolationLevel.RepeatableRead,ct);

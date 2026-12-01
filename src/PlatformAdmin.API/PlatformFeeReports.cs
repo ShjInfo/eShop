@@ -17,7 +17,9 @@ internal static class PlatformFeeReports
 
     internal static void MapPlatformFeeReports(this WebApplication app)
     {
-        var routes = app.MapGroup("/api/platform/fee-report").RequireAuthorization("PlatformAdmin");
+        // Platform finance staff read and post collections; setup, opening and allocation
+        // stay with the platform owner. There is no second-person review.
+        var routes = app.MapGroup("/api/platform/fee-report").RequireAuthorization("PlatformFinance");
         routes.MapGet("", ReadAsync);
         routes.MapPost("/{month}/{shopId:int}", RecordAsync);
         PlatformFeeAccounting.MapPlatformFeeAccounting(routes);
@@ -47,10 +49,22 @@ internal static class PlatformFeeReports
             && await repository.IsPlatformAdminAsync(id, ct) ? id : null;
     }
 
+    // Platform finance staff use the same ledger but cannot change the account setup,
+    // opening balances, bill publication or legacy allocation.
+    internal static async Task<Guid?> FinanceActorAsync(HttpContext http, PlatformAdminRepository repository, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        if (!http.User.IsInRole("Registered") || http.User.IsInRole("Guests")
+            || !Guid.TryParse(http.User.FindFirst("global_person_id")?.Value, out var id) || id == Guid.Empty)
+            return null;
+        if (http.User.IsInRole("PlatformProcurementFinance") && await repository.IsActivePersonAsync(id, ct)) return id;
+        return await repository.IsPlatformAdminAsync(id, ct) ? id : null;
+    }
+
     private static async Task<IResult> ReadAsync(string? month, HttpContext http, PlatformAdminRepository repository,
         HostedShopRuntime runtime, IConfiguration config, IHttpClientFactory clients, ILoggerFactory logs, CancellationToken ct)
     {
-        if (await ActorAsync(http, repository, ct) is null) return Results.Forbid();
+        if (await FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
         if (!TryMonth(month, out var period)) return InvalidMonth();
         var next = period.AddMonths(1);
         var counts = IdentityCustomerDirectory.RegistrationCountAsync(next, http, clients, config, ct);
@@ -146,13 +160,11 @@ internal static class PlatformFeeReports
     private static async Task<IResult> RecordAsync(string month, int shopId, PlatformFeeCommand input, HttpContext http,
         PlatformAdminRepository repository, HostedShopRuntime runtime, IConfiguration config, CancellationToken ct)
     {
-        if (await ActorAsync(http, repository, ct) is not { } actor) return Results.Forbid();
+        if (await FinanceActorAsync(http, repository, ct) is not { } actor) return Results.Forbid();
         if (!TryMonth(month, out var period)) return InvalidMonth();
+        if (input.Action is not ("tool" or "bill" or "receipt"))
+            return Results.BadRequest(new { detail = "请选择有效的收费办理动作。" });
         var reference = input.Reference?.Trim() ?? "";
-        if (input.Action == "bill" && reference.Length == 0)
-            reference = FormattableString.Invariant($"PF-{period:yyyyMM}-{shopId}");
-        if (reference.Length is < 1 or > 200 || input.Action is not ("tool" or "bill" or "receipt"))
-            return Results.BadRequest(new { detail = "请填写收费依据或凭据编号。" });
         var next = period.AddMonths(1);
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
         await db.OpenAsync(ct);
@@ -162,6 +174,20 @@ internal static class PlatformFeeReports
         if (locked is null) return Results.NotFound();
         var shop = await db.QuerySingleOrDefaultAsync<Shop>(Cmd(ShopSql, new { shopId, period, next }));
         if (shop is null) return Results.NotFound();
+        var round = 0;
+        if (input.Action == "bill")
+        {
+            round = await db.ExecuteScalarAsync<int>(Cmd("""
+                SELECT COALESCE(max(billing_round),0)+1 FROM platform_finance.fee_voucher
+                WHERE month_start=@period AND shop_id=@shopId AND kind='bill' AND campaign_id IS NULL
+                """, new { period, shopId }));
+            if (reference.Length == 0)
+                reference = round == 1
+                    ? FormattableString.Invariant($"PF-{period:yyyyMM}-{shopId}")
+                    : FormattableString.Invariant($"PF-{period:yyyyMM}-{shopId}-R{round}");
+        }
+        if (reference.Length is < 1 or > 200)
+            return Results.BadRequest(new { detail = "请填写收费依据或凭据编号。" });
 
         if (input.Action == "tool")
         {
@@ -197,15 +223,21 @@ internal static class PlatformFeeReports
             { return Conflict("店铺销售凭证暂无法核对，请稍后重试。"); }
             var detail = Detail(shop, net);
             if (input.Amount != detail.Estimated) return Conflict("收费金额已变化，请刷新并核对后再登记。");
+            if (await db.ExecuteScalarAsync<bool>(Cmd("""
+                SELECT EXISTS(SELECT 1 FROM platform_finance.fee_voucher
+                    WHERE month_start=@period AND shop_id=@shopId AND kind='bill' AND campaign_id IS NULL
+                      AND reference=@reference)
+                """, new { period, shopId, reference })))
+                return Conflict("该账单编号已用于本期账单，请使用新编号或留空自动生成。");
             await db.ExecuteAsync(Cmd("""
                 UPDATE billing.platform_shop_fee_month SET net_sales=@net,transaction_fee=@transactionFee,billed_tool_fee=@toolFee,
                     district_id=@districtId,district_name=@districtName,bill_reference=@reference,billed_at=now(),billed_by=@actor
                 WHERE month_start=@period AND shop_id=@shopId
                 """, new { period, shopId, net, detail.TransactionFee, detail.ToolFee, shop.DistrictId, shop.DistrictName, reference, actor }));
             await db.ExecuteAsync(Cmd("""
-                INSERT INTO platform_finance.fee_voucher(month_start,shop_id,kind,reference,posting_date,transaction_fee,tool_fee,actor)
-                VALUES(@period,@shopId,'bill',@reference,@postingDate,@transactionFee,@toolFee,@actor)
-                """, new { period, shopId, reference, postingDate = Today(), detail.TransactionFee, detail.ToolFee, actor }));
+                INSERT INTO platform_finance.fee_voucher(month_start,shop_id,kind,reference,posting_date,transaction_fee,tool_fee,actor,billing_round)
+                VALUES(@period,@shopId,'bill',@reference,@postingDate,@transactionFee,@toolFee,@actor,@round)
+                """, new { period, shopId, reference, postingDate = Today(), detail.TransactionFee, detail.ToolFee, actor, round }));
         }
         else
         {

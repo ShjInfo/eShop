@@ -9,7 +9,24 @@
         <p>账单 @billReference · 出账日期 @Shop.BillDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</p>
         @if (Shop.BillVoucherId.HasValue)
         {
-            <a href="@($"/maintenance/platform-finance?month={Month}&shopId={Shop.Id}#fee-vouchers")">查看平台凭证与核销</a>
+            <a href="@($"/maintenance/platform-finance/reconciliation?month={Month}&shopId={Shop.Id}#vouchers")">查看平台凭证与核销</a>
+        }
+        @if (Shop.Received > 0)
+        {
+            <p class="workspace-muted">该账单已有到账核销，不能直接红冲；请先在收款与核销核对到账。</p>
+        }
+        else
+        {
+            <details>
+                <summary>红冲并重开账单</summary>
+                <form method="post" action="@($"/maintenance/platform-finance/bills/{Month}/{Shop.Id}/reverse")" class="operation-form" data-enhance="false">
+                    <AntiforgeryToken />
+                    <p>红冲会用红字凭证冲回原账单的应收和收入，再把该店该月恢复为待出账；随后按更正后的金额重新出账。原账单和红冲记录都会保留，不能删除。</p>
+                    <label>红冲原因 <textarea name="Reason" minlength="2" maxlength="200" required placeholder="说明原账单错在哪里，例如销售净额更正"></textarea></label>
+                    <label><input name="Confirmed" type="checkbox" value="true" required /> 已核对该店该月没有到账，确认红冲并重开</label>
+                    <button class="workspace-button" type="submit">红冲并重开</button>
+                </form>
+            </details>
         }
     }
     @if (Shop.BillReference is null)
@@ -48,7 +65,7 @@
         }
         else if (Shop.Estimated.HasValue && Accounting is { LegalName: null })
         {
-            <p><a href="/maintenance/platform-finance#fee-account-setup">确认实际签约主体</a>后可出账。</p>
+            <p><a href="/maintenance/platform-finance/books#book-subject">确认实际签约主体</a>后可出账。</p>
         }
     }
     else if (Shop.Outstanding is > 0 && Shop.BillDate is { } issued)
@@ -66,7 +83,7 @@
         }
         else if (Accounting is not null)
         {
-            <p><a href="/maintenance/platform-finance#fee-account-setup">登记平台银行账户</a>后可核销。</p>
+            <p><a href="/maintenance/platform-finance/books#book-bank">登记平台银行账户</a>后可核销。</p>
         }
     }
 </section>

@@ -63,6 +63,17 @@ public sealed partial class PlatformAdminRepository(IConfiguration configuration
             sql, new { globalPersonId }, cancellationToken: cancellationToken));
     }
 
+    public async Task<bool> IsActivePersonAsync(Guid globalPersonId, CancellationToken cancellationToken)
+    {
+        if (globalPersonId == Guid.Empty) return false;
+        await using var connection = new NpgsqlConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        return await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS(SELECT 1 FROM dbo.Person p
+                WHERE p.PersonGuid=@globalPersonId AND p.Active AND NOT p.Deleted)
+            """, new { globalPersonId }, cancellationToken: cancellationToken));
+    }
+
     public async Task<IReadOnlyList<PlatformShopSummary>> GetShopsAsync(CancellationToken cancellationToken)
     {
         const string sql = """

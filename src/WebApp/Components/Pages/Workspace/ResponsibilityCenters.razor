@@ -19,7 +19,7 @@
                     <label>统计月份 <input name="month" type="month" value="@data.Month" min="2000-01" max="@CurrentMonth" required /></label>
                     <button class="workspace-button" type="submit">查询</button>
                 </form>
-                @if (data.Control is not null) { <a href="@($"/maintenance/platform-finance?month={data.Month}")">平台收费凭证</a> }
+                @if (data.Control is not null) { <a href="@($"/maintenance/platform-finance/reconciliation?month={data.Month}")">平台收费凭证</a> }
                 <a href="@($"/maintenance/responsibility-centers?month={data.Month}#expenses")">已付支出凭证</a>
             </div>
             <p class="workspace-muted">金额单位为元。应收、实收和未收按账单所属月统计，包含以后月份对该账单的核销。收入、到账和支出按实际过账月统计。</p>
