@@ -33,6 +33,8 @@ public sealed partial class CommerceBackend
             if(route=="api/shop/pos/products")return Json(new[]{new{id=7,name="本店青茶",price=2m,barcode="6900000000001",sku="TEA-7",trackInventory=true,available=OperationStock,category="茶饮"}});
             if(route=="api/shop/pos/shifts/11/summary")return Json(new{id=11,openingCash=100,expectedCash=106,revision="shift-summary-v3"});
             if(route=="api/shop/accounting/trial-balance")return Json(new{period="2026-11",isBalanced=true});
+            if (route == "api/shop/accounting/accounts")
+                return Json(new[] { new { accountCode = "1001", name = "库存现金", isActive = true, isLeaf = true } });
             if(route=="api/shop/accounting/reports/trial-balance/export")return new(HttpStatusCode.OK){Content=new StringContent("科目,借方,贷方\n现金,6,0",System.Text.Encoding.UTF8,"text/csv")};
             return Json(Array.Empty<object>());
         }

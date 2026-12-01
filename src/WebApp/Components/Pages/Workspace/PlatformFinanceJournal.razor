@@ -9,7 +9,7 @@
 @inject WebWorkspaceClient Client
 
 <PageTitle>记账凭证 | 街商汇</PageTitle>
-<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=8" /></HeadContent>
+<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=9" /></HeadContent>
 <section class="workspace-panel platform-finance @(Print ? "journal-print" : "")">
     @if (error is not null)
     {
@@ -41,103 +41,75 @@
                 <section id="new-voucher" class="voucher-entry">
                     <form method="post" action="/maintenance/platform-finance/journal/save" data-enhance="false"
                           enctype="multipart/form-data" class="voucher-form" data-voucher-form data-platform-voucher
-                          data-voucher-accounts="@AccountOptions(page)" autocomplete="off">
+                          data-voucher-accounts="@AccountOptions(page)"
+                          data-voucher-template-accounts="@(draft is null && Codes.Length == 2 ? string.Join(",", Codes) : null)" autocomplete="off">
                         <AntiforgeryToken />
                         <input type="hidden" name="Id" value="@(draft?.Id ?? NewId)" />
                         <input type="hidden" name="Revision" value="@(draft?.Revision ?? 0)" />
                         <input type="hidden" data-voucher-line-count value="@Math.Max(2, DraftLines.Length)" />
-                        <p class="workspace-alert voucher-error" data-voucher-error hidden role="alert"></p>
-                        <div class="voucher-toolbar">
-                            <span class="voucher-toolbar-title">@(draft is null ? "填制凭证" : "编辑草稿")</span>
-                            <div class="voucher-actions">
-                                <button type="button" class="workspace-button" data-voucher-add>＋ 插入分录</button>
+                        <VoucherEntryEditor SummaryLabel="款项备注" ShowBankColumn="true">
+                            <ToolbarTitle>
+                                @(draft is null ? "填制凭证" : "编辑草稿")
+                            </ToolbarTitle>
+                            <Actions>
                                 <button type="submit" name="Submit" value="draft" class="workspace-button">保存草稿</button>
                                 <button type="submit" name="Submit" value="post" class="workspace-button primary">过账</button>
-                            </div>
-                        </div>
-                        <section class="voucher-paper">
-                        <h2>记账凭证</h2>
-                        <div class="voucher-meta">
-                        <label>凭证字号
-                            <span class="voucher-static">
-                                @if (draft is null) { <text>草稿 · 待编号</text> }
-                                else { @ScreenVoucherNumber(draft.Id) }
-                            </span>
-                        </label>
-                        <label>凭证日期 <input class="voucher-date" type="date" name="PostingDate" required min="@Date(page.OpeningDate.Value)"
-                            max="@Date(Today)" value="@Date(draft?.PostingDate ?? DefaultDate(page.Month))" /></label>
-                        <label>凭证摘要 <input class="voucher-memo" name="Summary" required maxlength="200" value="@(draft?.Summary ?? TemplateName)" /></label>
-                        <label>银行流水号或来源编号 <input class="voucher-memo" name="SourceReference" maxlength="180" value="@draft?.SourceReference" /></label>
-                        @if (Template == "collection" || draft?.SettlesVoucher.HasValue == true)
-                        {
-                            <label>原非营运应收凭证编号
-                                <input name="SettlesVoucher" required value="@(draft?.SettlesVoucher ?? SettleId)" placeholder="PGV- 原凭证编号" />
-                            </label>
-                        }
-                        </div>
-                        <div class="voucher-table-wrap">
-                            <table class="voucher-table platform-voucher-table">
-                                <colgroup><col class="voucher-col-summary" /><col class="voucher-col-account" /><col class="voucher-col-aux" />
-                                    <col class="voucher-col-bank" /><col class="voucher-col-debit" />
-                                    <col class="voucher-col-credit" /><col class="voucher-col-action" /></colgroup>
-                                <thead>
-                                    <tr><th rowspan="2">款项备注</th><th rowspan="2">会计科目</th><th rowspan="2">辅助核算</th><th rowspan="2">银行账户</th>
-                                        <th>借方金额</th><th>贷方金额</th><th rowspan="2"><span class="voucher-sr">操作</span></th></tr>
-                                    <tr>
-                                        @for (var side = 0; side < 2; side++)
-                                        {
-                                            <th class="voucher-ruler"><span class="voucher-ruler-grid">
-                                                @foreach (var digit in "亿千百十万千百十元角分") { <span>@digit</span> }
-                                            </span></th>
-                                        }
+                            </Actions>
+                            <Metadata>
+                                <label>凭证字号
+                                    <span class="voucher-static">
+                                        @if (draft is null) { <text>草稿 · 待编号</text> }
+                                        else { @ScreenVoucherNumber(draft.Id) }
+                                    </span>
+                                </label>
+                                <label>凭证日期 <input class="voucher-date" type="date" name="PostingDate" required min="@Date(page.OpeningDate.Value)"
+                                    max="@Date(Today)" value="@Date(draft?.PostingDate ?? DefaultDate(page.Month))" /></label>
+                                <label>凭证摘要 <input class="voucher-memo" name="Summary" required maxlength="200" value="@(draft?.Summary ?? TemplateName)" /></label>
+                                <label>银行流水号或来源编号 <input class="voucher-memo" name="SourceReference" maxlength="180" value="@draft?.SourceReference" /></label>
+                                @if (Template == "collection" || draft?.SettlesVoucher.HasValue == true)
+                                {
+                                    <label>原非营运应收凭证编号
+                                        <input name="SettlesVoucher" required value="@(draft?.SettlesVoucher ?? SettleId)" placeholder="PGV- 原凭证编号" />
+                                    </label>
+                                }
+                            </Metadata>
+                            <Rows>
+                                @for (var i = 0; i < Math.Max(2, DraftLines.Length); i++)
+                                {
+                                    var line = DraftLines.ElementAtOrDefault(i);
+                                    var prefill = Codes.ElementAtOrDefault(i);
+                                    <tr class="voucher-line" data-voucher-line data-index="@i">
+                                        <td><div class="journal-note-cell">
+                                            <textarea class="voucher-input voucher-note-input" data-voucher-summary aria-label="@($"第{i+1}行款项备注")"
+                                                name="@($"PaymentNote{i}")" rows="2" maxlength="200" placeholder="选填">@line?.PaymentNote</textarea>
+                                            <input type="hidden" name="@($"EvidenceKey{i}")" data-evidence-key value="@line?.EvidenceKey" />
+                                            <button type="button" class="journal-clip" data-evidence-open aria-haspopup="dialog" aria-label="凭据" title="查看凭据">
+                                                <span aria-hidden="true">📎</span><span class="journal-clip-count" data-evidence-count hidden></span>
+                                            </button>
+                                        </div></td>
+                                        <td class="voucher-account-cell">
+                                            <input class="voucher-input voucher-account" data-voucher-account aria-label="@($"第{i+1}行科目")" name="@($"Account{i}")"
+                                                placeholder="编码或名称" value="@(line?.AccountCode ?? prefill)" />
+                                            <span class="voucher-account-name" data-voucher-account-name></span>
+                                            <span class="voucher-account-hint" data-voucher-account-hint></span>
+                                        </td>
+                                        <td><input class="voucher-input" data-voucher-aux aria-label="@($"第{i+1}行辅助核算")" name="@($"Auxiliary{i}")" maxlength="180" value="@line?.Auxiliary" /></td>
+                                        <td>
+                                            <select class="voucher-input" data-voucher-bank aria-label="@($"第{i+1}行银行账户")" name="@($"Bank{i}")">
+                                                <option value="">选择账户</option>
+                                                @foreach (var bank in page.Banks)
+                                                {
+                                                    <option value="@bank.Id" selected="@(line?.BankAccountId == bank.Id)">@bank.Label</option>
+                                                }
+                                            </select>
+                                        </td>
+                                        <td><input class="voucher-input voucher-amount" data-voucher-amount data-voucher-debit aria-label="@($"第{i+1}行借方金额")" name="@($"Debit{i}")" inputmode="decimal" value="@Amount(line?.Debit)" /></td>
+                                        <td><input class="voucher-input voucher-amount" data-voucher-amount data-voucher-credit aria-label="@($"第{i+1}行贷方金额")" name="@($"Credit{i}")" inputmode="decimal" value="@Amount(line?.Credit)" /></td>
+                                        <td class="voucher-remove-cell"><button type="button" class="voucher-remove" data-voucher-remove aria-label="删除这条分录">✕</button></td>
                                     </tr>
-                                </thead>
-                                <tbody data-voucher-lines>
-                                    @for (var i = 0; i < Math.Max(2, DraftLines.Length); i++)
-                                    {
-                                        var line = DraftLines.ElementAtOrDefault(i);
-                                        var prefill = Codes.ElementAtOrDefault(i);
-                                        <tr class="voucher-line" data-voucher-line data-index="@i">
-                                            <td><div class="journal-note-cell">
-                                                <textarea class="voucher-input journal-note-input" data-voucher-summary aria-label="@($"第{i+1}行款项备注")"
-                                                    name="@($"PaymentNote{i}")" rows="2" maxlength="200" placeholder="选填">@line?.PaymentNote</textarea>
-                                                <input type="hidden" name="@($"EvidenceKey{i}")" data-evidence-key value="@line?.EvidenceKey" />
-                                                <button type="button" class="journal-clip" data-evidence-open aria-haspopup="dialog" aria-label="凭据" title="查看凭据">
-                                                    <span aria-hidden="true">📎</span><span class="journal-clip-count" data-evidence-count hidden></span>
-                                                </button>
-                                            </div></td>
-                                            <td class="voucher-account-cell">
-                                                <input class="voucher-input voucher-account" data-voucher-account aria-label="@($"第{i+1}行科目")" name="@($"Account{i}")"
-                                                    placeholder="编码或名称" value="@(line?.AccountCode ?? prefill)" />
-                                                <span class="voucher-account-name" data-voucher-account-name></span>
-                                                <span class="voucher-account-hint" data-voucher-account-hint></span>
-                                            </td>
-                                            <td><input class="voucher-input" data-voucher-aux aria-label="@($"第{i+1}行辅助核算")" name="@($"Auxiliary{i}")" maxlength="180" value="@line?.Auxiliary" /></td>
-                                            <td>
-                                                <select class="voucher-input" data-voucher-bank aria-label="@($"第{i+1}行银行账户")" name="@($"Bank{i}")">
-                                                    <option value="">选择账户</option>
-                                                    @foreach (var bank in page.Banks)
-                                                    {
-                                                        <option value="@bank.Id" selected="@(line?.BankAccountId == bank.Id)">@bank.Label</option>
-                                                    }
-                                                </select>
-                                            </td>
-                                            <td><input class="voucher-input voucher-amount" data-voucher-amount data-voucher-debit aria-label="@($"第{i+1}行借方金额")" name="@($"Debit{i}")" inputmode="decimal" value="@Amount(line?.Debit)" /></td>
-                                            <td><input class="voucher-input voucher-amount" data-voucher-amount data-voucher-credit aria-label="@($"第{i+1}行贷方金额")" name="@($"Credit{i}")" inputmode="decimal" value="@Amount(line?.Credit)" /></td>
-                                            <td class="voucher-remove-cell"><button type="button" class="voucher-remove" data-voucher-remove aria-label="删除这条分录">✕</button></td>
-                                        </tr>
-                                    }
-                                </tbody>
-                                <tfoot><tr><td colspan="4">合计</td><td class="voucher-total" data-voucher-total-debit>0.00</td>
-                                    <td class="voucher-total" data-voucher-total-credit>0.00</td><td></td></tr></tfoot>
-                            </table>
-                        </div>
-                        <div class="voucher-balance" aria-live="polite">
-                            <span class="voucher-balance-pill" data-voucher-balance>尚未录入金额</span>
-                            <span class="voucher-words" data-voucher-words>合计人民币（大写） –</span>
-                            <span class="voucher-count" data-voucher-count></span>
-                        </div>
-                        </section>
+                                }
+                            </Rows>
+                        </VoucherEntryEditor>
                         <dialog class="journal-evidence-dialog" data-evidence-dialog aria-labelledby="journal-evidence-title">
                             <header class="journal-evidence-header">
                                 <div><h2 id="journal-evidence-title">凭据</h2><p data-evidence-context></p></div>

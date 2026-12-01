@@ -1,0 +1,48 @@
+<p class="workspace-alert voucher-error" data-voucher-error hidden role="alert"></p>
+<div class="voucher-toolbar">
+    <span class="voucher-toolbar-title">@ToolbarTitle</span>
+    <div class="voucher-actions">
+        <button type="button" class="workspace-button" data-voucher-add>＋ 插入分录</button>
+        @Actions
+    </div>
+</div>
+<section class="voucher-paper">
+    <h2>记账凭证</h2>
+    <div class="voucher-meta">@Metadata</div>
+    <p class="voucher-counterpart" data-voucher-counterpart aria-live="polite"></p>
+    <div class="voucher-table-wrap">
+        <table class="@(ShowBankColumn ? "voucher-table platform-voucher-table" : "voucher-table")">
+            <colgroup>
+                <col class="voucher-col-summary" /><col class="voucher-col-account" /><col class="voucher-col-aux" />
+                @if (ShowBankColumn) { <col class="voucher-col-bank" /> }
+                <col class="voucher-col-debit" /><col class="voucher-col-credit" /><col class="voucher-col-action" />
+            </colgroup>
+            <VoucherEntryTableHeader SummaryLabel="@SummaryLabel" ShowBankColumn="@ShowBankColumn" />
+            <tbody data-voucher-lines>@Rows</tbody>
+            <tfoot>
+                <tr>
+                    <td class="voucher-total-label" colspan="@(ShowBankColumn ? 4 : 3)">合计</td>
+                    <td class="voucher-total" data-voucher-total-debit>0.00</td>
+                    <td class="voucher-total" data-voucher-total-credit>0.00</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    <div class="voucher-balance" aria-live="polite">
+        <span class="voucher-balance-pill" data-voucher-balance>尚未录入金额</span>
+        <span class="voucher-words" data-voucher-words>合计人民币（大写）：—</span>
+        <span class="voucher-count" data-voucher-count>共 0 条有效分录</span>
+    </div>
+    @Footer
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string SummaryLabel { get; set; } = "";
+    [Parameter] public bool ShowBankColumn { get; set; }
+    [Parameter, EditorRequired] public RenderFragment? ToolbarTitle { get; set; }
+    [Parameter, EditorRequired] public RenderFragment? Actions { get; set; }
+    [Parameter, EditorRequired] public RenderFragment? Metadata { get; set; }
+    [Parameter, EditorRequired] public RenderFragment? Rows { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+}

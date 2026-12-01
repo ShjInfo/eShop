@@ -6,6 +6,7 @@ function initializeVoucherEntry() {
     const countInput = form.querySelector('[data-voucher-line-count]');
     const errorBox = form.querySelector('[data-voucher-error]');
     const balance = form.querySelector('[data-voucher-balance]');
+    const counterpart = form.querySelector('[data-voucher-counterpart]');
     const words = form.querySelector('[data-voucher-words]');
     const totalDebit = form.querySelector('[data-voucher-total-debit]');
     const totalCredit = form.querySelector('[data-voucher-total-credit]');
@@ -14,6 +15,7 @@ function initializeVoucherEntry() {
     if (!tbody || !countInput || !errorBox || !floatBox) return;
     form.dataset.voucherInitialized = 'true';
     const platform = form.hasAttribute('data-platform-voucher');
+    const templateAccounts = form.dataset.voucherTemplateAccounts?.split(',') ?? [];
 
     const accounts = (() => {
         try { return JSON.parse(form.dataset.voucherAccounts || '[]'); }
@@ -168,6 +170,7 @@ function initializeVoucherEntry() {
         if (!account) return;
         input.value = account.code;
         syncAccount(input);
+        refresh();
         hideSuggest();
         const row = input.closest('[data-voucher-line]');
         focusAfterAccount(row);
@@ -176,7 +179,20 @@ function initializeVoucherEntry() {
     function focusAfterAccount(row) {
         const bank = row?.querySelector('[data-voucher-bank]');
         const account = byCode.get(row?.querySelector('[data-voucher-account]')?.value.trim());
-        (bank && account?.requiresBank && !bank.value ? bank : row?.querySelector('[data-voucher-debit]'))?.focus();
+        const index = rows().indexOf(row);
+        const opposite = index === 1 && templateAccounts.length === 2 ? 'credit' : 'debit';
+        const side = account && templateAccounts[index] === account.code ? opposite : missingSide(row) || 'debit';
+        (bank && account?.requiresBank && !bank.value ? bank : row?.querySelector(`[data-voucher-${side}]`))?.focus();
+    }
+
+    function missingSide(except) {
+        let balance = 0n;
+        for (const row of rows()) {
+            if (row === except) continue;
+            balance += (parseCents(row.querySelector('[data-voucher-debit]').value) ?? 0n)
+                - (parseCents(row.querySelector('[data-voucher-credit]').value) ?? 0n);
+        }
+        return balance > 0n ? 'credit' : balance < 0n ? 'debit' : '';
     }
 
     floatBox.addEventListener('mousedown', event => event.preventDefault());
@@ -248,7 +264,8 @@ function initializeVoucherEntry() {
     function moveNext(row) {
         const next = row.nextElementSibling;
         if (next && next.matches('[data-voucher-line]')) {
-            next.querySelector('[data-voucher-summary], [data-voucher-account]')?.focus();
+            next.querySelector(missingSide() && !next.querySelector('[data-voucher-account]').value.trim()
+                ? '[data-voucher-account]' : '[data-voucher-summary]')?.focus();
             return;
         }
         const added = addRow(row.querySelector('[data-voucher-summary]')?.value ?? '');
@@ -259,9 +276,26 @@ function initializeVoucherEntry() {
         let debit = 0n;
         let credit = 0n;
         let valid = 0;
-        for (const row of rows()) {
-            const debitValue = parseCents(row.querySelector('[data-voucher-debit]')?.value);
-            const creditValue = parseCents(row.querySelector('[data-voucher-credit]')?.value);
+        let warning = '';
+        const entries = rows();
+        for (const [index, row] of entries.entries()) {
+            const account = row.querySelector('[data-voucher-account]');
+            const code = account.value.trim();
+            const debitInput = row.querySelector('[data-voucher-debit]');
+            const creditInput = row.querySelector('[data-voucher-credit]');
+            const debitValue = parseCents(debitInput.value);
+            const creditValue = parseCents(creditInput.value);
+            const both = debitValue > 0n && creditValue > 0n;
+            debitInput.setAttribute('aria-invalid', String(debitValue === null || both));
+            creditInput.setAttribute('aria-invalid', String(creditValue === null || both));
+            if (code && !byCode.has(code)) warning ||= `第 ${index + 1} 行科目未匹配，请从列表选择启用的明细科目。`;
+            if (debitValue === null || creditValue === null) warning ||= `第 ${index + 1} 行金额无效，请填写最多两位小数的正数。`;
+            if (both) warning ||= `第 ${index + 1} 行同时填了借方和贷方金额，请只保留一侧。`;
+            const expected = templateAccounts[index];
+            if (expected && code && (code !== expected || (index === 0 ? creditValue > 0n : debitValue > 0n))) {
+                const label = byCode.get(expected)?.name || expected;
+                warning ||= `第 ${index + 1} 行与模板不同，请核对应为${index === 0 ? '借方' : '贷方'} ${expected} ${label}。`;
+            }
             if (debitValue) debit += debitValue;
             if (creditValue) credit += creditValue;
             const hasContent = (row.querySelector('[data-voucher-account]')?.value || '').trim()
@@ -270,6 +304,17 @@ function initializeVoucherEntry() {
                 || (row.querySelector('[data-voucher-debit]')?.value || '').trim()
                 || (row.querySelector('[data-voucher-credit]')?.value || '').trim();
             if (hasContent) valid++;
+        }
+        const remaining = difference(debit, credit);
+        const side = debit > credit ? '贷方' : '借方';
+        const templateHint = templateAccounts.length === 2
+            ? `模板建议：借记 ${templateAccounts[0]} ${byCode.get(templateAccounts[0])?.name || ''}，贷记 ${templateAccounts[1]} ${byCode.get(templateAccounts[1])?.name || ''}。`
+            : '';
+        if (counterpart) {
+            counterpart.textContent = warning || (remaining > 0n
+                ? `请按业务选择${side}对方科目，再补录 ${money(remaining)} 元，可分多行填写。`
+                : templateHint || (debit === 0n ? '先选择明细科目和借贷方向，再按业务录入对方科目。' : ''));
+            counterpart.classList.toggle('is-warning', Boolean(warning));
         }
         totalDebit.textContent = money(debit);
         totalCredit.textContent = money(credit);
@@ -355,10 +400,8 @@ function initializeVoucherEntry() {
         if (target.matches('[data-voucher-account]')) {
             syncAccount(target);
             showSuggest(target);
+            refresh();
         } else if (target.matches('[data-voucher-amount]')) {
-            const row = target.closest('[data-voucher-line]');
-            const other = row?.querySelector(target.matches('[data-voucher-debit]') ? '[data-voucher-credit]' : '[data-voucher-debit]');
-            if (target.value.trim() && other?.value.trim()) other.value = '';
             appendBlankLine();
             refresh();
         }

@@ -7,6 +7,22 @@ namespace eShop.WebApp.UnitTests;
 public sealed class BusinessOperationTests
 {
     [TestMethod]
+    public async Task ShopVoucherEntryRendersSharedEditorWithShopFields()
+    {
+        await using var host = await WorkspaceTestHost.StartAsync();
+        using var browser = host.Browser();
+        using var signIn = await browser.GetAsync("/__test/signin/alice");
+        var page = await Html(browser, "/operations/work/vouchers/new");
+        Assert.Contains("data-voucher-counterpart", page);
+        Assert.Contains("data-voucher-total-credit", page);
+        Assert.Contains("name=\"body.lines.0.summary\"", page);
+        Assert.Contains("action=\"/operations/work/vouchers/review\"", page);
+        Assert.Contains("data-voucher-accounts", page);
+        Assert.DoesNotContain("银行账户</th>", page);
+        Assert.IsEmpty(host.Backend.Commerce.OperationWrites);
+    }
+
+    [TestMethod]
     public void ProductReviewSwitchesMaterializeForNewProductsAndBindFalseWithoutLosingVariants(){
         var schema=WebOperationFields.Schema(typeof(WebCatalogEdit));
         var original=System.Text.Json.Nodes.JsonNode.Parse("""{"name":"茶","variants":{"allowsComments":true,"allowsRatings":true,"values":[],"combinations":[],"trialTerms":"原说明"}}""");

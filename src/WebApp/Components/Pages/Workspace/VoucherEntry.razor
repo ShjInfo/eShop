@@ -10,7 +10,7 @@
 @inject IHttpContextAccessor Http
 
 <PageTitle>填制凭证 | 街商汇</PageTitle>
-<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css" /></HeadContent>
+<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=9" /></HeadContent>
 
 <article class="operations-business voucher-entry">
     <header class="workspace-page-heading"><h1>填制凭证</h1><a href="/operations/work/vouchers">返回凭证列表</a></header>
@@ -29,100 +29,55 @@
             <AntiforgeryToken />
             <input type="hidden" name="Token" value="@formToken" />
             <input type="hidden" name="body.lines.__count" value="2" data-voucher-line-count />
-            <p class="workspace-alert voucher-error" data-voucher-error hidden role="alert"></p>
-
-            <div class="voucher-toolbar">
-                <span class="voucher-toolbar-title">记账凭证 <span class="voucher-tag">尚未保存</span></span>
-                <div class="voucher-actions">
-                    <button type="button" class="workspace-button" data-voucher-add>＋ 插入分录</button>
+            <VoucherEntryEditor SummaryLabel="摘要">
+                <ToolbarTitle>
+                    记账凭证 <span class="voucher-tag">尚未保存</span>
+                </ToolbarTitle>
+                <Actions>
                     <a class="workspace-button" href="/operations/work/vouchers">返回凭证列表</a>
                     <button type="submit" class="workspace-button primary">核对并继续</button>
-                </div>
-            </div>
-
-            <section class="voucher-paper">
-                <h2>记账凭证</h2>
-                <div class="voucher-meta">
+                </Actions>
+                <Metadata>
                     <label>凭证字号<span class="voucher-static">手工草稿 · 待编号</span></label>
                     <label>凭证日期<input class="voucher-date" type="date" name="body.voucherDate" value="@date" required /></label>
                     <label>原单资料<span class="voucher-static">保存后可补，最多 5 份</span></label>
                     <label>凭证备注<input class="voucher-memo" name="body.memo" maxlength="500" placeholder="选填，仅作本凭证说明" /></label>
                     <label>制单人<span class="voucher-static">@RoleName(current.Scope.Role)</span></label>
-                </div>
-
-                <div class="voucher-table-wrap">
-                    <table class="voucher-table">
-                        <colgroup>
-                            <col class="voucher-col-summary" /><col class="voucher-col-account" /><col class="voucher-col-aux" />
-                            <col class="voucher-col-debit" /><col class="voucher-col-credit" /><col class="voucher-col-action" />
-                        </colgroup>
-                        <thead>
-                            <tr>
-                                <th rowspan="2" scope="col">摘要</th>
-                                <th rowspan="2" scope="col">会计科目</th>
-                                <th rowspan="2" scope="col">辅助核算</th>
-                                <th scope="col">借方金额</th>
-                                <th scope="col">贷方金额</th>
-                                <th rowspan="2" scope="col"><span class="voucher-sr">操作</span></th>
-                            </tr>
-                            <tr>
-                                <th class="voucher-ruler" scope="col">
-                                    <span class="voucher-ruler-grid"><span>亿</span><span>千</span><span>百</span><span>十</span><span>万</span><span>千</span><span>百</span><span>十</span><span>元</span><span>角</span><span>分</span></span>
-                                </th>
-                                <th class="voucher-ruler" scope="col">
-                                    <span class="voucher-ruler-grid"><span>亿</span><span>千</span><span>百</span><span>十</span><span>万</span><span>千</span><span>百</span><span>十</span><span>元</span><span>角</span><span>分</span></span>
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody data-voucher-lines>
-                            @for (var i = 0; i < 2; i++)
-                            {
-                                var index = i;
-                                <tr class="voucher-line" data-voucher-line data-index="@index">
-                                    <td>
-                                        <input type="hidden" name="body.lines.@(index).__present" value="true" />
-                                        <input class="voucher-input" data-voucher-summary name="body.lines.@(index).summary" maxlength="500" placeholder="填写业务摘要" autocomplete="off" />
-                                    </td>
-                                    <td class="voucher-account-cell">
-                                        <input class="voucher-input voucher-account" data-voucher-account name="body.lines.@(index).accountCode" placeholder="编码或名称" autocomplete="off" />
-                                        <span class="voucher-account-name" data-voucher-account-name></span>
-                                        <span class="voucher-account-hint" data-voucher-account-hint></span>
-                                    </td>
-                                    <td>
-                                        <input class="voucher-input" data-voucher-aux name="body.lines.@(index).auxiliaryKey" maxlength="200" placeholder="可选" autocomplete="off" />
-                                    </td>
-                                    <td>
-                                        <input class="voucher-input voucher-amount" data-voucher-amount data-voucher-debit name="body.lines.@(index).debit" inputmode="decimal" placeholder="0.00" autocomplete="off" />
-                                    </td>
-                                    <td>
-                                        <input class="voucher-input voucher-amount" data-voucher-amount data-voucher-credit name="body.lines.@(index).credit" inputmode="decimal" placeholder="0.00" autocomplete="off" />
-                                    </td>
-                                    <td class="voucher-remove-cell">
-                                        <button type="button" class="voucher-remove" data-voucher-remove aria-label="删除这条分录">✕</button>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                        <tfoot>
-                            <tr>
-                                <td class="voucher-total-label">合计</td>
-                                <td></td>
-                                <td></td>
-                                <td class="voucher-total" data-voucher-total-debit>0.00</td>
-                                <td class="voucher-total" data-voucher-total-credit>0.00</td>
-                                <td></td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
-
-                <div class="voucher-balance">
-                    <span class="voucher-balance-pill" data-voucher-balance>尚未录入金额</span>
-                    <span class="voucher-words" data-voucher-words>合计人民币（大写）：—</span>
-                    <span class="voucher-count" data-voucher-count>共 0 条有效分录</span>
-                </div>
-                <div class="voucher-sign"><span>制单人：@RoleName(current.Scope.Role)</span><span>草稿 · 未过账</span></div>
-            </section>
+                </Metadata>
+                <Rows>
+                    @for (var i = 0; i < 2; i++)
+                    {
+                        var index = i;
+                        <tr class="voucher-line" data-voucher-line data-index="@index">
+                            <td>
+                                <input type="hidden" name="body.lines.@(index).__present" value="true" />
+                                <textarea class="voucher-input voucher-note-input" data-voucher-summary name="body.lines.@(index).summary"
+                                          aria-label="@($"第{index + 1}行摘要")" rows="2" maxlength="500" placeholder="填写业务摘要" autocomplete="off"></textarea>
+                            </td>
+                            <td class="voucher-account-cell">
+                                <input class="voucher-input voucher-account" data-voucher-account name="body.lines.@(index).accountCode" placeholder="编码或名称" autocomplete="off" />
+                                <span class="voucher-account-name" data-voucher-account-name></span>
+                                <span class="voucher-account-hint" data-voucher-account-hint></span>
+                            </td>
+                            <td>
+                                <input class="voucher-input" data-voucher-aux name="body.lines.@(index).auxiliaryKey" maxlength="200" placeholder="可选" autocomplete="off" />
+                            </td>
+                            <td>
+                                <input class="voucher-input voucher-amount" data-voucher-amount data-voucher-debit name="body.lines.@(index).debit" inputmode="decimal" placeholder="0.00" autocomplete="off" />
+                            </td>
+                            <td>
+                                <input class="voucher-input voucher-amount" data-voucher-amount data-voucher-credit name="body.lines.@(index).credit" inputmode="decimal" placeholder="0.00" autocomplete="off" />
+                            </td>
+                            <td class="voucher-remove-cell">
+                                <button type="button" class="voucher-remove" data-voucher-remove aria-label="删除这条分录">✕</button>
+                            </td>
+                        </tr>
+                    }
+                </Rows>
+                <Footer>
+                    <div class="voucher-sign"><span>制单人：@RoleName(current.Scope.Role)</span><span>草稿 · 未过账</span></div>
+                </Footer>
+            </VoucherEntryEditor>
 
             <p class="voucher-note">核对并继续后会先显示核对页，确认后才会提交到本店；保存只生成草稿，过账、红冲和期间限制继续由后端校验。</p>
             <div class="voucher-actions voucher-actions-bottom">

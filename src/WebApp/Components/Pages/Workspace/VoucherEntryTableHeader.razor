@@ -1,0 +1,30 @@
+<thead>
+    <tr>
+        <th rowspan="2" scope="col">@SummaryLabel</th>
+        <th rowspan="2" scope="col">会计科目</th>
+        <th rowspan="2" scope="col">辅助核算</th>
+        @if (ShowBankColumn)
+        {
+            <th rowspan="2" scope="col">银行账户</th>
+        }
+        <th scope="col">借方金额</th>
+        <th scope="col">贷方金额</th>
+        <th rowspan="2" scope="col"><span class="voucher-sr">操作</span></th>
+    </tr>
+    <tr>
+        @for (var side = 0; side < 2; side++)
+        {
+            <th class="voucher-ruler" scope="col"><span class="voucher-ruler-grid">
+                @foreach (var digit in "亿千百十万千百十元角分")
+                {
+                    <span>@digit</span>
+                }
+            </span></th>
+        }
+    </tr>
+</thead>
+
+@code {
+    [Parameter, EditorRequired] public string SummaryLabel { get; set; } = "";
+    [Parameter] public bool ShowBankColumn { get; set; }
+}
