@@ -60,6 +60,7 @@
     <Compile Include="../Shared/PlatformFeeReportContracts.cs" Link="Contracts/PlatformFeeReportContracts.cs" />
     <Compile Include="../Shared/PlatformJournalContracts.cs" Link="Contracts/PlatformJournalContracts.cs" />
     <Compile Include="../Shared/PlatformFundsContracts.cs" Link="Contracts/PlatformFundsContracts.cs" />
+    <Compile Include="../Shared/PlatformLedgerContracts.cs" Link="Contracts/PlatformLedgerContracts.cs" />
     <Compile Include="../Shared/ShopCapabilityContracts.cs" Link="Contracts/ShopCapabilityContracts.cs" />
     <Compile Include="../ClientApp/Services/Help/HelpTopic.cs;../ClientApp/Services/Help/HelpKeys.cs;../ClientApp/Services/Help/HelpCatalog.cs;../ClientApp/Services/Help/HelpCatalog.Finance.cs;../ClientApp/Services/Help/HelpService.cs" Link="Help/%(Filename)%(Extension)" />
     <Compile Include="../ClientApp/Services/Shops/InventoryOpeningGuide.cs" Link="Help/InventoryOpeningGuide.cs" />

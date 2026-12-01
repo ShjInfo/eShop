@@ -35,6 +35,7 @@
   <ItemGroup><Compile Include="../Shared/PlatformFeeReportContracts.cs" Link="PlatformFeeReportContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/PlatformJournalContracts.cs" Link="PlatformJournalContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/PlatformFundsContracts.cs" Link="PlatformFundsContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/PlatformLedgerContracts.cs" Link="PlatformLedgerContracts.cs" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="PlatformFeeAccounting.Schema.sql" /><EmbeddedResource Include="PlatformResponsibilityCenters.Schema.sql" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/PlatformFestivalContracts.cs" Link="PlatformFestivalContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/FestivalPresentation.cs" Link="FestivalPresentation.cs" /></ItemGroup>

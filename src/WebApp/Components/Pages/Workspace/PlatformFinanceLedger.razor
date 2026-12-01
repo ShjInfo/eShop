@@ -1,0 +1,224 @@
+@page "/maintenance/platform-finance/ledger"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using System.Globalization
+@using System.Text.Json
+@using eShop.PlatformBilling
+@inject WebWorkspaceContext Workspace
+@inject eShop.WebApp.Services.Commerce.WebStoreClient Client
+
+<PageTitle>账簿与试算 | 街商汇</PageTitle>
+<section class="workspace-panel platform-finance">
+    <h2>账簿与试算</h2>
+    @if (error is not null) { <p role="alert" class="workspace-alert">@error</p> }
+    @if (data is { } book)
+    {
+        <nav class="operation-form" aria-label="账表切换">
+            @foreach (var tab in Tabs)
+            {
+                <a class="workspace-button" aria-current="@(View == tab.Key ? "page" : null)" href="@Link(tab.Key)">@tab.Label</a>
+            }
+        </nav>
+        <form class="operation-form" method="get" action="@Root">
+            <input type="hidden" name="view" value="@View" />
+            <label>会计期间 <input type="month" name="month" value="@book.Month" required /></label>
+            <label>责任中心
+                <select name="center">
+                    <option value="">平台合计</option>
+                    @foreach (var unit in book.Centers)
+                    { <option value="@unit.Key" selected="@(Center == unit.Key)">@unit.Label</option> }
+                </select>
+            </label>
+            @if (View == "detail")
+            {
+                <label>会计科目
+                    <select name="account" required>
+                        <option value="">请选择</option>
+                        @foreach (var item in book.Accounts)
+                        { <option value="@item.Key" selected="@(Account == item.Key)">@item.Key @item.Label</option> }
+                    </select>
+                </label>
+            }
+            <button class="workspace-button" type="submit">查询</button>
+        </form>
+        @if (voucher is { } source)
+        {
+            <section id="original-voucher" aria-labelledby="original-voucher-title">
+                <h3 id="original-voucher-title">原凭证 @source.Number</h3>
+                <p>@Day(source.Date) · @source.Center · @source.Description</p>
+                @if (source.SourceMonth != Day(source.Date)[..7]) { <p>业务归属月 @source.SourceMonth</p> }
+                @if (source.Reference.Length > 0) { <p>原单编号或流水 @source.Reference</p> }
+                @if (source.Related is { } related) { <p>关联 @related</p> }
+                <div class="finance-scroll">
+                    <table>
+                        <thead><tr><th>科目</th><th>银行账户</th><th>借方</th><th>贷方</th></tr></thead>
+                        <tbody>
+                            @foreach (var row in source.Lines)
+                            {
+                                <tr><td>@row.Code @row.Name</td><td>@(row.Bank ?? "—")</td><td>@Money(row.Debit)</td><td>@Money(row.Credit)</td></tr>
+                            }
+                        </tbody>
+                        <tfoot><tr><th scope="row" colspan="2">凭证合计</th><td>@Money(source.Lines.Sum(row => row.Debit))</td><td>@Money(source.Lines.Sum(row => row.Credit))</td></tr></tfoot>
+                    </table>
+                </div>
+                <p><a href="@Link(View, page: Page)">返回当前账表</a></p>
+            </section>
+        }
+        @if (View is "general" or "balance")
+        {
+            <h3>@Title(View)</h3>
+            @if (book.Balances.Length == 0) { <p>所选范围无已过账科目余额。</p> }
+            else
+            {
+                <div class="finance-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>科目</th><th>期初余额</th><th>本期借方</th><th>本期贷方</th>
+                                @if (View == "balance") { <th>本年累计借方</th><th>本年累计贷方</th><th>期末借方余额</th><th>期末贷方余额</th> }
+                                else { <th>期末余额</th> }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in book.Balances)
+                            {
+                                <tr><td><a href="@Link("detail", account: row.Code)">@row.Code @row.Name</a></td>
+                                    <td>@Side(row.Opening)</td><td>@Money(row.Debit)</td><td>@Money(row.Credit)</td>
+                                    @if (View == "balance")
+                                    {
+                                        <td>@Money(row.YearDebit)</td><td>@Money(row.YearCredit)</td>
+                                        <td>@Money(Math.Max(row.Closing, 0))</td><td>@Money(Math.Max(-row.Closing, 0))</td>
+                                    }
+                                    else { <td>@Side(row.Closing)</td> }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+        @if (View is "detail" or "sequence")
+        {
+            <h3>@Title(View)</h3>
+            @if (View == "detail" && string.IsNullOrEmpty(Account)) { <p>请选择科目查看明细。</p> }
+            else
+            {
+                @if (View == "detail")
+                {
+                    var selected = book.Balances.FirstOrDefault(row => row.Code == Account);
+                    <p>期初 @Side(selected?.Opening ?? 0) · 本期借方 @Money(selected?.Debit ?? 0) · 本期贷方 @Money(selected?.Credit ?? 0) · 期末 @Side(selected?.Closing ?? 0)</p>
+                }
+                @if (book.Entries.Length == 0) { <p>当前页没有已过账记录。</p> }
+                else
+                {
+                    <div class="finance-scroll">
+                        <table>
+                            <thead><tr><th>过账日期</th><th>凭证</th><th>责任中心</th><th>借方</th><th>贷方</th>@if (View == "detail") { <th>余额</th> }</tr></thead>
+                            <tbody>
+                                @foreach (var row in book.Entries)
+                                {
+                                    <tr><td>@Day(row.Date)</td><td><a href="@Link(View, voucher: row.Voucher, page: Page)">@row.Voucher</a></td>
+                                        <td>@CenterName(row.Center)</td><td>@Money(row.Debit)</td><td>@Money(row.Credit)</td>
+                                        @if (View == "detail") { <td>@Side(row.Balance)</td> }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                @if ((Page ?? 1) > 1 || book.HasMore)
+                {
+                    <nav class="operation-form" aria-label="账簿分页">
+                        @if ((Page ?? 1) > 1) { <a href="@Link(View, page: Page!.Value - 1)">上一页</a> }
+                        <span>第 @(Page ?? 1) 页</span>
+                        @if (book.HasMore) { <a href="@Link(View, page: (Page ?? 1) + 1)">下一页</a> }
+                    </nav>
+                }
+            }
+        }
+        @if (View == "trial")
+        {
+            <h3>试算平衡</h3>
+            <p role="status">@(book.DifferenceCount == 0 ? "各责任中心逐科目汇总与平台总账一致。" : $"有 {book.DifferenceCount} 个科目汇总不一致。")</p>
+            <p>开账余额列入总部。平台余额按科目净额分借贷方向，责任中心间同科目的相反余额在平台合计时相抵。</p>
+            <div class="finance-scroll">
+                <table>
+                    <thead><tr><th>责任中心</th><th>期初借方</th><th>期初贷方</th><th>本期借方</th><th>本期贷方</th><th>期末借方</th><th>期末贷方</th><th>试算</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in TrialRows(book))
+                        {
+                            <tr><th scope="row">@row.Name</th><td>@Money(row.OpeningDebit)</td><td>@Money(row.OpeningCredit)</td>
+                                <td>@Money(row.Debit)</td><td>@Money(row.Credit)</td><td>@Money(row.ClosingDebit)</td><td>@Money(row.ClosingCredit)</td>
+                                <td>@(row.OpeningDebit == row.OpeningCredit && row.Debit == row.Credit && row.ClosingDebit == row.ClosingCredit ? "平衡" : "不平衡")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string Root = "/maintenance/platform-finance/ledger";
+    private const string Api = "api/platform/fee-report/accounting/ledger";
+    private static readonly PlatformLedgerOption[] Tabs =
+    [
+        new("general", "总账"), new("detail", "明细账"), new("sequence", "序时账"),
+        new("balance", "科目余额表"), new("trial", "试算平衡")
+    ];
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private PlatformLedgerPage? data;
+    private PlatformLedgerVoucher? voucher;
+    private string? error;
+    private string View => Tabs.Any(tab => tab.Key == SelectedView) ? SelectedView! : "general";
+
+    [SupplyParameterFromQuery] public string? Month { get; set; }
+    [SupplyParameterFromQuery] public string? Center { get; set; }
+    [SupplyParameterFromQuery] public string? Account { get; set; }
+    [SupplyParameterFromQuery(Name = "view")] public string? SelectedView { get; set; }
+    [SupplyParameterFromQuery] public string? Voucher { get; set; }
+    [SupplyParameterFromQuery] public int? Page { get; set; }
+
+    private static string Title(string key) => Tabs.First(tab => tab.Key == key).Label;
+    private static string Day(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string Money(decimal amount) => amount.ToString("N2", CultureInfo.InvariantCulture);
+    private static string Side(decimal amount) => amount == 0 ? "0.00" : $"{(amount > 0 ? "借" : "贷")} {Money(Math.Abs(amount))}";
+    private string CenterName(string key) => data?.Centers.FirstOrDefault(unit => unit.Key == key)?.Label ?? key;
+    private IEnumerable<PlatformLedgerCenter> TrialRows(PlatformLedgerPage book) => string.IsNullOrEmpty(Center)
+        ? [.. book.CenterTotals, book.ConsolidatedCenters, book.Platform] : book.CenterTotals.Where(unit => unit.Key == Center);
+
+    private string Link(string view, string? account = null, string? voucher = null, int? page = null)
+    {
+        var query = new Dictionary<string, string?> { ["month"] = data?.Month ?? Month, ["view"] = view, ["center"] = Center };
+        if (view == "detail") query["account"] = account ?? Account;
+        if (page > 1) query["page"] = page.Value.ToString(CultureInfo.InvariantCulture);
+        if (voucher is not null) query["voucher"] = voucher;
+        return Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Root, query) + (voucher is null ? "" : "#original-voucher");
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        data = null;
+        voucher = null;
+        error = null;
+        var state = await Workspace.GetAsync();
+        if (!state.IsPlatformAdmin && !state.IsPlatformFinance) { error = "当前账号没有平台财务权限。"; return; }
+        try
+        {
+            var month = string.IsNullOrWhiteSpace(Month) ? DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8))
+                .ToString("yyyy-MM", CultureInfo.InvariantCulture) : Month;
+            var query = new Dictionary<string, string?> { ["month"] = month, ["view"] = View, ["center"] = Center,
+                ["account"] = View == "detail" ? Account : null, ["page"] = Page?.ToString(CultureInfo.InvariantCulture) };
+            data = (await Client.MaintenanceAsync(Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Api, query)))
+                ?.Deserialize<PlatformLedgerPage>(Json);
+            if (data is null) { error = "账簿暂不可用。"; return; }
+            if (!string.IsNullOrWhiteSpace(Voucher))
+                voucher = (await Client.MaintenanceAsync(Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(
+                    Api + "/voucher", "number", Voucher)))?.Deserialize<PlatformLedgerVoucher>(Json);
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or JsonException or TaskCanceledException)
+        { error = "账表或凭证暂不可用，请稍后刷新。"; }
+    }
+}
