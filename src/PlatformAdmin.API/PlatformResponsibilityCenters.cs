@@ -197,7 +197,7 @@ internal static class PlatformResponsibilityCenters
                 sum(e.Credit-e.Debit) FILTER (WHERE e.account_code IN ('6001-01','6001-02','6001-03')) Income,
                 sum(e.Credit-e.Debit) FILTER (WHERE e.account_code='6001-03') GroupBuyingIncome,
                 sum(e.Debit) FILTER (WHERE e.source_kind='fee' AND e.account_code IN ('1002','1012-01')) CashIn,
-                sum(e.Debit-e.Credit) FILTER (WHERE e.source_kind='expense' AND e.account_code='6602') Expense
+                sum(e.Debit-e.Credit) FILTER (WHERE e.account_code='6602') Expense
             FROM platform_finance.gl_source_entry e JOIN visible v ON v.Key=e.center_key
             WHERE e.posting_date>=@period AND e.posting_date<@next GROUP BY e.center_key
         )
@@ -216,15 +216,20 @@ internal static class PlatformResponsibilityCenters
             UNION ALL
             SELECT Receivable,Received FROM platform_finance.groupbuy_fee_balance WHERE month_start=@period
         ), posted AS (
-            SELECT e.account_code,e.Debit,e.Credit,false manual FROM platform_finance.fee_entry e
+            SELECT e.account_code,e.Debit,e.Credit,false manual,false payable_payment FROM platform_finance.fee_entry e
             JOIN platform_finance.fee_voucher v ON v.id=e.VoucherId WHERE v.posting_date>=@period AND v.posting_date<@next
             UNION ALL
-            SELECT leg.code,leg.debit,leg.credit,false FROM platform_finance.operating_expense e
+            SELECT leg.code,leg.debit,leg.credit,false,false FROM platform_finance.operating_expense e
             CROSS JOIN LATERAL (VALUES ('6602',e.amount,0::numeric),('1002',0::numeric,e.amount)) leg(code,debit,credit)
             WHERE e.posting_date>=@period AND e.posting_date<@next
             UNION ALL
-            SELECT account_code,debit,credit,true FROM platform_finance.gl_posted_leg
-            WHERE posting_date>=@period AND posting_date<@next
+            SELECT leg.account_code,leg.debit,leg.credit,true,
+                payment.settles_voucher IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM platform_finance.gl_posted_leg linked
+                    WHERE linked.id=payment.id AND linked.account_code='2202' AND linked.debit>0)
+            FROM platform_finance.gl_posted_leg leg JOIN platform_finance.gl_voucher v ON v.id=leg.id
+            JOIN platform_finance.gl_voucher payment ON payment.id=COALESCE(v.reversed_voucher,v.id)
+            WHERE leg.posting_date>=@period AND leg.posting_date<@next
         )
         SELECT COALESCE((SELECT sum(Receivable) FROM balances),0) Receivable,
             COALESCE((SELECT sum(Received) FROM balances),0) Received,
@@ -235,9 +240,10 @@ internal static class PlatformResponsibilityCenters
             COALESCE(sum(Credit-Debit) FILTER (WHERE account_code IN ('6001-01','6001-02','6001-03')),0) Income,
             COALESCE(sum(Credit-Debit) FILTER (WHERE account_code='6001-03'),0) GroupBuyingIncome,
             COALESCE(sum(Debit) FILTER (WHERE NOT manual AND account_code IN ('1002','1012-01')),0) CashIn,
-            COALESCE(sum(Debit-Credit) FILTER (WHERE account_code='6602' AND NOT manual),0) Expense,
+            COALESCE(sum(Debit-Credit) FILTER (WHERE account_code='6602'),0) Expense,
             COALESCE(sum(Debit),0) Debit,COALESCE(sum(Credit),0) Credit,
-            COALESCE(sum(Credit) FILTER (WHERE account_code='1002' AND NOT manual),0) BankOut
+            COALESCE(sum(Credit) FILTER (WHERE account_code='1002' AND NOT manual),0)
+                +COALESCE(sum(Credit-Debit) FILTER (WHERE account_code='1002' AND payable_payment),0) BankOut
         FROM posted;
         SELECT id,label FROM platform_finance.bank_account WHERE account_set_id=1 AND district_id IS NULL AND active ORDER BY id;
         """;

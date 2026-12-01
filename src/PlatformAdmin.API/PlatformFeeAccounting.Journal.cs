@@ -143,22 +143,29 @@ internal static partial class PlatformFeeAccounting
                 JournalSelect + " WHERE id=@originalId AND state='posted' AND reversed_voucher IS NULL FOR UPDATE",
                 new { originalId }, tx, cancellationToken: ct));
             var originalLines = original is null ? [] : JsonSerializer.Deserialize<PlatformJournalLine[]>(original.Lines, JournalStorage)!;
-            var receivable = originalLines.Where(line => line.AccountCode == "1221" && line.Debit > 0).ToArray();
+            var paying = input.Lines.Any(line => line.AccountCode == "1002" && line.Credit > 0);
+            var accountCode = paying ? "2202" : "1221";
+            var originalLeg = originalLines.Where(line => line.AccountCode == accountCode &&
+                (paying ? line.Credit > 0 : line.Debit > 0)).ToArray();
             if (original is null || original.SettlesVoucher.HasValue || original.PostingDate > input.PostingDate ||
-                receivable.Length != 1 || input.Lines.Length != 2 ||
-                !originalLines.Any(line => line.AccountCode is "6301" or "6117" or "6051" && line.Credit > 0) ||
-                !input.Lines.Any(line => line.AccountCode == "1002" && line.Debit > 0) ||
-                !input.Lines.Any(line => line.AccountCode == "1221" && line.Credit > 0 && line.Auxiliary == receivable[0].Auxiliary))
-                return Results.Conflict(new { detail = "请关联原非营运应收凭证并核对辅助核算和银行到账。" });
+                originalLeg.Length != 1 || input.Lines.Length != 2 ||
+                (!paying && !originalLines.Any(line => line.AccountCode is "6301" or "6117" or "6051" && line.Credit > 0)) ||
+                !input.Lines.Any(line => line.AccountCode == "1002" && (paying ? line.Credit > 0 : line.Debit > 0)) ||
+                !input.Lines.Any(line => line.AccountCode == accountCode && (paying ? line.Debit > 0 : line.Credit > 0)
+                    && line.Auxiliary == originalLeg[0].Auxiliary))
+                return Results.Conflict(new { detail = paying ? "请关联原应付账款凭证，并核对供应商和实际付款。"
+                    : "请关联原非营运应收凭证并核对辅助核算和银行到账。" });
             var balance = await db.QuerySingleAsync<(bool Reversed, decimal Settled)>(new CommandDefinition("""
                 SELECT EXISTS(SELECT 1 FROM platform_finance.gl_voucher WHERE reversed_voucher=@originalId),
-                    COALESCE((SELECT sum(leg.credit) FROM platform_finance.gl_posted_leg leg
+                    COALESCE((SELECT sum(CASE WHEN @paying THEN leg.debit ELSE leg.credit END) FROM platform_finance.gl_posted_leg leg
                         JOIN platform_finance.gl_voucher v ON v.id=leg.id WHERE v.settles_voucher=@originalId
-                          AND leg.account_code='1221' AND NOT EXISTS
+                          AND leg.account_code=@accountCode AND NOT EXISTS
                           (SELECT 1 FROM platform_finance.gl_voucher r WHERE r.reversed_voucher=v.id)),0)
-                """, new { originalId }, tx, cancellationToken: ct));
-            if (balance.Reversed || input.Lines.Sum(line => line.Credit) > receivable[0].Debit - balance.Settled)
-                return Results.Conflict(new { detail = "到账金额超过原凭证未收金额，或原凭证已红冲。" });
+                """, new { originalId, paying, accountCode }, tx, cancellationToken: ct));
+            var confirmed = paying ? originalLeg[0].Credit : originalLeg[0].Debit;
+            if (balance.Reversed || input.Lines.Sum(line => line.Credit) > confirmed - balance.Settled)
+                return Results.Conflict(new { detail = paying ? "付款金额超过原凭证未付金额，或原凭证已红冲。"
+                    : "到账金额超过原凭证未收金额，或原凭证已红冲。" });
         }
         var args = new { input.Id, input.Revision, input.PostingDate, input.SettlesVoucher, summary, reference, actor,
             state = input.Post ? "posted" : "draft", lines = JsonSerializer.Serialize(input.Lines, JournalStorage) };

@@ -66,9 +66,9 @@
                                     max="@Date(Today)" value="@Date(draft?.PostingDate ?? DefaultDate(page.Month))" /></label>
                                 <label>凭证摘要 <input class="voucher-memo" name="Summary" required maxlength="200" value="@(draft?.Summary ?? TemplateName)" /></label>
                                 <label>银行流水号或来源编号 <input class="voucher-memo" name="SourceReference" maxlength="180" value="@draft?.SourceReference" /></label>
-                                @if (Template == "collection" || draft?.SettlesVoucher.HasValue == true)
+                                @if (Template is "collection" or "payable-payment" || draft?.SettlesVoucher.HasValue == true)
                                 {
-                                    <label>原非营运应收凭证编号
+                                    <label>原往来凭证编号
                                         <input name="SettlesVoucher" required value="@(draft?.SettlesVoucher ?? SettleId)" placeholder="PGV- 原凭证编号" />
                                     </label>
                                 }
@@ -169,7 +169,7 @@
                     <p>整张凭证 · <a href="@EvidenceLink(voucher.Id, common.Key)">@common.Name</a></p>
                 }
                 @if (voucher.ReversedVoucher is { } reversed) { <p>原凭证 @DisplayVoucherNumber(reversed)</p> }
-                @if (voucher.SettlesVoucher is { } settled) { <p>关联应收凭证 @DisplayVoucherNumber(settled)</p> }
+                @if (voucher.SettlesVoucher is { } settled) { <p>关联原凭证 @DisplayVoucherNumber(settled)</p> }
                 <table class="workspace-table journal-voucher-table">
                     <thead><tr><th>款项备注</th><th>会计科目</th><th>辅助核算</th><th>借方（元）</th><th>贷方（元）</th></tr></thead>
                     <tbody>
@@ -281,7 +281,7 @@
     private PlatformJournalLine[] DraftLines => draft?.Lines ?? [];
     private static readonly (string Key, string Name)[] Templates =
         [("general","通用凭证"),("capital","股东出资"),("loan","股东借款"),("repayment","偿还股东借款"),
-         ("transfer","银行互转"),("gain","非营运收入确认"),("collection","非营运收入到账")];
+         ("transfer","银行互转"),("gain","非营运收入确认"),("collection","非营运收入到账"),("payable-payment","偿还已确认应付")];
     private string? TemplateName => Template is null or "general" ? null : Templates.FirstOrDefault(t => t.Key == Template).Name;
     private string[] Codes => Template switch
     {
@@ -291,6 +291,7 @@
         "transfer" => ["1002","1002"],
         "gain" => ["1221","6301"],
         "collection" => ["1002","1221"],
+        "payable-payment" => ["2202","1002"],
         _ => []
     };
 

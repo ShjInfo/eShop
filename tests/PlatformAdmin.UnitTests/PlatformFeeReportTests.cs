@@ -294,6 +294,19 @@ public sealed partial class ShopApplicationTests
             Assert.AreEqual(0, settledProcurement.Totals.Discrepancies);
             Assert.AreEqual(50m, settledProcurement.Accounts.Single(a => a.Code == "6001-03").Credit);
             Assert.AreEqual(1, settledProcurement.Vouchers.Count(v => v.CampaignId == campaign));
+            var groupBill = settledProcurement.Vouchers.Single(v => v.CampaignId == campaign);
+            Assert.AreEqual($"GB-{campaign}-{shop}", groupBill.Reference);
+            Assert.AreEqual(groupBill.GroupBuyingFee, await platform.ExecuteScalarAsync<decimal>(
+                "SELECT fee FROM groupbuy.settlement WHERE campaign_id=@campaign AND shop_id=@shop", new { campaign, shop }));
+            async Task CheckSourceAsync(string number, string center, params (string Account, decimal Debit, decimal Credit)[] expected)
+            {
+                var rows = (await platform.QueryAsync<(string Center, string Account, decimal Debit, decimal Credit)>("""
+                    SELECT center_key,account_code,debit,credit FROM platform_finance.gl_source_entry
+                    WHERE source_number=@number ORDER BY account_code,debit
+                    """, new { number })).ToArray();
+                CollectionAssert.AreEqual(expected.Select(line => (center, line.Account, line.Debit, line.Credit)).ToArray(), rows);
+            }
+            await CheckSourceAsync($"PFV-{groupBill.Id}", procurementDistrict.ToString("D"), ("1122", 50m, 0m), ("6001-03", 0m, 50m));
             var payGroupFee = $"{url}/accounting/group-buying/{campaign}/{shop}/receipt";
             using (var duplicate = await client.PostAsJsonAsync(payGroupFee, new PlatformFeeReceipt("receipt-1", 25, today, bankId), ct))
                 Assert.AreEqual(HttpStatusCode.Conflict, duplicate.StatusCode);
@@ -391,6 +404,78 @@ public sealed partial class ShopApplicationTests
             Assert.AreEqual(5m, groupCenter.Expense);
             Assert.AreEqual(10m, centers.Centers.Single(r => r.Key == "hq").Expense);
             Assert.AreEqual(2m, centers.Centers.Single(r => r.Key == "unassigned").Expense);
+
+            var direct = centers.RecentExpenses.Single(row => row.Reference == "district-payment");
+            Assert.AreEqual((5m, procurementDistrict), await platform.QuerySingleAsync<(decimal, Guid)>(
+                "SELECT amount,district_id FROM platform_finance.operating_expense WHERE id=@id", new { id = direct.Id }));
+            await CheckSourceAsync($"PFE-{direct.Id}", procurementDistrict.ToString("D"), ("1002", 0m, 5m), ("6602", 5m, 0m));
+
+            using (var opening = await client.PostAsJsonAsync(url + "/accounting/opening",
+                new PlatformOpeningInput(0, period, 0m, 100m, 0m, 0m, 0m, 0m, 100m, true), ct))
+                Assert.AreEqual(HttpStatusCode.NoContent, opening.StatusCode, await opening.Content.ReadAsStringAsync(ct));
+            var payable = new PlatformJournalInput(Guid.NewGuid(), 0, today, "测试供应商费用确认", "wk23-payable-invoice",
+                [new("6602", null, null, 30m, 0m), new("2202", "样本供应商", null, 0m, 30m)], true);
+            var payment = new PlatformJournalInput(Guid.NewGuid(), 0, today, "偿还测试供应商应付", "wk23-payable-bank",
+                [new("2202", "样本供应商", null, 30m, 0m), new("1002", null, bankId, 0m, 30m)], true, SettlesVoucher: payable.Id);
+            async Task CheckJournalAsync(PlatformJournalInput input, HttpStatusCode expected)
+            {
+                using var response = await client.PostAsJsonAsync(url + "/accounting/journal", input, ct);
+                Assert.AreEqual(expected, response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+            }
+            await CheckJournalAsync(payable, HttpStatusCode.NoContent);
+            await CheckJournalAsync(payment, HttpStatusCode.NoContent);
+            await CheckJournalAsync(payment with { Id = Guid.NewGuid(), SourceReference = "wk23-payable-duplicate" }, HttpStatusCode.Conflict);
+            var postedPayment = await platform.QuerySingleAsync<(Guid Original, string BankReference)>(
+                "SELECT settles_voucher,source_reference FROM platform_finance.gl_voucher WHERE id=@id", new { id = payment.Id });
+            Assert.AreEqual((payable.Id, payment.SourceReference), postedPayment);
+            await CheckSourceAsync($"PGV-{payable.Id}", "hq", ("2202", 0m, 30m), ("6602", 30m, 0m));
+            await CheckSourceAsync($"PGV-{payment.Id}", "hq", ("1002", 0m, 30m), ("2202", 30m, 0m));
+            var afterPayment = (await client.GetFromJsonAsync<PlatformResponsibilityReport>($"{centersUrl}?month={month}", ct))!;
+            Assert.AreEqual((47m, 47m), (afterPayment.Control!.Expense, afterPayment.Control.BankOut));
+            Assert.AreEqual(40m, afterPayment.Centers.Single(row => row.Key == "hq").Expense);
+            Assert.AreEqual(5m, afterPayment.Centers.Single(row => row.Key == procurementDistrict.ToString("D")).Expense);
+            Assert.IsTrue(afterPayment.Balanced);
+
+            var refundPeriod = period.AddMonths(-2);
+            var refundMonth = refundPeriod.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+            await platform.ExecuteAsync("""
+                UPDATE community.district SET document=jsonb_set(document,'{shops}',jsonb_build_array(@shop)) WHERE id=@district;
+                UPDATE dbo.shop SET databaseprovisionedonutc=@opened WHERE id=@shop;
+                UPDATE dbo.shopapplication SET reviewedonutc=@opened WHERE shopid=@shop;
+                """, new { shop, district, opened = refundPeriod.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) });
+            await SaveFeeVoucherAsync(store, refundPeriod, owner, "SalesDelivery", 1000m, true);
+            async Task PostRefundMonthAsync(PlatformFeeCommand input)
+            {
+                using var response = await client.PostAsJsonAsync($"{url}/{refundMonth}/{shop}", input, ct);
+                Assert.AreEqual(HttpStatusCode.NoContent, response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+            }
+            await PostRefundMonthAsync(new("tool", "wk23-refund-tool", true, null));
+            await PostRefundMonthAsync(new("bill", "wk23-before-refund", null, 209m));
+            await SaveFeeVoucherAsync(store, refundPeriod, owner, "SalesReturn", -200m, true);
+            Assert.IsTrue(GetShop(await ReadAsync($"?month={refundMonth}")).BillingBasisChanged);
+            using (var reverse = await client.PostAsJsonAsync($"{url}/accounting/bills/{refundMonth}/{shop}/reverse",
+                new PlatformFeeReversalRequest("出账后发生已入账退款"), ct))
+                Assert.AreEqual(HttpStatusCode.NoContent, reverse.StatusCode, await reverse.Content.ReadAsStringAsync(ct));
+            await PostRefundMonthAsync(new("bill", "wk23-after-refund", null, 207m));
+            var adjusted = GetShop(await ReadAsync($"?month={refundMonth}"));
+            var adjustedLedger = (await client.GetFromJsonAsync<PlatformFeeAccountingReport>($"{url}/accounting?month={refundMonth}&shopId={shop}", ct))!;
+            var adjustedCenters = (await client.GetFromJsonAsync<PlatformResponsibilityReport>($"{centersUrl}?month={refundMonth}", ct))!;
+            Assert.AreEqual(((decimal?)800m, (decimal?)8m, (decimal?)199m, (decimal?)207m),
+                (adjusted.NetSales, adjusted.TransactionFee, adjusted.ToolFee, adjusted.Receivable));
+            Assert.AreEqual((207m, 0m, 207m), (adjustedLedger.Totals.Receivable, adjustedLedger.Totals.Received, adjustedLedger.Totals.LedgerBalance));
+            Assert.AreEqual(207m, adjustedCenters.Centers.Single(row => row.Key == district.ToString("D")).Receivable);
+            Assert.AreEqual(207m, adjustedCenters.Control!.ArBalance);
+            Assert.IsTrue(adjustedCenters.Balanced);
+            var newBill = adjustedLedger.Vouchers.Single(v => v.Reference == "wk23-after-refund");
+            await CheckSourceAsync($"PFV-{newBill.Id}", district.ToString("D"), ("1122", 207m, 0m), ("6001-01", 0m, 8m), ("6001-02", 0m, 199m));
+            var oldBill = adjustedLedger.Vouchers.Single(v => v.Reference == "wk23-before-refund");
+            Assert.AreEqual((10m, 199m, "出账后发生已入账退款"),
+                await platform.QuerySingleAsync<(decimal, decimal, string)>("""
+                    SELECT transaction_fee,tool_fee,reason FROM platform_finance.bill_reversal WHERE voucher_id=@id
+                    """, new { id = oldBill.Id }));
+            await CheckSourceAsync($"PFV-{oldBill.Id}", district.ToString("D"),
+                ("1122", 0m, 209m), ("1122", 209m, 0m), ("6001-01", 0m, 10m), ("6001-01", 10m, 0m),
+                ("6001-02", 0m, 199m), ("6001-02", 199m, 0m));
 
             ExpenseActor("customer", "captain-test", captain);
             await platform.ExecuteAsync("UPDATE community.district SET document=document-'captainId' WHERE id=@procurementDistrict",
@@ -516,8 +601,8 @@ public sealed partial class ShopApplicationTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Assert.AreEqual(FormattableString.Invariant($"/api/identity/admin/customers/registration-count?before={before:yyyy-MM-dd}"),
-                request.RequestUri!.PathAndQuery);
+            Assert.IsTrue(new[] { before, before.AddMonths(-2) }.Any(date => request.RequestUri!.PathAndQuery ==
+                FormattableString.Invariant($"/api/identity/admin/customers/registration-count?before={date:yyyy-MM-dd}")));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { total = 3, people = new[] { person } }) });
         }
     }

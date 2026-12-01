@@ -86,7 +86,8 @@ SELECT b.center_key,b.month_start,COALESCE(f.Receivable,g.Receivable,0) Receivab
        COALESCE(f.Received,g.Received,0) Received
 FROM platform_finance.fee_bill_center b
 LEFT JOIN platform_finance.fee_balance f ON b.campaign_id IS NULL AND f.month_start=b.month_start AND f.shop_id=b.shop_id
-LEFT JOIN platform_finance.groupbuy_fee_balance g ON g.campaign_id=b.campaign_id AND g.month_start=b.month_start AND g.shop_id=b.shop_id;
+LEFT JOIN platform_finance.groupbuy_fee_balance g ON g.campaign_id=b.campaign_id AND g.month_start=b.month_start AND g.shop_id=b.shop_id
+WHERE b.campaign_id IS NOT NULL OR b.bill_id=f.BillVoucherId;
 
 ALTER TABLE platform_finance.bank_account ADD COLUMN IF NOT EXISTS district_id uuid REFERENCES community.district(id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_platform_bank_scope_label
@@ -172,8 +173,13 @@ CREATE OR REPLACE VIEW platform_finance.gl_source_entry AS
 SELECT 'fee'::text source_kind,'PFV-'||v.id source_number,v.posting_date,v.month_start,
     COALESCE(b.center_key,'unassigned') center_key,e.account_code,e.debit,e.credit,e.bank_account_id
 FROM platform_finance.fee_entry e JOIN platform_finance.fee_voucher v ON v.id=e.VoucherId
-LEFT JOIN platform_finance.fee_bill_center b ON b.shop_id=v.shop_id AND b.month_start=v.month_start
-    AND b.campaign_id IS NOT DISTINCT FROM v.campaign_id
+LEFT JOIN LATERAL (
+    SELECT center_key FROM platform_finance.fee_bill_center b
+    WHERE b.shop_id=v.shop_id AND b.month_start=v.month_start
+      AND b.campaign_id IS NOT DISTINCT FROM v.campaign_id
+      AND (v.kind<>'bill' OR b.bill_id=v.id)
+    ORDER BY b.bill_id DESC LIMIT 1
+) b ON true
 UNION ALL
 SELECT 'expense','PFE-'||e.id,e.posting_date,date_trunc('month',e.posting_date)::date,
     COALESCE(e.district_id::text,CASE WHEN e.headquarters THEN 'hq' ELSE 'unassigned' END),
