@@ -9,7 +9,7 @@
 @inject WebWorkspaceClient Client
 
 <PageTitle>记账凭证 | 街商汇</PageTitle>
-<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=5" /></HeadContent>
+<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=6" /></HeadContent>
 <section class="workspace-panel platform-finance @(Print ? "journal-print" : "")">
     @if (error is not null)
     {
@@ -69,20 +69,6 @@
                                 <input name="SettlesVoucher" required value="@(draft?.SettlesVoucher ?? SettleId)" placeholder="PGV- 原凭证编号" />
                             </label>
                         }
-                        @if (draft is { } savedDraft)
-                        {
-                            <details>
-                                <summary>已保存凭据 @(savedDraft.Evidence.Length + (savedDraft.AttachmentName is null ? 0 : 1)) 份</summary>
-                                @if (savedDraft.AttachmentName is { } savedName)
-                                {
-                                    <a href="@($"/maintenance/platform-finance/journal/{savedDraft.Id}/attachment")">@savedName</a>
-                                }
-                                @foreach (var common in savedDraft.Evidence.Where(item => item.Key == Guid.Empty))
-                                {
-                                    <a href="@EvidenceLink(savedDraft.Id, common.Key)">@common.Name</a>
-                                }
-                            </details>
-                        }
                         </div>
                         <div class="voucher-table-wrap">
                             <table class="voucher-table platform-voucher-table">
@@ -107,30 +93,14 @@
                                         var line = DraftLines.ElementAtOrDefault(i);
                                         var prefill = Codes.ElementAtOrDefault(i);
                                         <tr class="voucher-line" data-voucher-line data-index="@i">
-                                            <td>
+                                            <td><div class="journal-note-cell">
                                                 <input class="voucher-input" data-voucher-summary aria-label="@($"第{i+1}行款项备注")"
                                                     name="@($"PaymentNote{i}")" maxlength="200" value="@line?.PaymentNote" placeholder="选填" />
                                                 <input type="hidden" name="@($"EvidenceKey{i}")" data-evidence-key value="@line?.EvidenceKey" />
-                                                <details class="journal-evidence" data-evidence-panel>
-                                                    <summary>添加凭据</summary>
-                                                    @if (line?.EvidenceKey is { } key && draft is { } sourceDraft &&
-                                                        sourceDraft.Evidence.FirstOrDefault(item => item.Key == key) is { } savedEvidence)
-                                                    {
-                                                        <a data-evidence-saved href="@EvidenceLink(sourceDraft.Id, key)">@savedEvidence.Name</a>
-                                                    }
-                                                    <input data-evidence-file type="file" name="@($"EvidenceFile{i}")"
-                                                        aria-label="选择凭据文件" accept=".pdf,.png,.jpg,.jpeg" />
-                                                    <select data-evidence-scope name="@($"EvidenceScope{i}")" aria-label="凭据归属">
-                                                        <option value="line">本分录</option>
-                                                        <option value="voucher">整张凭证</option>
-                                                    </select>
-                                                    <img data-evidence-thumbnail hidden alt="所选凭据" />
-                                                    <button type="button" data-evidence-recognize>识别图片文字</button>
-                                                    <p data-evidence-status role="status"></p>
-                                                    <textarea data-evidence-text aria-label="识别结果，核对后可修改" rows="3" hidden></textarea>
-                                                    <button type="button" data-evidence-accept hidden>采用为款项备注</button>
-                                                </details>
-                                            </td>
+                                                <button type="button" class="journal-clip" data-evidence-open aria-haspopup="dialog" aria-label="凭据" title="查看凭据">
+                                                    <span aria-hidden="true">📎</span><span class="journal-clip-count" data-evidence-count hidden></span>
+                                                </button>
+                                            </div></td>
                                             <td class="voucher-account-cell">
                                                 <input class="voucher-input voucher-account" data-voucher-account aria-label="@($"第{i+1}行科目")" name="@($"Account{i}")"
                                                     placeholder="编码或名称" value="@(line?.AccountCode ?? prefill)" />
@@ -163,6 +133,74 @@
                             <span class="voucher-count" data-voucher-count></span>
                         </div>
                         </section>
+                        <dialog class="journal-evidence-dialog" data-evidence-dialog aria-labelledby="journal-evidence-title">
+                            <header class="journal-evidence-header">
+                                <div><h2 id="journal-evidence-title">凭据</h2><p data-evidence-context></p></div>
+                                <button type="button" class="journal-evidence-close" data-evidence-close aria-label="关闭凭据窗口">×</button>
+                            </header>
+                            <div class="journal-evidence-body">
+                                <div class="journal-evidence-tools">
+                                    <label>新增归属 <select data-evidence-scope><option value="line">本分录</option><option value="voucher">整张凭证</option></select></label>
+                                    <button type="button" class="workspace-button" data-evidence-browse>选择文件</button>
+                                    <button type="button" class="workspace-button" data-evidence-camera>拍照</button>
+                                    <input type="file" accept=".pdf,.png,.jpg,.jpeg" data-evidence-file multiple hidden />
+                                    <input type="file" accept="image/*" capture="environment" data-evidence-capture hidden />
+                                </div>
+                                <div class="journal-camera" data-evidence-live hidden>
+                                    <video autoplay muted playsinline aria-label="相机预览"></video>
+                                    <button type="button" class="workspace-button" data-evidence-snapshot>拍摄</button>
+                                    <button type="button" class="workspace-button" data-evidence-stop>取消拍摄</button>
+                                </div>
+                                <p class="journal-evidence-status" data-evidence-status role="status"></p>
+                                <div class="journal-evidence-layout">
+                                    <div class="journal-evidence-list" data-evidence-list aria-label="凭据列表"></div>
+                                    <div class="journal-evidence-view">
+                                        <div class="journal-evidence-preview">
+                                            <p data-evidence-empty>选择文件或拍照添加凭据</p>
+                                            <img data-evidence-thumbnail alt="凭据预览" hidden />
+                                            <a data-evidence-original target="_blank" rel="noopener" hidden>打开原件</a>
+                                        </div>
+                                        <div class="journal-evidence-actions" data-evidence-actions hidden>
+                                            <button type="button" class="workspace-button" data-evidence-edit>编辑</button>
+                                            <button type="button" class="workspace-button" data-evidence-replace>替换</button>
+                                            <button type="button" class="workspace-button" data-evidence-recognize>识别文字</button>
+                                            <button type="button" class="workspace-button journal-evidence-delete" data-evidence-delete>删除</button>
+                                        </div>
+                                        <div class="journal-evidence-review" data-evidence-editor hidden>
+                                            <label>文件名<input type="text" maxlength="110" data-evidence-name /></label>
+                                            <label>凭据归属<select data-evidence-edit-scope><option value="line">本分录</option><option value="voucher">整张凭证</option></select></label>
+                                            <div class="journal-evidence-tools">
+                                                <button type="button" class="workspace-button" data-evidence-apply>应用修改</button>
+                                                <button type="button" class="workspace-button" data-evidence-cancel>取消</button>
+                                            </div>
+                                        </div>
+                                        <div class="journal-evidence-review" data-evidence-review hidden>
+                                            <label>识别结果<textarea data-evidence-text rows="4" maxlength="8000"></textarea></label>
+                                            <button type="button" class="workspace-button" data-evidence-accept>采用为款项备注</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <footer class="journal-evidence-footer">
+                                <span>随凭证草稿保存或过账生效</span>
+                                <button type="button" class="workspace-button journal-evidence-done" data-evidence-close>完成</button>
+                            </footer>
+                        </dialog>
+                        @if (draft is { } savedDraft)
+                        {
+                            <div hidden>
+                                @foreach (var item in savedDraft.Evidence)
+                                {
+                                    <span data-evidence-stored="@item.Key" data-scope="@item.Scope" data-name="@item.Name" data-mime="@item.Mime"
+                                          data-url="@EvidenceLink(savedDraft.Id, item.Key)"></span>
+                                }
+                                @if (savedDraft.AttachmentName is { } savedName)
+                                {
+                                    <span data-evidence-stored="legacy" data-scope="@Guid.Empty" data-name="@savedName"
+                                          data-url="@($"/maintenance/platform-finance/journal/{savedDraft.Id}/attachment")"></span>
+                                }
+                            </div>
+                        }
                     </form>
                     <div class="voucher-suggest voucher-suggest-float" data-voucher-suggest-float hidden></div>
                 </section>
@@ -201,7 +239,7 @@
                 {
                     <p>附件 1 份 · <a href="@($"/maintenance/platform-finance/journal/{voucher.Id}/attachment")">@attachment</a></p>
                 }
-                @foreach (var common in voucher.Evidence.Where(item => item.Key == Guid.Empty))
+                @foreach (var common in voucher.Evidence.Where(item => item.Scope == Guid.Empty))
                 {
                     <p>整张凭证 · <a href="@EvidenceLink(voucher.Id, common.Key)">@common.Name</a></p>
                 }
@@ -213,9 +251,9 @@
                         @foreach (var line in voucher.Lines)
                         {
                             <tr><td class="journal-payment-note">@line.PaymentNote
-                                    @if (line.EvidenceKey is { } key && voucher.Evidence.FirstOrDefault(item => item.Key == key) is { } evidence)
+                                    @foreach (var evidence in voucher.Evidence.Where(item => item.Scope == line.EvidenceKey))
                                     {
-                                        <div><a href="@EvidenceLink(voucher.Id, key)">@evidence.Name</a></div>
+                                        <div><a href="@EvidenceLink(voucher.Id, evidence.Key)">@evidence.Name</a></div>
                                     }
                                 </td><td>@line.AccountCode @(page.Accounts.FirstOrDefault(a => a.Code == line.AccountCode)?.Name)</td>
                                 <td>@line.Auxiliary @if (line.BankAccountId is { } bank) { <text> · 银行账户 @bank</text> }</td>

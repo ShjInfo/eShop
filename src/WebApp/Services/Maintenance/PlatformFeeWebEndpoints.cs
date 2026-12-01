@@ -397,6 +397,24 @@ internal static class PlatformFeeWebEndpoints
             if (!int.TryParse(form["Revision"], out var revision)) return Results.BadRequest();
             List<PlatformJournalLine> lines = [];
             List<PlatformJournalEvidenceUpload> evidence = [];
+            List<Guid> removedEvidence = [];
+            if (form["EvidenceUpload"].Count > 5 || form["EvidenceRemove"].Count > 5)
+                return Results.BadRequest("每张凭证最多五份凭据。");
+            foreach (var item in form["EvidenceRemove"])
+            {
+                if (!Guid.TryParse(item, out var removedKey)) return Results.BadRequest("凭据编号无效。");
+                removedEvidence.Add(removedKey);
+            }
+            foreach (var item in form["EvidenceUpload"])
+            {
+                var parts = item?.Split(':');
+                if (parts is not { Length: 2 } || !Guid.TryParse(parts[0], out var key) || key == Guid.Empty ||
+                    !Guid.TryParse(parts[1], out var scope) ||
+                    form.Files.GetFile($"EvidenceUpload-{key:D}") is not { Length: > 0 and <= 2097152 } uploadFile)
+                    return Results.BadRequest("凭据无效或超过 2 MB。");
+                var fileData = await ReadJournalUploadAsync(uploadFile, http.RequestAborted);
+                evidence.Add(new(key, fileData.Name, fileData.Content, scope));
+            }
             for (var index = 0; index < 50; index++)
             {
                 var code = form[$"Account{index}"].ToString().Trim();
@@ -457,7 +475,8 @@ internal static class PlatformFeeWebEndpoints
                 settlesVoucher = originalId;
             }
             input = new PlatformJournalInput(id, revision, postingDate, form["Summary"].ToString(),
-                form["SourceReference"].ToString(), lines.ToArray(), form["Submit"] == "post", attachment, settlesVoucher, evidence.ToArray());
+                form["SourceReference"].ToString(), lines.ToArray(), form["Submit"] == "post", attachment, settlesVoucher,
+                evidence.ToArray(), removedEvidence.ToArray(), form["RemoveLegacyAttachment"] == "true");
         }
         else return Results.NotFound();
         try

@@ -147,6 +147,7 @@ CREATE TABLE IF NOT EXISTS platform_finance.gl_evidence (
     content bytea NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 2097152),
     PRIMARY KEY(voucher_id,evidence_key)
 );
+ALTER TABLE platform_finance.gl_evidence ADD COLUMN IF NOT EXISTS scope_key uuid;
 
 CREATE OR REPLACE FUNCTION platform_finance.prevent_posted_gl_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

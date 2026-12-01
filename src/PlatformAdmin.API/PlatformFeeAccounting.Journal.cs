@@ -13,7 +13,7 @@ internal static partial class PlatformFeeAccounting
     private sealed record JournalRow(Guid Id, int Revision, DateOnly PostingDate, string Summary, string? SourceReference,
         string State, Guid? ReversedVoucher, string Lines, string? AttachmentName, Guid? SettlesVoucher);
     private sealed record JournalAttachmentRow(string Name, string Mime, byte[] Content);
-    private sealed record JournalEvidenceRow(Guid VoucherId, Guid Key, string Name, string Mime);
+    private sealed record JournalEvidenceRow(Guid VoucherId, Guid Key, string Name, string Mime, Guid? ScopeKey);
     private const string JournalSelect = """
         SELECT id,revision,posting_date PostingDate,summary,source_reference SourceReference,
             state,reversed_voucher ReversedVoucher,lines::text Lines,
@@ -65,7 +65,7 @@ internal static partial class PlatformFeeAccounting
             SELECT id,label FROM platform_finance.bank_account WHERE district_id IS NULL AND active ORDER BY id;
             """ + JournalSelect + """
              WHERE posting_date>=@period AND posting_date<@next ORDER BY posting_date DESC,changed_at DESC,id;
-            SELECT e.voucher_id VoucherId,e.evidence_key Key,e.name,e.mime FROM platform_finance.gl_evidence e
+            SELECT e.voucher_id VoucherId,e.evidence_key Key,e.name,e.mime,e.scope_key ScopeKey FROM platform_finance.gl_evidence e
             JOIN platform_finance.gl_voucher v ON v.id=e.voucher_id WHERE v.posting_date>=@period AND v.posting_date<@next;
             """, new { period, next = period.AddMonths(1) }, cancellationToken: ct));
         var opening = await result.ReadSingleOrDefaultAsync<DateOnly?>();
@@ -77,7 +77,7 @@ internal static partial class PlatformFeeAccounting
         var vouchers = journalRows.Select(row => new PlatformJournalVoucher(row.Id,
             row.Revision, row.PostingDate, row.Summary, row.SourceReference, row.State, row.ReversedVoucher,
             JsonSerializer.Deserialize<PlatformJournalLine[]>(row.Lines, JournalStorage)!, row.AttachmentName, row.SettlesVoucher)
-            { Evidence = evidence[row.Id].Select(item => new PlatformJournalEvidence(item.Key, item.Name, item.Mime)).ToArray() }).ToArray();
+            { Evidence = evidence[row.Id].Select(item => new PlatformJournalEvidence(item.Key, item.Name, item.Mime, item.ScopeKey)).ToArray() }).ToArray();
         return Results.Ok(new PlatformJournalPage(period.ToString("yyyy-MM", CultureInfo.InvariantCulture),
             opening, closed, accounts, banks, vouchers));
     }
@@ -104,12 +104,13 @@ internal static partial class PlatformFeeAccounting
             attachment.Name.Length > 120 || attachment.Name.Any(char.IsControl)))
             return Results.BadRequest(new { detail = "附件限 2 MB 内的 PDF、PNG 或 JPEG。" });
         var evidence = input.Evidence ?? [];
+        var removedEvidence = input.RemovedEvidence ?? [];
         var evidenceKeys = input.Lines.Where(line => line.EvidenceKey.HasValue).Select(line => line.EvidenceKey!.Value).ToArray();
         if (evidenceKeys.Contains(Guid.Empty) || evidenceKeys.Distinct().Count() != evidenceKeys.Length ||
-            evidence.Length > 5 || evidenceKeys.Length > 5 ||
+            evidence.Length > 5 || evidenceKeys.Length > 5 || removedEvidence.Length > 5 ||
             evidence.Any(item => item is null || JournalAttachmentMime(item.Content) is null ||
                 string.IsNullOrWhiteSpace(item.Name) || item.Name.Length > 120 || item.Name.Any(char.IsControl) ||
-                item.Key != Guid.Empty && !evidenceKeys.Contains(item.Key)) ||
+                (item.ScopeKey ?? item.Key) != Guid.Empty && !evidenceKeys.Contains(item.ScopeKey ?? item.Key)) ||
             evidence.Select(item => item.Key).Distinct().Count() != evidence.Length)
             return Results.BadRequest(new { detail = "凭据限 2 MB 内的 PDF、PNG 或 JPEG，请核对附件及所属分录。" });
 
@@ -172,6 +173,9 @@ internal static partial class PlatformFeeAccounting
                 WHERE id=@Id AND revision=@Revision AND state='draft'
                 """, args, tx, cancellationToken: ct));
             if (changed != 1) return Results.Conflict(new { detail = "凭证已保存或变更，请刷新后核对。" });
+            if (input.RemoveLegacyAttachment)
+                await db.ExecuteAsync(new CommandDefinition("DELETE FROM platform_finance.gl_attachment WHERE voucher_id=@Id",
+                    args, tx, cancellationToken: ct));
             if (attachment is not null)
                 await db.ExecuteAsync(new CommandDefinition("""
                     INSERT INTO platform_finance.gl_attachment(voucher_id,name,mime,content) VALUES(@Id,@Name,@mime,@Content)
@@ -179,18 +183,20 @@ internal static partial class PlatformFeeAccounting
                     """, new { input.Id, attachment.Name, mime, attachment.Content }, tx, cancellationToken: ct));
             await db.ExecuteAsync(new CommandDefinition("""
                 DELETE FROM platform_finance.gl_evidence
-                WHERE voucher_id=@Id AND evidence_key<>@common AND NOT (evidence_key=ANY(@evidenceKeys))
-                """, new { input.Id, common = Guid.Empty, evidenceKeys }, tx, cancellationToken: ct));
+                WHERE voucher_id=@Id AND (evidence_key=ANY(@removedEvidence)
+                    OR (COALESCE(scope_key,evidence_key)<>@common AND NOT (COALESCE(scope_key,evidence_key)=ANY(@evidenceKeys))))
+                """, new { input.Id, common = Guid.Empty, evidenceKeys, removedEvidence }, tx, cancellationToken: ct));
             foreach (var item in evidence)
                 await db.ExecuteAsync(new CommandDefinition("""
-                    INSERT INTO platform_finance.gl_evidence(voucher_id,evidence_key,name,mime,content)
-                    VALUES(@Id,@Key,@Name,@Type,@Content)
-                    ON CONFLICT(voucher_id,evidence_key) DO UPDATE SET name=excluded.name,mime=excluded.mime,content=excluded.content
-                    """, new { input.Id, item.Key, item.Name, Type = JournalAttachmentMime(item.Content), item.Content }, tx, cancellationToken: ct));
-            var storedKeys = (await db.QueryAsync<Guid>(new CommandDefinition("""
-                SELECT evidence_key FROM platform_finance.gl_evidence WHERE voucher_id=@Id
-                """, args, tx, cancellationToken: ct))).ToHashSet();
-            if (evidenceKeys.Any(key => !storedKeys.Contains(key)) || storedKeys.Count > 5)
+                    INSERT INTO platform_finance.gl_evidence(voucher_id,evidence_key,name,mime,content,scope_key)
+                    VALUES(@Id,@Key,@Name,@Type,@Content,@ScopeKey)
+                    ON CONFLICT(voucher_id,evidence_key) DO UPDATE SET name=excluded.name,mime=excluded.mime,
+                        content=excluded.content,scope_key=excluded.scope_key
+                    """, new { input.Id, item.Key, item.Name, Type = JournalAttachmentMime(item.Content), item.Content, item.ScopeKey }, tx, cancellationToken: ct));
+            var storedScopes = (await db.QueryAsync<Guid>(new CommandDefinition("""
+                SELECT COALESCE(scope_key,evidence_key) FROM platform_finance.gl_evidence WHERE voucher_id=@Id
+                """, args, tx, cancellationToken: ct))).ToArray();
+            if (evidenceKeys.Any(key => !storedScopes.Contains(key)) || storedScopes.Length > 5)
                 return Results.BadRequest(new { detail = "凭据已变更或超过五份，请重新核对。" });
             await tx.CommitAsync(ct);
             return Results.NoContent();
