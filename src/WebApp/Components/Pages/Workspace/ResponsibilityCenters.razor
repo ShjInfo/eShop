@@ -54,7 +54,7 @@
             <div class="center-scroll" tabindex="0" aria-label="责任中心当月收支">
                 <table>
                     <thead><tr><th scope="col">责任中心</th><th scope="col">收入</th><th scope="col">其中集采服务费</th>
-                        <th scope="col">已付支出</th><th scope="col">收支结余</th><th scope="col">实际到账</th><th scope="col">资金净流入</th></tr></thead>
+                        <th scope="col">费用</th><th scope="col">收支结余</th><th scope="col">实际到账</th><th scope="col">资金净流入</th></tr></thead>
                     <tbody>
                         @foreach (var center in data.Centers)
                         {
@@ -87,6 +87,34 @@
                         {
                             <p>请先登记本区实际付款账户。</p>
                         }
+                        @foreach (var paying in new[] { false, true })
+                        {
+                            if (paying && scope.BankAccounts.Length == 0) continue;
+                            var caption = paying ? "偿还已确认应付" : "确认本区应付";
+                            <details>
+                                <summary>@caption</summary>
+                                <form action="@(districtPath + "/payables")" method="post" class="operation-form" data-enhance="false" aria-label="@caption">
+                                    <AntiforgeryToken />
+                                    <input type="hidden" name="Id" value="@Guid.NewGuid()" />
+                                    <input type="hidden" name="Month" value="@data.Month" />
+                                    <input type="hidden" name="Action" value="@(paying ? "pay" : "confirm")" />
+                                    <label>凭证日期 <input name="PostingDate" type="date" value="@Today" max="@Today" required /></label>
+                                    <label>供应商 <input name="Supplier" maxlength="180" required /></label>
+                                    <label>@(paying ? "银行流水编号" : "应付原单编号") <input name="Reference" maxlength="180" required /></label>
+                                    <label>摘要 <input name="Description" maxlength="200" required /></label>
+                                    <label>金额（元） <input name="Amount" type="number" min="0.01" step="0.01" required /></label>
+                                    @if (paying)
+                                    {
+                                        <label>原应付凭证编号 <input name="OriginalVoucher" placeholder="PGV- 原凭证编号" required /></label>
+                                        <label>本区付款账户 <select name="BankAccountId" required>
+                                            @foreach (var bank in scope.BankAccounts) { <option value="@bank.Id">@bank.Label</option> }
+                                        </select></label>
+                                    }
+                                    <label><input type="checkbox" name="Confirmed" value="true" required /> 已核对原单及金额</label>
+                                    <button class="workspace-button" type="submit">@caption</button>
+                                </form>
+                            </details>
+                        }
                         <details>
                             <summary>登记本区付款账户</summary>
                             <form action="@(districtPath + "/bank-accounts")" method="post" class="operation-form" data-enhance="false">
@@ -100,6 +128,14 @@
                     </section>
                 }
                 <PlatformExpenseList Expenses="data.RecentExpenses" />
+                <h3 id="payable-vouchers">小区应付凭证</h3>
+                @foreach (var row in data.DistrictPayables)
+                {
+                    <p>@(data.Centers.SingleOrDefault(center => center.Key == row.CenterKey)?.Name) · @row.Description · @row.Supplier · @Money(row.Amount) 元
+                       · 原单 @row.Reference · 凭证 PGV-@row.Id
+                       @if (row.OriginalVoucher is { } original) { <span> · 关联应付 PGV-@original</span> }
+                    </p>
+                }
             </section>
         }
     </section>

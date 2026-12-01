@@ -98,7 +98,11 @@ internal static class PlatformFeeReports
                         (NpgsqlException or TimeoutException or InvalidDataException or ShopRegistrationException))
                     { logger.LogWarning(error, "Fee report could not read shop {ShopId}", shop.Id); }
                 }
-                details[i] = Detail(shop, shop.NetSales ?? net, shop.NetSales.HasValue && net.HasValue && shop.NetSales != net);
+                var detail = Detail(shop, shop.NetSales ?? net, shop.NetSales.HasValue && net.HasValue && shop.NetSales != net);
+                details[i] = detail with { RefundAdjustedCharge = net is { } current && current < shop.NetSales
+                    && detail.Received > 0 && detail.ToolFee is { } tool &&
+                    decimal.Round(Math.Max(0, current) * TransactionRate, 2, MidpointRounding.AwayFromZero) + tool < detail.Receivable
+                    ? decimal.Round(Math.Max(0, current) * TransactionRate, 2, MidpointRounding.AwayFromZero) + tool : null };
             });
 
         var memberships = districts.SelectMany(d => (JsonSerializer.Deserialize<string[]>(d.Customers) ?? [])
@@ -165,7 +169,7 @@ internal static class PlatformFeeReports
     {
         if (await FinanceActorAsync(http, repository, ct) is not { } actor) return Results.Forbid();
         if (!TryMonth(month, out var period)) return InvalidMonth();
-        if (input.Action is not ("tool" or "bill" or "receipt"))
+        if (input.Action is not ("tool" or "bill" or "receipt" or "adjust-refund"))
             return Results.BadRequest(new { detail = "请选择有效的收费办理动作。" });
         var reference = input.Reference?.Trim() ?? "";
         var next = period.AddMonths(1);
@@ -177,14 +181,15 @@ internal static class PlatformFeeReports
         if (locked is null) return Results.NotFound();
         var shop = await db.QuerySingleOrDefaultAsync<Shop>(Cmd(ShopSql, new { shopId, period, next }));
         if (shop is null) return Results.NotFound();
+        var adjustRefund = input.Action == "adjust-refund";
         var round = 0;
-        if (input.Action == "bill")
+        if (input.Action is "bill" or "adjust-refund")
         {
             round = await db.ExecuteScalarAsync<int>(Cmd("""
                 SELECT COALESCE(max(billing_round),0)+1 FROM platform_finance.fee_voucher
                 WHERE month_start=@period AND shop_id=@shopId AND kind='bill' AND campaign_id IS NULL
                 """, new { period, shopId }));
-            if (reference.Length == 0)
+            if (!adjustRefund && reference.Length == 0)
                 reference = round == 1
                     ? FormattableString.Invariant($"PF-{period:yyyyMM}-{shopId}")
                     : FormattableString.Invariant($"PF-{period:yyyyMM}-{shopId}-R{round}");
@@ -210,9 +215,27 @@ internal static class PlatformFeeReports
                 SELECT month_start,shop_id,tool_billable,tool_reference,tool_recorded_by FROM saved
                 """, new { period, shopId, tool, reference, actor }));
         }
-        else if (input.Action == "bill")
+        else if (input.Action is "bill" or "adjust-refund")
         {
-            if (shop.BillReference is { } existing)
+            var reason = input.Reason?.Trim() ?? "";
+            if (adjustRefund)
+            {
+                if (reason.Length is < 2 or > 200 || input.OriginalBillId is not > 0)
+                    return Results.BadRequest(new { detail = "请填写原账单和退款调整依据。" });
+                if (shop.BillReference == reference && input.Amount == shop.Receivable)
+                    return await db.ExecuteScalarAsync<bool>(Cmd("""
+                        SELECT EXISTS(SELECT 1 FROM platform_finance.bill_reversal r
+                            JOIN platform_finance.fee_voucher old ON old.id=r.voucher_id
+                            JOIN platform_finance.fee_voucher replacement ON replacement.id=@replacement
+                            WHERE r.voucher_id=@original AND r.reason=@reason
+                              AND old.shop_id=replacement.shop_id AND old.month_start=replacement.month_start
+                              AND old.billing_round+1=replacement.billing_round)
+                        """, new { original = input.OriginalBillId, replacement = shop.BillVoucherId, reason }))
+                        ? Results.NoContent() : Conflict("该账单编号已使用，请核对原退款调整。");
+                if (shop.BillReference is null || shop.BillVoucherId != input.OriginalBillId || shop.Received <= 0)
+                    return Conflict("请刷新并核对有到账记录的当前账单。");
+            }
+            else if (shop.BillReference is { } existing)
                 return shop.BillVoucherId.HasValue && existing == reference && input.Amount == shop.Receivable
                     ? Results.NoContent() : Conflict("已有出账记录，请核对原凭据。");
             if (!shop.ToolBillable.HasValue || shop.SelfHosted) return Conflict("还需核对销售数据和工具费依据。");
@@ -224,14 +247,28 @@ internal static class PlatformFeeReports
             catch (Exception error) when (!ct.IsCancellationRequested && error is
                 (NpgsqlException or TimeoutException or InvalidDataException or ShopRegistrationException))
             { return Conflict("店铺销售凭证暂无法核对，请稍后重试。"); }
-            var detail = Detail(shop, net);
+            var detail = Detail(adjustRefund
+                ? shop with { BillReference = null, TransactionFee = null }
+                : shop, adjustRefund ? Math.Max(0, net) : net);
             if (input.Amount != detail.Estimated) return Conflict("收费金额已变化，请刷新并核对后再登记。");
+            if (adjustRefund && (net >= shop.NetSales || detail.Estimated >= shop.Receivable))
+                return Conflict("已入账销售净额和应收金额未下降，请核对退款原单。");
             if (await db.ExecuteScalarAsync<bool>(Cmd("""
                 SELECT EXISTS(SELECT 1 FROM platform_finance.fee_voucher
                     WHERE month_start=@period AND shop_id=@shopId AND kind='bill' AND campaign_id IS NULL
                       AND reference=@reference)
                 """, new { period, shopId, reference })))
                 return Conflict("该账单编号已用于本期账单，请使用新编号或留空自动生成。");
+            if (adjustRefund)
+            {
+                var reversed = await db.ExecuteAsync(Cmd("""
+                    INSERT INTO platform_finance.bill_reversal(voucher_id,month_start,shop_id,transaction_fee,tool_fee,reason,actor)
+                    SELECT id,month_start,shop_id,transaction_fee,tool_fee,@reason,@actor
+                    FROM platform_finance.fee_voucher WHERE id=@id AND NOT legacy AND transaction_fee+tool_fee>0
+                    ON CONFLICT (voucher_id) DO NOTHING
+                    """, new { id = shop.BillVoucherId, reason, actor }));
+                if (reversed != 1) return Conflict("原账单无法退款调整，请刷新核对。");
+            }
             await db.ExecuteAsync(Cmd("""
                 UPDATE billing.platform_shop_fee_month SET net_sales=@net,transaction_fee=@transactionFee,billed_tool_fee=@toolFee,
                     district_id=@districtId,district_name=@districtName,bill_reference=@reference,billed_at=now(),billed_by=@actor

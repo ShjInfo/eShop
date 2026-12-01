@@ -13,7 +13,27 @@
         }
         @if (Shop.Received > 0)
         {
-            <p class="workspace-muted">该账单已有到账核销，不能直接红冲；请先在收款与核销核对到账。</p>
+            @if (Shop.CustomerCredit > 0)
+            {
+                <p>多收待处理 @Money(Shop.CustomerCredit) 元，原银行到账记录已保留。</p>
+            }
+            @if (Shop.RefundAdjustedCharge is { } adjusted && Shop.BillVoucherId is { } original)
+            {
+                <details>
+                    <summary>调整已到账账单</summary>
+                    <form method="post" action="@Action" class="operation-form" data-enhance="false">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="Action" value="adjust-refund" />
+                        <input type="hidden" name="OriginalBillId" value="@original" />
+                        <input type="hidden" name="Amount" value="@adjusted.ToString("0.00", CultureInfo.InvariantCulture)" />
+                        <p>已入账退款使应收调整为 @Money(adjusted) 元。已到账 @Money(Shop.Received) 元保留，超过新应收的金额列为多收待处理。</p>
+                        <label>新账单编号 <input name="Reference" maxlength="200" required /></label>
+                        <label>退款原单编号及调整依据 <textarea name="Reason" minlength="2" maxlength="200" required></textarea></label>
+                        <label><input name="Confirmed" type="checkbox" value="true" required /> 已核对退款原单、调整金额和到账记录</label>
+                        <button class="workspace-button" type="submit">确认退款调整</button>
+                    </form>
+                </details>
+            }
         }
         else
         {
@@ -95,4 +115,5 @@
     [Parameter] public Guid DistrictId { get; set; }
     [Parameter] public PlatformFeeAccountingHeader? Accounting { get; set; }
     private string Action => $"/maintenance/fee-report/{Month}/{DistrictId}/{Shop.Id}";
+    private static string Money(decimal amount) => amount.ToString("N2", CultureInfo.InvariantCulture);
 }

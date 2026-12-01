@@ -477,6 +477,50 @@ public sealed partial class ShopApplicationTests
                 ("1122", 0m, 209m), ("1122", 209m, 0m), ("6001-01", 0m, 10m), ("6001-01", 10m, 0m),
                 ("6001-02", 0m, 199m), ("6001-02", 199m, 0m));
 
+            var districtPayablePath = $"{centersUrl}/{procurementDistrict:D}/payables";
+            var districtPayable = new PlatformDistrictPayableInput(Guid.NewGuid(), today, "wk23-district-invoice",
+                "测试小区供应商", "确认物业应付", 12m);
+            var districtPayment = districtPayable with { Id = Guid.NewGuid(), Reference = "wk23-district-bank",
+                Description = "支付物业应付", OriginalVoucher = districtPayable.Id, BankAccountId = ownBankId };
+            async Task DistrictPayableAsync(string path, PlatformDistrictPayableInput input, HttpStatusCode expected)
+            {
+                using var response = await client.PostAsJsonAsync(path, input, ct);
+                Assert.AreEqual(expected, response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+            }
+            ExpenseActor("customer", "captain-test", captain);
+            await DistrictPayableAsync($"{centersUrl}/{district:D}/payables", districtPayable, HttpStatusCode.Forbidden);
+            await DistrictPayableAsync(districtPayablePath, districtPayable, HttpStatusCode.NoContent);
+            await DistrictPayableAsync(districtPayablePath, districtPayment with { BankAccountId = bankId }, HttpStatusCode.Conflict);
+            await DistrictPayableAsync(districtPayablePath, districtPayment with { OriginalVoucher = payable.Id }, HttpStatusCode.Conflict);
+            await DistrictPayableAsync(districtPayablePath, districtPayment, HttpStatusCode.NoContent);
+            await DistrictPayableAsync(districtPayablePath, districtPayment, HttpStatusCode.NoContent);
+            await CheckSourceAsync($"PGV-{districtPayable.Id}", procurementDistrict.ToString("D"), ("2202", 0m, 12m), ("6602", 12m, 0m));
+            await CheckSourceAsync($"PGV-{districtPayment.Id}", procurementDistrict.ToString("D"), ("1002", 0m, 12m), ("2202", 12m, 0m));
+            var districtPaidReport = (await client.GetFromJsonAsync<PlatformResponsibilityReport>($"{centersUrl}?month={month}", ct))!;
+            var districtPaidRow = districtPaidReport.Centers.Single();
+            Assert.AreEqual((17m, 17m), (districtPaidRow.Expense, districtPaidRow.BankOut));
+            var linked = districtPaidReport.DistrictPayables.Single(row => row.Id == districtPayment.Id);
+            Assert.AreEqual(districtPayable.Id, linked.OriginalVoucher);
+            Assert.AreEqual(districtPayment.Reference, linked.Reference);
+
+            ExpenseActor("shop-platform-admin", "fee-admin", admin);
+            var paidBill = settled.BillVoucherId!.Value;
+            var refund = new PlatformFeeCommand("adjust-refund", "wk23-paid-adjusted", null, 206.40m,
+                OriginalBillId: paidBill, Reason: "已到账的店铺退款原单");
+            Assert.AreEqual(HttpStatusCode.NoContent, await RecordAsync(refund));
+            Assert.AreEqual(HttpStatusCode.NoContent, await RecordAsync(refund));
+            Assert.AreEqual(HttpStatusCode.Conflict, await RecordAsync(refund with { Reference = "wk23-stale-refund" }));
+            var paidAdjusted = GetShop(await ReadAsync());
+            Assert.AreEqual(((decimal?)206.40m, 206.50m, (decimal?)0m, 0.10m),
+                (paidAdjusted.Receivable, paidAdjusted.Received, paidAdjusted.Outstanding, paidAdjusted.CustomerCredit));
+            var paidAdjustedLedger = await ReadLedgerAsync();
+            Assert.AreEqual(0.10m, paidAdjustedLedger.Totals.CustomerCredit);
+            Assert.AreEqual(0, paidAdjustedLedger.Totals.Discrepancies);
+            var paidAdjustedReport = (await client.GetFromJsonAsync<PlatformResponsibilityReport>($"{centersUrl}?month={month}", ct))!;
+            Assert.IsTrue(paidAdjustedReport.Balanced);
+            Assert.AreEqual(59m, paidAdjustedReport.Control!.BankOut);
+            Assert.AreEqual(0.10m, paidAdjustedReport.Centers.Single(row => row.Key == district.ToString("D")).CustomerCredit);
+
             ExpenseActor("customer", "captain-test", captain);
             await platform.ExecuteAsync("UPDATE community.district SET document=document-'captainId' WHERE id=@procurementDistrict",
                 new { procurementDistrict });

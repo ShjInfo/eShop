@@ -31,7 +31,7 @@
                 <p role="status" class="@((data.Balanced is true) ? "center-check" : "workspace-alert")">
                     @if (data.Balanced is true) { <text>小区、总部及未归属合计与总账一致。</text> }
                     else { <text>责任中心合计与总账有差异，请核对凭证。</text> }
-                    当月借方 @Money(ledger.Debit)，贷方 @Money(ledger.Credit)，已付支出 @Money(ledger.Expense)，银行出账 @Money(ledger.BankOut)。
+                    当月借方 @Money(ledger.Debit)，贷方 @Money(ledger.Credit)，费用 @Money(ledger.Expense)，银行出账 @Money(ledger.BankOut)。
                 </p>
             }
             <div id="headquarters-expenses" class="finance-action">
@@ -61,7 +61,7 @@
             <h3 id="center-summary">责任中心汇总</h3>
             <div class="center-scroll finance-table-scroll" tabindex="0" role="region" aria-label="责任中心汇总">
                 <table>
-                    <thead><tr><th scope="col">责任中心</th><th scope="col">应收</th><th scope="col">实收</th><th scope="col">未收</th><th scope="col">收入</th><th scope="col">其中集采服务费</th><th scope="col">已付支出</th><th scope="col">实际到账</th></tr></thead>
+                    <thead><tr><th scope="col">责任中心</th><th scope="col">应收</th><th scope="col">实收</th><th scope="col">未收</th><th scope="col">收入</th><th scope="col">其中集采服务费</th><th scope="col">费用</th><th scope="col">实际到账</th></tr></thead>
                     <tbody>
                         @foreach (var center in data.Centers)
                         {

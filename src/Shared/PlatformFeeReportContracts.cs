@@ -11,10 +11,12 @@ public sealed record PlatformFeeShop(int Id, string Name, decimal? NetSales, dec
     bool BillingBasisChanged, DateOnly? BillDate, long? BillVoucherId)
 {
     public decimal? Outstanding => Receivable is { } amount ? Math.Max(0, amount - Received) : null;
+    public decimal? RefundAdjustedCharge { get; init; }
+    public decimal CustomerCredit => Math.Max(0, Received - (Receivable ?? 0));
 }
 
 public sealed record PlatformFeeCommand(string Action, string Reference, bool? ToolBillable, decimal? Amount,
-    DateOnly? ReceiptDate = null, long? BankAccountId = null);
+    DateOnly? ReceiptDate = null, long? BankAccountId = null, long? OriginalBillId = null, string? Reason = null);
 
 public sealed record PlatformFeeAccountingSetup(string LegalName, string? BankLabel);
 public sealed record PlatformFeeReceipt(string Reference, decimal Amount, DateOnly ReceiptDate, long BankAccountId);
@@ -57,9 +59,9 @@ public sealed record PlatformLedgerMonthStatus(string Month, string State, decim
 
 public sealed record PlatformResponsibilityCenterRow(string Key, string Name, bool Active,
     decimal Receivable, decimal Received, decimal Outstanding, decimal CustomerCredit,
-    decimal Income, decimal GroupBuyingIncome, decimal CashIn, decimal Expense)
+    decimal Income, decimal GroupBuyingIncome, decimal CashIn, decimal Expense, decimal BankOut = 0)
 {
-    public decimal NetCash => CashIn - Expense;
+    public decimal NetCash => CashIn - BankOut;
     public decimal OperatingResult => Income - Expense;
 }
 
@@ -73,17 +75,22 @@ public sealed record PlatformExpenseRow(long Id, string CenterName, DateOnly Pos
 public sealed record PlatformExpenseBook(decimal Total, PlatformExpenseRow[] RecentExpenses);
 public sealed record PlatformDistrictExpenseScope(Guid DistrictId, PlatformFeeBankAccount[] BankAccounts);
 public sealed record PlatformDistrictBankInput(string Label);
+public sealed record PlatformDistrictPayableInput(Guid Id, DateOnly PostingDate, string Reference,
+    string Supplier, string Description, decimal Amount, Guid? OriginalVoucher = null, long? BankAccountId = null);
+public sealed record PlatformDistrictPayableRow(Guid Id, string CenterKey, DateOnly PostingDate, string Reference,
+    string Description, string Supplier, decimal Amount, Guid? OriginalVoucher);
 public sealed record PlatformResponsibilityReport(string Month, PlatformResponsibilityCenterRow[] Centers,
     PlatformResponsibilityReconciliation? Control, PlatformFeeBankAccount[] BankAccounts, PlatformExpenseRow[] RecentExpenses)
 {
     public PlatformDistrictExpenseScope[] DistrictExpenseScopes { get; init; } = [];
+    public PlatformDistrictPayableRow[] DistrictPayables { get; init; } = [];
     public bool? Balanced => Control is { } ledger
         ? ledger.Receivable == Centers.Sum(c => c.Receivable) && ledger.Received == Centers.Sum(c => c.Received)
             && ledger.Outstanding == Centers.Sum(c => c.Outstanding) && ledger.CustomerCredit == Centers.Sum(c => c.CustomerCredit)
             && ledger.ArBalance == ledger.Outstanding - ledger.CustomerCredit
             && ledger.Income == Centers.Sum(c => c.Income) && ledger.GroupBuyingIncome == Centers.Sum(c => c.GroupBuyingIncome)
             && ledger.CashIn == Centers.Sum(c => c.CashIn) && ledger.Expense == Centers.Sum(c => c.Expense)
-            && ledger.Debit == ledger.Credit && ledger.BankOut == ledger.Expense
+            && ledger.Debit == ledger.Credit && ledger.BankOut == Centers.Sum(c => c.BankOut)
         : null;
 }
 

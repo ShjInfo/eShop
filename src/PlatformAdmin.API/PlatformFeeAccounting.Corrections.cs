@@ -53,6 +53,7 @@ internal static partial class PlatformFeeAccounting
         await using var tx = await db.BeginTransactionAsync(ct);
         CommandDefinition Cmd(string sql, object args) => new(sql, args, tx, cancellationToken: ct);
         // Lock the latest bill so two operators cannot reverse the same billing round in parallel.
+        await db.ExecuteScalarAsync<int?>(Cmd("SELECT id FROM dbo.shop WHERE id=@shopId FOR UPDATE", new { shopId }));
         var bill = await db.QuerySingleOrDefaultAsync<BillRow>(Cmd("""
             SELECT id Id,transaction_fee TransactionFee,tool_fee ToolFee,legacy Legacy,reference Reference
             FROM platform_finance.fee_voucher

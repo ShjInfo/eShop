@@ -118,6 +118,44 @@ internal static class PlatformFeeWebEndpoints
             (Guid districtId, HttpContext http, IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
                 RecordExpenseAsync(districtId, http, antiforgery, workspace, client)).RequireAuthorization();
 
+        app.MapPost("/maintenance/responsibility-centers/{districtId:guid}/payables", async (Guid districtId,
+            HttpContext http, IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
+        {
+            try { await antiforgery.ValidateRequestAsync(http); }
+            catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新后重新核对。"); }
+            if (!(await workspace.GetAsync()).IsCommunityCaptain) return Results.Forbid();
+            var form = await http.Request.ReadFormAsync(http.RequestAborted);
+            var month = form["Month"].ToString();
+            var action = form["Action"].ToString();
+            if (form["Confirmed"] != "true" || action is not ("confirm" or "pay") ||
+                !Guid.TryParse(form["Id"], out var id) ||
+                !DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ||
+                !DateOnly.TryParseExact(form["PostingDate"], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ||
+                !decimal.TryParse(form["Amount"], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount))
+                return Results.BadRequest("请核对凭证日期、金额和原单后确认。");
+            Guid? original = null;
+            long? bank = null;
+            if (action == "pay")
+            {
+                var number = form["OriginalVoucher"].ToString().Trim();
+                if (number.StartsWith("PGV-", StringComparison.OrdinalIgnoreCase)) number = number[4..];
+                if (!Guid.TryParse(number, out var posted) || !long.TryParse(form["BankAccountId"], out var account))
+                    return Results.BadRequest("请填写原应付凭证编号和本区付款账户。");
+                original = posted;
+                bank = account;
+            }
+            try
+            {
+                await client.MaintenanceAsync($"api/platform/responsibility-centers/{districtId:D}/payables", HttpMethod.Post,
+                    JsonSerializer.SerializeToNode(new PlatformDistrictPayableInput(id, date, form["Reference"].ToString(),
+                        form["Supplier"].ToString(), form["Description"].ToString(), amount, original, bank)));
+                return Results.LocalRedirect($"/maintenance/responsibility-centers?month={month}#payable-vouchers");
+            }
+            catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+            catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+            { return Results.Problem("应付登记结果暂未确认，请返回小区财务核对。", statusCode: 503); }
+        }).RequireAuthorization();
+
         app.MapPost("/maintenance/responsibility-centers/{districtId:guid}/bank-accounts", async (Guid districtId,
             HttpContext http, IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
         {
@@ -158,7 +196,10 @@ internal static class PlatformFeeWebEndpoints
                 DateTimeStyles.None, out var actualDate) ? actualDate : (DateOnly?)null;
             var bankAccountId = long.TryParse(form["BankAccountId"], NumberStyles.None, CultureInfo.InvariantCulture,
                 out var accountId) ? accountId : (long?)null;
-            var input = new PlatformFeeCommand(action, form["Reference"].ToString(), tool, amount, receiptDate, bankAccountId);
+            var originalBillId = long.TryParse(form["OriginalBillId"], NumberStyles.None, CultureInfo.InvariantCulture,
+                out var original) ? original : (long?)null;
+            var input = new PlatformFeeCommand(action, form["Reference"].ToString(), tool, amount, receiptDate, bankAccountId,
+                originalBillId, form["Reason"].ToString());
             var key = period.ToString("yyyy-MM", CultureInfo.InvariantCulture);
             try
             {

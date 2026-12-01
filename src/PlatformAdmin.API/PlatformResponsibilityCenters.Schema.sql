@@ -128,6 +128,9 @@ CREATE TABLE IF NOT EXISTS platform_finance.gl_voucher (
     reversed_voucher uuid UNIQUE REFERENCES platform_finance.gl_voucher(id),
     lines jsonb NOT NULL
 );
+ALTER TABLE platform_finance.gl_voucher DROP CONSTRAINT IF EXISTS gl_voucher_center_key_check;
+ALTER TABLE platform_finance.gl_voucher ADD CONSTRAINT gl_voucher_center_key_check CHECK (
+    center_key='hq' OR center_key ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
 CREATE UNIQUE INDEX IF NOT EXISTS ux_platform_gl_posted_reference
     ON platform_finance.gl_voucher(source_reference)
     WHERE state='posted' AND source_reference IS NOT NULL AND reversed_voucher IS NULL;
@@ -187,8 +190,15 @@ SELECT 'expense','PFE-'||e.id,e.posting_date,date_trunc('month',e.posting_date):
 FROM platform_finance.operating_expense e
 CROSS JOIN LATERAL (VALUES ('6602',e.amount,0::numeric),('1002',0::numeric,e.amount)) l(code,debit,credit)
 UNION ALL
-SELECT 'manual','PGV-'||id,posting_date,date_trunc('month',posting_date)::date,center_key,account_code,debit,credit,bank_account_id
-FROM platform_finance.gl_posted_leg;
+SELECT CASE WHEN payment.settles_voucher IS NOT NULL AND EXISTS (
+        SELECT 1 FROM platform_finance.gl_posted_leg linked
+        WHERE linked.id=payment.id AND linked.account_code='2202' AND linked.debit>0)
+    THEN 'payable-payment' ELSE 'manual' END,
+    'PGV-'||leg.id,leg.posting_date,date_trunc('month',leg.posting_date)::date,
+    leg.center_key,leg.account_code,leg.debit,leg.credit,leg.bank_account_id
+FROM platform_finance.gl_posted_leg leg
+JOIN platform_finance.gl_voucher v ON v.id=leg.id
+JOIN platform_finance.gl_voucher payment ON payment.id=COALESCE(v.reversed_voucher,v.id);
 
 CREATE OR REPLACE VIEW platform_finance.journal_entry AS
 SELECT center_key,month_start,posting_date,account_code,debit,credit FROM platform_finance.gl_source_entry;

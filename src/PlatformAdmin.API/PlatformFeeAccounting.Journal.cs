@@ -64,9 +64,9 @@ internal static partial class PlatformFeeAccounting
             WHERE code NOT IN ('1012-01','6001-01','6001-02','6001-03') ORDER BY code;
             SELECT id,label FROM platform_finance.bank_account WHERE district_id IS NULL AND active ORDER BY id;
             """ + JournalSelect + """
-             WHERE posting_date>=@period AND posting_date<@next ORDER BY posting_date DESC,changed_at DESC,id;
+             WHERE center_key='hq' AND posting_date>=@period AND posting_date<@next ORDER BY posting_date DESC,changed_at DESC,id;
             SELECT e.voucher_id VoucherId,e.evidence_key Key,e.name,e.mime,e.scope_key ScopeKey FROM platform_finance.gl_evidence e
-            JOIN platform_finance.gl_voucher v ON v.id=e.voucher_id WHERE v.posting_date>=@period AND v.posting_date<@next;
+            JOIN platform_finance.gl_voucher v ON v.id=e.voucher_id WHERE v.center_key='hq' AND v.posting_date>=@period AND v.posting_date<@next;
             """, new { period, next = period.AddMonths(1) }, cancellationToken: ct));
         var opening = await result.ReadSingleOrDefaultAsync<DateOnly?>();
         var closed = await result.ReadSingleAsync<bool>();
@@ -86,6 +86,29 @@ internal static partial class PlatformFeeAccounting
         PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
     {
         if (await PlatformFeeReports.ActorAsync(http, repository, ct) is not { } actor) return Results.Forbid();
+        return await SaveJournalCoreAsync(input, actor, null, config, ct);
+    }
+
+    internal static Task<IResult> SaveDistrictPayableAsync(Guid districtId, PlatformDistrictPayableInput input,
+        HttpContext http, IConfiguration config, CancellationToken ct)
+    {
+        if (PlatformResponsibilityCenters.RegisteredActor(http) is not { } actor || districtId == Guid.Empty)
+            return Task.FromResult(Results.Forbid());
+        var supplier = input.Supplier?.Trim();
+        if (string.IsNullOrWhiteSpace(supplier) || string.IsNullOrWhiteSpace(input.Reference) ||
+            input.OriginalVoucher.HasValue != input.BankAccountId.HasValue)
+            return Task.FromResult(Results.BadRequest(new { detail = "请核对供应商、原单编号、原应付凭证和实际付款账户。" }));
+        PlatformJournalLine[] lines = input.OriginalVoucher.HasValue
+            ? [new("2202", supplier, null, input.Amount, 0), new("1002", null, input.BankAccountId, 0, input.Amount)]
+            : [new("6602", null, null, input.Amount, 0), new("2202", supplier, null, 0, input.Amount)];
+        return SaveJournalCoreAsync(new(input.Id, 0, input.PostingDate, input.Description, input.Reference,
+            lines, true, SettlesVoucher: input.OriginalVoucher), actor, districtId, config, ct);
+    }
+
+    private static async Task<IResult> SaveJournalCoreAsync(PlatformJournalInput input, Guid actor, Guid? districtId,
+        IConfiguration config, CancellationToken ct)
+    {
+        var center = districtId?.ToString("D") ?? "hq";
         var summary = input.Summary?.Trim() ?? "";
         var reference = string.IsNullOrWhiteSpace(input.SourceReference) ? null : input.SourceReference.Trim();
         if (input.Id == Guid.Empty || input.Revision < 0 || summary.Length is < 1 or > 200 ||
@@ -117,6 +140,16 @@ internal static partial class PlatformFeeAccounting
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
         await db.OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(ct);
+        if (districtId is { } district && !await PlatformResponsibilityCenters.CanRecordDistrictAsync(db, tx, district, actor, ct))
+            return Results.Forbid();
+        var serializedLines = JsonSerializer.Serialize(input.Lines, JournalStorage);
+        if (districtId.HasValue && await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS(SELECT 1 FROM platform_finance.gl_voucher WHERE id=@Id AND center_key=@center
+              AND state='posted' AND actor=@actor AND posting_date=@PostingDate AND source_reference=@reference
+              AND summary=@summary AND settles_voucher IS NOT DISTINCT FROM @SettlesVoucher AND lines=@serializedLines::jsonb)
+            """, new { input.Id, center, actor, input.PostingDate, reference, summary, input.SettlesVoucher, serializedLines },
+            tx, cancellationToken: ct)))
+            return Results.NoContent();
         if (!await JournalDateAllowedAsync(db, tx, input.PostingDate, ct))
             return Results.Conflict(new { detail = "请先确认期开账，日期应在开账日至今天之间且期间未关账。" });
         var codes = input.Lines.Select(line => line.AccountCode).Distinct().ToArray();
@@ -132,16 +165,16 @@ internal static partial class PlatformFeeAccounting
         var bankIds = input.Lines.Where(line => line.BankAccountId.HasValue).Select(line => line.BankAccountId!.Value)
             .Distinct().Order().ToArray();
         var banks = await db.QueryAsync<long>(new CommandDefinition("""
-            SELECT id FROM platform_finance.bank_account WHERE district_id IS NULL AND active AND id=ANY(@bankIds)
+            SELECT id FROM platform_finance.bank_account WHERE district_id IS NOT DISTINCT FROM @districtId AND active AND id=ANY(@bankIds)
             ORDER BY id FOR SHARE
-            """, new { bankIds }, tx, cancellationToken: ct));
+            """, new { bankIds, districtId }, tx, cancellationToken: ct));
         if (banks.Count() != bankIds.Length)
-            return Results.Conflict(new { detail = "银行账户已停用或不属于总部。" });
+            return Results.Conflict(new { detail = "银行账户已停用或不属于当前核算单位。" });
         if (input.SettlesVoucher is { } originalId)
         {
             var original = await db.QuerySingleOrDefaultAsync<JournalRow>(new CommandDefinition(
-                JournalSelect + " WHERE id=@originalId AND state='posted' AND reversed_voucher IS NULL FOR UPDATE",
-                new { originalId }, tx, cancellationToken: ct));
+                JournalSelect + " WHERE id=@originalId AND center_key=@center AND state='posted' AND reversed_voucher IS NULL FOR UPDATE",
+                new { originalId, center }, tx, cancellationToken: ct));
             var originalLines = original is null ? [] : JsonSerializer.Deserialize<PlatformJournalLine[]>(original.Lines, JournalStorage)!;
             var paying = input.Lines.Any(line => line.AccountCode == "1002" && line.Credit > 0);
             var accountCode = paying ? "2202" : "1221";
@@ -167,17 +200,17 @@ internal static partial class PlatformFeeAccounting
                 return Results.Conflict(new { detail = paying ? "付款金额超过原凭证未付金额，或原凭证已红冲。"
                     : "到账金额超过原凭证未收金额，或原凭证已红冲。" });
         }
-        var args = new { input.Id, input.Revision, input.PostingDate, input.SettlesVoucher, summary, reference, actor,
-            state = input.Post ? "posted" : "draft", lines = JsonSerializer.Serialize(input.Lines, JournalStorage) };
+        var args = new { input.Id, input.Revision, input.PostingDate, input.SettlesVoucher, summary, reference, actor, center,
+            state = input.Post ? "posted" : "draft", lines = serializedLines };
         try
         {
             var changed = await db.ExecuteAsync(new CommandDefinition(input.Revision == 0 ? """
                 INSERT INTO platform_finance.gl_voucher(id,posting_date,center_key,summary,source_reference,state,actor,lines,settles_voucher)
-                VALUES(@Id,@PostingDate,'hq',@summary,@reference,@state,@actor,@lines::jsonb,@SettlesVoucher) ON CONFLICT(id) DO NOTHING
+                VALUES(@Id,@PostingDate,@center,@summary,@reference,@state,@actor,@lines::jsonb,@SettlesVoucher) ON CONFLICT(id) DO NOTHING
                 """ : """
                 UPDATE platform_finance.gl_voucher SET posting_date=@PostingDate,summary=@summary,source_reference=@reference,
                     state=@state,actor=@actor,lines=@lines::jsonb,settles_voucher=@SettlesVoucher,revision=revision+1,changed_at=now()
-                WHERE id=@Id AND revision=@Revision AND state='draft'
+                WHERE id=@Id AND center_key=@center AND revision=@Revision AND state='draft'
                 """, args, tx, cancellationToken: ct));
             if (changed != 1) return Results.Conflict(new { detail = "凭证已保存或变更，请刷新后核对。" });
             if (input.RemoveLegacyAttachment)
@@ -275,7 +308,7 @@ internal static partial class PlatformFeeAccounting
         if (!await JournalDateAllowedAsync(db, tx, input.PostingDate, ct))
             return Results.Conflict(new { detail = "红冲日期必须在已开账且未关账的期间。" });
         var original = await db.QuerySingleOrDefaultAsync<JournalRow>(new CommandDefinition(
-            JournalSelect + " WHERE id=@id AND state='posted' AND reversed_voucher IS NULL FOR UPDATE",
+            JournalSelect + " WHERE id=@id AND center_key='hq' AND state='posted' AND reversed_voucher IS NULL FOR UPDATE",
             new { id }, tx, cancellationToken: ct));
         if (original is null) return Results.NotFound();
         if (input.PostingDate < original.PostingDate)
