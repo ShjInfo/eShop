@@ -228,7 +228,7 @@ public partial class AdminNavigationViewModel : ObservableObject
             items.Add(new("festival-calendar","节日日历与街图创作","节日","系统维护","FestivalCalendar"));
             items.Add(new("financial-advisors","财务顾问登记","顾问","系统维护","FinancialAdvisorDirectory"));
             items.Add(new("platform-expenses","平台财务","财务","","PlatformExpenses"));
-            items.Add(new("community-expenses","小区财务","财务","小区管理","PlatformExpenses?scope=community"));
+            items.Add(new("community-expenses","小区财务","财务","小区管理","CommunityExpenses"));
             items.Add(new("community-districts","小区列表","列表","小区管理","CommunityCaptainWorkspace?section=辖区与任命&mode=list"));
             items.Add(new("community-create","增加小区","增加","小区管理","CommunityCaptainWorkspace?section=辖区与任命&mode=create"));
             items.Add(new("community-captains","团长任命","任命","小区管理","CommunityCaptainWorkspace?section=辖区与任命&mode=appointments"));
@@ -291,7 +291,7 @@ public partial class AdminNavigationViewModel : ObservableObject
         }
         if(captain&&!platform)
         {
-            items.Add(new("community-expenses","小区财务","财务","小区维护","PlatformExpenses?scope=community"));
+            items.Add(new("community-expenses","小区财务","财务","小区维护","CommunityExpenses"));
             foreach(var (key,title,compact) in new[]{("dashboard","工作台","待办"),("shops","辖区店铺","店铺"),("customers","辖区客户","客户"),
                 ("work","事务服务","事务"),("complaints","投诉整改","投诉"),("decisions","会议与处置","处置"),
                 ("notices","通知活动","通知"),("reports","履职交接","履职"),("office","办公地点","办公")})

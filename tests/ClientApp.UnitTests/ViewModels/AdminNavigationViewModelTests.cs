@@ -17,11 +17,11 @@ public class AdminNavigationViewModelTests
         Assert.IsTrue(menu.SetCurrentSection("platform-expenses"));
         Assert.IsTrue(finance.IsSelected);
         Assert.IsFalse(menu.IsSystemMaintenanceGroupExpanded);
-        Assert.AreEqual("PlatformExpenses?scope=community", menu.Select("community-expenses")?.Route);
+        Assert.AreEqual("CommunityExpenses", menu.Select("community-expenses")?.Route);
 
         menu.ConfigureAccess(platform: false, shop: false, captain: true);
         Assert.IsNull(menu.Select("platform-expenses"));
-        Assert.AreEqual("PlatformExpenses?scope=community", menu.Select("community-expenses")?.Route);
+        Assert.AreEqual("CommunityExpenses", menu.Select("community-expenses")?.Route);
 
         menu.ConfigureAccess(platform: false, shop: true);
         Assert.IsNull(menu.Select("platform-expenses"));

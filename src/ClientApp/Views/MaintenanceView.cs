@@ -45,14 +45,14 @@ public sealed class MaintenanceView : ContentPageBase
                 _body.Add(report);
                 _body.Add(BusinessPageTypography.Section("平台维护工作台"));
                 _body.Add(BusinessPageTypography.Body("已核验当前账号的平台管理员权限。"));
-                _body.Add(Open("小区财务","PlatformExpenses?scope=community"));
+                _body.Add(Open("小区财务","CommunityExpenses"));
                 _body.Add(Open("平台日志","PlatformLogList"));
                 _body.Add(Open("小区管理","CommunityCaptainWorkspace?section="+Uri.EscapeDataString("辖区与任命")+"&mode=list"));
                 await Task.WhenAll(report.LoadAsync(), LoadOpeningAsync(openingStatus, openFinance, account, ct));
             }
             else
             {
-                _body.Add(Open("小区财务 · 已付支出凭证","PlatformExpenses?scope=community"));
+                _body.Add(Open("小区财务 · 已付支出凭证","CommunityExpenses"));
                 var snapshot=await _service.CommunityAsync<CommunitySnapshot>("",ct);
                 ct.ThrowIfCancellationRequested();if(!_customers.IsCurrent(account))return;
                 _body.Add(BusinessPageTypography.Body("作为平台在本小区的全权代表，办理辖区店铺、客户及其他平台事务。"));

@@ -6,7 +6,7 @@ using eShop.PlatformBilling;
 
 namespace eShop.ClientApp.Views;
 
-public sealed class PlatformExpensesView : ContentPageBase, IQueryAttributable
+public class PlatformExpensesView : ContentPageBase
 {
     private static readonly DateTime EarliestPayment = new(2000, 1, 1);
     private readonly ShopRegistrationService _service;
@@ -23,14 +23,19 @@ public sealed class PlatformExpensesView : ContentPageBase, IQueryAttributable
     private CustomerContext.Scope _account;
     private DateTime _month = CurrentMonth();
     private int _voucherPage = 1;
-    private bool _community;
+    private readonly bool _community;
+    private bool _appeared;
     private bool _busy;
 
     public PlatformExpensesView(ShopRegistrationService service, CustomerContext customers)
+        : this(service, customers, community: false) { }
+
+    protected PlatformExpensesView(ShopRegistrationService service, CustomerContext customers, bool community)
     {
         _service = service;
         _customers = customers;
-        Title = "平台财务";
+        _community = community;
+        Title = community ? "小区财务" : "平台财务";
         var controls = new FlexLayout
         {
             Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap,
@@ -45,56 +50,70 @@ public sealed class PlatformExpensesView : ContentPageBase, IQueryAttributable
         {
             Content = new VerticalStackLayout { Padding = 16, Spacing = 12, Children = { _status, _setup, controls, _results } }
         };
-        AdminNavigationHost.WrapChild(this, "platform-expenses", true);
+        AdminNavigationHost.WrapChild(this, community ? "community-expenses" : "platform-expenses", true);
         _host = (AdminNavigationHost)Content;
         _previous.Clicked += async (_, _) => await MoveAsync(-1);
         _next.Clicked += async (_, _) => await MoveAsync(1);
         _refresh.Clicked += async (_, _) => await MoveAsync(0);
     }
 
-    public void ApplyQueryAttributes(IDictionary<string, object> query)
-    {
-        _community = query.TryGetValue("scope", out var value) && value?.ToString() == "community";
-        Title = _community ? "小区财务" : "平台财务";
-        _host.UpdateCurrentSection(_community ? "community-expenses" : "platform-expenses");
-    }
-
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        _lifetime = new CancellationTokenSource();
-        _account = _customers.Current.Scope;
-        _customers.Changed += AccountChanged;
-        _status.Text = "";
+        if (!_appeared)
+        {
+            _appeared = true;
+            _customers.Changed += AccountChanged;
+        }
         _host.SetPageHeader(Title, _community ? "责任中心" : "平台主体账套");
-        await MoveAsync(0);
+        await ReloadForAccountAsync();
     }
 
     protected override void OnDisappearing()
     {
+        _appeared = false;
         _customers.Changed -= AccountChanged;
+        ClearAccountContent();
+        base.OnDisappearing();
+    }
+
+    private void ClearAccountContent()
+    {
         _lifetime?.Cancel();
         _lifetime?.Dispose();
         _lifetime = null;
         _busy = false;
         _setup.Clear();
         _results.Clear();
-        base.OnDisappearing();
+        UpdateControls();
     }
 
-    private void AccountChanged()
+    private void AccountChanged() => Dispatcher.Dispatch(async () =>
     {
-        if (_customers.IsCurrent(_account)) return;
-        _lifetime?.Cancel();
-        Dispatcher.Dispatch(() =>
+        if (_appeared && !_customers.IsCurrent(_account))
+            await ReloadForAccountAsync();
+    });
+
+    private async Task ReloadForAccountAsync()
+    {
+        var account = _customers.Current.Scope;
+        ClearAccountContent();
+        _host.ClearAccess();
+        if (account != _account)
         {
-            if (_customers.IsCurrent(_account)) return;
-            _setup.Clear();
-            _results.Clear();
-            _status.Text = "账号已切换，请重新打开财务页面。";
-            _host.ClearAccess();
-            UpdateControls();
-        });
+            _month = CurrentMonth();
+            _voucherPage = 1;
+        }
+        _account = account;
+        _monthLabel.Text = _month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        if (!account.IsAuthenticated)
+        {
+            _status.Text = "请登录后查看财务。";
+            return;
+        }
+
+        _lifetime = new CancellationTokenSource();
+        await MoveAsync(0);
     }
 
     private bool IsCurrent(CancellationToken ct) => _lifetime is not null && _lifetime.Token == ct &&
@@ -127,11 +146,15 @@ public sealed class PlatformExpensesView : ContentPageBase, IQueryAttributable
         if (Shell.Current is AppShell shell)
             await shell.RefreshMaintenanceAccessAsync(force: true);
         if (!IsCurrent(ct)) return;
+        _host.RefreshAccess();
         if (Shell.Current is not AppShell active || !(_community ? active.CanMaintain : active.IsPlatformAdmin))
         {
             _setup.Clear();
             _results.Clear();
             _status.Text = "当前账号没有该财务权限。";
+            if (Shell.Current is AppShell { CanMaintain: true } maintenance &&
+                ReferenceEquals(maintenance.CurrentPage, this))
+                await maintenance.GoToAsync("//Main/PlatformMaintenance");
             return;
         }
         if (_community)
@@ -444,3 +467,6 @@ public sealed class PlatformExpensesView : ContentPageBase, IQueryAttributable
         HorizontalOptions = LayoutOptions.Start
     };
 }
+
+public sealed class CommunityExpensesView(ShopRegistrationService service, CustomerContext customers)
+    : PlatformExpensesView(service, customers, community: true);
