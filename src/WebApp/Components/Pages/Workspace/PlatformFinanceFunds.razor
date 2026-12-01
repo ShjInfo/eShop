@@ -24,7 +24,23 @@
             </label>
             <button class="workspace-button" type="submit">查询</button>
         </form>
-        <p><a href="@($"/maintenance/platform-finance/journal?month={book.Month}")">查看凭证与总账试算</a> · <a href="/maintenance/platform-finance/outstanding">应收应付与账龄</a></p>
+        <p><a href="@($"/maintenance/platform-finance/journal?month={book.Month}")">查看凭证与总账试算</a> · <a href="/maintenance/platform-finance/outstanding">应收应付与账龄</a> · <a href="/maintenance/platform-finance/fund-operations">预收预付与商户代收</a></p>
+        <section id="bank-todos">
+            <h3>银行对账异常待办</h3>
+            @if (book.Todos.Length == 0) { <p>本月无待处理异常。</p> }
+            else
+            {
+                <ul>
+                    @foreach (var todo in book.Todos)
+                    {
+                        <li>
+                            <a href="@(todo.BankId is { } id ? $"{Root}?month={book.Month}&bankId={id}#bank-statements" : "#bank-books")">@todo.Label</a>
+                            @todo.Issue
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
         <section id="bank-books">
             <h3>银行账户余额</h3>
             <div class="finance-scroll">

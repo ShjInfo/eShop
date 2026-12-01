@@ -15,6 +15,7 @@ internal static partial class PlatformFeeWebEndpoints
     internal static void MapPlatformFeeWeb(this WebApplication app)
     {
         app.MapPost("/maintenance/platform-finance/funds/{operation}", FundsFormAsync).RequireAuthorization();
+        app.MapPost("/maintenance/platform-finance/fund-operations/post", FundsOperationFormAsync).RequireAuthorization();
         app.MapPost("/maintenance/platform-finance/journal/{operation}", JournalFormAsync).RequireAuthorization();
         app.MapPost("/maintenance/platform-finance/journal/recognize", async (HttpContext http,
             IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>

@@ -104,7 +104,8 @@ INSERT INTO platform_finance.gl_account(code,name,requires_bank) VALUES
     ('1229','期初其他资产待细分',false),('2249','期初其他负债待细分',false),('4000','期初权益待细分',false),
     ('1122','应收账款',false),('1123','预付账款',false),('1221','其他应收款',false),
     ('1601','固定资产',false),('1602','累计折旧',false),('1801','长期待摊费用',false),
-    ('2001','短期借款',false),('2202','应付账款',false),('2241','其他应付款',false),
+    ('2001','短期借款',false),('2202','应付账款',false),('2203','预收账款',false),('2241','其他应付款',false),
+    ('2241-01','商户代收待结算款',false),
     ('2501','长期借款',false),('4001','实收资本',false),('4002','资本公积',false),
     ('6001-01','交易服务费',false),('6001-02','工具费',false),('6001-03','集采服务费',false),
     ('6051','其他业务收入',false),('6117','其他收益',false),('6301','营业外收入',false),
@@ -246,3 +247,15 @@ CREATE TABLE IF NOT EXISTS platform_finance.bank_opening_allocation (
     recorded_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY(revision, bank_id)
 );
+
+CREATE TABLE IF NOT EXISTS platform_finance.funds_operation (
+    voucher_id uuid PRIMARY KEY REFERENCES platform_finance.gl_voucher(id),
+    kind text NOT NULL CHECK (kind IN ('advance-receipt','advance-payment','merchant-receipt','apply-receipt','apply-payment','merchant-settlement')),
+    origin_id uuid REFERENCES platform_finance.gl_voucher(id),
+    target_id uuid REFERENCES platform_finance.gl_voucher(id),
+    CHECK ((kind IN ('advance-receipt','advance-payment','merchant-receipt') AND origin_id IS NULL AND target_id IS NULL)
+        OR (kind IN ('apply-receipt','apply-payment') AND origin_id IS NOT NULL AND target_id IS NOT NULL AND origin_id<>target_id)
+        OR (kind='merchant-settlement' AND origin_id IS NOT NULL AND target_id IS NULL))
+);
+CREATE INDEX IF NOT EXISTS ix_platform_funds_origin ON platform_finance.funds_operation(origin_id);
+CREATE INDEX IF NOT EXISTS ix_platform_funds_target ON platform_finance.funds_operation(target_id);

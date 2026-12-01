@@ -106,7 +106,7 @@ internal static partial class PlatformFeeAccounting
     }
 
     private static async Task<IResult> SaveJournalCoreAsync(PlatformJournalInput input, Guid actor, Guid? districtId,
-        IConfiguration config, CancellationToken ct)
+        IConfiguration config, CancellationToken ct, PlatformFundsOperationInput? funds = null)
     {
         var center = districtId?.ToString("D") ?? "hq";
         var summary = input.Summary?.Trim() ?? "";
@@ -153,6 +153,8 @@ internal static partial class PlatformFeeAccounting
         if (!await JournalDateAllowedAsync(db, tx, input.PostingDate, ct))
             return Results.Conflict(new { detail = "请先确认期开账，日期应在开账日至今天之间且期间未关账。" });
         var codes = input.Lines.Select(line => line.AccountCode).Distinct().ToArray();
+        if (funds is null && codes.Any(code => code is "2203" or "2241-01"))
+            return Results.BadRequest(new { detail = "预收账款和商户代收请在资金往来办理。" });
         var accounts = (await db.QueryAsync<PlatformJournalAccount>(new CommandDefinition("""
             SELECT code,name,requires_bank RequiresBank FROM platform_finance.gl_account
             WHERE code=ANY(@codes) AND code NOT IN ('1012-01','6001-01','6001-02','6001-03')
@@ -170,6 +172,8 @@ internal static partial class PlatformFeeAccounting
             """, new { bankIds, districtId }, tx, cancellationToken: ct));
         if (banks.Count() != bankIds.Length)
             return Results.Conflict(new { detail = "银行账户已停用或不属于当前核算单位。" });
+        if (funds is not null && !await ValidateFundsOperationAsync(db, tx, funds, ct))
+            return Results.Conflict(new { detail = "请核对原单、往来单位、凭证日期及未结余额。" });
         if (input.SettlesVoucher is { } originalId)
         {
             var original = await db.QuerySingleOrDefaultAsync<JournalRow>(new CommandDefinition(
@@ -188,15 +192,22 @@ internal static partial class PlatformFeeAccounting
                     && line.Auxiliary == originalLeg[0].Auxiliary))
                 return Results.Conflict(new { detail = paying ? "请关联原应付账款凭证，并核对供应商和实际付款。"
                     : "请关联原非营运应收凭证并核对辅助核算和银行到账。" });
-            var balance = await db.QuerySingleAsync<(bool Reversed, decimal Settled)>(new CommandDefinition("""
+            var balance = await db.QuerySingleAsync<(bool Reversed, decimal Settled, DateOnly? LatestOffset)>(new CommandDefinition("""
                 SELECT EXISTS(SELECT 1 FROM platform_finance.gl_voucher WHERE reversed_voucher=@originalId),
                     COALESCE((SELECT sum(CASE WHEN @paying THEN leg.debit ELSE leg.credit END) FROM platform_finance.gl_posted_leg leg
-                        JOIN platform_finance.gl_voucher v ON v.id=leg.id WHERE v.settles_voucher=@originalId
+                        JOIN platform_finance.gl_voucher v ON v.id=leg.id
+                        LEFT JOIN platform_finance.funds_operation op ON op.voucher_id=v.id
+                        WHERE (v.settles_voucher=@originalId OR op.target_id=@originalId)
                           AND leg.account_code=@accountCode AND NOT EXISTS
-                          (SELECT 1 FROM platform_finance.gl_voucher r WHERE r.reversed_voucher=v.id)),0)
+                          (SELECT 1 FROM platform_finance.gl_voucher r WHERE r.reversed_voucher=v.id)),0),
+                    (SELECT max(COALESCE(red.posting_date,v.posting_date)) FROM platform_finance.funds_operation op
+                        JOIN platform_finance.gl_voucher v ON v.id=op.voucher_id
+                        LEFT JOIN platform_finance.gl_voucher red ON red.reversed_voucher=v.id
+                        WHERE op.target_id=@originalId)
                 """, new { originalId, paying, accountCode }, tx, cancellationToken: ct));
             var confirmed = paying ? originalLeg[0].Credit : originalLeg[0].Debit;
-            if (balance.Reversed || input.Lines.Sum(line => line.Credit) > confirmed - balance.Settled)
+            if (balance.Reversed || balance.LatestOffset > input.PostingDate ||
+                input.Lines.Sum(line => line.Credit) > confirmed - balance.Settled)
                 return Results.Conflict(new { detail = paying ? "付款金额超过原凭证未付金额，或原凭证已红冲。"
                     : "到账金额超过原凭证未收金额，或原凭证已红冲。" });
         }
@@ -213,6 +224,11 @@ internal static partial class PlatformFeeAccounting
                 WHERE id=@Id AND center_key=@center AND revision=@Revision AND state='draft'
                 """, args, tx, cancellationToken: ct));
             if (changed != 1) return Results.Conflict(new { detail = "凭证已保存或变更，请刷新后核对。" });
+            if (funds is not null)
+                await db.ExecuteAsync(new CommandDefinition("""
+                    INSERT INTO platform_finance.funds_operation(voucher_id,kind,origin_id,target_id)
+                    VALUES(@Id,@Kind,@Origin,@Target)
+                    """, funds, tx, cancellationToken: ct));
             if (input.RemoveLegacyAttachment)
                 await db.ExecuteAsync(new CommandDefinition("DELETE FROM platform_finance.gl_attachment WHERE voucher_id=@Id",
                     args, tx, cancellationToken: ct));
@@ -315,10 +331,12 @@ internal static partial class PlatformFeeAccounting
             return Results.BadRequest(new { detail = "红冲日期不能早于原凭证日期。" });
         if (await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS(SELECT 1 FROM platform_finance.gl_voucher v
-                WHERE v.settles_voucher=@id AND v.state='posted' AND NOT EXISTS
-                    (SELECT 1 FROM platform_finance.gl_voucher r WHERE r.reversed_voucher=v.id))
-            """, new { id }, tx, cancellationToken: ct)))
-            return Results.Conflict(new { detail = "该凭证已有到账，请先红冲相关到账凭证。" });
+                LEFT JOIN platform_finance.funds_operation op ON op.voucher_id=v.id
+                WHERE (v.settles_voucher=@id OR op.origin_id=@id OR op.target_id=@id)
+                    AND v.state='posted' AND NOT EXISTS (SELECT 1 FROM platform_finance.gl_voucher r
+                        WHERE r.reversed_voucher=v.id AND r.posting_date<=@PostingDate))
+            """, new { id, input.PostingDate }, tx, cancellationToken: ct)))
+            return Results.Conflict(new { detail = "该凭证已有收付、抵扣或结算，请先红冲相关凭证。" });
         var lines = JsonSerializer.Deserialize<PlatformJournalLine[]>(original.Lines, JournalStorage)!
             .Select(line => line with { Debit = line.Credit, Credit = line.Debit }).ToArray();
         var count = await db.ExecuteAsync(new CommandDefinition("""

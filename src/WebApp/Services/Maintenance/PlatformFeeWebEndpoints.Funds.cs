@@ -9,6 +9,31 @@ namespace eShop.WebApp.Services.Maintenance;
 
 internal static partial class PlatformFeeWebEndpoints
 {
+    private static async Task<IResult> FundsOperationFormAsync(HttpContext http, IAntiforgery antiforgery,
+        WebWorkspaceContext workspace, WebStoreClient client)
+    {
+        try { await antiforgery.ValidateRequestAsync(http); }
+        catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新。"); }
+        if (!(await workspace.GetAsync()).IsPlatformAdmin) return Results.Forbid();
+        var form = await http.Request.ReadFormAsync(http.RequestAborted);
+        if (form["Confirmed"] != "true" || !Guid.TryParse(form["Id"], out var id) ||
+            !DateOnly.TryParseExact(form["PostingDate"], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ||
+            !decimal.TryParse(form["Amount"], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount))
+            return Results.BadRequest("请核对原单、日期和金额后确认。");
+        var input = new PlatformFundsOperationInput(id, form["Kind"].ToString(), day, form["Reference"].ToString(),
+            form["Party"].ToString(), amount, long.TryParse(form["BankId"], out var bank) ? bank : null,
+            Guid.TryParse(form["Origin"], out var origin) ? origin : null, Guid.TryParse(form["Target"], out var target) ? target : null);
+        try
+        {
+            await client.MaintenanceAsync("api/platform/fee-report/accounting/funds/operations", HttpMethod.Post,
+                JsonSerializer.SerializeToNode(input));
+            return Results.LocalRedirect($"{FinanceRoot}/fund-operations#fund-activity");
+        }
+        catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+        { return Results.Problem("登记结果暂未确认，请刷新后核对原单号。", statusCode: 503); }
+    }
+
     private static async Task<IResult> FundsFormAsync(string operation, HttpContext http,
         IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client)
     {

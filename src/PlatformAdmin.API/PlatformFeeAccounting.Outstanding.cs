@@ -97,12 +97,13 @@ internal static partial class PlatformFeeAccounting
                 SELECT l.account_code Account,'PGV-'||root.id Document,COALESCE(root.source_reference,root.summary) Reference,
                     COALESCE(NULLIF(l.auxiliary,''),'未记往来单位') Party,root.center_key Center,
                     root.posting_date Opened,
-                    sum(CASE WHEN original.settles_voucher IS NULL THEN signed.amount ELSE 0 END) Original,
-                    -sum(CASE WHEN original.settles_voucher IS NOT NULL THEN signed.amount ELSE 0 END) Settled
+                    sum(CASE WHEN root.id=original.id THEN signed.amount ELSE 0 END) Original,
+                    -sum(CASE WHEN root.id<>original.id THEN signed.amount ELSE 0 END) Settled
                 FROM platform_finance.gl_posted_leg l
                 JOIN platform_finance.gl_voucher posted ON posted.id=l.id
                 JOIN platform_finance.gl_voucher original ON original.id=COALESCE(posted.reversed_voucher,posted.id)
-                JOIN platform_finance.gl_voucher root ON root.id=COALESCE(original.settles_voucher,original.id)
+                LEFT JOIN platform_finance.funds_operation op ON op.voucher_id=original.id
+                JOIN platform_finance.gl_voucher root ON root.id=COALESCE(op.target_id,original.settles_voucher,original.id)
                 CROSS JOIN LATERAL (SELECT CASE WHEN l.account_code='1122' THEN l.debit-l.credit ELSE l.credit-l.debit END amount) signed
                 WHERE l.account_code IN ('1122','2202') AND l.posting_date<=@day
                 GROUP BY l.account_code,root.id,l.auxiliary

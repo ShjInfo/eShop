@@ -1,0 +1,164 @@
+@page "/maintenance/platform-finance/fund-operations"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using System.Globalization
+@using System.Text.Json
+@using eShop.PlatformBilling
+@inject WebWorkspaceContext Workspace
+@inject eShop.WebApp.Services.Commerce.WebStoreClient Client
+
+<PageTitle>预收预付与商户代收 | 街商汇</PageTitle>
+<section class="workspace-panel platform-finance">
+    <h2>预收预付与商户代收</h2>
+    @if (error is not null) { <p role="alert" class="workspace-alert">@error</p> }
+    @if (data is { } page)
+    {
+        <div class="finance-scroll">
+            <table>
+                <thead><tr><th>科目</th><th>未结明细</th><th>总账余额</th><th>差额</th></tr></thead>
+                <tbody>
+                    @foreach (var (kind, code, label) in Groups)
+                    {
+                        var total = page.Documents.Where(row => row.Kind == kind).Sum(row => row.Original - row.Applied);
+                        var control = page.Controls.FirstOrDefault(row => row.Account == code)?.Balance ?? 0;
+                        <tr><td>@(code) @label</td><td>@Money(total)</td><td>@Money(control)</td><td>@Money(total - control)</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (admin)
+        {
+            <section>
+                <h3>办理资金往来</h3>
+                <p>抵扣选择同一往来单位的原资金单和总部应收或应付凭证。商户代收按店铺编号登记。</p>
+                @foreach (var action in Actions)
+                {
+                    var sources = page.Documents.Where(row => row.Kind == action.Source && row.Original > row.Applied).ToArray();
+                    var targets = page.Targets.Where(row => row.Kind == action.Target).ToArray();
+                    <details>
+                        <summary>@action.Caption</summary>
+                        @if (action.Bank && page.Banks.Length == 0 || action.Source is not null && sources.Length == 0 ||
+                            action.Target is not null && targets.Length == 0)
+                        {
+                            <p>请先登记银行账户或确认可用的原单。</p>
+                        }
+                        else
+                        {
+                            <form class="operation-form" method="post" action="/maintenance/platform-finance/fund-operations/post"
+                                  aria-label="@action.Caption" data-enhance="false">
+                                <AntiforgeryToken />
+                                <input type="hidden" name="Kind" value="@action.Kind" />
+                                <input type="hidden" name="Id" value="@Guid.NewGuid()" />
+                                <label>凭证日期 <input type="date" name="PostingDate" max="@Today" value="@Today" required /></label>
+                                <label>@(action.Bank ? "银行流水号" : "抵扣原单号") <input name="Reference" maxlength="180" required /></label>
+                                <label>@(action.Kind.StartsWith("merchant-", StringComparison.Ordinal) ? "店铺编号" : "往来单位")
+                                    <input name="Party" maxlength="180" required />
+                                </label>
+                                @if (action.Source is not null)
+                                {
+                                    <label>原资金单 <select name="Origin" required>
+                                        <option value="">请选择</option>
+                                        @foreach (var row in sources)
+                                        { <option value="@row.Id">@row.Reference · @row.Party · 余 @Money(row.Original - row.Applied)</option> }
+                                    </select></label>
+                                }
+                                @if (action.Target is not null)
+                                {
+                                    <label>应收或应付凭证 <select name="Target" required>
+                                        <option value="">请选择</option>
+                                        @foreach (var row in targets)
+                                        { <option value="@row.Id">@row.Reference · @row.Party · 余 @Money(row.Original - row.Applied)</option> }
+                                    </select></label>
+                                }
+                                @if (action.Bank)
+                                {
+                                    <label>银行账户 <select name="BankId" required>
+                                        <option value="">请选择</option>
+                                        @foreach (var bank in page.Banks) { <option value="@bank.Id">@bank.Label</option> }
+                                    </select></label>
+                                }
+                                <label>金额（元） <input name="Amount" type="number" min="0.01" step="0.01" required /></label>
+                                <label><input type="checkbox" name="Confirmed" value="true" required /> 已核对往来单位、原单及金额</label>
+                                <button class="workspace-button" type="submit">确认过账</button>
+                            </form>
+                        }
+                    </details>
+                }
+            </section>
+        }
+        <section>
+            <h3>资金原单余额</h3>
+            <div class="finance-scroll">
+                <table>
+                    <thead><tr><th>业务</th><th>原单</th><th>往来单位</th><th>原金额</th><th>已抵扣或结算</th><th>未结</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in page.Documents)
+                        {
+                            <tr><td>@Caption(row.Kind)</td><td><a href="@Voucher(row.Id, row.Date)">@row.Reference</a></td>
+                                <td>@Party(row.Kind, row.Party)</td><td>@Money(row.Original)</td><td>@Money(row.Applied)</td><td>@Money(row.Original - row.Applied)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <section id="fund-activity">
+            <h3>最近过账记录</h3>
+            <div class="finance-scroll">
+                <table>
+                    <thead><tr><th>日期</th><th>业务</th><th>原单号或流水</th><th>往来单位</th><th>来源资金单</th><th>抵扣原单</th><th>金额</th><th>状态</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in page.Activity)
+                        {
+                            <tr><td>@Day(row.Date)</td><td>@Caption(row.Kind)</td><td><a href="@Voucher(row.Id, row.Date)">@row.Reference</a></td>
+                                <td>@Party(row.Kind, row.Party)</td><td>@(row.Origin ?? "—")</td><td>@(row.Target ?? "—")</td>
+                                <td>@Money(row.Amount)</td><td>@(row.Reversed ? "已红冲" : "已过账")</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+</section>
+
+@code {
+    private sealed record ActionOption(string Kind, string Caption, bool Bank, string? Source = null, string? Target = null);
+    private static readonly ActionOption[] Actions =
+    [
+        new("advance-receipt", "登记预收", true),
+        new("apply-receipt", "预收抵扣", false, "advance-receipt", "1122"),
+        new("advance-payment", "登记预付", true),
+        new("apply-payment", "预付冲抵", false, "advance-payment", "2202"),
+        new("merchant-receipt", "登记商户代收", true),
+        new("merchant-settlement", "商户代收结算", true, "merchant-receipt")
+    ];
+    private static readonly (string Kind, string Code, string Label)[] Groups =
+    [
+        ("advance-receipt", "2203", "预收账款"), ("advance-payment", "1123", "预付账款"),
+        ("merchant-receipt", "2241-01", "商户代收待结算款")
+    ];
+    private PlatformFundsOperations? data;
+    private string? error;
+    private bool admin;
+    private static string Today => Day(DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).Date));
+    private static string Day(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string Money(decimal amount) => amount.ToString("N2", CultureInfo.InvariantCulture);
+    private static string Caption(string kind) => Actions.First(action => action.Kind == kind).Caption;
+    private static string Party(string kind, string party) => kind.StartsWith("merchant-", StringComparison.Ordinal) ? $"店铺 #{party}" : party;
+    private static string Voucher(Guid id, DateOnly date) => $"/maintenance/platform-finance/journal?month={Day(date)[..7]}#voucher-{id:D}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await Workspace.GetAsync();
+        admin = state.IsPlatformAdmin;
+        if (!admin && !state.IsPlatformFinance) { error = "当前账号没有平台财务权限。"; return; }
+        try
+        {
+            data = (await Client.MaintenanceAsync("api/platform/fee-report/accounting/funds/operations"))
+                ?.Deserialize<PlatformFundsOperations>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            if (data is null) error = "资金往来暂不可用。";
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or JsonException or TaskCanceledException)
+        { error = "资金往来暂不可用，请稍后刷新。"; }
+    }
+}

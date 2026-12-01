@@ -20,9 +20,20 @@ public sealed record PlatformOutstandingItem(string Account, string Document, st
     public decimal Balance => Original - Settled;
 }
 public sealed record PlatformOutstandingReport(DateOnly AsOf, PlatformOutstandingItem[] Items, decimal Receivable, decimal Payable);
+public sealed record PlatformFundsOperationInput(Guid Id, string Kind, DateOnly PostingDate, string Reference,
+    string Party, decimal Amount, long? BankId, Guid? Origin, Guid? Target);
+public sealed record PlatformFundsDocument(Guid Id, string Kind, DateOnly Date, string Reference, string Party,
+    decimal Original, decimal Applied);
+public sealed record PlatformFundsControl(string Account, decimal Balance);
+public sealed record PlatformFundsActivity(Guid Id, string Kind, DateOnly Date, string Reference, string Party,
+    decimal Amount, string? Origin, string? Target, bool Reversed);
+public sealed record PlatformFundsOperations(PlatformFeeBankAccount[] Banks, PlatformFundsDocument[] Documents,
+    PlatformFundsDocument[] Targets, PlatformFundsControl[] Controls, PlatformFundsActivity[] Activity);
+public sealed record PlatformBankTodo(long? BankId, string Label, string Issue);
 public sealed record PlatformFundsJournal(string Month, PlatformFeeBankAccount[] Banks, PlatformFundsBalance Cash,
     PlatformFundsBalance Bank, PlatformFundsEntry[] CashEntries, PlatformFundsEntry[] BankEntries,
-    long? BankId, PlatformBankStatement[] Statements, PlatformBankClosing? StatementBalance, PlatformBankBooks BankBooks)
+    long? BankId, PlatformBankStatement[] Statements, PlatformBankClosing? StatementBalance, PlatformBankBooks BankBooks,
+    PlatformBankTodo[] Todos)
 {
     public decimal BankMovement => BankEntries.Where(row => row.BankId == BankId).Sum(row => row.Debit - row.Credit);
     public int UnmatchedBankEntries => BankEntries.Count(row => row.BankId == BankId && !Statements.Any(statement =>

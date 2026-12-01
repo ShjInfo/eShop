@@ -28,6 +28,8 @@ internal static partial class PlatformFeeAccounting
         routes.MapPost("/accounting/funds/{month}/{bankId:long}/balance", SaveBankBalanceAsync);
         routes.MapPost("/accounting/funds/opening", SaveBankOpeningAsync);
         routes.MapGet("/accounting/outstanding", ReadOutstandingAsync);
+        routes.MapGet("/accounting/funds/operations", ReadFundsOperationsAsync);
+        routes.MapPost("/accounting/funds/operations", SaveFundsOperationAsync);
     }
 
     private static async Task<IResult> ReadFundsAsync(string? month, long? bankId, HttpContext http,
@@ -71,9 +73,10 @@ internal static partial class PlatformFeeAccounting
             SELECT opening,closing FROM platform_finance.bank_statement_balance WHERE bank_id=@bankId AND month_start=@period
             """)) : null;
         var books = await ReadBankBooksAsync(db, tx, period, banks, bank, ct);
+        var todos = await ReadFundsTodosAsync(db, tx, period, banks, books, bank, ct);
         await tx.CommitAsync(ct);
         return Results.Ok(new PlatformFundsJournal(period.ToString("yyyy-MM", CultureInfo.InvariantCulture), banks,
-            Total("1001", cash), Total("1002", bank), cash, bank, bankId, statements, balance, books));
+            Total("1001", cash), Total("1002", bank), cash, bank, bankId, statements, balance, books, todos));
     }
 
     private static async Task<IResult> ImportBankAsync(PlatformBankImport input, HttpContext http,
