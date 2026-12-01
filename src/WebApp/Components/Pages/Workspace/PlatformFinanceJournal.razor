@@ -9,7 +9,7 @@
 @inject WebWorkspaceClient Client
 
 <PageTitle>记账凭证 | 街商汇</PageTitle>
-<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=2" /></HeadContent>
+<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=3" /></HeadContent>
 <section class="workspace-panel platform-finance @(Print ? "journal-print" : "")">
     @if (error is not null)
     {
@@ -72,12 +72,12 @@
                         <label>附件（PDF、PNG 或 JPEG，最多 2 MB） <input name="Attachment" type="file" accept=".pdf,.png,.jpg,.jpeg" /></label>
                         </div>
                         <div class="voucher-table-wrap">
-                            <table class="voucher-table">
-                                <colgroup><col class="voucher-col-account" /><col class="voucher-col-aux" />
-                                    <col class="voucher-col-summary" /><col class="voucher-col-debit" />
+                            <table class="voucher-table platform-voucher-table">
+                                <colgroup><col class="voucher-col-summary" /><col class="voucher-col-account" /><col class="voucher-col-aux" />
+                                    <col class="voucher-col-bank" /><col class="voucher-col-debit" />
                                     <col class="voucher-col-credit" /><col class="voucher-col-action" /></colgroup>
                                 <thead>
-                                    <tr><th rowspan="2">会计科目</th><th rowspan="2">辅助核算</th><th rowspan="2">银行账户</th>
+                                    <tr><th rowspan="2">款项备注</th><th rowspan="2">会计科目</th><th rowspan="2">辅助核算</th><th rowspan="2">银行账户</th>
                                         <th>借方金额</th><th>贷方金额</th><th rowspan="2"><span class="voucher-sr">操作</span></th></tr>
                                     <tr>
                                         @for (var side = 0; side < 2; side++)
@@ -94,6 +94,8 @@
                                         var line = DraftLines.ElementAtOrDefault(i);
                                         var prefill = Codes.ElementAtOrDefault(i);
                                         <tr class="voucher-line" data-voucher-line data-index="@i">
+                                            <td><input class="voucher-input" data-voucher-summary aria-label="@($"第{i+1}行款项备注")"
+                                                name="@($"PaymentNote{i}")" maxlength="200" value="@line?.PaymentNote" placeholder="选填" /></td>
                                             <td class="voucher-account-cell">
                                                 <input class="voucher-input voucher-account" data-voucher-account aria-label="@($"第{i+1}行科目")" name="@($"Account{i}")"
                                                     placeholder="编码或名称" value="@(line?.AccountCode ?? prefill)" />
@@ -116,7 +118,7 @@
                                         </tr>
                                     }
                                 </tbody>
-                                <tfoot><tr><td colspan="3">合计</td><td class="voucher-total" data-voucher-total-debit>0.00</td>
+                                <tfoot><tr><td colspan="4">合计</td><td class="voucher-total" data-voucher-total-debit>0.00</td>
                                     <td class="voucher-total" data-voucher-total-credit>0.00</td><td></td></tr></tfoot>
                             </table>
                         </div>
@@ -167,16 +169,16 @@
                 @if (voucher.ReversedVoucher is { } reversed) { <p>原凭证 PGV-@reversed</p> }
                 @if (voucher.SettlesVoucher is { } settled) { <p>关联应收凭证 PGV-@settled</p> }
                 <table class="workspace-table">
-                    <thead><tr><th>会计科目</th><th>辅助核算</th><th>借方（元）</th><th>贷方（元）</th></tr></thead>
+                    <thead><tr><th>款项备注</th><th>会计科目</th><th>辅助核算</th><th>借方（元）</th><th>贷方（元）</th></tr></thead>
                     <tbody>
                         @foreach (var line in voucher.Lines)
                         {
-                            <tr><td>@line.AccountCode @(page.Accounts.FirstOrDefault(a => a.Code == line.AccountCode)?.Name)</td>
+                            <tr><td class="journal-payment-note">@line.PaymentNote</td><td>@line.AccountCode @(page.Accounts.FirstOrDefault(a => a.Code == line.AccountCode)?.Name)</td>
                                 <td>@line.Auxiliary @if (line.BankAccountId is { } bank) { <text> · 银行账户 @bank</text> }</td>
                                 <td>@Amount(line.Debit)</td><td>@Amount(line.Credit)</td></tr>
                         }
                     </tbody>
-                    <tfoot><tr><th colspan="2">合计</th><td>@voucher.Lines.Sum(line => line.Debit).ToString("N2")</td>
+                    <tfoot><tr><th colspan="3">合计</th><td>@voucher.Lines.Sum(line => line.Debit).ToString("N2")</td>
                         <td>@voucher.Lines.Sum(line => line.Credit).ToString("N2")</td></tr></tfoot>
                 </table>
                 @if (!Print)

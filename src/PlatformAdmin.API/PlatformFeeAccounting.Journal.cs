@@ -83,7 +83,7 @@ internal static partial class PlatformFeeAccounting
         if (input.Id == Guid.Empty || input.Revision < 0 || summary.Length is < 1 or > 200 ||
             reference?.Length > 180 || input.Lines is not { Length: >= 2 and <= 50 } ||
             input.Lines.Any(line => line is null || string.IsNullOrWhiteSpace(line.AccountCode) ||
-                line.Auxiliary?.Length > 180 || (line.Debit > 0) == (line.Credit > 0) ||
+                line.Auxiliary?.Length > 180 || line.PaymentNote?.Length > 200 || (line.Debit > 0) == (line.Credit > 0) ||
                 !ValidJournalAmount(line.Debit) || !ValidJournalAmount(line.Credit)))
             return Results.BadRequest(new { detail = "请核对摘要、分录科目和借贷金额，每行填写一个方向。" });
         if (input.Post && input.Lines.Sum(line => line.Debit) != input.Lines.Sum(line => line.Credit))

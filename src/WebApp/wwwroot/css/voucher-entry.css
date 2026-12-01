@@ -23,6 +23,12 @@
 .voucher-col-aux { width: 11%; }
 .voucher-col-debit, .voucher-col-credit { width: 19%; }
 .voucher-col-action { width: 40px; }
+.platform-voucher-table .voucher-col-summary { width: 19%; }
+.platform-voucher-table .voucher-col-account { width: 22%; }
+.platform-voucher-table .voucher-col-aux { width: 10%; }
+.platform-voucher-table .voucher-col-bank { width: 14%; }
+.platform-voucher-table :is(.voucher-col-debit, .voucher-col-credit) { width: 15%; }
+.platform-finance td.journal-payment-note { white-space: normal; overflow-wrap: anywhere; }
 .voucher-table th, .voucher-table td { border: 1px solid #c7d8ce; padding: 0; vertical-align: middle; }
 .voucher-table thead th { padding: 7px 10px; background: #eef5f1; font-size: 13px; font-weight: 600; text-align: left; color: #234b3c; }
 .voucher-table thead th.voucher-ruler { padding: 0; }

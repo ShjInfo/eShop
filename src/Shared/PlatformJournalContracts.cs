@@ -1,7 +1,8 @@
 namespace eShop.PlatformBilling;
 
 public sealed record PlatformJournalAccount(string Code, string Name, bool RequiresBank);
-public sealed record PlatformJournalLine(string AccountCode, string? Auxiliary, long? BankAccountId, decimal Debit, decimal Credit);
+public sealed record PlatformJournalLine(string AccountCode, string? Auxiliary, long? BankAccountId, decimal Debit, decimal Credit,
+    string? PaymentNote = null);
 public sealed record PlatformJournalInput(Guid Id, int Revision, DateOnly PostingDate, string Summary, string? SourceReference,
     PlatformJournalLine[] Lines, bool Post, PlatformJournalAttachment? Attachment = null, Guid? SettlesVoucher = null);
 public sealed record PlatformJournalAttachment(string Name, byte[] Content);

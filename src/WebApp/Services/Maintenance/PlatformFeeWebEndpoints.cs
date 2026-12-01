@@ -366,10 +366,11 @@ internal static class PlatformFeeWebEndpoints
             {
                 var code = form[$"Account{index}"].ToString().Trim();
                 var auxiliary = form[$"Auxiliary{index}"].ToString().Trim();
+                var note = form[$"PaymentNote{index}"].ToString().Trim();
                 var bank = form[$"Bank{index}"].ToString();
                 var debit = form[$"Debit{index}"].ToString();
                 var credit = form[$"Credit{index}"].ToString();
-                if (code.Length + auxiliary.Length + bank.Length + debit.Length + credit.Length == 0) continue;
+                if (code.Length + auxiliary.Length + note.Length + bank.Length + debit.Length + credit.Length == 0) continue;
                 if (!TryJournalAmount(debit, out var dr) || !TryJournalAmount(credit, out var cr))
                     return Results.BadRequest($"第 {index + 1} 行金额无效。");
                 long? bankId = null;
@@ -378,7 +379,7 @@ internal static class PlatformFeeWebEndpoints
                     if (!long.TryParse(bank, out var accountId)) return Results.BadRequest("银行账户编号无效。");
                     bankId = accountId;
                 }
-                lines.Add(new(code, auxiliary, bankId, dr, cr));
+                lines.Add(new(code, auxiliary, bankId, dr, cr, note.Length == 0 ? null : note));
             }
             PlatformJournalAttachment? attachment = null;
             if (form.Files.GetFile("Attachment") is { Length: > 0 } file)

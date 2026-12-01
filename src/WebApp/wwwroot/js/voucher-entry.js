@@ -200,7 +200,7 @@ function initializeVoucherEntry() {
         row.querySelectorAll('[aria-invalid]').forEach(element => element.setAttribute('aria-invalid', 'false'));
         const present = row.querySelector('input[name$=".__present"]');
         if (present) present.value = 'true';
-        if (summary) {
+        if (summary && !platform) {
             const summaryInput = row.querySelector('[data-voucher-summary]');
             if (summaryInput) summaryInput.value = summary;
         }
@@ -214,7 +214,30 @@ function initializeVoucherEntry() {
     function removeRow(row) {
         if (rows().length <= 1) return;
         row.remove();
+        if (platform) {
+            const remaining = rows();
+            remaining.forEach((item, index) => {
+                item.dataset.index = String(index);
+                for (const field of item.querySelectorAll('[name]')) {
+                    field.name = field.name.replace(/\d+$/, index);
+                    if (field.hasAttribute('aria-label'))
+                        field.setAttribute('aria-label', field.getAttribute('aria-label').replace(/^第\d+行/, `第${index + 1}行`));
+                }
+            });
+            nextIndex = remaining.length;
+            countInput.value = String(nextIndex);
+            appendBlankLine();
+        }
         refresh();
+    }
+
+    function appendBlankLine() {
+        if (!platform) return;
+        const last = rows().at(-1);
+        if (!last) return;
+        const debit = parseCents(last.querySelector('[data-voucher-debit]').value);
+        const credit = parseCents(last.querySelector('[data-voucher-credit]').value);
+        if ((debit > 0n && credit === 0n) || (credit > 0n && debit === 0n)) addRow();
     }
 
     function moveNext(row) {
@@ -254,7 +277,9 @@ function initializeVoucherEntry() {
             balance.className = 'voucher-balance-pill is-balanced';
             words.textContent = `合计人民币（大写）：${rmb(debit)}`;
         } else {
-            balance.textContent = `借贷差额 ${money(difference(debit, credit))}`;
+            balance.textContent = platform
+                ? `借贷不平衡：${debit > credit ? '借方' : '贷方'}多 ${money(difference(debit, credit))} 元`
+                : `借贷差额 ${money(difference(debit, credit))}`;
             balance.className = 'voucher-balance-pill is-different';
             words.textContent = `合计人民币（大写）：${rmb(debit)}`;
         }
@@ -329,6 +354,7 @@ function initializeVoucherEntry() {
             const row = target.closest('[data-voucher-line]');
             const other = row?.querySelector(target.matches('[data-voucher-debit]') ? '[data-voucher-credit]' : '[data-voucher-debit]');
             if (target.value.trim() && other?.value.trim()) other.value = '';
+            appendBlankLine();
             refresh();
         }
     });
@@ -400,6 +426,7 @@ function initializeVoucherEntry() {
     window.addEventListener('scroll', hideSuggest, { passive: true });
     window.addEventListener('resize', hideSuggest, { passive: true });
     rows().forEach(row => syncAccount(row.querySelector('[data-voucher-account]')));
+    appendBlankLine();
     refresh();
 }
 initializeVoucherEntry();
