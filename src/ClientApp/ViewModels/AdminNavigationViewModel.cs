@@ -15,7 +15,7 @@ public partial class AdminNavigationItem(string key,string title,string compactT
         AdminNavigationViewModel.ShopGroupKey => "\uf54e",
         AdminNavigationViewModel.ShopProductGroupKey => "\uf1b2",
         AdminNavigationViewModel.ShopOrderGroupKey => "\uf03a",
-        AdminNavigationViewModel.ShopFinanceGroupKey => "\uf09d",
+        AdminNavigationViewModel.ShopFinanceGroupKey or "platform-expenses" => "\uf09d",
         AdminNavigationViewModel.ShopCustomerGroupKey or AdminNavigationViewModel.CustomerGroupKey => "\uf0c0",
         AdminNavigationViewModel.ShopPromotionGroupKey => "\uf0a1",
         AdminNavigationViewModel.PlatformAffairsGroupKey => "\uf0ac",
@@ -227,7 +227,7 @@ public partial class AdminNavigationViewModel : ObservableObject
             items.Add(new("message-settings","私信设置","私信","系统维护","MessageSettings"));
             items.Add(new("festival-calendar","节日日历与街图创作","节日","系统维护","FestivalCalendar"));
             items.Add(new("financial-advisors","财务顾问登记","顾问","系统维护","FinancialAdvisorDirectory"));
-            items.Add(new("platform-expenses","平台财务","财务","系统维护","PlatformExpenses"));
+            items.Add(new("platform-expenses","平台财务","财务","","PlatformExpenses"));
             items.Add(new("community-expenses","小区财务","财务","小区管理","PlatformExpenses?scope=community"));
             items.Add(new("community-districts","小区列表","列表","小区管理","CommunityCaptainWorkspace?section=辖区与任命&mode=list"));
             items.Add(new("community-create","增加小区","增加","小区管理","CommunityCaptainWorkspace?section=辖区与任命&mode=create"));
@@ -396,6 +396,7 @@ public partial class AdminNavigationViewModel : ObservableObject
         var shops=items.Where(item=>item.Group=="店铺管理").ToArray();
         var menu=new List<AdminNavigationItem>();
         menu.AddRange(items.Where(item=>item.Key=="shop-home"));
+        menu.AddRange(items.Where(item=>item.Key=="platform-expenses"));
         if(shops.Length>0)
         {
             // Search reveals matching children even when their accordion was closed.
@@ -540,7 +541,8 @@ public partial class AdminNavigationViewModel : ObservableObject
             _platformAffairsGroup.HasActiveChild=_items.Any(item=>item.Group=="平台事务"&&item.Key==SelectedKey);
             menu.Add(_platformAffairsGroup);
         }
-        menu.AddRange(items.Where(item=>item.Key!="shop-home"&&item.Group!="店铺管理"&&item.Group!="商品模板"&&item.Group!="系统维护"&&item.Group!="客户管理"&&item.Group!="小区管理"&&item.Group!="商品管理"&&item.Group!="订单管理"&&item.Group!="财务管理"&&item.Group!="店铺客户管理"&&item.Group!="促销活动"&&item.Group!="平台事务"));
+        menu.AddRange(items.Where(item=>item.Key is not ("shop-home" or "platform-expenses") &&
+            item.Group!="店铺管理"&&item.Group!="商品模板"&&item.Group!="系统维护"&&item.Group!="客户管理"&&item.Group!="小区管理"&&item.Group!="商品管理"&&item.Group!="订单管理"&&item.Group!="财务管理"&&item.Group!="店铺客户管理"&&item.Group!="促销活动"&&item.Group!="平台事务"));
         // Do not replace the layout containing the button that is handling Clicked.
         if (!MenuItems.SequenceEqual(menu))
             MenuItems = menu;

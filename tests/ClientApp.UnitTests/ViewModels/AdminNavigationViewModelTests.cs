@@ -8,7 +8,15 @@ public class AdminNavigationViewModelTests
     {
         var menu = new AdminNavigationViewModel();
         menu.ConfigureAccess(platform: true, shop: false);
-        Assert.AreEqual("PlatformExpenses", menu.Select("platform-expenses")?.Route);
+        var finance = menu.MenuItems.Single(item => item.Key == "platform-expenses");
+        Assert.AreSame(finance, menu.MenuItems.First());
+        Assert.IsFalse(finance.IsGroupHeader);
+        Assert.AreEqual("PlatformExpenses", finance.Route);
+        if (menu.IsSystemMaintenanceGroupExpanded) menu.ToggleSystemMaintenanceGroup();
+        Assert.AreSame(finance, menu.Select("platform-expenses"));
+        Assert.IsTrue(menu.SetCurrentSection("platform-expenses"));
+        Assert.IsTrue(finance.IsSelected);
+        Assert.IsFalse(menu.IsSystemMaintenanceGroupExpanded);
         Assert.AreEqual("PlatformExpenses?scope=community", menu.Select("community-expenses")?.Route);
 
         menu.ConfigureAccess(platform: false, shop: false, captain: true);
@@ -193,12 +201,12 @@ public class AdminNavigationViewModelTests
         var vm=new AdminNavigationViewModel();vm.ConfigureAccess(true,false);
         var group=vm.MenuItems.Single(x=>x.Key==AdminNavigationViewModel.SystemMaintenanceGroupKey);
         Assert.AreEqual("系统维护",group.Title);Assert.IsTrue(group.IsGroupHeader);
-        CollectionAssert.AreEqual(new[]{"activities","logs","currencies","message-settings","festival-calendar","financial-advisors","platform-expenses","ledger-recognition-rules","help-center"},group.Children.Select(x=>x.Key).ToArray());
+        CollectionAssert.AreEqual(new[]{"activities","logs","currencies","message-settings","festival-calendar","financial-advisors","ledger-recognition-rules","help-center"},group.Children.Select(x=>x.Key).ToArray());
         Assert.IsFalse(vm.MenuItems.Any(x=>x.Key is "activities" or "logs" or "message-settings"));
         Assert.IsTrue(group.HasActiveChild);
         vm.ToggleSystemMaintenanceGroup();Assert.IsFalse(group.HasVisibleChildren);Assert.AreEqual("logs",vm.SelectedKey);
         vm.SearchText="私信";Assert.AreEqual("message-settings",group.Children.Single().Key);
-        vm.SearchText="系统维护";Assert.HasCount(9,group.Children);
+        vm.SearchText="系统维护";Assert.HasCount(8,group.Children);
         vm.SearchText="";Assert.IsFalse(group.HasVisibleChildren);
         vm.SetCurrentSection("activities");Assert.IsTrue(vm.IsSystemMaintenanceGroupExpanded);
         Assert.IsTrue(group.Children.Single(x=>x.Key=="activities").IsSelected);
@@ -357,8 +365,7 @@ public class AdminNavigationViewModelTests
         // 店铺组保留 5 个子项，商品属性与属性组合由商品模板组承载。
         // 重构前这些子项平铺在 MenuItems.Skip(1)，现改为母项→子项两级树，
         // 以便子项区共享同一个背景与同一条导引线（拼接式背景会因列表间距留下断缝）。
-        var shopGroup = vm.MenuItems[0];
-        Assert.AreEqual(AdminNavigationViewModel.ShopGroupKey, shopGroup.Key);
+        var shopGroup = vm.MenuItems.Single(item => item.Key == AdminNavigationViewModel.ShopGroupKey);
         Assert.IsTrue(shopGroup.IsGroupHeader);
         Assert.IsTrue(shopGroup.HasVisibleChildren);
         CollectionAssert.AreEqual(children, shopGroup.Children.Select(item => item.Key).ToArray());
