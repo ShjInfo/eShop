@@ -3,11 +3,12 @@
 
 @if(state.CanMaintain&&state.MaintenanceError is null){
     <WorkspaceSidebar Title="维护" ShowHeading="false" MenuLabel="维护菜单" Id="maintenance-menu-drawer">
-        <MaintenanceMenuLinks State="state" Path="@Path" />
+        <MaintenanceMenuLinks State="state" Path="@Path" Query="@Query" />
     </WorkspaceSidebar>
 }
 @code{
     private WebWorkspace state=new();
     private string Path=>new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+    private string Query=>new Uri(Navigation.Uri).Query;
     protected override async Task OnInitializedAsync()=>state=await Workspace.GetAsync();
 }

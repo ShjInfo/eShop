@@ -58,7 +58,17 @@ public sealed class MaintenanceOperationTests
 
         using var billing = await browser.GetAsync("/maintenance/platform-finance/billing?month=2026-11");
         Assert.AreEqual(HttpStatusCode.OK, billing.StatusCode);
-        Assert.Contains("收费与出账", await Html(billing));
+        var billingHtml = await Html(billing);
+        Assert.Contains("收费与出账", billingHtml);
+        // Sidebar subitem links keep the selected month so context survives menu navigation.
+        Assert.Contains("href=\"/maintenance/platform-finance/receipts?month=2026-11\"", billingHtml);
+        Assert.Contains("href=\"/maintenance/platform-finance/reconciliation?month=2026-11\"", billingHtml);
+
+        using var filtered = await browser.GetAsync("/maintenance/platform-finance/reconciliation?month=2026-11&shopId=10&page=2");
+        Assert.AreEqual(HttpStatusCode.OK, filtered.StatusCode);
+        var filteredHtml = await Html(filtered);
+        Assert.Contains("href=\"/maintenance/platform-finance/billing?month=2026-11&shopId=10\" title=\"收费与出账\"", filteredHtml);
+        Assert.Contains("href=\"/maintenance/platform-finance/receipts?month=2026-11&shopId=10\" title=\"收款与核销\"", filteredHtml);
     }
 
     [TestMethod]
@@ -72,6 +82,7 @@ public sealed class MaintenanceOperationTests
         Assert.AreEqual(HttpStatusCode.OK, home.StatusCode);
         var html = await Html(home);
         Assert.Contains("平台财务摘要", html);
+        Assert.Contains("aria-label=\"平台财务\"", html);
         // A finance-only account must not receive the owner's community finance entry.
         Assert.DoesNotContain("小区财务", html);
 

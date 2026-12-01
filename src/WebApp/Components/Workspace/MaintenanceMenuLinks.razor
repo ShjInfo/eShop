@@ -14,7 +14,7 @@
             <div>
                 @foreach (var menu in FinanceMenus)
                 {
-                    <a href="@menu.Path" title="@menu.Title" aria-label="@menu.Title" aria-current="@(Path==menu.Path?"page":null)"><WorkspaceMenuIcon Name="@menu.Icon" /><span class="maintenance-menu-text">@menu.Title</span></a>
+                    <a href="@FinanceLink(menu.Path)" title="@menu.Title" aria-label="@menu.Title" aria-current="@(Path==menu.Path?"page":null)"><WorkspaceMenuIcon Name="@menu.Icon" /><span class="maintenance-menu-text">@menu.Title</span></a>
                 }
             </div>
         </details>
@@ -33,6 +33,16 @@
 @code{
     [Parameter,EditorRequired]public WebWorkspace State{get;set;}=default!;
     [Parameter]public string Path{get;set;}="";
+    [Parameter]public string Query{get;set;}="";
+    private string FinanceLink(string path)
+    {
+        if (string.IsNullOrEmpty(Query)) return path;
+        var current = System.Web.HttpUtility.ParseQueryString(Query);
+        var keep = new List<string>();
+        foreach (var key in new[] { "month", "shopId" })
+            if (current[key] is { Length: > 0 } value) keep.Add($"{key}={Uri.EscapeDataString(value)}");
+        return keep.Count == 0 ? path : $"{path}?{string.Join("&", keep)}";
+    }
     private bool IsCommunityPage=>Path=="/maintenance/map-promotion-policy"||Path.StartsWith("/maintenance/community/",StringComparison.Ordinal);
     private static readonly (string Path,string Title,string Icon)[] FinanceMenus =
     [
