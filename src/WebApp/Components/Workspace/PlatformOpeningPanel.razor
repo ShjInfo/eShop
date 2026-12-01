@@ -4,14 +4,18 @@
 @inject WebWorkspaceClient Client
 
 <section class="workspace-panel" id="platform-opening">
-    <h2>平台财务期初</h2>
+    @if (Edit) { <h3>3. 开账日和期初余额核对好了吗？</h3> }
+    else { <h2>平台财务期初</h2> }
     @if(error is not null){<p class="workspace-alert" role="alert">@error</p>}
     else if(status is {} data){
         var record=data.Record;
-        <p><strong>@(record?.Confirmed==true?"已确认财务期初":record is not null?"财务期初草稿待确认":"财务期初待办理")</strong> · @(data.LegalName??"平台签约主体待确认")</p>
+        <p>
+            <strong>@(record?.Confirmed==true?"已确认财务期初":record is not null?"财务期初草稿待确认":"财务期初待办理")</strong>
+            @if (!Edit) { <text> · @(data.LegalName ?? "平台签约主体待确认")</text> }
+        </p>
         @if(record is not null){
             <p>开账日期 @record.OpeningDate.ToString("yyyy-MM-dd") · @(record.Confirmed?"确认":"保存")时间 @record.RecordedAt.ToUniversalTime().AddHours(8).ToString("yyyy-MM-dd HH:mm") · 版本 @record.Revision</p>
-            <details open="@(!record.Confirmed||Edit)">
+            <details open="@(!record.Confirmed && Edit)">
                 <summary>期初余额摘要</summary>
                 <div class="workspace-summary">
                     现金 @Money(record.Cash) · 银行 @Money(record.Bank) · 应收费用 @Money(record.Receivable) ·
@@ -23,26 +27,40 @@
                     差额 @Money(record.Cash+record.Bank+record.Receivable+record.OtherAssets-record.MerchantPayable-record.OtherLiabilities-record.Equity)</p>
             </details>
         }
-        <p class="workspace-muted">开账日前已登记收费应收净额 @Money(data.HistoricalFeeReceivable)，已登记收费收款 @Money(data.RegisteredFeeReceipts)。这两项用于核对来源，银行期初余额须核对银行流水。</p>
         @if(Edit&&record?.Confirmed!=true){
-            @if(string.IsNullOrWhiteSpace(data.LegalName)){<p role="status">先在下方确认平台主体，再保存财务期初。</p>}
+            @if(string.IsNullOrWhiteSpace(data.LegalName)){<p role="status">先完成第 1 步确认签约主体，再办理财务期初。</p>}
             else{
+                <details open="@(record is not null)">
+                <summary>@(record is null ? "填写开账日期和余额" : "继续填写期初草稿")</summary>
                 <form action="/maintenance/platform-finance/opening" method="post" class="operation-form" data-enhance="false">
                     <AntiforgeryToken/>
                     <input type="hidden" name="Revision" value="@(record?.Revision??0)"/>
-                    <label>开账日期<input type="date" name="OpeningDate" min="2000-01-01" max="@Today" value="@(record?.OpeningDate.ToString("yyyy-MM-dd")??Today)" required/></label>
-                    @foreach(var field in Fields){
-                        <label>@field.Label<input type="number" name="@field.Name" step="0.01" min="@(field.Name=="Equity"?null:"0")" value="@field.Value" required/></label>
-                    }
-                    <p>请按开账日开始时的实际余额填写，核对存量收费、商家结算与其他资产负债；后续收付款继续按原业务登记。</p>
-                    <label><input type="checkbox" name="Confirmed" value="true"/>已核对余额来源、完整性和开账日期，确认后保存正式记录</label>
+                    <fieldset>
+                        <legend>从哪一天开始记账？</legend>
+                        <label>开账日期<input type="date" name="OpeningDate" min="2000-01-01" max="@Today" value="@(record?.OpeningDate.ToString("yyyy-MM-dd")??Today)" required/></label>
+                    </fieldset>
+                    <fieldset>
+                        <legend>开账当天开始时，各项余额是多少？</legend>
+                        <p class="workspace-muted">已登记收费应收净额 @Money(data.HistoricalFeeReceivable)，已登记收费收款 @Money(data.RegisteredFeeReceipts)。这两项供核对来源。银行余额请以银行流水为准，实际无余额的项目填 0。</p>
+                        @foreach(var field in Fields){
+                            <label>@field.Label<input type="number" name="@field.Name" step="0.01" min="@(field.Name=="Equity"?null:"0")" value="@field.Value" required/></label>
+                        }
+                    </fieldset>
+                    <fieldset>
+                        <legend>资产是否等于负债加权益？</legend>
+                        <p>可先保存草稿，查看借方、贷方与差额，待核对无误后再确认。正式确认后记录不能覆盖。</p>
+                        <label><input type="checkbox" name="Confirmed" value="true"/>已核对余额来源、完整性和开账日期，确认后保存正式记录</label>
+                    </fieldset>
                     <button class="workspace-button" type="submit" name="Action" value="draft">保存草稿</button>
                     <button class="workspace-button" type="submit" name="Action" value="confirm">确认财务期初</button>
                 </form>
+                </details>
             }
         }
-        else{<a class="workspace-button" href="/maintenance/platform-finance#platform-opening">@(record?.Confirmed==true?"查看确认记录与收费对账":record is null?"开始办理平台期初":"继续办理平台期初")</a>}
-        <p class="workspace-muted">此处为平台自身的期初资产负债记录。后续收费凭证与责任中心支出在原有账套对账页查看。</p>
+        else if (!Edit){
+            <p class="workspace-muted">开账日前已登记收费应收净额 @Money(data.HistoricalFeeReceivable)，已登记收费收款 @Money(data.RegisteredFeeReceipts)。这两项用于核对来源，银行期初余额须核对银行流水。</p>
+            <a class="workspace-button" href="/maintenance/platform-finance#fee-account-setup">@(record?.Confirmed==true?"查看确认记录与收费对账":record is null?"开始办理平台期初":"继续办理平台期初")</a>
+        }
     }
 </section>
 @code{

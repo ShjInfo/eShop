@@ -7,9 +7,12 @@ namespace eShop.WebApp.UnitTests;
 public sealed class MaintenanceOperationTests
 {
     [TestMethod]
-    public async Task PlatformBankSetupLinksStayOnTheCurrentFinanceReport()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task PlatformFinancePutsSetupQuestionsBeforeReconciliation(bool hasSubject)
     {
         await using var host = await WorkspaceTestHost.StartAsync();
+        if (hasSubject) host.Backend.Commerce.PlatformFinanceLegalName = "测试签约公司";
         using var browser = host.Browser();
         using var login = await browser.GetAsync("/__test/signin/admin");
         const string reportPath = "/maintenance/platform-finance?month=2026-11&shopId=10&page=2";
@@ -17,16 +20,20 @@ public sealed class MaintenanceOperationTests
         Assert.AreEqual(HttpStatusCode.OK, page.StatusCode);
         var html = await Html(page);
         var baseUrl = new Uri(new Uri("https://web.test"), Regex.Match(html, "<base href=\"([^\"]+)\"").Groups[1].Value);
-        Assert.Contains("id=\"fee-account-setup\"", html);
+        var subject = html.IndexOf("id=\"fee-account-setup\"", StringComparison.Ordinal);
+        var bank = html.IndexOf("id=\"fee-bank-account\"", StringComparison.Ordinal);
+        var opening = html.IndexOf("id=\"platform-opening\"", StringComparison.Ordinal);
+        var reconciliation = html.IndexOf("id=\"fee-reconciliation-heading\"", StringComparison.Ordinal);
+        var vouchers = html.IndexOf("id=\"fee-vouchers\"", StringComparison.Ordinal);
+        Assert.IsTrue(subject >= 0 && subject < bank && bank < opening && opening < reconciliation && reconciliation < vouchers);
+        Assert.AreEqual(hasSubject, html.Contains("name=\"BankLabel\"", StringComparison.Ordinal));
+        Assert.AreEqual(hasSubject, html.Contains("name=\"OpeningDate\"", StringComparison.Ordinal));
+        Assert.Contains(hasSubject ? "资产是否等于负债加权益？" : "先完成第 1 步确认签约主体", html);
 
-        foreach (var label in new[] { "主体及银行账户", "登记平台银行账户" })
-        {
-            var link = Regex.Match(html, $"<a\\b[^>]*\\bhref=\"([^\"]+)\"[^>]*>\\s*{label}\\s*</a>");
-            Assert.IsTrue(link.Success, string.Join(Environment.NewLine,
-                html.Split('\n').Where(line => line.Contains("fee-account-setup"))));
-            Assert.AreEqual("https://web.test" + reportPath + "#fee-account-setup",
-                new Uri(baseUrl, link.Groups[1].Value).AbsoluteUri, label);
-        }
+        var link = Regex.Match(html, "<a\\b[^>]*\\bhref=\"([^\"]+)\"[^>]*>\\s*登记平台银行账户\\s*</a>");
+        Assert.IsTrue(link.Success);
+        var target = hasSubject ? "#fee-bank-account" : "#fee-account-setup";
+        Assert.AreEqual("https://web.test" + reportPath + target, new Uri(baseUrl, link.Groups[1].Value).AbsoluteUri);
     }
 
     [TestMethod]
