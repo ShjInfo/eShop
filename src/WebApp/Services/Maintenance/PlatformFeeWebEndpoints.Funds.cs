@@ -18,25 +18,45 @@ internal static partial class PlatformFeeWebEndpoints
         var form = await http.Request.ReadFormAsync(http.RequestAborted);
         var month = form["Month"].ToString();
         if (form["Confirmed"] != "true" || !DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd",
-                CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ||
-            !long.TryParse(form["BankId"], out var bank) || bank <= 0)
-            return Results.BadRequest("请核对月份、银行账户和原始资料。");
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            return Results.BadRequest("请核对月份及原始资料。");
 
         const string api = "api/platform/fee-report/accounting/funds";
         string path;
         object input;
-        if (operation == "import")
+        long? selectedBank = null;
+        if (operation == "opening")
         {
+            if (!long.TryParse(form["Revision"], out var revision) || revision <= 0)
+                return Results.BadRequest("请刷新开账记录。");
+            var amounts = new Dictionary<long, decimal>();
+            foreach (var field in form.Where(field => field.Key.StartsWith("Opening-", StringComparison.Ordinal)))
+            {
+                if (!long.TryParse(field.Key.AsSpan(8), out var bankId) ||
+                    !decimal.TryParse(field.Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) ||
+                    !amounts.TryAdd(bankId, amount))
+                    return Results.BadRequest("请填写各银行账户的期初金额。");
+            }
+            path = api + "/opening";
+            input = new PlatformBankOpeningInput(revision, amounts);
+        }
+        else if (!long.TryParse(form["BankId"], out var bank) || bank <= 0)
+            return Results.BadRequest("请选择银行账户。");
+        else if (operation == "import")
+        {
+            selectedBank = bank;
             path = api + "/import";
             input = new PlatformBankImport(bank, form["Csv"].ToString());
         }
         else if (operation == "match" && long.TryParse(form["StatementId"], out var id) && id > 0)
         {
+            selectedBank = bank;
             path = $"{api}/statements/{id}/match";
             input = new PlatformBankMatch(form["Voucher"].ToString());
         }
         else if (operation == "balance")
         {
+            selectedBank = bank;
             const NumberStyles style = NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign;
             if (!decimal.TryParse(form["Opening"], style, CultureInfo.InvariantCulture, out var opening) ||
                 !decimal.TryParse(form["Closing"], style, CultureInfo.InvariantCulture, out var closing))
@@ -49,7 +69,9 @@ internal static partial class PlatformFeeWebEndpoints
         try
         {
             await client.MaintenanceAsync(path, HttpMethod.Post, JsonSerializer.SerializeToNode(input));
-            return Results.LocalRedirect($"{FinanceRoot}/funds?month={month}&bankId={bank}#bank-statements");
+            return Results.LocalRedirect(selectedBank is { } selected
+                ? $"{FinanceRoot}/funds?month={month}&bankId={selected}#bank-statements"
+                : $"{FinanceRoot}/funds?month={month}#bank-books");
         }
         catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException)

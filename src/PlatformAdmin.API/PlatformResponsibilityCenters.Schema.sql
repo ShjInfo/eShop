@@ -237,3 +237,12 @@ CREATE TABLE IF NOT EXISTS platform_finance.bank_statement_balance (
     recorded_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY(bank_id,month_start)
 );
+
+CREATE TABLE IF NOT EXISTS platform_finance.bank_opening_allocation (
+    revision bigint NOT NULL REFERENCES platform_finance.opening_record(revision),
+    bank_id bigint NOT NULL REFERENCES platform_finance.bank_account(id),
+    amount numeric(22,2) NOT NULL CHECK (amount > 0),
+    actor uuid NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY(revision, bank_id)
+);

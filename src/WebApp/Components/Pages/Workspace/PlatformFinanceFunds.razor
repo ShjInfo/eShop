@@ -24,7 +24,47 @@
             </label>
             <button class="workspace-button" type="submit">查询</button>
         </form>
-        <p><a href="@($"/maintenance/platform-finance/journal?month={book.Month}")">查看凭证与总账试算</a></p>
+        <p><a href="@($"/maintenance/platform-finance/journal?month={book.Month}")">查看凭证与总账试算</a> · <a href="/maintenance/platform-finance/outstanding">应收应付与账龄</a></p>
+        <section id="bank-books">
+            <h3>银行账户余额</h3>
+            <div class="finance-scroll">
+                <table>
+                    <thead><tr><th>账户</th><th>开账分配</th><th>本月期初</th><th>借方</th><th>贷方</th><th>本月期末</th></tr></thead>
+                    <tbody>
+                        @foreach (var bank in book.BankBooks.Accounts)
+                        {
+                            <tr><td><a href="@($"{Root}?month={book.Month}&bankId={bank.BankId}#bank-statements")">@book.Banks.First(a => a.Id == bank.BankId).Label</a></td>
+                                <td>@Money(bank.AllocatedOpening)</td><td>@Money(bank.Balance.Opening)</td><td>@Money(bank.Balance.Debit)</td>
+                                <td>@Money(bank.Balance.Credit)</td><td>@Money(bank.Balance.Closing)</td></tr>
+                        }
+                        @{ var unassigned = book.BankBooks.Unassigned; }
+                        <tr><td>未分配银行账户</td><td>@Money(book.BankBooks.UnallocatedOpening)</td><td>@Money(unassigned.Opening)</td>
+                            <td>@Money(unassigned.Debit)</td><td>@Money(unassigned.Credit)</td><td>@Money(unassigned.Closing)</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            @if (admin && book.BankBooks.Revision is { } revision && book.BankBooks.OriginalOpening > 0 && book.Banks.Length > 0)
+            {
+                <details>
+                    <summary>分配开账银行期初</summary>
+                    <form class="operation-form" method="post" action="@(Root + "/opening")" data-enhance="false">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="Month" value="@book.Month" />
+                        <input type="hidden" name="Revision" value="@revision" />
+                        <p>总账开账银行余额 @Money(book.BankBooks.OriginalOpening) 元。按开户资料填写各账户余额。</p>
+                        @foreach (var bank in book.BankBooks.Accounts)
+                        {
+                            <label>@book.Banks.First(a => a.Id == bank.BankId).Label
+                                <input name="@($"Opening-{bank.BankId}")" type="number" min="0" step="0.01"
+                                       value="@bank.AllocatedOpening.ToString(CultureInfo.InvariantCulture)" required />
+                            </label>
+                        }
+                        <label><input type="checkbox" name="Confirmed" value="true" required /> 已核对各账户开账余额</label>
+                        <button class="workspace-button" type="submit">保存分户期初</button>
+                    </form>
+                </details>
+            }
+        </section>
         @foreach (var (caption, balance, entries) in new[]
         {
             ("银行日记账", book.Bank, book.BankEntries), ("现金日记账", book.Cash, book.CashEntries)
@@ -60,8 +100,9 @@
                 <p role="status">@(book.Reconciled ? "对账一致" : "待对账") · 未匹配流水 @book.UnmatchedStatements 笔 · 未匹配账面发生 @book.UnmatchedBankEntries 笔 · 账面净发生 @Money(book.BankMovement)</p>
                 @if (book.StatementBalance is { } actual)
                 {
-                    <p>银行期初 @Money(actual.Opening) · 银行期末 @Money(actual.Closing) · 按账面发生推算 @Money(actual.Opening + book.BankMovement) · 差额 @Money(actual.Closing - actual.Opening - book.BankMovement)</p>
+                    <p>银行期初 @Money(actual.Opening) · 银行期末 @Money(actual.Closing) · 期初差额 @Money(actual.Opening - (book.SelectedBank?.Balance.Opening ?? 0)) · 期末差额 @Money(actual.Closing - (book.SelectedBank?.Balance.Closing ?? 0))</p>
                 }
+                @if (book.BankBooks.UnallocatedOpening != 0) { <p>请先分配总账银行开账余额后确认对账。</p> }
                 @if (admin)
                 {
                     <details>

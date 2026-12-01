@@ -1,0 +1,108 @@
+@page "/maintenance/platform-finance/outstanding"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using System.Globalization
+@using System.Text.Json
+@using eShop.PlatformBilling
+@inject WebWorkspaceContext Workspace
+@inject eShop.WebApp.Services.Commerce.WebStoreClient Client
+
+<PageTitle>应收应付与账龄 | 街商汇</PageTitle>
+<section class="workspace-panel platform-finance">
+    <h2>应收应付与账龄</h2>
+    <form class="operation-form" method="get" action="/maintenance/platform-finance/outstanding">
+        <label>截止日 <input type="date" name="asOf" value="@Day(selected)" max="@Day(Today)" required /></label>
+        <button class="workspace-button" type="submit">查询</button>
+    </form>
+    @if (error is not null) { <p role="alert" class="workspace-alert">@error</p> }
+    @if (report is { } snapshot)
+    {
+        <p>按原单确认日计算账龄。开账时未拆到原单的余额列入「无原单日期」，贷方应收或借方应付列入「反向余额」。</p>
+        @foreach (var (account, title, total, settlement) in new[]
+        {
+            ("1122", "应收账款", snapshot.Receivable, "已收"),
+            ("2202", "应付账款", snapshot.Payable, "已付")
+        })
+        {
+            var rows = snapshot.Items.Where(item => item.Account == account).ToArray();
+            var outstanding = rows.Sum(item => item.Balance);
+            <section>
+                <h3>@account @title</h3>
+                <p>明细未结 @Money(outstanding) 元 · 总账余额 @Money(total) 元 · 差额 @Money(outstanding - total) 元</p>
+                <div class="finance-scroll">
+                    <table>
+                        <thead><tr>
+                            @foreach (var label in BucketLabels) { <th>@label</th> }
+                        </tr></thead>
+                        <tbody><tr>
+                            @for (var i = 0; i < BucketLabels.Length; i++)
+                            {
+                                var bucket = i;
+                                <td>@Money(rows.Where(row => Bucket(row, snapshot.AsOf) == bucket).Sum(row => row.Balance))</td>
+                            }
+                        </tr></tbody>
+                    </table>
+                </div>
+                @if (rows.Length == 0) { <p>截至所选日期无未结往来。</p> }
+                else
+                {
+                    <div class="finance-scroll">
+                        <table>
+                            <thead><tr><th>原单</th><th>凭证</th><th>往来单位</th><th>责任中心</th><th>确认日</th><th>确认额</th><th>@settlement</th><th>未结</th><th>账龄</th></tr></thead>
+                            <tbody>
+                                @foreach (var row in rows)
+                                {
+                                    <tr><td>@row.Reference</td><td>@row.Document</td><td>@row.Party</td><td>@CenterLabel(row.Center)</td>
+                                        <td>@(row.Opened is { } day ? Day(day) : "—")</td><td>@Money(row.Original)</td>
+                                        <td>@Money(row.Settled)</td><td>@Money(row.Balance)</td>
+                                        <td>@(row.Opened is { } start && row.Balance > 0 ? $"{snapshot.AsOf.DayNumber - start.DayNumber} 天" : BucketLabels[Bucket(row, snapshot.AsOf)])</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        }
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "asOf")] public string? AsOf { get; set; }
+    private static readonly string[] BucketLabels = ["0–30 天", "31–60 天", "61–90 天", "91 天及以上", "无原单日期", "反向余额"];
+    private static DateOnly Today => DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).Date);
+    private DateOnly selected;
+    private string? error;
+    private PlatformOutstandingReport? report;
+
+    private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string Money(decimal amount) => amount.ToString("N2", CultureInfo.InvariantCulture);
+    private static string CenterLabel(string center) => center switch { "hq" => "总部", "unassigned" => "未归属", _ => center };
+
+    private static int Bucket(PlatformOutstandingItem row, DateOnly day)
+    {
+        if (row.Balance < 0) return 5;
+        if (row.Opened is null) return 4;
+        return (day.DayNumber - row.Opened.Value.DayNumber) switch { <= 30 => 0, <= 60 => 1, <= 90 => 2, _ => 3 };
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        report = null;
+        error = null;
+        selected = Today;
+        if (AsOf is not null && (!DateOnly.TryParseExact(AsOf, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out selected) || selected > Today || selected.Year < 2000))
+        { error = "请选择有效截止日。"; return; }
+        var state = await Workspace.GetAsync();
+        if (!state.IsPlatformAdmin && !state.IsPlatformFinance) { error = "当前账号没有平台财务权限。"; return; }
+        try
+        {
+            report = (await Client.MaintenanceAsync($"api/platform/fee-report/accounting/outstanding?asOf={Day(selected)}"))
+                ?.Deserialize<PlatformOutstandingReport>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            if (report is null) error = "往来明细暂不可用。";
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or JsonException or TaskCanceledException)
+        { error = "往来明细暂不可用，请稍后刷新。"; }
+    }
+}
