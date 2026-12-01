@@ -1,6 +1,0 @@
-.journal-scroll { overflow-x: auto; }
-.journal-entry input, .journal-entry select { width: 100%; min-width: 6em; }
-@media print {
-    .journal-screen { display: none; }
-    .journal-voucher { break-inside: avoid; }
-}

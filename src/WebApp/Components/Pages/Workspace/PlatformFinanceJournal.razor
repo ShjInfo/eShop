@@ -8,7 +8,7 @@
 @inject WebWorkspaceClient Client
 
 <PageTitle>记账凭证 | 街商汇</PageTitle>
-<section class="workspace-panel platform-finance">
+<section class="workspace-panel platform-finance @(Print ? "journal-print" : "")">
     @if (error is not null)
     {
         <p role="alert" class="workspace-alert">@error</p>
@@ -107,6 +107,13 @@
                 <a class="workspace-button" href="@($"/maintenance/platform-finance/journal?month={page.Month}&print=true")">本月凭证批量打印预览</a>
             }
         </div>
+        @if (Print)
+        {
+            <header class="journal-print-heading">
+                <h2>平台记账凭证</h2>
+                <p>平台主体账套 · 总部 · 会计期间 @(page.Month) · 金额单位 人民币元</p>
+            </header>
+        }
         @if (page.Vouchers.Length == 0)
         {
             <p>本期暂无总部记账凭证。</p>

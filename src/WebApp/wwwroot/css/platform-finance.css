@@ -100,3 +100,29 @@
 .platform-finance .center-check { background: #eff6f2; font-size: 14px; font-weight: 700; border: 1px solid #cbdacf; padding: 10px 12px; }
 #headquarters-expenses { scroll-margin-block-start: 5.25rem; }
 #headquarters-expenses h4 { font-size: .875rem; }
+.journal-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
+.journal-entry :is(input, select) { box-sizing: border-box; width: 100%; min-width: 6em; }
+@media print {
+    body:has(.journal-print) > :not(:has(.journal-print)),
+    .maintenance-shell:has(.journal-print) > :not(.operations-content),
+    .maintenance-shell:has(.journal-print) .maintenance-toolbar,
+    .journal-print .journal-screen { display: none !important; }
+    body:has(.journal-print),
+    .workspace-main:has(.journal-print),
+    .maintenance-shell:has(.journal-print),
+    .operations-content:has(.journal-print),
+    .journal-print {
+        display: block;
+        width: auto;
+        min-width: 0;
+        min-height: 0;
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        overflow: visible;
+        box-shadow: none;
+    }
+    .journal-print .journal-voucher { break-inside: avoid; }
+    .journal-print :is(th, td) { white-space: normal; }
+}
