@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>填制凭证 · 界面预览</title>
+<style>
+  :root{
+    --accent:#00857D; --accent-soft:#E6F4F1; --ink:#1F2937; --muted:#6B7A8C;
+    --line:#A9B8C7; --hair:#E3E8EC; --soft:#EEF5F3; --paper:#FFFFFF;
+    --bg:#F4F6F7; --green:#15803D; --green-soft:#ECFDF3; --amber:#B45309;
+    --amber-soft:#FFFBEB; --red:#B42318;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+    color:var(--ink);background:var(--bg);font-size:14px;-webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;font-size:13px;border:1px solid #CBD5E1;background:#fff;color:#24313D;
+    border-radius:6px;padding:7px 12px;cursor:pointer}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-size:14px;padding:8px 16px}
+  button.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+
+  .appbar{height:58px;background:#fff;border-bottom:1px solid var(--hair);display:flex;align-items:center;padding:0 18px;gap:16px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:.5px}
+  .brand .mark{width:34px;height:34px;border-radius:6px;background:#1F4036;color:#fff;display:grid;place-items:center;font-size:15px}
+  .tabs{display:flex;gap:22px;margin-left:18px;color:#3B4652;height:58px;align-items:center}
+  .tabs span{height:58px;display:flex;align-items:center;border-bottom:2px solid transparent}
+  .tabs .on{border-color:#111;font-weight:600;color:#111}
+  .account{margin-left:auto;display:flex;align-items:center;gap:16px;color:#3B4652}
+  .account .icon{width:22px;height:22px;border:1px solid #9AA7B2;border-radius:4px;display:grid;place-items:center;font-size:12px;color:#5B6773}
+
+  .shell{display:flex;min-height:calc(100vh - 58px)}
+  .sidebar{width:206px;flex:none;background:#fff;border-right:1px solid var(--hair);padding:14px 10px}
+  .side-title{font-size:13px;font-weight:600;color:#24313D;margin:4px 8px 10px}
+  .side-search{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--hair);
+    border-radius:6px;color:#9AA7B2;font-size:12px;padding:7px 9px;margin:0 4px 12px}
+  .side-group{font-size:13px;color:#3B4652;padding:10px 8px;display:flex;gap:9px;align-items:center}
+  .side-group.active{background:var(--accent-soft);border-radius:6px;color:#0F5C55;font-weight:600}
+  .side-sub{padding:3px 8px 6px 34px;display:flex;flex-direction:column;gap:2px}
+  .side-sub a{color:#5B6773;text-decoration:none;font-size:13px;padding:7px 9px;border-radius:6px}
+  .side-sub a.on{background:#F1F5F4;color:#0F5C55;font-weight:600}
+
+  .content{flex:1;min-width:0;padding:18px 24px 26px}
+  .page-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  .page-head h1{font-size:16px;font-weight:600;margin:0}
+  .help{width:22px;height:22px;border:1px solid #9AA7B2;border-radius:50%;display:grid;place-items:center;
+    color:#6B7A8C;font-size:12px}
+  .period{margin-left:auto;font-size:12px;color:var(--muted)}
+  .period b{font-weight:600;color:#33414F;font-size:13px}
+
+  .toolbar{display:flex;align-items:center;gap:10px;margin:2px 0 10px}
+  .toolbar .title{font-size:16px;font-weight:600}
+  .tag{display:inline-block;margin-left:8px;background:var(--amber-soft);border:1px solid #F2D59B;color:var(--amber);
+    border-radius:999px;font-size:11px;font-weight:400;padding:2px 8px;vertical-align:2px}
+  .toolbar .actions{margin-left:auto;display:flex;gap:8px}
+
+  .hint{font-size:12px;color:var(--muted);margin:0 0 10px}
+  .hint b{font-weight:600;color:#4B5A69}
+
+  .paper{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 18px 12px;
+    box-shadow:0 1px 2px rgba(15,23,42,.04)}
+  .paper h2{font-size:16px;font-weight:600;letter-spacing:6px;text-align:center;margin:2px 0 12px}
+  .meta{display:flex;flex-wrap:wrap;gap:10px 26px;margin-bottom:10px}
+  .field .label{font-size:12px;color:var(--muted);margin-bottom:3px}
+  .field .value{font-size:14px;min-height:32px;display:flex;align-items:center}
+  .field .sub{font-size:11px;color:var(--muted);margin-left:6px}
+  .date-box{border:1px solid #CBD5E1;border-radius:6px;padding:5px 10px;display:flex;align-items:center;gap:8px;
+    font-size:14px;min-width:150px;background:#fff}
+  .date-box .cal{color:#6B7A8C;font-size:12px}
+  .memo-box{border-bottom:1px dashed #C6D0D9;min-width:170px;color:#9AA7B2;padding:5px 2px;font-size:13px}
+
+  table.voucher{width:100%;border-collapse:collapse;table-layout:fixed;background:#fff}
+  .voucher col.c-sum{width:21%}
+  .voucher col.c-acc{width:28%}
+  .voucher col.c-aux{width:11.5%}
+  .voucher col.c-debit{width:19.5%}
+  .voucher col.c-credit{width:19.5%}
+  .voucher col.c-op{width:40px}
+  .voucher th,.voucher td{border:1px solid var(--line);padding:0;vertical-align:middle}
+  .voucher thead th{background:var(--soft);font-size:13px;font-weight:600;text-align:left;padding:8px 10px;height:34px}
+  .voucher thead th.num{text-align:center;padding:6px 4px}
+  .voucher thead th.op{background:var(--soft)}
+  .voucher thead th.ruler-cell{padding:0;background:var(--soft);border-top:0}
+  .ruler{display:grid;grid-template-columns:repeat(11,1fr);border-top:1px solid var(--line)}
+  .ruler span{font-size:10.5px;font-weight:400;color:#5F6E7D;text-align:center;
+    border-right:1px solid rgba(140,158,176,.65);line-height:22px}
+  .ruler span:last-child{border-right:0}
+  .voucher tbody tr{height:46px}
+  .voucher tbody td{padding:0 10px;font-size:14px}
+  .voucher tbody td.num{text-align:right;padding-right:12px;font-variant-numeric:tabular-nums}
+  .voucher tbody td.op{text-align:center;color:#8A97A3;font-size:14px}
+  .acc{position:relative;display:flex;flex-direction:column;justify-content:center;gap:1px;padding-right:16px}
+  .acc .line{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .acc .code{font-size:13px;color:#5B6773;margin-right:6px}
+  .acc .caret{position:absolute;right:0;top:50%;transform:translateY(-50%);color:#8A97A3;font-size:11px}
+  .acc .req{font-size:11px;color:var(--muted)}
+  .aux{font-size:12px;color:var(--muted)}
+  .aux.warn{color:var(--amber)}
+  .sum{font-size:14px}
+  .placeholder{color:#9AA7B2}
+  .blank td{background:#FCFDFD}
+  .blank .sum{color:#9AA7B2}
+  .focus{outline:2px solid var(--accent);outline-offset:-2px}
+
+  .voucher tfoot td{background:#F8FAFC;height:42px;padding:0 10px;font-size:14px;font-weight:600}
+  .voucher tfoot td.num{text-align:right;padding-right:12px;font-variant-numeric:tabular-nums}
+  .voucher tfoot td.total{font-weight:600}
+
+  .balance{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 2px 0}
+  .pill{border:1px solid #86C9A6;background:var(--green-soft);color:var(--green);border-radius:999px;
+    font-size:12px;font-weight:600;padding:4px 10px}
+  .words{font-size:12px;color:#4B5A69}
+  .count{margin-left:auto;font-size:12px;color:var(--muted)}
+
+  .sign{display:flex;justify-content:space-between;border-top:1px dashed #D6DEE6;margin-top:12px;padding-top:9px;
+    font-size:12px;color:var(--muted)}
+
+  .note{font-size:12px;color:var(--muted);margin:10px 2px 0;line-height:1.7}
+  .note b{color:#4B5A69;font-weight:600}
+  .back{font-size:13px;color:var(--muted);text-decoration:none;margin-right:4px}
+</style>
+</head>
+<body>
+<header class="appbar">
+  <div class="brand"><div class="mark">山</div>山海经信息</div>
+  <nav class="tabs"><span>街图</span><span>商汇</span><span>我的</span><span class="on">经营</span></nav>
+  <div class="account"><span>shjinfo</span><span class="icon">🛒</span><span class="icon">✉</span><span>退店</span></div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar">
+    <div class="side-title">经营导航</div>
+    <div class="side-search"><span>搜索功能</span><span>⌕</span></div>
+    <div class="side-group">▦&nbsp;&nbsp;店铺装修</div>
+    <div class="side-group">▤&nbsp;&nbsp;商品管理</div>
+    <div class="side-group">☰&nbsp;&nbsp;订单管理</div>
+    <div class="side-group active">￥&nbsp;&nbsp;财务管理</div>
+    <div class="side-sub">
+      <a href="#">进销存</a>
+      <a href="#">资产管理</a>
+      <a href="#" class="on">会计凭证</a>
+      <a href="#">后台费用</a>
+      <a href="#">财务服务</a>
+      <a href="#">内控合规</a>
+    </div>
+  </aside>
+
+  <main class="content">
+    <div class="page-head">
+      <a class="back" href="#">‹</a>
+      <h1>会计凭证</h1>
+      <div class="help">?</div>
+      <div class="period"><b>2026-12</b> · 期间开放 · 当前角色：店主</div>
+    </div>
+
+    <div class="toolbar">
+      <div class="title">填制凭证<span class="tag">尚未保存</span></div>
+      <div class="actions">
+        <button>＋ 插入分录</button>
+        <button class="ghost">返回凭证列表</button>
+        <button class="primary">保存草稿</button>
+      </div>
+    </div>
+
+    <p class="hint"><b>操作提示</b>　填写摘要后按 Enter 选择科目；借方和贷方只填一侧，另一侧自动清空；合计与大写金额随录入实时更新。</p>
+
+    <section class="paper">
+      <h2>记账凭证</h2>
+
+      <div class="meta">
+        <div class="field" style="min-width:210px">
+          <div class="label">凭证字号</div>
+          <div class="value">手工草稿 <span class="sub">过账后按期间编号</span></div>
+        </div>
+        <div class="field">
+          <div class="label">凭证日期</div>
+          <div class="date-box">2026-12-01 <span class="cal">▦</span></div>
+        </div>
+        <div class="field" style="min-width:190px">
+          <div class="label">原单资料</div>
+          <div class="value" style="font-size:13px;color:#5B6773">保存后可补，最多 5 份</div>
+        </div>
+        <div class="field">
+          <div class="label">凭证备注</div>
+          <div class="memo-box">选填，仅作本凭证说明</div>
+        </div>
+        <div class="field">
+          <div class="label">制单人</div>
+          <div class="value">店主</div>
+        </div>
+      </div>
+
+      <table class="voucher">
+        <colgroup>
+          <col class="c-sum"><col class="c-acc"><col class="c-aux"><col class="c-debit"><col class="c-credit"><col class="c-op">
+        </colgroup>
+        <thead>
+          <tr>
+            <th rowspan="2">摘要</th>
+            <th rowspan="2">会计科目</th>
+            <th rowspan="2">辅助核算</th>
+            <th class="num">借方金额</th>
+            <th class="num">贷方金额</th>
+            <th class="op" rowspan="2"></th>
+          </tr>
+          <tr>
+            <th class="ruler-cell">
+              <div class="ruler"><span>亿</span><span>千</span><span>百</span><span>十</span><span>万</span><span>千</span><span>百</span><span>十</span><span>元</span><span>角</span><span>分</span></div>
+            </th>
+            <th class="ruler-cell">
+              <div class="ruler"><span>亿</span><span>千</span><span>百</span><span>十</span><span>万</span><span>千</span><span>百</span><span>十</span><span>元</span><span>角</span><span>分</span></div>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="sum">支付 12 月店铺水电费</td>
+            <td>
+              <div class="acc">
+                <span class="line"><span class="code">6602</span>管理费用<span class="caret">▾</span></span>
+                <span class="req">辅助：部门</span>
+              </div>
+            </td>
+            <td><span class="aux">部门（可选）</span></td>
+            <td class="num">860.00</td>
+            <td class="num"></td>
+            <td class="op">✕</td>
+          </tr>
+          <tr>
+            <td class="sum">支付 12 月店铺水电费</td>
+            <td>
+              <div class="acc">
+                <span class="line"><span class="code">1002</span>银行存款<span class="caret">▾</span></span>
+                <span class="req">辅助：资金账户</span>
+              </div>
+            </td>
+            <td><span class="aux">fund:3</span></td>
+            <td class="num"></td>
+            <td class="num">860.00</td>
+            <td class="op">✕</td>
+          </tr>
+          <tr class="blank">
+            <td class="sum"><span class="placeholder">填写业务摘要</span></td>
+            <td>
+              <div class="acc">
+                <span class="line placeholder">请选择科目<span class="caret">▾</span></span>
+              </div>
+            </td>
+            <td><span class="aux">—</span></td>
+            <td class="num"><span class="placeholder">0.00</span></td>
+            <td class="num"><span class="placeholder">0.00</span></td>
+            <td class="op">✕</td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr>
+            <td class="total">合计</td>
+            <td></td>
+            <td></td>
+            <td class="num total">860.00</td>
+            <td class="num total">860.00</td>
+            <td class="op"></td>
+          </tr>
+        </tfoot>
+      </table>
+
+      <div class="balance">
+        <span class="pill">借贷平衡</span>
+        <span class="words">合计人民币（大写）：捌佰陆拾元整</span>
+        <span class="count">共 2 条有效分录</span>
+      </div>
+
+      <div class="sign"><span>制单人：店主</span><span>草稿 · 未过账</span></div>
+    </section>
+
+    <p class="note"><b>保存只生成草稿，不会自动过账。</b>过账后生成凭证号并计入账簿；原单图片、PDF 在保存后从凭证详情补充。借贷不平、科目非明细或期间已结账时，保存会被拒绝并说明原因。</p>
+  </main>
+</div>
+</body>
+</html>

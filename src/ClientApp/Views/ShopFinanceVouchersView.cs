@@ -17,12 +17,14 @@ public sealed partial class ShopFinanceVouchersView : ShopAccountingPage
         : base(service, direct, "shop-finance-vouchers", "会计凭证")
     {
         _voucherAi = service;
+        VoucherEntryCells.Register();
         ConfigureVoucherQuery();
     }
 
     protected override void ResetShop()
     {
         _closeCorrectionAi?.Invoke();_closeCorrectionAi=null;
+        CloseEntryPage();
         base.ResetShop();
         _source.Text = "";
         _status.SelectedIndex = 0;
@@ -44,7 +46,7 @@ public sealed partial class ShopFinanceVouchersView : ShopAccountingPage
         SetWriteNotice(Staff, 14);
         RenderVoucherList(result,period);
         if (CanWrite && period?.Status != 1)
-            Editor.Children.Add(Action("录入手工草稿", "VoucherNewDraft", ShowDraftAsync));
+            Editor.Children.Add(Action("填制凭证", "VoucherNewDraft", ShowVoucherEntryAsync));
 
         PageResult(pageIndex, result.Total);
     }
@@ -56,58 +58,6 @@ public sealed partial class ShopFinanceVouchersView : ShopAccountingPage
         await AddCorrectionActionsAsync(voucher,token);
         if(CanWrite)await AddVoucherActionsAsync(voucher.Header,token);
         await ShowDetailAsync(token);
-    }
-
-    private async Task ShowDraftAsync(CancellationToken ct)
-    {
-        var accounts = await Get<ShopAccountingAccount[]>(Root + "/accounts", ct);
-        ct.ThrowIfCancellationRequested();
-        Detail.Children.Clear();
-        var date = new DatePicker { Date = Month.ToDateTime(TimeOnly.MinValue), MinimumDate = Month.ToDateTime(TimeOnly.MinValue), MaximumDate = End.ToDateTime(TimeOnly.MinValue) };
-        var memo = new Entry { AutomationId = "VoucherDraftMemo" };
-        var rows = new VerticalStackLayout { Spacing = 8 };
-        var lines = new List<JournalLine>();
-        void Add()
-        {
-            var line = new JournalLine(accounts, true);
-            lines.Add(line);
-            rows.Children.Add(line.Layout);
-            line.Layout.Children.Add(Action("移除此行", "VoucherRemoveLine", _ =>
-            {
-                lines.Remove(line);
-                rows.Children.Remove(line.Layout);
-                return Task.CompletedTask;
-            }));
-        }
-        Add();
-        Add();
-        Detail.Children.Add(Heading("手工凭证草稿"));
-        Detail.Children.Add(Pair(Field("凭证日期", date), Field("备注", memo)));
-        AddHelp(Detail, HelpKeys.VoucherDate);
-        AddHelp(Detail, HelpKeys.Auxiliary);
-        Detail.Children.Add(rows);
-        Detail.Children.Add(Action("添加凭证行", "VoucherAddLine", _ => { Add(); return Task.CompletedTask; }));
-        Detail.Children.Add(Action("保存草稿", "VoucherSaveDraft", async token =>
-        {
-            var entries = lines.Select(line => line.Voucher()).ToArray();
-            if (entries.Length < 2 || entries.Sum(line => line.Debit) != entries.Sum(line => line.Credit))
-                throw new HelpValidationException(HelpKeys.VoucherUnbalanced, "凭证借贷不平，至少需要两行，且借贷合计应相等。");
-            if (date.Date is not DateTime voucherDate)
-                throw new FormatException("请选择凭证日期。");
-            var input = new ShopVoucherDraft(Guid.Empty, DateOnly.FromDateTime(voucherDate), entries, Clean(memo));
-            var fingerprint = ShopRegistrationService.OperationFingerprint(input);
-            if (_draftFingerprint != fingerprint)
-            {
-                _draftFingerprint = fingerprint;
-                _draftKey = Guid.NewGuid();
-            }
-            await Post<ShopVoucherDraft, ShopVoucherDetail>(Root + "/vouchers", input with { VoucherKey = _draftKey }, null, token);
-            token.ThrowIfCancellationRequested();
-            _draftFingerprint = null;
-            await RefreshAsync(token);
-            Message("草稿已保存。");
-        }));
-        await ShowDetailAsync(ct);
     }
 
     private async Task AddVoucherActionsAsync(ShopVoucherHeader header, CancellationToken ct)

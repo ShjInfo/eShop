@@ -1,0 +1,13 @@
+ClientApp Windows Debug build, 2026-12-01
+Command: pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build-WindowsClient.ps1
+Result: 0 warnings, 0 errors
+Output: C:\Users\Administrator\AppData\Local\Jieshanghui\ClientAppDev\windows-debug\ClientApp.exe
+
+Unit tests (net10.0 test host):
+Command: tests\ClientApp.UnitTests\bin\Debug\net10.0\ClientApp.UnitTests.exe (TEMP redirected to the workspace)
+Total 865, passed 858, failed 7 (pre-existing navigation / JSON context assertions unrelated to vouchers)
+VoucherEntryAmountTests: 18 passed, 0 failed
+
+Android Debug build, 2026-12-01
+Command: dotnet build src\ClientApp\ClientApp.csproj -c Debug -f net10.0-android -p:TargetFrameworks=net10.0-android
+Result: 0 errors, 3 existing XA4301 duplicate native library warnings

@@ -1,0 +1,76 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+已为 D:\netmaui\eShop\tests\ClientApp.UnitTests\bin\Debug\net10.0\ClientApp.UnitTests.dll 启用测试并行化(Workers: 16，Scope: MethodLevel)
+失败 SystemMaintenanceGroupsExistingRoutesAndRevealsSearchAndCurrentPage (39ms)
+  CollectionAssert.AreEqual 失败。不同数量的元素。
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.CollectionAssert.AreEqual(ICollection expected, ICollection actual, String message) 位于 /_/src/TestFramework/TestFramework/Assertions/CollectionAssert.cs:819
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.CollectionAssert.AreEqual(ICollection expected, ICollection actual) 位于 /_/src/TestFramework/TestFramework/Assertions/CollectionAssert.cs:788
+    在 ClientApp.UnitTests.ViewModels.AdminNavigationViewModelTests.SystemMaintenanceGroupsExistingRoutesAndRevealsSearchAndCurrentPage() 位于 D:\netmaui\eShop\tests\ClientApp.UnitTests\ViewModels\AdminNavigationViewModelTests.cs:179
+    在 System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+    在 System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+失败 SearchFiltersPermittedItemsAndSelectionChangesOnePanel (37ms)
+  CollectionAssert.AreEquivalent 失败。集合中元素的数量不匹配。应为: <11>，实际为: <12>。
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.CollectionAssert.AreEquivalent[T](IEnumerable`1 expected, IEnumerable`1 actual, IEqualityComparer`1 comparer, String message) 位于 /_/src/TestFramework/TestFramework/Assertions/CollectionAssert.cs:503
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.CollectionAssert.AreEquivalent(ICollection expected, ICollection actual) 位于 /_/src/TestFramework/TestFramework/Assertions/CollectionAssert.cs:387
+    在 ClientApp.UnitTests.ViewModels.AdminNavigationViewModelTests.SearchFiltersPermittedItemsAndSelectionChangesOnePanel() 位于 D:\netmaui\eShop\tests\ClientApp.UnitTests\ViewModels\AdminNavigationViewModelTests.cs:320
+    在 System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+    在 System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+失败 DetailCartActionUsesCapturedShopAndRejectsLaterShopChanges (10ms)
+  Assert.AreEqual 失败。应为: <(//Main/Profile, 0)>，实际为: <(CustomerCart, 0)>。‘expected’表达式:‘("//Main/Profile", 0)’,‘actual’表达式:‘routes.Last()’。
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:665
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:492
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:405
+    在 ClientApp.UnitTests.ViewModels.CatalogShopModeTests.DetailCartActionUsesCapturedShopAndRejectsLaterShopChanges() 位于 D:\netmaui\eShop\tests\ClientApp.UnitTests\ViewModels\CatalogShopModeTests.cs:323
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+失败 ProductionJsonContextKeepsLegacyDefaultsAndRoundTripsExtendedContract (269ms)
+  CollectionAssert.AreEquivalent 失败。集合中元素的数量不匹配。应为: <20>，实际为: <21>。
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.CollectionAssert.AreEquivalent[T](IEnumerable`1 expected, IEnumerable`1 actual, IEqualityComparer`1 comparer, String message) 位于 /_/src/TestFramework/TestFramework/Assertions/CollectionAssert.cs:503
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.CollectionAssert.AreEquivalent(ICollection expected, ICollection actual) 位于 /_/src/TestFramework/TestFramework/Assertions/CollectionAssert.cs:387
+    在 ClientApp.UnitTests.ShopDirectoryEntryTests.ProductionJsonContextKeepsLegacyDefaultsAndRoundTripsExtendedContract() 位于 D:\netmaui\eShop\tests\ClientApp.UnitTests\ShopDirectoryEntryTests.cs:45
+    在 System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+    在 System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+失败 GuestSeesShopAndLoginHintWithoutReadingCustomerOrdersOrCoupons (1ms)
+  测试方法 ClientApp.UnitTests.ViewModels.ShopCustomerViewModelTests。GuestSeesShopAndLoginHintWithoutReadingCustomerOrdersOrCoupons 引发了异常: 
+  System.NotSupportedException: GetPublicStoreDirectoryEntryAsync
+    在 ClientApp.UnitTests.ViewModels.ShopCustomerViewModelTests.Double.Invoke(MethodInfo method, Object[] args) 位于 D:\netmaui\eShop\tests\ClientApp.UnitTests\ViewModels\ShopCustomerViewModelTests.cs:218
+    在 generatedProxy_10.GetPublicStoreDirectoryEntryAsync(Int32, CancellationToken)
+    在 eShop.ClientApp.Services.Shops.ShopContext.SetShopAsync(Int32 shopId) 位于 D:\netmaui\eShop\src\ClientApp\Services\Shops\IShopContext.cs:52
+    在 ClientApp.UnitTests.ViewModels.ShopCustomerViewModelTests.GuestSeesShopAndLoginHintWithoutReadingCustomerOrdersOrCoupons() 位于 D:\netmaui\eShop\tests\ClientApp.UnitTests\ViewModels\ShopCustomerViewModelTests.cs:81
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+    
+失败 WorkspaceCartCommandOpensMyCartAndRetainsItsStore (3ms)
+  Assert.AreEqual 失败。字符串长度应为 14，但为 12。 ‘expected’表达式:‘"//Main/Profile"’,‘actual’表达式:‘navigation.Route’。
+  应为:  "//Main/Profile"
+  但却是: "CustomerCart"
+  ------^
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:665
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:492
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:405
+    在 ClientApp.UnitTests.ViewModels.StoreCheckoutTests.WorkspaceCartCommandOpensMyCartAndRetainsItsStore() 位于 D:\netmaui\eShop\tests\ClientApp.UnitTests\ViewModels\StoreCheckoutTests.cs:225
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+失败 ProfileOrdersAndCartHaveSeparateDestinations (3ms)
+  Assert.AreEqual 失败。字符串长度应为 14，但为 12。 ‘expected’表达式:‘"//Main/Profile"’,‘actual’表达式:‘navigation.Route’。
+  应为:  "//Main/Profile"
+  但却是: "CustomerCart"
+  ------^
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:665
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:492
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:405
+    在 ClientApp.UnitTests.ViewModels.StoreCheckoutTests.ProfileOrdersAndCartHaveSeparateDestinations() 位于 D:\netmaui\eShop\tests\ClientApp.UnitTests\ViewModels\StoreCheckoutTests.cs:209
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+[+806/x7/?0] ClientApp.UnitTests.dll (net10.0|x64) - 正在运行 4 测试 (3s)
+
+[+819/x7/?0] ClientApp.UnitTests.dll (net10.0|x64) - MetadataPickersCombineWithPublicationSearchAndPaging (6s)
+
+[+820/x7/?0] ClientApp.UnitTests.dll (net10.0|x64) - PublicationPickerCombinesSearchPagingAndStatusChanges (9s)
+
+
+  生成的进程内文件项目:
+    - 用于测试 'ExportVerifiedDesignLayouts': D:\netmaui\eShop\tests\ClientApp.UnitTests\bin\Debug\net10.0\TestResults\Deploy_Administrator 20261201T114357_25000\In\receipt-design\receipt-80.json
+    - 用于测试 'ExportVerifiedDesignLayouts': D:\netmaui\eShop\tests\ClientApp.UnitTests\bin\Debug\net10.0\TestResults\Deploy_Administrator 20261201T114357_25000\In\receipt-design\receipt-58.json
+
+测试运行摘要: 失败! - D:\netmaui\eShop\tests\ClientApp.UnitTests\bin\Debug\net10.0\ClientApp.UnitTests.dll (net10.0|x64)
+  总计: 865
+  失败: 7
+  成功: 858
+  已跳过: 0
+  持续时间: 11s 068ms
