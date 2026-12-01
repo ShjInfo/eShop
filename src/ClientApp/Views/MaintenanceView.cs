@@ -34,14 +34,21 @@ public sealed class MaintenanceView : ContentPageBase
             if(!shell.CanMaintain){_body.Add(BusinessPageTypography.Body("当前账号没有维护权限。"));return;}
             if(shell.IsPlatformAdmin)
             {
-                _body.Add(Open("平台财务 · 总部支出凭证","PlatformExpenses"));
-                _body.Add(Open("小区财务 · 汇总","PlatformExpenses?scope=community"));
+                var opening = new VerticalStackLayout { Spacing = 8 };
+                opening.Add(BusinessPageTypography.Section("平台财务期初"));
+                var openingStatus = BusinessPageTypography.Body("正在读取期初状态…");
+                opening.Add(openingStatus);
+                var openFinance = Open("平台财务","PlatformExpenses");
+                opening.Add(openFinance);
+                _body.Add(opening);
                 var report=new PlatformFeeReportView(_service,ct,()=>_active&&_customers.IsCurrent(account));
                 _body.Add(report);
-                _body.Add(BusinessPageTypography.Body("管理平台店铺、客户、系统设置及小区团长任命。"));
+                _body.Add(BusinessPageTypography.Section("平台维护工作台"));
+                _body.Add(BusinessPageTypography.Body("已核验当前账号的平台管理员权限。"));
+                _body.Add(Open("小区财务","PlatformExpenses?scope=community"));
                 _body.Add(Open("平台日志","PlatformLogList"));
                 _body.Add(Open("小区管理","CommunityCaptainWorkspace?section="+Uri.EscapeDataString("辖区与任命")+"&mode=list"));
-                await report.LoadAsync();
+                await Task.WhenAll(report.LoadAsync(), LoadOpeningAsync(openingStatus, openFinance, account, ct));
             }
             else
             {
@@ -57,6 +64,28 @@ public sealed class MaintenanceView : ContentPageBase
         }
         catch(OperationCanceledException)when(ct.IsCancellationRequested){}
         catch(Exception e){if(_customers.IsCurrent(account))_body.Add(BusinessPageTypography.Body(e is ShopOperationsRequestException or InvalidOperationException?e.Message:"维护信息暂不可用，请重新打开。"));}
+    }
+    private async Task LoadOpeningAsync(Label status, Button open, CustomerContext.Scope account, CancellationToken ct)
+    {
+        try
+        {
+            var opening = await _service.ReadPlatformOpeningAsync(ct);
+            if (ct.IsCancellationRequested || !_customers.IsCurrent(account)) return;
+            status.Text = PlatformOpeningEditor.StatusText(opening, includeSubject: true);
+            open.Text = opening.Record switch
+            {
+                { Confirmed: true } => "查看确认记录与收费对账",
+                null => "开始办理平台期初",
+                _ => "继续办理平台期初"
+            };
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception error) when (error is InvalidOperationException or HttpRequestException or
+            System.Text.Json.JsonException or OperationCanceledException)
+        {
+            if (!ct.IsCancellationRequested && _customers.IsCurrent(account))
+                status.Text = "平台财务期初暂时无法读取，可打开平台财务重试。";
+        }
     }
     private void IdentityChanged()
     {if(_customers.IsCurrent(_account))return;_scope.Cancel();Dispatcher.Dispatch(()=>{_body.Clear();if(_host is {} host)host.ClearAccess();});}

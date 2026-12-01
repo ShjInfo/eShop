@@ -11,6 +11,7 @@ public sealed class PlatformExpensesView : ContentPageBase, IQueryAttributable
     private static readonly DateTime EarliestPayment = new(2000, 1, 1);
     private readonly ShopRegistrationService _service;
     private readonly CustomerContext _customers;
+    private readonly VerticalStackLayout _setup = new() { Spacing = 12 };
     private readonly VerticalStackLayout _results = new() { Spacing = 12 };
     private readonly Label _monthLabel = BusinessPageTypography.Section("");
     private readonly Label _status = BusinessPageTypography.Body("");
@@ -21,6 +22,7 @@ public sealed class PlatformExpensesView : ContentPageBase, IQueryAttributable
     private CancellationTokenSource _lifetime;
     private CustomerContext.Scope _account;
     private DateTime _month = CurrentMonth();
+    private int _voucherPage = 1;
     private bool _community;
     private bool _busy;
 
@@ -41,7 +43,7 @@ public sealed class PlatformExpensesView : ContentPageBase, IQueryAttributable
         }
         Content = new ScrollView
         {
-            Content = new VerticalStackLayout { Padding = 16, Spacing = 12, Children = { controls, _status, _results } }
+            Content = new VerticalStackLayout { Padding = 16, Spacing = 12, Children = { _status, _setup, controls, _results } }
         };
         AdminNavigationHost.WrapChild(this, "platform-expenses", true);
         _host = (AdminNavigationHost)Content;
@@ -64,7 +66,7 @@ public sealed class PlatformExpensesView : ContentPageBase, IQueryAttributable
         _account = _customers.Current.Scope;
         _customers.Changed += AccountChanged;
         _status.Text = "";
-        _host.SetPageHeader(Title, _community ? "责任中心" : "总部支出凭证");
+        _host.SetPageHeader(Title, _community ? "责任中心" : "平台主体账套");
         await MoveAsync(0);
     }
 
@@ -75,6 +77,7 @@ public sealed class PlatformExpensesView : ContentPageBase, IQueryAttributable
         _lifetime?.Dispose();
         _lifetime = null;
         _busy = false;
+        _setup.Clear();
         _results.Clear();
         base.OnDisappearing();
     }
@@ -86,6 +89,7 @@ public sealed class PlatformExpensesView : ContentPageBase, IQueryAttributable
         Dispatcher.Dispatch(() =>
         {
             if (_customers.IsCurrent(_account)) return;
+            _setup.Clear();
             _results.Clear();
             _status.Text = "账号已切换，请重新打开财务页面。";
             _host.ClearAccess();
@@ -110,6 +114,8 @@ public sealed class PlatformExpensesView : ContentPageBase, IQueryAttributable
         var target = _month.AddMonths(offset);
         if (target < EarliestPayment || target > CurrentMonth()) return;
         _month = target;
+        if (offset != 0) _voucherPage = 1;
+        _setup.Clear();
         _results.Clear();
         await RunAsync(LoadAsync, "正在读取财务凭证…");
     }
@@ -123,6 +129,7 @@ public sealed class PlatformExpensesView : ContentPageBase, IQueryAttributable
         if (!IsCurrent(ct)) return;
         if (Shell.Current is not AppShell active || !(_community ? active.CanMaintain : active.IsPlatformAdmin))
         {
+            _setup.Clear();
             _results.Clear();
             _status.Text = "当前账号没有该财务权限。";
             return;
@@ -135,31 +142,155 @@ public sealed class PlatformExpensesView : ContentPageBase, IQueryAttributable
             RenderDistricts(report);
             return;
         }
-        var header = await _service.ReadPlatformExpenseAccountsAsync(ct);
-        var book = await _service.ReadHeadquartersExpensesAsync(month, ct);
+        var accounting = _service.ReadPlatformAccountingAsync(month, _voucherPage, ct);
+        var opening = _service.ReadPlatformOpeningAsync(ct);
+        var expenses = _service.ReadHeadquartersExpensesAsync(month, ct);
+        await Task.WhenAll(accounting, opening, expenses);
         if (!IsCurrent(ct)) return;
+        _setup.Clear();
         _results.Clear();
-        RenderHeadquarters(header, book);
+        RenderHeadquarters(await accounting, await opening, await expenses);
     }
 
-    private void RenderHeadquarters(PlatformFeeAccountingHeader header, PlatformExpenseBook book)
+    private void RenderHeadquarters(PlatformFeeAccountingReport report, PlatformOpeningStatus opening, PlatformExpenseBook book)
     {
-        _results.Add(BusinessPageTypography.Section("总部支出凭证"));
-        _results.Add(BusinessPageTypography.Body($"总部当月已付支出 {Money(book.Total)} 元"));
+        var header = report.Header;
+        _setup.Add(BusinessPageTypography.Section("1. 哪家公司作为签约主体？"));
         if (header.LegalName is null)
         {
-            _results.Add(BusinessPageTypography.Body("请先按实际签约资料确认总部签约公司。"));
-            _results.Add(AccountForm("确认签约主体", "实际签约公司全称", 160,
+            _setup.Add(BusinessPageTypography.Body("待确认。请按实际签约资料填写公司全称。"));
+            _setup.Add(AccountForm("确认签约主体", "实际签约公司全称", 160,
                 (value, ct) => _service.RegisterHeadquartersExpenseAccountAsync(new(value, null), ct)));
         }
+        else _setup.Add(BusinessPageTypography.Body($"已确认 · {header.LegalName}"));
+
+        _setup.Add(BusinessPageTypography.Section("2. 用哪个银行账户收款？"));
+        if (header.LegalName is null)
+            _setup.Add(BusinessPageTypography.Body("先确认签约主体，再登记该公司的实际收付款账户。"));
         else
         {
-            if (header.BankAccounts.Length > 0) _results.Add(ExpenseForm("hq", "总部", header.BankAccounts));
-            else _results.Add(BusinessPageTypography.Body("请先登记总部实际付款账户。"));
-            _results.Add(AccountForm("登记总部银行账户", "开户行简称和账户尾号", 80,
+            _setup.Add(BusinessPageTypography.Body(header.BankAccounts.Length == 0
+                ? "请登记总部实际收付款账户。"
+                : $"已登记 {header.BankAccounts.Length} 个总部银行账户"));
+            foreach (var bank in header.BankAccounts) _setup.Add(BusinessPageTypography.Body(bank.Label));
+            _setup.Add(AccountForm("登记总部银行账户", "开户行简称和账户尾号", 80,
                 (value, ct) => _service.RegisterHeadquartersExpenseAccountAsync(new(header.LegalName, value), ct)));
         }
+
+        _setup.Add(BusinessPageTypography.Section("3. 开账日和期初余额核对好了吗？"));
+        _setup.Add(PlatformOpeningEditor.Create(opening, Today(), input => input.Confirm
+            ? ConfirmAsync("确认财务期初", "请核对余额实际来源、完整性与开账日期。确认后期初记录不能覆盖。",
+                ct => _service.SavePlatformOpeningAsync(input, ct))
+            : SaveOpeningDraftAsync(input)));
+        _setup.Add(BusinessPageTypography.Section("4. 所选月份的收费和到账对得上吗？"));
+
+        _results.Add(BusinessPageTypography.Section("总部支出凭证"));
+        _results.Add(BusinessPageTypography.Body($"总部当月已付支出 {Money(book.Total)} 元"));
+        if (header.BankAccounts.Length > 0) _results.Add(ExpenseForm("hq", "总部", header.BankAccounts));
+        else _results.Add(BusinessPageTypography.Body("请先在第 2 步登记总部实际付款账户。"));
         AddExpenseRows(book.RecentExpenses);
+        AddAccounting(report);
+    }
+
+    private async Task SaveOpeningDraftAsync(PlatformOpeningInput input)
+    {
+        if (_busy || _lifetime is null || !IsCurrent(_lifetime.Token)) return;
+        await RunAsync(async ct =>
+        {
+            await _service.SavePlatformOpeningAsync(input, ct);
+            if (!IsCurrent(ct)) return;
+            _status.Text = "期初草稿已保存。";
+            await LoadAsync(ct);
+        }, "正在保存草稿…");
+    }
+
+    private void AddAccounting(PlatformFeeAccountingReport report)
+    {
+        var totals = report.Totals;
+        var balanced = totals.Discrepancies == 0 &&
+            totals.LedgerBalance == totals.Outstanding - totals.CustomerCredit + totals.GroupBuyingOutstanding;
+        _results.Add(BusinessPageTypography.Section("交易服务费与工具费对账"));
+        _results.Add(BusinessPageTypography.Body(balanced
+            ? "收费单据与账套凭证金额一致。"
+            : "凭证与账单金额或余额有差异，请核对。"));
+        _results.Add(BusinessPageTypography.Body(
+            $"应收 {Money(totals.Receivable)} 元 · 实收 {Money(totals.Received)} 元 · 未收 {Money(totals.Outstanding)} 元"));
+        if (totals.CustomerCredit > 0)
+            _results.Add(BusinessPageTypography.Body($"商户贷方余额 {Money(totals.CustomerCredit)} 元"));
+        if (totals.LegacyReceipts > 0)
+            _results.Add(BusinessPageTypography.Body($"有 {totals.LegacyReceipts} 笔历史到账待归集银行账户。"));
+        _results.Add(BusinessPageTypography.Section("集采服务费"));
+        _results.Add(BusinessPageTypography.Body(
+            $"应收 {Money(totals.GroupBuyingReceivable)} 元 · 实收 {Money(totals.GroupBuyingReceived)} 元 · 未收 {Money(totals.GroupBuyingOutstanding)} 元"));
+        _results.Add(BusinessPageTypography.Section("收费及核销科目汇总"));
+        _results.Add(BusinessPageTypography.Body($"应收账款净余额（含集采服务费） {Money(totals.LedgerBalance)} 元"));
+        foreach (var account in report.Accounts)
+            _results.Add(BusinessPageTypography.Body(
+                $"{account.Code} {account.Name} · 借 {Money(account.Debit)} 元 · 贷 {Money(account.Credit)} 元"));
+        if (report.Accounts.Length > 0)
+            _results.Add(BusinessPageTypography.Section(
+                $"合计 · 借 {Money(report.Accounts.Sum(a => a.Debit))} 元 · 贷 {Money(report.Accounts.Sum(a => a.Credit))} 元"));
+        _results.Add(BusinessPageTypography.Section("收费与核销凭证"));
+        if (report.Vouchers.Length == 0)
+            _results.Add(BusinessPageTypography.Body("所选范围暂无凭证。"));
+        foreach (var voucher in report.Vouchers)
+        {
+            var isBill = voucher.Kind == "bill";
+            var amount = isBill ? voucher.TransactionFee + voucher.ToolFee + voucher.GroupBuyingFee : voucher.CashAmount;
+            var reason = voucher.CampaignId.HasValue ? "集采服务费" : "平台收费";
+            _results.Add(BusinessPageTypography.Body(
+                $"PFV-{voucher.Id} · {voucher.PostingDate:yyyy-MM-dd} · {voucher.ShopName}\n" +
+                $"{reason}{(isBill ? "出账" : "核销")} {Money(amount)} 元 · {voucher.Reference}"));
+            if (voucher.CampaignId is { } campaign && voucher.GroupBuyingOutstanding is > 0 && report.Header.BankAccounts.Length > 0)
+                _results.Add(GroupReceiptForm(voucher, campaign, report.Header.BankAccounts));
+        }
+        if (_voucherPage > 1)
+        {
+            var previous = Action("上一页凭证");
+            previous.Clicked += async (_, _) => await MoveVoucherPageAsync(-1);
+            _results.Add(previous);
+        }
+        if (report.HasNextPage)
+        {
+            var next = Action("下一页凭证");
+            next.Clicked += async (_, _) => await MoveVoucherPageAsync(1);
+            _results.Add(next);
+        }
+    }
+
+    private async Task MoveVoucherPageAsync(int offset)
+    {
+        if (_busy || _lifetime is null || !IsCurrent(_lifetime.Token)) return;
+        _voucherPage += offset;
+        await MoveAsync(0);
+    }
+
+    private View GroupReceiptForm(PlatformFeeVoucher voucher, long campaign, PlatformFeeBankAccount[] banks)
+    {
+        var picker = new Picker { Title = "选择实际收款账户", ItemsSource = banks.Select(b => b.Label).ToArray() };
+        var first = voucher.PostingDate.ToDateTime(TimeOnly.MinValue);
+        var date = new DatePicker { MinimumDate = first, MaximumDate = Today(), Date = Today() };
+        var reference = new Entry { Placeholder = "银行到账流水编号", MaxLength = 200 };
+        var amount = new Entry { Placeholder = "实收金额（元）", Keyboard = Keyboard.Numeric };
+        var save = Action("核对并核销");
+        save.Clicked += async (_, _) =>
+        {
+            var number = reference.Text?.Trim();
+            if (picker.SelectedIndex < 0 || date.Date is not { } received || string.IsNullOrEmpty(number) ||
+                !PlatformOpeningEditor.TryReadAmount(amount.Text, false, out var paid) || paid <= 0 ||
+                paid > voucher.GroupBuyingOutstanding)
+            {
+                _status.Text = "请核对到账账户、日期、流水号和金额，核销不得超过未收金额。";
+                return;
+            }
+            var bank = banks[picker.SelectedIndex];
+            await ConfirmAsync("核对集采到账",
+                $"{voucher.ShopName} · {voucher.Reference}\n{received:yyyy-MM-dd} · {bank.Label} · {number}\n核销 {Money(paid)} 元",
+                ct => _service.RecordPlatformGroupBuyingReceiptAsync(campaign, voucher.ShopId,
+                    new(number, paid, DateOnly.FromDateTime(received), bank.Id), ct));
+        };
+        return Disclosure($"核销 {voucher.ShopName} 集采账单 · 未收 {Money(voucher.GroupBuyingOutstanding.GetValueOrDefault())} 元",
+            picker, BusinessPageTypography.Body("实际到账日期"), date, reference, amount, save);
     }
 
     private void RenderDistricts(PlatformResponsibilityReport report)

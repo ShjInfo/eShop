@@ -14,8 +14,20 @@ public sealed partial class ShopRegistrationService
         SendAsync(HttpMethod.Get, "?month=" + Uri.EscapeDataString(month), null,
             PlatformFeeReportJson.Default.PlatformFeeReport, ct, "api/platform/fee-report");
 
-    internal Task<PlatformFeeAccountingHeader> ReadPlatformExpenseAccountsAsync(CancellationToken ct) =>
-        SendAsync(HttpMethod.Get, "/header", null, PlatformFeeReportJson.Default.PlatformFeeAccountingHeader, ct, AccountingRoot);
+    internal Task<PlatformOpeningStatus> ReadPlatformOpeningAsync(CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, "/opening", null, PlatformFeeReportJson.Default.PlatformOpeningStatus, ct, AccountingRoot);
+
+    internal Task SavePlatformOpeningAsync(PlatformOpeningInput input, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, "/opening", JsonContent.Create(input, PlatformFeeReportJson.Default.PlatformOpeningInput),
+            PlatformFeeReportJson.Default.Object, ct, AccountingRoot);
+
+    internal Task<PlatformFeeAccountingReport> ReadPlatformAccountingAsync(string month, int page, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, FormattableString.Invariant($"?month={Uri.EscapeDataString(month)}&page={page}"), null,
+            PlatformFeeReportJson.Default.PlatformFeeAccountingReport, ct, AccountingRoot);
+
+    internal Task RecordPlatformGroupBuyingReceiptAsync(long campaignId, int shopId, PlatformFeeReceipt input, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, FormattableString.Invariant($"/group-buying/{campaignId}/{shopId}/receipt"),
+            JsonContent.Create(input, PlatformFeeReportJson.Default.PlatformFeeReceipt), PlatformFeeReportJson.Default.Object, ct, AccountingRoot);
 
     internal Task<PlatformExpenseBook> ReadHeadquartersExpensesAsync(string month, CancellationToken ct) =>
         SendAsync(HttpMethod.Get, "/expenses/headquarters?month=" + Uri.EscapeDataString(month), null,
@@ -40,7 +52,10 @@ public sealed partial class ShopRegistrationService
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(PlatformFeeReport))]
-[JsonSerializable(typeof(PlatformFeeAccountingHeader))]
+[JsonSerializable(typeof(PlatformFeeAccountingReport))]
+[JsonSerializable(typeof(PlatformOpeningStatus))]
+[JsonSerializable(typeof(PlatformOpeningInput))]
+[JsonSerializable(typeof(PlatformFeeReceipt))]
 [JsonSerializable(typeof(PlatformExpenseBook))]
 [JsonSerializable(typeof(PlatformResponsibilityReport))]
 [JsonSerializable(typeof(PlatformFeeAccountingSetup))]
