@@ -1,0 +1,87 @@
+Window: "街商汇 · 正式 Catalog 验收", App: ClientApp.exe.
+	0 window (窗口) 街商汇 · 正式 Catalog 验收 Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				1170 text (文本) 街商汇 · 正式 Catalog 验收 ID: AppTitle
+				24 custom (自定义)
+					1171 button (按钮) 返回 ID: NavigationViewBackButton
+					38 custom (自定义)
+						551 pane (窗格)
+							552 group (组) ID: TopNavMenuItemsHost
+								553 tab item (选项卡项目) (selectable) MAP ID: navViewItem
+								554 tab item (选项卡项目) (selectable) CATALOG ID: navViewItem
+								555 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								605 tab item (选项卡项目) (selectable) 经营 ID: navViewItem
+						556 group (组) ID: TopFooterMenuItemsHost
+						1172 custom (自定义)
+							1173 pane (窗格)
+								1174 pane (窗格)
+									1175 pane (窗格)
+										1176 button (按钮) 返回商品列表
+											1177 image (图像)
+										1178 pane (窗格)
+											1179 image (图像) 所属店铺 Logo
+										1180 text (文本) 商品所属店铺
+										1181 text (文本) shjinfo
+										1182 pane (窗格)
+											1183 button (按钮) 本店购物车
+												1184 image (图像)
+									1185 pane (窗格)
+										1186 pane (窗格)
+											1187 pane (窗格)
+												1188 image (图像)
+											1189 text (文本) A店验收商品
+											1190 text (文本)
+											1191 text (文本) Take navigation to the next level with the Solstix Adventurer GPS Watch. This sleek and durable watch, in midnight blue, features a built-in GPS, altimeter, and compass, allowing you to track your routes and monitor your progress. With multiple sport modes, it's the ideal companion for outdoor enthusiasts.
+											1192 pane (窗格)
+												1193 text (文本) CNY ¥199.99
+												1194 text (文本) 售价
+											1195 button (按钮) 加入购物车
+											1196 pane (窗格)
+												1197 text (文本)
+												1198 pane (窗格)
+													1199 text (文本) ★★★★★
+													1200 text (文本) 未开放评分
+												1201 text (文本) 促销活动详情
+												1202 pane (窗格)
+													1203 pane (窗格)
+														1204 text (文本) 券 · 优惠券
+														1205 text (文本) 本商品允许使用符合条件的优惠券。券码、适用条件与最终优惠金额以结算确认为准。
+													1206 pane (窗格)
+														1207 text (文本) 价格与参与说明
+														1208 text (文本) 基础价／满件阶梯价 → 规格及属性组合加减价 → 有效期内限折、直降或免单 → 适用优惠券。最终金额以服务端购物车和结算确认为准。尝、奖按店铺公布规则参与，当前页面不执行延期扣款或自动抽奖发奖。
+		18 title bar (标题栏) (settable, string) Value: 街商汇 · 正式 Catalog 验收
+			19 menu bar (菜单栏) 系统 ID: MenuBar
+				20 menu item (菜单项目) 系统
+			21 button (按钮) 最小化
+			22 button (按钮) 最大化
+			23 button (按钮) 关闭
+
+Document text: ```
+
+MAP
+
+CATALOG
+
+我的
+
+经营
+验收 A 店
+shjinfo
+A店验收商品
+Take navigation to the next level with the Solstix Adventurer GPS Watch. This sleek and durable watch, in midnight blue, features a built-in GPS, altimeter, and compass, allowing you to track your routes and monitor your progress. With multiple sport modes, it's the ideal companion for outdoor enthusiasts.
+CNY ¥199.99
+售价
+★★★★★
+未开放评分
+促销活动详情
+券 · 优惠券
+本商品允许使用符合条件的优惠券。券码、适用条件与最终优惠金额以结算确认为准。
+价格与参与说明
+基础价／满件阶梯价 → 规格及属性组合加减价 → 有效期内限折、直降或免单 → 适用优惠券。最终金额以服务端购物车和结算确认为准。尝、奖按店铺公布规则参与，当前页面不执行延期扣款或自动抽奖发奖。
+```

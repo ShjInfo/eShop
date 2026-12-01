@@ -1,0 +1,17 @@
+[
+  {
+    "Name": "OneNote (Desktop)",
+    "DriverName": "Send to Microsoft OneNote 16 Driver",
+    "PortName": "nul:"
+  },
+  {
+    "Name": "Microsoft Print to PDF",
+    "DriverName": "Microsoft Print To PDF",
+    "PortName": "PORTPROMPT:"
+  },
+  {
+    "Name": "Brother DCP-7057",
+    "DriverName": "Brother Laser Type1 Class Driver",
+    "PortName": "USB001"
+  }
+]

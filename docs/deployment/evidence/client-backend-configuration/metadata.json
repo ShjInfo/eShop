@@ -1,0 +1,12 @@
+{
+  "Repository": "D:\\netmaui\\eShop",
+  "ProcessId": 55696,
+  "ExecutablePath": "D:\\netmaui\\eshop\\artifacts\\windows-guest-map\\bin\\clientapp\\debug_net10.0-windows10.0.19041.0_win-x64\\clientapp.exe",
+  "RecordedAtUtc": "2026-11-20T14:32:53.8993339+00:00",
+  "AssemblySha256": "D68AE374D34CD0D0A28A425276C3FDEE9070406BDA5258877C9491856AED30FC",
+  "Identity": "https://localhost:5243",
+  "Gateway": "http://127.0.0.1:11632",
+  "Basket": "http://localhost:5221",
+  "ClientTestsPassed": 570,
+  "ReleaseConfigurationTestsPassed": 13
+}

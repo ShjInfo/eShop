@@ -1,0 +1,9 @@
+{
+  "Repository": "D:\\netmaui\\eShop",
+  "ProcessId": 63644,
+  "ExecutablePath": "D:\\netmaui\\eshop\\artifacts\\windows-guest-map\\bin\\clientapp\\debug_net10.0-windows10.0.19041.0_win-x64\\clientapp.exe",
+  "RecordedAtUtc": "2026-11-20T22:37:54.6194067+00:00",
+  "ShopId": 1,
+  "Owner": "shjinfo",
+  "Scenario": "Demo products seeded; owner management list visible; POS blocked pending inventory opening"
+}

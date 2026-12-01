@@ -1,0 +1,57 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (3s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (6s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (9s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (12s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (15s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (18s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (21s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (24s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (27s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (30s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (33s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (36s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (39s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (42s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (45s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (48s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (51s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (54s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (57s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (1m 00s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (1m 03s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (1m 06s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - TaskCouponsCheckInQuotaPaymentProgressAndWalletIsolation (1m 09s)
+
+
+  生成的进程内文件项目:
+    - D:\netmaui\eShop\artifacts\shop-wallet-task-results\Administrator_DESKTOP-MP3RLIK_2026-11-20_10_26_32.4555378.trx
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\shop-promotions-platform-tests\bin\Shop.FunctionalTests\debug\Shop.FunctionalTests.dll (net10.0|x64)
+  总计: 1
+  失败: 0
+  成功: 1
+  已跳过: 0
+  持续时间: 1m 11s 617ms

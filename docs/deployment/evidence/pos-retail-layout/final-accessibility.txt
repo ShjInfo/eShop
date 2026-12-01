@@ -1,0 +1,111 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) ID: AppTitle
+				9 custom (自定义)
+					27 custom (自定义)
+						127 custom (自定义)
+							128 pane (窗格)
+								129 custom (自定义)
+									130 pane (窗格)
+										648 pane (窗格)
+											140 custom (自定义)
+												141 pane (窗格)
+													142 pane (窗格)
+														143 pane (窗格)
+														201 custom (自定义)
+															444 pane (窗格)
+																445 pane (窗格)
+																	446 pane (窗格)
+																		205 combo box (组合框) ID: PosTerminal
+																		206 text (文本) 营业中 · 班次 #1 ID: PosShiftStatus
+																		447 button (按钮) 班次管理 ID: PosGoToShift
+																		448 button (按钮) ↻ ID: PosRefresh
+																		449 button (按钮) 全视图 ID: PosFullView
+																	450 text (文本) 待传 0 · 待核对 0
+																	451 pane (窗格)
+																		452 button (按钮) 收银 ID: PosWorkspaceTab0
+																		453 button (按钮) 班次与交接 ID: PosWorkspaceTab1
+																		454 button (按钮) 小票与退货 ID: PosWorkspaceTab2
+																		455 button (按钮) 设备与工具 ID: PosWorkspaceTab3
+																456 pane (窗格)
+																	457 pane (窗格)
+																		458 pane (窗格)
+																			459 pane (窗格)
+																				460 pane (窗格)
+																					461 text (文本) 找商品
+																					222 text field (编辑) (settable, string) 找商品 ID: PosBarcode
+																				462 button (按钮) 查找 ID: PosFindProduct
+																			463 pane (窗格)
+																				464 button (按钮) 快捷商品 ID: PosBrowseProducts
+																				226 combo box (组合框) 当前结果分类 ID: PosCategory
+																			227 text (文本) 快捷商品最多显示 30 项；更多商品请按名称、货号或条码查找。 ID: PosScanStatus
+																			465 pane (窗格) ID: PosProductScroll
+																				229 pane (窗格)
+																					564 button (按钮) [演示]01 运动手表·日常购买 ¥199.99 ID: PosProduct2
+																					565 button (按钮) [演示]02 骑行头盔·选型调价 ¥129.90 ID: PosProduct3
+																					566 button (按钮) [演示]03 户外背包·满减 ¥200.00 ID: PosProduct4
+																					567 button (按钮) [演示]04 保暖外套·限折 ¥399.00 ID: PosProduct5
+																					568 button (按钮) [演示]05 运动手表·直降 ¥299.00 ID: PosProduct6
+																					569 button (按钮) [演示]06 体验头盔·免单 ¥99.00 ID: PosProduct7
+																					570 button (按钮) [演示]07 轻量背包·活动预告 ¥159.00 ID: PosProduct8
+																					571 button (按钮) [演示]08 户外外套·全优惠体验 ¥299.00 ID: PosProduct9
+																					572 button (按钮) [演示]09 骑行头盔·缺货 ¥79.90 ID: PosProduct10
+																					573 button (按钮) [演示]10 户外背包·已下架 ¥89.90 ID: PosProduct11
+																					574 button (按钮) [演示]11 运动手表·满意后付款 ¥189.00 ID: PosProduct12
+																					575 button (按钮) [演示]12 基础头盔·组合搭配 ¥99.00 ID: PosProduct13
+																		480 pane (窗格)
+																			481 pane (窗格)
+																				482 text (文本) 本单商品 · 2 件 / 1 项 ID: PosCartCount
+																				483 button (按钮) 清空 ID: PosClearCart
+																			484 button (按钮) 会员／优惠 ID: PosMemberOptions
+																			485 pane (窗格)
+																				486 pane (窗格)
+																				487 pane (窗格) ID: PosCartScroll
+																					252 pane (窗格)
+																						488 pane (窗格)
+																							489 pane (窗格)
+																								490 text (文本) [演示]01 运动手表·日常购买
+																								491 text (文本) 单价 ¥199.99 · 小计 ¥399.98
+																								492 button (按钮) 改价 ID: PosPriceOverride2
+																							493 pane (窗格)
+																								494 button (按钮) − ID: PosRemove2
+																								495 text (文本) 2
+																								496 button (按钮) ＋ ID: PosAdd2
+																			497 pane (窗格)
+																				257 text (文本) 商品小计 ¥399.98 优惠抵扣 ¥0.00 ID: PosTotal
+																				498 pane (窗格)
+																					499 text (文本) 应收
+																					500 text (文本) ¥399.98 ID: PosAmountDue
+																				501 button (按钮) 收款 ¥399.98 ID: PosPay
+																				502 text (文本) 请核对本单商品、数量及优惠后结算。 ID: PosCheckoutState
+											649 button (按钮) 山海经信息，点击恢复顶栏和导航 ID: PosChromeRestore
+		105 title bar (标题栏)
+			106 menu bar (菜单栏) 系统 ID: MenuBar
+				107 menu item (菜单项目) 系统
+			108 button (按钮) 最小化
+			109 button (按钮) 最大化
+			110 button (按钮) 关闭
+
+Document text: ```
+营业中 · 班次 #1
+待传 0 · 待核对 0
+找商品
+扫描条码，或输入商品名称／货号后回车
+快捷商品最多显示 30 项；更多商品请按名称、货号或条码查找。
+本单商品 · 2 件 / 1 项
+[演示]01 运动手表·日常购买
+单价 ¥199.99 · 小计 ¥399.98
+2
+商品小计  ¥399.98
+优惠抵扣  ¥0.00
+应收
+¥399.98
+请核对本单商品、数量及优惠后结算。
+```

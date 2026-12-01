@@ -1,0 +1,115 @@
+Window: "街商汇 · 全优惠模拟演示", App: ClientApp.exe.
+	0 window (窗口) 街商汇 · 全优惠模拟演示 Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) 街商汇 · 全优惠模拟演示 ID: AppTitle
+				9 custom (自定义)
+					173 button (按钮) 返回 ID: NavigationViewBackButton
+					10 app bar (应用栏) ID: commandBar
+						11 text (文本) 后台活动配置 · 模拟数据 ID: title
+					174 custom (自定义)
+						175 pane (窗格)
+							176 pane (窗格)
+								177 pane (窗格)
+									178 text (文本) 模拟后台：保存仅影响本演示进程；关闭后丢弃，不修改真实店铺。
+									179 text (文本) 限时折扣
+									180 text (文本) 全优惠模拟店
+									181 text (文本) 活动及价格配置已保存。商品基础价保持不变，后端按数量、规格和活动时间重新计算优惠价。
+									182 pane (窗格)
+										183 text (文本) 选择商品配置活动。券、组使用对应管理页；限折、直降、免单共用一个限时活动，未来开始的活动自动显示预告。
+										184 pane (窗格)
+											185 button (按钮) 券 · 优惠券管理
+											186 button (按钮) 组 · 组合优惠管理
+										187 text field (编辑) (settable, string) 搜索商品名称
+										188 pane (窗格)
+											189 button (按钮) 搜索 / 刷新
+											190 button (按钮) (disabled) 上一页
+											191 button (按钮) (disabled) 下一页
+										192 pane (窗格)
+											193 pane (窗格)
+												194 pane (窗格)
+													195 text (文本) 运动手表 · 全优惠体验款
+													196 text (文本) 基础价CNY ¥100.00
+												197 button (按钮) 配置活动
+											198 pane (窗格)
+												199 pane (窗格)
+													200 text (文本) 骑行头盔 · 直降体验款
+													201 text (文本) 基础价CNY ¥100.00
+												202 button (按钮) 配置活动
+											203 pane (窗格)
+												204 pane (窗格)
+													205 text (文本) 户外背包 · 免单体验款
+													206 text (文本) 基础价CNY ¥100.00
+												207 button (按钮) 配置活动
+											208 pane (窗格)
+												209 pane (窗格)
+													210 text (文本) 保暖羽绒服 · 活动预告款
+													211 text (文本) 基础价CNY ¥100.00
+												212 button (按钮) 配置活动
+										213 pane (窗格)
+											214 text (文本) 运动手表 · 全优惠体验款
+											215 pane (窗格)
+												216 text (文本) 券 · 本商品允许用券
+												217 button (切换开关)
+											218 text (文本) 限折 / 直降 / 免单 / 预告
+											219 pane (窗格)
+												220 text (文本) 启用限时活动
+												221 button (切换开关)
+											222 pane (窗格)
+												223 combo box (组合框) 优惠方式
+												224 text (文本) 限折填折数（8表示8折）；直降填减价金额（店铺币种）；免单忽略此值。
+												225 text field (编辑) (settable, string) 折数或直降金额 Value: 8
+												226 text (文本) 开始时间（本机时区，保存为UTC）
+												227 pane (窗格)
+													228 button (日历日期选取器) Value: ‎2026‎/‎11‎/‎20
+														229 text (文本) ‎2026‎/‎11‎/‎20 ID: DateText
+													230 group (组) 时间选取器
+														231 button (按钮) ‎14‎:‎49 时间选取器 ID: FlyoutButton
+												232 text (文本) 结束时间
+												233 pane (窗格)
+													234 button (日历日期选取器) Value: ‎2026‎/‎11‎/‎22
+														235 text (文本) ‎2026‎/‎11‎/‎22 ID: DateText
+													236 group (组) 时间选取器
+														237 button (按钮) ‎18‎:‎49 时间选取器 ID: FlyoutButton
+											238 text (文本) 满减 · 满件阶梯价
+											239 text (文本) 数量达到对应档位后使用该单价，再叠加规格加减价及限时优惠；不是订单满金额立减。删除全部档位即可关闭。
+											240 button (按钮) 新增满件档位
+											241 pane (窗格)
+												242 pane (窗格)
+													243 text (文本) 满
+													244 text field (编辑) (settable, string) Value: 3
+													245 text (文本) 件，单价
+													246 text field (编辑) (settable, string) Value: 85.00
+													247 button (按钮) 删除档位
+												248 pane (窗格)
+													249 text (文本) 满
+													250 text field (编辑) (settable, string) Value: 10
+													251 text (文本) 件，单价
+													252 text field (编辑) (settable, string) Value: 70.00
+													253 button (按钮) 删除档位
+											254 text (文本) 尝 · 试用活动
+											255 combo box (组合框) 尝活动方式
+											256 text field (编辑) (settable, string) 试用期限、适用商品、体验及付款条件（启用时必填） Value: 模拟规则：到店体验1天，体验后自行决定是否购买；未购买不收商品款。
+											257 text (文本) 奖 · 购买可抽奖
+											258 button (切换开关)
+											259 text field (编辑) (settable, string) 参与条件、次数、奖品及开奖时间（启用时必填） Value: 模拟规则：完成购买后每单1次机会，奖品为20元店铺券，活动结束次日公布结果。本演示不抽奖、不发奖。
+											260 text (文本) 尝、奖保存活动标识与规则，供商品卡片和详情展示；当前收银、支付流程保持原有规则，不自动执行试用授信或抽奖发奖。
+											261 pane (窗格)
+												262 button (按钮) 保存活动及价格
+												263 button (按钮) 取消
+								264 scroll bar (滚动条) (settable, float) 垂直 Value: 738 ID: VerticalScrollBar
+		167 title bar (标题栏) (settable, string) Value: 街商汇 · 全优惠模拟演示
+			168 menu bar (菜单栏) 系统 ID: MenuBar
+				169 menu item (菜单项目) 系统
+			170 button (按钮) 最小化
+			171 button (按钮) 最大化
+			172 button (按钮) 关闭
+
+Document text: ```
+模拟规则：完成购买后每单1次机会，奖品为20元店铺券，活动结束次日公布结果。本演示不抽奖、不发奖。
+```

@@ -1,0 +1,114 @@
+Window: "街商汇 · 正式 Catalog 验收", App: ClientApp.exe.
+	0 window (窗口) 街商汇 · 正式 Catalog 验收 Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				1328 text (文本) 街商汇 · 正式 Catalog 验收 ID: AppTitle
+				24 custom (自定义)
+					1209 app bar (应用栏) ID: commandBar
+						1210 custom (自定义)
+							1211 pane (窗格)
+								1212 pane (窗格)
+									1213 image (图像)
+								1214 text (文本) 验收 A 店
+								1215 text (文本) shjinfo
+								1216 pane (窗格)
+									1217 button (按钮) 购物车
+										1218 image (图像)
+								1219 pane (窗格)
+									1220 button (按钮) 消息通知
+										1221 image (图像)
+								1222 button (按钮) 退出登录
+					38 custom (自定义)
+						551 pane (窗格)
+							552 group (组) ID: TopNavMenuItemsHost
+								553 tab item (选项卡项目) (selectable) MAP ID: navViewItem
+								554 tab item (选项卡项目) (selectable) CATALOG ID: navViewItem
+								555 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								605 tab item (选项卡项目) (selectable) 经营 ID: navViewItem
+						556 group (组) ID: TopFooterMenuItemsHost
+						1223 custom (自定义)
+							1224 pane (窗格)
+								1225 pane (窗格)
+									1226 pane (窗格)
+										1227 pane (窗格)
+											1228 image (图像) 店铺封面
+										1229 pane (窗格)
+											1230 image (图像) 店铺 Logo
+										1231 text (文本) 验收 A 店
+										1232 button (按钮) 返回平台主页
+										1233 pane (窗格)
+											1234 text (文本)
+											1235 text (文本)
+											1236 pane (窗格)
+									1237 pane (窗格)
+										1238 pane (窗格)
+											1239 pane (窗格)
+												1240 text field (编辑) (settable, string) 商品搜索输入框
+												1241 pane (窗格) 打开扫码相机
+													1242 image (图像)
+												1243 button (按钮) 查找商品
+													1244 image (图像)
+												1245 button (按钮)
+													1246 image (图像)
+												1247 pane (窗格)
+													1248 pane (窗格)
+														1249 text (文本) 商品
+														1250 text (文本) >
+											1251 custom (自定义)
+												1252 pane (窗格)
+										1253 list (列表)
+											1254 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												1255 custom (自定义)
+													1256 pane (窗格)
+														1257 pane (窗格)
+															1258 image (图像)
+															1259 text (文本) A店验收商品
+															1260 pane (窗格)
+																1261 text (文本) ¥
+																1262 text (文本) 199.99
+																1263 text (文本) 售价
+																1264 text (文本) CNY
+															1265 pane (窗格)
+																1266 pane (窗格)
+																	1267 text (文本) 可用优惠券，使用条件及优惠金额以结算为准。
+																1268 text (文本) 未开放评分
+															1269 pane (窗格)
+																1270 text (文本) 暂无活动
+														1271 pane (窗格)
+															1272 button (按钮) 加入购物车
+																1273 image (图像)
+		18 title bar (标题栏) (settable, string) Value: 街商汇 · 正式 Catalog 验收
+			19 menu bar (菜单栏) 系统 ID: MenuBar
+				20 menu item (菜单项目) 系统
+			21 button (按钮) 最小化
+			22 button (按钮) 最大化
+			23 button (按钮) 关闭
+
+Document text: ```
+验收 A 店
+shjinfo
+
+MAP
+
+CATALOG
+
+我的
+
+经营
+输入搜索内容
+商品
+>
+A店验收商品
+¥
+199.99
+售价
+CNY
+券
+★★★★★
+暂无活动
+```

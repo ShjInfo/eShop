@@ -1,0 +1,41 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (3s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (6s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (9s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (12s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (15s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (18s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (21s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (24s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (27s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (30s)
+
+已通过 EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (31s 276ms)
+  标准输出
+    
+    
+    调试跟踪:
+    PlatformAdmin.UnitTests Error: 0 : P0-04: default warehouse missing for checkout order 1.
+    
+  错误输出
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64)(33s)
+
+
+  生成的进程内文件项目:
+    - D:\netmaui\eShop\artifacts\platform-backend-tests\governance-warehouse-fixed\TestResults\Administrator_DESKTOP-MP3RLIK_2026-11-21_12_50_20.0227596.trx
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\platform-backend-tests\governance-warehouse-fixed\build\bin\PlatformAdmin.UnitTests\debug\PlatformAdmin.UnitTests.dll (net10.0|x64)
+  总计: 1
+  失败: 0
+  成功: 1
+  已跳过: 0
+  持续时间: 33s 108ms

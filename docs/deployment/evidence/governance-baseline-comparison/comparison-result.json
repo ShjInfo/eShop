@@ -1,0 +1,28 @@
+{
+  "before": {
+    "total": 8,
+    "failed": 8,
+    "passed": 0
+  },
+  "after": {
+    "total": 8,
+    "failed": 8,
+    "passed": 0
+  },
+  "sameFailureNames": [
+    "AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd",
+    "CommonPackageIsCachedPublicAndOnlyShopConfigurationRotatesCredentials",
+    "CurrencyConfigurationPersistsInheritsPlatformAndEnforcesOwnership",
+    "EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder",
+    "EndpointFiltersRanksCapsAndCachesPerShop",
+    "HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments",
+    "RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts",
+    "SelfHostedExternalRouteIsArchivedButPlatformAlwaysUsesInternalRoute"
+  ],
+  "introducedFailures": [],
+  "quotaAt200Connections": {
+    "beforePassed": 1,
+    "afterPassed": 1
+  },
+  "causeSourcesUnchanged": true
+}

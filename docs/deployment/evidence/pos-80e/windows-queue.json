@@ -1,0 +1,9 @@
+{
+  "Name": "街商汇-东为80E-USB测试",
+  "DriverName": "Generic / Text Only",
+  "PortName": "USB002",
+  "PrintProcessor": "winprint",
+  "Datatype": "RAW",
+  "Shared": false,
+  "PrinterStatus": 0
+}

@@ -1,0 +1,10 @@
+2026-11-23 18:38:20.114782+00|[ClientApp] ShopFinance.ShopPosView: AutomationId may only be set one time.|System.InvalidOperationException: AutomationId may only be set one time.
+   at Microsoft.Maui.Controls.Element.set_AutomationId(String value)
+   at eShop.ClientApp.Views.ShopPosView.PreviewPickupAsync(String raw, CancellationToken ct) in D:\netmaui\eShop\src\ClientApp\Views\ShopPosView.Pickup.cs:line 55
+   at eShop.ClientApp.Views.ShopPosView.ScanAsync(CancellationToken ct) in D:\netmaui\eShop\src\ClientApp\Views\ShopPosView.cs:line 678
+   at eShop.ClientApp.Views.ShopFinancePage.RunAsync(Func`2 work) in D:\netmaui\eShop\src\ClientApp\Views\ShopFinancePage.cs:line 410
+2026-11-23 18:38:17.160284+00|[ClientApp] ShopFinance.ShopPosView: AutomationId may only be set one time.|System.InvalidOperationException: AutomationId may only be set one time.
+   at Microsoft.Maui.Controls.Element.set_AutomationId(String value)
+   at eShop.ClientApp.Views.ShopPosView.PreviewPickupAsync(String raw, CancellationToken ct) in D:\netmaui\eShop\src\ClientApp\Views\ShopPosView.Pickup.cs:line 55
+   at eShop.ClientApp.Views.ShopPosView.ScanAsync(CancellationToken ct) in D:\netmaui\eShop\src\ClientApp\Views\ShopPosView.cs:line 678
+   at eShop.ClientApp.Views.ShopFinancePage.RunAsync(Func`2 work) in D:\netmaui\eShop\src\ClientApp\Views\ShopFinancePage.cs:line 410

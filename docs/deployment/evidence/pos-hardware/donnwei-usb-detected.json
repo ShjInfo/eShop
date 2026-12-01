@@ -1,0 +1,12 @@
+[
+  {
+    "Status": "OK",
+    "Class": "USB",
+    "FriendlyName": " 80E"
+  },
+  {
+    "Status": "OK",
+    "Class": "SoftwareDevice",
+    "FriendlyName": " 80E"
+  }
+]

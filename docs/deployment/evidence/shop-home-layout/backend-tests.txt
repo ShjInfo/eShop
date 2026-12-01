@@ -1,0 +1,39 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ShopMessagesResolveOwnerRetainShopScopeAndSupportReplyWithoutDuplicateDelivery (3s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ShopMessagesResolveOwnerRetainShopScopeAndSupportReplyWithoutDuplicateDelivery (6s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ShopMessagesResolveOwnerRetainShopScopeAndSupportReplyWithoutDuplicateDelivery (9s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ShopMessagesResolveOwnerRetainShopScopeAndSupportReplyWithoutDuplicateDelivery (12s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ShopMessagesResolveOwnerRetainShopScopeAndSupportReplyWithoutDuplicateDelivery (15s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ShopMessagesResolveOwnerRetainShopScopeAndSupportReplyWithoutDuplicateDelivery (18s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ShopMessagesResolveOwnerRetainShopScopeAndSupportReplyWithoutDuplicateDelivery (21s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ShopMessagesResolveOwnerRetainShopScopeAndSupportReplyWithoutDuplicateDelivery (24s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ShopMessagesResolveOwnerRetainShopScopeAndSupportReplyWithoutDuplicateDelivery (27s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ShopMessagesResolveOwnerRetainShopScopeAndSupportReplyWithoutDuplicateDelivery (30s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ShopMessagesResolveOwnerRetainShopScopeAndSupportReplyWithoutDuplicateDelivery (33s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ShopMessagesResolveOwnerRetainShopScopeAndSupportReplyWithoutDuplicateDelivery (36s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ShopMessagesResolveOwnerRetainShopScopeAndSupportReplyWithoutDuplicateDelivery (39s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ComposeByUsernameDeliversOnceAndSupportsUnreadReadAndReply (42s)
+
+
+  生成的进程内文件项目:
+    - D:\netmaui\eShop\artifacts\shop-home-backend-final-results\Administrator_DESKTOP-MP3RLIK_2026-11-20_12_51_03.3191216.trx
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\shop-promotions-platform-tests\bin\PlatformAdmin.UnitTests\debug\PlatformAdmin.UnitTests.dll (net10.0|x64)
+  总计: 2
+  失败: 0
+  成功: 2
+  已跳过: 0
+  持续时间: 42s 413ms

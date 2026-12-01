@@ -1,0 +1,8 @@
+shop|山海经信息|inventory_enabled=true|write_mode=0
+orders|0
+fund_transactions|1
+inventory_ledger|11
+members|2
+pos_payments|0
+product|2|[演示]01 运动手表·日常购买|price=199.9900
+stock|2|on_hand=100.0000|reserved=0.0000

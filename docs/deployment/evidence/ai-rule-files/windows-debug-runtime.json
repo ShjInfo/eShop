@@ -1,0 +1,14 @@
+{
+  "RulesVersion": "opening-rules-2026-11-23.4",
+  "RuleFileSha256": "25776B130E107ED94896B1BAD3849C1F23002C65BCBA917A1AD7FF73725C864D",
+  "Processes": [
+    {
+      "ProcessId": 34676,
+      "ExecutablePath": "D:\\netmaui\\eShop\\artifacts\\windows-opening-typography\\bin\\ClientApp\\debug_net10.0-windows10.0.19041.0_win-x64\\ClientApp.exe"
+    },
+    {
+      "ProcessId": 29740,
+      "ExecutablePath": "D:\\netmaui\\eShop\\artifacts\\bin\\PlatformAdmin.API\\debug\\PlatformAdmin.API.exe"
+    }
+  ]
+}

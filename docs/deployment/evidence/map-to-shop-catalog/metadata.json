@@ -1,0 +1,14 @@
+{
+  "repository": "D:\\netmaui\\eShop",
+  "executable": "D:\\netmaui\\eShop\\artifacts\\windows-guest-map\\bin\\ClientApp\\debug_net10.0-windows10.0.19041.0_win-x64\\ClientApp.exe",
+  "processId": 40388,
+  "created": "2026-11-20T20:01:54.9875+08:00",
+  "dllSha256": "B7ACEE6970FFDE75D133DD7504C96F5D6BA56A4CECA0D3F3D9509A04C0397BB0",
+  "promotionDemo": false,
+  "initialShop": "none; platform header visible before clicking map marker",
+  "acceptanceCenter": "36.849406,121.737592; process-local Debug setting only",
+  "observedShop": "验收 B 店",
+  "observedProduct": "B店验收商品",
+  "observedPrice": "CNY 199.99",
+  "mutations": "none; no account, role, shop, product or basket writes"
+}

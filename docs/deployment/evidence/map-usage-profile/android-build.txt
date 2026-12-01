@@ -1,0 +1,13 @@
+D:\netmaui\eShop\artifacts\android-shjinfo-header-focus\obj\ClientApp\debug_net10.0-android_android-x64\lp\228\jl\jni\x86_64\libimage_processing_util_jni.so : warning XA4301: APK 已包含项 lib/x86_64/libimage_processing_util_jni.so；正在忽略。 [D:\netmaui\eShop\src\ClientApp\ClientApp.csproj::TargetFramework=net10.0-android]
+D:\netmaui\eShop\artifacts\android-shjinfo-header-focus\obj\ClientApp\debug_net10.0-android_android-x64\lp\228\jl\jni\x86_64\libsurface_util_jni.so : warning XA4301: APK 已包含项 lib/x86_64/libsurface_util_jni.so；正在忽略。 [D:\netmaui\eShop\src\ClientApp\ClientApp.csproj::TargetFramework=net10.0-android]
+D:\netmaui\eShop\artifacts\android-shjinfo-header-focus\obj\ClientApp\debug_net10.0-android_android-x64\lp\256\jl\jni\x86_64\libbarhopper_v3.so : warning XA4301: APK 已包含项 lib/x86_64/libbarhopper_v3.so；正在忽略。 [D:\netmaui\eShop\src\ClientApp\ClientApp.csproj::TargetFramework=net10.0-android]
+
+已成功生成。
+
+D:\netmaui\eShop\artifacts\android-shjinfo-header-focus\obj\ClientApp\debug_net10.0-android_android-x64\lp\228\jl\jni\x86_64\libimage_processing_util_jni.so : warning XA4301: APK 已包含项 lib/x86_64/libimage_processing_util_jni.so；正在忽略。 [D:\netmaui\eShop\src\ClientApp\ClientApp.csproj::TargetFramework=net10.0-android]
+D:\netmaui\eShop\artifacts\android-shjinfo-header-focus\obj\ClientApp\debug_net10.0-android_android-x64\lp\228\jl\jni\x86_64\libsurface_util_jni.so : warning XA4301: APK 已包含项 lib/x86_64/libsurface_util_jni.so；正在忽略。 [D:\netmaui\eShop\src\ClientApp\ClientApp.csproj::TargetFramework=net10.0-android]
+D:\netmaui\eShop\artifacts\android-shjinfo-header-focus\obj\ClientApp\debug_net10.0-android_android-x64\lp\256\jl\jni\x86_64\libbarhopper_v3.so : warning XA4301: APK 已包含项 lib/x86_64/libbarhopper_v3.so；正在忽略。 [D:\netmaui\eShop\src\ClientApp\ClientApp.csproj::TargetFramework=net10.0-android]
+    3 个警告
+    0 个错误
+
+已用时间 00:02:22.37

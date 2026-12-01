@@ -1,0 +1,5 @@
+terminals|0
+shifts|0
+payments|0
+refunds|0
+day_closes|0

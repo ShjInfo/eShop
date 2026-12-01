@@ -1,0 +1,10 @@
+{
+  "repository": "D:\\netmaui\\eShop",
+  "verifiedAt": "2026-11-20T17:12:41.0329779+08:00",
+  "executable": "D:\\netmaui\\eshop\\artifacts\\promotion-full-demo-windows\\bin\\clientapp\\debug_net10.0-windows10.0.19041.0_win-x64\\clientapp.exe",
+  "isolatedSimulation": true,
+  "sha256": "4259BC5BEF71DAB9964FF414075BD33D6821A1014FBB5A13AA15CA148C9A0F39",
+  "started": "2026-11-20T17:11:40.2666223+08:00",
+  "screen": "shop-detail-standard",
+  "pid": 65516
+}

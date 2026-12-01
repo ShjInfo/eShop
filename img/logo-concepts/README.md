@@ -25,12 +25,21 @@
 - 方案 B（备选，未采用）：`B-街角店铺.png`
 - 生产资源：由 `scripts/make-brand-assets.py` 生成
   - Web / Identity / Hybrid：`logo-header.png`、`logo-footer.png`、`favicon.png`
-  - 客户端：`appiconfg.png`、`splash.png`、`jieshanghui_catalog.png`
+  - 客户端：`appiconfg.png`、`jieshanghui_catalog.png`
+  - 启动图：由 `scripts/make-splash-poster.py` 生成 `splash_android.png`、`splash_windows.png`
+
+## 启动海报
+
+- 竖版 `../街商汇-splash海报.png`：Android / iOS 启动图，同时作为品牌海报。
+- 横版 `../街商汇-splash横版.png`：Windows 启动图，避免竖版在横向 splash 画布中被缩小。
+- 文案：LOGO 主字“街商汇”，副标“捷尚慧 · 快捷 时尚 智慧”；主标题“街商汇——地图上的身边好店”，副标题“地图找店、周边优惠、线上下单、到店导航”。
+- 生成：`python scripts/make-splash-poster.py`，会同步写入 ClientApp / HybridApp 的 `splash_android.png` 与 `splash_windows.png`。
 
 ## 重新生成
 
 ```powershell
 python scripts/make-brand-assets.py
+python scripts/make-splash-poster.py
 ```
 
 脚本使用 Windows 微软雅黑字体绘制，输出 4 倍超采样后缩放，保证边缘干净；如更换品牌色，改脚本顶部 `GREEN` / `TERRA` / `CREAM` 常量即可。

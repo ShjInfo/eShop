@@ -1,0 +1,22 @@
+{
+  "repository": "D:\\netmaui\\eShop",
+  "baseCommit": "86c904c",
+  "capturedAt": "2026-11-22T09:39:04.8573392+08:00",
+  "processId": 28940,
+  "executable": "D:\\netmaui\\eshop\\artifacts\\windows-opening-date-fix\\bin\\clientapp\\debug_net10.0-windows10.0.19041.0_win-x64\\clientapp.exe",
+  "account": "shjinfo",
+  "savedOpeningDate": "2026-11-21",
+  "draftRevision": 4,
+  "originalError": "opening_finance_date",
+  "dateAutomaticallyChanged": false,
+  "previewDateGuardPassed": true,
+  "nextStepDateGuardPassed": true,
+  "stateUnchanged": true,
+  "clientTestsPassed": 605,
+  "buildErrors": 0,
+  "buildWarnings": 0,
+  "formalOpeningExecuted": false,
+  "businessDatabaseSwitched": false,
+  "physicalDeviceInstalled": false,
+  "finalPage": "opening step 1"
+}

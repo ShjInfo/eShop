@@ -1,0 +1,42 @@
+[
+  {
+    "file": "src/PlatformAdmin.API/PlatformAdminRepository.cs",
+    "uniqueOwnerInParent": false,
+    "uniqueOwnerInWorking": false,
+    "stableProductKeyInParent": false,
+    "pgRestoreInParent": false,
+    "warehouseStockGuardInParent": false
+  },
+  {
+    "file": "src/PlatformAdmin.API/PlatformDatabase.cs",
+    "uniqueOwnerInParent": false,
+    "uniqueOwnerInWorking": true,
+    "stableProductKeyInParent": false,
+    "pgRestoreInParent": false,
+    "warehouseStockGuardInParent": false
+  },
+  {
+    "file": "src/Shop.API/ShopProductMetadata.cs",
+    "uniqueOwnerInParent": false,
+    "uniqueOwnerInWorking": false,
+    "stableProductKeyInParent": true,
+    "pgRestoreInParent": false,
+    "warehouseStockGuardInParent": false
+  },
+  {
+    "file": "src/PlatformAdmin.API/SelfHostedPackage.cs",
+    "uniqueOwnerInParent": false,
+    "uniqueOwnerInWorking": false,
+    "stableProductKeyInParent": false,
+    "pgRestoreInParent": true,
+    "warehouseStockGuardInParent": false
+  },
+  {
+    "file": "src/PlatformAdmin.API/HostedShopCommerce.cs",
+    "uniqueOwnerInParent": false,
+    "uniqueOwnerInWorking": false,
+    "stableProductKeyInParent": false,
+    "pgRestoreInParent": false,
+    "warehouseStockGuardInParent": true
+  }
+]

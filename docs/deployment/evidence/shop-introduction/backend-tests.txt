@@ -1,0 +1,39 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCommerceEndpointsUseLoggedInBuyerAndRetainHistoryWhenShopDisabled (3s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCommerceEndpointsUseLoggedInBuyerAndRetainHistoryWhenShopDisabled (6s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCommerceEndpointsUseLoggedInBuyerAndRetainHistoryWhenShopDisabled (9s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCommerceEndpointsUseLoggedInBuyerAndRetainHistoryWhenShopDisabled (12s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCommerceEndpointsUseLoggedInBuyerAndRetainHistoryWhenShopDisabled (15s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCommerceEndpointsUseLoggedInBuyerAndRetainHistoryWhenShopDisabled (18s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCommerceEndpointsUseLoggedInBuyerAndRetainHistoryWhenShopDisabled (21s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCommerceEndpointsUseLoggedInBuyerAndRetainHistoryWhenShopDisabled (24s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCommerceEndpointsUseLoggedInBuyerAndRetainHistoryWhenShopDisabled (27s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCommerceEndpointsUseLoggedInBuyerAndRetainHistoryWhenShopDisabled (30s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCommerceEndpointsUseLoggedInBuyerAndRetainHistoryWhenShopDisabled (33s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCommerceEndpointsUseLoggedInBuyerAndRetainHistoryWhenShopDisabled (36s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCommerceEndpointsUseLoggedInBuyerAndRetainHistoryWhenShopDisabled (39s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedCommerceEndpointsUseLoggedInBuyerAndRetainHistoryWhenShopDisabled (42s)
+
+
+  生成的进程内文件项目:
+    - D:\netmaui\eShop\artifacts\shop-introduction-backend-results\Administrator_DESKTOP-MP3RLIK_2026-11-20_12_25_40.4942107.trx
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\shop-promotions-platform-tests\bin\PlatformAdmin.UnitTests\debug\PlatformAdmin.UnitTests.dll (net10.0|x64)
+  总计: 1
+  失败: 0
+  成功: 1
+  已跳过: 0
+  持续时间: 42s 305ms

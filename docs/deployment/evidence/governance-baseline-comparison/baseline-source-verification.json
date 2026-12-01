@@ -1,0 +1,38 @@
+[
+  {
+    "file": "src/PlatformAdmin.API/CommitteeEndpoints.cs",
+    "parentGitBlob": "0807a2e7b7a2cb560c0ad03d5b6b00cb16c2cc1e",
+    "sha256": "9b1eafcd477231824d705e5519b806e516fed1dfb98b364c5405e6abfcbfce16",
+    "matchesParent": true
+  },
+  {
+    "file": "src/PlatformAdmin.API/GovernanceLedgerEndpoints.cs",
+    "parentGitBlob": "3ff79ebc627e50cdea6948755c16f12efcae2d20",
+    "sha256": "11a1ffba0831e0ac13457afa70b54f71d9f75f262c33923f7d95df097768e443",
+    "matchesParent": true
+  },
+  {
+    "file": "src/PlatformAdmin.API/GroupBuyingEndpoints.cs",
+    "parentGitBlob": "4df43bf6442af9276f88900e0843b57c7788160f",
+    "sha256": "2dd2dbce11a2f1f990d7fb5a271fe0ad63384a7fb89f3a11d7e8f0141a0c0201",
+    "matchesParent": true
+  },
+  {
+    "file": "src/PlatformAdmin.API/GroupBuyingPages.cs",
+    "parentGitBlob": "e9c1f3ebeeecaa8b5a6707633432857249223f5a",
+    "sha256": "28f5ab02f49266f0444f7672f985b05865a4f67ee7f64fbc2ecf7745a340a6c7",
+    "matchesParent": true
+  },
+  {
+    "file": "src/PlatformAdmin.API/Schema.sql",
+    "parentGitBlob": "fc4756df5ac2a1805f52910dba37fc5649db10a7",
+    "sha256": "021823887c08392d35d4dd77c19c8b11d71577d6992f552c6b81ca72e91ecf67",
+    "matchesParent": true
+  },
+  {
+    "file": "tests/PlatformAdmin.UnitTests/ShopApplicationTests.cs",
+    "parentGitBlob": "ec46081183af50aa751b33d255bf89b2f6a63d5d",
+    "sha256": "ca9d6f3f2744f5ba63cd134e71ff43449eff360b70980a45e0b34e68ba440375",
+    "matchesParent": true
+  }
+]

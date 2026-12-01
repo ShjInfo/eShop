@@ -1,0 +1,22 @@
+[
+  {
+    "Path": "D:\\netmaui\\eShop\\src\\PlatformAdmin.API\\PlatformAdminRepository.cs",
+    "Hash": "137C14A7530DDF3F5AA1D1CE064D34715449D0CFC79FA8E3FBD9AAED9DC01C2F"
+  },
+  {
+    "Path": "D:\\netmaui\\eShop\\src\\PlatformAdmin.API\\PlatformDatabase.cs",
+    "Hash": "F1E066690B78F17B2689784CCBF641805A5ACD060F2BABDD23147A6034A0D0F9"
+  },
+  {
+    "Path": "D:\\netmaui\\eShop\\src\\Shop.API\\ShopProductMetadata.cs",
+    "Hash": "D812402658B0552D6A181D248FB96639C48C14C8AF4F02A36FEE652C089022BC"
+  },
+  {
+    "Path": "D:\\netmaui\\eShop\\src\\PlatformAdmin.API\\SelfHostedPackage.cs",
+    "Hash": "AA4897F607E074C6A376645FE0380A5C3043A34B35BABA3F1EEAE894975464B9"
+  },
+  {
+    "Path": "D:\\netmaui\\eShop\\src\\PlatformAdmin.API\\HostedShopCommerce.cs",
+    "Hash": "F874ABFDB6E0D18C8FCAC47287780CA42555D7F7A7B12D74695233B20E0825B9"
+  }
+]

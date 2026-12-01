@@ -1,0 +1,115 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			90 button (按钮) Restore ID: Restore
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) ID: AppTitle
+				9 custom (自定义)
+					10 app bar (应用栏) ID: commandBar
+						11 custom (自定义)
+							12 pane (窗格)
+								13 pane (窗格)
+									14 image (图像)
+								15 text (文本) 验收 B 店
+								16 text (文本) shjinfo
+								17 pane (窗格)
+									18 button (按钮) 购物车
+										19 image (图像)
+								20 pane (窗格)
+									21 pane (窗格)
+										22 button (按钮) 当前账号私信
+											23 image (图像)
+								24 button (按钮) 退出
+					25 custom (自定义)
+						26 pane (窗格)
+							27 group (组) ID: TopNavMenuItemsHost
+								28 tab item (选项卡项目) (selectable) MAP ID: navViewItem
+								29 tab item (选项卡项目) (selectable) CATALOG ID: navViewItem
+								30 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								31 tab item (选项卡项目) (selectable) 经营 ID: navViewItem
+						32 group (组) ID: TopFooterMenuItemsHost
+						33 custom (自定义)
+							34 pane (窗格)
+								35 pane (窗格)
+									36 pane (窗格)
+										37 pane (窗格)
+											38 image (图像) 店铺封面
+										39 pane (窗格)
+											40 image (图像) 店铺 Logo
+										41 text (文本) 验收 B 店
+										42 button (按钮) 关闭店铺
+										43 pane (窗格)
+											44 text (文本)
+											45 text (文本)
+											46 pane (窗格)
+									47 pane (窗格)
+										48 pane (窗格)
+											49 pane (窗格)
+												50 text field (编辑) (settable, string) 商品搜索输入框
+												51 pane (窗格) 打开扫码相机
+													52 image (图像)
+												53 button (按钮) 查找商品
+													54 image (图像)
+												55 button (按钮)
+													56 image (图像)
+												57 pane (窗格)
+													58 pane (窗格)
+														59 text (文本) 商品
+														60 text (文本) >
+											61 custom (自定义)
+												62 pane (窗格)
+										63 list (列表)
+											64 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												65 custom (自定义)
+													66 pane (窗格)
+														67 pane (窗格)
+															68 image (图像)
+															69 text (文本) B店验收商品
+															70 pane (窗格)
+																71 text (文本) ¥
+																72 text (文本) 199.99
+																73 text (文本) 售价
+																74 text (文本) CNY
+															75 pane (窗格)
+																76 pane (窗格)
+																	77 text (文本) 可用优惠券，使用条件及优惠金额以结算为准。
+																78 text (文本) 未开放评分
+															79 pane (窗格)
+																80 text (文本) 暂无活动
+														81 pane (窗格)
+															82 button (按钮) 加入购物车
+																83 image (图像)
+		84 title bar (标题栏)
+			85 menu bar (菜单栏) 系统 ID: MenuBar
+				86 menu item (菜单项目) 系统
+			87 button (按钮) 最小化
+			88 button (按钮) 还原
+			89 button (按钮) 关闭
+
+Document text: ```
+验收 B 店
+shjinfo
+
+MAP
+
+CATALOG
+
+我的
+
+经营
+输入搜索内容
+商品
+>
+B店验收商品
+¥
+199.99
+售价
+CNY
+券
+★★★★★
+暂无活动
+```

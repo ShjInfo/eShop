@@ -1,0 +1,34 @@
+[
+  {
+    "Path": "D:\\netmaui\\eShop\\tests\\PlatformAdmin.UnitTests\\HostedSupplierTests.cs",
+    "Hash": "FD813412A91CAD3F031F2695FD76FEEFCB796DA1B439C07B69E903903713672D"
+  },
+  {
+    "Path": "D:\\netmaui\\eShop\\tests\\PlatformAdmin.UnitTests\\SelfHostingTests.cs",
+    "Hash": "FA60BF22ECF9D50C9C31319415CA94BF477B70E4C7D7B03F1710432DB534985D"
+  },
+  {
+    "Path": "D:\\netmaui\\eShop\\tests\\PlatformAdmin.UnitTests\\ShopApplicationRoutingTests.cs",
+    "Hash": "3BAC7AD0BFE10387B4DC98459381947B378FA4F89B3AD42E49B33EF18A487E43"
+  },
+  {
+    "Path": "D:\\netmaui\\eShop\\tests\\PlatformAdmin.UnitTests\\CurrencyDisplayTests.cs",
+    "Hash": "901AE7B1F81056509C9D3FDDE5570462417BD08696FEDCE5B66B4E0823EE2C4A"
+  },
+  {
+    "Path": "D:\\netmaui\\eShop\\tests\\PlatformAdmin.UnitTests\\FeaturedProductTests.cs",
+    "Hash": "0D875E7F9763BDAD1095E73F48B0E89983E6567A1A2181390BC6C26A1686F99F"
+  },
+  {
+    "Path": "D:\\netmaui\\eShop\\tests\\PlatformAdmin.UnitTests\\HostedInventoryReservationTests.cs",
+    "Hash": "0EC29B3F977F65DE66C6A868B28E4E5F505095200F636FE1AADDF33FEB15F598"
+  },
+  {
+    "Path": "D:\\netmaui\\eShop\\tests\\PlatformAdmin.UnitTests\\ProductSharePageTests.cs",
+    "Hash": "EFBBD6A7EED1BF44D8646ED978B0676FC6E3552BBC8CC12F58BD45226C2FA96E"
+  },
+  {
+    "Path": "D:\\netmaui\\eShop\\deploy\\test-platform-backend.ps1",
+    "Hash": "357AB6728444565E24BD4DD585FF3D9B478CFB3AC5F19E7350D25BF5FFA19200"
+  }
+]

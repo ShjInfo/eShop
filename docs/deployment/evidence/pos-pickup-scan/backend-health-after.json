@@ -1,0 +1,27 @@
+[
+  {
+    "name": "identity-api-baqhjygh",
+    "state": "Running",
+    "healthStatus": "Healthy"
+  },
+  {
+    "name": "mobile-bff-gvwmnajs",
+    "state": "Running",
+    "healthStatus": "Healthy"
+  },
+  {
+    "name": "platform-admin-api-qendcauu",
+    "state": "Running",
+    "healthStatus": "Healthy"
+  },
+  {
+    "name": "postgres-81660f69",
+    "state": "Running",
+    "healthStatus": "Healthy"
+  },
+  {
+    "name": "shop-api-pkxfesge",
+    "state": "Running",
+    "healthStatus": "Healthy"
+  }
+]

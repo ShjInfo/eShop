@@ -1,0 +1,1146 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments (3s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments (6s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments (9s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments (12s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments (15s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments (18s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments (21s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments (24s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments (27s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments (30s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments (33s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments (36s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments (39s)
+
+失败 HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments (31s 070ms)
+  Assert.AreEqual 失败。应为: <OK>，实际为: <BadRequest>。‘expected’表达式:‘HttpStatusCode.OK’,‘actual’表达式:‘productResponse.StatusCode’。
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowAssertAreEqualFailed(Object expected, Object actual, String userMessage) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:665
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, IEqualityComparer`1 comparer, String message, String expectedExpression, String actualExpression) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:492
+    在 Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual[T](T expected, T actual, String message, String expectedExpression, String actualExpression) 位于 /_/src/TestFramework/TestFramework/Assertions/Assert.AreEqual.cs:405
+    在 PlatformAdmin.UnitTests.ShopApplicationTests.<>c.<<HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments>b__15_0>d.MoveNext() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedSupplierTests.cs:26
+    --- End of stack trace from previous location ---
+    在 PlatformAdmin.UnitTests.ShopApplicationTests.<>c.<<HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments>b__15_0>d.MoveNext() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedSupplierTests.cs:45
+    --- End of stack trace from previous location ---
+    在 PlatformAdmin.UnitTests.ShopApplicationTests.WithCommerceAsync(Func`5 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedCommerceTests.cs:66
+    在 PlatformAdmin.UnitTests.ShopApplicationTests.WithCommerceAsync(Func`5 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedCommerceTests.cs:66
+    在 PlatformAdmin.UnitTests.ShopApplicationTests.WithCommerceAsync(Func`5 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedCommerceTests.cs:73
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+  标准输出
+    Shop feature schema version 38; applied versions [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38].
+    PostgreSQL shop schema verified. Existing business data preserved.
+    info: PlatformAdmin.UnitTests.ShopApplicationTests+TestAuthentication[12]
+          AuthenticationScheme: Test was challenged.
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.6425ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 9.6556ms - 204
+    info: PlatformAdmin.UnitTests.ShopApplicationTests+TestAuthentication[13]
+          AuthenticationScheme: Test was forbidden.
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0112ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.1035ms - 204
+    info: PlatformAdmin.UnitTests.ShopApplicationTests+TestAuthentication[13]
+          AuthenticationScheme: Test was forbidden.
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0055ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0547ms - 204
+    info: PlatformAdmin.UnitTests.ShopApplicationTests+TestAuthentication[13]
+          AuthenticationScheme: Test was forbidden.
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0224ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.1227ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0064ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0541ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0058ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0597ms - 204
+    
+  错误输出
+[+0/x1/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CommonPackageIsCachedPublicAndOnlyShopConfigurationRotatesCredentials (42s)
+
+失败 CommonPackageIsCachedPublicAndOnlyShopConfigurationRotatesCredentials (2s 108ms)
+  测试方法 PlatformAdmin.UnitTests.ShopApplicationTests。CommonPackageIsCachedPublicAndOnlyShopConfigurationRotatesCredentials 引发了异常: 
+  System.Net.Http.HttpRequestException: Response status code does not indicate success: 503 (Service Unavailable).
+    在 System.Net.Http.HttpResponseMessage.EnsureSuccessStatusCode()
+    在 System.Net.Http.Json.HttpClientJsonExtensions.<FromJsonAsyncCore>g__Core|12_0[TValue,TJsonOptions](HttpClient client, Task`1 responseTask, Boolean usingResponseHeadersRead, CancellationTokenSource linkedCTS, Func`4 deserializeMethod, TJsonOptions jsonOptions, CancellationToken cancellationToken)
+    在 PlatformAdmin.UnitTests.ShopApplicationTests.CommonPackageIsCachedPublicAndOnlyShopConfigurationRotatesCredentials() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\SelfHostingTests.cs:39
+    在 PlatformAdmin.UnitTests.ShopApplicationTests.CommonPackageIsCachedPublicAndOnlyShopConfigurationRotatesCredentials() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\SelfHostingTests.cs:90
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+    
+失败 SelfHostedExternalRouteIsArchivedButPlatformAlwaysUsesInternalRoute (196ms)
+  测试方法 PlatformAdmin.UnitTests.ShopApplicationTests。SelfHostedExternalRouteIsArchivedButPlatformAlwaysUsesInternalRoute 引发了异常: 
+  eShop.PlatformAdmin.API.ShopRegistrationException: 该客户已是一家店铺的店主，不能再创建第二家店铺；停用店铺仍保留店主归属。
+    在 eShop.PlatformAdmin.API.PlatformAdminRepository.RegisterShopInTransactionAsync(RegisterShopRequest request, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken) 位于 D:\netmaui\eShop\src\PlatformAdmin.API\PlatformAdminRepository.cs:166
+    在 eShop.PlatformAdmin.API.PlatformAdminRepository.ReviewApplicationAsync(Guid id, Guid reviewer, ReviewShopApplicationRequest request, Boolean approve, CancellationToken ct, ResolvedShopOwner resolvedOwner) 位于 D:\netmaui\eShop\src\PlatformAdmin.API\ShopApplicationRepository.cs:158
+    在 eShop.PlatformAdmin.API.PlatformAdminRepository.ReviewApplicationAsync(Guid id, Guid reviewer, ReviewShopApplicationRequest request, Boolean approve, CancellationToken ct, ResolvedShopOwner resolvedOwner) 位于 D:\netmaui\eShop\src\PlatformAdmin.API\ShopApplicationRepository.cs:168
+    在 eShop.PlatformAdmin.API.PlatformAdminRepository.ReviewApplicationAsync(Guid id, Guid reviewer, ReviewShopApplicationRequest request, Boolean approve, CancellationToken ct, ResolvedShopOwner resolvedOwner) 位于 D:\netmaui\eShop\src\PlatformAdmin.API\ShopApplicationRepository.cs:168
+    在 PlatformAdmin.UnitTests.ShopApplicationTests.SelfHostedExternalRouteIsArchivedButPlatformAlwaysUsesInternalRoute() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\ShopApplicationRoutingTests.cs:34
+    在 PlatformAdmin.UnitTests.ShopApplicationTests.SelfHostedExternalRouteIsArchivedButPlatformAlwaysUsesInternalRoute() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\ShopApplicationRoutingTests.cs:35
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+    
+[+0/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CurrencyConfigurationPersistsInheritsPlatformAndEnforcesOwnership (45s)
+
+[+0/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CurrencyConfigurationPersistsInheritsPlatformAndEnforcesOwnership (48s)
+
+[+0/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CurrencyConfigurationPersistsInheritsPlatformAndEnforcesOwnership (51s)
+
+[+0/x3/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - CurrencyConfigurationPersistsInheritsPlatformAndEnforcesOwnership (54s)
+
+失败 CurrencyConfigurationPersistsInheritsPlatformAndEnforcesOwnership (9s 641ms)
+  测试方法 PlatformAdmin.UnitTests.CurrencyDisplayTests。CurrencyConfigurationPersistsInheritsPlatformAndEnforcesOwnership 引发了异常: 
+  Npgsql.PostgresException: 23505: duplicate key value violates unique constraint "ux_shop_oneowner"
+  
+  DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.
+    在 Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)
+    在 System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource<TResult>.GetResult(Int16 token)
+    在 Npgsql.NpgsqlDataReader.<ReadMessage>g__ReadMessageSequential|49_0(NpgsqlConnector connector, Boolean async)
+    在 Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlCommand.ExecuteScalar(Boolean async, CancellationToken cancellationToken)
+    在 Dapper.SqlMapper.ExecuteScalarImplAsync[T](IDbConnection cnn, CommandDefinition command) 位于 /_/Dapper/SqlMapper.Async.cs:1242
+    在 PlatformAdmin.UnitTests.CurrencyDisplayTests.<>c__DisplayClass0_0.<<CurrencyConfigurationPersistsInheritsPlatformAndEnforcesOwnership>g__Shop|1>d.MoveNext() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\CurrencyDisplayTests.cs:46
+    --- End of stack trace from previous location ---
+    在 PlatformAdmin.UnitTests.CurrencyDisplayTests.CurrencyConfigurationPersistsInheritsPlatformAndEnforcesOwnership() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\CurrencyDisplayTests.cs:50
+    在 PlatformAdmin.UnitTests.CurrencyDisplayTests.CurrencyConfigurationPersistsInheritsPlatformAndEnforcesOwnership() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\CurrencyDisplayTests.cs:115
+    在 PlatformAdmin.UnitTests.CurrencyDisplayTests.CurrencyConfigurationPersistsInheritsPlatformAndEnforcesOwnership() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\CurrencyDisplayTests.cs:117
+    在 PlatformAdmin.UnitTests.CurrencyDisplayTests.CurrencyConfigurationPersistsInheritsPlatformAndEnforcesOwnership() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\CurrencyDisplayTests.cs:117
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+    
+[+0/x4/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EndpointFiltersRanksCapsAndCachesPerShop (57s)
+
+[+0/x4/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EndpointFiltersRanksCapsAndCachesPerShop (1m 00s)
+
+[+0/x4/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EndpointFiltersRanksCapsAndCachesPerShop (1m 03s)
+
+[+0/x4/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EndpointFiltersRanksCapsAndCachesPerShop (1m 06s)
+
+[+0/x4/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EndpointFiltersRanksCapsAndCachesPerShop (1m 09s)
+
+[+0/x4/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EndpointFiltersRanksCapsAndCachesPerShop (1m 12s)
+
+[+0/x4/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EndpointFiltersRanksCapsAndCachesPerShop (1m 15s)
+
+[+0/x4/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EndpointFiltersRanksCapsAndCachesPerShop (1m 18s)
+
+[+0/x4/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EndpointFiltersRanksCapsAndCachesPerShop (1m 21s)
+
+[+0/x4/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EndpointFiltersRanksCapsAndCachesPerShop (1m 24s)
+
+[+0/x4/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EndpointFiltersRanksCapsAndCachesPerShop (1m 27s)
+
+[+0/x4/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EndpointFiltersRanksCapsAndCachesPerShop (1m 30s)
+
+失败 EndpointFiltersRanksCapsAndCachesPerShop (38s 055ms)
+  测试方法 PlatformAdmin.UnitTests.FeaturedProductTests。EndpointFiltersRanksCapsAndCachesPerShop 引发了异常: 
+  Npgsql.PostgresException: 23505: duplicate key value violates unique constraint "ux_shop_oneowner"
+  
+  DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.
+    在 Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)
+    在 System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource<TResult>.GetResult(Int16 token)
+    在 Npgsql.NpgsqlDataReader.<ReadMessage>g__ReadMessageSequential|49_0(NpgsqlConnector connector, Boolean async)
+    在 Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlCommand.ExecuteScalar(Boolean async, CancellationToken cancellationToken)
+    在 Dapper.SqlMapper.ExecuteScalarImplAsync[T](IDbConnection cnn, CommandDefinition command) 位于 /_/Dapper/SqlMapper.Async.cs:1242
+    在 PlatformAdmin.UnitTests.FeaturedProductTests.<>c__DisplayClass0_1.<<EndpointFiltersRanksCapsAndCachesPerShop>g__CreateShop|4>d.MoveNext() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\FeaturedProductTests.cs:161
+    --- End of stack trace from previous location ---
+    在 PlatformAdmin.UnitTests.FeaturedProductTests.EndpointFiltersRanksCapsAndCachesPerShop() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\FeaturedProductTests.cs:77
+    在 PlatformAdmin.UnitTests.FeaturedProductTests.EndpointFiltersRanksCapsAndCachesPerShop() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\FeaturedProductTests.cs:157
+    在 PlatformAdmin.UnitTests.FeaturedProductTests.EndpointFiltersRanksCapsAndCachesPerShop() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\FeaturedProductTests.cs:157
+    在 PlatformAdmin.UnitTests.FeaturedProductTests.EndpointFiltersRanksCapsAndCachesPerShop() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\FeaturedProductTests.cs:176
+    在 PlatformAdmin.UnitTests.FeaturedProductTests.EndpointFiltersRanksCapsAndCachesPerShop() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\FeaturedProductTests.cs:176
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+    
+  标准输出
+    Shop feature schema version 38; applied versions [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38].
+    PostgreSQL shop schema verified. Existing business data preserved.
+    
+  错误输出
+[+0/x5/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (1m 33s)
+
+[+0/x5/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (1m 36s)
+
+[+0/x5/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (1m 39s)
+
+[+0/x5/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (1m 42s)
+
+[+0/x5/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (1m 45s)
+
+[+0/x5/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (1m 48s)
+
+[+0/x5/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (1m 51s)
+
+[+0/x5/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (1m 54s)
+
+[+0/x5/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (1m 57s)
+
+失败 EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder (27s 820ms)
+  测试方法 PlatformAdmin.UnitTests.HostedInventoryReservationTests。EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder 引发了异常: 
+  eShop.PlatformAdmin.API.ShopRegistrationException: 商品库存不足，请减少数量。
+    在 eShop.PlatformAdmin.API.HostedShopCommerce.ChangeAsync(String subject, StoreCartChange change, CancellationToken ct) 位于 D:\netmaui\eShop\src\PlatformAdmin.API\HostedShopCommerce.cs:111
+    在 eShop.PlatformAdmin.API.HostedShopCommerce.ChangeAsync(String subject, StoreCartChange change, CancellationToken ct) 位于 D:\netmaui\eShop\src\PlatformAdmin.API\HostedShopCommerce.cs:131
+    在 eShop.PlatformAdmin.API.HostedShopCommerce.ChangeAsync(String subject, StoreCartChange change, CancellationToken ct) 位于 D:\netmaui\eShop\src\PlatformAdmin.API\HostedShopCommerce.cs:131
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.<EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder>b__12_0(HostedShopCommerce service, NpgsqlConnection db) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:238
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.WithShopAsync(Boolean inventoryEnabled, Func`3 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:327
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.WithShopAsync(Boolean inventoryEnabled, Func`3 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:327
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.WithShopAsync(Boolean inventoryEnabled, Func`3 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:333
+    在 PlatformAdmin.UnitTests.HostedInventoryReservationTests.WithShopAsync(Boolean inventoryEnabled, Func`3 test) 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\HostedInventoryReservationTests.cs:333
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+    
+[+0/x6/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts (2m 00s)
+
+[+0/x6/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts (2m 03s)
+
+[+0/x6/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts (2m 06s)
+
+[+0/x6/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts (2m 09s)
+
+[+0/x6/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts (2m 12s)
+
+[+0/x6/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts (2m 15s)
+
+[+0/x6/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts (2m 18s)
+
+[+0/x6/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts (2m 21s)
+
+[+0/x6/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts (2m 24s)
+
+[+0/x6/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts (2m 27s)
+
+[+0/x6/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts (2m 30s)
+
+[+0/x6/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts (2m 33s)
+
+[+0/x6/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts (2m 36s)
+
+[+0/x6/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts (2m 39s)
+
+失败 RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts (39s 345ms)
+  测试方法 PlatformAdmin.UnitTests.ProductSharePageTests。RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts 引发了异常: 
+  Npgsql.PostgresException: 23505: duplicate key value violates unique constraint "ux_shop_oneowner"
+  
+  DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.
+    在 Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)
+    在 System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource<TResult>.GetResult(Int16 token)
+    在 Npgsql.NpgsqlDataReader.<ReadMessage>g__ReadMessageSequential|49_0(NpgsqlConnector connector, Boolean async)
+    在 Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlCommand.ExecuteScalar(Boolean async, CancellationToken cancellationToken)
+    在 Dapper.SqlMapper.ExecuteScalarImplAsync[T](IDbConnection cnn, CommandDefinition command) 位于 /_/Dapper/SqlMapper.Async.cs:1242
+    在 PlatformAdmin.UnitTests.ProductSharePageTests.<>c__DisplayClass5_1.<<RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts>g__CreateShop|2>d.MoveNext() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\ProductSharePageTests.cs:133
+    --- End of stack trace from previous location ---
+    在 PlatformAdmin.UnitTests.ProductSharePageTests.RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\ProductSharePageTests.cs:102
+    在 PlatformAdmin.UnitTests.ProductSharePageTests.RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\ProductSharePageTests.cs:129
+    在 PlatformAdmin.UnitTests.ProductSharePageTests.RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\ProductSharePageTests.cs:129
+    在 PlatformAdmin.UnitTests.ProductSharePageTests.RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\ProductSharePageTests.cs:150
+    在 PlatformAdmin.UnitTests.ProductSharePageTests.RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\ProductSharePageTests.cs:150
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+    
+  标准输出
+    Shop feature schema version 38; applied versions [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38].
+    PostgreSQL shop schema verified. Existing business data preserved.
+    
+  错误输出
+[+0/x7/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd (2m 42s)
+
+[+0/x7/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd (2m 45s)
+
+[+0/x7/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd (2m 48s)
+
+[+0/x7/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd (2m 51s)
+
+失败 AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd (12s 177ms)
+  测试方法 PlatformAdmin.UnitTests.QuotaTests。AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd 引发了异常: 
+  Npgsql.PostgresException: 53300: sorry, too many clients already
+    在 Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)
+    在 System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource<TResult>.GetResult(Int16 token)
+    在 Npgsql.Internal.NpgsqlConnector.Authenticate(String username, NpgsqlTimeout timeout, Boolean async, CancellationToken cancellationToken)
+    在 Npgsql.Internal.NpgsqlConnector.<Open>g__OpenCore|209_0(NpgsqlConnector conn, String username, SslMode sslMode, GssEncryptionMode gssEncMode, NpgsqlTimeout timeout, Boolean async, CancellationToken cancellationToken)
+    在 Npgsql.Internal.NpgsqlConnector.<Open>g__OpenCore|209_0(NpgsqlConnector conn, String username, SslMode sslMode, GssEncryptionMode gssEncMode, NpgsqlTimeout timeout, Boolean async, CancellationToken cancellationToken)
+    在 Npgsql.Internal.NpgsqlConnector.Open(NpgsqlTimeout timeout, Boolean async, CancellationToken cancellationToken)
+    在 Npgsql.UnpooledDataSource.Get(NpgsqlConnection conn, NpgsqlTimeout timeout, Boolean async, CancellationToken cancellationToken)
+    在 Npgsql.NpgsqlConnection.<Open>g__OpenAsync|42_0(Boolean async, CancellationToken cancellationToken)
+    在 Dapper.SqlMapper.QueryAsync[T](IDbConnection cnn, Type effectiveType, CommandDefinition command) 位于 /_/Dapper/SqlMapper.Async.cs:433
+    在 eShop.PlatformAdmin.API.PlatformAdminRepository.GetNearbyShopsAsync(Double latitude, Double longitude, Int32 radiusMeters, Nullable`1 categoryId, Boolean byRating, Int32 take, Int32 skip, CancellationToken ct) 位于 D:\netmaui\eShop\src\PlatformAdmin.API\NearbyShopEndpoints.cs:95
+    在 eShop.PlatformAdmin.API.PlatformAdminRepository.GetNearbyShopsAsync(Double latitude, Double longitude, Int32 radiusMeters, Nullable`1 categoryId, Boolean byRating, Int32 take, Int32 skip, CancellationToken ct) 位于 D:\netmaui\eShop\src\PlatformAdmin.API\NearbyShopEndpoints.cs:101
+    在 eShop.PlatformAdmin.API.NearbyShopEndpoints.QueryAsync(HttpContext context, PlatformAdminRepository repository, Boolean publicListing, CancellationToken ct) 位于 D:\netmaui\eShop\src\PlatformAdmin.API\NearbyShopEndpoints.cs:37
+    在 Microsoft.AspNetCore.Http.RequestDelegateFactory.ExecuteTaskResult[T](Task`1 task, HttpContext httpContext)
+    在 eShop.PlatformAdmin.API.QuotaMiddleware.InvokeAsync(HttpContext context, QuotaRepository repository, TimeProvider clock) 位于 D:\netmaui\eShop\src\PlatformAdmin.API\QuotaMiddleware.cs:212
+    在 Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+    在 Microsoft.AspNetCore.Authentication.AuthenticationMiddleware.Invoke(HttpContext context)
+    在 Microsoft.AspNetCore.TestHost.HttpContextBuilder.<>c__DisplayClass23_0.<<SendAsync>g__RunRequestAsync|0>d.MoveNext()
+    --- End of stack trace from previous location ---
+    在 Microsoft.AspNetCore.TestHost.ClientHandler.SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    在 System.Net.Http.HttpClient.<SendAsync>g__Core|83_0(HttpRequestMessage request, HttpCompletionOption completionOption, CancellationTokenSource cts, Boolean disposeCts, CancellationTokenSource pendingRequestsCts, CancellationToken originalCancellationToken)
+    在 PlatformAdmin.UnitTests.QuotaTests.AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\QuotaTests.cs:88
+    在 PlatformAdmin.UnitTests.QuotaTests.AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\QuotaTests.cs:183
+    在 PlatformAdmin.UnitTests.QuotaTests.AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\QuotaTests.cs:183
+    在 PlatformAdmin.UnitTests.QuotaTests.AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\QuotaTests.cs:212
+    在 PlatformAdmin.UnitTests.QuotaTests.AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd() 位于 D:\netmaui\eShop\tests\PlatformAdmin.UnitTests\QuotaTests.cs:212
+    在 Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource) 位于 /_/src/Adapter/MSTestAdapter.PlatformServices/Execution/TestMethodInfo.cs:407
+    
+  标准输出
+    info: PlatformAdmin.UnitTests.QuotaTests+TestAuth[12]
+          AuthenticationScheme: quota-test was challenged.
+    info: PlatformAdmin.UnitTests.QuotaTests+TestAuth[12]
+          AuthenticationScheme: quota-test was challenged.
+    info: PlatformAdmin.UnitTests.QuotaTests+TestAuth[13]
+          AuthenticationScheme: quota-test was forbidden.
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.1414ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.1448ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.2161ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.2161ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.1546ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.2402ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.2188ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.281ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.2339ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.3053ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.2448ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.2897ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.2526ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.3279ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.2395ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.239ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.224ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.292ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.2898ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.259ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.2315ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.2318ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.2674ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.2773ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.221ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.2223ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.2583ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.2698ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.2264ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.269ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.2031ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.2692ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0013ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0022ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0014ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0012ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0014ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0015ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0021ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0611ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0611ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0628ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0621ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0628ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.064ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0646ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0013ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0319ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0015ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0567ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0011ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0392ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0344ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0344ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0421ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0097ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0755ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0014ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0872ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0383ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.036ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0281ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0011ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0386ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0017ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0626ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0384ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0011ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0372ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0429ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0011ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.2934ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0015ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.1134ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0011ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0339ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0365ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0302ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0282ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0013ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0374ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0018ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.1495ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0013ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0924ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0011ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0325ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0015ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0602ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0413ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0012ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0301ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0008ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0217ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0284ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0399ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0372ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0416ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0008ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0347ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0008ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0317ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0008ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.047ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0368ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0012ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0445ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0469ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0012ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0404ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0343ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0344ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0308ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0347ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0008ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0273ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0393ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0329ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0553ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0011ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0378ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0013ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0411ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0011ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0406ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0358ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0008ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0342ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0355ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.04ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0048ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.06ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0305ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0399ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0011ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0338ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0372ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0011ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0353ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0342ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0011ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0368ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0311ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0009ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0231ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0023ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0307ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0308ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0008ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0261ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0033ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0019ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0641ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0447ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0014ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.1554ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0313ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.033ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0015ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0384ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.0012ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0476ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[100]
+          Start processing HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[100]
+          Sending HTTP request GET https://identity.test/api/identity/account/messaging-access
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.ClientHandler[101]
+          Received HTTP response headers after 0.001ms - 204
+    info: System.Net.Http.HttpClient.PlatformMessageAccess.LogicalHandler[101]
+          End processing HTTP request after 0.0746ms - 204
+    
+  错误输出
+
+测试运行摘要: 失败! - D:\netmaui\eShop\artifacts\governance-baseline-comparison\before\bin\PlatformAdmin.UnitTests\debug\PlatformAdmin.UnitTests.dll (net10.0|x64)
+  总计: 8
+  失败: 8
+  成功: 0
+  已跳过: 0
+  持续时间: 2m 51s 898ms

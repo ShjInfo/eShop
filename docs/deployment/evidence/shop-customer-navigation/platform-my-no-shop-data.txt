@@ -1,0 +1,42 @@
+Window: "街商汇 · 全优惠模拟演示", App: ClientApp.exe.
+	0 window (窗口) 街商汇 · 全优惠模拟演示 Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) 街商汇 · 全优惠模拟演示 ID: AppTitle
+				9 custom (自定义)
+					280 app bar (应用栏) ID: commandBar
+						641 pane (窗格)
+							642 text (文本) 平台我的
+					15 custom (自定义)
+						16 pane (窗格)
+							17 group (组) ID: TopNavMenuItemsHost
+								18 tab item (选项卡项目) (selectable) MAP ID: navViewItem
+								19 tab item (选项卡项目) (selectable) CATALOG ID: navViewItem
+								20 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+						21 group (组) ID: TopFooterMenuItemsHost
+						643 custom (自定义)
+							644 pane (窗格)
+								645 text (文本) 平台我的 · 模拟客户 请选择店铺，查看本店角色、订单和券包。
+		180 title bar (标题栏) (settable, string) Value: 街商汇 · 全优惠模拟演示
+			181 menu bar (菜单栏) 系统 ID: MenuBar
+				182 menu item (菜单项目) 系统
+			183 button (按钮) 最小化
+			184 button (按钮) 最大化
+			185 button (按钮) 关闭
+
+Document text: ```
+平台我的
+
+MAP
+
+CATALOG
+
+我的
+平台我的 · 模拟客户
+请选择店铺，查看本店角色、订单和券包。
+```

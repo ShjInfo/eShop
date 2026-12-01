@@ -1,0 +1,11 @@
+{
+  "repository": "D:\\netmaui\\eShop",
+  "executable": "D:\\netmaui\\eShop\\artifacts\\windows-guest-map\\bin\\ClientApp\\debug_net10.0-windows10.0.19041.0_win-x64\\ClientApp.exe",
+  "processId": 54284,
+  "created": "2026-11-20T20:13:02.610555+08:00",
+  "dllSha256": "E710EC150F08553BACADF6256DCEEF7FCDF6EC1B147E87C45319F36125345923",
+  "observedShop": "验收 B 店",
+  "observedProduct": "B店验收商品 CNY199.99",
+  "changes": "XAML-only; removed duplicate shop identity block and cover band",
+  "mutations": "no backend writes"
+}

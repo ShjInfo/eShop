@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>填制凭证 · 网页预览</title>
+<link rel="stylesheet" href="../../src/WebApp/wwwroot/css/voucher-entry.css" />
+<style>.voucher-suggest-float{top:120px !important;left:120px !important;width:300px !important;height:80px !important;background:#ffd6d6 !important;border:2px solid #a1281c !important;z-index:5000 !important}</style>
+<style>
+  :root { --web-ink:#1f2d25; --web-muted:#5f7267; --web-line:#c7d8ce; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#f4f6f7; color:var(--web-ink); font:14px/1.6 "Microsoft YaHei UI","Microsoft YaHei","Segoe UI",system-ui,sans-serif; }
+  .demo-shell { max-width:1216px; margin:0 auto; padding:24px 32px 40px; }
+  .demo-head { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:6px; }
+  .demo-head h1 { margin:0; font-size:16px; font-weight:600; }
+  .demo-head a { color:#14532d; text-decoration:none; font-size:13px; }
+  .demo-shop { margin:0 0 10px; color:var(--web-muted); font-size:12px; }
+  .workspace-button { appearance:none; border:1px solid var(--web-line); background:#fff; color:#234c35; padding:.45rem .9rem; min-height:38px; display:inline-flex; align-items:center; justify-content:center; border-radius:.5rem; font:inherit; text-decoration:none; cursor:pointer; }
+  .workspace-button.primary { background:#14532d; border-color:#14532d; color:#fff; }
+  .workspace-button:hover { background:#edf4ef; }
+  .workspace-button.primary:hover { background:#0e4122; }
+  .workspace-alert { padding:.75rem 1rem; background:#fff5e8; color:#755218; border:1px solid #ecd5ae; border-radius:.5rem; }
+</style>
+</head>
+<body>
+<main class="demo-shell">
+  <div class="demo-head"><h1>填制凭证</h1><a href="#">返回凭证列表</a></div>
+  <p class="demo-shop">山海经信息 · 店主 · 正常经营</p>
+  <p class="voucher-hint"><strong>操作提示</strong>　填写摘要后按 Enter 选择科目；金额精确到分（两位小数）；借方和贷方只填一侧；合计与大写金额随录入更新。</p>
+
+  <form method="post" action="#" class="voucher-form" data-voucher-form
+        data-voucher-accounts='[{"code":"1001","name":"库存现金","auxiliary":""},{"code":"1002","name":"银行存款","auxiliary":"FundAccount"},{"code":"1122","name":"应收账款","auxiliary":"Customer"},{"code":"2202","name":"应付账款","auxiliary":"Supplier"},{"code":"6602","name":"管理费用","auxiliary":"Department"},{"code":"6001","name":"主营业务收入","auxiliary":"Product/Customer"}]'
+        autocomplete="off" onsubmit="return false;">
+    <input type="hidden" name="Token" value="demo" />
+    <input type="hidden" name="body.lines.__count" value="2" data-voucher-line-count />
+    <p class="workspace-alert voucher-error" data-voucher-error hidden role="alert"></p>
+
+    <div class="voucher-toolbar">
+      <span class="voucher-toolbar-title">记账凭证 <span class="voucher-tag">尚未保存</span></span>
+      <div class="voucher-actions">
+        <button type="button" class="workspace-button" data-voucher-add>＋ 插入分录</button>
+        <a class="workspace-button" href="#">返回凭证列表</a>
+        <button type="submit" class="workspace-button primary">核对并继续</button>
+      </div>
+    </div>
+
+    <section class="voucher-paper">
+      <h2>记账凭证</h2>
+      <div class="voucher-meta">
+        <label>凭证字号<span class="voucher-static">手工草稿 · 待编号</span></label>
+        <label>凭证日期<input class="voucher-date" type="date" name="body.voucherDate" value="2026-12-01" required /></label>
+        <label>原单资料<span class="voucher-static">保存后可补，最多 5 份</span></label>
+        <label>凭证备注<input class="voucher-memo" name="body.memo" maxlength="500" placeholder="选填，仅作本凭证说明" /></label>
+        <label>制单人<span class="voucher-static">店主</span></label>
+      </div>
+
+      <div class="voucher-table-wrap">
+        <table class="voucher-table">
+          <colgroup>
+            <col class="voucher-col-summary" /><col class="voucher-col-account" /><col class="voucher-col-aux" />
+            <col class="voucher-col-debit" /><col class="voucher-col-credit" /><col class="voucher-col-action" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th rowspan="2" scope="col">摘要</th>
+              <th rowspan="2" scope="col">会计科目</th>
+              <th rowspan="2" scope="col">辅助核算</th>
+              <th scope="col">借方金额</th>
+              <th scope="col">贷方金额</th>
+              <th rowspan="2" scope="col"><span class="voucher-sr">操作</span></th>
+            </tr>
+            <tr>
+              <th class="voucher-ruler" scope="col"><span class="voucher-ruler-grid"><span>亿</span><span>千</span><span>百</span><span>十</span><span>万</span><span>千</span><span>百</span><span>十</span><span>元</span><span>角</span><span>分</span></span></th>
+              <th class="voucher-ruler" scope="col"><span class="voucher-ruler-grid"><span>亿</span><span>千</span><span>百</span><span>十</span><span>万</span><span>千</span><span>百</span><span>十</span><span>元</span><span>角</span><span>分</span></span></th>
+            </tr>
+          </thead>
+          <tbody data-voucher-lines>
+            <tr class="voucher-line" data-voucher-line data-index="0">
+              <td>
+                <input type="hidden" name="body.lines.0.__present" value="true" />
+                <input class="voucher-input" data-voucher-summary name="body.lines.0.summary" maxlength="500" placeholder="填写业务摘要" autocomplete="off" />
+              </td>
+              <td class="voucher-account-cell">
+                <input class="voucher-input voucher-account" data-voucher-account name="body.lines.0.accountCode" placeholder="编码或名称" autocomplete="off" />
+                <span class="voucher-account-name" data-voucher-account-name></span>
+                <span class="voucher-account-hint" data-voucher-account-hint></span>
+              </td>
+              <td><input class="voucher-input" data-voucher-aux name="body.lines.0.auxiliaryKey" maxlength="200" placeholder="可选" autocomplete="off" /></td>
+              <td><input class="voucher-input voucher-amount" data-voucher-amount data-voucher-debit name="body.lines.0.debit" inputmode="decimal" placeholder="0.00" autocomplete="off" /></td>
+              <td><input class="voucher-input voucher-amount" data-voucher-amount data-voucher-credit name="body.lines.0.credit" inputmode="decimal" placeholder="0.00" autocomplete="off" /></td>
+              <td class="voucher-remove-cell"><button type="button" class="voucher-remove" data-voucher-remove aria-label="删除这条分录">✕</button></td>
+            </tr>
+            <tr class="voucher-line" data-voucher-line data-index="1">
+              <td>
+                <input type="hidden" name="body.lines.1.__present" value="true" />
+                <input class="voucher-input" data-voucher-summary name="body.lines.1.summary" maxlength="500" placeholder="填写业务摘要" autocomplete="off" />
+              </td>
+              <td class="voucher-account-cell">
+                <input class="voucher-input voucher-account" data-voucher-account name="body.lines.1.accountCode" placeholder="编码或名称" autocomplete="off" />
+                <span class="voucher-account-name" data-voucher-account-name></span>
+                <span class="voucher-account-hint" data-voucher-account-hint></span>
+              </td>
+              <td><input class="voucher-input" data-voucher-aux name="body.lines.1.auxiliaryKey" maxlength="200" placeholder="可选" autocomplete="off" /></td>
+              <td><input class="voucher-input voucher-amount" data-voucher-amount data-voucher-debit name="body.lines.1.debit" inputmode="decimal" placeholder="0.00" autocomplete="off" /></td>
+              <td><input class="voucher-input voucher-amount" data-voucher-amount data-voucher-credit name="body.lines.1.credit" inputmode="decimal" placeholder="0.00" autocomplete="off" /></td>
+              <td class="voucher-remove-cell"><button type="button" class="voucher-remove" data-voucher-remove aria-label="删除这条分录">✕</button></td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td class="voucher-total-label">合计</td>
+              <td></td>
+              <td></td>
+              <td class="voucher-total" data-voucher-total-debit>0.00</td>
+              <td class="voucher-total" data-voucher-total-credit>0.00</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <div class="voucher-balance">
+        <span class="voucher-balance-pill" data-voucher-balance>尚未录入金额</span>
+        <span class="voucher-words" data-voucher-words>合计人民币（大写）：—</span>
+        <span class="voucher-count" data-voucher-count>共 0 条有效分录</span>
+      </div>
+      <div class="voucher-sign"><span>制单人：店主</span><span>草稿 · 未过账</span></div>
+    </section>
+
+    <p class="voucher-note">核对并继续后会先显示核对页，确认后才会提交到本店；保存只生成草稿，过账、红冲和期间限制继续由后端校验。</p>
+    <div class="voucher-actions voucher-actions-bottom">
+      <a class="workspace-button" href="#">返回凭证列表</a>
+      <button type="submit" class="workspace-button primary">核对并继续</button>
+    </div>
+  </form>
+
+  <div class="voucher-suggest voucher-suggest-float" data-voucher-suggest-float hidden></div>
+</main>
+<script src="../../src/WebApp/wwwroot/js/voucher-entry.js" defer></script>
+<script>
+window.addEventListener('load', () => {
+  const rows = Array.from(document.querySelectorAll('[data-voucher-line]'));
+  const fill = (row, code, summary, debit, credit) => {
+    const account = row.querySelector('[data-voucher-account]');
+    account.value = code;
+    account.dispatchEvent(new Event('input', { bubbles: true }));
+    const title = row.querySelector('[data-voucher-summary]');
+    title.value = summary;
+    title.dispatchEvent(new Event('input', { bubbles: true }));
+    if (debit) {
+      const input = row.querySelector('[data-voucher-debit]');
+      input.value = debit;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    if (credit) {
+      const input = row.querySelector('[data-voucher-credit]');
+      input.value = credit;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  };
+  fill(rows[0], '6602', '支付 12 月店铺水电费', '860.00', '');
+  fill(rows[1], '1002', '支付 12 月店铺水电费', '', '860.00');
+});
+</script>
+</body>
+</html>

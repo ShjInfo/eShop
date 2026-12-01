@@ -1,0 +1,15 @@
+<Project>
+<Target Name="GovernanceBeforeOverlay" BeforeTargets="AssignTargetPaths">
+<ItemGroup Condition="'$(MSBuildProjectName)'=='PlatformAdmin.API'">
+<Compile Remove="CommitteeEndpoints.cs"/><Compile Include="D:\netmaui\eShop\artifacts\governance-baseline-comparison/before/src/PlatformAdmin.API/CommitteeEndpoints.cs"/>
+<Compile Remove="GovernanceLedgerEndpoints.cs"/><Compile Include="D:\netmaui\eShop\artifacts\governance-baseline-comparison/before/src/PlatformAdmin.API/GovernanceLedgerEndpoints.cs"/>
+<Compile Remove="GroupBuyingEndpoints.cs"/><Compile Include="D:\netmaui\eShop\artifacts\governance-baseline-comparison/before/src/PlatformAdmin.API/GroupBuyingEndpoints.cs"/>
+<Compile Remove="GroupBuyingPages.cs"/><Compile Include="D:\netmaui\eShop\artifacts\governance-baseline-comparison/before/src/PlatformAdmin.API/GroupBuyingPages.cs"/>
+<Compile Remove="GovernanceAccess.cs"/><EmbeddedResource Remove="Schema.sql"/><EmbeddedResource Include="D:\netmaui\eShop\artifacts\governance-baseline-comparison/before/src/PlatformAdmin.API/Schema.sql" LogicalName="PlatformAdmin.API.Schema.sql"/>
+</ItemGroup>
+<ItemGroup Condition="'$(MSBuildProjectName)'=='PlatformAdmin.UnitTests'">
+<Compile Remove="ShopApplicationTests.cs;GovernanceShopAccessTests.cs"/><Compile Include="D:\netmaui\eShop\artifacts\governance-baseline-comparison/before/tests/PlatformAdmin.UnitTests/ShopApplicationTests.cs"/>
+</ItemGroup>
+<Message Importance="High" Text="Baseline overlay: $(MSBuildProjectName) at f194b630e114ea324dea20811706940f3c4ea819" Condition="'$(MSBuildProjectName)'=='PlatformAdmin.API' Or '$(MSBuildProjectName)'=='PlatformAdmin.UnitTests'"/>
+</Target>
+</Project>

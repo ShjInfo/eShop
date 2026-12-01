@@ -1,0 +1,9 @@
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  ClientApp -> D:\netmaui\eShop\artifacts\windows-admin-menu-final\bin\ClientApp\debug_net10.0-windows10.0.19041.0_win-x64\ClientApp.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:21.50

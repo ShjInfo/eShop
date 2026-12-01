@@ -17,6 +17,7 @@
     "PR 描述里写明对应卡片 ID 与验收项勾选。"
   ],
   "epics": [
+    {"id": "POS", "title": "Epic POS · 门店收银及设备"},
     {
       "id": "A",
       "title": "Epic A · 地理契约与附近查询"
@@ -35,6 +36,23 @@
     }
   ],
   "cards": [
+    {
+      "id": "P2-POS-PLATFORM-PAYMENTS",
+      "epic": "POS",
+      "priority": "P2",
+      "status": "recorded_pending",
+      "title": "平台客户付款码与订单收款码，统一交易统计",
+      "goal": "支持客户出示动态码及POS展示订单码两种流程；以已核验并入账的付款统计，关联退款并防止重复计数。",
+      "touches": [
+        "docs/deployment/pos-platform-qr-payments-plan.md"
+      ],
+      "acceptance": [
+        "两种扫码流程均关联本店、本单和平台客户。",
+        "支付渠道待确定，先做明确标注的模拟支付，不真实扣款。",
+        "后端核验成功、幂等入账后统计成交；支持退款和净成交额。"
+      ],
+      "note": "2026-11-23 用户要求记录；当前优先开发扫码枪与热敏小票打印机。"
+    },
     {
       "id": "P0-A1",
       "epic": "A",
@@ -693,7 +711,7 @@
       "status": "implemented",
       "commit_note": "依赖平台底座；底座提交后单独提交 D2a。",
       "status_note": "API、状态机、权限、审计与投票端 UI 通过；工作台 UI 由 D2b 承接。",
-      "title": "商家委员会：提案、表决与规则引擎",
+      "title": "商家议事会：提案、表决与规则引擎",
       "goal": "把委员会的规则引擎跑通：委员任期、提案状态机、一人一票、法定人数与阈值、正式账本门槛、审计与投票端 UI。",
       "touches": [
         "src/PlatformAdmin.API/CommitteeEndpoints.cs",
@@ -750,7 +768,7 @@
       "priority": "P1",
       "estimate": 2.0,
       "status": "implemented",
-      "title": "商家委员会工作台 UI",
+      "title": "商家议事会工作台 UI",
       "goal": "让委员和管理员在 MAUI 里完成创建、附议、开启、投票、关闭、公示，不再依赖 API 手调。",
       "touches": [
         "src/ClientApp/Views/Governance/CommitteeView.xaml(.cs)",

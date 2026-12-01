@@ -1,0 +1,8 @@
+{"metric":"members","value":2}
+{"metric":"fund_transactions","value":1}
+{"metric":"inventory_ledger","value":12}
+{"metric":"orders","value":2}
+{"metric":"pos_payments","value":0}
+{"metric":"deliveries","value":1}
+{"metric":"receipts","value":1}
+{"inventoryenabled":true,"writemode":0}

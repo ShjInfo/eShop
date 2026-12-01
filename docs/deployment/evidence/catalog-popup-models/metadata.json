@@ -1,0 +1,14 @@
+{
+  "sha256": "0D80E9354715C4578D636812C97E062E8E522EFE92F79409FCD3FA9F458D3F12",
+  "executable": "D:\\netmaui\\eshop\\artifacts\\catalog-popup-models-windows\\bin\\clientapp\\debug_net10.0-windows10.0.19041.0_win-x64\\clientapp.exe",
+  "tests": 532,
+  "realPhoneInstalled": false,
+  "baseCommit": "41c87c1",
+  "started": "2026-11-20T15:24:22.2048226+08:00",
+  "pid": 42244,
+  "repository": "D:\\netmaui\\eShop",
+  "verifiedAt": "2026-11-20T15:28:34.5727472+08:00",
+  "account": "shjinfo",
+  "gateway": "http://127.0.0.1:11636",
+  "failures": 0
+}

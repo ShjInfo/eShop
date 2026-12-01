@@ -1,0 +1,18 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd (3s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd (6s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd (9s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd (12s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64)(15s)
+
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\governance-baseline-comparison\after\bin\PlatformAdmin.UnitTests\debug\PlatformAdmin.UnitTests.dll (net10.0|x64)
+  总计: 1
+  失败: 0
+  成功: 1
+  已跳过: 0
+  持续时间: 15s 070ms

@@ -1,0 +1,20 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+已为 D:\netmaui\eShop\artifacts\catalog-merchandising-tests-fixed\bin\ClientApp.UnitTests\debug\ClientApp.UnitTests.dll 启用测试并行化(Workers: 16，Scope: MethodLevel)
+[+535/x0/?0] ClientApp.UnitTests.dll (net10.0|x64) - 正在运行 4 测试 (3s)
+
+[+537/x0/?0] ClientApp.UnitTests.dll (net10.0|x64) - 正在运行 2 测试 (6s)
+
+[+545/x0/?0] ClientApp.UnitTests.dll (net10.0|x64) - ProductAccordionDetailsButtonExpandsOneRowAndKeepsSummaryVisible (9s)
+
+[+551/x0/?0] ClientApp.UnitTests.dll (net10.0|x64) - ProductListEditButtonOpensCorrectProductAndSavesPublicationState (12s)
+
+
+  生成的进程内文件项目:
+    - D:\netmaui\eShop\artifacts\single-shop-owner-client-final-results\Administrator_DESKTOP-MP3RLIK_2026-11-20_23_03_10.1224205.trx
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\catalog-merchandising-tests-fixed\bin\ClientApp.UnitTests\debug\ClientApp.UnitTests.dll (net10.0|x64)
+  总计: 577
+  失败: 0
+  成功: 577
+  已跳过: 0
+  持续时间: 13s 463ms

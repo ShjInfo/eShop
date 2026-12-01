@@ -1,0 +1,11 @@
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  Shop.Backups -> D:\netmaui\eShop\artifacts\opening-scan\tests-final\bin\Shop.Backups\debug\Shop.Backups.dll
+  eShop.ServiceDefaults -> D:\netmaui\eShop\artifacts\opening-scan\tests-final\bin\eShop.ServiceDefaults\debug\eShop.ServiceDefaults.dll
+  ShopHost.Runtime -> D:\netmaui\eShop\artifacts\opening-scan\tests-final\bin\ShopHost.Runtime\debug\ShopHost.Runtime.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:04.45

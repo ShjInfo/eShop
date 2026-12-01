@@ -1,0 +1,88 @@
+Window: "街商汇 · 全优惠模拟演示", App: ClientApp.exe.
+	0 window (窗口) 街商汇 · 全优惠模拟演示 Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) 街商汇 · 全优惠模拟演示 ID: AppTitle
+				9 custom (自定义)
+					902 app bar (应用栏) ID: commandBar
+						903 pane (窗格)
+							904 text (文本) 全优惠模拟店
+							905 button (按钮) 退出
+					15 custom (自定义)
+						16 pane (窗格)
+							17 group (组) ID: TopNavMenuItemsHost
+								18 tab item (选项卡项目) (selectable) MAP ID: navViewItem
+								19 tab item (选项卡项目) (selectable) CATALOG ID: navViewItem
+								20 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+						21 group (组) ID: TopFooterMenuItemsHost
+						906 custom (自定义)
+							907 pane (窗格)
+								908 custom (自定义)
+									909 pane (窗格)
+										910 pane (窗格)
+											911 text (文本) 全优惠模拟店
+											912 text (文本) 模拟客户
+											913 text (文本) 我在本店的角色
+											914 text (文本) 普通客户
+											915 text (文本)
+											916 button (按钮) 刷新本店数据
+											917 text (文本) 本店订单
+											918 text (文本)
+											919 pane (窗格)
+												920 pane (窗格)
+													921 text (文本) DEMO-990001-001
+													922 text (文本) CNY ¥80.00
+													923 text (文本) 待付款，库存已预留
+													924 text (文本) 2026-11-20 17:54
+											925 text (文本) 本店钱包 · 券包
+											926 text (文本) 活动优惠券和任务券，以本店使用规则为准。
+											927 text (文本)
+											928 pane (窗格)
+												929 pane (窗格)
+													930 text (文本) 活动优惠券
+													931 text (文本) DEMO10
+													932 text (文本) 可用
+													933 text (文本) 有效期至 2026-11-23 17:54
+												934 pane (窗格)
+													935 text (文本) 店铺任务券 · 签到示例
+													936 text (文本) TASK-DEMO5
+													937 text (文本) 可用
+													938 text (文本) 有效期至 2026-11-25 17:54
+		180 title bar (标题栏) (settable, string) Value: 街商汇 · 全优惠模拟演示
+			181 menu bar (菜单栏) 系统 ID: MenuBar
+				182 menu item (菜单项目) 系统
+			183 button (按钮) 最小化
+			184 button (按钮) 最大化
+			185 button (按钮) 关闭
+
+Document text: ```
+全优惠模拟店
+
+MAP
+
+CATALOG
+
+我的
+模拟客户
+我在本店的角色
+普通客户
+本店订单
+DEMO-990001-001
+CNY ¥80.00
+待付款，库存已预留
+2026-11-20 17:54
+本店钱包 · 券包
+活动优惠券和任务券，以本店使用规则为准。
+活动优惠券
+DEMO10
+可用
+有效期至 2026-11-23 17:54
+店铺任务券 · 签到示例
+TASK-DEMO5
+有效期至 2026-11-25 17:54
+```

@@ -1,0 +1,8 @@
+{
+  "paymentId": "654f307d-1b92-4119-9557-69b3cb969bbf",
+  "status": "paid",
+  "platformStatus": "Applied",
+  "amount": 199.99,
+  "currencyCode": "CNY",
+  "refundedAmount": 0
+}

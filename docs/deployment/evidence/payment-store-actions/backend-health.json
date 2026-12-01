@@ -1,0 +1,22 @@
+[
+  {
+    "name": "identity-api-vgrmtbga",
+    "state": "Running",
+    "healthStatus": "Healthy"
+  },
+  {
+    "name": "platform-admin-api-hqxwmgjp",
+    "state": "Running",
+    "healthStatus": "Healthy"
+  },
+  {
+    "name": "shop-admin-api-xbpwbuhb",
+    "state": "Running",
+    "healthStatus": "Healthy"
+  },
+  {
+    "name": "shop-api-ffdjhbev",
+    "state": "Running",
+    "healthStatus": "Healthy"
+  }
+]

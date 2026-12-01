@@ -1,0 +1,7 @@
+  ClientApp -> D:\netmaui\eShop\artifacts\windows-guest-map\bin\ClientApp\debug_net10.0-windows10.0.19041.0_win-x64\ClientApp.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:26.73

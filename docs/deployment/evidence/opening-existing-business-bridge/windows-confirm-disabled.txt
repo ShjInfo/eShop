@@ -1,0 +1,1 @@
+																	366 button (按钮) (disabled) 确认衔接记录（不启用） ID: OpeningBridgeConfirm

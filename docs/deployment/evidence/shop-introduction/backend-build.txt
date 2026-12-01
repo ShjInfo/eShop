@@ -1,0 +1,11 @@
+  正在确定要还原的项目…
+  已还原 D:\netmaui\eShop\src\eShop.ServiceDefaults\eShop.ServiceDefaults.csproj (用时 2.95 秒)。
+  已还原 D:\netmaui\eShop\src\PlatformAdmin.API\PlatformAdmin.API.csproj (用时 2.95 秒)。
+  eShop.ServiceDefaults -> D:\netmaui\eShop\artifacts\customer-shop-context-platform\bin\eShop.ServiceDefaults\debug\eShop.ServiceDefaults.dll
+  PlatformAdmin.API -> D:\netmaui\eShop\artifacts\customer-shop-context-platform\bin\PlatformAdmin.API\debug\PlatformAdmin.API.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:10.07

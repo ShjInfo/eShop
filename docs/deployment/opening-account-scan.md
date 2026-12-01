@@ -56,3 +56,15 @@ Windows 验收基于保留既有工作的主仓库运行。此前的审计更正
 - 提交整理时独立抽取滚动辅助与扫描试算方法，主仓库收尾 Windows 构建0警告、0错误，客户端608项再次通过；对应 `closeout-windows-build.txt`、`closeout-client-tests.txt`。输出在 `artifacts/windows-opening-scan-closeout/`。当前截图和窗口仍对应此前的 `windows-opening-scan-verified` 验收构建；使用整理后的二进制需下次重启，扫描行为未改变。
 
 证据目录 `docs/deployment/evidence/opening-account-scan/`：扫描主页、问题引导、资金和凭证摘要、资金核对步骤、原凭证与审计更正入口、汇总阻断、最终步骤状态；另有构建／测试日志、实际进程路径、业务与AI用量前后快照。
+
+## 收尾版重启复验（2026-11-22，北京时间）
+
+已停止此前的 `windows-opening-scan-verified` 客户端，实际启动主仓库 `artifacts/windows-opening-scan-closeout/bin/ClientApp/debug_net10.0-windows10.0.19041.0_win-x64/ClientApp.exe`，与原本机 PlatformAdmin.API 连接，shjinfo 会话自动恢复。无需再次重启来使用收尾版。
+
+- 初始扫描仍显示1项需要处理、2项需要确认、3项通过；期初切点2026-11-01、草稿v9。
+- 点击问题入口正常跳至第4步资金核对，保留「需处理」状态及存量资金提示，滚动定位正常。
+- 汇总步骤显示「暂不可启用」。点击「保存并核对汇总（不启用）」返回扫描，提示先处理启用限制；没有点击正式启用按钮。
+- 数据库前后快照完全一致：草稿v9、Save审计9条、WriteMode=1、InventoryEnabled=false、RowVersion=3，资金与凭证各1条及聚合校验值不变，未保存草稿、未改账或正式启用。
+
+客户端停在扫描结果页供查看。此次只做运行复验，没有修改产品代码、没有新增提交；地图、品牌保留，华为云443继续搁置。
+新增 `docs/deployment/evidence/opening-scan-closeout-check/`，含4张界面截图、实际进程路径及业务前后快照。

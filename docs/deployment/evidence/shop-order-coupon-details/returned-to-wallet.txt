@@ -1,0 +1,68 @@
+Window: "街商汇 · 全优惠模拟演示", App: ClientApp.exe.
+	0 window (窗口) 街商汇 · 全优惠模拟演示 Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) 街商汇 · 全优惠模拟演示 ID: AppTitle
+				9 custom (自定义)
+					284 app bar (应用栏) ID: commandBar
+						285 pane (窗格)
+							286 text (文本) 全优惠模拟店
+							287 button (按钮) 退出
+					15 custom (自定义)
+						16 pane (窗格)
+							17 group (组) ID: TopNavMenuItemsHost
+								18 tab item (选项卡项目) (selectable) MAP ID: navViewItem
+								19 tab item (选项卡项目) (selectable) CATALOG ID: navViewItem
+								20 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+						21 group (组) ID: TopFooterMenuItemsHost
+						288 custom (自定义)
+							289 pane (窗格)
+								290 custom (自定义)
+									291 pane (窗格)
+										292 pane (窗格)
+											416 pane (窗格)
+												417 button (按钮) ‹ 返回本店券包
+												418 text (文本) 券详情
+												419 text (文本) 全优惠模拟店
+												420 text (文本) 活动优惠券
+												421 text (文本) DEMO10
+												422 text (文本) 可用
+												423 text (文本) 有效期至 2026-11-23 18:21
+												424 text (文本) 使用历史
+												425 pane (窗格)
+													426 pane (窗格)
+														427 text (文本) 订单 DEMO-990001-H01
+														428 text (文本) 抵扣 CNY ¥10.00
+														429 text (文本) 使用于 2026-11-19 18:21
+														430 text (文本) 已退回 · 2026-11-20 16:21
+		184 title bar (标题栏) (settable, string) Value: 街商汇 · 全优惠模拟演示
+			185 menu bar (菜单栏) 系统 ID: MenuBar
+				186 menu item (菜单项目) 系统
+			187 button (按钮) 最小化
+			188 button (按钮) 最大化
+			189 button (按钮) 关闭
+
+Document text: ```
+全优惠模拟店
+
+MAP
+
+CATALOG
+
+我的
+券详情
+活动优惠券
+DEMO10
+可用
+有效期至 2026-11-23 18:21
+使用历史
+订单 DEMO-990001-H01
+抵扣 CNY ¥10.00
+使用于 2026-11-19 18:21
+已退回 · 2026-11-20 16:21
+```

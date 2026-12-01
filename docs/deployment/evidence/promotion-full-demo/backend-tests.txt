@@ -1,0 +1,51 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (3s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (6s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (9s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (12s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (15s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (18s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (21s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (24s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (27s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (30s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (33s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder (36s)
+
+[+5/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ProductVariantAndQuantityPricesRoundTripAndRejectInvalidUpdates (39s)
+
+[+5/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ProductVariantAndQuantityPricesRoundTripAndRejectInvalidUpdates (42s)
+
+[+5/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ProductVariantAndQuantityPricesRoundTripAndRejectInvalidUpdates (45s)
+
+[+5/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ProductVariantAndQuantityPricesRoundTripAndRejectInvalidUpdates (48s)
+
+[+5/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ProductVariantAndQuantityPricesRoundTripAndRejectInvalidUpdates (51s)
+
+[+5/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ProductVariantAndQuantityPricesRoundTripAndRejectInvalidUpdates (54s)
+
+[+5/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ProductVariantAndQuantityPricesRoundTripAndRejectInvalidUpdates (57s)
+
+[+5/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ProductVariantAndQuantityPricesRoundTripAndRejectInvalidUpdates (1m 00s)
+
+
+  生成的进程内文件项目:
+    - D:\netmaui\eShop\artifacts\promotion-full-backend-results\Administrator_DESKTOP-MP3RLIK_2026-11-20_07_48_54.1261015.trx
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\catalog-gallery-backend-tests\bin\PlatformAdmin.UnitTests\debug\PlatformAdmin.UnitTests.dll (net10.0|x64)
+  总计: 6
+  失败: 0
+  成功: 6
+  已跳过: 0
+  持续时间: 1m 02s 499ms

@@ -1,0 +1,40 @@
+[opening-bridge-tests.txt]
+测试运行摘要: 已通过!
+  总计: 17
+  失败: 0
+  成功: 17
+  已跳过: 0
+  持续时间: 3m 52s 880ms
+
+[opening-bridge-final-tests.txt]
+测试运行摘要: 失败!
+  总计: 5
+  失败: 1
+  成功: 4
+  已跳过: 0
+  持续时间: 4m 24s 565ms
+
+[opening-bridge-regression-tests.txt]
+测试运行摘要: 已通过!
+  总计: 2
+  失败: 0
+  成功: 2
+  已跳过: 0
+  持续时间: 1m 05s 459ms
+
+[opening-bridge-context-tests.txt]
+测试运行摘要: 已通过!
+  总计: 1
+  失败: 0
+  成功: 1
+  已跳过: 0
+  持续时间: 39s 139ms
+
+[opening-bridge-ai-final-tests.txt]
+测试运行摘要: 已通过!
+  总计: 10
+  失败: 0
+  成功: 10
+  已跳过: 0
+  持续时间: 14s 974ms
+

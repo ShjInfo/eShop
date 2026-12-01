@@ -1,0 +1,24 @@
+{
+  "receiptNumber": "S6234990D48474FE3AD52EBFE593E3E1D",
+  "shopName": "山海经信息",
+  "terminal": "本机POS布局验收",
+  "createdOnUtc": "2026-11-23T17:32:54.601116Z",
+  "subtotal": 199.99,
+  "amount": 199.99,
+  "discount": 0.0,
+  "refundedAmount": 0.0,
+  "paymentStatus": "Paid",
+  "method": "线上支付",
+  "received": 199.99,
+  "tax": 0,
+  "changeDue": 0,
+  "lines": [
+    {
+      "productName": "[演示]01 运动手表·日常购买",
+      "quantity": 1.0,
+      "unitPrice": 199.99,
+      "amount": 199.99,
+      "discount": 0
+    }
+  ]
+}

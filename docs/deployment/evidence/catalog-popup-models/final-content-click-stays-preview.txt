@@ -1,0 +1,185 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			25 pane (窗格)
+				27 custom (自定义)
+					665 app bar (应用栏) ID: commandBar
+						666 custom (自定义)
+							667 pane (窗格)
+								668 pane (窗格)
+									669 image (图像)
+								670 text (文本) 验收 A 店
+								671 text (文本) shjinfo
+								672 pane (窗格)
+									673 button (按钮) 购物车
+										674 image (图像)
+								675 pane (窗格)
+									676 button (按钮) 消息通知
+										677 image (图像)
+								678 button (按钮) 退出登录
+					41 custom (自定义)
+						42 pane (窗格)
+							43 group (组) ID: TopNavMenuItemsHost
+								44 tab item (选项卡项目) (selectable) MAP ID: navViewItem
+								45 tab item (选项卡项目) (selectable) CATALOG ID: navViewItem
+								46 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								47 tab item (选项卡项目) (selectable) 经营 ID: navViewItem
+						48 group (组) ID: TopFooterMenuItemsHost
+						679 custom (自定义)
+							680 pane (窗格)
+								681 pane (窗格)
+									682 pane (窗格)
+										683 pane (窗格)
+											684 image (图像) 店铺封面
+										685 pane (窗格)
+											686 image (图像) 店铺 Logo
+										687 text (文本) 验收 A 店
+										688 button (按钮) 返回平台主页
+										689 pane (窗格)
+											690 text (文本)
+											691 text (文本)
+											692 pane (窗格)
+									693 pane (窗格)
+										694 pane (窗格)
+											695 pane (窗格)
+												696 text field (编辑) (settable, string) 商品搜索输入框
+												697 pane (窗格) 打开扫码相机
+													698 image (图像)
+												699 button (按钮) 查找商品
+													700 image (图像)
+												701 button (按钮)
+													702 image (图像)
+												703 pane (窗格)
+													704 pane (窗格)
+														705 text (文本) 商品
+														706 text (文本) >
+											707 custom (自定义)
+												708 pane (窗格)
+										709 list (列表)
+											710 list item (列表项目) Microsoft.Maui.Controls.Platform.ItemTemplateContext
+												711 custom (自定义)
+													712 pane (窗格)
+														713 pane (窗格)
+															714 image (图像)
+															715 text (文本) A店验收商品
+															716 pane (窗格)
+																717 text (文本) ¥
+																718 text (文本) 199.99
+																719 text (文本) 售价
+																720 text (文本) CNY
+															721 pane (窗格)
+																722 pane (窗格)
+																	723 text (文本) 可用优惠券，使用条件及优惠金额以结算为准。
+																724 text (文本) 未开放评分
+															725 pane (窗格)
+																726 text (文本) 暂无活动
+														727 pane (窗格)
+															728 button (按钮) 加入购物车
+																729 image (图像)
+				730 text (文本) ID: AppTitle
+				731 custom (自定义)
+					732 custom (自定义)
+						733 pane (窗格)
+							734 pane (窗格)
+								735 pane (窗格)
+									736 button (按钮) 返回商品列表
+										737 image (图像)
+									738 pane (窗格)
+										739 image (图像) 所属店铺 Logo
+									740 text (文本) 商品所属店铺
+									741 text (文本)
+									742 pane (窗格)
+										743 button (按钮) (disabled) 本店购物车
+											744 image (图像)
+								745 pane (窗格)
+									746 pane (窗格)
+										747 pane (窗格)
+											748 pane (窗格)
+												749 pane (窗格)
+													750 pane (窗格)
+														751 button (按钮) 男款
+														752 text (文本) 男款
+														753 text (文本) 暂无型号图
+													754 pane (窗格)
+														755 button (按钮) 女款
+														756 text (文本) 女款
+														757 text (文本) 暂无型号图
+													758 pane (窗格)
+														759 button (按钮) 商品主图
+															760 image (图像)
+														761 text (文本) 商品主图
+											762 pane (窗格)
+												763 pane (窗格)
+													764 image (图像)
+													765 pane (窗格)
+														766 button (按钮) (disabled) ‹
+														767 text (文本) 商品主图
+														768 button (按钮) (disabled) ›
+												769 button (按钮) 切换店铺并查看详情
+												770 text (文本) 商品多图暂未加载，仍可查看主图和选择规格。
+												771 pane (窗格)
+													772 text (文本) 促销活动详情
+													773 pane (窗格)
+														774 pane (窗格)
+															775 text (文本) 券 · 优惠券
+															776 text (文本) 本商品允许使用符合条件的优惠券。券码、适用条件与最终优惠金额以结算确认为准。
+														777 pane (窗格)
+															778 text (文本) 价格与参与说明
+															779 text (文本) 基础价／满件阶梯价 → 规格及属性组合加减价 → 有效期内限折、直降或免单 → 适用优惠券。最终金额以服务端购物车和结算确认为准。尝、奖按店铺公布规则参与，当前页面不执行延期扣款或自动抽奖发奖。
+											780 pane (窗格)
+												781 text (文本) A店验收商品
+												782 text (文本)
+												783 pane (窗格)
+													784 text (文本) CNY ¥199.99
+													785 text (文本) 售价
+												786 pane (窗格)
+													787 text (文本) 型号与规格
+													788 pane (窗格)
+														789 pane (窗格)
+															790 text (文本) 男款
+															791 combo box (组合框) 请选择
+													792 text (文本)
+													793 text (文本)
+													794 text (文本) 选型后更新预估单价，优惠券等以结算时核算为准。
+												795 pane (窗格)
+													796 text (文本) ★★★★★
+													797 text (文本) 未开放评分
+												798 text (文本) Take navigation to the next level with the Solstix Adventurer GPS Watch. This sleek and durable watch, in midnight blue, features a built-in GPS, altimeter, and compass, allowing you to track your routes and monitor your progress. With multiple sport modes, it's the ideal companion for outdoor enthusiasts.
+												799 button (按钮) (disabled) 加入购物车
+									800 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+								801 text (文本) 选图与选型不会切店；点击大图下方按钮进入所属店铺
+		77 title bar (标题栏)
+			78 menu bar (菜单栏) 系统 ID: MenuBar
+				79 menu item (菜单项目) 系统
+			80 button (按钮) 最小化
+			81 button (按钮) 最大化
+			82 button (按钮) 关闭
+
+Document text: ```
+验收 A 店
+shjinfo
+
+MAP
+
+CATALOG
+
+我的
+
+经营
+输入搜索内容
+商品
+>
+A店验收商品
+¥
+199.99
+售价
+CNY
+券
+★★★★★
+暂无活动
+```

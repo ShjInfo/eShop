@@ -1,4 +1,4 @@
-请在仓库 D:\netmaui\eShop 实施 P1-D2b（商家委员会工作台 UI）。完整任务卡见 docs/cards/P1-D2b-实施卡.md，按卡执行，不要改卡外文件。
+请在仓库 D:\netmaui\eShop 实施 P1-D2b（商家议事会工作台 UI）。完整任务卡见 docs/cards/P1-D2b-实施卡.md，按卡执行，不要改卡外文件。
 
 范围：
 1. CommitteeView 增加创建提案表单：标题、正文、类别（rule/budget/fee）、账本月份（仅预算/费率显示）。

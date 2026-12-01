@@ -512,8 +512,12 @@ $RECYCLE.BIN/
 *.jks
 # 代理工具的临时工作区与构建缓存（worktrees / builds / 诊断产物），不入库
 /.codex/
+/src/PlatformAdmin.API/App_Data/
 # 临时提交信息文件（提交前随手写的 message）
 /tmp-msg.txt
 /tmp-commit-msg.txt
 # 送入给编程工具的临时文本，用完即删，不入库
 /docs/deployment/送入-*.txt
+
+# 本地预览、PDF 页面检查和临时截图，保留在工作区但不作为源码提交
+/tmp/

@@ -1,0 +1,10 @@
+{
+  "repository": "D:\\netmaui\\eShop",
+  "executable": "D:\\netmaui\\eShop\\artifacts\\shop-order-details-windows\\bin\\ClientApp\\debug_net10.0-windows10.0.19041.0_win-x64\\ClientApp.exe",
+  "processId": 16448,
+  "created": "2026-11-20T18:26:51.162683+08:00",
+  "dllSha256": "08FADE940D723D246F051EBB3A2838A8FED9579B31D430031A0BE4DF7A502B14",
+  "data": "isolated in-process demo; backend regressions use temporary databases",
+  "clientTests": 546,
+  "backendTests": 2
+}

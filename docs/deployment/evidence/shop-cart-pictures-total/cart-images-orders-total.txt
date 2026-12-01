@@ -1,0 +1,174 @@
+Window: "街商汇 · 全优惠模拟演示", App: ClientApp.exe.
+	0 window (窗口) 街商汇 · 全优惠模拟演示 Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) 街商汇 · 全优惠模拟演示 ID: AppTitle
+				9 custom (自定义)
+					288 app bar (应用栏) ID: commandBar
+						289 pane (窗格)
+							290 text (文本) 全优惠模拟店
+							291 button (按钮) 退出
+					15 custom (自定义)
+						16 pane (窗格)
+							17 group (组) ID: TopNavMenuItemsHost
+								18 tab item (选项卡项目) (selectable) MAP ID: navViewItem
+								19 tab item (选项卡项目) (selectable) CATALOG ID: navViewItem
+								20 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+						21 group (组) ID: TopFooterMenuItemsHost
+						292 custom (自定义)
+							293 pane (窗格)
+								294 custom (自定义)
+									295 pane (窗格)
+										296 pane (窗格)
+											297 pane (窗格)
+												298 text (文本) 
+												299 pane (窗格)
+													300 pane (窗格) 本店角色
+														301 text (文本) 普通客户
+													302 text (文本) 模拟客户
+													303 text (文本) 全优惠模拟店
+											304 pane (窗格)
+												305 text (文本) 本店服务
+												306 button (按钮) 刷新
+											307 custom (自定义)
+												308 pane (窗格)
+													309 pane (窗格)
+														310 text (文本) 
+														311 text (文本) 本店购物车
+														312 text (文本) 2项 ⌄
+													313 pane (窗格)
+														314 text (文本) 仅编辑当前店铺的商品；组合按整组调整。
+														315 pane (窗格)
+															316 pane (窗格)
+																317 pane (窗格)
+																	318 image (图像)
+																	319 image (图像) 模拟手表
+																320 pane (窗格)
+																	321 text (文本) 模拟手表
+																	322 pane (窗格)
+																		323 text (文本) 单价 CNY ¥30.00
+																		324 text (文本) 小计 CNY ¥60.00
+																	325 pane (窗格)
+																		326 button (按钮) 减少本店商品数量
+																		327 text (文本) 2
+																		328 button (按钮) 增加本店商品数量
+																		329 button (按钮) 删除
+															330 pane (窗格)
+																331 pane (窗格)
+																	332 image (图像)
+																	333 image (图像) 模拟出行组合
+																334 pane (窗格)
+																	335 text (文本) 模拟出行组合
+																	336 text (文本) 组合内含（每组）：头盔 × 1、护具 × 2
+																	337 pane (窗格)
+																		338 text (文本) 单价 CNY ¥30.00
+																		339 text (文本) 小计 CNY ¥30.00
+																	340 pane (窗格)
+																		341 button (按钮) (disabled) 减少本店商品数量
+																		342 text (文本) 1
+																		343 button (按钮) 增加本店商品数量
+																		344 button (按钮) 删除
+														345 text (文本) 本店合计 CNY ¥90.00
+											346 custom (自定义)
+												347 pane (窗格)
+													348 pane (窗格)
+														349 text (文本) 
+														350 text (文本) 本店订单
+														351 text (文本) 1笔
+														352 text (文本) 合计 CNY ¥80.00
+														353 text (文本) ›
+													354 pane (窗格)
+														355 pane (窗格)
+															356 custom (自定义)
+																357 pane (窗格)
+																	358 pane (窗格)
+																		359 text (文本) DEMO-990001-001
+																		360 text (文本) CNY ¥80.00
+																		361 text (文本) 待付款，库存已预留
+																		362 text (文本) 2026-11-20 19:13
+																		363 text (文本) 商品明细 ⌄
+											364 custom (自定义)
+												365 pane (窗格)
+													366 pane (窗格)
+														367 text (文本) 
+														368 text (文本) 本店钱包
+														369 text (文本) 2张券
+														370 text (文本) ›
+													371 pane (窗格)
+														372 text (文本) 活动优惠券与任务券，以本店使用规则为准。
+														373 pane (窗格)
+															374 custom (自定义)
+																375 pane (窗格)
+																	376 pane (窗格)
+																		377 text (文本) 活动优惠券
+																		378 text (文本) 可用
+																		379 text (文本) DEMO10
+																		380 text (文本) 有效期至 2026-11-23 19:13
+																		381 text (文本) 使用历史 ⌄
+															382 custom (自定义)
+																383 pane (窗格)
+																	384 pane (窗格)
+																		385 text (文本) 店铺任务券 · 签到示例
+																		386 text (文本) 可用
+																		387 text (文本) TASK-DEMO5
+																		388 text (文本) 有效期至 2026-11-25 19:13
+																		389 text (文本) 使用历史 ⌄
+										390 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+		184 title bar (标题栏) (settable, string) Value: 街商汇 · 全优惠模拟演示
+			185 menu bar (菜单栏) 系统 ID: MenuBar
+				186 menu item (菜单项目) 系统
+			187 button (按钮) 最小化
+			188 button (按钮) 最大化
+			189 button (按钮) 关闭
+
+Document text: ```
+全优惠模拟店
+
+MAP
+
+CATALOG
+
+我的
+
+普通客户
+模拟客户
+本店服务
+本店购物车
+2项 ⌄
+仅编辑当前店铺的商品；组合按整组调整。
+模拟手表
+单价 CNY ¥30.00
+小计 CNY ¥60.00
+2
+模拟出行组合
+组合内含（每组）：头盔 × 1、护具 × 2
+小计 CNY ¥30.00
+1
+本店合计 CNY ¥90.00
+本店订单
+1笔
+合计 CNY ¥80.00
+›
+DEMO-990001-001
+CNY ¥80.00
+待付款，库存已预留
+2026-11-20 19:13
+商品明细 ⌄
+
+本店钱包
+2张券
+活动优惠券与任务券，以本店使用规则为准。
+活动优惠券
+可用
+DEMO10
+有效期至 2026-11-23 19:13
+使用历史 ⌄
+店铺任务券 · 签到示例
+TASK-DEMO5
+有效期至 2026-11-25 19:13
+```

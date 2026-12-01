@@ -1,0 +1,6 @@
+2026-11-21T20:49:11+08:00 Created isolated container eshop-platform-tests-e9017158df744f09b4bbf752dc4dfc6b (adb950a6c6969715117ce9ad2050dda9f6acc7e34c2ba84f013abe3093de98a6); requested max_connections=200.
+2026-11-21T20:49:17+08:00 Verified PostgreSQL loopback port=55578, max_connections=200; no business database used.
+2026-11-21T20:49:44+08:00 Starting PlatformAdmin.UnitTests; filtered=True.
+2026-11-21T20:50:21+08:00 Test process exit code=0.
+2026-11-21T20:50:21+08:00 Remaining test databases: 0.
+2026-11-21T20:50:24+08:00 Removed isolated container and its temporary volumes.

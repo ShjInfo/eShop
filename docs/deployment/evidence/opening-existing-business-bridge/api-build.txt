@@ -1,0 +1,9 @@
+  eShop.ServiceDefaults -> D:\netmaui\eShop\artifacts\bin\eShop.ServiceDefaults\debug\eShop.ServiceDefaults.dll
+  Shop.Backups -> D:\netmaui\eShop\artifacts\bin\Shop.Backups\debug\Shop.Backups.dll
+  PlatformAdmin.API -> D:\netmaui\eShop\artifacts\bin\PlatformAdmin.API\debug\PlatformAdmin.API.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:04.31

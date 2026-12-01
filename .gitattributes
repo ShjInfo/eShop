@@ -68,4 +68,14 @@
 # Certificates are binary
 ###############################################################################
 *.pfx binary
+*.pdf binary
+*.docx binary
+*.pptx binary
+*.xlsx binary
+*.wasm binary
+*.traineddata binary
+# Captured logs retain their whitespace; apply the repository's existing text line-ending policy.
+docs/deployment/evidence/** -whitespace
+src/Identity.API/ContactDiscoveryRuntime/server.cjs linguist-generated=true
+src/WebApp/wwwroot/contact-discovery/psi-client.js linguist-generated=true
 

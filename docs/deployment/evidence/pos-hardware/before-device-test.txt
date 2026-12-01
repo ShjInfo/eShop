@@ -1,0 +1,4 @@
+terminals|1
+shifts|1
+payments|0
+pos_orders|0

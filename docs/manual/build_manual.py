@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import sys
 from pathlib import Path
+from PIL import Image
 
 from docx import Document
 from docx.enum.section import WD_SECTION
@@ -28,7 +29,7 @@ from docx.shared import Cm, Pt, RGBColor
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SOURCE = HERE / "manual.md"
-OUTPUT = HERE / "街商汇-系统用户操作手册-v1.0.docx"
+OUTPUT = HERE / "街商汇-系统用户操作手册-v1.18.docx"
 
 GREEN_DARK = RGBColor(0x14, 0x53, 0x2D)
 GREEN = RGBColor(0x16, 0x65, 0x34)
@@ -210,6 +211,7 @@ def configure_styles(doc):
     for wanted, indent_cm, size, color, bold in (
         ("toc 1", 0.0, 10.5, INK, True),
         ("toc 2", 0.65, 10, RGBColor(0x4B, 0x55, 0x63), False),
+        ("toc 3", 1.25, 9.5, RGBColor(0x4B, 0x55, 0x63), False),
     ):
         st = next((s for s in styles if s.name.lower() == wanted), None)
         if st is None:
@@ -229,7 +231,7 @@ def configure_styles(doc):
         pf = st.paragraph_format
         pf.line_spacing = 1.12
         pf.space_before = Pt(0)
-        pf.space_after = Pt(3)
+        pf.space_after = Pt(2)
         pf.left_indent = Cm(indent_cm)
         pf.first_line_indent = Cm(0)
         pf.tab_stops.add_tab_stop(Cm(CONTENT_WIDTH_CM), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
@@ -333,7 +335,7 @@ def add_cover(doc, meta):
 
     p = doc.add_paragraph()
     p.paragraph_format.space_after = Pt(6)
-    run = p.add_run("JIESHANGHUI  LOCAL MARKET")
+    run = p.add_run("捷尚慧 · 快捷 时尚 智慧")
     set_run_font(run, name="Calibri", size=10, color=GREEN, bold=True)
 
     p = doc.add_paragraph()
@@ -348,7 +350,7 @@ def add_cover(doc, meta):
 
     p = doc.add_paragraph()
     p.paragraph_format.space_after = Pt(14)
-    run = p.add_run("顾客 · 商家 · 平台 · 治理 · 集采")
+    run = p.add_run(meta.get("subtitle", "概述 平台部分 商家部分 客户部分"))
     set_run_font(run, name=HEAD_FONT, size=15, color=GREEN)
 
     p = doc.add_paragraph()
@@ -410,7 +412,7 @@ def add_toc(doc):
     run = p.add_run()
     instr = OxmlElement("w:instrText")
     instr.set(qn("xml:space"), "preserve")
-    instr.text = ' TOC \\o "1-2" \\h \\z \\u '
+    instr.text = ' TOC \\o "1-3" \\h \\z \\u '
     run._r.append(instr)
 
     run = p.add_run()
@@ -430,6 +432,27 @@ def add_toc(doc):
     update = OxmlElement("w:updateFields")
     update.set(qn("w:val"), "true")
     settings.append(update)
+
+
+def add_screenshot(doc, relative_path, caption):
+    path = (HERE / relative_path).resolve()
+    if not path.is_relative_to(HERE) or not path.is_file():
+        raise ValueError(f"截图不存在或超出手册目录: {relative_path}")
+    with Image.open(path) as image:
+        width, height = image.size
+    height_cm = min(17.5, 8.2 * height / width) if height > width else min(17.5, CONTENT_WIDTH_CM * height / width)
+    width_cm = height_cm * width / height
+    paragraph = doc.add_paragraph()
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    paragraph.paragraph_format.keep_with_next = True
+    paragraph.paragraph_format.space_before = Pt(8)
+    paragraph.paragraph_format.space_after = Pt(4)
+    shape = paragraph.add_run().add_picture(str(path), width=Cm(width_cm), height=Cm(height_cm))
+    shape._inline.docPr.set("descr", caption)
+    label = doc.add_paragraph(style="Caption")
+    label.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    label.paragraph_format.space_after = Pt(12)
+    add_inline(label, caption, size=9.5, color=GRAY)
 
 
 def add_body_paragraph(doc, text, *, indent=True):
@@ -683,6 +706,12 @@ def build():
             flush_note()
 
         if not stripped:
+            i += 1
+            continue
+
+        screenshot = re.fullmatch(r"!\[([^\]]+)\]\(([^)]+)\)", stripped)
+        if screenshot:
+            add_screenshot(doc, screenshot.group(2), screenshot.group(1))
             i += 1
             continue
 

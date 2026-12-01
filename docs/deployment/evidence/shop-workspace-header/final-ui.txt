@@ -1,0 +1,396 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) ID: AppTitle
+				9 custom (自定义)
+					10 app bar (应用栏) ID: commandBar
+						644 custom (自定义)
+							645 pane (窗格)
+								646 pane (窗格)
+									647 text (文本) 山
+									648 image (图像) ID: AdminShopLogo
+								649 text (文本) 山海经信息 ID: AdminShopName
+								650 text (文本) shjinfo ID: AdminCustomerName
+								651 pane (窗格)
+									652 button (按钮) 当前账号在本店的购物车 ID: AdminShopCart
+										653 image (图像)
+								654 pane (窗格)
+									655 button (按钮) 当前账号私信 ID: AdminPrivateMessages
+										656 image (图像)
+								657 button (按钮) 退店 ID: AdminExitShop
+					25 custom (自定义)
+						26 pane (窗格)
+							27 group (组) ID: TopNavMenuItemsHost
+								28 tab item (选项卡项目) (selectable) 街图 ID: navViewItem
+								29 tab item (选项卡项目) (selectable) 商汇 ID: navViewItem
+								30 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								31 tab item (选项卡项目) (selectable) 经营 ID: navViewItem
+						32 group (组) ID: TopFooterMenuItemsHost
+						658 custom (自定义)
+							659 pane (窗格)
+								660 custom (自定义)
+									661 pane (窗格)
+										662 pane (窗格)
+											663 pane (窗格)
+												664 button (按钮) 收起维护导航
+												665 text (文本) 我的店铺与商品
+												666 text (文本) 店铺经营配置
+												667 custom (自定义)
+													668 button (按钮) 继续开店设置 ID: ResumeOpeningSetup
+												669 text (文本) 显示币种：CNY
+										670 pane (窗格)
+											671 custom (自定义)
+												672 pane (窗格)
+													673 pane (窗格)
+														674 pane (窗格)
+															675 button (按钮) 刷新本店资料
+															678 text (文本)
+															679 pane (窗格)
+																680 text (文本) 山海经信息
+																681 button (按钮) 店铺联系方式
+																682 button (按钮) 数据导出
+																683 button (按钮) 本店购物车 / 结算 / 我的订单
+																684 group (组)
+																	685 text field (编辑) (settable, string) 按商品名称搜索 ID: TextBox
+																		686 text (文本) 按商品名称搜索
+																687 button (按钮) 查询 / 刷新商品
+																688 button (按钮) 新增商品
+																689 text (文本) 第 1 页 · 共 13 件商品
+																690 pane (窗格)
+																	818 pane (窗格)
+																		819 text (文本) Adventurer GPS Watch
+																		820 text (文本) 价格：CNY ¥199.99
+																		821 text (文本) 库存：0
+																		822 text (文本) 已下架
+																		823 button (按钮) 查看详情
+																		824 pane (窗格)
+																			825 button (按钮) 编辑
+																			826 button (按钮) 上架
+																			827 button (按钮) 删除
+																			828 button (按钮) 上传商品图片
+																	829 pane (窗格)
+																		830 image (图像)
+																		831 text (文本) [演示]01 运动手表·日常购买
+																		832 text (文本) 价格：CNY ¥199.99
+																		833 text (文本) 库存：100
+																		834 text (文本) 在售
+																		835 button (按钮) 查看详情
+																		836 pane (窗格)
+																			837 button (按钮) 编辑
+																			838 button (按钮) 下架
+																			839 button (按钮) 删除
+																			840 button (按钮) 上传商品图片
+																	841 pane (窗格)
+																		842 image (图像)
+																		843 text (文本) [演示]02 骑行头盔·选型调价
+																		844 text (文本) 价格：CNY ¥129.90
+																		845 text (文本) 库存：100
+																		846 text (文本) 在售
+																		847 button (按钮) 查看详情
+																		848 pane (窗格)
+																			849 button (按钮) 编辑
+																			850 button (按钮) 下架
+																			851 button (按钮) 删除
+																			852 button (按钮) 上传商品图片
+																	853 pane (窗格)
+																		854 image (图像)
+																		855 text (文本) [演示]03 户外背包·满减
+																		856 text (文本) 价格：CNY ¥200.00
+																		857 text (文本) 库存：100
+																		858 text (文本) 在售
+																		859 button (按钮) 查看详情
+																		860 pane (窗格)
+																			861 button (按钮) 编辑
+																			862 button (按钮) 下架
+																			863 button (按钮) 删除
+																			864 button (按钮) 上传商品图片
+																	865 pane (窗格)
+																		866 image (图像)
+																		867 text (文本) [演示]04 保暖外套·限折
+																		868 text (文本) 价格：CNY ¥399.00
+																		869 text (文本) 库存：100
+																		870 text (文本) 在售
+																		871 button (按钮) 查看详情
+																		872 pane (窗格)
+																			873 button (按钮) 编辑
+																			874 button (按钮) 下架
+																			875 button (按钮) 删除
+																			876 button (按钮) 上传商品图片
+																	877 pane (窗格)
+																		878 image (图像)
+																		879 text (文本) [演示]05 运动手表·直降
+																		880 text (文本) 价格：CNY ¥299.00
+																		881 text (文本) 库存：100
+																		882 text (文本) 在售
+																		883 button (按钮) 查看详情
+																		884 pane (窗格)
+																			885 button (按钮) 编辑
+																			886 button (按钮) 下架
+																			887 button (按钮) 删除
+																			888 button (按钮) 上传商品图片
+																	889 pane (窗格)
+																		890 image (图像)
+																		891 text (文本) [演示]06 体验头盔·免单
+																		892 text (文本) 价格：CNY ¥99.00
+																		893 text (文本) 库存：30
+																		894 text (文本) 在售
+																		895 button (按钮) 查看详情
+																		896 pane (窗格)
+																			897 button (按钮) 编辑
+																			898 button (按钮) 下架
+																			899 button (按钮) 删除
+																			900 button (按钮) 上传商品图片
+																	901 pane (窗格)
+																		902 image (图像)
+																		903 text (文本) [演示]07 轻量背包·活动预告
+																		904 text (文本) 价格：CNY ¥159.00
+																		905 text (文本) 库存：100
+																		906 text (文本) 在售
+																		907 button (按钮) 查看详情
+																		908 pane (窗格)
+																			909 button (按钮) 编辑
+																			910 button (按钮) 下架
+																			911 button (按钮) 删除
+																			912 button (按钮) 上传商品图片
+																	913 pane (窗格)
+																		914 image (图像)
+																		915 text (文本) [演示]08 户外外套·全优惠体验
+																		916 text (文本) 价格：CNY ¥299.00
+																		917 text (文本) 库存：100
+																		918 text (文本) 在售
+																		919 button (按钮) 查看详情
+																		920 pane (窗格)
+																			921 button (按钮) 编辑
+																			922 button (按钮) 下架
+																			923 button (按钮) 删除
+																			924 button (按钮) 上传商品图片
+																	925 pane (窗格)
+																		926 image (图像)
+																		927 text (文本) [演示]09 骑行头盔·缺货
+																		928 text (文本) 价格：CNY ¥79.90
+																		929 text (文本) 库存：0
+																		930 text (文本) 在售
+																		931 button (按钮) 查看详情
+																		932 pane (窗格)
+																			933 button (按钮) 编辑
+																			934 button (按钮) 下架
+																			935 button (按钮) 删除
+																			936 button (按钮) 上传商品图片
+																	937 pane (窗格)
+																		938 image (图像)
+																		939 text (文本) [演示]10 户外背包·已下架
+																		940 text (文本) 价格：CNY ¥89.90
+																		941 text (文本) 库存：30
+																		942 text (文本) 已下架
+																		943 button (按钮) 查看详情
+																		944 pane (窗格)
+																			945 button (按钮) 编辑
+																			946 button (按钮) 上架
+																			947 button (按钮) 删除
+																			948 button (按钮) 上传商品图片
+																	949 pane (窗格)
+																		950 image (图像)
+																		951 text (文本) [演示]11 运动手表·满意后付款
+																		952 text (文本) 价格：CNY ¥189.00
+																		953 text (文本) 库存：100
+																		954 text (文本) 在售
+																		955 button (按钮) 查看详情
+																		956 pane (窗格)
+																			957 button (按钮) 编辑
+																			958 button (按钮) 下架
+																			959 button (按钮) 删除
+																			960 button (按钮) 上传商品图片
+																	961 pane (窗格)
+																		962 image (图像)
+																		963 text (文本) [演示]12 基础头盔·组合搭配
+																		964 text (文本) 价格：CNY ¥99.00
+																		965 text (文本) 库存：100
+																		966 text (文本) 在售
+																		967 button (按钮) 查看详情
+																		968 pane (窗格)
+																			969 button (按钮) 编辑
+																			970 button (按钮) 下架
+																			971 button (按钮) 删除
+																			972 button (按钮) 上传商品图片
+																691 pane (窗格)
+																	692 button (按钮) 上一页
+																	693 button (按钮) 下一页
+														694 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+											695 pane (窗格)
+												696 group (组)
+													697 text field (编辑) (settable, string) 搜索维护项目 ID: TextBox
+														698 text (文本) 搜索维护项目
+												699 pane (窗格)
+													700 pane (窗格)
+														701 pane (窗格)
+															702 pane (窗格)
+																703 button (按钮) 店铺装修
+																704 text (文本) ▾
+															705 pane (窗格)
+																706 pane (窗格)
+																	707 pane (窗格)
+																		708 button (按钮) 货币设定
+																	709 pane (窗格)
+																		710 button (按钮) 我的店铺与商品
+																	711 pane (窗格)
+																		712 button (按钮) 商户收款码
+																	713 pane (窗格)
+																		714 button (按钮) 结算属性
+														715 pane (窗格)
+															716 pane (窗格)
+																717 button (按钮) 商品管理
+																718 text (文本) ▾
+															719 pane (窗格)
+																720 pane (窗格)
+																	721 pane (窗格)
+																		722 button (按钮) 商品列表
+																	723 pane (窗格)
+																		724 button (按钮) 商品分类
+																	725 pane (窗格)
+																		726 button (按钮) 商品标签
+																	727 pane (窗格)
+																		728 button (按钮) 商品品牌
+																	729 pane (窗格)
+																		730 button (按钮) 商品组合
+																	731 pane (窗格)
+																		732 button (按钮) 供货商
+																	733 pane (窗格)
+																		734 button (按钮) 商品属性
+																	735 pane (窗格)
+																		736 button (按钮) 属性组合
+														737 pane (窗格)
+															738 pane (窗格)
+																739 button (按钮) 订单管理
+																740 text (文本) ▾
+															741 pane (窗格)
+																742 pane (窗格)
+																	743 pane (窗格)
+																		744 button (按钮) 订单列表
+																	745 pane (窗格)
+																		746 button (按钮) 退货管理
+																	747 pane (窗格)
+																		748 button (按钮) 门店 POS
+														749 pane (窗格)
+															750 pane (窗格)
+																751 button (按钮) 财务管理
+																752 text (文本) ▾
+															753 pane (窗格)
+																754 pane (窗格)
+																	755 pane (窗格)
+																		756 button (按钮) 进销存
+																	757 pane (窗格)
+																		758 button (按钮) 资产管理
+																	759 pane (窗格)
+																		760 button (按钮) 内控合规
+																	761 pane (窗格)
+																		762 button (按钮) 资金流
+																	763 pane (窗格)
+																		764 button (按钮) 经营分析
+																	765 pane (窗格)
+																		766 button (按钮) 财务核算
+																	767 pane (窗格)
+																		768 button (按钮) 会计凭证
+																	769 pane (窗格)
+																		770 button (按钮) 核算报表
+																	771 pane (窗格)
+																		772 button (按钮) 月结
+																	773 pane (窗格)
+																		774 button (按钮) 采购管理
+																	775 pane (窗格)
+																		776 button (按钮) 暂估应付
+																	777 pane (窗格)
+																		778 button (按钮) 库存报表
+																	779 pane (窗格)
+																		780 button (按钮) 帮助中心
+														781 pane (窗格)
+															782 pane (窗格)
+																783 button (按钮) 客户管理
+																784 text (文本) ▾
+															785 pane (窗格)
+																786 pane (窗格)
+																	787 pane (窗格)
+																		788 button (按钮) 客户列表
+																	789 pane (窗格)
+																		790 button (按钮) 客户角色
+														791 pane (窗格)
+															792 pane (窗格)
+																793 button (按钮) 促销活动
+																794 text (文本) ▾
+															795 pane (窗格)
+																796 pane (窗格)
+																	797 pane (窗格)
+																		798 button (按钮) 优惠券管理
+																	799 pane (窗格)
+																		800 button (按钮) 组 · 组合优惠
+																	801 pane (窗格)
+																		802 button (按钮) 满减活动
+																	803 pane (窗格)
+																		804 button (按钮) 限时折扣
+																	805 pane (窗格)
+																		806 button (按钮) 直降活动
+																	807 pane (窗格)
+																		808 button (按钮) 免单活动
+																	809 pane (窗格)
+																		810 button (按钮) 活动预告
+																	811 pane (窗格)
+																		812 button (按钮) 尝 · 试用活动
+																	813 pane (窗格)
+																		814 button (按钮) 奖 · 购买抽奖
+																	815 pane (窗格)
+																		816 button (按钮) 商品评价
+													817 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+		171 title bar (标题栏)
+			172 menu bar (菜单栏) 系统 ID: MenuBar
+				173 menu item (菜单项目) 系统
+			174 button (按钮) 最小化
+			175 button (按钮) 最大化
+			176 button (按钮) 关闭
+
+Document text: ```
+山
+山海经信息
+shjinfo
+
+街图
+
+商汇
+
+我的
+
+经营
+我的店铺与商品
+店铺经营配置
+显示币种：CNY
+按商品名称搜索
+
+第 1 页 · 共 13 件商品
+Adventurer GPS Watch
+价格：CNY ¥199.99
+库存：0
+已下架
+[演示]01 运动手表·日常购买
+库存：100
+在售
+[演示]02 骑行头盔·选型调价
+价格：CNY ¥129.90
+[演示]03 户外背包·满减
+价格：CNY ¥200.00
+[演示]04 保暖外套·限折
+价格：CNY ¥399.00
+[演示]05 运动手表·直降
+价格：CNY ¥299.00
+[演示]06 体验头盔·免单
+价格：CNY ¥99.00
+库存：30
+[演示]07 轻量背包·活动预告
+价格：CNY ¥159.00
+[演示]08 户外外套·全优惠体验
+[演示]09 骑行头盔·缺货
+价格：CNY ¥79.90
+```

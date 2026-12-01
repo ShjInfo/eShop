@@ -1,0 +1,9 @@
+{
+  "repository": "D:\\netmaui\\eShop",
+  "executable": "D:\\netmaui\\eShop\\artifacts\\shop-profile-accordion-windows\\bin\\ClientApp\\debug_net10.0-windows10.0.19041.0_win-x64\\ClientApp.exe",
+  "processId": 47916,
+  "created": "2026-11-20T18:45:37.447519+08:00",
+  "dllSha256": "D45A94C653C84D656FC640C0226AEB98E1371D7F5874D5712DA4ADACB5A02714",
+  "data": "isolated in-process demo",
+  "clientTests": 546
+}

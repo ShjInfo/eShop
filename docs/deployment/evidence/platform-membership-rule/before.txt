@@ -1,0 +1,8 @@
+shop_state|0/true
+members_total|2
+members_linked|1
+members_legacy_unlinked|1
+fund_transactions|1
+inventory_ledger|11
+shop_orders|0
+pos_payments|0

@@ -1,0 +1,12 @@
+schema_version|41
+members_total|2
+members_linked|1
+members_legacy_unlinked|1
+fund_transactions|1
+inventory_ledger|11
+shop_orders|0
+pos_payments|0
+aabff052-0632-427c-9874-7b48f9c60eaf|Cancelled|t|199.9900
+Cancelled|1
+CustomerConfirmed|1
+Prepared|1

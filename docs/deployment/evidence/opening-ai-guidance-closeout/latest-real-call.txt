@@ -1,0 +1,3 @@
+BEGIN
+3d25bd6a-fa3c-4d29-b937-d5f656a4617d|date|Qwen|qwen-flash|Completed|3519|0|218|0.000854850000|0.000000000000|opening-rules-2026-11-22.1|2026-11-22 12:49:12.524122|Model|[{"Id": "DATE", "Text": "财务期初使用建账月份1日，以北京时间00:00为界。日期在期初后不等于科目及资产归属正确，须核对发生日期、凭证日期、科目和余额衔接。当前实现仍拦截已有当期流水或已过账业务后直接叠加首次期初；禁止建议删流水、改日期或清空余额绕过。", "Title": "期初日期与前后账", "Source": "ShopOpeningFinance.ValidateFinanceStateAsync"}, {"Id": "DRAFT", "Text": "保存草稿只写本店草稿，不改变实际库存、资金或营业状态；当前输入是未保存的用户陈述，服务器快照来自已保存草稿，冲突须说明。正式启用须单独确认并通过后端校验。", "Title": "草稿与已保存状态", "Source": "ShopOpeningDraft／开店向导"}]
+COMMIT

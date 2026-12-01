@@ -1,0 +1,33 @@
+{
+  "repository": "D:\\netmaui\\eShop",
+  "baseCommit": "86c904c",
+  "capturedAt": "2026-11-22T09:11:18.5097897+08:00",
+  "account": "shjinfo",
+  "shop": "山海经信息",
+  "uiAcceptanceProcessId": 19888,
+  "finalProcessId": 54444,
+  "finalExecutable": "D:\\netmaui\\eshop\\artifacts\\windows-opening-assist-final\\bin\\clientapp\\debug_net10.0-windows10.0.19041.0_win-x64\\clientapp.exe",
+  "backendProcessId": 54452,
+  "auxiliaryTemplates": 22,
+  "clientTestsPassed": 603,
+  "openingFunctionalTestsPassed": 16,
+  "windowsBuildErrors": 0,
+  "windowsBuildWarnings": 0,
+  "uiChecks": [
+    "question mark opens categorized auxiliary selector",
+    "choosing template adds row without losing input",
+    "typing 金 suggests local counterparty",
+    "selected counterparty fills name",
+    "album selection performed manually by user",
+    "photo preview opens and closes preserving party and reference"
+  ],
+  "cameraCaptureTested": false,
+  "androidInstalled": false,
+  "shopDraftSaved": false,
+  "shopDraftRevision": 3,
+  "formalOpeningExecuted": false,
+  "businessDatabaseSwitched": false,
+  "finalObservedPage": "map",
+  "finalWindowControlError": "failed to activate captured window",
+  "evidenceExcludesSelectedPhoto": true
+}

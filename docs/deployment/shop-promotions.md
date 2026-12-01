@@ -54,3 +54,29 @@ aspire resource platform-admin-api rebuild --apphost src/eShop.AppHost/eShop.App
 ```powershell
 dotnet run --project tests/PlatformAdmin.UnitTests/PlatformAdmin.UnitTests.csproj --artifacts-path artifacts/shop-promotions-platform-tests -- --filter '(FullyQualifiedName~PromotionConfigurationTests|FullyQualifiedName~ProductVariantAndQuantityPricesRoundTripAndRejectInvalidUpdates|FullyQualifiedName~HostedProductPricingUsesQuantityAttributesOfferAndCouponInOrder|FullyQualifiedName~ProductSharePageTests)&FullyQualifiedName!~RealHostedShares'
 ```
+
+## 2026-11-20：全部优惠配置核查与独立模拟演示
+
+按本轮确认，先完成配置和展示，试用履约、满意后付款的实际扣款及抽奖发奖后续实施。核查现有后台已覆盖券、组、满减、限折、直降、免单、预告、尝、奖；本轮在活动编辑页补充「券 · 优惠券管理」「组 · 组合优惠管理」快捷入口，跳转携带当前店铺ID，非管理者不能执行。星级仍来自评价，不作为商家可填的促销字段。
+
+新增 Windows Debug 独立演示入口，只在显式构建属性 `EshopPromotionDemo=true` 时启用。运行时配置开关仅写入该演示产物，普通构建和Release不自动进入演示。界面显著标记模拟数据，不登录、不修改角色、不写真实商品或购物车。
+
+四件基础价100元的模拟商品分别展示8折80元、直降15元后85元、免单0元、明天开始的8折预告（开始前100元）。每件均包含可用券、组合可用、满3件85元／满10件70元、尝规则、奖规则及模拟评价4.6分；限折、直降、免单、预告不会伪装成同一商品同时生效。组合说明为手表1件＋头盔1件、整组160元，券码示例DEMO10减10元；这些为演示说明，不是发布到真实后台的券或组合。
+
+演示使用正式 ProductTemplate、CatalogItemView、ShopPromotionsView 和 ShopPromotionsViewModel。可进入模拟后台配置并保存，再返回预览查看；保存仅在本进程内存生效，关闭后丢弃。后台页中的券／组快捷入口在演示中显示模拟规则，普通应用中进入正式管理页。三栏详情只读，支持型号选价，不切店、不加购。另将缩略图列对齐顶部，避免长促销说明把缩略图推到图片中部。
+
+验证：完整客户端单测534/534通过，后台相关回归6/6通过，均0失败、0跳过；Windows Debug构建0警告、0错误。后端回归在独立临时PostgreSQL库验证持久化、旧客户端字段保留、无效活动拒绝及阶梯／规格／限时优惠／券计价，完成后清理临时库。本轮未重启真实店铺后端或发布真实促销。
+
+[客户端测试](evidence/promotion-full-demo/client-tests.txt)、[后端测试](evidence/promotion-full-demo/backend-tests.txt)、[Windows构建](evidence/promotion-full-demo/windows-build.txt)、[运行路径及哈希](evidence/promotion-full-demo/metadata.json)。[全优惠总览](evidence/promotion-full-demo/all-offers-overview.jpg)、[模拟后台全部配置](evidence/promotion-full-demo/backend-all-options.jpg)、[模拟保存成功UI树](evidence/promotion-full-demo/backend-save.txt)。详情与选型截图同存该证据目录。
+
+复现构建（主仓库）：
+
+```powershell
+dotnet build src/ClientApp/ClientApp.csproj -f net10.0-windows10.0.19041.0 -c Debug -p:RuntimeIdentifier=win-x64 -p:TargetFrameworks=net10.0-windows10.0.19041.0 -p:EshopPromotionDemo=true --artifacts-path artifacts/promotion-full-demo-windows
+```
+
+运行 `artifacts/promotion-full-demo-windows/bin/ClientApp/debug_net10.0-windows10.0.19041.0_win-x64/ClientApp.exe`。需要使用正式本机后端时，应运行普通构建，不带此演示属性。地图、品牌等其他改动保留，真机未安装，华为云443继续搁置。本轮未提交。
+
+本轮视觉复验还补充了详情页数码倒计时的74×18尺寸，使其与卡片保持一致，避免GraphicsView零尺寸不可见。实测标准基础价100元、升级款加价50元、活动8折时，选升级款显示120元，划线价150元；预览加购与店铺购物车保持禁用。
+
+2026-11-20 后续：按用户选择在全优惠模拟店新增‘进入模拟店铺商品详情’入口，展示与店内详情相同的整页白底布局，默认选标准款80元，保留店铺顶栏及图片下优惠说明。模拟加购仅显示提示、不写真实购物车；未模拟登录客户，顶栏购物车保持禁用。Windows构建0警告0错误，已打开并停留供调整；见 [店内详情截图](evidence/promotion-full-demo/shop-detail-standard.jpg) 和 [本轮运行信息](evidence/promotion-full-demo/shop-detail-metadata.json)。

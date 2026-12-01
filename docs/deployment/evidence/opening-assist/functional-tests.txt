@@ -1,0 +1,309 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (3s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (6s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (9s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (12s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (15s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (18s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (21s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (24s)
+
+[+0/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (27s)
+
+已通过 DraftPhysicalCountIncludesPendingReservationAndBlocksShortage (27s 398ms)
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (30s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (33s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (36s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (39s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (42s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (45s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (48s)
+
+[+1/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (51s)
+
+已通过 DraftPersistsBlanksWithoutChangingLiveInventoryAndRejectsStaleSave (25s 788ms)
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (54s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (57s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (1m 00s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (1m 03s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (1m 06s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (1m 09s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (1m 12s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (1m 15s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (1m 18s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (1m 21s)
+
+[+2/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (1m 24s)
+
+已通过 DraftPreviewAndApplyUseCountedQuantityCostAndExplicitZeroExactlyOnce (32s 513ms)
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 27s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 30s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 33s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 36s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 39s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 42s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 45s)
+
+[+3/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (1m 48s)
+
+已通过 DraftRejectsMissingProductsNegativeValuesAndUnconfirmedLines (25s 020ms)
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - AuxiliaryAndPhotoDraftRoundTripsWithoutPostingAndRejectsForgedInput (1m 51s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - AuxiliaryAndPhotoDraftRoundTripsWithoutPostingAndRejectsForgedInput (1m 54s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - AuxiliaryAndPhotoDraftRoundTripsWithoutPostingAndRejectsForgedInput (1m 57s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - AuxiliaryAndPhotoDraftRoundTripsWithoutPostingAndRejectsForgedInput (2m 00s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - AuxiliaryAndPhotoDraftRoundTripsWithoutPostingAndRejectsForgedInput (2m 03s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - AuxiliaryAndPhotoDraftRoundTripsWithoutPostingAndRejectsForgedInput (2m 06s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - AuxiliaryAndPhotoDraftRoundTripsWithoutPostingAndRejectsForgedInput (2m 09s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - AuxiliaryAndPhotoDraftRoundTripsWithoutPostingAndRejectsForgedInput (2m 12s)
+
+[+4/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - AuxiliaryAndPhotoDraftRoundTripsWithoutPostingAndRejectsForgedInput (2m 15s)
+
+已通过 AuxiliaryAndPhotoDraftRoundTripsWithoutPostingAndRejectsForgedInput (25s 099ms)
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningPersistsPreviewsAndCommitsStockFundsAndBalancedJournalExactlyOnce (2m 18s)
+
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningPersistsPreviewsAndCommitsStockFundsAndBalancedJournalExactlyOnce (2m 21s)
+
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningPersistsPreviewsAndCommitsStockFundsAndBalancedJournalExactlyOnce (2m 24s)
+
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningPersistsPreviewsAndCommitsStockFundsAndBalancedJournalExactlyOnce (2m 27s)
+
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningPersistsPreviewsAndCommitsStockFundsAndBalancedJournalExactlyOnce (2m 30s)
+
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningPersistsPreviewsAndCommitsStockFundsAndBalancedJournalExactlyOnce (2m 33s)
+
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningPersistsPreviewsAndCommitsStockFundsAndBalancedJournalExactlyOnce (2m 36s)
+
+[+5/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningPersistsPreviewsAndCommitsStockFundsAndBalancedJournalExactlyOnce (2m 39s)
+
+已通过 FinancialOpeningPersistsPreviewsAndCommitsStockFundsAndBalancedJournalExactlyOnce (23s 680ms)
+[+6/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningRejectsUnbalancedDuplicateForgedAndChangedDataAndRollsBackAtomically (2m 42s)
+
+[+6/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningRejectsUnbalancedDuplicateForgedAndChangedDataAndRollsBackAtomically (2m 45s)
+
+[+6/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningRejectsUnbalancedDuplicateForgedAndChangedDataAndRollsBackAtomically (2m 48s)
+
+[+6/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningRejectsUnbalancedDuplicateForgedAndChangedDataAndRollsBackAtomically (2m 51s)
+
+[+6/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningRejectsUnbalancedDuplicateForgedAndChangedDataAndRollsBackAtomically (2m 54s)
+
+[+6/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningRejectsUnbalancedDuplicateForgedAndChangedDataAndRollsBackAtomically (2m 57s)
+
+[+6/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningRejectsUnbalancedDuplicateForgedAndChangedDataAndRollsBackAtomically (3m 00s)
+
+已通过 FinancialOpeningRejectsUnbalancedDuplicateForgedAndChangedDataAndRollsBackAtomically (23s 636ms)
+[+7/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningReconcilesPriorFundsByDifferenceAndRejectsOmittedInactiveBalance (3m 03s)
+
+[+7/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningReconcilesPriorFundsByDifferenceAndRejectsOmittedInactiveBalance (3m 06s)
+
+[+7/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningReconcilesPriorFundsByDifferenceAndRejectsOmittedInactiveBalance (3m 09s)
+
+[+7/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningReconcilesPriorFundsByDifferenceAndRejectsOmittedInactiveBalance (3m 12s)
+
+[+7/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningReconcilesPriorFundsByDifferenceAndRejectsOmittedInactiveBalance (3m 15s)
+
+[+7/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningReconcilesPriorFundsByDifferenceAndRejectsOmittedInactiveBalance (3m 18s)
+
+[+7/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningReconcilesPriorFundsByDifferenceAndRejectsOmittedInactiveBalance (3m 21s)
+
+[+7/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningReconcilesPriorFundsByDifferenceAndRejectsOmittedInactiveBalance (3m 24s)
+
+[+7/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FinancialOpeningReconcilesPriorFundsByDifferenceAndRejectsOmittedInactiveBalance (3m 27s)
+
+已通过 FinancialOpeningReconcilesPriorFundsByDifferenceAndRejectsOmittedInactiveBalance (25s 317ms)
+[+8/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - OpeningPolicyAllowsHistoryAndDraftPreparationButFreezesStockWrites (3m 30s)
+
+[+8/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - OpeningPolicyAllowsHistoryAndDraftPreparationButFreezesStockWrites (3m 33s)
+
+[+8/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - OpeningPolicyAllowsHistoryAndDraftPreparationButFreezesStockWrites (3m 36s)
+
+[+8/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - OpeningPolicyAllowsHistoryAndDraftPreparationButFreezesStockWrites (3m 39s)
+
+[+8/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - OpeningPolicyAllowsHistoryAndDraftPreparationButFreezesStockWrites (3m 42s)
+
+[+8/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - OpeningPolicyAllowsHistoryAndDraftPreparationButFreezesStockWrites (3m 45s)
+
+[+8/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - OpeningPolicyAllowsHistoryAndDraftPreparationButFreezesStockWrites (3m 48s)
+
+已通过 OpeningPolicyAllowsHistoryAndDraftPreparationButFreezesStockWrites (22s 525ms)
+[+9/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (3m 51s)
+
+[+9/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (3m 54s)
+
+[+9/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (3m 57s)
+
+[+9/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (4m 00s)
+
+[+9/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (4m 03s)
+
+[+9/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (4m 06s)
+
+[+9/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (4m 09s)
+
+[+9/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (4m 12s)
+
+[+9/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (4m 15s)
+
+已通过 LegacyBundleAndDirectDemandAreReconstructedAndCanBeDelivered (26s 793ms)
+[+10/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (4m 18s)
+
+[+10/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (4m 21s)
+
+[+10/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (4m 24s)
+
+[+10/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (4m 27s)
+
+[+10/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (4m 30s)
+
+[+10/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (4m 33s)
+
+[+10/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (4m 36s)
+
+[+10/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (4m 39s)
+
+[+10/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (4m 42s)
+
+[+10/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (4m 45s)
+
+[+10/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - InvalidOrInconsistentLegacySnapshotsBlockApply (4m 48s)
+
+已通过 InvalidOrInconsistentLegacySnapshotsBlockApply (31s 965ms)
+[+11/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (4m 51s)
+
+[+11/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (4m 54s)
+
+[+11/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (4m 57s)
+
+[+11/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (5m 00s)
+
+[+11/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (5m 03s)
+
+[+11/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (5m 06s)
+
+[+11/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (5m 09s)
+
+[+11/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (5m 12s)
+
+[+11/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - ConcurrentApplyAndRepeatCommitOnlyOnce (5m 15s)
+
+已通过 ConcurrentApplyAndRepeatCommitOnlyOnce (25s 974ms)
+[+12/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (5m 18s)
+
+[+12/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (5m 21s)
+
+[+12/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (5m 24s)
+
+[+12/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (5m 27s)
+
+[+12/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (5m 30s)
+
+[+12/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (5m 33s)
+
+[+12/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (5m 36s)
+
+[+12/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (5m 39s)
+
+已通过 FailedAuditRollsBackSnapshotBalanceReservationAndEnablement (25s 175ms)
+[+13/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (5m 42s)
+
+[+13/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (5m 45s)
+
+[+13/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (5m 48s)
+
+[+13/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (5m 51s)
+
+[+13/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (5m 54s)
+
+[+13/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (5m 57s)
+
+[+13/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (6m 01s)
+
+[+13/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (6m 04s)
+
+[+13/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (6m 07s)
+
+已通过 EndpointExportReturnsAllRowsAndReconciliationDetectsDrift (27s 974ms)
+  标准输出
+    info: Shop.FunctionalTests.ShopOpeningStockTests+FixtureAuthentication[13]
+          AuthenticationScheme: Fixture was forbidden.
+    
+  错误输出
+[+14/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (6m 10s)
+
+[+14/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (6m 13s)
+
+[+14/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (6m 16s)
+
+[+14/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (6m 19s)
+
+[+14/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (6m 22s)
+
+[+14/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (6m 25s)
+
+[+14/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (6m 28s)
+
+[+14/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (6m 31s)
+
+[+14/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (6m 34s)
+
+已通过 FirstApplyRejectsExistingLedgerAndRequiresOpeningMode (27s 170ms)
+[+15/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (6m 37s)
+
+[+15/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (6m 40s)
+
+[+15/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (6m 43s)
+
+[+15/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (6m 46s)
+
+[+15/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (6m 49s)
+
+[+15/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (6m 52s)
+
+[+15/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (6m 55s)
+
+[+15/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (6m 58s)
+
+[+15/x0/?0] Shop.FunctionalTests.dll (net10.0|x64) - EmptyShopCanBeEnabledWithoutInventingInventory (7m 01s)
+
+已通过 EmptyShopCanBeEnabledWithoutInventingInventory (25s 218ms)
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\opening-assist\functional\bin\Shop.FunctionalTests\debug\Shop.FunctionalTests.dll (net10.0|x64)
+  总计: 16
+  失败: 0
+  成功: 16
+  已跳过: 0
+  持续时间: 7m 01s 487ms

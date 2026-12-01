@@ -1,0 +1,9 @@
+{
+  "repository": "D:\\netmaui\\eShop",
+  "executable": "D:\\netmaui\\eShop\\artifacts\\shop-profile-accordion-windows\\bin\\ClientApp\\debug_net10.0-windows10.0.19041.0_win-x64\\ClientApp.exe",
+  "processId": 22368,
+  "created": "2026-11-20T19:30:35.857307+08:00",
+  "dllSha256": "6DCD0826A806BC555ED28D342B4C50F75AED35A9E888BF5F3EA4494E46CADF5D",
+  "clientTests": 554,
+  "data": "isolated in-process demo; three mock unread messages; no real message reads or sends"
+}

@@ -1,0 +1,7 @@
+schema_version|39
+shop_state|0/true
+fund_transactions|1
+inventory_ledger|11
+shop_orders|0
+pos_payments|0
+member_point_transactions|0

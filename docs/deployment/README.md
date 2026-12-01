@@ -128,18 +128,21 @@ openssl s_client -connect 127.0.0.1:443 -servername grpc.jieshanghui.cn -alpn h2
 通过的标准：网关 `/gateway/health` 返回 `platform-gateway`；issuer 等于 `https://jieshanghui.cn/identity`；
 BFF 商品接口有数据；5221 在监听；frpc 进程在；两个计划任务 `Ready` 且入口文件存在。
 
-外网验证要在**服务器上**做（本机解析不可信）：
+云端源站检查应保留域名、SNI 和证书校验；下面只能证明源站正常，不能代替独立网络的外网验收：
 
 ```bash
-curl -sk https://127.0.0.1/gateway/health -H 'Host: jieshanghui.cn'
-curl -sk https://127.0.0.1/identity/.well-known/openid-configuration -H 'Host: jieshanghui.cn' | grep -o '"issuer":"[^"]*"'
+curl --resolve jieshanghui.cn:443:127.0.0.1 https://jieshanghui.cn/gateway/health
+curl --resolve jieshanghui.cn:443:127.0.0.1 https://jieshanghui.cn/identity/.well-known/openid-configuration | grep -o '"issuer":"[^"]*"'
 ```
+
+在客户端网络运行 `./deploy/test-public-invitation.ps1`；指定 `-InvitationId '<有效名片 GUID>'` 可同时检查限时名片，`-OriginIp '1.94.227.232'` 可固定源站 IP 排除 DNS 差异，仍保留域名、SNI 和证书校验。使用 GET，不能用 HEAD 的 405 判为站点不可用。另用独立网络的 Chrome 打开实际分享链接，核对最小名片、倒计时、复制和客户端添加说明。详见 [邀请分享与公网 TLS 验收](contact-invitations-public.md)。
 
 ## 7. 已知坑
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 本机 curl 域名直接 `ECONNRESET` / `000` | 本机装了 Clash Verge TUN（`Meta Tunnel`），域名解析到 `198.18.x.x` fake-ip，带 SNI 的握手被本地代理接管后重置 | 别在本机验外网；去服务器上验，或对真实 IP 直连（无 SNI） |
+| 本机 curl 域名直接 `ECONNRESET` / `000` | 可能存在 fake-IP 代理或上游连接阻断，不能只凭此认定为本机 TUN 故障 | 保留 SNI 固定真实 IP 复测，并与独立外网交叉检查；不关闭证书校验，不用无 SNI 成功代替浏览器验收 |
+| 源站正常，外网带 SNI 失败，HTTP 返回 `403 / ADM` | 云厂商域名接入阻断；具体备案、接入、同步或其他限制须由控制台／工单核实 | 检查域名在当前接入商的备案与接入状态；已通过仍阻断时提交工单，不以改代理或更换证书代替解除阻断 |
 | 400 Invalid Hostname | `AllowedHosts` 不含当前 Host，或进程级 `AllowedHosts` 污染了子项目 | 只让 AppHost 给网关注入；加域名进配置 |
 | 308 循环跳转 | `Gateway:PublicUrl` 与实际访问域名不一致 | 两者必须一致且为 HTTPS |
 | 登录报 issuer 不匹配 | 改了 `PublicUrl` 没重启 | 重启 AppHost，旧令牌作废 |

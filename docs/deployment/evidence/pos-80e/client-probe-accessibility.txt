@@ -1,0 +1,173 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			4 button (按钮) Maximize ID: Maximize
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) ID: AppTitle
+				9 custom (自定义)
+					10 app bar (应用栏) ID: commandBar
+						111 pane (窗格)
+							112 custom (自定义)
+								113 pane (窗格)
+									114 pane (窗格)
+										115 text (文本) 山
+										116 image (图像) ID: AdminShopLogo
+									117 text (文本) 山海经信息 ID: AdminShopName
+									118 text (文本) shjinfo ID: AdminCustomerName
+									119 pane (窗格)
+										120 button (按钮) 当前账号在本店的购物车 ID: AdminShopCart
+											121 image (图像)
+									122 pane (窗格)
+										123 button (按钮) 当前账号私信 ID: AdminPrivateMessages
+											124 image (图像)
+									125 button (按钮) 退店 ID: AdminExitShop
+							126 button (按钮) 收起顶栏和导航 ID: PosChromeCollapse
+					27 custom (自定义)
+						28 pane (窗格)
+							29 group (组) ID: TopNavMenuItemsHost
+								30 tab item (选项卡项目) (selectable) 街图 ID: navViewItem
+								31 tab item (选项卡项目) (selectable) 商汇 ID: navViewItem
+								32 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								33 tab item (选项卡项目) (selectable) 经营 ID: navViewItem
+						34 group (组) ID: TopFooterMenuItemsHost
+						127 custom (自定义)
+							128 pane (窗格)
+								129 custom (自定义)
+									130 pane (窗格)
+										131 pane (窗格)
+											132 pane (窗格)
+												133 button (按钮) 收起维护导航
+												134 text (文本) 店铺经营配置
+												135 text (文本) 显示币种：CNY
+												136 pane (窗格)
+													137 text (文本) 门店 POS
+													138 button (按钮) 查看上下文帮助 ID: HelpPageButton
+										139 pane (窗格)
+											140 custom (自定义)
+												141 pane (窗格)
+													142 pane (窗格)
+														143 pane (窗格)
+														199 custom (自定义)
+															200 pane (窗格)
+																201 pane (窗格)
+																	202 pane (窗格)
+																		203 combo box (组合框) ID: PosTerminal
+																		204 text (文本) 营业中 · 班次 #1 ID: PosShiftStatus
+																		205 button (按钮) 班次管理 ID: PosGoToShift
+																		206 button (按钮) ↻ ID: PosRefresh
+																		207 button (按钮) 全视图 ID: PosFullView
+																	208 text (文本) 待传 0 · 待核对 0
+																	209 pane (窗格)
+																		210 button (按钮) 收银 ID: PosWorkspaceTab0
+																		211 button (按钮) 班次与交接 ID: PosWorkspaceTab1
+																		212 button (按钮) 小票与退货 ID: PosWorkspaceTab2
+																		213 button (按钮) 设备与工具 ID: PosWorkspaceTab3
+																214 pane (窗格)
+																	262 pane (窗格)
+																		263 pane (窗格)
+																			264 pane (窗格)
+																				265 button (按钮) ▸ 登记收银终端
+																			266 pane (窗格)
+																				267 button (按钮) ▾ 扫码枪与小票打印机
+																				279 pane (窗格)
+																					280 pane (窗格)
+																						281 button (按钮) ▸ 无线扫码枪
+																					289 pane (窗格)
+																						290 button (按钮) ▾ 热敏小票打印机
+																						291 pane (窗格)
+																							292 text (文本) Windows 模式仅向已安装的打印队列发送 ESC/POS 指令。请选支持该指令的热敏机，普通激光机和 PDF 打印机不适用。
+																							293 pane (窗格)
+																								294 pane (窗格)
+																									295 text (文本) 输出方式
+																									296 combo box (组合框) 输出方式 ID: PosHardware
+																								297 pane (窗格)
+																									298 text (文本) 纸宽
+																									299 combo box (组合框) 纸宽
+																							300 button (按钮) 刷新打印机列表 ID: PosListPrinters
+																							301 pane (窗格)
+																								302 text (文本) 已安装打印机
+																								303 combo box (组合框) 已安装打印机 ID: PosInstalledPrinters
+																							304 pane (窗格)
+																								305 text (文本) 打印队列名称（也可手填）
+																								306 text field (编辑) (settable, string) 打印队列名称（也可手填） Value: 街商汇-东为80E-USB测试 ID: PosPrinterName
+																							307 pane (窗格)
+																								308 text (文本) 中文编码（按打印机说明书选择）
+																								309 combo box (组合框) 中文编码（按打印机说明书选择） ID: PosReceiptEncoding
+																							310 text (文本) Windows 队列可访问，无异常标记；是否出纸需打印测试确认。 ID: PosPrinterState
+																							311 pane (窗格)
+																								312 button (按钮) 检测队列 ID: PosProbePrinter
+																								313 button (按钮) 保存本机设置 ID: PosSaveHardware
+																							314 button (按钮) 打印测试小票（非交易） ID: PosTestPrinter
+																							315 pane (窗格)
+																								316 button (按钮) 打印当前小票 ID: PosPrint
+																								317 button (按钮) 测试钱箱 ID: PosDrawer
+																							318 button (按钮) 保存小票 PDF ID: PosSavePdf
+																			268 pane (窗格)
+																				269 button (按钮) ▸ 现金单同步
+																			270 pane (窗格)
+																				271 button (按钮) ▸ 库存预警
+																			272 pane (窗格)
+																				273 button (按钮) ▸ 防损与审批
+																		274 scroll bar (滚动条) (settable, float) 垂直 Value: 390 ID: VerticalScrollBar
+																			379 button (按钮) 垂直小幅下降 ID: VerticalSmallDecrease
+																			380 button (按钮) 垂直大幅下降 ID: VerticalLargeDecrease
+																			381 button (按钮) 垂直大幅增长 ID: VerticalLargeIncrease
+																			382 button (按钮) 垂直小幅增长 ID: VerticalSmallIncrease
+											146 pane (窗格)
+												147 text (文本) 经营导航
+												148 group (组)
+													149 text field (编辑) (settable, string) 搜索功能 ID: TextBox
+														150 text (文本) 搜索功能
+												151 pane (窗格)
+													152 pane (窗格)
+														153 pane (窗格)
+															154 pane (窗格)
+																155 button (按钮) 店铺装修
+																156 pane (窗格)
+														157 pane (窗格)
+															158 pane (窗格)
+																159 button (按钮) 商品管理
+																160 pane (窗格)
+														161 pane (窗格)
+															162 pane (窗格)
+																163 button (按钮) 订单管理
+																164 pane (窗格)
+															165 pane (窗格)
+																166 pane (窗格)
+																	167 pane (窗格)
+																		168 button (按钮) 订单列表
+																	169 pane (窗格)
+																		170 button (按钮) 退货管理
+																	171 pane (窗格)
+																		172 button (按钮) 门店 POS
+														173 pane (窗格)
+															174 pane (窗格)
+																175 button (按钮) 财务管理
+																176 pane (窗格)
+														177 pane (窗格)
+															178 pane (窗格)
+																179 button (按钮) 客户管理
+																180 pane (窗格)
+														181 pane (窗格)
+															182 pane (窗格)
+																183 button (按钮) 促销活动
+																184 pane (窗格)
+														185 pane (窗格)
+															186 pane (窗格)
+																187 button (按钮) 平台事务
+																188 pane (窗格)
+													189 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+		105 title bar (标题栏)
+			106 menu bar (菜单栏) 系统 ID: MenuBar
+				107 menu item (菜单项目) 系统
+			108 button (按钮) 最小化
+			109 button (按钮) 最大化
+			110 button (按钮) 关闭
+
+Document text: ```
+街商汇-东为80E-USB测试
+```

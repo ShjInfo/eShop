@@ -1,0 +1,12 @@
+{
+  "current": "5b7943e",
+  "parent": "f194b630e114ea324dea20811706940f3c4ea819",
+  "mode": "Same main repository dirty state; substitute only governance commit backend and fixture sources; omit new governance tests in before arm.",
+  "overlayApiFiles": [
+    "CommitteeEndpoints.cs",
+    "GovernanceLedgerEndpoints.cs",
+    "GroupBuyingEndpoints.cs",
+    "GroupBuyingPages.cs"
+  ],
+  "resource": "Schema.sql"
+}

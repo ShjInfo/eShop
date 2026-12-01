@@ -1,0 +1,3 @@
+Cancelled|1
+CustomerConfirmed|1
+Prepared|1

@@ -1,6 +1,6 @@
 # 街商汇矢量标识
 
-本目录是“定位门头”标识的印刷/设计源文件。中文与英文均已转为轮廓路径，不依赖字体，不会出现换机缺字。
+本目录是“定位门头”标识的印刷/设计源文件。中文品牌名与副标均已转为轮廓路径，不依赖字体，不会出现换机缺字。
 
 ## 文件说明
 
@@ -23,7 +23,7 @@
 | 深绿 | `#14532D` | 主色、方章底色、标准字 |
 | 陶红 | `#C84032` | 门头遮阳篷、强调点 |
 | 米白 | `#FFF8ED` | 定位针、门面、浅色底 |
-| 浅灰 | `#4B5563` | 英文副标 |
+| 浅灰 | `#4B5563` | 品牌副标 |
 
 ## 使用建议
 
@@ -40,4 +40,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\extract-outlines.ps1
 python scripts\make-vector-logo.py
 ```
 
-`extract-outlines.ps1` 从本机“微软雅黑”提取中文/英文轮廓，输出到 `docs/brand/outline-*.json`；`make-vector-logo.py` 再生成 SVG/PDF/EPS。更换字体或品牌色时，改这两个脚本后重跑即可。
+`extract-outlines.ps1` 从本机“微软雅黑”提取品牌名与副标轮廓，输出到 `docs/brand/outline-*.json`；`make-vector-logo.py` 再生成 SVG/PDF/EPS。更换字体或品牌色时，改这两个脚本后重跑即可。

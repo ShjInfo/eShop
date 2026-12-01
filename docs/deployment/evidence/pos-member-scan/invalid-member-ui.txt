@@ -1,0 +1,210 @@
+Window: "", App: ClientApp.exe.
+	0 window (窗口) Secondary Actions: Raise
+		1 pane (窗格) Non Client Input Sink Window
+		2 pane (窗格) AppWindow Custom Title Bar
+			3 button (按钮) Minimize ID: Minimize
+			319 button (按钮) Restore ID: Restore
+			5 button (按钮) Close ID: Close
+		6 pane (窗格)
+			7 pane (窗格)
+				8 text (文本) ID: AppTitle
+				9 custom (自定义)
+					10 app bar (应用栏) ID: commandBar
+						113 pane (窗格)
+							114 custom (自定义)
+								115 pane (窗格)
+									116 pane (窗格)
+										117 text (文本) 山
+										118 image (图像) ID: AdminShopLogo
+									119 text (文本) 山海经信息 ID: AdminShopName
+									120 text (文本) shjinfo ID: AdminCustomerName
+									121 pane (窗格)
+										122 button (按钮) 当前账号在本店的购物车 ID: AdminShopCart
+											123 image (图像)
+									124 pane (窗格)
+										125 button (按钮) 当前账号私信 ID: AdminPrivateMessages
+											126 image (图像)
+									127 button (按钮) 退店 ID: AdminExitShop
+							128 button (按钮) 收起顶栏和导航 ID: PosChromeCollapse
+					27 custom (自定义)
+						28 pane (窗格)
+							29 group (组) ID: TopNavMenuItemsHost
+								30 tab item (选项卡项目) (selectable) 街图 ID: navViewItem
+								31 tab item (选项卡项目) (selectable) 商汇 ID: navViewItem
+								32 tab item (选项卡项目) (selectable) 我的 ID: navViewItem
+								33 tab item (选项卡项目) (selectable) 经营 ID: navViewItem
+						34 group (组) ID: TopFooterMenuItemsHost
+						129 custom (自定义)
+							130 pane (窗格)
+								131 custom (自定义)
+									132 pane (窗格)
+										133 pane (窗格)
+											134 pane (窗格)
+												135 button (按钮) 收起维护导航
+												136 text (文本) 店铺经营配置
+												137 text (文本) 显示币种：CNY
+												138 pane (窗格)
+													139 text (文本) 门店 POS
+													140 button (按钮) 查看上下文帮助 ID: HelpPageButton
+										141 pane (窗格)
+											142 custom (自定义)
+												143 pane (窗格)
+													144 pane (窗格)
+														145 pane (窗格)
+														201 custom (自定义)
+															202 pane (窗格)
+																203 pane (窗格)
+																	204 pane (窗格)
+																		205 combo box (组合框) ID: PosTerminal
+																		206 text (文本) 营业中 · 班次 #1 ID: PosShiftStatus
+																		207 button (按钮) 班次管理 ID: PosGoToShift
+																		208 button (按钮) ↻ ID: PosRefresh
+																		209 button (按钮) 全视图 ID: PosFullView
+																	210 text (文本) 待传 0 · 待核对 0
+																	211 pane (窗格)
+																		212 button (按钮) 收银 ID: PosWorkspaceTab0
+																		213 button (按钮) 班次与交接 ID: PosWorkspaceTab1
+																		214 button (按钮) 小票与退货 ID: PosWorkspaceTab2
+																		215 button (按钮) 设备与工具 ID: PosWorkspaceTab3
+																216 pane (窗格)
+																	217 pane (窗格)
+																		218 pane (窗格)
+																			219 pane (窗格)
+																				220 pane (窗格)
+																					221 text (文本) 找商品
+																					222 text field (编辑) (settable, string) 找商品 ID: PosBarcode
+																				223 button (按钮) 查找 ID: PosFindProduct
+																				224 button (按钮) 扫码待命 ID: PosScannerFocus
+																			225 pane (窗格)
+																				226 button (按钮) 快捷商品 ID: PosBrowseProducts
+																				227 combo box (组合框) 当前结果分类 ID: PosCategory
+																			228 text (文本) 请扫描本店会员码；本次输入只识别会员，不加购商品。 ID: PosScanStatus
+																			229 pane (窗格) ID: PosProductScroll
+																				230 pane (窗格)
+																					231 button (按钮) Adventurer GPS Watch ¥199.99 ID: PosProduct1
+																					232 button (按钮) [演示]01 运动手表·日常购买 ¥199.99 ID: PosProduct2
+																					233 button (按钮) [演示]02 骑行头盔·选型调价 ¥129.90 ID: PosProduct3
+																					234 button (按钮) [演示]03 户外背包·满减 ¥200.00 ID: PosProduct4
+																					235 button (按钮) [演示]04 保暖外套·限折 ¥399.00 ID: PosProduct5
+																					236 button (按钮) [演示]05 运动手表·直降 ¥299.00 ID: PosProduct6
+																					237 button (按钮) [演示]06 体验头盔·免单 ¥99.00 ID: PosProduct7
+																					238 button (按钮) [演示]07 轻量背包·活动预告 ¥159.00 ID: PosProduct8
+																					239 button (按钮) [演示]08 户外外套·全优惠体验 ¥299.00 ID: PosProduct9
+																					240 button (按钮) [演示]09 骑行头盔·缺货 ¥79.90 ID: PosProduct10
+																					241 button (按钮) [演示]10 户外背包·已下架 ¥89.90 ID: PosProduct11
+																					242 button (按钮) [演示]11 运动手表·满意后付款 ¥189.00 ID: PosProduct12
+																					243 button (按钮) [演示]12 基础头盔·组合搭配 ¥99.00 ID: PosProduct13
+																				244 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+																		245 pane (窗格)
+																			246 pane (窗格)
+																				247 text (文本) 本单商品 · 1 件 / 1 项 ID: PosCartCount
+																				248 button (按钮) 清空 ID: PosClearCart
+																			249 pane (窗格)
+																				250 button (按钮) 取消扫会员 ID: PosMemberScan
+																				251 button (按钮) 会员／优惠 ID: PosMemberOptions
+																				252 button (按钮) 移除会员 ID: PosRemoveMember
+																			253 pane (窗格)
+																				254 pane (窗格)
+																					302 text (文本) 本店未找到该会员，请出示本店会员码或重新扫描。 ID: PosMemberStatus
+																				255 pane (窗格) ID: PosCartScroll
+																					256 pane (窗格)
+																						303 pane (窗格)
+																							304 pane (窗格)
+																								305 text (文本) [演示]01 运动手表·日常购买
+																								306 text (文本) 单价 ¥199.99 · 小计 ¥199.99
+																								307 button (按钮) 改价 ID: PosPriceOverride2
+																							308 pane (窗格)
+																								309 button (按钮) − ID: PosRemove2
+																								310 text (文本) 1
+																								311 button (按钮) ＋ ID: PosAdd2
+																					280 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+																			260 pane (窗格)
+																				261 text (文本) 商品小计 ¥199.99 优惠抵扣 ¥0.00 ID: PosTotal
+																				262 pane (窗格)
+																					263 text (文本) 应收
+																					264 text (文本) ¥199.99 ID: PosAmountDue
+																				265 button (按钮) 收款 ¥199.99 ID: PosPay
+																				266 text (文本) 请核对本单商品、数量及优惠后结算。 ID: PosCheckoutState
+													320 pane (窗格)
+														321 pane (窗格)
+															322 text (文本) 会员与优惠
+															323 pane (窗格)
+																324 pane (窗格)
+																	325 pane (窗格)
+																		326 pane (窗格)
+																			327 text (文本) 会员码
+																			328 text field (编辑) (settable, string) 会员码 Value: UNKNOWN-MEMBER-20261123 ID: PosMember
+																		329 button (按钮) 查询会员 ID: PosFindMember
+																	330 button (按钮) 登记会员 ID: PosRegisterMember
+																	331 pane (窗格)
+																		332 text (文本) 已验证手机号（会员码优先）
+																		333 text field (编辑) (settable, string) 已验证手机号（会员码优先） ID: PosCustomerPhone
+																	334 pane (窗格)
+																		335 text (文本) 抵扣积分（100 分抵 1 元）
+																		336 text field (编辑) (settable, string) 抵扣积分（100 分抵 1 元） ID: PosRedeemPoints
+																	337 pane (窗格)
+																		338 text (文本) 优惠券码
+																		339 text field (编辑) (settable, string) 优惠券码 ID: PosCoupon
+																	340 button (按钮) 应用优惠券 ID: PosApplyCoupon
+																	341 pane (窗格)
+																		342 text (文本) 单次券面额（有效期 7 天）
+																		343 text field (编辑) (settable, string) 单次券面额（有效期 7 天） ID: PosDiscount
+																	344 button (按钮) 发行单次券 ID: PosIssueCoupon
+																	345 pane (窗格)
+																		346 button (按钮) ▸ 自提核销
+																347 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+															348 button (按钮) 完成 ID: PosCloseMemberOptions
+											148 pane (窗格)
+												149 text (文本) 经营导航
+												150 group (组)
+													151 text field (编辑) (settable, string) 搜索功能 ID: TextBox
+														152 text (文本) 搜索功能
+												153 pane (窗格)
+													154 pane (窗格)
+														155 pane (窗格)
+															156 pane (窗格)
+																157 button (按钮) 店铺装修
+																158 pane (窗格)
+														159 pane (窗格)
+															160 pane (窗格)
+																161 button (按钮) 商品管理
+																162 pane (窗格)
+														163 pane (窗格)
+															164 pane (窗格)
+																165 button (按钮) 订单管理
+																166 pane (窗格)
+															167 pane (窗格)
+																168 pane (窗格)
+																	169 pane (窗格)
+																		170 button (按钮) 订单列表
+																	171 pane (窗格)
+																		172 button (按钮) 退货管理
+																	173 pane (窗格)
+																		174 button (按钮) 门店 POS
+														175 pane (窗格)
+															176 pane (窗格)
+																177 button (按钮) 财务管理
+																178 pane (窗格)
+														179 pane (窗格)
+															180 pane (窗格)
+																181 button (按钮) 客户管理
+																182 pane (窗格)
+														183 pane (窗格)
+															184 pane (窗格)
+																185 button (按钮) 促销活动
+																186 pane (窗格)
+														187 pane (窗格)
+															188 pane (窗格)
+																189 button (按钮) 平台事务
+																190 pane (窗格)
+													191 scroll bar (滚动条) (settable, float) 垂直 Value: 0 ID: VerticalScrollBar
+		106 title bar (标题栏)
+			107 menu bar (菜单栏) 系统 ID: MenuBar
+				318 menu item (菜单项目) 系统
+			109 button (按钮) 最小化
+			110 button (按钮) 还原
+			111 button (按钮) 关闭
+
+Document text: ```
+UNKNOWN-MEMBER-20261123
+```

@@ -1,0 +1,31 @@
+diff --git a/src/PlatformAdmin.API/PlatformAdminRepository.cs b/src/PlatformAdmin.API/PlatformAdminRepository.cs
+index 0e9deed..167b2a8 100644
+--- a/src/PlatformAdmin.API/PlatformAdminRepository.cs
++++ b/src/PlatformAdmin.API/PlatformAdminRepository.cs
+@@ -161,6 +161,10 @@ public sealed partial class PlatformAdminRepository(IConfiguration configuration
+             if (lockResult < 0)
+                 throw new ShopRegistrationException("店铺 URL 校验暂时无法获得数据库锁，请稍后重试。", 503);
+ 
++            if (await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
++                "SELECT EXISTS(SELECT 1 FROM dbo.Shop WHERE OwnerId=@ownerId);",new{ownerId},transaction,cancellationToken:cancellationToken)))
++                throw new ShopRegistrationException("该客户已是一家店铺的店主，不能再创建第二家店铺；停用店铺仍保留店主归属。",409);
++
+             const string duplicateSql = """
+                 SELECT Id, Name
+                 FROM dbo.Shop
+diff --git a/src/PlatformAdmin.API/PlatformDatabase.cs b/src/PlatformAdmin.API/PlatformDatabase.cs
+index 4fd3091..f53f1b8 100644
+--- a/src/PlatformAdmin.API/PlatformDatabase.cs
++++ b/src/PlatformAdmin.API/PlatformDatabase.cs
+@@ -39,6 +39,11 @@ public static class PlatformDatabase
+             SELECT '综合店铺',false,false,true,false,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP WHERE NOT EXISTS(SELECT 1 FROM dbo.ShopCategory);
+             INSERT INTO dbo.PlatformMessageSettings(Id,MaxAttachmentBytes) VALUES(1,5242880) ON CONFLICT DO NOTHING;
+             """, transaction: transaction, cancellationToken: ct));
++        if (await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
++            "SELECT EXISTS(SELECT 1 FROM dbo.Shop WHERE OwnerId IS NOT NULL GROUP BY OwnerId HAVING count(*)>1);", transaction:transaction,cancellationToken:ct)))
++            throw new InvalidOperationException("存在一名客户拥有多家店铺的旧数据，请先核对店主归属再升级；系统不会自动删除或转移店铺。");
++        await connection.ExecuteAsync(new CommandDefinition(
++            "CREATE UNIQUE INDEX IF NOT EXISTS UX_Shop_OneOwner ON dbo.Shop(OwnerId);",transaction:transaction,cancellationToken:ct));
+         await CurrencyDisplaySeed.EnsureAsync(connection,transaction,ct);
+         await transaction.CommitAsync(ct);
+     }

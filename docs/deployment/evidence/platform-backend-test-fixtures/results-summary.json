@@ -1,0 +1,53 @@
+{
+  "Total": 163,
+  "Passed": 162,
+  "Failed": 0,
+  "Skipped": 1,
+  "Duration": "22m 30s 822ms",
+  "TargetedResults": [
+    {
+      "Test": "HostedSupplierRoutesRequireOwnerForListsAndPrivateDocuments",
+      "Outcome": "Passed",
+      "Duration": "00:00:28.3772280"
+    },
+    {
+      "Test": "CommonPackageIsCachedPublicAndOnlyShopConfigurationRotatesCredentials",
+      "Outcome": "Passed",
+      "Duration": "00:00:03.7543403"
+    },
+    {
+      "Test": "SelfHostedExternalRouteIsArchivedButPlatformAlwaysUsesInternalRoute",
+      "Outcome": "Passed",
+      "Duration": "00:00:00.1874289"
+    },
+    {
+      "Test": "CurrencyConfigurationPersistsInheritsPlatformAndEnforcesOwnership",
+      "Outcome": "Passed",
+      "Duration": "00:00:10.6383464"
+    },
+    {
+      "Test": "EndpointFiltersRanksCapsAndCachesPerShop",
+      "Outcome": "Passed",
+      "Duration": "00:01:03.1041272"
+    },
+    {
+      "Test": "EnabledCheckoutWithoutDefaultWarehouseFailsWithoutCreatingOrder",
+      "Outcome": "Passed",
+      "Duration": "00:00:26.0257075"
+    },
+    {
+      "Test": "RealHostedSharesSeparateShopsAndRejectUnpublishedBundleParts",
+      "Outcome": "Passed",
+      "Duration": "00:01:16.6955033"
+    },
+    {
+      "Test": "AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd",
+      "Outcome": "Passed",
+      "Duration": "00:00:16.7507090"
+    }
+  ],
+  "SkippedTests": [
+    "PublishedPostgresPackageInstallsRetainsDataAndConnectsThroughProxy"
+  ],
+  "SourceHashesVerified": true
+}

@@ -1,0 +1,19 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - AutomaticOwnerUsesResolvedIdentityAndNeverClaimsLegacyPersonByUsername (3s)
+
+[+0/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - AutomaticOwnerUsesResolvedIdentityAndNeverClaimsLegacyPersonByUsername (6s)
+
+[+1/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - NearbyFiltersSortsPagesAndValidatesQuery (9s)
+
+[+4/x0/?0] PlatformAdmin.UnitTests.dll (net10.0|x64) - ConcurrentApplicationsForOneOwnerCreateExactlyOneShop (12s)
+
+
+  生成的进程内文件项目:
+    - D:\netmaui\eShop\artifacts\single-shop-owner-policy-final-results\Administrator_DESKTOP-MP3RLIK_2026-11-20_23_09_09.2903756.trx
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\artifacts\single-shop-owner-platform-final\bin\PlatformAdmin.UnitTests\debug\PlatformAdmin.UnitTests.dll (net10.0|x64)
+  总计: 5
+  失败: 0
+  成功: 5
+  已跳过: 0
+  持续时间: 12s 138ms

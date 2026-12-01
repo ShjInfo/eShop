@@ -1,0 +1,4 @@
+members|1
+point_transactions|0
+payments|0
+pos_orders|0

@@ -39,6 +39,10 @@
 - [本机平台 API](evidence/governance-access/local-api-rebuild.txt)、[Identity](evidence/governance-access/local-identity-rebuild.txt) 重建成功。
 - [较早完整后端套件](evidence/governance-access/api-full-tests.txt)：161 项，152 成功、8 失败、1 跳过。失败涉及供应商、独立部署包、币种、附近店铺、结算、组合分享和地图配额流程；尚未用改前基线判定原因，不将其认定为历史问题。跳过项缺少外部 Windows PostgreSQL 安装包配置。后续新增专项后未重跑完整套件。
 
+后续已完成这 8 项的[改前基线对照](governance-backend-baseline.md)：改前、改后相同 8 项失败，本次提交新增 0 项；其中配额测试仅提高独立测试库连接容量后，两版均通过。上文保留为首次验收当时的记录，完整后端套件仍未再次全量复跑。
+
+再后续已完成[测试前置条件修复与完整重跑](platform-backend-test-fixtures.md)：163 项，162 通过、0 失败、1 跳过（外部 Windows PostgreSQL 发布包未配置）。原来 8 个失败项全部通过；独立测试库容量与清理日志已归档。
+
 测试与重建日志保留工具原始输出（包括空行中的尾随空格）。源代码和文档的暂存差异检查通过。提交只收录本轮治理功能及证据，同文件内开店向导、地图用量等其他改动仍留在工作区。验收构建和测试基于本记录所述主仓库完整工作状态，不宣称已在干净检出中独立复验该提交。
 
 正式启用、营业库切换、真机安装未执行；地图与品牌已有改动保留，华为云 443 继续搁置。
