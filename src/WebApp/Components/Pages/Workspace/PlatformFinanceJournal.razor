@@ -1,0 +1,238 @@
+@page "/maintenance/platform-finance/journal"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using System.Globalization
+@using eShop.PlatformBilling
+@using Microsoft.AspNetCore.Authentication
+@inject WebWorkspaceContext Workspace
+@inject WebWorkspaceClient Client
+
+<PageTitle>记账凭证 | 街商汇</PageTitle>
+<section class="workspace-panel platform-finance">
+    @if (error is not null)
+    {
+        <p role="alert" class="workspace-alert">@error</p>
+    }
+    else if (data is { } page)
+    {
+        <div class="journal-screen">
+            <PlatformFinanceQuery Title="记账凭证" MonthLabel="会计期间" Action="/maintenance/platform-finance/journal" Month="@(page.Month)" />
+            <p>平台主体账套 · 总部 · 人民币</p>
+            @if (!Print && trial is { } totals)
+            {
+                <details>
+                    <summary>期初及本期试算</summary>
+                    <p>开账期初借方 @totals.OpeningDebit.ToString("N2") 元 · 贷方 @totals.OpeningCredit.ToString("N2") 元</p>
+                    <p>本期发生借方 @totals.Movements.Sum(row => row.Debit).ToString("N2") 元
+                        · 贷方 @totals.Movements.Sum(row => row.Credit).ToString("N2") 元</p>
+                    <a href="@($"/maintenance/platform-finance/expenses?month={page.Month}")">查看责任中心</a>
+                </details>
+            }
+            @if (admin && page.OpeningDate.HasValue && !page.Closed && !Print)
+            {
+                <nav class="finance-controls" aria-label="凭证模板">
+                    @foreach (var (key, name) in Templates)
+                    {
+                        <a href="@($"/maintenance/platform-finance/journal?month={page.Month}&template={key}#new-voucher")">@name</a>
+                    }
+                </nav>
+                <section id="new-voucher" class="finance-step">
+                    <h3>@(draft is null ? "填制凭证" : "编辑草稿")</h3>
+                    <form method="post" action="/maintenance/platform-finance/journal/save" data-enhance="false"
+                          enctype="multipart/form-data" class="operation-form" data-platform-journal>
+                        <AntiforgeryToken />
+                        <input type="hidden" name="Id" value="@(draft?.Id ?? NewId)" />
+                        <input type="hidden" name="Revision" value="@(draft?.Revision ?? 0)" />
+                        <label>记账日期 <input type="date" name="PostingDate" required min="@Date(page.OpeningDate.Value)"
+                            max="@Date(Today)" value="@Date(draft?.PostingDate ?? DefaultDate(page.Month))" /></label>
+                        <label>凭证摘要 <input name="Summary" required maxlength="200" value="@(draft?.Summary ?? TemplateName)" /></label>
+                        <label>银行流水号或来源编号 <input name="SourceReference" maxlength="180" value="@draft?.SourceReference" /></label>
+                        @if (Template == "collection" || draft?.SettlesVoucher.HasValue == true)
+                        {
+                            <label>原非营运应收凭证编号
+                                <input name="SettlesVoucher" required value="@(draft?.SettlesVoucher ?? SettleId)" placeholder="PGV- 原凭证编号" />
+                            </label>
+                        }
+                        <label>附件（PDF、PNG 或 JPEG，最多 2 MB） <input name="Attachment" type="file" accept=".pdf,.png,.jpg,.jpeg" /></label>
+                        <datalist id="platform-journal-accounts">
+                            @foreach (var account in page.Accounts) { <option value="@account.Code">@(account.Code + " " + account.Name)</option> }
+                        </datalist>
+                        <div class="journal-scroll">
+                            <table class="workspace-table journal-entry">
+                                <thead><tr><th>会计科目</th><th>辅助核算</th><th>银行账户</th><th>借方（元）</th><th>贷方（元）</th></tr></thead>
+                                <tbody data-journal-lines>
+                                    @for (var i = 0; i < Math.Max(8, DraftLines.Length); i++)
+                                    {
+                                        var line = DraftLines.ElementAtOrDefault(i);
+                                        var prefill = Codes.ElementAtOrDefault(i);
+                                        <tr>
+                                            <td><input aria-label="@($"第{i+1}行科目")" name="@($"Account{i}")" list="platform-journal-accounts" value="@(line?.AccountCode ?? prefill)" /></td>
+                                            <td><input aria-label="@($"第{i+1}行辅助核算")" name="@($"Auxiliary{i}")" maxlength="180" value="@line?.Auxiliary" /></td>
+                                            <td>
+                                                <select aria-label="@($"第{i+1}行银行账户")" name="@($"Bank{i}")">
+                                                    <option value="">选择账户</option>
+                                                    @foreach (var bank in page.Banks)
+                                                    {
+                                                        <option value="@bank.Id" selected="@(line?.BankAccountId == bank.Id)">@bank.Label</option>
+                                                    }
+                                                </select>
+                                            </td>
+                                            <td><input aria-label="@($"第{i+1}行借方金额")" name="@($"Debit{i}")" inputmode="decimal" value="@Amount(line?.Debit)" /></td>
+                                            <td><input aria-label="@($"第{i+1}行贷方金额")" name="@($"Credit{i}")" inputmode="decimal" value="@Amount(line?.Credit)" /></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                                <tfoot><tr><th colspan="3">借贷合计</th><td data-journal-debit>0.00</td><td data-journal-credit>0.00</td></tr></tfoot>
+                            </table>
+                        </div>
+                        <div class="finance-controls">
+                            <button type="button" data-journal-add class="workspace-button">增加分录</button>
+                            <output data-journal-difference>借贷差额 0.00 元</output>
+                            <button type="submit" name="Submit" value="draft" class="workspace-button">保存草稿</button>
+                            <button type="submit" name="Submit" value="post" class="workspace-button">过账</button>
+                        </div>
+                    </form>
+                </section>
+            }
+            else if (!page.OpeningDate.HasValue)
+            {
+                <p>请先在「建账与期初」确认开账日。</p>
+            }
+            else if (page.Closed)
+            {
+                <p>该期间已关账。</p>
+            }
+            @if (page.Vouchers.Any(voucher => voucher.State == "posted") && !Print)
+            {
+                <a class="workspace-button" href="@($"/maintenance/platform-finance/journal?month={page.Month}&print=true")">本月凭证批量打印预览</a>
+            }
+        </div>
+        @if (page.Vouchers.Length == 0)
+        {
+            <p>本期暂无总部记账凭证。</p>
+        }
+        @foreach (var voucher in page.Vouchers.Where(v => !Print || v.State == "posted" && (!VoucherId.HasValue || v.Id == VoucherId)))
+        {
+            <article class="finance-step journal-voucher">
+                <h3>@voucher.Summary</h3>
+                <p>@(voucher.State == "posted" ? "已过账" : "草稿") · @Date(voucher.PostingDate) · PGV-@voucher.Id</p>
+                @if (voucher.SourceReference is { } source) { <p>来源编号 @source</p> }
+                @if (voucher.AttachmentName is { } attachment)
+                {
+                    <p>附件 1 份 · <a href="@($"/maintenance/platform-finance/journal/{voucher.Id}/attachment")">@attachment</a></p>
+                }
+                @if (voucher.ReversedVoucher is { } reversed) { <p>原凭证 PGV-@reversed</p> }
+                @if (voucher.SettlesVoucher is { } settled) { <p>关联应收凭证 PGV-@settled</p> }
+                <table class="workspace-table">
+                    <thead><tr><th>会计科目</th><th>辅助核算</th><th>借方（元）</th><th>贷方（元）</th></tr></thead>
+                    <tbody>
+                        @foreach (var line in voucher.Lines)
+                        {
+                            <tr><td>@line.AccountCode @(page.Accounts.FirstOrDefault(a => a.Code == line.AccountCode)?.Name)</td>
+                                <td>@line.Auxiliary @if (line.BankAccountId is { } bank) { <text> · 银行账户 @bank</text> }</td>
+                                <td>@Amount(line.Debit)</td><td>@Amount(line.Credit)</td></tr>
+                        }
+                    </tbody>
+                    <tfoot><tr><th colspan="2">合计</th><td>@voucher.Lines.Sum(line => line.Debit).ToString("N2")</td>
+                        <td>@voucher.Lines.Sum(line => line.Credit).ToString("N2")</td></tr></tfoot>
+                </table>
+                @if (!Print)
+                {
+                    <div class="journal-screen">
+                        @if (voucher.State == "draft" && admin && !page.Closed)
+                        {
+                            <a href="@($"/maintenance/platform-finance/journal?month={page.Month}&draftId={voucher.Id}#new-voucher")">编辑草稿</a>
+                        }
+                        @if (voucher.State == "posted")
+                        {
+                            <a href="@($"/maintenance/platform-finance/journal?month={page.Month}&print=true&voucherId={voucher.Id}")">单张打印预览</a>
+                            @if (admin && !page.Closed && voucher.ReversedVoucher is null && !voucher.SettlesVoucher.HasValue &&
+                                voucher.Lines.Count(line => line.AccountCode == "1221" && line.Debit > 0) == 1 &&
+                                voucher.Lines.Any(line => line.AccountCode is "6301" or "6117" or "6051" && line.Credit > 0))
+                            {
+                                <a href="@($"/maintenance/platform-finance/journal?month={page.Month}&template=collection&settleId={voucher.Id}#new-voucher")">登记到账</a>
+                            }
+                            @if (admin && voucher.ReversedVoucher is null && !page.Vouchers.Any(v => v.ReversedVoucher == voucher.Id))
+                            {
+                                <details>
+                                    <summary>红冲凭证</summary>
+                                    <form action="/maintenance/platform-finance/journal/reverse" method="post" data-enhance="false" class="operation-form">
+                                        <AntiforgeryToken />
+                                        <input type="hidden" name="Id" value="@voucher.Id" />
+                                        <input type="hidden" name="ReversalId" value="@Guid.NewGuid()" />
+                                        <label>红冲日期 <input type="date" name="PostingDate" required value="@Date(Today)" /></label>
+                                        <label>红冲原因 <input name="Reason" required minlength="2" maxlength="180" /></label>
+                                        <button class="workspace-button" type="submit">确认红冲</button>
+                                    </form>
+                                </details>
+                            }
+                        }
+                    </div>
+                }
+            </article>
+        }
+        @if (Print)
+        {
+            <p class="journal-screen">使用浏览器打印功能输出当前预览。</p>
+        }
+    }
+</section>
+
+@code {
+    [CascadingParameter] public HttpContext? HttpContext { get; set; }
+    [SupplyParameterFromQuery] public string? Month { get; set; }
+    [SupplyParameterFromQuery] public string? Template { get; set; }
+    [SupplyParameterFromQuery] public Guid? DraftId { get; set; }
+    [SupplyParameterFromQuery] public Guid? VoucherId { get; set; }
+    [SupplyParameterFromQuery] public Guid? SettleId { get; set; }
+    [SupplyParameterFromQuery] public bool Print { get; set; }
+    private static DateOnly Today => DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).DateTime);
+    private static string Date(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static DateOnly DefaultDate(string month) => month == Date(Today)[..7] ? Today :
+        DateOnly.ParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture).AddMonths(1).AddDays(-1);
+    private static string Amount(decimal? amount) => amount is > 0 ? amount.Value.ToString("0.00", CultureInfo.InvariantCulture) : "";
+    private readonly Guid NewId = Guid.NewGuid();
+    private PlatformJournalPage? data;
+    private PlatformJournalTrial? trial;
+    private PlatformJournalVoucher? draft;
+    private string? error;
+    private bool admin;
+    private PlatformJournalLine[] DraftLines => draft?.Lines ?? [];
+    private static readonly (string Key, string Name)[] Templates =
+        [("general","通用凭证"),("capital","股东出资"),("loan","股东借款"),("repayment","偿还股东借款"),
+         ("transfer","银行互转"),("gain","非营运收入确认"),("collection","非营运收入到账")];
+    private string? TemplateName => Template is null or "general" ? null : Templates.FirstOrDefault(t => t.Key == Template).Name;
+    private string[] Codes => Template switch
+    {
+        "capital" => ["1002","4001"],
+        "loan" => ["1002","2241"],
+        "repayment" => ["2241","1002"],
+        "transfer" => ["1002","1002"],
+        "gain" => ["1221","6301"],
+        "collection" => ["1002","1221"],
+        _ => []
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var state = await Workspace.GetAsync();
+        admin = state.IsPlatformAdmin;
+        data = null; draft = null; error = null; trial = null;
+        if (!state.IsPlatformFinance || HttpContext is null)
+        {
+            error = "当前账号没有平台财务权限。";
+            if (HttpContext?.Response.HasStarted == false) HttpContext.Response.StatusCode = 403;
+            return;
+        }
+        try
+        {
+            var token = await HttpContext.GetTokenAsync("access_token");
+            if (string.IsNullOrWhiteSpace(token)) { error = "请重新登录后查看。"; return; }
+            data = await Client.PlatformJournalAsync(Month ?? Date(Today)[..7], token, HttpContext.RequestAborted);
+            if (!Print) trial = await Client.PlatformJournalTrialAsync(data.Month, token, HttpContext.RequestAborted);
+            draft = data.Vouchers.FirstOrDefault(v => v.Id == DraftId && v.State == "draft");
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (HttpRequestException) { error = "凭证暂不可用，请稍后刷新。"; }
+    }
+}

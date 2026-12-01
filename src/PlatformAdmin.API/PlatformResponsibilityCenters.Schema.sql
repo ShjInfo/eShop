@@ -88,19 +88,102 @@ FROM platform_finance.fee_bill_center b
 LEFT JOIN platform_finance.fee_balance f ON b.campaign_id IS NULL AND f.month_start=b.month_start AND f.shop_id=b.shop_id
 LEFT JOIN platform_finance.groupbuy_fee_balance g ON g.campaign_id=b.campaign_id AND g.month_start=b.month_start AND g.shop_id=b.shop_id;
 
--- One journal view for both types of platform posting, with both billing and actual posting dates.
-CREATE OR REPLACE VIEW platform_finance.journal_entry AS
-SELECT COALESCE(b.center_key,'unassigned') center_key,v.month_start,v.posting_date,e.account_code,e.Debit,e.Credit
-FROM platform_finance.fee_entry e
-JOIN platform_finance.fee_voucher v ON v.id=e.VoucherId
-LEFT JOIN platform_finance.fee_bill_center b ON b.shop_id=v.shop_id AND b.month_start=v.month_start
-    AND b.campaign_id IS NOT DISTINCT FROM v.campaign_id
-UNION ALL
-SELECT COALESCE(e.district_id::text,CASE WHEN e.headquarters THEN 'hq' ELSE 'unassigned' END),
-    date_trunc('month',e.posting_date)::date,e.posting_date,leg.code,leg.debit,leg.credit
-FROM platform_finance.operating_expense e
-CROSS JOIN LATERAL (VALUES ('6602',e.amount,0::numeric),('1002',0::numeric,e.amount)) leg(code,debit,credit);
 ALTER TABLE platform_finance.bank_account ADD COLUMN IF NOT EXISTS district_id uuid REFERENCES community.district(id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_platform_bank_scope_label
     ON platform_finance.bank_account(district_id,label) NULLS NOT DISTINCT;
 ALTER TABLE platform_finance.bank_account DROP CONSTRAINT IF EXISTS bank_account_label_key;
+
+CREATE TABLE IF NOT EXISTS platform_finance.gl_account (
+    code text PRIMARY KEY,
+    name text NOT NULL,
+    requires_bank boolean NOT NULL DEFAULT false
+);
+INSERT INTO platform_finance.gl_account(code,name,requires_bank) VALUES
+    ('1001','库存现金',false),('1002','银行存款',true),('1012-01','历史到账待归集',false),
+    ('1229','期初其他资产待细分',false),('2249','期初其他负债待细分',false),('4000','期初权益待细分',false),
+    ('1122','应收账款',false),('1123','预付账款',false),('1221','其他应收款',false),
+    ('1601','固定资产',false),('1602','累计折旧',false),('1801','长期待摊费用',false),
+    ('2001','短期借款',false),('2202','应付账款',false),('2241','其他应付款',false),
+    ('2501','长期借款',false),('4001','实收资本',false),('4002','资本公积',false),
+    ('6001-01','交易服务费',false),('6001-02','工具费',false),('6001-03','集采服务费',false),
+    ('6051','其他业务收入',false),('6117','其他收益',false),('6301','营业外收入',false),
+    ('6602','管理费用',false),('6603','财务费用',false),('6711','营业外支出',false)
+ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS platform_finance.gl_period (
+    period date PRIMARY KEY CHECK (extract(day from period)=1),
+    closed boolean NOT NULL DEFAULT false
+);
+CREATE TABLE IF NOT EXISTS platform_finance.gl_voucher (
+    id uuid PRIMARY KEY,
+    posting_date date NOT NULL,
+    center_key text NOT NULL CHECK(center_key='hq'),
+    summary text NOT NULL,
+    source_reference text,
+    state text NOT NULL CHECK(state IN ('draft','posted')),
+    revision integer NOT NULL DEFAULT 1 CHECK(revision>0),
+    actor uuid NOT NULL,
+    changed_at timestamptz NOT NULL DEFAULT now(),
+    reversed_voucher uuid UNIQUE REFERENCES platform_finance.gl_voucher(id),
+    lines jsonb NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_platform_gl_posted_reference
+    ON platform_finance.gl_voucher(source_reference)
+    WHERE state='posted' AND source_reference IS NOT NULL AND reversed_voucher IS NULL;
+ALTER TABLE platform_finance.gl_voucher ADD COLUMN IF NOT EXISTS settles_voucher uuid REFERENCES platform_finance.gl_voucher(id);
+CREATE INDEX IF NOT EXISTS ix_platform_gl_settlement ON platform_finance.gl_voucher(settles_voucher)
+    WHERE settles_voucher IS NOT NULL AND state='posted';
+CREATE TABLE IF NOT EXISTS platform_finance.gl_attachment (
+    voucher_id uuid PRIMARY KEY REFERENCES platform_finance.gl_voucher(id),
+    name text NOT NULL,
+    mime text NOT NULL,
+    content bytea NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 2097152)
+);
+
+CREATE OR REPLACE FUNCTION platform_finance.prevent_posted_gl_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.state='posted' THEN
+        RAISE EXCEPTION 'platform_gl_voucher_is_immutable' USING ERRCODE='23514';
+    END IF;
+    IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS platform_gl_voucher_immutable ON platform_finance.gl_voucher;
+CREATE TRIGGER platform_gl_voucher_immutable BEFORE UPDATE OR DELETE ON platform_finance.gl_voucher
+    FOR EACH ROW EXECUTE FUNCTION platform_finance.prevent_posted_gl_change();
+
+CREATE OR REPLACE VIEW platform_finance.gl_posted_leg AS
+SELECT v.id,v.posting_date,v.center_key,leg.account_code,leg.debit,leg.credit,leg.bank_account_id,leg.auxiliary
+FROM platform_finance.gl_voucher v
+CROSS JOIN LATERAL jsonb_to_recordset(v.lines) AS leg(account_code text,debit numeric,credit numeric,bank_account_id bigint,auxiliary text)
+WHERE v.state='posted';
+
+CREATE OR REPLACE VIEW platform_finance.gl_source_entry AS
+SELECT 'fee'::text source_kind,'PFV-'||v.id source_number,v.posting_date,v.month_start,
+    COALESCE(b.center_key,'unassigned') center_key,e.account_code,e.debit,e.credit,e.bank_account_id
+FROM platform_finance.fee_entry e JOIN platform_finance.fee_voucher v ON v.id=e.VoucherId
+LEFT JOIN platform_finance.fee_bill_center b ON b.shop_id=v.shop_id AND b.month_start=v.month_start
+    AND b.campaign_id IS NOT DISTINCT FROM v.campaign_id
+UNION ALL
+SELECT 'expense','PFE-'||e.id,e.posting_date,date_trunc('month',e.posting_date)::date,
+    COALESCE(e.district_id::text,CASE WHEN e.headquarters THEN 'hq' ELSE 'unassigned' END),
+    l.code,l.debit,l.credit,CASE WHEN l.code='1002' THEN e.bank_account_id END
+FROM platform_finance.operating_expense e
+CROSS JOIN LATERAL (VALUES ('6602',e.amount,0::numeric),('1002',0::numeric,e.amount)) l(code,debit,credit)
+UNION ALL
+SELECT 'manual','PGV-'||id,posting_date,date_trunc('month',posting_date)::date,center_key,account_code,debit,credit,bank_account_id
+FROM platform_finance.gl_posted_leg;
+
+CREATE OR REPLACE VIEW platform_finance.journal_entry AS
+SELECT center_key,month_start,posting_date,account_code,debit,credit FROM platform_finance.gl_source_entry;
+
+CREATE OR REPLACE VIEW platform_finance.gl_opening_entry AS
+SELECT o.opening_date,'PFO-'||o.revision source_number,leg.account_code,
+    greatest(leg.balance,0) debit,greatest(-leg.balance,0) credit
+FROM platform_finance.opening_record o
+CROSS JOIN LATERAL (VALUES
+    ('1001',o.cash),('1002',o.bank),('1122',o.receivable),('2202',-o.merchant_payable),
+    ('1229',o.other_assets),('2249',-o.other_liabilities),('4000',-o.equity)
+) leg(account_code,balance)
+WHERE o.confirmed AND leg.balance<>0;

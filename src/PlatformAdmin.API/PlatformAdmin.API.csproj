@@ -33,6 +33,7 @@
   <ItemGroup><EmbeddedResource Include="CommunityCaptains.Schema.sql" /><Compile Include="../Shared/CommunityCaptainContracts.cs" Link="CommunityCaptainContracts.cs" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="QuotaSchema.sql" /><EmbeddedResource Include="Seeds/festivals-2026.json" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/PlatformFeeReportContracts.cs" Link="PlatformFeeReportContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/PlatformJournalContracts.cs" Link="PlatformJournalContracts.cs" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="PlatformFeeAccounting.Schema.sql" /><EmbeddedResource Include="PlatformResponsibilityCenters.Schema.sql" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/PlatformFestivalContracts.cs" Link="PlatformFestivalContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/FestivalPresentation.cs" Link="FestivalPresentation.cs" /></ItemGroup>

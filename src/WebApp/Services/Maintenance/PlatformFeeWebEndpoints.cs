@@ -14,6 +14,21 @@ internal static class PlatformFeeWebEndpoints
 
     internal static void MapPlatformFeeWeb(this WebApplication app)
     {
+        app.MapPost("/maintenance/platform-finance/journal/{operation}", JournalFormAsync).RequireAuthorization();
+        app.MapGet("/maintenance/platform-finance/journal/{id:guid}/attachment", async (Guid id,
+            HttpContext http, WebWorkspaceContext workspace, WebStoreClient client) =>
+        {
+            if (!CanFinance(await workspace.GetAsync())) return Results.Forbid();
+            try
+            {
+                var (bytes, mime) = await client.MaintenanceFileAsync($"api/platform/fee-report/accounting/journal/{id}/attachment");
+                var extension = mime switch { "application/pdf" => "pdf", "image/png" => "png", "image/jpeg" => "jpg", _ => null };
+                if (extension is null) return Results.StatusCode(502);
+                http.Response.Headers.CacheControl = "no-store";
+                return Results.File(bytes, mime, $"PGV-{id}.{extension}");
+            }
+            catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+        }).RequireAuthorization();
         app.MapPost("/maintenance/platform-finance/bank-accounts/{id:long}", async (long id, HttpContext http,
             IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
         {
@@ -324,6 +339,80 @@ internal static class PlatformFeeWebEndpoints
             { return Results.Problem("账本导出暂不可用，请稍后重试。", statusCode: 503); }
         }).RequireAuthorization();
     }
+
+    private static async Task<IResult> JournalFormAsync(string operation, HttpContext http, IAntiforgery antiforgery,
+        WebWorkspaceContext workspace, WebStoreClient client)
+    {
+        try { await antiforgery.ValidateRequestAsync(http); }
+        catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新后重试。"); }
+        if (!(await workspace.GetAsync()).IsPlatformAdmin) return Results.Forbid();
+        var form = await http.Request.ReadFormAsync(http.RequestAborted);
+        if (!Guid.TryParse(form["Id"], out var id) || !DateOnly.TryParseExact(form["PostingDate"], "yyyy-MM-dd",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var postingDate)) return Results.BadRequest("凭证编号或日期无效。");
+        const string api = "api/platform/fee-report/accounting/journal";
+        object input;
+        var path = api;
+        if (operation == "reverse")
+        {
+            path += $"/{id}/reverse";
+            if (!Guid.TryParse(form["ReversalId"], out var reversal)) return Results.BadRequest();
+            input = new PlatformJournalReversal(reversal, postingDate, form["Reason"].ToString());
+        }
+        else if (operation == "save")
+        {
+            if (!int.TryParse(form["Revision"], out var revision)) return Results.BadRequest();
+            List<PlatformJournalLine> lines = [];
+            for (var index = 0; index < 50; index++)
+            {
+                var code = form[$"Account{index}"].ToString().Trim();
+                var auxiliary = form[$"Auxiliary{index}"].ToString().Trim();
+                var bank = form[$"Bank{index}"].ToString();
+                var debit = form[$"Debit{index}"].ToString();
+                var credit = form[$"Credit{index}"].ToString();
+                if (code.Length + auxiliary.Length + bank.Length + debit.Length + credit.Length == 0) continue;
+                if (!TryJournalAmount(debit, out var dr) || !TryJournalAmount(credit, out var cr))
+                    return Results.BadRequest($"第 {index + 1} 行金额无效。");
+                long? bankId = null;
+                if (bank.Length > 0)
+                {
+                    if (!long.TryParse(bank, out var accountId)) return Results.BadRequest("银行账户编号无效。");
+                    bankId = accountId;
+                }
+                lines.Add(new(code, auxiliary, bankId, dr, cr));
+            }
+            PlatformJournalAttachment? attachment = null;
+            if (form.Files.GetFile("Attachment") is { Length: > 0 } file)
+            {
+                if (file.Length > 2097152) return Results.BadRequest("凭证附件不得超过 2 MB。");
+                using var buffer = new MemoryStream((int)file.Length);
+                await file.CopyToAsync(buffer, http.RequestAborted);
+                attachment = new(Path.GetFileName(file.FileName), buffer.ToArray());
+            }
+            Guid? settlesVoucher = null;
+            if (!string.IsNullOrWhiteSpace(form["SettlesVoucher"]))
+            {
+                var original = form["SettlesVoucher"].ToString().Trim();
+                if (original.StartsWith("PGV-", StringComparison.OrdinalIgnoreCase)) original = original[4..];
+                if (!Guid.TryParse(original, out var originalId) || originalId == Guid.Empty)
+                    return Results.BadRequest("原应收凭证编号无效。");
+                settlesVoucher = originalId;
+            }
+            input = new PlatformJournalInput(id, revision, postingDate, form["Summary"].ToString(),
+                form["SourceReference"].ToString(), lines.ToArray(), form["Submit"] == "post", attachment, settlesVoucher);
+        }
+        else return Results.NotFound();
+        try
+        {
+            await client.MaintenanceAsync(path, HttpMethod.Post, JsonSerializer.SerializeToNode(input));
+            return Results.LocalRedirect($"{FinanceRoot}/journal?month={postingDate:yyyy-MM}");
+        }
+        catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+        { return Results.Problem("凭证结果暂未确认，请返回凭证列表核对。", statusCode: 503); }
+    }
+
+    private static bool TryJournalAmount(string value, out decimal amount) =>
+        decimal.TryParse(value.Length == 0 ? "0" : value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out amount);
 
     private static async Task<IResult> RecordExpenseAsync(Guid? districtId, HttpContext http, IAntiforgery antiforgery,
         WebWorkspaceContext workspace, WebStoreClient client)

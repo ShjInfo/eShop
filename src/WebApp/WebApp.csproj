@@ -58,6 +58,7 @@
     <Compile Include="../Shared/ShopBundle.cs;../Shared/ShopCoupon.cs;../Shared/CurrencyDisplayContracts.cs" Link="Contracts/%(Filename)%(Extension)" />
     <Compile Include="../Shared/CommunityCaptainContracts.cs" Link="Contracts/CommunityCaptainContracts.cs" />
     <Compile Include="../Shared/PlatformFeeReportContracts.cs" Link="Contracts/PlatformFeeReportContracts.cs" />
+    <Compile Include="../Shared/PlatformJournalContracts.cs" Link="Contracts/PlatformJournalContracts.cs" />
     <Compile Include="../Shared/ShopCapabilityContracts.cs" Link="Contracts/ShopCapabilityContracts.cs" />
     <Compile Include="../ClientApp/Services/Help/HelpTopic.cs;../ClientApp/Services/Help/HelpKeys.cs;../ClientApp/Services/Help/HelpCatalog.cs;../ClientApp/Services/Help/HelpCatalog.Finance.cs;../ClientApp/Services/Help/HelpService.cs" Link="Help/%(Filename)%(Extension)" />
     <Compile Include="../ClientApp/Services/Shops/InventoryOpeningGuide.cs" Link="Help/InventoryOpeningGuide.cs" />

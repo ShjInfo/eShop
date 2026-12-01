@@ -23,6 +23,7 @@ internal static partial class PlatformFeeAccounting
         routes.MapPost("/accounting/export", ExportReconciliationAsync);
         routes.MapPost("/accounting/group-buying/{campaignId:long}/{shopId:int}/receipt", GroupBuyingReceiptAsync);
         MapPlatformFeeCorrections(routes);
+        MapPlatformJournal(routes);
     }
 
     private static async Task<IResult> HeaderAsync(HttpContext http, PlatformAdminRepository repository,

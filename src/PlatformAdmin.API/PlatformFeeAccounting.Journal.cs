@@ -1,0 +1,247 @@
+using System.Data;
+using System.Globalization;
+using System.Text.Json;
+using Dapper;
+using eShop.PlatformBilling;
+using Npgsql;
+
+namespace eShop.PlatformAdmin.API;
+
+internal static partial class PlatformFeeAccounting
+{
+    private static readonly JsonSerializerOptions JournalStorage = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+    private sealed record JournalRow(Guid Id, int Revision, DateOnly PostingDate, string Summary, string? SourceReference,
+        string State, Guid? ReversedVoucher, string Lines, string? AttachmentName, Guid? SettlesVoucher);
+    private sealed record JournalAttachmentRow(string Name, string Mime, byte[] Content);
+    private const string JournalSelect = """
+        SELECT id,revision,posting_date PostingDate,summary,source_reference SourceReference,
+            state,reversed_voucher ReversedVoucher,lines::text Lines,
+            (SELECT a.name FROM platform_finance.gl_attachment a WHERE a.voucher_id=gl_voucher.id) AttachmentName,
+            settles_voucher SettlesVoucher
+        FROM platform_finance.gl_voucher
+        """;
+
+    private static void MapPlatformJournal(RouteGroupBuilder routes)
+    {
+        routes.MapGet("/accounting/journal", ReadJournalAsync);
+        routes.MapGet("/accounting/journal/trial", ReadJournalTrialAsync);
+        routes.MapPost("/accounting/journal", SaveJournalAsync);
+        routes.MapPost("/accounting/journal/{id:guid}/reverse", ReverseJournalAsync);
+        routes.MapGet("/accounting/journal/{id:guid}/attachment", ReadJournalAttachmentAsync);
+    }
+
+    private static async Task<IResult> ReadJournalTrialAsync(string? month, HttpContext http,
+        PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
+    {
+        if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
+        if (!PlatformFeeReports.TryMonth(month, out var period)) return PlatformFeeReports.InvalidMonth();
+        await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
+        using var rows = await db.QueryMultipleAsync(new CommandDefinition("""
+            SELECT COALESCE(sum(debit),0) Debit,COALESCE(sum(credit),0) Credit
+            FROM platform_finance.gl_opening_entry WHERE opening_date<@next;
+            SELECT center_key CenterKey,sum(debit) Debit,sum(credit) Credit
+            FROM platform_finance.gl_source_entry WHERE posting_date>=@period AND posting_date<@next
+            GROUP BY center_key ORDER BY center_key;
+            """, new { period, next = period.AddMonths(1) }, cancellationToken: ct));
+        var opening = await rows.ReadSingleAsync<(decimal Debit, decimal Credit)>();
+        return Results.Ok(new PlatformJournalTrial(opening.Debit, opening.Credit,
+            (await rows.ReadAsync<PlatformJournalTrialRow>()).ToArray()));
+    }
+
+    private static async Task<IResult> ReadJournalAsync(string? month, HttpContext http,
+        PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
+    {
+        if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
+        if (!PlatformFeeReports.TryMonth(month, out var period)) return PlatformFeeReports.InvalidMonth();
+        await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
+        using var result = await db.QueryMultipleAsync(new CommandDefinition("""
+            SELECT opening_date FROM platform_finance.opening_record WHERE confirmed;
+            SELECT COALESCE((SELECT closed FROM platform_finance.gl_period WHERE period=@period),false);
+            SELECT code,name,requires_bank RequiresBank FROM platform_finance.gl_account
+            WHERE code NOT IN ('1012-01','6001-01','6001-02','6001-03') ORDER BY code;
+            SELECT id,label FROM platform_finance.bank_account WHERE district_id IS NULL AND active ORDER BY id;
+            """ + JournalSelect + """
+             WHERE posting_date>=@period AND posting_date<@next ORDER BY posting_date DESC,changed_at DESC,id;
+            """, new { period, next = period.AddMonths(1) }, cancellationToken: ct));
+        var opening = await result.ReadSingleOrDefaultAsync<DateOnly?>();
+        var closed = await result.ReadSingleAsync<bool>();
+        var accounts = (await result.ReadAsync<PlatformJournalAccount>()).ToArray();
+        var banks = (await result.ReadAsync<PlatformFeeBankAccount>()).ToArray();
+        var vouchers = (await result.ReadAsync<JournalRow>()).Select(row => new PlatformJournalVoucher(row.Id,
+            row.Revision, row.PostingDate, row.Summary, row.SourceReference, row.State, row.ReversedVoucher,
+            JsonSerializer.Deserialize<PlatformJournalLine[]>(row.Lines, JournalStorage)!, row.AttachmentName, row.SettlesVoucher)).ToArray();
+        return Results.Ok(new PlatformJournalPage(period.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+            opening, closed, accounts, banks, vouchers));
+    }
+
+    private static async Task<IResult> SaveJournalAsync(PlatformJournalInput input, HttpContext http,
+        PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
+    {
+        if (await PlatformFeeReports.ActorAsync(http, repository, ct) is not { } actor) return Results.Forbid();
+        var summary = input.Summary?.Trim() ?? "";
+        var reference = string.IsNullOrWhiteSpace(input.SourceReference) ? null : input.SourceReference.Trim();
+        if (input.Id == Guid.Empty || input.Revision < 0 || summary.Length is < 1 or > 200 ||
+            reference?.Length > 180 || input.Lines is not { Length: >= 2 and <= 50 } ||
+            input.Lines.Any(line => line is null || string.IsNullOrWhiteSpace(line.AccountCode) ||
+                line.Auxiliary?.Length > 180 || (line.Debit > 0) == (line.Credit > 0) ||
+                !ValidJournalAmount(line.Debit) || !ValidJournalAmount(line.Credit)))
+            return Results.BadRequest(new { detail = "请核对摘要、分录科目和借贷金额，每行填写一个方向。" });
+        if (input.Post && input.Lines.Sum(line => line.Debit) != input.Lines.Sum(line => line.Credit))
+            return Results.BadRequest(new { detail = "借贷合计不平，无法过账。" });
+        if (input.Post && input.Lines.Any(line => line.BankAccountId.HasValue) && reference is null)
+            return Results.BadRequest(new { detail = "银行凭证须填写银行流水编号。" });
+        var attachment = input.Attachment;
+        var mime = JournalAttachmentMime(attachment?.Content);
+        if (attachment is not null && (mime is null || string.IsNullOrWhiteSpace(attachment.Name) ||
+            attachment.Name.Length > 120 || attachment.Name.Any(char.IsControl)))
+            return Results.BadRequest(new { detail = "附件限 2 MB 内的 PDF、PNG 或 JPEG。" });
+
+        await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
+        await db.OpenAsync(ct);
+        await using var tx = await db.BeginTransactionAsync(ct);
+        if (!await JournalDateAllowedAsync(db, tx, input.PostingDate, ct))
+            return Results.Conflict(new { detail = "请先确认期开账，日期应在开账日至今天之间且期间未关账。" });
+        var codes = input.Lines.Select(line => line.AccountCode).Distinct().ToArray();
+        var accounts = (await db.QueryAsync<PlatformJournalAccount>(new CommandDefinition("""
+            SELECT code,name,requires_bank RequiresBank FROM platform_finance.gl_account
+            WHERE code=ANY(@codes) AND code NOT IN ('1012-01','6001-01','6001-02','6001-03')
+            """, new { codes }, tx, cancellationToken: ct))).ToDictionary(account => account.Code);
+        foreach (var line in input.Lines)
+        {
+            if (!accounts.TryGetValue(line.AccountCode, out var account) || account.RequiresBank != line.BankAccountId.HasValue)
+                return Results.BadRequest(new { detail = "请选择有效科目，银行存款分录必须关联总部银行账户。" });
+        }
+        var bankIds = input.Lines.Where(line => line.BankAccountId.HasValue).Select(line => line.BankAccountId!.Value)
+            .Distinct().Order().ToArray();
+        var banks = await db.QueryAsync<long>(new CommandDefinition("""
+            SELECT id FROM platform_finance.bank_account WHERE district_id IS NULL AND active AND id=ANY(@bankIds)
+            ORDER BY id FOR SHARE
+            """, new { bankIds }, tx, cancellationToken: ct));
+        if (banks.Count() != bankIds.Length)
+            return Results.Conflict(new { detail = "银行账户已停用或不属于总部。" });
+        if (input.SettlesVoucher is { } originalId)
+        {
+            var original = await db.QuerySingleOrDefaultAsync<JournalRow>(new CommandDefinition(
+                JournalSelect + " WHERE id=@originalId AND state='posted' AND reversed_voucher IS NULL FOR UPDATE",
+                new { originalId }, tx, cancellationToken: ct));
+            var originalLines = original is null ? [] : JsonSerializer.Deserialize<PlatformJournalLine[]>(original.Lines, JournalStorage)!;
+            var receivable = originalLines.Where(line => line.AccountCode == "1221" && line.Debit > 0).ToArray();
+            if (original is null || original.SettlesVoucher.HasValue || original.PostingDate > input.PostingDate ||
+                receivable.Length != 1 || input.Lines.Length != 2 ||
+                !originalLines.Any(line => line.AccountCode is "6301" or "6117" or "6051" && line.Credit > 0) ||
+                !input.Lines.Any(line => line.AccountCode == "1002" && line.Debit > 0) ||
+                !input.Lines.Any(line => line.AccountCode == "1221" && line.Credit > 0 && line.Auxiliary == receivable[0].Auxiliary))
+                return Results.Conflict(new { detail = "请关联原非营运应收凭证并核对辅助核算和银行到账。" });
+            var balance = await db.QuerySingleAsync<(bool Reversed, decimal Settled)>(new CommandDefinition("""
+                SELECT EXISTS(SELECT 1 FROM platform_finance.gl_voucher WHERE reversed_voucher=@originalId),
+                    COALESCE((SELECT sum(leg.credit) FROM platform_finance.gl_posted_leg leg
+                        JOIN platform_finance.gl_voucher v ON v.id=leg.id WHERE v.settles_voucher=@originalId
+                          AND leg.account_code='1221' AND NOT EXISTS
+                          (SELECT 1 FROM platform_finance.gl_voucher r WHERE r.reversed_voucher=v.id)),0)
+                """, new { originalId }, tx, cancellationToken: ct));
+            if (balance.Reversed || input.Lines.Sum(line => line.Credit) > receivable[0].Debit - balance.Settled)
+                return Results.Conflict(new { detail = "到账金额超过原凭证未收金额，或原凭证已红冲。" });
+        }
+        var args = new { input.Id, input.Revision, input.PostingDate, input.SettlesVoucher, summary, reference, actor,
+            state = input.Post ? "posted" : "draft", lines = JsonSerializer.Serialize(input.Lines, JournalStorage) };
+        try
+        {
+            var changed = await db.ExecuteAsync(new CommandDefinition(input.Revision == 0 ? """
+                INSERT INTO platform_finance.gl_voucher(id,posting_date,center_key,summary,source_reference,state,actor,lines,settles_voucher)
+                VALUES(@Id,@PostingDate,'hq',@summary,@reference,@state,@actor,@lines::jsonb,@SettlesVoucher) ON CONFLICT(id) DO NOTHING
+                """ : """
+                UPDATE platform_finance.gl_voucher SET posting_date=@PostingDate,summary=@summary,source_reference=@reference,
+                    state=@state,actor=@actor,lines=@lines::jsonb,settles_voucher=@SettlesVoucher,revision=revision+1,changed_at=now()
+                WHERE id=@Id AND revision=@Revision AND state='draft'
+                """, args, tx, cancellationToken: ct));
+            if (changed != 1) return Results.Conflict(new { detail = "凭证已保存或变更，请刷新后核对。" });
+            if (attachment is not null)
+                await db.ExecuteAsync(new CommandDefinition("""
+                    INSERT INTO platform_finance.gl_attachment(voucher_id,name,mime,content) VALUES(@Id,@Name,@mime,@Content)
+                    ON CONFLICT(voucher_id) DO UPDATE SET name=excluded.name,mime=excluded.mime,content=excluded.content
+                    """, new { input.Id, attachment.Name, mime, attachment.Content }, tx, cancellationToken: ct));
+            await tx.CommitAsync(ct);
+            return Results.NoContent();
+        }
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return Results.Conflict(new { detail = "该来源编号已过账，请核对原凭证。" });
+        }
+    }
+
+    private static string? JournalAttachmentMime(byte[]? bytes)
+    {
+        if (bytes is not { Length: > 0 and <= 2097152 }) return null;
+        var span = bytes.AsSpan();
+        if (span.StartsWith("%PDF-"u8)) return "application/pdf";
+        if (span.StartsWith(new byte[] { 137,80,78,71,13,10,26,10 })) return "image/png";
+        if (span.StartsWith(new byte[] { 255,216,255 })) return "image/jpeg";
+        return null;
+    }
+
+    private static async Task<IResult> ReadJournalAttachmentAsync(Guid id, HttpContext http, PlatformAdminRepository repository,
+        IConfiguration config, CancellationToken ct)
+    {
+        if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
+        http.Response.Headers.CacheControl = "no-store";
+        await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
+        var file = await db.QuerySingleOrDefaultAsync<JournalAttachmentRow>(new CommandDefinition("""
+            SELECT name,mime,content FROM platform_finance.gl_attachment WHERE voucher_id=@id
+            """, new { id }, cancellationToken: ct));
+        return file is null ? Results.NotFound() : Results.File(file.Content, file.Mime, file.Name);
+    }
+
+    private static async Task<IResult> ReverseJournalAsync(Guid id, PlatformJournalReversal input, HttpContext http,
+        PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
+    {
+        if (await PlatformFeeReports.ActorAsync(http, repository, ct) is not { } actor) return Results.Forbid();
+        var reason = input.Reason?.Trim() ?? "";
+        if (input.Id == Guid.Empty || reason.Length is < 2 or > 180) return Results.BadRequest();
+        await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
+        await db.OpenAsync(ct);
+        await using var tx = await db.BeginTransactionAsync(ct);
+        if (!await JournalDateAllowedAsync(db, tx, input.PostingDate, ct))
+            return Results.Conflict(new { detail = "红冲日期必须在已开账且未关账的期间。" });
+        var original = await db.QuerySingleOrDefaultAsync<JournalRow>(new CommandDefinition(
+            JournalSelect + " WHERE id=@id AND state='posted' AND reversed_voucher IS NULL FOR UPDATE",
+            new { id }, tx, cancellationToken: ct));
+        if (original is null) return Results.NotFound();
+        if (input.PostingDate < original.PostingDate)
+            return Results.BadRequest(new { detail = "红冲日期不能早于原凭证日期。" });
+        if (await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS(SELECT 1 FROM platform_finance.gl_voucher v
+                WHERE v.settles_voucher=@id AND v.state='posted' AND NOT EXISTS
+                    (SELECT 1 FROM platform_finance.gl_voucher r WHERE r.reversed_voucher=v.id))
+            """, new { id }, tx, cancellationToken: ct)))
+            return Results.Conflict(new { detail = "该凭证已有到账，请先红冲相关到账凭证。" });
+        var lines = JsonSerializer.Deserialize<PlatformJournalLine[]>(original.Lines, JournalStorage)!
+            .Select(line => line with { Debit = line.Credit, Credit = line.Debit }).ToArray();
+        var count = await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO platform_finance.gl_voucher(id,posting_date,center_key,summary,state,actor,reversed_voucher,lines)
+            VALUES(@reversal,@PostingDate,'hq',@summary,'posted',@actor,@id,@lines::jsonb)
+            ON CONFLICT DO NOTHING
+            """, new { reversal = input.Id, input.PostingDate, summary = "红冲 " + reason, actor, id,
+                lines = JsonSerializer.Serialize(lines, JournalStorage) }, tx, cancellationToken: ct));
+        if (count != 1) return Results.Conflict(new { detail = "该凭证已有红冲记录，请刷新核对。" });
+        await tx.CommitAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static bool ValidJournalAmount(decimal amount) =>
+        amount >= 0 && amount < 100000000000000000000m && decimal.Round(amount, 2) == amount;
+
+    private static async Task<bool> JournalDateAllowedAsync(NpgsqlConnection db, NpgsqlTransaction tx, DateOnly day, CancellationToken ct)
+    {
+        if (day.Year < 2000 || day > PlatformFeeReports.Today()) return false;
+        var period = new DateOnly(day.Year, day.Month, 1);
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO platform_finance.gl_period(period) VALUES(@period) ON CONFLICT DO NOTHING
+            """, new { period }, tx, cancellationToken: ct));
+        var closed = await db.QuerySingleAsync<bool>(new CommandDefinition("""
+            SELECT closed FROM platform_finance.gl_period WHERE period=@period FOR SHARE
+            """, new { period }, tx, cancellationToken: ct));
+        return !closed && await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS(SELECT 1 FROM platform_finance.opening_record WHERE confirmed AND opening_date<=@day)
+            """, new { day }, tx, cancellationToken: ct));
+    }
+}

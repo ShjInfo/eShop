@@ -49,6 +49,14 @@ public sealed class WebWorkspaceClient(IHttpClientFactory clients)
     public Task<eShop.PlatformBilling.PlatformOpeningStatus> PlatformOpeningAsync(string token,CancellationToken ct) =>
         GetAsync<eShop.PlatformBilling.PlatformOpeningStatus>("WebPlatform","api/platform/fee-report/accounting/opening",token,ct);
 
+    public Task<eShop.PlatformBilling.PlatformJournalPage> PlatformJournalAsync(string month, string token, CancellationToken ct) =>
+        GetAsync<eShop.PlatformBilling.PlatformJournalPage>("WebPlatform",
+            $"api/platform/fee-report/accounting/journal?month={Uri.EscapeDataString(month)}", token, ct);
+
+    public Task<eShop.PlatformBilling.PlatformJournalTrial> PlatformJournalTrialAsync(string month, string token, CancellationToken ct) =>
+        GetAsync<eShop.PlatformBilling.PlatformJournalTrial>("WebPlatform",
+            $"api/platform/fee-report/accounting/journal/trial?month={Uri.EscapeDataString(month)}", token, ct);
+
     public Task<eShop.PlatformBilling.PlatformFeeAccountingHeader> PlatformFeeAccountingHeaderAsync(string token, CancellationToken ct) =>
         GetAsync<eShop.PlatformBilling.PlatformFeeAccountingHeader>("WebPlatform", "api/platform/fee-report/accounting/header", token, ct);
 
