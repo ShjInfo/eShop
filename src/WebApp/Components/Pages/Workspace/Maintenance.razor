@@ -44,7 +44,8 @@
         {
             var path = $"/maintenance/platform-finance/billing?month={Uri.EscapeDataString(FeeMonth)}"
                 + (FeeDistrict is { } district ? $"&district={district:D}" : "")
-                + (FeeShop is { } shop ? $"&shopId={shop}" : "") + "#billing";
+                + (FeeShop is { } shop ? $"&shopId={shop}" : "")
+                + (FeeShop.HasValue ? "#fee-record" : FeeDistrict.HasValue ? "#fee-receivables-details" : "#billing");
             Navigation.NavigateTo(path);
         }
     }

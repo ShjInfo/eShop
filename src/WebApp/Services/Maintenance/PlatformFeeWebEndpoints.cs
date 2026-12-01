@@ -69,7 +69,7 @@ internal static class PlatformFeeWebEndpoints
                 await client.MaintenanceAsync($"api/platform/fee-report/{key}/{shop}", HttpMethod.Post, JsonSerializer.SerializeToNode(input));
                 return Results.LocalRedirect(action == "receipt"
                     ? $"{FinanceRoot}/receipts?month={key}&shopId={shop}#receipts"
-                    : $"{FinanceRoot}/billing?month={key}&district={district}&shopId={shop}#billing");
+                    : $"{FinanceRoot}/billing?month={key}&district={district}&shopId={shop}#fee-record");
             }
             catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
             catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
@@ -162,7 +162,7 @@ internal static class PlatformFeeWebEndpoints
                 await client.MaintenanceAsync($"api/platform/fee-report/accounting/bills/{key}/{shopId}/reverse", HttpMethod.Post,
                     JsonSerializer.SerializeToNode(new PlatformFeeReversalRequest(form["Reason"].ToString())));
                 return Results.LocalRedirect($"{FinanceRoot}/billing?month={key}&shopId={shopId}"
-                    + (Guid.TryParse(form["District"], out var district) ? $"&district={district:D}" : "") + "#billing");
+                    + (Guid.TryParse(form["District"], out var district) ? $"&district={district:D}" : "") + "#fee-record");
             }
             catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
             catch (Exception error) when (error is HttpRequestException or TaskCanceledException)

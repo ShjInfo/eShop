@@ -1,4 +1,4 @@
 .expense-list { max-width: 100%; overflow-x: auto; }
-.expense-list table { width: 100%; border-collapse: collapse; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.expense-list table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .expense-list :is(th, td) { padding: .5rem; border-bottom: 1px solid #dbe4e0; text-align: left; white-space: nowrap; }
 .expense-list :is(th, td):last-child { text-align: right; }

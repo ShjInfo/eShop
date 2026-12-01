@@ -2,7 +2,7 @@
 @using eShop.PlatformBilling
 
 <details class="expense-form">
-    <summary>登记已付支出</summary>
+    <summary>@Caption</summary>
     <form action="@Action" method="post" class="operation-form" data-enhance="false">
         <AntiforgeryToken />
         <label>付款银行账户
@@ -23,5 +23,6 @@
 @code {
     [Parameter, EditorRequired] public string Action { get; set; } = "";
     [Parameter, EditorRequired] public PlatformFeeBankAccount[] Banks { get; set; } = [];
+    [Parameter] public string Caption { get; set; } = "登记已付支出";
     private static string Today => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }

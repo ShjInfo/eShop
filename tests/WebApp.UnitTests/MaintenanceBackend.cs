@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using eShop.PlatformBilling;
 namespace eShop.WebApp.UnitTests;
 public sealed partial class CommerceBackend
 {
@@ -7,6 +8,7 @@ public sealed partial class CommerceBackend
     public bool LoseMaintenanceResponse{get;set;}
     public bool MaintenanceCommunityFixture{get;set;}
     public string? PlatformFinanceLegalName { get; set; }
+    public bool PlatformFinanceLayoutFixture { get; set; }
     public long MaintenanceVersion{get;private set;}=7;
     public long WeatherRevision{get;private set;}=7;
     public bool WeatherEnabled{get;private set;}
@@ -16,9 +18,44 @@ public sealed partial class CommerceBackend
         if(path=="/api/catalog/items"&&request.Method==HttpMethod.Get)return Json(new{pageIndex=0,pageSize=20,count=1,data=new[]{new{id=1,name="平台模板测试商品",price=5}}});
         if(MaintenanceCommunityFixture&&path==$"/api/community-captains/districts/{CommunityId}/center-suggestion")return subject=="admin"?Json(new{districtId=CommunityId,version=MaintenanceVersion,totalShops=1,usedShops=1,center=new{latitude=36.85,longitude=121.73}}):new(HttpStatusCode.Forbidden);
         if(MaintenanceCommunityFixture&&path=="/api/community-captains")return Json(new{actor=new{id=Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),name="测试团长",admin=false},districts=new[]{new{id=CommunityId,name="测试辖区",captainId=Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),version=MaintenanceVersion,active=true,shops=new[]{10},customers=Array.Empty<Guid>(),work=new[]{new{id=WorkId,kind="投诉",title="测试事项",state="待受理",detail="核对事实"}},decisions=Array.Empty<object>(),notices=Array.Empty<object>()}},meetings=Array.Empty<object>(),shops=new[]{new{id=10,name="测试店铺"}},people=Array.Empty<object>()});
+        if (PlatformFinanceLayoutFixture && path == "/api/governance/ledger/status" && request.Method == HttpMethod.Get)
+            return subject == "admin"
+                ? Json(new PlatformLedgerMonthStatus("2026-11", "published", 250, 100, 150, 1, 1, 0.02m, "隔离验收", DateTime.UtcNow, 2))
+                : new(HttpStatusCode.Forbidden);
         var communityCommand=MaintenanceCommunityFixture&&path==$"/api/community-captains/districts/{CommunityId}/commands";
         if(!path.StartsWith("/api/platform/",StringComparison.Ordinal)&&!communityCommand)return null;
         if(!communityCommand&&subject is not ("admin" or "finance"))return new(HttpStatusCode.Forbidden);
+        if (PlatformFinanceLayoutFixture && request.Method == HttpMethod.Get)
+        {
+            PlatformFeeBankAccount[] banks = [new(1, "验收银行")];
+            var day = new DateOnly(2026, 11, 1);
+            switch (path)
+            {
+                case "/api/platform/fee-report":
+                    PlatformFeeShop[] shops =
+                    [
+                        new(10, "甲店", 1000, 10, 199, null, 209, 9, "TOOL-10", "BILL-10", false, day, 10),
+                        new(20, "乙店", 600, 6, 0, null, 6, 1, "TOOL-20", "BILL-20", false, day, 20),
+                        new(30, "丙店", null, null, null, null, null, 0, null, null, false, null, null),
+                        new(40, "丁店", 500, 5, 0, 5, null, 0, "TOOL-40", null, false, null, null)
+                    ];
+                    var summary = new PlatformFeeSummary(CommunityId, "验收小区", 4, 5, 2100, 21, 199, 5, 215, 10, 205, 1, 1, 0, shops);
+                    return Json(new PlatformFeeReport("2026-11", summary with { DistrictId = Guid.Empty, Name = "全平台合计", Shops = [] }, [summary]));
+                case "/api/platform/fee-report/accounting/header":
+                    return Json(new PlatformFeeAccountingHeader(PlatformFinanceLegalName, banks));
+                case "/api/platform/fee-report/accounting/legacy-receipts":
+                    return Json(new PlatformLegacyReceipt[]
+                    {
+                        new(1, 10, "甲店", "LEGACY-10", day, 9, null, null, null, null, null, null),
+                        new(2, 20, "乙店", "LEGACY-20", day, 1, null, null, null, null, null, null)
+                    });
+                case "/api/platform/responsibility-centers":
+                    return Json(new PlatformResponsibilityReport("2026-11", [new("hq", "总部", true, 0, 0, 0, 0, 0, 0, 0, 0)],
+                        new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), banks, []));
+                case "/api/platform/responsibility-centers/expenses/headquarters":
+                    return Json(new PlatformExpenseBook(0, []));
+            }
+        }
         if (path == "/api/platform/fee-report/accounting" && request.Method == HttpMethod.Get)
             return Json(new eShop.PlatformBilling.PlatformFeeAccountingReport("2026-11", new(PlatformFinanceLegalName, []),
                 new(0, 0, 0, 0, 50, 0, 0, 50, 0, 50), [],

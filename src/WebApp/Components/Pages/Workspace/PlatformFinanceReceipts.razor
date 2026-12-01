@@ -6,54 +6,61 @@
 @using Microsoft.AspNetCore.Authentication
 @inject WebWorkspaceContext Workspace
 @inject WebWorkspaceClient Client
+@inject NavigationManager Navigation
 
 <PageTitle>收款与核销 | 街商汇</PageTitle>
 <div class="workspace-page platform-finance">
     <section class="workspace-panel">
-        <h2>收款与核销</h2>
         @if (!state.IsPlatformFinance)
         {
+            <h2>收款与核销</h2>
             <p role="alert" class="workspace-alert">@(state.MaintenanceError ?? "当前账号没有平台财务权限。")</p>
         }
         else if (error is not null)
         {
+            <h2>收款与核销</h2>
             <p role="alert" class="workspace-alert">@error</p>
         }
         else if (report is { } data && accounting is { } ledger)
         {
-            <div class="finance-controls">
-                <form action="/maintenance/platform-finance/receipts" method="get">
-                    <label>账单月份 <input name="month" type="month" value="@data.Month" min="2000-01" max="@CurrentMonth" required /></label>
-                    @if (ShopId is { } shop) { <input type="hidden" name="shopId" value="@shop" /> }
-                    <button class="workspace-button" type="submit">查询</button>
-                </form>
-                <a href="@($"/maintenance/platform-finance/billing?month={data.Month}")">收费与出账</a>
-                <a href="@($"/maintenance/platform-finance/reconciliation?month={data.Month}")">对账与凭证</a>
-                @if (ShopId.HasValue) { <a href="@($"/maintenance/platform-finance/receipts?month={data.Month}")">查看全平台</a> }
-            </div>
-            <p class="workspace-muted">金额单位为元。到账按银行实际流水登记；同一账户的同一流水只能核销一次，可分次核销，金额不能超过该账单未收。已有到账的账单不能红冲。</p>
+            var bills = Bills;
+            var currentUrl = new Uri(Navigation.Uri).PathAndQuery;
+            var scope = ShopId is { } id ? $"店铺：{ShopName(data, id)}" : "范围：全平台";
+            <PlatformFinanceQuery Title="收款与核销" Action="/maintenance/platform-finance/receipts"
+                Month="@data.Month" ShopId="@ShopId" ScopeLabel="@scope"
+                ClearHref="@(ShopId.HasValue ? $"/maintenance/platform-finance/receipts?month={data.Month}" : null)" />
+            <nav class="finance-shortcuts" aria-label="收款待办">
+                <a href="@(currentUrl + "#receipts")">平台收费待核销 <strong>@bills.Length 笔</strong></a>
+                <a href="@(currentUrl + "#group-buying")">集采待核销 <strong>@GroupBills.Length 笔</strong></a>
+                <a href="@(currentUrl + "#legacy")">历史到账待归集 <strong>@legacy.Count(item => !item.Allocated) 笔</strong></a>
+            </nav>
             @if (BankAccounts.Length == 0)
             {
-                <p class="workspace-alert" role="alert">尚未登记总部银行账户，暂不能登记到账。请先<a href="/maintenance/platform-finance/books#book-bank">登记银行账户</a>。</p>
+                <p class="workspace-alert" role="alert">尚未登记总部银行账户，暂不能登记到账。请先<a href="@($"/maintenance/platform-finance/books?month={data.Month}#book-bank")">登记银行账户</a>。</p>
             }
+            <p class="workspace-muted">到账按实际银行流水登记。同一账户同一流水只能核销一次，可分次核销，金额不能超过未收。金额单位为元。</p>
+            <nav class="finance-controls" aria-label="相关财务页面">
+                <a href="@FinanceLink("billing", data.Month)">收费与出账</a>
+                <a href="@FinanceLink("reconciliation", data.Month)">对账与凭证</a>
+            </nav>
 
             <section id="receipts" aria-labelledby="receipts-heading">
                 <h3 id="receipts-heading">交易服务费与工具费待核销</h3>
-                @if (Bills.Length == 0)
+                @if (bills.Length == 0)
                 {
                     <p class="workspace-muted">所选月份没有未收的平台收费账单。</p>
                 }
                 else
                 {
-                    <div class="finance-scroll" tabindex="0" aria-label="平台收费待核销账单">
+                    <div class="finance-scroll finance-table-scroll" tabindex="0" role="region" aria-label="平台收费待核销账单">
                         <table>
-                            <thead><tr><th scope="col">小区</th><th scope="col">店铺</th><th scope="col">账单</th><th scope="col">出账日</th><th scope="col">应收</th><th scope="col">已收</th><th scope="col">未收</th><th scope="col">到账登记</th></tr></thead>
+                            <thead><tr><th scope="col">店铺</th><th scope="col">小区</th><th scope="col">账单</th><th scope="col">出账日</th><th scope="col">应收</th><th scope="col">已收</th><th scope="col">未收</th><th scope="col">到账登记</th></tr></thead>
                             <tbody>
-                                @foreach (var row in Bills)
+                                @foreach (var row in bills)
                                 {
                                     <tr>
-                                        <td>@row.District.Name</td>
                                         <th scope="row">@row.Shop.Name</th>
+                                        <td>@row.District.Name</td>
                                         <td>@row.Shop.BillReference</td>
                                         <td>@(row.Shop.BillDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "—")</td>
                                         <td>@Money(row.Shop.Receivable)</td>
@@ -64,6 +71,7 @@
                                             {
                                                 <details>
                                                     <summary>登记到账</summary>
+                                                    <p class="finance-form-context"><strong>@row.Shop.Name</strong> · 账单 @row.Shop.BillReference · 未收 @Money(row.Shop.Outstanding) 元</p>
                                                     <form action="@($"/maintenance/fee-report/{data.Month}/{row.District.DistrictId}/{row.Shop.Id}")" method="post" class="operation-form" data-enhance="false">
                                                         <AntiforgeryToken />
                                                         <input type="hidden" name="Action" value="receipt" />
@@ -77,7 +85,7 @@
                             </tbody>
                         </table>
                     </div>
-                    <p class="workspace-muted">已收 合计 @Money(Bills.Sum(b => b.Shop.Received)) · 未收 合计 @Money(Bills.Sum(b => b.Shop.Outstanding.GetValueOrDefault()))</p>
+                    <p class="workspace-muted">已收合计 @Money(bills.Sum(b => b.Shop.Received)) · 未收合计 @Money(bills.Sum(b => b.Shop.Outstanding.GetValueOrDefault()))</p>
                 }
             </section>
 
@@ -89,7 +97,7 @@
                 }
                 else
                 {
-                    <div class="finance-scroll" tabindex="0" aria-label="集采服务费待核销账单">
+                    <div class="finance-scroll finance-table-scroll" tabindex="0" role="region" aria-label="集采服务费待核销账单">
                         <table>
                             <thead><tr><th scope="col">店铺</th><th scope="col">集采账单</th><th scope="col">出账日</th><th scope="col">服务费</th><th scope="col">未收</th><th scope="col">到账登记</th></tr></thead>
                             <tbody>
@@ -106,6 +114,7 @@
                                             {
                                                 <details>
                                                     <summary>登记到账</summary>
+                                                    <p class="finance-form-context"><strong>@bill.ShopName</strong> · 集采账单 @bill.Reference · 未收 @Money(bill.GroupBuyingOutstanding) 元</p>
                                                     <form action="@($"/maintenance/platform-finance/group-buying/{bill.CampaignId}/{bill.ShopId}/receipt")" method="post" class="operation-form" data-enhance="false">
                                                         <AntiforgeryToken />
                                                         <input type="hidden" name="Month" value="@data.Month" />
@@ -131,7 +140,7 @@
                 }
                 else
                 {
-                    <div class="finance-scroll" tabindex="0" aria-label="历史到账归集">
+                    <div class="finance-scroll finance-table-scroll" tabindex="0" role="region" aria-label="历史到账归集">
                         <table>
                             <thead><tr><th scope="col">店铺</th><th scope="col">流水编号</th><th scope="col">登记日期</th><th scope="col">金额</th><th scope="col">归集账户</th><th scope="col">入账日期</th><th scope="col">归集</th></tr></thead>
                             <tbody>
@@ -153,6 +162,7 @@
                                             {
                                                 <details>
                                                     <summary>归集到银行账户</summary>
+                                                    <p class="finance-form-context"><strong>@receipt.ShopName</strong> · 流水 @receipt.Reference · 待归集 @Money(receipt.Amount) 元</p>
                                                     <form action="@($"/maintenance/platform-finance/legacy-receipts/{receipt.Id}/allocate")" method="post" class="operation-form" data-enhance="false">
                                                         <AntiforgeryToken />
                                                         <input type="hidden" name="Month" value="@data.Month" />
@@ -197,23 +207,29 @@
     private PlatformFeeBankAccount[] BankAccounts = [];
     private string? error;
     private static string Today => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    private static string CurrentMonth => Today[..7];
     private static string Money(decimal value) => value.ToString("N2", CultureInfo.InvariantCulture);
     private static string Money(decimal? value) => value?.ToString("N2", CultureInfo.InvariantCulture) ?? "—";
     private sealed record BillRow(PlatformFeeSummary District, PlatformFeeShop Shop);
 
     private BillRow[] Bills => report?.Districts
         .SelectMany(district => district.Shops
-            .Where(shop => shop.BillReference is not null && shop.Outstanding is > 0)
+            .Where(shop => (!ShopId.HasValue || shop.Id == ShopId) && shop.BillReference is not null && shop.Outstanding is > 0)
             .Select(shop => new BillRow(district, shop)))
         .ToArray() ?? [];
 
     private PlatformFeeVoucher[] GroupBills => groupBills;
+    private string ShopName(PlatformFeeReport data, int shopId) =>
+        data.Districts.SelectMany(district => district.Shops).FirstOrDefault(shop => shop.Id == shopId)?.Name
+        ?? groupBills.FirstOrDefault(bill => bill.ShopId == shopId)?.ShopName
+        ?? legacy.FirstOrDefault(receipt => receipt.ShopId == shopId)?.ShopName ?? $"编号 {shopId}";
+    private string FinanceLink(string page, string month) =>
+        $"/maintenance/platform-finance/{page}?month={month}" + (ShopId is { } shop ? $"&shopId={shop}" : "");
 
     protected override async Task OnParametersSetAsync()
     {
         report = null;
         accounting = null;
+        groupBills = [];
         legacy = [];
         BankAccounts = [];
         error = null;
@@ -241,8 +257,10 @@
                 page++;
             } while (ledger.HasNextPage && page <= 40);
             accounting = ledger;
-            groupBills = vouchers.Where(voucher => voucher.CampaignId.HasValue && voucher.GroupBuyingOutstanding is > 0).ToArray();
+            groupBills = vouchers.Where(voucher => (!ShopId.HasValue || voucher.ShopId == ShopId) &&
+                voucher.CampaignId.HasValue && voucher.GroupBuyingOutstanding is > 0).ToArray();
             legacy = await Client.PlatformLegacyReceiptsAsync(report.Month, token, HttpContext.RequestAborted);
+            if (ShopId is { } shopId) legacy = legacy.Where(receipt => receipt.ShopId == shopId).ToArray();
             var header = await Client.PlatformFeeAccountingHeaderAsync(token, HttpContext.RequestAborted);
             BankAccounts = header.BankAccounts;
         }

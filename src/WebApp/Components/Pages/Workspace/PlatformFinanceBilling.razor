@@ -14,11 +14,7 @@
     }
     else
     {
-        <section class="workspace-panel">
-            <h2>收费与出账</h2>
-            <p class="workspace-muted">按小区和店铺核对计费营收、交易服务费与工具费依据，确认后出账形成应收。出账后如金额有误，可在账单区红冲并重新出账；已有到账核销的账单不能直接红冲。</p>
-        </section>
-        <PlatformFeeReportPanel Month="@Month" DistrictId="@DistrictId" ShopId="@ShopId" HttpContext="@HttpContext" />
+        <PlatformFeeReportPanel Month="@Month" DistrictId="@DistrictId" ShopId="@ShopId" Status="@Status" HttpContext="@HttpContext" />
     }
 </div>
 
@@ -27,6 +23,7 @@
     [SupplyParameterFromQuery] public string? Month { get; set; }
     [SupplyParameterFromQuery] public Guid? DistrictId { get; set; }
     [SupplyParameterFromQuery] public int? ShopId { get; set; }
+    [SupplyParameterFromQuery] public string? Status { get; set; }
     private WebWorkspace state = new();
 
     protected override async Task OnInitializedAsync()

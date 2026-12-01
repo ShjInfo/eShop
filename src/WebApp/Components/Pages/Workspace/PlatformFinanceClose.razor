@@ -10,21 +10,15 @@
 <PageTitle>月结与账本 | 街商汇</PageTitle>
 <div class="workspace-page platform-finance">
     <section class="workspace-panel">
-        <h2>月结与账本</h2>
         @if (!state.IsPlatformFinance)
         {
+            <h2>月结与账本</h2>
             <p role="alert" class="workspace-alert">@(state.MaintenanceError ?? "当前账号没有平台财务权限。")</p>
         }
         else
         {
-            <div class="finance-controls">
-                <form action="/maintenance/platform-finance/close" method="get">
-                    <label>账本月份 <input name="month" type="month" value="@(status?.Month ?? Month ?? CurrentMonth)" min="2000-01" max="@CurrentMonth" required /></label>
-                    <button class="workspace-button" type="submit">查询</button>
-                </form>
-                <a href="@($"/maintenance/platform-finance/reconciliation?month={status?.Month ?? Month ?? CurrentMonth}")">对账与凭证</a>
-            </div>
-            <p class="workspace-muted">平台月度损益按自然月汇总，收入减成本为净收益；服务费率上限 3%。已发布账本才能对外查询和导出，发布后如需改动须先重开并保留原因。</p>
+            <PlatformFinanceQuery Title="月结与账本" MonthLabel="账本月份" Action="/maintenance/platform-finance/close"
+                Month="@(status?.Month ?? Month ?? CurrentMonth)" />
             @if (!state.IsPlatformAdmin)
             {
                 <p class="workspace-alert" role="alert">月结导入、月结确认、发布与重开由平台管理员办理；平台财务岗位可核对已发布账本，本页不提供代发布入口。</p>
@@ -35,13 +29,35 @@
             }
             else if (status is { } data)
             {
-                <p role="status">
-                    <strong>@StateCaption(data.State)</strong>
-                    @if (data.PublishedAt is { } published)
+                <div class="center-check finance-verdict">
+                    <p role="status">
+                        <strong>@StateCaption(data.State)</strong>
+                        @if (data.PublishedAt is { } published)
+                        {
+                            <text> · 发布于 @published.ToUniversalTime().AddHours(8).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</text>
+                        }
+                    </p>
+                    @if (data.State == "published")
                     {
-                        <text> · 发布于 @published.ToUniversalTime().AddHours(8).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</text>
+                        <div class="finance-controls" aria-label="导出已发布账本">
+                            <a class="workspace-button" href="@($"/maintenance/platform-finance/ledger-export?month={data.Month}&format=csv")">导出 CSV</a>
+                            <a class="workspace-button" href="@($"/maintenance/platform-finance/ledger-export?month={data.Month}&format=pdf")">导出 PDF</a>
+                        </div>
                     }
-                </p>
+                </div>
+                @if (data.State == "empty")
+                {
+                    <p>该月尚未导入收入与成本明细。导入并核对后可办理月结。</p>
+                }
+                else if (data.State == "open")
+                {
+                    <p>已导入 @data.LineCount 行明细。请核对收入、成本、覆盖店铺数和服务费率，再办理月结。</p>
+                }
+                else if (data.State == "closed")
+                {
+                    <p>请核对月结结果后发布。发布后店铺与委员会可查询和导出该月账本。</p>
+                }
+                <a href="@($"/maintenance/platform-finance/reconciliation?month={data.Month}")">查看当月对账与凭证</a>
                 <dl class="finance-totals">
                     <div><dt>收入</dt><dd>@Money(data.Revenue)</dd></div>
                     <div><dt>成本</dt><dd>@Money(data.Cost)</dd></div>
@@ -55,26 +71,7 @@
                 {
                     <p class="workspace-muted">数据来源：@source</p>
                 }
-                @if (data.State == "published")
-                {
-                    <p>
-                        <a class="workspace-button" href="@($"/maintenance/platform-finance/ledger-export?month={data.Month}&format=csv")">导出 CSV</a>
-                        <a class="workspace-button" href="@($"/maintenance/platform-finance/ledger-export?month={data.Month}&format=pdf")">导出 PDF</a>
-                    </p>
-                }
-                else if (data.State == "empty")
-                {
-                    <p class="workspace-muted">该月尚未导入损益明细。请先导入收入与成本明细，再办理月结。</p>
-                }
-                else if (data.State == "open")
-                {
-                    <p class="workspace-muted">已导入 @data.LineCount 行明细，尚未月结。核对收入、成本、覆盖店铺数和服务费率后办理月结。</p>
-                }
-                else
-                {
-                    <p class="workspace-muted">该月已月结，尚未发布。发布后店铺与委员会可查询和导出该月账本；发布前可重新导入明细。</p>
-                }
-                <p class="workspace-muted">月度损益明细的导入、月结确认、发布与重开沿用公开账本后台的既有规则，本页负责核对状态与导出已发布账本。维护侧直接办理表单尚未提供，不在此处代替办理。</p>
+                <p class="workspace-muted">损益按自然月汇总，净收益等于收入减成本，服务费率上限 3%。导入、月结确认、发布和重开在公开账本后台办理。</p>
             }
         }
     </section>

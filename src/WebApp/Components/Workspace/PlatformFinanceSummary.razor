@@ -6,16 +6,11 @@
 <section class="workspace-panel platform-finance-summary@(WorkbenchLayout ? " finance-workbench" : "")" id="finance-summary">
     @if (ShowHeading)
     {
-        <div class="finance-wb-head">
-            <h2>财务工作台</h2>
-            @if (WorkbenchLayout && error is null && report is { } headData && accounting is not null)
-            {
-                <form class="finance-wb-month" action="@FormAction" method="get">
-                    <label>财务月份 <input name="month" type="month" value="@headData.Month" min="2000-01" max="@CurrentMonth" required /></label>
-                    <button class="workspace-button" type="submit">查询</button>
-                </form>
-            }
-        </div>
+        @if (WorkbenchLayout)
+        {
+            <PlatformFinanceQuery Title="财务工作台" MonthLabel="财务月份" Action="@FormAction" Month="@(report?.Month ?? Month ?? CurrentMonth)" />
+        }
+        else { <h2>财务工作台</h2> }
     }
     else { <h2>平台财务摘要</h2> }
     @if (error is not null) { <p class="workspace-alert" role="alert">@error</p> }
@@ -34,7 +29,7 @@
                     · 总部银行账户 @(ledger.Header.BankAccounts.Length) 个
                     @if (!openingConfirmed)
                     {
-                        <a class="workspace-button" href="@($"{FinanceRoot}/books#book-opening")">@(opening?.Record is null ? "开始办理建账与期初" : "继续办理期初")</a>
+                        <a class="workspace-button" href="@($"{FinanceRoot}/books?month={data.Month}#{(opening?.LegalName is null ? "book-subject" : ledger.Header.BankAccounts.Length == 0 ? "book-bank" : "book-opening")}")">@(opening?.Record is null ? "开始办理建账与期初" : "继续办理期初")</a>
                     }
                 </p>
                 @if (consistent)
@@ -48,6 +43,41 @@
                 <p class="workspace-muted">金额单位为元。开店数量、注册用户数为截至所选月末的累计数；实收按所选账单月份统计。</p>
             </section>
 
+            var todoItems = new (string Label, string Value, string Href)[]
+            {
+                ("待确认工具费", $"{data.Total.MissingToolStatus} 家", $"{FinanceRoot}/billing?month={data.Month}&status=tool#billing-tasks"),
+                ("销售待核对", $"{data.Total.MissingSales} 家", $"{FinanceRoot}/billing?month={data.Month}&status=sales#billing-tasks"),
+                ("待出账店铺", $"{PendingBills} 家", $"{FinanceRoot}/billing?month={data.Month}&status=pending#billing-tasks"),
+                ("出账后营收变化", $"{data.Total.ChangedBillingBases} 家", $"{FinanceRoot}/billing?month={data.Month}"),
+                ("历史到账待归集", $"{ledger.Totals.LegacyReceipts} 笔", $"{FinanceRoot}/receipts?month={data.Month}"),
+                ("凭证差异", $"{discrepancyCount} 项", $"{FinanceRoot}/reconciliation?month={data.Month}")
+            };
+            <section class="finance-wb-group" aria-labelledby="wb-todo-heading">
+                <h3 id="wb-todo-heading">本月待办</h3>
+                @if (todoItems.All(item => item.Value.StartsWith("0 ", StringComparison.Ordinal)))
+                {
+                    <p class="workspace-muted" role="status">本月暂无待办：工具费依据齐全，没有待出账店铺，历史到账已归集，凭证无差异。</p>
+                }
+                else
+                {
+                    <ul class="finance-wb-todos">
+                        @foreach (var item in todoItems.Where(item => !item.Value.StartsWith("0 ", StringComparison.Ordinal)))
+                        {
+                            <li><span class="todo-label">@item.Label</span><strong>@item.Value</strong><a href="@item.Href">去处理</a></li>
+                        }
+                    </ul>
+                }
+            </section>
+
+            var flowItems = new (string Title, string Description, string Href)[]
+            {
+                ("建账与期初", "确认签约主体、登记总部银行账户、办理期初余额。", $"{FinanceRoot}/books"),
+                ("收费与出账", "逐店核对收费依据，确认出账形成应收。", $"{FinanceRoot}/billing?month={data.Month}"),
+                ("收款与核销", "银行到账后核销账单，归集历史到账。", $"{FinanceRoot}/receipts?month={data.Month}"),
+                ("支出与责任中心", "登记总部已付支出，查看各责任中心汇总。", $"{FinanceRoot}/expenses?month={data.Month}"),
+                ("对账与凭证", "核对账、单、款是否一致，查看科目与凭证。", $"{FinanceRoot}/reconciliation?month={data.Month}"),
+                ("月结与账本", "核对月度损益状态，导出已发布账本。", $"{FinanceRoot}/close?month={data.Month}")
+            };
             <div class="finance-wb-groups">
                 <section class="finance-wb-group" aria-labelledby="wb-billing-heading">
                     <h3 id="wb-billing-heading">本月收费</h3>
@@ -80,41 +110,6 @@
                 </section>
             </div>
 
-            var todoItems = new (string Label, string Value, string Href)[]
-            {
-                ("待确认工具费", $"{data.Total.MissingToolStatus} 家", $"{FinanceRoot}/billing?month={data.Month}"),
-                ("销售待核对", $"{data.Total.MissingSales} 家", $"{FinanceRoot}/billing?month={data.Month}"),
-                ("待出账店铺", $"{PendingBills} 家", $"{FinanceRoot}/billing?month={data.Month}"),
-                ("出账后营收变化", $"{data.Total.ChangedBillingBases} 家", $"{FinanceRoot}/billing?month={data.Month}"),
-                ("历史到账待归集", $"{ledger.Totals.LegacyReceipts} 笔", $"{FinanceRoot}/receipts?month={data.Month}"),
-                ("凭证差异", $"{discrepancyCount} 项", $"{FinanceRoot}/reconciliation?month={data.Month}")
-            };
-            <section class="finance-wb-group" aria-labelledby="wb-todo-heading">
-                <h3 id="wb-todo-heading">本月待办</h3>
-                @if (todoItems.All(item => item.Value.StartsWith("0 ", StringComparison.Ordinal)))
-                {
-                    <p class="workspace-muted" role="status">本月暂无待办：工具费依据齐全，没有待出账店铺，历史到账已归集，凭证无差异。</p>
-                }
-                else
-                {
-                    <ul class="finance-wb-todos">
-                        @foreach (var item in todoItems.Where(item => !item.Value.StartsWith("0 ", StringComparison.Ordinal)))
-                        {
-                            <li><span class="todo-label">@item.Label</span><strong>@item.Value</strong><a href="@item.Href">去处理</a></li>
-                        }
-                    </ul>
-                }
-            </section>
-
-            var flowItems = new (string Title, string Description, string Href)[]
-            {
-                ("建账与期初", "确认签约主体、登记总部银行账户、办理期初余额。", $"{FinanceRoot}/books"),
-                ("收费与出账", "逐店核对收费依据，确认出账形成应收。", $"{FinanceRoot}/billing?month={data.Month}"),
-                ("收款与核销", "银行到账后核销账单，归集历史到账。", $"{FinanceRoot}/receipts?month={data.Month}"),
-                ("支出与责任中心", "登记总部已付支出，查看各责任中心汇总。", $"{FinanceRoot}/expenses?month={data.Month}"),
-                ("对账与凭证", "核对账、单、款是否一致，查看科目与凭证。", $"{FinanceRoot}/reconciliation?month={data.Month}"),
-                ("月结与账本", "核对月度损益状态，导出已发布账本。", $"{FinanceRoot}/close?month={data.Month}")
-            };
             <nav class="finance-wb-flow" aria-label="财务子项">
                 @for (var i = 0; i < flowItems.Length; i++)
                 {
@@ -135,7 +130,7 @@
                 }
                 else
                 {
-                    <div class="finance-scroll" tabindex="0" aria-label="最近凭证">
+                    <div class="finance-scroll finance-table-scroll" tabindex="0" role="region" aria-label="最近凭证">
                         <table>
                             <thead><tr><th scope="col">凭证</th><th scope="col">过账日</th><th scope="col">店铺</th><th scope="col">业务</th><th scope="col">金额</th></tr></thead>
                             <tbody>

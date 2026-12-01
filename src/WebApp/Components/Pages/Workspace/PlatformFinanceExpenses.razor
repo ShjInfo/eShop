@@ -6,30 +6,26 @@
 @using Microsoft.AspNetCore.Authentication
 @inject WebWorkspaceContext Workspace
 @inject WebWorkspaceClient Client
+@inject NavigationManager Navigation
 
 <PageTitle>支出与责任中心 | 街商汇</PageTitle>
 <div class="workspace-page platform-finance">
     <section class="workspace-panel">
-        <h2>支出与责任中心</h2>
         @if (!state.IsPlatformFinance)
         {
+            <h2>支出与责任中心</h2>
             <p role="alert" class="workspace-alert">@(state.MaintenanceError ?? "当前账号没有平台财务权限。")</p>
         }
         else if (error is not null)
         {
+            <h2>支出与责任中心</h2>
             <p role="alert" class="workspace-alert">@error</p>
         }
         else if (centers is { } data)
         {
-            <div class="finance-controls">
-                <form action="/maintenance/platform-finance/expenses" method="get">
-                    <label>统计月份 <input name="month" type="month" value="@data.Month" min="2000-01" max="@CurrentMonth" required /></label>
-                    <button class="workspace-button" type="submit">查询</button>
-                </form>
-                <a href="@($"/maintenance/responsibility-centers?month={data.Month}#expenses")">小区财务录入</a>
-                <a href="@($"/maintenance/platform-finance/reconciliation?month={data.Month}")">对账与凭证</a>
-            </div>
-            <p class="workspace-muted">金额单位为元。应收、实收和未收按账单所属月统计；收入、到账和支出按实际过账月统计。总部支出由平台管理员登记，小区支出由在任团长在本区「小区财务」登记。</p>
+            var currentUrl = new Uri(Navigation.Uri).PathAndQuery;
+            <PlatformFinanceQuery Title="支出与责任中心" MonthLabel="统计月份"
+                Action="/maintenance/platform-finance/expenses" Month="@data.Month" />
             @if (data.Control is { } ledger)
             {
                 <p role="status" class="@((data.Balanced is true) ? "center-check" : "workspace-alert")">
@@ -38,8 +34,32 @@
                     当月借方 @Money(ledger.Debit)，贷方 @Money(ledger.Credit)，已付支出 @Money(ledger.Expense)，银行出账 @Money(ledger.BankOut)。
                 </p>
             }
-            <h3>责任中心汇总</h3>
-            <div class="center-scroll" tabindex="0" aria-label="责任中心汇总">
+            <div id="headquarters-expenses" class="finance-action">
+                @if (state.IsPlatformAdmin && data.BankAccounts.Length > 0)
+                {
+                    <PlatformExpenseForm Action="/maintenance/platform-finance/expenses" Banks="data.BankAccounts" Caption="登记总部已付支出" />
+                }
+                else if (state.IsPlatformAdmin)
+                {
+                    <p>登记总部支出前，请先<a href="@($"/maintenance/platform-finance/books?month={data.Month}#book-bank")">登记总部银行账户</a>。</p>
+                }
+                else
+                {
+                    <p class="workspace-muted">总部支出由平台管理员登记。</p>
+                }
+            </div>
+            <nav class="finance-shortcuts" aria-label="支出查询">
+                <a href="@(currentUrl + "#center-summary")">责任中心汇总</a>
+                <a href="@(currentUrl + "#centers")">当月支出凭证明细</a>
+                <a href="@($"/maintenance/platform-finance/reconciliation?month={data.Month}")">对账与凭证</a>
+                @if (state.IsPlatformAdmin || state.IsCommunityCaptain)
+                {
+                    <a href="@($"/maintenance/responsibility-centers?month={data.Month}#expenses")">小区财务</a>
+                }
+            </nav>
+            <p class="workspace-muted">金额单位为元。应收、实收和未收按账单所属月统计；收入、到账和支出按实际过账月统计。</p>
+            <h3 id="center-summary">责任中心汇总</h3>
+            <div class="center-scroll finance-table-scroll" tabindex="0" role="region" aria-label="责任中心汇总">
                 <table>
                     <thead><tr><th scope="col">责任中心</th><th scope="col">应收</th><th scope="col">实收</th><th scope="col">未收</th><th scope="col">收入</th><th scope="col">其中集采服务费</th><th scope="col">已付支出</th><th scope="col">实际到账</th></tr></thead>
                     <tbody>
@@ -69,21 +89,6 @@
                 @if (book is { } hq)
                 {
                     <p><strong>总部当月已付支出 @Money(hq.Total) 元</strong></p>
-                    @if (state.IsPlatformAdmin)
-                    {
-                        @if (data.BankAccounts.Length > 0)
-                        {
-                            <PlatformExpenseForm Action="/maintenance/platform-finance/expenses" Banks="data.BankAccounts" />
-                        }
-                        else
-                        {
-                            <p>请先<a href="/maintenance/platform-finance/books#book-bank">登记总部银行账户</a>。</p>
-                        }
-                    }
-                    else
-                    {
-                        <p class="workspace-muted">平台财务岗位可查看总部支出，登记由平台管理员办理。</p>
-                    }
                     <PlatformExpenseList Expenses="hq.RecentExpenses" />
                 }
             </section>
@@ -104,8 +109,6 @@
     private PlatformResponsibilityReport? centers;
     private PlatformExpenseBook? book;
     private string? error;
-    private static string Today => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    private static string CurrentMonth => Today[..7];
     private static string Money(decimal value) => value.ToString("N2", CultureInfo.InvariantCulture);
 
     protected override async Task OnParametersSetAsync()

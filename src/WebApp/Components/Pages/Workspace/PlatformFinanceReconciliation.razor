@@ -6,40 +6,51 @@
 @using Microsoft.AspNetCore.Authentication
 @inject WebWorkspaceContext Workspace
 @inject WebWorkspaceClient Client
+@inject NavigationManager Navigation
 
 <PageTitle>对账与凭证 | 街商汇</PageTitle>
 <div class="workspace-page platform-finance">
     <section class="workspace-panel">
-        <h2>对账与凭证</h2>
         @if (!state.IsPlatformFinance)
         {
+            <h2>对账与凭证</h2>
             <p role="alert" class="workspace-alert">@(state.MaintenanceError ?? "当前账号没有平台财务权限。")</p>
         }
         else if (error is not null)
         {
+            <h2>对账与凭证</h2>
             <p role="alert" class="workspace-alert">@error</p>
         }
         else if (report is { } data)
         {
-            <div class="finance-controls">
-                <form action="/maintenance/platform-finance/reconciliation" method="get">
-                    <label>账单月份 <input name="month" type="month" value="@data.Month" min="2000-01" max="@CurrentMonth" required /></label>
-                    @if (ShopId.HasValue) { <input type="hidden" name="shopId" value="@ShopId" /> }
-                    <button class="workspace-button" type="submit">查询</button>
-                </form>
-                <a href="@($"/maintenance/platform-finance/billing?month={data.Month}")">收费与出账</a>
-                <a href="@($"/maintenance/platform-finance/receipts?month={data.Month}")">收款与核销</a>
-                @if (ShopId.HasValue) { <a href="@($"/maintenance/platform-finance/reconciliation?month={data.Month}")">查看全平台</a> }
-            </div>
-            <p class="workspace-muted">按账单月份汇总，凭证保留实际过账日期；金额单位为元。凭证不可修改：账单金额有误请在收费与出账红冲后重新出账。</p>
-            @if (data.Totals.Discrepancies > 0 || data.Totals.LedgerBalance != data.Totals.Outstanding - data.Totals.CustomerCredit + data.Totals.GroupBuyingOutstanding)
+            var currentUrl = new Uri(Navigation.Uri).PathAndQuery;
+            var scope = ShopId is { } id ? $"店铺：{ShopName(data, id)}" : "范围：全平台";
+            var balanceMismatch = data.Totals.LedgerBalance != data.Totals.Outstanding - data.Totals.CustomerCredit + data.Totals.GroupBuyingOutstanding;
+            <PlatformFinanceQuery Title="对账与凭证" Action="/maintenance/platform-finance/reconciliation"
+                Month="@data.Month" ShopId="@ShopId" ScopeLabel="@scope"
+                ClearHref="@(ShopId.HasValue ? $"/maintenance/platform-finance/reconciliation?month={data.Month}" : null)" />
+            @if (data.Totals.Discrepancies > 0 || balanceMismatch)
             {
-                <p class="workspace-alert" role="alert">发现凭证与账单金额或余额有差异，请核对明细。</p>
+                <div class="workspace-alert finance-verdict" role="alert">
+                    <strong>对账有差异</strong>
+                    @if (data.Totals.Discrepancies > 0)
+                    {
+                        <a href="@(currentUrl + "#vouchers")">核对 @data.Totals.Discrepancies 项凭证差异</a>
+                    }
+                    @if (balanceMismatch) { <a href="@(currentUrl + "#accounts")">核对应收账款净余额</a> }
+                </div>
             }
             else
             {
-                <p class="workspace-muted" role="status">收费单据与账套凭证金额一致。</p>
+                <p class="center-check" role="status">已对上 · 收费单据与账套凭证金额一致。</p>
             }
+            <nav class="finance-shortcuts" aria-label="对账明细">
+                <a href="@(currentUrl + "#accounts")">科目汇总</a>
+                <a href="@(currentUrl + "#vouchers")">凭证</a>
+                <a href="@(currentUrl + "#reversals")">红冲记录</a>
+            </nav>
+            <p class="workspace-muted">按账单月份汇总，凭证保留实际过账日期，金额单位为元。原账单有误时，到
+                <a href="@FinanceLink("billing", data.Month)">收费与出账</a>办理更正。到账记录见<a href="@FinanceLink("receipts", data.Month)">收款与核销</a>。</p>
             <dl class="finance-totals">
                 <div><dt>应收</dt><dd>@Money(data.Totals.Receivable)</dd></div>
                 <div><dt>实收</dt><dd>@Money(data.Totals.Received)</dd></div>
@@ -54,13 +65,13 @@
                 <div><dt>历史到账待归集</dt><dd>@data.Totals.LegacyReceipts</dd></div>
             </dl>
 
-            <section aria-labelledby="accounts-heading">
+            <section id="accounts" aria-labelledby="accounts-heading">
                 <h3 id="accounts-heading">收费及核销科目汇总</h3>
                 <p>应收账款净余额（含集采服务费） @Money(data.Totals.LedgerBalance) 元</p>
                 @if (data.Accounts.Length == 0) { <p class="workspace-muted">所选范围暂无科目发生额。</p> }
                 else
                 {
-                    <div class="finance-scroll" tabindex="0" aria-label="科目借贷汇总">
+                    <div class="finance-scroll finance-table-scroll" tabindex="0" role="region" aria-label="科目借贷汇总">
                         <table>
                             <thead><tr><th scope="col">科目</th><th scope="col">借方</th><th scope="col">贷方</th></tr></thead>
                             <tbody>
@@ -80,7 +91,7 @@
                 @if (data.Vouchers.Length == 0) { <p class="workspace-muted">所选范围暂无凭证。</p> }
                 else
                 {
-                    <div class="finance-scroll" tabindex="0" aria-label="收费与核销凭证">
+                    <div class="finance-scroll finance-table-scroll" tabindex="0" role="region" aria-label="收费与核销凭证">
                         <table>
                             <thead><tr><th scope="col">凭证</th><th scope="col">过账日</th><th scope="col">店铺</th><th scope="col">业务</th><th scope="col">源单号或银行流水</th><th scope="col">银行账户</th><th scope="col">交易服务费</th><th scope="col">工具费</th><th scope="col">集采服务费</th><th scope="col">核销金额</th></tr></thead>
                             <tbody>
@@ -122,7 +133,7 @@
                 }
                 else
                 {
-                    <div class="finance-scroll" tabindex="0" aria-label="红冲记录">
+                    <div class="finance-scroll finance-table-scroll" tabindex="0" role="region" aria-label="红冲记录">
                         <table>
                             <thead><tr><th scope="col">店铺</th><th scope="col">原账单</th><th scope="col">出账日</th><th scope="col">红冲交易服务费</th><th scope="col">红冲工具费</th><th scope="col">原因</th><th scope="col">办理时间</th></tr></thead>
                             <tbody>
@@ -157,6 +168,11 @@
     private PlatformFeeReversal[] reversals = [];
     private string? error;
     private int PageNumber => Math.Max(1, Page ?? 1);
+    private string ShopName(PlatformFeeAccountingReport data, int shopId) =>
+        data.Vouchers.FirstOrDefault(voucher => voucher.ShopId == shopId)?.ShopName
+        ?? reversals.FirstOrDefault(reversal => reversal.ShopId == shopId)?.ShopName ?? $"编号 {shopId}";
+    private string FinanceLink(string page, string month) =>
+        $"/maintenance/platform-finance/{page}?month={month}" + (ShopId is { } shop ? $"&shopId={shop}" : "");
     private static string CurrentMonth => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM", CultureInfo.InvariantCulture);
     private static string Money(decimal value) => value.ToString("N2", CultureInfo.InvariantCulture);
     private string PageLink(string month, int page) =>

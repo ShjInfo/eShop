@@ -1,9 +1,5 @@
 /* 财务工作台专属布局；标记在子组件内，须用 ::deep 穿透。
    共用布局（finance-step/controls/totals/表格等）见 wwwroot/css/platform-finance.css（全局加载）。 */
-.platform-finance ::deep .finance-wb-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.platform-finance ::deep .finance-wb-head h2 { margin: 0; font-size: 1rem; font-weight: 400; }
-.platform-finance ::deep .finance-wb-month { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.platform-finance ::deep .finance-wb-month input { padding: 6px; font: inherit; }
 .platform-finance ::deep .finance-wb-conclusion { margin-top: 12px; padding: 12px 16px; border: 1px solid #cbdacf; background: #eff6f2; border-radius: .5rem; }
 .platform-finance ::deep .finance-wb-conclusion p { margin: 0; }
 .platform-finance ::deep .finance-wb-conclusion p + p { margin-top: 8px; }

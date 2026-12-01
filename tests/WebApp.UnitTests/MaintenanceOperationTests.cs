@@ -72,6 +72,57 @@ public sealed class MaintenanceOperationTests
     }
 
     [TestMethod]
+    public async Task FinanceTaskFiltersAndReceiptScopesLeadToTheSelectedRecords()
+    {
+        await using var host = await WorkspaceTestHost.StartAsync();
+        host.Backend.Commerce.PlatformFinanceLayoutFixture = true;
+        host.Backend.Commerce.PlatformFinanceLegalName = "验收签约主体";
+        using var browser = host.Browser();
+        using var login = await browser.GetAsync("/__test/signin/admin");
+
+        const string root = "/maintenance/platform-finance";
+        const string month = "2026-11";
+        using var billing = await browser.GetAsync($"{root}/billing?month={month}&status=pending");
+        Assert.AreEqual(HttpStatusCode.OK, billing.StatusCode);
+        var html = await Html(billing);
+        Assert.Contains($"action=\"{root}/billing\"", html);
+        Assert.Contains($"href=\"{root}/billing?month={month}&status=sales#billing-tasks\"", html);
+        Assert.Contains($"href=\"{root}/billing?month={month}&status=tool#billing-tasks\"", html);
+        Assert.Contains($"&shopId=40&status=pending#fee-record", html);
+        Assert.DoesNotContain("&shopId=30&status=pending#fee-record", html);
+        Assert.Contains("#fee-receipts-details", html);
+
+        using var record = await browser.GetAsync($"{root}/billing?month={month}&shopId=40&status=pending");
+        var recordHtml = await Html(record);
+        Assert.Contains("id=\"fee-record\"", recordHtml);
+        Assert.Contains("丁店 · 2026-11 收费资料", recordHtml);
+
+        using var receipts = await browser.GetAsync($"{root}/receipts?month={month}&shopId=10");
+        var receiptsHtml = await Html(receipts);
+        Assert.Contains("店铺：甲店", receiptsHtml);
+        Assert.Contains($"href=\"{root}/receipts?month={month}&shopId=10#legacy\"", receiptsHtml);
+        Assert.Contains("BILL-10", receiptsHtml);
+        Assert.Contains("LEGACY-10", receiptsHtml);
+        Assert.Contains("未收 200.00 元", receiptsHtml);
+        Assert.DoesNotContain("BILL-20", receiptsHtml);
+        Assert.DoesNotContain("LEGACY-20", receiptsHtml);
+
+        using var expenses = await browser.GetAsync($"{root}/expenses?month={month}");
+        var expensesHtml = await Html(expenses);
+        Assert.Contains("登记总部已付支出", expensesHtml);
+        Assert.Contains($"href=\"{root}/expenses?month={month}#centers\"", expensesHtml);
+        Assert.IsTrue(expensesHtml.IndexOf("id=\"headquarters-expenses\"", StringComparison.Ordinal) <
+            expensesHtml.IndexOf("id=\"center-summary\"", StringComparison.Ordinal));
+
+        using var close = await browser.GetAsync($"{root}/close?month={month}");
+        var closeHtml = await Html(close);
+        Assert.Contains($"href=\"{root}/ledger-export?month={month}&format=pdf\"", closeHtml);
+        Assert.IsTrue(closeHtml.IndexOf("导出 PDF", StringComparison.Ordinal) <
+            closeHtml.IndexOf("<dt>净收益</dt>", StringComparison.Ordinal));
+        Assert.IsEmpty(host.Backend.Commerce.MaintenanceWrites);
+    }
+
+    [TestMethod]
     public async Task PlatformFinanceRoleReachesSubpagesButNotAdminModules()
     {
         await using var host = await WorkspaceTestHost.StartAsync();

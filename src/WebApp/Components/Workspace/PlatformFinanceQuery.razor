@@ -1,0 +1,32 @@
+<div class="finance-query">
+    <h2>@Title</h2>
+    <form class="finance-controls" action="@Action" method="get">
+        <label>@MonthLabel <input name="month" type="month" value="@Month" min="2000-01" max="@CurrentMonth" required /></label>
+        @if (ShopId.HasValue)
+        {
+            <input type="hidden" name="shopId" value="@ShopId" />
+        }
+        @ChildContent
+        <button class="workspace-button" type="submit">查询</button>
+    </form>
+</div>
+@if (ScopeLabel is not null)
+{
+    <p class="finance-scope">
+        <span>@ScopeLabel</span>
+        @if (ClearHref is not null) { <a href="@ClearHref">清除筛选</a> }
+    </p>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Action { get; set; } = "";
+    [Parameter, EditorRequired] public string Month { get; set; } = "";
+    [Parameter] public string MonthLabel { get; set; } = "账单月份";
+    [Parameter] public int? ShopId { get; set; }
+    [Parameter] public string? ScopeLabel { get; set; }
+    [Parameter] public string? ClearHref { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    private static string CurrentMonth => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8))
+        .ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+}

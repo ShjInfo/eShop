@@ -4,7 +4,7 @@
 @inject WebWorkspaceClient Client
 
 <section class="workspace-panel" id="platform-opening">
-    @if (Edit) { <h3>3. 开账日和期初余额核对好了吗？</h3> }
+    @if (Edit || InBooks) { <h3>3. 开账日和期初余额核对好了吗？</h3> }
     else { <h2>平台财务期初</h2> }
     @if(error is not null){<p class="workspace-alert" role="alert">@error</p>}
     else if(status is {} data){
@@ -30,7 +30,7 @@
         @if(Edit&&record?.Confirmed!=true){
             @if(string.IsNullOrWhiteSpace(data.LegalName)){<p role="status">先完成第 1 步确认签约主体，再办理财务期初。</p>}
             else{
-                <details open="@(record is not null)">
+                <details open="@(record is not null || InitiallyExpanded)">
                 <summary>@(record is null ? "填写开账日期和余额" : "继续填写期初草稿")</summary>
                 <form action="/maintenance/platform-finance/opening" method="post" class="operation-form" data-enhance="false">
                     <AntiforgeryToken/>
@@ -59,13 +59,18 @@
         }
         else if (!Edit){
             <p class="workspace-muted">开账日前已登记收费应收净额 @Money(data.HistoricalFeeReceivable)，已登记收费收款 @Money(data.RegisteredFeeReceipts)。这两项用于核对来源，银行期初余额须核对银行流水。</p>
-            <a class="workspace-button" href="/maintenance/platform-finance/books#book-opening">@(record?.Confirmed==true?"查看期初确认记录":"开始办理平台期初")</a>
+            @if (!InBooks)
+            {
+                <a class="workspace-button" href="/maintenance/platform-finance/books#book-opening">@(record?.Confirmed==true?"查看期初确认记录":"开始办理平台期初")</a>
+            }
         }
     }
 </section>
 @code{
     [Parameter]public HttpContext? HttpContext{get;set;}
     [Parameter]public bool Edit{get;set;}
+    [Parameter]public bool InBooks{get;set;}
+    [Parameter]public bool InitiallyExpanded{get;set;}
     private PlatformOpeningStatus? status;
     private string? error;
     private static string Today=>DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
