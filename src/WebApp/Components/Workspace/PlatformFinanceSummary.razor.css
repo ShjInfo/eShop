@@ -1,0 +1,8 @@
+/* 摘要组件自有作用域样式：维护首页与工作台页共用；组件自身标记带本组件 scope 属性 */
+.platform-finance-summary { font-size: .875rem; }
+.platform-finance-summary h2 { font-size: 1rem; font-weight: 400; }
+.platform-finance-summary h3 { font-size: .875rem; }
+.finance-controls, .finance-controls form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.finance-controls input { padding: 6px; font: inherit; }
+.finance-totals { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 12px; border: 1px solid #cbdacf; background: #eff6f2; font-size: 14px; }
+.finance-totals dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
