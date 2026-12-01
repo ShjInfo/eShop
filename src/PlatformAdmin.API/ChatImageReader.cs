@@ -37,16 +37,9 @@ public sealed class ChatImageReader(IConfiguration configuration)
                 using var image = Pix.LoadFromMemory(content);
                 var (text, confidence) = ReadPage(engine, image, mode);
                 if (improveReceiptContrast && image.Width >= 64 && image.Height >= 64 &&
-                    (long)image.Width * image.Height <= 2_000_000 && (string.IsNullOrWhiteSpace(text) || confidence < 0.90f))
+                    (long)image.Width * image.Height <= 2_000_000)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    using var gray = image.ConvertTo8(0);
-                    using var contrasted = gray.BinarizeSauvola(18, 0.15f, true);
-                    var (candidate, score) = ReadPage(engine, contrasted, mode);
-                    // A second pass must not silently replace the first pass's digit groups.
-                    if (!string.IsNullOrWhiteSpace(candidate) && candidate.Length <= 12000 &&
-                        (string.IsNullOrWhiteSpace(text) || (score > confidence + 0.03f && NumberGroups(text).SequenceEqual(NumberGroups(candidate)))))
-                        text = candidate;
+                    text = RefineReceiptText(engine, image, mode, text, confidence, ct);
                 }
                 if(string.IsNullOrWhiteSpace(text)||text.Length>12000)throw new ShopRegistrationException("图片未识别出清晰文字，请换清晰图片或手工填写。",400);
                 return text;
@@ -57,14 +50,46 @@ public sealed class ChatImageReader(IConfiguration configuration)
         finally{gate.Release();}
     }
 
+    private static string RefineReceiptText(TesseractEngine engine, Pix image, PageSegMode mode,
+        string text, float confidence, CancellationToken ct)
+    {
+        var numbers = NumberGroups(text);
+        var blank = string.IsNullOrWhiteSpace(text);
+        var canRecoverTitle = !blank && numbers.Length > 0 && !text.Trim().Contains('\n');
+        if (!blank && confidence >= 0.90f && !canRecoverTitle) return text;
+
+        ct.ThrowIfCancellationRequested();
+        using var gray = image.ConvertTo8(0);
+        using var contrasted = gray.BinarizeSauvola(18, 0.15f, true);
+        if (blank || confidence < 0.90f)
+        {
+            var (candidate, score) = ReadPage(engine, contrasted, mode);
+            if (!string.IsNullOrWhiteSpace(candidate) && candidate.Length <= 12000 &&
+                (blank || (score > confidence + 0.03f && numbers.SequenceEqual(NumberGroups(candidate)))))
+                return candidate;
+        }
+        if (canRecoverTitle)
+        {
+            ct.ThrowIfCancellationRequested();
+            var (candidate, score) = ReadPage(engine, contrasted, PageSegMode.SparseText);
+            // Sparse segmentation can recover a dropped label. Keep the original words and digit groups intact.
+            var original = Regex.Replace(text, @"\s+", "");
+            var extended = Regex.Replace(candidate, @"\s+", "");
+            if (score >= 0.85f && candidate.Length <= 12000 && extended.Length > original.Length &&
+                extended.Contains(original, StringComparison.Ordinal) && numbers.SequenceEqual(NumberGroups(candidate)))
+                return candidate;
+        }
+        return text;
+    }
+
     private static (string Text, float Confidence) ReadPage(TesseractEngine engine, Pix image, PageSegMode mode)
     {
         using var page = engine.Process(image, mode);
         return (page.GetText(), page.GetMeanConfidence());
     }
 
-    private static IEnumerable<string> NumberGroups(string text) =>
-        Regex.Matches(text, @"[0-9]+(?:[.,][0-9]+)*").Select(match => match.Value);
+    private static string[] NumberGroups(string text) =>
+        Regex.Matches(text, @"[0-9]+(?:[.,][0-9]+)*").Select(match => match.Value).ToArray();
 
     internal static void ValidateImage(byte[] bytes)
     {
