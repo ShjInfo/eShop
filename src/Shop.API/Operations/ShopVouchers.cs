@@ -12,18 +12,34 @@ internal static partial class ShopVouchers
         """;
 
     internal static async Task<ShopVoucherPage> ListAsync(NpgsqlConnection db, DateOnly? from, DateOnly? to,
-        int? status, string? sourceType, int pageIndex, int pageSize, CancellationToken ct)
+        int? status, string? sourceType, int pageIndex, int pageSize,
+        string? keyword, string? accountCode, decimal? minAmount, decimal? maxAmount, CancellationToken ct)
     {
         if (from > to || status is < 0 or > 2 || pageIndex < 0 || pageSize is < 1 or > 100)
             throw ShopProcurement.Invalid("凭证查询条件无效。");
+        keyword = Clean(keyword, 100);
+        accountCode = Clean(accountCode, 20);
+        const decimal amountLimit = 100_000_000_000_000m;
+        if (new[] { minAmount, maxAmount }.Any(amount => amount is < 0 or > amountLimit ||
+            amount.HasValue && decimal.Round(amount.Value, 4) != amount.Value))
+            throw ShopProcurement.Invalid("金额应为非负数，最多四位小数，且不超过 100,000,000,000,000。");
+        if (minAmount > maxAmount)
+            throw ShopProcurement.Invalid("金额下限不能大于上限。");
         const string filter = """
-            FROM dbo.Voucher WHERE (CAST(@from AS date) IS NULL OR VoucherDate>=CAST(@from AS date))
+            FROM dbo.Voucher v WHERE (CAST(@from AS date) IS NULL OR VoucherDate>=CAST(@from AS date))
                 AND (CAST(@to AS date) IS NULL OR VoucherDate<=CAST(@to AS date))
                 AND (@status IS NULL OR Status=@status) AND (@sourceType IS NULL OR SourceType=@sourceType)
+                AND (@keyword IS NULL OR strpos(lower(coalesce(VoucherNumber,'')),lower(@keyword))>0
+                    OR strpos(lower(coalesce(Memo,'')),lower(@keyword))>0)
+                AND (@accountCode IS NULL OR EXISTS (SELECT 1 FROM dbo.VoucherEntry e
+                    JOIN dbo.Account a ON a.Id=e.AccountId WHERE e.VoucherId=v.Id AND a.AccountCode=@accountCode))
+                AND (CAST(@minAmount AS numeric) IS NULL OR TotalDebit>=@minAmount)
+                AND (CAST(@maxAmount AS numeric) IS NULL OR TotalDebit<=@maxAmount)
             """;
         await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         var args = new { from = from?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to = to?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            status, sourceType = Clean(sourceType, 50), pageSize, offset = (long)pageIndex * pageSize };
+            status, sourceType = Clean(sourceType, 50), keyword, accountCode, minAmount, maxAmount,
+            pageSize, offset = (long)pageIndex * pageSize };
         var count = await db.ExecuteScalarAsync<long>(Cmd("SELECT count(*) " + filter, args, tx, ct));
         var items = await db.QueryAsync<ShopVoucherHeader>(Cmd("SELECT " + Columns + " " + filter
             + " ORDER BY VoucherDate DESC,Id DESC LIMIT @pageSize OFFSET @offset", args, tx, ct));
@@ -38,6 +54,21 @@ internal static partial class ShopVouchers
         var result = await ReadAsync(db, tx, header, ct);
         await tx.CommitAsync(ct);
         return result;
+    }
+
+    internal static async Task<byte[]> PrintAsync(NpgsqlConnection db, Guid actor, Guid key, CancellationToken ct)
+    {
+        var voucher = await DetailAsync(db, key, ct);
+        var shopName = await db.QuerySingleAsync<string>(new CommandDefinition(
+            "SELECT Name FROM dbo.ShopInstance WHERE Id=1", cancellationToken: ct));
+        using var pdf = new MemoryStream();
+        var generated = DateTimeOffset.UtcNow;
+        PdfReportWriter.WriteVoucher(pdf, voucher, shopName, generated, ct);
+        await using var audit = await db.BeginTransactionAsync(ct);
+        await ShopAuditWriter.WriteAsync(db, audit, "Voucher", key, "VoucherPrint", actor, null,
+            new { VoucherKey = key, voucher.Header.VoucherNumber, GeneratedAtUtc = generated }, ct);
+        await audit.CommitAsync(ct);
+        return pdf.ToArray();
     }
 
     internal static async Task<ShopVoucherDetail> DraftAsync(NpgsqlConnection db, Guid actor, ShopVoucherDraft request,

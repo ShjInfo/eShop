@@ -6,7 +6,7 @@ using eShop.Shop.API;
 
 namespace eShop.ClientApp.Views;
 
-public abstract class ShopAccountingPage : ShopFinancePage
+public abstract partial class ShopAccountingPage : ShopFinancePage
 {
     protected const string Root = "/accounting";
     protected readonly Entry MonthInput = new() { Placeholder = "YYYY-MM", AutomationId = "AccountingMonth" };
@@ -29,7 +29,7 @@ public abstract class ShopAccountingPage : ShopFinancePage
         MonthInput.Text = DateTime.UtcNow.ToString("yyyy-MM", CultureInfo.InvariantCulture);
     }
 
-    protected bool OpenMonth(bool reports = false)
+    protected bool OpenMonth(bool reports = false, bool requireMonth = true)
     {
         Filters.IsVisible = FeatureVersion >= 13 && (Staff || reports && Role == "Viewer");
         if (!Filters.IsVisible)
@@ -39,7 +39,8 @@ public abstract class ShopAccountingPage : ShopFinancePage
             return false;
         }
 
-        Month = ParseDate(MonthInput.Text?.Trim() + "-01", "会计期间格式应为 YYYY-MM。");
+        if (requireMonth)
+            Month = ParseDate(MonthInput.Text?.Trim() + "-01", "会计期间格式应为 YYYY-MM。");
         return true;
     }
 
@@ -76,7 +77,38 @@ public abstract class ShopAccountingPage : ShopFinancePage
     protected static string RetryKey(string value) =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));
 
-    protected void RenderVoucher(ShopVoucherDetail voucher,bool compactFinding=false)
+    protected static VerticalStackLayout AccountingField(string label, View input)
+    {
+        switch (input)
+        {
+            case Entry entry: entry.FontSize = BusinessPageTypography.BodySize; break;
+            case Picker picker: picker.FontSize = BusinessPageTypography.BodySize; break;
+            case DatePicker date: date.FontSize = BusinessPageTypography.BodySize; break;
+            case Button button: button.FontSize = BusinessPageTypography.BodySize; break;
+        }
+        SemanticProperties.SetDescription(input, label);
+        return new VerticalStackLayout { Spacing = 2, Children = { BusinessPageTypography.Body(label), input } };
+    }
+
+    protected static async Task OpenFinancePdfAsync(Stream pdf, string title, CancellationToken ct)
+    {
+        var signature = new byte[5];
+        await pdf.ReadExactlyAsync(signature, ct);
+        if (!signature.AsSpan().SequenceEqual("%PDF-"u8))
+            throw new InvalidDataException("PDF 文件格式无效。");
+        var path = Path.Combine(FileSystem.CacheDirectory, $"finance-{Guid.NewGuid():N}.pdf");
+        await using (var file = File.Create(path))
+        {
+            await file.WriteAsync(signature, ct);
+            await pdf.CopyToAsync(file, ct);
+        }
+        ct.ThrowIfCancellationRequested();
+        if (!await Launcher.Default.OpenAsync(new OpenFileRequest(title, new ReadOnlyFile(path, "application/pdf"))))
+            throw new IOException("系统无法打开 PDF。");
+    }
+
+    protected void RenderVoucher(ShopVoucherDetail voucher, bool compactFinding = false,
+        Func<ShopVoucherEntry, View> ledgerEntry = null)
     {
         Detail.Children.Clear();
         var header = voucher.Header;
@@ -125,7 +157,7 @@ public abstract class ShopAccountingPage : ShopFinancePage
             Detail.Children.Add(BusinessPageTypography.Body($"红冲原凭证 ID {header.ReversalOfVoucherId}"));
         Detail.Children.Add(BusinessPageTypography.Section("T 型分录 · 左借右贷"));
         Detail.Children.Add(BusinessPageTypography.Body("仅展示本张凭证的发生额，不代表账户累计余额。"));
-        Detail.Children.Add(VoucherTAccounts(voucher.Lines));
+        Detail.Children.Add(VoucherTAccounts(voucher.Lines, ledgerEntry));
         Detail.Children.Add(BusinessPageTypography.Body($"凭证合计  借方 {Money(header.TotalDebit)}  ·  贷方 {Money(header.TotalCredit)}"));
     }
 
@@ -218,10 +250,10 @@ public abstract class ShopAccountingPage : ShopFinancePage
         }
     }
 
-    private View VoucherTAccounts(ShopVoucherEntry[] lines)
+    private View VoucherTAccounts(ShopVoucherEntry[] lines, Func<ShopVoucherEntry, View> ledgerEntry)
     {
         var cards = lines.GroupBy(line => (line.AccountId, line.CurrencyCode))
-            .Select(group => VoucherTAccount(group.ToArray())).ToArray();
+            .Select(group => VoucherTAccount(group.ToArray(), ledgerEntry)).ToArray();
         var layout = new Grid { ColumnSpacing = 16, RowSpacing = 16, AutomationId = "VoucherTAccounts" };
         var columns = 0;
         void Arrange(int count)
@@ -245,7 +277,7 @@ public abstract class ShopAccountingPage : ShopFinancePage
         return layout;
     }
 
-    private View VoucherTAccount(ShopVoucherEntry[] lines)
+    private View VoucherTAccount(ShopVoucherEntry[] lines, Func<ShopVoucherEntry, View> ledgerEntry)
     {
         var account = lines[0];
         var ink = Color.FromArgb("#334155");
@@ -273,6 +305,8 @@ public abstract class ShopAccountingPage : ShopFinancePage
                 var note = string.Join(" · ", new[] { $"分录 {line.LineNo}", VoucherAuxiliary(line.AuxiliaryKey), line.Summary }
                     .Where(value => !string.IsNullOrWhiteSpace(value)));
                 entries.Children.Add(new Label { Text = note, FontSize = BusinessPageTypography.CaptionSize, TextColor = Color.FromArgb("#64748B") });
+                if (ledgerEntry is not null)
+                    entries.Children.Add(ledgerEntry(line));
             }
             if (entries.Children.Count == 0)
                 entries.Children.Add(new Label { Text = "—", TextColor = Color.FromArgb("#94A3B8"), HorizontalTextAlignment = TextAlignment.Center });

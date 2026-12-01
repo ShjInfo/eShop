@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
@@ -6,9 +7,25 @@ namespace eShop.ClientApp.Services.Shops;
 
 internal sealed record ShopReportFilter(int Report, string Period, string Account = null, string Auxiliary = null)
 {
+    internal DateOnly? From { get; init; }
+    internal DateOnly? To { get; init; }
+
     internal string LedgerFilters => Report == 1
         ? Parameter("accountId", Account) + Parameter("auxiliary", Auxiliary)
         : "";
+
+    internal string LedgerDateFilters
+    {
+        get
+        {
+            if (Report != 1 || !From.HasValue && !To.HasValue)
+                return "";
+            if (From is not { } from || To is not { } to || from > to)
+                throw new FormatException("请选择有效的明细账日期范围，开始日期不能晚于结束日期。");
+            return Parameter("from", from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) +
+                Parameter("to", to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        }
+    }
 
     internal string ExportPath(ShopReportFormat format)
     {
@@ -21,8 +38,9 @@ internal sealed record ShopReportFilter(int Report, string Period, string Accoun
             5 => "cash-flow",
             _ => throw new FormatException("请选择要导出的报表。")
         };
+        var dates = LedgerDateFilters;
         return $"/accounting/reports/{report}/export?format={format.Extension}" +
-            Parameter("period", Period) + LedgerFilters;
+            (dates.Length == 0 ? Parameter("period", Period) : dates) + LedgerFilters;
     }
 
     internal static bool CanExport(string role, int version) =>

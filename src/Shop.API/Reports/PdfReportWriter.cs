@@ -7,7 +7,7 @@ using PdfSharp.Pdf;
 
 namespace eShop.Shop.API;
 
-internal static class PdfReportWriter
+internal static partial class PdfReportWriter
 {
     private const string FontFamily = "Noto Sans SC";
     private const string FontResource = "Shop.Reports.Fonts.NotoSansSC-Regular.ttf";
@@ -62,7 +62,7 @@ internal static class PdfReportWriter
         public byte[]? GetFont(string faceName) => faceName == FontFamily ? _font.Value : null;
     }
 
-    private sealed class ReportLayout(PdfDocument pdf, ReportDocument report, string shopName) : IDisposable
+    private sealed class ReportLayout(PdfDocument pdf, ReportDocument report, string shopName, string[]? voucherHeader = null) : IDisposable
     {
         private const double Margin = 36;
         private const double CellPadding = 6;
@@ -93,12 +93,16 @@ internal static class PdfReportWriter
             _pageWidth = page.Width.Point;
             _pageHeight = page.Height.Point;
             _contentWidth = _pageWidth - 2 * Margin;
-            _widths = ColumnWidths(report.Columns.Length, _contentWidth);
+            _widths = voucherHeader is not null
+                ? [_contentWidth * 0.39, _contentWidth * 0.25, _contentWidth * 0.18, _contentWidth * 0.18]
+                : ColumnWidths(report.Columns.Length, _contentWidth);
             _graphics = XGraphics.FromPdfPage(page);
             _graphics.DrawString(report.Title, _title, Navy, new XRect(Margin, 33, _contentWidth, 31), XStringFormats.CenterLeft);
             var period = report.Period.Replace("_", " 至 ", StringComparison.Ordinal);
-            DrawLine($"期间：{period}", Muted, Margin, 68, _contentWidth);
-            DrawLine(FormattableString.Invariant($"制表时间（UTC）：{report.GeneratedAt:yyyy-MM-dd HH:mm:ss}"),
+            if (voucherHeader is null)
+                DrawLine($"期间：{period}", Muted, Margin, 68, _contentWidth);
+            var clockLabel = voucherHeader is null ? "制表时间" : "生成时间";
+            DrawLine(FormattableString.Invariant($"{clockLabel}（UTC）：{report.GeneratedAt:yyyy-MM-dd HH:mm:ss}"),
                 Muted, Margin, 68, _contentWidth, right: true);
             _y = 87;
             var name = string.Join(' ', shopName.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
@@ -107,6 +111,13 @@ internal static class PdfReportWriter
                 DrawLine(line, Muted, Margin, _y, _contentWidth);
                 _y += LineHeight;
             }
+            if (voucherHeader is not null)
+                foreach (var value in voucherHeader)
+                    foreach (var line in Wrap(value, _contentWidth))
+                    {
+                        DrawLine(line, Ink, Margin, _y, _contentWidth);
+                        _y += LineHeight;
+                    }
 
             _y += 9;
             _graphics.DrawRectangle(Navy, Margin, _y, _contentWidth, 24);
@@ -179,7 +190,8 @@ internal static class PdfReportWriter
                 StartPage();
             _y += 12;
             _graphics.DrawRectangle(Navy, Margin, _y, _contentWidth, RowHeight);
-            DrawLine("报表汇总", XBrushes.White, Margin + CellPadding, _y + CellInset, _contentWidth - 2 * CellPadding);
+            DrawLine(voucherHeader is null ? "报表汇总" : "凭证合计", XBrushes.White,
+                Margin + CellPadding, _y + CellInset, _contentWidth - 2 * CellPadding);
             DrawLine("金额", XBrushes.White, Margin + CellPadding, _y + CellInset, _contentWidth - 2 * CellPadding, right: true);
             _y += RowHeight;
             foreach (var total in report.Totals)
@@ -210,6 +222,17 @@ internal static class PdfReportWriter
                         _graphics.DrawRectangle(XBrushes.Black, Margin + column * module, _y + 42 + row * module, module, module);
             }
             _y += imageSize + 48;
+        }
+
+        internal void WriteVoucherNotes(string value)
+        {
+            foreach (var line in Wrap(value, _contentWidth))
+            {
+                if (_y + LineHeight + 3 > _pageHeight - FooterSpace)
+                    StartPage();
+                DrawLine(line, Ink, Margin, _y + 3, _contentWidth);
+                _y += LineHeight;
+            }
         }
 
         internal void FinishPages(CancellationToken ct)
@@ -278,7 +301,7 @@ internal static class PdfReportWriter
             return result.ToArray();
         }
 
-        private bool IsAmountColumn(int index) => index >= (report.Columns.Length == 8 ? 5 : 3);
+        private bool IsAmountColumn(int index) => index >= (voucherHeader is not null ? 2 : report.Columns.Length == 8 ? 5 : 3);
 
         private static double[] ColumnWidths(int columns, double contentWidth)
         {

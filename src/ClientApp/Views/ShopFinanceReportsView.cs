@@ -1,4 +1,3 @@
-using System.Globalization;
 using CommunityToolkit.Maui.Storage;
 using eShop.ClientApp.Services.Help;
 using eShop.ClientApp.Services.Shops;
@@ -9,8 +8,14 @@ namespace eShop.ClientApp.Views;
 public sealed class ShopFinanceReportsView : ShopAccountingPage
 {
     private readonly Picker _report = new() { ItemsSource = new[] { "总账（科目余额）", "明细账", "试算平衡", "利润表", "资产负债表", "现金流量表", "销售渠道勾稽" }, SelectedIndex = 0, AutomationId = "AccountingReport" };
-    private readonly Entry _account = new() { Keyboard = Keyboard.Numeric, AutomationId = "LedgerAccountId" };
-    private readonly Entry _auxiliary = new() { AutomationId = "LedgerAuxiliary" };
+    private readonly Entry _auxiliary = new() { AutomationId = "LedgerAuxiliary", MaxLength = 200 };
+    private readonly DatePicker _from = new() { Format = "yyyy-MM-dd", AutomationId = "LedgerFrom" };
+    private readonly DatePicker _to = new() { Format = "yyyy-MM-dd", AutomationId = "LedgerTo" };
+    private readonly View _monthField;
+    private readonly View _ledgerFields;
+    private readonly Button _accountButton;
+    private readonly Button _print;
+    private long? _accountId;
     private readonly Picker _format = new() { ItemsSource = ShopReportFormat.All.Select(format => format.Label).ToArray(),
         SelectedIndex = 0, AutomationId = "ReportExportFormat" };
     private readonly Label _exportStatus = Text("", "ReportExportStatus");
@@ -23,22 +28,35 @@ public sealed class ShopFinanceReportsView : ShopAccountingPage
     public ShopFinanceReportsView(ShopRegistrationService service, IShopService direct)
         : base(service, direct, "shop-finance-reports", "核算报表")
     {
-        Filters.Children.Add(Field("报表", _report));
-        _report.SelectedIndexChanged += (_, _) => SetHelpSection(_report.SelectedIndex == 1 ? "auxiliary" : null);
-        Filters.Children.Add(Pair(Field("明细账科目 ID（可选）", _account), Field("明细账辅助核算（可选）", _auxiliary)));
-        Filters.Children.Add(Text("明细账限定所选月份。跨期查询请分别查看各月，以保留各期的期初切入。"));
-        _export = Action("导出", "ReportExport", ExportAsync);
+        _monthField = (View)Filters.Children[0];
+        Filters.Children.Add(AccountingField("报表", _report));
+        _accountButton = Action("全部科目", "LedgerAccountPicker", ChooseLedgerAccountAsync);
+        _ledgerFields = new VerticalStackLayout
+        {
+            Spacing = 6,
+            Children =
+            {
+                AccountingField("科目", _accountButton), AccountingField("开始日期", _from), AccountingField("结束日期", _to),
+                AccountingField("辅助核算（可选）", _auxiliary)
+            }
+        };
+        Filters.Children.Add(_ledgerFields);
+        _export = Action("导出", "ReportExport", ct => ExportAsync(preview: false, ct));
+        _print = Action("打印／预览 PDF", "LedgerPreviewPdf", ct => ExportAsync(preview: true, ct));
+        var actions = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, Children = { _export, _print } };
         Filters.Children.Add(new VerticalStackLayout
         {
             Spacing = 6,
-            Children = { Field("导出格式", _format), _exportPeriod, _export, _exportStatus, _exportHelp }
+            Children = { AccountingField("导出格式", _format), _exportPeriod, actions, _exportStatus, _exportHelp }
         });
-        _report.SelectedIndexChanged += (_, _) => UpdateExport();
+        _report.SelectedIndexChanged += (_, _) => UpdateReportFields();
         _format.SelectedIndexChanged += (_, _) => UpdateExport();
         MonthInput.TextChanged += (_, _) => UpdateExport();
-        _account.TextChanged += (_, _) => UpdateExport();
+        _from.DateSelected += (_, _) => UpdateExport();
+        _to.DateSelected += (_, _) => UpdateExport();
         _auxiliary.TextChanged += (_, _) => UpdateExport();
-        UpdateExport();
+        ResetLedgerDates();
+        UpdateReportFields();
     }
 
     protected override void ResetShop()
@@ -51,22 +69,27 @@ public sealed class ShopFinanceReportsView : ShopAccountingPage
         _exportPeriod.Text = "";
         _report.SelectedIndex = 0;
         _format.SelectedIndex = 0;
-        _account.Text = _auxiliary.Text = "";
-        UpdateExport();
+        _auxiliary.Text = "";
+        SetLedgerAccount(null, "全部科目");
+        ResetLedgerDates();
+        UpdateReportFields();
     }
+
+    protected override void OnQueryRequested() => _loadedFilter = null;
 
     protected override async Task LoadPageAsync(int page, CancellationToken ct)
     {
+        var filter = _loadedFilter ?? SelectedFilter;
         _loadedFilter = null;
         _exportPeriod.Text = "";
         UpdateExport();
-        if (!OpenMonth(reports: true))
+        if (!OpenMonth(reports: true, requireMonth: false))
             return;
-        var filter = SelectedFilter;
         _exportHelp.Children.Clear();
         AddHelp(_exportHelp, HelpKeys.ReportExport);
         AddHelp(Editor, HelpKeys.ReportAuxiliary);
-        var query = Paging(page) + Param("period", Month.ToString("yyyy-MM", CultureInfo.InvariantCulture));
+        var month = filter.Report == 1 ? default : ParseDate(filter.Period + "-01", "会计期间格式应为 YYYY-MM。");
+        var query = Paging(page) + Param("period", filter.Period);
         switch (filter.Report)
         {
             case 0:
@@ -76,7 +99,8 @@ public sealed class ShopFinanceReportsView : ShopAccountingPage
                 Rows.Children.Add(Heading($"{trial.Period} · {(trial.IsBalanced ? "借贷平衡" : "借贷不平")}"));
                 Rows.Children.Add(Text($"期初 借 {Money(trial.OpeningDebit)} / 贷 {Money(trial.OpeningCredit)} · 本期 借 {Money(trial.Debit)} / 贷 {Money(trial.Credit)} · 期末 借 {Money(trial.ClosingDebit)} / 贷 {Money(trial.ClosingCredit)}", "AccountingTrialTotals"));
                 foreach (var row in trial.Items)
-                    AddAccount(row.AccountId, $"{row.AccountCode} {row.Name} · 期初 {Money(row.OpeningDebit)}/{Money(row.OpeningCredit)} · 本期 {Money(row.Debit)}/{Money(row.Credit)} · 期末 {Money(row.ClosingDebit)}/{Money(row.ClosingCredit)}");
+                    AddAccount(row.AccountId, $"{row.AccountCode} {row.Name}",
+                        $"{row.AccountCode} {row.Name} · 期初 {Money(row.OpeningDebit)}/{Money(row.OpeningCredit)} · 本期 {Money(row.Debit)}/{Money(row.Credit)} · 期末 {Money(row.ClosingDebit)}/{Money(row.ClosingCredit)}");
                 PageResult(page, trial.Total);
                 break;
             case 1:
@@ -124,31 +148,77 @@ public sealed class ShopFinanceReportsView : ShopAccountingPage
                 PageResult(page, channels.Length);
                 return;
         }
-        var period = await ReadPeriod(ct);
-        ct.ThrowIfCancellationRequested();
-        SetHelpPeriod(period?.Status);
-        _exportPeriod.Text = period?.Status == 1 ? "期间已结账 · 可导出" : PeriodLabel(period);
+        if (filter.Report == 1)
+            _exportPeriod.Text = $"{filter.From:yyyy-MM-dd} 至 {filter.To:yyyy-MM-dd}";
+        else
+        {
+            var period = await ReadPeriod(month, ct);
+            ct.ThrowIfCancellationRequested();
+            SetHelpPeriod(period?.Status);
+            _exportPeriod.Text = period?.Status == 1 ? "期间已结账 · 可导出" : PeriodLabel(period);
+        }
         _loadedFilter = filter;
         UpdateExport();
     }
 
-    private ShopReportFilter SelectedFilter => new(_report.SelectedIndex, Clean(MonthInput),
-        _report.SelectedIndex == 1 ? Clean(_account) : null, _report.SelectedIndex == 1 ? Clean(_auxiliary) : null);
+    private ShopReportFilter SelectedFilter => _report.SelectedIndex == 1
+        ? new(1, null, Number(_accountId), Clean(_auxiliary))
+        {
+            From = _from.Date is DateTime start ? DateOnly.FromDateTime(start) : null,
+            To = _to.Date is DateTime end ? DateOnly.FromDateTime(end) : null
+        }
+        : new(_report.SelectedIndex, Clean(MonthInput));
+
+    private void UpdateReportFields()
+    {
+        var ledger = _report.SelectedIndex == 1;
+        _monthField.IsVisible = !ledger;
+        _ledgerFields.IsVisible = ledger;
+        _print.IsVisible = ledger;
+        SetHelpSection(ledger ? "auxiliary" : null);
+        UpdateExport();
+    }
+
+    private void ResetLedgerDates()
+    {
+        var today = DateTime.UtcNow;
+        _from.Date = new DateTime(today.Year, today.Month, 1);
+        _to.Date = new DateTime(today.Year, today.Month, DateTime.DaysInMonth(today.Year, today.Month));
+    }
+
+    private void SetLedgerAccount(long? id, string label)
+    {
+        _accountId = id;
+        _accountButton.Text = label;
+        UpdateExport();
+    }
+
+    private async Task ChooseLedgerAccountAsync(CancellationToken ct)
+    {
+        var accounts = await Get<ShopAccountingAccount[]>(Root + "/accounts", ct);
+        ct.ThrowIfCancellationRequested();
+        var account = await ShowAccountPickerAsync(accounts, accounts.FirstOrDefault(item => item.Id == _accountId), ct,
+            forQuery: true, clear: () => SetLedgerAccount(null, "全部科目"), returnFocus: _accountButton);
+        ct.ThrowIfCancellationRequested();
+        if (account is not null)
+            SetLedgerAccount(account.Id, $"{account.AccountCode} {account.Name}{(account.IsActive ? "" : " · 停用")}");
+    }
 
     private void UpdateExport()
     {
         var ready = _loadedFilter is not null && _loadedFilter == SelectedFilter;
-        _export.IsEnabled = ShopReportFilter.CanExport(Role, FeatureVersion) && ready && !_exporting &&
-            _format.SelectedIndex >= 0;
+        var canDownload = ShopReportFilter.CanExport(Role, FeatureVersion) && ready && !_exporting;
+        _export.IsEnabled = canDownload && _format.SelectedIndex >= 0;
+        _print.IsEnabled = canDownload && _loadedFilter?.Report == 1;
         _export.Text = _exporting ? "正在生成…" : "导出";
         _exportStatus.Text = _report.SelectedIndex == 6 ? "销售渠道勾稽可在此查询。" : ready ? "" : "请先查询当前报表和筛选条件，再导出。";
     }
 
-    private async Task ExportAsync(CancellationToken ct)
+    private async Task ExportAsync(bool preview, CancellationToken ct)
     {
-        if (!_export.IsEnabled || _loadedFilter is not { } filter)
+        if (!(preview ? _print.IsEnabled : _export.IsEnabled) || _loadedFilter is not { } filter)
             return;
-        var format = ShopReportFormat.All[_format.SelectedIndex];
+        var format = preview ? ShopReportFormat.All.Single(item => item.Extension == "pdf") : ShopReportFormat.All[_format.SelectedIndex];
         _exporting = true;
         Filters.IsEnabled = false;
         UpdateExport();
@@ -156,6 +226,18 @@ public sealed class ShopFinanceReportsView : ShopAccountingPage
         {
             using var download = await DownloadReport(filter, format, ct);
             ct.ThrowIfCancellationRequested();
+            if (preview)
+            {
+                try
+                {
+                    await OpenFinancePdfAsync(download.Content, "明细账预览", ct);
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    Message("明细账 PDF 无法打开，请重试。");
+                }
+                return;
+            }
             _export.Text = "正在保存…";
             var saved = await FileSaver.Default.SaveAsync(download.FileName, download.Content, ct);
             ct.ThrowIfCancellationRequested();
@@ -177,13 +259,14 @@ public sealed class ShopFinanceReportsView : ShopAccountingPage
         }
     }
 
-    private void AddAccount(long id, string description)
+    private void AddAccount(long id, string accountName, string description)
     {
         Rows.Children.Add(Action(description, "AccountingLedgerDrill", ct =>
         {
-            _account.Text = Number(id);
+            SetLedgerAccount(id, accountName);
             _auxiliary.Text = "";
             _report.SelectedIndex = 1;
+            _loadedFilter = null;
             return RefreshAsync(ct);
         }));
     }
@@ -191,28 +274,36 @@ public sealed class ShopFinanceReportsView : ShopAccountingPage
     private void RenderStatement(ShopStatementRow[] rows, int page, int total)
     {
         foreach (var row in rows)
-            AddAccount(row.AccountId, $"{row.AccountCode} {row.Name} · {Money(row.Amount)}");
+            AddAccount(row.AccountId, $"{row.AccountCode} {row.Name}", $"{row.AccountCode} {row.Name} · {Money(row.Amount)}");
         PageResult(page, total);
     }
 
     private async Task LoadLedger(int page, ShopReportFilter filter, CancellationToken ct)
     {
-        var account = filter.Account;
-        if (account is not null && (!long.TryParse(account, out var id) || id <= 0))
-            throw new FormatException("科目 ID 应为正整数。");
-        var result = await Get<ShopLedgerPage>(Root + "/ledger" + Paging(page) + Param("from", Iso(Month)) +
-            Param("to", Iso(End)) + filter.LedgerFilters, ct);
+        if (filter.From is null || filter.To is null)
+            throw new FormatException("请选择明细账的开始和结束日期。");
+        var result = await Get<ShopLedgerPage>(Root + "/ledger" + Paging(page) + filter.LedgerDateFilters + filter.LedgerFilters, ct);
         ct.ThrowIfCancellationRequested();
-        Rows.Children.Add(Heading($"{result.From} 至 {result.To} · 明细账"));
-        Rows.Children.Add(Text($"期初 {Money(result.Opening)} · 借 {Money(result.Debit)} · 贷 {Money(result.Credit)} · 期末 {Money(result.Closing)}"));
+        Rows.Children.Add(BusinessPageTypography.Title($"{result.From} 至 {result.To} · 明细账"));
+        Rows.Children.Add(BusinessPageTypography.Section($"期初 {Money(result.Opening)} · 本期借 {Money(result.Debit)} · 本期贷 {Money(result.Credit)} · 期末 {Money(result.Closing)}"));
+        if (result.Items.Length == 0)
+            Rows.Children.Add(BusinessPageTypography.Body("没有符合条件的明细账记录。"));
         foreach (var line in result.Items)
-            Rows.Children.Add(Action($"{line.VoucherDate} · {line.VoucherNumber} · {line.AccountCode} {line.AccountName} · 借 {Money(line.Debit)} · 贷 {Money(line.Credit)} · 余额 {Money(line.Balance)}", "AccountingVoucherDrill", async token =>
+        {
+            var row = new VerticalStackLayout { Spacing = 4 };
+            row.Children.Add(BusinessPageTypography.Body($"{line.VoucherDate} · {line.VoucherNumber} · {line.AccountCode} {line.AccountName}"));
+            if (!string.IsNullOrWhiteSpace(line.Summary))
+                row.Children.Add(BusinessPageTypography.Body(line.Summary));
+            row.Children.Add(BusinessPageTypography.Body($"借 {Money(line.Debit)}　贷 {Money(line.Credit)}　余额 {Money(line.Balance)}"));
+            row.Children.Add(Action("查看凭证", "AccountingVoucherDrill", async token =>
             {
                 var voucher = await Get<ShopVoucherDetail>($"{Root}/vouchers/{line.VoucherKey}", token);
                 token.ThrowIfCancellationRequested();
                 RenderVoucher(voucher);
                 await ShowDetailAsync(token);
             }));
+            Rows.Children.Add(new Border { Padding = 8, Content = row });
+        }
         PageResult(page, result.Total);
     }
 }

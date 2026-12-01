@@ -1,0 +1,58 @@
+WK-20261201-04 Pack A 本机验证 · 2026-12-01（北京时间）
+
+源码与程序
+D:\netmaui\eShop，fix/clientapp-release-build，从 2003056 开始。
+Windows 产物：
+E:\Codex\eshop-packa-win\bin\ClientApp\debug_net10.0-windows10.0.19041.0_win-x64\ClientApp.exe
+已核对原运行实例路径：
+D:\netmaui\eShop\artifacts\bin\Shop.API\debug\Shop.API.exe
+隔离 UI 使用相同业务页面的 Windows 夹具编译，注入合成账号和回环地址，不使用运行中店铺的账号或数据。
+E:\Codex\eshop-packa-win-fixture\bin\ClientApp\debug_net10.0-windows10.0.19041.0_win-x64\ClientApp.exe
+
+构建
+dotnet build src/ClientApp/ClientApp.csproj --no-restore -f net10.0-windows10.0.19041.0 -c Debug -r win-x64 --artifacts-path E:/Codex/eshop-packa-win -p:UseMonoRuntime=false -p:AutoStartLocalBackend=false --nologo
+Windows Debug 0 警告、0 错误，见 windows-build.txt。
+dotnet build src/ClientApp/ClientApp.csproj --no-restore -f net10.0-android -c Debug --artifacts-path E:/Codex/eshop-packa-android -p:AutoStartLocalBackend=false --nologo
+Android Debug 3 条 XA4301、0 错误，见 android-build.txt。独立 ARM64 夹具也编译成功，ADB 设备安装返回 INSTALL_FAILED_USER_RESTRICTED。Android 真机截图未执行。
+Shop.API、ShopAdmin.API、PlatformAdmin.API、ShopHost.Runtime 均从主仓库源码构建。
+
+测试
+dotnet build tests/ClientApp.UnitTests --no-restore --artifacts-path E:/Codex/eshop-packa-build
+将测试输出复制到主仓库下的 tmp/pack-a/client-test-run 后直接运行 ClientApp.UnitTests.exe。源文件定位测试以 eShop.slnx 为根。仅为测试子进程指定可写临时目录。全量 870 通过、0 失败、0 跳过，见 client-tests.txt。
+dotnet build tests/Shop.FunctionalTests --artifacts-path D:/netmaui/eShop/tmp/pack-a/build
+在 127.0.0.1:55491 的专用 PostgreSQL 18.6 容器运行 Shop.FunctionalTests.exe。凭证 Pack A 与账簿测试逐用例生成隔离的 eshop_p101_* 数据库。宿主路由回归使用自身随机前缀。测试输出默认目录被在用 Shop.API 锁定，因此改为独立构建输出。Windows 默认测试临时目录出现访问拒绝后改用专用可写目录，报表导出复测通过。
+04A 2 项、04B 3 项、04C 1 项功能测试通过。3 项既有报表导出回归通过，包括 100,000 行边界。finance-focused-tests.txt 为其中 8 项的独立复跑。04A 的逐笔过账和重放也在最初的 2 项功能测试及 52 项范围回归中通过。
+52 项范围初跑 50 通过、2 缺少 PlatformAdmin.API 宿主产物。补建宿主后只复跑两项 PosLoyaltyAndChannelReportsReconcile 数据行。False（直连）通过。True（托管）第一个 GET /pos/products?query=99000001 返回 HTTP 503，最终按不同用例计 51 通过、1 失败、0 跳过。失败位置为 ShopPosLoyaltyTests.cs:60。
+Windows UI
+宽屏 1376 像素，窄屏 456 像素。批量选择两张手工草稿，成功 1 张、失败 1 张，后者因隔离数据中的科目已停用。
+工具栏修复前原生 WinUI 在嵌套 FlexLayout 测量时出现 0x80004005。改用有限宽 Grid 列后，空白填制、复制打开、放弃、明确保存均复测通过。取消后数据库仍为 4 张，保存后为 5 张。详情 JSON 的 SHA-256 在保存前后相同，见 voucher-copy-verification.json。
+Excel 打开客户端生成的合成 CSV。校验日期、9 列、中文摘要、引号、换行和金额；原文件的金额精度为四位小数。
+凭证预览用 Windows 系统 PDF 查看器打开。隔离功能测试另生成 90 行的 A4 纵向样本，Poppler 逐页检查 5 页。草稿样本核对未过账标记和大写。
+明细账 Windows 选择 2026-11-24 至 2026-12-31、库存现金，页面与系统打开的 PDF 显示一致，期初 0.0000、本期借方 41.8000、期末 41.8000。另有功能测试使用不同数据生成 CSV/PDF，核对日期范围、科目和金额一致。
+两套 Windows 店铺夹具结束后由数据库 fixture 清理。核验容器内非系统数据库数量为 0，容器和匿名卷已移除。ADB 的回环转发已移除。
+
+证据文件 SHA-256
+29a310e93186c9390ccfeeb305d23b3446350e71255a1593f525e782188ea2cb  ledger-date-range.csv
+1d411a59a5afa926a5011a7cd534d68350cf245a11f6fbf5592497fa6d26ba77  ledger-date-range.pdf
+a22cde077b0ba8668db953f8330a4df27b3ed48714bce852e01b12b974ecec98  voucher-copy-verification.json
+fc741aa7235826a676fe2522579b2cabb1d224c3a34f49148cf076852d74cd2a  voucher-draft.pdf
+c84a5db689fa6d26a92e17bfe776480858d569c9c77d99f94486cf4b5119fb4a  voucher-posted.pdf
+797c647a48f977d6271f37a2b216d3b3632c300f1d7a1c10edd6473dff06e5f8  vouchers-selection.csv
+2d5635f0f289d6af43ab9e6008b52f7e4895f3484f3dd0a203c407c441b9cf1e  windows-batch-failure-reason.png
+ef732b560492e49a69b5651d01fe5d768be8a488fd654193c742c9b0fddcdbfc  windows-batch-result.png
+0016d2b1c8bf7b440fdb5ff1a15739f56dd736bcf12d9dd16c7afb47be3b4116  windows-csv-excel.png
+5e040b6c91a11b2f767e8d8a84774cd0fb6293d9440207e389b1f537594cf1d9  windows-ledger-account-search.png
+7182d6982dab58f787ae999c20f7d0951e5f00c4ee0cd7e3e73afe52a06f65b9  windows-ledger-date-range.png
+f838e25dc482b2730a035504f4bca953460b2d3a8ee7ec8bd728103089ec3946  windows-ledger-narrow.png
+48578279ffc2f4fd1076bec3c985b47a80ade84a4d06e1b4f8af330a0e08c24f  windows-ledger-preview.pdf
+16ec5c1f0387787ac87662171dcc53c3136c82a4e88a46f4ba0b5f8c6ff8a2a9  windows-ledger-totals.png
+c5276db62f3c200cfe9562d4c69489302b7b6fcba899bc80203ea53b600e370a  windows-voucher-copy-cancel.png
+0dad933aad25067a5d45c6c0cd34fbd367051a7e21042e474895fa671c1f3965  windows-voucher-copy-saved.png
+609d252a7859041532dedc1ed7c69d17d3750708de919fe5936b373af178cc51  windows-voucher-copy.png
+cfa5c7fd0dd64ef112fb4c995a23f814178c709a5bb476e0fdf31df1ced8bfa4  windows-voucher-detail.png
+a856e2ac687d816b1194265256498bb31b9afdb81fd4509c42a1cd0bde0a089d  windows-voucher-export-cancel.png
+62b91e81961f9954e6be90465d6ae9fba2de1feee451efe4ffc0cfde1297372b  windows-voucher-ledger-link.png
+faf68f80036bbe893271828b3d68d5b6908e5ca6f810b4ddaf5e2543d9aef4d6  windows-vouchers-keyword.png
+b677ff80215b1f0d2cbd6d00b2340d0184fb3fb9f6fd2446a60bb246a98ed9d2  windows-vouchers-narrow.png
+f99fc4f560cb1dd500518bf242bf00d30b9a8543e5e003f68a955922a609fad4  windows-vouchers-selected.png
+83d8a2d8aafb3bfaaa1d935311b9d882d8a9323048cbf4df74d2e49c2f7b7abf  windows-vouchers-wide.png

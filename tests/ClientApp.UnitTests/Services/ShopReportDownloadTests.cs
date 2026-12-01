@@ -4,6 +4,8 @@ using System.Reflection;
 using System.Runtime.ExceptionServices;
 using eShop.ClientApp.Services.Help;
 using eShop.ClientApp.Services.Shops;
+using eShop.ClientApp.Views;
+using eShop.Shop.API;
 
 namespace ClientApp.UnitTests.Services;
 
@@ -37,6 +39,36 @@ public sealed class ShopReportDownloadTests
 
     private static string AttachmentName(object format, HttpContentHeaders headers) =>
         Invoke<string>(FormatType.GetMethod("AttachmentName", InstanceMember)!, format, headers);
+
+    [TestMethod]
+    public void ExplicitLedgerDatesAndAccountAreSharedByQueryAndExport()
+    {
+        var filter = new ShopReportFilter(1, "2026-11", "12", "合成 / a&b")
+        {
+            From = new DateOnly(2026, 11, 25),
+            To = new DateOnly(2026, 12, 3)
+        };
+        var dates = "&from=2026-11-25&to=2026-12-03";
+        Assert.AreEqual(dates, filter.LedgerDateFilters);
+        var filters = "&accountId=12&auxiliary=" + Uri.EscapeDataString("合成 / a&b");
+        Assert.AreEqual(filters, filter.LedgerFilters);
+        Assert.AreEqual("/accounting/reports/ledger/export?format=csv" + dates + filters,
+            filter.ExportPath(ShopReportFormat.All[0]));
+        Assert.AreEqual("/accounting/reports/ledger/export?format=pdf" + dates,
+            (filter with { Account = null!, Auxiliary = null! }).ExportPath(ShopReportFormat.All[2]));
+        Assert.ThrowsExactly<FormatException>(() =>
+            (filter with { From = new DateOnly(2026, 12, 4) }).ExportPath(ShopReportFormat.All[0]));
+    }
+
+    [TestMethod]
+    public void LedgerAccountSearchIncludesInactiveMatchesByNameOrCode()
+    {
+        var inactive = new ShopAccountingAccount(1, "1001", "历史现金", 0, 1, null, 1, true, false, null);
+        Assert.IsTrue(ShopAccountingPage.AccountMatches(inactive, " 001 "));
+        Assert.IsTrue(ShopAccountingPage.AccountMatches(inactive, "现金"));
+        Assert.IsTrue(ShopAccountingPage.AccountMatches(inactive, ""));
+        Assert.IsFalse(ShopAccountingPage.AccountMatches(inactive, "存货"));
+    }
 
     [TestMethod]
     [DataRow(0, "trial-balance")]

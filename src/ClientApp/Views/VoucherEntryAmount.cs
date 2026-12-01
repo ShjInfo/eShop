@@ -20,8 +20,11 @@ internal static class VoucherEntryAmount
         if (!decimal.TryParse(value, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
                 CultureInfo.InvariantCulture, out amount))
             return false;
-        return amount >= 0 && amount < 1_000_000_000_000m && decimal.Round(amount, 2) == amount;
+        return Supports(amount);
     }
+
+    internal static bool Supports(decimal amount) =>
+        amount >= 0 && amount < 1_000_000_000_000m && decimal.Round(amount, 2) == amount;
 
     internal static string Format(decimal value) => value == 0 ? "" : Number(value);
 

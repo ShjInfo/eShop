@@ -1,0 +1,25 @@
+WK-20261201-04 · 托管 POS 基线复现 · 2026-12-01（北京时间）
+
+基线 ba9bcee3cfb4c09f74f258bf7a12fc4ccedb07e6。git archive 导出至 E:\Codex\pack-a-followup\baseline。
+仅在归档副本的 ShopOperationsRouteTests.OpenHostedAsync 启用控制台日志；平台宿主与 ShopAPI 使用基线源码。
+使用回环上的 PostgreSQL 18.6 隔离容器，构建基线 Shop.FunctionalTests、PlatformAdmin.API 和 ShopHost.Runtime。
+执行 Shop.FunctionalTests.exe --filter FullyQualifiedName~PosLoyaltyAndChannelReportsReconcile。
+
+基线测试摘录
+PosLoyaltyAndChannelReportsReconcile (False) 通过（直连）。
+PosLoyaltyAndChannelReportsReconcile (True) 失败（托管）。
+Assert.AreEqual：预期 OK，实际 ServiceUnavailable。HTTP 状态 503。
+ShopPosLoyaltyTests.cs:60 对应 GET /pos/products?query=99000001（该数据行的首个 POS 商品查询）。
+基线汇总：总计 2，成功 1，失败 1，跳过 0。
+
+基线宿主日志摘录
+warn: eShop.PlatformAdmin.API.HostedShopRuntime[0]
+      Hosted shop request unavailable
+      Npgsql.PostgresException (0x80004005): 42P01: relation "community.district" does not exist
+      at eShop.PlatformAdmin.API.PlatformAdminRepository.GetManagedShopsAsync(...) in src\PlatformAdmin.API\ShopManagement.cs:line 93
+      at eShop.PlatformAdmin.API.HostedShopRuntime.OpenAsync(...) in src\PlatformAdmin.API\HostedShopRuntime.cs:line 39
+      at eShop.PlatformAdmin.API.HostedShopEndpoints.<>c.<<MapHostedShops>b__4_9>d.MoveNext() in src\PlatformAdmin.API\HostedShopEndpoints.cs:line 179
+
+原实施复测见 ../verification.txt，同一路径、同一首个请求返回 503，直连通过。
+git diff --name-only ba9bcee..b00a110 -- src/PlatformAdmin.API tests/Shop.FunctionalTests/ShopPosLoyaltyTests.cs 无结果。
+结论：隔离平台库缺少社区字典表，托管店铺在进入 POS 商品逻辑前即失败。该失败在 Pack A 前已经存在。

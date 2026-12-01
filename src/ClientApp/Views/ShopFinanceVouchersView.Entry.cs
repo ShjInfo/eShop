@@ -61,15 +61,28 @@ public sealed partial class ShopFinanceVouchersView
         PageSurface.Children.Remove(page);
     }
 
-    private async Task ShowVoucherEntryAsync(CancellationToken ct)
+    private async Task ShowVoucherEntryAsync(CancellationToken ct, VoucherEntrySeed seed = null, DateOnly? targetMonth = null,
+        Action<string> showCopyBlock = null)
     {
-        var accounts = (await Get<ShopAccountingAccount[]>(Root + "/accounts", ct))
+        var month = targetMonth ?? Month;
+        var lastDay = month.AddDays(DateTime.DaysInMonth(month.Year, month.Month) - 1);
+        var availableAccounts = await Get<ShopAccountingAccount[]>(Root + "/accounts", ct);
+        var accounts = availableAccounts
             .Where(account => account.IsActive && account.IsLeaf)
             .OrderBy(account => account.AccountCode, StringComparer.Ordinal)
             .ToArray();
         ct.ThrowIfCancellationRequested();
-        var period = await ReadPeriod(ct);
+        var period = await ReadPeriod(month, ct);
         ct.ThrowIfCancellationRequested();
+        if (seed is not null)
+        {
+            var blocked = CopyBlocked(true, true, period) ?? seed.AmountBlockReason() ?? seed.AccountBlockReason(availableAccounts);
+            if (blocked is not null)
+            {
+                showCopyBlock(blocked);
+                return;
+            }
+        }
 
         var lines = new List<VoucherEntryLine>();
         var table = new VerticalStackLayout { Spacing = 0, WidthRequest = EntryTableWidth };
@@ -93,9 +106,9 @@ public sealed partial class ShopFinanceVouchersView
 
         var date = new DatePicker
         {
-            Date = DefaultVoucherDate(),
-            MinimumDate = Month.ToDateTime(TimeOnly.MinValue),
-            MaximumDate = End.ToDateTime(TimeOnly.MinValue),
+            Date = DefaultVoucherDate(month),
+            MinimumDate = month.ToDateTime(TimeOnly.MinValue),
+            MaximumDate = lastDay.ToDateTime(TimeOnly.MinValue),
             Format = "yyyy-MM-dd",
             WidthRequest = 158,
             AutomationId = "VoucherDraftDate"
@@ -104,6 +117,7 @@ public sealed partial class ShopFinanceVouchersView
         {
             Placeholder = "选填，仅作本凭证说明",
             MaxLength = 500,
+            Text = seed?.Memo,
             WidthRequest = 230,
             AutomationId = "VoucherDraftMemo"
         };
@@ -316,7 +330,7 @@ public sealed partial class ShopFinanceVouchersView
         head.Add(back);
         head.Add(new Label
         {
-            Text = $"{Month:yyyy-MM} · {PeriodLabel(period)} · 当前角色：{RoleName(Role)}",
+            Text = $"{month:yyyy-MM} · {PeriodLabel(period)} · 当前角色：{RoleName(Role)}",
             FontSize = 12,
             TextColor = EntryMutedColor,
             HorizontalTextAlignment = TextAlignment.End,
@@ -387,19 +401,20 @@ public sealed partial class ShopFinanceVouchersView
             }
         };
 
-        var toolbar = new FlexLayout
+        // Keep the wrapping action row in a bounded Grid column. A nested FlexLayout
+        // can fail WinUI measurement when this form is inside its vertical ScrollView.
+        var toolbar = new Grid
         {
-            Direction = FlexDirection.Row,
-            Wrap = FlexWrap.Wrap,
-            AlignItems = FlexAlignItems.Center,
-            JustifyContent = FlexJustify.SpaceBetween
+            ColumnSpacing = 12,
+            ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star)]
         };
-        toolbar.Children.Add(title);
-        var actions = new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap, AlignItems = FlexAlignItems.Center };
+        toolbar.Add(title);
+        var actions = new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap,
+            AlignItems = FlexAlignItems.Center, JustifyContent = FlexJustify.End };
         actions.Children.Add(add);
         actions.Children.Add(backToList);
         actions.Children.Add(save);
-        toolbar.Children.Add(actions);
+        toolbar.Add(actions, 1);
 
         var hint = new Label
         {
@@ -520,8 +535,27 @@ public sealed partial class ShopFinanceVouchersView
         content.Children.Add(note);
         content.Children.Add(bottom);
 
-        AddLine();
-        AddLine();
+        if (seed is null)
+        {
+            AddLine();
+            AddLine();
+        }
+        else
+        {
+            var byCode = availableAccounts.ToDictionary(account => account.AccountCode, StringComparer.Ordinal);
+            foreach (var input in seed.Lines)
+            {
+                var line = AddLine(byCode[input.AccountCode], input.Summary);
+                line.Debit.Text = VoucherEntryAmount.Format(input.Debit);
+                line.Credit.Text = VoucherEntryAmount.Format(input.Credit);
+                line.AuxiliaryKey = input.AuxiliaryKey;
+                line.SupplierId = Number(input.SupplierId);
+                line.CustomerId = Number(input.CustomerId);
+                line.ProductId = Number(input.ProductId);
+                line.WarehouseId = Number(input.WarehouseId);
+                line.RefreshAuxiliary();
+            }
+        }
         RefreshTotals();
         OpenEntryPage(content, ct);
         Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(150), () =>
@@ -531,10 +565,10 @@ public sealed partial class ShopFinanceVouchersView
         });
     }
 
-    private DateTime DefaultVoucherDate()
+    private static DateTime DefaultVoucherDate(DateOnly month)
     {
         var today = DateTime.UtcNow.AddHours(8).Date;
-        return today.Year == Month.Year && today.Month == Month.Month ? today : Month.ToDateTime(TimeOnly.MinValue);
+        return today.Year == month.Year && today.Month == month.Month ? today : month.ToDateTime(TimeOnly.MinValue);
     }
 
     private static string RoleName(string role) => role switch
@@ -689,7 +723,7 @@ public sealed partial class ShopFinanceVouchersView
         return grid;
     }
 
-    private static string AuxiliaryName(string auxiliary)
+    internal static string AuxiliaryName(string auxiliary)
     {
         if (string.IsNullOrWhiteSpace(auxiliary))
             return "";
@@ -712,95 +746,6 @@ public sealed partial class ShopFinanceVouchersView
                 _ => part
             });
         return string.Join("／", names);
-    }
-
-    private async Task<ShopAccountingAccount> ShowAccountPickerAsync(ShopAccountingAccount[] accounts, ShopAccountingAccount current, CancellationToken ct)
-    {
-        var chosen = new TaskCompletionSource<ShopAccountingAccount>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var search = new SearchBar { Placeholder = "输入科目编码或名称", AutomationId = "VoucherAccountSearch" };
-        var list = new VerticalStackLayout { Spacing = 0 };
-        var hint = new Label { Text = "仅显示本店启用且可记账的明细科目。", FontSize = 12, TextColor = EntryMutedColor };
-        var panel = new Grid
-        {
-            Padding = 16,
-            RowSpacing = 10,
-            HeightRequest = 540,
-            RowDefinitions =
-            {
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Star),
-                new RowDefinition(GridLength.Auto)
-            }
-        };
-        var header = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
-        header.Add(BusinessPageTypography.Section("选择会计科目"));
-        var close = new Button
-        {
-            Text = "×",
-            FontSize = 20,
-            WidthRequest = 38,
-            HeightRequest = 34,
-            MinimumHeightRequest = 34,
-            Padding = 0,
-            BackgroundColor = Colors.Transparent,
-            AutomationId = "VoucherAccountClose"
-        };
-        header.Add(close, 1, 0);
-        panel.Add(header);
-        panel.Add(search, 0, 1);
-        panel.Add(new ScrollView { Content = list }, 0, 2);
-        panel.Add(hint, 0, 3);
-
-        var modal = new VoucherModal(PageSurface, panel, ct, () => chosen.TrySetResult(null));
-        void Finish(ShopAccountingAccount account)
-        {
-            chosen.TrySetResult(account);
-            modal.Close();
-        }
-        close.Clicked += (_, _) => modal.Close();
-
-        void Render(string term)
-        {
-            list.Children.Clear();
-            var matches = accounts
-                .Where(account => string.IsNullOrWhiteSpace(term)
-                    || account.AccountCode.StartsWith(term, StringComparison.OrdinalIgnoreCase)
-                    || account.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
-                .ToArray();
-            hint.Text = matches.Length == 0
-                ? "没有匹配的启用明细科目，请调整关键词。"
-                : $"共 {matches.Length} 个科目；输入编码或名称可缩小范围。";
-            foreach (var account in matches.Take(200))
-            {
-                var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(10, 9) };
-                row.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(78)));
-                row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-                row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-                row.Add(new Label { Text = account.AccountCode, FontSize = 13, TextColor = EntryMutedColor, VerticalOptions = LayoutOptions.Center }, 0, 0);
-                row.Add(new Label { Text = account.Name, FontSize = 14, VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1 }, 1, 0);
-                if (account.Auxiliary is { Length: > 0 } auxiliary)
-                    row.Add(new Label { Text = AuxiliaryName(auxiliary), FontSize = 11, TextColor = EntryMutedColor, VerticalOptions = LayoutOptions.Center }, 2, 0);
-                if (current?.Id == account.Id)
-                    row.Add(new Label { Text = "✓ 当前", FontSize = 11, TextColor = Color.FromArgb("#00857D"), VerticalOptions = LayoutOptions.Center }, 2, 0);
-                var item = new VerticalStackLayout { Children = { row, new BoxView { HeightRequest = 1, Color = EntryLineColor } } };
-                var tap = new TapGestureRecognizer();
-                tap.Tapped += (_, _) => Finish(account);
-                item.GestureRecognizers.Add(tap);
-                SemanticProperties.SetDescription(item, $"选择科目 {account.AccountCode} {account.Name}");
-                list.Children.Add(item);
-            }
-            if (matches.Length > 200)
-                list.Children.Add(new Label { Text = "仅显示前 200 个科目，请输入编码或名称继续筛选。", FontSize = 12, TextColor = EntryMutedColor, Padding = new Thickness(8, 10) });
-        }
-
-        search.TextChanged += (_, _) => Render(search.Text?.Trim() ?? "");
-        search.SearchButtonPressed += (_, _) => Render(search.Text?.Trim() ?? "");
-        Render("");
-        Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(120), () => search.Focus());
-        var result = await chosen.Task;
-        modal.Close();
-        return result;
     }
 
     private void ShowAuxiliaryDialog(VoucherEntryLine line, CancellationToken ct)

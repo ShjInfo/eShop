@@ -9,6 +9,12 @@ public sealed partial class ShopFinanceVouchersView : ShopAccountingPage
     private readonly ShopRegistrationService _voucherAi;
     private readonly Entry _source = new() { Placeholder = "来源类型", AutomationId = "VoucherSource" };
     private readonly Picker _status = new() { ItemsSource = new[] { "全部", "草稿", "已过账", "已红冲" }, SelectedIndex = 0, AutomationId = "VoucherStatus" };
+    private readonly Entry _keyword = new() { Placeholder = "凭证号或摘要", MaxLength = 100, AutomationId = "VoucherKeyword" };
+    private readonly Entry _minimum = new() { Placeholder = "不限", Keyboard = Keyboard.Numeric, MaxLength = 24, AutomationId = "VoucherMinAmount" };
+    private readonly Entry _maximum = new() { Placeholder = "不限", Keyboard = Keyboard.Numeric, MaxLength = 24, AutomationId = "VoucherMaxAmount" };
+    private Button _accountButton;
+    private ShopAccountingAccount _queryAccount;
+    private string _appliedQuery;
     private string _draftFingerprint;
     private Guid _draftKey;
     protected override bool StreamlinedQuery => true;
@@ -26,27 +32,34 @@ public sealed partial class ShopFinanceVouchersView : ShopAccountingPage
         _closeCorrectionAi?.Invoke();_closeCorrectionAi=null;
         CloseEntryPage();
         base.ResetShop();
-        _source.Text = "";
-        _status.SelectedIndex = 0;
+        ResetVoucherFilters();
         _draftFingerprint = null;
         _draftKey = Guid.Empty;
     }
 
+    protected override void OnQueryRequested() => _appliedQuery = null;
+
     protected override async Task LoadPageAsync(int pageIndex, CancellationToken ct)
     {
-        if (!OpenMonth())
-            return;
+        if (_appliedQuery is null)
+        {
+            if (!OpenMonth(reports: true))
+                return;
+            var filter = ShopVoucherListFilter.Parse(_keyword.Text, _queryAccount?.AccountCode, _minimum.Text, _maximum.Text);
+            _appliedQuery = Param("from", Iso(Month)) + Param("to", Iso(End)) +
+                Param("sourceType", Clean(_source)) + Param("status", _status.SelectedIndex > 0 ? Number(_status.SelectedIndex - 1) : null) +
+                filter.QuerySuffix;
+        }
 
         var period = await ReadPeriod(ct);
-        var path = Root + "/vouchers" + Paging(pageIndex) + Param("from", Iso(Month)) + Param("to", Iso(End)) +
-            Param("sourceType", Clean(_source)) + Param("status", _status.SelectedIndex > 0 ? Number(_status.SelectedIndex - 1) : null);
+        var path = Root + "/vouchers" + Paging(pageIndex) + _appliedQuery;
         var result = await Get<ShopVoucherPage>(path, ct);
         ct.ThrowIfCancellationRequested();
         SetHelpPeriod(period?.Status);
         SetWriteNotice(Staff, 14);
         RenderVoucherList(result,period);
-        if (CanWrite && period?.Status != 1)
-            Editor.Children.Add(Action("填制凭证", "VoucherNewDraft", ShowVoucherEntryAsync));
+        if (Staff && CanWrite && period?.Status != 1)
+            Editor.Children.Add(Action("填制凭证", "VoucherNewDraft", ct => ShowVoucherEntryAsync(ct)));
 
         PageResult(pageIndex, result.Total);
     }
@@ -54,9 +67,13 @@ public sealed partial class ShopFinanceVouchersView : ShopAccountingPage
     private async Task OpenVoucherAsync(ShopVoucherHeader row,CancellationToken token)
     {
         var voucher=await Get<ShopVoucherDetail>($"{Root}/vouchers/{row.VoucherKey}",token);
-        token.ThrowIfCancellationRequested();RenderVoucher(voucher);
-        await AddCorrectionActionsAsync(voucher,token);
-        if(CanWrite)await AddVoucherActionsAsync(voucher.Header,token);
+        token.ThrowIfCancellationRequested();
+        RenderVoucherWithLedger(voucher);
+        await AddPrintAndCopyActionsAsync(voucher, token);
+        if (Staff)
+            await AddCorrectionActionsAsync(voucher,token);
+        if (Staff && CanWrite)
+            await AddVoucherActionsAsync(voucher.Header,token);
         await ShowDetailAsync(token);
     }
 
@@ -102,7 +119,8 @@ public sealed partial class ShopFinanceVouchersView : ShopAccountingPage
                     RetryKey(path + "/reverse:" + value), token);
                 await RefreshAsync(token);
                 token.ThrowIfCancellationRequested();
-                RenderVoucher(reversal);
+                RenderVoucherWithLedger(reversal);
+                await AddPrintAndCopyActionsAsync(reversal, token);
                 Message($"红冲凭证 {reversal.Header.VoucherNumber} 已生成。");
                 await ShowDetailAsync(token);
             }));

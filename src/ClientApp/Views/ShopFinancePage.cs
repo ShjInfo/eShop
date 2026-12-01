@@ -69,6 +69,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
         _next = Action("下一页", "FinanceNext", ct => LoadAsync(_pageIndex + 1, ct));
         var query = Action("查询 / 刷新", "FinanceRefresh", async ct =>
         {
+            OnQueryRequested();
             await ReadAccessAsync(ct);
             await LoadAsync(0, ct);
         });
@@ -220,6 +221,7 @@ public abstract class ShopFinancePage : ContentPageBase, IQueryAttributable
     internal void NotifyWorkspaceChromeChanged(bool collapsed)=>OnWorkspaceChromeChanged(collapsed);
     protected virtual void OnWorkspaceChromeChanged(bool collapsed){}
     protected virtual void OnOperationCompleted() { }
+    protected virtual void OnQueryRequested() { }
     protected VerticalStackLayout Filters { get; } = new() { Spacing = 7 };
     protected VerticalStackLayout Rows { get; } = new() { Spacing = 7 };
     protected VerticalStackLayout Editor { get; } = new() { Spacing = 7 };

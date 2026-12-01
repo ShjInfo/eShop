@@ -1,0 +1,29 @@
+WK-20261201-04 Pack A 补验 · 2026-12-01（北京时间）
+
+源码、构建和用例
+主仓库 D:\netmaui\eShop，分支 fix/clientapp-release-build，补验起点 62cd3c7。
+dotnet build src/ClientApp/ClientApp.csproj -f net10.0-windows10.0.19041.0 -c Debug -r win-x64 --artifacts-path E:/Codex/eshop-packa-win -p:UseMonoRuntime=false -p:AutoStartLocalBackend=false
+Windows Debug 常规构建通过，0 警告、0 错误。
+dotnet build src/ClientApp/ClientApp.csproj -f net10.0-android -c Debug --artifacts-path E:/Codex/eshop-packa-android-regular-followup -p:AutoStartLocalBackend=false
+Android Debug 常规构建通过，3 条 XA4301 重复原生库警告、0 错误。
+dotnet build tests/ClientApp.UnitTests --artifacts-path E:/Codex/eshop-packa-build
+客户端单测输出复制到主仓库 tmp/pack-a/followup-unit，源文件定位用例可读取主仓库。以独立可写 TEMP/TMP 直接运行 ClientApp.UnitTests.exe。最终 871 通过、0 失败、0 跳过。中间尝试中，仓库外输出无法定位源码；另一次通过子进程设置的 E 盘临时目录里出现写入拒绝，均以最终全量成功运行复验。
+dotnet build tests/Shop.FunctionalTests --artifacts-path E:/Codex/pack-a-followup/fixture-out -p:CustomAfterMicrosoftCommonTargets=E:/Codex/pack-a-followup/fixture.targets
+Shop.FunctionalTests.exe --filter "FullyQualifiedName~PackA&FullyQualifiedName!~LocalPackAFollowup"
+6 通过、0 失败、0 跳过。LocalPackAFollowup 是同一测试程序集用来保持回环 UI 夹具在线的临时入口，排除出产品用例计数。第一次未排除它时，6 项产品功能测试已通过，额外夹具入口报告 Npgsql 读取超时。
+托管 POS 的基线复现为 1 通过、1 失败，详见 hosted-pos-baseline.txt。
+
+验收夹具
+Windows 和 Android 隔离客户端复用主仓库业务页面，用本机合成账号和回环网关，连接两套独立测试店铺数据库。Android API 36 模拟器序列号 emulator-5580，320 × 640、160 dpi，x86_64，使用 ADB 回环转发。模拟器中的应用与实体设备使用不同包名。Windows 夹具顶栏的甲／乙店按钮只是入口，切店实际走 ShopFinancePage.ApplyQueryAttributes。
+B5 由回环网关仅对 print.pdf 返回 503，其余接口走店铺 TestServer。原功能测试另外端到端覆盖 404 和 403。
+B8 已结账通过夹具期间 DTO 返回已结账，维护只读通过 capabilities 返回 WriteMode=2，Viewer 使用店铺 TestServer 的合成 Viewer 访问。三项均核对界面按钮与提示。
+C4 在合成店铺数据库置 12 月 OpeningRevision=1，11 月保留过账数据，Windows 实际日期查询通过店铺明细账接口获取跨期初提示。
+原运行实例核对为 D:\netmaui\eShop\artifacts\bin\Shop.API\debug\Shop.API.exe（PID 3272）。UI、报告和测试操作只使用隔离客户端与测试数据库。部署新产物后需重新启动仍在运行的旧实例。
+
+字号与输入
+按业务表单规范核对本轮的财务筛选、明细账日期、科目选择、凭证详情和紧凑列表。核对 16 常规的记录标题、14 正文／输入／科目／金额和加粗结论、13 紧凑列表、12 辅助信息。正文和阻断说明保持 14；MAUI 控件保留系统字体缩放。Windows 宽窄屏及 Android 320 像素宽正文可纵向滚动，所测表单与按钮在内容宽度内。
+Windows 键盘实测 Tab 从金额下限、上限到查询，Enter 查询；Space 取消／重新勾选，刷新清零；用方向键与 Enter 改为明细账；科目弹层键入 1001，Tab 到项目，Enter 选择并回填。上述科目键盘路径在 b00a110 构建完成。55a575d 的 Windows 构建及打开弹层已复验，新构建关闭弹层后的键盘焦点回位未确认。
+Android 触屏实测凭证关键词查询、滑动、全选、科目选择；明细账类型、开始和结束日期的系统日历、查询、明细结果和帮助弹层。55a575d 的 Android 构建实测触屏回填、软键盘未自动弹出，及 120% 系统字体缩放。窄屏显示导出和 PDF 按钮，点击导出／预览及打开导出文件的证据沿用 Windows。Android 实体设备复验未执行。
+人民币大写经实际 PDF 路由导出 0.05 元合成凭证并用 Poppler 渲染，显示「伍分」。功能测试还核对 0.50「伍角」、0.56「伍角陆分」和历史分以下金额保留角、分、厘、毫表达。客户端单测保留现行按分输入规则。
+
+夹具退出后检查容器数据库。清理额外失败的临时夹具遗留库后，非系统数据库数量为 0，隔离容器及其匿名卷已删除。已移除验收模拟器的 ADB 转发并停止模拟器。

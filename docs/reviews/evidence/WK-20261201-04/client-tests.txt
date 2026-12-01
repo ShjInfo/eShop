@@ -1,0 +1,21 @@
+MSTest v4.0.2 (UTC 2025/11/11) [win-x64 - .NET 10.0.13]
+已为 D:\netmaui\eShop\tmp\pack-a\client-test-run\ClientApp.UnitTests.dll 启用测试并行化(Workers: 16，Scope: MethodLevel)
+[+549/x0/?0] ClientApp.UnitTests.dll (net10.0|x64) - 正在运行 16 测试 (3s)
+
+[+818/x0/?0] ClientApp.UnitTests.dll (net10.0|x64) - 正在运行 4 测试 (6s)
+
+[+831/x0/?0] ClientApp.UnitTests.dll (net10.0|x64) - MetadataPickersCombineWithPublicationSearchAndPaging (9s)
+
+[+832/x0/?0] ClientApp.UnitTests.dll (net10.0|x64) - PublicationPickerCombinesSearchPagingAndStatusChanges (12s)
+
+
+  生成的进程内文件项目:
+    - 用于测试 'ExportVerifiedDesignLayouts': D:\netmaui\eShop\tmp\pack-a\client-test-run\TestResults\Deploy_Administrator 20261201T142704_43004\In\receipt-design\receipt-80.json
+    - 用于测试 'ExportVerifiedDesignLayouts': D:\netmaui\eShop\tmp\pack-a\client-test-run\TestResults\Deploy_Administrator 20261201T142704_43004\In\receipt-design\receipt-58.json
+
+测试运行摘要: 已通过! - D:\netmaui\eShop\tmp\pack-a\client-test-run\ClientApp.UnitTests.dll (net10.0|x64)
+  总计: 870
+  失败: 0
+  成功: 870
+  已跳过: 0
+  持续时间: 14s 643ms

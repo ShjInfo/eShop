@@ -15,12 +15,16 @@ internal static class ShopVoucherEndpoints
             {
                 var query = context.Request.Query;
                 return ShopVouchers.ListAsync(db, Date(query, "from"), Date(query, "to"),
-                    ShopProcurementEndpoints.QueryNumber<int>(query, "status"), query["sourceType"].FirstOrDefault(),
-                    ShopProcurementEndpoints.QueryNumber<int>(query, "pageIndex") ?? 0,
-                    ShopProcurementEndpoints.QueryNumber<int>(query, "pageSize") ?? 20, ct);
+                    Integer(query, "status"), Value(query, "sourceType"),
+                    Integer(query, "pageIndex") ?? 0, Integer(query, "pageSize") ?? 20,
+                    Value(query, "keyword"), Value(query, "accountCode"),
+                    Amount(query, "minAmount"), Amount(query, "maxAmount"), ct);
             }));
         group.MapGet("/vouchers/{key:guid}", (HttpContext context, Guid key) =>
             ShopAccountingEndpoints.ExecuteAsync(context, repository, false, (db, _, ct) => ShopVouchers.DetailAsync(db, key, ct)));
+        group.MapGet("/vouchers/{key:guid}/print.pdf", (HttpContext context, Guid key) =>
+            ShopAccountingEndpoints.ExecuteAsync(context, repository, false, async (db, actor, ct) =>
+                Results.File(await ShopVouchers.PrintAsync(db, actor, key, ct), "application/pdf", $"voucher-{key:N}.pdf")));
         group.MapGet("/vouchers/{key:guid}/documents/{document:guid}", (HttpContext context, Guid key, Guid document) =>
             ShopAccountingEndpoints.ExecuteAsync(context, repository, false, (db, _, ct) => ShopVouchers.DocumentAsync(db, key, document, ct)));
         group.MapPost("/vouchers/{key:guid}/documents", (HttpContext context, Guid key) =>
@@ -56,6 +60,32 @@ internal static class ShopVoucherEndpoints
 
     private static string Key(HttpContext context) =>
         ShopProcurementEndpoints.Key(context) ?? throw ShopProcurement.Invalid("请提供 Idempotency-Key。");
+
+    private static string? Value(IQueryCollection query, string name)
+    {
+        if (!query.TryGetValue(name, out var value))
+            return null;
+        if (value.Count != 1)
+            throw ShopProcurement.Invalid($"凭证查询参数 {name} 只能提供一次。");
+        return value[0];
+    }
+
+    private static int? Integer(IQueryCollection query, string name) =>
+        Value(query, name) is not { } value ? null :
+        int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed :
+        throw ShopProcurement.Invalid($"凭证查询参数 {name} 无效。");
+
+    private static decimal? Amount(IQueryCollection query, string name)
+    {
+        if (Value(query, name) is not { } value)
+            return null;
+        var point = value.IndexOf('.');
+        if ((point < 0 || value.Length - point <= 5) &&
+            decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var parsed))
+            return parsed;
+        throw ShopProcurement.Invalid("金额应为非负数，最多四位小数，且不超过 100,000,000,000,000。");
+    }
 
     private static DateOnly? Date(IQueryCollection query, string name)
     {
