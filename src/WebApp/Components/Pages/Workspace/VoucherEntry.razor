@@ -10,7 +10,7 @@
 @inject IHttpContextAccessor Http
 
 <PageTitle>填制凭证 | 街商汇</PageTitle>
-<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=9" /></HeadContent>
+<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=10" /></HeadContent>
 
 <article class="operations-business voucher-entry">
     <header class="workspace-page-heading"><h1>填制凭证</h1><a href="/operations/work/vouchers">返回凭证列表</a></header>
@@ -84,7 +84,13 @@
                     <div class="voucher-sign"><span>制单人：@RoleName(current.Scope.Role)</span><span>草稿 · 未过账</span></div>
                 </Footer>
             </VoucherEntryEditor>
-            <VoucherEvidenceDialog SummaryLabel="摘要" WholeVoucherOnly="true" />
+            <div class="voucher-evidence-footer">
+                <button type="button" class="workspace-button voucher-evidence-button" data-evidence-open data-evidence-voucher-open aria-haspopup="dialog">
+                    <span class="journal-clip" aria-hidden="true">📎<span class="journal-clip-count" data-evidence-count hidden></span></span>
+                    整张凭证附件
+                </button>
+            </div>
+            <VoucherEvidenceDialog SummaryLabel="摘要" FixedScope="true" />
 
             <p class="voucher-note">核对并继续后会先显示核对页，确认后才会提交到本店；保存只生成草稿，过账、红冲和期间限制继续由后端校验。</p>
             <div class="voucher-actions voucher-actions-bottom">

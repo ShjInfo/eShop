@@ -38,7 +38,16 @@
         @if(Module=="payment-qrs"&&page.Id is not null){<a class="workspace-button" href="@FileUrl("image")">查看收款码图片</a>}
         @if(Module=="vouchers"&&page.Id is not null){
             <a class="workspace-button" href="@($"/operations/work/voucher-corrections?view=corrections&voucherKey={Uri.EscapeDataString(page.Id)}")">查看更正记录</a>
-            @if(page.Data?["documents"] is JsonArray documents){@foreach(var document in documents){<a class="workspace-row" href="@(FileUrl("document")+"&document="+document?["documentKey"])">下载原单资料 · @document?["fileName"]</a>}}
+            @if (page.Data?["documents"] is JsonArray documents)
+            {
+                @foreach (var document in documents)
+                {
+                    var scope = document?["lineNo"] is JsonValue line ? $"第 {line} 行" : "整张凭证";
+                    <a class="workspace-row" href="@(FileUrl("document")+"&document="+document?["documentKey"])">
+                        下载原单资料 · @document?["fileName"] <span>@scope</span>
+                    </a>
+                }
+            }
         }
         @if(Module=="pos-shifts"&&page.View.Key=="session"&&page.Data?["shift"]?["id"] is {} activeShift){<a class="workspace-button" href="@($"/operations/work/pos-shifts?view=shift&shiftId={activeShift}")">班次汇总与交班</a>}
         @if(Module is "catalog" or "promotions"&&int.TryParse(page.Id,out var imageProduct)){<a class="workspace-button" href="@($"/operations/products?product={imageProduct}")">编辑商品图片</a>}

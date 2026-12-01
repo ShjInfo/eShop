@@ -12,17 +12,24 @@ public sealed partial class ShopProcurementTests
     public Task VoucherDraftSavesOriginalDocumentsAtomically() => WithApiAsync(async (db, client, _) =>
     {
         var date = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
-        var document = new ShopVoucherDocumentUpload(Guid.NewGuid(), "隔离回单.pdf", "application/pdf", "%PDF-test"u8.ToArray());
+        var document = new ShopVoucherDocumentUpload(Guid.NewGuid(), "隔离回单.pdf", "application/pdf", "%PDF-test"u8.ToArray(), LineNo: 1);
+        var common = document with { DocumentKey = Guid.NewGuid(), FileName = "整张凭证.pdf", LineNo = null };
         var draft = new ShopVoucherDraft(Guid.NewGuid(), date,
-            [new("1001", 10, 0, Summary: "隔离回单"), new("3101", 0, 10)], Documents: [document]);
+            [new("1001", 10, 0, Summary: "隔离回单"), new("3101", 0, 10)], Documents: [document, common]);
+        await ErrorAsync(client, HttpMethod.Post, VoucherPath, 400, "validation_error",
+            draft with { Documents = [document with { LineNo = 3 }] });
         var saved = await ReadAsync<ShopVoucherDetail>(client, HttpMethod.Post, VoucherPath, draft);
         Assert.AreEqual(0, saved.Header.Status);
-        Assert.AreEqual(document.DocumentKey, saved.Documents!.Single().DocumentKey);
+        Assert.AreEqual(1, saved.Documents!.Single(item => item.DocumentKey == document.DocumentKey).LineNo);
+        Assert.IsNull(saved.Documents!.Single(item => item.DocumentKey == common.DocumentKey).LineNo);
+        var reopened = await ReadAsync<ShopVoucherDetail>(client, HttpMethod.Get, $"{VoucherPath}/{draft.VoucherKey}");
+        CollectionAssert.AreEquivalent(saved.Documents, reopened.Documents);
         var replay = await ReadAsync<ShopVoucherDetail>(client, HttpMethod.Post, VoucherPath, draft);
         Assert.AreEqual(saved.Header.Id, replay.Header.Id);
         var stored = await ReadAsync<ShopVoucherDocumentUpload>(client, HttpMethod.Get,
             $"{VoucherPath}/{draft.VoucherKey}/documents/{document.DocumentKey}");
         CollectionAssert.AreEqual(document.Data, stored.Data);
+        Assert.AreEqual(1, stored.LineNo);
         var conflict = draft with { VoucherKey = Guid.NewGuid() };
         await ErrorAsync(client, HttpMethod.Post, VoucherPath, 409, "duplicate_request", conflict);
         Assert.IsFalse(await db.ExecuteScalarAsync<bool>(

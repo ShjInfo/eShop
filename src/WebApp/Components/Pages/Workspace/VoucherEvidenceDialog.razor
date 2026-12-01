@@ -5,7 +5,7 @@
     </header>
     <div class="journal-evidence-body">
         <div class="journal-evidence-tools">
-            <label hidden="@WholeVoucherOnly">新增归属 <select data-evidence-scope><option value="line">本分录</option><option value="voucher">整张凭证</option></select></label>
+            <label hidden="@FixedScope">新增归属 <select data-evidence-scope><option value="line">本分录</option><option value="voucher">整张凭证</option></select></label>
             <button type="button" class="workspace-button" data-evidence-browse>选择文件</button>
             <button type="button" class="workspace-button" data-evidence-camera>拍照</button>
             <input type="file" accept=".pdf,.png,.jpg,.jpeg" data-evidence-file multiple hidden />
@@ -33,7 +33,7 @@
                 </div>
                 <div class="journal-evidence-review" data-evidence-editor hidden>
                     <label>文件名<input type="text" maxlength="110" data-evidence-name /></label>
-                    <label hidden="@WholeVoucherOnly">凭据归属<select data-evidence-edit-scope><option value="line">本分录</option><option value="voucher">整张凭证</option></select></label>
+                    <label hidden="@FixedScope">凭据归属<select data-evidence-edit-scope><option value="line">本分录</option><option value="voucher">整张凭证</option></select></label>
                     <div class="journal-evidence-tools">
                         <button type="button" class="workspace-button" data-evidence-apply>应用修改</button>
                         <button type="button" class="workspace-button" data-evidence-cancel>取消</button>
@@ -47,12 +47,12 @@
         </div>
     </div>
     <footer class="journal-evidence-footer">
-        <span>@(WholeVoucherOnly ? "附件随本店凭证草稿保存" : "随凭证草稿保存或过账生效")</span>
+        <span>@(FixedScope ? "附件随本店凭证草稿保存" : "随凭证草稿保存或过账生效")</span>
         <button type="button" class="workspace-button journal-evidence-done" data-evidence-close>完成</button>
     </footer>
 </dialog>
 
 @code {
     [Parameter, EditorRequired] public string SummaryLabel { get; set; } = "";
-    [Parameter] public bool WholeVoucherOnly { get; set; }
+    [Parameter] public bool FixedScope { get; set; }
 }

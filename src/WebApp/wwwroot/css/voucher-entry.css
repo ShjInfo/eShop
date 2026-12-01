@@ -36,6 +36,9 @@
 .voucher-table .voucher-note-input { display: block; min-width: 0; min-height: 36px; padding: 9px 6px 9px 10px; font-size: .8125rem; line-height: 1.4; field-sizing: content; resize: none; overflow-wrap: anywhere; }
 .journal-note-cell .voucher-note-input { flex: 1; }
 .journal-note-cell .journal-clip { margin-top: 2px; }
+.voucher-evidence-footer { display: flex; justify-content: flex-start; margin-block: 12px; }
+.voucher-evidence-button { display: inline-flex; align-items: center; gap: 6px; }
+.voucher-evidence-button .journal-clip { display: inline-grid; place-items: center; height: 24px; }
 .journal-note-text { font-size: .8125rem; white-space: pre-wrap; }
 .journal-clip { flex: 0 0 32px; position: relative; width: 32px; height: 32px; border: 1px solid transparent; border-radius: 8px; background: transparent; font-size: 16px; cursor: pointer; }
 .journal-clip:hover, .journal-clip:focus-visible { background: #eef5f1; border-color: #b9cdc0; }

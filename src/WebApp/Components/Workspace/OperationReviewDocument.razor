@@ -11,7 +11,23 @@
     else{
         <p>请核对本次内容。点击确认后才会提交到本店，权限、单据状态、库存和金额仍由后端再次校验。</p>
         @if(Action.Path.Contains("{year}",StringComparison.Ordinal)){<p>会计期间：@Intent.Filters.GetValueOrDefault("year") 年 @Intent.Filters.GetValueOrDefault("month") 月</p>}
-        <OperationFacts Value="JsonNode.Parse(Intent.Body)" />
+        var facts = JsonNode.Parse(Intent.Body)!.AsObject();
+        var voucherDocuments = Action.Body == typeof(eShop.Shop.API.ShopVoucherDraft) ? facts["documents"] as JsonArray : null;
+        if (voucherDocuments is not null) facts.Remove("documents");
+        <OperationFacts Value="facts" />
+        @if (voucherDocuments is { Count: > 0 })
+        {
+            <section class="operation-detail">
+                <h3>原单资料</h3>
+                <ul>
+                    @foreach (var document in voucherDocuments)
+                    {
+                        var scope = document?["lineNo"] is JsonValue line ? $"第 {line} 行" : "整张凭证";
+                        <li>@scope · @document?["fileName"]</li>
+                    }
+                </ul>
+            </section>
+        }
         @if(Intent.Quote is not null){<section class="operation-result"><h2>本店核对金额</h2><OperationFacts Value="JsonNode.Parse(Intent.Quote)" /></section>}
         <form action="@($"/operations/work/{Intent.Module}/execute")" method="post" data-enhance="false"><AntiforgeryToken /><input type="hidden" name="Token" value="@Token" />
             <label><input type="checkbox" name="Confirmed" value="true" required /> 已核对，确认@Action.Title</label><button type="submit" class="workspace-button primary">确认@Action.Title</button>

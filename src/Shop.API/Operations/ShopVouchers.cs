@@ -83,7 +83,12 @@ internal static partial class ShopVouchers
         if (documents.Length > 5 || documents.Any(document => document is null) ||
             documents.Select(document => document.DocumentKey).Distinct().Count() != documents.Length)
             throw ShopProcurement.Invalid("每张凭证最多附5份原单资料，附件标识不能重复。");
-        foreach (var document in documents) ValidateDocument(document);
+        foreach (var document in documents)
+        {
+            ValidateDocument(document);
+            if (document.LineNo is int line && (line < 1 || line > lines.Length))
+                throw ShopProcurement.Invalid("附件所属分录不存在。");
+        }
         await using var tx = await ShopProcurement.BeginAsync(db, ct);
         var idempotency = ShopProcurement.Request<ShopVoucherDetail>.Create("VoucherDraft", request.VoucherKey.ToString("D"),
             documents.Length == 0 ? (object)new { request.VoucherDate, lines, memo } : new { request.VoucherDate, lines, memo, documents });
@@ -277,7 +282,7 @@ internal static partial class ShopVouchers
             }
         }
         var documents = (await db.QueryAsync<ShopVoucherDocument>(Cmd("""
-            SELECT DocumentKey,FileName,ContentType,octet_length(Data) Length,CreatedOnUtc
+            SELECT DocumentKey,FileName,ContentType,octet_length(Data) Length,CreatedOnUtc,LineNo
             FROM dbo.VoucherDocument WHERE VoucherId=@Id ORDER BY CreatedOnUtc,DocumentKey
             """, header, tx, ct))).ToArray();
         return new(header, lines, finding, source, documents);
@@ -285,7 +290,7 @@ internal static partial class ShopVouchers
 
     internal static async Task<ShopVoucherDocumentUpload> DocumentAsync(NpgsqlConnection db, Guid key, Guid document, CancellationToken ct)
         => await db.QuerySingleOrDefaultAsync<ShopVoucherDocumentUpload>(new CommandDefinition("""
-            SELECT d.DocumentKey,d.FileName,d.ContentType,d.Data FROM dbo.VoucherDocument d
+            SELECT d.DocumentKey,d.FileName,d.ContentType,d.Data,d.LineNo FROM dbo.VoucherDocument d
             JOIN dbo.Voucher v ON v.Id=d.VoucherId WHERE v.VoucherKey=@key AND d.DocumentKey=@document
             """, new { key, document }, cancellationToken: ct))
             ?? throw new ShopOperationException("本凭证未附此原单资料。", 404, "voucher_document_not_found");
@@ -299,6 +304,10 @@ internal static partial class ShopVouchers
         if (!await db.ExecuteScalarAsync<bool>(Cmd("SELECT IsActive AND WriteMode IN (0,1) FROM dbo.ShopInstance WHERE Id=1 FOR UPDATE", null, tx, ct)))
             throw new ShopWritePausedException();
         var header = await HeaderAsync(db, tx, key, ct, locked: true);
+        if (input.LineNo is int line && !await db.ExecuteScalarAsync<bool>(Cmd("""
+            SELECT EXISTS(SELECT 1 FROM dbo.VoucherEntry WHERE VoucherId=@Id AND LineNo=@line)
+            """, new { header.Id, line }, tx, ct)))
+            throw ShopProcurement.Invalid("附件所属分录不存在。");
         var result = await AddDocumentAsync(db, tx, actor, header, input, ct);
         await tx.CommitAsync(ct);
         return result;
@@ -327,28 +336,28 @@ internal static partial class ShopVouchers
         var data = input.Data;
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data));
         var existing = await db.QuerySingleOrDefaultAsync<VoucherDocumentStored>(Cmd(
-            "SELECT VoucherId,ContentHash,FileName,ContentType FROM dbo.VoucherDocument WHERE DocumentKey=@DocumentKey", input, tx, ct));
+            "SELECT VoucherId,ContentHash,FileName,ContentType,LineNo FROM dbo.VoucherDocument WHERE DocumentKey=@DocumentKey", input, tx, ct));
         if (existing is not null && (existing.VoucherId != header.Id || existing.ContentHash != hash
-            || existing.FileName != input.FileName || existing.ContentType != input.ContentType))
+            || existing.FileName != input.FileName || existing.ContentType != input.ContentType || existing.LineNo != input.LineNo))
             throw new ShopOperationException("资料标识已被其他文件使用。", 409, "duplicate_request");
         if (existing is null)
         {
             if (await db.ExecuteScalarAsync<int>(Cmd("SELECT count(*)::int FROM dbo.VoucherDocument WHERE VoucherId=@Id", header, tx, ct)) >= 5)
                 throw ShopProcurement.Invalid("每张凭证最多附5份原单资料。");
             await db.ExecuteAsync(Cmd("""
-                INSERT INTO dbo.VoucherDocument(DocumentKey,VoucherId,FileName,ContentType,Data,ContentHash,CreatedBy)
-                VALUES(@DocumentKey,@Id,@FileName,@ContentType,@Data,@hash,@actor)
-                """, new { input.DocumentKey, header.Id, input.FileName, input.ContentType, input.Data, hash, actor }, tx, ct));
+                INSERT INTO dbo.VoucherDocument(DocumentKey,VoucherId,FileName,ContentType,Data,ContentHash,CreatedBy,LineNo)
+                VALUES(@DocumentKey,@Id,@FileName,@ContentType,@Data,@hash,@actor,@LineNo)
+                """, new { input.DocumentKey, header.Id, input.FileName, input.ContentType, input.Data, hash, actor, input.LineNo }, tx, ct));
             await ShopAuditWriter.WriteAsync(db, tx, "VoucherDocument", input.DocumentKey, "Attach", actor, null,
-                new { header.VoucherKey, input.FileName, input.ContentType, Length = data.Length, ContentHash = hash }, ct);
+                new { header.VoucherKey, input.FileName, input.ContentType, input.LineNo, Length = data.Length, ContentHash = hash }, ct);
         }
         return await db.QuerySingleAsync<ShopVoucherDocument>(Cmd("""
-            SELECT DocumentKey,FileName,ContentType,octet_length(Data) Length,CreatedOnUtc
+            SELECT DocumentKey,FileName,ContentType,octet_length(Data) Length,CreatedOnUtc,LineNo
             FROM dbo.VoucherDocument WHERE DocumentKey=@DocumentKey
             """, input, tx, ct));
     }
 
-    private sealed record VoucherDocumentStored(long VoucherId, string ContentHash, string FileName, string ContentType);
+    private sealed record VoucherDocumentStored(long VoucherId, string ContentHash, string FileName, string ContentType, int? LineNo);
 
     private static async Task<Dictionary<string, long>> ResolveAccountsAsync(NpgsqlConnection db, NpgsqlTransaction tx,
         string[] codes, CancellationToken ct, bool requireActive = true)

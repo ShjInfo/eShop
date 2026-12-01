@@ -15,8 +15,10 @@ public sealed record ShopVoucherEntry(int LineNo, long AccountId, string Account
 public sealed record ShopVoucherFinding(string Title, string Evidence, string Explanation, string NextStep);
 public sealed record ShopVoucherFundSource(long Id, long AccountId, string AccountName, string? Remark,
     DateTime OccurredOnUtc, DateTime CreatedOnUtc);
-public sealed record ShopVoucherDocument(Guid DocumentKey, string FileName, string ContentType, int Length, DateTime CreatedOnUtc);
-public sealed record ShopVoucherDocumentUpload(Guid DocumentKey, string FileName, string ContentType, byte[] Data);
+public sealed record ShopVoucherDocument(Guid DocumentKey, string FileName, string ContentType, int Length, DateTime CreatedOnUtc, int? LineNo = null);
+public sealed record ShopVoucherDocumentUpload(Guid DocumentKey, string FileName, string ContentType, byte[] Data,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? LineNo = null);
 public sealed record ShopVoucherDetail(ShopVoucherHeader Header, ShopVoucherEntry[] Lines, ShopVoucherFinding? Finding = null,
     ShopVoucherFundSource? FundSource = null, ShopVoucherDocument[]? Documents = null);
 public sealed record ShopVoucherPage(int PageIndex, int PageSize, long Total, ShopVoucherHeader[] Items);

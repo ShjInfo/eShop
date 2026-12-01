@@ -2,6 +2,7 @@ function initializeJournalEvidence(form, tbody) {
     const dialog = form.querySelector('[data-evidence-dialog]');
     if (!dialog) return;
     const shop = form.hasAttribute('data-shop-voucher-evidence');
+    const voucherOpener = form.querySelector('[data-evidence-voucher-open]');
     const summaryLabel = shop ? '摘要' : '款项备注';
     const get = name => dialog.querySelector(`[data-evidence-${name}]`);
     const common = '00000000-0000-0000-0000-000000000000';
@@ -34,7 +35,8 @@ function initializeJournalEvidence(form, tbody) {
     }
 
     function visibleFiles(row) {
-        const scope = rowKey(row).value;
+        const scope = row ? rowKey(row).value : common;
+        if (shop) return Array.from(files.values()).filter(item => item.scope === scope);
         return Array.from(files.values()).filter(item => item.scope === common || item.scope === scope);
     }
 
@@ -54,6 +56,13 @@ function initializeJournalEvidence(form, tbody) {
             badge.hidden = count === 0;
             button.setAttribute('aria-label', `第${index + 1}行凭据，${count}份`);
         });
+        if (voucherOpener) {
+            const count = visibleFiles(null).length;
+            const badge = voucherOpener.querySelector('[data-evidence-count]');
+            badge.textContent = count;
+            badge.hidden = count === 0;
+            voucherOpener.setAttribute('aria-label', `整张凭证附件，${count}份`);
+        }
     }
 
     function render() {
@@ -85,6 +94,7 @@ function initializeJournalEvidence(form, tbody) {
         get('actions').hidden = !selected;
         get('recognize').hidden = !isImage;
         review.hidden = !selected?.text;
+        get('accept').hidden = !activeRow;
         get('text').value = selected?.text || '';
         get('editor').hidden = true;
     }
@@ -100,8 +110,7 @@ function initializeJournalEvidence(form, tbody) {
             replace = null;
             return;
         }
-        const key = rowKey(activeRow);
-        const scope = replace?.scope ?? (get('scope').value === 'voucher' ? common : (key.value || (key.value = id())));
+        const scope = replace?.scope ?? newScope(get('scope').value === 'voucher');
         if (replace) clearUrl(replace);
         if (replace?.id === 'legacy') {
             removed.add('legacy');
@@ -124,7 +133,14 @@ function initializeJournalEvidence(form, tbody) {
 
     const listSelection = () => get('list').querySelector('[aria-pressed="true"]');
 
+    function newScope(wholeVoucher) {
+        if (wholeVoucher) return common;
+        const key = rowKey(activeRow);
+        return key.value || (key.value = id());
+    }
+
     function clearUnusedKey(row) {
+        if (!row) return;
         const key = rowKey(row);
         if (!Array.from(files.values()).some(item => item.scope === key.value)) key.value = '';
     }
@@ -138,10 +154,9 @@ function initializeJournalEvidence(form, tbody) {
             field.focus();
             return;
         }
-        const key = rowKey(activeRow);
-        const wholeVoucher = get('edit-scope').value === 'voucher';
+        const wholeVoucher = shop ? !activeRow : get('edit-scope').value === 'voucher';
         const name = base + (item.name.match(/\.[^.]+$/)?.[0] || '');
-        if (name === item.name && item.scope === (wholeVoucher ? common : key.value)) {
+        if (name === item.name && item.scope === (wholeVoucher ? common : rowKey(activeRow).value)) {
             get('editor').hidden = true;
             get('edit').focus();
             return;
@@ -165,7 +180,7 @@ function initializeJournalEvidence(form, tbody) {
             if (!dialog.open || selected !== item || controller.signal.aborted) return;
             clearUrl(item);
             const file = new File([content], name, { type: content.type });
-            const scope = wholeVoucher ? common : (key.value || (key.value = id()));
+            const scope = newScope(wholeVoucher);
             if (item.id === 'legacy') {
                 files.delete(item.id);
                 removed.add('legacy');
@@ -289,8 +304,10 @@ function initializeJournalEvidence(form, tbody) {
         activeRow = opener.closest('[data-voucher-line]');
         selected = null;
         replace = null;
-        get('scope').value = shop ? 'voucher' : 'line';
-        get('context').textContent = `第 ${Array.from(tbody.rows).indexOf(activeRow) + 1} 行 · ${shop ? '整张凭证' : '本分录与整张凭证'}`;
+        get('scope').value = activeRow ? 'line' : 'voucher';
+        get('context').textContent = activeRow
+            ? `第 ${Array.from(tbody.rows).indexOf(activeRow) + 1} 行 · ${shop ? '本分录' : '本分录与整张凭证'}`
+            : '整张凭证';
         status.textContent = '';
         render();
         dialog.showModal();
@@ -301,7 +318,7 @@ function initializeJournalEvidence(form, tbody) {
         recognition?.abort();
         edition?.abort();
         get('recognize').disabled = false;
-        activeRow?.querySelector('[data-evidence-open]').focus({ preventScroll: true });
+        (activeRow?.querySelector('[data-evidence-open]') ?? voucherOpener)?.focus({ preventScroll: true });
     });
     form.addEventListener('submit', event => {
         if (dialog.open) event.preventDefault();
@@ -371,6 +388,7 @@ function initializeJournalEvidence(form, tbody) {
     get('recognize').addEventListener('click', recognize);
     get('text').addEventListener('input', event => { selected.text = event.target.value; });
     get('accept').addEventListener('click', () => {
+        if (!activeRow) return;
         const note = activeRow.querySelector('[data-voucher-summary]');
         const value = get('text').value.trim().replace(/\s+/g, ' ');
         if (!value || value.length > note.maxLength) {
@@ -383,9 +401,11 @@ function initializeJournalEvidence(form, tbody) {
     });
     form.addEventListener('formdata', event => {
         updateBadges();
+        const lineNumbers = shop ? new Map(Array.from(tbody.rows, (row, index) => [rowKey(row).value, index + 1])) : null;
         for (const item of files.values()) {
             if (!item.file) continue;
-            event.formData.append('EvidenceUpload', `${item.id}:${item.scope}`);
+            const scope = lineNumbers && item.scope !== common ? lineNumbers.get(item.scope) : item.scope;
+            event.formData.append('EvidenceUpload', `${item.id}:${scope}`);
             event.formData.append(`EvidenceUpload-${item.id}`, item.file);
         }
         for (const key of removed) {

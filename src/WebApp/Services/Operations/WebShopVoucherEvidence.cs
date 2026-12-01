@@ -35,7 +35,7 @@ internal static class WebShopVoucherEvidence
         catch (FormatException error) { return Results.Problem(error.Message, statusCode: 400); }
     }
 
-    internal static async Task<ShopVoucherDocumentUpload[]> ReadDocumentsAsync(IFormCollection form, CancellationToken ct)
+    internal static async Task<ShopVoucherDocumentUpload[]> ReadDocumentsAsync(IFormCollection form, int lineCount, CancellationToken ct)
     {
         if (form["EvidenceUpload"].Count > 5) throw new FormatException("每张凭证最多附 5 份原单资料。");
         var keys = new HashSet<Guid>();
@@ -44,9 +44,17 @@ internal static class WebShopVoucherEvidence
         {
             var parts = entry?.Split(':');
             if (parts is not { Length: 2 } || !Guid.TryParse(parts[0], out var key) || key == Guid.Empty ||
-                !Guid.TryParse(parts[1], out var scope) || scope != Guid.Empty || !keys.Add(key))
+                !keys.Add(key))
                 throw new FormatException("原单资料编号或归属无效。");
-            documents.Add(await ReadFileAsync(key, form.Files.GetFile($"EvidenceUpload-{key:D}"), ct));
+            int? lineNo = null;
+            if (parts[1] != Guid.Empty.ToString("D"))
+            {
+                if (!int.TryParse(parts[1], out var line) || line < 1 || line > lineCount)
+                    throw new FormatException("附件所属分录不存在。");
+                lineNo = line;
+            }
+            var document = await ReadFileAsync(key, form.Files.GetFile($"EvidenceUpload-{key:D}"), ct);
+            documents.Add(document with { LineNo = lineNo });
         }
         return documents.ToArray();
     }

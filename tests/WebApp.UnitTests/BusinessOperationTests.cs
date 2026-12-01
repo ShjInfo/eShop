@@ -19,6 +19,7 @@ public sealed class BusinessOperationTests
         Assert.Contains("action=\"/operations/work/vouchers/review\"", page);
         Assert.Contains("data-voucher-accounts", page);
         Assert.Contains("data-evidence-open", page);
+        Assert.Contains("data-evidence-voucher-open", page);
         Assert.Contains("采用为摘要", page);
         Assert.DoesNotContain("银行账户</th>", page);
         Assert.IsEmpty(host.Backend.Commerce.OperationWrites);
@@ -41,15 +42,19 @@ public sealed class BusinessOperationTests
         fields["body.lines.0.debit"] = fields["body.lines.1.credit"] = "10";
         fields["body.lines.0.credit"] = fields["body.lines.1.debit"] = "";
         var key = Guid.NewGuid();
-        fields["EvidenceUpload"] = $"{key}:{Guid.Empty}";
+        var commonKey = Guid.NewGuid();
+        fields["EvidenceUpload"] = $"{key}:1";
         using var body = new MultipartFormDataContent();
         foreach (var (name, value) in fields) body.Add(new StringContent(value), name);
+        body.Add(new StringContent($"{commonKey}:{Guid.Empty}"), "EvidenceUpload");
         var data = "%PDF-test"u8.ToArray();
         body.Add(new ByteArrayContent(data), $"EvidenceUpload-{key}", "fixture.pdf");
+        body.Add(new ByteArrayContent(data), $"EvidenceUpload-{commonKey}", "voucher.pdf");
         using var review = await browser.SendAsync(new(HttpMethod.Post, "https://web.test/operations/work/vouchers/review") { Content = body });
         var reviewHtml = WebUtility.HtmlDecode(await review.Content.ReadAsStringAsync());
         Assert.AreEqual(HttpStatusCode.OK, review.StatusCode, Regex.Match(reviewHtml, "role=\"alert\"[^>]*>([^<]+)").Groups[1].Value);
-        Assert.Contains("fixture.pdf", reviewHtml);
+        Assert.Contains("第 1 行 · fixture.pdf", reviewHtml);
+        Assert.Contains("整张凭证 · voucher.pdf", reviewHtml);
         Assert.IsEmpty(host.Backend.Commerce.OperationWrites);
         var confirm = Fields(reviewHtml, "/operations/work/vouchers/execute");
         confirm["Confirmed"] = "true";
@@ -59,6 +64,8 @@ public sealed class BusinessOperationTests
         Assert.AreEqual(10, write.Shop);
         var document = write.Body!["documents"]![0]!;
         Assert.AreEqual(key.ToString(), document["documentKey"]!.ToString());
+        Assert.AreEqual(1, document["lineNo"]!.GetValue<int>());
+        Assert.IsNull(write.Body["documents"]![1]!["lineNo"]);
         Assert.AreEqual(Convert.ToBase64String(data), document["data"]!.ToString());
         Assert.AreEqual("隔离回单", write.Body["lines"]![0]!["summary"]!.ToString());
         Assert.AreEqual(0m, write.Body["lines"]![0]!["credit"]!.GetValue<decimal>());

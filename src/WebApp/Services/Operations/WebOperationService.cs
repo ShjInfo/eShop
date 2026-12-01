@@ -91,7 +91,7 @@ public sealed class WebOperationService(WebWorkspaceContext workspace,WebStoreCo
         var body=action.Body is null?new JsonObject():WebOperationFields.Bind(Schema(action,scope),JsonNode.Parse(intent.Body)!.AsObject(),form);
         if(action.Body==typeof(eShop.Shop.API.ShopVoucherDraft))
         {
-            var documents=await WebShopVoucherEvidence.ReadDocumentsAsync(form,accessor.HttpContext!.RequestAborted);
+            var documents=await WebShopVoucherEvidence.ReadDocumentsAsync(form,(body["lines"] as JsonArray)?.Count??0,accessor.HttpContext!.RequestAborted);
             if(documents.Length>0)body["documents"]=JsonSerializer.SerializeToNode(documents,WebOperationFields.Json);
         }
         if(action.Body is not null){var typed=JsonSerializer.Deserialize(body.ToJsonString(),action.Body,WebOperationFields.Json)??throw new FormatException("业务请求不完整。");body=JsonSerializer.SerializeToNode(typed,action.Body,WebOperationFields.Json)!.AsObject();}
