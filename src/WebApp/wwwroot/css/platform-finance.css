@@ -1,0 +1,40 @@
+/* 平台财务共用布局（全局加载）：工作台、六个子页、维护首页摘要与维护首页共用。
+   作用域样式只匹配 owning 组件渲染的元素，子页无自有 .razor.css 时页面级规则失配，故共用样式放全局。
+   工作台专属布局见 PlatformFinance.razor.css。 */
+.platform-finance { font-size: .875rem; }
+.platform-finance h2 { font-size: 1rem; font-weight: 400; }
+.platform-finance h3 { font-size: .875rem; }
+.platform-finance section section { margin-top: 24px; }
+.platform-finance .finance-step {
+    margin-block: 16px;
+    padding: 12px 16px;
+    border: 1px solid #dbe4e0;
+    border-radius: .5rem;
+    scroll-margin-block-start: 5.25rem;
+}
+.finance-step h3 { margin: 0 0 .5rem; }
+.finance-step p { margin-block: .5rem; }
+.finance-step .operation-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem .75rem;
+    margin-block-start: .5rem;
+}
+.finance-step summary { cursor: pointer; }
+.finance-opening-step #platform-opening { margin: 0; padding: 0; border: 0; box-shadow: none; scroll-margin-block-start: 5.25rem; }
+.finance-opening-step fieldset { min-width: 0; margin: 0 0 .875rem; padding: .75rem; border: 1px solid #dbe4e0; }
+.finance-opening-step legend { font-weight: 600; }
+.finance-controls, .finance-controls form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.finance-controls input { padding: 6px; font: inherit; }
+.finance-totals { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 12px; border: 1px solid #cbdacf; background: #eff6f2; font-size: 14px; }
+.finance-totals dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.finance-scroll, .platform-finance .center-scroll { max-width: 100%; overflow-x: auto; }
+.platform-finance table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.platform-finance :is(th,td) { padding: 8px; border-bottom: 1px solid #dbe4e0; white-space: nowrap; text-align: right; }
+.platform-finance tr > :first-child { text-align: left; }
+.platform-finance tfoot { background: #eff6f2; font-size: 14px; font-weight: 700; }
+.platform-finance nav { margin-top: 10px; }
+.platform-finance .center-check { background: #eff6f2; font-size: 14px; font-weight: 700; border: 1px solid #cbdacf; padding: 10px 12px; }
+#headquarters-expenses { scroll-margin-block-start: 5.25rem; }
+#headquarters-expenses h4 { font-size: .875rem; }

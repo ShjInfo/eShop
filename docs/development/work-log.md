@@ -197,3 +197,11 @@
 - 复验：浏览器脚本测量首页 `finance-totals` 为 flex/wrap、背景 rgb(239,246,242)，组件 scope 属性在位；工作台结论横幅浅绿圆角、三组指标卡片横排、待办「待确认工具费 2 家」带处理入口、六个编号流程卡片、页尾「所选月份暂无凭证」空态均实点通过；对账子页空态文案正常。全程只读，未提交财务表单。
 - 回归：网页全量 161/161 通过（独立产物目录构建，直接运行测试程序集）。
 - 状态：已完成。样式修正提交 `830f3b3`；临时构建目录与截图保留本地、不入库。
+
+## WK-20261201-15 · 平台财务六个二级子页布局查验与调整
+
+- 日期：2026-12-01。用户要求对根菜单「平台财务」下二级菜单对应的右侧主页面做布局查验，不规整的调整。
+- 查验：结构调查确认六个子页（建账与期初、收费与出账、收款与核销、支出与责任中心、对账与凭证、月结与账本）均无自有 .razor.css，元素不带 scope 属性，工作台页级作用域样式在子页全部失配：统计竖排无框、表格无行线、步骤框无边框、控件行竖排。收费与出账页主体在自有样式的子组件内，基本自足。
+- 调整：新建全局 `wwwroot/css/platform-finance.css` 承载共用布局（字号、分区间距、finance-step/controls/totals、表格行线与表尾、center-scroll/center-check、锚点留白），在 App.razor 头部全局引用（?v=1）；`PlatformFinance.razor.css` 收敛为工作台专属（::deep）；`PlatformFinanceSummary.razor.css` 仅留组件标题字号。不改任何业务标记与后端。
+- 验证：实例重建重启（0 警告 0 错误）后浏览器逐页脚本测量：books 步骤框 border 1px/padding 12px 16px；billing、expenses 表格 collapse/行线 1px；receipts、expenses、reconciliation、close 控件行 flex；reconciliation、close 统计框 flex＋浅绿背景。截图目视 books 三步骤卡片、expenses 核对结论条与带行线汇总表（合计行浅绿加粗）、reconciliation 横排统计框均规整。网页全量 161/161 通过。首轮浏览器查验曾遇连接中断，重试后完成，未影响结论。
+- 状态：已完成。实施提交号见状态表后补记；临时构建目录与截图保留本地、不入库。
