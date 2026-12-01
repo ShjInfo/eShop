@@ -34,6 +34,8 @@ public sealed class MaintenanceView : ContentPageBase
             if(!shell.CanMaintain){_body.Add(BusinessPageTypography.Body("当前账号没有维护权限。"));return;}
             if(shell.IsPlatformAdmin)
             {
+                _body.Add(Open("平台财务 · 总部支出凭证","PlatformExpenses"));
+                _body.Add(Open("小区财务 · 汇总","PlatformExpenses?scope=community"));
                 var report=new PlatformFeeReportView(_service,ct,()=>_active&&_customers.IsCurrent(account));
                 _body.Add(report);
                 _body.Add(BusinessPageTypography.Body("管理平台店铺、客户、系统设置及小区团长任命。"));
@@ -43,6 +45,7 @@ public sealed class MaintenanceView : ContentPageBase
             }
             else
             {
+                _body.Add(Open("小区财务 · 已付支出凭证","PlatformExpenses?scope=community"));
                 var snapshot=await _service.CommunityAsync<CommunitySnapshot>("",ct);
                 ct.ThrowIfCancellationRequested();if(!_customers.IsCurrent(account))return;
                 _body.Add(BusinessPageTypography.Body("作为平台在本小区的全权代表，办理辖区店铺、客户及其他平台事务。"));

@@ -263,6 +263,7 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddTransient<FinancialAdvisorWorkspaceView>();
         mauiAppBuilder.Services.AddTransient<CommunityCaptainWorkspaceView>();
         mauiAppBuilder.Services.AddTransient<MaintenanceView>();
+        mauiAppBuilder.Services.AddTransient<PlatformExpensesView>();
         mauiAppBuilder.Services.AddTransient<CommunityServiceView>();
         mauiAppBuilder.Services.AddTransient<FinancialAdvisorDirectoryView>();
         mauiAppBuilder.Services.AddTransient<LedgerRecognitionRulesPage>();

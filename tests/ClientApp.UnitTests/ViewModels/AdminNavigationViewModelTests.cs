@@ -4,6 +4,23 @@ namespace ClientApp.UnitTests.ViewModels;
 public class AdminNavigationViewModelTests
 {
     [TestMethod]
+    public void FinanceEntriesFollowMaintenanceRole()
+    {
+        var menu = new AdminNavigationViewModel();
+        menu.ConfigureAccess(platform: true, shop: false);
+        Assert.AreEqual("PlatformExpenses", menu.Select("platform-expenses")?.Route);
+        Assert.AreEqual("PlatformExpenses?scope=community", menu.Select("community-expenses")?.Route);
+
+        menu.ConfigureAccess(platform: false, shop: false, captain: true);
+        Assert.IsNull(menu.Select("platform-expenses"));
+        Assert.AreEqual("PlatformExpenses?scope=community", menu.Select("community-expenses")?.Route);
+
+        menu.ConfigureAccess(platform: false, shop: true);
+        Assert.IsNull(menu.Select("platform-expenses"));
+        Assert.IsNull(menu.Select("community-expenses"));
+    }
+
+    [TestMethod]
     public void OperationsStartsAtHomeAndRetainsLegacyEditors()
     {
         var vm=new AdminNavigationViewModel();
@@ -162,7 +179,7 @@ public class AdminNavigationViewModelTests
         var vm=new AdminNavigationViewModel();vm.ConfigureAccess(true,false);
         var group=vm.MenuItems.Single(x=>x.Key==AdminNavigationViewModel.CommunityGroupKey);
         Assert.AreEqual("小区管理",group.Title);Assert.IsTrue(group.IsGroupHeader);
-        CollectionAssert.AreEqual(new[]{"小区列表","增加小区","团长任命","店铺归属"},group.Children.Select(x=>x.Title).ToArray());
+        CollectionAssert.AreEqual(new[]{"小区财务","小区列表","增加小区","团长任命","店铺归属"},group.Children.Select(x=>x.Title).ToArray());
         Assert.IsFalse(vm.MenuItems.Any(x=>x.Key=="community-districts"));
         vm.ToggleCommunityGroup();Assert.IsFalse(group.HasVisibleChildren);
         vm.SetCurrentSection("community-composition");Assert.IsTrue(group.HasActiveChild);Assert.IsTrue(group.HasVisibleChildren);
@@ -176,12 +193,12 @@ public class AdminNavigationViewModelTests
         var vm=new AdminNavigationViewModel();vm.ConfigureAccess(true,false);
         var group=vm.MenuItems.Single(x=>x.Key==AdminNavigationViewModel.SystemMaintenanceGroupKey);
         Assert.AreEqual("系统维护",group.Title);Assert.IsTrue(group.IsGroupHeader);
-        CollectionAssert.AreEqual(new[]{"activities","logs","currencies","message-settings","festival-calendar","financial-advisors","ledger-recognition-rules","help-center"},group.Children.Select(x=>x.Key).ToArray());
+        CollectionAssert.AreEqual(new[]{"activities","logs","currencies","message-settings","festival-calendar","financial-advisors","platform-expenses","ledger-recognition-rules","help-center"},group.Children.Select(x=>x.Key).ToArray());
         Assert.IsFalse(vm.MenuItems.Any(x=>x.Key is "activities" or "logs" or "message-settings"));
         Assert.IsTrue(group.HasActiveChild);
         vm.ToggleSystemMaintenanceGroup();Assert.IsFalse(group.HasVisibleChildren);Assert.AreEqual("logs",vm.SelectedKey);
         vm.SearchText="私信";Assert.AreEqual("message-settings",group.Children.Single().Key);
-        vm.SearchText="系统维护";Assert.HasCount(8,group.Children);
+        vm.SearchText="系统维护";Assert.HasCount(9,group.Children);
         vm.SearchText="";Assert.IsFalse(group.HasVisibleChildren);
         vm.SetCurrentSection("activities");Assert.IsTrue(vm.IsSystemMaintenanceGroupExpanded);
         Assert.IsTrue(group.Children.Single(x=>x.Key=="activities").IsSelected);

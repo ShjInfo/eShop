@@ -149,6 +149,7 @@ public partial class AppShell : Shell
         Routing.RegisterRoute("ShopFinancialServices", typeof(ShopFinancialServicesView));
         Routing.RegisterRoute("FinancialAdvisorWorkspace", typeof(FinancialAdvisorWorkspaceView));
         Routing.RegisterRoute("CommunityCaptainWorkspace", typeof(CommunityCaptainWorkspaceView));
+        Routing.RegisterRoute("PlatformExpenses", typeof(PlatformExpensesView));
         Routing.RegisterRoute("CommunityService", typeof(CommunityServiceView));
         Routing.RegisterRoute("FinancialAdvisorDirectory", typeof(FinancialAdvisorDirectoryView));
         Routing.RegisterRoute("LedgerRecognitionRules", typeof(LedgerRecognitionRulesPage));
