@@ -32,3 +32,5 @@
 .platform-finance tr > :first-child { text-align: left; }
 .platform-finance tfoot { background: #eff6f2; font-size: 14px; font-weight: 700; }
 .platform-finance nav { margin-top: 10px; }
+#headquarters-expenses { scroll-margin-block-start: 5.25rem; }
+#headquarters-expenses h4 { font-size: .875rem; }

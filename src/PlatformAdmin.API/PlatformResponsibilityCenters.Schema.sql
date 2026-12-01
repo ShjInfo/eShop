@@ -100,3 +100,7 @@ SELECT COALESCE(e.district_id::text,CASE WHEN e.headquarters THEN 'hq' ELSE 'una
     date_trunc('month',e.posting_date)::date,e.posting_date,leg.code,leg.debit,leg.credit
 FROM platform_finance.operating_expense e
 CROSS JOIN LATERAL (VALUES ('6602',e.amount,0::numeric),('1002',0::numeric,e.amount)) leg(code,debit,credit);
+ALTER TABLE platform_finance.bank_account ADD COLUMN IF NOT EXISTS district_id uuid REFERENCES community.district(id);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_platform_bank_scope_label
+    ON platform_finance.bank_account(district_id,label) NULLS NOT DISTINCT;
+ALTER TABLE platform_finance.bank_account DROP CONSTRAINT IF EXISTS bank_account_label_key;

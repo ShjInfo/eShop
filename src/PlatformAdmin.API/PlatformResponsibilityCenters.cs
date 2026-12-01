@@ -10,12 +10,16 @@ namespace eShop.PlatformAdmin.API;
 internal static class PlatformResponsibilityCenters
 {
     private sealed record ExpenseSnapshot(Guid? DistrictId, bool Headquarters, DateOnly PostingDate, string Description, decimal Amount);
+    private sealed record DistrictBankRow(Guid DistrictId, long Id, string Label);
 
     internal static void MapPlatformResponsibilityCenters(this WebApplication app)
     {
         var routes = app.MapGroup("/api/platform/responsibility-centers").RequireAuthorization();
         routes.MapGet("", ReadAsync);
-        routes.MapPost("/expenses", RecordExpenseAsync).RequireAuthorization("PlatformAdmin");
+        routes.MapPost("/expenses", RecordDistrictExpenseAsync);
+        routes.MapPost("/{districtId:guid}/bank-accounts", RegisterDistrictBankAsync);
+        routes.MapGet("/expenses/headquarters", ReadHeadquartersExpensesAsync).RequireAuthorization("PlatformAdmin");
+        routes.MapPost("/expenses/headquarters", RecordHeadquartersExpenseAsync).RequireAuthorization("PlatformAdmin");
     }
 
     private static async Task<IResult> ReadAsync(string? month, HttpContext http, IAuthorizationService authorization,
@@ -23,8 +27,7 @@ internal static class PlatformResponsibilityCenters
     {
         http.Response.Headers.CacheControl = "no-store";
         if (!PlatformFeeReports.TryMonth(month, out var period)) return PlatformFeeReports.InvalidMonth();
-        if (!GovernanceAccess.Registered(http.User) || !Guid.TryParse(http.User.FindFirst("global_person_id")?.Value, out var actor))
-            return Results.Forbid();
+        if (RegisteredActor(http) is not { } actor) return Results.Forbid();
         var admin = (await authorization.AuthorizeAsync(http.User, null, "PlatformAdmin")).Succeeded
             && await PlatformFeeReports.ActorAsync(http, repository, ct) is not null;
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
@@ -36,40 +39,116 @@ internal static class PlatformResponsibilityCenters
         if (!admin && centers.Length == 0) return Results.Forbid();
         PlatformResponsibilityReconciliation? control = null;
         PlatformFeeBankAccount[] banks = [];
-        PlatformExpenseRow[] expenses = [];
         if (admin)
         {
             using var rows = await db.QueryMultipleAsync(new CommandDefinition(ControlSql, args, tx, cancellationToken: ct));
             control = await rows.ReadSingleAsync<PlatformResponsibilityReconciliation>();
             banks = (await rows.ReadAsync<PlatformFeeBankAccount>()).ToArray();
-            expenses = (await rows.ReadAsync<PlatformExpenseRow>()).ToArray();
         }
+        var districts = (await db.QueryAsync<Guid>(new CommandDefinition("""
+            SELECT d.id FROM community.district d
+            JOIN dbo.person p ON p.personguid=@actor AND p.active AND NOT p.deleted
+            WHERE (d.document->>'active')::boolean AND d.document->>'captainId'=@actor::text
+            """, args, tx, cancellationToken: ct))).ToArray();
+        var districtBanks = (await db.QueryAsync<DistrictBankRow>(new CommandDefinition("""
+            SELECT district_id DistrictId,id,label FROM platform_finance.bank_account
+            WHERE account_set_id=1 AND district_id=ANY(@districts) ORDER BY id
+            """, new { districts }, tx, cancellationToken: ct))).ToLookup(b => b.DistrictId);
+        var expenses = (await db.QueryAsync<PlatformExpenseRow>(new CommandDefinition(ExpenseRowsSql + """
+             AND (@admin OR e.district_id=ANY(@districts))
+            ORDER BY e.posting_date DESC,e.id DESC LIMIT 50;
+            """, new { admin, districts, args.period, args.next }, tx, cancellationToken: ct))).ToArray();
         await tx.CommitAsync(ct);
         return Results.Ok(new PlatformResponsibilityReport(period.ToString("yyyy-MM", CultureInfo.InvariantCulture),
-            centers, control, banks, expenses));
+            centers, control, banks, expenses)
+        {
+            DistrictExpenseScopes = districts.Select(id => new PlatformDistrictExpenseScope(id,
+                districtBanks[id].Select(b => new PlatformFeeBankAccount(b.Id, b.Label)).ToArray())).ToArray()
+        });
     }
 
-    private static async Task<IResult> RecordExpenseAsync(PlatformExpenseInput input, HttpContext http,
+    private static async Task<IResult> ReadHeadquartersExpensesAsync(string? month, HttpContext http,
         PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
     {
-        if (await PlatformFeeReports.ActorAsync(http, repository, ct) is not { } actor) return Results.Forbid();
+        http.Response.Headers.CacheControl = "no-store";
+        if (await PlatformFeeReports.ActorAsync(http, repository, ct) is null) return Results.Forbid();
+        if (!PlatformFeeReports.TryMonth(month, out var period)) return PlatformFeeReports.InvalidMonth();
+        await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
+        await db.OpenAsync(ct);
+        await using var tx = await db.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        using var rows = await db.QueryMultipleAsync(new CommandDefinition("""
+            SELECT COALESCE(sum(amount),0) FROM platform_finance.operating_expense
+            WHERE headquarters AND posting_date>=@period AND posting_date<@next;
+            """ + "\n" + ExpenseRowsSql + """
+             AND e.headquarters ORDER BY e.posting_date DESC,e.id DESC LIMIT 50;
+            """, new { period, next = period.AddMonths(1) }, tx, cancellationToken: ct));
+        var book = new PlatformExpenseBook(await rows.ReadSingleAsync<decimal>(),
+            (await rows.ReadAsync<PlatformExpenseRow>()).ToArray());
+        await tx.CommitAsync(ct);
+        return Results.Ok(book);
+    }
+
+    private static Guid? RegisteredActor(HttpContext http) =>
+        GovernanceAccess.Registered(http.User) && Guid.TryParse(http.User.FindFirst("global_person_id")?.Value, out var actor)
+            ? actor : null;
+
+    private static async Task<bool> CanRecordDistrictAsync(NpgsqlConnection db, NpgsqlTransaction tx,
+        Guid districtId, Guid actor, CancellationToken ct) =>
+        await db.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+            SELECT d.id FROM community.district d
+            JOIN dbo.person p ON p.personguid=@actor AND p.active AND NOT p.deleted
+            WHERE d.id=@districtId AND (d.document->>'active')::boolean AND d.document->>'captainId'=@actor::text
+            FOR SHARE OF d,p
+            """, new { districtId, actor }, tx, cancellationToken: ct)) == districtId;
+
+    private static async Task<IResult> RegisterDistrictBankAsync(Guid districtId, PlatformDistrictBankInput input,
+        HttpContext http, IConfiguration config, CancellationToken ct)
+    {
+        if (RegisteredActor(http) is not { } actor) return Results.Forbid();
+        var label = input.Label?.Trim() ?? "";
+        if (label.Length is < 1 or > 80) return Results.BadRequest(new { detail = "请填写本区实际付款账户简称，最多 80 字。" });
+        await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
+        await db.OpenAsync(ct);
+        await using var tx = await db.BeginTransactionAsync(ct);
+        if (!await CanRecordDistrictAsync(db, tx, districtId, actor, ct)) return Results.Forbid();
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO platform_finance.bank_account(district_id,label,registered_by)
+            VALUES(@districtId,@label,@actor) ON CONFLICT (district_id,label) DO NOTHING
+            """, new { districtId, label, actor }, tx, cancellationToken: ct));
+        await tx.CommitAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> RecordHeadquartersExpenseAsync(PlatformExpenseInput input, HttpContext http,
+        PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
+    {
+        if (input.CenterKey != "hq" || await PlatformFeeReports.ActorAsync(http, repository, ct) is not { } actor)
+            return Results.Forbid();
+        return await RecordExpenseAsync(input, null, actor, config, ct);
+    }
+
+    private static async Task<IResult> RecordDistrictExpenseAsync(PlatformExpenseInput input, HttpContext http,
+        IConfiguration config, CancellationToken ct)
+    {
+        if (RegisteredActor(http) is not { } actor || !Guid.TryParse(input.CenterKey, out var districtId) || districtId == Guid.Empty)
+            return Results.Forbid();
+        return await RecordExpenseAsync(input, districtId, actor, config, ct);
+    }
+
+    private static async Task<IResult> RecordExpenseAsync(PlatformExpenseInput input, Guid? districtId, Guid actor,
+        IConfiguration config, CancellationToken ct)
+    {
         var reference = input.Reference?.Trim() ?? "";
         var description = input.Description?.Trim() ?? "";
         if (reference.Length is < 1 or > 200 || description.Length is < 1 or > 300 || input.Amount <= 0
             || input.Amount >= 100000000000000000000m || decimal.Round(input.Amount, 2) != input.Amount
             || input.BankAccountId <= 0 || input.PostingDate.Year < 2000 || input.PostingDate > PlatformFeeReports.Today())
             return Results.BadRequest(new { detail = "请填写已支付支出的日期、实际账户、流水编号、用途和金额。" });
-        var headquarters = input.CenterKey == "hq";
-        Guid? districtId = null;
-        if (!headquarters && input.CenterKey != "unassigned")
-        {
-            if (!Guid.TryParse(input.CenterKey, out var district) || district == Guid.Empty)
-                return Results.BadRequest(new { detail = "请选择有效的责任中心。" });
-            districtId = district;
-        }
+        var headquarters = districtId is null;
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
         await db.OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(ct);
+        if (districtId is { } district && !await CanRecordDistrictAsync(db, tx, district, actor, ct)) return Results.Forbid();
         var args = new { districtId, headquarters, input.PostingDate, input.BankAccountId, reference, description, input.Amount, actor };
         CommandDefinition Cmd(string sql) => new(sql, args, tx, cancellationToken: ct);
         var expected = new ExpenseSnapshot(districtId, headquarters, input.PostingDate, description, input.Amount);
@@ -77,14 +156,13 @@ internal static class PlatformResponsibilityCenters
             SELECT district_id DistrictId,headquarters,posting_date PostingDate,description,amount
             FROM platform_finance.operating_expense WHERE bank_account_id=@BankAccountId AND reference=@reference;
             """;
+        if (!await db.ExecuteScalarAsync<bool>(Cmd("""
+            SELECT EXISTS(SELECT 1 FROM platform_finance.bank_account WHERE id=@BankAccountId AND account_set_id=1
+                AND district_id IS NOT DISTINCT FROM @districtId);
+            """)))
+            return Results.Conflict(new { detail = "付款账户不属于当前核算单位或已不可用，请重新选择。" });
         var existing = await db.QuerySingleOrDefaultAsync<ExpenseSnapshot>(Cmd(replaySql));
         if (existing is not null) return Replay(existing, expected);
-        if (!await db.ExecuteScalarAsync<bool>(Cmd("""
-            SELECT EXISTS(SELECT 1 FROM platform_finance.bank_account WHERE id=@BankAccountId AND account_set_id=1)
-                AND (@districtId IS NULL OR EXISTS(SELECT 1 FROM community.district
-                    WHERE id=@districtId AND (document->>'active')::boolean));
-            """)))
-            return Results.Conflict(new { detail = "银行账户或小区已不可用，请刷新后重新核对。" });
         var inserted = await db.ExecuteAsync(Cmd("""
             INSERT INTO platform_finance.operating_expense(district_id,headquarters,posting_date,bank_account_id,reference,description,amount,actor)
             VALUES(@districtId,@headquarters,@PostingDate,@BankAccountId,@reference,@description,@Amount,@actor)
@@ -156,11 +234,13 @@ internal static class PlatformResponsibilityCenters
             COALESCE(sum(Debit),0) Debit,COALESCE(sum(Credit),0) Credit,
             COALESCE(sum(Credit) FILTER (WHERE account_code='1002'),0) BankOut
         FROM posted;
-        SELECT id,label FROM platform_finance.bank_account WHERE account_set_id=1 ORDER BY id;
+        SELECT id,label FROM platform_finance.bank_account WHERE account_set_id=1 AND district_id IS NULL ORDER BY id;
+        """;
+
+    private const string ExpenseRowsSql = """
         SELECT e.id,COALESCE(d.document->>'name',CASE WHEN e.headquarters THEN '总部' ELSE '未归属' END) CenterName,
             e.posting_date PostingDate,b.label BankLabel,e.reference,e.description,e.amount
         FROM platform_finance.operating_expense e JOIN platform_finance.bank_account b ON b.id=e.bank_account_id
         LEFT JOIN community.district d ON d.id=e.district_id WHERE e.posting_date>=@period AND e.posting_date<@next
-        ORDER BY e.posting_date DESC,e.id DESC LIMIT 50;
         """;
 }

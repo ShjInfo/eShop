@@ -8,3 +8,6 @@
 .center-finance tr > :first-child { text-align: left; }
 .center-finance tfoot, .center-check { background: #eff6f2; font-size: 14px; font-weight: 700; }
 .center-check { border: 1px solid #cbdacf; padding: 10px 12px; }
+#expenses { scroll-margin-block-start: 5.25rem; }
+.center-expense-entry { margin-block: 1rem; padding: .75rem; border: 1px solid #dbe4e0; border-radius: .5rem; }
+.center-expense-entry h4 { font-size: .875rem; margin: 0 0 .5rem; }

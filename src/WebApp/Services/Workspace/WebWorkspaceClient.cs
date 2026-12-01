@@ -56,6 +56,10 @@ public sealed class WebWorkspaceClient(IHttpClientFactory clients)
         GetAsync<eShop.PlatformBilling.PlatformResponsibilityReport>("WebPlatform",
             $"api/platform/responsibility-centers?month={Uri.EscapeDataString(month ?? "")}", token, ct);
 
+    public Task<eShop.PlatformBilling.PlatformExpenseBook> PlatformHeadquartersExpensesAsync(string month, string token, CancellationToken ct) =>
+        GetAsync<eShop.PlatformBilling.PlatformExpenseBook>("WebPlatform",
+            $"api/platform/responsibility-centers/expenses/headquarters?month={Uri.EscapeDataString(month)}", token, ct);
+
     public Task<eShop.PlatformBilling.PlatformFeeAccountingReport> PlatformFeeAccountingAsync(string? month, int? shopId,
         int page, string token, CancellationToken ct) =>
         GetAsync<eShop.PlatformBilling.PlatformFeeAccountingReport>("WebPlatform",

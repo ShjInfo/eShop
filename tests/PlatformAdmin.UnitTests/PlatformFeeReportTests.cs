@@ -226,22 +226,83 @@ public sealed partial class ShopApplicationTests
 
             const string centersUrl = "/api/platform/responsibility-centers";
             var expenseUrl = centersUrl + "/expenses";
+            var hqExpenseUrl = expenseUrl + "/headquarters";
+            var districtBankUrl = $"{centersUrl}/{procurementDistrict:D}/bank-accounts";
             var headquartersExpense = new PlatformExpenseInput("hq", today, bankId, "hq-payment", "总部公共费用", 10m);
-            var districtExpense = new PlatformExpenseInput(procurementDistrict.ToString(), today, bankId, "district-payment", "小区支出", 5m);
-            var unassignedExpense = new PlatformExpenseInput("unassigned", today, bankId, "unassigned-payment", "待确认归属", 2m);
-            foreach (var expense in new[] { headquartersExpense, districtExpense, unassignedExpense, headquartersExpense })
+            var districtExpense = new PlatformExpenseInput(procurementDistrict.ToString("D"), today, bankId, "district-payment", "小区支出", 5m);
+
+            async Task PostExpenseAsync(string path, PlatformExpenseInput expense, HttpStatusCode expected)
             {
-                using var response = await client.PostAsJsonAsync(expenseUrl, expense, ct);
-                Assert.AreEqual(HttpStatusCode.NoContent, response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+                using var response = await client.PostAsJsonAsync(path, expense, ct);
+                Assert.AreEqual(expected, response.StatusCode, await response.Content.ReadAsStringAsync(ct));
             }
-            using (var response = await client.PostAsJsonAsync(expenseUrl, headquartersExpense with { Amount = 11m }, ct))
-                Assert.AreEqual(HttpStatusCode.Conflict, response.StatusCode);
+
+            void ExpenseActor(string role, string subject, Guid actor)
+            {
+                GovernanceIdentity(client, role, subject);
+                client.DefaultRequestHeaders.Remove("X-Test-Person");
+                client.DefaultRequestHeaders.Add("X-Test-Person", actor.ToString("D"));
+            }
+
+            await PostExpenseAsync(expenseUrl, districtExpense, HttpStatusCode.Forbidden);
+            await PostExpenseAsync(hqExpenseUrl, districtExpense, HttpStatusCode.Forbidden);
+            await PostExpenseAsync(expenseUrl, headquartersExpense with { CenterKey = "unassigned" }, HttpStatusCode.Forbidden);
+            await PostExpenseAsync(hqExpenseUrl, headquartersExpense, HttpStatusCode.NoContent);
+            await PostExpenseAsync(hqExpenseUrl, headquartersExpense, HttpStatusCode.NoContent);
+            await PostExpenseAsync(hqExpenseUrl, headquartersExpense with { Amount = 11m }, HttpStatusCode.Conflict);
+
+            // A posted unassigned voucher from the previous workflow remains in the consolidated ledger.
+            await platform.ExecuteAsync("""
+                INSERT INTO platform_finance.operating_expense(headquarters,posting_date,bank_account_id,reference,description,amount,actor)
+                VALUES(false,@today,@bankId,'legacy-unassigned','历史未归属',2,@admin);
+                """, new { today, bankId, admin });
+
+            ExpenseActor("customer", "captain-test", captain);
+            using (var wrongBank = await client.PostAsJsonAsync($"{centersUrl}/{district:D}/bank-accounts",
+                new PlatformDistrictBankInput("跨区账户"), ct))
+                Assert.AreEqual(HttpStatusCode.Forbidden, wrongBank.StatusCode);
+            using (var bank = await client.PostAsJsonAsync(districtBankUrl, new PlatformDistrictBankInput("本区银行（尾号 3020）"), ct))
+                Assert.AreEqual(HttpStatusCode.NoContent, bank.StatusCode, await bank.Content.ReadAsStringAsync(ct));
+
+            var localReport = (await client.GetFromJsonAsync<PlatformResponsibilityReport>($"{centersUrl}?month={month}", ct))!;
+            var ownBankId = localReport.DistrictExpenseScopes.Single().BankAccounts.Single().Id;
+            districtExpense = districtExpense with { BankAccountId = ownBankId };
+            await PostExpenseAsync(expenseUrl, districtExpense with { CenterKey = district.ToString("D") }, HttpStatusCode.Forbidden);
+            await PostExpenseAsync(expenseUrl, districtExpense with { BankAccountId = bankId }, HttpStatusCode.Conflict);
+            await PostExpenseAsync(hqExpenseUrl, headquartersExpense, HttpStatusCode.Forbidden);
+            await PostExpenseAsync(expenseUrl, districtExpense, HttpStatusCode.NoContent);
+            await PostExpenseAsync(expenseUrl, districtExpense, HttpStatusCode.NoContent);
+            await PostExpenseAsync(expenseUrl, districtExpense with { Description = "修改原流水" }, HttpStatusCode.Conflict);
+            using (var response = await client.GetAsync(hqExpenseUrl, ct))
+                Assert.AreEqual(HttpStatusCode.Forbidden, response.StatusCode);
+
+            var captainCenters = (await client.GetFromJsonAsync<PlatformResponsibilityReport>($"{centersUrl}?month={month}", ct))!;
+            Assert.AreEqual(procurementDistrict.ToString("D"), captainCenters.Centers.Single().Key);
+            Assert.IsNull(captainCenters.Control);
+            Assert.AreEqual(0, captainCenters.BankAccounts.Length);
+            Assert.AreEqual("district-payment", captainCenters.RecentExpenses.Single().Reference);
+            Assert.AreEqual(5m, captainCenters.Centers.Single().Expense);
+
+            ExpenseActor("shop-platform-admin", "fee-admin", admin);
+            await PostExpenseAsync(hqExpenseUrl, headquartersExpense with { BankAccountId = ownBankId }, HttpStatusCode.Conflict);
+            using (var receipt = await client.PostAsJsonAsync(payGroupFee, new PlatformFeeReceipt("invalid-district-bank", 1, today, ownBankId), ct))
+                Assert.AreEqual(HttpStatusCode.Conflict, receipt.StatusCode);
+            var hqBook = (await client.GetFromJsonAsync<PlatformExpenseBook>($"{hqExpenseUrl}?month={month}", ct))!;
+            Assert.AreEqual(10m, hqBook.Total);
+            Assert.AreEqual("hq-payment", hqBook.RecentExpenses.Single().Reference);
+            var updatedHeader = (await client.GetFromJsonAsync<PlatformFeeAccountingHeader>(url + "/accounting/header", ct))!;
+            Assert.AreEqual(bankId, updatedHeader.BankAccounts.Single().Id);
+
             var centers = (await client.GetFromJsonAsync<PlatformResponsibilityReport>($"{centersUrl}?month={month}", ct))!;
             Assert.IsTrue(centers.Balanced);
             Assert.AreEqual(256.50m, centers.Control!.Receivable);
             Assert.AreEqual(231.50m, centers.Control.Received);
             Assert.AreEqual(25m, centers.Control.Outstanding);
             Assert.AreEqual(17m, centers.Control.Expense);
+            Assert.AreEqual(17m, centers.Control.BankOut);
+            Assert.AreEqual(centers.Control.Debit, centers.Control.Credit);
+            Assert.AreEqual(3, centers.RecentExpenses.Length);
+            Assert.AreEqual(0, centers.DistrictExpenseScopes.Length);
             Assert.AreEqual(206.50m, centers.Centers.Single(r => r.Key == district.ToString()).Receivable);
             var groupCenter = centers.Centers.Single(r => r.Key == procurementDistrict.ToString());
             Assert.AreEqual(50m, groupCenter.GroupBuyingIncome);
@@ -250,20 +311,14 @@ public sealed partial class ShopApplicationTests
             Assert.AreEqual(10m, centers.Centers.Single(r => r.Key == "hq").Expense);
             Assert.AreEqual(2m, centers.Centers.Single(r => r.Key == "unassigned").Expense);
 
-            GovernanceIdentity(client, "customer", "captain-test");
-            client.DefaultRequestHeaders.Remove("X-Test-Person");
-            client.DefaultRequestHeaders.Add("X-Test-Person", captain.ToString());
-            var captainCenters = (await client.GetFromJsonAsync<PlatformResponsibilityReport>($"{centersUrl}?month={month}", ct))!;
-            Assert.AreEqual(procurementDistrict.ToString(), captainCenters.Centers.Single().Key);
-            Assert.IsNull(captainCenters.Control);
-            Assert.AreEqual(0, captainCenters.BankAccounts.Length);
-            Assert.AreEqual(0, captainCenters.RecentExpenses.Length);
-            using (var response = await client.PostAsJsonAsync(expenseUrl, districtExpense, ct))
-                Assert.AreEqual(HttpStatusCode.Forbidden, response.StatusCode);
+            ExpenseActor("customer", "captain-test", captain);
             await platform.ExecuteAsync("UPDATE community.district SET document=document-'captainId' WHERE id=@procurementDistrict",
                 new { procurementDistrict });
             using (var response = await client.GetAsync(centersUrl, ct))
                 Assert.AreEqual(HttpStatusCode.Forbidden, response.StatusCode);
+            await PostExpenseAsync(expenseUrl, districtExpense, HttpStatusCode.Forbidden);
+            using (var bank = await client.PostAsJsonAsync(districtBankUrl, new PlatformDistrictBankInput("任命解除后"), ct))
+                Assert.AreEqual(HttpStatusCode.Forbidden, bank.StatusCode);
         }
         finally
         {

@@ -20,6 +20,7 @@
                     <button class="workspace-button" type="submit">查询</button>
                 </form>
                 @if (data.Control is not null) { <a href="@($"/maintenance/platform-finance?month={data.Month}")">平台收费凭证</a> }
+                <a href="@($"/maintenance/responsibility-centers?month={data.Month}#expenses")">已付支出凭证</a>
             </div>
             <p class="workspace-muted">金额单位为元。应收、实收和未收按账单所属月统计，包含以后月份对该账单的核销。收入、到账和支出按实际过账月统计。</p>
             @if (data.Control is { } ledger)
@@ -70,55 +71,36 @@
                     }
                 </table>
             </div>
-            @if (data.Control is not null)
-            {
-                <section id="expenses">
-                    <h3>已付支出凭证</h3>
-                    @if (data.BankAccounts.Length > 0)
-                    {
+            <section id="expenses" aria-labelledby="center-expenses-heading">
+                <h3 id="center-expenses-heading">已付支出凭证</h3>
+                @foreach (var scope in data.DistrictExpenseScopes)
+                {
+                    var center = data.Centers.Single(c => c.Key == scope.DistrictId.ToString("D"));
+                    var districtPath = $"/maintenance/responsibility-centers/{scope.DistrictId:D}";
+                    <section class="center-expense-entry">
+                        <h4>@center.Name</h4>
+                        @if (scope.BankAccounts.Length > 0)
+                        {
+                            <PlatformExpenseForm Action="@(districtPath + "/expenses")" Banks="scope.BankAccounts" />
+                        }
+                        else
+                        {
+                            <p>请先登记本区实际付款账户。</p>
+                        }
                         <details>
-                            <summary>登记已付支出</summary>
-                            <form action="/maintenance/responsibility-centers/expenses" method="post" class="operation-form" data-enhance="false">
+                            <summary>登记本区付款账户</summary>
+                            <form action="@(districtPath + "/bank-accounts")" method="post" class="operation-form" data-enhance="false">
                                 <AntiforgeryToken />
-                                <label>责任中心
-                                    <select name="CenterKey" required><option value="">请选择</option>
-                                        @foreach (var center in data.Centers.Where(c => c.Active)) { <option value="@center.Key">@center.Name</option> }
-                                    </select>
-                                </label>
-                                <label>付款银行账户
-                                    <select name="BankAccountId" required><option value="">请选择</option>
-                                        @foreach (var bank in data.BankAccounts) { <option value="@bank.Id">@bank.Label</option> }
-                                    </select>
-                                </label>
-                                <label>实际付款日期 <input name="PostingDate" type="date" min="2000-01-01" max="@Today" required /></label>
-                                <label>银行付款流水编号 <input name="Reference" maxlength="200" required /></label>
-                                <label>支出用途 <input name="Description" maxlength="300" required /></label>
-                                <label>已付金额（元） <input name="Amount" type="number" min="0.01" step="0.01" required /></label>
-                                <label><input type="checkbox" name="Confirmed" value="true" required /> 已核对真实付款及支出归属</label>
-                                <button class="workspace-button" type="submit">登记支出凭证</button>
+                                <input type="hidden" name="Month" value="@data.Month" />
+                                <label>账户简称 <input name="Label" maxlength="80" placeholder="开户行简称和账户尾号" required /></label>
+                                <label><input type="checkbox" name="Confirmed" value="true" required /> 已核对该付款账户属于本区</label>
+                                <button class="workspace-button" type="submit">保存付款账户</button>
                             </form>
                         </details>
-                    }
-                    else { <p>请先在<a href="/maintenance/platform-finance#fee-account-setup">平台财务</a>登记银行账户。</p> }
-                    @if (data.RecentExpenses.Length > 0)
-                    {
-                        <div class="center-scroll" tabindex="0" aria-label="最近五十笔支出凭证">
-                            <table>
-                                <thead><tr><th scope="col">凭证</th><th scope="col">归属</th><th scope="col">日期</th>
-                                    <th scope="col">用途</th><th scope="col">银行账户</th><th scope="col">流水编号</th><th scope="col">金额</th></tr></thead>
-                                <tbody>
-                                    @foreach (var expense in data.RecentExpenses)
-                                    {
-                                        <tr><th scope="row">PFE-@expense.Id</th><td>@expense.CenterName</td><td>@expense.PostingDate.ToString("yyyy-MM-dd")</td>
-                                            <td>@expense.Description</td><td>@expense.BankLabel</td><td>@expense.Reference</td><td>@Money(expense.Amount)</td></tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
-                    }
-                    else { <p class="workspace-muted">本月暂无已付支出凭证。</p> }
-                </section>
-            }
+                    </section>
+                }
+                <PlatformExpenseList Expenses="data.RecentExpenses" />
+            </section>
         }
     </section>
 </div>

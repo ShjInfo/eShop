@@ -45,9 +45,13 @@ public sealed record PlatformExpenseInput(string CenterKey, DateOnly PostingDate
     string Reference, string Description, decimal Amount);
 public sealed record PlatformExpenseRow(long Id, string CenterName, DateOnly PostingDate, string BankLabel,
     string Reference, string Description, decimal Amount);
+public sealed record PlatformExpenseBook(decimal Total, PlatformExpenseRow[] RecentExpenses);
+public sealed record PlatformDistrictExpenseScope(Guid DistrictId, PlatformFeeBankAccount[] BankAccounts);
+public sealed record PlatformDistrictBankInput(string Label);
 public sealed record PlatformResponsibilityReport(string Month, PlatformResponsibilityCenterRow[] Centers,
     PlatformResponsibilityReconciliation? Control, PlatformFeeBankAccount[] BankAccounts, PlatformExpenseRow[] RecentExpenses)
 {
+    public PlatformDistrictExpenseScope[] DistrictExpenseScopes { get; init; } = [];
     public bool? Balanced => Control is { } ledger
         ? ledger.Receivable == Centers.Sum(c => c.Receivable) && ledger.Received == Centers.Sum(c => c.Received)
             && ledger.Outstanding == Centers.Sum(c => c.Outstanding) && ledger.CustomerCredit == Centers.Sum(c => c.CustomerCredit)

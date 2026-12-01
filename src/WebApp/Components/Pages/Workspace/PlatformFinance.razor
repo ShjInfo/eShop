@@ -21,6 +21,7 @@
             var accountSetupTarget = data.Header.LegalName is null ? "fee-account-setup" : "fee-bank-account";
             var accountSetupLink = $"{new Uri(Navigation.Uri).PathAndQuery}#{accountSetupTarget}";
             <p class="workspace-muted">平台自身的财务账套 · 人民币</p>
+            <a href="@($"{new Uri(Navigation.Uri).PathAndQuery}#headquarters-expenses")">总部支出凭证</a>
 
             <section id="fee-account-setup" class="finance-step" aria-labelledby="fee-subject-heading">
                 <h3 id="fee-subject-heading">1. 哪家公司作为签约主体？</h3>
@@ -46,12 +47,12 @@
                 {
                     @if (data.Header.BankAccounts.Length > 0)
                     {
-                        <p><strong>已登记 @data.Header.BankAccounts.Length 个收款账户</strong></p>
+                        <p><strong>已登记 @data.Header.BankAccounts.Length 个总部银行账户</strong></p>
                         <ul>@foreach (var bank in data.Header.BankAccounts) { <li>@bank.Label</li> }</ul>
                     }
                     else
                     {
-                        <p>待登记。登记实际收款账户后，才可用该账户核销到账。</p>
+                        <p>待登记。登记总部实际收付款账户后，可用该账户核销到账或登记已付支出。</p>
                     }
                     <details open="@(data.Header.BankAccounts.Length == 0)">
                         <summary>登记银行账户</summary>
@@ -86,6 +87,26 @@
                     <a href="@($"/maintenance/responsibility-centers?month={data.Month}")">小区核算与汇总</a>
                     @if (ShopId.HasValue) { <a href="@($"/maintenance/platform-finance?month={data.Month}")">查看全平台</a> }
                 </div>
+                <section id="headquarters-expenses" aria-labelledby="headquarters-expenses-heading">
+                    <h4 id="headquarters-expenses-heading">总部支出凭证</h4>
+                    @if (expenseError is not null)
+                    {
+                        <p role="alert" class="workspace-alert">@expenseError</p>
+                    }
+                    else if (headquartersExpenses is { } book)
+                    {
+                        <p><strong>总部当月已付支出 @Money(book.Total) 元</strong></p>
+                        @if (data.Header.BankAccounts.Length > 0)
+                        {
+                            <PlatformExpenseForm Action="/maintenance/platform-finance/expenses" Banks="data.Header.BankAccounts" />
+                        }
+                        else
+                        {
+                            <p>请先<a href="@accountSetupLink">登记总部银行账户</a>。</p>
+                        }
+                        <PlatformExpenseList Expenses="book.RecentExpenses" />
+                    }
+                </section>
                 <section>
                     <h3>交易服务费与工具费对账</h3>
                     <p class="workspace-muted">按账单月份汇总，凭证保留实际过账日期。金额单位为元。</p>
@@ -204,7 +225,9 @@
     [SupplyParameterFromQuery] public int? ShopId { get; set; }
     [SupplyParameterFromQuery(Name = "page")] public int? Page { get; set; }
     private PlatformFeeAccountingReport? report;
+    private PlatformExpenseBook? headquartersExpenses;
     private string? error;
+    private string? expenseError;
     private int PageNumber => Math.Max(1, Page ?? 1);
     private static string CurrentMonth => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM", CultureInfo.InvariantCulture);
     private static string Money(decimal value) => value.ToString("N2", CultureInfo.InvariantCulture);
@@ -214,6 +237,8 @@
     protected override async Task OnParametersSetAsync()
     {
         report = null;
+        headquartersExpenses = null;
+        expenseError = null;
         var state = await Workspace.GetAsync();
         error = state.MaintenanceError;
         if (!state.IsPlatformAdmin || HttpContext is null)
@@ -227,6 +252,13 @@
             var token = await HttpContext.GetTokenAsync("access_token");
             if (string.IsNullOrWhiteSpace(token)) { error = "请重新登录后查看平台财务。"; return; }
             report = await Client.PlatformFeeAccountingAsync(Month, ShopId, PageNumber, token, HttpContext.RequestAborted);
+            try
+            {
+                headquartersExpenses = await Client.PlatformHeadquartersExpensesAsync(report.Month, token, HttpContext.RequestAborted);
+            }
+            catch (WebWorkspaceException failure) { expenseError = failure.Message; }
+            catch (Exception failure) when (failure is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+            { expenseError = "总部支出凭证暂不可用，请稍后刷新。"; }
         }
         catch (WebWorkspaceException failure) { error = failure.Message; }
         catch (Exception failure) when (failure is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)

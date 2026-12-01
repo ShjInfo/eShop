@@ -1,0 +1,33 @@
+@using System.Globalization
+@using eShop.PlatformBilling
+
+@if (Expenses.Length == 0)
+{
+    <p class="workspace-muted">所选月份暂无已付支出凭证。</p>
+}
+else
+{
+    <div class="expense-list" tabindex="0" aria-label="最近五十笔已付支出凭证">
+        <table>
+            <thead>
+                <tr><th scope="col">凭证</th><th scope="col">归属</th><th scope="col">日期</th><th scope="col">用途</th>
+                    <th scope="col">银行账户</th><th scope="col">流水编号</th><th scope="col">金额</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var expense in Expenses)
+                {
+                    <tr>
+                        <th scope="row">PFE-@expense.Id</th><td>@expense.CenterName</td>
+                        <td>@expense.PostingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                        <td>@expense.Description</td><td>@expense.BankLabel</td><td>@expense.Reference</td>
+                        <td>@expense.Amount.ToString("N2", CultureInfo.InvariantCulture)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public PlatformExpenseRow[] Expenses { get; set; } = [];
+}

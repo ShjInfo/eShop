@@ -36,7 +36,7 @@ internal static partial class PlatformFeeAccounting
 
     private const string HeaderSql = """
         SELECT legal_name FROM platform_finance.account_set WHERE id=1;
-        SELECT id,label FROM platform_finance.bank_account WHERE account_set_id=1 ORDER BY id;
+        SELECT id,label FROM platform_finance.bank_account WHERE account_set_id=1 AND district_id IS NULL ORDER BY id;
         """;
 
     private static async Task<IResult> SetupAsync(PlatformFeeAccountingSetup input, HttpContext http,
@@ -61,7 +61,8 @@ internal static partial class PlatformFeeAccounting
                 """, new { legalName, actor }, tx, cancellationToken: ct));
         if (!string.IsNullOrEmpty(bankLabel))
             await db.ExecuteAsync(new CommandDefinition("""
-                INSERT INTO platform_finance.bank_account(label,registered_by) VALUES(@bankLabel,@actor) ON CONFLICT (label) DO NOTHING
+                INSERT INTO platform_finance.bank_account(label,registered_by)
+                VALUES(@bankLabel,@actor) ON CONFLICT (district_id,label) DO NOTHING
                 """, new { bankLabel, actor }, tx, cancellationToken: ct));
         await tx.CommitAsync(ct);
         return Results.NoContent();
@@ -135,7 +136,7 @@ internal static partial class PlatformFeeAccounting
             return existing.Amount == input.Amount && existing.PostingDate == input.ReceiptDate && existing.BankAccountId == input.BankAccountId
                 ? null : "该到账凭据已登记，请核对原金额、日期和账户。";
         if (!await db.ExecuteScalarAsync<bool>(Cmd("""
-            SELECT EXISTS(SELECT 1 FROM platform_finance.bank_account WHERE id=@BankAccountId AND account_set_id=1)
+            SELECT EXISTS(SELECT 1 FROM platform_finance.bank_account WHERE id=@BankAccountId AND account_set_id=1 AND district_id IS NULL)
             """))) return "银行账户不存在，请刷新后选择该主体的到账账户。";
         if (input.Amount > target.Outstanding) return "到账金额超过该账单未收金额。";
         if (target.CampaignId is null)

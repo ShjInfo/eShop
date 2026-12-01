@@ -11,28 +11,34 @@ internal static class PlatformFeeWebEndpoints
 {
     internal static void MapPlatformFeeWeb(this WebApplication app)
     {
-        app.MapPost("/maintenance/responsibility-centers/expenses", async (HttpContext http, IAntiforgery antiforgery,
-            WebWorkspaceContext workspace, WebStoreClient client) =>
+        app.MapPost("/maintenance/platform-finance/expenses",
+            (HttpContext http, IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
+                RecordExpenseAsync(null, http, antiforgery, workspace, client)).RequireAuthorization();
+
+        app.MapPost("/maintenance/responsibility-centers/{districtId:guid}/expenses",
+            (Guid districtId, HttpContext http, IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
+                RecordExpenseAsync(districtId, http, antiforgery, workspace, client)).RequireAuthorization();
+
+        app.MapPost("/maintenance/responsibility-centers/{districtId:guid}/bank-accounts", async (Guid districtId,
+            HttpContext http, IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
         {
             try { await antiforgery.ValidateRequestAsync(http); }
             catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新后重新核对。"); }
-            if (!(await workspace.GetAsync()).IsPlatformAdmin) return Results.Forbid();
+            if (!(await workspace.GetAsync()).IsCommunityCaptain) return Results.StatusCode(403);
             var form = await http.Request.ReadFormAsync(http.RequestAborted);
-            if (form["Confirmed"] != "true" || !DateOnly.TryParseExact(form["PostingDate"], "yyyy-MM-dd",
-                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-                || !long.TryParse(form["BankAccountId"], NumberStyles.None, CultureInfo.InvariantCulture, out var bank)
-                || !decimal.TryParse(form["Amount"], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount))
-                return Results.BadRequest("请核对支出归属、银行流水、日期和金额。");
-            var input = new PlatformExpenseInput(form["CenterKey"].ToString(), date, bank, form["Reference"].ToString(),
-                form["Description"].ToString(), amount);
+            if (form["Confirmed"] != "true") return Results.BadRequest("请核对账户确属本区后确认。");
+            var month = form["Month"].ToString();
+            if (!DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+                return Results.BadRequest("统计月份无效。");
             try
             {
-                await client.MaintenanceAsync("api/platform/responsibility-centers/expenses", HttpMethod.Post, JsonSerializer.SerializeToNode(input));
-                return Results.LocalRedirect($"/maintenance/responsibility-centers?month={date.ToString("yyyy-MM", CultureInfo.InvariantCulture)}#expenses");
+                await client.MaintenanceAsync($"api/platform/responsibility-centers/{districtId:D}/bank-accounts", HttpMethod.Post,
+                    JsonSerializer.SerializeToNode(new PlatformDistrictBankInput(form["Label"].ToString())));
+                return Results.LocalRedirect($"/maintenance/responsibility-centers?month={month}#expenses");
             }
             catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
             catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
-            { return Results.Problem("登记结果暂未确认，请返回责任中心核对原流水。", statusCode: 503); }
+            { return Results.Problem("付款账户登记结果暂未确认，请返回小区财务核对。", statusCode: 503); }
         }).RequireAuthorization();
 
         app.MapPost("/maintenance/fee-report/{month}/{district:guid}/{shop:int}", async (string month, Guid district,
@@ -133,5 +139,35 @@ internal static class PlatformFeeWebEndpoints
             catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
             { return Results.Problem("登记结果暂未确认，请返回平台财务核对原凭据。", statusCode: 503); }
         }).RequireAuthorization();
+    }
+
+    private static async Task<IResult> RecordExpenseAsync(Guid? districtId, HttpContext http, IAntiforgery antiforgery,
+        WebWorkspaceContext workspace, WebStoreClient client)
+    {
+        try { await antiforgery.ValidateRequestAsync(http); }
+        catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新后重新核对。"); }
+        var state = await workspace.GetAsync();
+        if (districtId.HasValue ? !state.IsCommunityCaptain : !state.IsPlatformAdmin) return Results.StatusCode(403);
+        var form = await http.Request.ReadFormAsync(http.RequestAborted);
+        if (form["Confirmed"] != "true" || !DateOnly.TryParseExact(form["PostingDate"], "yyyy-MM-dd",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            || !long.TryParse(form["BankAccountId"], NumberStyles.None, CultureInfo.InvariantCulture, out var bank)
+            || !decimal.TryParse(form["Amount"], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount))
+            return Results.BadRequest("请核对支出归属、银行流水、日期和金额。");
+        var input = new PlatformExpenseInput(districtId?.ToString("D") ?? "hq", date, bank, form["Reference"].ToString(),
+            form["Description"].ToString(), amount);
+        const string apiPath = "api/platform/responsibility-centers/expenses";
+        var month = date.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        try
+        {
+            await client.MaintenanceAsync(districtId.HasValue ? apiPath : apiPath + "/headquarters",
+                HttpMethod.Post, JsonSerializer.SerializeToNode(input));
+            return Results.LocalRedirect(districtId.HasValue
+                ? $"/maintenance/responsibility-centers?month={month}#expenses"
+                : $"/maintenance/platform-finance?month={month}#headquarters-expenses");
+        }
+        catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+        { return Results.Problem("登记结果暂未确认，请回到支出凭证核对原流水。", statusCode: 503); }
     }
 }
