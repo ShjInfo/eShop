@@ -290,7 +290,7 @@ function initializeJournalEvidence(form, tbody) {
             }
             item.text = result.text;
             render();
-            status.textContent = '核对识别结果后，可采用为本行备注。';
+            status.textContent = activeRow ? `核对识别结果后，可采用为本行${summaryLabel}。` : '请对照原图核对识别结果。';
         } catch {
             if (!controller.signal.aborted && selected === item) status.textContent = '识别暂不可用，可手工填写。';
         } finally {

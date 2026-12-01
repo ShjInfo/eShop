@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Tesseract;
 
 namespace eShop.PlatformAdmin.API;
@@ -18,7 +19,8 @@ public sealed class ChatImageReader(IConfiguration configuration)
         return await ReadTextAsync(file.Content, PageSegMode.SingleBlock, ct);
     }
 
-    internal async Task<string> ReadTextAsync(byte[] content, PageSegMode mode, CancellationToken ct)
+    internal async Task<string> ReadTextAsync(byte[] content, PageSegMode mode, CancellationToken ct,
+        bool improveReceiptContrast = false)
     {
         ValidateImage(content);
         var data=configuration["ChatOcr:DataPath"]??Path.Combine(AppContext.BaseDirectory,"OcrData");
@@ -32,8 +34,21 @@ public sealed class ChatImageReader(IConfiguration configuration)
                 // Chinese model includes digits/Latin characters. English-first segmentation can
                 // misclassify short Chinese field labels and split a single address into columns.
                 using var engine=new TesseractEngine(data,"chi_sim",EngineMode.LstmOnly);
-                using var image=Pix.LoadFromMemory(content);using var page=engine.Process(image,mode);
-                var text=page.GetText();if(string.IsNullOrWhiteSpace(text)||text.Length>12000)throw new ShopRegistrationException("图片未识别出清晰文字，请换清晰图片或手工填写。",400);
+                using var image = Pix.LoadFromMemory(content);
+                var (text, confidence) = ReadPage(engine, image, mode);
+                if (improveReceiptContrast && image.Width >= 64 && image.Height >= 64 &&
+                    (long)image.Width * image.Height <= 2_000_000 && (string.IsNullOrWhiteSpace(text) || confidence < 0.90f))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    using var gray = image.ConvertTo8(0);
+                    using var contrasted = gray.BinarizeSauvola(18, 0.15f, true);
+                    var (candidate, score) = ReadPage(engine, contrasted, mode);
+                    // A second pass must not silently replace the first pass's digit groups.
+                    if (!string.IsNullOrWhiteSpace(candidate) && candidate.Length <= 12000 &&
+                        (string.IsNullOrWhiteSpace(text) || (score > confidence + 0.03f && NumberGroups(text).SequenceEqual(NumberGroups(candidate)))))
+                        text = candidate;
+                }
+                if(string.IsNullOrWhiteSpace(text)||text.Length>12000)throw new ShopRegistrationException("图片未识别出清晰文字，请换清晰图片或手工填写。",400);
                 return text;
             },ct);
         }
@@ -41,6 +56,16 @@ public sealed class ChatImageReader(IConfiguration configuration)
         {throw new ShopRegistrationException("本地图片识别暂不可用，请换清晰图片或手工填写。",503);}
         finally{gate.Release();}
     }
+
+    private static (string Text, float Confidence) ReadPage(TesseractEngine engine, Pix image, PageSegMode mode)
+    {
+        using var page = engine.Process(image, mode);
+        return (page.GetText(), page.GetMeanConfidence());
+    }
+
+    private static IEnumerable<string> NumberGroups(string text) =>
+        Regex.Matches(text, @"[0-9]+(?:[.,][0-9]+)*").Select(match => match.Value);
+
     internal static void ValidateImage(byte[] bytes)
     {
         if(bytes.Length is <24 or >5*1024*1024)throw new ShopRegistrationException("识别图片须为5MB以内的PNG或JPEG。",400);

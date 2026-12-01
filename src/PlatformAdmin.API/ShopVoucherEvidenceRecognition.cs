@@ -26,7 +26,7 @@ internal static class ShopVoucherEvidenceRecognition
             await using var db = await new ShopOperationsRepository(shop.ConnectionString).OpenAsync(ct);
             if (await ShopStaffAuthorization.GetRoleAsync(db, actor, ct) is not ("Owner" or "Accountant"))
                 return Results.Forbid();
-            var text = await reader.ReadTextAsync(file.Content, Tesseract.PageSegMode.Auto, ct);
+            var text = await reader.ReadTextAsync(file.Content, Tesseract.PageSegMode.Auto, ct, improveReceiptContrast: true);
             return Results.Ok(new { text });
         }
         catch (ShopRegistrationException error) { return Results.Problem(error.Message, statusCode: error.StatusCode); }
