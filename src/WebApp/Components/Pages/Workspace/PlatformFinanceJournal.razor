@@ -2,12 +2,14 @@
 @attribute [Authorize]
 @layout Layout.MaintenanceLayout
 @using System.Globalization
+@using System.Text.Json
 @using eShop.PlatformBilling
 @using Microsoft.AspNetCore.Authentication
 @inject WebWorkspaceContext Workspace
 @inject WebWorkspaceClient Client
 
 <PageTitle>记账凭证 | 街商汇</PageTitle>
+<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=2" /></HeadContent>
 <section class="workspace-panel platform-finance @(Print ? "journal-print" : "")">
     @if (error is not null)
     {
@@ -36,17 +38,31 @@
                         <a href="@($"/maintenance/platform-finance/journal?month={page.Month}&template={key}#new-voucher")">@name</a>
                     }
                 </nav>
-                <section id="new-voucher" class="finance-step">
-                    <h3>@(draft is null ? "填制凭证" : "编辑草稿")</h3>
+                <section id="new-voucher" class="voucher-entry">
                     <form method="post" action="/maintenance/platform-finance/journal/save" data-enhance="false"
-                          enctype="multipart/form-data" class="operation-form" data-platform-journal>
+                          enctype="multipart/form-data" class="voucher-form" data-voucher-form data-platform-voucher
+                          data-voucher-accounts="@AccountOptions(page)" autocomplete="off">
                         <AntiforgeryToken />
                         <input type="hidden" name="Id" value="@(draft?.Id ?? NewId)" />
                         <input type="hidden" name="Revision" value="@(draft?.Revision ?? 0)" />
-                        <label>记账日期 <input type="date" name="PostingDate" required min="@Date(page.OpeningDate.Value)"
+                        <input type="hidden" data-voucher-line-count value="@Math.Max(2, DraftLines.Length)" />
+                        <p class="workspace-alert voucher-error" data-voucher-error hidden role="alert"></p>
+                        <div class="voucher-toolbar">
+                            <span class="voucher-toolbar-title">@(draft is null ? "填制凭证" : "编辑草稿")</span>
+                            <div class="voucher-actions">
+                                <button type="button" class="workspace-button" data-voucher-add>＋ 插入分录</button>
+                                <button type="submit" name="Submit" value="draft" class="workspace-button">保存草稿</button>
+                                <button type="submit" name="Submit" value="post" class="workspace-button primary">过账</button>
+                            </div>
+                        </div>
+                        <section class="voucher-paper">
+                        <h2>记账凭证</h2>
+                        <div class="voucher-meta">
+                        <label>凭证字号<span class="voucher-static">@(draft is null ? "草稿 · 待编号" : $"PGV-{draft.Id}")</span></label>
+                        <label>凭证日期 <input class="voucher-date" type="date" name="PostingDate" required min="@Date(page.OpeningDate.Value)"
                             max="@Date(Today)" value="@Date(draft?.PostingDate ?? DefaultDate(page.Month))" /></label>
-                        <label>凭证摘要 <input name="Summary" required maxlength="200" value="@(draft?.Summary ?? TemplateName)" /></label>
-                        <label>银行流水号或来源编号 <input name="SourceReference" maxlength="180" value="@draft?.SourceReference" /></label>
+                        <label>凭证摘要 <input class="voucher-memo" name="Summary" required maxlength="200" value="@(draft?.Summary ?? TemplateName)" /></label>
+                        <label>银行流水号或来源编号 <input class="voucher-memo" name="SourceReference" maxlength="180" value="@draft?.SourceReference" /></label>
                         @if (Template == "collection" || draft?.SettlesVoucher.HasValue == true)
                         {
                             <label>原非营运应收凭证编号
@@ -54,22 +70,39 @@
                             </label>
                         }
                         <label>附件（PDF、PNG 或 JPEG，最多 2 MB） <input name="Attachment" type="file" accept=".pdf,.png,.jpg,.jpeg" /></label>
-                        <datalist id="platform-journal-accounts">
-                            @foreach (var account in page.Accounts) { <option value="@account.Code">@(account.Code + " " + account.Name)</option> }
-                        </datalist>
-                        <div class="journal-scroll">
-                            <table class="workspace-table journal-entry">
-                                <thead><tr><th>会计科目</th><th>辅助核算</th><th>银行账户</th><th>借方（元）</th><th>贷方（元）</th></tr></thead>
-                                <tbody data-journal-lines>
-                                    @for (var i = 0; i < Math.Max(8, DraftLines.Length); i++)
+                        </div>
+                        <div class="voucher-table-wrap">
+                            <table class="voucher-table">
+                                <colgroup><col class="voucher-col-account" /><col class="voucher-col-aux" />
+                                    <col class="voucher-col-summary" /><col class="voucher-col-debit" />
+                                    <col class="voucher-col-credit" /><col class="voucher-col-action" /></colgroup>
+                                <thead>
+                                    <tr><th rowspan="2">会计科目</th><th rowspan="2">辅助核算</th><th rowspan="2">银行账户</th>
+                                        <th>借方金额</th><th>贷方金额</th><th rowspan="2"><span class="voucher-sr">操作</span></th></tr>
+                                    <tr>
+                                        @for (var side = 0; side < 2; side++)
+                                        {
+                                            <th class="voucher-ruler"><span class="voucher-ruler-grid">
+                                                @foreach (var digit in "亿千百十万千百十元角分") { <span>@digit</span> }
+                                            </span></th>
+                                        }
+                                    </tr>
+                                </thead>
+                                <tbody data-voucher-lines>
+                                    @for (var i = 0; i < Math.Max(2, DraftLines.Length); i++)
                                     {
                                         var line = DraftLines.ElementAtOrDefault(i);
                                         var prefill = Codes.ElementAtOrDefault(i);
-                                        <tr>
-                                            <td><input aria-label="@($"第{i+1}行科目")" name="@($"Account{i}")" list="platform-journal-accounts" value="@(line?.AccountCode ?? prefill)" /></td>
-                                            <td><input aria-label="@($"第{i+1}行辅助核算")" name="@($"Auxiliary{i}")" maxlength="180" value="@line?.Auxiliary" /></td>
+                                        <tr class="voucher-line" data-voucher-line data-index="@i">
+                                            <td class="voucher-account-cell">
+                                                <input class="voucher-input voucher-account" data-voucher-account aria-label="@($"第{i+1}行科目")" name="@($"Account{i}")"
+                                                    placeholder="编码或名称" value="@(line?.AccountCode ?? prefill)" />
+                                                <span class="voucher-account-name" data-voucher-account-name></span>
+                                                <span class="voucher-account-hint" data-voucher-account-hint></span>
+                                            </td>
+                                            <td><input class="voucher-input" data-voucher-aux aria-label="@($"第{i+1}行辅助核算")" name="@($"Auxiliary{i}")" maxlength="180" value="@line?.Auxiliary" /></td>
                                             <td>
-                                                <select aria-label="@($"第{i+1}行银行账户")" name="@($"Bank{i}")">
+                                                <select class="voucher-input" data-voucher-bank aria-label="@($"第{i+1}行银行账户")" name="@($"Bank{i}")">
                                                     <option value="">选择账户</option>
                                                     @foreach (var bank in page.Banks)
                                                     {
@@ -77,21 +110,24 @@
                                                     }
                                                 </select>
                                             </td>
-                                            <td><input aria-label="@($"第{i+1}行借方金额")" name="@($"Debit{i}")" inputmode="decimal" value="@Amount(line?.Debit)" /></td>
-                                            <td><input aria-label="@($"第{i+1}行贷方金额")" name="@($"Credit{i}")" inputmode="decimal" value="@Amount(line?.Credit)" /></td>
+                                            <td><input class="voucher-input voucher-amount" data-voucher-amount data-voucher-debit aria-label="@($"第{i+1}行借方金额")" name="@($"Debit{i}")" inputmode="decimal" value="@Amount(line?.Debit)" /></td>
+                                            <td><input class="voucher-input voucher-amount" data-voucher-amount data-voucher-credit aria-label="@($"第{i+1}行贷方金额")" name="@($"Credit{i}")" inputmode="decimal" value="@Amount(line?.Credit)" /></td>
+                                            <td class="voucher-remove-cell"><button type="button" class="voucher-remove" data-voucher-remove aria-label="删除这条分录">✕</button></td>
                                         </tr>
                                     }
                                 </tbody>
-                                <tfoot><tr><th colspan="3">借贷合计</th><td data-journal-debit>0.00</td><td data-journal-credit>0.00</td></tr></tfoot>
+                                <tfoot><tr><td colspan="3">合计</td><td class="voucher-total" data-voucher-total-debit>0.00</td>
+                                    <td class="voucher-total" data-voucher-total-credit>0.00</td><td></td></tr></tfoot>
                             </table>
                         </div>
-                        <div class="finance-controls">
-                            <button type="button" data-journal-add class="workspace-button">增加分录</button>
-                            <output data-journal-difference>借贷差额 0.00 元</output>
-                            <button type="submit" name="Submit" value="draft" class="workspace-button">保存草稿</button>
-                            <button type="submit" name="Submit" value="post" class="workspace-button">过账</button>
+                        <div class="voucher-balance" aria-live="polite">
+                            <span class="voucher-balance-pill" data-voucher-balance>尚未录入金额</span>
+                            <span class="voucher-words" data-voucher-words>合计人民币（大写） –</span>
+                            <span class="voucher-count" data-voucher-count></span>
                         </div>
+                        </section>
                     </form>
+                    <div class="voucher-suggest voucher-suggest-float" data-voucher-suggest-float hidden></div>
                 </section>
             }
             else if (!page.OpeningDate.HasValue)
@@ -198,6 +234,10 @@
     private static DateOnly DefaultDate(string month) => month == Date(Today)[..7] ? Today :
         DateOnly.ParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture).AddMonths(1).AddDays(-1);
     private static string Amount(decimal? amount) => amount is > 0 ? amount.Value.ToString("0.00", CultureInfo.InvariantCulture) : "";
+    private static string AccountOptions(PlatformJournalPage page) => JsonSerializer.Serialize(page.Accounts.Select(account => new
+    {
+        code = account.Code, name = account.Name, requiresBank = account.RequiresBank
+    }));
     private readonly Guid NewId = Guid.NewGuid();
     private PlatformJournalPage? data;
     private PlatformJournalTrial? trial;

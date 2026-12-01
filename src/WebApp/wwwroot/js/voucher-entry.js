@@ -1,6 +1,6 @@
-(() => {
+function initializeVoucherEntry() {
     const form = document.querySelector('[data-voucher-form]');
-    if (!form) return;
+    if (!form || form.dataset.voucherInitialized) return;
 
     const tbody = form.querySelector('[data-voucher-lines]');
     const countInput = form.querySelector('[data-voucher-line-count]');
@@ -10,8 +10,10 @@
     const totalDebit = form.querySelector('[data-voucher-total-debit]');
     const totalCredit = form.querySelector('[data-voucher-total-credit]');
     const visibleCount = form.querySelector('[data-voucher-count]');
-    const floatBox = document.querySelector('[data-voucher-suggest-float]');
+    const floatBox = form.parentElement.querySelector('[data-voucher-suggest-float]');
     if (!tbody || !countInput || !errorBox || !floatBox) return;
+    form.dataset.voucherInitialized = 'true';
+    const platform = form.hasAttribute('data-platform-voucher');
 
     const accounts = (() => {
         try { return JSON.parse(form.dataset.voucherAccounts || '[]'); }
@@ -23,6 +25,7 @@
     let nextIndex = rows().reduce((max, row) => Math.max(max, Number(row.dataset.index) || 0), -1) + 1;
     let suggestInput = null;
     countInput.value = String(nextIndex);
+    document.querySelector('body > [data-voucher-suggest-float]')?.remove();
     document.body.appendChild(floatBox);
 
     const digits = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
@@ -35,15 +38,16 @@
         Department: '部门', Tax: '税项', Order: '订单'
     };
 
-    const money = cents => (cents / 100).toFixed(2);
+    const money = cents => `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`;
+    const difference = (debit, credit) => debit > credit ? debit - credit : credit - debit;
 
     function parseCents(text) {
         const value = (text || '').trim();
-        if (!value) return 0;
+        if (!value) return 0n;
         if (!/^\d+(\.\d{0,2})?$/.test(value)) return null;
-        const number = Number(value.replace(/\.$/, ''));
-        if (!Number.isFinite(number) || number < 0 || number >= 1_000_000_000_000) return null;
-        return Math.round(number * 100);
+        const [whole, fraction = ''] = value.split('.');
+        const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
+        return cents < (platform ? 10n ** 22n : 10n ** 14n) ? cents : null;
     }
 
     function groupText(value) {
@@ -64,8 +68,9 @@
         return text;
     }
 
-    function rmb(cents) {
-        if (!Number.isFinite(cents) || cents < 0 || cents >= 100_000_000_000_000) return '—';
+    function rmb(totalCents) {
+        if (totalCents < 0n || totalCents >= 100_000_000_000_000n) return '—';
+        const cents = Number(totalCents);
         if (cents === 0) return '零元整';
         let yuan = Math.floor(cents / 100);
         const fen = cents % 100;
@@ -165,7 +170,13 @@
         syncAccount(input);
         hideSuggest();
         const row = input.closest('[data-voucher-line]');
-        row?.querySelector('[data-voucher-debit]')?.focus();
+        focusAfterAccount(row);
+    }
+
+    function focusAfterAccount(row) {
+        const bank = row?.querySelector('[data-voucher-bank]');
+        const account = byCode.get(row?.querySelector('[data-voucher-account]')?.value.trim());
+        (bank && account?.requiresBank && !bank.value ? bank : row?.querySelector('[data-voucher-debit]'))?.focus();
     }
 
     floatBox.addEventListener('mousedown', event => event.preventDefault());
@@ -175,13 +186,16 @@
     });
 
     function addRow(summary) {
-        if (!seed) return null;
+        if (!seed || (platform && nextIndex >= 50)) return null;
         const row = seed.cloneNode(true);
         row.dataset.index = String(nextIndex);
         row.querySelectorAll('[name]').forEach(element => {
-            element.name = element.name.replace(/(\.lines\.)\d+(\.)/, (_, before, after) => `${before}${nextIndex}${after}`);
+            element.name = platform ? element.name.replace(/\d+$/, nextIndex)
+                : element.name.replace(/(\.lines\.)\d+(\.)/, (_, before, after) => `${before}${nextIndex}${after}`);
+            if (platform && element.hasAttribute('aria-label'))
+                element.setAttribute('aria-label', element.getAttribute('aria-label').replace(/^第\d+行/, `第${nextIndex + 1}行`));
         });
-        row.querySelectorAll('input:not([type="hidden"])').forEach(element => { element.value = ''; });
+        row.querySelectorAll('input:not([type="hidden"]), select').forEach(element => { element.value = ''; });
         row.querySelectorAll('[data-voucher-account-name], [data-voucher-account-hint]').forEach(element => { element.textContent = ''; });
         row.querySelectorAll('[aria-invalid]').forEach(element => element.setAttribute('aria-invalid', 'false'));
         const present = row.querySelector('input[name$=".__present"]');
@@ -206,16 +220,16 @@
     function moveNext(row) {
         const next = row.nextElementSibling;
         if (next && next.matches('[data-voucher-line]')) {
-            next.querySelector('[data-voucher-summary]')?.focus();
+            next.querySelector('[data-voucher-summary], [data-voucher-account]')?.focus();
             return;
         }
         const added = addRow(row.querySelector('[data-voucher-summary]')?.value ?? '');
-        added?.querySelector('[data-voucher-summary]')?.focus();
+        added?.querySelector('[data-voucher-summary], [data-voucher-account]')?.focus();
     }
 
     function refresh() {
-        let debit = 0;
-        let credit = 0;
+        let debit = 0n;
+        let credit = 0n;
         let valid = 0;
         for (const row of rows()) {
             const debitValue = parseCents(row.querySelector('[data-voucher-debit]')?.value);
@@ -231,7 +245,7 @@
         }
         totalDebit.textContent = money(debit);
         totalCredit.textContent = money(credit);
-        if (debit === 0 && credit === 0) {
+        if (debit === 0n && credit === 0n) {
             balance.textContent = '尚未录入金额';
             balance.className = 'voucher-balance-pill';
             words.textContent = '合计人民币（大写）：—';
@@ -240,7 +254,7 @@
             balance.className = 'voucher-balance-pill is-balanced';
             words.textContent = `合计人民币（大写）：${rmb(debit)}`;
         } else {
-            balance.textContent = `借贷差额 ${money(Math.abs(debit - credit))}`;
+            balance.textContent = `借贷差额 ${money(difference(debit, credit))}`;
             balance.className = 'voucher-balance-pill is-different';
             words.textContent = `合计人民币（大写）：${rmb(debit)}`;
         }
@@ -255,10 +269,10 @@
         invalid?.focus({ preventScroll: true });
     }
 
-    function validate() {
+    function validate(allowUnbalanced) {
         if (!form.reportValidity()) return false;
-        let debit = 0;
-        let credit = 0;
+        let debit = 0n;
+        let credit = 0n;
         let valid = 0;
         let problem = '';
         for (const row of rows()) {
@@ -287,15 +301,15 @@
                 problem ||= `第 ${valid} 条分录金额需精确到分（最多两位小数）。`;
                 continue;
             }
-            if ((debitValue === 0) === (creditValue === 0))
+            if ((debitValue === 0n) === (creditValue === 0n))
                 problem ||= `第 ${valid} 条分录只能填写借方或贷方其中一个金额。`;
             debit += debitValue;
             credit += creditValue;
         }
         if (!problem && valid < 2)
             problem = '凭证至少需要两条有效分录。';
-        if (!problem && debit !== credit)
-            problem = `借贷不平：借方 ${money(debit)}，贷方 ${money(credit)}，相差 ${money(Math.abs(debit - credit))}。`;
+        if (!problem && !allowUnbalanced && debit !== credit)
+            problem = `借贷不平：借方 ${money(debit)}，贷方 ${money(credit)}，相差 ${money(difference(debit, credit))}。`;
         if (problem) {
             showError(problem);
             return false;
@@ -331,11 +345,8 @@
             setTimeout(() => { if (suggestInput === target) hideSuggest(); }, 140);
             syncAccount(target);
         } else if (target.matches('[data-voucher-amount]')) {
-            const text = target.value.trim();
-            if (text && /^\d+(\.\d{0,2})?$/.test(text)) {
-                const value = Number(text.replace(/\.$/, ''));
-                target.value = value === 0 ? '' : value.toFixed(2);
-            }
+            const value = parseCents(target.value);
+            if (value !== null) target.value = value === 0n ? '' : money(value);
             refresh();
         }
     });
@@ -355,7 +366,7 @@
             event.preventDefault();
             const option = suggestInput === target ? floatBox.querySelector('button[data-code]') : null;
             if (option) choose(target, option.dataset.code);
-            else target.closest('[data-voucher-line]')?.querySelector('[data-voucher-debit]')?.focus();
+            else focusAfterAccount(target.closest('[data-voucher-line]'));
             return;
         }
         if (target.matches('[data-voucher-amount]') && event.key === 'Enter') {
@@ -372,7 +383,7 @@
         if (target.closest('[data-voucher-add]')) {
             const lastSummary = rows().at(-1)?.querySelector('[data-voucher-summary]')?.value ?? '';
             const added = addRow(lastSummary);
-            added?.querySelector('[data-voucher-summary]')?.focus();
+            added?.querySelector('[data-voucher-summary], [data-voucher-account]')?.focus();
             return;
         }
         const remove = target.closest('[data-voucher-remove]');
@@ -383,10 +394,16 @@
     });
 
     form.addEventListener('submit', event => {
-        if (!validate()) event.preventDefault();
+        if (!validate(platform && event.submitter?.value === 'draft')) event.preventDefault();
     });
 
     window.addEventListener('scroll', hideSuggest, { passive: true });
     window.addEventListener('resize', hideSuggest, { passive: true });
+    rows().forEach(row => syncAccount(row.querySelector('[data-voucher-account]')));
     refresh();
-})();
+}
+initializeVoucherEntry();
+if (!window.voucherEntryEnhanced) {
+    window.voucherEntryEnhanced = true;
+    window.Blazor?.addEventListener('enhancedload', initializeVoucherEntry);
+}

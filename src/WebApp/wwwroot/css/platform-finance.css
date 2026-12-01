@@ -100,8 +100,6 @@
 .platform-finance .center-check { background: #eff6f2; font-size: 14px; font-weight: 700; border: 1px solid #cbdacf; padding: 10px 12px; }
 #headquarters-expenses { scroll-margin-block-start: 5.25rem; }
 #headquarters-expenses h4 { font-size: .875rem; }
-.journal-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
-.journal-entry :is(input, select) { box-sizing: border-box; width: 100%; min-width: 6em; }
 @media print {
     body:has(.journal-print) > :not(:has(.journal-print)),
     .maintenance-shell:has(.journal-print) > :not(.operations-content),
