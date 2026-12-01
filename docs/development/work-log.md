@@ -204,4 +204,4 @@
 - 查验：结构调查确认六个子页（建账与期初、收费与出账、收款与核销、支出与责任中心、对账与凭证、月结与账本）均无自有 .razor.css，元素不带 scope 属性，工作台页级作用域样式在子页全部失配：统计竖排无框、表格无行线、步骤框无边框、控件行竖排。收费与出账页主体在自有样式的子组件内，基本自足。
 - 调整：新建全局 `wwwroot/css/platform-finance.css` 承载共用布局（字号、分区间距、finance-step/controls/totals、表格行线与表尾、center-scroll/center-check、锚点留白），在 App.razor 头部全局引用（?v=1）；`PlatformFinance.razor.css` 收敛为工作台专属（::deep）；`PlatformFinanceSummary.razor.css` 仅留组件标题字号。不改任何业务标记与后端。
 - 验证：实例重建重启（0 警告 0 错误）后浏览器逐页脚本测量：books 步骤框 border 1px/padding 12px 16px；billing、expenses 表格 collapse/行线 1px；receipts、expenses、reconciliation、close 控件行 flex；reconciliation、close 统计框 flex＋浅绿背景。截图目视 books 三步骤卡片、expenses 核对结论条与带行线汇总表（合计行浅绿加粗）、reconciliation 横排统计框均规整。网页全量 161/161 通过。首轮浏览器查验曾遇连接中断，重试后完成，未影响结论。
-- 状态：已完成。实施提交号见状态表后补记；临时构建目录与截图保留本地、不入库。
+- 状态：已完成。实施提交 `dc3249f`；临时构建目录与截图保留本地、不入库。
