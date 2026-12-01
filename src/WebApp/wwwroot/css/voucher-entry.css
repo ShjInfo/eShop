@@ -74,6 +74,9 @@
 .journal-printed-evidence img { max-width: 100%; max-height: 22cm; object-fit: contain; }
 .voucher-table th, .voucher-table td { border: 1px solid #c7d8ce; padding: 0; vertical-align: middle; }
 .voucher-table thead th { padding: 7px 10px; background: #eef5f1; font-size: 13px; font-weight: 600; text-align: left; color: #234b3c; }
+.platform-finance :is(.platform-voucher-table, .journal-voucher-table) thead th { text-align: center; }
+.platform-finance :is(.platform-voucher-table, .journal-voucher-table) tbody td:nth-child(-n+2),
+.platform-voucher-table :is(.journal-note-input, .voucher-account) { text-align: left; }
 .voucher-table thead th.voucher-ruler { padding: 0; }
 .voucher-ruler-grid { display: grid; grid-template-columns: repeat(11, 1fr); }
 .voucher-ruler-grid span { border-right: 1px solid #d7e3db; color: #6b7a72; font-size: 11px; font-weight: 400; line-height: 22px; text-align: center; }

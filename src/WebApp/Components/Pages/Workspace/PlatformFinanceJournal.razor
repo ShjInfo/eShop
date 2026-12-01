@@ -9,7 +9,7 @@
 @inject WebWorkspaceClient Client
 
 <PageTitle>记账凭证 | 街商汇</PageTitle>
-<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=7" /></HeadContent>
+<HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=8" /></HeadContent>
 <section class="workspace-panel platform-finance @(Print ? "journal-print" : "")">
     @if (error is not null)
     {
@@ -250,7 +250,7 @@
                 }
                 @if (voucher.ReversedVoucher is { } reversed) { <p>原凭证 @DisplayVoucherNumber(reversed)</p> }
                 @if (voucher.SettlesVoucher is { } settled) { <p>关联应收凭证 @DisplayVoucherNumber(settled)</p> }
-                <table class="workspace-table">
+                <table class="workspace-table journal-voucher-table">
                     <thead><tr><th>款项备注</th><th>会计科目</th><th>辅助核算</th><th>借方（元）</th><th>贷方（元）</th></tr></thead>
                     <tbody>
                         @foreach (var line in voucher.Lines)
