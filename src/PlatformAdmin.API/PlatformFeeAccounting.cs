@@ -27,6 +27,7 @@ internal static partial class PlatformFeeAccounting
         MapPlatformFunds(routes);
         routes.MapGet("/accounting/ledger", ReadLedgerAsync);
         routes.MapGet("/accounting/ledger/voucher", ReadLedgerVoucherAsync);
+        routes.MapPost("/accounting/ledger/adjustments", SavePeriodAdjustmentAsync);
     }
 
     private static async Task<IResult> HeaderAsync(HttpContext http, PlatformAdminRepository repository,

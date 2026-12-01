@@ -175,7 +175,8 @@ WHERE v.state='posted';
 
 CREATE OR REPLACE VIEW platform_finance.gl_source_entry AS
 SELECT 'fee'::text source_kind,'PFV-'||v.id source_number,v.posting_date,v.month_start,
-    COALESCE(b.center_key,'unassigned') center_key,e.account_code,e.debit,e.credit,e.bank_account_id
+    COALESCE(b.center_key,'unassigned') center_key,e.account_code,e.debit,e.credit,e.bank_account_id,
+    '店铺 #'||v.shop_id auxiliary
 FROM platform_finance.fee_entry e JOIN platform_finance.fee_voucher v ON v.id=e.VoucherId
 LEFT JOIN LATERAL (
     SELECT center_key FROM platform_finance.fee_bill_center b
@@ -187,7 +188,7 @@ LEFT JOIN LATERAL (
 UNION ALL
 SELECT 'expense','PFE-'||e.id,e.posting_date,date_trunc('month',e.posting_date)::date,
     COALESCE(e.district_id::text,CASE WHEN e.headquarters THEN 'hq' ELSE 'unassigned' END),
-    l.code,l.debit,l.credit,CASE WHEN l.code='1002' THEN e.bank_account_id END
+    l.code,l.debit,l.credit,CASE WHEN l.code='1002' THEN e.bank_account_id END,NULL::text
 FROM platform_finance.operating_expense e
 CROSS JOIN LATERAL (VALUES ('6602',e.amount,0::numeric),('1002',0::numeric,e.amount)) l(code,debit,credit)
 UNION ALL
@@ -196,7 +197,7 @@ SELECT CASE WHEN payment.settles_voucher IS NOT NULL AND EXISTS (
         WHERE linked.id=payment.id AND linked.account_code='2202' AND linked.debit>0)
     THEN 'payable-payment' ELSE 'manual' END,
     'PGV-'||leg.id,leg.posting_date,date_trunc('month',leg.posting_date)::date,
-    leg.center_key,leg.account_code,leg.debit,leg.credit,leg.bank_account_id
+    leg.center_key,leg.account_code,leg.debit,leg.credit,leg.bank_account_id,leg.auxiliary
 FROM platform_finance.gl_posted_leg leg
 JOIN platform_finance.gl_voucher v ON v.id=leg.id
 JOIN platform_finance.gl_voucher payment ON payment.id=COALESCE(v.reversed_voucher,v.id);
@@ -259,3 +260,13 @@ CREATE TABLE IF NOT EXISTS platform_finance.funds_operation (
 );
 CREATE INDEX IF NOT EXISTS ix_platform_funds_origin ON platform_finance.funds_operation(origin_id);
 CREATE INDEX IF NOT EXISTS ix_platform_funds_target ON platform_finance.funds_operation(target_id);
+
+CREATE TABLE IF NOT EXISTS platform_finance.period_adjustment (
+    voucher_id uuid PRIMARY KEY REFERENCES platform_finance.gl_voucher(id),
+    kind text NOT NULL CHECK(kind IN ('accrual','amortization','depreciation')),
+    center_key text NOT NULL,
+    period date NOT NULL,
+    auxiliary text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_platform_period_adjustment_scope
+    ON platform_finance.period_adjustment(center_key,period,kind,auxiliary);

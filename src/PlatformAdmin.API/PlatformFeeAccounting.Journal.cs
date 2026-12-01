@@ -106,7 +106,8 @@ internal static partial class PlatformFeeAccounting
     }
 
     private static async Task<IResult> SaveJournalCoreAsync(PlatformJournalInput input, Guid actor, Guid? districtId,
-        IConfiguration config, CancellationToken ct, PlatformFundsOperationInput? funds = null)
+        IConfiguration config, CancellationToken ct, PlatformFundsOperationInput? funds = null,
+        PlatformPeriodAdjustmentInput? adjustment = null)
     {
         var center = districtId?.ToString("D") ?? "hq";
         var summary = input.Summary?.Trim() ?? "";
@@ -140,7 +141,8 @@ internal static partial class PlatformFeeAccounting
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
         await db.OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(ct);
-        if (districtId is { } district && !await PlatformResponsibilityCenters.CanRecordDistrictAsync(db, tx, district, actor, ct))
+        if (adjustment is null && districtId is { } district &&
+            !await PlatformResponsibilityCenters.CanRecordDistrictAsync(db, tx, district, actor, ct))
             return Results.Forbid();
         var serializedLines = JsonSerializer.Serialize(input.Lines, JournalStorage);
         if (districtId.HasValue && await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
@@ -153,6 +155,10 @@ internal static partial class PlatformFeeAccounting
         if (!await JournalDateAllowedAsync(db, tx, input.PostingDate, ct))
             return Results.Conflict(new { detail = "请先确认期开账，日期应在开账日至今天之间且期间未关账。" });
         var codes = input.Lines.Select(line => line.AccountCode).Distinct().ToArray();
+        if (adjustment is not null || codes.Any(IsAdjustmentAsset))
+            await LockPeriodAdjustmentsAsync(db, tx, center, ct);
+        if (adjustment is not null && await PeriodAdjustmentErrorAsync(db, tx, adjustment, ct) is { } problem)
+            return Results.Conflict(new { detail = problem });
         if (funds is null && codes.Any(code => code is "2203" or "2241-01"))
             return Results.BadRequest(new { detail = "预收账款和商户代收请在资金往来办理。" });
         var accounts = (await db.QueryAsync<PlatformJournalAccount>(new CommandDefinition("""
@@ -224,6 +230,11 @@ internal static partial class PlatformFeeAccounting
                 WHERE id=@Id AND center_key=@center AND revision=@Revision AND state='draft'
                 """, args, tx, cancellationToken: ct));
             if (changed != 1) return Results.Conflict(new { detail = "凭证已保存或变更，请刷新后核对。" });
+            if (adjustment is not null)
+                await db.ExecuteAsync(new CommandDefinition("""
+                    INSERT INTO platform_finance.period_adjustment(voucher_id,kind,center_key,period,auxiliary)
+                    VALUES(@Id,@Kind,@Center,date_trunc('month',@PostingDate::timestamp)::date,@Auxiliary)
+                    """, adjustment, tx, cancellationToken: ct));
             if (funds is not null)
                 await db.ExecuteAsync(new CommandDefinition("""
                     INSERT INTO platform_finance.funds_operation(voucher_id,kind,origin_id,target_id)

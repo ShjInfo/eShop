@@ -9,6 +9,30 @@ namespace eShop.WebApp.Services.Maintenance;
 
 internal static partial class PlatformFeeWebEndpoints
 {
+    private static async Task<IResult> PeriodAdjustmentFormAsync(HttpContext http, IAntiforgery antiforgery,
+        WebWorkspaceContext workspace, WebStoreClient client)
+    {
+        try { await antiforgery.ValidateRequestAsync(http); }
+        catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新。"); }
+        if (!(await workspace.GetAsync()).IsPlatformAdmin) return Results.Forbid();
+        var form = await http.Request.ReadFormAsync(http.RequestAborted);
+        if (form["Confirmed"] != "true" || !Guid.TryParse(form["Id"], out var id) ||
+            !DateOnly.TryParseExact(form["PostingDate"], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ||
+            !decimal.TryParse(form["Amount"], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount))
+            return Results.BadRequest("请核对日期、金额和原始依据后确认。");
+        var input = new PlatformPeriodAdjustmentInput(id, form["Kind"].ToString(), form["Center"].ToString(),
+            day, form["Auxiliary"].ToString(), form["Reference"].ToString(), form["Note"].ToString(), amount);
+        try
+        {
+            await client.MaintenanceAsync("api/platform/fee-report/accounting/ledger/adjustments", HttpMethod.Post,
+                JsonSerializer.SerializeToNode(input));
+            return Results.LocalRedirect($"{FinanceRoot}/ledger?month={day:yyyy-MM}&view=sequence&voucher=PGV-{id:D}#original-voucher");
+        }
+        catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+        { return Results.Problem("过账结果暂未确认，请按原单编号核对。", statusCode: 503); }
+    }
+
     private static async Task<IResult> FundsOperationFormAsync(HttpContext http, IAntiforgery antiforgery,
         WebWorkspaceContext workspace, WebStoreClient client)
     {

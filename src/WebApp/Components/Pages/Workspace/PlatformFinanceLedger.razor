@@ -16,6 +16,7 @@
         <nav class="operation-form" aria-label="账表切换">
             @foreach (var tab in Tabs)
             {
+                if (!admin && tab.Key == "adjustments") continue;
                 <a class="workspace-button" aria-current="@(View == tab.Key ? "page" : null)" href="@Link(tab.Key)">@tab.Label</a>
             }
         </nav>
@@ -29,7 +30,7 @@
                     { <option value="@unit.Key" selected="@(Center == unit.Key)">@unit.Label</option> }
                 </select>
             </label>
-            @if (View == "detail")
+            @if (View is "detail" or "auxiliary")
             {
                 <label>会计科目
                     <select name="account" required>
@@ -51,17 +52,17 @@
                 @if (source.Related is { } related) { <p>关联 @related</p> }
                 <div class="finance-scroll">
                     <table>
-                        <thead><tr><th>科目</th><th>银行账户</th><th>借方</th><th>贷方</th></tr></thead>
+                        <thead><tr><th>科目</th><th>辅助项目</th><th>银行账户</th><th>借方</th><th>贷方</th></tr></thead>
                         <tbody>
                             @foreach (var row in source.Lines)
                             {
-                                <tr><td>@row.Code @row.Name</td><td>@(row.Bank ?? "—")</td><td>@Money(row.Debit)</td><td>@Money(row.Credit)</td></tr>
+                                <tr><td>@row.Code @row.Name</td><td>@(row.Auxiliary ?? "—")</td><td>@(row.Bank ?? "—")</td><td>@Money(row.Debit)</td><td>@Money(row.Credit)</td></tr>
                             }
                         </tbody>
-                        <tfoot><tr><th scope="row" colspan="2">凭证合计</th><td>@Money(source.Lines.Sum(row => row.Debit))</td><td>@Money(source.Lines.Sum(row => row.Credit))</td></tr></tfoot>
+                        <tfoot><tr><th scope="row" colspan="3">凭证合计</th><td>@Money(source.Lines.Sum(row => row.Debit))</td><td>@Money(source.Lines.Sum(row => row.Credit))</td></tr></tfoot>
                     </table>
                 </div>
-                <p><a href="@Link(View, page: Page)">返回当前账表</a></p>
+                <p><a href="@Link(View, page: Page, item: Item)">返回当前账表</a></p>
             </section>
         }
         @if (View is "general" or "balance")
@@ -97,9 +98,62 @@
                 </div>
             }
         }
-        @if (View is "detail" or "sequence")
+        @if (View == "auxiliary")
         {
-            <h3>@Title(View)</h3>
+            <h3>辅助核算账</h3>
+            @if (string.IsNullOrEmpty(Account)) { <p>请选择会计科目。</p> }
+            else
+            {
+                <p role="status">@(book.AuxiliaryReconciled ? "辅助项目合计与科目总账一致。" : "辅助项目合计与科目总账存在差异。")</p>
+                <div class="finance-scroll">
+                    <table>
+                        <thead><tr><th>辅助项目</th><th>期初</th><th>本期借方</th><th>本期贷方</th><th>期末</th></tr></thead>
+                        <tbody>
+                            @foreach (var row in book.Auxiliary)
+                            {
+                                <tr><td><a href="@Link(View, item: "v:" + row.Auxiliary)">@AuxiliaryLabel(row.Auxiliary)</a></td>
+                                    <td>@Side(row.Opening)</td><td>@Money(row.Debit)</td><td>@Money(row.Credit)</td><td>@Side(row.Closing)</td></tr>
+                            }
+                        </tbody>
+                        <tfoot><tr><th scope="row">辅助项目合计</th><td>@Side(book.Auxiliary.Sum(row => row.Opening))</td>
+                            <td>@Money(book.Auxiliary.Sum(row => row.Debit))</td><td>@Money(book.Auxiliary.Sum(row => row.Credit))</td>
+                            <td>@Side(book.Auxiliary.Sum(row => row.Closing))</td></tr></tfoot>
+                    </table>
+                </div>
+            }
+        }
+        @if (View == "adjustments" && admin)
+        {
+            <h3>计提、摊销与折旧</h3>
+            <p>根据已核对的计算资料填写本期金额。摊销和折旧的辅助项目与原资产凭证一致。</p>
+            @foreach (var operation in AdjustmentTypes)
+            {
+                <details>
+                    <summary>@operation.Label</summary>
+                    <form class="operation-form" method="post" action="@(Root + "/adjustments")"
+                          data-enhance="false" aria-label="@operation.Label">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="Id" value="@Guid.NewGuid()" />
+                        <input type="hidden" name="Kind" value="@operation.Key" />
+                        <label>责任中心 <select name="Center" required>
+                            <option value="">请选择</option>
+                            @foreach (var unit in book.Centers.Where(unit => unit.Key != "unassigned"))
+                            { <option value="@unit.Key" selected="@(Center == unit.Key)">@unit.Label</option> }
+                        </select></label>
+                        <label>凭证日期 <input type="date" name="PostingDate" value="@AdjustmentDay(book.Month)" max="@Day(Today)" required /></label>
+                        <label>辅助项目 <input name="Auxiliary" maxlength="180" required /></label>
+                        <label>计算资料编号 <input name="Reference" maxlength="180" required /></label>
+                        <label>计算说明 <input name="Note" maxlength="180" required /></label>
+                        <label>金额（元） <input name="Amount" type="number" step="0.01" min="0.01" required /></label>
+                        <label><input type="checkbox" name="Confirmed" value="true" required /> 已核对计算依据和责任中心</label>
+                        <button class="workspace-button" type="submit">确认过账</button>
+                    </form>
+                </details>
+            }
+        }
+        @if (View is "detail" or "sequence" || View == "auxiliary" && Item is not null && Account is not null)
+        {
+            <h3>@(View == "auxiliary" ? AuxiliaryLabel(Item!.StartsWith("v:", StringComparison.Ordinal) ? Item[2..] : "") : Title(View))</h3>
             @if (View == "detail" && string.IsNullOrEmpty(Account)) { <p>请选择科目查看明细。</p> }
             else
             {
@@ -113,13 +167,13 @@
                 {
                     <div class="finance-scroll">
                         <table>
-                            <thead><tr><th>过账日期</th><th>凭证</th><th>责任中心</th><th>借方</th><th>贷方</th>@if (View == "detail") { <th>余额</th> }</tr></thead>
+                            <thead><tr><th>过账日期</th><th>凭证</th><th>责任中心</th><th>借方</th><th>贷方</th>@if (View != "sequence") { <th>余额</th> }</tr></thead>
                             <tbody>
                                 @foreach (var row in book.Entries)
                                 {
-                                    <tr><td>@Day(row.Date)</td><td><a href="@Link(View, voucher: row.Voucher, page: Page)">@row.Voucher</a></td>
+                                    <tr><td>@Day(row.Date)</td><td><a href="@Link(View, voucher: row.Voucher, page: Page, item: Item)">@row.Voucher</a></td>
                                         <td>@CenterName(row.Center)</td><td>@Money(row.Debit)</td><td>@Money(row.Credit)</td>
-                                        @if (View == "detail") { <td>@Side(row.Balance)</td> }
+                                        @if (View != "sequence") { <td>@Side(row.Balance)</td> }
                                     </tr>
                                 }
                             </tbody>
@@ -129,9 +183,9 @@
                 @if ((Page ?? 1) > 1 || book.HasMore)
                 {
                     <nav class="operation-form" aria-label="账簿分页">
-                        @if ((Page ?? 1) > 1) { <a href="@Link(View, page: Page!.Value - 1)">上一页</a> }
+                        @if ((Page ?? 1) > 1) { <a href="@Link(View, page: Page!.Value - 1, item: Item)">上一页</a> }
                         <span>第 @(Page ?? 1) 页</span>
-                        @if (book.HasMore) { <a href="@Link(View, page: (Page ?? 1) + 1)">下一页</a> }
+                        @if (book.HasMore) { <a href="@Link(View, page: (Page ?? 1) + 1, item: Item)">下一页</a> }
                     </nav>
                 }
             }
@@ -165,8 +219,13 @@
     private static readonly PlatformLedgerOption[] Tabs =
     [
         new("general", "总账"), new("detail", "明细账"), new("sequence", "序时账"),
-        new("balance", "科目余额表"), new("trial", "试算平衡")
+        new("balance", "科目余额表"), new("trial", "试算平衡"), new("auxiliary", "辅助核算账"), new("adjustments", "期末处理")
     ];
+    private static readonly PlatformLedgerOption[] AdjustmentTypes =
+    [
+        new("accrual", "费用计提"), new("amortization", "长期待摊费用摊销"), new("depreciation", "固定资产折旧")
+    ];
+    private bool admin;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private PlatformLedgerPage? data;
     private PlatformLedgerVoucher? voucher;
@@ -179,19 +238,28 @@
     [SupplyParameterFromQuery(Name = "view")] public string? SelectedView { get; set; }
     [SupplyParameterFromQuery] public string? Voucher { get; set; }
     [SupplyParameterFromQuery] public int? Page { get; set; }
+    [SupplyParameterFromQuery] public string? Item { get; set; }
 
     private static string Title(string key) => Tabs.First(tab => tab.Key == key).Label;
     private static string Day(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static DateOnly Today => DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).Date);
+    private static string AdjustmentDay(string month)
+    {
+        var first = DateOnly.ParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return Day(first.Year == Today.Year && first.Month == Today.Month ? Today : first.AddMonths(1).AddDays(-1));
+    }
+    private static string AuxiliaryLabel(string value) => value.Length == 0 ? "未填写辅助核算" : value;
     private static string Money(decimal amount) => amount.ToString("N2", CultureInfo.InvariantCulture);
     private static string Side(decimal amount) => amount == 0 ? "0.00" : $"{(amount > 0 ? "借" : "贷")} {Money(Math.Abs(amount))}";
     private string CenterName(string key) => data?.Centers.FirstOrDefault(unit => unit.Key == key)?.Label ?? key;
     private IEnumerable<PlatformLedgerCenter> TrialRows(PlatformLedgerPage book) => string.IsNullOrEmpty(Center)
         ? [.. book.CenterTotals, book.ConsolidatedCenters, book.Platform] : book.CenterTotals.Where(unit => unit.Key == Center);
 
-    private string Link(string view, string? account = null, string? voucher = null, int? page = null)
+    private string Link(string view, string? account = null, string? voucher = null, int? page = null, string? item = null)
     {
         var query = new Dictionary<string, string?> { ["month"] = data?.Month ?? Month, ["view"] = view, ["center"] = Center };
-        if (view == "detail") query["account"] = account ?? Account;
+        if (view is "detail" or "auxiliary") query["account"] = account ?? Account;
+        if (view == "auxiliary") query["item"] = item;
         if (page > 1) query["page"] = page.Value.ToString(CultureInfo.InvariantCulture);
         if (voucher is not null) query["voucher"] = voucher;
         return Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Root, query) + (voucher is null ? "" : "#original-voucher");
@@ -203,13 +271,16 @@
         voucher = null;
         error = null;
         var state = await Workspace.GetAsync();
+        admin = state.IsPlatformAdmin;
         if (!state.IsPlatformAdmin && !state.IsPlatformFinance) { error = "当前账号没有平台财务权限。"; return; }
+        if (View == "adjustments" && !admin) { error = "期末处理需要平台管理员权限。"; return; }
         try
         {
             var month = string.IsNullOrWhiteSpace(Month) ? DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8))
                 .ToString("yyyy-MM", CultureInfo.InvariantCulture) : Month;
-            var query = new Dictionary<string, string?> { ["month"] = month, ["view"] = View, ["center"] = Center,
-                ["account"] = View == "detail" ? Account : null, ["page"] = Page?.ToString(CultureInfo.InvariantCulture) };
+            var query = new Dictionary<string, string?> { ["month"] = month, ["view"] = View == "adjustments" ? "general" : View, ["center"] = Center,
+                ["account"] = View is "detail" or "auxiliary" ? Account : null,
+                ["item"] = View == "auxiliary" ? Item : null, ["page"] = Page?.ToString(CultureInfo.InvariantCulture) };
             data = (await Client.MaintenanceAsync(Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Api, query)))
                 ?.Deserialize<PlatformLedgerPage>(Json);
             if (data is null) { error = "账簿暂不可用。"; return; }

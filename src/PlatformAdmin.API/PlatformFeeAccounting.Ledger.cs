@@ -13,12 +13,13 @@ internal static partial class PlatformFeeAccounting
     private sealed record LedgerVoucherHeader(DateOnly Date, string Center, string Reference, string Description,
         DateOnly SourcePeriod, string? Related);
 
-    private static async Task<IResult> ReadLedgerAsync(string? month, string? center, string? account, string? view, int? page,
+    private static async Task<IResult> ReadLedgerAsync(string? month, string? center, string? account, string? view, string? item, int? page,
         HttpContext http, PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
     {
         if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
         if (!PlatformFeeReports.TryMonth(month, out var period)) return PlatformFeeReports.InvalidMonth();
-        if (view is not (null or "general" or "detail" or "sequence" or "balance" or "trial") || page is < 1 or > 100000)
+        if (view is not (null or "general" or "detail" or "sequence" or "balance" or "trial" or "auxiliary") ||
+            page is < 1 or > 100000 || item is { Length: > 182 })
             return FundsError("账表或页码无效。");
         center = string.IsNullOrEmpty(center) ? null : center;
         account = string.IsNullOrEmpty(account) ? null : account;
@@ -79,29 +80,57 @@ internal static partial class PlatformFeeAccounting
             return new PlatformLedgerBalance(row.Code, item.Label, row.Opening, row.Debit, row.Credit, row.YearDebit, row.YearCredit);
         }).ToArray();
         var entries = Array.Empty<PlatformLedgerEntry>();
-        if (view == "detail" && account is not null || view == "sequence")
+        var auxiliary = Array.Empty<PlatformAuxiliaryBalance>();
+        var auxiliaryReconciled = true;
+        var accountTotal = account is null ? null : byAccount.GetValueOrDefault(account);
+        if (view == "auxiliary" && account is not null)
         {
-            var detail = view == "detail";
-            var opening = detail ? byAccount.GetValueOrDefault(account!)?.Opening ?? 0 : 0;
+            auxiliary = (await db.QueryAsync<PlatformAuxiliaryBalance>(Cmd("""
+                WITH ledger AS (
+                    SELECT COALESCE(trim(auxiliary),'') Auxiliary,posting_date,debit,credit,false initial
+                    FROM platform_finance.gl_source_entry
+                    WHERE account_code=@account AND posting_date<@next AND (@center::text IS NULL OR center_key=@center)
+                    UNION ALL
+                    SELECT '',opening_date,debit,credit,true FROM platform_finance.gl_opening_entry
+                    WHERE account_code=@account AND opening_date<@next AND (@center::text IS NULL OR @center='hq')
+                )
+                SELECT Auxiliary,COALESCE(sum(debit-credit) FILTER (WHERE initial OR posting_date<@period),0) Opening,
+                    COALESCE(sum(debit) FILTER (WHERE NOT initial AND posting_date>=@period),0) Debit,
+                    COALESCE(sum(credit) FILTER (WHERE NOT initial AND posting_date>=@period),0) Credit
+                FROM ledger GROUP BY Auxiliary ORDER BY Auxiliary
+                """))).ToArray();
+            auxiliaryReconciled = auxiliary.Sum(row => row.Opening) == (accountTotal?.Opening ?? 0) &&
+                auxiliary.Sum(row => row.Debit) == (accountTotal?.Debit ?? 0) &&
+                auxiliary.Sum(row => row.Credit) == (accountTotal?.Credit ?? 0);
+        }
+        var filterAux = view == "auxiliary" && item is not null;
+        var auxKey = item is not null && item.StartsWith("v:", StringComparison.Ordinal) ? item[2..] : "";
+        if (account is not null && (view == "detail" || filterAux) || view == "sequence")
+        {
+            var detail = view != "sequence";
+            var opening = filterAux ? auxiliary.FirstOrDefault(row => row.Auxiliary == auxKey)?.Opening ?? 0 :
+                detail ? accountTotal?.Opening ?? 0 : 0;
             entries = (await db.QueryAsync<PlatformLedgerEntry>(new CommandDefinition("""
                 WITH day_books AS (
                     SELECT e.posting_date Date,e.source_number Voucher,e.center_key Center,sum(e.debit) Debit,sum(e.credit) Credit
                     FROM platform_finance.gl_source_entry e
                     WHERE e.posting_date>=@period AND e.posting_date<@next
                       AND (@center::text IS NULL OR e.center_key=@center) AND (NOT @detail OR e.account_code=@account)
+                      AND (NOT @filterAux OR COALESCE(trim(e.auxiliary),'')=@auxKey)
                     GROUP BY e.posting_date,e.source_number,e.center_key
                 )
                 SELECT Date,Voucher,Center,Debit,Credit,@opening+sum(Debit-Credit)
                     OVER(ORDER BY Date,Voucher,Center ROWS UNBOUNDED PRECEDING) Balance
                 FROM day_books ORDER BY Date,Voucher,Center LIMIT @take OFFSET @skip
-                """, new { args.period, args.next, args.center, args.account, args.take, args.skip, opening, detail }, tx,
+                """, new { args.period, args.next, args.center, args.account, args.take, args.skip, opening, detail, filterAux, auxKey }, tx,
                 cancellationToken: ct))).ToArray();
         }
         await tx.CommitAsync(ct);
         return Results.Ok(new PlatformLedgerPage(period.ToString("yyyy-MM", CultureInfo.InvariantCulture), accounts, orderedCenters,
             balances, orderedCenters.Select(item => LedgerTotals(item, buckets[item.Key])).ToArray(),
             LedgerTotals(new("", "责任中心合计"), consolidated.Values),
-            LedgerTotals(new("", "平台总账"), buckets[null]), differences, entries.Take(pageSize).ToArray(), entries.Length > pageSize));
+            LedgerTotals(new("", "平台总账"), buckets[null]), differences, entries.Take(pageSize).ToArray(), entries.Length > pageSize,
+            auxiliary, auxiliaryReconciled));
     }
 
     private static PlatformLedgerCenter LedgerTotals(PlatformLedgerOption center, IEnumerable<LedgerBucket> buckets)
@@ -183,7 +212,7 @@ internal static partial class PlatformFeeAccounting
             """, args, tx, cancellationToken: ct));
         if (header is null) return Results.NotFound();
         var lines = (await db.QueryAsync<PlatformLedgerVoucherLine>(new CommandDefinition("""
-            SELECT e.account_code Code,COALESCE(a.name,e.account_code) Name,e.debit,e.credit,b.label Bank
+            SELECT e.account_code Code,COALESCE(a.name,e.account_code) Name,e.debit,e.credit,b.label Bank,e.auxiliary Auxiliary
             FROM platform_finance.gl_source_entry e
             LEFT JOIN platform_finance.gl_account a ON a.code=e.account_code
             LEFT JOIN platform_finance.bank_account b ON b.id=e.bank_account_id
