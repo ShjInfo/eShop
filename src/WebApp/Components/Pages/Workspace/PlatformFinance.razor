@@ -6,6 +6,7 @@
 @using Microsoft.AspNetCore.Authentication
 @inject WebWorkspaceContext Workspace
 @inject WebWorkspaceClient Client
+@inject NavigationManager Navigation
 
 <PageTitle>平台财务 | 街商汇</PageTitle>
 <div class="workspace-page platform-finance">
@@ -18,6 +19,7 @@
         @if (report is not null){<PlatformOpeningPanel HttpContext="@HttpContext" Edit="true" />}
         @if (report is { } data)
         {
+            var accountSetupLink = $"{new Uri(Navigation.Uri).PathAndQuery}#fee-account-setup";
             <p class="workspace-muted">@(data.Header.LegalName ?? "签约主体待确认") · 人民币</p>
             <div class="finance-controls">
                 <form action="/maintenance/platform-finance" method="get">
@@ -28,7 +30,7 @@
                 <a href="@($"/maintenance?feeMonth={data.Month}#fee-report")">收费月报</a>
                 <a href="@($"/maintenance/responsibility-centers?month={data.Month}")">小区核算与汇总</a>
                 @if (ShopId.HasValue) { <a href="@($"/maintenance/platform-finance?month={data.Month}")">查看全平台</a> }
-                <a href="#fee-account-setup">主体及银行账户</a>
+                <a href="@accountSetupLink">主体及银行账户</a>
             </div>
             <section>
                 <h3>交易服务费与工具费对账</h3>
@@ -133,7 +135,7 @@
                                 <PlatformBankReceiptFields Banks="data.Header.BankAccounts" BillDate="bill.PostingDate" Outstanding="bill.GroupBuyingOutstanding.Value" />
                             </form>
                         }
-                        else { <p><a href="#fee-account-setup">登记平台银行账户</a>后可核销。</p> }
+                        else { <p><a href="@accountSetupLink">登记平台银行账户</a>后可核销。</p> }
                     </details>
                 }
             </section>

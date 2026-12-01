@@ -7,6 +7,29 @@ namespace eShop.WebApp.UnitTests;
 public sealed class MaintenanceOperationTests
 {
     [TestMethod]
+    public async Task PlatformBankSetupLinksStayOnTheCurrentFinanceReport()
+    {
+        await using var host = await WorkspaceTestHost.StartAsync();
+        using var browser = host.Browser();
+        using var login = await browser.GetAsync("/__test/signin/admin");
+        const string reportPath = "/maintenance/platform-finance?month=2026-11&shopId=10&page=2";
+        using var page = await browser.GetAsync(reportPath);
+        Assert.AreEqual(HttpStatusCode.OK, page.StatusCode);
+        var html = await Html(page);
+        var baseUrl = new Uri(new Uri("https://web.test"), Regex.Match(html, "<base href=\"([^\"]+)\"").Groups[1].Value);
+        Assert.Contains("id=\"fee-account-setup\"", html);
+
+        foreach (var label in new[] { "主体及银行账户", "登记平台银行账户" })
+        {
+            var link = Regex.Match(html, $"<a\\b[^>]*\\bhref=\"([^\"]+)\"[^>]*>\\s*{label}\\s*</a>");
+            Assert.IsTrue(link.Success, string.Join(Environment.NewLine,
+                html.Split('\n').Where(line => line.Contains("fee-account-setup"))));
+            Assert.AreEqual("https://web.test" + reportPath + "#fee-account-setup",
+                new Uri(baseUrl, link.Groups[1].Value).AbsoluteUri, label);
+        }
+    }
+
+    [TestMethod]
     public async Task CommunityCenterUsesMapAndSuggestionAndExplicitProtectedSave()
     {
         await using var host=await WorkspaceTestHost.StartAsync();host.Backend.Commerce.MaintenanceCommunityFixture=true;

@@ -18,6 +18,10 @@ public sealed partial class CommerceBackend
         var communityCommand=MaintenanceCommunityFixture&&path==$"/api/community-captains/districts/{CommunityId}/commands";
         if(!path.StartsWith("/api/platform/",StringComparison.Ordinal)&&!communityCommand)return null;
         if(!communityCommand&&subject!="admin")return new(HttpStatusCode.Forbidden);
+        if (path == "/api/platform/fee-report/accounting" && request.Method == HttpMethod.Get)
+            return Json(new eShop.PlatformBilling.PlatformFeeAccountingReport("2026-11", new(null, []),
+                new(0, 0, 0, 0, 50, 0, 0, 50, 0, 50), [],
+                [new(1, 10, "测试店铺", "bill", "GB-1-10", new(2026, 11, 1), 0, 0, 0, null, false, 1, 50, 50)], false));
         object WeatherState()=>new eShop.Weather.WeatherConfigurationView(WeatherRevision,WeatherEnabled,"test.qweatherapi.com","developer","project","credential",true,true,"SYNTHETIC-PUBLIC-FINGERPRINT","维护后台",DateTimeOffset.UtcNow,[new(CommunityId,"测试平台小区")]);
         if(path=="/api/platform/weather"&&request.Method==HttpMethod.Get)return Json(WeatherState());
         if(path is "/api/platform/weather" or "/api/platform/weather/test")
