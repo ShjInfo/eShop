@@ -139,6 +139,7 @@ public sealed record StoreOrder(Guid RequestId,string OrderNumber,decimal Total,
     public string? PayUrl { get; init; }
     public bool CanResumePayment { get; init; }
     public string? PickupStatus { get; init; }
+    public bool IsDownload { get; init; }
     public string? PickupCode { get; init; }
     public string? ElectronicReceiptToken { get; init; }
     public bool HasPickupCode => PickupCode is not null;
@@ -154,6 +155,7 @@ public sealed record StoreOrder(Guid RequestId,string OrderNumber,decimal Total,
     };
     private string PaymentText => OrderStatus == 4 ? "已取消" : PaymentStatus switch
     {
+        0 when IsDownload && StockPaymentDeadline is { } deadline => $"待付款，请于 {deadline.ToLocalTime():HH:mm} 前支付",
         0 when StockPaymentDeadline is { } deadline => $"待付款，库存预留至 {deadline.ToLocalTime():HH:mm}",
         0 => "待付款，库存已预留",
         2 => "已支付",

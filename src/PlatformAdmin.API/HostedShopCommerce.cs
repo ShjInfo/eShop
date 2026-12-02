@@ -228,12 +228,13 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
         }).ToList();
         var details=await db.QuerySingleAsync<OrderCoupon>(new CommandDefinition("""
             SELECT r.CouponCode,o.DiscountAmount-COALESCE(p.Points,0)/100.0 DiscountAmount,o.StockPaymentDeadline,
-                COALESCE(p.Points,0) PointsRedeemed
+                COALESCE(p.Points,0) PointsRedeemed,(d.OrderId IS NOT NULL) AS IsDownload
             FROM dbo.HostedCheckoutRequest r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId
             LEFT JOIN dbo.OnlinePointRedemption p ON p.ShopOrderId=o.Id
+            LEFT JOIN dbo.DownloadOrder d ON d.OrderId=o.Id
             WHERE r.Subject=@subject AND r.RequestId=@id
             """,new{subject,id},tx,cancellationToken:ct));
-        order=order with{Items=items,CouponCode=details.CouponCode,CouponDiscount=details.DiscountAmount,StockPaymentDeadline=details.StockPaymentDeadline,PointsRedeemed=details.PointsRedeemed};
+        order=order with{Items=items,CouponCode=details.CouponCode,CouponDiscount=details.DiscountAmount,StockPaymentDeadline=details.StockPaymentDeadline,PointsRedeemed=details.PointsRedeemed,IsDownload=details.IsDownload};
         return await ReadPickupAsync(db,tx,order,id,ct);
     }
     public async Task<List<StoreOrder>> OrdersAsync(string subject,CancellationToken ct)
@@ -307,7 +308,7 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
         int AvailableStock,bool Published,bool Deleted,bool KeyMatches,bool TrackInventory,bool AllowsCoupons,string? VariantJson,string AttributeIdsJson);
     private sealed record OrderItem(int ProductId,string ProductName,decimal UnitPrice,int Quantity,decimal Total,string? AttributeSnapshotJson);
     private sealed record PriorRequest(string Subject,byte[] RequestHash,long ShopOrderId);
-    private sealed record OrderCoupon(string? CouponCode,decimal DiscountAmount,DateTime? StockPaymentDeadline,long PointsRedeemed);
+    private sealed record OrderCoupon(string? CouponCode,decimal DiscountAmount,DateTime? StockPaymentDeadline,long PointsRedeemed,bool IsDownload);
     private sealed record CartShop(string DefaultCurrencyCode,bool InventoryEnabled);
     private sealed record CancelOrder(long Id,Guid ShopOrderKey,Guid? GlobalPersonId,int OrderStatus,int PaymentStatus);
 }

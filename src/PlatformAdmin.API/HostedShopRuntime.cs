@@ -108,10 +108,19 @@ public sealed class HostedShopHealthWorker(IConfiguration configuration,Platform
                     { Database = shop.DatabaseName }.ConnectionString);
                 await db.OpenAsync(ct);
                 await ShopOnlineStock.ExpireOrdersAsync(db, 32, ct);
-                if(environment is not null && HostedCheckoutPayment.ReadBaseUrl(configuration,environment) is { } gateway &&
-                    await db.ExecuteScalarAsync<bool>(new CommandDefinition("SELECT EXISTS(SELECT 1 FROM dbo.StorePickup WHERE ExpiresAt IS NOT NULL AND CompletedAt IS NULL)",
-                        cancellationToken:ct)))
-                    await HostedShopCommerce.ProcessPickupRefundsAsync(db,gateway,ct);
+                if(environment is not null && HostedCheckoutPayment.ReadBaseUrl(configuration,environment) is { } gateway)
+                {
+                    if (await db.ExecuteScalarAsync<bool>(new CommandDefinition(
+                            "SELECT EXISTS(SELECT 1 FROM dbo.StorePickup WHERE ExpiresAt IS NOT NULL AND CompletedAt IS NULL)", cancellationToken:ct)))
+                        await HostedShopCommerce.ProcessPickupRefundsAsync(db,gateway,ct);
+                    if (await db.ExecuteScalarAsync<bool>(new CommandDefinition(
+                            "SELECT to_regclass('dbo.downloadorder') IS NOT NULL", cancellationToken:ct))
+                        && await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                            SELECT EXISTS (SELECT 1 FROM dbo.DownloadOrder d JOIN dbo.ShopOrder o ON o.Id=d.OrderId
+                            WHERE d.RefundKey IS NOT NULL AND d.NextRefundAttempt<=clock_timestamp() AND o.OrderStatus=2 AND o.RefundedAmount=0)
+                            """, cancellationToken:ct)))
+                        await HostedShopCommerce.ProcessDownloadRefundsAsync(db, gateway, ct);
+                }
             }
             catch (ShopOperationException error) when (error.StatusCode == 423) { }
             catch (Exception error) when (!ct.IsCancellationRequested)

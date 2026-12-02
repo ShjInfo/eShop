@@ -115,11 +115,11 @@ public sealed partial class HostedShopCommerce
     {
         for(var i=0;i<(orderKey.HasValue?1:8);i++)
         {
-            PickupRefundDispatch? refund;
+            HostedRefundDispatch? refund;
             await using(var tx=await db.BeginTransactionAsync(ct))
             {
                 ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db,tx,ct));
-                refund=await db.QuerySingleOrDefaultAsync<PickupRefundDispatch>(new CommandDefinition("""
+                refund=await db.QuerySingleOrDefaultAsync<HostedRefundDispatch>(new CommandDefinition("""
                     WITH candidate AS (
                         SELECT o.Id,k.PaymentKey,o.PayableAmount-o.RefundedAmount AS Amount
                         FROM dbo.StorePickup p JOIN dbo.ShopOrder o ON o.Id=p.OrderId
@@ -137,23 +137,27 @@ public sealed partial class HostedShopCommerce
                 await tx.CommitAsync(ct);
             }
             if(refund is null)return;
-            try
-            {
-                using var response=await RefundClient.PostAsJsonAsync(new Uri(gateway,$"/api/payments/{refund.PaymentKey:D}/refunds"),
-                    new {refundId=refund.RefundKey,refund.Amount},ct);
-                response.EnsureSuccessStatusCode();
-            }
-            catch(Exception error) when(!ct.IsCancellationRequested && error is HttpRequestException or OperationCanceledException)
-            {
-                // The durable request retains its key and becomes eligible for the next health pass.
-                System.Diagnostics.Trace.TraceWarning("Pickup refund {0} will retry: {1}",refund.RefundKey,error.GetType().Name);
-            }
+            await SendHostedRefundAsync(gateway, refund, ct);
+        }
+    }
+
+    private static async Task SendHostedRefundAsync(Uri gateway, HostedRefundDispatch refund, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await RefundClient.PostAsJsonAsync(new Uri(gateway, $"/api/payments/{refund.PaymentKey:D}/refunds"),
+                new { refundId = refund.RefundKey, refund.Amount }, ct);
+            response.EnsureSuccessStatusCode();
+        }
+        catch (Exception error) when (!ct.IsCancellationRequested && error is HttpRequestException or OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Hosted refund {0} will retry: {1}", refund.RefundKey, error.GetType().Name);
         }
     }
 
     private sealed record PickupView(string Status,string? Code,string? Receipt);
     private sealed record PickupRefundState(long Id,int OrderStatus,int PaymentStatus,Guid? RefundKey);
-    private sealed record PickupRefundDispatch(Guid RefundKey,Guid PaymentKey,decimal Amount);
+    private sealed record HostedRefundDispatch(Guid RefundKey,Guid PaymentKey,decimal Amount);
 }
 
 public sealed partial class PlatformAdminRepository

@@ -72,6 +72,15 @@ internal static class ShopRefunds
         if (totalRefunded > request.PaidAmount)
             throw Conflict("累计退款超过已支付金额。", "refund_exceeds_paid");
 
+        if (await db.ExecuteScalarAsync<bool>(Cmd("""
+                SELECT EXISTS (SELECT 1 FROM dbo.DownloadOrder d WHERE d.OrderId=@orderId
+                    AND NOT ((d.RefundKey IS NOT NULL AND d.RefundKey=@RefundKey AND d.RefundAmount=@Amount)
+                        OR (@late AND EXISTS (SELECT 1 FROM dbo.OnlineStockPayment p
+                            WHERE p.ShopOrderId=d.OrderId AND p.Status='RefundRequired' AND p.PaidAmount=@Amount))))
+                """, new { orderId = order.Id, request.RefundKey, request.Amount,
+                late = order.OrderStatus == 4 && order.PaidOnUtc is null && request.Amount == request.PaidAmount }, tx, ct)))
+            throw Conflict("下载退款未匹配已批准申请或过期到账记录。", "download_refund_mismatch");
+
         ReturnRow? saleReturn = null;
         if (request.ReturnKey is not null)
         {

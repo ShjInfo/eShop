@@ -274,6 +274,7 @@ public static class ShopSales
     internal static async Task<Dictionary<long, decimal>> TrackedDemandAsync(NpgsqlConnection db, NpgsqlTransaction tx,
         long orderId, CancellationToken ct)
     {
+        if (await IsDownloadAsync(db, tx, orderId, ct)) return [];
         var items = await db.QueryAsync<FulfilmentItem>(new CommandDefinition("""
             SELECT Id,ProductId,IsBundle,Quantity,UnitPrice,BundleSnapshotJson,TrackInventorySnapshot,0::numeric Delivered
             FROM dbo.ShopOrderItem WHERE ShopOrderId=@orderId
@@ -281,6 +282,10 @@ public static class ShopSales
         return items.SelectMany(item => Expand(item, item.Quantity)).GroupBy(item => item.ProductId)
             .ToDictionary(group => group.Key, group => group.Sum(item => item.Quantity));
     }
+
+    private static Task<bool> IsDownloadAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, CancellationToken ct) =>
+        db.ExecuteScalarAsync<bool>(new CommandDefinition("SELECT EXISTS(SELECT 1 FROM dbo.DownloadOrder WHERE OrderId=@orderId)",
+            new { orderId }, tx, cancellationToken: ct));
 
     public static Task<ShopSalesReturn> ReturnAsync(NpgsqlConnection db, long orderId, string? key,
         ShopSalesReturnRequest? request, Guid actor, CancellationToken ct)
@@ -441,6 +446,8 @@ public static class ShopSales
             """, new { orderId }, tx, cancellationToken: ct)) ?? throw NotFound("订单不存在。");
         if (order.Excluded || order.OrderStatus is 4 or 8 or 9)
             throw InvalidState("该订单当前不能执行履约操作。");
+        if (await IsDownloadAsync(db, tx, orderId, ct))
+            throw InvalidState("下载订单不适用仓库发货、退货或完成流程。");
 
         var response = await write(tx, order, key);
         await db.ExecuteAsync(new CommandDefinition("""

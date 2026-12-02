@@ -98,6 +98,10 @@ public sealed partial class HostedShopCommerce
         {
             if (input.RefundAmount > order.ConfirmedPaidAmount - order.RefundedAmount)
                 throw new ShopRegistrationException("批准金额超过该单剩余实收。", 409);
+            if (input.RefundAmount > 0 && (input.RefundAmount != order.ConfirmedPaidAmount || order.RefundedAmount != 0)
+                && await db.ExecuteScalarAsync<bool>(new CommandDefinition("SELECT EXISTS(SELECT 1 FROM dbo.DownloadOrder WHERE OrderId=@Id)",
+                    new { order.Id }, tx, cancellationToken: ct)))
+                throw new ShopRegistrationException("单份下载授权须整份退款。", 409);
             await db.ExecuteAsync(new CommandDefinition("""
                 UPDATE dbo.HostedOrderDispute SET Decision=@reason, ApprovedRefund=@RefundAmount,
                     ReviewedBy=@reviewer, ReviewedOnUtc=clock_timestamp() WHERE Id=@id
