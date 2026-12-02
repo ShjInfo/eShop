@@ -9,6 +9,44 @@ namespace eShop.WebApp.Services.Maintenance;
 
 internal static partial class PlatformFeeWebEndpoints
 {
+    private static async Task<IResult> LedgerPeriodFormAsync(HttpContext http, IAntiforgery antiforgery,
+        WebWorkspaceContext workspace, WebStoreClient client)
+    {
+        try { await antiforgery.ValidateRequestAsync(http); }
+        catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新。"); }
+        if (!(await workspace.GetAsync()).IsPlatformAdmin) return Results.Forbid();
+        var form = await http.Request.ReadFormAsync(http.RequestAborted);
+        var month = form["Month"].ToString();
+        if (form["Confirmed"] != "true" || !DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out _) || !int.TryParse(form["Version"], out var version))
+            return Results.BadRequest("请核对会计期间和办理依据。");
+        var input = new PlatformLedgerPeriodInput(month, form["Action"].ToString(), version, form["Reason"].ToString());
+        try
+        {
+            await client.MaintenanceAsync("api/platform/fee-report/accounting/ledger/period", HttpMethod.Post, JsonSerializer.SerializeToNode(input));
+            return Results.LocalRedirect($"{FinanceRoot}/ledger/period?month={month}");
+        }
+        catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+        { return Results.Problem("办理结果暂未确认，请返回总账期间核对。", statusCode: 503); }
+    }
+
+    private static async Task<IResult> LedgerArchiveAsync(int version, string? month, WebWorkspaceContext workspace, WebStoreClient client)
+    {
+        if (!CanFinance(await workspace.GetAsync())) return Results.Forbid();
+        if (version <= 0 || !DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            return Results.BadRequest("请选择归档月份和版本。");
+        try
+        {
+            var (content, type) = await client.MaintenanceFileAsync($"api/platform/fee-report/accounting/ledger/period/archive/{version}?month={month}");
+            return Results.File(content, type, $"platform-ledger-{month}-v{version}.json");
+        }
+        catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+        { return Results.Problem("归档暂不可下载，请稍后刷新。", statusCode: 503); }
+    }
+
     private static async Task<IResult> PeriodAdjustmentFormAsync(HttpContext http, IAntiforgery antiforgery,
         WebWorkspaceContext workspace, WebStoreClient client)
     {

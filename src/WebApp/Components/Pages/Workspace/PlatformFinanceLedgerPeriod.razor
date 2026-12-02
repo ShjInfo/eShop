@@ -1,0 +1,122 @@
+@page "/maintenance/platform-finance/ledger/period"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using System.Globalization
+@using System.Text.Json
+@using eShop.PlatformBilling
+@inject WebWorkspaceContext Workspace
+@inject eShop.WebApp.Services.Commerce.WebStoreClient Client
+
+<PageTitle>总账关账与归档 | 街商汇</PageTitle>
+<section class="workspace-panel platform-finance">
+    <h2>总账关账与归档</h2>
+    <form class="operation-form" method="get" action="@Root">
+        <label>会计期间 <input type="month" name="month" value="@Selected" required /></label>
+        <button class="workspace-button" type="submit">查询</button>
+    </form>
+    @if (error is not null) { <p role="alert" class="workspace-alert">@error</p> }
+    @if (data is { } period)
+    {
+        <p role="status">@(period.Closed ? "已关账" : "未关账") · 本期业务损益 @Money(period.PendingProfit) 元</p>
+        <p><a href="@($"/maintenance/platform-finance/ledger?month={period.Month}&view=trial")">查看试算平衡</a></p>
+        @if (Blocker(period) is { } blocker)
+        { <p>@blocker</p> }
+        else if (admin)
+        {
+            <form class="operation-form" method="post" action="@(Root + "/change")" data-enhance="false">
+                <AntiforgeryToken />
+                <input type="hidden" name="Month" value="@period.Month" />
+                <input type="hidden" name="Version" value="@period.Version" />
+                <input type="hidden" name="Action" value="@(period.Closed ? "reopen" : "close")" />
+                <label>@(period.Closed ? "重开原因" : "办理依据") <input name="Reason" minlength="2" maxlength="180" required /></label>
+                <label><input type="checkbox" name="Confirmed" value="true" required />
+                    @(period.Closed ? "已核对重开原因，确认红冲原结转凭证" : "已核对期末账表，确认结转、关账并归档")
+                </label>
+                <button class="workspace-button" type="submit">@(period.Closed ? "授权重开" : "结转并关账")</button>
+            </form>
+        }
+        <h3>归档版本</h3>
+        @if (period.Archives.Length == 0) { <p>尚无归档。</p> }
+        else
+        {
+            <div class="finance-scroll"><table>
+                <thead><tr><th>版本</th><th>结转损益</th><th>结转凭证</th><th>账簿快照</th></tr></thead>
+                <tbody>
+                    @foreach (var archive in period.Archives)
+                    {
+                        <tr><td>第 @archive.Version 版</td><td>@Money(archive.NetProfit)</td>
+                            <td>
+                                @foreach (var voucher in archive.Vouchers)
+                                { <a class="workspace-button" title="@voucher" href="@VoucherUrl(period.Month, voucher)">PGV~@voucher.ToString("D")[^4..]</a> }
+                                @if (archive.Vouchers.Length == 0) { <span>无损益分录</span> }
+                            </td>
+                            <td><a href="@($"{Root}/archive/{archive.Version}?month={period.Month}")">下载第 @archive.Version 版</a>
+                                <span title="@archive.Digest">SHA-256 @archive.Digest[..12]</span>
+                            </td></tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+        <h3>办理记录</h3>
+        @if (period.Events.Length == 0) { <p>尚无办理记录。</p> }
+        else
+        {
+            <div class="finance-scroll"><table>
+                <thead><tr><th>时间</th><th>操作</th><th>版本</th><th>操作人编号</th><th>依据或原因</th><th>凭证</th></tr></thead>
+                <tbody>
+                    @foreach (var item in period.Events)
+                    {
+                        <tr><td>@item.RecordedAt.ToUniversalTime().AddHours(8).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</td>
+                            <td>@(item.Action == "reopen" ? "授权重开" : "结转关账")</td><td>@item.Version</td><td>@item.Actor</td><td>@item.Reason</td>
+                            <td>
+                                @foreach (var voucher in item.Vouchers)
+                                { <a class="workspace-button" title="@voucher" href="@VoucherUrl(period.Month, voucher)">PGV~@voucher.ToString("D")[^4..]</a> }
+                            </td></tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+    }
+</section>
+
+@code {
+    private const string Root = "/maintenance/platform-finance/ledger/period";
+    [SupplyParameterFromQuery] public string? Month { get; set; }
+    private PlatformLedgerPeriod? data;
+    private string? error;
+    private bool admin;
+    private string Selected => data?.Month ?? Month ?? DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    private static string Money(decimal amount) => amount.ToString("N2", CultureInfo.InvariantCulture);
+    private static string VoucherUrl(string month, Guid id) =>
+        $"/maintenance/platform-finance/ledger?month={month}&view=sequence&voucher=PGV-{id:D}#original-voucher";
+
+    private static string? Blocker(PlatformLedgerPeriod period)
+    {
+        var first = DateOnly.ParseExact(period.Month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (period.Opening is null || period.Opening >= first.AddMonths(1)) return "该期间尚未确认开账。";
+        if (period.LaterClosed) return "后续期间已关账，请从最近已关账期间依次办理。";
+        if (period.Closed) return null;
+        var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).Date);
+        if (first.AddMonths(1) > today) return "会计期间结束后可办理关账。";
+        if (period.PendingPrior is { } prior) return $"请先关账 {prior:yyyy-MM}。";
+        return period.Drafts == 0 ? null : $"本期尚有 {period.Drafts} 张草稿，请处理后关账。";
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        data = null;
+        error = null;
+        var state = await Workspace.GetAsync();
+        admin = state.IsPlatformAdmin;
+        if (!admin && !state.IsPlatformFinance) { error = "当前账号没有平台财务权限。"; return; }
+        try
+        {
+            data = (await Client.MaintenanceAsync($"api/platform/fee-report/accounting/ledger/period?month={Uri.EscapeDataString(Selected)}"))
+                ?.Deserialize<PlatformLedgerPeriod>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            if (data is null) error = "关账资料暂不可用。";
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or JsonException or TaskCanceledException)
+        { error = "关账资料暂不可用，请刷新。"; }
+    }
+}

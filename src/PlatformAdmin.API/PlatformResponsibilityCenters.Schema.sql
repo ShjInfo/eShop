@@ -106,7 +106,7 @@ INSERT INTO platform_finance.gl_account(code,name,requires_bank) VALUES
     ('1601','固定资产',false),('1602','累计折旧',false),('1801','长期待摊费用',false),
     ('2001','短期借款',false),('2202','应付账款',false),('2203','预收账款',false),('2241','其他应付款',false),
     ('2241-01','商户代收待结算款',false),
-    ('2501','长期借款',false),('4001','实收资本',false),('4002','资本公积',false),
+    ('2501','长期借款',false),('4001','实收资本',false),('4002','资本公积',false),('4103','本年利润',false),
     ('6001-01','交易服务费',false),('6001-02','工具费',false),('6001-03','集采服务费',false),
     ('6051','其他业务收入',false),('6117','其他收益',false),('6301','营业外收入',false),
     ('6602','管理费用',false),('6603','财务费用',false),('6711','营业外支出',false)
@@ -131,13 +131,50 @@ CREATE TABLE IF NOT EXISTS platform_finance.gl_voucher (
 );
 ALTER TABLE platform_finance.gl_voucher DROP CONSTRAINT IF EXISTS gl_voucher_center_key_check;
 ALTER TABLE platform_finance.gl_voucher ADD CONSTRAINT gl_voucher_center_key_check CHECK (
-    center_key='hq' OR center_key ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+    center_key IN ('hq','unassigned') OR center_key ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
 CREATE UNIQUE INDEX IF NOT EXISTS ux_platform_gl_posted_reference
     ON platform_finance.gl_voucher(source_reference)
     WHERE state='posted' AND source_reference IS NOT NULL AND reversed_voucher IS NULL;
 ALTER TABLE platform_finance.gl_voucher ADD COLUMN IF NOT EXISTS settles_voucher uuid REFERENCES platform_finance.gl_voucher(id);
 CREATE INDEX IF NOT EXISTS ix_platform_gl_settlement ON platform_finance.gl_voucher(settles_voucher)
     WHERE settles_voucher IS NOT NULL AND state='posted';
+CREATE TABLE IF NOT EXISTS platform_finance.gl_close_voucher (
+    voucher_id uuid PRIMARY KEY REFERENCES platform_finance.gl_voucher(id),
+    period date NOT NULL REFERENCES platform_finance.gl_period(period),
+    version integer NOT NULL CHECK(version>0)
+);
+CREATE TABLE IF NOT EXISTS platform_finance.gl_period_archive (
+    period date NOT NULL REFERENCES platform_finance.gl_period(period),
+    version integer NOT NULL CHECK(version>0),
+    actor uuid NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now(),
+    net_profit numeric NOT NULL,
+    voucher_ids uuid[] NOT NULL,
+    digest text NOT NULL,
+    payload text NOT NULL,
+    PRIMARY KEY(period,version)
+);
+CREATE TABLE IF NOT EXISTS platform_finance.gl_period_event (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    period date NOT NULL,
+    version integer NOT NULL,
+    action text NOT NULL CHECK(action IN ('close','reopen')),
+    actor uuid NOT NULL,
+    reason text NOT NULL,
+    voucher_ids uuid[] NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now(),
+    FOREIGN KEY(period,version) REFERENCES platform_finance.gl_period_archive(period,version),
+    UNIQUE(period,version,action)
+);
+DROP TRIGGER IF EXISTS gl_period_archive_immutable ON platform_finance.gl_period_archive;
+CREATE TRIGGER gl_period_archive_immutable BEFORE UPDATE OR DELETE ON platform_finance.gl_period_archive
+    FOR EACH ROW EXECUTE FUNCTION platform_finance.prevent_fee_voucher_change();
+DROP TRIGGER IF EXISTS gl_period_event_immutable ON platform_finance.gl_period_event;
+CREATE TRIGGER gl_period_event_immutable BEFORE UPDATE OR DELETE ON platform_finance.gl_period_event
+    FOR EACH ROW EXECUTE FUNCTION platform_finance.prevent_fee_voucher_change();
+DROP TRIGGER IF EXISTS gl_close_voucher_immutable ON platform_finance.gl_close_voucher;
+CREATE TRIGGER gl_close_voucher_immutable BEFORE UPDATE OR DELETE ON platform_finance.gl_close_voucher
+    FOR EACH ROW EXECUTE FUNCTION platform_finance.prevent_fee_voucher_change();
 CREATE TABLE IF NOT EXISTS platform_finance.gl_attachment (
     voucher_id uuid PRIMARY KEY REFERENCES platform_finance.gl_voucher(id),
     name text NOT NULL,
@@ -192,7 +229,8 @@ SELECT 'expense','PFE-'||e.id,e.posting_date,date_trunc('month',e.posting_date):
 FROM platform_finance.operating_expense e
 CROSS JOIN LATERAL (VALUES ('6602',e.amount,0::numeric),('1002',0::numeric,e.amount)) l(code,debit,credit)
 UNION ALL
-SELECT CASE WHEN payment.settles_voucher IS NOT NULL AND EXISTS (
+SELECT CASE WHEN EXISTS (SELECT 1 FROM platform_finance.gl_close_voucher c WHERE c.voucher_id=payment.id)
+    THEN 'period-close' WHEN payment.settles_voucher IS NOT NULL AND EXISTS (
         SELECT 1 FROM platform_finance.gl_posted_leg linked
         WHERE linked.id=payment.id AND linked.account_code='2202' AND linked.debit>0)
     THEN 'payable-payment' ELSE 'manual' END,
@@ -270,3 +308,41 @@ CREATE TABLE IF NOT EXISTS platform_finance.period_adjustment (
 );
 CREATE INDEX IF NOT EXISTS ix_platform_period_adjustment_scope
     ON platform_finance.period_adjustment(center_key,period,kind,auxiliary);
+
+CREATE OR REPLACE FUNCTION platform_finance.guard_gl_source_period() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    booked date;
+    target_period date;
+    locked boolean;
+BEGIN
+    IF TG_TABLE_NAME IN ('bill_reversal','legacy_receipt_allocation') THEN
+        SELECT posting_date INTO booked FROM platform_finance.fee_voucher WHERE id=NEW.voucher_id;
+    ELSE
+        booked := NEW.posting_date;
+    END IF;
+    IF booked IS NULL THEN RETURN NEW; END IF;
+    target_period := date_trunc('month',booked::timestamp)::date;
+    INSERT INTO platform_finance.gl_period(period) VALUES(target_period) ON CONFLICT DO NOTHING;
+    SELECT closed INTO locked FROM platform_finance.gl_period WHERE period=target_period FOR SHARE;
+    IF locked OR EXISTS (SELECT 1 FROM platform_finance.gl_period WHERE period>target_period AND closed) THEN
+        RAISE EXCEPTION 'platform_gl_period_closed' USING ERRCODE='P2501';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS gl_source_period_guard ON platform_finance.gl_voucher;
+CREATE TRIGGER gl_source_period_guard BEFORE INSERT OR UPDATE ON platform_finance.gl_voucher
+    FOR EACH ROW EXECUTE FUNCTION platform_finance.guard_gl_source_period();
+DROP TRIGGER IF EXISTS gl_source_period_guard ON platform_finance.fee_voucher;
+CREATE TRIGGER gl_source_period_guard BEFORE INSERT ON platform_finance.fee_voucher
+    FOR EACH ROW EXECUTE FUNCTION platform_finance.guard_gl_source_period();
+DROP TRIGGER IF EXISTS gl_source_period_guard ON platform_finance.operating_expense;
+CREATE TRIGGER gl_source_period_guard BEFORE INSERT ON platform_finance.operating_expense
+    FOR EACH ROW EXECUTE FUNCTION platform_finance.guard_gl_source_period();
+DROP TRIGGER IF EXISTS gl_source_period_guard ON platform_finance.bill_reversal;
+CREATE TRIGGER gl_source_period_guard BEFORE INSERT ON platform_finance.bill_reversal
+    FOR EACH ROW EXECUTE FUNCTION platform_finance.guard_gl_source_period();
+DROP TRIGGER IF EXISTS gl_source_period_guard ON platform_finance.legacy_receipt_allocation;
+CREATE TRIGGER gl_source_period_guard BEFORE INSERT ON platform_finance.legacy_receipt_allocation
+    FOR EACH ROW EXECUTE FUNCTION platform_finance.guard_gl_source_period();

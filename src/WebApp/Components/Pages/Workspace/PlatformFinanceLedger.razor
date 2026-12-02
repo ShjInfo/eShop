@@ -19,6 +19,7 @@
                 if (!admin && tab.Key == "adjustments") continue;
                 <a class="workspace-button" aria-current="@(View == tab.Key ? "page" : null)" href="@Link(tab.Key)">@tab.Label</a>
             }
+            <a class="workspace-button" href="@($"/maintenance/platform-finance/ledger/period?month={book.Month}")">总账关账与归档</a>
         </nav>
         <form class="operation-form" method="get" action="@Root">
             <input type="hidden" name="view" value="@View" />

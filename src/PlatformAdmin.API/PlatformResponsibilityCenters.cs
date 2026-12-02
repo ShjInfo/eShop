@@ -205,10 +205,10 @@ internal static class PlatformResponsibilityCenters
             WHERE b.month_start=@period GROUP BY b.center_key
         ), operating AS (
             SELECT e.center_key,
-                sum(e.Credit-e.Debit) FILTER (WHERE e.account_code IN ('6001-01','6001-02','6001-03')) Income,
-                sum(e.Credit-e.Debit) FILTER (WHERE e.account_code='6001-03') GroupBuyingIncome,
+                sum(e.Credit-e.Debit) FILTER (WHERE e.source_kind<>'period-close' AND e.account_code IN ('6001-01','6001-02','6001-03')) Income,
+                sum(e.Credit-e.Debit) FILTER (WHERE e.source_kind<>'period-close' AND e.account_code='6001-03') GroupBuyingIncome,
                 sum(e.Debit) FILTER (WHERE e.source_kind='fee' AND e.account_code IN ('1002','1012-01')) CashIn,
-                sum(e.Debit-e.Credit) FILTER (WHERE e.account_code='6602') Expense,
+                sum(e.Debit-e.Credit) FILTER (WHERE e.source_kind<>'period-close' AND e.account_code='6602') Expense,
                 sum(e.Credit-e.Debit) FILTER (WHERE e.source_kind IN ('expense','payable-payment') AND e.account_code='1002') BankOut
             FROM platform_finance.gl_source_entry e JOIN visible v ON v.Key=e.center_key
             WHERE e.posting_date>=@period AND e.posting_date<@next GROUP BY e.center_key
@@ -237,10 +237,10 @@ internal static class PlatformResponsibilityCenters
             COALESCE((SELECT sum(greatest(Received-Receivable,0)) FROM balances),0) CustomerCredit,
             COALESCE((SELECT sum(Debit-Credit) FROM platform_finance.fee_entry
                 WHERE month_start=@period AND account_code='1122'),0) ArBalance,
-            COALESCE(sum(Credit-Debit) FILTER (WHERE account_code IN ('6001-01','6001-02','6001-03')),0) Income,
-            COALESCE(sum(Credit-Debit) FILTER (WHERE account_code='6001-03'),0) GroupBuyingIncome,
+            COALESCE(sum(Credit-Debit) FILTER (WHERE source_kind<>'period-close' AND account_code IN ('6001-01','6001-02','6001-03')),0) Income,
+            COALESCE(sum(Credit-Debit) FILTER (WHERE source_kind<>'period-close' AND account_code='6001-03'),0) GroupBuyingIncome,
             COALESCE(sum(Debit) FILTER (WHERE source_kind='fee' AND account_code IN ('1002','1012-01')),0) CashIn,
-            COALESCE(sum(Debit-Credit) FILTER (WHERE account_code='6602'),0) Expense,
+            COALESCE(sum(Debit-Credit) FILTER (WHERE source_kind<>'period-close' AND account_code='6602'),0) Expense,
             COALESCE(sum(Debit),0) Debit,COALESCE(sum(Credit),0) Credit,
             COALESCE(sum(Credit-Debit) FILTER (WHERE account_code='1002' AND source_kind IN ('expense','payable-payment')),0) BankOut
         FROM posted;

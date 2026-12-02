@@ -17,6 +17,8 @@ internal static partial class PlatformFeeWebEndpoints
         app.MapPost("/maintenance/platform-finance/funds/{operation}", FundsFormAsync).RequireAuthorization();
         app.MapPost("/maintenance/platform-finance/fund-operations/post", FundsOperationFormAsync).RequireAuthorization();
         app.MapPost("/maintenance/platform-finance/ledger/adjustments", PeriodAdjustmentFormAsync).RequireAuthorization();
+        app.MapPost("/maintenance/platform-finance/ledger/period/change", LedgerPeriodFormAsync).RequireAuthorization();
+        app.MapGet("/maintenance/platform-finance/ledger/period/archive/{version:int}", LedgerArchiveAsync).RequireAuthorization();
         app.MapPost("/maintenance/platform-finance/journal/{operation}", JournalFormAsync).RequireAuthorization();
         app.MapPost("/maintenance/platform-finance/journal/recognize", async (HttpContext http,
             IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
@@ -115,7 +117,7 @@ internal static partial class PlatformFeeWebEndpoints
 
         app.MapPost("/maintenance/platform-finance/expenses",
             (HttpContext http, IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
-                RecordExpenseAsync(null, http, antiforgery, workspace, client)).RequireAuthorization();
+                RecordExpenseAsync(null, http, antiforgery, workspace, client)).WithOrder(-1).RequireAuthorization();
 
         app.MapPost("/maintenance/responsibility-centers/{districtId:guid}/expenses",
             (Guid districtId, HttpContext http, IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>

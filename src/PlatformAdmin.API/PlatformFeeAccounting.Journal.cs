@@ -159,6 +159,8 @@ internal static partial class PlatformFeeAccounting
             await LockPeriodAdjustmentsAsync(db, tx, center, ct);
         if (adjustment is not null && await PeriodAdjustmentErrorAsync(db, tx, adjustment, ct) is { } problem)
             return Results.Conflict(new { detail = problem });
+        if (codes.Contains("4103"))
+            return Results.BadRequest(new { detail = "本年利润由总账期间结转生成。" });
         if (funds is null && codes.Any(code => code is "2203" or "2241-01"))
             return Results.BadRequest(new { detail = "预收账款和商户代收请在资金往来办理。" });
         var accounts = (await db.QueryAsync<PlatformJournalAccount>(new CommandDefinition("""
@@ -335,7 +337,10 @@ internal static partial class PlatformFeeAccounting
         if (!await JournalDateAllowedAsync(db, tx, input.PostingDate, ct))
             return Results.Conflict(new { detail = "红冲日期必须在已开账且未关账的期间。" });
         var original = await db.QuerySingleOrDefaultAsync<JournalRow>(new CommandDefinition(
-            JournalSelect + " WHERE id=@id AND center_key='hq' AND state='posted' AND reversed_voucher IS NULL FOR UPDATE",
+            JournalSelect + """
+                WHERE id=@id AND center_key='hq' AND state='posted' AND reversed_voucher IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM platform_finance.gl_close_voucher WHERE voucher_id=@id) FOR UPDATE
+                """,
             new { id }, tx, cancellationToken: ct));
         if (original is null) return Results.NotFound();
         if (input.PostingDate < original.PostingDate)

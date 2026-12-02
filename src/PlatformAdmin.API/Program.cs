@@ -131,6 +131,7 @@ var witnessVerified=await witnessRepository.VerifyWitnessStorageAsync(app.Lifeti
 app.Logger.LogInformation("Witness storage verification completed. Contracts={Contracts} Excerpts={Excerpts}",witnessVerified.Contracts,witnessVerified.Excerpts);
 app.MapDefaultEndpoints();
 app.UseExceptionHandler();
+app.Use(PlatformFeeAccounting.HandleClosedPeriodAsync);
 app.UseAuthentication();
 app.Use(PlatformAdminIdentityDiagnostics.CheckAsync);
 app.UseAuthorization();

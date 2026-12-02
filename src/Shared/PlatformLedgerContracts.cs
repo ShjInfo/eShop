@@ -22,3 +22,8 @@ public sealed record PlatformLedgerVoucher(string Number, DateOnly Date, string 
     string SourceMonth, string? Related, PlatformLedgerVoucherLine[] Lines);
 public sealed record PlatformPeriodAdjustmentInput(Guid Id, string Kind, string Center, DateOnly PostingDate,
     string Auxiliary, string Reference, string Note, decimal Amount);
+public sealed record PlatformLedgerPeriodInput(string Month, string Action, int Version, string Reason);
+public sealed record PlatformLedgerArchive(int Version, Guid Actor, DateTime RecordedAt, decimal NetProfit, Guid[] Vouchers, string Digest);
+public sealed record PlatformLedgerPeriodEvent(int Version, string Action, Guid Actor, string Reason, Guid[] Vouchers, DateTime RecordedAt);
+public sealed record PlatformLedgerPeriod(string Month, bool Closed, int Version, DateOnly? Opening, int Drafts,
+    DateOnly? PendingPrior, bool LaterClosed, decimal PendingProfit, PlatformLedgerArchive[] Archives, PlatformLedgerPeriodEvent[] Events);
