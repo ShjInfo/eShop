@@ -9,6 +9,8 @@ public sealed partial class CommerceBackend
     public bool MaintenanceCommunityFixture{get;set;}
     public string? PlatformFinanceLegalName { get; set; }
     public bool PlatformFinanceLayoutFixture { get; set; }
+    public bool HeadquartersVoucherFixture { get; set; }
+    public List<JsonObject> HeadquartersVoucherQuestions { get; } = [];
     public long MaintenanceVersion{get;private set;}=7;
     public long WeatherRevision{get;private set;}=7;
     public bool WeatherEnabled{get;private set;}
@@ -25,6 +27,23 @@ public sealed partial class CommerceBackend
         var communityCommand=MaintenanceCommunityFixture&&path==$"/api/community-captains/districts/{CommunityId}/commands";
         if(!path.StartsWith("/api/platform/",StringComparison.Ordinal)&&!communityCommand)return null;
         if(!communityCommand&&subject is not ("admin" or "finance"))return new(HttpStatusCode.Forbidden);
+        if (HeadquartersVoucherFixture && path == "/api/platform/fee-report/accounting/journal" && request.Method == HttpMethod.Get)
+            return Json(new PlatformJournalPage("2026-12", new(2025, 1, 1), false,
+                [new("1002", "银行存款", true), new("4001", "实收资本", false)], [new(1, "隔离银行")], []));
+        if (HeadquartersVoucherFixture && path == "/api/platform/fee-report/accounting/journal/trial" && request.Method == HttpMethod.Get)
+            return Json(new PlatformJournalTrial(0, 0, []));
+        if (HeadquartersVoucherFixture && path == "/api/platform/fee-report/accounting/journal/guidance" && request.Method == HttpMethod.Post)
+        {
+            if (subject != "admin") return new(HttpStatusCode.Forbidden);
+            var input = JsonNode.Parse(await request.Content!.ReadAsStringAsync())!.AsObject();
+            HeadquartersVoucherQuestions.Add(input);
+            var confirmed = input["Question"]!.GetValue<string>().Contains("股东出资");
+            return Json(new { advice = confirmed ? "已生成两条待核对分录。" : "请先确认来款性质。",
+                questions = confirmed ? Array.Empty<string>() : new[] { "来款是股东出资还是借款？" },
+                suggestedEntry = confirmed ? new { summary = "股东出资到账", lines = new[] {
+                    new { accountCode = "1002", debit = 1000, credit = 0 }, new { accountCode = "4001", debit = 0, credit = 1000 } } } : null,
+                rulesVersion = "synthetic-rules", notice = "隔离样例", shopCharge = 0 });
+        }
         if (PlatformFinanceLayoutFixture && request.Method == HttpMethod.Get)
         {
             PlatformFeeBankAccount[] banks = [new(1, "验收银行")];

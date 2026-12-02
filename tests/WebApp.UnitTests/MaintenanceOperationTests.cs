@@ -7,6 +7,29 @@ namespace eShop.WebApp.UnitTests;
 public sealed class MaintenanceOperationTests
 {
     [TestMethod]
+    public async Task HeadquartersVoucherGuidanceIsExplicitAndDoesNotWriteJournal()
+    {
+        await using var host=await WorkspaceTestHost.StartAsync();
+        host.Backend.Commerce.HeadquartersVoucherFixture=true;
+        using var browser=host.Browser();
+        using var login=await browser.GetAsync("/__test/signin/admin");
+        const string route="/maintenance/platform-finance/journal/guidance";
+        var form=await Form(browser,"/maintenance/platform-finance/journal?month=2026-12",route);
+        Assert.IsEmpty(host.Backend.Commerce.HeadquartersVoucherQuestions);
+        form["PostingDate"]="2026-12-02";
+        form["Question"]="股东出资1000元已到账";
+        using var response=await Post(browser,route,form);
+        Assert.AreEqual(HttpStatusCode.OK,response.StatusCode);
+        using var answer=System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.AreEqual("4001",answer.RootElement.GetProperty("answer").GetProperty("suggestedEntry").GetProperty("lines")[1].GetProperty("accountCode").GetString());
+        Assert.IsEmpty(host.Backend.Commerce.MaintenanceWrites);
+        using var swapped=await browser.GetAsync("/__test/signin/finance");
+        using var refused=await Post(browser,route,form);
+        Assert.IsFalse(refused.IsSuccessStatusCode);
+        Assert.HasCount(1,host.Backend.Commerce.HeadquartersVoucherQuestions);
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task PlatformFinanceSplitsSetupBillingAndReconciliationIntoSubpages(bool hasSubject)

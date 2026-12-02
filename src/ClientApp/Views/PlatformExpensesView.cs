@@ -15,6 +15,7 @@ public partial class PlatformExpensesView : ContentPageBase, IQueryAttributable
     private readonly VerticalStackLayout _results = new() { Spacing = 12 };
     private readonly Label _monthLabel = BusinessPageTypography.Section("");
     private readonly Label _status = BusinessPageTypography.Body("");
+    private readonly Grid _financeSurface = new();
     private readonly Button _previous = Action("上月");
     private readonly Button _next = Action("下月");
     private readonly Button _refresh = Action("刷新");
@@ -90,10 +91,11 @@ public partial class PlatformExpensesView : ContentPageBase, IQueryAttributable
             item.Margin = new Thickness(0, 0, 8, 4);
             controls.Add(item);
         }
-        Content = new ScrollView
+        _financeSurface.Add(new ScrollView
         {
             Content = new VerticalStackLayout { Padding = 16, Spacing = 12, Children = { _status, _setup, controls, _results } }
-        };
+        });
+        Content = _financeSurface;
         AdminNavigationHost.WrapChild(this, community ? "community-expenses" : SectionKey, true);
         _host = (AdminNavigationHost)Content;
         _previous.Clicked += async (_, _) => await MoveAsync(-1);
@@ -179,6 +181,7 @@ public partial class PlatformExpensesView : ContentPageBase, IQueryAttributable
         if (_busy || _lifetime is null || !IsCurrent(_lifetime.Token)) return;
         var target = _month.AddMonths(offset);
         if (target < EarliestPayment || target > CurrentMonth()) return;
+        _headquartersAi?.Close();
         _month = target;
         if (offset != 0)
         {

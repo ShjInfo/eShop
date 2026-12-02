@@ -108,7 +108,44 @@ public partial class PlatformExpensesView
         var totals = BusinessPageTypography.Body("");
         var tip = BusinessPageTypography.Body("");
         var evidencePreview = new VerticalStackLayout { Spacing = 6 };
-        editor.Add(BusinessPageTypography.Section(draft is null ? "新凭证" : "编辑草稿"));
+        var editorMonth = _month;
+        var heading = FinanceFields(BusinessPageTypography.Section(draft is null ? "新凭证" : "编辑草稿"));
+        if (draft is null)
+        {
+            var ai = FinanceAction("AI", () =>
+            {
+                ShowHeadquartersVoucherAi(day, page.Accounts, lifetime,
+                    () => _section == "journal" && _month == editorMonth && editor.Children.Contains(heading),
+                    suggestion =>
+                    {
+                        if (rows.Count != 2 || files.Count != 0 ||
+                            new[] { summary, reference, origin }.Any(entry => !string.IsNullOrWhiteSpace(entry.Text)) ||
+                            rows.Any(row => row.Bank.SelectedIndex > 0 || row.Account.SelectedIndex > 0 ||
+                                new[] { row.Note, row.Auxiliary, row.Debit, row.Credit }.Any(entry => !string.IsNullOrWhiteSpace(entry.Text))))
+                            return "凭证已有录入或附件，请参照建议手工填写。";
+                        var indexes = suggestion.Lines.Select(line => Array.FindIndex(page.Accounts, account => account.Code == line.AccountCode)).ToArray();
+                        if (indexes.Length != rows.Count || indexes.Any(index => index < 0))
+                            return "可用科目已变化，请刷新后重新生成建议。";
+                        summary.Text = suggestion.Summary;
+                        for (var index = 0; index < rows.Count; index++)
+                        {
+                            var line = suggestion.Lines[index];
+                            rows[index].Account.SelectedIndex = indexes[index] + 1;
+                            rows[index].Note.Text = suggestion.Summary;
+                            rows[index].Debit.Text = line.Debit > 0 ? line.Debit.ToString("0.00", CultureInfo.InvariantCulture) : "";
+                            rows[index].Credit.Text = line.Credit > 0 ? line.Credit.ToString("0.00", CultureInfo.InvariantCulture) : "";
+                        }
+                        _status.Text = "建议已填入。请核对资金账户、流水号、原单和分录。";
+                        return null;
+                    });
+                return Task.CompletedTask;
+            });
+            ai.AutomationId = "HeadquartersVoucherAi";
+            SemanticProperties.SetDescription(ai, "AI 凭证录入建议");
+            ToolTipProperties.SetText(ai, "AI 凭证录入建议");
+            heading.Add(ai);
+        }
+        editor.Add(heading);
         editor.Add(FinanceFields(BusinessPageTypography.Body("凭证日期"), day, summary, reference, origin));
         if (draft is null) editor.Add(FinanceFields(templates, FinanceAction("套用模板", ApplyTemplateAsync)));
         if (compactEditor) editor.Add(linePanel);

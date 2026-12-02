@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using eShop.PlatformBilling;
+using eShop.Platform.AI;
 
 namespace eShop.ClientApp.Services.Shops;
 
@@ -83,6 +84,10 @@ public sealed partial class ShopRegistrationService
         SendAsync(HttpMethod.Post, "/journal", JsonContent.Create(input, PlatformFeeReportJson.Default.PlatformJournalInput),
             PlatformFeeReportJson.Default.Object, ct, AccountingRoot);
 
+    internal Task<OpeningAiAnswer> AskHeadquartersVoucherAiAsync(PlatformVoucherAiQuestion input, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, "/journal/guidance", JsonContent.Create(input, PlatformFeeReportJson.Default.PlatformVoucherAiQuestion),
+            PlatformFeeReportJson.Default.OpeningAiAnswer, ct, AccountingRoot);
+
     internal async Task<string> RecognizeNativeJournalAsync(PlatformJournalAttachment input, CancellationToken ct)
     {
         var answer = await SendAsync(HttpMethod.Post, "/journal/recognize",
@@ -117,6 +122,8 @@ internal sealed record PlatformJournalRecognizedText(string Text);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(PlatformLedgerMonthStatus))]
+[JsonSerializable(typeof(PlatformVoucherAiQuestion))]
+[JsonSerializable(typeof(OpeningAiAnswer))]
 [JsonSerializable(typeof(PlatformFeeReport))]
 [JsonSerializable(typeof(PlatformFeeAccountingReport))]
 [JsonSerializable(typeof(PlatformOpeningStatus))]

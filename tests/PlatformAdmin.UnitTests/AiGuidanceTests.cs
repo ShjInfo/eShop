@@ -1,9 +1,13 @@
 using System.Net;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Dapper;
 using eShop.Platform.AI;
+using eShop.PlatformBilling;
 using eShop.PlatformAdmin.API;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 
@@ -46,6 +50,51 @@ public sealed class AiGuidanceTests
     }
     private static OpeningAiQuestion Question()=>new(Guid.NewGuid(),"funds","期初后投入不能再冲减吗？");
     private OpeningAiGuidance Service(IConfiguration config,Provider provider)=>new(new Context(),new(provider,config),new(config));
+
+    [TestMethod]
+    public async Task HeadquartersEntryUsesRealAuthorizationPeriodAndSeparateUsage()
+    {
+        var config=Config();
+        var provider=new Provider { Rule="HQ_VOUCHER_ENTRY", Entry=new("股东出资到账",[new("1002",1000,0),new("4001",0,1000)]) };
+        var service=Service(config,provider);
+        await using var db=new NpgsqlConnection(_connection);
+        await db.ExecuteAsync("""
+            CREATE TABLE dbo.Person(id integer, personguid uuid, active bool, deleted bool);
+            CREATE TABLE dbo.CustomerRole(id integer, systemname text, active bool);
+            CREATE TABLE dbo.PersonRoles(person_id integer, customerrole_id integer);
+            INSERT INTO dbo.Person VALUES(1,@Actor,true,false);
+            INSERT INTO dbo.CustomerRole VALUES(1,'PlatformAdministrators',true);
+            INSERT INTO dbo.PersonRoles VALUES(1,1);
+            CREATE SCHEMA platform_finance;
+            CREATE TABLE platform_finance.opening_record(confirmed bool,opening_date date);
+            INSERT INTO platform_finance.opening_record VALUES(true,'2026-01-01');
+            CREATE TABLE platform_finance.gl_period(period date,closed bool);
+            INSERT INTO platform_finance.gl_period VALUES('2026-10-01',true);
+            CREATE TABLE platform_finance.gl_account(code text,name text,requires_bank bool);
+            INSERT INTO platform_finance.gl_account VALUES('1002','银行存款',true),('4001','实收资本',false);
+            CREATE TABLE platform_finance.bank_account(district_id uuid,active bool);
+            INSERT INTO platform_finance.bank_account VALUES(NULL,true);
+            """,new {Actor});
+        var repo=new PlatformAdminRepository(config);
+        var admin=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity([new Claim("global_person_id",Actor.ToString())],"test"))};
+        var captain=new DefaultHttpContext{User=new ClaimsPrincipal(new ClaimsIdentity([
+            new Claim("global_person_id",Guid.NewGuid().ToString()),new Claim(ClaimTypes.Role,"CommunityCaptain")],"test"))};
+        var input=new PlatformVoucherAiQuestion(Guid.NewGuid(),new(2026,11,1),"股东出资1000元已到账");
+        Task<IResult> Ask(PlatformVoucherAiQuestion question,HttpContext context)=>
+            PlatformFeeAccounting.HeadquartersVoucherGuidanceAsync(question,context,repo,config,service,default);
+        Assert.IsInstanceOfType<ForbidHttpResult>(await Ask(input,captain));
+        Assert.AreEqual(409,((IStatusCodeHttpResult)await Ask(input with {PostingDate=new(2026,10,1)},admin)).StatusCode);
+        Assert.AreEqual(0,provider.Calls);
+        var answer=(OpeningAiAnswer)((IValueHttpResult)await Ask(input,admin)).Value!;
+        Assert.IsNotNull(answer.SuggestedEntry);
+        Assert.AreEqual("4001",answer.SuggestedEntry.Lines[1].AccountCode);
+        Assert.Contains(AiGuidanceRules.DocumentHash,provider.Request!);
+        Assert.IsInstanceOfType<Ok<OpeningAiAnswer>>(await Ask(input,admin));
+        Assert.AreEqual(409,((IStatusCodeHttpResult)await Ask(input with {PostingDate=new(2026,11,2)},admin)).StatusCode);
+        Assert.AreEqual(1,provider.Calls);
+        Assert.AreEqual(1,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM billing.headquarters_voucher_ai_usage WHERE state='Completed' AND rules_hash IS NOT NULL"));
+        Assert.AreEqual(0,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM billing.ai_usage"));
+    }
 
     [TestMethod]
     public async Task VoucherEntryUsesRedactedScopeAndMetersOnlyOneCall()

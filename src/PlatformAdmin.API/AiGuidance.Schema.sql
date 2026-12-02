@@ -14,6 +14,13 @@ CREATE TABLE IF NOT EXISTS billing.ai_usage (
     CHECK(cached_input_tokens IS NULL OR (cached_input_tokens>=0 AND cached_input_tokens<=input_tokens))
 );
 CREATE INDEX IF NOT EXISTS ix_ai_usage_month ON billing.ai_usage(created_at,shop_id);
+ALTER TABLE billing.ai_usage ADD COLUMN IF NOT EXISTS rules_hash text;
+
+-- Headquarters uses its own usage ledger without a fictitious shop or shop foreign key.
+CREATE TABLE IF NOT EXISTS billing.headquarters_voucher_ai_usage (
+    LIKE billing.ai_usage INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING INDEXES,
+    CHECK (shop_id = 0)
+);
 
 -- Personal guidance stores usage/audit metadata, never a personal ledger, photo or raw bank SMS.
 CREATE TABLE IF NOT EXISTS billing.personal_ledger_ai_usage (

@@ -8,13 +8,17 @@ namespace eShop.PlatformAdmin.API;
 internal sealed class AiGuidanceLedger(IConfiguration config)
 {
     internal decimal ShopBudget=>Math.Clamp(config.GetValue("AiGuidance:MonthlyShopBudgetCny",1m),0,100m);
+    private const string HeadquartersTable="billing.headquarters_voucher_ai_usage";
+    private static string Table(int? shop)=>shop.HasValue?"billing.ai_usage":HeadquartersTable;
     private NpgsqlConnection Connection()=>new(config.GetConnectionString("platformdb"));
-    internal async Task<OpeningAiAnswer?> ReserveAsync(int shop,Guid actor,OpeningAiQuestion input,string hash,string contextHash,GuidanceModelConfig model,decimal reserve,CancellationToken ct)
+    internal async Task<OpeningAiAnswer?> ReserveAsync(int? shopId,Guid actor,OpeningAiQuestion input,string hash,string contextHash,GuidanceModelConfig model,decimal reserve,CancellationToken ct)
     {
+        var shop=shopId??0;
+        var table=Table(shopId);
         await using var db=Connection();await db.OpenAsync(ct);await using var tx=await db.BeginTransactionAsync(ct);
         // A platform-wide lock makes concurrent shop budgets and the global cap atomic together.
         await db.ExecuteAsync(new CommandDefinition("SELECT pg_advisory_xact_lock(751028909)",transaction:tx,cancellationToken:ct));
-        var old=await db.QuerySingleOrDefaultAsync<Replay>(new CommandDefinition("SELECT actor,request_hash AS Hash,response_json::text AS Response FROM billing.ai_usage WHERE shop_id=@shop AND request_id=@id",new {shop,id=input.RequestId},tx,cancellationToken:ct));
+        var old=await db.QuerySingleOrDefaultAsync<Replay>(new CommandDefinition($"SELECT actor,request_hash AS Hash,response_json::text AS Response FROM {table} WHERE shop_id=@shop AND request_id=@id",new {shop,id=input.RequestId},tx,cancellationToken:ct));
         if(old is not null)
         {
             if(old.Actor!=actor||old.Hash!=hash)throw new AiGuidanceException(409,"同一请求编号不能用于不同问题或账号。");
@@ -22,36 +26,39 @@ internal sealed class AiGuidanceLedger(IConfiguration config)
             return JsonSerializer.Deserialize<OpeningAiAnswer>(old.Response)!;
         }
         var start=MonthStart(DateTimeOffset.UtcNow);
-        var budget=await db.QuerySingleAsync<Budget>(new CommandDefinition("""
+        var budget=await db.QuerySingleAsync<Budget>(new CommandDefinition($"""
             SELECT COALESCE(sum(COALESCE(estimated_cost,reserved_cost)) FILTER(WHERE shop_id=@shop),0) AS Shop,
-                COALESCE(sum(COALESCE(estimated_cost,reserved_cost)),0)+(SELECT COALESCE(sum(COALESCE(estimated_cost,reserved_cost)),0) FROM billing.personal_ledger_ai_usage WHERE created_at>=@start) AS Platform,
+                (SELECT COALESCE(sum(COALESCE(estimated_cost,reserved_cost)),0) FROM billing.ai_usage WHERE created_at>=@start)
+                +(SELECT COALESCE(sum(COALESCE(estimated_cost,reserved_cost)),0) FROM billing.headquarters_voucher_ai_usage WHERE created_at>=@start)
+                +(SELECT COALESCE(sum(COALESCE(estimated_cost,reserved_cost)),0) FROM billing.personal_ledger_ai_usage WHERE created_at>=@start) AS Platform,
                 count(*) FILTER(WHERE shop_id=@shop AND created_at>now()-interval '1 minute') AS Recent
-            FROM billing.ai_usage WHERE created_at>=@start
+            FROM {table} WHERE created_at>=@start
             """,new {shop,start},tx,cancellationToken:ct));
-        if(reserve>0.1m||budget.Shop+reserve>ShopBudget||budget.Platform+reserve>config.GetValue("AiGuidance:MonthlyPlatformBudgetCny",10m)||budget.Recent>=10)
+        var scopeBudget=shopId.HasValue?ShopBudget:Math.Clamp(config.GetValue("AiGuidance:MonthlyHeadquartersVoucherBudgetCny",1m),0,100m);
+        if(reserve>0.1m||budget.Shop+reserve>scopeBudget||budget.Platform+reserve>config.GetValue("AiGuidance:MonthlyPlatformBudgetCny",10m)||budget.Recent>=10)
             throw new AiGuidanceException(429,"已达 AI 费用预算或调用频率限制，可继续使用规则帮助。");
-        await db.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO billing.ai_usage(shop_id,request_id,actor,request_hash,context_hash,field_key,provider,model,rules_version,price_version,
+        await db.ExecuteAsync(new CommandDefinition($"""
+            INSERT INTO {table}(shop_id,request_id,actor,request_hash,context_hash,field_key,provider,model,rules_version,rules_hash,price_version,
                 input_rate,cache_rate,output_rate,state,reserved_cost)
-            VALUES(@shop,@id,@actor,@hash,@contextHash,@field,@provider,@model,@rules,@price,@inputRate,@cacheRate,@outputRate,'Pending',@reserve)
-            """,new {shop,id=input.RequestId,actor,hash,contextHash,field=input.Field,provider=model.Provider,model=model.Model,rules=AiGuidanceRules.Version,
+            VALUES(@shop,@id,@actor,@hash,@contextHash,@field,@provider,@model,@rules,@rulesHash,@price,@inputRate,@cacheRate,@outputRate,'Pending',@reserve)
+            """,new {shop,id=input.RequestId,actor,hash,contextHash,field=input.Field,provider=model.Provider,model=model.Model,rules=AiGuidanceRules.Version,rulesHash=AiGuidanceRules.DocumentHash,
                 price=model.Price.Version,inputRate=model.Price.InputPerMillion,cacheRate=model.Price.CachePerMillion,outputRate=model.Price.OutputPerMillion,reserve},tx,cancellationToken:ct));
         await tx.CommitAsync(ct);return null;
     }
-    internal async Task CompleteAsync(int shop,Guid id,OpeningAiAnswer answer,string state,CancellationToken ct)
+    internal async Task CompleteAsync(int? shopId,Guid id,OpeningAiAnswer answer,string state,CancellationToken ct)
     {
         await using var db=Connection();
-        await db.ExecuteAsync(new CommandDefinition("""
-            UPDATE billing.ai_usage SET state=@state,input_tokens=@input,cached_input_tokens=@cache,output_tokens=@output,
+        await db.ExecuteAsync(new CommandDefinition($"""
+            UPDATE {Table(shopId)} SET state=@state,input_tokens=@input,cached_input_tokens=@cache,output_tokens=@output,
                 estimated_cost=@cost,reserved_cost=0,response_json=CAST(@json AS jsonb)
             WHERE shop_id=@shop AND request_id=@id AND state='Pending'
-            """,new {shop,id,state,input=answer.Usage?.InputTokens,cache=answer.Usage?.CachedInputTokens,output=answer.Usage?.OutputTokens,
+            """,new {shop=shopId??0,id,state,input=answer.Usage?.InputTokens,cache=answer.Usage?.CachedInputTokens,output=answer.Usage?.OutputTokens,
                 cost=answer.EstimatedCost,json=JsonSerializer.Serialize(answer)},cancellationToken:ct));
     }
-    internal async Task UncertainAsync(int shop,Guid id,CancellationToken ct)
+    internal async Task UncertainAsync(int? shopId,Guid id,CancellationToken ct)
     {
         await using var db=Connection();
-        await db.ExecuteAsync(new CommandDefinition("UPDATE billing.ai_usage SET state='NeedsReconciliation' WHERE shop_id=@shop AND request_id=@id AND state='Pending'",new {shop,id},cancellationToken:ct));
+        await db.ExecuteAsync(new CommandDefinition($"UPDATE {Table(shopId)} SET state='NeedsReconciliation' WHERE shop_id=@shop AND request_id=@id AND state='Pending'",new {shop=shopId??0,id},cancellationToken:ct));
     }
     internal async Task<ShopAiUsageSummary> UsageAsync(int shop,CancellationToken ct)
     {

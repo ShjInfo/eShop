@@ -67,7 +67,8 @@ internal sealed class PersonalLedgerAiGuidance(AiGuidanceModel model, IConfigura
         var start = AiGuidanceLedger.MonthStart(DateTimeOffset.UtcNow);
         var budget = await db.QuerySingleAsync<Budget>(new CommandDefinition("""
             SELECT COALESCE(sum(COALESCE(estimated_cost,reserved_cost)) FILTER(WHERE actor=@actor),0) AS Person,
-              COALESCE(sum(COALESCE(estimated_cost,reserved_cost)),0)+(SELECT COALESCE(sum(COALESCE(estimated_cost,reserved_cost)),0) FROM billing.ai_usage WHERE created_at>=@start) AS Platform,
+              COALESCE(sum(COALESCE(estimated_cost,reserved_cost)),0)+(SELECT COALESCE(sum(COALESCE(estimated_cost,reserved_cost)),0) FROM billing.ai_usage WHERE created_at>=@start)
+                +(SELECT COALESCE(sum(COALESCE(estimated_cost,reserved_cost)),0) FROM billing.headquarters_voucher_ai_usage WHERE created_at>=@start) AS Platform,
               count(*) FILTER(WHERE actor=@actor AND created_at>now()-interval '1 minute') AS Recent
             FROM billing.personal_ledger_ai_usage WHERE created_at>=@start
             """, new { actor, start }, tx, cancellationToken: ct));

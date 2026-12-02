@@ -7,6 +7,7 @@ public sealed record PlatformJournalInput(Guid Id, int Revision, DateOnly Postin
     PlatformJournalLine[] Lines, bool Post, PlatformJournalAttachment? Attachment = null, Guid? SettlesVoucher = null,
     PlatformJournalEvidenceUpload[]? Evidence = null, Guid[]? RemovedEvidence = null, bool RemoveLegacyAttachment = false);
 public sealed record PlatformJournalAttachment(string Name, byte[] Content);
+public sealed record PlatformVoucherAiQuestion(Guid RequestId, DateOnly PostingDate, string Question);
 public sealed record PlatformJournalEvidenceUpload(Guid Key, string Name, byte[] Content, Guid? ScopeKey = null);
 public sealed record PlatformJournalEvidence(Guid Key, string Name, string Mime, Guid? ScopeKey = null)
 {

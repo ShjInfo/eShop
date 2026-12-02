@@ -32,6 +32,38 @@ internal static partial class PlatformFeeAccounting
         routes.MapGet("/accounting/journal/{id:guid}/attachment", ReadJournalAttachmentAsync);
         routes.MapGet("/accounting/journal/{id:guid}/evidence/{key:guid}", ReadJournalEvidenceAsync);
         routes.MapPost("/accounting/journal/recognize", RecognizeJournalEvidenceAsync);
+        routes.MapPost("/accounting/journal/guidance", HeadquartersVoucherGuidanceAsync);
+    }
+
+    internal static async Task<IResult> HeadquartersVoucherGuidanceAsync(PlatformVoucherAiQuestion input, HttpContext http,
+        PlatformAdminRepository repository, IConfiguration config,
+        [Microsoft.AspNetCore.Mvc.FromServices] OpeningAiGuidance guidance, CancellationToken ct)
+    {
+        if (await PlatformFeeReports.ActorAsync(http, repository, ct) is not { } actor) return Results.Forbid();
+        if (input.RequestId == Guid.Empty || string.IsNullOrWhiteSpace(input.Question) || input.Question.Length > 500 ||
+            input.PostingDate == default || input.PostingDate > PlatformFeeReports.Today())
+            return Results.Problem("请核对凭证日期，并描述 500 字以内的实际业务。", statusCode: 400);
+        var period = new DateOnly(input.PostingDate.Year, input.PostingDate.Month, 1);
+        await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
+        using var result = await db.QueryMultipleAsync(new CommandDefinition("""
+            SELECT EXISTS(SELECT 1 FROM platform_finance.opening_record WHERE confirmed AND opening_date <= @day)
+                AND NOT EXISTS(SELECT 1 FROM platform_finance.gl_period WHERE period = @period AND closed);
+            SELECT code, name, requires_bank RequiresBank FROM platform_finance.gl_account
+                WHERE code = ANY(@codes) AND (NOT requires_bank OR EXISTS(
+                    SELECT 1 FROM platform_finance.bank_account WHERE district_id IS NULL AND active))
+                ORDER BY code;
+            """, new { day = input.PostingDate, period, codes = VoucherEntryAiAdvice.Accounts.Keys.ToArray() }, cancellationToken: ct));
+        if (!await result.ReadSingleAsync<bool>())
+            return Results.Problem("平台账套未开账、日期早于开账日或期间已关账。", statusCode: 409);
+        var accounts = (await result.ReadAsync<PlatformJournalAccount>())
+            .Where(account => VoucherEntryAiAdvice.Accounts[account.Code] == account.Name)
+            .Select(account => new { code = account.Code, name = account.Name, requiresBank = account.RequiresBank }).ToArray();
+        result.Dispose();
+        await db.CloseAsync();
+        var context = new OpeningAiContext(JsonSerializer.Serialize(new { scope = "headquarters", currency = "CNY", postingDate = input.PostingDate, accounts }), 0);
+        try { return Results.Ok(await guidance.AskHeadquartersAsync(actor, input.RequestId, input.Question, context, ct)); }
+        catch (AiGuidanceException error) { return Results.Problem(error.Message, statusCode: error.Status); }
+        catch (InvalidOperationException) { return Results.Problem("AI 指导暂不可用，请按规则人工核对。", statusCode: 503); }
     }
 
     private static async Task<IResult> ReadJournalTrialAsync(string? month, HttpContext http,

@@ -25,6 +25,30 @@ internal static partial class PlatformFeeWebEndpoints
         app.MapPost("/maintenance/platform-finance/investor-package/approve", InvestorPackageApproveAsync).RequireAuthorization();
         app.MapPost("/maintenance/platform-finance/investor-package/disclosure", InvestorPackageDisclosureAsync).RequireAuthorization();
         app.MapPost("/maintenance/platform-finance/journal/{operation}", JournalFormAsync).RequireAuthorization();
+        app.MapPost("/maintenance/platform-finance/journal/guidance", async (HttpContext http,
+            IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                await antiforgery.ValidateRequestAsync(http);
+                if (!(await workspace.GetAsync()).IsPlatformAdmin) return Results.Forbid();
+                var form = await http.Request.ReadFormAsync(http.RequestAborted);
+                var question = form["Question"].ToString().Trim();
+                if (!Guid.TryParse(form["Token"], out var id) || id == Guid.Empty ||
+                    !DateOnly.TryParseExact(form["PostingDate"], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ||
+                    question.Length is < 1 or > 500)
+                    return Results.Problem("请核对凭证日期，并描述 500 字以内的实际业务。", statusCode: 400);
+                var input = new PlatformVoucherAiQuestion(id, day, question);
+                var answer = await client.MaintenanceAsync("api/platform/fee-report/accounting/journal/guidance",
+                    HttpMethod.Post, JsonSerializer.SerializeToNode(input));
+                return Results.Ok(new { answer, token = Guid.NewGuid() });
+            }
+            catch (AntiforgeryValidationException) { return Results.Problem("页面已过期，请刷新。", statusCode: 400); }
+            catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+            catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+            { return Results.Problem("指导结果暂未确认，后台已开始的分析可能完成并计量。", statusCode: 503); }
+        }).RequireAuthorization();
         app.MapPost("/maintenance/platform-finance/journal/recognize", async (HttpContext http,
             IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>
         {

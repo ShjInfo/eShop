@@ -39,6 +39,10 @@
                     }
                 </nav>
                 <section id="new-voucher" class="voucher-entry">
+                    @if (draft is null)
+                    {
+                        <OperationAiGuidance Scene="headquarters-voucher-entry" />
+                    }
                     <form method="post" action="/maintenance/platform-finance/journal/save" data-enhance="false"
                           enctype="multipart/form-data" class="voucher-form" data-voucher-form data-platform-voucher
                           data-voucher-accounts="@AccountOptions(page)"

@@ -54,7 +54,7 @@ public partial class PlatformExpensesView
         return picker;
     }
 
-    private static View FinanceFields(params View[] fields)
+    private static FlexLayout FinanceFields(params View[] fields)
     {
         var list = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, AlignItems = Microsoft.Maui.Layouts.FlexAlignItems.Center };
         foreach (var field in fields)
