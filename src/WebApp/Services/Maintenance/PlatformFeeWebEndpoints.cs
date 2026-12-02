@@ -23,6 +23,7 @@ internal static partial class PlatformFeeWebEndpoints
         app.MapGet("/maintenance/platform-finance/settlement-cycle/export", SettlementCycleExportAsync).RequireAuthorization();
         app.MapGet("/maintenance/platform-finance/investor-package/export", InvestorPackageExportAsync).RequireAuthorization();
         app.MapPost("/maintenance/platform-finance/investor-package/approve", InvestorPackageApproveAsync).RequireAuthorization();
+        app.MapPost("/maintenance/platform-finance/investor-package/disclosure", InvestorPackageDisclosureAsync).RequireAuthorization();
         app.MapPost("/maintenance/platform-finance/journal/{operation}", JournalFormAsync).RequireAuthorization();
         app.MapPost("/maintenance/platform-finance/journal/recognize", async (HttpContext http,
             IAntiforgery antiforgery, WebWorkspaceContext workspace, WebStoreClient client) =>

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Globalization;
 using System.Text.Json;
 using Dapper;
 using eShop.PlatformBilling;
@@ -9,24 +10,26 @@ namespace eShop.PlatformAdmin.API;
 
 internal static partial class PlatformFeeAccounting
 {
-    private static async Task<IResult> InvestorPackageAsync(string? month, HttpContext http,
+    private static async Task<IResult> InvestorPackageAsync(string? month, string? scope, HttpContext http,
         PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
     {
         if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
-        if (!PlatformFeeReports.TryMonth(month, out var period)) return FundsError("请选择会计月份。");
-        var package = await BuildInvestorPackageAsync(period, config, ct);
+        if (!TryInvestorScope(month, scope, out var period, out var filter)) return FundsError("请选择会计月份。");
+        var package = await BuildInvestorPackageAsync(period, filter, scope ?? "month", config, ct);
         return package is null ? Results.Conflict(new { detail = "请先关账并确认本期结算数据可读取。" }) : Results.Ok(package);
     }
 
-    private static async Task<PlatformInvestorPackage?> BuildInvestorPackageAsync(DateOnly period, IConfiguration config, CancellationToken ct)
+    private static async Task<PlatformInvestorPackage?> BuildInvestorPackageAsync(DateOnly period, CycleFilters filter, string scope, IConfiguration config, CancellationToken ct)
     {
         var statements = await BuildStatementsAsync(config, period, 1, ct);
         if (statements is null) return null;
-        var end = period.AddMonths(1).AddDays(-1);
-        var cycle = await BuildSettlementCycleAsync(new(period, end, "all", null, null), config, ct);
+        var end = filter.End;
+        var cycle = await BuildSettlementCycleAsync(filter, config, ct);
         if (cycle is null) return null;
         var outstanding = await BuildOutstandingAsync(end, config, ct);
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
+        var metadata = await InvestorMetadataAsync(db, filter, scope, ct);
+        if (metadata is null) return null;
         var trade = await db.QuerySingleAsync<(decimal Amount, int Shops)>(new CommandDefinition("""
             SELECT COALESCE(sum(net_sales),0), count(*)::int
             FROM billing.platform_shop_fee_month
@@ -64,8 +67,8 @@ internal static partial class PlatformFeeAccounting
             ]);
         }
         rows.AddRange([
-            new("交易额", "已出账店铺净销售额", trade.Shops == 0 ? null : trade.Amount),
-            new("交易额", "已计入店铺数", trade.Shops),
+            new("交易额", "已出账店铺净销售额", scope != "month" || trade.Shops == 0 ? null : trade.Amount),
+            new("交易额", "已计入店铺数", scope == "month" ? trade.Shops : null),
             new("集采货款", "结算订单货款", cycle.Goods.Sum(item => item.Gross)),
             new("集采货款", "损耗扣减", cycle.Goods.Sum(item => item.Loss)),
             new("集采货款", "结算时已付", cycle.Goods.Sum(item => item.Paid)),
@@ -82,18 +85,26 @@ internal static partial class PlatformFeeAccounting
             var balance = buckets.SelectMany(group => group).Sum(row => row.Balance);
             rows.AddRange([new(section, "明细余额", balance), new(section, "总账余额", ledger), new(section, "差异", balance - ledger)]);
         }
+        rows.AddRange(metadata.Value.Rows);
+        var disclosure = metadata.Value.Disclosure;
+        if (disclosure is { Matter: not "none" })
+            rows.AddRange([new("重大事项", "当期利润影响", disclosure.ProfitImpact),
+                new("重大事项", "当期现金流影响", disclosure.CashImpact)]);
         string[] notes = [
-            "内部预览 · 审计状态未确认 · 人民币。",
+             $"内部预览 · {InvestorAudit(disclosure?.Audit)} · 人民币。",
+            $"结算统计 {filter.Start:yyyy-MM-dd} 至 {filter.End:yyyy-MM-dd}。四张财务报表采用 {MonthKey(period)} 会计月口径；账龄采用结算截止日。",
             $"会计归档版本 {statements.Revision}。比较期空白表示归档资料不足。",
             "收费与代收按业务日汇总，总账按过账日核对。集采货款来自活动结算快照。",
             "集采订单货款为结算范围内的业务金额。平台服务费收入以利润表为准。",
-            "交易额只覆盖已出账且已有净销售额快照的店铺。重大事项需查阅经财务确认的披露材料。",
+            "月度交易额覆盖已出账且已有净销售额快照的店铺；独立周期不按天分摊月度交易额。",
+            InvestorMatter(disclosure),
             "账户和业务数据仅以固定科目名称及汇总值列示。"
         ];
         var month = MonthKey(period);
-        var version = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { month, rows, notes }))).ToLowerInvariant();
+        var version = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { month, scope, rows, notes, disclosure, metadata.Value.Archives }))).ToLowerInvariant();
         var archive = statements.Revision.Split(',').Single(value => value.StartsWith(month + "v", StringComparison.Ordinal));
-        return new(month, version, int.Parse(archive.AsSpan(8), System.Globalization.CultureInfo.InvariantCulture), rows.ToArray(), notes);
+        if (!metadata.Value.Archives.Split(',').Contains(archive, StringComparer.Ordinal)) return null;
+        return new(month, version, int.Parse(archive.AsSpan(8), CultureInfo.InvariantCulture), rows.ToArray(), notes, scope, disclosure, metadata.Value.Archives);
     }
 
     private static int InvestorAge(PlatformOutstandingItem row, DateOnly end)
@@ -122,82 +133,85 @@ internal static partial class PlatformFeeAccounting
         _ => $"会计科目 {code}"
     };
 
-    private static async Task<IResult> InvestorReleasesAsync(string? month, HttpContext http,
+    private static async Task<IResult> InvestorReleasesAsync(string? month, string? scope, HttpContext http,
         PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
     {
         if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
-        if (!PlatformFeeReports.TryMonth(month, out var period)) return FundsError("请选择会计月份。");
+        if (!TryInvestorScope(month, scope, out var period, out var filter)) return FundsError("请选择会计月份。");
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
         var releases = await db.QueryAsync<(string Version, DateTime ReleasedAt)>(new CommandDefinition("""
             SELECT version,released_at AS ReleasedAt FROM platform_finance.investor_package_release
-            WHERE period=@period ORDER BY released_at DESC,version
-            """, new { period }, cancellationToken: ct));
+            WHERE period=@period AND scope=@scope ORDER BY released_at DESC,version
+            """, new { period, scope = scope ?? "month" }, cancellationToken: ct));
         return Results.Ok(releases.Select(row => new PlatformInvestorRelease(row.Version, row.ReleasedAt)));
     }
 
-    private static async Task<IResult> ApproveInvestorPackageAsync(string? month, PlatformInvestorApproval input, HttpContext http,
+    private static async Task<IResult> ApproveInvestorPackageAsync(string? month, string? scope, PlatformInvestorApproval input, HttpContext http,
         PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
     {
         if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is not { } actor ||
             !await repository.IsPlatformAdminAsync(actor, ct)) return Results.Forbid();
-        if (!input.Confirmed || !PlatformFeeReports.TryMonth(month, out var period)) return FundsError("请先确认核对事项。");
-        var report = await BuildInvestorPackageAsync(period, config, ct);
+        if (!input.Confirmed || !TryInvestorScope(month, scope, out var period, out var filter)) return FundsError("请先确认核对事项。");
+        var report = await BuildInvestorPackageAsync(period, filter, scope ?? "month", config, ct);
         if (report is null || report.Version != input.Version)
             return Results.Conflict(new { detail = "资料包版本已变，请重新核对。" });
+        if (report.Disclosure is null || report.Disclosure.Audit == "pending")
+            return Results.Conflict(new { detail = "请先确认审计状态和重大事项配置。" });
         if (report.Rows.Any(row => row.Label.Contains("差", StringComparison.Ordinal) && row.Current is not (null or 0m)))
             return Results.Conflict(new { detail = "资料包存在对账差异，请核对后再批准。" });
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
         await db.OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(ct);
-        var closed = await db.ExecuteScalarAsync<bool?>(new CommandDefinition(
-            "SELECT closed FROM platform_finance.gl_period WHERE period=@period FOR UPDATE",
-            new { period }, tx, cancellationToken: ct));
-        var archive = await db.ExecuteScalarAsync<int?>(new CommandDefinition(
-            "SELECT max(version) FROM platform_finance.gl_period_archive WHERE period=@period",
-            new { period }, tx, cancellationToken: ct));
-        if (closed != true || archive != report.ArchiveVersion)
-            return Results.Conflict(new { detail = "会计归档已变，请重新核对。" });
+        var months = await db.QueryAsync<DateOnly>(new CommandDefinition("""
+            SELECT period FROM platform_finance.gl_period WHERE period BETWEEN @first AND @period
+            ORDER BY period FOR UPDATE
+            """, new { first = InvestorMonth(filter.Start), period }, tx, cancellationToken: ct));
+        var currentArchives = await InvestorArchivesAsync(db, filter, tx, ct);
+        var currentDisclosure = await InvestorDisclosureAsync(db, filter, scope ?? "month", tx, ct);
+        if (months.Count() != currentArchives.Length || InvestorArchiveKey(currentArchives) != report.ScopeArchives ||
+            currentDisclosure != report.Disclosure)
+            return Results.Conflict(new { detail = "会计归档或披露配置已变，请重新核对。" });
         var payload = JsonSerializer.Serialize(report, JournalStorage);
         await db.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO platform_finance.investor_package_release(period,version,archive_version,actor,payload)
-            VALUES(@period,@Version,@ArchiveVersion,@actor,@payload)
+            INSERT INTO platform_finance.investor_package_release(period,version,archive_version,actor,payload,scope)
+            VALUES(@period,@Version,@ArchiveVersion,@actor,@payload,@Scope)
             ON CONFLICT(period,version) DO NOTHING
-            """, new { period, report.Version, report.ArchiveVersion, actor, payload }, tx, cancellationToken: ct));
+            """, new { period, report.Version, report.ArchiveVersion, actor, payload, report.Scope }, tx, cancellationToken: ct));
         await tx.CommitAsync(ct);
         return Results.NoContent();
     }
 
-    private static async Task<IResult> ExportInvestorPackageAsync(string? month, string? version, string? format, bool? released,
+    private static async Task<IResult> ExportInvestorPackageAsync(string? month, string? scope, string? version, string? format, bool? released,
         HttpContext http, PlatformAdminRepository repository, IConfiguration config, CancellationToken ct)
     {
         if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
-        if (!PlatformFeeReports.TryMonth(month, out var period) || format is not ("pdf" or "xlsx"))
+        if (!TryInvestorScope(month, scope, out var period, out var filter) || format is not ("pdf" or "xlsx"))
             return FundsError("请选择会计月份和导出格式。");
         PlatformInvestorPackage? report;
         var generated = DateTimeOffset.UtcNow;
-        var title = "投资人资料包（内部预览）";
         if (released == true)
         {
             await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
             var saved = await db.QuerySingleOrDefaultAsync<(string? Payload, DateTime ReleasedAt)>(new CommandDefinition("""
-                SELECT payload,released_at FROM platform_finance.investor_package_release WHERE period=@period AND version=@version
-                """, new { period, version }, cancellationToken: ct));
+                SELECT payload,released_at FROM platform_finance.investor_package_release WHERE period=@period AND version=@version AND scope=@scope
+                """, new { period, version, scope = scope ?? "month" }, cancellationToken: ct));
             if (saved.Payload is null) return Results.NotFound();
             report = JsonSerializer.Deserialize<PlatformInvestorPackage>(saved.Payload, JournalStorage);
             generated = saved.ReleasedAt;
-            title = "投资人资料包（已批准 · 未经审计）";
         }
-        else report = await BuildInvestorPackageAsync(period, config, ct);
+        else report = await BuildInvestorPackageAsync(period, filter, scope ?? "month", config, ct);
         if (report is null || report.Version != version)
             return Results.Conflict(new { detail = "资料包已失效，请刷新后重新核对。" });
 
         string[] columns = ["报表", "项目", "本期", "上期", "上年同期", "本年累计"];
         var rows = report.Rows.Select(row => new object?[] { row.Section, row.Label, row.Current, row.Previous, row.PriorYear, row.YearToDate }).ToList();
-        var status = released == true ? "已批准 · 未经审计" : "内部预览 · 审计状态未确认";
+        var status = (released == true ? "已批准" : "内部预览") + " · " + InvestorAudit(report.Disclosure?.Audit ?? (released == true ? "unaudited" : "pending"));
+        var title = $"投资人资料包（{status}）";
         var notes = report.Notes.Skip(1).Prepend($"{status} · 人民币 · 版本 {report.Version[..12]}").ToArray();
         if (format == "xlsx")
             rows.AddRange(notes.Select(note => new object?[] { note, null, null, null, null, null }));
-        var document = new ReportDocument(title, report.Month, generated,
+        var periodLabel = report.Scope == "month" ? report.Month : report.Scope.Replace("_", " 至 ", StringComparison.Ordinal);
+        var document = new ReportDocument(title, periodLabel, generated,
             columns, rows.Count, rows, []);
         using var output = new MemoryStream();
         if (format == "xlsx") XlsxReportWriter.Write(output, document, ct);

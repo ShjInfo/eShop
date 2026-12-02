@@ -46,6 +46,7 @@ public sealed record PlatformCycleReport(DateOnly Start, DateOnly End, string Ve
 
 public sealed record PlatformInvestorRow(string Section, string Label, decimal? Current,
     decimal? Previous = null, decimal? PriorYear = null, decimal? YearToDate = null);
-public sealed record PlatformInvestorPackage(string Month, string Version, int ArchiveVersion, PlatformInvestorRow[] Rows, string[] Notes);
+public sealed record PlatformInvestorPackage(string Month, string Version, int ArchiveVersion, PlatformInvestorRow[] Rows, string[] Notes, string Scope = "month", PlatformInvestorDisclosure? Disclosure = null, string? ScopeArchives = null);
 public sealed record PlatformInvestorApproval(string Version, bool Confirmed);
 public sealed record PlatformInvestorRelease(string Version, DateTimeOffset ReleasedAt);
+public sealed record PlatformInvestorDisclosure(string Audit, string Matter, string Frequency, decimal? ProfitImpact, decimal? CashImpact);

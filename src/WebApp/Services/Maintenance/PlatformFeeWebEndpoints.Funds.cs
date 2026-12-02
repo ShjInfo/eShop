@@ -9,14 +9,14 @@ namespace eShop.WebApp.Services.Maintenance;
 
 internal static partial class PlatformFeeWebEndpoints
 {
-    private static async Task<IResult> InvestorPackageExportAsync(string? month, string? version, string? format, bool? released,
+    private static async Task<IResult> InvestorPackageExportAsync(string? month, string? scope, string? version, string? format, bool? released,
         WebWorkspaceContext workspace, WebStoreClient client)
     {
         if (!CanFinance(await workspace.GetAsync())) return Results.Forbid();
         if (format is not ("pdf" or "xlsx") || version is not { Length: 64 } || !version.All(Uri.IsHexDigit) ||
             !DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
             return Results.BadRequest("请选择有效的资料包版本及格式。");
-        var target = $"api/platform/fee-report/accounting/investor-package/export?month={month}&version={version}&format={format}&released={(released == true ? "true" : "false")}";
+        var target = $"api/platform/fee-report/accounting/investor-package/export?month={month}&scope={Uri.EscapeDataString(scope ?? "month")}&version={version}&format={format}&released={(released == true ? "true" : "false")}";
         try
         {
             var (content, type) = await client.MaintenanceFileAsync(target);
@@ -36,18 +36,48 @@ internal static partial class PlatformFeeWebEndpoints
         var form = await http.Request.ReadFormAsync(http.RequestAborted);
         var month = form["Month"].ToString();
         var version = form["Version"].ToString();
+        var scope = Uri.EscapeDataString(form["Scope"].FirstOrDefault() ?? "month");
         if (form["Confirmed"] != "true" || version.Length != 64 || !version.All(Uri.IsHexDigit) ||
             !DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-            return Results.BadRequest("请确认金额、披露材料和未经审计状态。");
+            return Results.BadRequest("请确认金额、披露材料和审计状态。");
         try
         {
-            await client.MaintenanceAsync($"api/platform/fee-report/accounting/investor-package/releases?month={month}",
+            await client.MaintenanceAsync($"api/platform/fee-report/accounting/investor-package/releases?month={month}&scope={scope}",
                 HttpMethod.Post, JsonSerializer.SerializeToNode(new PlatformInvestorApproval(version, true)));
-            return Results.LocalRedirect($"{FinanceRoot}/investor-package?month={month}#approved-packages");
+            return Results.LocalRedirect($"{FinanceRoot}/investor-package?month={month}&scope={scope}#approved-packages");
         }
         catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
         { return Results.Problem("批准结果暂不可确认，请查看已批准版本。", statusCode: 503); }
+    }
+
+    private static async Task<IResult> InvestorPackageDisclosureAsync(HttpContext http, IAntiforgery antiforgery,
+        WebWorkspaceContext workspace, WebStoreClient client)
+    {
+        if (!(await workspace.GetAsync()).IsPlatformAdmin) return Results.Forbid();
+        try { await antiforgery.ValidateRequestAsync(http); }
+        catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新。"); }
+        var form = await http.Request.ReadFormAsync(http.RequestAborted);
+        var month = Uri.EscapeDataString(form["Month"].ToString());
+        var scope = Uri.EscapeDataString(form["Scope"].FirstOrDefault() ?? "month");
+        var matter = form["Matter"].ToString();
+        const NumberStyles style = NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign;
+        var profitOk = decimal.TryParse(form["ProfitImpact"], style, CultureInfo.InvariantCulture, out var profit);
+        var cashOk = decimal.TryParse(form["CashImpact"], style, CultureInfo.InvariantCulture, out var cash);
+        if (matter != "none" && (!profitOk || !cashOk))
+            return Results.BadRequest("请填写利润和现金流影响，金额为零时请填 0。");
+        var disclosure = new PlatformInvestorDisclosure(form["Audit"].ToString(), matter,
+            matter == "none" ? "none" : form["Frequency"].ToString(), matter == "none" ? null : profit,
+            matter == "none" ? null : cash);
+        try
+        {
+            await client.MaintenanceAsync($"api/platform/fee-report/accounting/investor-package/disclosure?month={month}&scope={scope}",
+                HttpMethod.Post, JsonSerializer.SerializeToNode(disclosure));
+            return Results.LocalRedirect($"{FinanceRoot}/investor-package?month={month}&scope={scope}");
+        }
+        catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+        { return Results.Problem("披露配置保存结果暂不可确认，请刷新。", statusCode: 503); }
     }
 
     private static async Task<IResult> SettlementCycleExportAsync(HttpContext http, WebWorkspaceContext workspace, WebStoreClient client)

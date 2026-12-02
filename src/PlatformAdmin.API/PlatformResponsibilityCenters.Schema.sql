@@ -178,6 +178,11 @@ CREATE TABLE IF NOT EXISTS platform_finance.investor_package_release (
     FOREIGN KEY(period,archive_version) REFERENCES platform_finance.gl_period_archive(period,version)
 );
 DROP TRIGGER IF EXISTS investor_package_release_immutable ON platform_finance.investor_package_release;
+ALTER TABLE platform_finance.investor_package_release ADD COLUMN IF NOT EXISTS scope text NOT NULL DEFAULT 'month';
+CREATE TABLE IF NOT EXISTS platform_finance.investor_package_disclosure (
+    period date NOT NULL, scope text NOT NULL, payload text NOT NULL, actor uuid NOT NULL,
+    changed_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(period,scope)
+);
 CREATE TRIGGER investor_package_release_immutable BEFORE UPDATE OR DELETE ON platform_finance.investor_package_release
     FOR EACH ROW EXECUTE FUNCTION platform_finance.prevent_fee_voucher_change();
 CREATE TRIGGER gl_period_archive_immutable BEFORE UPDATE OR DELETE ON platform_finance.gl_period_archive

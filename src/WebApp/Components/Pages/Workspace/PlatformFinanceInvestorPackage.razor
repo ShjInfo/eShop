@@ -12,7 +12,12 @@
     <h2>投资人资料包</h2>
     <form class="operation-form" method="get" action="@Root">
         <label>会计月份 <input type="month" name="month" value="@SelectedMonth" required /></label>
-        <button type="submit" class="workspace-button">查询</button>
+        <button type="submit" class="workspace-button">查询月度资料包</button>
+    </form>
+    <form class="operation-form" method="get" action="@Root">
+        <label>结算开始日 <input type="date" name="start" value="@CycleStart" required /></label>
+        <label>结算截止日 <input type="date" name="end" value="@CycleEnd" required /></label>
+        <button type="submit" class="workspace-button">查询结算周期</button>
     </form>
     @if (error is not null) { <p role="alert" class="workspace-alert">@error</p> }
     @if (data is { } report)
@@ -24,13 +29,48 @@
             <a class="workspace-button" href="@Export(report, "xlsx")">下载 XLSX</a>
         </div>
         <ul>@foreach (var note in report.Notes) { <li>@note</li> }</ul>
-        @if (canApprove && !releases.Any(item => item.Version == report.Version))
+        @if (canApprove)
+        {
+            <form class="operation-form" method="post" action="@(Root + "/disclosure")">
+                <AntiforgeryToken />
+                <input type="hidden" name="Month" value="@report.Month" />
+                <input type="hidden" name="Scope" value="@report.Scope" />
+                <label>审计状态
+                    <select name="Audit">
+                        <option value="pending" selected="@(report.Disclosure?.Audit is null or "pending")">待确认</option>
+                        <option value="unaudited" selected="@(report.Disclosure?.Audit == "unaudited")">未经审计</option>
+                        <option value="reviewed" selected="@(report.Disclosure?.Audit == "reviewed")">已审阅</option>
+                        <option value="audited" selected="@(report.Disclosure?.Audit == "audited")">已审计</option>
+                    </select>
+                </label>
+                <label>重大事项
+                    <select name="Matter">
+                        <option value="none" selected="@(report.Disclosure?.Matter is null or "none")">经核对无重大事项</option>
+                        <option value="capital" selected="@(report.Disclosure?.Matter == "capital")">股东出资及权益变动</option>
+                        <option value="nonoperating" selected="@(report.Disclosure?.Matter == "nonoperating")">营业外收入及利得</option>
+                        <option value="settlement" selected="@(report.Disclosure?.Matter == "settlement")">结算调整</option>
+                        <option value="other" selected="@(report.Disclosure?.Matter == "other")">其他重大事项</option>
+                    </select>
+                </label>
+                <label>持续性
+                    <select name="Frequency">
+                        <option value="one-off" selected="@(report.Disclosure?.Frequency != "ongoing")">一次性</option>
+                        <option value="ongoing" selected="@(report.Disclosure?.Frequency == "ongoing")">持续性</option>
+                    </select>
+                </label>
+                <label>利润影响 <input type="number" name="ProfitImpact" step="0.01" value="@InputAmount(report.Disclosure?.ProfitImpact)" /></label>
+                <label>现金流影响 <input type="number" name="CashImpact" step="0.01" value="@InputAmount(report.Disclosure?.CashImpact)" /></label>
+                <button type="submit" class="workspace-button">保存披露配置</button>
+            </form>
+        }
+        @if (canApprove && report.Disclosure is { Audit: not "pending" } && !releases.Any(item => item.Version == report.Version))
         {
             <form class="operation-form" method="post" action="@(Root + "/approve")">
                 <AntiforgeryToken />
                 <input type="hidden" name="Month" value="@report.Month" />
                 <input type="hidden" name="Version" value="@report.Version" />
-                <label><input type="checkbox" name="Confirmed" value="true" required /> 已核对金额、披露材料及未经审计状态</label>
+                <input type="hidden" name="Scope" value="@report.Scope" />
+                <label><input type="checkbox" name="Confirmed" value="true" required /> 已核对金额、重大事项和审计状态，相关材料已核实</label>
                 <button class="workspace-button" type="submit">批准归档</button>
             </form>
         }
@@ -67,16 +107,24 @@
 @code {
     private const string Root = "/maintenance/platform-finance/investor-package";
     [SupplyParameterFromQuery] public string? Month { get; set; }
-    private string SelectedMonth => Month ?? DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    [SupplyParameterFromQuery] public DateOnly? Start { get; set; }
+    [SupplyParameterFromQuery] public DateOnly? End { get; set; }
+    [SupplyParameterFromQuery] public string? Scope { get; set; }
+    private string SelectedMonth => End?.ToString("yyyy-MM", CultureInfo.InvariantCulture) ?? Month ??
+        DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    private string SelectedScope => Start.HasValue || End.HasValue ? $"{Start:yyyy-MM-dd}_{End:yyyy-MM-dd}" : Scope ?? "month";
+    private string CycleStart => SelectedScope.Length == 21 ? SelectedScope[..10] : "";
+    private string CycleEnd => SelectedScope.Length == 21 ? SelectedScope[11..] : "";
     private string? error;
     private PlatformInvestorPackage? data;
     private PlatformInvestorRelease[] releases = [];
     private bool canApprove;
     private static string Number(decimal? value) => value?.ToString("N2", CultureInfo.InvariantCulture) ?? "—";
+    private static string? InputAmount(decimal? value) => value?.ToString(CultureInfo.InvariantCulture);
     private static string Export(PlatformInvestorPackage report, string format) =>
-        $"{Root}/export?month={report.Month}&version={report.Version}&format={format}";
+        $"{Root}/export?month={report.Month}&scope={Uri.EscapeDataString(report.Scope)}&version={report.Version}&format={format}";
     private string ReleaseExport(PlatformInvestorRelease release, string format) =>
-        $"{Root}/export?month={Uri.EscapeDataString(SelectedMonth)}&version={release.Version}&format={format}&released=true";
+        $"{Root}/export?month={Uri.EscapeDataString(SelectedMonth)}&scope={Uri.EscapeDataString(SelectedScope)}&version={release.Version}&format={format}&released=true";
 
     protected override async Task OnParametersSetAsync()
     {
@@ -89,7 +137,7 @@
         try
         {
             const string path = "api/platform/fee-report/accounting/investor-package";
-            var query = "?month=" + Uri.EscapeDataString(SelectedMonth);
+            var query = $"?month={Uri.EscapeDataString(SelectedMonth)}&scope={Uri.EscapeDataString(SelectedScope)}";
             var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
             releases = (await Client.MaintenanceAsync(path + "/releases" + query))?.Deserialize<PlatformInvestorRelease[]>(json) ?? [];
             data = (await Client.MaintenanceAsync(path + query))?.Deserialize<PlatformInvestorPackage>(json);
