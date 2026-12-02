@@ -50,6 +50,7 @@
   <ItemGroup><Compile Include="../Shared/ShopAiGuidanceContracts.cs" Link="ShopAiGuidanceContracts.cs" /><Compile Include="../Shared/LedgerRecognitionContracts.cs" Link="LedgerRecognitionContracts.cs" /><Compile Include="../Shared/LedgerRecognitionValidation.cs" Link="LedgerRecognitionValidation.cs" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="PlatformAdmin.UnitTests" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="HostedCommerce.Schema.sql" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="LocalListings.Schema.sql" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="StoreCommerceContracts.cs" /></ItemGroup>
   <ItemGroup>
     <Compile Include="../ShopHost.Runtime/ShopCatalogRepository.cs" Link="Hosting/ShopCatalogRepository.cs" />

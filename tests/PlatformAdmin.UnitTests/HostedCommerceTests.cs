@@ -448,4 +448,49 @@ public sealed partial class ShopApplicationTests
         Assert.AreEqual(HttpStatusCode.OK,(await client.PostAsync(root+$"/orders/{request.RequestId}/cancel",null)).StatusCode);
         Assert.AreEqual(5,await db.ExecuteScalarAsync<int>("SELECT StockQuantity::int FROM dbo.Product WHERE Id=@product",new{product}));
     });
+
+    [TestMethod]
+    public Task LocalListingsCannotEnterHostedCartOrPayment() => WithCommerceAsync(async (_, db, shopId, config) =>
+    {
+        var publisher = Guid.NewGuid();
+        var reviewer = Guid.NewGuid();
+        await using var platform = new NpgsqlConnection(ConnectionString);
+        await platform.OpenAsync();
+        await using (var tx = await platform.BeginTransactionAsync())
+        {
+            await LocalListings.InitializeAsync(platform, tx, CancellationToken.None);
+            await platform.ExecuteAsync("""
+                INSERT INTO dbo.person(personguid,passwordformatid,istaxexempt,active,deleted,star,issystemaccount,createdonutc,lastactivitydateutc)
+                VALUES(@publisher,0,false,true,false,0,false,now(),now())
+                """, new { publisher }, tx);
+            await tx.CommitAsync();
+        }
+
+        var store = new LocalListings(config, TimeProvider.System);
+        await using var app = await TestAppAsync(selfHostingSettings: config.AsEnumerable());
+        using var client = app.GetTestClient();
+        client.DefaultRequestHeaders.Add("X-Test-User", "customer");
+        client.DefaultRequestHeaders.Add("X-Test-Subject", publisher.ToString());
+        client.DefaultRequestHeaders.Add("X-Test-Person", publisher.ToString());
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "customer-token");
+        var root = $"/api/hosted-shops/{shopId}/commerce";
+        var leaves = new[]
+        {
+            ("housing-offer", "owner", "month", true), ("housing-wanted", "seeker", "month", false),
+            ("job-opening", "employer", "hour", true), ("job-wanted", "candidate", "hour", false),
+            ("used-goods", "seller", "item", false), ("recycling", "collector", "item", true)
+        };
+        foreach (var (category, role, unit, requiresGrant) in leaves)
+        {
+            Guid? grant = requiresGrant ? await store.GrantAsync(reviewer,
+                new(publisher, category, "测试主体", "isolated-review", DateTimeOffset.UtcNow.AddDays(10)), CancellationToken.None) : null;
+            var listing = await store.PublishAsync(publisher, new(Guid.NewGuid(), category, "371083", "测试同城信息",
+                "信息价格不得成为应收", 7, role, grant.HasValue ? "测试主体" : null, "测试片区", "周六", 50, 60, unit, grant), CancellationToken.None);
+            using var cart = await client.PutAsJsonAsync(root + "/cart", new { productId = listing.Id, quantity = 1, expectedRevision = 0 });
+            Assert.AreEqual(HttpStatusCode.BadRequest, cart.StatusCode);
+            using var payment = await client.PostAsync(root + $"/payment/{listing.Id}", null);
+            Assert.AreEqual(HttpStatusCode.NotFound, payment.StatusCode, await payment.Content.ReadAsStringAsync());
+        }
+        Assert.AreEqual(0, await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.ShopOrder"));
+    });
 }

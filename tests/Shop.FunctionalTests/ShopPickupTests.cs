@@ -28,6 +28,7 @@ public sealed partial class ShopOperationsRouteTests
         settings["StockPayments:ShopSecret"]=secret;
         settings["RefundCallbacks:ShopSecret"]=secret;
         settings["RefundCallbacks:RequireEventEnvelope"]="true";
+        settings["LocalCommerce:OrderDisputesEnabled"]="true";
         using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback,0);
         listener.Start();
         var gateway=new Uri($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}");
@@ -126,12 +127,41 @@ public sealed partial class ShopOperationsRouteTests
 
             var canceled=await Checkout(1,10);
             Assert.AreEqual(9.90m,canceled.GetProperty("total").GetDecimal());
+            var disputePath=commerce+$"/orders/{Id(canceled)}/dispute";
+            var merchantDispute=root+$"/api/order-disputes/{Id(canceled)}";
+            var review=root+$"/api/order-dispute-review/{Id(canceled)}";
+            await Expect(HttpMethod.Post,disputePath,buyer,HttpStatusCode.Conflict,new{reason="数量争议"});
             await Pay(canceled);
             Assert.AreEqual(6m,(await StockAsync(db,product)).OnHand);
+            var opened=await Read(HttpMethod.Post,disputePath,buyer,new{reason="数量争议"});
+            Assert.AreEqual("open",opened.GetProperty("state").GetString());
+            await Expect(HttpMethod.Get,disputePath,Viewer,HttpStatusCode.NotFound);
+            await Expect(HttpMethod.Post,merchantDispute+"/evidence",OtherOwner,HttpStatusCode.Forbidden,
+                new{requestId=Guid.NewGuid(),statement="非本店证据"});
+            await Read(HttpMethod.Post,disputePath+"/evidence",buyer,new{requestId=Guid.NewGuid(),statement="客户提出本单数量有异议"});
+            var evidence=new{requestId=Guid.NewGuid(),statement="店主提供本单备货记录"};
+            await Read(HttpMethod.Post,merchantDispute+"/evidence",Owner,evidence);
+            var withEvidence=await Read(HttpMethod.Post,merchantDispute+"/evidence",Owner,evidence);
+            Assert.AreEqual(2,withEvidence.GetProperty("evidence").GetArrayLength());
+            await Expect(HttpMethod.Post,review+"/decision",UnverifiedAdmin,HttpStatusCode.Forbidden,new{reason="同意退款",refundAmount=9.90m});
+            await db.ExecuteAsync("INSERT INTO dbo.ShopStaff(GlobalPersonId,Role) VALUES(@Admin,'Viewer')",new{Admin});
+            await Expect(HttpMethod.Post,review+"/decision",Admin,HttpStatusCode.Forbidden,new{reason="同意退款",refundAmount=9.90m});
+            await db.ExecuteAsync("UPDATE dbo.ShopStaff SET IsActive=false WHERE GlobalPersonId=@Admin",new{Admin});
+            await Expect(HttpMethod.Post,review+"/decision",Admin,HttpStatusCode.Conflict,new{reason="超额",refundAmount=10m});
+            var decision=await Read(HttpMethod.Post,review+"/decision",Admin,new{reason="未自提，同意原路退回",refundAmount=9.90m});
+            Assert.AreEqual("awaiting-refund",decision.GetProperty("state").GetString());
+            await Expect(HttpMethod.Post,review+"/refund",Admin,HttpStatusCode.Conflict,new{refundKey=Guid.NewGuid()});
             await Read(HttpMethod.Post,commerce+$"/pickup/{Id(canceled)}/cancel",buyer);
             await Wait(async()=> (await Order(canceled)).GetProperty("pickupStatus").GetString()=="closed");
             await Read(HttpMethod.Post,commerce+$"/pickup/{Id(canceled)}/cancel",buyer);
             Assert.AreEqual(7m,(await StockAsync(db,product)).OnHand);
+            var refundKey=await db.ExecuteScalarAsync<Guid>("""
+                SELECT r.RefundKey FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@id
+                """,new{id=Id(canceled)});
+            var completed=await Read(HttpMethod.Post,review+"/refund",Admin,new{refundKey});
+            Assert.AreEqual("closed",completed.GetProperty("state").GetString());
+            Assert.AreEqual(refundKey,completed.GetProperty("refundKey").GetGuid());
+            TestContext.WriteLine($"DISPUTE\t{Id(canceled)}\t{opened.GetProperty("id").GetGuid()}\t{refundKey}\t9.90\tclosed");
 
             var expiring=await Checkout(1,coupon:"PICKUP10");
             Assert.AreEqual(9m,expiring.GetProperty("total").GetDecimal());

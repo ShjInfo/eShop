@@ -58,3 +58,32 @@ ALTER TABLE dbo.HostedProductReview
     ADD COLUMN IF NOT EXISTS ReviewId uuid NOT NULL DEFAULT gen_random_uuid(),
     ADD COLUMN IF NOT EXISTS Reply varchar(2000);
 CREATE UNIQUE INDEX IF NOT EXISTS UX_HostedProductReview_ReviewId ON dbo.HostedProductReview(ReviewId);
+
+CREATE TABLE IF NOT EXISTS dbo.HostedOrderDispute (
+    Id uuid PRIMARY KEY,
+    OrderId bigint NOT NULL REFERENCES dbo.ShopOrder(Id),
+    Buyer uuid NOT NULL,
+    Reason varchar(2000) NOT NULL,
+    OpenedOnUtc timestamptz NOT NULL DEFAULT clock_timestamp(),
+    Decision varchar(2000),
+    ReviewedBy uuid,
+    ReviewedOnUtc timestamptz,
+    ApprovedRefund numeric(18,2),
+    RefundKey uuid UNIQUE REFERENCES dbo.ShopRefund(RefundKey),
+    UNIQUE (OrderId),
+    CHECK ((Decision IS NULL)=(ReviewedBy IS NULL) AND (Decision IS NULL)=(ReviewedOnUtc IS NULL)
+        AND (Decision IS NULL)=(ApprovedRefund IS NULL)),
+    CHECK (ReviewedBy IS NULL OR ReviewedBy<>Buyer),
+    CHECK (ApprovedRefund IS NULL OR ApprovedRefund>=0),
+    CHECK (RefundKey IS NULL OR ApprovedRefund>0)
+);
+
+CREATE TABLE IF NOT EXISTS dbo.HostedDisputeEvidence (
+    DisputeId uuid NOT NULL REFERENCES dbo.HostedOrderDispute(Id),
+    RequestId uuid NOT NULL,
+    Actor uuid NOT NULL,
+    Party varchar(12) NOT NULL CHECK (Party IN ('buyer','merchant')),
+    Statement varchar(2000) NOT NULL,
+    CreatedOnUtc timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (DisputeId, Actor, RequestId)
+);

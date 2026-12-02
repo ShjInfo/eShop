@@ -1,0 +1,186 @@
+using Dapper;
+using eShop.Shop.API;
+using Npgsql;
+
+namespace eShop.PlatformAdmin.API;
+
+internal sealed record HostedDisputeInput(string Reason);
+internal sealed record HostedDisputeEvidenceInput(Guid RequestId, string Statement);
+internal sealed record HostedDisputeDecision(string Reason, decimal RefundAmount);
+internal sealed record HostedDisputeRefund(Guid RefundKey);
+internal sealed record HostedDisputeEvidence(string Party, string Statement, DateTime CreatedOnUtc);
+internal sealed record HostedDisputeView(Guid Id, Guid OrderKey, string Reason, DateTime OpenedOnUtc,
+    string? Decision, decimal? ApprovedRefund, Guid? RefundKey)
+{
+    public string State => Decision is null ? "open" : ApprovedRefund > 0 && RefundKey is null ? "awaiting-refund" : "closed";
+    public IReadOnlyList<HostedDisputeEvidence> Evidence { get; init; } = [];
+}
+
+public sealed partial class HostedShopCommerce
+{
+    internal async Task<HostedDisputeView?> ReadDisputeAsync(Guid orderKey, Guid? buyer, CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        var result = await ReadDisputeViewAsync(db, tx, orderKey, buyer, ct);
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    internal async Task<HostedDisputeView> OpenDisputeAsync(Guid orderKey, Guid buyer, HostedDisputeInput input, CancellationToken ct)
+    {
+        var reason = DisputeText(input.Reason);
+        await using var db = await OpenAsync(ct);
+        await using var tx = await db.BeginTransactionAsync(ct);
+        await ShopOperationGate.EnsureWritableAsync(db, tx, ct);
+        var order = await DisputeOrderAsync(db, tx, orderKey, buyer, ct);
+        if (order.ConfirmedPaidAmount <= 0)
+            throw new ShopRegistrationException("订单尚无已确认的实收记录。", 409);
+
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO dbo.HostedOrderDispute(Id,OrderId,Buyer,Reason) VALUES(@id,@orderId,@buyer,@reason)
+            ON CONFLICT (OrderId) DO NOTHING
+            """, new { id = Guid.NewGuid(), orderId = order.Id, buyer, reason }, tx, cancellationToken: ct));
+        var result = (await ReadDisputeViewAsync(db, tx, orderKey, buyer, ct))!;
+        if (result.Reason != reason) throw new ShopRegistrationException("已有争议，请在原记录补充证据。", 409);
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    internal async Task<HostedDisputeView> AppendDisputeEvidenceAsync(Guid orderKey, Guid actor, bool isMerchant,
+        HostedDisputeEvidenceInput input, CancellationToken ct)
+    {
+        if (input.RequestId == Guid.Empty) throw new ShopRegistrationException("证据请求编号无效。", 400);
+        var statement = DisputeText(input.Statement);
+        var buyer = isMerchant ? (Guid?)null : actor;
+        await using var db = await OpenAsync(ct);
+        await using var tx = await db.BeginTransactionAsync(ct);
+        await ShopOperationGate.EnsureWritableAsync(db, tx, ct);
+        var order = await DisputeOrderAsync(db, tx, orderKey, buyer, ct);
+        if (isMerchant && order.Buyer == actor) throw new ShopRegistrationException("请通过买家入口提交本人的证据。", 403);
+        var dispute = await RequiredDisputeAsync(db, tx, orderKey, buyer, ct);
+        var args = new { disputeId = dispute.Id, input.RequestId, actor, party = isMerchant ? "merchant" : "buyer", statement };
+        var prior = await db.ExecuteScalarAsync<string?>(new CommandDefinition("""
+            SELECT Statement FROM dbo.HostedDisputeEvidence WHERE DisputeId=@disputeId AND RequestId=@RequestId AND Actor=@actor
+            """, args, tx, cancellationToken: ct));
+        if (prior is not null && prior != statement) throw new ShopRegistrationException("该证据请求已使用。", 409);
+        if (prior is null)
+        {
+            if (dispute.Decision is not null) throw new ShopRegistrationException("争议已作出决定。", 409);
+            await db.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO dbo.HostedDisputeEvidence(DisputeId,RequestId,Actor,Party,Statement)
+                VALUES(@disputeId,@RequestId,@actor,@party,@statement)
+                """, args, tx, cancellationToken: ct));
+        }
+        var result = await RequiredDisputeAsync(db, tx, orderKey, buyer, ct);
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    internal async Task<HostedDisputeView> DecideDisputeAsync(Guid orderKey, Guid reviewer,
+        HostedDisputeDecision input, CancellationToken ct)
+    {
+        var reason = DisputeText(input.Reason);
+        if (input.RefundAmount < 0 || decimal.Round(input.RefundAmount, 2) != input.RefundAmount)
+            throw new ShopRegistrationException("决定金额须为非负且最多两位小数。", 400);
+        await using var db = await OpenAsync(ct);
+        await using var tx = await db.BeginTransactionAsync(ct);
+        await ShopOperationGate.EnsureWritableAsync(db, tx, ct);
+        var order = await DisputeOrderAsync(db, tx, orderKey, null, ct);
+        await RequireIndependentReviewerAsync(db, tx, order, reviewer, ct);
+        var dispute = await RequiredDisputeAsync(db, tx, orderKey, null, ct);
+        if (dispute.Decision is not null)
+        {
+            if (dispute.Decision != reason || dispute.ApprovedRefund != input.RefundAmount)
+                throw new ShopRegistrationException("争议决定已登记。", 409);
+        }
+        else
+        {
+            if (input.RefundAmount > order.ConfirmedPaidAmount - order.RefundedAmount)
+                throw new ShopRegistrationException("批准金额超过该单剩余实收。", 409);
+            await db.ExecuteAsync(new CommandDefinition("""
+                UPDATE dbo.HostedOrderDispute SET Decision=@reason, ApprovedRefund=@RefundAmount,
+                    ReviewedBy=@reviewer, ReviewedOnUtc=clock_timestamp() WHERE Id=@id
+                """, new { dispute.Id, reason, input.RefundAmount, reviewer }, tx, cancellationToken: ct));
+        }
+        var result = await RequiredDisputeAsync(db, tx, orderKey, null, ct);
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    internal async Task<HostedDisputeView> ConfirmDisputeRefundAsync(Guid orderKey, Guid reviewer,
+        HostedDisputeRefund input, CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        await using var tx = await db.BeginTransactionAsync(ct);
+        await ShopOperationGate.EnsureWritableAsync(db, tx, ct);
+        var order = await DisputeOrderAsync(db, tx, orderKey, null, ct);
+        await RequireIndependentReviewerAsync(db, tx, order, reviewer, ct);
+        var dispute = await RequiredDisputeAsync(db, tx, orderKey, null, ct);
+        if (dispute.ApprovedRefund is null or <= 0 || (dispute.RefundKey.HasValue && dispute.RefundKey != input.RefundKey))
+            throw new ShopRegistrationException("当前决定不接受该退款凭据。", 409);
+        if (dispute.RefundKey is null)
+        {
+            var linked = await db.ExecuteAsync(new CommandDefinition("""
+                UPDATE dbo.HostedOrderDispute d SET RefundKey=r.RefundKey FROM dbo.ShopRefund r
+                WHERE d.Id=@id AND r.RefundKey=@RefundKey AND r.ShopOrderId=d.OrderId
+                    AND r.Amount=d.ApprovedRefund AND r.OccurredOnUtc>=d.ReviewedOnUtc
+                """, new { dispute.Id, input.RefundKey }, tx, cancellationToken: ct));
+            if (linked != 1) throw new ShopRegistrationException("尚无此订单同金额的有效退款入账记录。", 409);
+        }
+        var result = await RequiredDisputeAsync(db, tx, orderKey, null, ct);
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    private static async Task<DisputedOrder> DisputeOrderAsync(NpgsqlConnection db, NpgsqlTransaction tx,
+        Guid orderKey, Guid? buyer, CancellationToken ct) =>
+        await db.QuerySingleOrDefaultAsync<DisputedOrder>(new CommandDefinition("""
+            SELECT o.Id,o.GlobalPersonId AS Buyer,o.ConfirmedPaidAmount,o.RefundedAmount,s.OwnerGlobalPersonId AS Owner
+            FROM dbo.HostedCheckoutRequest h JOIN dbo.ShopOrder o ON o.Id=h.ShopOrderId CROSS JOIN dbo.ShopInstance s
+            WHERE h.RequestId=@orderKey AND s.Id=1 AND o.GlobalPersonId IS NOT NULL
+                AND (@buyer::uuid IS NULL OR o.GlobalPersonId=@buyer) FOR UPDATE OF o
+            """, new { orderKey, buyer }, tx, cancellationToken: ct))
+        ?? throw new ShopRegistrationException("订单不存在。", 404);
+
+    private static async Task RequireIndependentReviewerAsync(NpgsqlConnection db, NpgsqlTransaction tx,
+        DisputedOrder order, Guid reviewer, CancellationToken ct)
+    {
+        if (reviewer == order.Buyer || reviewer == order.Owner || await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS(SELECT 1 FROM dbo.HostedDisputeEvidence e JOIN dbo.HostedOrderDispute d ON d.Id=e.DisputeId
+                WHERE d.OrderId=@Id AND e.Actor=@reviewer)
+                OR EXISTS(SELECT 1 FROM dbo.ShopStaff WHERE GlobalPersonId=@reviewer AND IsActive)
+            """, new { order.Id, reviewer }, tx, cancellationToken: ct)))
+            throw new ShopRegistrationException("订单当事人不能复核本单。", 403);
+    }
+
+    private static async Task<HostedDisputeView> RequiredDisputeAsync(NpgsqlConnection db, NpgsqlTransaction tx,
+        Guid orderKey, Guid? buyer, CancellationToken ct) => await ReadDisputeViewAsync(db, tx, orderKey, buyer, ct)
+        ?? throw new ShopRegistrationException("争议记录不存在。", 404);
+
+    private static async Task<HostedDisputeView?> ReadDisputeViewAsync(NpgsqlConnection db, NpgsqlTransaction tx,
+        Guid orderKey, Guid? buyer, CancellationToken ct)
+    {
+        var row = await db.QuerySingleOrDefaultAsync<HostedDisputeView>(new CommandDefinition("""
+            SELECT d.Id,h.RequestId AS OrderKey,d.Reason,d.OpenedOnUtc,d.Decision,d.ApprovedRefund,d.RefundKey
+            FROM dbo.HostedOrderDispute d JOIN dbo.HostedCheckoutRequest h ON h.ShopOrderId=d.OrderId
+            WHERE h.RequestId=@orderKey AND (@buyer::uuid IS NULL OR d.Buyer=@buyer)
+            """, new { orderKey, buyer }, tx, cancellationToken: ct));
+        if (row is null) return null;
+        var evidence = await db.QueryAsync<HostedDisputeEvidence>(new CommandDefinition("""
+            SELECT Party,Statement,CreatedOnUtc FROM dbo.HostedDisputeEvidence
+            WHERE DisputeId=@Id ORDER BY CreatedOnUtc,RequestId
+            """, row, tx, cancellationToken: ct));
+        return row with { Evidence = evidence.ToArray() };
+    }
+
+    private static string DisputeText(string? value)
+    {
+        var text = value?.Trim();
+        if (string.IsNullOrEmpty(text) || text.Length > 2000 || text.Contains('\0'))
+            throw new ShopRegistrationException("请填写不超过 2000 字的说明。", 400);
+        return text;
+    }
+
+    private sealed record DisputedOrder(long Id, Guid Buyer, decimal ConfirmedPaidAmount, decimal RefundedAmount, Guid Owner);
+}

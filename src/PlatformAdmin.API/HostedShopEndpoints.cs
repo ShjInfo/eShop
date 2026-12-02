@@ -213,6 +213,7 @@ public static class HostedShopEndpoints
             (c,ct)=>c.RequestServices.GetRequiredService<PlatformAdminRepository>()
                 .PickupIsOpenAsync(int.Parse(c.Request.RouteValues["shopId"]!.ToString()!),ct));
         routes.MapHostedCommerce();
+        routes.MapHostedOrderDisputes(hosted);
         routes.MapGroup("/api/bundles").WithMetadata(new HostedManagementOperation()).MapBundleOperations(Catalog);
         routes.MapGroup("/api/coupons").WithMetadata(new HostedManagementOperation()).MapCouponOperations(Catalog);
         routes.MapGroup("/api/catalog/suppliers").WithMetadata(new HostedManagementOperation()).MapSupplierOperations(Catalog);

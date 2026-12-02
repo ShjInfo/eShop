@@ -651,6 +651,8 @@ public sealed partial class ShopOperationsRouteTests
             await using (var platform = new NpgsqlConnection(Connection(platformName)))
             {
                 await platform.ExecuteAsync(ReadResource("PlatformAdmin.API", "PlatformAdmin.API.Schema.sql"));
+                await platform.ExecuteAsync(ReadResource("PlatformAdmin.API", "PlatformAdmin.API.ShopBusinessHours.Schema.sql"));
+                await platform.ExecuteAsync(ReadResource("PlatformAdmin.API", "PlatformAdmin.API.CommunityCaptains.Schema.sql"));
                 await platform.ExecuteAsync("""
                     INSERT INTO dbo.Person(PersonGuid,Username,PasswordFormatId,IsTaxExempt,Active,Deleted,
                         Star,IsSystemAccount,CreatedOnUtc,LastActivityDateUtc)

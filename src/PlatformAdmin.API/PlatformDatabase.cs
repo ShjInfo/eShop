@@ -53,6 +53,8 @@ public static class PlatformDatabase
         await connection.ExecuteAsync(new CommandDefinition(await designReader.ReadToEndAsync(ct),transaction:transaction,cancellationToken:ct));
         using var communityReader = new StreamReader(communitySchema);
         await connection.ExecuteAsync(new CommandDefinition(await communityReader.ReadToEndAsync(ct), transaction: transaction, cancellationToken: ct));
+        if (configuration.GetValue<bool>("LocalCommerce:ListingsEnabled"))
+            await LocalListings.InitializeAsync(connection, transaction, ct);
         await using var centerSchema = typeof(PlatformDatabase).Assembly.GetManifestResourceStream("PlatformAdmin.API.PlatformResponsibilityCenters.Schema.sql")!;
         using var centerReader = new StreamReader(centerSchema);
         await connection.ExecuteAsync(new CommandDefinition(await centerReader.ReadToEndAsync(ct), transaction: transaction, cancellationToken: ct));

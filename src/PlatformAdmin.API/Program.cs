@@ -93,6 +93,7 @@ builder.Services.AddMessagingTrafficProtection();
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<WitnessStorageProtection>();
 builder.Services.AddSingleton<PlatformAdminRepository>();
+builder.Services.AddSingleton<LocalListings>();
 builder.Services.AddSingleton<ChatImageReader>();
 builder.Services.AddScoped<CommunityCaptainService>();
 #pragma warning disable EXTEXP0001
@@ -162,6 +163,7 @@ app.MapWeatherConfiguration();
 app.MapPublicServiceCards();
 app.MapContactInvitations();
 app.MapLocalShopDiscovery();
+app.MapLocalListings();
 app.MapPublicMall();
 app.MapFeaturedProducts();
 app.MapGroupBuying();
