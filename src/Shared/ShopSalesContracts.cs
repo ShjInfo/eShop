@@ -5,7 +5,11 @@ public sealed record ShopSalesOrder(long Id, Guid ShopOrderKey, string OrderNumb
     decimal PayableAmount, int OrderStatus, int PaymentStatus, int DeliveryStatus, DateTime CreatedOnUtc, DateTime? CompletedOnUtc);
 public sealed record ShopSalesOrderItem(long Id, long? ProductId, string ProductName, bool IsBundle, decimal Quantity,
     decimal UnitPrice, decimal LineTotal, decimal DeliveredQuantity, decimal ReturnedQuantity, decimal AvailableToDeliver,
-    decimal AvailableToReturn, decimal? UnitCost, decimal? CostAmount);
+    decimal AvailableToReturn, decimal? UnitCost, decimal? CostAmount)
+{
+    public decimal UndeliveredRefundedQuantity { get; init; }
+    public decimal UndeliveredRefundPendingQuantity { get; init; }
+}
 public sealed record ShopSalesDeliveryItem(long Id, long DeliveryId, string DeliveryNumber, long WarehouseId,
     long ShopOrderItemId, decimal Quantity, decimal ReturnedQuantity, decimal AvailableToReturn, decimal CostAmount,
     DateTime? DeliveredOnUtc, string? Carrier, string? TrackingNumber);

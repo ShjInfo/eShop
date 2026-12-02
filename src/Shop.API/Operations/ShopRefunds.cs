@@ -57,7 +57,7 @@ internal static class ShopRefunds
         }
 
         var order = await db.QuerySingleOrDefaultAsync<OrderRow>(Cmd("""
-            SELECT Id,CurrencyCode,PayableAmount,ConfirmedPaidAmount,RefundedAmount,PaidOnUtc,
+            SELECT Id,CurrencyCode,PayableAmount,ConfirmedPaidAmount,RefundedAmount,PrepaidAmount,PaidOnUtc,
                    OrderStatus::int OrderStatus,(DeliveryStatus<>0 OR FulfillmentStatus<>0 OR EXISTS(
                        SELECT 1 FROM dbo.SalesDelivery WHERE ShopOrderId=o.Id AND Status IN (1,2)
                    )) HasDelivery
@@ -81,6 +81,14 @@ internal static class ShopRefunds
                 late = order.OrderStatus == 4 && order.PaidOnUtc is null && request.Amount == request.PaidAmount }, tx, ct)))
             throw Conflict("下载退款未匹配已批准申请或过期到账记录。", "download_refund_mismatch");
 
+        var undelivered = await db.QuerySingleOrDefaultAsync<UndeliveredRefund>(Cmd("""
+            SELECT RefundKey,Amount,RequestedOnUtc FROM dbo.UndeliveredRefund WHERE OrderId=@Id AND AppliedOnUtc IS NULL
+            """, order, tx, ct));
+        if (undelivered is not null && (undelivered.RefundKey != request.RefundKey || undelivered.Amount != request.Amount
+                || request.ReturnKey.HasValue || occurred < undelivered.RequestedOnUtc || order.PaidOnUtc is null
+                || order.OrderStatus != 2 || !mode.InventoryEnabled || request.Amount > order.PrepaidAmount))
+            throw Conflict("退款金额、凭据或款项状态与未交付退款申请不符。", "undelivered_refund_mismatch");
+
         ReturnRow? saleReturn = null;
         if (request.ReturnKey is not null)
         {
@@ -90,7 +98,7 @@ internal static class ShopRefunds
                 """, new { request.ReturnKey, orderId = order.Id }, tx, ct))
                 ?? throw Conflict("退款与已过账的本订单退货单不匹配。", "refund_return_mismatch");
         }
-        else if (order.HasDelivery)
+        else if (order.HasDelivery && undelivered is null)
         {
             throw Conflict("已发货订单退款须关联已过账退货单。", "refund_return_required");
         }
@@ -118,6 +126,19 @@ internal static class ShopRefunds
             foreach (var reservation in reservations)
                 await db.ExecuteAsync(Cmd("SELECT dbo.inventory_release(@Id,@ProductId,'cancel')", reservation, tx, ct));
             await ShopOnlineStock.RestoreUnshippedAsync(db, tx, order.Id, request.RefundKey, SystemRefundActor, ct);
+        }
+        if (undelivered is not null)
+        {
+            await ShopOnlineStock.RestoreUndeliveredAsync(db, tx, order.Id, request.RefundKey, SystemRefundActor, ct);
+            await db.ExecuteAsync(Cmd("""
+                UPDATE dbo.UndeliveredRefund SET AppliedOnUtc=@occurred WHERE RefundKey=@RefundKey;
+                UPDATE dbo.ShopOrder o SET DeliveryStatus=2 WHERE o.Id=@orderId AND NOT EXISTS (
+                    SELECT 1 FROM dbo.ShopOrderItem i WHERE i.ShopOrderId=o.Id AND i.Quantity>
+                        COALESCE((SELECT sum(di.Quantity) FROM dbo.SalesDeliveryItem di JOIN dbo.SalesDelivery d
+                            ON d.Id=di.SalesDeliveryId WHERE di.ShopOrderItemId=i.Id AND d.ShopOrderId=o.Id AND d.Status=1),0)
+                        + COALESCE((SELECT sum(q.Quantity) FROM dbo.UndeliveredRefundQuantity q
+                            WHERE q.OrderItemId=i.Id AND q.OrderId=o.Id AND q.Applied),0));
+                """, new { request.RefundKey, occurred, orderId = order.Id }, tx, ct));
         }
 
         if (receivablePart > 0)
@@ -160,7 +181,8 @@ internal static class ShopRefunds
             receivablePart, request.Amount - receivablePart, ct);
         await ShopAuditWriter.WriteAsync(db, tx, "ShopRefund", request.RefundKey, "Post", SystemRefundActor, null,
             new { order.Id, request.ReturnKey, request.Amount, ReceivableAmount = receivablePart,
-                PrepaidAmount = request.Amount - receivablePart, FundTransactionId = posting.Id, Cancelled = cancel }, ct);
+                PrepaidAmount = request.Amount - receivablePart, FundTransactionId = posting.Id, Cancelled = cancel,
+                Undelivered = undelivered is not null }, ct);
         await db.ExecuteAsync(Cmd("""
             UPDATE dbo.ShopOperationRequest SET ResultJson=CAST(@json AS jsonb)
             WHERE Operation=@operation AND RequestKey=@key
@@ -268,7 +290,8 @@ internal static class ShopRefunds
 
     private sealed record RequestRow(string RequestHash, string ResultJson);
     private sealed record OrderRow(long Id, string CurrencyCode, decimal PayableAmount,
-        decimal ConfirmedPaidAmount, decimal RefundedAmount, DateTime? PaidOnUtc, int OrderStatus, bool HasDelivery);
+        decimal ConfirmedPaidAmount, decimal RefundedAmount, decimal PrepaidAmount, DateTime? PaidOnUtc, int OrderStatus, bool HasDelivery);
+    private sealed record UndeliveredRefund(Guid RefundKey, decimal Amount, DateTime RequestedOnUtc);
     private sealed record ReturnRow(long Id, decimal RefundedAmount);
     private sealed record Reservation(long Id, long ProductId);
     private sealed record ReceivableOrder(Guid ShopOrderKey, Guid PlatformShopOrderKey, string CurrencyCode,

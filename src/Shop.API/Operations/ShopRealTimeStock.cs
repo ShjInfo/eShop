@@ -263,6 +263,53 @@ internal static class ShopOnlineStock
         }
     }
 
+    internal static async Task RestoreUndeliveredAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, Guid refundKey,
+        Guid actor, CancellationToken ct)
+    {
+        var demand = await ShopSales.ReadUndeliveredRestoreDemandAsync(db, tx, orderId, refundKey, ct);
+        var rows = await db.QueryAsync<CommittedStock>(Cmd("""
+            SELECT r.Id,r.ProductId,r.WarehouseId,c.QuantityRemaining,c.CostRemaining
+            FROM dbo.OnlineStockCommit c JOIN dbo.InventoryReservation r ON r.Id=c.ReservationId
+            WHERE r.ShopOrderId=@orderId AND r.ProductId=ANY(@products) AND c.QuantityRemaining>0
+            ORDER BY r.ProductId,r.WarehouseId,r.Id FOR UPDATE OF c
+            """, new { orderId, products = demand.Keys.ToArray() }, tx, ct));
+        foreach (var row in rows)
+        {
+            var quantity = Math.Min(demand[row.ProductId], row.QuantityRemaining);
+            if (quantity == 0) continue;
+            await db.ExecuteAsync(Cmd("""
+                WITH allocation AS MATERIALIZED (
+                    SELECT -dbo.inventory_outflow_amount(@CostRemaining,@QuantityRemaining,@quantity) AS Cost
+                ), reversal AS MATERIALIZED (
+                    SELECT p.ledger_id FROM allocation a CROSS JOIN LATERAL dbo.inventory_post(@ProductId,@WarehouseId,@quantity,
+                        round(a.Cost/@quantity,4),'SalesReturn',@refundKey,NULL,@key,@actor,'未交付退款回补',a.Cost) p
+                )
+                UPDATE dbo.OnlineStockCommit c SET QuantityRemaining=c.QuantityRemaining-@quantity,CostRemaining=c.CostRemaining-a.Cost
+                FROM allocation a CROSS JOIN reversal r WHERE c.ReservationId=@Id
+                """, new { row.Id, row.ProductId, row.WarehouseId, row.QuantityRemaining, row.CostRemaining, quantity,
+                refundKey, key = $"OnlineUndelivered:{refundKey:N}:{row.Id}", actor }, tx, ct));
+            demand[row.ProductId] -= quantity;
+        }
+        if (demand.Values.Any(quantity => quantity != 0))
+            throw UndeliveredStockMismatch();
+    }
+
+    internal static async Task ValidateUndeliveredStockAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId,
+        Guid refundKey, CancellationToken ct)
+    {
+        var demand = await ShopSales.ReadUndeliveredRestoreDemandAsync(db, tx, orderId, refundKey, ct);
+        var stock = (await db.QueryAsync<CommittedQuantity>(Cmd("""
+            SELECT r.ProductId,sum(c.QuantityRemaining) AS Quantity
+            FROM dbo.OnlineStockCommit c JOIN dbo.InventoryReservation r ON r.Id=c.ReservationId
+            WHERE r.ShopOrderId=@orderId GROUP BY r.ProductId
+            """, new { orderId }, tx, ct))).ToDictionary(row => row.ProductId, row => row.Quantity);
+        if (demand.Any(line => stock.GetValueOrDefault(line.Key) < line.Value))
+            throw UndeliveredStockMismatch();
+    }
+
+    private static ShopOperationException UndeliveredStockMismatch() =>
+        new("未交付数量与支付扣减库存不符，请核对。", 409, "undelivered_stock_mismatch");
+
     private static DateTime NormalizePaidAt(OnlineStockPaymentInput input) =>
         new(input.PaidAt.UtcTicks - input.PaidAt.UtcTicks % 10, DateTimeKind.Utc);
 
@@ -275,4 +322,5 @@ internal static class ShopOnlineStock
     private sealed record HeldStock(long Id, long ProductId, decimal Quantity, int Status);
     private sealed record PaymentRow(long ShopOrderId, decimal PaidAmount, DateTime PaidOnUtc, string Status);
     private sealed record CommittedStock(long Id, long ProductId, long WarehouseId, decimal QuantityRemaining, decimal CostRemaining);
+    private sealed record CommittedQuantity(long ProductId, decimal Quantity);
 }

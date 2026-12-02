@@ -120,6 +120,12 @@ public sealed class HostedShopHealthWorker(IConfiguration configuration,Platform
                             WHERE d.RefundKey IS NOT NULL AND d.NextRefundAttempt<=clock_timestamp() AND o.OrderStatus=2 AND o.RefundedAmount=0)
                             """, cancellationToken:ct)))
                         await HostedShopCommerce.ProcessDownloadRefundsAsync(db, gateway, ct);
+                    if (await db.ExecuteScalarAsync<bool>(new CommandDefinition(
+                            "SELECT to_regclass('dbo.undeliveredrefund') IS NOT NULL", cancellationToken:ct))
+                        && await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                            SELECT EXISTS (SELECT 1 FROM dbo.UndeliveredRefund WHERE AppliedOnUtc IS NULL AND NextAttempt<=clock_timestamp())
+                            """, cancellationToken:ct)))
+                        await HostedShopCommerce.ProcessUndeliveredRefundsAsync(db, gateway, ct);
                 }
             }
             catch (ShopOperationException error) when (error.StatusCode == 423) { }

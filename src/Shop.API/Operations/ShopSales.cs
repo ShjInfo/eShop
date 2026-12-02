@@ -78,8 +78,14 @@ public static class ShopSales
             WHERE i.ShopOrderId=@orderId ORDER BY i.Id
             """, new { orderId }, tx, cancellationToken: ct));
         var deliveries = await ReadDeliveriesAsync(db, tx, orderId, ct);
+        var excluded = await ReadUndeliveredRefundQuantitiesAsync(db, tx, orderId, ct);
         await tx.CommitAsync(ct);
-        return new(order, items.ToArray(), deliveries);
+        return new(order, items.Select(item => excluded.TryGetValue(item.Id, out var refund) ? item with
+        {
+            AvailableToDeliver = item.AvailableToDeliver - refund.Quantity,
+            UndeliveredRefundedQuantity = refund.Applied ? refund.Quantity : 0,
+            UndeliveredRefundPendingQuantity = refund.Applied ? 0 : refund.Quantity
+        } : item).ToArray(), deliveries);
     }
 
     public static async Task<ShopSalesPage<ShopSalesReturn>> GetReturnsAsync(NpgsqlConnection db, int pageIndex,
@@ -151,12 +157,13 @@ public static class ShopSales
             ) d ON true
             WHERE i.ShopOrderId=@orderId
             """, new { orderId }, tx, cancellationToken: ct))).ToDictionary(item => item.Id);
+        var excluded = await ReadUndeliveredRefundQuantitiesAsync(db, tx, orderId, ct);
         var work = new List<DeliveryComponent>();
         foreach (var line in lines)
         {
             if (!items.TryGetValue(line.Id, out var item))
                 throw NotFound("发货明细不属于此订单。");
-            if (line.Quantity > item.Quantity - item.Delivered)
+            if (line.Quantity > item.Quantity - item.Delivered - (excluded.GetValueOrDefault(item.Id)?.Quantity ?? 0))
                 throw InvalidQuantity("发货数量超过剩余可发数量。");
             work.AddRange(Expand(item, line.Quantity));
         }
@@ -213,8 +220,8 @@ public static class ShopSales
                     line.OrderItemId, line.ProductId, line.Quantity, posted.UnitCost, posted.CostAmount }, tx, cancellationToken: ct));
         }
 
-        var deliveryStatus = items.Values.All(item => item.Delivered +
-            lines.Where(line => line.Id == item.Id).Sum(line => line.Quantity) == item.Quantity) ? 2 : 1;
+        var deliveryStatus = items.Values.All(item => item.Delivered + lines.Where(line => line.Id == item.Id).Sum(line => line.Quantity)
+            + (excluded.GetValueOrDefault(item.Id) is { Applied: true } refunded ? refunded.Quantity : 0) == item.Quantity) ? 2 : 1;
         await db.ExecuteAsync(new CommandDefinition("""
             UPDATE dbo.SalesDeliveryItem i SET CostAmount=COALESCE(
                 (SELECT sum(l.CostAmount) FROM dbo.SalesDeliveryLine l WHERE l.SalesDeliveryItemId=i.Id),0)
@@ -286,6 +293,25 @@ public static class ShopSales
     private static Task<bool> IsDownloadAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, CancellationToken ct) =>
         db.ExecuteScalarAsync<bool>(new CommandDefinition("SELECT EXISTS(SELECT 1 FROM dbo.DownloadOrder WHERE OrderId=@orderId)",
             new { orderId }, tx, cancellationToken: ct));
+
+    private static async Task<Dictionary<long, UndeliveredQuantity>> ReadUndeliveredRefundQuantitiesAsync(NpgsqlConnection db,
+        NpgsqlTransaction tx, long orderId, CancellationToken ct) => (await db.QueryAsync<UndeliveredQuantity>(new CommandDefinition("""
+            SELECT OrderItemId,Quantity,Applied FROM dbo.UndeliveredRefundQuantity WHERE OrderId=@orderId
+            """, new { orderId }, tx, cancellationToken: ct))).ToDictionary(item => item.OrderItemId);
+
+    private sealed record UndeliveredQuantity(long OrderItemId, decimal Quantity, bool Applied);
+
+    internal static async Task<Dictionary<long, decimal>> ReadUndeliveredRestoreDemandAsync(NpgsqlConnection db, NpgsqlTransaction tx,
+        long orderId, Guid refundKey, CancellationToken ct)
+    {
+        var items = await db.QueryAsync<FulfilmentItem>(new CommandDefinition("""
+            SELECT i.Id,i.ProductId,i.IsBundle,r.Quantity,i.UnitPrice,i.BundleSnapshotJson,i.TrackInventorySnapshot,0::numeric Delivered
+            FROM dbo.UndeliveredRefundItem r JOIN dbo.ShopOrderItem i ON i.Id=r.OrderItemId
+            WHERE r.RefundKey=@refundKey AND i.ShopOrderId=@orderId
+            """, new { orderId, refundKey }, tx, cancellationToken: ct));
+        return items.SelectMany(item => Expand(item, item.Quantity)).GroupBy(item => item.ProductId)
+            .ToDictionary(group => group.Key, group => group.Sum(item => item.Quantity));
+    }
 
     public static Task<ShopSalesReturn> ReturnAsync(NpgsqlConnection db, long orderId, string? key,
         ShopSalesReturnRequest? request, Guid actor, CancellationToken ct)

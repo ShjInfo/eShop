@@ -129,6 +129,7 @@ public sealed partial class HostedShopCommerce
                 UPDATE dbo.HostedOrderDispute d SET RefundKey=r.RefundKey FROM dbo.ShopRefund r
                 WHERE d.Id=@id AND r.RefundKey=@RefundKey AND r.ShopOrderId=d.OrderId
                     AND r.Amount=d.ApprovedRefund AND r.OccurredOnUtc>=d.ReviewedOnUtc
+                    AND NOT EXISTS (SELECT 1 FROM dbo.UndeliveredRefund u WHERE u.DisputeId=d.Id AND u.RefundKey<>r.RefundKey)
                 """, new { dispute.Id, input.RefundKey }, tx, cancellationToken: ct));
             if (linked != 1) throw new ShopRegistrationException("尚无此订单同金额的有效退款入账记录。", 409);
         }
