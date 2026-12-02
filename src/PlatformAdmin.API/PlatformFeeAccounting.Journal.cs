@@ -286,7 +286,7 @@ internal static partial class PlatformFeeAccounting
         http.Response.Headers.CacheControl = "no-store";
         try
         {
-            var text = await reader.ReadTextAsync(file.Content, Tesseract.PageSegMode.Auto, ct);
+            var text = await reader.ReadTextAsync(file.Content, Tesseract.PageSegMode.Auto, ct, retryJournalPhoto: true);
             return Results.Ok(new { text });
         }
         catch (ShopRegistrationException error) { return Results.Problem(error.Message, statusCode: error.StatusCode); }

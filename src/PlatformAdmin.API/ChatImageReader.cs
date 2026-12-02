@@ -20,7 +20,7 @@ public sealed class ChatImageReader(IConfiguration configuration)
     }
 
     internal async Task<string> ReadTextAsync(byte[] content, PageSegMode mode, CancellationToken ct,
-        bool improveReceiptContrast = false)
+        bool improveReceiptContrast = false, bool retryJournalPhoto = false)
     {
         ValidateImage(content);
         var data=configuration["ChatOcr:DataPath"]??Path.Combine(AppContext.BaseDirectory,"OcrData");
@@ -36,6 +36,21 @@ public sealed class ChatImageReader(IConfiguration configuration)
                 using var engine=new TesseractEngine(data,"chi_sim",EngineMode.LstmOnly);
                 using var image = Pix.LoadFromMemory(content);
                 var (text, confidence) = ReadPage(engine, image, mode);
+                if (retryJournalPhoto && image.Width >= 64 && image.Height >= 64 &&
+                    (long)image.Width * image.Height <= 4_000_000 &&
+                    (string.IsNullOrWhiteSpace(text) || confidence < 0.90f))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    // Grayscale resampling reduces screen moiré and fine background texture.
+                    using var gray = image.ConvertTo8(0);
+                    using var enhanced = gray.Scale(0.6f, 0.6f);
+                    var (candidate, score) = ReadPage(engine, enhanced, mode);
+                    if (!string.IsNullOrWhiteSpace(candidate) && candidate.Length <= 12000 &&
+                        (string.IsNullOrWhiteSpace(text) ? score >= 0.75f :
+                            score > confidence && NumberGroups(text).SequenceEqual(NumberGroups(candidate)) &&
+                            Regex.Replace(candidate, @"\s+", "").Contains(Regex.Replace(text, @"\s+", ""), StringComparison.Ordinal)))
+                        text = candidate;
+                }
                 if (improveReceiptContrast && image.Width >= 64 && image.Height >= 64 &&
                     (long)image.Width * image.Height <= 2_000_000)
                 {
