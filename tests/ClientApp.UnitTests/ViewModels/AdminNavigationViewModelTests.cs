@@ -11,7 +11,8 @@ public class AdminNavigationViewModelTests
         var finance = menu.MenuItems.Single(item => item.Key == AdminNavigationViewModel.PlatformFinanceGroupKey);
         Assert.AreSame(finance, menu.MenuItems.First());
         Assert.IsTrue(finance.IsGroupHeader);
-        CollectionAssert.AreEqual(new[] { "workbench", "books", "billing", "receipts", "expenses", "reconciliation", "close" },
+        CollectionAssert.AreEqual(new[] { "workbench", "books", "ledger", "statements", "settlement-cycle", "investor-package",
+                "billing", "receipts", "expenses", "reconciliation", "close" },
             finance.Children.Select(item => item.Key["platform-finance-".Length..]).ToArray());
         if (menu.IsSystemMaintenanceGroupExpanded) menu.ToggleSystemMaintenanceGroup();
         Assert.AreEqual("PlatformExpenses?financeSection=receipts", menu.Select("platform-finance-receipts")?.Route);
@@ -27,11 +28,13 @@ public class AdminNavigationViewModelTests
         menu.ConfigureAccess(platform: false, shop: false, finance: true);
         Assert.IsTrue(menu.IsAuthorized);
         Assert.AreEqual("PlatformExpenses?financeSection=books", menu.Select("platform-finance-books")?.Route);
+        Assert.AreEqual("PlatformExpenses?financeSection=investor-package", menu.Select("platform-finance-investor-package")?.Route);
         Assert.IsNull(menu.Select("community-expenses"));
         Assert.IsNull(menu.Select("applications"));
 
         menu.ConfigureAccess(platform: false, shop: false, captain: true);
         Assert.IsNull(menu.Select("platform-finance-workbench"));
+        Assert.IsNull(menu.Select("platform-finance-investor-package"));
         Assert.AreEqual("CommunityExpenses", menu.Select("community-expenses")?.Route);
 
         menu.ConfigureAccess(platform: false, shop: true);

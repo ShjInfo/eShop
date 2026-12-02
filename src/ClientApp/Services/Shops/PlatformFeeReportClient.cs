@@ -52,6 +52,29 @@ public sealed partial class ShopRegistrationService
     internal Task RecordPlatformExpenseAsync(PlatformExpenseInput input, CancellationToken ct) =>
         SendAsync(HttpMethod.Post, input.CenterKey == "hq" ? "/expenses/headquarters" : "/expenses",
             JsonContent.Create(input, PlatformFeeReportJson.Default.PlatformExpenseInput), PlatformFeeReportJson.Default.Object, ct, ExpenseRoot);
+
+    internal Task<PlatformLedgerPage> ReadFinanceLedgerAsync(string query, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, "/ledger" + query, null, PlatformFeeReportJson.Default.PlatformLedgerPage, ct, AccountingRoot);
+
+    internal Task<PlatformLedgerVoucher> ReadFinanceVoucherAsync(string number, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, "/ledger/voucher?number=" + Uri.EscapeDataString(number), null,
+            PlatformFeeReportJson.Default.PlatformLedgerVoucher, ct, AccountingRoot);
+
+    internal Task<PlatformStatements> ReadFinanceStatementsAsync(string query, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, "/statements" + query, null, PlatformFeeReportJson.Default.PlatformStatements, ct, AccountingRoot);
+
+    internal Task<PlatformCycleReport> ReadFinanceCycleAsync(string query, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, "/settlement-cycle" + query, null, PlatformFeeReportJson.Default.PlatformCycleReport, ct, AccountingRoot);
+
+    internal Task<PlatformInvestorPackage> ReadFinanceInvestorAsync(string query, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, "/investor-package" + query, null, PlatformFeeReportJson.Default.PlatformInvestorPackage, ct, AccountingRoot);
+
+    internal Task<PlatformInvestorRelease[]> ReadFinanceInvestorReleasesAsync(string query, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, "/investor-package/releases" + query, null, PlatformFeeReportJson.Default.PlatformInvestorReleaseArray, ct, AccountingRoot);
+
+    internal Task<byte[]> DownloadFinanceReportAsync(string section, string query, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, $"/{section}/export{query}", null, PlatformFeeReportJson.Default.ByteArray, ct,
+            AccountingRoot, readDownload: (response, token) => response.Content.ReadAsByteArrayAsync(token));
 }
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
@@ -66,5 +89,12 @@ public sealed partial class ShopRegistrationService
 [JsonSerializable(typeof(PlatformFeeAccountingSetup))]
 [JsonSerializable(typeof(PlatformDistrictBankInput))]
 [JsonSerializable(typeof(PlatformExpenseInput))]
+[JsonSerializable(typeof(PlatformLedgerPage))]
+[JsonSerializable(typeof(PlatformLedgerVoucher))]
+[JsonSerializable(typeof(PlatformStatements))]
+[JsonSerializable(typeof(PlatformCycleReport))]
+[JsonSerializable(typeof(PlatformInvestorPackage))]
+[JsonSerializable(typeof(PlatformInvestorRelease[]))]
+[JsonSerializable(typeof(byte[]))]
 [JsonSerializable(typeof(object))]
 internal partial class PlatformFeeReportJson : JsonSerializerContext;

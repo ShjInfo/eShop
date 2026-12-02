@@ -251,6 +251,10 @@ public partial class AdminNavigationViewModel : ObservableObject
         {
             AddFinance("workbench", "财务工作台", "总览");
             AddFinance("books", "建账与期初", "期初");
+            AddFinance("ledger", "账簿与试算", "账簿");
+            AddFinance("statements", "会计报表", "报表");
+            AddFinance("settlement-cycle", "结算周期报告", "结算");
+            AddFinance("investor-package", "投资人资料包", "资料");
             AddFinance("billing", "收费与出账", "出账");
             AddFinance("receipts", "收款与核销", "收款");
             AddFinance("expenses", "支出与责任中心", "支出");

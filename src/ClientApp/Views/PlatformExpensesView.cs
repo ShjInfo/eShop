@@ -6,7 +6,7 @@ using eShop.PlatformBilling;
 
 namespace eShop.ClientApp.Views;
 
-public class PlatformExpensesView : ContentPageBase, IQueryAttributable
+public partial class PlatformExpensesView : ContentPageBase, IQueryAttributable
 {
     private static readonly DateTime EarliestPayment = new(2000, 1, 1);
     private readonly ShopRegistrationService _service;
@@ -31,7 +31,8 @@ public class PlatformExpensesView : ContentPageBase, IQueryAttributable
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         if (!_community && query.TryGetValue("financeSection", out var value) &&
-            value is string section && section is "workbench" or "books" or "billing" or "receipts" or "expenses" or "reconciliation" or "close")
+            value is string section && section is "workbench" or "books" or "billing" or "receipts" or "expenses" or "reconciliation" or "close"
+                or "ledger" or "statements" or "settlement-cycle" or "investor-package")
             SetFinanceSection(section);
     }
 
@@ -52,6 +53,10 @@ public class PlatformExpensesView : ContentPageBase, IQueryAttributable
         var title = section switch
         {
             "books" => "建账与期初",
+            "ledger" => "账簿与试算",
+            "statements" => "会计报表",
+            "settlement-cycle" => "结算周期报告",
+            "investor-package" => "投资人资料包",
             "billing" => "收费与出账",
             "receipts" => "收款与核销",
             "expenses" => "支出与责任中心",
@@ -142,6 +147,7 @@ public class PlatformExpensesView : ContentPageBase, IQueryAttributable
             _month = CurrentMonth();
             _shopId = null;
             _voucherPage = 1;
+            ResetFinanceReportFilters();
         }
         _account = account;
         _monthLabel.Text = _month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
@@ -172,7 +178,11 @@ public class PlatformExpensesView : ContentPageBase, IQueryAttributable
         var target = _month.AddMonths(offset);
         if (target < EarliestPayment || target > CurrentMonth()) return;
         _month = target;
-        if (offset != 0) _voucherPage = 1;
+        if (offset != 0)
+        {
+            _voucherPage = 1;
+            ResetFinanceRange();
+        }
         _setup.Clear();
         _results.Clear();
         await RunAsync(LoadAsync, "正在读取财务凭证…");
@@ -210,6 +220,12 @@ public class PlatformExpensesView : ContentPageBase, IQueryAttributable
     {
         switch (_section)
         {
+            case "ledger":
+            case "statements":
+            case "settlement-cycle":
+            case "investor-package":
+                await LoadFinanceReportAsync(month, ct);
+                break;
             case "books":
                 var opening = _service.ReadPlatformOpeningAsync(ct);
                 var accounting = _service.ReadPlatformAccountingAsync(month, 1, ct);
