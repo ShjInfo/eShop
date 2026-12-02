@@ -37,7 +37,12 @@ public static class WebOperationEndpoints
                 await anti.ValidateRequestAsync(http);var posted=await http.Request.ReadFormAsync();var scene=posted["Scene"].ToString();if(scene is not("review" or "bridge" or "voucher-correction" or "voucher-entry"))return Results.BadRequest();
                 var scope=await service.Scope();if(scope.Role is not("Owner" or "Accountant")||scene is ("review" or "bridge")&&scope.Role!="Owner")return Results.Forbid();
                 var intent=forms.Read(posted["Token"],scope.Store,"business-guidance-"+scene);var question=posted["Question"].ToString().Trim();if(question.Length is <1 or >500)return Results.BadRequest("请输入500字以内的问题。");
-                var result=await client.OperationAsync(scope.Store.ShopId,$"@api/shop-ai/{scope.Store.ShopId}/opening",HttpMethod.Post,JsonSerializer.SerializeToNode(new{RequestId=intent.ProductKey,Field=scene=="bridge"?"review":scene,Question=question,VoucherKey=scene=="voucher-correction"?(Guid?)intent.OrderId:null},WebOperationFields.Json));
+                DateOnly? postingDate=null;
+                if(scene=="voucher-entry"){
+                    if(!DateOnly.TryParseExact(posted["PostingDate"].ToString(),"yyyy-MM-dd",out var day)||day==default)return Results.BadRequest("请先选择凭证日期。");
+                    postingDate=day;
+                }
+                var result=await client.OperationAsync(scope.Store.ShopId,$"@api/shop-ai/{scope.Store.ShopId}/opening",HttpMethod.Post,JsonSerializer.SerializeToNode(new{RequestId=intent.ProductKey,Field=scene=="bridge"?"review":scene,Question=question,PostingDate=postingDate,VoucherKey=scene=="voucher-correction"?(Guid?)intent.OrderId:null},WebOperationFields.Json));
                 return Results.Ok(new{Answer=result,Token=forms.Protect(scope.Store,"business-guidance-"+scene,productKey:Guid.NewGuid(),order:intent.OrderId)});
             }catch(AntiforgeryValidationException){return Results.BadRequest("页面已过期，请刷新业务页。");}catch(WebWorkspaceException e){return Results.Problem(e.Message,statusCode:(int)e.Status);}catch(Exception e)when(e is HttpRequestException or TaskCanceledException){return Results.Problem("指导结果尚未确认，可使用原问题重试；已开始的分析可能完成并计量。",statusCode:503);}
         }).RequireAuthorization();

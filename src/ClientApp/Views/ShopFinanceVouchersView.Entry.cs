@@ -2,6 +2,7 @@ using System.Globalization;
 using eShop.ClientApp.Services.Help;
 using eShop.ClientApp.Services.Shops;
 using eShop.Shop.API;
+using eShop.Platform.AI;
 using Microsoft.Maui.Layouts;
 
 namespace eShop.ClientApp.Views;
@@ -20,6 +21,7 @@ public sealed partial class ShopFinanceVouchersView
     private const double EntryTableWidth = 1116;
     private View _entryPage;
     private ScrollView _entryScroll;
+    private OpeningAiDialog _entryAi;
     private CancellationTokenRegistration _entryRegistration;
 
     private void OpenEntryPage(View content, CancellationToken ct)
@@ -52,6 +54,7 @@ public sealed partial class ShopFinanceVouchersView
 
     private void CloseEntryPage()
     {
+        _entryAi?.Close();
         _entryRegistration.Dispose();
         _entryRegistration = default;
         _entryScroll = null;
@@ -376,9 +379,50 @@ public sealed partial class ShopFinanceVouchersView
         Button bottomSave = null;
         Button bottomBack = null;
         var saving = false;
+        var ai = new Button { Text = "AI", AutomationId = "ShopVoucherAiOpen", FontSize = 13,
+            IsVisible = seed is null && CurrentOperationsShop is { Direct: false } };
+        SemanticProperties.SetDescription(ai, "AI 凭证录入建议");
+        ToolTipProperties.SetText(ai, "AI 凭证录入建议");
+        ai.Clicked += (_, _) =>
+        {
+            if (saving || _entryAi is not null || _entryPage is not Grid surface || CurrentOperationsShop is not { Direct: false } shop)
+                return;
+            _entryAi = VoucherEntryAiDialog.Open(surface, date, ct, "ShopVoucherAi", "本店",
+                code => accounts.FirstOrDefault(account => account.AccountCode == code)?.Name,
+                (id, day, question, token) => _voucherAi.AskOpeningAiAsync(shop.Id, new(id, "voucher-entry", question, PostingDate: day), token),
+                () => ReferenceEquals(_entryPage, surface) && ShopId == shop.Id && CanWrite && !saving && !ct.IsCancellationRequested,
+                ApplySuggestion, () => _entryAi = null);
+        };
+
+        string ApplySuggestion(VoucherEntryAiSuggestion suggestion)
+        {
+            if (!string.IsNullOrWhiteSpace(memo.Text) || lines.Any(line =>
+                !line.IsBlank || !string.IsNullOrWhiteSpace(line.Debit.Text) || !string.IsNullOrWhiteSpace(line.Credit.Text)))
+                return "凭证已有录入，请参照建议手工填写。";
+
+            var selected = suggestion.Lines.Select(line => accounts.FirstOrDefault(account => account.AccountCode == line.AccountCode)).ToArray();
+            if (selected.Any(account => account is null))
+                return "可用科目已变化，请刷新后重新生成建议。";
+
+            memo.Text = suggestion.Summary;
+            for (var i = 0; i < suggestion.Lines.Length; i++)
+            {
+                var input = suggestion.Lines[i];
+                var line = i < lines.Count ? lines[i] : AddLine();
+                line.SetAccount(selected[i]);
+                line.Summary.Text = suggestion.Summary;
+                line.Debit.Text = VoucherEntryAmount.Format(input.Debit);
+                line.Credit.Text = VoucherEntryAmount.Format(input.Credit);
+            }
+            error.Text = "建议已填入。请核对实际资金账户、原单和分录。";
+            error.IsVisible = true;
+            return null;
+        }
+
         void SetBusy(bool busy)
         {
             saving = busy;
+            ai.IsEnabled = !busy;
             add.IsEnabled = !busy;
             back.IsEnabled = !busy;
             backToList.IsEnabled = !busy;
@@ -411,6 +455,7 @@ public sealed partial class ShopFinanceVouchersView
         toolbar.Add(title);
         var actions = new FlexLayout { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap,
             AlignItems = FlexAlignItems.Center, JustifyContent = FlexJustify.End };
+        actions.Children.Add(ai);
         actions.Children.Add(add);
         actions.Children.Add(backToList);
         actions.Children.Add(save);

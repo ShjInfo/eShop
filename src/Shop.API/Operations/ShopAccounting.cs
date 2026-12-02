@@ -249,7 +249,7 @@ internal static class ShopAccounting
         return period;
     }
 
-    internal static async Task RejectClosedDateAsync(NpgsqlConnection db, NpgsqlTransaction tx, int year, int month,
+    internal static async Task RejectClosedDateAsync(NpgsqlConnection db, NpgsqlTransaction? tx, int year, int month,
         CancellationToken ct)
     {
         if (await db.ExecuteScalarAsync<bool>(Command("""

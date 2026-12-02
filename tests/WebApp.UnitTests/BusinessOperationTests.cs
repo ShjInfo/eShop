@@ -165,6 +165,7 @@ public sealed class BusinessOperationTests
         Assert.IsEmpty(host.Backend.Commerce.BusinessGuidanceQuestions);
         var fields = Fields(html, "/operations/guidance");
         fields["Scene"] = "voucher-entry";
+        fields["PostingDate"] = "2026-12-02";
         fields["Question"] = "个人账户转入公司公户1000元，计划买电脑";
         using var answer = await Post(browser, "/operations/guidance", fields);
         Assert.AreEqual(HttpStatusCode.OK, answer.StatusCode);

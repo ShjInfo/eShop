@@ -15,12 +15,12 @@ internal interface IOpeningAiContextReader
     Task<OpeningAiContext> ReadAsync(int shop,Guid actor,CancellationToken ct);
     Task<OpeningAiContext> ReadVoucherAsync(int shop,Guid actor,Guid voucher,CancellationToken ct)
         => throw new AiGuidanceException(400,"此上下文不支持凭证指导。");
-    Task<OpeningAiContext> ReadVoucherEntryAsync(int shop,Guid actor,CancellationToken ct)
+    Task<OpeningAiContext> ReadVoucherEntryAsync(int shop,Guid actor,DateOnly postingDate,CancellationToken ct)
         => throw new AiGuidanceException(400,"此上下文不支持新凭证指导。");
 }
 internal sealed class OpeningAiContextReader(HostedShopRuntime runtime,IShopVoucherCorrectionControl? correctionControl=null,IShopOpeningBridgeAudit? bridgeAudit=null):IOpeningAiContextReader
 {
-    public async Task<OpeningAiContext> ReadVoucherEntryAsync(int shop,Guid actor,CancellationToken ct)
+    public async Task<OpeningAiContext> ReadVoucherEntryAsync(int shop,Guid actor,DateOnly postingDate,CancellationToken ct)
     {
         var catalog=await runtime.OpenAsync(shop,ct);
         await using var db=await new ShopOperationsRepository(catalog.ConnectionString).OpenAsync(ct);
@@ -28,12 +28,14 @@ internal sealed class OpeningAiContextReader(HostedShopRuntime runtime,IShopVouc
             throw new AiGuidanceException(403,"仅本店店主或会计可使用凭证录入指导。");
         if(await ShopOperationGate.GetModeAsync(db,ct)!=ShopWriteMode.Normal)
             throw new AiGuidanceException(409,"当前处于期初或只读状态，暂不能填制凭证。");
+        try { await ShopAccounting.RejectClosedDateAsync(db,null,postingDate.Year,postingDate.Month,ct); }
+        catch (ShopOperationException error) { throw new AiGuidanceException(409,error.Message); }
         var active=await db.QueryAsync<(string Code,string Name)>(new CommandDefinition(
             "SELECT AccountCode,Name FROM dbo.Account WHERE IsActive AND IsLeaf AND AccountCode=ANY(@codes)",
             new {codes=VoucherEntryAiAdvice.Accounts.Keys.ToArray()},cancellationToken:ct));
         var accounts=active.Where(account=>VoucherEntryAiAdvice.Accounts[account.Code]==account.Name)
             .OrderBy(account=>account.Code,StringComparer.Ordinal).Select(account=>new {code=account.Code,name=account.Name});
-        return new(JsonSerializer.Serialize(new {currency="CNY",accounts}),0);
+        return new(JsonSerializer.Serialize(new {currency="CNY",postingDate,accounts}),0);
     }
     private static string MoneyName(string kind)=>kind switch {
         "Receivable"=>"应收账款","Payable"=>"应付账款","AdvancePaid"=>"预付账款","AdvanceReceived"=>"预收账款",
@@ -170,8 +172,10 @@ internal sealed class OpeningAiGuidance(IOpeningAiContextReader reader,AiGuidanc
         if(entry&&string.IsNullOrWhiteSpace(input.Question))throw new AiGuidanceException(400,"请描述实际发生的业务。");
         if(correction && (input.VoucherKey is null || input.VoucherKey==Guid.Empty))throw new AiGuidanceException(400,"请选择需要指导的本店原凭证。");
         if(!correction && input.VoucherKey is not null)throw new AiGuidanceException(400,"凭证标识仅用于科目更正指导。");
+        if(input.Field=="voucher-entry" && (input.PostingDate is null || input.PostingDate==default(DateOnly)))
+            throw new AiGuidanceException(400,"请先选择凭证日期。");
         var context=headquarters??(correction?await reader.ReadVoucherAsync(shop!.Value,actor,input.VoucherKey!.Value,ct):
-            entry?await reader.ReadVoucherEntryAsync(shop!.Value,actor,ct):await reader.ReadAsync(shop!.Value,actor,ct));
+            entry?await reader.ReadVoucherEntryAsync(shop!.Value,actor,input.PostingDate!.Value,ct):await reader.ReadAsync(shop!.Value,actor,ct));
         var settings=model.ReadConfig();
         if(settings is null)return Fallback(input,rules,"AI 尚未配置，以下为已发布的平台规则帮助；未调用模型，未产生 Token 用量。",context.Revision);
         if(correction)settings=settings with {MaxOutput=Math.Max(settings.MaxOutput,1000)};

@@ -105,16 +105,16 @@ document.addEventListener('submit',async event=>{
     const headquarters=form.elements.Scene.value==='headquarters-voucher-entry';
     const entry=headquarters||form.elements.Scene.value==='voucher-entry';
     const target=entry?dialog.closest('.voucher-entry')?.querySelector(headquarters?'form[data-platform-voucher]':'form[data-shop-voucher-evidence]'):null;
-    const date=headquarters?target?.elements.namedItem('PostingDate'):null;
+    const date=entry?target?.elements.namedItem(headquarters?'PostingDate':'body.voucherDate'):null;
     const postingDate=date?.value;
-    if(headquarters&&!postingDate){status.textContent='请先选择凭证日期。';return;}
+    if(entry&&!postingDate){status.textContent='请先选择凭证日期。';return;}
     if(headquarters){
         const key=postingDate+'\n'+asked;
         if(form._guidanceKey&&form._guidanceKey!==key)form.elements.Token.value=crypto.randomUUID();
         form._guidanceKey=key;
     }
     const payload=new FormData(form);
-    if(headquarters)payload.set('PostingDate',postingDate);
+    if(entry)payload.set('PostingDate',postingDate);
     output.replaceChildren();
     const controller=new AbortController();form._controller=controller;button.textContent='■';button.setAttribute('aria-label','停止等待指导');status.textContent='正在读取本店事实并请求指导…';
     try{
@@ -148,10 +148,12 @@ document.addEventListener('submit',async event=>{
                 if(rows.length!==2||entries.some(entry=>entry.some(input=>!input))||
                     rows.some(row=>Array.from(row.querySelectorAll('input:not([type=hidden]),textarea,select,[data-evidence-key]')).some(input=>input.value.trim()))||
                     target?.querySelector('[data-evidence-count]:not([hidden]),[data-evidence-stored]')||
+                    (!headquarters&&target?.elements.namedItem('body.memo')?.value.trim())||
                     headquarters&&['Summary','SourceReference','SettlesVoucher'].some(name=>target?.elements.namedItem(name)?.value.trim())){
                     status.textContent='凭证已有录入或附件，请参照建议手工填写。';return;
                 }
-                if(headquarters)target.elements.namedItem('Summary').value=suggestion.summary;
+                const memo=target.elements.namedItem(headquarters?'Summary':'body.memo');
+                if(memo)memo.value=suggestion.summary;
                 for(const [index,line] of suggestion.lines.entries()){
                     const [summary,account,debit,credit]=entries[index];
                     summary.value=suggestion.summary;account.value=line.accountCode;

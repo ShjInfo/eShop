@@ -102,7 +102,7 @@ public sealed class AiGuidanceTests
         var config=Config();
         var provider=new Provider { Rule="VOUCHER_ENTRY_ACCOUNTS", Entry=new("股东出资到账",[new("1002",1000,0),new("3101",0,1000)]) };
         var service=Service(config,provider);
-        var input=new OpeningAiQuestion(Guid.NewGuid(),"voucher-entry","股东出资1000元已到账，账号1234567890123456");
+        var input=new OpeningAiQuestion(Guid.NewGuid(),"voucher-entry","股东出资1000元已到账，账号1234567890123456",PostingDate:new(2026,12,2));
         await Assert.ThrowsExactlyAsync<AiGuidanceException>(()=>service.AskAsync(2,Actor,input,default));
         Assert.AreEqual(0,provider.Calls);
         var answer=await service.AskAsync(1,Actor,input,default);
@@ -280,7 +280,7 @@ public sealed class AiGuidanceTests
         }
         public Task AuthorizeAsync(int shop,Guid actor,CancellationToken ct)
         {if(shop!=1||actor!=Actor)throw new AiGuidanceException(403,"outside test actor scope");return Task.CompletedTask;}
-        public async Task<OpeningAiContext> ReadVoucherEntryAsync(int shop,Guid actor,CancellationToken ct)
+        public async Task<OpeningAiContext> ReadVoucherEntryAsync(int shop,Guid actor,DateOnly postingDate,CancellationToken ct)
         {await AuthorizeAsync(shop,actor,ct);return new("""{"accounts":[{"code":"1002"},{"code":"3101"}]}""",0);}
         public async Task<OpeningAiContext> ReadAsync(int shop,Guid actor,CancellationToken ct)
         {await AuthorizeAsync(shop,actor,ct);return new("{\"shopId\":1,\"savedDraftRevision\":8}",8);}

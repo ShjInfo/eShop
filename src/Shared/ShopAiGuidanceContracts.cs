@@ -1,6 +1,6 @@
 namespace eShop.Platform.AI;
 
-public sealed record OpeningAiQuestion(Guid RequestId,string Field,string Question,string? CurrentValue=null,Guid? VoucherKey=null);
+public sealed record OpeningAiQuestion(Guid RequestId,string Field,string Question,string? CurrentValue=null,Guid? VoucherKey=null,DateOnly? PostingDate=null);
 public sealed record PersonalLedgerAiQuestion(Guid RequestId,string Scene,string Question);
 public sealed record GuidanceRule(string Id,string Title,string Text,string Source);
 public sealed record AiTokenUsage(long InputTokens,long CachedInputTokens,long OutputTokens);
