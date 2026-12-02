@@ -91,7 +91,8 @@ public partial class App : Application
         var shell = new AppShell(_navigationService);
         var window = new Window(shell);
 #if WINDOWS
-        window.Title = "街商汇";
+        // The platform header already displays the brand name in its logo.
+        window.Title = string.Empty;
         // Authentication and checkout are tasks within the main window. Closing
         // either dismisses that task instead of terminating the application.
         var dismissingTask = false;
