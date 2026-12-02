@@ -10,7 +10,7 @@
 <rect width="864" height="354" fill="#FBF7EF"/>
 <g transform="translate(48 36)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">
 <g clip-path="url(#badge)"><use href="#existing-logo" x="0" y="0"/></g>
-<text font-family="LiSu, 隶书" x="297" y="54" font-size="27" letter-spacing="1.4" fill="#4B5563" xml:space="preserve"> 快捷 时尚 智慧 <tspan fill="#C84032">•</tspan> 捷尚慧</text>
+<text font-family="LiSu, 隶书" x="312" y="54" font-size="27" letter-spacing="0.4" word-spacing="-3" fill="#4B5563">快捷 时尚 智慧 <tspan fill="#C84032">•</tspan> 捷尚慧</text>
 <g clip-path="url(#wordmark-bottom)"><use href="#existing-logo" x="0" y="46"/></g>
 <text x="313" y="259" font-size="27" fill="#4B5563" textLength="444" lengthAdjust="spacing">街商汇信息技术（威海）有限公司</text>
 </g>
