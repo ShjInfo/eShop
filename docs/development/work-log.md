@@ -595,3 +595,5 @@
 按用户追问补做[隶书对照](../../img/jieshanghui-tagline-clerical-comparison.png)及[源稿](../../img/jieshanghui-tagline-clerical-comparison.svg)。以华文宋体为参照，同字号比较隶书和华文隶书。目视复核整标及放大小字，校验三版仅修改上方小字字体。普通隶书横画较舒展，华文隶书转折更圆润。此次仍为预览，待字体定稿。
 
 隶书对照稿提交 `86c0a42`。
+
+用户选用第二行隶书，要求略放宽小字字距和改为红色圆点。制作独立[完整横标预览](../../img/jieshanghui-horizontal-lisu.png)及[排版源稿](../../img/jieshanghui-horizontal-lisu.svg)。沿用现用图标和品牌名，顶行用 LiSu、增加 1.4 像素字距，圆点用陶红 `#C84032`，底行保留公司全称。已目视检查 PNG、校验 SVG 字体和文字。此次为完整预览，应用范围待确认。
