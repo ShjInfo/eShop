@@ -1,0 +1,107 @@
+@page "/about"
+@attribute [AllowAnonymous]
+@layout Layout.WorkspaceLayout
+@inject IConfiguration Configuration
+
+<PageTitle>认识街商汇 | 产品演示与操作教学</PageTitle>
+<HeadContent>
+    <meta name="description" content="通过产品演示和财务教学，了解街商汇如何连接社区店铺、集采结算与平台财务。" />
+    <link rel="stylesheet" href="/css/about.css" />
+    <script src="/js/about.js" defer></script>
+</HeadContent>
+
+<div class="about-page">
+    <section class="about-hero" aria-labelledby="about-title">
+        <div class="about-intro">
+            <h1 id="about-title">认识街商汇</h1>
+            <p class="about-lead">让社区店铺好经营，让每笔业务可核对。</p>
+            <p>街商汇连接社区居民、本地店铺和平台经营者。店铺经营、集采结算、收费到账和财务报告，都能沿着业务记录核对。</p>
+            <a class="about-primary" href="#product-demo">观看产品演示</a>
+        </div>
+        <a class="about-cover" href="#product-demo" aria-label="查看街商汇产品演示">
+            <img src="/images/about/product-demo.webp" width="1040" height="650" alt="街商汇投资者产品演示，从社区经营到可核对的财务账本" />
+            <span>▶ 产品演示 · 4 分 37 秒</span>
+        </a>
+    </section>
+
+    <nav class="about-audiences" aria-label="按角色了解街商汇">
+        <a href="#product-demo"><strong>投资者</strong><span>看收费结算与投资人报告如何衔接</span></a>
+        <a href="/discover"><strong>商家</strong><span>浏览街商汇的社区店铺</span></a>
+        <a href="#finance-training"><strong>财务人员</strong><span>跟着走查学习凭证、查账和月结</span></a>
+    </nav>
+
+    <section class="about-section" id="product-demo" aria-labelledby="product-title">
+        <div>
+            <h2 id="product-title">产品演示</h2>
+            <p>从一笔收费和到账开始，看集采服务费如何归到小区，AI 如何辅助填制凭证，以及如何从投资人报告追溯到账务记录。</p>
+            @if (ProductAvailable)
+            {
+                <nav class="about-chapters" aria-label="产品演示章节">
+                    <button type="button" data-video="about-product-video" data-seek="46"><span>00:46</span> 收费与到账</button>
+                    <button type="button" data-video="about-product-video" data-seek="112"><span>01:52</span> AI 凭证录入</button>
+                    <button type="button" data-video="about-product-video" data-seek="169"><span>02:49</span> 查原凭证与报告</button>
+                </nav>
+            }
+            <p class="about-note">画面与金额来自隔离演示。实际经营表现以经核对的经营资料为准。</p>
+        </div>
+        <div class="about-media">
+            @if (ProductAvailable)
+            {
+                <video id="about-product-video" controls playsinline preload="metadata" aria-label="街商汇产品演示" poster="/images/about/product-demo.webp">
+                    <source src="/about/media/product-demo.mp4" type="video/mp4" />
+                    <track kind="captions" src="/media/about/product-demo.vtt" srclang="zh" label="简体中文" default />
+                </video>
+            }
+            else
+            {
+                <img src="/images/about/product-demo.webp" width="1040" height="650" alt="产品演示封面" />
+                <p class="about-note">产品演示视频准备中。</p>
+            }
+        </div>
+    </section>
+
+    <section class="about-section" id="finance-training" aria-labelledby="training-title">
+        <div>
+            <h2 id="training-title">财务操作教学</h2>
+            <p>跟着隔离账套走一遍填制凭证、查看原凭证、月末关账、生成资料包和批量打印。</p>
+            @if (TrainingAvailable)
+            {
+                <nav class="about-chapters" aria-label="财务教学章节">
+                    <button type="button" data-video="about-training-video" data-seek="29"><span>00:29</span> AI 凭证建议</button>
+                    <button type="button" data-video="about-training-video" data-seek="133"><span>02:13</span> 序时账查原凭证</button>
+                    <button type="button" data-video="about-training-video" data-seek="148"><span>02:28</span> 期末核对与关账</button>
+                </nav>
+            }
+        </div>
+        <div class="about-media">
+            @if (TrainingAvailable)
+            {
+                <video id="about-training-video" controls playsinline preload="metadata" aria-label="街商汇财务操作教学" poster="/images/about/finance-training.webp">
+                    <source src="/about/media/finance-training.mp4" type="video/mp4" />
+                    <track kind="captions" src="/media/about/finance-training.vtt" srclang="zh" label="简体中文" default />
+                </video>
+            }
+            else
+            {
+                <img src="/images/about/finance-training.webp" width="800" height="500" alt="财务操作教学的 AI 凭证示例" />
+                <p class="about-note">财务教学视频准备中。</p>
+            }
+        </div>
+    </section>
+
+    <section class="about-company" aria-labelledby="company-title">
+        <h2 id="company-title">关于公司</h2>
+        <p>街商汇由兴城市山海经信息技术有限公司提供技术支持。</p>
+        @if (BusinessEmail is { } address)
+        {
+            <a href="@($"mailto:{address}")">商务联系 · @address</a>
+        }
+    </section>
+</div>
+
+@code {
+    private bool ProductAvailable => AboutMedia.Find(Configuration, AboutMedia.Product) is not null;
+    private bool TrainingAvailable => AboutMedia.Find(Configuration, AboutMedia.Training) is not null;
+    private string? BusinessEmail => System.Net.Mail.MailAddress.TryCreate(Configuration["About:BusinessEmail"], out var email)
+        ? email.Address : null;
+}

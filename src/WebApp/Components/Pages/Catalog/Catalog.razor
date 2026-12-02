@@ -32,6 +32,9 @@
     </div>
     </div>
 </div>
+<footer class="workspace-page mall-company-footer" aria-label="公司介绍">
+    <a href="/about">认识街商汇</a>
+</footer>
 @code{
     [SupplyParameterFromQuery(Name="shop")]public int ShopId{get;set;}
     private string ShopQuery=>(ShopId>0?$"shop={ShopId}&":"")+(!string.IsNullOrEmpty(Category)?$"category={Uri.EscapeDataString(Category)}&":"");

@@ -1,7 +1,9 @@
 ﻿using eShop.ServiceDefaults;
 using eShop.WebApp.Components;
+using eShop.WebApp.Services;
 using eShop.WebApp.Services.Commerce;
 using eShop.WebApp.Services.Workspace;
+using Microsoft.AspNetCore.StaticFiles;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,7 +27,9 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-app.UseStaticFiles();
+var staticContentTypes = new FileExtensionContentTypeProvider();
+staticContentTypes.Mappings[".vtt"] = "text/vtt";
+app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = staticContentTypes });
 app.UseWebWorkspaceSession();
 
 app.MapWebWorkspace();
@@ -34,6 +38,7 @@ app.MapWebMessages();
 app.MapWebChats();
 app.MapWebMap();
 app.MapPublicCardDiscovery();
+app.MapAboutMedia();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 app.MapForwarder("/product-images/{id}", "https+http://catalog-api", "/api/catalog/items/{id}/pic");

@@ -203,3 +203,14 @@
     .calendar-summary dl > div { padding-inline: .35rem; }
 }
 .workspace-message-preview-panel [hidden] { display: none !important; }
+
+.mall-company-footer {
+    padding: 12px 0 28px;
+    font-size: 14px;
+}
+.mall-company-footer a {
+    color: #075943;
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+}
