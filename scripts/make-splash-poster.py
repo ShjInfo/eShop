@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
-MARK = ROOT / "src/WebApp/wwwroot/favicon.png"
+LOCKUP = ROOT / "src/WebApp/wwwroot/images/logo-header.png"
 OUT_PREVIEW = ROOT / "img/街商汇-splash海报.png"
 OUT_LANDSCAPE_PREVIEW = ROOT / "img/街商汇-splash横版.png"
 OUT_AND_CLIENT = ROOT / "src/ClientApp/Resources/Splash/splash_android.png"
@@ -67,6 +67,12 @@ def label(d, x, y, text, size=24, fill=CREAM, color=GREEN):
     return w, h
 
 
+def place_lockup(canvas, center_x, top, width):
+    with Image.open(LOCKUP) as asset:
+        logo = asset.convert("RGBA").resize((width, round(width * asset.height / asset.width)), Image.LANCZOS)
+    canvas.alpha_composite(logo, (center_x - logo.width // 2, top))
+
+
 def make_landscape():
     """Windows splash: wide 1240x600 canvas, content laid out horizontally."""
     w, h, s = 1240, 600, 2
@@ -85,15 +91,11 @@ def make_landscape():
     for cx, cy in route:
         pin(d, cx * s, cy * s, 18 * s)
 
-    mark = Image.open(MARK).convert("RGBA").resize((150 * s, 150 * s), Image.LANCZOS)
-    img.alpha_composite(mark, (40 * s, 72 * s))
-
-    d.text((210 * s, 76 * s), "街商汇", font=font(84), fill=GREEN, anchor="la")
-    d.text((212 * s, 190 * s), "捷尚慧 · 快捷 时尚 智慧", font=font(22, False), fill=MUTED, anchor="la")
+    place_lockup(img, 280 * s, 93 * s, 480 * s)
 
     d.rectangle((560 * s, 70 * s, 563 * s, 520 * s), fill=GREEN)
 
-    d.text((610 * s, 95 * s), "街商汇——地图上的身边好店", font=font(34), fill=GREEN, anchor="la")
+    d.text((610 * s, 95 * s), "地图上的身边好店", font=font(34), fill=GREEN, anchor="la")
     d.text((612 * s, 158 * s), "地图找店、周边优惠、线上下单、到店导航", font=font(20, False), fill=MUTED, anchor="la")
 
     chips = ["地图找店", "周边优惠", "线上下单", "到店导航"]
@@ -103,7 +105,6 @@ def make_landscape():
         d.text(((x + 66) * s, 243 * s), text, font=font(17), fill=GREEN, anchor="mm")
 
     d.rectangle((0, 542 * s, w * s, h * s), fill=GREEN)
-    d.text((w * s / 2, 571 * s), "街商汇  ·  捷尚慧", font=font(20), fill=CREAM, anchor="mm")
 
     return img.resize((w, h), Image.LANCZOS)
 
@@ -121,15 +122,11 @@ def main():
     # Soft circle behind the mark
     d.ellipse((600 * S - 270 * S, 160 * S - 270 * S, 600 * S + 270 * S, 160 * S + 270 * S), fill=LIGHT)
 
-    mark = Image.open(MARK).convert("RGBA").resize((190 * S, 190 * S), Image.LANCZOS)
-    img.alpha_composite(mark, ((W // 2 - 95) * S, 75 * S))
-
-    d.text((600 * S, 310 * S), "街商汇", font=font(120), fill=GREEN, anchor="ma")
-    d.text((600 * S, 468 * S), "捷尚慧 · 快捷 时尚 智慧", font=font(34, False), fill=MUTED, anchor="ma")
+    place_lockup(img, W * S // 2, 128 * S, 860 * S)
 
     d.rectangle((180 * S, 545 * S, 1020 * S, 548 * S), fill=GREEN)
 
-    d.text((600 * S, 592 * S), "街商汇——地图上的身边好店", font=font(56), fill=GREEN, anchor="ma")
+    d.text((600 * S, 592 * S), "地图上的身边好店", font=font(56), fill=GREEN, anchor="ma")
     d.text((600 * S, 682 * S), "地图找店、周边优惠、线上下单、到店导航", font=font(36, False), fill=MUTED, anchor="ma")
 
     # Route + store pins
@@ -144,9 +141,8 @@ def main():
     label(d, 700 * S, 1175 * S, "线上下单", 28)
     label(d, 905 * S, 760 * S, "到店导航", 28)
 
-    # Bottom brand line
+    # Bottom color band
     d.rectangle((0, 1375 * S, W * S, H * S), fill=GREEN)
-    d.text((600 * S, 1435 * S), "街商汇  ·  捷尚慧", font=font(28), fill=CREAM, anchor="mm")
 
     out = img.resize((W, H), Image.LANCZOS)
     OUT_PREVIEW.parent.mkdir(parents=True, exist_ok=True)

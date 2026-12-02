@@ -13,17 +13,16 @@
         ColumnSpacing="6"
         Padding="8,0">
         <Grid Grid.Column="0" HorizontalOptions="Start" MaximumWidthRequest="{OnPlatform 132, WinUI=180}">
-        <HorizontalStackLayout Spacing="6" IsVisible="{Binding IsPlatformMode}">
         <Image
             Aspect="AspectFit"
-            HeightRequest="36"
-            Source="{Binding ShopLogo}" IsVisible="{Binding IsPlatformMode}"
-            VerticalOptions="Center"
-            WidthRequest="36" />
-        <Label FontAttributes="Bold" FontSize="16" Text="{Binding PlatformName}" VerticalTextAlignment="Center" />
-        </HorizontalStackLayout>
+            HeightRequest="44"
+            IsVisible="{Binding IsPlatformMode}"
+            MaximumWidthRequest="120"
+            SemanticProperties.Description="街商汇"
+            Source="jieshanghui_horizontal.png"
+            VerticalOptions="Center" />
         <views:ShopBrandView IsVisible="{Binding IsShopMode}" Logo="{Binding StorefrontLogo}" ShopName="{Binding ShopName}" />
-        <Label x:Name="FestivalMark" Text="" FontSize="16" HorizontalOptions="Start" VerticalOptions="Start" Margin="25,0,0,0" IsVisible="{Binding IsPlatformMode}" InputTransparent="True" />
+        <Label x:Name="FestivalMark" Text="" FontSize="16" HorizontalOptions="Start" VerticalOptions="Start" Margin="29,0,0,0" IsVisible="{Binding IsPlatformMode}" InputTransparent="True" />
         </Grid>
         <Label
             Grid.Column="1"

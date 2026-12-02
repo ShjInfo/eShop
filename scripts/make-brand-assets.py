@@ -12,6 +12,7 @@ Run from the repository root:
     python scripts/make-brand-assets.py
 """
 from pathlib import Path
+from shutil import copyfile
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -23,29 +24,12 @@ GREEN = (20, 83, 45, 255)
 GREEN_DARK = (15, 61, 34, 255)
 CREAM = (255, 248, 237, 255)
 TERRA = (200, 64, 50, 255)
-WHITE = (255, 255, 255, 255)
 INK = (31, 41, 55, 255)
 MUTED = (75, 85, 99, 255)
-LIGHT_MUTED = (209, 213, 219, 255)
 
 
 def font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(FONT_BOLD if bold else FONT_REG, size, index=0)
-
-
-def trim(img: Image.Image, pad: int = 8) -> Image.Image:
-    bbox = img.getbbox()
-    if not bbox:
-        return img
-    left, top, right, bottom = bbox
-    return img.crop(
-        (
-            max(0, left - pad),
-            max(0, top - pad),
-            min(img.width, right + pad),
-            min(img.height, bottom + pad),
-        )
-    )
 
 
 def awning(d: ImageDraw.ImageDraw, cx: int, top: int, width: int, height: int):
@@ -141,19 +125,6 @@ def draw_mark(size: int = 1024, *, rounded: bool = True, grid: bool = True, node
     return img.resize((size, size), Image.LANCZOS)
 
 
-def horizontal(mark: Image.Image, *, light: bool = False) -> Image.Image:
-    w, h = 1400, 340
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    img.alpha_composite(mark.resize((280, 280), Image.LANCZOS), (8, 30))
-
-    d = ImageDraw.Draw(img)
-    title_color = WHITE if light else GREEN
-    sub_color = LIGHT_MUTED if light else MUTED
-    d.text((320, 122), "街商汇", font=font(150), fill=title_color, anchor="lm")
-    d.text((324, 232), "捷尚慧 · 快捷 时尚 智慧", font=font(30, False), fill=sub_color, anchor="lm")
-    return trim(img)
-
-
 def app_icon_foreground(size: int = 456) -> Image.Image:
     """Pin + shop only; the icon background supplies the green field."""
     scale = 4
@@ -247,39 +218,42 @@ def brand_sheet(dark: Image.Image, light: Image.Image, mark: Image.Image) -> Ima
 
 
 def main():
-    dark = horizontal(draw_mark(1024), light=False)
-    light = horizontal(draw_mark(1024), light=True)
+    # The product masters omit the company line. The publication mark includes it.
+    header = ROOT / "src/WebApp/wwwroot/images/logo-header.png"
+    footer = ROOT / "src/WebApp/wwwroot/images/logo-footer.png"
+    company = Image.open(ROOT / "docs/brand/jieshanghui-company-logo.png").convert("RGBA")
+    light = Image.open(footer).convert("RGBA")
     square = draw_mark(512)
     icon_fg = app_icon_foreground(456)
 
     # Web storefront
-    write(dark, ROOT / "src/WebApp/wwwroot/images/logo-header.png")
-    write(light, ROOT / "src/WebApp/wwwroot/images/logo-footer.png")
     write(square, ROOT / "src/WebApp/wwwroot/favicon.png", (256, 256))
     write(square, ROOT / "src/WebApp/wwwroot/images/favicon.png", (256, 256))
     square.save(ROOT / "src/WebApp/wwwroot/favicon.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48), (64, 64)])
 
     # Identity browser pages
-    write(dark, ROOT / "src/Identity.API/wwwroot/images/logo-header.png")
-    write(light, ROOT / "src/Identity.API/wwwroot/images/logo-footer.png")
+    copyfile(header, ROOT / "src/Identity.API/wwwroot/images/logo-header.png")
+    copyfile(footer, ROOT / "src/Identity.API/wwwroot/images/logo-footer.png")
     write(square, ROOT / "src/Identity.API/wwwroot/favicon.png", (256, 256))
     square.save(ROOT / "src/Identity.API/wwwroot/favicon.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48), (64, 64)])
 
     # Hybrid app
-    write(dark, ROOT / "src/HybridApp/wwwroot/images/logo-header.png")
-    write(light, ROOT / "src/HybridApp/wwwroot/images/logo-footer.png")
+    copyfile(header, ROOT / "src/HybridApp/wwwroot/images/logo-header.png")
+    copyfile(footer, ROOT / "src/HybridApp/wwwroot/images/logo-footer.png")
     write(square, ROOT / "src/HybridApp/wwwroot/favicon.png", (256, 256))
     square.save(ROOT / "src/HybridApp/wwwroot/favicon.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48), (64, 64)])
 
     # MAUI platform mark used by the login header and the catalog top bar.
     write(square, ROOT / "src/ClientApp/Resources/Images/jieshanghui_catalog.png", (512, 512))
+    copyfile(header, ROOT / "src/ClientApp/Resources/Images/jieshanghui_horizontal.png")
+    copyfile(footer, ROOT / "src/ClientApp/Resources/Images/jieshanghui_horizontal_white.png")
 
     # MAUI icon foreground; startup splash is generated separately by
     # scripts/make-splash-poster.py so the splash copy stays independent.
     write(icon_fg, ROOT / "src/ClientApp/Resources/AppIcon/appiconfg.png")
     write(icon_fg, ROOT / "src/HybridApp/Resources/AppIcon/appiconfg.png")
 
-    sheet = brand_sheet(dark, light, square)
+    sheet = brand_sheet(company, light, square)
     out = ROOT / "img" / "街商汇-logo方案.png"
     out.parent.mkdir(parents=True, exist_ok=True)
     sheet.convert("RGB").save(out, quality=95)

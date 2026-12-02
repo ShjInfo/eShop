@@ -34,7 +34,8 @@
 }
 
 .eshop-footer .logo-footer {
-  width: 116px;
+  width: 10rem;
+  max-width: 100%;
   height: auto;
 }
 

@@ -3,7 +3,7 @@
 .workspace-header { position: sticky; top: 0; z-index: 100; background: #fff; border-bottom: 1px solid #dfe7e3; }
 .workspace-header-inner { max-width: 1280px; padding: 0 1.5rem; margin: auto; min-height: 4.25rem; display: flex; align-items: center; gap: 2rem; }
 .workspace-brand { display: inline-flex; flex: 0 0 auto; }
-.workspace-brand img { height: 2rem; width: auto; max-width: 11rem; object-fit: contain; }
+.workspace-brand img { height: 3rem; width: auto; max-width: 11rem; object-fit: contain; }
 .workspace-shop-brand img { width: 8rem; height: 2.5rem; object-fit: cover; object-position: center 42%; }
 .workspace-header-actions { margin-left: auto; display: flex; align-items: center; gap: .75rem; }
 .workspace-username { max-width: 12rem; font-size: .875rem; color: #52665c; overflow-wrap: anywhere; }
@@ -107,7 +107,7 @@
     .workspace-header-inner { min-height: 3.75rem; padding: 0 1rem; gap: .75rem; }
     .workspace-header-actions { gap: 0 .35rem; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 100px); padding-block: .3rem; }
     .workspace-username { order: -1; flex: 0 0 100%; max-width: none; text-align: right; font-size: .75rem; line-height: 1.5; }
-    .workspace-brand img { max-width: 9rem; height: 1.75rem; }
+    .workspace-brand img { max-width: 9rem; height: 2.5rem; }
     .workspace-shop-brand img { width: 8rem; height: 2.5rem; }
     .workspace-nav.desktop { display: none; }
     .workspace-nav.mobile { display: flex; position: fixed; bottom: 0; left: 0; right: 0; z-index: 110; justify-content: space-around; gap: 0; background: #fff; border-top: 1px solid #dfe7e3; padding: .35rem .25rem calc(.35rem + env(safe-area-inset-bottom)); }

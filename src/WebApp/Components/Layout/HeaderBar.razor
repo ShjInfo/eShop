@@ -5,7 +5,7 @@
 <header class="workspace-header">
     <div class="workspace-header-inner">
         @if(shopBrand is {} shop){<a class="workspace-brand workspace-shop-brand" href="@($"/?shop={shop.Id}")" aria-label="@($"{shop.Name}主页")"><img alt="@shop.Name" src="@($"/map/shops/{shop.Id}/design-public/logo")" onerror="this.hidden=true;this.nextElementSibling.hidden=false" /><span hidden>@shop.Name</span></a>}
-        else{<link rel="stylesheet" href="/festival/style.css" /><a class="workspace-brand" href="/" aria-label="街商汇首页" data-festival-platform="@(festival?.ChangePlatformMark==true?festival.Theme:null)" data-festival-glyph="@(festival?.ChangePlatformMark==true?eShop.Festivals.PlatformFestivalRules.Glyph(festival.Icon):null)"><img alt="街商汇" src="/images/logo-header.png" /></a>}
+        else{<link rel="stylesheet" href="/festival/style.css" /><a class="workspace-brand" href="/" aria-label="街商汇首页" data-festival-platform="@(festival?.ChangePlatformMark==true?festival.Theme:null)" data-festival-glyph="@(festival?.ChangePlatformMark==true?eShop.Festivals.PlatformFestivalRules.Glyph(festival.Icon):null)"><img alt="街商汇" src="/images/logo-header.png?v=2" /></a>}
         <WorkspaceNavigation Placement="desktop" />
         <div class="workspace-header-actions">
             <UserMenu ShopId="@(shopBrand?.Id??0)">

@@ -4,54 +4,11 @@
     x:Class="eShop.ClientApp.Views.BrandLockupView"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
-
-    <!--
-      街商汇平台品牌头：图形标 + 中文名 + 品牌副标组成的标准上下结构字标。
-      图形标由 scripts/make-brand-assets.py 生成 jieshanghui_catalog.png（定位针 + 门头 + 三店汇聚），
-      商品目录页的平台 logo 也用它。图形标本身不含文字，中文名仍用文字排版，保证任何字号下都锐利。
-      佳庭源百货是本平台上的一个注册店铺，店铺品牌在进店后单独展示。
-    -->
-    <ContentView.Resources>
-        <ResourceDictionary>
-
-            <!--  图形标：方形，浅底深底都成立（底是透明的，颜色自带奶油描边）  -->
-            <Style x:Key="EmblemStyle" TargetType="Image">
-                <Setter Property="Aspect" Value="AspectFit" />
-                <Setter Property="HeightRequest" Value="72" />
-                <Setter Property="WidthRequest" Value="72" />
-                <Setter Property="HorizontalOptions" Value="Center" />
-            </Style>
-
-            <!--  字标主体：加宽字距让中文名更像标，而不是普通正文  -->
-            <Style x:Key="WordmarkStyle" TargetType="Label">
-                <Setter Property="CharacterSpacing" Value="4" />
-                <Setter Property="FontAttributes" Value="Bold" />
-                <Setter Property="FontSize" Value="{StaticResource ExtraBigSize}" />
-                <Setter Property="HorizontalTextAlignment" Value="Center" />
-                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource LightFontColor}, Dark={StaticResource DarkFontColor}}" />
-            </Style>
-
-            <!--  品牌副标：捷尚慧 = 快捷、时尚、智慧，作为字标的副行，弱化处理  -->
-            <Style x:Key="TaglineStyle" TargetType="Label">
-                <Setter Property="CharacterSpacing" Value="1.5" />
-                <Setter Property="FontSize" Value="{StaticResource LittleSize}" />
-                <Setter Property="HorizontalTextAlignment" Value="Center" />
-                <Setter Property="TextColor" Value="{StaticResource TextSecondaryColor}" />
-            </Style>
-
-        </ResourceDictionary>
-    </ContentView.Resources>
-
-    <VerticalStackLayout Spacing="8">
-        <!--
-          图形标由 scripts/make-brand-assets.py 生成 jieshanghui_catalog.png。
-          运行期包里是 PNG，所以这里引用 .png。
-        -->
-        <Image Source="jieshanghui_catalog.png" Style="{StaticResource EmblemStyle}" />
-
-        <VerticalStackLayout Spacing="6">
-            <Label Style="{StaticResource WordmarkStyle}" Text="街商汇" />
-            <Label Style="{StaticResource TaglineStyle}" Text="捷尚慧 · 快捷 时尚 智慧" />
-        </VerticalStackLayout>
-    </VerticalStackLayout>
+    <Image
+        Aspect="AspectFit"
+        HeightRequest="100"
+        HorizontalOptions="Center"
+        MaximumWidthRequest="274"
+        SemanticProperties.Description="街商汇"
+        Source="{AppThemeBinding Light=jieshanghui_horizontal.png, Dark=jieshanghui_horizontal_white.png}" />
 </ContentView>
