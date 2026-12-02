@@ -591,3 +591,5 @@
 用户希望稳重与灵动兼顾。新增[第二轮字体对照](../../img/jieshanghui-tagline-font-round-two.png)和[源稿](../../img/jieshanghui-tagline-font-round-two.svg)。以等线和华文中宋为参照，加华文细黑、华文宋体、华文楷体、方正姚体、华文行楷。逐行目视完整横标及放大字样，验证各方案仅改变上方小字字体。建议先比较华文宋体和华文楷体。此次为预览，待字体定稿。
 
 第二轮字体对照稿提交 `53444ff`。
+
+按用户追问补做[隶书对照](../../img/jieshanghui-tagline-clerical-comparison.png)及[源稿](../../img/jieshanghui-tagline-clerical-comparison.svg)。以华文宋体为参照，同字号比较隶书和华文隶书。目视复核整标及放大小字，校验三版仅修改上方小字字体。普通隶书横画较舒展，华文隶书转折更圆润。此次仍为预览，待字体定稿。
