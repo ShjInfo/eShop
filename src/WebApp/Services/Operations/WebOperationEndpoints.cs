@@ -34,8 +34,8 @@ public static class WebOperationEndpoints
         app.MapPost("/operations/guidance",async(HttpContext http,IAntiforgery anti,WebOperationService service,eShop.WebApp.Services.Commerce.WebStoreForms forms,eShop.WebApp.Services.Commerce.WebStoreClient client)=>{
             http.Response.Headers.CacheControl="no-store";
             try{
-                await anti.ValidateRequestAsync(http);var posted=await http.Request.ReadFormAsync();var scene=posted["Scene"].ToString();if(scene is not("review" or "bridge" or "voucher-correction"))return Results.BadRequest();
-                var scope=await service.Scope();if(scope.Role is not("Owner" or "Accountant")||scene!="voucher-correction"&&scope.Role!="Owner")return Results.Forbid();
+                await anti.ValidateRequestAsync(http);var posted=await http.Request.ReadFormAsync();var scene=posted["Scene"].ToString();if(scene is not("review" or "bridge" or "voucher-correction" or "voucher-entry"))return Results.BadRequest();
+                var scope=await service.Scope();if(scope.Role is not("Owner" or "Accountant")||scene is ("review" or "bridge")&&scope.Role!="Owner")return Results.Forbid();
                 var intent=forms.Read(posted["Token"],scope.Store,"business-guidance-"+scene);var question=posted["Question"].ToString().Trim();if(question.Length is <1 or >500)return Results.BadRequest("请输入500字以内的问题。");
                 var result=await client.OperationAsync(scope.Store.ShopId,$"@api/shop-ai/{scope.Store.ShopId}/opening",HttpMethod.Post,JsonSerializer.SerializeToNode(new{RequestId=intent.ProductKey,Field=scene=="bridge"?"review":scene,Question=question,VoucherKey=scene=="voucher-correction"?(Guid?)intent.OrderId:null},WebOperationFields.Json));
                 return Results.Ok(new{Answer=result,Token=forms.Protect(scope.Store,"business-guidance-"+scene,productKey:Guid.NewGuid(),order:intent.OrderId)});

@@ -48,6 +48,25 @@ public sealed class AiGuidanceTests
     private OpeningAiGuidance Service(IConfiguration config,Provider provider)=>new(new Context(),new(provider,config),new(config));
 
     [TestMethod]
+    public async Task VoucherEntryUsesRedactedScopeAndMetersOnlyOneCall()
+    {
+        var config=Config();
+        var provider=new Provider { Rule="VOUCHER_ENTRY_ACCOUNTS", Entry=new("股东出资到账",[new("1002",1000,0),new("3101",0,1000)]) };
+        var service=Service(config,provider);
+        var input=new OpeningAiQuestion(Guid.NewGuid(),"voucher-entry","股东出资1000元已到账，账号1234567890123456");
+        await Assert.ThrowsExactlyAsync<AiGuidanceException>(()=>service.AskAsync(2,Actor,input,default));
+        Assert.AreEqual(0,provider.Calls);
+        var answer=await service.AskAsync(1,Actor,input,default);
+        Assert.IsNotNull(answer.SuggestedEntry);
+        Assert.AreEqual(1000m,answer.SuggestedEntry.Lines[1].Credit);
+        Assert.Contains(AiGuidanceRules.DocumentHash,provider.Request!);
+        Assert.DoesNotContain("1234567890123456",provider.Request!);
+        Assert.IsNotNull((await service.AskAsync(1,Actor,input,default)).SuggestedEntry);
+        Assert.AreEqual(1,provider.Calls);
+        Assert.HasCount(1,(await new AiGuidanceLedger(config).UsageAsync(1,default)).Items);
+    }
+
+    [TestMethod]
     public async Task AiGuidance_VoucherDraftAcceptsBalancedProposalAndRejectsUnsafeOrUnconfirmedFields()
     {
         var date=DateTime.UtcNow.AddHours(8).ToString("yyyy-MM-dd");
@@ -212,6 +231,8 @@ public sealed class AiGuidanceTests
         }
         public Task AuthorizeAsync(int shop,Guid actor,CancellationToken ct)
         {if(shop!=1||actor!=Actor)throw new AiGuidanceException(403,"outside test actor scope");return Task.CompletedTask;}
+        public async Task<OpeningAiContext> ReadVoucherEntryAsync(int shop,Guid actor,CancellationToken ct)
+        {await AuthorizeAsync(shop,actor,ct);return new("""{"accounts":[{"code":"1002"},{"code":"3101"}]}""",0);}
         public async Task<OpeningAiContext> ReadAsync(int shop,Guid actor,CancellationToken ct)
         {await AuthorizeAsync(shop,actor,ct);return new("{\"shopId\":1,\"savedDraftRevision\":8}",8);}
     }
@@ -219,13 +240,14 @@ public sealed class AiGuidanceTests
     {
         public int Calls;public bool MissingUsage;public string Rule="FUNDS";public string? Request,Endpoint;
         public VoucherAiDraft? Draft;public string[] Questions=[];
+        public VoucherEntryAiSuggestion? Entry;
         public string Advice="只读核对，不能冲减期初后资金。";
         public HttpClient CreateClient(string name)=>new(this,false);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
         {
             Interlocked.Increment(ref Calls);Request=await request.Content!.ReadAsStringAsync(ct);Endpoint=request.RequestUri!.ToString();
             var body=new Dictionary<string,object>{["model"]=Endpoint.Contains("deepseek")?"deepseek-flash":"qwen-flash",
-                ["choices"]=new[]{new {message=new {content=JsonSerializer.Serialize(new {advice=Advice,checks=new[]{"核对资金发生日期。"},steps=new[]{"先核对前账。"},questions=Questions,ruleIds=new[]{Rule},draft=Draft})}}}};
+                ["choices"]=new[]{new {message=new {content=JsonSerializer.Serialize(new {advice=Advice,checks=new[]{"核对资金发生日期。"},steps=new[]{"先核对前账。"},questions=Questions,ruleIds=new[]{Rule},draft=Draft,entry=Entry},new JsonSerializerOptions(JsonSerializerDefaults.Web))}}}};
             if(!MissingUsage)body["usage"]=new {prompt_tokens=1000,completion_tokens=70,prompt_tokens_details=new {cached_tokens=100}};
             return new(HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(body),Encoding.UTF8,"application/json")};
         }

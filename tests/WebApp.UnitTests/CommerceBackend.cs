@@ -57,6 +57,14 @@ public sealed partial class CommerceBackend
         if(path=="/api/shop-ai/10/opening"&&request.Method==HttpMethod.Post){
             if(request.Headers.Authorization?.Parameter!="alice")return new(HttpStatusCode.Forbidden);
             var question=await request.Content!.ReadFromJsonAsync<JsonElement>();BusinessGuidanceQuestions.Add(question);
+            if(question.GetProperty("field").GetString()=="voucher-entry"){
+                var confirmed=question.GetProperty("question").GetString()!.Contains("股东出资");
+                return Json(new{advice=confirmed?"已生成两条待核对分录。":"请先确认来款性质。",
+                    questions=confirmed?Array.Empty<string>():new[]{"请确认是出资还是借款。"},
+                    suggestedEntry=confirmed?new{summary="股东出资到账",lines=new[]{
+                        new{accountCode="1002",debit=1000,credit=0},new{accountCode="3101",debit=0,credit=1000}}}:null,
+                    rulesVersion="synthetic-rules",notice="隔离样例",shopCharge=0});
+            }
             return Json(new{advice="请先核对本店原单。",checks=new[]{"核对实际余额"},steps=Array.Empty<string>(),questions=Array.Empty<string>(),rules=new[]{new{id="SCOPE",title="本店核对规则",text="不能代替实际确认。",source="测试规则"}},source="RulesOnly",rulesVersion="synthetic-rules",notice="未调用模型，未产生 Token 用量。",shopCharge=0});
         }
         if(path.StartsWith("/api/shops/10/design/",StringComparison.Ordinal)){

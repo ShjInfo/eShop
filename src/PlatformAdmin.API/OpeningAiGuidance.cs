@@ -15,9 +15,26 @@ internal interface IOpeningAiContextReader
     Task<OpeningAiContext> ReadAsync(int shop,Guid actor,CancellationToken ct);
     Task<OpeningAiContext> ReadVoucherAsync(int shop,Guid actor,Guid voucher,CancellationToken ct)
         => throw new AiGuidanceException(400,"此上下文不支持凭证指导。");
+    Task<OpeningAiContext> ReadVoucherEntryAsync(int shop,Guid actor,CancellationToken ct)
+        => throw new AiGuidanceException(400,"此上下文不支持新凭证指导。");
 }
 internal sealed class OpeningAiContextReader(HostedShopRuntime runtime,IShopVoucherCorrectionControl? correctionControl=null,IShopOpeningBridgeAudit? bridgeAudit=null):IOpeningAiContextReader
 {
+    public async Task<OpeningAiContext> ReadVoucherEntryAsync(int shop,Guid actor,CancellationToken ct)
+    {
+        var catalog=await runtime.OpenAsync(shop,ct);
+        await using var db=await new ShopOperationsRepository(catalog.ConnectionString).OpenAsync(ct);
+        if(await ShopStaffAuthorization.GetRoleAsync(db,actor,ct) is not ("Owner" or "Accountant"))
+            throw new AiGuidanceException(403,"仅本店店主或会计可使用凭证录入指导。");
+        if(await ShopOperationGate.GetModeAsync(db,ct)!=ShopWriteMode.Normal)
+            throw new AiGuidanceException(409,"当前处于期初或只读状态，暂不能填制凭证。");
+        var active=await db.QueryAsync<(string Code,string Name)>(new CommandDefinition(
+            "SELECT AccountCode,Name FROM dbo.Account WHERE IsActive AND IsLeaf AND AccountCode=ANY(@codes)",
+            new {codes=VoucherEntryAiAdvice.Accounts.Keys.ToArray()},cancellationToken:ct));
+        var accounts=active.Where(account=>VoucherEntryAiAdvice.Accounts[account.Code]==account.Name)
+            .OrderBy(account=>account.Code,StringComparer.Ordinal).Select(account=>new {code=account.Code,name=account.Name});
+        return new(JsonSerializer.Serialize(new {currency="CNY",accounts}),0);
+    }
     private static string MoneyName(string kind)=>kind switch {
         "Receivable"=>"应收账款","Payable"=>"应付账款","AdvancePaid"=>"预付账款","AdvanceReceived"=>"预收账款",
         "DepositPaid"=>"已付押金","DepositReceived"=>"已收押金","AccruedExpense"=>"尚未支付费用",
@@ -140,17 +157,21 @@ internal sealed class OpeningAiGuidance(IOpeningAiContextReader reader,AiGuidanc
         GuidanceRule[] rules;
         try{rules=AiGuidanceRules.For(input.Field);}catch(ArgumentException){throw new AiGuidanceException(400,"指导字段无效。");}
         var correction=input.Field=="voucher-correction";
+        var entry=input.Field=="voucher-entry";
+        if(entry&&string.IsNullOrWhiteSpace(input.Question))throw new AiGuidanceException(400,"请描述实际发生的业务。");
         if(correction && (input.VoucherKey is null || input.VoucherKey==Guid.Empty))throw new AiGuidanceException(400,"请选择需要指导的本店原凭证。");
         if(!correction && input.VoucherKey is not null)throw new AiGuidanceException(400,"凭证标识仅用于科目更正指导。");
-        var context=correction?await reader.ReadVoucherAsync(shop,actor,input.VoucherKey!.Value,ct):await reader.ReadAsync(shop,actor,ct);
+        var context=correction?await reader.ReadVoucherAsync(shop,actor,input.VoucherKey!.Value,ct):
+            entry?await reader.ReadVoucherEntryAsync(shop,actor,ct):await reader.ReadAsync(shop,actor,ct);
         var settings=model.ReadConfig();
         if(settings is null)return Fallback(input,rules,"AI 尚未配置，以下为已发布的平台规则帮助；未调用模型，未产生 Token 用量。",context.Revision);
         if(correction)settings=settings with {MaxOutput=Math.Max(settings.MaxOutput,1000)};
+        var question=entry?VoucherEntryAiAdvice.Redact(input.Question):input.Question;
         var prompt=JsonSerializer.Serialize(new {rulesVersion=AiGuidanceRules.Version,rulesDocumentSha256=AiGuidanceRules.DocumentHash,rules,field=input.Field,
             task=correction?"先提取操作员已经明确的事实。事实充分时输出可预览的更正申请草稿，尚未独立复核不妨碍生成草稿；仅对仍缺少的事实追问。参照原非资金科目反向分录，不重复收款；申请草稿不代表复核通过或可直接入账。":null,
-            question=input.Question,currentUnsavedValue=input.CurrentValue,serverSnapshot=JsonSerializer.Deserialize<JsonElement>(context.Json)},
-            correction?new JsonSerializerOptions {Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping}:null);
-        var system=correction?CorrectionDraftPrompt:SystemPrompt;
+            question,currentUnsavedValue=entry?null:input.CurrentValue,serverSnapshot=JsonSerializer.Deserialize<JsonElement>(context.Json)},
+            correction||entry?new JsonSerializerOptions {Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping}:null);
+        var system=correction?CorrectionDraftPrompt:entry?VoucherEntryAiAdvice.Prompt:SystemPrompt;
         var bytes=Encoding.UTF8.GetByteCount(system)+Encoding.UTF8.GetByteCount(prompt)+500;
         if(bytes>24000)throw new AiGuidanceException(400,"本次上下文过长，请缩小核查范围。");
         var reserve=AiGuidanceModel.Cost(new(bytes,0,settings.MaxOutput),settings.Price);
@@ -185,6 +206,15 @@ internal sealed class OpeningAiGuidance(IOpeningAiContextReader reader,AiGuidanc
                 var draft=VoucherAiDraftValidator.Read(response.Text,context,input.Question,questions,out var draftNotice);
                 answer=answer with {SuggestedVoucher=draft,DraftNotice=draftNotice};
             }
+            if(entry)
+            {
+                var suggestion=valid&&questions.Length==0?VoucherEntryAiAdvice.Read(response.Text,context,question):null;
+                answer=answer with {
+                    SuggestedEntry=suggestion,
+                    Advice=suggestion is not null?"已生成两条待核对分录。":valid&&questions.Length>0?"请先补充尚未确认的业务事实。":"暂未生成可采用的分录，请按规则人工核对。",
+                    Notice="根据当前操作员陈述、可用科目和适用规则生成。请核对原单；未保存凭证。"
+                };
+            }
             await ledger.CompleteAsync(shop,input.RequestId,answer,valid?"Completed":"InvalidResponse",lifetime.Token);
             return answer;
         }
@@ -210,7 +240,7 @@ internal sealed class OpeningAiGuidance(IOpeningAiContextReader reader,AiGuidanc
         catch(Exception e)when(e is JsonException or InvalidOperationException or KeyNotFoundException){return false;}
     }
     private static OpeningAiAnswer Fallback(OpeningAiQuestion input,GuidanceRule[] rules,string notice,long revision)
-        =>new(input.RequestId,"RulesOnly","","","请先按平台规则核对，未确认的事项不要直接入账或启用。",[],rules,AiGuidanceRules.Version,null,0,0,$"{(input.Field=="voucher-correction"?"本凭证只读快照":$"已保存草稿 v{revision}")}。{notice}")
+        =>new(input.RequestId,"RulesOnly","","","请先按平台规则核对，未确认的事项不要直接入账或启用。",[],rules,AiGuidanceRules.Version,null,0,0,$"{(input.Field switch {"voucher-correction"=>"本凭证只读快照","voucher-entry"=>"本店填制凭证规则",_=>$"已保存草稿 v{revision}"})}。{notice}")
             {Checks=rules.Where(r=>r.Id is not ("SCOPE" or "DRAFT")).Take(3).Select(r=>r.Title).ToArray(),Steps=["展开规则依据，核对适用的条件和限制。","信息不足时先补齐原始资料，再进行人工核对。"]};
     internal static bool TryAdvice(string text,GuidanceRule[] rules,out string advice,out string[] questions,out GuidanceRule[] cited,out string[] checks,out string[] steps)
     {

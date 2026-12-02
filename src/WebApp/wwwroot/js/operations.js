@@ -100,14 +100,58 @@ document.addEventListener('submit',async event=>{
     const form=event.target.closest('[data-guidance-form]');if(!form)return;event.preventDefault();
     const dialog=form.closest('dialog'),status=dialog.querySelector('[data-guidance-status]'),button=form.querySelector('[data-guidance-send]');
     if(form._controller){form._controller.abort();return;}
+    const output=dialog.querySelector('[data-guidance-answer]');
+    const asked=form.elements.Question.value;
+    output.replaceChildren();
     const controller=new AbortController();form._controller=controller;button.textContent='■';button.setAttribute('aria-label','停止等待指导');status.textContent='正在读取本店事实并请求指导…';
     try{
         const response=await fetch(form.action,{method:'POST',body:new FormData(form),credentials:'same-origin',signal:controller.signal,headers:{Accept:'application/json'}});
         const result=await response.json();if(!response.ok)throw Error(result.detail||'指导暂时不可用，请保留问题稍后重试。');
-        form.elements.Token.value=result.token;const answer=result.answer,output=dialog.querySelector('[data-guidance-answer]');output.replaceChildren();
+        form.elements.Token.value=result.token;const answer=result.answer;
+        if(form.elements.Scene.value==='voucher-entry'&&form.elements.Question.value!==asked){
+            status.textContent='问题已修改，请重新生成建议。';return;
+        }
         function paragraph(text,style){if(!text)return;const p=document.createElement('p');p.textContent=text;if(style)p.className=style;output.append(p);}
         function list(title,items){if(!items?.length)return;const h=document.createElement('h3');h.textContent=title;const ul=document.createElement('ul');for(const text of items){const li=document.createElement('li');li.textContent=text;ul.append(li);}output.append(h,ul);}
         paragraph(answer.advice,'operation-result');list('重点核对',answer.checks);list('建议步骤',answer.steps);list('请你确认',answer.questions);paragraph(answer.notice);
+        if(form.elements.Scene.value==='voucher-entry'&&answer.suggestedEntry){
+            const suggestion=answer.suggestedEntry;
+            const target=dialog.closest('.voucher-entry')?.querySelector('form[data-shop-voucher-evidence]');
+            const accounts=JSON.parse(target?.dataset.voucherAccounts||'[]');
+            const view=suggestion.lines.map(line=>{
+                const name=accounts.find(account=>account.code===line.accountCode)?.name;
+                return `${line.accountCode} ${name||''} · ${line.debit?'借':'贷'} ${Number(line.debit||line.credit).toFixed(2)} 元`;
+            });
+            list('待核对分录',[suggestion.summary,...view]);
+            const apply=document.createElement('button');
+            apply.type='button';apply.className='workspace-button';apply.textContent='采用并填入凭证';
+            apply.onclick=()=>{
+                if(form.elements.Question.value!==asked){status.textContent='问题已修改，请重新生成建议。';return;}
+                if(suggestion.lines.some(line=>!accounts.some(account=>account.code===line.accountCode))){
+                    status.textContent='页面的可用科目已变化，请刷新后重新生成建议。';return;
+                }
+                const rows=Array.from(target?.querySelectorAll('[data-voucher-line]')||[]);
+                const fields=['summary','account','debit','credit'];
+                const entries=rows.slice(0,2).map(row=>fields.map(field=>row.querySelector(`[data-voucher-${field}]`)));
+                if(rows.length!==2||entries.some(entry=>entry.some(input=>!input))||
+                    rows.some(row=>Array.from(row.querySelectorAll('input:not([type=hidden]),textarea,[data-evidence-key]')).some(input=>input.value.trim()))||
+                    target?.querySelector('[data-evidence-voucher-open] [data-evidence-count]:not([hidden])')){
+                    status.textContent='凭证已有录入或附件，请参照建议手工填写。';return;
+                }
+                for(const [index,line] of suggestion.lines.entries()){
+                    const [summary,account,debit,credit]=entries[index];
+                    summary.value=suggestion.summary;account.value=line.accountCode;
+                    account.dispatchEvent(new Event('focusout',{bubbles:true}));
+                    debit.value=line.debit?Number(line.debit).toFixed(2):'';
+                    credit.value=line.credit?Number(line.credit).toFixed(2):'';
+                    (line.debit?debit:credit).dispatchEvent(new Event('input',{bubbles:true}));
+                }
+                const message=document.createElement('p');message.className='operation-result';message.setAttribute('role','status');
+                message.textContent='建议已填入。请核对实际资金账户、原单和分录，再按原流程办理。';
+                target.prepend(message);dialog.close();entries[0][0].focus();apply.disabled=true;
+            };
+            output.append(apply);
+        }
         if(answer.suggestedVoucher){const draft=answer.suggestedVoucher;list('待确认更正草稿',[draft.postingDate,draft.reason,draft.evidence,...draft.lines.map(x=>`${x.accountCode} · 借 ${x.debit} · 贷 ${x.credit} · ${x.summary||''}`)]);
             const edit=document.querySelector('.operation-form input[name="body.originalVoucherKey"]');
             // System fields are intentionally not in the DOM. Locate the correction form by its editable posting date.

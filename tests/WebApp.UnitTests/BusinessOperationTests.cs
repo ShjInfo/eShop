@@ -154,6 +154,29 @@ public sealed class BusinessOperationTests
         using var answer=await Post(browser,"/operations/guidance",fields);Assert.AreEqual(HttpStatusCode.OK,answer.StatusCode);Assert.HasCount(1,host.Backend.Commerce.BusinessGuidanceQuestions);Assert.AreEqual("review",host.Backend.Commerce.BusinessGuidanceQuestions[0].GetProperty("field").GetString());Assert.IsEmpty(host.Backend.Commerce.OperationWrites);
         using var changed=await browser.GetAsync("/__test/signin/bob");using var crossed=await Post(browser,"/operations/guidance",fields);Assert.IsFalse(crossed.IsSuccessStatusCode);Assert.HasCount(1,host.Backend.Commerce.BusinessGuidanceQuestions);
     }
+    [TestMethod]
+    public async Task VoucherEntryGuidanceRequiresExplicitRequestAndNeverWritesAVoucher()
+    {
+        await using var host = await WorkspaceTestHost.StartAsync();
+        using var browser = host.Browser();
+        using var login = await browser.GetAsync("/__test/signin/alice");
+        var html = await Html(browser, "/operations/work/vouchers/new");
+        Assert.Contains("AI 凭证录入建议", html);
+        Assert.IsEmpty(host.Backend.Commerce.BusinessGuidanceQuestions);
+        var fields = Fields(html, "/operations/guidance");
+        fields["Scene"] = "voucher-entry";
+        fields["Question"] = "个人账户转入公司公户1000元，计划买电脑";
+        using var answer = await Post(browser, "/operations/guidance", fields);
+        Assert.AreEqual(HttpStatusCode.OK, answer.StatusCode);
+        using var response = System.Text.Json.JsonDocument.Parse(await answer.Content.ReadAsStringAsync());
+        Assert.Contains("出资还是借款", response.RootElement.GetProperty("answer").GetProperty("questions")[0].GetString()!);
+        Assert.AreEqual("voucher-entry", host.Backend.Commerce.BusinessGuidanceQuestions.Single().GetProperty("field").GetString());
+        Assert.IsEmpty(host.Backend.Commerce.OperationWrites);
+        using var switched = await browser.GetAsync("/__test/signin/bob");
+        using var crossed = await Post(browser, "/operations/guidance", fields);
+        Assert.IsFalse(crossed.IsSuccessStatusCode);
+        Assert.HasCount(1, host.Backend.Commerce.BusinessGuidanceQuestions);
+    }
     private static async Task<string> Html(TestBrowser browser,string path){using var page=await browser.GetAsync(path);Assert.AreEqual(HttpStatusCode.OK,page.StatusCode);return WebUtility.HtmlDecode(await page.Content.ReadAsStringAsync());}
     private static Dictionary<string,string> Fields(string html,string action){var form=Regex.Matches(html,"<form\\b[^>]*>.*?</form>",RegexOptions.Singleline).Select(m=>m.Value).Single(f=>f.Contains("action=\""+action+"\""));var fields=new Dictionary<string,string>();foreach(var key in new[]{"Token","__RequestVerificationToken"})fields[key]=Regex.Match(form,"name=\""+key+"\"[^>]*value=\"([^\"]*)\"").Groups[1].Value;return fields;}
     private static Task<HttpResponseMessage> Post(TestBrowser browser,string path,Dictionary<string,string> fields)=>browser.SendAsync(new(HttpMethod.Post,"https://web.test"+path){Content=new FormUrlEncodedContent(fields)});

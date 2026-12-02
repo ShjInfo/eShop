@@ -7,12 +7,14 @@ public sealed record AiTokenUsage(long InputTokens,long CachedInputTokens,long O
 public sealed record AiPriceSnapshot(string Version,decimal InputPerMillion,decimal CachePerMillion,decimal OutputPerMillion,string Currency="CNY");
 public sealed record VoucherAiDraftLine(string AccountCode,decimal Debit,decimal Credit,string? Summary=null);
 public sealed record VoucherAiDraft(string PostingDate,string Reason,string Evidence,VoucherAiDraftLine[] Lines);
+public sealed record VoucherEntryAiSuggestion(string Summary,VoucherAiDraftLine[] Lines);
 public sealed record OpeningAiAnswer(Guid RequestId,string Source,string Provider,string Model,string Advice,string[] Questions,
     GuidanceRule[] Rules,string RulesVersion,AiTokenUsage? Usage,decimal? EstimatedCost,decimal ShopCharge,string Notice)
 {
     public string[] Checks { get; init; }=[];
     public string[] Steps { get; init; }=[];
     public VoucherAiDraft? SuggestedVoucher { get; init; }
+    public VoucherEntryAiSuggestion? SuggestedEntry { get; init; }
     public string? DraftNotice { get; init; }
 }
 public sealed record ShopAiUsageRow(Guid RequestId,string Field,string Provider,string Model,string State,DateTime CreatedAt,

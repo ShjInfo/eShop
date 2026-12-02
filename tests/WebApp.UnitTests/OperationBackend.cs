@@ -34,7 +34,11 @@ public sealed partial class CommerceBackend
             if(route=="api/shop/pos/shifts/11/summary")return Json(new{id=11,openingCash=100,expectedCash=106,revision="shift-summary-v3"});
             if(route=="api/shop/accounting/trial-balance")return Json(new{period="2026-11",isBalanced=true});
             if (route == "api/shop/accounting/accounts")
-                return Json(new[] { new { accountCode = "1001", name = "库存现金", isActive = true, isLeaf = true } });
+                return Json(new[] {
+                    new { accountCode = "1001", name = "库存现金", isActive = true, isLeaf = true },
+                    new { accountCode = "1002", name = "银行存款", isActive = true, isLeaf = true },
+                    new { accountCode = "3101", name = "实收资本", isActive = true, isLeaf = true }
+                });
             if(route=="api/shop/accounting/reports/trial-balance/export")return new(HttpStatusCode.OK){Content=new StringContent("科目,借方,贷方\n现金,6,0",System.Text.Encoding.UTF8,"text/csv")};
             return Json(Array.Empty<object>());
         }

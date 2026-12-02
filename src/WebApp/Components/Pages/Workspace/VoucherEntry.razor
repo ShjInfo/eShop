@@ -13,7 +13,14 @@
 <HeadContent><link rel="stylesheet" href="/css/voucher-entry.css?v=10" /></HeadContent>
 
 <article class="operations-business voucher-entry">
-    <header class="workspace-page-heading"><h1>填制凭证</h1><a href="/operations/work/vouchers">返回凭证列表</a></header>
+    <header class="workspace-page-heading">
+        <h1>填制凭证</h1>
+        @if (error is null && token is not null && page?.Scope is { Role: "Owner" or "Accountant" } scope)
+        {
+            <OperationAiGuidance Scope="scope" Scene="voucher-entry" />
+        }
+        <a href="/operations/work/vouchers">返回凭证列表</a>
+    </header>
     @if (error is not null)
     {
         <p role="alert" class="workspace-alert">@error</p>
