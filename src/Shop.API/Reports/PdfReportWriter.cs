@@ -21,13 +21,13 @@ internal static partial class PdfReportWriter
     }
 
     internal static void Write(Stream destination, ReportDocument report, string shopName, CancellationToken ct, string? claimCode = null,
-        string scopeLabel = "店铺")
+        string scopeLabel = "店铺", double[]? columnWeights = null, string[]? notes = null, string amountFormat = MoneyFormat)
     {
         ct.ThrowIfCancellationRequested();
         using var pdf = new PdfDocument();
         pdf.Info.Title = report.Title;
         pdf.Info.Creator = "eShop";
-        using (var layout = new ReportLayout(pdf, report, shopName, scopeLabel: scopeLabel))
+        using (var layout = new ReportLayout(pdf, report, shopName, scopeLabel: scopeLabel, columnWeights: columnWeights, amountFormat: amountFormat))
         {
             layout.StartPage();
             var index = 0;
@@ -39,6 +39,7 @@ internal static partial class PdfReportWriter
             if (index == 0)
                 layout.WriteEmpty();
             layout.WriteTotals();
+            if (notes is { Length: > 0 }) layout.WriteNotes(notes);
             if (claimCode is not null) layout.WriteClaim(claimCode);
             layout.FinishPages(ct);
         }
@@ -64,7 +65,7 @@ internal static partial class PdfReportWriter
     }
 
     private sealed class ReportLayout(PdfDocument pdf, ReportDocument report, string shopName, string[]? voucherHeader = null,
-        string scopeLabel = "店铺") : IDisposable
+        string scopeLabel = "店铺", double[]? columnWeights = null, string amountFormat = MoneyFormat) : IDisposable
     {
         private const double Margin = 36;
         private const double CellPadding = 6;
@@ -91,13 +92,13 @@ internal static partial class PdfReportWriter
             _graphics?.Dispose();
             var page = pdf.AddPage();
             page.Size = PageSize.A4;
-            page.Orientation = report.Columns.Length >= 8 ? PageOrientation.Landscape : PageOrientation.Portrait;
+            page.Orientation = report.Columns.Length >= 7 ? PageOrientation.Landscape : PageOrientation.Portrait;
             _pageWidth = page.Width.Point;
             _pageHeight = page.Height.Point;
             _contentWidth = _pageWidth - 2 * Margin;
             _widths = voucherHeader is not null
                 ? [_contentWidth * 0.39, _contentWidth * 0.25, _contentWidth * 0.18, _contentWidth * 0.18]
-                : ColumnWidths(report.Columns.Length, _contentWidth);
+                : ColumnWidths(report.Columns.Length, _contentWidth, columnWeights);
             _graphics = XGraphics.FromPdfPage(page);
             _graphics.DrawString(report.Title, _title, Navy, new XRect(Margin, 33, _contentWidth, 31), XStringFormats.CenterLeft);
             var period = report.Period.Replace("_", " 至 ", StringComparison.Ordinal);
@@ -141,7 +142,7 @@ internal static partial class PdfReportWriter
             {
                 cells[i] = values[i] switch
                 {
-                    decimal amount => [amount.ToString(MoneyFormat, CultureInfo.InvariantCulture)],
+                    decimal amount => [amount.ToString(amountFormat, CultureInfo.InvariantCulture)],
                     string text => Wrap(text, _widths[i] - 2 * CellPadding),
                     _ => [""]
                 };
@@ -184,6 +185,20 @@ internal static partial class PdfReportWriter
             EndRow(RowHeight);
         }
 
+        internal void WriteNotes(IEnumerable<string> notes)
+        {
+            _y += 9;
+            foreach (var note in notes.Prepend("附注"))
+            {
+                foreach (var line in Wrap(note, _contentWidth - 2 * CellPadding))
+                {
+                    if (_y + LineHeight > _pageHeight - FooterSpace) StartPage();
+                    DrawLine(line, Muted, Margin + CellPadding, _y, _contentWidth - 2 * CellPadding);
+                    _y += LineHeight;
+                }
+            }
+        }
+
         internal void WriteTotals()
         {
             if (report.Totals.Length == 0)
@@ -200,7 +215,7 @@ internal static partial class PdfReportWriter
             {
                 _graphics.DrawRectangle(SummaryFill, Margin, _y, _contentWidth, RowHeight);
                 DrawLine(total.Label, Ink, Margin + CellPadding, _y + CellInset, _contentWidth - 2 * CellPadding);
-                DrawLine(total.Amount.ToString(MoneyFormat, CultureInfo.InvariantCulture), Ink,
+                DrawLine(total.Amount.ToString(amountFormat, CultureInfo.InvariantCulture), Ink,
                     Margin + _contentWidth - 170, _y + CellInset, 170 - CellPadding, right: true);
                 EndRow(RowHeight);
             }
@@ -305,12 +320,13 @@ internal static partial class PdfReportWriter
 
         private bool IsAmountColumn(int index) => index >= (voucherHeader is not null ? 2 : report.Columns.Length == 8 ? 5 : 3);
 
-        private static double[] ColumnWidths(int columns, double contentWidth)
+        private static double[] ColumnWidths(int columns, double contentWidth, double[]? weights)
         {
-            double[] widths = columns switch
+            double[] widths = weights ?? columns switch
             {
                 9 => [62, 61, 113, 89, 89, 89, 89, 89, 89],
                 8 => [67, 103, 62, 123, 145, 90, 90, 90],
+                7 => [70, 150, 125, 90, 100, 88, 88],
                 6 => [67, 104, 94, 96, 109, 73],
                 5 => [80, 103, 140, 100, 100],
                 _ => [80, 95, 230, 118]

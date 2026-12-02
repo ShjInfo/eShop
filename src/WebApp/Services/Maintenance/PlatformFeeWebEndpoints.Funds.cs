@@ -9,6 +9,29 @@ namespace eShop.WebApp.Services.Maintenance;
 
 internal static partial class PlatformFeeWebEndpoints
 {
+    private static async Task<IResult> StatementsExportAsync(HttpContext http, WebWorkspaceContext workspace, WebStoreClient client)
+    {
+        if (!CanFinance(await workspace.GetAsync())) return Results.Forbid();
+        var form = http.Request.Query;
+        var month = form["month"].ToString();
+        var table = form["table"].ToString();
+        var format = form["format"].ToString();
+        if (table is not ("balance" or "profit" or "cash" or "equity" or "ledger" or "ledger-balance") || format is not ("csv" or "pdf" or "xlsx") ||
+            !DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            return Results.BadRequest("请选择会计报表和输出格式。");
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString("api/platform/fee-report/accounting/statements/export",
+            new Dictionary<string, string?> { ["month"] = month, ["table"] = table, ["format"] = format,
+                ["range"] = form["range"].ToString(), ["revision"] = form["revision"].ToString() });
+        try
+        {
+            var (content, type) = await client.MaintenanceFileAsync(query);
+            return Results.File(content, type, $"platform-{table}-{month}.{format}");
+        }
+        catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+        { return Results.Problem("报表暂不可下载，请稍后刷新。", statusCode: 503); }
+    }
+
     private static async Task<IResult> LedgerPeriodFormAsync(HttpContext http, IAntiforgery antiforgery,
         WebWorkspaceContext workspace, WebStoreClient client)
     {

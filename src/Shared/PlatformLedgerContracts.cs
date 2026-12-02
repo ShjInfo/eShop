@@ -27,3 +27,7 @@ public sealed record PlatformLedgerArchive(int Version, Guid Actor, DateTime Rec
 public sealed record PlatformLedgerPeriodEvent(int Version, string Action, Guid Actor, string Reason, Guid[] Vouchers, DateTime RecordedAt);
 public sealed record PlatformLedgerPeriod(string Month, bool Closed, int Version, DateOnly? Opening, int Drafts,
     DateOnly? PendingPrior, bool LaterClosed, decimal PendingProfit, PlatformLedgerArchive[] Archives, PlatformLedgerPeriodEvent[] Events);
+public sealed record PlatformStatementRow(string Label, decimal? Amount, decimal? Previous, decimal? PriorYear, decimal? YearToDate,
+    string? Date = null, string? Voucher = null, string? Center = null, string? Auxiliary = null);
+public sealed record PlatformStatementTable(string Key, string Title, PlatformStatementRow[] Rows);
+public sealed record PlatformStatements(string Month, string Range, string Revision, PlatformStatementTable[] Tables, string[] Notes);

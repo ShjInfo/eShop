@@ -1,0 +1,108 @@
+@page "/maintenance/platform-finance/statements"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using System.Globalization
+@using System.Text.Json
+@using eShop.PlatformBilling
+@using Microsoft.AspNetCore.WebUtilities
+@inject WebWorkspaceContext Workspace
+@inject eShop.WebApp.Services.Commerce.WebStoreClient Client
+
+<PageTitle>会计报表 | 街商汇</PageTitle>
+<section class="workspace-panel platform-finance statements-print">
+    <h2>会计报表</h2>
+    <form class="operation-form" method="get" action="@Root">
+        <label>期末月份 <input type="month" name="month" required value="@SelectedMonth" /></label>
+        <label>期间类型
+            <select name="range">
+                <option value="month" selected="@(SelectedRange == "month")">月报</option>
+                <option value="quarter" selected="@(SelectedRange == "quarter")">季报</option>
+                <option value="year" selected="@(SelectedRange == "year")">年报</option>
+            </select>
+        </label>
+        <button class="workspace-button" type="submit">查询</button>
+    </form>
+    @if (error is not null) { <p role="alert" class="workspace-alert">@error</p> }
+    @if (data is { } report)
+    {
+        <p>平台主体账套 · 人民币 · 归档 @report.Revision</p>
+        <nav class="operation-form" aria-label="会计报表切换">
+            @foreach (var item in report.Tables)
+            { <a class="workspace-button" href="@Tab(item.Key)">@item.Title</a> }
+        </nav>
+        @if ((report.Tables.FirstOrDefault(item => item.Key == Table) ?? report.Tables.FirstOrDefault()) is { } table)
+        {
+            <div class="operation-form statement-export">
+                <button class="workspace-button" type="button" onclick="window.print()">打印预览</button>
+                @foreach (var format in new[] { "pdf", "xlsx", "csv" })
+                { <a class="workspace-button" data-enhance-nav="false" href="@Export(table.Key, format)">下载 @format.ToUpperInvariant()</a> }
+            </div>
+            <h3>@table.Title</h3>
+            <div class="finance-scroll">
+                <table class="statement-report">
+                    <thead>
+                        @if (table.Key == "ledger") { <tr><th>过账日期</th><th>凭证</th><th>科目</th><th>责任中心</th><th>辅助项目</th><th>借方</th><th>贷方</th></tr> }
+                        else if (table.Key == "ledger-balance") { <tr><th>科目</th><th>期初净额</th><th>本期借方</th><th>本期贷方</th><th>期末净额</th></tr> }
+                        else { <tr><th>项目</th><th>本期</th><th>上期</th><th>上年同期</th><th>本年累计</th></tr> }
+                    </thead>
+                    <tbody>
+                        @foreach (var row in table.Rows)
+                        {
+                            @if (table.Key == "ledger")
+                            {
+                                <tr><td>@row.Date</td><td><a href="@Voucher(row)">@row.Voucher</a></td><td>@row.Label</td>
+                                    <td>@row.Center</td><td>@row.Auxiliary</td><td>@Number(row.Amount)</td><td>@Number(row.Previous)</td></tr>
+                            }
+                            else
+                            {
+                                <tr><td>@row.Label</td><td>@Number(row.Amount)</td><td>@Number(row.Previous)</td>
+                                    <td>@Number(row.PriorYear)</td><td>@Number(row.YearToDate)</td></tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <section>
+            <h3>附注</h3>
+            <ul>@foreach (var note in report.Notes) { <li>@note</li> }</ul>
+        </section>
+    }
+</section>
+
+@code {
+    private const string Root = "/maintenance/platform-finance/statements";
+    [SupplyParameterFromQuery] public string? Month { get; set; }
+    [SupplyParameterFromQuery] public string? Range { get; set; }
+    [SupplyParameterFromQuery] public string? Table { get; set; }
+    private PlatformStatements? data;
+    private string? error;
+    private string SelectedMonth => Month ?? DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    private string SelectedRange => Range ?? "month";
+    private static string Number(decimal? value) => value?.ToString("N2", CultureInfo.InvariantCulture) ?? "—";
+    private static string Voucher(PlatformStatementRow row) => QueryHelpers.AddQueryString(
+        "/maintenance/platform-finance/ledger",
+        new Dictionary<string, string?> { ["month"] = row.Date?[..7], ["view"] = "sequence", ["voucher"] = row.Voucher }) + "#original-voucher";
+    private string Tab(string table) => QueryHelpers.AddQueryString(Root, new Dictionary<string,string?>
+        { ["month"] = SelectedMonth, ["range"] = SelectedRange, ["table"] = table });
+    private string Export(string table, string format) => QueryHelpers.AddQueryString(Root + "/export", new Dictionary<string,string?>
+        { ["month"] = SelectedMonth, ["range"] = SelectedRange, ["table"] = table, ["format"] = format, ["revision"] = data?.Revision });
+
+    protected override async Task OnParametersSetAsync()
+    {
+        data = null;
+        error = null;
+        var state = await Workspace.GetAsync();
+        if (!state.IsPlatformAdmin && !state.IsPlatformFinance) { error = "当前账号没有平台财务权限。"; return; }
+        try
+        {
+            var path = QueryHelpers.AddQueryString("api/platform/fee-report/accounting/statements",
+                new Dictionary<string,string?> { ["month"] = SelectedMonth, ["range"] = SelectedRange });
+            data = (await Client.MaintenanceAsync(path))?.Deserialize<PlatformStatements>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            if (data is null) error = "会计报表暂不可用。";
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or JsonException or TaskCanceledException)
+        { error = "会计报表暂不可用，请刷新。"; }
+    }
+}
