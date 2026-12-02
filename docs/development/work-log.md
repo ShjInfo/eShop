@@ -593,3 +593,5 @@
 第二轮字体对照稿提交 `53444ff`。
 
 按用户追问补做[隶书对照](../../img/jieshanghui-tagline-clerical-comparison.png)及[源稿](../../img/jieshanghui-tagline-clerical-comparison.svg)。以华文宋体为参照，同字号比较隶书和华文隶书。目视复核整标及放大小字，校验三版仅修改上方小字字体。普通隶书横画较舒展，华文隶书转折更圆润。此次仍为预览，待字体定稿。
+
+隶书对照稿提交 `86c0a42`。
