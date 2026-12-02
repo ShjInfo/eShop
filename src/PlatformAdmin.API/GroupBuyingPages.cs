@@ -165,7 +165,7 @@ internal static class GroupBuyingPages
         .scroll{overflow:auto} button,input{font:inherit;padding:.35rem} pre{white-space:pre-wrap}
         footer{margin-top:2rem;padding-top:1rem;border-top:1px solid #ccd5d8;color:#5b6b70;font-size:.85rem}
         </style><main><h1>{{H(title)}}</h1>{{body}}</main>
-        <footer>本系统由兴城市山海经信息技术有限公司提供技术支持</footer></html>
+        <footer>本系统由街商汇信息技术（威海）有限公司提供技术支持</footer></html>
         """, "text/html; charset=utf-8", statusCode: status);
 
     private static IResult Denied() => Html("403 无权访问", """<p>当前账号无权访问此页面。</p><a href="/group-buying/login">登录或切换账号</a>""", 403);

@@ -375,7 +375,7 @@ def add_cover(doc, meta):
         ("版本", meta.get("version", "V1.0")),
         ("发布日期", meta.get("date", "")),
         ("适用平台", "街商汇"),
-        ("技术支持", "兴城市山海经信息技术有限公司"),
+        ("技术支持", "街商汇信息技术（威海）有限公司"),
         ("文档密级", "内部资料"),
     ]
     for idx, (label, value) in enumerate(labels):

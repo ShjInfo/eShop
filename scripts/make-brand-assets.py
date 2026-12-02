@@ -242,7 +242,7 @@ def brand_sheet(dark: Image.Image, light: Image.Image, mark: Image.Image) -> Ima
         d.text((980, y), body, font=font(21, False), fill=INK)
         y += 46
 
-    d.text((80, 1060), "技术支持：兴城市山海经信息技术有限公司", font=font(170 // 10, False), fill=MUTED)
+    d.text((80, 1060), "技术支持：街商汇信息技术（威海）有限公司", font=font(170 // 10, False), fill=MUTED)
     return img
 
 

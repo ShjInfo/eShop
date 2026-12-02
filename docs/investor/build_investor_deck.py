@@ -254,7 +254,7 @@ def build():
              14.5, INK, False, line=1.45)
     for i, label in enumerate(("地理优先", "店铺为本", "共享共建")):
         add_pill(s, 0.68 + i * 1.55, 5.15, 1.4, 0.38, label, GREEN_TINT, GREEN, 10.5)
-    add_text(s, 0.68, 6.45, 7.0, 0.3, "兴城市山海经信息技术有限公司  ·  技术支持", 9.5, GRAY)
+    add_text(s, 0.68, 6.45, 7.0, 0.3, "街商汇信息技术（威海）有限公司  ·  技术支持", 9.5, GRAY)
     add_text(s, 9.35, 6.45, 3.3, 0.3, "内部讨论稿 · 不构成投资承诺", 8.5, GRAY, False, PP_ALIGN.RIGHT)
     add_notes(s, "开场只讲一句话：街商汇不是又一个电商平台，而是本地商业的数字街道。先让投资人记住‘地理优先、店铺为本、共享共建’三个词。")
 
@@ -632,7 +632,7 @@ def build():
         add_text(s, x + 0.22, 2.75, 2.4, 1.6, body, 11, INK, False, line=1.5)
     add_rect(s, 0.65, 4.95, 12.0, 0.75, GREEN_TINT)
     add_text(s, 0.9, 5.12, 11.5, 0.4,
-             "技术支持：兴城市山海经信息技术有限公司 ｜ 核心成员履历与顾问名单待补充", 10.5, GREEN, True)
+             "技术支持：街商汇信息技术（威海）有限公司 ｜ 核心成员履历与顾问名单待补充", 10.5, GREEN, True)
     add_text(s, 0.65, 5.95, 12.0, 0.3,
              "融资后优先补齐：街区运营负责人、商家成功团队、支付/合规顾问。", 10, GRAY)
     add_footer(s, 15)
@@ -735,7 +735,7 @@ def build():
 
     prs.core_properties.title = "街商汇 · 投资人路演"
     prs.core_properties.subject = "本地商业的数字街道"
-    prs.core_properties.author = "兴城市山海经信息技术有限公司"
+    prs.core_properties.author = "街商汇信息技术（威海）有限公司"
     prs.core_properties.last_modified_by = "街商汇项目组"
     prs.core_properties.comments = "内部讨论稿，不构成投资承诺；财务数据为模型测算。"
 

@@ -13,7 +13,7 @@
 | 业务域名 | `jieshanghui.cn`、`m.jieshanghui.cn`、`grpc.jieshanghui.cn` | 平台站及登录、商品与订单网关、购物车 gRPC |
 | 隐私政策 | `https://jieshanghui.cn/privacy/` | [静态内审稿](../../map-mall/privacy/index.html)，应用内「设置 → 关于 → 隐私政策」 |
 | 图标 | 512 × 512 PNG | [备案图标](app-filing-icon.png)，由正式品牌图标源文件生成 |
-| 主体名称 | 兴城市山海经信息技术有限公司 | 营业执照为公司。用户确认域名实名和网站 ICP 主体均为张桃山（个人）。公司与个人主体不一致。提交 App 备案前，先向华为云备案支持确认此组合下的主体和域名办理要求。 |
+| 主体名称 | 街商汇信息技术（威海）有限公司 | 营业执照为公司。用户确认域名实名和网站 ICP 主体均为张桃山（个人）。公司与个人主体不一致。提交 App 备案前，先向华为云备案支持确认此组合下的主体和域名办理要求。 |
 
 验收包名为 `cn.jieshanghui.app.updateacceptance`，只用于本机 USB 联调。Android 将旧包和新包视为独立应用。验收确认完毕后，可按需卸载旧正式包 `com.companyname.eshop` 及旧验收包 `com.companyname.eshop.updateacceptance`，再使用新包。旧包的本地数据不会迁移，卸载前请保留所需数据。高德绑定已在新正式包通过真机验收后清理，复验结果见下文。
 

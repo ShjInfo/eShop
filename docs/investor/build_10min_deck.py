@@ -45,7 +45,7 @@ def build():
              14.5, INK, False, line=1.45)
     for i, label in enumerate(("地理优先", "店铺为本", "共享共建")):
         add_pill(s, 0.68 + i * 1.55, 5.15, 1.4, 0.38, label, GREEN_TINT, GREEN, 10.5)
-    add_text(s, 0.68, 6.45, 7.0, 0.3, "兴城市山海经信息技术有限公司  ·  技术支持", 9.5, GRAY)
+    add_text(s, 0.68, 6.45, 7.0, 0.3, "街商汇信息技术（威海）有限公司  ·  技术支持", 9.5, GRAY)
     add_text(s, 9.35, 6.45, 3.3, 0.3, "10 分钟精简版 · 不构成投资承诺", 8.5, GRAY, False, PP_ALIGN.RIGHT)
     add_notes(s, "0:00–0:30。一句话：街商汇是本地商业的数字街道，不是全国货架。")
 
@@ -335,7 +335,7 @@ def build():
 
     prs.core_properties.title = "街商汇 · 投资人路演（10 分钟精简版）"
     prs.core_properties.subject = "本地商业的数字街道"
-    prs.core_properties.author = "兴城市山海经信息技术有限公司"
+    prs.core_properties.author = "街商汇信息技术（威海）有限公司"
     prs.core_properties.last_modified_by = "街商汇项目组"
     prs.core_properties.comments = "10 分钟精简版；财务数据为模型测算，不构成投资承诺。"
     prs.save(str(OUT))

@@ -131,7 +131,7 @@
                     HorizontalTextAlignment="Center"
                     FontSize="{StaticResource LittleSize}"
                     TextColor="{StaticResource TextSecondaryColor}"
-                    Text="本系统由兴城市山海经信息技术有限公司提供技术支持" />
+                    Text="本系统由街商汇信息技术（威海）有限公司提供技术支持" />
 
             </VerticalStackLayout>
         </ScrollView>

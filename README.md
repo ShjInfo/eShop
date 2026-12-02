@@ -157,4 +157,4 @@ For a version of this app configured for deployment on Azure, please view [the e
 
 ## 技术支持
 
-本系统由兴城市山海经信息技术有限公司提供技术支持。
+本系统由街商汇信息技术（威海）有限公司提供技术支持。
