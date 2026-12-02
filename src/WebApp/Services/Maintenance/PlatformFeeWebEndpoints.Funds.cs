@@ -9,6 +9,27 @@ namespace eShop.WebApp.Services.Maintenance;
 
 internal static partial class PlatformFeeWebEndpoints
 {
+    private static async Task<IResult> SettlementCycleExportAsync(HttpContext http, WebWorkspaceContext workspace, WebStoreClient client)
+    {
+        if (!CanFinance(await workspace.GetAsync())) return Results.Forbid();
+        var query = http.Request.Query;
+        var format = query["format"].ToString();
+        var table = query["table"].ToString();
+        if (format is not ("pdf" or "xlsx" or "csv") || table is not ("balances" or "lines" or "goods" or "goods-payments"))
+            return Results.BadRequest("请选择结算报告及输出格式。");
+        var target = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString("api/platform/fee-report/accounting/settlement-cycle/export",
+            new[] { "start", "end", "kind", "shopId", "campaign", "version", "table", "format" }
+                .Where(query.ContainsKey).Select(key => new KeyValuePair<string, string?>(key, query[key].ToString())));
+        try
+        {
+            var (content, type) = await client.MaintenanceFileAsync(target);
+            return Results.File(content, type, $"platform-settlement-{table}.{format}");
+        }
+        catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+        { return Results.Problem("结算报告暂不可下载，请刷新。", statusCode: 503); }
+    }
+
     private static async Task<IResult> StatementsExportAsync(HttpContext http, WebWorkspaceContext workspace, WebStoreClient client)
     {
         if (!CanFinance(await workspace.GetAsync())) return Results.Forbid();

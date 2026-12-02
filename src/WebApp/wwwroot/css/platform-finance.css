@@ -101,6 +101,9 @@
 #headquarters-expenses { scroll-margin-block-start: 5.25rem; }
 #headquarters-expenses h4 { font-size: .875rem; }
 @media print {
+    @page settlement { size: A4 landscape; }
+    .settlement-print { page: settlement; }
+    .settlement-print :is(th, td) { overflow-wrap: anywhere; }
     body:has(.statements-print) > :not(:has(.statements-print)),
     .maintenance-shell:has(.statements-print) > :not(.operations-content),
     .maintenance-shell:has(.statements-print) .maintenance-toolbar,
@@ -114,6 +117,10 @@
     .statements-print thead { display: table-header-group; }
     .statements-print tr { break-inside: avoid; }
     .statements-print :is(th, td) { white-space: normal; }
+    .settlement-print table:has(th:nth-child(11)) td:is(:nth-child(4), :nth-child(5), :nth-child(n+9)) {
+        white-space: nowrap;
+    }
+    .settlement-print table:has(th:nth-child(11)) td:nth-child(6) { max-width: 32mm; }
     body:has(.journal-print) > :not(:has(.journal-print)),
     .maintenance-shell:has(.journal-print) > :not(.operations-content),
     .maintenance-shell:has(.journal-print) .maintenance-toolbar,

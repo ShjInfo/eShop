@@ -31,3 +31,15 @@ public sealed record PlatformStatementRow(string Label, decimal? Amount, decimal
     string? Date = null, string? Voucher = null, string? Center = null, string? Auxiliary = null);
 public sealed record PlatformStatementTable(string Key, string Title, PlatformStatementRow[] Rows);
 public sealed record PlatformStatements(string Month, string Range, string Revision, PlatformStatementTable[] Tables, string[] Notes);
+public sealed record PlatformCycleLine(string Kind, int ShopId, string Shop, string Scope, DateOnly Date,
+    DateOnly PostingDate, string Voucher, string Reference, string Action, decimal Due, decimal Adjustment, decimal Paid);
+public sealed record PlatformCycleBalance(string Kind, int ShopId, string Shop, string Scope, decimal Opening,
+    decimal Due, decimal Adjustment, decimal Paid, decimal Closing, decimal Ledger)
+{
+    public decimal Difference => Closing - Ledger;
+}
+public sealed record PlatformCycleGoods(long Campaign, int ShopId, string Shop, DateOnly Settled,
+    decimal Gross, decimal Loss, decimal Paid, decimal Outstanding, decimal Fee);
+public sealed record PlatformCycleGoodsPayment(long Campaign, int ShopId, string Reference, decimal Amount);
+public sealed record PlatformCycleReport(DateOnly Start, DateOnly End, string Version, PlatformCycleBalance[] Balances,
+    PlatformCycleLine[] Lines, PlatformCycleGoods[] Goods, PlatformCycleGoodsPayment[] GoodsPayments);

@@ -1,0 +1,142 @@
+@page "/maintenance/platform-finance/settlement-cycle"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using System.Globalization
+@using System.Text.Json
+@using eShop.PlatformBilling
+@using Microsoft.AspNetCore.WebUtilities
+@inject WebWorkspaceContext Workspace
+@inject eShop.WebApp.Services.Commerce.WebStoreClient Client
+
+<PageTitle>结算周期报告 | 街商汇</PageTitle>
+<section class="workspace-panel platform-finance statements-print settlement-print">
+    <h2>结算周期报告</h2>
+    <form class="operation-form" method="get" action="@Root">
+        <label>开始日期 <input type="date" name="start" value="@SelectedStart" required /></label>
+        <label>截止日期 <input type="date" name="end" value="@SelectedEnd" required /></label>
+        <label>业务
+            <select name="kind">
+                @foreach (var item in Kinds) { <option value="@item" selected="@(SelectedKind == item)">@Label(item)</option> }
+            </select>
+        </label>
+        <label>店铺编号 <input type="number" name="shopId" min="1" value="@ShopId" /></label>
+        <label>集采活动编号 <input type="number" name="campaign" min="1" value="@Campaign" /></label>
+        <button class="workspace-button" type="submit">查询</button>
+    </form>
+    @if (error is not null) { <p role="alert" class="workspace-alert">@error</p> }
+    @if (data is { } report)
+    {
+        <p>@Day(report.Start) 至 @Day(report.End) · @Label(SelectedKind) · 人民币 · 校验码 <span title="@report.Version">@report.Version[..12]</span></p>
+        <div class="operation-form"><button class="workspace-button" type="button" onclick="window.print()">打印预览</button></div>
+        <h3>周期结算汇总</h3>
+        <p>期末未结＝期初＋本期应结＋调整－实际收付。差异按业务日余额与截止日总账比较。</p>
+        @Exports("balances")
+        <div class="finance-scroll"><table>
+            <thead><tr><th>业务</th><th>店铺</th><th>账单月／代收原单／活动</th><th>期初未结</th><th>本期应结</th><th>调整</th><th>实际收付</th><th>期末未结</th><th>总账余额</th><th>差异</th></tr></thead>
+            <tbody>
+                @foreach (var item in report.Balances)
+                {
+                    <tr><td>@Label(item.Kind)</td><td>@item.Shop</td><td>@item.Scope</td>
+                        <td>@Money(item.Opening)</td><td>@Money(item.Due)</td><td>@Money(item.Adjustment)</td><td>@Money(item.Paid)</td>
+                        <td>@Money(item.Closing)</td><td>@Money(item.Ledger)</td><td>@Money(item.Difference)</td></tr>
+                }
+            </tbody>
+        </table></div>
+        @if (report.Balances.Length == 0) { <p>所选周期无结算余额或变动。</p> }
+        <h3>周期凭证明细</h3>
+        <p>收费账单红冲按办理日列示，凭证按原过账日核对。负的未结余额为多收或反向余额。</p>
+        @Exports("lines")
+        <div class="finance-scroll"><table>
+            <thead><tr><th>业务</th><th>店铺</th><th>来源</th><th>业务日</th><th>过账日</th><th>凭证</th><th>原单或流水</th><th>事项</th><th>应结</th><th>调整</th><th>实际收付</th></tr></thead>
+            <tbody>
+                @foreach (var item in report.Lines)
+                {
+                    <tr><td>@Label(item.Kind)</td><td>@item.Shop</td><td>@item.Scope</td><td>@Day(item.Date)</td><td>@Day(item.PostingDate)</td>
+                        <td><a href="@Voucher(item)">@item.Voucher</a></td><td>@item.Reference</td><td>@item.Action</td>
+                        <td>@Money(item.Due)</td><td>@Money(item.Adjustment)</td><td>@Money(item.Paid)</td></tr>
+                }
+            </tbody>
+        </table></div>
+        @if (SelectedKind is "all" or "groupbuy")
+        {
+            <h3>集采货款结算来源</h3>
+            <p>货款按活动结算快照列示。付款来源保存流水和金额，付款日及平台总账凭证仅适用于已入平台账的业务。</p>
+            @Exports("goods")
+            <div class="finance-scroll"><table>
+                <thead><tr><th>活动</th><th>店铺</th><th>结算日期</th><th>订单货款</th><th>损耗扣减</th><th>结算时已付</th><th>结算时待付</th><th>平台服务费</th></tr></thead>
+                <tbody>
+                    @foreach (var item in report.Goods)
+                    {
+                        <tr><td>@item.Campaign</td><td>@item.Shop</td><td>@Day(item.Settled)</td><td>@Money(item.Gross)</td>
+                            <td>@Money(item.Loss)</td><td>@Money(item.Paid)</td><td>@Money(item.Outstanding)</td><td>@Money(item.Fee)</td></tr>
+                    }
+                </tbody>
+            </table></div>
+            <h3>货款付款索引</h3>
+            @Exports("goods-payments")
+            <div class="finance-scroll"><table>
+                <thead><tr><th>活动</th><th>店铺编号</th><th>付款流水</th><th>已付款</th></tr></thead>
+                <tbody>
+                    @foreach (var item in report.GoodsPayments)
+                    { <tr><td>@item.Campaign</td><td>@item.ShopId</td><td>@item.Reference</td><td>@Money(item.Amount)</td></tr> }
+                </tbody>
+            </table></div>
+        }
+    }
+</section>
+@code {
+    private const string Root = "/maintenance/platform-finance/settlement-cycle";
+    private static readonly string[] Kinds = ["all", "fee", "held", "groupbuy"];
+    [SupplyParameterFromQuery] public string? Start { get; set; }
+    [SupplyParameterFromQuery] public string? End { get; set; }
+    [SupplyParameterFromQuery] public string? Kind { get; set; }
+    [SupplyParameterFromQuery] public string? ShopId { get; set; }
+    [SupplyParameterFromQuery] public string? Campaign { get; set; }
+    private string SelectedEnd => End ?? Day(DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).Date));
+    private string SelectedStart => Start ?? (SelectedEnd.Length == 10 ? SelectedEnd[..7] + "-01" : "");
+    private string SelectedKind => Kind ?? "all";
+    private PlatformCycleReport? data;
+    private string? error;
+    private static string Day(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string Money(decimal amount) => amount.ToString("N2", CultureInfo.InvariantCulture);
+    private static string Label(string kind) => kind switch
+    { "fee" => "商户平台收费", "held" => "商户代收待结算", "groupbuy" => "集采平台服务费", _ => "全部业务" };
+    private static string Voucher(PlatformCycleLine item) =>
+        $"/maintenance/platform-finance/ledger?month={Day(item.PostingDate)[..7]}&view=sequence&voucher={Uri.EscapeDataString(item.Voucher)}#original-voucher";
+    private Dictionary<string, string?> Filters() => new()
+    {
+        ["start"] = SelectedStart, ["end"] = SelectedEnd, ["kind"] = SelectedKind,
+        ["shopId"] = string.IsNullOrEmpty(ShopId) ? null : ShopId,
+        ["campaign"] = string.IsNullOrEmpty(Campaign) ? null : Campaign
+    };
+    private RenderFragment Exports(string table) => @<div class="operation-form">
+        @foreach (var format in new[] { "pdf", "xlsx", "csv" })
+        { <a class="workspace-button" data-enhance-nav="false" href="@ExportUrl(table, format)">下载 @format.ToUpperInvariant()</a> }
+    </div>;
+    private string ExportUrl(string table, string format)
+    {
+        var query = Filters();
+        query["version"] = data?.Version;
+        query["table"] = table;
+        query["format"] = format;
+        return QueryHelpers.AddQueryString(Root + "/export", query);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        data = null;
+        error = null;
+        var state = await Workspace.GetAsync();
+        if (!state.IsPlatformAdmin && !state.IsPlatformFinance) { error = "当前账号没有平台财务权限。"; return; }
+        try
+        {
+            data = (await Client.MaintenanceAsync(QueryHelpers.AddQueryString(
+                "api/platform/fee-report/accounting/settlement-cycle", Filters())))
+                ?.Deserialize<PlatformCycleReport>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            if (data is null) error = "结算周期报告暂不可用。";
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or JsonException or TaskCanceledException)
+        { error = "结算周期报告暂不可用，请刷新。"; }
+    }
+}

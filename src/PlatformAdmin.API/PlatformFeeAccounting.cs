@@ -33,6 +33,8 @@ internal static partial class PlatformFeeAccounting
         routes.MapGet("/accounting/ledger/period/archive/{version:int}", DownloadLedgerArchiveAsync);
         routes.MapGet("/accounting/statements", ReadStatementsAsync);
         routes.MapGet("/accounting/statements/export", ExportStatementsAsync);
+        routes.MapGet("/accounting/settlement-cycle", ReadSettlementCycleAsync);
+        routes.MapGet("/accounting/settlement-cycle/export", ExportSettlementCycleAsync);
     }
 
     private static async Task<IResult> HeaderAsync(HttpContext http, PlatformAdminRepository repository,
