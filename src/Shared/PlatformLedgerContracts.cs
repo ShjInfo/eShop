@@ -43,3 +43,9 @@ public sealed record PlatformCycleGoods(long Campaign, int ShopId, string Shop, 
 public sealed record PlatformCycleGoodsPayment(long Campaign, int ShopId, string Reference, decimal Amount);
 public sealed record PlatformCycleReport(DateOnly Start, DateOnly End, string Version, PlatformCycleBalance[] Balances,
     PlatformCycleLine[] Lines, PlatformCycleGoods[] Goods, PlatformCycleGoodsPayment[] GoodsPayments);
+
+public sealed record PlatformInvestorRow(string Section, string Label, decimal? Current,
+    decimal? Previous = null, decimal? PriorYear = null, decimal? YearToDate = null);
+public sealed record PlatformInvestorPackage(string Month, string Version, int ArchiveVersion, PlatformInvestorRow[] Rows, string[] Notes);
+public sealed record PlatformInvestorApproval(string Version, bool Confirmed);
+public sealed record PlatformInvestorRelease(string Version, DateTimeOffset ReleasedAt);

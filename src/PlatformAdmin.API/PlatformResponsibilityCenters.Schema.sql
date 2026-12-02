@@ -167,6 +167,19 @@ CREATE TABLE IF NOT EXISTS platform_finance.gl_period_event (
     UNIQUE(period,version,action)
 );
 DROP TRIGGER IF EXISTS gl_period_archive_immutable ON platform_finance.gl_period_archive;
+CREATE TABLE IF NOT EXISTS platform_finance.investor_package_release (
+    period date NOT NULL,
+    version text NOT NULL,
+    archive_version integer NOT NULL,
+    actor uuid NOT NULL,
+    released_at timestamptz NOT NULL DEFAULT now(),
+    payload text NOT NULL,
+    PRIMARY KEY(period,version),
+    FOREIGN KEY(period,archive_version) REFERENCES platform_finance.gl_period_archive(period,version)
+);
+DROP TRIGGER IF EXISTS investor_package_release_immutable ON platform_finance.investor_package_release;
+CREATE TRIGGER investor_package_release_immutable BEFORE UPDATE OR DELETE ON platform_finance.investor_package_release
+    FOR EACH ROW EXECUTE FUNCTION platform_finance.prevent_fee_voucher_change();
 CREATE TRIGGER gl_period_archive_immutable BEFORE UPDATE OR DELETE ON platform_finance.gl_period_archive
     FOR EACH ROW EXECUTE FUNCTION platform_finance.prevent_fee_voucher_change();
 DROP TRIGGER IF EXISTS gl_period_event_immutable ON platform_finance.gl_period_event;

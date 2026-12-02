@@ -72,6 +72,11 @@ internal static partial class PlatformFeeAccounting
         if (await PlatformFeeReports.FinanceActorAsync(http, repository, ct) is null) return Results.Forbid();
         var day = asOf ?? PlatformFeeReports.Today();
         if (day.Year < 2000 || day > PlatformFeeReports.Today()) return FundsError("请选择有效的往来截止日。");
+        return Results.Ok(await BuildOutstandingAsync(day, config, ct));
+    }
+
+    private static async Task<PlatformOutstandingReport> BuildOutstandingAsync(DateOnly day, IConfiguration config, CancellationToken ct)
+    {
         await using var db = new NpgsqlConnection(config.GetConnectionString("platformdb"));
         await db.OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
@@ -128,6 +133,6 @@ internal static partial class PlatformFeeAccounting
                 COALESCE(sum(credit-debit) FILTER (WHERE account_code='2202'),0) FROM ledger
             """));
         await tx.CommitAsync(ct);
-        return Results.Ok(new PlatformOutstandingReport(day, items, totals.Receivable, totals.Payable));
+        return new PlatformOutstandingReport(day, items, totals.Receivable, totals.Payable);
     }
 }

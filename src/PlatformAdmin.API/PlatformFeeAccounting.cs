@@ -35,6 +35,10 @@ internal static partial class PlatformFeeAccounting
         routes.MapGet("/accounting/statements/export", ExportStatementsAsync);
         routes.MapGet("/accounting/settlement-cycle", ReadSettlementCycleAsync);
         routes.MapGet("/accounting/settlement-cycle/export", ExportSettlementCycleAsync);
+        routes.MapGet("/accounting/investor-package", InvestorPackageAsync);
+        routes.MapGet("/accounting/investor-package/export", ExportInvestorPackageAsync);
+        routes.MapGet("/accounting/investor-package/releases", InvestorReleasesAsync);
+        routes.MapPost("/accounting/investor-package/releases", ApproveInvestorPackageAsync);
     }
 
     private static async Task<IResult> HeaderAsync(HttpContext http, PlatformAdminRepository repository,

@@ -1,0 +1,102 @@
+@page "/maintenance/platform-finance/investor-package"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using System.Globalization
+@using System.Text.Json
+@using eShop.PlatformBilling
+@inject WebWorkspaceContext Workspace
+@inject eShop.WebApp.Services.Commerce.WebStoreClient Client
+
+<PageTitle>投资人资料包 | 街商汇</PageTitle>
+<section class="workspace-panel platform-finance statements-print">
+    <h2>投资人资料包</h2>
+    <form class="operation-form" method="get" action="@Root">
+        <label>会计月份 <input type="month" name="month" value="@SelectedMonth" required /></label>
+        <button type="submit" class="workspace-button">查询</button>
+    </form>
+    @if (error is not null) { <p role="alert" class="workspace-alert">@error</p> }
+    @if (data is { } report)
+    {
+        <p>@report.Month · 内部预览 · 版本 @report.Version[..12]</p>
+        <div class="operation-form">
+            <button class="workspace-button" type="button" onclick="window.print()">打印预览</button>
+            <a class="workspace-button" href="@Export(report, "pdf")">下载 PDF</a>
+            <a class="workspace-button" href="@Export(report, "xlsx")">下载 XLSX</a>
+        </div>
+        <ul>@foreach (var note in report.Notes) { <li>@note</li> }</ul>
+        @if (canApprove && !releases.Any(item => item.Version == report.Version))
+        {
+            <form class="operation-form" method="post" action="@(Root + "/approve")">
+                <AntiforgeryToken />
+                <input type="hidden" name="Month" value="@report.Month" />
+                <input type="hidden" name="Version" value="@report.Version" />
+                <label><input type="checkbox" name="Confirmed" value="true" required /> 已核对金额、披露材料及未经审计状态</label>
+                <button class="workspace-button" type="submit">批准归档</button>
+            </form>
+        }
+        @foreach (var group in report.Rows.GroupBy(row => row.Section))
+        {
+            <h3>@group.Key</h3>
+            <div class="finance-scroll"><table>
+                <thead><tr><th>项目</th><th>本期</th><th>上期</th><th>上年同期</th><th>本年累计</th></tr></thead>
+                <tbody>
+                    @foreach (var row in group)
+                    {
+                        <tr><td>@row.Label</td><td>@Number(row.Current)</td><td>@Number(row.Previous)</td>
+                            <td>@Number(row.PriorYear)</td><td>@Number(row.YearToDate)</td></tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+    }
+    @if (releases.Length > 0)
+    {
+        <section id="approved-packages" class="operation-form">
+            <h3>已批准版本</h3>
+            @foreach (var release in releases)
+            {
+                <p>@release.ReleasedAt.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm") · @release.Version[..12]
+                    <a class="workspace-button" href="@ReleaseExport(release, "pdf")">下载 PDF</a>
+                    <a class="workspace-button" href="@ReleaseExport(release, "xlsx")">下载 XLSX</a>
+                </p>
+            }
+        </section>
+    }
+</section>
+
+@code {
+    private const string Root = "/maintenance/platform-finance/investor-package";
+    [SupplyParameterFromQuery] public string? Month { get; set; }
+    private string SelectedMonth => Month ?? DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    private string? error;
+    private PlatformInvestorPackage? data;
+    private PlatformInvestorRelease[] releases = [];
+    private bool canApprove;
+    private static string Number(decimal? value) => value?.ToString("N2", CultureInfo.InvariantCulture) ?? "—";
+    private static string Export(PlatformInvestorPackage report, string format) =>
+        $"{Root}/export?month={report.Month}&version={report.Version}&format={format}";
+    private string ReleaseExport(PlatformInvestorRelease release, string format) =>
+        $"{Root}/export?month={Uri.EscapeDataString(SelectedMonth)}&version={release.Version}&format={format}&released=true";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        data = null;
+        error = null;
+        releases = [];
+        var state = await Workspace.GetAsync();
+        if (!state.IsPlatformAdmin && !state.IsPlatformFinance) { error = "当前账号没有平台财务权限。"; return; }
+        canApprove = state.IsPlatformAdmin;
+        try
+        {
+            const string path = "api/platform/fee-report/accounting/investor-package";
+            var query = "?month=" + Uri.EscapeDataString(SelectedMonth);
+            var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            releases = (await Client.MaintenanceAsync(path + "/releases" + query))?.Deserialize<PlatformInvestorRelease[]>(json) ?? [];
+            data = (await Client.MaintenanceAsync(path + query))?.Deserialize<PlatformInvestorPackage>(json);
+            if (data is null) error = "投资人资料包暂不可用。";
+        }
+        catch (WebWorkspaceException failure) { error = failure.Message; }
+        catch (Exception failure) when (failure is HttpRequestException or JsonException or TaskCanceledException)
+        { error = "投资人资料包暂不可用，请刷新。"; }
+    }
+}

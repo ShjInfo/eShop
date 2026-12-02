@@ -9,6 +9,47 @@ namespace eShop.WebApp.Services.Maintenance;
 
 internal static partial class PlatformFeeWebEndpoints
 {
+    private static async Task<IResult> InvestorPackageExportAsync(string? month, string? version, string? format, bool? released,
+        WebWorkspaceContext workspace, WebStoreClient client)
+    {
+        if (!CanFinance(await workspace.GetAsync())) return Results.Forbid();
+        if (format is not ("pdf" or "xlsx") || version is not { Length: 64 } || !version.All(Uri.IsHexDigit) ||
+            !DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            return Results.BadRequest("请选择有效的资料包版本及格式。");
+        var target = $"api/platform/fee-report/accounting/investor-package/export?month={month}&version={version}&format={format}&released={(released == true ? "true" : "false")}";
+        try
+        {
+            var (content, type) = await client.MaintenanceFileAsync(target);
+            return Results.File(content, type, $"investor-{(released == true ? "approved" : "preview")}-{month}-{version[..12]}.{format}");
+        }
+        catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+        { return Results.Problem("投资人资料包暂不可下载，请刷新。", statusCode: 503); }
+    }
+
+    private static async Task<IResult> InvestorPackageApproveAsync(HttpContext http, IAntiforgery antiforgery,
+        WebWorkspaceContext workspace, WebStoreClient client)
+    {
+        if (!(await workspace.GetAsync()).IsPlatformAdmin) return Results.Forbid();
+        try { await antiforgery.ValidateRequestAsync(http); }
+        catch (AntiforgeryValidationException) { return Results.BadRequest("页面已过期，请刷新。"); }
+        var form = await http.Request.ReadFormAsync(http.RequestAborted);
+        var month = form["Month"].ToString();
+        var version = form["Version"].ToString();
+        if (form["Confirmed"] != "true" || version.Length != 64 || !version.All(Uri.IsHexDigit) ||
+            !DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            return Results.BadRequest("请确认金额、披露材料和未经审计状态。");
+        try
+        {
+            await client.MaintenanceAsync($"api/platform/fee-report/accounting/investor-package/releases?month={month}",
+                HttpMethod.Post, JsonSerializer.SerializeToNode(new PlatformInvestorApproval(version, true)));
+            return Results.LocalRedirect($"{FinanceRoot}/investor-package?month={month}#approved-packages");
+        }
+        catch (WebWorkspaceException error) { return Results.Problem(error.Message, statusCode: (int)error.Status); }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+        { return Results.Problem("批准结果暂不可确认，请查看已批准版本。", statusCode: 503); }
+    }
+
     private static async Task<IResult> SettlementCycleExportAsync(HttpContext http, WebWorkspaceContext workspace, WebStoreClient client)
     {
         if (!CanFinance(await workspace.GetAsync())) return Results.Forbid();
