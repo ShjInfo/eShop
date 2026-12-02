@@ -25,6 +25,7 @@ internal static partial class PlatformFeeAccounting
     private static void MapPlatformJournal(RouteGroupBuilder routes)
     {
         routes.MapGet("/accounting/journal", ReadJournalAsync);
+        routes.MapGet("/accounting/journal/export", ExportJournalAsync);
         routes.MapGet("/accounting/journal/trial", ReadJournalTrialAsync);
         routes.MapPost("/accounting/journal", SaveJournalAsync);
         routes.MapPost("/accounting/journal/{id:guid}/reverse", ReverseJournalAsync);

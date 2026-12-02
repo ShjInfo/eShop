@@ -11,8 +11,8 @@ public class AdminNavigationViewModelTests
         var finance = menu.MenuItems.Single(item => item.Key == AdminNavigationViewModel.PlatformFinanceGroupKey);
         Assert.AreSame(finance, menu.MenuItems.First());
         Assert.IsTrue(finance.IsGroupHeader);
-        CollectionAssert.AreEqual(new[] { "workbench", "books", "ledger", "statements", "settlement-cycle", "investor-package",
-                "billing", "receipts", "expenses", "reconciliation", "close" },
+        CollectionAssert.AreEqual(new[] { "workbench", "books", "journal", "ledger", "statements", "settlement-cycle", "investor-package",
+                "billing", "receipts", "expenses", "reconciliation", "close", "ledger-period" },
             finance.Children.Select(item => item.Key["platform-finance-".Length..]).ToArray());
         if (menu.IsSystemMaintenanceGroupExpanded) menu.ToggleSystemMaintenanceGroup();
         Assert.AreEqual("PlatformExpenses?financeSection=receipts", menu.Select("platform-finance-receipts")?.Route);

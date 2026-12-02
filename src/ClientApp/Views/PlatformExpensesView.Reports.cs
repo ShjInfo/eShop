@@ -365,6 +365,23 @@ public partial class PlatformExpensesView
         panel.Add(BusinessPageTypography.Section($"{report.Month} · 内部预览 · {report.Version[..12]}"));
         panel.Add(FinanceDownloads("investor-package", query + "&version=" + Uri.EscapeDataString(report.Version),
             $"investor-preview-{month}-{report.Version[..12]}"));
+        if (Shell.Current is AppShell { IsPlatformAdmin: true })
+            panel.Add(NativeDisclosureEditor(report, query, ct));
+        if (Shell.Current is AppShell { IsPlatformAdmin: true } && report.Disclosure is { Audit: not "pending" } &&
+            !archives.Any(item => item.Version == report.Version))
+            panel.Add(FinanceAction("批准归档", async () =>
+            {
+                if (!await DisplayAlertAsync("批准归档",
+                    "确认已经核对金额、重大事项和审计状态，并核实相关材料？", "确认批准", "取消") || !IsCurrent(ct)) return;
+                await RunAsync(async token =>
+                {
+                    await _service.ApproveNativeInvestorAsync(query, new(report.Version, true), token);
+                    if (!IsCurrent(token)) return;
+                    _results.Clear();
+                    await LoadNativeInvestorAsync(month, token);
+                    if (IsCurrent(token)) _status.Text = "资料包已批准归档。";
+                }, "正在批准归档…");
+            }));
         foreach (var note in report.Notes) panel.Add(BusinessPageTypography.Body(note));
         foreach (var group in report.Rows.GroupBy(row => row.Section))
         {

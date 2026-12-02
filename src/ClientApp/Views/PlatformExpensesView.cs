@@ -32,7 +32,7 @@ public partial class PlatformExpensesView : ContentPageBase, IQueryAttributable
     {
         if (!_community && query.TryGetValue("financeSection", out var value) &&
             value is string section && section is "workbench" or "books" or "billing" or "receipts" or "expenses" or "reconciliation" or "close"
-                or "ledger" or "statements" or "settlement-cycle" or "investor-package")
+                or "ledger" or "statements" or "settlement-cycle" or "investor-package" or "journal" or "ledger-period")
             SetFinanceSection(section);
     }
 
@@ -53,6 +53,8 @@ public partial class PlatformExpensesView : ContentPageBase, IQueryAttributable
         var title = section switch
         {
             "books" => "建账与期初",
+            "journal" => "记账凭证",
+            "ledger-period" => "总账关账与归档",
             "ledger" => "账簿与试算",
             "statements" => "会计报表",
             "settlement-cycle" => "结算周期报告",
@@ -220,6 +222,12 @@ public partial class PlatformExpensesView : ContentPageBase, IQueryAttributable
     {
         switch (_section)
         {
+            case "journal":
+                await LoadNativeJournalAsync(month, admin, ct);
+                break;
+            case "ledger-period":
+                await LoadNativePeriodAsync(month, admin, ct);
+                break;
             case "ledger":
             case "statements":
             case "settlement-cycle":

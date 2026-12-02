@@ -251,6 +251,7 @@ public partial class AdminNavigationViewModel : ObservableObject
         {
             AddFinance("workbench", "财务工作台", "总览");
             AddFinance("books", "建账与期初", "期初");
+            AddFinance("journal", "记账凭证", "凭证");
             AddFinance("ledger", "账簿与试算", "账簿");
             AddFinance("statements", "会计报表", "报表");
             AddFinance("settlement-cycle", "结算周期报告", "结算");
@@ -260,6 +261,7 @@ public partial class AdminNavigationViewModel : ObservableObject
             AddFinance("expenses", "支出与责任中心", "支出");
             AddFinance("reconciliation", "对账与凭证", "对账");
             AddFinance("close", "月结与账本", "月结");
+            AddFinance("ledger-period", "总账关账与归档", "关账");
         }
         void AddFinance(string section, string title, string compact) =>
             items.Add(new($"platform-finance-{section}", title, compact, PlatformFinanceGroupTitle, $"PlatformExpenses?financeSection={section}"));

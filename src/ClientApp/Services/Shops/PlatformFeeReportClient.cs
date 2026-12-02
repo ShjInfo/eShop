@@ -75,7 +75,45 @@ public sealed partial class ShopRegistrationService
     internal Task<byte[]> DownloadFinanceReportAsync(string section, string query, CancellationToken ct) =>
         SendAsync(HttpMethod.Get, $"/{section}/export{query}", null, PlatformFeeReportJson.Default.ByteArray, ct,
             AccountingRoot, readDownload: (response, token) => response.Content.ReadAsByteArrayAsync(token));
+
+    internal Task<PlatformJournalPage> ReadNativeJournalAsync(string month, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, "/journal?month=" + Uri.EscapeDataString(month), null, PlatformFeeReportJson.Default.PlatformJournalPage, ct, AccountingRoot);
+
+    internal Task SaveNativeJournalAsync(PlatformJournalInput input, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, "/journal", JsonContent.Create(input, PlatformFeeReportJson.Default.PlatformJournalInput),
+            PlatformFeeReportJson.Default.Object, ct, AccountingRoot);
+
+    internal async Task<string> RecognizeNativeJournalAsync(PlatformJournalAttachment input, CancellationToken ct)
+    {
+        var answer = await SendAsync(HttpMethod.Post, "/journal/recognize",
+            JsonContent.Create(input, PlatformFeeReportJson.Default.PlatformJournalAttachment),
+            PlatformFeeReportJson.Default.PlatformJournalRecognizedText, ct, AccountingRoot);
+        return answer.Text;
+    }
+
+    internal Task<byte[]> ReadNativeJournalFileAsync(Guid voucher, Guid? evidence, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, evidence is { } key ? $"/journal/{voucher:D}/evidence/{key:D}" : $"/journal/{voucher:D}/attachment",
+            null, PlatformFeeReportJson.Default.ByteArray, ct, AccountingRoot,
+            readDownload: (response, token) => response.Content.ReadAsByteArrayAsync(token));
+
+    internal Task<PlatformLedgerPeriod> ReadNativeLedgerPeriodAsync(string month, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, "/ledger/period?month=" + Uri.EscapeDataString(month), null,
+            PlatformFeeReportJson.Default.PlatformLedgerPeriod, ct, AccountingRoot);
+
+    internal Task ChangeNativeLedgerPeriodAsync(PlatformLedgerPeriodInput input, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, "/ledger/period", JsonContent.Create(input, PlatformFeeReportJson.Default.PlatformLedgerPeriodInput),
+            PlatformFeeReportJson.Default.Object, ct, AccountingRoot);
+
+    internal Task ApproveNativeInvestorAsync(string query, PlatformInvestorApproval input, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, "/investor-package/releases" + query, JsonContent.Create(input, PlatformFeeReportJson.Default.PlatformInvestorApproval),
+            PlatformFeeReportJson.Default.Object, ct, AccountingRoot);
+
+    internal Task SaveNativeDisclosureAsync(string query, PlatformInvestorDisclosure input, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, "/investor-package/disclosure" + query, JsonContent.Create(input, PlatformFeeReportJson.Default.PlatformInvestorDisclosure),
+            PlatformFeeReportJson.Default.Object, ct, AccountingRoot);
 }
+
+internal sealed record PlatformJournalRecognizedText(string Text);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(PlatformLedgerMonthStatus))]
@@ -96,5 +134,13 @@ public sealed partial class ShopRegistrationService
 [JsonSerializable(typeof(PlatformInvestorPackage))]
 [JsonSerializable(typeof(PlatformInvestorRelease[]))]
 [JsonSerializable(typeof(byte[]))]
+[JsonSerializable(typeof(PlatformJournalPage))]
+[JsonSerializable(typeof(PlatformJournalInput))]
+[JsonSerializable(typeof(PlatformJournalAttachment))]
+[JsonSerializable(typeof(PlatformJournalRecognizedText))]
+[JsonSerializable(typeof(PlatformLedgerPeriod))]
+[JsonSerializable(typeof(PlatformLedgerPeriodInput))]
+[JsonSerializable(typeof(PlatformInvestorApproval))]
+[JsonSerializable(typeof(PlatformInvestorDisclosure))]
 [JsonSerializable(typeof(object))]
 internal partial class PlatformFeeReportJson : JsonSerializerContext;
