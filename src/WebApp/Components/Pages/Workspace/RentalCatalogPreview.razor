@@ -1,5 +1,6 @@
 @page "/demo/rentals"
 @page "/demo/rentals/{Item}"
+@page "/demo/rentals/{Item}/{Panel}"
 @attribute [Authorize]
 @layout Layout.ServiceAgreementPreviewLayout
 @inject WebWorkspaceContext Workspace
@@ -18,7 +19,19 @@
     @if(error is not null){<p role="alert">@error</p>}
     @if(preview is {} view)
     {
-        @if(Item is null)
+        @if(Panel=="chat")
+        {
+            <nav><a href="@DetailUrl">← 返回租赁详情</a></nav>
+            <section class="rental-sheet">
+                <h1>和店主聊聊</h1>
+                <p>@shopName · @view.Title</p>
+                <p>客户 · 租金和押金分别是多少？</p>
+                <p>店主 · 租金 @Rent，押金 @Deposit。请先核对租期、交接和退押金约定。</p>
+                <p>以上为合成对话。下单后可在本单模拟双方确认私聊见证及补充协议。</p>
+                <a href="@AgreementUrl">查看并模拟确认租赁约定</a>
+            </section>
+        }
+        else if(Item is null)
         {
             <h1>租赁商品</h1>
             <div class="rental-list">
@@ -60,6 +73,7 @@
                         }
                     </dl>
                     <a class="rental-continue" href="@AgreementUrl">查看并模拟确认租赁约定</a>
+                    @if(showChat){<p><a href="@(DetailUrl+"/chat")">和店主聊聊（模拟）</a></p>}
                     <p class="rental-muted">演示使用虚构数据，无真实下单及扣款。</p>
                 </div>
             </section>
@@ -109,10 +123,12 @@
     public const string DetailUrl=ListUrl+"/audio";
     private const string ImageUrl="/images/demo-rental-audio-kit.jpg";
     [Parameter] public string? Item {get;set;}
+    [Parameter] public string? Panel {get;set;}
     private WebListingAgreementPreview? preview;
     private Guid sampleKey;
     private string? error;
     private string shopName="";
+    private bool showChat;
     private string AgreementUrl=>$"/operations/service-agreements/preview/{sampleKey:D}?from=rental-preview";
     private string Rent=>Summary("rental_fee");
     private string Deposit=>Summary("deposit");
@@ -125,7 +141,8 @@
         error=null;
         var response=Http.HttpContext?.Response;
         if(response is {HasStarted:false})response.Headers.CacheControl="private, no-store";
-        if(!Environment.IsDevelopment()||Item is not (null or "audio")||
+        showChat=RentalSimulationStore.Open(Configuration,Environment)?.Sandbox?.AlipayTest==true;
+        if(!Environment.IsDevelopment()||Item is not (null or "audio")||Panel is not (null or "chat")||Panel=="chat"&&!showChat||
             !Guid.TryParse(Configuration["ServiceAgreementPreview:SigningSimulationDraft"],out sampleKey))
         {
             Fail(404,"未开放此租赁商品预览。");

@@ -1,8 +1,10 @@
 @page "/demo/rental-orders/{Key:guid}"
+@page "/demo/rental-orders/{Key:guid}/{View}"
 @attribute [Authorize]
 @layout Layout.ServiceAgreementPreviewLayout
 @inject WebWorkspaceContext Workspace
 @inject WebStoreContext Context
+@inject WebStoreClient Store
 @inject IHttpContextAccessor Http
 @inject IConfiguration Configuration
 @inject IWebHostEnvironment Environment
@@ -12,7 +14,36 @@
 <main class="rental-preview">
     <header class="rental-bar"><a href="@RentalCatalogPreview.DetailUrl">← 返回租赁详情</a><span>隔离环境 · 模拟订单</span></header>
     @if(error is not null){<p role="alert">@error</p>}
-    @if(order is {} current)
+    @if(View=="chat"&&order is {} conversation)
+    {
+        <h1>@(actor?.Role==RentalRole.Merchant?"与客户沟通":"和店主聊聊")</h1>
+        <p><a href="@OrderUrl">返回 @conversation.Number</a> · @conversation.Agreement.Title</p>
+        <section class="rental-sheet">
+            <h2>模拟私聊 · 设备故障无法交付</h2>
+            <p>双方分别核对以下合成消息。两人均确认后，平台保存所选片段。</p>
+            @foreach(var message in RentalCancellation.Chat(conversation))
+            {
+                <p>@message</p>
+            }
+            @if(conversation.Stage==RentalSimulationStage.Paid&&conversation.HandoverChecklist is null)
+            {
+                if(conversation.Cancellation is null)
+                {
+                    @CancellationForm(conversation,RentalParticipantAction.OpenCancellationWitness,"发起片段见证")
+                }
+                else if(conversation.Cancellation is {Declined:false,Evidence:null} witness
+                       &&!witness.WitnessConfirmedBy.Contains(actor!.Subject))
+                {
+                    @CancellationForm(conversation,RentalParticipantAction.ConfirmCancellationWitness,"确认片段并同意平台保存",witness.WitnessId)
+                }
+            }
+            @if(conversation.Cancellation is {} chat)
+            {
+                <p>片段确认 @chat.WitnessConfirmedBy.Length / 2</p>
+            }
+        </section>
+    }
+    else if(order is {} current)
     {
         <h1>@current.Agreement.Title</h1>
         <p>@current.Number · @current.Agreement.Version</p>
@@ -53,7 +84,8 @@
                         {
                             @ParticipantButton(RentalParticipantAction.Pay,$"{(current.SandboxPayment?.AlipayTest==true?"确认测试付款":current.SandboxPayment is null?"模拟付款":"创建沙箱付款")} {Money((long)current.Agreement.RentCents+current.Agreement.DepositCents)}")
                         }
-                        @if(current.Stage==RentalSimulationStage.Paid&&account.Role==RentalRole.Merchant)
+                        @if(current.Stage==RentalSimulationStage.Paid&&account.Role==RentalRole.Merchant
+                            &&current.Cancellation is null or {Declined:true})
                         {
                             @ParticipantButton(RentalParticipantAction.OpenHandover,"创建交付清单")
                         }
@@ -184,6 +216,48 @@
                 </form>
             }
         </section>
+        @if(actor is {} negotiator&&current.SandboxPayment?.AlipayTest==true
+            &&(current.Stage==RentalSimulationStage.Paid&&current.HandoverChecklist is null&&negotiator.Role!=RentalRole.Reviewer
+               ||current.Cancellation is {AgreementId:not null}
+               ||current.Cancellation is not null&&negotiator.Role!=RentalRole.Reviewer))
+        {
+            <section class="rental-sheet">
+                <h2>沟通与协商退款</h2>
+                @if(negotiator.Role!=RentalRole.Reviewer)
+                {
+                    <p><a href="@ChatUrl">@(negotiator.Role==RentalRole.Merchant?"与客户沟通（模拟私聊）":"和店主聊聊（模拟私聊）")</a></p>
+                }
+                @if(current.Cancellation is {} cancellation)
+                {
+                    @if(cancellation.Evidence is {} evidence)
+                    {
+                        <p><a href="@EvidenceUrl(evidence)">下载私聊见证附件</a></p>
+                    }
+                    @if(cancellation.AgreementId is {} version)
+                    {
+                        <h3>取消与退款补充协议</h3>
+                        <p>@cancellation.AgreementText</p>
+                        <p>版本 @version · 确认 @(cancellation.AgreementConfirmedBy!.Length) / 2</p>
+                    }
+                    @if(cancellation.Declined)
+                    {
+                        <p role="status">协商未达成，继续按原协议履约。</p>
+                    }
+                    else if(current.Stage==RentalSimulationStage.Paid&&negotiator.Role!=RentalRole.Reviewer)
+                    {
+                        @if(cancellation is {Evidence:not null,AgreementId:null})
+                        {
+                            @CancellationForm(current,RentalParticipantAction.PrepareCancellationAgreement,"引用见证并生成补充协议",cancellation.WitnessId)
+                        }
+                        else if(cancellation is {AgreementId:{} proposal,AgreementConfirmedBy:{} signatures}&&!signatures.Contains(negotiator.Subject))
+                        {
+                            @CancellationForm(current,RentalParticipantAction.ConfirmCancellationAgreement,"确认这份取消与退款协议",proposal)
+                        }
+                        @CancellationForm(current,RentalParticipantAction.DeclineCancellation,"结束协商，按原协议履约",cancellation.AgreementId??cancellation.WitnessId)
+                    }
+                }
+            </section>
+        }
         <section class="rental-sheet">
             <h2>处理凭据</h2>
             <ol class="rental-checks">
@@ -237,14 +311,24 @@
 
 @code {
     [Parameter] public Guid Key {get;set;}
+    [Parameter] public string? View {get;set;}
     private RentalSimulationStore? simulation;
     private RentalSimulationOrder? order;
     private string? error;
     private string owner="";
     private int shopId;
     private RentalActor? actor;
-    private string ParticipantUrl=>$"/demo/rental-orders/{Key:D}/actions";
+    private string OrderUrl=>$"/demo/rental-orders/{Key:D}";
+    private string ChatUrl=>$"{OrderUrl}/chat";
+    private string ParticipantUrl=>$"{OrderUrl}/actions";
     private string EvidenceUrl(RentalEvidence evidence)=>$"/demo/rental-orders/{Key:D}/evidence/{evidence.Id:D}";
+
+    private RenderFragment CancellationForm(RentalSimulationOrder current,RentalParticipantAction action,string label,Guid? target=null)=>@<form method="post" action="@ParticipantUrl">
+        <AntiforgeryToken />
+        <input type="hidden" name="Revision" value="@current.Receipts.Length" />
+        @if(target is {} id){<input type="hidden" name="Checklist" value="@id" />}
+        @ParticipantButton(action,label)
+    </form>;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -253,6 +337,11 @@
         actor=null;
         if(Http.HttpContext is not {} request)return;
         request.Response.Headers.CacheControl="private, no-store";
+        if(View is not (null or "chat"))
+        {
+            Fail(404,"未找到页面。");
+            return;
+        }
         simulation=RentalSimulationStore.Open(Configuration,Environment);
         if(simulation is null)
         {
@@ -263,8 +352,18 @@
         {
             if(simulation.Accounts is {} accounts)
             {
-                actor=await RentalActor.ReadAsync(accounts,request,Context,Workspace);
+                actor=await RentalActor.ReadAsync(accounts,request,Context,Workspace,Store);
                 order=await simulation.GetParticipantOrderAsync(Key,actor,request.RequestAborted);
+                if(View=="chat"&&(actor.Role==RentalRole.Reviewer||order.SandboxPayment?.AlipayTest!=true))
+                {
+                    order=null;
+                    Fail(404,"未找到会话。");
+                }
+                return;
+            }
+            if(View=="chat")
+            {
+                Fail(404,"未找到会话。");
                 return;
             }
             var state=await Workspace.GetAsync();
@@ -317,9 +416,10 @@
         <label>@title <input type="file" name="Evidence" required accept=".png,.jpg,.jpeg,.txt" /></label>
         @ParticipantButton(action,"提交凭据")
     </form>;
-    private static string RoleLabel(RentalRole role)=>role switch
+    private string RoleLabel(RentalRole role)=>role switch
     {
-        RentalRole.Customer=>"客户",RentalRole.Merchant=>"商家",RentalRole.Reviewer=>"平台复核员",
+        RentalRole.Customer=>"客户",RentalRole.Merchant=>"商家",
+        RentalRole.Reviewer=>simulation?.Accounts?.CaptainDistrictId is not null?"小区团长 · 订单监督员":"平台复核员",
         _=>throw new ArgumentOutOfRangeException(nameof(role))
     };
     private static string Money(long cents)=>$"¥{cents/100m:0.00}";

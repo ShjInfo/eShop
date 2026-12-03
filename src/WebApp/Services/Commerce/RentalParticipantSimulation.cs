@@ -9,17 +9,20 @@ internal enum RentalRole {Customer,Merchant,Reviewer}
 internal enum RentalParticipantAction
 {
     Pay,OpenHandover,OpenReturn,OpenIssueReturn,UploadEvidence,ConfirmChecklist,RaiseDispute,
-    UploadRepairEvidence,ResolveReview,ResolveWithoutRepair,AcknowledgeRefund,RetrySandbox
+    UploadRepairEvidence,ResolveReview,ResolveWithoutRepair,AcknowledgeRefund,RetrySandbox,
+    OpenCancellationWitness,ConfirmCancellationWitness,PrepareCancellationAgreement,ConfirmCancellationAgreement,DeclineCancellation
 }
 
-internal sealed record RentalParticipants(int ShopId,string Customer,string Merchant,string Reviewer)
+internal sealed record RentalParticipants(int ShopId,string Customer,string Merchant,string Reviewer,Guid? CaptainDistrictId=null)
 {
     public static RentalParticipants? Load(IConfiguration section)
     {
         var subjects=new[]{section["Customer"],section["Merchant"],section["Reviewer"]};
         if(!int.TryParse(section["ShopId"],out var shopId)||shopId<=0||subjects.Any(string.IsNullOrWhiteSpace)
             ||subjects.Distinct(StringComparer.Ordinal).Count()!=subjects.Length)return null;
-        return new(shopId,subjects[0]!,subjects[1]!,subjects[2]!);
+        var district=section["CaptainDistrictId"];
+        if(district is null)return new(shopId,subjects[0]!,subjects[1]!,subjects[2]!);
+        return Guid.TryParse(district,out var id)&&id!=Guid.Empty?new(shopId,subjects[0]!,subjects[1]!,subjects[2]!,id):null;
     }
 
     public RentalRole? Role(string subject)=>subject==Customer?RentalRole.Customer:
@@ -29,12 +32,21 @@ internal sealed record RentalParticipants(int ShopId,string Customer,string Merc
 internal sealed record RentalActor(string Subject,RentalRole Role)
 {
     public static async Task<RentalActor> ReadAsync(RentalParticipants accounts,HttpContext http,
-        WebStoreContext context,WebWorkspaceContext workspace)
+        WebStoreContext context,WebWorkspaceContext workspace,WebStoreClient client)
     {
         var subject=context.Account().Subject;
         if(accounts.Role(subject) is not {} role)throw RentalSimulationStore.MissingOrder();
-        if(role==RentalRole.Reviewer&&!http.User.IsInRole("PlatformAdministrators"))
-            throw RentalSimulationStore.MissingOrder();
+        if(role==RentalRole.Reviewer)
+        {
+            if(accounts.CaptainDistrictId is {} district)
+            {
+                var supervision=await client.CommunityMapRulesAsync();
+                if(supervision.Actor is not {Admin:false} captain||captain.Id==Guid.Empty
+                    ||!supervision.Districts.Any(d=>d.Id==district&&d.Active&&d.CaptainId==captain.Id&&d.Shops.Contains(accounts.ShopId)))
+                    throw RentalSimulationStore.MissingOrder();
+            }
+            else if(!http.User.IsInRole("PlatformAdministrators"))throw RentalSimulationStore.MissingOrder();
+        }
         if(role==RentalRole.Merchant)
         {
             var shop=(await workspace.GetAsync()).OperationShop;
@@ -115,6 +127,13 @@ internal sealed partial class RentalSimulationStore
                 if(!Authorized(actor.Role,action))throw Forbidden("当前账号无权执行此操作。");
                 if(order.Receipts.Length!=revision)throw Rejected("订单已更新，请刷新后核对清单。");
                 var storedEvidence=Sandbox is not null&&evidence is not null?evidence with {Bytes=[]}:evidence;
+                if(action==RentalParticipantAction.ConfirmCancellationWitness&&order.Cancellation is {} cancellation
+                    &&cancellation.WitnessConfirmedBy.Length==1&&!cancellation.WitnessConfirmedBy.Contains(actor.Subject)
+                    &&CanNegotiate(order))
+                {
+                    evidence=cancellation.CreateEvidence(order);
+                    storedEvidence=evidence with {Bytes=[]};
+                }
                 updated=ApplyParticipant(order,actor,action,checklistId,storedEvidence,reason.Trim());
             }
             catch(WebWorkspaceException e)
@@ -138,7 +157,10 @@ internal sealed partial class RentalSimulationStore
             or RentalParticipantAction.AcknowledgeRefund=>role==RentalRole.Reviewer,
         RentalParticipantAction.RetrySandbox=>true,
         RentalParticipantAction.UploadEvidence or RentalParticipantAction.ConfirmChecklist
-            or RentalParticipantAction.RaiseDispute=>role is RentalRole.Customer or RentalRole.Merchant,
+            or RentalParticipantAction.RaiseDispute or RentalParticipantAction.OpenCancellationWitness
+            or RentalParticipantAction.ConfirmCancellationWitness or RentalParticipantAction.PrepareCancellationAgreement
+            or RentalParticipantAction.ConfirmCancellationAgreement or RentalParticipantAction.DeclineCancellation
+                =>role is RentalRole.Customer or RentalRole.Merchant,
         _=>false
     };
 
@@ -154,7 +176,12 @@ internal sealed partial class RentalSimulationStore
             RentalParticipantAction.Pay when order.Stage==RentalSimulationStage.Signed=>Move(order,RentalSimulationStage.Paid,
                 Receipt(order,"租金付款","模拟渠道成功回执 · 租金独立入账",order.Agreement.RentCents,actor:subject),
                 Receipt(order,"押金付款","模拟渠道成功回执 · 押金单列保管",order.Agreement.DepositCents,actor:subject)),
-            RentalParticipantAction.OpenHandover when order.Stage==RentalSimulationStage.Paid=>OpenChecklist(order,subject,false,false),
+            RentalParticipantAction.OpenHandover when order.Stage==RentalSimulationStage.Paid
+                &&order.Cancellation is null or {Declined:true}=>OpenChecklist(order,subject,false,false),
+            RentalParticipantAction.OpenCancellationWitness or RentalParticipantAction.ConfirmCancellationWitness
+                or RentalParticipantAction.PrepareCancellationAgreement or RentalParticipantAction.ConfirmCancellationAgreement
+                or RentalParticipantAction.DeclineCancellation when CanNegotiate(order)
+                =>ApplyCancellation(order,subject,action,checklistId,evidence),
             RentalParticipantAction.OpenReturn when order.Stage==RentalSimulationStage.Delivered=>OpenChecklist(order,subject,true,false),
             RentalParticipantAction.OpenIssueReturn when order.Stage==RentalSimulationStage.Delivered=>OpenChecklist(order,subject,true,true),
             RentalParticipantAction.UploadEvidence or RentalParticipantAction.UploadRepairEvidence

@@ -39,6 +39,7 @@ internal sealed record RentalSimulationOrder(Guid Key,int ShopId,string Owner,Re
     public long PersistenceVersion {get;init;}
     public RentalSandboxPayment? SandboxPayment {get;init;}
     public RentalSandboxRefund? SandboxRefund {get;init;}
+    public RentalCancellation? Cancellation {get;init;}
 }
 
 internal sealed partial class RentalSimulationStore

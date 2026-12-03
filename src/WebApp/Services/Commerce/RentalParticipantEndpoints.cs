@@ -15,7 +15,7 @@ internal static class RentalParticipantEndpoints
     {
         var group=app.MapGroup("/demo/rental-orders/{key:guid}").RequireAuthorization();
         group.MapPost("/actions",async(Guid key,HttpContext http,IAntiforgery antiforgery,IConfiguration configuration,
-            IWebHostEnvironment environment,WebStoreContext context,WebWorkspaceContext workspace)=>
+            IWebHostEnvironment environment,WebStoreContext context,WebWorkspaceContext workspace,WebStoreClient client)=>
         {
             http.Response.Headers.CacheControl="no-store";
             var store=RentalSimulationStore.Open(configuration,environment);
@@ -23,7 +23,7 @@ internal static class RentalParticipantEndpoints
             if(!http.Request.HasFormContentType)return Results.BadRequest();
             try
             {
-                var actor=await RentalActor.ReadAsync(accounts,http,context,workspace);
+                var actor=await RentalActor.ReadAsync(accounts,http,context,workspace,client);
                 await antiforgery.ValidateRequestAsync(http);
                 var form=await http.Request.ReadFormAsync(http.RequestAborted);
                 if(form["Action"].Count!=1||!Enum.TryParse<RentalParticipantAction>(form["Action"],out var action)
@@ -45,7 +45,7 @@ internal static class RentalParticipantEndpoints
         }).WithMetadata(new RequestSizeLimitAttribute(80*1024),new RequestFormLimitsAttribute {MultipartBodyLengthLimit=RentalEvidence.Limit});
 
         group.MapGet("/evidence/{id:guid}",async(Guid key,Guid id,HttpContext http,IConfiguration configuration,
-            IWebHostEnvironment environment,WebStoreContext context,WebWorkspaceContext workspace)=>
+            IWebHostEnvironment environment,WebStoreContext context,WebWorkspaceContext workspace,WebStoreClient client)=>
         {
             http.Response.Headers.CacheControl="no-store";
             http.Response.Headers.XContentTypeOptions="nosniff";
@@ -53,9 +53,12 @@ internal static class RentalParticipantEndpoints
             if(store?.Accounts is not {} accounts)return Results.NotFound();
             try
             {
-                var actor=await RentalActor.ReadAsync(accounts,http,context,workspace);
+                var actor=await RentalActor.ReadAsync(accounts,http,context,workspace,client);
                 var order=await store.GetParticipantOrderAsync(key,actor,http.RequestAborted);
                 var file=(order.HandoverChecklist?.Evidence??[]).Concat(order.ReturnChecklist?.Evidence??[]).SingleOrDefault(x=>x.Id==id);
+                if(file is null&&order.Cancellation is {Evidence:{} witness} cancellation
+                   &&witness.Id==id&&(actor.Role!=RentalRole.Reviewer||cancellation.AgreementId is not null))
+                    file=witness;
                 return file is null?Results.NotFound():Results.File(await store.EvidenceBytesAsync(key,file,http.RequestAborted),file.MediaType,file.FileName);
             }
             catch(WebWorkspaceException e){return Results.StatusCode((int)e.Status);}
