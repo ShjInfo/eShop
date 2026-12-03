@@ -4,6 +4,8 @@
 @inject WebWorkspaceContext Workspace
 @inject WebStoreClient Store
 @inject IHttpContextAccessor Http
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment Environment
 
 <PageTitle>@(preview?.Title??"服务约定预览") | 街商汇</PageTitle>
 <article class="agreement-page">
@@ -27,6 +29,7 @@
         </header>
         <nav class="agreement-tabs" aria-label="服务约定章节">
             <a href="@SectionUrl("scope")">做什么</a><a href="@SectionUrl("pricing")">怎么算</a><a href="@SectionUrl("acceptance")">怎么验收</a>
+            @if(ShowSigningSimulation){<a href="@SectionUrl("signing")">模拟签署</a>}
         </nav>
         @foreach(var (section,index) in view.Sections.Select((section,index)=>(section,index)))
         {
@@ -68,6 +71,12 @@
             <summary>查看可复制的服务约定文本</summary>
             <textarea aria-label="服务约定文本" rows="16" readonly>@view.CopyText</textarea>
         </details>
+        @if(ShowSigningSimulation)
+        {
+            <section class="agreement-card" id="signing" aria-label="模拟实名认证与签署">
+                <ServiceAgreementSigningSimulation @key="DraftKey" AgreementTitle="@view.Title" AgreementVersion="@agreementVersion" />
+            </section>
+        }
     }
 </article>
 
@@ -78,8 +87,11 @@
     private WebListingAgreementPreview? preview;
     private string? shopName;
     private string? error;
+    private string agreementVersion="";
     private string BackUrl=>$"/operations/listing-templates?draft={DraftKey:D}";
     private string SectionUrl(string section)=>$"/operations/service-agreements/preview/{DraftKey:D}#{section}";
+    private bool ShowSigningSimulation=>Environment.IsDevelopment()&&template?.Code=="S25"&&
+        Guid.TryParse(Configuration["ServiceAgreementPreview:SigningSimulationDraft"],out var sample)&&sample==DraftKey;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -106,6 +118,7 @@
             }
             var supplement=await Store.ListingAgreementAsync(shop.Id,"draft",DraftKey.ToString("D"));
             shopName=shop.Name;
+            agreementVersion=$"草稿 {draft.Revision} / 补充条款 {supplement.Revision}";
             preview=WebListingAgreementText.Create(template,draft,supplement);
         }
         catch(WebWorkspaceException e){ShowError(e.Message,(int)e.Status);}

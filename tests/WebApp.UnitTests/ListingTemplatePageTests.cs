@@ -77,6 +77,7 @@ public sealed class ListingTemplatePageTests
         Assert.Contains("凭据　双方在订单内确认",previewHtml);
         Assert.Contains($"href=\"{previewPath}#acceptance\"",previewHtml);
         Assert.DoesNotContain("保存服务约定草稿",previewHtml);
+        Assert.DoesNotContain("开始模拟签署",previewHtml);
 
         using var otherBrowser=host.Browser();
         using var otherLogin=await otherBrowser.GetAsync("/__test/signin/bob");

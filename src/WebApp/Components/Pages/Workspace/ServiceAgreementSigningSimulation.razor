@@ -1,0 +1,128 @@
+@rendermode InteractiveServer
+@attribute [Authorize]
+
+<div class="signing-demo">
+    <h2>模拟实名认证与签署</h2>
+    <p class="demo-note">此流程使用虚构会员和演示凭据。页面刷新后演示进度会清空。</p>
+    <ol class="demo-progress" aria-label="签署进度">
+        <li aria-current="@(stage==Stage.Notice?"step":null)">留存说明</li>
+        <li aria-current="@(stage is Stage.Method or Stage.FaceConsent or Stage.Verify?"step":null)">身份核验</li>
+        <li aria-current="@(stage is Stage.Sign or Stage.Complete?"step":null)">确认签署</li>
+    </ol>
+
+    @switch(stage)
+    {
+        case Stage.Start:
+            <button type="button" class="demo-primary" @onclick="()=>stage=Stage.Notice">开始模拟签署</button>
+            break;
+        case Stage.Notice:
+            <h3>实名资料与签署凭据的留存说明</h3>
+            <p class="demo-note">以下为拟定的处理方式，供这份样例演示。</p>
+            <dl class="demo-retention">
+                <div><dt>谁处理</dt><dd>街商汇负责本单记录。拟由受托实名核验机构处理核验资料，正式办理时展示机构名称和联系方式。</dd></div>
+                <div><dt>实名认证资料</dt><dd>手机号方式拟核对姓名、证件号码和已绑定手机号。用于本单签署的核验结果、方式、时间和凭据编号，拟随本单签署档案留存。平台拟只接收核验结果，不保存证件原图或人脸影像。</dd></div>
+                <div><dt>本单签署凭据</dt><dd>拟保存本单协议正文、附件、签署版本、双方确认记录及核验凭据编号，用于查阅和处理争议。交易档案拟自交易完成起保存至少三年，按适用要求处理延长留存。</dd></div>
+                <div><dt>哪里可以查阅</dt><dd>拟由签约双方在订单详情查阅协议和签署记录。可通过「账号 → 隐私与个人信息」申请查询、更正或删除，并了解依法需要继续保存的范围。</dd></div>
+            </dl>
+            <button type="button" class="demo-primary" @onclick="AcknowledgeNotice">已阅读留存说明，继续</button>
+            break;
+        case Stage.Method:
+            <h3>选择实名认证方式</h3>
+            <p>演示会员 李*（虚构）</p>
+            <div class="demo-actions">
+                <button type="button" class="demo-primary" @onclick="ChooseMobile">模拟手机号实名核验</button>
+                <button type="button" @onclick="()=>stage=Stage.FaceConsent">模拟刷脸核验</button>
+            </div>
+            break;
+        case Stage.FaceConsent:
+            <h3>单独同意处理人脸信息</h3>
+            <p>选择刷脸时，受托机构拟处理人脸影像供活体及身份比对。人脸影像属于敏感个人信息；正式办理前应展示机构的实际处理和保存规则。此演示不采集或保存人脸。</p>
+            <label class="demo-consent"><input type="checkbox" @bind="allowFace" /> 我单独同意按上述用途进行本次模拟刷脸核验</label>
+            <div class="demo-actions">
+                <button type="button" class="demo-primary" disabled="@(!allowFace)" @onclick="ConfirmFaceConsent">同意并继续刷脸核验（模拟）</button>
+                <button type="button" @onclick="ChooseMobile">改用手机号核验</button>
+            </div>
+            break;
+        case Stage.Verify:
+            <h3>完成实名认证</h3>
+            <p>核验方式　@verificationMethod</p>
+            <p class="demo-note">本页不会发送短信、开启摄像头或请求任何真实身份资料。</p>
+            <button type="button" class="demo-primary" @onclick="VerifyIdentity">完成模拟实名认证</button>
+            break;
+        case Stage.Sign:
+            <h3>实名认证已通过（模拟） · 待签署</h3>
+            <p><strong>@AgreementTitle</strong> · @AgreementVersion</p>
+            <p>请核对本页租金、押金、设备清单和验收方式，再确认签署这一版协议。</p>
+            <button type="button" class="demo-primary" @onclick="SignAgreement">确认模拟签署本协议</button>
+            break;
+        case Stage.Complete:
+            <h3 role="status">模拟签署已完成</h3>
+            <p><strong>@AgreementTitle</strong> · @AgreementVersion</p>
+            <dl class="demo-retention">
+                <div><dt>留存说明</dt><dd>@NoticeVersion · 已阅读 @noticeRead</dd></div>
+                <div><dt>单独同意</dt><dd>@(faceConsent is null?"本次未使用刷脸":"刷脸（模拟） · "+faceConsent)</dd></div>
+                <div><dt>实名认证</dt><dd>@verificationMethod · 李*（虚构） · @verified</dd></div>
+                <div><dt>确认签署</dt><dd>模拟确认 · @signed</dd></div>
+            </dl>
+            <button type="button" @onclick="Reset">重新演示</button>
+            break;
+    }
+</div>
+
+@code {
+    private const string NoticeVersion="留存说明演示 v1";
+    [Parameter] public string AgreementTitle { get; set; }="";
+    [Parameter] public string AgreementVersion { get; set; }="";
+    private Stage stage;
+    private bool allowFace;
+    private string? noticeRead,faceConsent,verified,signed;
+    private string verificationMethod="";
+
+    private void AcknowledgeNotice()
+    {
+        if(stage!=Stage.Notice)return;
+        noticeRead=TimeLabel();
+        stage=Stage.Method;
+    }
+
+    private void ChooseMobile()
+    {
+        if(stage is not (Stage.Method or Stage.FaceConsent))return;
+        allowFace=false;
+        verificationMethod="手机号三要素及验证码（模拟）";
+        stage=Stage.Verify;
+    }
+
+    private void ConfirmFaceConsent()
+    {
+        if(stage!=Stage.FaceConsent||!allowFace)return;
+        faceConsent=TimeLabel();
+        verificationMethod="刷脸核验（模拟）";
+        stage=Stage.Verify;
+    }
+
+    private void VerifyIdentity()
+    {
+        if(stage!=Stage.Verify||noticeRead is null)return;
+        verified=TimeLabel();
+        stage=Stage.Sign;
+    }
+
+    private void SignAgreement()
+    {
+        if(stage!=Stage.Sign||noticeRead is null||verified is null)return;
+        signed=TimeLabel();
+        stage=Stage.Complete;
+    }
+
+    private void Reset()
+    {
+        allowFace=false;
+        verificationMethod="";
+        noticeRead=faceConsent=verified=signed=null;
+        stage=Stage.Start;
+    }
+
+    private static string TimeLabel()=>DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm:ss");
+    private enum Stage { Start, Notice, Method, FaceConsent, Verify, Sign, Complete }
+}
