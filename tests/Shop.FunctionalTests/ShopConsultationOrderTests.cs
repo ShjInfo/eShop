@@ -88,6 +88,11 @@ public sealed partial class ShopOperationsRouteTests
             var verdict=new{workers=new[]{new{reportKey,minutes=actual,extraMinutes=0}},reason="按成交预约条款复核出席及实际时长"};
             var earned=Money(fee*actual/30);
             var refund=fee-earned;
+            await Expect(HttpMethod.Post,work+"/settle",buyer,HttpStatusCode.Conflict);
+            Assert.AreEqual(fee,await db.ExecuteScalarAsync<decimal>("SELECT PrepaidAmount FROM dbo.ShopOrder WHERE ShopOrderKey=@key",new{key}));
+            Assert.AreEqual(0,await db.ExecuteScalarAsync<int>("""
+                SELECT count(*)::int FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@key
+                """,new{key}));
             settings["Payments:Gateway:BaseUrl"]=FreeLoopbackUri().AbsoluteUri;
             var adjustment=await Read(HttpMethod.Post,$"{root}/api/crew-review/{key}",Admin,verdict);
             Assert.AreEqual(earned,adjustment.GetProperty("earnedAmount").GetDecimal());
@@ -101,6 +106,43 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual("closed",(await Read(HttpMethod.Post,adminCase+"/refund",Admin,new{refundKey})).GetProperty("state").GetString());
             TestContext.WriteLine($"CONSULT_DISPUTE\t{(absent?"no-show":"short")}\t{capacity.quoteId}\t{key}\t{receipt.PaymentKey}\t{reportKey}\t{dispute}\t{refundKey}\t{receipt.FundTransactionId}\t{actual}\t{fee:F2}\t{earned:F2}\t{refund:F2}");
         }
+
+        var fullSession=quote with{quoteId=Guid.NewGuid(),startsAt=NextStart()};
+        await Read(HttpMethod.Post,seller+"/quotes",Owner,fullSession);
+        await Expect(HttpMethod.Post,$"{root}/commerce/crew-quotes/{fullSession.quoteId}/checkout",buyer,HttpStatusCode.Conflict,
+            new{requestId=Guid.NewGuid(),expectedTotal=fee-0.01m});
+        var (fullOrder,fullKey,fullWork)=await Checkout(fullSession.quoteId);
+        await pay(fullOrder,fullKey);
+        clock.Set(fullSession.startsAt);
+        await Read(HttpMethod.Post,fullWork+"/check-in",worker);
+        clock.Set(fullSession.startsAt.AddMinutes(30));
+        await Read(HttpMethod.Post,fullWork+"/check-out",worker);
+        var fullReport=(await Read(HttpMethod.Post,fullWork+"/report",worker,
+            new{minutes=30,extraMinutes=0,note="按约完成 30 分钟咨询"})).GetProperty("reportKey").GetGuid();
+        var confirm=$"{fullWork}/reports/{fullReport}/confirm";
+        await Expect(HttpMethod.Post,confirm,Owner,HttpStatusCode.NotFound);
+        await Expect(HttpMethod.Post,fullWork+"/settle",buyer,HttpStatusCode.Conflict);
+        await Read(HttpMethod.Post,confirm,buyer);
+        for(var attempt=0;attempt<2;attempt++)
+        {
+            var settled=await Read(HttpMethod.Post,fullWork+"/settle",buyer);
+            Assert.AreEqual(fee,settled.GetProperty("earnedAmount").GetDecimal());
+            Assert.AreEqual(0m,settled.GetProperty("refundAmount").GetDecimal());
+            Assert.HasCount(0,settled.GetProperty("refunds").EnumerateArray().ToArray());
+        }
+        var fullPayment=await db.QuerySingleAsync<ServiceTestPayment>("""
+            SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,
+                o.PrepaidAmount AS Residual,a.Amount AS Earned,r.RefundKey,r.Amount,r.FundTransactionId
+            FROM dbo.ShopOrder o JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
+            JOIN dbo.AccountsReceivable a ON a.ShopOrderId=o.Id
+            LEFT JOIN dbo.ShopRefund r ON r.ShopOrderId=o.Id
+            WHERE o.ShopOrderKey=@fullKey
+            """,new{fullKey});
+        Assert.AreEqual(fee,fullPayment.Paid);
+        Assert.AreEqual(fee,fullPayment.Earned);
+        Assert.AreEqual(0m,fullPayment.Residual);
+        Assert.IsNull(fullPayment.RefundKey);
+        TestContext.WriteLine($"CONSULT_COMPLETE\t{fullSession.quoteId}\t{fullKey}\t{fullPayment.PaymentKey}\t{fullReport}\t30\t{fee:F2}\t{fullPayment.Earned:F2}\t0.00");
 
         DateTimeOffset NextStart()=>DateTimeOffset.FromUnixTimeSeconds(clock.GetUtcNow().AddMinutes(random.Next(25,46)).ToUnixTimeSeconds());
 
