@@ -31,8 +31,8 @@
         <div class="mall-product-benefits"><span class="mall-service-label">@service.Label</span></div>
         <div class="mall-product-footer">
             <span class="mall-product-note">@service.Availability</span>
-            <a class="mall-product-select mall-service-select" href="@url" aria-label="@($"查看并预约：{Product.Name}")"
-               @onclick="OnOpen" @onclick:preventDefault="OnOpen.HasDelegate">预约</a>
+            <a class="mall-product-select mall-service-select" href="@url" aria-label="@($"{service.ActionLabel??"查看并预约"}：{Product.Name}")"
+               @onclick="OnOpen" @onclick:preventDefault="OnOpen.HasDelegate">@(service.ActionLabel??"预约")</a>
         </div>
     }
     else

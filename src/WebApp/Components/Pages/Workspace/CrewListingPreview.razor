@@ -1,0 +1,215 @@
+@page "/demo/temporary-work"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@layout Layout.ServiceAgreementPreviewLayout
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment Environment
+@inject IHttpContextAccessor Http
+
+<PageTitle>临时装卸 | 街商汇</PageTitle>
+@if (!enabled)
+{
+    <p>未开放临时用工预览。</p>
+}
+else
+{
+    <div class="crew-preview">
+        <header class="crew-header">
+            <div><img src="/images/logo-header.png" alt="街商汇" /><span>临时用工</span></div>
+            <span class="muted">隔离演示 · 布局预览</span>
+        </header>
+        <nav class="crew-nav" aria-label="预览页面">
+            <button type="button" aria-current="@Current(Page.Seller)" @onclick="Edit">店铺上架</button>
+            <button type="button" aria-current="@Current(Page.Catalog)" @onclick="() => Show(Page.Catalog)">商汇列表</button>
+            <button type="button" aria-current="@Current(Page.Detail)" @onclick="() => Show(Page.Detail)">商品详情</button>
+        </nav>
+
+        @if (page == Page.Seller)
+        {
+            <header class="page-heading">
+                <h1>编辑临时装卸商品</h1>
+                <p class="muted">@ShopName · S05 临时装卸</p>
+            </header>
+            <div class="crew-columns">
+                <div class="editor">
+                    <section class="panel">
+                        <h2>商品信息</h2>
+                        <label>商品名称<input maxlength="60" @bind="title" @bind:event="oninput" /></label>
+                        <label>作业范围<textarea maxlength="300" rows="3" @bind="scope" @bind:event="oninput"></textarea></label>
+                        <div class="cover-field">
+                            <a href="@CoverUrl" target="_blank" rel="noopener"><img src="@CoverUrl" alt="查看商品主图" /></a>
+                            <div><strong>商品图集</strong><p class="muted">样例主图 · 用于商汇方卡和商品详情</p></div>
+                        </div>
+                    </section>
+                    <section class="panel">
+                        <h2>作业安排</h2>
+                        <label>作业地点<input maxlength="100" @bind="location" /></label>
+                        <div class="crew-fields">
+                            <label>拟开工时间（北京时间）<input type="datetime-local" @bind="start" /></label>
+                            <div class="fixed-field"><span>安排人数</span><strong>2 人</strong><span class="muted">报价时逐人分配档期</span></div>
+                        </div>
+                    </section>
+                    <section class="panel">
+                        <h2>工时与计价</h2>
+                        <div class="crew-fields">
+                            <label>每人工时单价（元）<input type="number" min="1" max="10000" step="0.01" @bind="rate" /></label>
+                            <label>每人预付时长上限（分钟）<input type="number" min="30" max="480" step="1" @bind="minutes" /></label>
+                        </div>
+                        <p class="muted">两人分别记录有效工时。超出预付上限时，先由客户确认加项。</p>
+                    </section>
+                </div>
+                <aside>
+                    <section class="panel">
+                        <h2>报价核对</h2>
+                        <dl>
+                            <div><dt>服务人数</dt><dd>2 人</dd></div>
+                            <div><dt>人工时单价</dt><dd>@(RateValid ? Money(rate!.Value) : "待填写")</dd></div>
+                            <div><dt>每人预付上限</dt><dd>@(MinutesValid ? Duration(minutes!.Value) : "待填写")</dd></div>
+                            <div><dt>合计预付上限</dt><dd>@(MinutesValid ? CrewTime(minutes!.Value) : "待填写")</dd></div>
+                            <div class="total"><dt>参考预付款</dt><dd>@(RateValid && MinutesValid ? Money(Estimate(rate!.Value, minutes!.Value)) : "待核对")</dd></div>
+                        </dl>
+                        <p class="muted">客户确认本单的人员、地点、档期和金额后，形成成交报价。</p>
+                    </section>
+                    <section class="panel">
+                        <h2>商汇方卡预览</h2>
+                        <div class="card-preview">
+                            <MallProductCard Product="@DraftCard" Service="@ServiceCard" PreviewOnly="true" PricePending="@(!RateValid)" />
+                        </div>
+                    </section>
+                </aside>
+            </div>
+            <div class="editor-actions">
+                @if (error is not null)
+                {
+                    <p role="alert">@error</p>
+                }
+                <button type="button" @onclick="() => Show(Page.Catalog)">取消</button>
+                <button type="button" class="primary" @onclick="SavePreview">应用到商品预览</button>
+            </div>
+        }
+        else if (page == Page.Catalog)
+        {
+            <h1>商汇商品列表</h1>
+            @if (notice is not null){<p class="notice" role="status">@notice</p>}
+            <div class="mall-results">
+                <div class="store-products">
+                    <MallProductCard Product="@PublishedCard" Service="@ServiceCard" OnOpen="() => Show(Page.Detail)" />
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="crew-columns">
+                <section class="panel">
+                    <p class="muted">临时用工 · 双人装卸</p>
+                    <h1>@listing.Title</h1>
+                    <p class="muted">@ShopName</p>
+                    <figure class="detail-photo">
+                        <img src="@CoverUrl" alt="两名装卸人员在仓库作业的示意图" />
+                        <figcaption class="muted">作业场景示意</figcaption>
+                    </figure>
+                    <h2>作业范围</h2>
+                    <p>@listing.Scope</p>
+                    <dl>
+                        <div><dt>作业地点</dt><dd>@listing.Location</dd></div>
+                        <div><dt>拟开工时间</dt><dd>@listing.Start.ToString("M 月 d 日 HH:mm") · 北京时间</dd></div>
+                    </dl>
+                </section>
+                <aside>
+                    <section class="panel">
+                        <h2>计价与预付</h2>
+                        <dl>
+                            <div><dt>服务人员</dt><dd>2 人</dd></div>
+                            <div><dt>参考单价</dt><dd>@Money(listing.Rate)／人工时</dd></div>
+                            <div><dt>预付工时上限</dt><dd>每人 @Duration(listing.Minutes)，合计 @CrewTime(listing.Minutes)</dd></div>
+                            <div class="total"><dt>参考预付款</dt><dd>@Money(Estimate(listing.Rate, listing.Minutes))</dd></div>
+                        </dl>
+                        <p class="muted">本单金额以客户确认的报价为准。</p>
+                    </section>
+                    <section class="panel">
+                        <h2>交付与售后</h2>
+                        <dl>
+                            <div><dt>工时确认</dt><dd>逐人签到签退，扣除休息，客户逐人核对有效工时。</dd></div>
+                            <div><dt>超额或缺员</dt><dd>超出时先确认加项，缺员对应工时按零记录。</dd></div>
+                            <div><dt>差额与争议</dt><dd>预付差额原路退回。有工时异议时暂停结算，复核后处理。</dd></div>
+                        </dl>
+                    </section>
+                </aside>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+    private const string ShopName = "街商汇装卸服务店（演示）";
+    private const string CoverUrl = "/images/demo-temporary-loading.png";
+    private enum Page { Seller, Catalog, Detail }
+    private sealed record Listing(string Title, string Scope, string Location, DateTime Start, decimal Rate, int Minutes);
+    private Listing listing = new("双人临时装卸", "卸下普通纸箱并搬到指定堆放区。作业前核对件数、楼层及通道条件。",
+        "滨河仓储区一号装卸口（演示）", new(2026, 12, 8, 9, 0, 0), 50m, 240);
+    private Page page;
+    private bool enabled;
+    private string title = "", scope = "", location = "";
+    private string? notice, error;
+    private DateTime? start;
+    private decimal? rate;
+    private int? minutes;
+    private bool RateValid => rate is decimal amount && amount is >= 1 and <= 10000 && decimal.Round(amount, 2) == amount;
+    private bool MinutesValid => minutes is >= 30 and <= 480;
+    private WebMallProduct PublishedCard => new(0, 0, listing.Title, listing.Rate, "CNY", false);
+    private WebMallProduct DraftCard => PublishedCard with { Name = string.IsNullOrWhiteSpace(title) ? "商品名称待填" : title.Trim(), Price = rate.GetValueOrDefault() };
+    private static readonly MallServiceCardPresentation ServiceCard = new("/demo/temporary-work?view=detail", "/ 人工时",
+        "临时装卸 · 2 人", "先核对报价", CoverUrl, "查看详情");
+
+    protected override void OnInitialized()
+    {
+        enabled = Environment.IsDevelopment() && Configuration.GetValue<bool>("ServiceAgreementPreview:CrewEnabled");
+        if (!enabled)
+        {
+            if (Http.HttpContext?.Response is { HasStarted: false } response) response.StatusCode = 404;
+            return;
+        }
+        if (View == "seller") Edit();
+        else Show(View == "detail" ? Page.Detail : Page.Catalog);
+    }
+
+    private string? Current(Page target) => target == page ? "page" : null;
+    private static string Money(decimal amount) => $"¥{amount:0.00}";
+    private static string Duration(int value) => value % 60 == 0 ? $"{value / 60} 小时" : $"{value} 分钟";
+    private static string CrewTime(int perWorkerMinutes) => perWorkerMinutes * 2 % 60 == 0
+        ? $"{perWorkerMinutes * 2 / 60} 人工时"
+        : $"{perWorkerMinutes * 2} 人工分钟";
+    private static decimal Estimate(decimal hourlyRate, int perWorkerMinutes) =>
+        2 * decimal.Round(hourlyRate * perWorkerMinutes / 60, 2, MidpointRounding.AwayFromZero);
+
+    private void Show(Page target)
+    {
+        page = target;
+        error = null;
+    }
+
+    private void Edit()
+    {
+        (title, scope, location, start, rate, minutes) = (listing.Title, listing.Scope, listing.Location, listing.Start, listing.Rate, listing.Minutes);
+        notice = null;
+        Show(Page.Seller);
+    }
+
+    private void SavePreview()
+    {
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(scope) || string.IsNullOrWhiteSpace(location) || start is null)
+        {
+            error = "请填写商品名称、作业范围、地点和拟开工时间。";
+            return;
+        }
+        if (!RateValid || !MinutesValid)
+        {
+            error = "每人工时单价应在 1–10000 元之间，每人预付时长应在 30–480 分钟之间。";
+            return;
+        }
+        listing = new(title.Trim(), scope.Trim(), location.Trim(), start.Value, rate!.Value, minutes!.Value);
+        notice = "已将编辑内容应用到本次商品预览。";
+        Show(Page.Catalog);
+    }
+}
