@@ -59,6 +59,7 @@
 | WK-20261203-14 | G05–G07 专项实物及服务类续验 | 进行中，未上架 | `4a8c64a`。G05–G07 后台实测通过，累计 17/35。S01–S18 待逐类实测。[验收记录](../reviews/WK-20261203-14-specialized-physical-orders-verification.md) |
 | WK-20261203-15 | 商品发布到售后的随机自动化验收 | 进行中，未上架 | `63968ce`。17 类按两组种子复测，34 项通过。S01–S18 仍待服务交易验收。[验收记录](../reviews/WK-20261203-15-random-commerce-acceptance.md) |
 | WK-20261203-16 | S01 跑腿交接、取消及退件退款 | 进行中，未上架 | `9b6bae2`。S01 两组样单通过，累计 18/35，待 S02–S18。[验收记录](../reviews/WK-20261203-16-courier-random-acceptance.md) |
+| WK-20261203-17 | S02 上门保洁套餐、档期及差额退款 | 进行中，未上架 | `1f9bc05`。两组样单通过，累计 19/35。S03–S18 待逐类验收。[验收记录](../reviews/WK-20261203-17-cleaning-random-acceptance.md) |
 
 ## WK-20261201-01
 
