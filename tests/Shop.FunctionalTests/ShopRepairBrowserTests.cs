@@ -43,6 +43,61 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
         }
 
+        var artifacts = await RunCommerceBrowserAsync(api, actors, "appliance-repair-live.cjs", new Dictionary<string, string>
+        {
+            ["REPAIR_FIXTURE_NORMAL_QUOTE"] = normalQuote.ToString("D"),
+            ["REPAIR_FIXTURE_DISPUTE_QUOTE"] = disputeQuote.ToString("D")
+        });
+        using var journeys = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(artifacts, "browser-orders.json"), Ct));
+        var normal = await CheckAsync(journeys.RootElement.GetProperty("normal"), 80m, 0m, 0m);
+        var disputed = await CheckAsync(journeys.RootElement.GetProperty("disputed"), 160m, 20m, 80m);
+        var caseState = await db.QuerySingleAsync<Guid>("""
+            SELECT d.Id FROM dbo.HostedOrderDispute d JOIN dbo.ShopOrder o ON o.Id=d.OrderId
+            WHERE o.ShopOrderKey=@key AND d.RefundKey IS NOT NULL
+            """, new { key = disputed[0].OrderKey });
+        var audit = new { normalQuote, disputeQuote, caseState, normal, disputed };
+        var json = JsonSerializer.Serialize(audit, new JsonSerializerOptions { WriteIndented = true });
+        await File.WriteAllTextAsync(Path.Combine(artifacts, "payment-receipts.json"), json, Ct);
+        TestContext.WriteLine(json);
+
+        async Task<ServiceTestPayment[]> CheckAsync(JsonElement journey, decimal extraPaid, decimal mainRefund, decimal extraRefund)
+        {
+            var mainKey = journey.GetProperty("main").GetGuid();
+            var extraKey = journey.GetProperty("extra").GetGuid();
+            var rows = (await db.QueryAsync<ServiceTestPayment>("""
+                SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
+                    a.Amount AS Earned,r.RefundKey,r.Amount,r.FundTransactionId
+                FROM dbo.ShopOrder o JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
+                JOIN dbo.AccountsReceivable a ON a.ShopOrderId=o.Id
+                LEFT JOIN dbo.ShopRefund r ON r.ShopOrderId=o.Id
+                WHERE o.ShopOrderKey IN (@mainKey,@extraKey) AND o.DeliveryStatus=2
+                """, new { mainKey, extraKey })).ToDictionary(x => x.OrderKey);
+            Assert.HasCount(2, rows);
+            var main = rows[mainKey];
+            var extra = rows[extraKey];
+            await CheckPaymentAsync(main, 200m, mainRefund);
+            await CheckPaymentAsync(extra, extraPaid, extraRefund);
+            return [main, extra];
+        }
+
+        async Task CheckPaymentAsync(ServiceTestPayment payment, decimal paid, decimal refund)
+        {
+            Assert.AreEqual(paid, payment.Paid);
+            Assert.AreEqual(paid - refund, payment.Earned);
+            Assert.AreEqual(0m, payment.Residual);
+            Assert.AreEqual(refund, payment.Amount ?? 0);
+            if (refund > 0)
+            {
+                Assert.IsNotNull(payment.RefundKey);
+                Assert.IsNotNull(payment.FundTransactionId);
+            }
+            await VerifyGatewayRefundAsync(gateway, payment.PaymentKey, payment.OrderKey, refund);
+        }
+    }
+
+    private async Task<string> RunCommerceBrowserAsync(HttpClient api, Dictionary<string, RepairBrowserActor> actors,
+        string script, Dictionary<string, string> inputs, Action<string>? poll = null)
+    {
         var web = FreeLoopbackUri();
         var bootstrap = Guid.NewGuid().ToString("N");
         var artifacts = Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS")
@@ -79,17 +134,22 @@ public sealed partial class ShopOperationsRouteTests
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 WorkingDirectory = repo
             };
-            nodeStart.ArgumentList.Add(Path.Combine(repo, "tests", "WebApp.UnitTests", "appliance-repair-live.cjs"));
+            nodeStart.ArgumentList.Add(Path.Combine(repo, "tests", "WebApp.UnitTests", script));
             nodeStart.Environment["REPAIR_FIXTURE_WEB"] = web.AbsoluteUri;
             nodeStart.Environment["REPAIR_FIXTURE_BOOTSTRAP"] = bootstrap;
-            nodeStart.Environment["REPAIR_FIXTURE_NORMAL_QUOTE"] = normalQuote.ToString("D");
-            nodeStart.Environment["REPAIR_FIXTURE_DISPUTE_QUOTE"] = disputeQuote.ToString("D");
+            foreach (var (name, value) in inputs) nodeStart.Environment[name] = value;
             using var browser = Process.Start(nodeStart)!;
             try
             {
                 var output = browser.StandardOutput.ReadToEndAsync(Ct);
                 var errors = browser.StandardError.ReadToEndAsync(Ct);
-                await browser.WaitForExitAsync(Ct);
+                var exit = browser.WaitForExitAsync(Ct);
+                while (poll is not null && !exit.IsCompleted)
+                {
+                    poll(artifacts);
+                    await Task.WhenAny(exit, Task.Delay(100, Ct));
+                }
+                await exit;
                 TestContext.WriteLine(await output);
                 Assert.AreEqual(0, browser.ExitCode, await errors);
             }
@@ -98,17 +158,7 @@ public sealed partial class ShopOperationsRouteTests
                 if (!browser.HasExited) browser.Kill(entireProcessTree: true);
             }
 
-            using var journeys = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(artifacts, "browser-orders.json"), Ct));
-            var normal = await CheckAsync(journeys.RootElement.GetProperty("normal"), 80m, 0m, 0m);
-            var disputed = await CheckAsync(journeys.RootElement.GetProperty("disputed"), 160m, 20m, 80m);
-            var caseState = await db.QuerySingleAsync<Guid>("""
-                SELECT d.Id FROM dbo.HostedOrderDispute d JOIN dbo.ShopOrder o ON o.Id=d.OrderId
-                WHERE o.ShopOrderKey=@key AND d.RefundKey IS NOT NULL
-                """, new { key = disputed[0].OrderKey });
-            var audit = new { normalQuote, disputeQuote, caseState, normal, disputed };
-            var json = JsonSerializer.Serialize(audit, new JsonSerializerOptions { WriteIndented = true });
-            await File.WriteAllTextAsync(Path.Combine(artifacts, "payment-receipts.json"), json, Ct);
-            TestContext.WriteLine(json);
+            return artifacts;
         }
         finally
         {
@@ -116,38 +166,5 @@ public sealed partial class ShopOperationsRouteTests
             await webProcess.WaitForExitAsync(CancellationToken.None);
         }
 
-        async Task<ServiceTestPayment[]> CheckAsync(JsonElement journey, decimal extraPaid, decimal mainRefund, decimal extraRefund)
-        {
-            var mainKey = journey.GetProperty("main").GetGuid();
-            var extraKey = journey.GetProperty("extra").GetGuid();
-            var rows = (await db.QueryAsync<ServiceTestPayment>("""
-                SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
-                    a.Amount AS Earned,r.RefundKey,r.Amount,r.FundTransactionId
-                FROM dbo.ShopOrder o JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
-                JOIN dbo.AccountsReceivable a ON a.ShopOrderId=o.Id
-                LEFT JOIN dbo.ShopRefund r ON r.ShopOrderId=o.Id
-                WHERE o.ShopOrderKey IN (@mainKey,@extraKey) AND o.DeliveryStatus=2
-                """, new { mainKey, extraKey })).ToDictionary(x => x.OrderKey);
-            Assert.HasCount(2, rows);
-            var main = rows[mainKey];
-            var extra = rows[extraKey];
-            await CheckPaymentAsync(main, 200m, mainRefund);
-            await CheckPaymentAsync(extra, extraPaid, extraRefund);
-            return [main, extra];
-        }
-
-        async Task CheckPaymentAsync(ServiceTestPayment payment, decimal paid, decimal refund)
-        {
-            Assert.AreEqual(paid, payment.Paid);
-            Assert.AreEqual(paid - refund, payment.Earned);
-            Assert.AreEqual(0m, payment.Residual);
-            Assert.AreEqual(refund, payment.Amount ?? 0);
-            if (refund > 0)
-            {
-                Assert.IsNotNull(payment.RefundKey);
-                Assert.IsNotNull(payment.FundTransactionId);
-            }
-            await VerifyGatewayRefundAsync(gateway, payment.PaymentKey, payment.OrderKey, refund);
-        }
     }
 }

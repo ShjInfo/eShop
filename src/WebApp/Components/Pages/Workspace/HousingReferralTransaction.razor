@@ -1,0 +1,374 @@
+@page "/demo/housing-referral/transaction"
+@using System.Text.Json
+@using Microsoft.AspNetCore.DataProtection
+@attribute [Authorize]
+@layout Layout.ServiceAgreementPreviewLayout
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment Environment
+@inject IHttpContextAccessor Http
+@inject WebStoreClient Store
+@inject NavigationManager Navigation
+@inject IDataProtectionProvider Protection
+
+<PageTitle>住宅租房中介订单</PageTitle>
+<div class="referral-transaction">
+    <a href="@($"/demo/housing-referral?quote={QuoteId:D}")">返回商汇</a>
+    <h1>住宅租房中介 · @DeskCaption</h1>
+    @if (message is not null) { <p class="workspace-alert" role="alert">@message</p> }
+    @if (offer is not null || permission is not null || document is not null || dispute is not null)
+    {
+        <EditForm Model="Input!" FormName="housing-referral-order" OnSubmit="SubmitAsync">
+            <input type="hidden" name="Input.RequestId" value="@Input!.RequestId" />
+            @if (paymentLink is not null)
+            {
+                <section class="workspace-panel">
+                    <h2>模拟收银台</h2><p>应付 @Money(paymentAmount)</p>
+                    <a class="workspace-button primary" href="@paymentLink" target="_blank" rel="noopener noreferrer">打开模拟收银台</a>
+                    <a href="@PageUrl">刷新到账状态</a>
+                </section>
+            }
+            @if (permission is { } grant)
+            {
+                <section class="workspace-panel">
+                    <h2>房东委托</h2><p>房源标的　@grant.SubjectReference</p><p>@grant.Scope</p>
+                    <p role="status">@(grant.RevokedAt.HasValue ? "已撤回委托" : grant.AuthorizedAt.HasValue ? "房东已确认委托" : "待房东本人确认委托")</p>
+                    @if (!grant.AuthorizedAt.HasValue && !grant.RevokedAt.HasValue) { @Action("authorize", "确认房源引荐委托") }
+                </section>
+            }
+            @if (offer is { } deal)
+            {
+                <section class="workspace-panel">
+                    <h2>本单中介报价</h2><p>@deal.Quote.SubjectReference · @deal.Quote.Scope</p>
+                    <p>基础引荐费 @Money(deal.Quote.BaseFee) · 条件成交佣金 @Money(deal.Quote.ResultFee)</p>
+                    <p>看房服务截止　@LocalDeadline(deal.Quote.BaseDueAt)（北京时间）</p>
+                    <p>@(deal.Quote.HasAuthorization ? "房东已确认委托" : "待房东本人确认委托")</p>
+                    <p>仅看房或签意向书不产生佣金。成交核验通过后，客户仍需另行确认佣金并付款。</p>
+                    @if (deal.FeeFrozen) { <p role="status"><strong>争议处理中，收费与结算已冻结</strong></p> }
+                    @if (Desk == "customer" && deal.Quote.ApprovedAt is null)
+                    {
+                        @Action("approve", "确认基础费及佣金条件", !deal.Quote.HasAuthorization)
+                    }
+                    @if (Desk == "customer" && deal.Quote.ApprovedAt is not null && Base is null)
+                    {
+                        @Action("checkout", $"生成{deal.Quote.BaseFee:0.##}元基础费订单", !deal.Quote.HasAuthorization)
+                    }
+                </section>
+                @if (Base is { } basis)
+                {
+                    <section class="workspace-panel">
+                        <h2>基础费订单与看房验收</h2>
+                        <p>基础订单号 <output id="referral-base-key">@basis.OrderKey</output></p>
+                        <p>基础费实付 @Money(basis.PaidAmount) · 已结算 @Money(basis.RecognizedAmount) · 原路已退 @Money(basis.RefundedAmount)</p>
+                        @if (Desk == "customer" && basis.State == "Open" && basis.PaidAmount == 0 && !deal.FeeFrozen)
+                        { @Action("pay-base", "支付基础引荐费") }
+                        @if (deal.BaseProof is { } proof)
+                        {
+                            <p>看房凭据 <output id="referral-proof-key">@proof.ProofKey</output></p><p>@proof.Statement</p>
+                            @if (Desk == "customer" && proof.AcceptedAt is null && !deal.FeeFrozen) { @Action("accept", "确认看房验收") }
+                            else if (proof.AcceptedAt is not null)
+                            {
+                                <p>客户已验收看房服务</p>
+                                @if (Desk == "customer" && basis.State == "Open" && !deal.FeeFrozen)
+                                { @Action("settle-base", "确认基础费结算") }
+                            }
+                        }
+                        else if (Desk == "merchant" && basis.State == "Open" && basis.PaidAmount > 0 && !deal.FeeFrozen)
+                        {
+                            <label>看房服务记录 <InputTextArea @bind-Value="Input.Proof" maxlength="1000" /></label>
+                            @Action("proof", "提交看房凭据")
+                        }
+                    </section>
+                    <section class="workspace-panel">
+                        <h2>成交材料与佣金</h2>
+                        @foreach (var item in deal.Evidence)
+                        {
+                            <p><a href="@EvidenceUrl(basis.OrderKey, item.EvidenceKey)">@Kind(item.Kind) · @item.ContractReference</a> <output>@item.EvidenceKey</output></p>
+                        }
+                        @if (Desk == "merchant" && basis.State == "Recognized" && !deal.FeeFrozen)
+                        {
+                            <label>材料类型 <InputSelect @bind-Value="Input.Kind"><option value="Intent">意向书</option><option value="ExecutedLease">正式租约</option></InputSelect></label>
+                            <label>合同或意向书编号 <InputText @bind-Value="Input.Reference" maxlength="120" /></label>
+                            <label>签署时间（含时区） <InputText @bind-Value="Input.ExecutedAt" placeholder="2026-12-04T09:00:00+08:00" /></label>
+                            <label>签约材料正文 <InputTextArea @bind-Value="Input.Material" maxlength="3000" /></label>
+                            @Action("submit-evidence", "保存签约材料")
+                        }
+                        @if (deal.VerifiedEvidenceKey is not null)
+                        {
+                            <p>正式租约已核验，佣金仍需客户另行确认。</p>
+                            @if (Desk == "customer" && Result is null && !deal.FeeFrozen)
+                            { @Action("result-checkout", "另行确认并生成佣金订单") }
+                        }
+                        @if (Result is { } result)
+                        {
+                            <p>佣金订单号 <output id="referral-result-key">@result.OrderKey</output></p>
+                            <p>佣金实付 @Money(result.PaidAmount) · 已结算 @Money(result.RecognizedAmount) · 原路已退 @Money(result.RefundedAmount)</p>
+                            @if (Desk == "customer" && result.State == "Open" && !deal.FeeFrozen)
+                            {
+                                if (result.PaidAmount == 0) { @Action("pay-result", "支付成交佣金") }
+                                else { @Action("settle-result", "确认结算成交佣金") }
+                            }
+                        }
+                        else { <p>尚无佣金订单</p> }
+                    </section>
+                    @if (Desk == "customer" && basis.PaidAmount > 0 && dispute is null)
+                    {
+                        <section class="workspace-panel"><h2>提出异议</h2>
+                            <label>争议说明 <InputTextArea @bind-Value="Input.Reason" maxlength="2000" /></label>
+                            @Action("open-dispute", "提交争议并冻结")
+                        </section>
+                    }
+                }
+            }
+            @if (document is { } material)
+            {
+                <section class="workspace-panel">
+                    <h2>核对同一份签约材料</h2><p>材料编号 <output id="referral-evidence-key">@material.Key</output></p>
+                    <pre>@material.Text</pre><p class="muted">文件指纹 <output>@material.Digest</output></p>
+                    @if (Desk is "landlord" or "customer") { @Action("confirm-material", "确认已查阅这份材料") }
+                    @if (Desk == "reviewer")
+                    {
+                        <label>核验说明 <InputTextArea @bind-Value="Input.Review" maxlength="1000" /></label>
+                        @Action("verify-material", "核验正式成交")
+                    }
+                </section>
+            }
+            @if (dispute is { } issue)
+            {
+                <section class="workspace-panel">
+                    <h2>争议处理</h2><p>争议编号 <output id="referral-dispute-key">@issue.Id</output></p><p>@issue.Reason</p>
+                    @foreach (var item in issue.Evidence) { <p>@(item.Party == "buyer" ? "客户凭据" : "商家凭据")　@item.Statement</p> }
+                    @if (issue.Decision is not null) { <p>复核决定　@issue.Decision</p> }
+                    @if (issue.RefundKey is { } refund) { <p>退款凭据 <output id="referral-refund-key">@refund</output></p> }
+                    @if (issue.State == "closed") { <p role="status">争议已关闭</p> }
+                    @if (issue.State == "open" && Desk is "customer" or "merchant")
+                    {
+                        <label>本方凭据 <InputTextArea @bind-Value="Input.DisputeEvidence" maxlength="2000" /></label>
+                        @Action("dispute-evidence", "提交本方凭据")
+                    }
+                    @if (Desk == "reviewer" && issue.State != "closed")
+                    {
+                        @if (issue.State == "open")
+                        {
+                            <label>处理决定及依据 <InputTextArea @bind-Value="Input.Decision" maxlength="2000" /></label>
+                            @Action("retain", "维持基础费并关闭争议")
+                            @Action("refund", "批准基础费原路退款")
+                        }
+                        else
+                        {
+                            @Action("retry-refund", "查询或重试原路退款")
+                            @if (refundKey is not null) { @Action("close", "核对退款到账并结案") }
+                        }
+                    }
+                </section>
+            }
+        </EditForm>
+    }
+</div>
+
+@code {
+    private const string Route = "/demo/housing-referral/transaction";
+    private const string ErrorCookie = "HousingReferralFeedback";
+    [SupplyParameterFromQuery(Name = "quote")] public Guid? QuoteId { get; set; }
+    [SupplyParameterFromQuery(Name = "order")] public Guid? OrderId { get; set; }
+    [SupplyParameterFromQuery(Name = "material")] public Guid? MaterialId { get; set; }
+    [SupplyParameterFromQuery(Name = "refund")] public Guid? RequestedRefund { get; set; }
+    [SupplyParameterFromQuery(Name = "desk")] public string? RequestedDesk { get; set; }
+    [SupplyParameterFromForm] private ReferralInput? Input { get; set; }
+    private int shop;
+    private WebReferralView? offer;
+    private WebReferralPermission? permission;
+    private WebReferralDocument? document;
+    private HousingDispute? dispute;
+    private Guid? refundKey;
+    private string? message, paymentLink;
+    private decimal paymentAmount;
+    private string Desk => RequestedDesk is "landlord" or "merchant" or "reviewer" ? RequestedDesk : "customer";
+    private string DeskCaption => Desk switch { "landlord" => "房东", "merchant" => "经办商家", "reviewer" => "平台复核员", _ => "客户" };
+    private WebReferralPayment? Base => offer?.Payments.SingleOrDefault(p => p.Kind == "Base");
+    private WebReferralPayment? Result => offer?.Payments.SingleOrDefault(p => p.Kind == "Result");
+    private Guid? BaseOrder => Base?.OrderKey ?? OrderId;
+    private string OfferPath => $"commerce/referral-quotes/{QuoteId:D}";
+    private string BasePath => $"commerce/referral-orders/{BaseOrder:D}";
+    private string ReviewPath => $"api/referral-review/{BaseOrder:D}";
+    private string DisputePath => Desk switch
+    {
+        "reviewer" => $"api/order-dispute-review/{BaseOrder:D}",
+        "merchant" => $"api/order-disputes/{BaseOrder:D}",
+        _ => $"commerce/orders/{BaseOrder:D}/dispute"
+    };
+    private string DocumentPath => $"{(Desk == "reviewer" ? ReviewPath : BasePath)}/evidence/{MaterialId:D}";
+    private string PageUrl => $"{Route}?quote={QuoteId:D}&desk={Desk}" +
+        (OrderId is { } order ? $"&order={order:D}" : "") +
+        (MaterialId is { } material ? $"&material={material:D}" : "") +
+        (RequestedRefund is { } refund ? $"&refund={refund:D}" : "");
+
+    protected override async Task OnInitializedAsync()
+    {
+        shop = HousingReferralOptions.ShopId(Configuration);
+        if (!Environment.IsDevelopment() || shop <= 0 || !Configuration.GetValue<bool>("ServiceAgreementPreview:HousingReferralEnabled"))
+        {
+            if (Http.HttpContext?.Response is { HasStarted: false } response) response.StatusCode = 404;
+            message = "未开放住宅中介交易预览。";
+            return;
+        }
+        Input ??= new();
+        ReadFeedback();
+        try
+        {
+            if (Desk == "landlord" && MaterialId is null && QuoteId.HasValue)
+                permission = await Store.HousingReadAsync<WebReferralPermission>(shop, OfferPath + "/authorization");
+            if (Desk is "customer" or "merchant" && QuoteId.HasValue)
+                offer = await Store.HousingReadAsync<WebReferralView>(shop, OfferPath);
+            if (MaterialId.HasValue && BaseOrder.HasValue && Desk != "merchant")
+            {
+                document = await Store.HousingReadAsync<WebReferralDocument>(shop, DocumentPath);
+                if (Http.HttpContext?.Response is { HasStarted: false } response) response.Headers.CacheControl = "no-store";
+            }
+            if (BaseOrder.HasValue && Desk != "landlord" && MaterialId is null)
+            {
+                try { dispute = await Store.HousingReadAsync<HousingDispute>(shop, DisputePath); }
+                catch (WebWorkspaceException failure) when (failure.Status == System.Net.HttpStatusCode.NotFound && Desk != "reviewer") { }
+            }
+            refundKey = RequestedRefund;
+        }
+        catch (WebWorkspaceException failure) { message = failure.Message; }
+        catch (HttpRequestException) { message = "中介交易服务暂不可用。"; }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (Input is not { } input || input.RequestId == Guid.Empty) return;
+        try
+        {
+            switch (Desk, input.Action)
+            {
+                case ("landlord", "authorize") when permission is not null:
+                    await PostAsync(OfferPath + "/authorization");
+                    break;
+                case ("customer", "approve") when offer?.Quote is { } quote:
+                    await PostAsync(OfferPath + "/approve", new { expectedBaseFee = quote.BaseFee, expectedResultFee = quote.ResultFee });
+                    break;
+                case ("customer", "checkout") when offer?.Quote is { } quote:
+                    await PostAsync(OfferPath + "/checkout", new { input.RequestId, expectedAmount = quote.BaseFee });
+                    break;
+                case ("customer", "pay-base") when Base is { } basis:
+                    await OpenPaymentAsync(basis.OrderKey);
+                    return;
+                case ("merchant", "proof") when Base is not null:
+                    await PostAsync(BasePath + "/proof", new { statement = input.Proof });
+                    break;
+                case ("customer", "accept") when offer?.BaseProof is { } proof:
+                    await PostAsync($"{BasePath}/proof/{proof.ProofKey:D}/accept");
+                    await PostAsync(BasePath + "/settle");
+                    break;
+                case ("customer", "settle-base") when Base is not null:
+                    await PostAsync(BasePath + "/settle");
+                    break;
+                case ("merchant", "submit-evidence") when offer?.Quote is { } quote && Base is not null:
+                    if (!DateTimeOffset.TryParse(input.ExecutedAt, System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.None, out var executed))
+                    { RedirectError("请填写含时区的签署时间。"); return; }
+                    await PostAsync(BasePath + "/evidence", new
+                    {
+                        evidenceKey = input.RequestId, input.Kind, quote.Counterparty, quote.SubjectReference,
+                        contractReference = input.Reference, executedAt = executed, file = new { format = "text/plain", text = input.Material }
+                    });
+                    break;
+                case ("customer" or "landlord", "confirm-material") when document is { } confirmed:
+                    await PostAsync(DocumentPath + "/confirm", new { confirmed.Digest });
+                    break;
+                case ("reviewer", "verify-material") when document is { } inspected:
+                    await PostAsync(DocumentPath + "/verify", new { inspected.Digest, reviewNote = input.Review });
+                    break;
+                case ("customer", "result-checkout") when offer?.VerifiedEvidenceKey is { } evidenceKey:
+                    await PostAsync(BasePath + "/result-checkout", new { input.RequestId, evidenceKey, expectedAmount = offer.Quote.ResultFee });
+                    break;
+                case ("customer", "pay-result") when Result is { } result:
+                    await OpenPaymentAsync(result.OrderKey);
+                    return;
+                case ("customer", "settle-result") when Result is { } result:
+                    await PostAsync($"commerce/referral-orders/{result.OrderKey:D}/settle");
+                    break;
+                case ("customer", "open-dispute") when Base is not null:
+                    await PostAsync(DisputePath, new { reason = input.Reason });
+                    break;
+                case ("customer" or "merchant", "dispute-evidence") when dispute is not null:
+                    await PostAsync(DisputePath + "/evidence", new { input.RequestId, statement = input.DisputeEvidence });
+                    break;
+                case ("reviewer", "retain" or "refund" or "retry-refund") when dispute is not null:
+                    var resolution = await Store.HousingPostAsync<WebReferralResolution>(shop, ReviewPath + "/resolve",
+                        new { retain = input.Action == "retain", reason = input.Action == "retry-refund" ? dispute.Decision : input.Decision });
+                    if (resolution.RefundKey is { } refund)
+                    { Navigation.NavigateTo($"{Route}?desk=reviewer&order={BaseOrder:D}&refund={refund:D}"); return; }
+                    break;
+                case ("reviewer", "close") when refundKey is { } approvedRefund:
+                    await PostAsync(DisputePath + "/refund", new { refundKey = approvedRefund });
+                    break;
+                default: return;
+            }
+            Navigation.NavigateTo(PageUrl);
+        }
+        catch (WebWorkspaceException failure) { RedirectError(failure.Message); }
+        catch (HttpRequestException) { RedirectError("中介交易服务暂不可用，请刷新后重试。"); }
+    }
+
+    private Task<JsonElement> PostAsync(string path, object? data = null) => Store.HousingPostAsync<JsonElement>(shop, path, data);
+    private string EvidenceUrl(Guid order, Guid evidence) => $"{Route}?quote={QuoteId:D}&order={order:D}&material={evidence:D}&desk={Desk}";
+
+    private async Task OpenPaymentAsync(Guid key)
+    {
+        var session = await Store.ResumeAsync(shop, key);
+        paymentLink = WebStoreCommands.PaymentLink(session);
+        paymentAmount = session.Total;
+        if (paymentLink is null) RedirectError("当前没有可付款的订单，请刷新核对。");
+    }
+
+    private string FeedbackScope(HttpContext context) =>
+        (context.User.FindFirst("sub")?.Value ?? context.User.Identity?.Name ?? "") + "\n" + PageUrl + "\n";
+    private ITimeLimitedDataProtector Feedback => Protection.CreateProtector("WebApp.HousingReferral.Feedback").ToTimeLimitedDataProtector();
+
+    private void RedirectError(string text)
+    {
+        var context = Http.HttpContext!;
+        context.Response.Cookies.Append(ErrorCookie, Feedback.Protect(FeedbackScope(context) + text, TimeSpan.FromMinutes(1)),
+            new CookieOptions { Path = Route, HttpOnly = true, Secure = context.Request.IsHttps, SameSite = SameSiteMode.Strict, MaxAge = TimeSpan.FromMinutes(1), IsEssential = true });
+        Navigation.NavigateTo(PageUrl);
+    }
+
+    private void ReadFeedback()
+    {
+        var context = Http.HttpContext!;
+        if (!HttpMethods.IsGet(context.Request.Method) || !context.Request.Cookies.TryGetValue(ErrorCookie, out var value)) return;
+        context.Response.Cookies.Delete(ErrorCookie, new CookieOptions { Path = Route });
+        try
+        {
+            var decoded = Feedback.Unprotect(value);
+            var prefix = FeedbackScope(context);
+            if (decoded.StartsWith(prefix, StringComparison.Ordinal)) message = decoded[prefix.Length..];
+        }
+        catch (System.Security.Cryptography.CryptographicException) { }
+    }
+
+    private RenderFragment Action(string action, string label, bool disabled = false) => @<button type="submit" class="workspace-button" name="Input.Action" value="@action" disabled="@disabled">@label</button>;
+    private static string Money(decimal value) => $"¥{value:0.00}";
+    private static string LocalDeadline(DateTime utc) => new DateTimeOffset(utc.ToUniversalTime())
+        .ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Kind(string kind) => kind == "ExecutedLease" ? "正式租约" : "意向书";
+
+    private sealed record HousingDispute(Guid Id, string State, string Reason, string? Decision, Guid? RefundKey, HousingDisputeEvidence[] Evidence);
+    private sealed record HousingDisputeEvidence(string Party, string Statement);
+    public sealed class ReferralInput
+    {
+        public Guid RequestId { get; set; } = Guid.NewGuid();
+        public string? Action { get; set; }
+        public string? Proof { get; set; }
+        public string Kind { get; set; } = "Intent";
+        public string? Reference { get; set; }
+        public string? ExecutedAt { get; set; }
+        public string? Material { get; set; }
+        public string? Review { get; set; }
+        public string? Reason { get; set; }
+        public string? DisputeEvidence { get; set; }
+        public string? Decision { get; set; }
+    }
+}

@@ -63,7 +63,16 @@ else
         {
             <h1>商汇商品列表</h1>
             @if (saved) { <p class="message" role="status">已应用到本次预览。</p> }
-            <div class="mall-results"><div class="store-products"><MallProductCard Product="@Card(listing)" Service="@Presentation(listing)" OnOpen="() => Go(Screen.Detail)" /></div></div>
+            <div class="mall-results"><div class="store-products">
+                @if (OrderQuote is { } quote)
+                {
+                    <MallProductCard Product="@Card(listing)" Service="@(Presentation(listing) with { DetailsUrl = $"{Route}?view=detail&quote={quote:D}" })" />
+                }
+                else
+                {
+                    <MallProductCard Product="@Card(listing)" Service="@Presentation(listing)" OnOpen="() => Go(Screen.Detail)" />
+                }
+            </div></div>
         }
         else
         {
@@ -89,7 +98,14 @@ else
                         <h2>中介服务费用</h2>
                         <dl><div><dt>基础引荐费</dt><dd><strong>@Money(listing.BaseFee)</strong><span>方卡所示费用</span></dd></div><div><dt>条件成交佣金</dt><dd><strong>@Money(listing.Commission)</strong><span>@listing.Payer 支付</span></dd></div></dl>
                         <p>仅基础引荐费随首单报价。正式租赁合同经核验后，佣金由约定付款方另行确认支付。意向书、预约看房均不触发佣金。</p>
-                        <p class="muted">看房预约和咨询入口待接入。</p>
+                        @if (OrderQuote is { } quote)
+                        {
+                            <a class="workspace-button primary" href="@($"{Route}/transaction?quote={quote:D}")">查看本单中介报价</a>
+                        }
+                        else
+                        {
+                            <p class="muted">看房预约和咨询入口待接入。</p>
+                        }
                     </section>
                     <section class="panel">
                         <h2>服务协议要点</h2>
@@ -105,6 +121,8 @@ else
 
 @code {
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+    [SupplyParameterFromQuery(Name = "quote")] public Guid? QuoteId { get; set; }
+    private Guid? OrderQuote => QuoteId is { } id && id != Guid.Empty && HousingReferralOptions.ShopId(Configuration) > 0 ? id : null;
     private const string Route = "/demo/housing-referral";
     private const string Shop = "城北居住服务店（演示）";
     private const string SamplePhoto = "/images/demo-housing-referral.png";

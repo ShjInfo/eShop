@@ -1,0 +1,15 @@
+.referral-transaction { max-width: 56rem; margin: 0 auto; padding: 1.25rem; font-size: .875rem; line-height: 1.6; }
+.referral-transaction h1 { font-size: 1rem; }
+.referral-transaction h2 { font-size: .875rem; margin: 0 0 .6rem; }
+.referral-transaction section { margin: .85rem 0; overflow-wrap: anywhere; }
+.referral-transaction label { display: block; margin: .55rem 0; }
+.referral-transaction ::deep textarea, .referral-transaction ::deep input:not([type=hidden]), .referral-transaction ::deep select {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 36rem;
+    font: inherit;
+    padding: .4rem;
+}
+.referral-transaction ::deep textarea { min-height: 4rem; }
+.referral-transaction pre { white-space: pre-wrap; font: inherit; background: #f2f6f4; border: 1px solid #d6e3dd; border-radius: .4rem; padding: .75rem; }

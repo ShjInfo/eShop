@@ -24,7 +24,10 @@ builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
     ["PlatformApiUrl"] = api.AbsoluteUri,
     ["ServiceAgreementPreview:ApplianceRepairEnabled"] = "true",
     ["ServiceAgreementPreview:ApplianceRepairOrdersEnabled"] = "true",
-    ["ServiceAgreementPreview:ApplianceRepairShopId"] = "1"
+    ["ServiceAgreementPreview:ApplianceRepairShopId"] = "1",
+    ["ServiceAgreementPreview:HousingReferralEnabled"] = "true",
+    ["ServiceAgreementPreview:HousingReferralOrdersEnabled"] = "true",
+    ["ServiceAgreementPreview:HousingReferralShopId"] = "1"
 });
 builder.AddWebWorkspaceServices();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie();
@@ -42,7 +45,7 @@ app.MapGet("/fixture/ready", () => Results.Ok());
 app.MapPost("/fixture/session", async (HttpContext http, FixtureLogin input) =>
 {
     if (!string.Equals(input.Key, bootstrap, StringComparison.Ordinal) ||
-        input.Role is not ("customer" or "merchant" or "reviewer" or "other"))
+        input.Role is not ("customer" or "merchant" or "reviewer" or "other" or "landlord"))
         return Results.NotFound();
     var token = System.Environment.GetEnvironmentVariable("REPAIR_FIXTURE_TOKEN_" + input.Role)
         ?? throw new InvalidOperationException("Missing fixture account.");
