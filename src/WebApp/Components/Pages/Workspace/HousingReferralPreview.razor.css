@@ -1,0 +1,49 @@
+.housing-preview {
+    --ink: #273530;
+    --accent: #265d4d;
+    --edge: #d9e4de;
+    max-width: 69rem;
+    margin-inline: auto;
+    padding: 1.15rem clamp(1rem, 4vw, 2rem) 2.5rem;
+    color: var(--ink);
+    font-size: .875rem;
+    line-height: 1.6;
+}
+
+.heading, nav, .photos { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+.heading { border-bottom: 1px solid var(--edge); padding-bottom: .75rem; }
+.heading img { height: 2rem; }
+.environment { margin-inline-start: auto; }
+nav { margin-block: .9rem 1.25rem; }
+h1 { font-size: 1rem; font-weight: 600; }
+h2 { font-size: .875rem; font-weight: 650; }
+h1, h2, p, figure { margin: 0 0 .65rem; }
+.muted { color: #5b6a62; font-size: .8125rem; }
+.columns, .fields { display: grid; gap: .85rem; align-items: start; }
+.columns { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+.fields { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .85rem; row-gap: 0; }
+.panel { min-width: 0; padding: 1rem; margin: 0 0 .85rem; border: 1px solid var(--edge); border-radius: .65rem; background: white; overflow-wrap: anywhere; }
+.preview-card { max-width: 15rem; }
+label { display: grid; gap: .25rem; margin-block: .55rem; }
+input, textarea, label ::deep input { box-sizing: border-box; width: 100%; min-width: 0; padding: .43rem .55rem; border: 1px solid #acbfb6; border-radius: .42rem; font: inherit; }
+button { padding: .42rem .7rem; border: 1px solid var(--edge); border-radius: .4rem; background: white; color: var(--ink); font: inherit; cursor: pointer; }
+button.primary { color: white; border-color: var(--accent); background: var(--accent); }
+[aria-current="page"], [aria-pressed="true"] { border-color: var(--accent); background: #eaf4ee; }
+.thumbnail { display: grid; gap: .1rem; padding: .25rem; font-size: .75rem; }
+.thumbnail img { display: block; width: 4rem; aspect-ratio: 1; object-fit: cover; border-radius: .25rem; }
+.cover { display: block; width: 100%; max-height: 29rem; object-fit: cover; border-radius: .4rem; }
+.photos { margin-block: .45rem .75rem; }
+.message { color: #5d503e; }
+dl { margin: 0 0 .65rem; }
+dl div { display: flex; gap: .7rem; justify-content: space-between; align-items: baseline; padding: .5rem 0; border-bottom: 1px solid var(--edge); }
+dd { margin: 0; text-align: end; }
+dd span { display: block; color: #52665d; font-size: .8125rem; }
+
+@media (max-width: 650px) {
+    .columns { grid-template-columns: minmax(0, 1fr); }
+    .details .fees { order: -1; }
+}
+
+@media (max-width: 380px) {
+    .fields { grid-template-columns: minmax(0, 1fr); }
+}

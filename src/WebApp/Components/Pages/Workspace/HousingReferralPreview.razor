@@ -1,0 +1,214 @@
+@page "/demo/housing-referral"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@layout Layout.ServiceAgreementPreviewLayout
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment Environment
+@inject IHttpContextAccessor Http
+
+<PageTitle>住宅租房中介 | 街商汇</PageTitle>
+@if (!enabled)
+{
+    <p>未开放房屋中介预览。</p>
+}
+else
+{
+    <div class="housing-preview">
+        <header class="heading"><img src="/images/logo-header.png" alt="街商汇" /><span>房屋中介</span><span class="muted environment">隔离预览</span></header>
+        <nav aria-label="预览页面">
+            <button type="button" aria-current="@Current(Screen.Seller)" @onclick="Edit">店铺上架</button>
+            <button type="button" aria-current="@Current(Screen.Catalog)" @onclick="() => Go(Screen.Catalog)">商汇列表</button>
+            <button type="button" aria-current="@Current(Screen.Detail)" @onclick="() => Go(Screen.Detail)">商品详情</button>
+        </nav>
+        @if (screen == Screen.Seller)
+        {
+            <h1>编辑住宅租房中介服务</h1>
+            <p class="muted">S11 房源与场地引荐 · @Shop</p>
+            <div class="columns">
+                <div>
+                    <section class="panel">
+                        <h2>房源与委托</h2>
+                        <label>服务名称<input maxlength="60" @bind="draft.Title" @bind:event="oninput" /></label>
+                        <div class="fields">
+                            <label>房源片区与户型<input maxlength="100" @bind="draft.Area" /></label>
+                            <label>参考月租（元／月）<input type="number" min="1" max="1000000" step="1" @bind="draft.Rent" /></label>
+                        </div>
+                        <label>委托授权凭据索引（仅店铺与平台核验）<input maxlength="100" @bind="draft.Authorization" /></label>
+                        <label>图集 · 添加照片，点击缩略图设为封面<InputFile OnChange="AddPhotos" accept="image/jpeg,image/png,image/webp" multiple /></label>
+                        <div class="photos">
+                            @foreach (var (photo, index) in draft.Photos.Select((item, index) => (item, index)))
+                            {
+                                <button type="button" class="thumbnail" aria-pressed="@(draft.Cover == index ? "true" : "false")" @onclick="() => draft.Cover = index"><img src="@photo" alt="@($"房源图 {index + 1}")" /><span>@(draft.Cover == index ? "封面" : "设为封面")</span></button>
+                            }
+                        </div>
+                    </section>
+                    <section class="panel">
+                        <h2>服务及收费约定</h2>
+                        <label>基础服务与验收标准<textarea rows="2" maxlength="300" @bind="draft.Service" /></label>
+                        <div class="fields">
+                            <label>报价有效及服务期限<input maxlength="80" @bind="draft.Deadline" /></label>
+                            <label>佣金计付方<input maxlength="40" @bind="draft.Payer" /></label>
+                            <label>基础引荐费（元）<input type="number" min="0.01" max="100000" step="0.01" @bind="draft.BaseFee" @bind:event="oninput" /></label>
+                            <label>成交佣金（元）<input type="number" min="0.01" max="100000" step="0.01" @bind="draft.Commission" /></label>
+                        </div>
+                        <p class="muted">正式租赁合同经核验后，由约定付款方另行确认支付佣金。只签意向书时免收成交佣金。</p>
+                    </section>
+                </div>
+                <aside class="panel"><h2>商汇方卡预览</h2><div class="preview-card"><MallProductCard Product="@Card(draft)" Service="@Presentation(draft)" PreviewOnly="true" PricePending="@(!ValidFee(draft.BaseFee))" /></div></aside>
+            </div>
+            @if (error is not null) { <p class="message" role="alert">@error</p> }
+            <button type="button" class="primary" @onclick="Apply">应用到本次预览</button>
+        }
+        else if (screen == Screen.Catalog)
+        {
+            <h1>商汇商品列表</h1>
+            @if (saved) { <p class="message" role="status">已应用到本次预览。</p> }
+            <div class="mall-results"><div class="store-products"><MallProductCard Product="@Card(listing)" Service="@Presentation(listing)" OnOpen="() => Go(Screen.Detail)" /></div></div>
+        }
+        else
+        {
+            <h1>@listing.Title</h1>
+            <p class="muted">@Shop · 先核对中介服务报价</p>
+            <div class="columns details">
+                <section class="panel listing-info">
+                    <figure><img class="cover" src="@listing.Photos[photoIndex]" alt="住宅看房示意" /><figcaption class="muted">房源图集 · 演示素材</figcaption></figure>
+                    @if (listing.Photos.Count > 1)
+                    {
+                        <div class="photos">
+                            @foreach (var index in Enumerable.Range(0, listing.Photos.Count))
+                            { <button type="button" class="thumbnail" aria-pressed="@(photoIndex == index ? "true" : "false")" @onclick="() => photoIndex = index"><img src="@listing.Photos[index]" alt="@($"查看房源图 {index + 1}")" /></button> }
+                        </div>
+                    }
+                    <h2>房源与看房</h2>
+                    <p>@listing.Area</p>
+                    <p>住宅参考月租 @Money(listing.Rent)／月，具体房屋租金及押金以租赁合同为准。</p>
+                    <p class="muted">门牌和业主联系方式在获授权的看房安排中提供。</p>
+                </section>
+                <div class="fees">
+                    <section class="panel">
+                        <h2>中介服务费用</h2>
+                        <dl><div><dt>基础引荐费</dt><dd><strong>@Money(listing.BaseFee)</strong><span>方卡所示费用</span></dd></div><div><dt>条件成交佣金</dt><dd><strong>@Money(listing.Commission)</strong><span>@listing.Payer 支付</span></dd></div></dl>
+                        <p>仅基础引荐费随首单报价。正式租赁合同经核验后，佣金由约定付款方另行确认支付。意向书、预约看房均不触发佣金。</p>
+                        <p class="muted">看房预约和咨询入口待接入。</p>
+                    </section>
+                    <section class="panel">
+                        <h2>服务协议要点</h2>
+                        <p><strong>交付与验收</strong>　@listing.Service</p>
+                        <p><strong>报价及履约期限</strong>　@listing.Deadline</p>
+                        <p><strong>未履约与争议</strong>　按约核对引荐与看房凭据，复核未履约后按原付款退回基础费。争议处理期间暂停结算和发起佣金。</p>
+                    </section>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+    private const string Route = "/demo/housing-referral";
+    private const string Shop = "城北居住服务店（演示）";
+    private const string SamplePhoto = "/images/demo-housing-referral.png";
+    private const int PhotoLimit = 4;
+    private enum Screen { Seller, Catalog, Detail }
+
+    private sealed record Listing
+    {
+        public string Title { get; set; } = "住宅租房中介 · 城北两居";
+        public string Area { get; set; } = "城北片区 · 两室一厅 · 约 72 ㎡";
+        public decimal Rent { get; set; } = 3200;
+        public string Authorization { get; set; } = "示例委托 REF-001";
+        public string Service { get; set; } = "核对需求、引荐一套已授权房源并安排一次看房，双方确认看房记录。";
+        public string Deadline { get; set; } = "确认报价后 7 天内安排一次看房";
+        public string Payer { get; set; } = "租客";
+        public decimal BaseFee { get; set; } = 100;
+        public decimal Commission { get; set; } = 900;
+        public List<string> Photos { get; init; } = [SamplePhoto];
+        public int Cover { get; set; }
+    }
+
+    private Listing listing = new(), draft = new();
+    private Screen screen;
+    private bool enabled, saved;
+    private int photoIndex;
+    private string? error;
+
+    protected override void OnInitialized()
+    {
+        enabled = Environment.IsDevelopment() && Configuration.GetValue<bool>("ServiceAgreementPreview:HousingReferralEnabled");
+        if (!enabled)
+        {
+            if (Http.HttpContext?.Response is { HasStarted: false } response) response.StatusCode = 404;
+            return;
+        }
+        if (View == "seller") Edit();
+        else Go(View == "detail" ? Screen.Detail : Screen.Catalog);
+    }
+
+    private void Edit()
+    {
+        draft = listing with { Photos = [.. listing.Photos] };
+        Go(Screen.Seller);
+    }
+
+    private void Go(Screen next)
+    {
+        screen = next;
+        error = null;
+        saved = false;
+        if (next == Screen.Detail) photoIndex = listing.Cover;
+    }
+
+    private void Apply()
+    {
+        if (new[] { draft.Title, draft.Area, draft.Authorization, draft.Service, draft.Deadline, draft.Payer }.Any(string.IsNullOrWhiteSpace)
+            || !ValidFee(draft.BaseFee) || !ValidFee(draft.Commission) || draft.Rent is <= 0 or > 1000000)
+        {
+            error = "请核对房源、委托凭据、服务交付标准、期限和收费明细。";
+            return;
+        }
+        listing = draft with { Photos = [.. draft.Photos] };
+        Go(Screen.Catalog);
+        saved = true;
+    }
+
+    private async Task AddPhotos(InputFileChangeEventArgs upload)
+    {
+        const int maximumBytes = 1024 * 1024;
+        if (upload.FileCount > PhotoLimit - draft.Photos.Count)
+        {
+            error = "一次预览最多保留 4 张图片。";
+            return;
+        }
+        var chosen = upload.GetMultipleFiles(PhotoLimit);
+        if (chosen.Any(file => file.Size > maximumBytes || file.ContentType is not ("image/jpeg" or "image/png" or "image/webp")))
+        {
+            error = "请使用单张不超过 1 MB 的 JPG、PNG 或 WebP 图片。";
+            return;
+        }
+        var photos = new List<string>();
+        try
+        {
+            foreach (var file in chosen)
+            {
+                using var buffer = new MemoryStream();
+                await using var stream = file.OpenReadStream(maximumBytes);
+                await stream.CopyToAsync(buffer);
+                photos.Add($"data:{file.ContentType};base64,{Convert.ToBase64String(buffer.ToArray())}");
+            }
+        }
+        catch (IOException)
+        {
+            error = "图片读取失败，请重新选择。";
+            return;
+        }
+        draft.Photos.AddRange(photos);
+        error = null;
+    }
+
+    private string? Current(Screen target) => screen == target ? "page" : null;
+    private static bool ValidFee(decimal amount) => amount is > 0 and <= 100000 && decimal.Round(amount, 2) == amount;
+    private static string Money(decimal value) => $"¥{value:0.00}";
+    private static WebMallProduct Card(Listing item) => new(0, 0, item.Title, item.BaseFee, "CNY", false);
+    private static MallServiceCardPresentation Presentation(Listing item) => new(Route + "?view=detail", "／次基础引荐费",
+        "住宅租房中介", "先核对服务范围\n成交佣金按条件另计", item.Photos[item.Cover], "查看详情");
+}
