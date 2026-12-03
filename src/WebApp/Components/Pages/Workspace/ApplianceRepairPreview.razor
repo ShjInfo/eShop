@@ -48,13 +48,14 @@ else
                             <label>维修人工单价（元／分钟）<input type="number" min="0.01" max="10000" step="0.01" @bind="laborRate" @bind:event="oninput" /></label>
                             <label>报价示例的人工时长（分钟）<input type="number" min="1" max="480" step="1" @bind="laborMinutes" @bind:event="oninput" /></label>
                         </div>
+                        <p class="muted">商汇方卡显示上门检测费。维修人工、配件在本单报价中分开列明。</p>
                         <h3>示例配件</h3>
                         <label>配件名称及规格<input maxlength="100" @bind="partName" @bind:event="oninput" /></label>
                         <div class="repair-fields">
                             <label>配件单价（元／件）<input type="number" min="0.01" max="10000" step="0.01" @bind="partPrice" @bind:event="oninput" /></label>
                             <label>示例数量（件）<input type="number" min="0" max="100" step="1" @bind="partQuantity" @bind:event="oninput" /></label>
                         </div>
-                        <p class="muted">是否更换、所用规格和数量，在本单报价里确认。现场新增配件须先经客户确认。</p>
+                        <p class="muted">是否更换、所用规格和数量在本单报价里确认。@OnSiteApproval</p>
                     </section>
                     <section class="panel">
                         <h2>验收约定</h2>
@@ -72,7 +73,7 @@ else
                         {
                             <p class="muted">填好检测费、人工单价与时长、配件单价和数量后显示合计。</p>
                         }
-                        <p class="muted">店铺与客户核对本单报价后再下单。</p>
+                        <p class="muted">@InitialApproval</p>
                     </section>
                     <section class="panel">
                         <h2>商汇方卡预览</h2>
@@ -108,9 +109,15 @@ else
             <div class="repair-columns repair-detail">
                 <section class="panel detail-quote">
                     <h2>检测、人工与配件费用</h2>
+                    <p class="visit-scope"><strong>方卡价 @Money(listing.Fees.VisitFee)／次</strong>，仅含上门和故障检测。维修人工、配件另计。</p>
                     @QuoteTable(listing.Fees)
-                    <p>方卡展示的是上门检测费。完整金额按本单分项报价确认后下单。</p>
-                    <p class="muted">检测后需要增加配件时，先核对名称、规格、数量和价格，再由客户确认加项。</p>
+                    <p><strong>下单前</strong> · @InitialApproval</p>
+                    <p><strong>现场加项</strong> · @OnSiteApproval</p>
+                    <details class="addition">
+                        <summary>查看一笔配件加项示例</summary>
+                        <p>新增 @listing.Fees.PartName 1 件，单价 @Money(listing.Fees.PartPrice)，加项应付 @Money(listing.Fees.PartPrice)。</p>
+                        <p class="muted">客户可先核对并决定是否加项。客户确认并付款前，这件配件不计入施工和结算。</p>
+                    </details>
                 </section>
                 <section class="panel detail-scope">
                     <figure class="repair-photo">
@@ -139,6 +146,8 @@ else
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
     private const string ShopName = "街商汇家电服务店（演示）";
     private const string CoverUrl = "/images/demo-appliance-inspection.png";
+    private const string InitialApproval = "先核对检测、人工和配件三项，再确认本单报价并下单。";
+    private const string OnSiteApproval = "现场需新增配件时，店铺先列明规格、数量、单价及合计。客户确认加项并单独付款后才使用。";
     private enum Page { Seller, Catalog, Detail }
     private sealed record Fees(decimal VisitFee, decimal LaborRate, int LaborMinutes, string PartName, decimal PartPrice, int PartQuantity)
     {
@@ -159,7 +168,7 @@ else
     private WebMallProduct PublishedCard => new(0, 0, listing.Title, listing.Fees.VisitFee, "CNY", false);
     private WebMallProduct DraftCard => PublishedCard with { Name = string.IsNullOrWhiteSpace(title) ? "商品名称待填" : title.Trim(), Price = visitFee.GetValueOrDefault() };
     private static readonly MallServiceCardPresentation ServiceCard = new("/demo/appliance-repair?view=detail",
-        "/ 次上门检测", "家电维修 · 先核对报价", "人工与配件以本单报价为准", CoverUrl, "查看详情");
+        "/ 次上门检测", "家电维修 · 先核对报价", "仅含上门和故障检测\n维修人工、配件另计", CoverUrl, "查看详情");
     private Fees? CurrentExample => ValidRate(visitFee) && ValidRate(laborRate) && ValidRate(partPrice)
         && laborMinutes is >= 1 and <= 480 && partQuantity is >= 0 and <= 100 && !string.IsNullOrWhiteSpace(partName)
             ? new(visitFee!.Value, laborRate!.Value, laborMinutes.Value, partName.Trim(), partPrice!.Value, partQuantity.Value)
@@ -183,14 +192,24 @@ else
 
     private RenderFragment QuoteTable(Fees fees) => @<div class="fee-breakdown">
         <dl>
-            <div><dt>上门检测</dt><dd>@Money(fees.VisitFee)<span>1 次</span></dd></div>
+            <div><dt>上门检测</dt><dd>@Money(fees.VisitFee)<span>上门与故障检查 · 1 次</span></dd></div>
             <div>
                 <dt>维修人工</dt>
                 <dd>@Money(fees.LaborTotal)<span>@Money(fees.LaborRate)／分钟 × @fees.LaborMinutes 分钟</span></dd>
             </div>
             <div>
                 <dt>配件</dt>
-                <dd>@Money(fees.PartTotal)<span>@fees.PartName · @Money(fees.PartPrice)／件 × @fees.PartQuantity 件</span></dd>
+                <dd>
+                    @Money(fees.PartTotal)
+                    @if (fees.PartQuantity == 0)
+                    {
+                        <span>示例未计配件</span>
+                    }
+                    else
+                    {
+                        <span>@fees.PartName · @Money(fees.PartPrice)／件 × @fees.PartQuantity 件</span>
+                    }
+                </dd>
             </div>
         </dl>
         <p class="total"><strong>示例报价合计</strong><strong>@Money(fees.Total)</strong></p>

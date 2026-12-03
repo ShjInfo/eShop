@@ -15,3 +15,11 @@
 封面由内置 ImageGen 生成，保存至 `src/WebApp/wwwroot/images/demo-appliance-inspection.png`。
 
 > Square 1:1 realistic editorial photograph for a Chinese online marketplace product called home air-conditioner inspection. A professional home appliance technician indoors standing beside a wall-mounted white split air conditioner in a tidy apartment, using a simple handheld diagnostic instrument without exposed wires, while a resident looks on from a little distance. Natural window daylight, warm off-white walls, muted blue workwear, plausible domestic setting, center the appliance and technician for thumbnail cropping. No readable text, no brands, no watermarks; illustrative service scene, no implied specific company.
+
+## WK-20261204-04 检测费与现场加项复核
+
+- 店铺上架页说明方卡使用上门检测费。上门检测、维修人工、配件继续分列，配件数量为零时明确显示「示例未计配件」。
+- 商汇方卡明确「仅含上门和故障检测」「维修人工、配件另计」。示例合计出现在详情报价明细中。
+- 详情先说明方卡价包含的服务，再列示检测次数、人工单价和分钟、配件规格与数量。下单前确认本单分项报价。现场新增配件另列规格、数量、单价与合计，客户确认并单独付款后才使用。可展开一件新增配件的报价示例，原报价合计保持独立。
+
+Chrome 桌面和 390 像素手机视口复测，验证列表检测价、三项合计、零配件提示、加项报价与原报价分开、手机先看报价。截图与日志在 `E:/Temp/eshop-wk1204-repair`，文件以 `wk04-` 开头，浏览器日志为 `browser-wk04.log`。本次仍为隔离布局复核。

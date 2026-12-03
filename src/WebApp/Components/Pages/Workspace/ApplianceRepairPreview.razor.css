@@ -95,6 +95,20 @@ dd { margin: 0; }
     color: var(--accent);
 }
 
+.visit-scope {
+    padding: .55rem .65rem;
+    border-inline-start: .2rem solid var(--accent);
+    background: #edf6f0;
+}
+
+.addition {
+    padding-block-start: .55rem;
+    border-block-start: 1px solid var(--line);
+}
+
+.addition summary { color: var(--accent); cursor: pointer; }
+.addition p { margin: .45rem 0 0; }
+
 .repair-photo { margin: 0 0 .85rem; }
 .repair-photo img {
     display: block;
