@@ -116,49 +116,9 @@
                         <a href="@ExtrasUrl("agreement")">@(DraftKey is null?"编辑本店协议补充条款":"编辑草稿协议补充条款")</a>
                         <a href="@ExtrasUrl("gallery")">@(DraftKey is null?"编辑本店模板图集":"编辑草稿图集")</a>
                     </nav>
-                    @if(agreementPreview is {} preview&&error is null)
+                    @if(DraftKey is {} previewKey)
                     {
-                        <details class="listing-agreement-preview">
-                            <summary>预览客户看到的服务约定</summary>
-                            <div class="listing-agreement-sheet">
-                                <h3>@preview.Title</h3>
-                                <p class="workspace-muted">草稿预览 · 仅当前店主可查看</p>
-                                @foreach(var section in preview.Sections)
-                                {
-                                    <section>
-                                        <h4>@section.Title</h4>
-                                        @if(section.Items.Length>0)
-                                        {
-                                            <dl>
-                                                @foreach(var item in section.Items)
-                                                {
-                                                    <div><dt>@item.Label</dt><dd>@item.Value</dd></div>
-                                                }
-                                            </dl>
-                                        }
-                                        @if(section.Checks.Length>0)
-                                        {
-                                            <ul class="listing-agreement-checks">
-                                                @foreach(var check in section.Checks)
-                                                {
-                                                    <li><strong>@check.Title</strong><div>@check.Measure</div><div class="workspace-muted">凭据 · @check.Evidence</div></li>
-                                                }
-                                            </ul>
-                                        }
-                                    </section>
-                                }
-                                <p><strong>@preview.RuleLabel</strong> @preview.Rule</p>
-                                <details>
-                                    <summary>补充条款</summary>
-                                    <p><strong>@preview.Supplement.Title</strong></p>
-                                    <p class="listing-agreement-prose">@preview.Supplement.Body</p>
-                                </details>
-                                <details>
-                                    <summary>查看可复制的服务约定文本</summary>
-                                    <textarea aria-label="服务约定文本" rows="16" readonly>@preview.CopyText</textarea>
-                                </details>
-                            </div>
-                        </details>
+                        <a class="workspace-button" href="@($"/operations/service-agreements/preview/{previewKey:D}")">打开服务约定预览</a>
                     }
                 }
             </section>
@@ -197,7 +157,6 @@
     private long revision;
     private Dictionary<string,string> fields=new(StringComparer.Ordinal);
     private string[] missing=[];
-    private WebListingAgreementPreview? agreementPreview;
 
     private RenderFragment AgreementFields(string label,string[] keys)=>@<fieldset class="listing-agreement-section">
         <legend>@label</legend>
@@ -256,11 +215,6 @@
                 revision=draft.Revision;
                 fields=draft.Fields;
                 missing=draft.MissingFields;
-                if(selected.Agreement is not null)
-                {
-                    var supplement=await Store.ListingAgreementAsync(shop.Id,"draft",key.ToString("D"));
-                    agreementPreview=WebListingAgreementText.Create(selected,draft,supplement);
-                }
             }
             else if(TemplateCode is not null)
             {

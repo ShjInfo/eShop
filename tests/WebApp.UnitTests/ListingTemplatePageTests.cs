@@ -65,11 +65,24 @@ public sealed class ListingTemplatePageTests
         using var reopened=await browser.GetAsync(location);
         Assert.AreEqual(HttpStatusCode.OK,reopened.StatusCode);
         var reopenedHtml=WebUtility.HtmlDecode(await reopened.Content.ReadAsStringAsync());
-        Assert.Contains(draft.Title+" · 服务约定草稿",reopenedHtml);
-        Assert.Contains("预览客户看到的服务约定",reopenedHtml);
-        Assert.Contains("草稿预览 · 仅当前店主可查看",reopenedHtml);
-        Assert.Contains("成交佣金　900",reopenedHtml);
-        Assert.Contains("凭据　双方在订单内确认",reopenedHtml);
+        var previewPath=Regex.Match(reopenedHtml,"href=\"(/operations/service-agreements/preview/[^\"]+)\"").Groups[1].Value;
+        Assert.IsFalse(string.IsNullOrWhiteSpace(previewPath));
+        using var preview=await browser.GetAsync(previewPath);
+        Assert.AreEqual(HttpStatusCode.OK,preview.StatusCode);
+        Assert.IsTrue(preview.Headers.CacheControl?.NoStore);
+        var previewHtml=WebUtility.HtmlDecode(await preview.Content.ReadAsStringAsync());
+        Assert.Contains(draft.Title+" · 服务约定草稿",previewHtml);
+        Assert.Contains("商家预览 · 仅本店店主可见",previewHtml);
+        Assert.Contains("成交佣金　900",previewHtml);
+        Assert.Contains("凭据　双方在订单内确认",previewHtml);
+        Assert.Contains($"href=\"{previewPath}#acceptance\"",previewHtml);
+        Assert.DoesNotContain("保存服务约定草稿",previewHtml);
+
+        using var otherBrowser=host.Browser();
+        using var otherLogin=await otherBrowser.GetAsync("/__test/signin/bob");
+        using var forbidden=await otherBrowser.GetAsync(previewPath);
+        Assert.AreEqual(HttpStatusCode.Forbidden,forbidden.StatusCode);
+        Assert.DoesNotContain(draft.Title,await forbidden.Content.ReadAsStringAsync());
 
         Task<HttpResponseMessage> Post()=>browser.SendAsync(new(HttpMethod.Post,"https://web.test"+page){Content=new FormUrlEncodedContent(form)});
     }

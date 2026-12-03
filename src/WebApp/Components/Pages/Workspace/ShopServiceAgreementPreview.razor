@@ -1,0 +1,123 @@
+@page "/operations/service-agreements/preview/{DraftKey:guid}"
+@attribute [Authorize]
+@layout Layout.ServiceAgreementPreviewLayout
+@inject WebWorkspaceContext Workspace
+@inject WebStoreClient Store
+@inject IHttpContextAccessor Http
+
+<PageTitle>@(preview?.Title??"服务约定预览") | 街商汇</PageTitle>
+<article class="agreement-page">
+    <div class="agreement-bar">
+        <a href="@BackUrl">← 返回编辑草稿</a>
+        <span>商家预览 · 仅本店店主可见</span>
+    </div>
+    @if(error is not null)
+    {
+        <p role="alert">@error</p>
+    }
+    @if(preview is {} view&&template is {} source)
+    {
+        <header class="agreement-hero">
+            <p>@shopName <span aria-hidden="true">/</span> @source.Name</p>
+            <h1>@view.Title</h1>
+            <div class="agreement-meta">
+                <span>服务约定草稿</span>
+                <span>@(source.DraftOnly?"暂未开放线上办理":source.Mode)</span>
+            </div>
+        </header>
+        <nav class="agreement-tabs" aria-label="服务约定章节">
+            <a href="@SectionUrl("scope")">做什么</a><a href="@SectionUrl("pricing")">怎么算</a><a href="@SectionUrl("acceptance")">怎么验收</a>
+        </nav>
+        @foreach(var (section,index) in view.Sections.Select((section,index)=>(section,index)))
+        {
+            <section class="agreement-card" id="@SectionIds[index]">
+                <h2>@section.Title</h2>
+                @if(section.Items.Length>0)
+                {
+                    <dl class="agreement-facts">
+                        @foreach(var item in section.Items)
+                        {
+                            <div><dt>@item.Label</dt><dd>@item.Value</dd></div>
+                        }
+                    </dl>
+                }
+                @if(section.Checks.Length>0)
+                {
+                    <ul class="agreement-checks">
+                        @foreach(var check in section.Checks)
+                        {
+                            <li>
+                                <h3>@check.Title</h3>
+                                <p>@check.Measure</p>
+                                <p class="agreement-evidence"><strong>凭据</strong> @check.Evidence</p>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        }
+        <section class="agreement-card">
+            <h2>@view.RuleLabel</h2><p>@view.Rule</p>
+        </section>
+        <details class="agreement-card">
+            <summary>补充条款</summary>
+            <p><strong>@view.Supplement.Title</strong></p>
+            <p class="agreement-prose">@view.Supplement.Body</p>
+        </details>
+        <details class="agreement-card">
+            <summary>查看可复制的服务约定文本</summary>
+            <textarea aria-label="服务约定文本" rows="16" readonly>@view.CopyText</textarea>
+        </details>
+    }
+</article>
+
+@code {
+    private static readonly string[] SectionIds=["scope","pricing","acceptance"];
+    [Parameter] public Guid DraftKey { get; set; }
+    private ListingEditTemplate? template;
+    private WebListingAgreementPreview? preview;
+    private string? shopName;
+    private string? error;
+    private string BackUrl=>$"/operations/listing-templates?draft={DraftKey:D}";
+    private string SectionUrl(string section)=>$"/operations/service-agreements/preview/{DraftKey:D}#{section}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        template=null;
+        preview=null;
+        error=null;
+        var response=Http.HttpContext?.Response;
+        if(response is {HasStarted:false})response.Headers.CacheControl="private, no-store";
+        try
+        {
+            var state=await Workspace.GetAsync();
+            if(state.OperationShop is not {CanManage:true,Role:"Owner"} shop)
+            {
+                ShowError("仅本店店主可预览这份服务约定。",403);
+                return;
+            }
+            var draft=await Store.ListingDraftAsync(shop.Id,DraftKey);
+            var templates=await Store.ListingTemplatesAsync(shop.Id);
+            template=templates.SingleOrDefault(item=>item.Code==draft.TemplateCode);
+            if(template?.Agreement is null)
+            {
+                ShowError("这份草稿没有服务约定。",404);
+                return;
+            }
+            var supplement=await Store.ListingAgreementAsync(shop.Id,"draft",DraftKey.ToString("D"));
+            shopName=shop.Name;
+            preview=WebListingAgreementText.Create(template,draft,supplement);
+        }
+        catch(WebWorkspaceException e){ShowError(e.Message,(int)e.Status);}
+        catch(Exception e)when(e is HttpRequestException or TaskCanceledException)
+        {
+            ShowError("暂时无法读取本店服务约定。",503);
+        }
+
+        void ShowError(string message,int code)
+        {
+            error=message;
+            if(response is {HasStarted:false})response.StatusCode=code;
+        }
+    }
+}
