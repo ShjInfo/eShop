@@ -17,11 +17,13 @@ label { display:grid; margin-block:.55rem; gap:.25rem; }
 input, textarea, label ::deep input { box-sizing:border-box; width:100%; min-width:0; padding:.43rem .55rem; border:1px solid #b7c8bd; border-radius:.42rem; font:inherit; }
 button { padding:.43rem .7rem; border:1px solid var(--edge); border-radius:.4rem; background:white; color:var(--ink); font:inherit; cursor:pointer; }
 .primary { color:white; background:var(--accent); border-color:var(--accent); }
-[aria-current="page"] { color:var(--accent); border-color:#a3c3b1; background:#ebf4ef; }
+[aria-current="page"], [aria-pressed="true"] { color:var(--accent); border-color:#a3c3b1; background:#ebf4ef; }
 .price { padding:.45rem .55rem; background:#ebf4ef; border-radius:.4rem; }
 .cover, .thumb { display:block; aspect-ratio:1; object-fit:cover; border-radius:.4rem; }
 .cover { width:100%; }
 .thumb { width:4.5rem; }
+.gallery { display:flex; flex-wrap:wrap; gap:.5rem; }
+.gallery-item { display:grid; padding:.22rem; font-size:.75rem; }
 figcaption { margin-top:.4rem; }
 .message { color:#774938; }
 ul { margin:0; padding-inline-start:1.2rem; }

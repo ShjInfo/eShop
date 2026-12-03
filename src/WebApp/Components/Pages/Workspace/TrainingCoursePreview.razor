@@ -31,8 +31,13 @@ else
                         <label>课程名称<input maxlength="60" @bind="draft.Title" @bind:event="oninput" /></label>
                         <label>教学内容<textarea rows="2" maxlength="250" @bind="draft.Content"></textarea></label>
                         <label>面向学员与课前准备<textarea rows="2" maxlength="200" @bind="draft.Preparation"></textarea></label>
-                        <label>更换课程封面（1 MB 以内）<InputFile OnChange="ChangeCover" accept="image/png,image/jpeg,image/webp" /></label>
-                        <img class="thumb" src="@draft.Cover" alt="当前课程封面" />
+                        <label>课程图集 · 添加图片并选择封面<InputFile OnChange="AddPhotos" accept="image/png,image/jpeg,image/webp" multiple /></label>
+                        <div class="gallery">
+                            @foreach (var index in Enumerable.Range(0, draft.Photos.Count))
+                            {
+                                <button type="button" class="gallery-item" aria-pressed="@(draft.Cover == index ? "true" : "false")" @onclick="() => draft.Cover = index"><img class="thumb" src="@draft.Photos[index]" alt="@($"课程图 {index + 1}")" /><span>@(draft.Cover == index ? "封面" : "设为封面")</span></button>
+                            }
+                        </div>
                     </section>
                     <section class="panel">
                         <h2>场次、班额与收费</h2>
@@ -95,7 +100,16 @@ else
                         </ul>
                     </section>
                 </div>
-                <section class="panel"><figure><img class="cover" src="@listing.Cover" alt="成人学员使用手机练习静物摄影" /><figcaption class="muted">课程场景示意</figcaption></figure></section>
+                <section class="panel">
+                    <figure><img class="cover" src="@listing.Photos[activePhoto]" alt="成人手机摄影课程场景图" /><figcaption class="muted">课程场景示意</figcaption></figure>
+                    @if (listing.Photos.Count > 1)
+                    {
+                        <div class="gallery">
+                            @foreach (var index in Enumerable.Range(0, listing.Photos.Count))
+                            { <button type="button" class="gallery-item" aria-pressed="@(activePhoto == index ? "true" : "false")" @onclick="() => activePhoto = index"><img class="thumb" src="@listing.Photos[index]" alt="@($"查看课程图 {index + 1}")" /></button> }
+                        </div>
+                    }
+                </section>
             </div>
         }
     </div>
@@ -112,7 +126,8 @@ else
         public string Preparation { get; set; } = "成人零基础可参加，自带有电且可拍照的手机。";
         public string Venue { get; set; } = "城北邻里学堂 · 实训教室（演示）";
         public string Acceptance { get; set; } = "学员核对构图与用光讲解、静物实拍指导及一次作品点评。";
-        public string Cover { get; set; } = "/images/demo-adult-photography-course.png";
+        public List<string> Photos { get; init; } = ["/images/demo-adult-photography-course.png"];
+        public int Cover { get; set; }
         public DateTime? StartsAt { get; set; } = new DateTime(2026, 12, 12, 14, 0, 0);
         public DateTime? ClosesAt { get; set; } = new DateTime(2026, 12, 10, 19, 0, 0);
         public int? Minutes { get; set; } = 120;
@@ -124,6 +139,7 @@ else
 
     private Course listing = new(), draft = new();
     private Screen screen;
+    private int activePhoto;
     private bool enabled, applied;
     private string? error;
 
@@ -139,8 +155,8 @@ else
         else Open(View == "detail" ? Screen.Detail : Screen.Catalog);
     }
 
-    private void Edit() { draft = listing with { }; Open(Screen.Seller); }
-    private void Open(Screen next) { screen = next; applied = false; error = null; }
+    private void Edit() { draft = listing with { Photos = [.. listing.Photos] }; Open(Screen.Seller); }
+    private void Open(Screen next) { screen = next; activePhoto = listing.Cover; applied = false; error = null; }
 
     private void Apply()
     {
@@ -152,26 +168,34 @@ else
         if (!ValidPrice(draft.Price) || draft.Minutes is not (> 0 and <= 720) || draft.RefundHours is not (>= 0 and <= 168)
             || new[] { draft.Title, draft.Content, draft.Venue, draft.Preparation, draft.Acceptance }.Any(string.IsNullOrWhiteSpace))
         { error = "请核对课程内容、课时、席位费用和验收约定。"; return; }
-        listing = draft with { };
+        listing = draft with { Photos = [.. draft.Photos] };
         Open(Screen.Catalog);
         applied = true;
     }
 
-    private async Task ChangeCover(InputFileChangeEventArgs change)
+    private async Task AddPhotos(InputFileChangeEventArgs change)
     {
         const int limit = 1024 * 1024;
-        var file = change.File;
-        if (file.ContentType is not ("image/png" or "image/jpeg" or "image/webp") || file.Size > limit)
+        const int maximumImages = 4;
+        if (change.FileCount > maximumImages - draft.Photos.Count)
+        { error = "图集最多保留 4 张图片。"; return; }
+        var chosen = change.GetMultipleFiles(maximumImages);
+        if (chosen.Any(file => file.ContentType is not ("image/png" or "image/jpeg" or "image/webp") || file.Size > limit))
         { error = "请选择不超过 1 MB 的 JPG、PNG 或 WebP 图片。"; return; }
+        var photos = new List<string>();
         try
         {
-            using var buffer = new MemoryStream();
-            await using var input = file.OpenReadStream(limit);
-            await input.CopyToAsync(buffer);
-            draft.Cover = $"data:{file.ContentType};base64,{Convert.ToBase64String(buffer.ToArray())}";
-            error = null;
+            foreach (var file in chosen)
+            {
+                using var buffer = new MemoryStream();
+                await using var input = file.OpenReadStream(limit);
+                await input.CopyToAsync(buffer);
+                photos.Add($"data:{file.ContentType};base64,{Convert.ToBase64String(buffer.ToArray())}");
+            }
         }
-        catch (IOException) { error = "图片读取失败，请重新选择。"; }
+        catch (IOException) { error = "图片读取失败，请重新选择。"; return; }
+        draft.Photos.AddRange(photos);
+        error = null;
     }
 
     private string? Current(Screen target) => screen == target ? "page" : null;
@@ -180,5 +204,5 @@ else
     private static string Money(decimal amount) => $"¥{amount:0.00}";
     private static WebMallProduct Card(Course item) => new(0, 0, item.Title, item.Price.GetValueOrDefault(), "CNY", false);
     private static MallServiceCardPresentation Presentation(Course item) => new("/demo/training-course?view=detail", "／席", "成人技能体验",
-        $"{When(item.StartsAt, "MM/dd HH:mm")} · {item.Minutes} 分钟\n{item.Minimum} 人成班 · {item.Capacity} 席上限", item.Cover, "查看详情");
+        $"{When(item.StartsAt, "MM/dd HH:mm")} · {item.Minutes} 分钟\n{item.Minimum} 人成班 · {item.Capacity} 席上限", item.Photos[item.Cover], "查看详情");
 }
