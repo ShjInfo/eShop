@@ -66,6 +66,7 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
         var now=DateTimeOffset.UtcNow;
         var items=rows.Select(row=>PriceProduct(row,quantities[row.ProductId],now,useInventory)).ToList();
         await ApplyUniqueGoodsAsync(db,tx,items,ct);
+        await ApplyLocalProductTermsAsync(db,tx,items,ct);
         await AddBundleLinesAsync(db,tx,subject,items,useInventory,ct);
         var cart = new StoreCart(revision,shop.DefaultCurrencyCode,items)
         {
@@ -132,7 +133,7 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
         await tx.CommitAsync(ct);return cart;
     }
     public async Task<StoreOrder> CheckoutAsync(string subject,Guid person,StoreCheckoutRequest request,CancellationToken ct,
-        bool freezePaidAllocation = false)
+        bool freezePaidAllocation = false, bool localProductsEnabled = false)
     {
         if(request.RequestId==Guid.Empty||person==Guid.Empty||(!request.Pickup&&(request.Shipping is null||string.IsNullOrWhiteSpace(request.Shipping.Recipient)
             ||request.Shipping.Recipient.Length>100||string.IsNullOrWhiteSpace(request.Shipping.Phone)||request.Shipping.Phone.Length>50
@@ -165,6 +166,7 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
         if(cart.Items.FirstOrDefault(line=>line.PricingProblem is not null)?.PricingProblem is { } pricingProblem)
             throw new ShopRegistrationException(pricingProblem,409);
         if(!cart.CanCheckout)throw new ShopRegistrationException("购物车为空或商品已下架、库存不足，请刷新后修改。",409);
+        RequireLocalProductTerms(cart,request,localProductsEnabled);
         if (request.Pickup && cart.Items.Any(line => line.PhysicalGood is not null))
             throw new ShopRegistrationException("单件二手商品须办理编号核对发货。", 409);
         var grant= request.GrantCode is { } grantCode
@@ -176,7 +178,7 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
             cart.CurrencyCode!="CNY" || pointDiscount>=pricedTotal)))
             throw new ShopRegistrationException("积分抵扣无效。请保留正数待付款金额。",409);
         if(pricedTotal<=0 || pricedTotal-pointDiscount!=request.ExpectedTotal
-            || ((request.ExpectedQuote is not null || cart.CouponCode is not null || cart.Items.Any(line => line.BundleId is not null || line.AttributeValueIds.Length>0 || line.PhysicalGood is not null))
+            || ((request.ExpectedQuote is not null || cart.CouponCode is not null || cart.Items.Any(line => line.BundleId is not null || line.AttributeValueIds.Length>0 || line.PhysicalGood is not null || line.LocalTerms is not null))
                 && !string.Equals(cart.Quote,request.ExpectedQuote,StringComparison.Ordinal)))throw new ShopRegistrationException("商品价格已变化，请刷新并确认最新金额。",409);
         await db.ExecuteAsync(new CommandDefinition("INSERT INTO dbo.Customer(GlobalPersonId) VALUES(@person) ON CONFLICT(GlobalPersonId) DO NOTHING",new{person},tx,cancellationToken:ct));
         var customer=await db.ExecuteScalarAsync<long?>(new CommandDefinition("SELECT Id FROM dbo.Customer WHERE GlobalPersonId=@person AND Status=1",new{person},tx,cancellationToken:ct))
@@ -238,11 +240,13 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
             """,new{subject,id},tx,cancellationToken:ct))).ToDictionary(g=>g.ProductId);
         var rows=await db.QueryAsync<OrderItem>(new CommandDefinition("""
             SELECT COALESCE(i.ProductId,0)::int AS ProductId,i.ProductName,i.UnitPrice,i.Quantity::int,i.LineTotal AS Total,
-                COALESCE(i.BundleSnapshotJson,i.AttributeSnapshotJson) AS AttributeSnapshotJson
+                COALESCE(i.BundleSnapshotJson,i.AttributeSnapshotJson) AS AttributeSnapshotJson,i.Id AS OrderItemId,i.LocalTermsJson::text AS LocalTermsJson
             FROM dbo.ShopOrderItem i JOIN dbo.HostedCheckoutRequest r ON r.ShopOrderId=i.ShopOrderId WHERE r.Subject=@subject AND r.RequestId=@id ORDER BY i.Id;
             """,new{subject,id},tx,cancellationToken:ct));
         var items=rows.Select(row=>new StoreOrderLine(row.ProductId,row.ProductName,row.UnitPrice,row.Quantity,row.Total)
         {
+            LocalOrderItemId=row.LocalTermsJson is null ? null : row.OrderItemId,
+            LocalTerms=row.LocalTermsJson is { } terms ? JsonSerializer.Deserialize<StoreLocalProductTerms>(terms) : null,
             PhysicalGood=physicalGoods.TryGetValue(row.ProductId,out var good)
                 ? new(good.VersionId,good.CategoryCode,good.UnitNumberSuffix,good.Model,good.ConditionNote) : null,
             Components=row.ProductId==0 && row.AttributeSnapshotJson is { } snapshot
@@ -330,7 +334,8 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
     private sealed record SaleProduct(int Id,Guid ProductKey,string Name,decimal Price,decimal StockQuantity,bool Published,bool Deleted,bool ChecksStock);
     private sealed record CartProduct(int ProductId,Guid ProductKey,string Name,decimal UnitPrice,int Quantity,
         int AvailableStock,bool Published,bool Deleted,bool KeyMatches,bool TrackInventory,bool AllowsCoupons,string? VariantJson,string AttributeIdsJson);
-    private sealed record OrderItem(int ProductId,string ProductName,decimal UnitPrice,int Quantity,decimal Total,string? AttributeSnapshotJson);
+    private sealed record OrderItem(int ProductId,string ProductName,decimal UnitPrice,int Quantity,decimal Total,
+        string? AttributeSnapshotJson,long OrderItemId,string? LocalTermsJson);
     private sealed record PriorRequest(string Subject,byte[] RequestHash,long ShopOrderId);
     private sealed record OrderCoupon(string? CouponCode,decimal DiscountAmount,DateTime? StockPaymentDeadline,long PointsRedeemed,bool IsDownload);
     private sealed record CartShop(string DefaultCurrencyCode,bool InventoryEnabled);

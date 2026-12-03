@@ -106,7 +106,10 @@ public static class ShopSales
         if (request is null || request.WarehouseId <= 0 || request.Carrier?.Length > 80 ||
             request.TrackingNumber?.Length > 80 || request.Lines is null || request.Lines.Any(line => line is null))
             throw Invalid("请填写有效的发货仓库和发货明细。");
-        var lines = NormalizeLines(request.Lines.Select(line => new QuantityLine(line.OrderItemId, line.Quantity) { UnitNumber = line.UnitNumber }));
+        var lines = NormalizeLines(request.Lines.Select(line => new QuantityLine(line.OrderItemId, line.Quantity)
+        {
+            UnitNumber = line.UnitNumber, Specification = line.Specification, WeightGrams = line.WeightGrams, ConsentId = line.ConsentId
+        }));
         return ExecuteWriteAsync(db, orderId, key, "SalesDelivery",
             new { orderId, request.WarehouseId, request.Carrier, request.TrackingNumber, lines },
             async (tx, order, requestKey) =>
@@ -163,12 +166,30 @@ public static class ShopSales
             FROM dbo.ShopOrderItem i JOIN dbo.UniquePhysicalGoodVersion v ON v.Id=i.PhysicalGoodVersionId
             JOIN dbo.UniquePhysicalGood g ON g.ProductId=v.ProductId WHERE i.ShopOrderId=@orderId
             """, new { orderId }, tx, cancellationToken: ct))).ToDictionary(unit => unit.Id, unit => unit.UnitNumber);
+        var localTerms = (await db.QueryAsync<LocalDeliveryTerms>(new CommandDefinition("""
+            SELECT i.Id,i.LocalTermsJson->>'Category' AS Category,i.LocalTermsJson->>'Specification' AS Specification,
+                (i.LocalTermsJson->>'WeightGrams')::int AS WeightGrams,
+                (i.LocalTermsJson->>'AvailableDate')::date=(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Shanghai')::date AS IsDeliveryDate,
+                c.Id AS ConsentId,c.Specification AS ProposedSpecification,c.Accepted,
+                EXISTS(SELECT 1 FROM dbo.ShopOrderItem part WHERE part.ShopOrderId=i.ShopOrderId
+                        AND part.ProductId=(i.LocalTermsJson->>'PartProductId')::bigint
+                        AND coalesce((SELECT sum(di.Quantity) FROM dbo.SalesDeliveryItem di JOIN dbo.SalesDelivery d ON d.Id=di.SalesDeliveryId
+                            WHERE di.ShopOrderItemId=part.Id AND d.Status=1),0)-part.ReturnedQuantity>=i.Quantity) AS PartDelivered
+            FROM dbo.ShopOrderItem i LEFT JOIN LATERAL (
+                SELECT Id,Specification,Accepted FROM dbo.LocalFulfillmentConsent WHERE OrderItemId=i.Id
+                ORDER BY ProposedOnUtc DESC,Id DESC LIMIT 1
+            ) c ON true WHERE i.ShopOrderId=@orderId AND i.LocalTermsJson IS NOT NULL
+            """, new { orderId }, tx, cancellationToken: ct))).ToDictionary(row => row.Id);
         var work = new List<DeliveryComponent>();
         foreach (var line in lines)
         {
             if (!items.TryGetValue(line.Id, out var item))
                 throw NotFound("发货明细不属于此订单。");
             RequireUnitNumber(line, unitNumbers.GetValueOrDefault(line.Id));
+            if (localTerms.TryGetValue(line.Id, out var terms))
+                RequireLocalDelivery(line, item.Quantity, terms);
+            else if (line.Specification is not null || line.WeightGrams.HasValue || line.ConsentId.HasValue)
+                throw InvalidState("履约规格不属于本订单明细。");
             if (line.Quantity > item.Quantity - item.Delivered - (excluded.GetValueOrDefault(item.Id)?.Quantity ?? 0))
                 throw InvalidQuantity("发货数量超过剩余可发数量。");
             work.AddRange(Expand(item, line.Quantity));
@@ -207,9 +228,11 @@ public static class ShopSales
         foreach (var line in lines)
         {
             deliveryItemIds[line.Id] = await db.ExecuteScalarAsync<long>(new CommandDefinition("""
-                INSERT INTO dbo.SalesDeliveryItem(DeliveryItemKey,SalesDeliveryId,ShopOrderItemId,Quantity,UnitPrice,VerifiedUnitNumber)
-                VALUES(gen_random_uuid(),@deliveryId,@itemId,@Quantity,@unitPrice,@UnitNumber) RETURNING Id
-                """, new { deliveryId = header.Id, itemId = line.Id, line.Quantity, unitPrice = items[line.Id].UnitPrice, line.UnitNumber },
+                INSERT INTO dbo.SalesDeliveryItem(DeliveryItemKey,SalesDeliveryId,ShopOrderItemId,Quantity,UnitPrice,VerifiedUnitNumber,
+                    VerifiedSpecification,VerifiedWeightGrams,LocalConsentId)
+                VALUES(gen_random_uuid(),@deliveryId,@itemId,@Quantity,@unitPrice,@UnitNumber,@Specification,@WeightGrams,@ConsentId) RETURNING Id
+                """, new { deliveryId = header.Id, itemId = line.Id, line.Quantity, unitPrice = items[line.Id].UnitPrice,
+                    line.UnitNumber,line.Specification,line.WeightGrams,line.ConsentId },
                 tx, cancellationToken: ct));
         }
 
@@ -324,7 +347,10 @@ public static class ShopSales
     {
         if (request is null || request.Reason?.Length > 500 || request.Lines is null || request.Lines.Any(line => line is null))
             throw Invalid("请填写有效的退货明细。");
-        var lines = NormalizeLines(request.Lines.Select(line => new QuantityLine(line.DeliveryItemId, line.Quantity) { UnitNumber = line.UnitNumber }));
+        var lines = NormalizeLines(request.Lines.Select(line => new QuantityLine(line.DeliveryItemId, line.Quantity)
+        {
+            UnitNumber = line.UnitNumber, Quarantine = line.Quarantine
+        }));
         return ExecuteWriteAsync(db, orderId, key, "SalesReturn", new { orderId, request.Reason, lines },
             (tx, order, requestKey) => ReturnCoreAsync(db, tx, order.Id, requestKey, request.Reason, lines, actor, ct), ct);
     }
@@ -335,6 +361,10 @@ public static class ShopSales
     {
         var deliveries = (await ReadDeliveriesAsync(db, tx, orderId, ct)).ToDictionary(item => item.Id);
         var itemIds = lines.Select(line => line.Id).ToArray();
+        var specializedReturns = (await db.QueryAsync<long>(new CommandDefinition("""
+            SELECT d.Id FROM dbo.SalesDeliveryItem d JOIN dbo.ShopOrderItem i ON i.Id=d.ShopOrderItemId
+            WHERE d.Id=ANY(@itemIds) AND i.LocalTermsJson->>'Category' IN ('G05','G06Part','G07')
+            """, new { itemIds }, tx, cancellationToken: ct))).ToHashSet();
         var unitNumbers = (await db.QueryAsync<VerifiedUnit>(new CommandDefinition("""
             SELECT Id,VerifiedUnitNumber AS UnitNumber FROM dbo.SalesDeliveryItem
             WHERE Id=ANY(@itemIds) AND VerifiedUnitNumber IS NOT NULL
@@ -346,7 +376,12 @@ public static class ShopSales
             RequireUnitNumber(line, unitNumbers.GetValueOrDefault(line.Id));
             if (line.Quantity > item.AvailableToReturn)
                 throw InvalidQuantity("退货数量超过原发货明细的可退数量。");
+            if (line.Quarantine.HasValue != specializedReturns.Contains(line.Id))
+                throw InvalidState("请核对退回商品是否可以回到可售仓库。");
         }
+        var quarantine = lines[0].Quarantine==true;
+        if (lines.Any(line=>(line.Quarantine==true)!=quarantine))
+            throw InvalidState("可售退回和隔离验货请分别办理。");
         var warehouses = lines.Select(line => deliveries[line.Id].WarehouseId).Distinct().ToArray();
         if (warehouses.Length != 1)
             throw InvalidState("不同原发货仓库的明细请分别提交退货。");
@@ -385,7 +420,11 @@ public static class ShopSales
             }
         }
 
-        var warehouseId = warehouses[0];
+        var warehouseId = quarantine ? await db.ExecuteScalarAsync<long>(new CommandDefinition("""
+            INSERT INTO dbo.Warehouse(Code,Name,Kind,IsDefault,IsActive)
+            VALUES('AFTERSALE_HOLD','售后隔离仓',0,false,true)
+            ON CONFLICT(Code) DO UPDATE SET Code=EXCLUDED.Code RETURNING Id
+            """, transaction:tx,cancellationToken:ct)) : warehouses[0];
         var number = await NextNumberAsync(db, tx, "SR", ct);
         var returnKey = Guid.NewGuid();
         var returnId = await db.ExecuteScalarAsync<long>(new CommandDefinition("""
@@ -543,17 +582,37 @@ public static class ShopSales
     {
         var lines = input.OrderBy(line => line.Id).ToArray();
         if (lines.Length == 0 || lines.Any(line => line.Id <= 0 || line.Quantity <= 0 ||
-                line.Quantity > 99_999_999_999_999m || line.Quantity != decimal.Truncate(line.Quantity) || line.UnitNumber?.Length > 80) ||
+                line.Quantity > 99_999_999_999_999m || line.Quantity != decimal.Truncate(line.Quantity) || line.UnitNumber?.Length > 80
+                || line.Specification?.Length > 150) ||
             lines.Select(line => line.Id).Distinct().Count() != lines.Length)
             throw Invalid("明细须为不同的有效行，数量必须是正整数。");
         return lines.Select(line => line with { Quantity = decimal.Truncate(line.Quantity),
-            UnitNumber = line.UnitNumber?.Trim().ToUpperInvariant() }).ToArray();
+            UnitNumber = line.UnitNumber?.Trim().ToUpperInvariant(), Specification=line.Specification?.Trim() }).ToArray();
     }
 
     private static void RequireUnitNumber(QuantityLine line, string? expected)
     {
         if (expected != line.UnitNumber || (expected is not null && line.Quantity != 1))
             throw InvalidState("单件实物编号与原始明细不符，请现场核对后办理。");
+    }
+
+    private static void RequireLocalDelivery(QuantityLine line,decimal orderedQuantity,LocalDeliveryTerms terms)
+    {
+        if (terms.Category=="G05" && terms.IsDeliveryDate!=true)
+            throw InvalidState("花束须按成交交付日期办理配送。");
+        if (terms.Category=="G06Install" && !terms.PartDelivered)
+            throw InvalidState("本单对应的滤网已退回或尚未交付。");
+        var needsConsent = terms.Category=="G06Install" ||
+            (terms.Category=="G05" && (line.Specification!=terms.Specification || terms.Accepted==true));
+        if (needsConsent)
+        {
+            if (terms.Accepted!=true || terms.ConsentId is null || line.ConsentId!=terms.ConsentId
+                || line.Specification!=terms.ProposedSpecification || line.Quantity!=orderedQuantity || line.WeightGrams.HasValue)
+                throw InvalidState("客户尚未确认本次替换或完工凭据。");
+            return;
+        }
+        if (line.Specification!=terms.Specification || line.WeightGrams!=terms.WeightGrams || line.ConsentId.HasValue)
+            throw InvalidState("交付规格或单袋重量与成交明细不符。");
     }
 
     private static long PageOffset(int pageIndex, ref int pageSize)
@@ -585,7 +644,17 @@ public static class ShopSales
     {
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public string? UnitNumber { get; init; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? Specification { get; init; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public int? WeightGrams { get; init; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? ConsentId { get; init; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public bool? Quarantine { get; init; }
     }
+    private sealed record LocalDeliveryTerms(long Id,string Category,string Specification,int? WeightGrams,bool? IsDeliveryDate,
+        Guid? ConsentId,string? ProposedSpecification,bool? Accepted,bool PartDelivered);
     private sealed record VerifiedUnit(long Id, string UnitNumber);
 
     internal static Task<ShopSalesDeliveryResult> DeliverPosAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId,

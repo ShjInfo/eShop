@@ -22,11 +22,15 @@ public sealed record ShopSalesDeliveryRequest(long WarehouseId, string? Carrier,
 public sealed record ShopSalesDeliveryRequestLine(long OrderItemId, decimal Quantity)
 {
     public string? UnitNumber { get; init; }
+    public string? Specification { get; init; }
+    public int? WeightGrams { get; init; }
+    public Guid? ConsentId { get; init; }
 }
 public sealed record ShopSalesReturnRequest(IReadOnlyList<ShopSalesReturnRequestLine> Lines, string? Reason);
 public sealed record ShopSalesReturnRequestLine(long DeliveryItemId, decimal Quantity)
 {
     public string? UnitNumber { get; init; }
+    public bool? Quarantine { get; init; }
 }
 public sealed record ShopSalesDeliveryResult(long Id, Guid DeliveryKey, string DeliveryNumber, int DeliveryStatus,
     DateTime DeliveredOnUtc, IReadOnlyList<ShopSalesDeliveryItem> Items);

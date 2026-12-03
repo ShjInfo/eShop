@@ -20,6 +20,9 @@ public sealed partial class ShopOperationsRouteTests
     [DataRow("G02", 1)]
     [DataRow("G03", 1)]
     [DataRow("G04", 10)]
+    [DataRow("G05", 1)]
+    [DataRow("G06", 1)]
+    [DataRow("G07", 1)]
     public Task PhysicalTradeRefundPreservesOriginalStockAndPayment(string scenario, int unitsPerPackage) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
@@ -34,6 +37,7 @@ public sealed partial class ShopOperationsRouteTests
         settings["RefundCallbacks:RequireEventEnvelope"] = "true";
         settings["LocalCommerce:OrderDisputesEnabled"] = "true";
         settings["LocalCommerce:UniquePhysicalGoodsEnabled"] = "true";
+        settings["LocalCommerce:SpecializedPhysicalGoodsEnabled"] = "true";
         var gateway = FreeLoopbackUri();
         settings["Payments:Gateway:BaseUrl"] = gateway.AbsoluteUri;
 
@@ -75,6 +79,11 @@ public sealed partial class ShopOperationsRouteTests
             if (unique)
             {
                 await VerifyUniquePhysicalGoodAsync(scenario, api, db, productId, warehouseId, PayAsync, WaitAsync);
+                return;
+            }
+            if (scenario is "G05" or "G06" or "G07")
+            {
+                await VerifyLocalPhysicalOrderAsync(scenario,api,db,productId,warehouseId,PayAsync,WaitAsync);
                 return;
             }
             var buyer = Guid.NewGuid();

@@ -29,6 +29,7 @@ internal static partial class ShopPos
                      ELSE (SELECT WarehouseId FROM dbo.PosTerminal WHERE Id=@terminalId AND Mode=@mode) END
             WHERE NOT p.Deleted AND (@query='*' OR p.Gtin=@query OR p.Sku=@query OR strpos(lower(p.Name),lower(@query))>0)
                 AND NOT EXISTS(SELECT 1 FROM dbo.UniquePhysicalGood g WHERE g.ProductId=p.Id)
+                AND NOT EXISTS(SELECT 1 FROM dbo.LocalProductTerms t WHERE t.ProductId=p.Id)
             ORDER BY (p.Gtin=@query) DESC NULLS LAST,(p.Sku=@query) DESC NULLS LAST,p.Id LIMIT 30
             """, new { query = query.Trim(), mode, terminalId }, null, ct))).ToArray();
     }
@@ -703,8 +704,9 @@ internal static partial class ShopPos
     {
         if (await db.ExecuteScalarAsync<bool>(Cmd("""
             SELECT EXISTS(SELECT 1 FROM dbo.UniquePhysicalGood WHERE ProductId=ANY(@ids))
+                OR EXISTS(SELECT 1 FROM dbo.LocalProductTerms WHERE ProductId=ANY(@ids))
             """, new { ids }, tx, ct)))
-            throw Conflict("单件二手商品须在商城按编号下单和发货。", "unique_good_requires_hosted_order");
+            throw Conflict("此商品须在商城按成交约定下单和履约。", "product_requires_hosted_order");
     }
 
     private static async Task<T> WriteAsync<T>(NpgsqlConnection db, Guid actor, string mode, string operation,

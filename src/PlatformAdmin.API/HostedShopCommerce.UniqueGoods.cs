@@ -40,6 +40,7 @@ public sealed partial class HostedShopCommerce
                 SELECT coalesce(sum(b.QuantityOnHand),0)=1 AND coalesce(sum(b.QuantityAvailable),0)=1
                     AND NOT EXISTS(SELECT 1 FROM dbo.ShopOrderItem i WHERE i.ProductId=@productId)
                     AND NOT EXISTS(SELECT 1 FROM dbo.ShopBundleLine l WHERE l.ProductId=@productId)
+                    AND NOT EXISTS(SELECT 1 FROM dbo.LocalProductTerms t WHERE t.ProductId=@productId)
                     AND NOT EXISTS(SELECT 1 FROM dbo.PosPaymentAttempt a WHERE a.State IN ('Pending','Confirmed')
                         AND jsonb_exists(a.Checkout->'Prices',CAST(@productId AS text)))
                 FROM dbo.InventoryBalance b WHERE b.ProductId=@productId

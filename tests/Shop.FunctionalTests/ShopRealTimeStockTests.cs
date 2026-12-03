@@ -177,8 +177,8 @@ public sealed partial class ShopOperationsRouteTests
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO dbo.AccountingPeriod(Year,Month) VALUES(extract(year FROM now() AT TIME ZONE 'UTC')::int,
                 extract(month FROM now() AT TIME ZONE 'UTC')::int) ON CONFLICT DO NOTHING;
-            SELECT dbo.inventory_post(@product,@warehouse,@quantity,3,'Initial',gen_random_uuid(),NULL,'f4-fixture',NULL,NULL);
-            """, new { warehouse, product, quantity }, cancellationToken: Ct));
+            SELECT dbo.inventory_post(@product,@warehouse,@quantity,3,'Initial',gen_random_uuid(),NULL,@seedKey,NULL,NULL);
+            """, new { warehouse, product, quantity, seedKey = $"f4-fixture-{product}" }, cancellationToken: Ct));
         return (product, warehouse);
     }
 

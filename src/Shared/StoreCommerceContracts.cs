@@ -78,6 +78,8 @@ public sealed record StorePickupProduct(int ProductId);
 public sealed record StoreCheckoutRequest(Guid RequestId,long Revision,decimal ExpectedTotal,StoreShippingAddress Shipping)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? DeliveryDate { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ExpectedQuote { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long RedeemPoints { get; init; }
@@ -90,6 +92,8 @@ public sealed record StoreCheckoutRequest(Guid RequestId,long Revision,decimal E
 }
 public sealed record StoreCartLine(int ProductId,Guid ProductKey,string Name,decimal UnitPrice,int Quantity,int AvailableStock,bool Published,bool Deleted,bool KeyMatches)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StoreLocalProductTerms? LocalTerms { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StorePhysicalGood? PhysicalGood { get; init; }
     public string? PictureUrl { get; init; }
@@ -125,8 +129,14 @@ public sealed record StoreCartGroup(int ShopId,string ShopName,StoreCart? Cart,s
 }
 public sealed record StoreSelectedAttribute(Guid Id, string Attribute, string Value);
 public sealed record StorePhysicalGood(long VersionId, string CategoryCode, string UnitNumberSuffix, string Model, string ConditionNote);
+public sealed record StoreLocalProductTerms(string Category, string Specification, int? WeightGrams, string? ShippingPrefix,
+    DateOnly? AvailableDate, int? PartProductId, Guid Revision);
 public sealed record StoreOrderLine(int ProductId,string ProductName,decimal UnitPrice,int Quantity,decimal Total)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? LocalOrderItemId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StoreLocalProductTerms? LocalTerms { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StorePhysicalGood? PhysicalGood { get; init; }
     public string? PictureUrl { get; init; }

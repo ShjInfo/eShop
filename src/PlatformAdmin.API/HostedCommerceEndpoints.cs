@@ -22,6 +22,7 @@ public static class HostedCommerceEndpoints
         attributes.MapDelete("/{id:long}",async(long id,HttpContext c,CancellationToken ct)=>
             await Service(c).DeleteAttributeDefinitionAsync(id,ct) ? Results.NoContent() : Results.NotFound());
         var cart=routes.MapGroup("/commerce").WithMetadata(new HostedCustomerOperation());
+        MapLocalProducts(routes);
         var uniqueGoods = routes.MapGroup("/api/unique-goods")
             .WithMetadata(new HostedCustomerOperation(), new HostedManagementOperation())
             .AddEndpointFilter((call, next) => call.HttpContext.RequestServices.GetRequiredService<IConfiguration>()
@@ -120,8 +121,10 @@ public static class HostedCommerceEndpoints
                 throw new ShopRegistrationException("本店当前未提供自提服务。",403);
             var gateway=HostedCheckoutPayment.BaseUrl(c);
             var shop=Service(c);
-            var order=await shop.CheckoutAsync(Subject(c),person,request,ct,
-                c.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("LocalCommerce:OrderDisputesEnabled"));
+            var settings=c.RequestServices.GetRequiredService<IConfiguration>();
+            var disputes=settings.GetValue<bool>("LocalCommerce:OrderDisputesEnabled");
+            var order=await shop.CheckoutAsync(Subject(c),person,request,ct,disputes,
+                disputes && settings.GetValue<bool>("LocalCommerce:SpecializedPhysicalGoodsEnabled"));
             return Results.Ok(await HostedCheckoutPayment.StartAsync(shop,shopId,order,gateway,logger,ct));
         });
         cart.MapPost("/payment/{id:guid}",async(int shopId,Guid id,HttpContext c,ILogger<HostedShopCommerce> logger,CancellationToken ct)=>
@@ -139,6 +142,28 @@ public static class HostedCommerceEndpoints
         });
         orders.MapPost("/{id:guid}/cancel",async(Guid id,HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).CancelAsync(Subject(c),id,ct)));
     }
+
+    private static void MapLocalProducts(RouteGroupBuilder routes)
+    {
+        var seller = routes.MapGroup("/api/local-products")
+            .WithMetadata(new HostedCustomerOperation(), new HostedManagementOperation())
+            .AddEndpointFilter(LocalProductsFilter);
+        seller.MapPut("/{productId:int}",async(int productId,LocalProductInput input,HttpContext c,CancellationToken ct)=>
+            Results.Ok(await Service(c).SaveLocalProductAsync(productId,input,ct)));
+        seller.MapPost("/orders/{orderKey:guid}/items/{itemId:long}/consent",async(Guid orderKey,long itemId,LocalConsentInput input,HttpContext c,CancellationToken ct)=>
+            ReviewPerson(c) is { } actor ? Results.Ok(await Service(c).ProposeLocalConsentAsync(orderKey,itemId,actor,input,ct)) : Results.Forbid());
+        var buyer = routes.MapGroup("/commerce/orders/{orderKey:guid}/items/{itemId:long}/consent")
+            .WithMetadata(new HostedCustomerOperation(true)).AddEndpointFilter(LocalProductsFilter);
+        buyer.MapGet("",async(Guid orderKey,long itemId,HttpContext c,CancellationToken ct)=>
+            ReviewPerson(c) is { } actor && await Service(c).ReadLocalConsentAsync(orderKey,itemId,actor,ct) is { } consent
+                ? Results.Ok(consent) : Results.NotFound());
+        buyer.MapPost("/{id:guid}",async(Guid orderKey,long itemId,Guid id,LocalConsentResponse input,HttpContext c,CancellationToken ct)=>
+            ReviewPerson(c) is { } actor ? Results.Ok(await Service(c).RespondLocalConsentAsync(orderKey,itemId,id,actor,input.Accepted,ct)) : Results.Forbid());
+    }
+
+    private static ValueTask<object?> LocalProductsFilter(EndpointFilterInvocationContext call, EndpointFilterDelegate next) =>
+        call.HttpContext.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("LocalCommerce:SpecializedPhysicalGoodsEnabled")
+            ? next(call) : ValueTask.FromResult<object?>(Results.NotFound());
 
     private static async Task RequirePickupOpenAsync(PlatformAdminRepository repo,int shopId,CancellationToken ct)
     {

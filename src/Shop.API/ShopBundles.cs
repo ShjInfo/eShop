@@ -70,8 +70,9 @@ public sealed partial class ShopCatalogRepository
             throw new ArgumentException("有套餐商品已删除或不属于本店，请重新选择。");
         if (await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS(SELECT 1 FROM dbo.UniquePhysicalGood WHERE ProductId=ANY(@ids))
+                OR EXISTS(SELECT 1 FROM dbo.LocalProductTerms WHERE ProductId=ANY(@ids))
             """, new { ids = products.Keys.Select(id => (long)id).ToArray() }, tx, cancellationToken: ct)))
-            throw new ArgumentException("登记编号的单件二手商品不能作为套餐组件。");
+            throw new ArgumentException("有履约专项要求的商品不能作为普通套餐组件。");
 
         var sql = id is null
             ? "INSERT INTO dbo.ShopBundle(Name,TotalPrice) VALUES(@Name,@TotalPrice) RETURNING Id"
