@@ -30,26 +30,13 @@ else
         @switch (screen)
         {
             case Screen.Catalog:
-                <h1>咨询商品</h1>
-                <article class="catalog-item">
-                    <div class="category"><strong>30</strong><span>分钟预约</span></div>
-                    <div class="catalog-content">
-                        <span class="muted">标准预约咨询 · @listing.Mode</span>
-                        <h2>@listing.Title</h2>
-                        <p>@listing.Scope</p>
-                        <p class="muted">@ShopName · @listing.Advisor · 准入已核验</p>
-                        <p class="muted">最近可约 @listing.Slots[0]（北京时间）</p>
+                <h1>商汇商品列表</h1>
+                <div class="mall-results">
+                    <div class="store-products">
+                        <MallProductCard Product="@ConsultationCard" Service="@ConsultationPresentation" OnOpen="() => Show(Screen.Detail)" />
+                        <MallProductCard Product="@RentalCard" Service="@RentalPresentation" />
                     </div>
-                    <div class="catalog-action">
-                        <p class="price">@Money(listing.Price)<span> / 次</span></p>
-                        <button class="primary" @onclick="() => Show(Screen.Detail)">查看并预约</button>
-                    </div>
-                </article>
-                <dl class="journey" aria-label="咨询服务环节">
-                    <div><dt>售前</dt><dd>了解范围、联系店铺、选择档期</dd></div>
-                    <div><dt>服务中</dt><dd>确认预约、签到签退、核对分钟</dd></div>
-                    <div><dt>售后</dt><dd>取消退款、时长异议与复核</dd></div>
-                </dl>
+                </div>
                 break;
 
             case Screen.Detail:
@@ -258,6 +245,10 @@ else
     private Stage stage;
     private Listing listing = new("30 分钟线上初询", "围绕一个主题梳理问题、说明需要准备的资料，并约定下一步。", "线上咨询", "周老师", "预约开始时在本订单内加入演示咨询。", 70.79m,
         ["12 月 8 日 10:00", "12 月 8 日 14:30"]);
+    private WebMallProduct ConsultationCard => new(0,0,listing.Title,listing.Price,"CNY",false);
+    private MallServiceCardPresentation ConsultationPresentation => new("/demo/consultations?view=detail","/ 30 分钟",listing.Mode,$"最近可约 {listing.Slots[0]}");
+    private static readonly WebMallProduct RentalCard = new(0,0,"活动音响租用（示例）",300m,"CNY",false);
+    private static readonly MallServiceCardPresentation RentalPresentation = new(RentalCatalogPreview.DetailUrl,"/ 2 天","设备租赁","可退押金 ¥500","/images/demo-rental-audio-kit.jpg");
     private Booking? order;
     private readonly List<string> receipts = [];
     private string? selectedSlot, publishMessage;

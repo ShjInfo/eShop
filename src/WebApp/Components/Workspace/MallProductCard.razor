@@ -5,34 +5,50 @@
     var display=ProductDisplayPresenter.Present(Product.Display??new(Product.Price),DateTimeOffset.UtcNow);
     var source=RequestContext.HttpContext?.Request;
     var returnUrl=source is null?"/":source.Path+source.QueryString;
-    var url=WebStoreDisplay.ProductUrl(Product.ShopId,Product.ProductId)+"?returnUrl="+Uri.EscapeDataString(returnUrl);
+    var url=Service?.DetailsUrl??(WebStoreDisplay.ProductUrl(Product.ShopId,Product.ProductId)+"?returnUrl="+Uri.EscapeDataString(returnUrl));
+    var cover=Service?.CoverUrl??(Product.HasImage?$"/map/shops/{Product.ShopId}/discovery/image/{Product.ProductId}":"/images/store-placeholder.svg");
+    var priceCaption=Service?.PriceCaption??display.PriceCaption;
 }
 <article class="mall-product-card @(Selected?"is-selected":"")" data-mall-selected="@(Selected?"true":null)" tabindex="@(Selected?"-1":null)" aria-current="@(Selected?"true":null)">
-    <a class="mall-product-main" href="@url">
-        <div class="mall-product-picture"><img src="@(Product.HasImage?$"/map/shops/{Product.ShopId}/discovery/image/{Product.ProductId}":"/images/store-placeholder.svg")" alt="@Product.Name" loading="lazy" data-store-image /></div>
+    <a class="mall-product-main" href="@url" @onclick="OnOpen" @onclick:preventDefault="OnOpen.HasDelegate">
+        <div class="mall-product-picture"><img src="@cover" alt="@Product.Name" loading="lazy" data-store-image /></div>
         <h2 title="@Product.Name">@Product.Name</h2>
-        <div class="mall-product-price" aria-label="@($"{display.PriceCaption} {WebStoreDisplay.Money(display.Price,Product.CurrencyCode)}")">
+        <div class="mall-product-price" aria-label="@($"{priceCaption} {WebStoreDisplay.Money(display.Price,Product.CurrencyCode)}")">
             <span class="mall-product-symbol">@Symbol</span><strong>@display.Price.ToString("N2",CultureInfo.CurrentCulture)</strong>
             @if(display.HasActiveOffer){<del aria-label="原价">@Product.Price.ToString("N2",CultureInfo.CurrentCulture)</del>}
-            <span class="mall-product-caption">@display.PriceCaption</span><span class="mall-product-currency">@Product.CurrencyCode</span>
+            <span class="mall-product-caption">@priceCaption</span><span class="mall-product-currency">@Product.CurrencyCode</span>
         </div>
     </a>
-    <div class="mall-product-benefits">
-        <div class="mall-product-tags">
-            @foreach(var badge in display.Badges){<span class="mall-product-badge" tabindex="0" title="@badge.Description" aria-label="@badge.Description">@badge.Label<span class="mall-product-tooltip">@badge.Description</span></span>}
+    @if(Service is {} service)
+    {
+        <div class="mall-product-benefits"><span class="mall-service-label">@service.Label</span></div>
+        <div class="mall-product-footer">
+            <span class="mall-product-note">@service.Availability</span>
+            <a class="mall-product-select mall-service-select" href="@url" aria-label="@($"查看并预约：{Product.Name}")"
+               @onclick="OnOpen" @onclick:preventDefault="OnOpen.HasDelegate">预约</a>
         </div>
-        <span class="mall-product-rating" role="img" aria-label="@display.RatingDescription" title="@display.RatingDescription"><span aria-hidden="true">@(new string('★',display.RatingStars))<span class="mall-product-unlit">@(new string('★',5-display.RatingStars))</span></span></span>
-    </div>
-    <div class="mall-product-footer">
-        <div class="mall-product-note"><span>@display.Note</span>
-            @if(display.CountdownTarget is {} target){<span class="mall-product-countdown" data-mall-countdown="@target.ToString("O")" data-mall-upcoming="@display.Upcoming.ToString().ToLowerInvariant()"><span aria-hidden="true">◷</span> <time datetime="@target.ToString("O")">@(display.Upcoming?"距开始":"距结束") @Remaining(target)</time></span>}
+    }
+    else
+    {
+        <div class="mall-product-benefits">
+            <div class="mall-product-tags">
+                @foreach(var badge in display.Badges){<span class="mall-product-badge" tabindex="0" title="@badge.Description" aria-label="@badge.Description">@badge.Label<span class="mall-product-tooltip">@badge.Description</span></span>}
+            </div>
+            <span class="mall-product-rating" role="img" aria-label="@display.RatingDescription" title="@display.RatingDescription"><span aria-hidden="true">@(new string('★',display.RatingStars))<span class="mall-product-unlit">@(new string('★',5-display.RatingStars))</span></span></span>
         </div>
-        <a class="mall-product-select" href="@url" aria-label="@($"查看{Product.Name}并选购")" title="查看商品并选购"><span aria-hidden="true">＋</span></a>
-    </div>
+        <div class="mall-product-footer">
+            <div class="mall-product-note"><span>@display.Note</span>
+                @if(display.CountdownTarget is {} target){<span class="mall-product-countdown" data-mall-countdown="@target.ToString("O")" data-mall-upcoming="@display.Upcoming.ToString().ToLowerInvariant()"><span aria-hidden="true">◷</span> <time datetime="@target.ToString("O")">@(display.Upcoming?"距开始":"距结束") @Remaining(target)</time></span>}
+            </div>
+            <a class="mall-product-select" href="@url" aria-label="@($"查看{Product.Name}并选购")" title="查看商品并选购"><span aria-hidden="true">＋</span></a>
+        </div>
+    }
 </article>
 @code {
     [Parameter,EditorRequired] public WebMallProduct Product { get; set; }=default!;
     [Parameter]public bool Selected{get;set;}
+    [Parameter] public MallServiceCardPresentation? Service { get; set; }
+    [Parameter] public EventCallback OnOpen { get; set; }
     private string Symbol=>Product.CurrencyCode.ToUpperInvariant() switch {"CNY"=>"¥","USD"=>"$","EUR"=>"€","GBP"=>"£","JPY"=>"¥","HKD"=>"HK$","KRW"=>"₩",_=>""};
     private static string Remaining(DateTimeOffset target){var left=target-DateTimeOffset.UtcNow;if(left<=TimeSpan.Zero)return "正在更新";return $"{(left.Days>0?$"{left.Days}天 ":"")}{left.Hours:00}:{left.Minutes:00}:{left.Seconds:00}";}
 }

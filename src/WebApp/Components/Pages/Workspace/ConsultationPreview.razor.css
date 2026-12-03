@@ -94,7 +94,7 @@ h2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.sheet, .catalog-item {
+.sheet {
     background: #fff;
     border: 1px solid var(--line);
     border-radius: .75rem;
@@ -111,37 +111,6 @@ h2 {
 
 .narrow {
     max-width: 38rem;
-}
-
-.catalog-item {
-    display: grid;
-    grid-template-columns: minmax(6.5rem, 8rem) minmax(0, 1fr) auto;
-    align-items: stretch;
-    gap: 1.125rem;
-}
-
-.catalog-content {
-    padding-block: .375rem;
-    overflow-wrap: anywhere;
-}
-
-.catalog-action {
-    align-self: center;
-    text-align: right;
-}
-
-.category {
-    display: grid;
-    align-content: center;
-    justify-items: center;
-    color: var(--accent);
-    background: #eaf4ef;
-    border-radius: .5rem;
-    min-height: 7rem;
-}
-
-.category strong {
-    font-size: 1.5rem;
 }
 
 .price {
@@ -254,30 +223,6 @@ dd {
     text-align: right;
 }
 
-.journey {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1rem;
-    margin-block-start: 1.25rem;
-}
-
-.journey div {
-    display: grid;
-    gap: .25rem;
-    border-bottom: 0;
-    border-top: 1px solid var(--line);
-    padding-block-start: .75rem;
-}
-
-.journey dt {
-    font-weight: 650;
-}
-
-.journey dd {
-    text-align: start;
-    color: var(--muted);
-}
-
 details {
     margin-block: .75rem;
 }
@@ -309,7 +254,7 @@ summary {
 }
 
 @media (max-width: 42rem) {
-    .columns, .fields, .journey {
+    .columns, .fields {
         grid-template-columns: minmax(0, 1fr);
     }
 
@@ -317,15 +262,4 @@ summary {
         grid-template-areas: "overview" "booking" "cancellation";
     }
 
-    .catalog-item {
-        grid-template-columns: 5rem minmax(0, 1fr);
-        gap: .65rem;
-    }
-
-    .catalog-action {
-        grid-column: 1 / -1;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    }
 }

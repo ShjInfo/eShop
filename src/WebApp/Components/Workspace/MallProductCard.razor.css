@@ -23,6 +23,8 @@
 .mall-product-countdown time{font-variant-numeric:tabular-nums;background:#263c30;color:#d6f2d7;border-radius:3px;padding:2px 4px}
 .mall-product-select{display:inline-flex;flex-shrink:0;align-items:center;justify-content:center;width:32px;height:32px;min-width:32px;border-radius:50%;border:1px solid #a3cbb0;background:#e8f5ec;color:#347049;text-decoration:none;font-size:22px;line-height:1}
 .mall-product-select:hover{background:#d8ecdf}
+.mall-service-label{font-size:11px;color:#245a43}
+.mall-service-select{width:auto;padding-inline:9px;border-radius:6px;font-size:12px;white-space:nowrap}
 .mall-product-main:focus-visible,.mall-product-select:focus-visible,.mall-product-badge:focus-visible{outline:3px solid #548167;outline-offset:3px}
 @media(max-width:600px){.mall-product-card{padding:8px;gap:6px}.mall-product-price strong{font-size:24px}.mall-product-benefits{flex-wrap:wrap}.mall-product-rating{margin-left:auto}}
 @media(prefers-reduced-motion:reduce){.mall-product-card{transition:none}}
