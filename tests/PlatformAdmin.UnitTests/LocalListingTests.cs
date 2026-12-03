@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -79,9 +80,17 @@ public sealed class LocalListingTests
             using var client = app.GetTestClient();
             const string root = "/api/local-listings";
             const string subject = "隔离测试发布主体";
-            var input = new LocalListingInput(Guid.NewGuid(), category, "371083", title, "隔离测试用例",
-                7, role, needsAuthorization ? subject : null, "测试片区", "周六上午",
-                amountUnit is null ? null : 50, amountUnit is null ? null : 60, amountUnit, null);
+            var seedText = Environment.GetEnvironmentVariable("ESHOP_TEST_COMMERCE_SEED");
+            var seed = seedText is null ? 41017 : int.Parse(seedText,CultureInfo.InvariantCulture);
+            var index = int.Parse(scenario.AsSpan(1),CultureInfo.InvariantCulture);
+            var random = new Random(unchecked(seed * 31 + index));
+            var region = random.Next(2) == 0 ? "371083" : "440305";
+            var days = random.Next(1,10);
+            var minimum = random.Next(20,201);
+            var maximum = minimum + random.Next(1,51);
+            var input = new LocalListingInput(Guid.NewGuid(), category, region, title + " " + random.Next(100,1000), "隔离测试用例",
+                days, role, needsAuthorization ? subject : null, "测试片区", "周六上午",
+                amountUnit is null ? null : minimum, amountUnit is null ? null : maximum, amountUnit, null);
             await AssertStatusAsync(HttpStatusCode.Unauthorized, HttpMethod.Post, root, null, input);
 
             if (needsAuthorization)
@@ -112,7 +121,7 @@ public sealed class LocalListingTests
             var publicJson = await visible.Content.ReadAsStringAsync(ct);
             Assert.IsFalse(publicJson.Contains(publisher.ToString(), StringComparison.OrdinalIgnoreCase));
             Assert.IsFalse(publicJson.Contains("isolated-review", StringComparison.Ordinal));
-            using var list = await client.GetAsync($"{root}?region=371083&category={category}", ct);
+            using var list = await client.GetAsync($"{root}?region={region}&category={category}", ct);
             Assert.AreEqual(listing.Id, (await list.Content.ReadFromJsonAsync<LocalListing[]>(ct))!.Single().Id);
 
             await AssertStatusAsync(HttpStatusCode.NotFound, HttpMethod.Post, $"{root}/{listing.Id}/checkout", publisher, new { amount = 60 });
@@ -125,6 +134,7 @@ public sealed class LocalListingTests
             var withdrawn = (await mine.Content.ReadFromJsonAsync<LocalListing[]>(ct))!.Single();
             Assert.IsNotNull(withdrawn.WithdrawnAt);
             Assert.AreEqual(1, await db.ExecuteScalarAsync<int>("SELECT count(*) FROM local_commerce.listing"));
+            TestContext.WriteLine($"COMMERCE_INPUT\t{scenario}\t{seed}\t{region}\t{days}\t{(amountUnit is null ? null : minimum)}\t{(amountUnit is null ? null : maximum)}");
             TestContext.WriteLine($"{scenario}\t{listing.Id}\t{category}\t201\t404/404\t204\t404\t{withdrawn.WithdrawnAt:O}");
 
             async Task<HttpResponseMessage> RequestAsync(HttpMethod method, string path, Guid? actor, object? payload = null, bool isReviewer = false)

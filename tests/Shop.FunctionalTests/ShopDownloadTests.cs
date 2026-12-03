@@ -26,6 +26,7 @@ public sealed partial class ShopOperationsRouteTests
     public Task DownloadCategoryCheckoutAndApprovedRefundRevokeThePurchasedVersion(string scenario, string category,
         string name, string fileName, double price) => WithShopsAsync(async fixture =>
     {
+        var random = CommerceRandom(scenario);
         var executable = Environment.GetEnvironmentVariable("ESHOP_TEST_MOCKPAY_DLL");
         if (string.IsNullOrWhiteSpace(executable)) Assert.Inconclusive("Set ESHOP_TEST_MOCKPAY_DLL.");
         await using var host = await OpenHostedAsync(fixture, loopback: true);
@@ -71,13 +72,13 @@ public sealed partial class ShopOperationsRouteTests
             const string root = "/api/hosted-shops/1";
             const string publish = root + "/api/downloads";
             var buyer = Guid.NewGuid();
-            var amount = (decimal)price;
-            var body = BuildFile("first");
+            var amount = (decimal)price + RandomPrice(random, 1, 929);
+            var body = BuildFile($"first-{random.Next(1000, 10000)}");
             var input = new
             {
                 replacesVersion = (Guid?)null, category, name, unitPrice = amount, fileName, body,
                 licenseTerms = "本账号个人使用，禁止转授权", platformName = category == "software" ? "Windows" : null,
-                downloadDays = 30, downloadLimit = 2
+                downloadDays = random.Next(3,31), downloadLimit = random.Next(2,6)
             };
             await ExpectAsync(HttpMethod.Post, publish, Owner, HttpStatusCode.NotFound, input);
             settings["LocalCommerce:DownloadsEnabled"] = "true";
@@ -114,12 +115,15 @@ public sealed partial class ShopOperationsRouteTests
             var page = await pay.GetStringAsync(payUrl, Ct);
             var token = Regex.Match(page, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
             Assert.IsFalse(string.IsNullOrWhiteSpace(token));
+            var copies = random.Next(1,3);
+            TestContext.WriteLine($"COMMERCE_CALLBACK\t{scenario}\t{orderKey}\t{copies}");
             using var form = new FormUrlEncodedContent(new Dictionary<string, string>
             {
-                ["__RequestVerificationToken"] = WebUtility.HtmlDecode(token), ["outcome"] = "success", ["delay"] = "0", ["copies"] = "2"
+                ["__RequestVerificationToken"] = WebUtility.HtmlDecode(token), ["outcome"] = "success", ["delay"] = "0",
+                ["copies"] = copies.ToString(System.Globalization.CultureInfo.InvariantCulture)
             });
             using var payResult = await pay.PostAsync(payUrl + "/confirm", form, Ct);
-            Assert.AreEqual(HttpStatusCode.Redirect, payResult.StatusCode);
+            Assert.AreEqual(HttpStatusCode.Redirect, payResult.StatusCode, await payResult.Content.ReadAsStringAsync(Ct));
             await WaitAsync(async () => await db.ExecuteScalarAsync<int>("SELECT PaymentStatus::int FROM dbo.ShopOrder WHERE ShopOrderKey=@orderKey", new { orderKey }) == 2);
 
             var newer = await ReadAsync(HttpMethod.Post, publish, Owner, new
@@ -186,6 +190,7 @@ public sealed partial class ShopOperationsRouteTests
                 WHERE o.ShopOrderKey=@orderKey
                 """, new { orderKey });
             Assert.AreEqual(new DownloadScenarioLedger(amount, amount, 1, 1, 0, 1), records);
+            TestContext.WriteLine($"COMMERCE_INPUT\t{scenario}\t{input.downloadDays}\t{input.downloadLimit}\t{amount:F2}\t{digest}");
             TestContext.WriteLine($"DOWNLOAD\t{scenario}\t{orderKey}\t{versionId}\t{accessId}\t{dispute.GetProperty("id").GetGuid()}\t{refundKey}\t{amount:F2}\t{records.Refunded:F2}\tclosed");
 
             byte[] BuildFile(string version)

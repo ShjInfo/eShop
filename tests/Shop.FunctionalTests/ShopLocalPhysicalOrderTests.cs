@@ -9,8 +9,8 @@ namespace Shop.FunctionalTests;
 
 public sealed partial class ShopOperationsRouteTests
 {
-    private async Task VerifyLocalPhysicalOrderAsync(string category,HttpClient api,NpgsqlConnection db,long productId,long warehouseId,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait)
+    private async Task VerifyLocalPhysicalOrderAsync(string category,HttpClient api,NpgsqlConnection db,long warehouseId,
+        Random random,Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait)
     {
         const string root = "/api/hosted-shops/1";
         const string cartPath = root + "/commerce/cart";
@@ -21,29 +21,34 @@ public sealed partial class ShopOperationsRouteTests
         var filter = category == "G06";
         var litter = category == "G07";
         var date = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
-        var specification = flower ? "白玫瑰十二枝" : filter ? "滤网 FK-380" : "豆腐猫砂";
-        var price = flower ? 89m : filter ? 49.90m : 18.60m;
-        var quantity = litter ? 2 : 1;
-        var name = flower ? "生日花束" : filter ? "空调滤网" : "豆腐猫砂 6 公斤";
-        var total = price * quantity + (filter ? 70m : 0);
+        var stems = random.Next(8, 19);
+        var grams = random.Next(4, 9) * 1000;
+        var specification = flower ? $"白玫瑰 {stems} 枝" : filter ? $"滤网 FK-{random.Next(300,900)}" : "豆腐猫砂";
+        var price = flower ? RandomPrice(random,6901,15999) : filter ? RandomPrice(random,2999,6999) : RandomPrice(random,1299,4199);
+        var installationPrice = filter ? RandomPrice(random,4501,9999) : 0;
+        var quantity = litter ? random.Next(2, 5) : 1;
+        var name = flower ? "生日花束" : filter ? "空调滤网" : $"豆腐猫砂 {grams / 1000} 公斤";
+        var total = price * quantity + installationPrice;
+        var productId = await CreateStockedDraftAsync(api,name,price,warehouseId,10);
         var productPath = $"{root}/api/local-products/{productId}";
-        await db.ExecuteAsync("UPDATE dbo.Product SET Name=@name,Price=@price WHERE Id=@productId",new {name,price,productId});
         if (litter)
             await Expect(HttpMethod.Put,productPath,Owner,HttpStatusCode.BadRequest,new {category,specification="活体动物",weightGrams=6000});
         var offer = await Read(HttpMethod.Put,productPath,Owner,new
         {
             category = filter ? "G06Part" : category, specification,
-            weightGrams = litter ? (int?)6000 : null,
+            weightGrams = litter ? (int?)grams : null,
             availableDate = flower ? (DateOnly?)date : null,
             shippingPrefix = flower ? "测试市东区" : null
         });
+        await PublishPhysicalDraftAsync(api,category,productId,buyer,price);
         if (litter)
         {
-            var (smallBag,_) = await SeedRealTimeProductAsync(db,4);
-            await db.ExecuteAsync("UPDATE dbo.Product SET Name='豆腐猫砂 3 公斤',Price=11.40 WHERE Id=@smallBag",new {smallBag});
+            var smallPrice = Money(price * 0.6m);
+            var smallBag = await CreateStockedDraftAsync(api,"豆腐猫砂 3 公斤",smallPrice,warehouseId,4);
             await Read(HttpMethod.Put,$"{root}/api/local-products/{smallBag}",Owner,new {category,specification,weightGrams=3000});
+            await PublishPhysicalDraftAsync(api,category,smallBag,outsider,smallPrice);
             var other = await Read(HttpMethod.Put,cartPath,outsider,new {productId=smallBag,quantity=2,expectedRevision=0});
-            Assert.AreEqual(22.80m,other.GetProperty("total").GetDecimal());
+            Assert.AreEqual(smallPrice * 2,other.GetProperty("total").GetDecimal());
             Assert.AreEqual(3000,other.GetProperty("items")[0].GetProperty("localTerms").GetProperty("weightGrams").GetInt32());
         }
         long? installProduct = null;
@@ -51,15 +56,18 @@ public sealed partial class ShopOperationsRouteTests
         Assert.AreEqual(price * quantity,cart.GetProperty("total").GetDecimal());
         if (filter)
         {
-            installProduct = await db.ExecuteScalarAsync<long>("""
-                INSERT INTO dbo.Product(Name,Price,TrackInventory,Published) VALUES('约定上门安装',70,false,true) RETURNING Id
-                """);
-            await Read(HttpMethod.Put,$"{root}/api/local-products/{installProduct}",Owner,
-                new {category="G06Install",specification,partProductId=productId});
+            var draft = new {productKey=Guid.NewGuid(),name="约定上门安装",price=installationPrice,partProductId=productId};
+            var installPath = $"{root}/api/local-products/installation-drafts";
+            await Expect(HttpMethod.Post,installPath,buyer,HttpStatusCode.Forbidden,draft);
+            await Expect(HttpMethod.Post,installPath,Owner,HttpStatusCode.Conflict,draft with {partProductId=int.MaxValue});
+            installProduct = (await Read(HttpMethod.Post,installPath,Owner,draft)).GetProperty("id").GetInt64();
+            Assert.AreEqual(installProduct.Value,(await Read(HttpMethod.Post,installPath,Owner,draft)).GetProperty("id").GetInt64());
+            await Expect(HttpMethod.Post,installPath,Owner,HttpStatusCode.Conflict,draft with {price=installationPrice+1});
+            await PublishPhysicalDraftAsync(api,category,installProduct.Value,outsider,installationPrice);
             cart = await Read(HttpMethod.Put,cartPath,buyer,new {productId=installProduct,quantity=1,
                 expectedRevision=cart.GetProperty("revision").GetInt64()});
             var single = await Read(HttpMethod.Put,cartPath,outsider,new {productId=installProduct,quantity=1,expectedRevision=0});
-            await Expect(HttpMethod.Post,checkoutPath,outsider,HttpStatusCode.Conflict,Checkout(single,70m,Guid.NewGuid(),null));
+            await Expect(HttpMethod.Post,checkoutPath,outsider,HttpStatusCode.Conflict,Checkout(single,installationPrice,Guid.NewGuid(),null));
         }
         if (flower)
         {
@@ -75,12 +83,12 @@ public sealed partial class ShopOperationsRouteTests
         Assert.AreEqual(offer.GetProperty("revision").GetGuid(),item.GetProperty("localTerms").GetProperty("revision").GetGuid());
         Assert.AreEqual(price * quantity,item.GetProperty("total").GetDecimal());
         if (litter)
-            Assert.AreEqual(12000,item.GetProperty("localTerms").GetProperty("weightGrams").GetInt32() * item.GetProperty("quantity").GetInt32());
+            Assert.AreEqual(grams*quantity,item.GetProperty("localTerms").GetProperty("weightGrams").GetInt32() * item.GetProperty("quantity").GetInt32());
         await pay(order,orderKey);
         var orderId = await db.ExecuteScalarAsync<long>("SELECT Id FROM dbo.ShopOrder WHERE ShopOrderKey=@orderKey",new {orderKey});
         var sale = $"{root}/api/shop/orders/{orderId}";
         var orderDeliveries = sale + "/deliveries";
-        var verifiedSpec = flower ? "粉玫瑰十二枝" : specification;
+        var verifiedSpec = flower ? $"粉玫瑰 {stems} 枝" : specification;
         Guid? consent = null;
         if (flower)
         {
@@ -90,17 +98,17 @@ public sealed partial class ShopOperationsRouteTests
             consent = await Confirm(itemId,verifiedSpec,true);
         }
         if (litter)
-            await Expect(HttpMethod.Post,orderDeliveries,Owner,HttpStatusCode.Conflict,Ship(itemId,2,specification,3000),"wrong-weight");
+            await Expect(HttpMethod.Post,orderDeliveries,Owner,HttpStatusCode.Conflict,Ship(itemId,quantity,specification,3000),"wrong-weight");
         if (filter)
             await Expect(HttpMethod.Post,orderDeliveries,Owner,HttpStatusCode.Conflict,Ship(itemId,1,"滤网 FK-280"),"wrong-model");
         var delivered = await Read(HttpMethod.Post,orderDeliveries,Owner,
-            Ship(itemId,quantity,verifiedSpec,litter ? 6000 : null,consent),"local-product-delivered");
+            Ship(itemId,quantity,verifiedSpec,litter ? grams : null,consent),"local-product-delivered");
         var deliveryId = delivered.GetProperty("items")[0].GetProperty("id").GetInt64();
         Guid? installDelivery = null;
         if (filter)
         {
             var installLine = lines.Single(line=>line.GetProperty("productId").GetInt64()==installProduct);
-            Assert.AreEqual(70m,installLine.GetProperty("total").GetDecimal());
+            Assert.AreEqual(installationPrice,installLine.GetProperty("total").GetDecimal());
             var installId = installLine.GetProperty("localOrderItemId").GetInt64();
             await Expect(HttpMethod.Post,orderDeliveries,Owner,HttpStatusCode.Conflict,Ship(installId,1,"完工单 TEST-123"),"unconfirmed-install");
             consent = await Confirm(installId,"完工单 TEST-123",true);
@@ -143,11 +151,12 @@ public sealed partial class ShopOperationsRouteTests
         Assert.AreEqual(total,ledger.Paid);
         Assert.AreEqual(price,ledger.Amount);
         if (filter)
-            Assert.AreEqual(70m,await db.ExecuteScalarAsync<decimal>("""
+            Assert.AreEqual(installationPrice,await db.ExecuteScalarAsync<decimal>("""
                 SELECT ConfirmedPaidAmount-RefundedAmount FROM dbo.ShopOrder WHERE Id=@orderId
                 """,new {orderId}));
         Assert.AreEqual(verifiedSpec,ledger.VerifiedSpecification);
-        Assert.AreEqual(litter ? 6000 : null,ledger.VerifiedWeightGrams);
+        Assert.AreEqual(litter ? grams : null,ledger.VerifiedWeightGrams);
+        TestContext.WriteLine($"COMMERCE_INPUT\t{category}\t{quantity}\t{(litter ? grams : null)}\t{price:F2}\t{installationPrice:F2}");
         TestContext.WriteLine($"LOCAL_PHYSICAL\t{category}\t{orderKey}\t{delivered.GetProperty("deliveryKey").GetGuid()}\t{installDelivery}\t{consent}\t{dispute.GetProperty("id").GetGuid()}\t{returnKey}\t{refundKey}\t{total:F2}\t{price:F2}\t{ledger.FundId}\t{ledger.InventoryId}");
 
         object Checkout(JsonElement priced,decimal amount,Guid key,DateOnly? day,string address="测试市东区验收地址")=>new

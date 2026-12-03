@@ -7,12 +7,54 @@ namespace eShop.PlatformAdmin.API;
 
 internal sealed record LocalProductInput(string Category, string Specification, int? WeightGrams, string? ShippingPrefix,
     DateOnly? AvailableDate, int? PartProductId);
+internal sealed record LocalInstallationDraft(Guid ProductKey, string Name, decimal Price, int PartProductId);
 internal sealed record LocalConsentInput(string Specification, string Reason);
 internal sealed record LocalConsentResponse(bool Accepted);
 internal sealed record LocalConsent(Guid Id, string Specification, string Reason, bool? Accepted);
 
 public sealed partial class HostedShopCommerce
 {
+    internal async Task<int> CreateInstallationDraftAsync(LocalInstallationDraft input, Guid actor, CancellationToken ct)
+    {
+        var name = input.Name?.Trim();
+        if (input.ProductKey == Guid.Empty || name is not { Length: > 0 and <= 150 } || name.Any(char.IsControl)
+            || input.Price is <= 0 or > 99999999999999m || decimal.Round(input.Price, 2) != input.Price || input.PartProductId <= 0)
+            throw new ShopRegistrationException("请填写安装项目名称、适配滤网及保留至分的价格。", 400);
+        await using var db = await OpenAsync(ct);
+        await using var tx = await db.BeginTransactionAsync(ct);
+        ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db, tx, ct));
+        var specification = await db.ExecuteScalarAsync<string?>(new CommandDefinition("""
+            SELECT t.Specification FROM dbo.LocalProductTerms t JOIN dbo.Product p ON p.Id=t.ProductId
+            WHERE t.ProductId=@PartProductId AND t.Category='G06Part' AND p.TrackInventory AND NOT p.Deleted
+            FOR SHARE OF p
+            """, input, tx, cancellationToken: ct))
+            ?? throw new ShopRegistrationException("请选择本店已登记的适配滤网。", 409);
+        var id = await db.ExecuteScalarAsync<int?>(new CommandDefinition("""
+            INSERT INTO dbo.Product(ProductKey,Name,Price,TrackInventory,Published)
+            VALUES(@ProductKey,@name,@Price,false,false)
+            ON CONFLICT(ProductKey) DO NOTHING RETURNING Id::int
+            """, new { input.ProductKey, name, input.Price }, tx, cancellationToken: ct));
+        if (id is null)
+        {
+            var prior = await db.ExecuteScalarAsync<int?>(new CommandDefinition("""
+                SELECT p.Id::int FROM dbo.Product p JOIN dbo.LocalProductTerms t ON t.ProductId=p.Id
+                WHERE p.ProductKey=@ProductKey AND p.Name=@name AND p.Price=@Price AND NOT p.Deleted
+                    AND t.Category='G06Install' AND t.PartProductId=@PartProductId AND t.Specification=@specification
+                """, new { input.ProductKey, name, input.Price, input.PartProductId, specification }, tx, cancellationToken: ct))
+                ?? throw new ShopRegistrationException("商品编号已使用或安装草稿已变化。", 409);
+            await tx.CommitAsync(ct);
+            return prior;
+        }
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO dbo.LocalProductTerms(ProductId,Category,Specification,PartProductId,Revision)
+            VALUES(@id,'G06Install',@specification,@PartProductId,gen_random_uuid())
+            """, new { id, specification, input.PartProductId }, tx, cancellationToken: ct));
+        await ShopAuditWriter.WriteAsync(db, tx, "Product", input.ProductKey, "Create", actor, null,
+            new { id, name, input.Price, input.PartProductId, Category = "G06Install" }, ct);
+        await tx.CommitAsync(ct);
+        return id.Value;
+    }
+
     internal async Task<StoreLocalProductTerms> SaveLocalProductAsync(int productId, LocalProductInput input, CancellationToken ct)
     {
         var specification = input.Specification?.Trim();

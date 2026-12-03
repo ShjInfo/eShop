@@ -9,8 +9,8 @@ namespace Shop.FunctionalTests;
 
 public sealed partial class ShopOperationsRouteTests
 {
-    private async Task VerifyUniquePhysicalGoodAsync(string scenario, HttpClient api, NpgsqlConnection db, long productId,
-        long warehouseId, Func<JsonElement, Guid, Task> pay, Func<Func<Task<bool>>, Task> wait)
+    private async Task VerifyUniquePhysicalGoodAsync(string scenario,HttpClient api,NpgsqlConnection db,
+        long warehouseId,Random random,Func<JsonElement, Guid, Task> pay,Func<Func<Task<bool>>, Task> wait)
     {
         const string root = "/api/hosted-shops/1";
         const string commerce = root + "/commerce";
@@ -20,16 +20,17 @@ public sealed partial class ShopOperationsRouteTests
         var name = chair ? "二手办公椅" : "二手手机";
         var model = chair ? "人体工学椅 HB-11" : "测试型号 M9 128 GB";
         var condition = chair ? "靠背右侧有划痕，升降正常" : "屏幕左下角有划痕，型号及容量已核对";
-        var unitNumber = chair ? "CHAIR-2094" : "M9-DEMO-6123";
-        var amount = chair ? 89.90m : 450.60m;
+        var unitNumber = $"{(chair ? "CHAIR" : "M9-DEMO")}-{random.Next(1000, 10000)}";
+        var amount = chair ? RandomPrice(random, 5301, 14499) : RandomPrice(random, 31001, 53999);
+        var productId = await CreateStockedDraftAsync(api,name,amount,warehouseId,1);
         var photo = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOvcAAAAASUVORK5CYII=");
         var offer = new { categoryCode = scenario, unitNumber, model, conditionNote = condition, photo };
         var listingUrl = $"{root}/api/unique-goods/{productId}";
-        await db.ExecuteAsync("UPDATE dbo.Product SET Name=@name,Price=@amount WHERE Id=@productId", new { name, amount, productId });
         await ExpectAsync(HttpMethod.Put, listingUrl, buyer, HttpStatusCode.Forbidden, offer);
         await ReadAsync(HttpMethod.Put, listingUrl, Owner, offer);
         await ExpectAsync(HttpMethod.Post, root + "/api/bundles", Owner, HttpStatusCode.BadRequest,
             new { name = "隔离测试套餐", totalPrice = amount * 2, lines = new[] { new { productId, quantity = 2 } } });
+        await PublishPhysicalDraftAsync(api,scenario,productId,buyer,amount);
         await ExpectAsync(HttpMethod.Put, commerce + "/cart", buyer, HttpStatusCode.Conflict, new { productId, quantity = 2, expectedRevision = 0 });
         var firstCart = await ReadAsync(HttpMethod.Put, commerce + "/cart", buyer, new { productId, quantity = 1, expectedRevision = 0 });
         Assert.AreEqual(amount, firstCart.GetProperty("total").GetDecimal());

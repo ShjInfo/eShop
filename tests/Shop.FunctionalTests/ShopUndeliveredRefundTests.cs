@@ -26,6 +26,7 @@ public sealed partial class ShopOperationsRouteTests
     public Task PhysicalTradeRefundPreservesOriginalStockAndPayment(string scenario, int unitsPerPackage) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
+        var random = CommerceRandom(scenario);
         var executable = Environment.GetEnvironmentVariable("ESHOP_TEST_MOCKPAY_DLL");
         if (string.IsNullOrWhiteSpace(executable)) Assert.Inconclusive("Set ESHOP_TEST_MOCKPAY_DLL.");
         await using var host = await OpenHostedAsync(fixture, loopback: true);
@@ -45,13 +46,16 @@ public sealed partial class ShopOperationsRouteTests
         using var pay = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = gateway };
         await using var db = new NpgsqlConnection(fixture.FirstShop);
         await db.OpenAsync(Ct);
-        var (productId, warehouseId) = await SeedRealTimeProductAsync(db, unique ? 1 : 10 * unitsPerPackage);
-        var itemName = scenario == "G01" ? "家清纸品｜抽纸一提（6包）" : "办公耗材｜快递纸箱（件）";
+        var warehouseId = await db.ExecuteScalarAsync<long>("SELECT Id FROM dbo.Warehouse WHERE IsDefault");
+        var percentage = random.Next(5, 19);
+        var coupon = RandomPrice(random, 201, 1099);
         await db.ExecuteAsync("""
-            UPDATE dbo.Product SET Name=@itemName,Price=30 WHERE Id=@productId;
+            INSERT INTO dbo.AccountingPeriod(Year,Month)
+            VALUES(extract(year FROM now() AT TIME ZONE 'UTC')::int,extract(month FROM now() AT TIME ZONE 'UTC')::int)
+            ON CONFLICT DO NOTHING;
             INSERT INTO dbo.ShopCoupon(Code,Name,IsPercentage,Discount,Enabled)
-            VALUES('PAPER10','纸品验收折扣',true,10,true),('BOX10','整箱验收抵扣',false,10,true);
-            """, new { productId, itemName });
+            VALUES('PAPER10','纸品验收折扣',true,@percentage,true),('BOX10','整箱验收抵扣',false,@coupon,true);
+            """, new { percentage, coupon });
         var start = new ProcessStartInfo("dotnet")
         {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true
@@ -78,34 +82,42 @@ public sealed partial class ShopOperationsRouteTests
             const string commerce = root + "/commerce";
             if (unique)
             {
-                await VerifyUniquePhysicalGoodAsync(scenario, api, db, productId, warehouseId, PayAsync, WaitAsync);
+                await VerifyUniquePhysicalGoodAsync(scenario, api, db, warehouseId, random, PayAsync, WaitAsync);
                 return;
             }
             if (scenario is "G05" or "G06" or "G07")
             {
-                await VerifyLocalPhysicalOrderAsync(scenario,api,db,productId,warehouseId,PayAsync,WaitAsync);
+                await VerifyLocalPhysicalOrderAsync(scenario,api,db,warehouseId,random,PayAsync,WaitAsync);
                 return;
             }
             var buyer = Guid.NewGuid();
             var orderKey = Guid.NewGuid();
             var wholesale = scenario == "G04";
-            var ordered = wholesale ? 3 : 2;
+            if (wholesale) unitsPerPackage = random.Next(6, 17);
+            var ordered = wholesale ? 3 : random.Next(2, 6);
             var missing = ordered - 1;
-            var net = wholesale ? 80m : 54m;
-            var expectedRefund = wholesale ? 53.33m : 27m;
-            var box = new { id = 0, name = "快递纸箱整箱（10件）", totalPrice = 32, lines = new[] { new { productId, quantity = unitsPerPackage } },
-                priceTiers = new[] { new { minimumQuantity = 3, unitPrice = 30 } } };
+            var unitPrice = RandomPrice(random, 2099, 4599);
+            var subtotal = unitPrice * ordered;
+            var discount = wholesale ? coupon : Money(subtotal * percentage / 100);
+            var net = subtotal - discount;
+            var expectedRefund = net - Money(net / ordered);
+            var productPrice = wholesale ? RandomPrice(random, 249, 899) : unitPrice;
+            var itemName = wholesale ? "办公耗材｜快递纸箱（件）" : "家清纸品｜抽纸一提";
+            var productId = await CreateStockedDraftAsync(api,itemName,productPrice,warehouseId,10 * unitsPerPackage);
+            await PublishPhysicalDraftAsync(api,scenario,productId,buyer,productPrice);
+            var box = new { id = 0, name = $"快递纸箱整箱（{unitsPerPackage}件）", totalPrice = unitPrice + 2,
+                lines = new[] { new { productId, quantity = unitsPerPackage } }, priceTiers = new[] { new { minimumQuantity = 3, unitPrice } } };
             long? bundleId = wholesale ? (await ReadAsync(HttpMethod.Post, root + "/api/bundles", Owner, box)).GetProperty("id").GetInt64() : null;
             var cart = await ReadAsync(HttpMethod.Put, commerce + "/cart", buyer,
                 new { productId = bundleId.HasValue ? 0 : productId, bundleId, quantity = wholesale ? 1 : ordered, expectedRevision = 0 });
             if (wholesale)
             {
-                Assert.AreEqual(32m, cart.GetProperty("total").GetDecimal());
+                Assert.AreEqual(box.totalPrice, cart.GetProperty("total").GetDecimal());
                 cart = await ReadAsync(HttpMethod.Put, commerce + "/cart", buyer,
                     new { productId = 0, bundleId, quantity = ordered, expectedRevision = cart.GetProperty("revision").GetInt64() });
-                Assert.AreEqual(30m, cart.GetProperty("items")[0].GetProperty("unitPrice").GetDecimal());
+                Assert.AreEqual(unitPrice, cart.GetProperty("items")[0].GetProperty("unitPrice").GetDecimal());
             }
-            Assert.AreEqual(30m * ordered, cart.GetProperty("total").GetDecimal());
+            Assert.AreEqual(subtotal, cart.GetProperty("total").GetDecimal());
             cart = await ReadAsync(HttpMethod.Put, commerce + "/cart/coupon", buyer,
                 new { code = wholesale ? "BOX10" : "PAPER10", expectedRevision = cart.GetProperty("revision").GetInt64() });
             Assert.AreEqual(net, cart.GetProperty("total").GetDecimal());
@@ -120,7 +132,7 @@ public sealed partial class ShopOperationsRouteTests
                 var management = $"{root}/api/bundles/{bundleId}";
                 await ReadAsync(HttpMethod.Put, management, Owner, new
                 {
-                    box.id, box.name, box.totalPrice, box.lines, priceTiers = new[] { new { minimumQuantity = 3, unitPrice = 29 } }
+                    box.id, box.name, box.totalPrice, box.lines, priceTiers = new[] { new { minimumQuantity = 3, unitPrice = unitPrice - 1 } }
                 });
                 await ExpectAsync(HttpMethod.Post, commerce + "/checkout", buyer, HttpStatusCode.Conflict, checkout);
                 await ReadAsync(HttpMethod.Put, management, Owner, box);
@@ -143,7 +155,7 @@ public sealed partial class ShopOperationsRouteTests
             var dispute = $"{commerce}/orders/{orderKey}/dispute";
             var review = $"{root}/api/order-dispute-review/{orderKey}";
             var opened = await ReadAsync(HttpMethod.Post, dispute, buyer,
-                new { reason = wholesale ? "三箱耗材仅收到一箱" : "两提抽纸仅收到一提" });
+                new { reason = $"购买 {ordered} 件销售包装，仅收到 1 件" });
             await ReadAsync(HttpMethod.Post, dispute + "/evidence", buyer, new { requestId = Guid.NewGuid(), statement = "到货清单只有一个销售包装" });
             await ReadAsync(HttpMethod.Post, $"{root}/api/order-disputes/{orderKey}/evidence", Owner,
                 new { requestId = Guid.NewGuid(), statement = "仓库只交付了一个销售包装" });
@@ -154,7 +166,7 @@ public sealed partial class ShopOperationsRouteTests
             var quote = await ReadAsync(HttpMethod.Post, review + "/undelivered/quote", Admin, new { lines = refundLines });
             Assert.AreEqual(expectedRefund, quote.GetProperty("amount").GetDecimal());
             await ExpectAsync(HttpMethod.Post, review + "/undelivered", Admin, HttpStatusCode.Conflict,
-                new { reason = "未交部分退款", expectedAmount = 30, lines = refundLines });
+                new { reason = "未交部分退款", expectedAmount = expectedRefund + 0.01m, lines = refundLines });
             await db.ExecuteAsync("UPDATE dbo.OnlineStockCommit SET QuantityRemaining=0,CostRemaining=0");
             await ExpectAsync(HttpMethod.Post, review + "/undelivered", Admin, HttpStatusCode.Conflict,
                 new { reason = "未交部分退款", expectedAmount = expectedRefund, lines = refundLines });
@@ -206,6 +218,7 @@ public sealed partial class ShopOperationsRouteTests
             var completed = await ReadAsync(HttpMethod.Post, orders + "/complete", Owner, null, "complete-with-partial-refund");
             Assert.AreEqual(6, completed.GetProperty("orderStatus").GetInt32());
             TestContext.WriteLine($"PHYSICAL\t{scenario}\t{orderKey}\t{delivery.GetProperty("deliveryKey").GetGuid()}\t{opened.GetProperty("id").GetGuid()}\t{refundKey}\t{net:F2}\t{expectedRefund:F2}\t{posted.InventoryLedgerId}\t{posted.FundTransactionId}\t{posted.Quantity}");
+            TestContext.WriteLine($"COMMERCE_INPUT\t{scenario}\t{ordered}\t{unitsPerPackage}\t{unitPrice:F2}\t{discount:F2}");
             if (wholesale) await VerifyReceivedReturnAsync();
 
             async Task PayAsync(JsonElement order, Guid key)
@@ -214,12 +227,15 @@ public sealed partial class ShopOperationsRouteTests
                 var page = await pay.GetStringAsync(payUrl, Ct);
                 var token = Regex.Match(page, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
                 Assert.IsFalse(string.IsNullOrWhiteSpace(token));
+                var copies = random.Next(1,3);
+                TestContext.WriteLine($"COMMERCE_CALLBACK\t{scenario}\t{key}\t{copies}");
                 using var form = new FormUrlEncodedContent(new Dictionary<string, string>
                 {
-                    ["__RequestVerificationToken"] = WebUtility.HtmlDecode(token), ["outcome"] = "success", ["delay"] = "0", ["copies"] = "2"
+                    ["__RequestVerificationToken"] = WebUtility.HtmlDecode(token), ["outcome"] = "success", ["delay"] = "0",
+                    ["copies"] = copies.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 });
                 using var payment = await pay.PostAsync(payUrl + "/confirm", form, Ct);
-                Assert.AreEqual(HttpStatusCode.Redirect, payment.StatusCode);
+                Assert.AreEqual(HttpStatusCode.Redirect, payment.StatusCode, await payment.Content.ReadAsStringAsync(Ct));
                 await WaitAsync(async () => await db.ExecuteScalarAsync<int>(
                     "SELECT PaymentStatus::int FROM dbo.ShopOrder WHERE ShopOrderKey=@key", new { key }) == 2);
             }
@@ -232,10 +248,10 @@ public sealed partial class ShopOperationsRouteTests
                     new { productId = 0, bundleId, quantity = 3, expectedRevision = 0 });
                 returnCart = await ReadAsync(HttpMethod.Put, commerce + "/cart/coupon", returnBuyer,
                     new { code = "BOX10", expectedRevision = returnCart.GetProperty("revision").GetInt64() });
-                Assert.AreEqual(80m, returnCart.GetProperty("total").GetDecimal());
+                Assert.AreEqual(net, returnCart.GetProperty("total").GetDecimal());
                 await PayAsync(await ReadAsync(HttpMethod.Post, commerce + "/checkout", returnBuyer, new
                 {
-                    requestId = originalOrder, revision = returnCart.GetProperty("revision").GetInt64(), expectedTotal = 80,
+                    requestId = originalOrder, revision = returnCart.GetProperty("revision").GetInt64(), expectedTotal = net,
                     expectedQuote = returnCart.GetProperty("quote").GetString(), checkout.shipping
                 }), originalOrder);
                 var originalLine = await db.QuerySingleAsync<PaperOrderLine>("""
@@ -258,14 +274,15 @@ public sealed partial class ShopOperationsRouteTests
                 var received = await ReadAsync(HttpMethod.Post, orderPath + "/returns", Owner,
                     new { reason = "实收退货", lines = new[] { new { deliveryItemId = shippedLine, quantity = 1 } } }, "wholesale-receive-one-box");
                 var returnKey = received.GetProperty("returnKey").GetGuid();
-                Assert.AreEqual(new StockBalance(70, 0, 70, 210), await StockAsync(db, productId));
+                Assert.AreEqual(new StockBalance(7 * unitsPerPackage, 0, 7 * unitsPerPackage, 21 * unitsPerPackage), await StockAsync(db, productId));
                 var reviewer = $"{root}/api/order-dispute-review/{originalOrder}";
                 await ExpectAsync(HttpMethod.Post, reviewer + "/return/quote", Admin, HttpStatusCode.Conflict, new { returnKey = Guid.NewGuid() });
                 var returnQuote = await ReadAsync(HttpMethod.Post, reviewer + "/return/quote", Admin, new { returnKey });
-                Assert.AreEqual(26.66m, returnQuote.GetProperty("amount").GetDecimal());
+                var expectedReturn = Money(net * 2 / 3) - Money(net / 3);
+                Assert.AreEqual(expectedReturn, returnQuote.GetProperty("amount").GetDecimal());
                 await ExpectAsync(HttpMethod.Post, reviewer + "/return", Admin, HttpStatusCode.Conflict,
-                    new { returnKey, reason = "确认已实际收到退货", expectedAmount = 26.67m });
-                var accepted = new { returnKey, reason = "确认已实际收到退货", expectedAmount = 26.66m };
+                    new { returnKey, reason = "确认已实际收到退货", expectedAmount = expectedReturn + 0.01m });
+                var accepted = new { returnKey, reason = "确认已实际收到退货", expectedAmount = expectedReturn };
                 var refund = await ReadAsync(HttpMethod.Post, reviewer + "/return", Admin, accepted);
                 var receiptKey = refund.GetProperty("refundKey").GetGuid();
                 await WaitAsync(async () => await db.ExecuteScalarAsync<int>(
@@ -280,15 +297,15 @@ public sealed partial class ShopOperationsRouteTests
                     FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId JOIN dbo.SalesReturn s ON s.Id=r.SalesReturnId
                     JOIN dbo.InventoryLedger l ON l.SourceId=s.ReturnKey WHERE r.RefundKey=@receiptKey
                     """, new { receiptKey });
-                Assert.AreEqual(80m, money.Paid);
-                Assert.AreEqual(26.66m, money.Amount);
-                Assert.AreEqual(26.66m, money.ReceivableAmount);
+                Assert.AreEqual(net, money.Paid);
+                Assert.AreEqual(expectedReturn, money.Amount);
+                Assert.AreEqual(expectedReturn, money.ReceivableAmount);
                 Assert.AreEqual(0m, money.PrepaidAmount);
                 Assert.AreEqual(0m, money.PrepaidRemaining);
                 Assert.AreEqual(returnKey, money.ReturnKey);
-                Assert.AreEqual(10m, money.Quantity);
-                Assert.AreEqual(new StockBalance(70, 0, 70, 210), await StockAsync(db, productId));
-                TestContext.WriteLine($"WHOLESALE_RETURN\tG04\t{originalOrder}\t{firstDelivery.GetProperty("deliveryKey").GetGuid()}\t{shipped.GetProperty("deliveryKey").GetGuid()}\t{openedReturn.GetProperty("id").GetGuid()}\t{returnKey}\t{receiptKey}\t80.00\t26.66\t{money.InventoryLedgerId}\t{money.FundTransactionId}\t{money.Quantity}");
+                Assert.AreEqual((decimal)unitsPerPackage, money.Quantity);
+                Assert.AreEqual(new StockBalance(7 * unitsPerPackage, 0, 7 * unitsPerPackage, 21 * unitsPerPackage), await StockAsync(db, productId));
+                TestContext.WriteLine($"WHOLESALE_RETURN\tG04\t{originalOrder}\t{firstDelivery.GetProperty("deliveryKey").GetGuid()}\t{shipped.GetProperty("deliveryKey").GetGuid()}\t{openedReturn.GetProperty("id").GetGuid()}\t{returnKey}\t{receiptKey}\t{net:F2}\t{expectedReturn:F2}\t{money.InventoryLedgerId}\t{money.FundTransactionId}\t{money.Quantity}");
             }
 
             async Task<JsonElement> ReadAsync(HttpMethod method, string path, Guid actor, object? value = null, string? key = null)
@@ -322,6 +339,8 @@ public sealed partial class ShopOperationsRouteTests
             }
         }
     });
+
+    private static decimal Money(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
 
     private static Uri FreeLoopbackUri()
     {

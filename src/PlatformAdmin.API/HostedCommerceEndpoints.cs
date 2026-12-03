@@ -150,6 +150,9 @@ public static class HostedCommerceEndpoints
             .AddEndpointFilter(LocalProductsFilter);
         seller.MapPut("/{productId:int}",async(int productId,LocalProductInput input,HttpContext c,CancellationToken ct)=>
             Results.Ok(await Service(c).SaveLocalProductAsync(productId,input,ct)));
+        seller.MapPost("/installation-drafts",async(LocalInstallationDraft input,HttpContext c,CancellationToken ct)=>
+            ReviewPerson(c) is { } actor
+                ? Results.Ok(new { id = await Service(c).CreateInstallationDraftAsync(input,actor,ct) }) : Results.Forbid());
         seller.MapPost("/orders/{orderKey:guid}/items/{itemId:long}/consent",async(Guid orderKey,long itemId,LocalConsentInput input,HttpContext c,CancellationToken ct)=>
             ReviewPerson(c) is { } actor ? Results.Ok(await Service(c).ProposeLocalConsentAsync(orderKey,itemId,actor,input,ct)) : Results.Forbid());
         var buyer = routes.MapGroup("/commerce/orders/{orderKey:guid}/items/{itemId:long}/consent")
