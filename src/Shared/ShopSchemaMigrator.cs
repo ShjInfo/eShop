@@ -13,7 +13,7 @@ public sealed record ShopMigrationResult(int Version, IReadOnlyList<int> Applied
 
 public static class ShopSchemaMigrator
 {
-    public const int LatestVersion = 53;
+    public const int LatestVersion = 55;
     // P4-02B1 owns 0020 and can arrive independently of P4-05A.
     // Payment and later expiry cards may land independently of the 0021 -> 0025 procurement path.
     private static bool IsDeferredVersion(int version) => version is 20 or 22 or 23 or 24;

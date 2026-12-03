@@ -111,8 +111,8 @@ public sealed partial class HostedShopCommerce
         Uri gateway,CancellationToken ct)
     {
         var reason=DisputeText(input.Reason);
-        if(input.AcceptedMinutes<0 || input.AcceptedMinutes>=CleaningPackageMinutes)
-            throw new ShopRegistrationException("复核确认的服务量须小于原套餐分钟数。",400);
+        if(input.AcceptedMinutes<0 || input.AcceptedMinutes>=CleaningPackageMinutes+CleaningExtraMinutes)
+            throw new ShopRegistrationException("复核确认的服务量须小于所购服务分钟数。",400);
         await using var db=await OpenAsync(ct);
         CleaningAdjustment result;
         await using(var tx=await db.BeginTransactionAsync(ct))
@@ -121,10 +121,7 @@ public sealed partial class HostedShopCommerce
             var order=await DisputeOrderAsync(db,tx,orderKey,null,ct);
             await RequireIndependentReviewerAsync(db,tx,order,reviewer,ct);
             var dispute=await RequiredDisputeAsync(db,tx,orderKey,null,ct);
-            var existing=await db.QuerySingleOrDefaultAsync<CleaningAdjustment>(new CommandDefinition("""
-                SELECT r.RefundKey,r.Amount,b.AcceptedMinutes FROM dbo.CleaningRefund r
-                JOIN dbo.CleaningBooking b ON b.OrderId=r.OrderId WHERE r.OrderId=@Id AND r.DisputeId=@disputeId
-                """,new{order.Id,disputeId=dispute.Id},tx,cancellationToken:ct));
+            var existing=await ReadCleaningAdjustmentAsync(db,tx,order.Id,dispute.Id,ct);
             if(existing is not null)
             {
                 if(existing.AcceptedMinutes!=input.AcceptedMinutes || dispute.Decision!=reason)
@@ -134,25 +131,28 @@ public sealed partial class HostedShopCommerce
             else
             {
                 var booking=await LockCleaningAsync(db,tx,orderKey,ct);
+                var extraPaid=await CleaningExtraPaidAsync(db,tx,booking,ct);
+                var paidMinutes=CleaningPackageMinutes+(extraPaid?CleaningExtraMinutes:0);
                 if(booking.State!="Reported" || booking.ReportedMinutes is not {} reported || input.AcceptedMinutes>reported
-                    || await CleaningExtraPaidAsync(db,tx,booking,ct) || dispute.Decision is not null
+                    || input.AcceptedMinutes>=paidMinutes || dispute.Decision is not null
                     || !dispute.Evidence.Any(e=>e.Party=="buyer") || !dispute.Evidence.Any(e=>e.Party=="merchant"))
-                    throw new ShopRegistrationException("须核对已提交服务记录及双方证据，且当前差额流程只处理原套餐款。",409);
-                var earned=decimal.Round(order.ConfirmedPaidAmount*input.AcceptedMinutes/CleaningPackageMinutes,2,MidpointRounding.AwayFromZero);
-                var refund=order.ConfirmedPaidAmount-earned;
-                if(refund<=0) throw CleaningState();
-                if(input.AcceptedMinutes>0)
-                    await ShopSales.PostCleaningAsync(db,tx,booking.Id,orderKey,input.AcceptedMinutes,false,reviewer,ct);
-                var key=Guid.NewGuid();
+                    throw new ShopRegistrationException("须按已提交的服务记录、实付时长和双方证据办理差额。",409);
+                var packageMinutes=Math.Min(input.AcceptedMinutes,CleaningPackageMinutes);
+                await SettleCleaningPaymentAsync(db,tx,booking.Id,orderKey,CleaningPackageMinutes,packageMinutes,
+                    order.ConfirmedPaidAmount,booking.Id,dispute.Id,reviewer,ct);
+                if(extraPaid)
+                    await SettleCleaningPaymentAsync(db,tx,booking.ExtraOrderId!.Value,booking.ExtraOrderKey!.Value,
+                        CleaningExtraMinutes,input.AcceptedMinutes-packageMinutes,booking.ExtraPrice,booking.Id,dispute.Id,reviewer,ct);
+                var total=await db.ExecuteScalarAsync<decimal>(new CommandDefinition("""
+                    SELECT coalesce(sum(Amount),0) FROM dbo.CleaningRefund WHERE BookingOrderId=@Id AND DisputeId=@disputeId
+                    """,new{order.Id,disputeId=dispute.Id},tx,cancellationToken:ct));
+                if(total<=0) throw CleaningState();
                 await db.ExecuteAsync(new CommandDefinition("""
-                    UPDATE dbo.HostedOrderDispute SET Decision=@reason,ApprovedRefund=@refund,ReviewedBy=@reviewer,
+                    UPDATE dbo.HostedOrderDispute SET Decision=@reason,ApprovedRefund=@total,ReviewedBy=@reviewer,
                         ReviewedOnUtc=clock_timestamp() WHERE Id=@disputeId;
-                    INSERT INTO dbo.CleaningRefund(OrderId,DisputeId,RefundKey,Amount) VALUES(@Id,@disputeId,@key,@refund);
                     UPDATE dbo.CleaningBooking SET State='RefundPending',AcceptedMinutes=@AcceptedMinutes WHERE OrderId=@Id
-                    """,new{order.Id,disputeId=dispute.Id,key,refund,input.AcceptedMinutes,reason,reviewer},tx,cancellationToken:ct));
-                await ShopAuditWriter.WriteAsync(db,tx,"CleaningRefund",key,"Approve",reviewer,null,
-                    new{orderKey,dispute.Id,input.AcceptedMinutes,earned,refund},ct);
-                result=new(key,refund,input.AcceptedMinutes);
+                    """,new{order.Id,disputeId=dispute.Id,total,input.AcceptedMinutes,reason,reviewer},tx,cancellationToken:ct));
+                result=(await ReadCleaningAdjustmentAsync(db,tx,order.Id,dispute.Id,ct))!;
             }
             await tx.CommitAsync(ct);
         }
@@ -160,9 +160,40 @@ public sealed partial class HostedShopCommerce
         return result;
     }
 
+    private static async Task SettleCleaningPaymentAsync(NpgsqlConnection db,NpgsqlTransaction tx,long orderId,Guid orderKey,
+        int purchased,int accepted,decimal paid,long bookingOrderId,Guid disputeId,Guid reviewer,CancellationToken ct)
+    {
+        var earned=decimal.Round(paid*accepted/purchased,2,MidpointRounding.AwayFromZero);
+        var refund=paid-earned;
+        if(accepted>0) await ShopSales.PostCleaningAsync(db,tx,orderId,orderKey,accepted,refund==0,reviewer,ct);
+        if(refund==0) return;
+        var key=Guid.NewGuid();
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO dbo.CleaningRefund(OrderId,BookingOrderId,DisputeId,RefundKey,Amount)
+            VALUES(@orderId,@bookingOrderId,@disputeId,@key,@refund)
+            """,new{orderId,bookingOrderId,disputeId,key,refund},tx,cancellationToken:ct));
+        await ShopAuditWriter.WriteAsync(db,tx,"CleaningRefund",key,"Approve",reviewer,null,
+            new{orderKey,bookingOrderId,disputeId,accepted,earned,refund},ct);
+    }
+
+    private static async Task<CleaningAdjustment?> ReadCleaningAdjustmentAsync(NpgsqlConnection db,NpgsqlTransaction tx,long bookingId,
+        Guid disputeId,CancellationToken ct)
+    {
+        var refunds=(await db.QueryAsync<ServiceRefundPart>(new CommandDefinition("""
+            SELECT o.ShopOrderKey AS OrderKey,r.RefundKey,r.Amount,r.AppliedAt
+            FROM dbo.CleaningRefund r JOIN dbo.ShopOrder o ON o.Id=r.OrderId
+            WHERE r.BookingOrderId=@bookingId AND r.DisputeId=@disputeId ORDER BY r.OrderId
+            """,new{bookingId,disputeId},tx,cancellationToken:ct))).ToArray();
+        if(refunds.Length==0) return null;
+        var accepted=await db.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT AcceptedMinutes FROM dbo.CleaningBooking WHERE OrderId=@bookingId
+            """,new{bookingId},tx,cancellationToken:ct));
+        return new(refunds[0].RefundKey,refunds.Sum(r=>r.Amount),accepted,refunds);
+    }
+
     internal static async Task ProcessCleaningRefundsAsync(NpgsqlConnection db,Uri gateway,CancellationToken ct,Guid? orderKey=null)
     {
-        for(var i=0;i<(orderKey.HasValue?1:8);i++)
+        for(var i=0;i<(orderKey.HasValue?2:8);i++)
         {
             HostedRefundDispatch? refund;
             await using(var tx=await db.BeginTransactionAsync(ct))
@@ -170,9 +201,10 @@ public sealed partial class HostedShopCommerce
                 ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db,tx,ct));
                 refund=await db.QuerySingleOrDefaultAsync<HostedRefundDispatch>(new CommandDefinition("""
                     WITH next AS (SELECT r.OrderId,p.PaymentKey FROM dbo.CleaningRefund r
-                        JOIN dbo.ShopOrder o ON o.Id=r.OrderId JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
+                        JOIN dbo.ShopOrder o ON o.Id=r.OrderId JOIN dbo.ShopOrder booking ON booking.Id=r.BookingOrderId
+                        JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
                         WHERE r.AppliedAt IS NULL AND r.NextAttempt<=clock_timestamp() AND o.OrderStatus=2
-                            AND o.PrepaidAmount>=r.Amount AND (@orderKey::uuid IS NULL OR o.ShopOrderKey=@orderKey)
+                            AND o.PrepaidAmount>=r.Amount AND (@orderKey::uuid IS NULL OR booking.ShopOrderKey=@orderKey)
                         ORDER BY r.NextAttempt,r.OrderId LIMIT 1 FOR UPDATE OF o SKIP LOCKED)
                     UPDATE dbo.CleaningRefund r SET NextAttempt=clock_timestamp()+interval '1 minute'
                     FROM next n WHERE r.OrderId=n.OrderId RETURNING r.RefundKey,n.PaymentKey,r.Amount
@@ -212,7 +244,8 @@ public sealed partial class HostedShopCommerce
             """,new{id,booking.ExtraPrice},tx,cancellationToken:ct));
 
     private static ShopRegistrationException CleaningState() => new("保洁订单未付款或当前状态不能办理此操作。",409);
-    internal sealed record CleaningAdjustment(Guid RefundKey,decimal Amount,int AcceptedMinutes);
+    internal sealed record ServiceRefundPart(Guid OrderKey,Guid RefundKey,decimal Amount,DateTime? AppliedAt);
+    internal sealed record CleaningAdjustment(Guid RefundKey,decimal Amount,int AcceptedMinutes,ServiceRefundPart[] Refunds);
     private sealed record LockedCleaning(long Id,Guid Buyer,Guid? Owner,Guid OfferId,Guid Worker,DateTime StartsAt,decimal ExtraPrice,string State,
         DateTime? StartedAt,Guid? ReportKey,int? ReportedMinutes,Guid? ExtraKey,long? ExtraOrderId,Guid? ExtraOrderKey,bool Disputed);
 }

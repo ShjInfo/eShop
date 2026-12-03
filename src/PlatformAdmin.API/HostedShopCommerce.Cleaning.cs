@@ -72,7 +72,7 @@ public sealed partial class HostedShopCommerce
         await using var db=await OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
         ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db,tx,ct));
-        if(!await CleaningReplayAsync(db,tx,input.RequestId,subject,hash,ct))
+        if(!await StocklessCheckoutReplayAsync(db,tx,input.RequestId,subject,hash,ct))
         {
             var offer=await db.QuerySingleOrDefaultAsync<CleaningOfferRow>(new CommandDefinition("""
                 SELECT OfferId,Name,AddressPrefix,Worker,StartsAt,Price FROM dbo.CleaningOffer WHERE OfferId=@offerId
@@ -86,7 +86,7 @@ public sealed partial class HostedShopCommerce
                 transaction:tx,cancellationToken:ct));
             if(!await IsCourierStaffAsync(db,tx,offer.Worker,owner,ct))
                 throw new ShopRegistrationException("该档期服务人员已变化，请另选时段。",409);
-            var orderId=await InsertCleaningOrderAsync(db,tx,input.RequestId,subject,buyer,offerId,offer.Name,
+            var orderId=await InsertStocklessServiceOrderAsync(db,tx,input.RequestId,subject,buyer,offerId,offer.Name,
                 offer.Price,CleaningPackageMinutes,hash,ct);
             await db.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO dbo.CleaningBooking(OrderId,OfferId,Address) VALUES(@orderId,@offerId,@address)
@@ -104,7 +104,7 @@ public sealed partial class HostedShopCommerce
         await using var db=await OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
         ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db,tx,ct));
-        if(!await CleaningReplayAsync(db,tx,input.RequestId,subject,hash,ct))
+        if(!await StocklessCheckoutReplayAsync(db,tx,input.RequestId,subject,hash,ct))
         {
             var booking=await LockCleaningAsync(db,tx,orderKey,ct);
             var end=booking.StartsAt.AddMinutes(CleaningPackageMinutes);
@@ -113,7 +113,7 @@ public sealed partial class HostedShopCommerce
                 || booking.ExtraOrderId.HasValue || booking.ExtraPrice!=input.ExpectedTotal || now.UtcDateTime>=end)
                 throw new ShopRegistrationException("加项报价已变化或不能确认，请重新核对。",409);
             await RequireCleaningSlotAsync(db,tx,booking.Worker,end,end.AddMinutes(CleaningExtraMinutes),booking.Id,ct);
-            var extraOrder=await InsertCleaningOrderAsync(db,tx,input.RequestId,subject,buyer,booking.OfferId,
+            var extraOrder=await InsertStocklessServiceOrderAsync(db,tx,input.RequestId,subject,buyer,booking.OfferId,
                 "保洁延时半小时",booking.ExtraPrice,CleaningExtraMinutes,hash,ct);
             await db.ExecuteAsync(new CommandDefinition("""
                 UPDATE dbo.CleaningBooking SET ExtraOrderId=@extraOrder WHERE OrderId=@Id;
@@ -125,7 +125,7 @@ public sealed partial class HostedShopCommerce
         return order!;
     }
 
-    private static async Task<bool> CleaningReplayAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid requestId,
+    private static async Task<bool> StocklessCheckoutReplayAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid requestId,
         string subject,byte[] hash,CancellationToken ct)
     {
         if(requestId==Guid.Empty) throw new ShopRegistrationException("请填写订单提交编号。",400);
@@ -140,13 +140,14 @@ public sealed partial class HostedShopCommerce
         return true;
     }
 
-    private static async Task<long> InsertCleaningOrderAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid requestId,string subject,
-        Guid buyer,Guid offerId,string name,decimal price,int minutes,byte[] hash,CancellationToken ct)
+    private static async Task<long> InsertStocklessServiceOrderAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid requestId,string subject,
+        Guid buyer,Guid offerId,string name,decimal price,int minutes,byte[] hash,CancellationToken ct,
+        string auditAction="CleaningCheckout")
     {
         if(await db.ExecuteScalarAsync<string?>(new CommandDefinition("""
                 SELECT DefaultCurrencyCode FROM dbo.ShopInstance WHERE Id=1 AND IsActive
                 """,transaction:tx,cancellationToken:ct))!="CNY")
-            throw new ShopRegistrationException("本店当前无法收取人民币保洁服务费。",409);
+            throw new ShopRegistrationException("本店当前无法收取人民币服务费。",409);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO dbo.Customer(GlobalPersonId) VALUES(@buyer) ON CONFLICT(GlobalPersonId) DO NOTHING
             """,new{buyer},tx,cancellationToken:ct));
@@ -162,7 +163,7 @@ public sealed partial class HostedShopCommerce
             VALUES(@id,@offerId,@name,round(@price/@minutes,4),@minutes,@price,false,@price);
             INSERT INTO dbo.HostedCheckoutRequest(RequestId,Subject,RequestHash,ShopOrderId) VALUES(@requestId,@subject,@hash,@id)
             """,new{id,offerId,name,price,minutes,requestId,subject,hash},tx,cancellationToken:ct));
-        await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",requestId,"CleaningCheckout",buyer,null,new{offerId,minutes,price},ct);
+        await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",requestId,auditAction,buyer,null,new{offerId,Quantity=minutes,price},ct);
         return id;
     }
 

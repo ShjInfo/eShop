@@ -38,8 +38,9 @@ public sealed partial class HostedShopCommerce
             throw new ShopRegistrationException("订单尚无已确认的实收记录。", 409);
         if(await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS(SELECT 1 FROM dbo.CleaningBooking WHERE ExtraOrderId=@Id)
+                OR EXISTS(SELECT 1 FROM dbo.MovingBooking WHERE ChangeOrderId=@Id)
             """,new{order.Id},tx,cancellationToken:ct)))
-            throw new ShopRegistrationException("请在关联的保洁套餐订单发起争议。",409);
+            throw new ShopRegistrationException("请在关联的服务主订单发起争议。",409);
 
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO dbo.HostedOrderDispute(Id,OrderId,Buyer,Reason) VALUES(@id,@orderId,@buyer,@reason)
@@ -105,8 +106,9 @@ public sealed partial class HostedShopCommerce
             if(await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
                 SELECT EXISTS(SELECT 1 FROM dbo.CleaningBooking
                     WHERE OrderId=@Id AND (State<>'Delivered' OR @RefundAmount>0))
+                    OR EXISTS(SELECT 1 FROM dbo.MovingBooking WHERE OrderId=@Id AND (State<>'Finished' OR @RefundAmount>0))
                 """,new{order.Id,input.RefundAmount},tx,cancellationToken:ct)))
-                throw new ShopRegistrationException("保洁争议须按实际服务记录处理差额。",409);
+                throw new ShopRegistrationException("服务争议须按实际履约记录处理差额。",409);
             var courierState = await db.ExecuteScalarAsync<string?>(new CommandDefinition("""
                 SELECT State FROM dbo.CourierServiceOrder WHERE OrderId=@Id
                 """,new{order.Id},tx,cancellationToken:ct));
@@ -140,7 +142,23 @@ public sealed partial class HostedShopCommerce
             throw new ShopRegistrationException("当前决定不接受该退款凭据。", 409);
         if (dispute.RefundKey is null)
         {
-            var linked = await db.ExecuteAsync(new CommandDefinition("""
+            var service = await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                SELECT EXISTS(SELECT 1 FROM dbo.CleaningBooking WHERE OrderId=@id)
+                    OR EXISTS(SELECT 1 FROM dbo.MovingBooking WHERE OrderId=@id)
+                """,new{order.Id},tx,cancellationToken:ct));
+            var linked = await db.ExecuteAsync(new CommandDefinition(service ? """
+                WITH refunds AS (
+                    SELECT OrderId,RefundKey,Amount,AppliedAt FROM dbo.CleaningRefund WHERE DisputeId=@id
+                    UNION ALL
+                    SELECT OrderId,RefundKey,Amount,AppliedAt FROM dbo.MovingRefund WHERE DisputeId=@id
+                )
+                UPDATE dbo.HostedOrderDispute d SET RefundKey=@RefundKey
+                WHERE d.Id=@id AND EXISTS(SELECT 1 FROM refunds WHERE RefundKey=@RefundKey)
+                AND (SELECT sum(f.Amount) FROM refunds f)=d.ApprovedRefund
+                AND NOT EXISTS(SELECT 1 FROM refunds f LEFT JOIN dbo.ShopRefund r ON r.RefundKey=f.RefundKey
+                        AND r.ShopOrderId=f.OrderId AND r.Amount=f.Amount AND r.OccurredOnUtc>=d.ReviewedOnUtc
+                    WHERE f.AppliedAt IS NULL OR r.RefundKey IS NULL)
+                """ : """
                 UPDATE dbo.HostedOrderDispute d SET RefundKey=r.RefundKey FROM dbo.ShopRefund r
                 WHERE d.Id=@id AND r.RefundKey=@RefundKey AND r.ShopOrderId=d.OrderId
                     AND r.Amount=d.ApprovedRefund AND r.OccurredOnUtc>=d.ReviewedOnUtc
@@ -148,8 +166,6 @@ public sealed partial class HostedShopCommerce
                     AND NOT EXISTS (SELECT 1 FROM dbo.HostedReturnRefund u WHERE u.DisputeId=d.Id AND u.RefundKey<>r.RefundKey)
                     AND NOT EXISTS (SELECT 1 FROM dbo.CourierServiceOrder c WHERE c.OrderId=d.OrderId
                         AND (c.RefundKey IS DISTINCT FROM r.RefundKey OR c.State<>'Refunded'))
-                    AND NOT EXISTS (SELECT 1 FROM dbo.CleaningBooking b WHERE b.OrderId=d.OrderId AND NOT EXISTS(
-                        SELECT 1 FROM dbo.CleaningRefund f WHERE f.DisputeId=d.Id AND f.RefundKey=r.RefundKey AND f.AppliedAt IS NOT NULL))
                 """, new { dispute.Id, input.RefundKey }, tx, cancellationToken: ct));
             if (linked != 1) throw new ShopRegistrationException("尚无此订单同金额的有效退款入账记录。", 409);
         }

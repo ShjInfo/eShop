@@ -32,6 +32,9 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     public Task CleaningTradeReservesTimeAndSettlesConfirmedService() => VerifyTradeAsync("S02",0);
 
+    [TestMethod]
+    public Task MovingTradeLocksQuoteAndRequiresCustomerChangeApproval() => VerifyTradeAsync("S03",0);
+
     private Task VerifyTradeAsync(string scenario,int unitsPerPackage) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
@@ -51,6 +54,7 @@ public sealed partial class ShopOperationsRouteTests
         settings["LocalCommerce:SpecializedPhysicalGoodsEnabled"] = "true";
         settings["LocalCommerce:CourierEnabled"] = "true";
         settings["LocalCommerce:CleaningEnabled"] = "true";
+        settings["LocalCommerce:MovingEnabled"] = "true";
         var gateway = FreeLoopbackUri();
         settings["Payments:Gateway:BaseUrl"] = gateway.AbsoluteUri;
 
@@ -100,6 +104,11 @@ public sealed partial class ShopOperationsRouteTests
             if (scenario=="S01")
             {
                 await VerifyCourierOrderAsync(api,db,settings,gateway,random,PayAsync,WaitAsync);
+                return;
+            }
+            if (scenario=="S03")
+            {
+                await VerifyMovingOrdersAsync(api,db,settings,gateway,random,PayAsync,WaitAsync);
                 return;
             }
             if (unique)

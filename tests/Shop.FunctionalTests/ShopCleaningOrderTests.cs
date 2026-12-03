@@ -150,6 +150,91 @@ public sealed partial class ShopOperationsRouteTests
             """,new{refundKey});
         Assert.AreEqual(new CleaningRefundLedger(shortOffer.price,remainder,remainder,0m,earnings,ledger.FundTransactionId,6),ledger);
         TestContext.WriteLine($"CLEANING_SHORT\t{shortOffer.offerId}\t{shortKey}\t{shortReportKey}\t{dispute.GetProperty("id").GetGuid()}\t{refundKey}\t{ledger.FundTransactionId}\t{reported}\t{acceptedMinutes}\t{ledger.Paid:F2}\t{earnings:F2}\t{remainder:F2}");
+        await VerifySplitRefund();
+
+        async Task VerifySplitRefund()
+        {
+            var split=offer with {offerId=Guid.NewGuid(),startsAt=shortOffer.startsAt.AddMinutes(240)};
+            await Read(HttpMethod.Post,seller,Owner,split);
+            var packageKey=Guid.NewGuid();
+            var splitOrder=await Read(HttpMethod.Post,$"{root}/commerce/cleaning/{split.offerId}/checkout",buyer,input with{requestId=packageKey});
+            await pay(splitOrder,packageKey);
+            var splitWork=$"{root}/commerce/cleaning-orders/{packageKey}";
+            clock.Set(split.startsAt);
+            await Read(HttpMethod.Post,splitWork+"/start",worker);
+            clock.Set(split.startsAt.AddMinutes(70));
+            var quoteKey=(await Read(HttpMethod.Post,splitWork+"/extra-offer",worker)).GetProperty("extraKey").GetGuid();
+            var addonKey=Guid.NewGuid();
+            var addon=await Read(HttpMethod.Post,splitWork+"/extra-checkout",buyer,
+                new{requestId=addonKey,extraKey=quoteKey,expectedTotal=split.extraPrice});
+            await pay(addon,addonKey);
+            var actual=random.Next(84,114);
+            clock.Set(split.startsAt.AddMinutes(actual));
+            var recorded=await Read(HttpMethod.Post,splitWork+"/report",worker,new{note="套餐未完成，另购三十分钟未履行"});
+            var recordedKey=recorded.GetProperty("reportKey").GetGuid();
+            await Expect(HttpMethod.Post,$"{splitWork}/reports/{recordedKey}/accept",buyer,HttpStatusCode.Conflict);
+            var buyerCase=$"{root}/commerce/orders/{packageKey}/dispute";
+            var adminCase=$"{root}/api/order-dispute-review/{packageKey}";
+            var settlement=$"{root}/api/cleaning-refunds/{packageKey}";
+            var opened=await Read(HttpMethod.Post,buyerCase,buyer,new{reason="套餐缩水，且已付的加项未执行"});
+            await Read(HttpMethod.Post,buyerCase+"/evidence",buyer,new{requestId=Guid.NewGuid(),statement=$"实际仅完成 {actual} 分钟"});
+            await Read(HttpMethod.Post,$"{root}/api/order-disputes/{packageKey}/evidence",Owner,
+                new{requestId=Guid.NewGuid(),statement="只确认该套餐实作，加项未开始"});
+            var verdict=new{acceptedMinutes=actual,reason="套餐按实结算，已付加项全部退回"};
+            settings["Payments:Gateway:BaseUrl"]=FreeLoopbackUri().AbsoluteUri;
+            var combined=await Read(HttpMethod.Post,settlement,Admin,verdict);
+            var refunds=combined.GetProperty("refunds").EnumerateArray().ToArray();
+            Assert.HasCount(2,refunds);
+            var packageRefund=refunds.Single(x=>x.GetProperty("orderKey").GetGuid()==packageKey);
+            var addonRefund=refunds.Single(x=>x.GetProperty("orderKey").GetGuid()==addonKey);
+            var packageRefundKey=packageRefund.GetProperty("refundKey").GetGuid();
+            var addonRefundKey=addonRefund.GetProperty("refundKey").GetGuid();
+            var packageEarned=Money(split.price*actual/120);
+            var packageDue=split.price-packageEarned;
+            Assert.AreEqual(packageDue,packageRefund.GetProperty("amount").GetDecimal());
+            Assert.AreEqual(split.extraPrice,addonRefund.GetProperty("amount").GetDecimal());
+            Assert.AreEqual(packageDue+split.extraPrice,combined.GetProperty("amount").GetDecimal());
+            await Expect(HttpMethod.Post,adminCase+"/refund",Admin,HttpStatusCode.Conflict,new{refundKey=packageRefundKey});
+            settings["Payments:Gateway:BaseUrl"]=gateway.AbsoluteUri;
+            await db.ExecuteAsync("""
+                UPDATE dbo.CleaningRefund SET NextAttempt=CASE WHEN RefundKey=@addonRefundKey THEN clock_timestamp()
+                    ELSE clock_timestamp()+interval '5 minutes' END WHERE RefundKey IN (@addonRefundKey,@packageRefundKey)
+                """,new{addonRefundKey,packageRefundKey});
+            await Read(HttpMethod.Post,settlement,Admin,verdict);
+            await wait(async()=>await db.ExecuteScalarAsync<int>(
+                "SELECT count(*)::int FROM dbo.ShopRefund WHERE RefundKey=@addonRefundKey",new{addonRefundKey})==1);
+            Assert.AreEqual(0,await db.ExecuteScalarAsync<int>(
+                "SELECT count(*)::int FROM dbo.ShopRefund WHERE RefundKey=@packageRefundKey",new{packageRefundKey}));
+            Assert.AreEqual("RefundPending",(await Read(HttpMethod.Get,splitWork,buyer)).GetProperty("state").GetString());
+            await Expect(HttpMethod.Post,adminCase+"/refund",Admin,HttpStatusCode.Conflict,new{refundKey=addonRefundKey});
+            await db.ExecuteAsync("UPDATE dbo.CleaningRefund SET NextAttempt=clock_timestamp() WHERE RefundKey=@packageRefundKey",new{packageRefundKey});
+            await Read(HttpMethod.Post,settlement,Admin,verdict);
+            await wait(async()=>await db.ExecuteScalarAsync<int>(
+                "SELECT count(*)::int FROM dbo.ShopRefund WHERE RefundKey=@packageRefundKey",new{packageRefundKey})==1);
+            Assert.AreEqual("closed",(await Read(HttpMethod.Post,adminCase+"/refund",Admin,new{refundKey=packageRefundKey})).GetProperty("state").GetString());
+            Assert.AreEqual("Refunded",(await Read(HttpMethod.Get,splitWork,buyer)).GetProperty("state").GetString());
+            var rows=(await db.QueryAsync<CleaningSplitReceipt>("""
+                SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,r.RefundKey,o.ConfirmedPaidAmount AS Paid,
+                    r.Amount,r.PrepaidAmount,o.PrepaidAmount AS Residual,coalesce(a.Amount,0) AS Earned,r.FundTransactionId
+                FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId
+                JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
+                LEFT JOIN dbo.AccountsReceivable a ON a.ShopOrderId=o.Id
+                WHERE r.RefundKey IN (@packageRefundKey,@addonRefundKey)
+                """,new{packageRefundKey,addonRefundKey})).ToArray();
+            Assert.HasCount(2,rows);
+            var packageRow=rows.Single(x=>x.OrderKey==packageKey);
+            var addonRow=rows.Single(x=>x.OrderKey==addonKey);
+            Assert.AreNotEqual(packageRow.PaymentKey,addonRow.PaymentKey);
+            Assert.AreEqual(new CleaningSplitReceipt(packageKey,packageRow.PaymentKey,packageRefundKey,split.price,packageDue,
+                packageDue,0m,packageEarned,packageRow.FundTransactionId),packageRow);
+            Assert.AreEqual(new CleaningSplitReceipt(addonKey,addonRow.PaymentKey,addonRefundKey,split.extraPrice,split.extraPrice,
+                split.extraPrice,0m,0m,addonRow.FundTransactionId),addonRow);
+            foreach(var row in new[]{packageRow,addonRow})
+            {
+                await VerifyGatewayRefundAsync(gateway,row.PaymentKey,row.OrderKey,row.Amount);
+                TestContext.WriteLine($"CLEANING_SPLIT\t{packageKey}\t{recordedKey}\t{opened.GetProperty("id").GetGuid()}\t{row.OrderKey}\t{row.PaymentKey}\t{row.RefundKey}\t{row.FundTransactionId}\t{actual}\t{row.Paid:F2}\t{row.Earned:F2}\t{row.Amount:F2}");
+            }
+        }
 
         async Task<JsonElement> Read(HttpMethod method,string path,Guid actor,object? body=null)
         {
@@ -173,4 +258,14 @@ public sealed partial class ShopOperationsRouteTests
     private sealed record CleaningEarned(int Completed,decimal Prepaid,decimal Revenue,int StockReservations);
     private sealed record CleaningRefundLedger(decimal Paid,decimal Amount,decimal PrepaidAmount,decimal Residual,
         decimal Earned,long FundTransactionId,int Status);
+    private async Task VerifyGatewayRefundAsync(Uri gateway,Guid paymentKey,Guid orderKey,decimal refund)
+    {
+        using var channel=new HttpClient { BaseAddress=gateway };
+        var payment=await channel.GetFromJsonAsync<JsonElement>($"/api/payments/{paymentKey}",Ct);
+        Assert.AreEqual(orderKey,payment.GetProperty("orderKey").GetGuid());
+        Assert.AreEqual(refund,payment.GetProperty("refundedAmount").GetDecimal());
+    }
+
+    private sealed record CleaningSplitReceipt(Guid OrderKey,Guid PaymentKey,Guid RefundKey,decimal Paid,decimal Amount,
+        decimal PrepaidAmount,decimal Residual,decimal Earned,long FundTransactionId);
 }

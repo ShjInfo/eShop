@@ -141,6 +141,10 @@ public static class ShopSales
         int minutes,bool complete,Guid actor,CancellationToken ct) =>
         PostStocklessServiceAsync(db,tx,orderId,orderKey,minutes,"上门保洁验收",complete,actor,ct);
 
+    internal static Task PostMovingAsync(NpgsqlConnection db,NpgsqlTransaction tx,long orderId,Guid orderKey,
+        int pieces,bool complete,Guid actor,CancellationToken ct) =>
+        PostStocklessServiceAsync(db,tx,orderId,orderKey,pieces,"搬运交付验收",complete,actor,ct);
+
     private static async Task PostStocklessServiceAsync(NpgsqlConnection db,NpgsqlTransaction tx,long orderId,Guid orderKey,
         int quantity,string receipt,bool complete,Guid actor,CancellationToken ct)
     {
@@ -350,6 +354,7 @@ public static class ShopSales
             SELECT EXISTS(SELECT 1 FROM dbo.DownloadOrder WHERE OrderId=@orderId)
                 OR EXISTS(SELECT 1 FROM dbo.CourierServiceOrder WHERE OrderId=@orderId)
                 OR EXISTS(SELECT 1 FROM dbo.CleaningBooking WHERE OrderId=@orderId OR ExtraOrderId=@orderId)
+                OR EXISTS(SELECT 1 FROM dbo.MovingBooking WHERE OrderId=@orderId OR ChangeOrderId=@orderId)
             """,new { orderId }, tx, cancellationToken: ct));
 
     private static async Task<Dictionary<long, UndeliveredQuantity>> ReadUndeliveredRefundQuantitiesAsync(NpgsqlConnection db,
