@@ -54,3 +54,15 @@ WebApp 单元测试 179 项中 174 项通过、5 项失败，失败均为租赁�
 在商品信息之后加入图集。隔离会话可加图、改主图和移除图片。主图同时更新编辑预览和模拟上架后的方卡，客户详情可展开其余图片。取消编辑保留已上架版本。正式商品图集与交易接入沿用独立任务管理。
 
 Chrome 桌面及 390 像素手机视口复测通过，覆盖定位字段、清空价格与档期、档期重叠、伪装图片拒绝、选主图及取消复原。商汇及模板相关定向 4 项通过。截图 `wk41-seller-desktop.png`、`wk41-seller-gallery.png`、`wk41-seller-mobile.png` 与报告 `browser-wk41.log`、`wk41-web.trx` 位于 `tmp/wk38-consultation-ui`。
+
+## WK-20261203-42 商品详情图
+
+S07 隔离样例的详情页直接显示店铺主图，图集有多张时显示缩略图并标注当前选择。进入详情默认显示主图。示例照片标有「线上咨询场景示意」。商汇方卡与详情使用同一份店铺图集，店铺可在上架表单中更换主图、增删图片。
+
+样图由内置 ImageGen 生成，保存至 `src/WebApp/wwwroot/images/demo-consultation-online.png`。原提示与保留原构图的第二次生成指令如下。
+
+> Generate a square photorealistic natural editorial product-detail photo for an online 30-minute one-to-one introductory consultation service shown on a Chinese marketplace. On a tidy pale oak desk, a laptop shows a warm professional Chinese consultant in an ordinary dark teal cardigan speaking in a simple video call; in the foreground, seen from beside the customer, a hand writes a few abstract unreadable marks in a notebook. Calm, approachable, daylight, neutral sage and ivory accents. Compose the laptop and notebook clearly in the central square with comfortable margins, suitable for a square marketplace cover and a larger detail image. Preserve a natural, credible non-stock-photo feeling. No readable text, no logos, no watermark, no legible personal data.
+
+> Keep the square online consultation photo just generated. Preserve its people, laptop video call, notebook, natural daylight, clear composition and colors. Return the photograph only, no added text or branding.
+
+Chrome 桌面与 390 像素手机视口复测通过。验证首次进入加载示例主图、添加第二张后可切换和返回主图、预约入口可用、手机无横向溢出。截图 `wk42-detail-desktop.png`、`wk42-detail-mobile.png` 及报告 `browser-wk42.log` 存于 `tmp/wk38-consultation-ui`。

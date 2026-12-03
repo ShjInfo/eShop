@@ -50,20 +50,35 @@ else
                             <p class="muted">标准预约咨询 · @listing.Mode</p>
                             <h1>@listing.Title</h1>
                             <p>@ShopName · @listing.Advisor（准入已核验）</p>
+                            @if (DetailPhoto is {} detailPhoto)
+                            {
+                                <figure class="product-photo-gallery consultation-detail-gallery @(listing.Gallery.Length > 1 ? "has-thumbnails" : "")"
+                                        aria-label="商品详情图">
+                                    @if (listing.Gallery.Length > 1)
+                                    {
+                                        <div class="product-thumbnail-rail" role="group" aria-label="选择商品图片">
+                                            @for (var index = 0; index < listing.Gallery.Length; index++)
+                                            {
+                                                var photo = listing.Gallery[index];
+                                                <button type="button" @key="photo.Id" aria-label="@($"商品图片 {index + 1}")"
+                                                        aria-pressed="@(photo.Id == detailPhoto.Id ? "true" : "false")"
+                                                        @onclick="() => detailPhotoId = photo.Id">
+                                                    <img src="@photo.Source" alt="" loading="lazy" />
+                                                </button>
+                                            }
+                                        </div>
+                                    }
+                                    <div class="product-picture-frame">
+                                        <img class="product-main-picture" src="@detailPhoto.Source" alt="@detailPhoto.Name" />
+                                    </div>
+                                    @if (detailPhoto.IsSample)
+                                    {
+                                        <figcaption class="muted">线上咨询场景示意</figcaption>
+                                    }
+                                </figure>
+                            }
                             <h2>本次咨询范围</h2>
                             <p>@listing.Scope</p>
-                            @if (listing.Gallery.Length > 0)
-                            {
-                                <details>
-                                    <summary>查看商品图集</summary>
-                                    <ul class="gallery" aria-label="商品图片">
-                                        @foreach (var photo in listing.Gallery)
-                                        {
-                                            <li><img src="@photo.Source" alt="@photo.Name" /></li>
-                                        }
-                                    </ul>
-                                </details>
-                            }
                             <p class="muted">交付凭据为咨询开始、结束和实际分钟记录。</p>
                             <button @onclick="() => showChat = !showChat" aria-expanded="@showChat">和店主聊聊（模拟）</button>
                             @if (showChat)
@@ -383,7 +398,7 @@ else
     {
         public PreviewPhoto[] Gallery { get; init; } = [];
     }
-    private sealed record PreviewPhoto(Guid Id, string Name, string Source);
+    private sealed record PreviewPhoto(Guid Id, string Name, string Source, bool IsSample = false);
     private sealed record Booking(string Number, Listing Listing, string Slot);
     private enum Screen { Catalog, Detail, Seller, Checkout, Order }
     private enum Role { Customer, Advisor, Reviewer }
@@ -394,7 +409,13 @@ else
     private Role role;
     private Stage stage;
     private Listing listing = new("30 分钟线上初询", "围绕一个主题梳理问题、说明需要准备的资料，并约定下一步。", "线上咨询", "周老师", "预约开始时在本订单内加入演示咨询。", 70.79m,
-        ["12 月 8 日 10:00", "12 月 8 日 14:30"]);
+        ["12 月 8 日 10:00", "12 月 8 日 14:30"])
+    {
+        Gallery = [new(Guid.NewGuid(), "通过视频沟通并记录咨询要点的场景", "/images/demo-consultation-online.png", IsSample: true)]
+    };
+    private Guid? detailPhotoId;
+    private PreviewPhoto? DetailPhoto => listing.Gallery.FirstOrDefault(photo => photo.Id == detailPhotoId)
+        ?? listing.Gallery.FirstOrDefault();
     private WebMallProduct ConsultationCard => new(0,0,listing.Title,listing.Price,"CNY",false);
     private MallServiceCardPresentation ConsultationPresentation => new("/demo/consultations?view=detail", "/ 30 分钟",
         listing.Mode, $"最近可约 {listing.Slots[0]}", listing.Gallery.FirstOrDefault()?.Source);
@@ -493,7 +514,11 @@ else
         _ => ""
     };
 
-    private void Show(Screen page) => screen = page;
+    private void Show(Screen page)
+    {
+        if (page == Screen.Detail) detailPhotoId = null;
+        screen = page;
+    }
 
     private void EditListing()
     {

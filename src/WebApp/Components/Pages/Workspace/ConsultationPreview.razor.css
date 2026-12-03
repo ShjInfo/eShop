@@ -90,6 +90,23 @@ h2 {
 .booking { grid-area: booking; }
 .cancellation { grid-area: cancellation; }
 
+.consultation-detail-gallery {
+    margin: .75rem 0 1rem;
+    row-gap: .35rem;
+}
+
+.consultation-detail-gallery:not(.has-thumbnails) {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.consultation-detail-gallery .product-main-picture {
+    height: clamp(12rem, 57vw, 20rem);
+}
+
+.consultation-detail-gallery figcaption {
+    grid-column: 1 / -1;
+}
+
 .fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
