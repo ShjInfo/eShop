@@ -52,7 +52,14 @@
         case Stage.Sign:
             <h3>实名认证已通过（模拟） · 待签署</h3>
             <p><strong>@AgreementTitle</strong> · @AgreementVersion</p>
-            <p>请核对本页租金、押金、设备清单和验收方式，再确认签署这一版协议。</p>
+            <dl class="demo-retention">
+                <div><dt>服务店铺（演示）</dt><dd>@ShopName</dd></div>
+                <div><dt>承租人（演示）</dt><dd>李*（已完成模拟实名核验）</dd></div>
+            </dl>
+            <ul class="demo-summary">
+                @foreach(var item in Summary){<li>@item</li>}
+            </ul>
+            @if(NeedsCompletion){<p class="demo-note">此草稿还有待补项。以下确认仅用于演示。</p>}
             <button type="button" class="demo-primary" @onclick="SignAgreement">确认模拟签署本协议</button>
             break;
         case Stage.Complete:
@@ -73,6 +80,9 @@
     private const string NoticeVersion="留存说明演示 v1";
     [Parameter] public string AgreementTitle { get; set; }="";
     [Parameter] public string AgreementVersion { get; set; }="";
+    [Parameter] public string ShopName { get; set; }="";
+    [Parameter] public string[] Summary { get; set; }=[];
+    [Parameter] public bool NeedsCompletion { get; set; }
     private Stage stage;
     private bool allowFace;
     private string? noticeRead,faceConsent,verified,signed;

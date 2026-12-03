@@ -75,6 +75,12 @@ public sealed class ListingTemplatePageTests
         Assert.Contains("商家预览 · 仅本店店主可见",previewHtml);
         Assert.Contains("成交佣金　900",previewHtml);
         Assert.Contains("凭据　双方在订单内确认",previewHtml);
+        Assert.Contains("版本　草稿 1 / 补充条款 0",previewHtml);
+        Assert.Contains("签署前待核对",previewHtml);
+        var copyText=Regex.Match(previewHtml,"<textarea[^>]*aria-label=\"服务约定文本\"[^>]*>(.*?)</textarea>",RegexOptions.Singleline).Groups[1].Value.TrimStart('\r','\n');
+        var printText=Regex.Match(previewHtml,"<pre[^>]*data-agreement-text[^>]*>(.*?)</pre>",RegexOptions.Singleline).Groups[1].Value;
+        Assert.Contains("补充条款",copyText);
+        Assert.AreEqual(copyText,printText);
         Assert.Contains($"href=\"{previewPath}#acceptance\"",previewHtml);
         Assert.DoesNotContain("保存服务约定草稿",previewHtml);
         Assert.DoesNotContain("开始模拟签署",previewHtml);

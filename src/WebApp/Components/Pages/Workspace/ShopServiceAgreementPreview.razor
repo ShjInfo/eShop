@@ -8,10 +8,11 @@
 @inject IWebHostEnvironment Environment
 
 <PageTitle>@(preview?.Title??"服务约定预览") | 街商汇</PageTitle>
-<article class="agreement-page">
+<article class="agreement-page" data-service-agreement-preview>
+  <div class="agreement-screen">
     <div class="agreement-bar">
-        <a href="@BackUrl">← 返回编辑草稿</a>
-        <span>商家预览 · 仅本店店主可见</span>
+        <div><img src="/images/logo-header.png" alt="街商汇" /> <span>服务约定预览</span></div>
+        <div><span>@shopName</span><a class="agreement-button" href="@BackUrl">返回编辑</a></div>
     </div>
     @if(error is not null)
     {
@@ -20,64 +21,127 @@
     @if(preview is {} view&&template is {} source)
     {
         <header class="agreement-hero">
-            <p>@shopName <span aria-hidden="true">/</span> @source.Name</p>
-            <h1>@view.Title</h1>
-            <div class="agreement-meta">
-                <span>服务约定草稿</span>
-                <span>@(source.DraftOnly?"暂未开放线上办理":source.Mode)</span>
+            <div>
+                <p>@source.Name <span class="agreement-badge">草稿 · 未发布</span></p>
+                <h1>@view.Title</h1>
+                <div class="agreement-meta">
+                    <span>@view.Version</span><span>商家预览 · 仅本店店主可见</span>
+                </div>
+            </div>
+            <div class="agreement-tools">
+                <button type="button" class="agreement-button" data-agreement-print>打印草稿</button>
+                <button type="button" class="agreement-button" data-agreement-copy>复制约定全文</button>
             </div>
         </header>
-        <nav class="agreement-tabs" aria-label="服务约定章节">
-            <a href="@SectionUrl("scope")">做什么</a><a href="@SectionUrl("pricing")">怎么算</a><a href="@SectionUrl("acceptance")">怎么验收</a>
-            @if(ShowSigningSimulation){<a href="@SectionUrl("signing")">模拟签署</a>}
-        </nav>
-        @foreach(var (section,index) in view.Sections.Select((section,index)=>(section,index)))
+        @if(view.Overview.Length>0)
         {
-            <section class="agreement-card" id="@SectionIds[index]">
-                <h2>@section.Title</h2>
-                @if(section.Items.Length>0)
+            <dl class="agreement-overview" aria-label="交易要点">
+                @foreach(var item in view.Overview)
                 {
-                    <dl class="agreement-facts">
-                        @foreach(var item in section.Items)
-                        {
-                            <div><dt>@item.Label</dt><dd>@item.Value</dd></div>
-                        }
-                    </dl>
+                    <div><dt>@item.Label</dt><dd>@item.Value</dd></div>
                 }
-                @if(section.Checks.Length>0)
+            </dl>
+        }
+        <div class="agreement-columns">
+          <div class="agreement-body">
+            <nav class="agreement-tabs" aria-label="服务约定章节">
+                <a href="@SectionUrl("scope")">做什么</a><a href="@SectionUrl("pricing")">怎么算</a><a href="@SectionUrl("acceptance")">怎么验收</a>
+                <a href="@SectionUrl("rules")">验收及售后规则</a><a href="@SectionUrl("supplement")">补充条款</a>
+                @if(ShowSigningSimulation){<a href="@SectionUrl("signing")">模拟签署</a>}
+            </nav>
+            <div class="agreement-sheet">
+                @foreach(var (section,index) in view.Sections.Select((section,index)=>(section,index)))
                 {
-                    <ul class="agreement-checks">
-                        @foreach(var check in section.Checks)
+                    <section class="agreement-card" id="@SectionIds[index]">
+                        <h2>@section.Title</h2>
+                        @if(section.Items.Length>0)
                         {
-                            <li>
-                                <h3>@check.Title</h3>
-                                <p>@check.Measure</p>
-                                <p class="agreement-evidence"><strong>凭据</strong> @check.Evidence</p>
-                            </li>
+                            <dl class="agreement-facts">
+                                @foreach(var item in section.Items)
+                                {
+                                    <div><dt>@item.Label</dt><dd>@item.Value</dd></div>
+                                }
+                            </dl>
                         }
+                        @if(section.Checks.Length>0)
+                        {
+                            <ul class="agreement-checks">
+                                @foreach(var check in section.Checks)
+                                {
+                                    <li>
+                                        <h3>@check.Title</h3>
+                                        <p>@check.Measure</p>
+                                        <p class="agreement-evidence"><strong>凭据</strong> @check.Evidence</p>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </section>
+                }
+                <section class="agreement-card" id="rules">
+                    <h2>@view.RuleLabel</h2><p>@view.Rule</p>
+                </section>
+                <details class="agreement-card" id="supplement" open="@(view.SupplementPrompts.Length>0)">
+                    <summary>补充条款 @if(view.SupplementPrompts.Length>0){<span class="agreement-badge">@view.SupplementPrompts.Length 项待补</span>}</summary>
+                    <p><strong>@view.Supplement.Title</strong></p>
+                    <p class="agreement-prose">@view.Supplement.Body</p>
+                </details>
+            </div>
+            <details class="agreement-sheet agreement-export" data-agreement-export>
+                <summary>查看可复制的服务约定文本</summary>
+                <textarea aria-label="服务约定文本" rows="16" readonly>@view.CopyText</textarea>
+            </details>
+            @if(ShowSigningSimulation)
+            {
+                <section class="agreement-sheet agreement-signing" id="signing" aria-label="模拟实名认证与签署">
+                    <ServiceAgreementSigningSimulation @key="(DraftKey,view.Version)" AgreementTitle="@view.Title" AgreementVersion="@view.Version"
+                        ShopName="@shopName" Summary="@SigningSummary(view)" NeedsCompletion="@(view.MissingFields.Length>0||view.SupplementPrompts.Length>0)" />
+                </section>
+            }
+          </div>
+          <aside class="agreement-rail" aria-label="草稿状态和核对事项">
+            <section class="agreement-sheet agreement-card">
+                <h2>草稿状态</h2>
+                <dl class="agreement-facts">
+                    <div><dt>版本</dt><dd>@view.Version</dd></div>
+                    <div><dt>草稿更新时间</dt><dd>@DraftTime(view.DraftUpdatedAt)</dd></div>
+                    <div><dt>拟办理方式</dt><dd>@source.Mode</dd></div>
+                    <div><dt>基础字段</dt><dd>@(view.MissingFields.Length==0?"必填字段已录入":$"{view.MissingFields.Length} 项待填")</dd></div>
+                    <div><dt>补充条款</dt><dd>@(view.SupplementPrompts.Length==0?"未发现占位内容":$"{view.SupplementPrompts.Length} 项待补")</dd></div>
+                </dl>
+                @if(view.MissingFields.Length>0)
+                {
+                    <p class="agreement-warning">待填：@string.Join("、",view.MissingFields)</p>
+                }
+                @if(view.SupplementPrompts.Length>0)
+                {
+                    <a class="agreement-warning" href="@SectionUrl("supplement")">查看补充条款中的占位内容</a>
+                }
+            </section>
+            <section class="agreement-sheet agreement-card">
+                <h2>签署前待核对</h2>
+                @if(source.Code=="S25")
+                {
+                    <ul>
+                        <li>双方身份、设备编号和配件</li>
+                        <li>交付与归还的具体日期、时间和地点</li>
+                        <li>押金退还时限、逾期和损坏处理</li>
                     </ul>
                 }
+                else
+                {
+                    <ul><li>双方身份、计价与服务范围</li><li>交付节点、凭据和售后约定</li></ul>
+                }
             </section>
-        }
-        <section class="agreement-card">
-            <h2>@view.RuleLabel</h2><p>@view.Rule</p>
-        </section>
-        <details class="agreement-card">
-            <summary>补充条款</summary>
-            <p><strong>@view.Supplement.Title</strong></p>
-            <p class="agreement-prose">@view.Supplement.Body</p>
-        </details>
-        <details class="agreement-card">
-            <summary>查看可复制的服务约定文本</summary>
-            <textarea aria-label="服务约定文本" rows="16" readonly>@view.CopyText</textarea>
-        </details>
-        @if(ShowSigningSimulation)
-        {
-            <section class="agreement-card" id="signing" aria-label="模拟实名认证与签署">
-                <ServiceAgreementSigningSimulation @key="DraftKey" AgreementTitle="@view.Title" AgreementVersion="@agreementVersion" />
-            </section>
-        }
+          </aside>
+        </div>
+        <p class="agreement-feedback" role="status" data-agreement-feedback></p>
     }
+  </div>
+  @if(preview is {} document)
+  {
+      <pre class="agreement-print" data-agreement-text>@document.CopyText</pre>
+  }
 </article>
 
 @code {
@@ -85,9 +149,8 @@
     [Parameter] public Guid DraftKey { get; set; }
     private ListingEditTemplate? template;
     private WebListingAgreementPreview? preview;
-    private string? shopName;
+    private string shopName="";
     private string? error;
-    private string agreementVersion="";
     private string BackUrl=>$"/operations/listing-templates?draft={DraftKey:D}";
     private string SectionUrl(string section)=>$"/operations/service-agreements/preview/{DraftKey:D}#{section}";
     private bool ShowSigningSimulation=>Environment.IsDevelopment()&&template?.Code=="S25"&&
@@ -118,8 +181,7 @@
             }
             var supplement=await Store.ListingAgreementAsync(shop.Id,"draft",DraftKey.ToString("D"));
             shopName=shop.Name;
-            agreementVersion=$"草稿 {draft.Revision} / 补充条款 {supplement.Revision}";
-            preview=WebListingAgreementText.Create(template,draft,supplement);
+            preview=WebListingAgreementText.Create(template,draft,supplement,shop.Name,ShowSigningSimulation);
         }
         catch(WebWorkspaceException e){ShowError(e.Message,(int)e.Status);}
         catch(Exception e)when(e is HttpRequestException or TaskCanceledException)
@@ -133,4 +195,11 @@
             if(response is {HasStarted:false})response.StatusCode=code;
         }
     }
+
+    private static string DraftTime(DateTime value)=>new DateTimeOffset(DateTime.SpecifyKind(value,DateTimeKind.Utc))
+        .ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm");
+
+    private static string[] SigningSummary(WebListingAgreementPreview view)=>view.Overview
+        .Concat(view.Sections[0].Items)
+        .Select(item=>item.Label+"　"+item.Value).ToArray();
 }

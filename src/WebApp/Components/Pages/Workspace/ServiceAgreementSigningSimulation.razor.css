@@ -30,6 +30,11 @@
 .demo-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 .demo-consent { display: flex; align-items: start; gap: .5rem; padding: .5rem 0; }
 .demo-consent input { margin-top: .325rem; }
+.demo-summary {
+    margin: 0;
+    padding: .625rem .75rem .625rem 1.75rem;
+    background: #f4f8f5;
+}
 .signing-demo button {
     justify-self: start;
     border: 1px solid #a1b7a9;
