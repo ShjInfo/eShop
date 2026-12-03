@@ -57,10 +57,11 @@ internal static partial class ShopPos
             throw Conflict("支付请求的店铺或承载方式不符。", "pos_channel_scope_mismatch");
         var shift = await LockShift(db, tx, actor, owner, sale.ShiftId, mode, ct);
         var products = (await db.QueryAsync<ChannelPrice>(Cmd("""
-            SELECT Id,Price FROM dbo.Product WHERE Id=ANY(@ids) AND NOT Deleted
+            SELECT Id,Price FROM dbo.Product WHERE Id=ANY(@ids) AND NOT Deleted ORDER BY Id FOR UPDATE
             """, new { ids = sale.Lines.Select(line => line.ProductId).ToArray() }, tx, ct))).ToDictionary(row => row.Id, row => row.Price);
         if (products.Count != sale.Lines.Length)
             throw Invalid("付款商品不存在。");
+        await RequirePosEligibleProductsAsync(db, tx, products.Keys.ToArray(), ct);
         var member = await FindMemberAsync(db, tx, sale.MemberCode, ct);
         if (sale.RedeemPoints > 0 && (member is null ||
             await db.ExecuteScalarAsync<long>(Cmd("SELECT dbo.member_point_available(@member)", new { member }, tx, ct)) < sale.RedeemPoints))

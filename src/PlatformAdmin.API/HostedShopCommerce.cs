@@ -65,6 +65,7 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
         var quantities=rows.GroupBy(row=>row.ProductId).ToDictionary(group=>group.Key,group=>group.Sum(row=>row.Quantity));
         var now=DateTimeOffset.UtcNow;
         var items=rows.Select(row=>PriceProduct(row,quantities[row.ProductId],now,useInventory)).ToList();
+        await ApplyUniqueGoodsAsync(db,tx,items,ct);
         await AddBundleLinesAsync(db,tx,subject,items,useInventory,ct);
         var cart = new StoreCart(revision,shop.DefaultCurrencyCode,items)
         {
@@ -164,6 +165,8 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
         if(cart.Items.FirstOrDefault(line=>line.PricingProblem is not null)?.PricingProblem is { } pricingProblem)
             throw new ShopRegistrationException(pricingProblem,409);
         if(!cart.CanCheckout)throw new ShopRegistrationException("购物车为空或商品已下架、库存不足，请刷新后修改。",409);
+        if (request.Pickup && cart.Items.Any(line => line.PhysicalGood is not null))
+            throw new ShopRegistrationException("单件二手商品须办理编号核对发货。", 409);
         var grant= request.GrantCode is { } grantCode
             ? await QuoteTaskGrantAsync(db,tx,person,grantCode,cart,ct) : ((Guid Key,decimal Discount)?)null;
         var couponDiscount=cart.CouponDiscount+(grant?.Discount??0);
@@ -173,7 +176,7 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
             cart.CurrencyCode!="CNY" || pointDiscount>=pricedTotal)))
             throw new ShopRegistrationException("积分抵扣无效。请保留正数待付款金额。",409);
         if(pricedTotal<=0 || pricedTotal-pointDiscount!=request.ExpectedTotal
-            || ((request.ExpectedQuote is not null || cart.CouponCode is not null || cart.Items.Any(line => line.BundleId is not null || line.AttributeValueIds.Length>0))
+            || ((request.ExpectedQuote is not null || cart.CouponCode is not null || cart.Items.Any(line => line.BundleId is not null || line.AttributeValueIds.Length>0 || line.PhysicalGood is not null))
                 && !string.Equals(cart.Quote,request.ExpectedQuote,StringComparison.Ordinal)))throw new ShopRegistrationException("商品价格已变化，请刷新并确认最新金额。",409);
         await db.ExecuteAsync(new CommandDefinition("INSERT INTO dbo.Customer(GlobalPersonId) VALUES(@person) ON CONFLICT(GlobalPersonId) DO NOTHING",new{person},tx,cancellationToken:ct));
         var customer=await db.ExecuteScalarAsync<long?>(new CommandDefinition("SELECT Id FROM dbo.Customer WHERE GlobalPersonId=@person AND Status=1",new{person},tx,cancellationToken:ct))
@@ -226,6 +229,13 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
             FROM dbo.HostedCheckoutRequest r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE r.Subject=@subject AND r.RequestId=@id;
             """,new{subject,id},tx,cancellationToken:ct));
         if(order is null)return null;
+        var physicalGoods = (await db.QueryAsync<UniqueGoodCartOffer>(new CommandDefinition("""
+            SELECT i.ProductId::int AS ProductId,v.Id AS VersionId,g.CategoryCode,right(g.UnitNumber,4) AS UnitNumberSuffix,
+                v.Model,v.ConditionNote,true AS Sellable
+            FROM dbo.HostedCheckoutRequest r JOIN dbo.ShopOrderItem i ON i.ShopOrderId=r.ShopOrderId
+            JOIN dbo.UniquePhysicalGoodVersion v ON v.Id=i.PhysicalGoodVersionId
+            JOIN dbo.UniquePhysicalGood g ON g.ProductId=v.ProductId WHERE r.Subject=@subject AND r.RequestId=@id
+            """,new{subject,id},tx,cancellationToken:ct))).ToDictionary(g=>g.ProductId);
         var rows=await db.QueryAsync<OrderItem>(new CommandDefinition("""
             SELECT COALESCE(i.ProductId,0)::int AS ProductId,i.ProductName,i.UnitPrice,i.Quantity::int,i.LineTotal AS Total,
                 COALESCE(i.BundleSnapshotJson,i.AttributeSnapshotJson) AS AttributeSnapshotJson
@@ -233,6 +243,8 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
             """,new{subject,id},tx,cancellationToken:ct));
         var items=rows.Select(row=>new StoreOrderLine(row.ProductId,row.ProductName,row.UnitPrice,row.Quantity,row.Total)
         {
+            PhysicalGood=physicalGoods.TryGetValue(row.ProductId,out var good)
+                ? new(good.VersionId,good.CategoryCode,good.UnitNumberSuffix,good.Model,good.ConditionNote) : null,
             Components=row.ProductId==0 && row.AttributeSnapshotJson is { } snapshot
                 ? JsonSerializer.Deserialize<StoreBundleComponent[]>(snapshot) ?? [] : [],
             Attributes=row.ProductId!=0 && row.AttributeSnapshotJson is { } attributes

@@ -28,6 +28,7 @@ internal static partial class ShopPos
                 CASE WHEN @terminalId IS NULL THEN (SELECT Id FROM dbo.Warehouse WHERE IsDefault AND IsActive)
                      ELSE (SELECT WarehouseId FROM dbo.PosTerminal WHERE Id=@terminalId AND Mode=@mode) END
             WHERE NOT p.Deleted AND (@query='*' OR p.Gtin=@query OR p.Sku=@query OR strpos(lower(p.Name),lower(@query))>0)
+                AND NOT EXISTS(SELECT 1 FROM dbo.UniquePhysicalGood g WHERE g.ProductId=p.Id)
             ORDER BY (p.Gtin=@query) DESC NULLS LAST,(p.Sku=@query) DESC NULLS LAST,p.Id LIMIT 30
             """, new { query = query.Trim(), mode, terminalId }, null, ct))).ToArray();
     }
@@ -457,6 +458,7 @@ internal static partial class ShopPos
                 """, new { ids = input.Lines.Select(line => line.ProductId).ToArray() }, tx, ct))).ToDictionary(p => p.Id);
             if (products.Count != input.Lines.Length)
                 throw new ShopOperationException("商品不存在或已删除。", 404, "product_not_found");
+            await RequirePosEligibleProductsAsync(db, tx, products.Keys.ToArray(), ct);
             var platformCode=IsPlatformMemberCode(input.MemberCode);
             var member = platformCode?null:await FindMemberAsync(db, tx, input.MemberCode, ct);
             var hasLinkedMember = member is { } memberId && await db.ExecuteScalarAsync<bool>(Cmd(
@@ -695,6 +697,14 @@ internal static partial class ShopPos
             ShopId = header.ShopId, ShiftId = header.ShiftId, ElectronicToken=header.ElectronicToken, ShopAddress=header.ShopAddress,
             ClaimCode = header.ClaimToken is { } token ? $"ESHOP-POS:{header.ShopId}:{token:N}" : null
         };
+    }
+
+    private static async Task RequirePosEligibleProductsAsync(NpgsqlConnection db, NpgsqlTransaction tx, long[] ids, CancellationToken ct)
+    {
+        if (await db.ExecuteScalarAsync<bool>(Cmd("""
+            SELECT EXISTS(SELECT 1 FROM dbo.UniquePhysicalGood WHERE ProductId=ANY(@ids))
+            """, new { ids }, tx, ct)))
+            throw Conflict("单件二手商品须在商城按编号下单和发货。", "unique_good_requires_hosted_order");
     }
 
     private static async Task<T> WriteAsync<T>(NpgsqlConnection db, Guid actor, string mode, string operation,

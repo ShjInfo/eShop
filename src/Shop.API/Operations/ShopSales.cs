@@ -106,7 +106,7 @@ public static class ShopSales
         if (request is null || request.WarehouseId <= 0 || request.Carrier?.Length > 80 ||
             request.TrackingNumber?.Length > 80 || request.Lines is null || request.Lines.Any(line => line is null))
             throw Invalid("请填写有效的发货仓库和发货明细。");
-        var lines = NormalizeLines(request.Lines.Select(line => new QuantityLine(line.OrderItemId, line.Quantity)));
+        var lines = NormalizeLines(request.Lines.Select(line => new QuantityLine(line.OrderItemId, line.Quantity) { UnitNumber = line.UnitNumber }));
         return ExecuteWriteAsync(db, orderId, key, "SalesDelivery",
             new { orderId, request.WarehouseId, request.Carrier, request.TrackingNumber, lines },
             async (tx, order, requestKey) =>
@@ -158,11 +158,17 @@ public static class ShopSales
             WHERE i.ShopOrderId=@orderId
             """, new { orderId }, tx, cancellationToken: ct))).ToDictionary(item => item.Id);
         var excluded = await ReadUndeliveredRefundQuantitiesAsync(db, tx, orderId, ct);
+        var unitNumbers = (await db.QueryAsync<VerifiedUnit>(new CommandDefinition("""
+            SELECT i.Id,g.UnitNumber
+            FROM dbo.ShopOrderItem i JOIN dbo.UniquePhysicalGoodVersion v ON v.Id=i.PhysicalGoodVersionId
+            JOIN dbo.UniquePhysicalGood g ON g.ProductId=v.ProductId WHERE i.ShopOrderId=@orderId
+            """, new { orderId }, tx, cancellationToken: ct))).ToDictionary(unit => unit.Id, unit => unit.UnitNumber);
         var work = new List<DeliveryComponent>();
         foreach (var line in lines)
         {
             if (!items.TryGetValue(line.Id, out var item))
                 throw NotFound("发货明细不属于此订单。");
+            RequireUnitNumber(line, unitNumbers.GetValueOrDefault(line.Id));
             if (line.Quantity > item.Quantity - item.Delivered - (excluded.GetValueOrDefault(item.Id)?.Quantity ?? 0))
                 throw InvalidQuantity("发货数量超过剩余可发数量。");
             work.AddRange(Expand(item, line.Quantity));
@@ -201,9 +207,9 @@ public static class ShopSales
         foreach (var line in lines)
         {
             deliveryItemIds[line.Id] = await db.ExecuteScalarAsync<long>(new CommandDefinition("""
-                INSERT INTO dbo.SalesDeliveryItem(DeliveryItemKey,SalesDeliveryId,ShopOrderItemId,Quantity,UnitPrice)
-                VALUES(gen_random_uuid(),@deliveryId,@itemId,@Quantity,@unitPrice) RETURNING Id
-                """, new { deliveryId = header.Id, itemId = line.Id, line.Quantity, unitPrice = items[line.Id].UnitPrice },
+                INSERT INTO dbo.SalesDeliveryItem(DeliveryItemKey,SalesDeliveryId,ShopOrderItemId,Quantity,UnitPrice,VerifiedUnitNumber)
+                VALUES(gen_random_uuid(),@deliveryId,@itemId,@Quantity,@unitPrice,@UnitNumber) RETURNING Id
+                """, new { deliveryId = header.Id, itemId = line.Id, line.Quantity, unitPrice = items[line.Id].UnitPrice, line.UnitNumber },
                 tx, cancellationToken: ct));
         }
 
@@ -318,7 +324,7 @@ public static class ShopSales
     {
         if (request is null || request.Reason?.Length > 500 || request.Lines is null || request.Lines.Any(line => line is null))
             throw Invalid("请填写有效的退货明细。");
-        var lines = NormalizeLines(request.Lines.Select(line => new QuantityLine(line.DeliveryItemId, line.Quantity)));
+        var lines = NormalizeLines(request.Lines.Select(line => new QuantityLine(line.DeliveryItemId, line.Quantity) { UnitNumber = line.UnitNumber }));
         return ExecuteWriteAsync(db, orderId, key, "SalesReturn", new { orderId, request.Reason, lines },
             (tx, order, requestKey) => ReturnCoreAsync(db, tx, order.Id, requestKey, request.Reason, lines, actor, ct), ct);
     }
@@ -329,10 +335,15 @@ public static class ShopSales
     {
         var deliveries = (await ReadDeliveriesAsync(db, tx, orderId, ct)).ToDictionary(item => item.Id);
         var itemIds = lines.Select(line => line.Id).ToArray();
+        var unitNumbers = (await db.QueryAsync<VerifiedUnit>(new CommandDefinition("""
+            SELECT Id,VerifiedUnitNumber AS UnitNumber FROM dbo.SalesDeliveryItem
+            WHERE Id=ANY(@itemIds) AND VerifiedUnitNumber IS NOT NULL
+            """, new { itemIds }, tx, cancellationToken: ct))).ToDictionary(unit => unit.Id, unit => unit.UnitNumber);
         foreach (var line in lines)
         {
             if (!deliveries.TryGetValue(line.Id, out var item))
                 throw NotFound("原发货明细不属于此订单。");
+            RequireUnitNumber(line, unitNumbers.GetValueOrDefault(line.Id));
             if (line.Quantity > item.AvailableToReturn)
                 throw InvalidQuantity("退货数量超过原发货明细的可退数量。");
         }
@@ -387,9 +398,9 @@ public static class ShopSales
         {
             var orderItemId = deliveries[line.Id].ShopOrderItemId;
             returnItems[line.Id] = await db.ExecuteScalarAsync<long>(new CommandDefinition("""
-                INSERT INTO dbo.SalesReturnItem(ReturnItemKey,SalesReturnId,SalesDeliveryItemId,ShopOrderItemId,Quantity)
-                VALUES(gen_random_uuid(),@returnId,@deliveryItemId,@orderItemId,@Quantity) RETURNING Id
-                """, new { returnId, deliveryItemId = line.Id, orderItemId, line.Quantity }, tx, cancellationToken: ct));
+                INSERT INTO dbo.SalesReturnItem(ReturnItemKey,SalesReturnId,SalesDeliveryItemId,ShopOrderItemId,Quantity,VerifiedUnitNumber)
+                VALUES(gen_random_uuid(),@returnId,@deliveryItemId,@orderItemId,@Quantity,@UnitNumber) RETURNING Id
+                """, new { returnId, deliveryItemId = line.Id, orderItemId, line.Quantity, line.UnitNumber }, tx, cancellationToken: ct));
             await db.ExecuteAsync(new CommandDefinition("""
                 UPDATE dbo.ShopOrderItem SET ReturnedQuantity=ReturnedQuantity+@Quantity WHERE Id=@orderItemId
                 """, new { orderItemId, line.Quantity }, tx, cancellationToken: ct));
@@ -532,10 +543,17 @@ public static class ShopSales
     {
         var lines = input.OrderBy(line => line.Id).ToArray();
         if (lines.Length == 0 || lines.Any(line => line.Id <= 0 || line.Quantity <= 0 ||
-                line.Quantity > 99_999_999_999_999m || line.Quantity != decimal.Truncate(line.Quantity)) ||
+                line.Quantity > 99_999_999_999_999m || line.Quantity != decimal.Truncate(line.Quantity) || line.UnitNumber?.Length > 80) ||
             lines.Select(line => line.Id).Distinct().Count() != lines.Length)
             throw Invalid("明细须为不同的有效行，数量必须是正整数。");
-        return lines.Select(line => line with { Quantity = decimal.Truncate(line.Quantity) }).ToArray();
+        return lines.Select(line => line with { Quantity = decimal.Truncate(line.Quantity),
+            UnitNumber = line.UnitNumber?.Trim().ToUpperInvariant() }).ToArray();
+    }
+
+    private static void RequireUnitNumber(QuantityLine line, string? expected)
+    {
+        if (expected != line.UnitNumber || (expected is not null && line.Quantity != 1))
+            throw InvalidState("单件实物编号与原始明细不符，请现场核对后办理。");
     }
 
     private static long PageOffset(int pageIndex, ref int pageSize)
@@ -563,7 +581,12 @@ public static class ShopSales
     private static ShopOperationException InvalidState(string message) => new(message, 409, "invalid_state");
     private static ShopOperationException InvalidQuantity(string message) => new(message, 409, "invalid_quantity");
 
-    private sealed record QuantityLine(long Id, decimal Quantity);
+    private sealed record QuantityLine(long Id, decimal Quantity)
+    {
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? UnitNumber { get; init; }
+    }
+    private sealed record VerifiedUnit(long Id, string UnitNumber);
 
     internal static Task<ShopSalesDeliveryResult> DeliverPosAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId,
         Guid orderKey, long warehouseId, ShopSalesDeliveryRequestLine[] items, Guid actor, ShopPostingRules.PosFunding funding,

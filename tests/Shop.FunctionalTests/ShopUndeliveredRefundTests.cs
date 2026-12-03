@@ -17,9 +17,12 @@ public sealed partial class ShopOperationsRouteTests
 {
     [TestMethod]
     [DataRow("G01", 1)]
+    [DataRow("G02", 1)]
+    [DataRow("G03", 1)]
     [DataRow("G04", 10)]
-    public Task PartialDeliveryRefundRestoresOnlyUndeliveredUnits(string scenario, int unitsPerPackage) => WithShopsAsync(async fixture =>
+    public Task PhysicalTradeRefundPreservesOriginalStockAndPayment(string scenario, int unitsPerPackage) => WithShopsAsync(async fixture =>
     {
+        var unique = scenario is "G02" or "G03";
         var executable = Environment.GetEnvironmentVariable("ESHOP_TEST_MOCKPAY_DLL");
         if (string.IsNullOrWhiteSpace(executable)) Assert.Inconclusive("Set ESHOP_TEST_MOCKPAY_DLL.");
         await using var host = await OpenHostedAsync(fixture, loopback: true);
@@ -30,6 +33,7 @@ public sealed partial class ShopOperationsRouteTests
         settings["RefundCallbacks:ShopSecret"] = secret;
         settings["RefundCallbacks:RequireEventEnvelope"] = "true";
         settings["LocalCommerce:OrderDisputesEnabled"] = "true";
+        settings["LocalCommerce:UniquePhysicalGoodsEnabled"] = "true";
         var gateway = FreeLoopbackUri();
         settings["Payments:Gateway:BaseUrl"] = gateway.AbsoluteUri;
 
@@ -37,7 +41,7 @@ public sealed partial class ShopOperationsRouteTests
         using var pay = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = gateway };
         await using var db = new NpgsqlConnection(fixture.FirstShop);
         await db.OpenAsync(Ct);
-        var (productId, warehouseId) = await SeedRealTimeProductAsync(db, 10 * unitsPerPackage);
+        var (productId, warehouseId) = await SeedRealTimeProductAsync(db, unique ? 1 : 10 * unitsPerPackage);
         var itemName = scenario == "G01" ? "家清纸品｜抽纸一提（6包）" : "办公耗材｜快递纸箱（件）";
         await db.ExecuteAsync("""
             UPDATE dbo.Product SET Name=@itemName,Price=30 WHERE Id=@productId;
@@ -68,6 +72,11 @@ public sealed partial class ShopOperationsRouteTests
 
             const string root = "/api/hosted-shops/1";
             const string commerce = root + "/commerce";
+            if (unique)
+            {
+                await VerifyUniquePhysicalGoodAsync(scenario, api, db, productId, warehouseId, PayAsync, WaitAsync);
+                return;
+            }
             var buyer = Guid.NewGuid();
             var orderKey = Guid.NewGuid();
             var wholesale = scenario == "G04";

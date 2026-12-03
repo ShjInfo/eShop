@@ -90,6 +90,8 @@ public sealed record StoreCheckoutRequest(Guid RequestId,long Revision,decimal E
 }
 public sealed record StoreCartLine(int ProductId,Guid ProductKey,string Name,decimal UnitPrice,int Quantity,int AvailableStock,bool Published,bool Deleted,bool KeyMatches)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StorePhysicalGood? PhysicalGood { get; init; }
     public string? PictureUrl { get; init; }
     public long? BundleId { get; init; }
     public StoreBundleComponent[] Components { get; init; } = [];
@@ -122,8 +124,11 @@ public sealed record StoreCartGroup(int ShopId,string ShopName,StoreCart? Cart,s
     public int Quantity=>Cart?.Items.Sum(line=>line.Quantity)??0;
 }
 public sealed record StoreSelectedAttribute(Guid Id, string Attribute, string Value);
+public sealed record StorePhysicalGood(long VersionId, string CategoryCode, string UnitNumberSuffix, string Model, string ConditionNote);
 public sealed record StoreOrderLine(int ProductId,string ProductName,decimal UnitPrice,int Quantity,decimal Total)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StorePhysicalGood? PhysicalGood { get; init; }
     public string? PictureUrl { get; init; }
     public StoreBundleComponent[] Components { get; init; } = [];
     public StoreSelectedAttribute[] Attributes { get; init; } = [];

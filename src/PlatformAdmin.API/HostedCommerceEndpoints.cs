@@ -22,6 +22,18 @@ public static class HostedCommerceEndpoints
         attributes.MapDelete("/{id:long}",async(long id,HttpContext c,CancellationToken ct)=>
             await Service(c).DeleteAttributeDefinitionAsync(id,ct) ? Results.NoContent() : Results.NotFound());
         var cart=routes.MapGroup("/commerce").WithMetadata(new HostedCustomerOperation());
+        var uniqueGoods = routes.MapGroup("/api/unique-goods")
+            .WithMetadata(new HostedCustomerOperation(), new HostedManagementOperation())
+            .AddEndpointFilter((call, next) => call.HttpContext.RequestServices.GetRequiredService<IConfiguration>()
+                .GetValue<bool>("LocalCommerce:UniquePhysicalGoodsEnabled") ? next(call) : ValueTask.FromResult<object?>(Results.NotFound()));
+        uniqueGoods.MapPut("/{productId:int}", async (int productId, UniqueGoodInput input, HttpContext c, CancellationToken ct) =>
+            ReviewPerson(c) is { } person ? Results.Ok(await Service(c).SaveUniqueGoodAsync(productId, person, input, ct)) : Results.Forbid());
+        uniqueGoods.MapGet("/photos/{versionId:long}", async (long versionId, HttpContext c, CancellationToken ct) =>
+            await Service(c).ReadUniqueGoodPhotoAsync(Subject(c), versionId, true, ct) is { } photo
+                ? Results.File(photo.Photo, photo.PhotoType) : Results.NotFound());
+        routes.MapGet("/commerce/unique-goods/photos/{versionId:long}", async (long versionId, HttpContext c, CancellationToken ct) =>
+            await Service(c).ReadUniqueGoodPhotoAsync(Subject(c), versionId, false, ct) is { } photo
+                ? Results.File(photo.Photo, photo.PhotoType) : Results.NotFound()).WithMetadata(new HostedCustomerOperation(true));
         cart.MapGet("/points",async(HttpContext c,CancellationToken ct)=>ReviewPerson(c) is {} person?Results.Ok(await Service(c).ReadMyPointsAsync(person,ct)):Results.Forbid());
         cart.MapGet("/cart",async(HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).GetCartAsync(Subject(c),ct)));
         cart.MapPost("/pickup/entry",async(int shopId,StorePickupEntry request,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>

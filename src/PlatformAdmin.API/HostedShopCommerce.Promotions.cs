@@ -121,7 +121,10 @@ public sealed partial class HostedShopCommerce
             cart.CurrencyCode, cart.CouponCode, cart.CouponDiscount,
             Lines = cart.Items.Select(line => new { line.ProductId, line.ProductKey, line.BundleId, line.Name, line.UnitPrice, line.Quantity, line.Components, line.Attributes })
         };
-        return cart with { Quote = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(quote))) };
+        var physicalVersions = cart.Items.Where(line => line.PhysicalGood is not null).Select(line => line.PhysicalGood!.VersionId).ToArray();
+        var payload = physicalVersions.Length == 0 ? JsonSerializer.SerializeToUtf8Bytes(quote)
+            : JsonSerializer.SerializeToUtf8Bytes(new { quote, physicalVersions });
+        return cart with { Quote = Convert.ToHexString(SHA256.HashData(payload)) };
     }
 
     public async Task<StoreCouponGrant[]> ReadClaimedCouponsAsync(Guid person,CancellationToken ct)
@@ -242,16 +245,16 @@ public sealed partial class HostedShopCommerce
             var trackInventory = isBundle ? line.Components.Any(part => part.TrackInventory) : line.TrackInventory;
             await db.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO dbo.ShopOrderItem(ShopOrderId,ProductId,ProductKey,ProductName,UnitPrice,Quantity,LineTotal,
-                    AttributeSnapshotJson,IsBundle,BundleSnapshotJson,TrackInventorySnapshot)
+                    AttributeSnapshotJson,IsBundle,BundleSnapshotJson,TrackInventorySnapshot,PhysicalGoodVersionId)
                 VALUES(@orderId,@productId,@ProductKey,@Name,@UnitPrice,@Quantity,@Total,
-                    @attributes,@isBundle,@bundleSnapshot,@trackInventory)
+                    @attributes,@isBundle,@bundleSnapshot,@trackInventory,@physicalGoodVersionId)
                 """, new
             {
                 orderId,
                 productId = isBundle ? (int?)null : line.ProductId,
                 line.ProductKey, line.Name, line.UnitPrice, line.Quantity, line.Total,
                 attributes = line.Attributes.Length > 0 ? JsonSerializer.Serialize(line.Attributes) : null,
-                isBundle, trackInventory,
+                isBundle, trackInventory, physicalGoodVersionId = line.PhysicalGood?.VersionId,
                 bundleSnapshot = isBundle ? JsonSerializer.Serialize(line.Components.Select(part =>
                     new BundleInventoryComponent(part.ProductId, part.Name, part.Quantity, part.TrackInventory))) : null
             }, tx, cancellationToken: ct));

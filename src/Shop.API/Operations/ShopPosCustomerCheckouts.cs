@@ -48,6 +48,7 @@ internal static partial class ShopPos
             SELECT p.Id,p.Name,p.Price,p.TrackInventory,COALESCE(b.QuantityAvailable,0) Available
             FROM dbo.Product p LEFT JOIN dbo.InventoryBalance b ON b.ProductId=p.Id AND b.WarehouseId=@WarehouseId
             WHERE p.Id=ANY(@ids) AND NOT p.Deleted
+                AND NOT EXISTS(SELECT 1 FROM dbo.UniquePhysicalGood g WHERE g.ProductId=p.Id)
             """,new{shift.WarehouseId,ids=input.Lines.Select(x=>x.ProductId).ToArray()},tx,ct))).ToDictionary(x=>x.Id);
         if(products.Count!=input.Lines.Length)throw Invalid("清单包含不存在或已删除的商品。");
         if(input.Lines.Any(line=>products[line.ProductId].TrackInventory&&products[line.ProductId].Available<line.Quantity))

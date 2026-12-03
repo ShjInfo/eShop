@@ -19,9 +19,15 @@ public sealed record ShopSalesReturn(long Id, Guid ReturnKey, string ReturnNumbe
     int RefundStatus, string? Reason, DateTime CreatedOnUtc, decimal Quantity, decimal CostAmount);
 public sealed record ShopSalesDeliveryRequest(long WarehouseId, string? Carrier, string? TrackingNumber,
     IReadOnlyList<ShopSalesDeliveryRequestLine> Lines);
-public sealed record ShopSalesDeliveryRequestLine(long OrderItemId, decimal Quantity);
+public sealed record ShopSalesDeliveryRequestLine(long OrderItemId, decimal Quantity)
+{
+    public string? UnitNumber { get; init; }
+}
 public sealed record ShopSalesReturnRequest(IReadOnlyList<ShopSalesReturnRequestLine> Lines, string? Reason);
-public sealed record ShopSalesReturnRequestLine(long DeliveryItemId, decimal Quantity);
+public sealed record ShopSalesReturnRequestLine(long DeliveryItemId, decimal Quantity)
+{
+    public string? UnitNumber { get; init; }
+}
 public sealed record ShopSalesDeliveryResult(long Id, Guid DeliveryKey, string DeliveryNumber, int DeliveryStatus,
     DateTime DeliveredOnUtc, IReadOnlyList<ShopSalesDeliveryItem> Items);
 public sealed record ShopSalesCompletionResult(long ShopOrderId, int OrderStatus, DateTime CompletedOnUtc);

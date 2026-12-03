@@ -24,6 +24,13 @@ internal static class HostedOrderDisputeEndpoints
         reviewers.MapGet("", async (Guid orderKey, HttpContext context, PlatformAdminRepository repo, CancellationToken ct) =>
             await ReviewerAsync(context, repo, ct) is not null
                 ? View(await Store(context).ReadDisputeAsync(orderKey, null, ct)) : Results.Forbid());
+        reviewers.MapGet("/physical-photo/{versionId:long}", async (Guid orderKey, long versionId, HttpContext context,
+            PlatformAdminRepository repo, CancellationToken ct) =>
+        {
+            if (await ReviewerAsync(context, repo, ct) is not { } reviewer) return Results.Forbid();
+            return await Store(context).ReadDisputeUniqueGoodPhotoAsync(orderKey, reviewer, versionId, ct) is { } photo
+                ? Results.File(photo.Photo, photo.PhotoType) : Results.NotFound();
+        });
         reviewers.MapPost("/decision", async (Guid orderKey, HostedDisputeDecision input, HttpContext context, PlatformAdminRepository repo, CancellationToken ct) =>
             await ReviewerAsync(context, repo, ct) is { } person
                 ? Results.Ok(await Store(context).DecideDisputeAsync(orderKey, person, input, ct)) : Results.Forbid());
