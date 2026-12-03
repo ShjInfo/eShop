@@ -196,6 +196,34 @@ internal static class ShopRefunds
                 && request.Amount==request.PaidAmount && request.ReturnKey is null},tx,ct)))
             throw Conflict("引荐费用退款须与本笔付款的争议决定或过期到账记录一致。","referral_refund_mismatch");
 
+        var eventRegistration=await db.QuerySingleOrDefaultAsync<ApprovedServiceRefund>(Cmd("""
+            SELECT b.OrderId AS BookingId,r.RefundKey,r.Amount,r.RequestedAt FROM dbo.EventRegistration b
+            LEFT JOIN dbo.EventRegistrationRefund r ON r.OrderId=b.OrderId AND r.AppliedAt IS NULL WHERE b.OrderId=@Id
+            """,order,tx,ct));
+        var eventApproved=eventRegistration is not null && eventRegistration.RefundKey==request.RefundKey
+            && eventRegistration.Amount==request.Amount && eventRegistration.RequestedAt<=occurred && request.ReturnKey is null
+            && order.PaidOnUtc is not null && order.OrderStatus==2 && mode.InventoryEnabled && request.Amount<=order.PrepaidAmount;
+        if(eventRegistration is not null && !eventApproved && !await db.ExecuteScalarAsync<bool>(Cmd("""
+            SELECT @late AND EXISTS(SELECT 1 FROM dbo.OnlineStockPayment p
+                WHERE p.ShopOrderId=@orderId AND p.Status='RefundRequired' AND p.PaidAmount=@Amount)
+            """,new{orderId=order.Id,request.Amount,late=order.OrderStatus==4 && order.PaidOnUtc is null
+                && request.Amount==request.PaidAmount && request.ReturnKey is null},tx,ct)))
+            throw Conflict("活动退款须与本笔付款的退票决定或过期到账记录一致。","event_registration_refund_mismatch");
+
+        var occasion=await db.QuerySingleOrDefaultAsync<ApprovedServiceRefund>(Cmd("""
+            SELECT b.OrderId AS BookingId,r.RefundKey,r.Amount,r.RequestedAt FROM dbo.OccasionOrder b
+            LEFT JOIN dbo.OccasionRefund r ON r.OrderId=b.OrderId AND r.AppliedAt IS NULL WHERE b.OrderId=@Id
+            """,order,tx,ct));
+        var occasionApproved=occasion is not null && occasion.RefundKey==request.RefundKey && occasion.Amount==request.Amount
+            && occasion.RequestedAt<=occurred && request.ReturnKey is null && order.PaidOnUtc is not null
+            && order.OrderStatus==2 && mode.InventoryEnabled && request.Amount<=order.PrepaidAmount;
+        if(occasion is not null && !occasionApproved && !await db.ExecuteScalarAsync<bool>(Cmd("""
+            SELECT @late AND EXISTS(SELECT 1 FROM dbo.OnlineStockPayment p
+                WHERE p.ShopOrderId=@orderId AND p.Status='RefundRequired' AND p.PaidAmount=@Amount)
+            """,new{orderId=order.Id,request.Amount,late=order.OrderStatus==4 && order.PaidOnUtc is null
+                && request.Amount==request.PaidAmount && request.ReturnKey is null},tx,ct)))
+            throw Conflict("礼艺退款须与本笔付款的履约差额或过期到账记录一致。","occasion_refund_mismatch");
+
         var undelivered = await db.QuerySingleOrDefaultAsync<UndeliveredRefund>(Cmd("""
             SELECT RefundKey,Amount,RequestedOnUtc FROM dbo.UndeliveredRefund WHERE OrderId=@Id AND AppliedOnUtc IS NULL
             """, order, tx, ct));
@@ -221,7 +249,7 @@ internal static class ShopRefunds
                 """, new { request.ReturnKey, orderId = order.Id }, tx, ct))
                 ?? throw Conflict("退款与已过账的本订单退货单不匹配。", "refund_return_mismatch");
         }
-        else if (order.HasDelivery && undelivered is null && !cleaningApproved && !movingApproved && !repairApproved && !crewApproved && !documentApproved && !referralApproved)
+        else if (order.HasDelivery && undelivered is null && !cleaningApproved && !movingApproved && !repairApproved && !crewApproved && !documentApproved && !referralApproved && !eventApproved && !occasionApproved)
         {
             throw Conflict("已发货订单退款须关联已过账退货单。", "refund_return_required");
         }
@@ -334,6 +362,20 @@ internal static class ShopRefunds
                 UPDATE dbo.DocumentServiceOrder SET State='Refunded' WHERE OrderId=@orderId;
                 UPDATE dbo.DocumentServiceLineState SET FinalDisposition='Refunded'
                 WHERE OrderId=@orderId AND FinalDisposition='RefundPending';
+                UPDATE dbo.ShopOrder SET OrderStatus=6,DeliveryStatus=2,CompletedOnUtc=@occurred
+                WHERE Id=@orderId AND NOT @cancel;
+                """,args,tx,ct));
+        if(occasionApproved)
+            await db.ExecuteAsync(Cmd("""
+                UPDATE dbo.OccasionRefund SET AppliedAt=@occurred WHERE OrderId=@orderId AND RefundKey=@RefundKey;
+                UPDATE dbo.OccasionOrder SET State='Complete' WHERE OrderId=@orderId;
+                UPDATE dbo.ShopOrder SET OrderStatus=6,DeliveryStatus=2,CompletedOnUtc=@occurred
+                WHERE Id=@orderId AND NOT @cancel;
+                """,args,tx,ct));
+        if(eventApproved)
+            await db.ExecuteAsync(Cmd("""
+                UPDATE dbo.EventRegistrationRefund SET AppliedAt=@occurred WHERE OrderId=@orderId AND RefundKey=@RefundKey;
+                UPDATE dbo.EventRegistration SET State=CASE WHEN @cancel THEN 'Cancelled' ELSE 'Complete' END WHERE OrderId=@orderId;
                 UPDATE dbo.ShopOrder SET OrderStatus=6,DeliveryStatus=2,CompletedOnUtc=@occurred
                 WHERE Id=@orderId AND NOT @cancel;
                 """,args,tx,ct));

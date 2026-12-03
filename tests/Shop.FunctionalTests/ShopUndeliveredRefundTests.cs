@@ -57,13 +57,25 @@ public sealed partial class ShopOperationsRouteTests
     [DataRow("S12")]
     public Task ReferralTradeSeparatesIntroductionAndVerifiedResult(string category)=>VerifyTradeAsync(category,0);
 
+    [TestMethod]
+    [DataRow("S13")]
+    [DataRow("S14")]
+    public Task EventTradeChecksIndividualAdmissionsAndOriginalRefund(string category)=>VerifyTradeAsync(category,0);
+
+    [TestMethod]
+    [DataRow("S15")]
+    [DataRow("S16")]
+    [DataRow("S17")]
+    [DataRow("S18")]
+    public Task OccasionTradeChecksScheduleSubstitutionsAndOriginalRefund(string category)=>VerifyTradeAsync(category,0);
+
     private Task VerifyTradeAsync(string scenario,int unitsPerPackage) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
         var random = CommerceRandom(scenario);
         var executable = Environment.GetEnvironmentVariable("ESHOP_TEST_MOCKPAY_DLL");
         if (string.IsNullOrWhiteSpace(executable)) Assert.Inconclusive("Set ESHOP_TEST_MOCKPAY_DLL.");
-        var serviceClock = scenario is "S02" or "S05" or "S06" or "S07" or "S08" or "S09" or "S10" or "S11" or "S12" ? new CleaningTestClock(DateTimeOffset.UtcNow) : null;
+        var serviceClock = scenario is "S02" or "S05" or "S06" or "S07" or "S08" or "S09" or "S10" or "S11" or "S12" or "S13" or "S14" or "S15" or "S16" or "S17" or "S18" ? new CleaningTestClock(DateTimeOffset.UtcNow) : null;
         await using var host = await OpenHostedAsync(fixture, loopback: true, timeProvider: serviceClock);
         host.Services.GetRequiredService<IHostEnvironment>().EnvironmentName = Environments.Development;
         var settings = host.Services.GetRequiredService<IConfiguration>();
@@ -81,6 +93,8 @@ public sealed partial class ShopOperationsRouteTests
         settings["LocalCommerce:CrewEnabled"] = "true";
         settings["LocalCommerce:DocumentServicesEnabled"] = "true";
         settings["LocalCommerce:ReferralsEnabled"] = "true";
+        settings["LocalCommerce:EventsEnabled"] = "true";
+        settings["LocalCommerce:OccasionsEnabled"] = "true";
         var gateway = FreeLoopbackUri();
         settings["Payments:Gateway:BaseUrl"] = gateway.AbsoluteUri;
 
@@ -160,6 +174,16 @@ public sealed partial class ShopOperationsRouteTests
             if(scenario is "S11" or "S12")
             {
                 await VerifyReferralOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync);
+                return;
+            }
+            if(scenario is "S13" or "S14")
+            {
+                await VerifyEventOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync);
+                return;
+            }
+            if(scenario is "S15" or "S16" or "S17" or "S18")
+            {
+                await VerifyOccasionOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync);
                 return;
             }
             if (unique)

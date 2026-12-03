@@ -177,7 +177,7 @@ public sealed partial class HostedShopCommerce
     }
 
     private static async Task RequireWorkerSlotAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid worker,
-        DateTime start,DateTime end,long? excluded,CancellationToken ct,long? excludedCrew=null)
+        DateTime start,DateTime end,long? excluded,CancellationToken ct,long? excludedCrew=null,long? excludedOccasionLine=null)
     {
         await db.ExecuteAsync(new CommandDefinition("SELECT pg_advisory_xact_lock(hashtextextended(CAST(@worker AS text),751028907))",
             new{worker},tx,cancellationToken:ct));
@@ -197,7 +197,10 @@ public sealed partial class HostedShopCommerce
                 AND q.StartsAt<@end AND q.StartsAt+make_interval(mins=>q.MinutesPerWorker+CASE WHEN b.ExtraWorker=@worker
                     AND (e.OrderStatus IN (2,6) OR (e.OrderStatus=1 AND e.StockPaymentDeadline>clock_timestamp()))
                     THEN b.ExtraMinutes ELSE 0 END)>@start)
-            """,new{worker,start,end,excluded,excludedCrew},tx,cancellationToken:ct)))
+            OR EXISTS(SELECT 1 FROM dbo.OccasionOrderLine a JOIN dbo.ShopOrder o ON o.Id=a.OrderId
+                WHERE a.CurrentWorker=@worker AND (@excludedOccasionLine::bigint IS NULL OR a.OrderItemId<>@excludedOccasionLine)
+                AND a.StartsAt<@end AND a.EndsAt>@start AND o.OrderStatus IN (1,2,6))
+            """,new{worker,start,end,excluded,excludedCrew,excludedOccasionLine},tx,cancellationToken:ct)))
             throw new ShopRegistrationException("服务人员在该时段已有预约，请另选档期。",409);
     }
 

@@ -1,0 +1,108 @@
+using Dapper;
+using eShop.Shop.API;
+using Npgsql;
+
+namespace eShop.PlatformAdmin.API;
+
+public sealed partial class HostedShopCommerce
+{
+    internal async Task<OccasionSettlement> CompleteOccasionAsync(Guid key,Guid actor,OccasionReview? review,
+        DateTimeOffset now,Uri gateway,CancellationToken ct)
+    {
+        await using var db=await OpenAsync(ct);
+        OccasionSettlement result;
+        await using(var tx=await db.BeginTransactionAsync(ct))
+        {
+            await RequireCrewWritesAsync(db,tx,ct);
+            var paid=await DisputeOrderAsync(db,tx,key,review is null?actor:null,ct);
+            var order=await ReadOccasionOrderCoreAsync(db,tx,key,ct);
+            if(paid.ConfirmedPaidAmount<=0) throw OccasionConflict("尚无已确认的实际付款。");
+            var lines=await ReadOccasionOrderLinesAsync(db,tx,order.Id,ct);
+            HostedDisputeView? dispute=null;
+            string? reason=null;
+            var accepted=lines.Where(x=>x.AcceptedAt.HasValue).ToArray();
+            var retain=accepted;
+            if(review is null)
+            {
+                if(await EventDisputedAsync(db,tx,order.Id,ct)
+                    || lines.Any(line=>line.ProofKey.HasValue && !line.AcceptedAt.HasValue))
+                    throw OccasionConflict("尚有未验收的履约凭据或未结案的争议，请提交复核。");
+            }
+            else
+            {
+                await RequireIndependentReviewerAsync(db,tx,paid,actor,ct);
+                dispute=await RequiredDisputeAsync(db,tx,key,null,ct);
+                reason=DisputeText(review.Reason);
+                if(!dispute.Evidence.Any(e=>e.Party=="buyer") || !dispute.Evidence.Any(e=>e.Party=="merchant"))
+                    throw OccasionConflict("须核对双方的服务交付及争议材料。");
+                var keys=review.Retain?.ToHashSet() ?? throw new ShopRegistrationException("请确认独立复核的履约明细。",400);
+                retain=lines.Where(line=>line.ProofKey.HasValue && keys.Contains(line.LineKey)).ToArray();
+                if(retain.Length!=keys.Count) throw OccasionConflict("未提交实际履约凭据的明细不能结算。");
+            }
+            var earned=retain.Sum(line=>line.UnitPrice*line.UnitsDelivered!.Value);
+            var refund=paid.ConfirmedPaidAmount-earned;
+            if(refund<0 || refund>0 && now.UtcDateTime<order.DueAt)
+                throw OccasionConflict("服务仍在交付期内或计费金额不一致。");
+            if(dispute?.Decision is not null && (dispute.Decision!=reason || dispute.ApprovedRefund!=refund))
+                throw OccasionConflict("争议已有不同决定，请查看原单。");
+            if(order.State=="Open")
+            {
+                if(earned>0)
+                    await ShopSales.PostStocklessItemsAsync(db,tx,order.Id,key,
+                        retain.Select(line=>new ShopSalesDeliveryRequestLine(line.OrderItemId,line.UnitsDelivered!.Value)).ToArray(),
+                        "礼艺服务已复核交付",refund==0,actor,ct);
+                await db.ExecuteAsync(new CommandDefinition("""
+                    UPDATE dbo.OccasionOrder SET State=@state WHERE OrderId=@Id
+                    """,new{order.Id,state=refund>0?"RefundPending":"Complete"},tx,cancellationToken:ct));
+                if(refund>0)
+                {
+                    var refundKey=Guid.NewGuid();
+                    await db.ExecuteAsync(new CommandDefinition("""
+                        INSERT INTO dbo.OccasionRefund(OrderId,DisputeId,RefundKey,Amount) VALUES(@Id,@disputeId,@refundKey,@refund)
+                        """,new{order.Id,disputeId=dispute?.Id,refundKey,refund},tx,cancellationToken:ct));
+                    await ShopAuditWriter.WriteAsync(db,tx,"OccasionRefund",refundKey,"Approve",actor,null,new{key,refund},ct);
+                }
+                if(dispute is not null)
+                    await db.ExecuteAsync(new CommandDefinition("""
+                        UPDATE dbo.HostedOrderDispute SET Decision=@reason,ApprovedRefund=@refund,ReviewedBy=@actor,
+                            ReviewedOnUtc=clock_timestamp() WHERE Id=@disputeId
+                        """,new{reason,refund,actor,disputeId=dispute.Id},tx,cancellationToken:ct));
+                await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",key,"SettleOccasion",actor,null,
+                    new{earned,refund,lines=retain.Select(line=>new{line.LineKey,line.ProofKey,line.UnitsDelivered}),disputeId=dispute?.Id},ct);
+            }
+            else if(dispute is {Decision:null}) throw OccasionConflict("本单已有结算或退款记录。");
+            result=await db.QuerySingleAsync<OccasionSettlement>(new CommandDefinition("""
+                SELECT coalesce((SELECT sum(Amount) FROM dbo.AccountsReceivable WHERE ShopOrderId=r.OrderId),0) AS RecognizedAmount,
+                    coalesce(x.Amount,0) AS ApprovedRefund,x.RefundKey,x.AppliedAt
+                FROM dbo.OccasionOrder r LEFT JOIN dbo.OccasionRefund x ON x.OrderId=r.OrderId WHERE r.OrderId=@Id
+                """,new{order.Id},tx,cancellationToken:ct));
+            await tx.CommitAsync(ct);
+        }
+        if(result.RefundKey.HasValue && result.AppliedAt is null) await ProcessOccasionRefundsAsync(db,gateway,ct,key);
+        return result;
+    }
+
+    internal static async Task ProcessOccasionRefundsAsync(NpgsqlConnection db,Uri gateway,CancellationToken ct,Guid? orderKey=null)
+    {
+        for(var i=0;i<(orderKey.HasValue?1:8);i++)
+        {
+            HostedRefundDispatch? refund;
+            await using(var tx=await db.BeginTransactionAsync(ct))
+            {
+                await RequireCrewWritesAsync(db,tx,ct);
+                refund=await db.QuerySingleOrDefaultAsync<HostedRefundDispatch>(new CommandDefinition("""
+                    WITH pending AS (SELECT r.OrderId,p.PaymentKey FROM dbo.OccasionRefund r JOIN dbo.ShopOrder o ON o.Id=r.OrderId
+                        JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
+                        WHERE r.AppliedAt IS NULL AND r.NextAttempt<=clock_timestamp() AND o.OrderStatus=2 AND o.PrepaidAmount>=r.Amount
+                        AND (@orderKey::uuid IS NULL OR o.ShopOrderKey=@orderKey)
+                        ORDER BY r.NextAttempt,r.OrderId LIMIT 1 FOR UPDATE OF o SKIP LOCKED)
+                    UPDATE dbo.OccasionRefund r SET NextAttempt=clock_timestamp()+interval '1 minute'
+                    FROM pending p WHERE r.OrderId=p.OrderId RETURNING r.RefundKey,p.PaymentKey,r.Amount
+                    """,new{orderKey},tx,cancellationToken:ct));
+                await tx.CommitAsync(ct);
+            }
+            if(refund is null) return;
+            await SendHostedRefundAsync(gateway,refund,ct);
+        }
+    }
+}

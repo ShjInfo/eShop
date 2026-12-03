@@ -1,0 +1,214 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Dapper;
+using eShop.Shop.API;
+using eShop.StoreCommerce;
+using Npgsql;
+
+namespace eShop.PlatformAdmin.API;
+
+internal sealed record OccasionQuoteInput(Guid QuoteKey,string Category,Guid Buyer,string Title,string Location,DateTimeOffset DueAt,OccasionLineInput[] Lines);
+internal sealed record OccasionLineInput(Guid LineKey,string Kind,string Terms,Guid Worker,DateTimeOffset StartsAt,DateTimeOffset EndsAt,
+    int Units,decimal UnitPrice,string? MaterialDisposition);
+internal sealed record OccasionQuoteView(Guid QuoteKey,string Category,Guid Buyer,string Title,string Location,DateTime DueAt,DateTime? ApprovedAt)
+{
+    public OccasionLine[] Lines { get; init; }=[];
+    public decimal Total=>Lines.Sum(x=>x.Units*x.UnitPrice);
+}
+internal sealed record OccasionLine(Guid LineKey,string Kind,string Terms,Guid Worker,DateTime StartsAt,DateTime EndsAt,int Units,decimal UnitPrice,string? MaterialDisposition);
+internal sealed record OccasionApproval(decimal ExpectedTotal);
+internal sealed record OccasionCheckout(Guid RequestId,decimal ExpectedTotal);
+
+public sealed partial class HostedShopCommerce
+{
+    private const string OccasionLineColumns="LineKey,Kind,Terms,Worker,StartsAt,EndsAt,Units,UnitPrice,MaterialDisposition";
+
+    internal async Task<OccasionQuoteView> PublishOccasionAsync(Guid actor,OccasionQuoteInput input,DateTimeOffset now,CancellationToken ct)
+    {
+        if(input.QuoteKey==Guid.Empty || input.Buyer==Guid.Empty || input.Buyer==actor || input.Lines is null || input.Lines.Length is <1 or >16)
+            throw new ShopRegistrationException("请指定客户和具体服务明细。",400);
+        var lines=input.Lines.Select(line=>ValidateOccasionLine(line,input.Buyer,now,input.DueAt)).ToArray();
+        var kinds=lines.Select(x=>x.Kind).ToHashSet();
+        var complete=input.Category switch
+        {
+            "S15"=>kinds.SetEquals(["Reception"]),
+            "S16"=>kinds.SetEquals(["Hosting","Performance"]),
+            "S17"=>kinds.SetEquals(["Coverage","Photo"]),
+            "S18"=>kinds.SetEquals(["Setup","Teardown","Material"])
+                && lines.Where(line=>line.Kind=="Setup").Max(line=>line.EndsAt)<=lines.Where(line=>line.Kind=="Teardown").Min(line=>line.StartsAt),
+            _=>false
+        };
+        if(!complete || lines.Select(line=>line.LineKey).Distinct().Count()!=lines.Length
+            || lines.Any(line=>lines.Any(other=>other.LineKey!=line.LineKey && other.Worker==line.Worker
+                && line.StartsAt<other.EndsAt && line.EndsAt>other.StartsAt)))
+            throw new ShopRegistrationException("服务明细不齐、编号重复、人员时段重叠或布撤场次序不符。",400);
+        await using var db=await OpenAsync(ct);
+        await using var tx=await db.BeginTransactionAsync(ct);
+        await RequireCrewWritesAsync(db,tx,ct);
+        var owner=await CrewOwnerAsync(db,tx,ct);
+        foreach(var worker in lines.Select(x=>x.Worker).Distinct())
+            await RequireCrewWorkerAsync(db,tx,worker,owner,ct);
+        var title=CleaningText(input.Title,160);
+        var location=CleaningText(input.Location,240);
+        var added=await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO dbo.OccasionQuote(QuoteKey,Category,Buyer,Title,Location,DueAt,PublishedBy)
+            VALUES(@QuoteKey,@Category,@Buyer,@title,@location,@due,@actor) ON CONFLICT DO NOTHING
+            """,new{input.QuoteKey,input.Category,input.Buyer,title,location,due=input.DueAt.UtcDateTime,actor},tx,cancellationToken:ct));
+        if(added!=1) throw OccasionConflict("报价编号已经使用。");
+        if(await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS(SELECT 1 FROM dbo.OccasionQuoteLine WHERE LineKey=ANY(@keys))
+            """,new{keys=lines.Select(x=>x.LineKey).ToArray()},tx,cancellationToken:ct)))
+            throw OccasionConflict("已有同编号服务明细。");
+        await db.ExecuteAsync("""
+            INSERT INTO dbo.OccasionQuoteLine(LineKey,QuoteKey,Kind,Terms,Worker,StartsAt,EndsAt,Units,UnitPrice,MaterialDisposition)
+            VALUES(@LineKey,@QuoteKey,@Kind,@Terms,@Worker,@StartsAt,@EndsAt,@Units,@UnitPrice,@MaterialDisposition)
+            """,lines.Select(line=>new{input.QuoteKey,line.LineKey,line.Kind,line.Terms,line.Worker,line.StartsAt,line.EndsAt,
+                line.Units,line.UnitPrice,line.MaterialDisposition}),tx);
+        var quote=await ReadOccasionQuoteCoreAsync(db,tx,input.QuoteKey,false,ct);
+        await ShopAuditWriter.WriteAsync(db,tx,"OccasionQuote",quote.QuoteKey,"Publish",actor,null,new{quote.Total,quote.Category},ct);
+        await tx.CommitAsync(ct);
+        return quote;
+    }
+
+    internal async Task<OccasionQuoteView> ReadOccasionQuoteAsync(Guid key,Guid buyer,CancellationToken ct)
+    {
+        await using var db=await OpenAsync(ct);
+        await using var tx=await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead,ct);
+        var quote=await ReadOccasionQuoteCoreAsync(db,tx,key,false,ct);
+        if(quote.Buyer!=buyer) throw OccasionMissing();
+        await tx.CommitAsync(ct);
+        return quote;
+    }
+
+    internal async Task<OccasionQuoteView> ApproveOccasionAsync(Guid key,Guid buyer,OccasionApproval input,DateTimeOffset now,CancellationToken ct)
+    {
+        await using var db=await OpenAsync(ct);
+        await using var tx=await db.BeginTransactionAsync(ct);
+        await RequireCrewWritesAsync(db,tx,ct);
+        var quote=await ReadOccasionQuoteCoreAsync(db,tx,key,true,ct);
+        if(quote.Buyer!=buyer) throw OccasionMissing();
+        ConfirmOccasionPrice(quote,input.ExpectedTotal,now);
+        if(quote.ApprovedAt is null)
+        {
+            await db.ExecuteAsync(new CommandDefinition("""
+                UPDATE dbo.OccasionQuote SET ApprovedAt=clock_timestamp() WHERE QuoteKey=@key
+                """,new{key},tx,cancellationToken:ct));
+            await ShopAuditWriter.WriteAsync(db,tx,"OccasionQuote",key,"Approve",buyer,null,new{quote.Total},ct);
+        }
+        var updated=await ReadOccasionQuoteCoreAsync(db,tx,key,false,ct);
+        await tx.CommitAsync(ct);
+        return updated;
+    }
+
+    internal async Task<StoreOrder> CheckoutOccasionAsync(Guid key,Guid buyer,string subject,OccasionCheckout input,
+        DateTimeOffset now,CancellationToken ct)
+    {
+        if(input.RequestId==Guid.Empty) throw new ShopRegistrationException("订单编号无效。",400);
+        var hash=SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new{operation="OccasionCheckout",key,input}));
+        await using var db=await OpenAsync(ct);
+        await using var tx=await db.BeginTransactionAsync(ct);
+        await RequireCrewWritesAsync(db,tx,ct);
+        if(!await StocklessCheckoutReplayAsync(db,tx,input.RequestId,subject,hash,ct))
+        {
+            var quote=await ReadOccasionQuoteCoreAsync(db,tx,key,true,ct);
+            if(quote.Buyer!=buyer) throw OccasionMissing();
+            ConfirmOccasionPrice(quote,input.ExpectedTotal,now);
+            if(quote.ApprovedAt is null || await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                SELECT EXISTS(SELECT 1 FROM dbo.OccasionOrder WHERE QuoteKey=@key)
+                """,new{key},tx,cancellationToken:ct)))
+                throw OccasionConflict("报价须经客户确认，已成交报价不能重复下单。");
+            var owner=await CrewOwnerAsync(db,tx,ct);
+            foreach(var line in quote.Lines.OrderBy(x=>x.Worker).ThenBy(x=>x.StartsAt))
+            {
+                await RequireCrewWorkerAsync(db,tx,line.Worker,owner,ct);
+                await RequireWorkerSlotAsync(db,tx,line.Worker,line.StartsAt,line.EndsAt,null,ct);
+            }
+            if(quote.Category=="S18") await RequireOccasionVenueAsync(db,tx,quote,ct);
+            var id=await InsertStocklessOrderHeaderAsync(db,tx,input.RequestId,subject,buyer,quote.Total,hash,ct);
+            await db.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO dbo.OccasionOrder(OrderId,QuoteKey) VALUES(@id,@key)
+                """,new{id,key},tx,cancellationToken:ct));
+            foreach(var line in quote.Lines)
+            {
+                await db.ExecuteAsync(new CommandDefinition("""
+                    WITH item AS (
+                        INSERT INTO dbo.ShopOrderItem(ShopOrderId,ProductKey,ProductName,UnitPrice,Quantity,LineTotal,
+                            TrackInventorySnapshot,NetPaidAllocation)
+                        VALUES(@id,@LineKey,@name,@UnitPrice,@Units,@UnitPrice*@Units,false,@UnitPrice*@Units) RETURNING Id
+                    )
+                    INSERT INTO dbo.OccasionOrderLine(OrderItemId,OrderId,LineKey,CurrentWorker,CurrentTerms,StartsAt,EndsAt)
+                    SELECT Id,@id,@LineKey,@Worker,@Terms,@StartsAt,@EndsAt FROM item
+                    """,new{id,line.LineKey,line.Worker,line.Terms,line.StartsAt,line.EndsAt,line.UnitPrice,line.Units,
+                        name=$"{quote.Title} · {OccasionLineName(line.Kind)}"},tx,cancellationToken:ct));
+            }
+            await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",input.RequestId,"OccasionCheckout",buyer,null,new{key,quote.Total},ct);
+        }
+        var order=await ReadOrderAsync(db,tx,subject,input.RequestId,ct);
+        await tx.CommitAsync(ct);
+        return order!;
+    }
+
+    private static async Task RequireOccasionVenueAsync(NpgsqlConnection db,NpgsqlTransaction tx,OccasionQuoteView quote,CancellationToken ct)
+    {
+        var location=NormalizeReferralReference(quote.Location);
+        await db.ExecuteAsync(new CommandDefinition("SELECT pg_advisory_xact_lock(hashtextextended(@location,498802695))",
+            new{location},tx,cancellationToken:ct));
+        var others=await db.QueryAsync<OccasionVenueSlot>(new CommandDefinition("""
+            SELECT q.Location,l.StartsAt,l.EndsAt FROM dbo.OccasionOrderLine l
+            JOIN dbo.OccasionQuoteLine d ON l.LineKey=d.LineKey JOIN dbo.OccasionQuote q ON q.QuoteKey=d.QuoteKey
+            JOIN dbo.ShopOrder o ON o.Id=l.OrderId
+            WHERE d.Kind IN ('Setup','Teardown') AND o.OrderStatus IN (1,2,6) AND l.StartsAt<@end AND l.EndsAt>@start
+            """,new{start=quote.Lines.Min(l=>l.StartsAt),end=quote.Lines.Max(l=>l.EndsAt)},tx,cancellationToken:ct));
+        if(others.Any(other=>NormalizeReferralReference(other.Location)==location && quote.Lines.Any(line=>
+            line.Kind is "Setup" or "Teardown" && line.StartsAt<other.EndsAt && line.EndsAt>other.StartsAt)))
+            throw OccasionConflict("该场地已有重叠的布场或撤场安排。");
+    }
+
+    private sealed record OccasionVenueSlot(string Location,DateTime StartsAt,DateTime EndsAt);
+
+    private static OccasionLine ValidateOccasionLine(OccasionLineInput line,Guid buyer,DateTimeOffset now,DateTimeOffset due)
+    {
+        if(line.LineKey==Guid.Empty || line.Worker==Guid.Empty || line.Worker==buyer || line.StartsAt<=now.AddMinutes(15)
+            || line.EndsAt<=line.StartsAt || line.EndsAt>due || line.Units is <1 or >5000 || !ReferralPrice(line.UnitPrice)
+            || line.Kind is not ("Reception" or "Hosting" or "Performance" or "Coverage" or "Photo" or "Setup" or "Teardown" or "Material")
+            || line.Kind=="Coverage" && line.EndsAt-line.StartsAt!=TimeSpan.FromMinutes(line.Units)
+            || line.Kind is "Reception" or "Hosting" or "Performance" or "Setup" or "Teardown" && line.Units!=1
+            || (line.Kind=="Material"?line.MaterialDisposition is not ("Transfer" or "Rental"):line.MaterialDisposition is not null))
+            throw new ShopRegistrationException("请核对服务人员、服务时间、计量单位、单价和材料归属。",400);
+        return new(line.LineKey,line.Kind,CleaningText(line.Terms,500),line.Worker,line.StartsAt.UtcDateTime,
+            line.EndsAt.UtcDateTime,line.Units,line.UnitPrice,line.MaterialDisposition);
+    }
+
+    private static void ConfirmOccasionPrice(OccasionQuoteView quote,decimal expected,DateTimeOffset now)
+    {
+        if(quote.Total!=expected || quote.Lines.Min(line=>line.StartsAt)<=now.UtcDateTime.AddMinutes(15))
+            throw OccasionConflict("服务已超过下单时间或本次确认金额与报价不符。");
+    }
+
+    private static async Task<OccasionQuoteView> ReadOccasionQuoteCoreAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid key,
+        bool forUpdate,CancellationToken ct)
+    {
+        const string sql="SELECT QuoteKey,Category,Buyer,Title,Location,DueAt,ApprovedAt FROM dbo.OccasionQuote WHERE QuoteKey=@key";
+        var row=await db.QuerySingleOrDefaultAsync<OccasionQuoteView>(new CommandDefinition(sql+(forUpdate?" FOR UPDATE":""),
+            new{key},tx,cancellationToken:ct)) ?? throw OccasionMissing();
+        var lines=await db.QueryAsync<OccasionLine>(new CommandDefinition($"""
+            SELECT {OccasionLineColumns} FROM dbo.OccasionQuoteLine WHERE QuoteKey=@key ORDER BY StartsAt,LineKey
+            """,new{key},tx,cancellationToken:ct));
+        return row with{Lines=lines.ToArray()};
+    }
+
+    private static string OccasionLineName(string kind)=>kind switch
+    {
+        "Reception"=>"礼仪接待",
+        "Hosting"=>"主持",
+        "Performance"=>"节目演出",
+        "Coverage"=>"现场拍摄（分钟）",
+        "Photo"=>"交付作品（份）",
+        "Setup"=>"布置",
+        "Teardown"=>"撤场",
+        "Material"=>"材料",
+        _=>throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+    private static ShopRegistrationException OccasionMissing()=>new("找不到本人可办理的礼艺报价或订单。",404);
+    private static ShopRegistrationException OccasionConflict(string message)=>new(message,409);
+}

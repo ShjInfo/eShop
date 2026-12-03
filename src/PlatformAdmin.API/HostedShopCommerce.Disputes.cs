@@ -49,6 +49,10 @@ public sealed partial class HostedShopCommerce
                 AND NOT EXISTS(SELECT 1 FROM dbo.HostedOrderDispute d WHERE d.OrderId=c.OrderId))
                 OR EXISTS(SELECT 1 FROM dbo.DocumentServiceOrder c WHERE c.OrderId=@Id AND c.State<>'InProgress'
                     AND NOT EXISTS(SELECT 1 FROM dbo.HostedOrderDispute d WHERE d.OrderId=c.OrderId))
+                OR EXISTS(SELECT 1 FROM dbo.EventRegistration c WHERE c.OrderId=@Id AND c.State<>'Open'
+                    AND NOT EXISTS(SELECT 1 FROM dbo.HostedOrderDispute d WHERE d.OrderId=c.OrderId))
+                OR EXISTS(SELECT 1 FROM dbo.OccasionOrder c WHERE c.OrderId=@Id AND c.State<>'Open'
+                    AND NOT EXISTS(SELECT 1 FROM dbo.HostedOrderDispute d WHERE d.OrderId=c.OrderId))
             """,new{order.Id},tx,cancellationToken:ct)))
             throw new ShopRegistrationException("服务已结算，请查看原结算及退款凭据。",409);
 
@@ -128,6 +132,8 @@ public sealed partial class HostedShopCommerce
                     OR EXISTS(SELECT 1 FROM dbo.CrewOrder WHERE OrderId=@Id)
                     OR EXISTS(SELECT 1 FROM dbo.DocumentServiceOrder WHERE OrderId=@Id)
                     OR EXISTS(SELECT 1 FROM dbo.ReferralPayment WHERE OrderId=@Id)
+                    OR EXISTS(SELECT 1 FROM dbo.EventRegistration WHERE OrderId=@Id)
+                    OR EXISTS(SELECT 1 FROM dbo.OccasionOrder WHERE OrderId=@Id)
                 """,new{order.Id,input.RefundAmount},tx,cancellationToken:ct)))
                 throw new ShopRegistrationException("服务争议须按实际履约记录处理差额。",409);
             var courierState = await db.ExecuteScalarAsync<string?>(new CommandDefinition("""
@@ -170,6 +176,8 @@ public sealed partial class HostedShopCommerce
                     OR EXISTS(SELECT 1 FROM dbo.CrewOrder WHERE OrderId=@id)
                     OR EXISTS(SELECT 1 FROM dbo.DocumentServiceOrder WHERE OrderId=@id)
                     OR EXISTS(SELECT 1 FROM dbo.ReferralPayment WHERE OrderId=@id)
+                    OR EXISTS(SELECT 1 FROM dbo.EventRegistration WHERE OrderId=@id)
+                    OR EXISTS(SELECT 1 FROM dbo.OccasionOrder WHERE OrderId=@id)
                 """,new{order.Id},tx,cancellationToken:ct));
             var linked = await db.ExecuteAsync(new CommandDefinition(service ? """
                 WITH refunds AS (
@@ -184,6 +192,10 @@ public sealed partial class HostedShopCommerce
                     SELECT OrderId,RefundKey,Amount,AppliedAt FROM dbo.DocumentServiceRefund WHERE DisputeId=@id
                     UNION ALL
                     SELECT OrderId,RefundKey,Amount,AppliedAt FROM dbo.ReferralRefund WHERE DisputeId=@id
+                    UNION ALL
+                    SELECT OrderId,RefundKey,Amount,AppliedAt FROM dbo.EventRegistrationRefund WHERE DisputeId=@id
+                    UNION ALL
+                    SELECT OrderId,RefundKey,Amount,AppliedAt FROM dbo.OccasionRefund WHERE DisputeId=@id
                 )
                 UPDATE dbo.HostedOrderDispute d SET RefundKey=@RefundKey
                 WHERE d.Id=@id AND EXISTS(SELECT 1 FROM refunds WHERE RefundKey=@RefundKey)
