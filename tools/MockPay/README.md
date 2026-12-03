@@ -50,3 +50,6 @@ Build `ShopHost.Runtime`, `PlatformAdmin.API`, and `Shop.FunctionalTests` with t
 ```powershell
 dotnet <artifacts-path>/bin/Shop.FunctionalTests/debug/Shop.FunctionalTests.dll --filter 'FullyQualifiedName~MockPayDeliversToHostedStockAndRefundEndpoints'
 ```
+## Signed refund commands
+
+Set `MockPay:RequireSignedRefunds=true` for the isolated rental walkthrough. The refund endpoint checks the shop header, timestamp and HMAC for the request path and exact JSON body, scoped to `mockpay-refund-command-v1`. The shop on the signed request must own the original payment. Existing development scenarios may use their current gateway configuration.

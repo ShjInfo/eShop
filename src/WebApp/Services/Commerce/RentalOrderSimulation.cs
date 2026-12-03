@@ -21,7 +21,7 @@ public static class RentalSimulationTerms
         (int)Math.Ceiling(Math.Max(0,(returned-Due).TotalMinutes-GraceMinutes)/60)*LateHourRateCents;
 }
 
-internal enum RentalSimulationStage {Signed,Paid,Delivered,Returned,InReview,RefundPending,Closed,Handover}
+internal enum RentalSimulationStage {Signed,Paid,Delivered,Returned,InReview,RefundPending,Closed,Handover,AwaitingPayment,PaymentFailed}
 internal enum RentalSimulationAction {Pay,Deliver,ReturnNormally,ReturnWithIssue,AcceptReturn,OpenReview,ResolveReview,AcknowledgeRefund}
 
 internal sealed record RentalSimulationAgreement(Guid DraftKey,string Title,string Version,string Text,int RentCents,int DepositCents);
@@ -36,6 +36,9 @@ internal sealed record RentalSimulationOrder(Guid Key,int ShopId,string Owner,Re
     public RentalChecklist? HandoverChecklist {get;init;}
     public RentalChecklist? ReturnChecklist {get;init;}
     public RentalRejection[] Rejections {get;init;}=[];
+    public long PersistenceVersion {get;init;}
+    public RentalSandboxPayment? SandboxPayment {get;init;}
+    public RentalSandboxRefund? SandboxRefund {get;init;}
 }
 
 internal sealed partial class RentalSimulationStore
@@ -45,8 +48,8 @@ internal sealed partial class RentalSimulationStore
     private readonly string root;
     public Guid DraftKey {get;}
 
-    private RentalSimulationStore(string root,Guid draftKey,RentalParticipants? accounts)
-    {this.root=root;DraftKey=draftKey;Accounts=accounts;}
+    private RentalSimulationStore(string root,Guid draftKey,RentalParticipants? accounts,RentalSandboxOptions? sandbox)
+    {this.root=root;DraftKey=draftKey;Accounts=accounts;Sandbox=sandbox;}
 
     public static RentalSimulationStore? Open(IConfiguration configuration,IWebHostEnvironment environment)
     {
@@ -56,7 +59,10 @@ internal sealed partial class RentalSimulationStore
         var roles=configuration.GetSection("ServiceAgreementPreview:RentalAccounts");
         var accounts=RentalParticipants.Load(roles);
         if(roles.Exists()&&accounts is null)return null;
-        return new(Path.GetFullPath(location),draftKey,accounts);
+        var sandboxConfig=configuration.GetSection("ServiceAgreementPreview:RentalSandbox");
+        var sandbox=sandboxConfig.Exists()?RentalSandboxOptions.Load(sandboxConfig,environment):null;
+        if(sandboxConfig.Exists()&&(accounts is null||sandbox is null))return null;
+        return new(Path.GetFullPath(location),draftKey,accounts,sandbox);
     }
 
     public async Task<RentalSimulationOrder> CreateAsync(Guid key,int shopId,string owner,RentalSimulationAgreement agreement,
@@ -74,6 +80,7 @@ internal sealed partial class RentalSimulationStore
             var prior=await ReadAsync(key,ct);
             if(prior is not null)return RequireOwner(prior,shopId,owner);
             var order=new RentalSimulationOrder(key,shopId,owner,agreement,RentalSimulationStage.Signed,[]){Participants=Accounts};
+            if(Sandbox is not null)order=order with {SandboxPayment=new(null,DateTimeOffset.UtcNow.AddHours(1),null,null,null,null)};
             order=order with {Receipts=[
                 Receipt(order,"告知","留存说明已读："+signature.NoticeVersion+" · "+signature.NoticeRead,actor:owner),
                 Receipt(order,"单独同意",signature.SeparateConsent is null?"本次使用手机号核验，无刷脸同意。":"刷脸模拟单独同意 · "+signature.SeparateConsent,actor:owner),
@@ -140,8 +147,16 @@ internal sealed partial class RentalSimulationStore
     {
         var payment=order.Receipts.Single(r=>r.Type=="押金付款");
         var amount=Math.Max(0,order.Agreement.DepositCents-late-damage);
+        if(order.SandboxPayment is not null)
+        {
+            var original=order.SandboxPayment.PaymentId??throw Rejected("缺少沙箱原付款凭据。");
+            var checklist=order.ReturnChecklist?.Id??throw Rejected("缺少归还清单。");
+            if(amount<=0)throw Rejected("此演示只办理存在可退余额的押金订单。");
+            order=order with {SandboxRefund=new(Guid.NewGuid(),original,checklist,amount,null,null)};
+        }
+        var channel=order.SandboxPayment is null?"模拟渠道":"沙箱渠道";
         return Move(order,RentalSimulationStage.RefundPending,Receipt(order,"原路退款申请",
-            $"在归还验收或复核完成后发起。逾期 ¥{late/100m:0.00}，损坏 ¥{damage/100m:0.00}，余额按原押金付款渠道退回，等待模拟渠道回执。",amount,payment.Number,actor:actor));
+            $"在归还验收或复核完成后发起。逾期 ¥{late/100m:0.00}，损坏 ¥{damage/100m:0.00}，余额按原押金付款渠道退回，等待{channel}回执。",amount,payment.Number,actor:actor));
     }
 
     private static RentalSimulationOrder AcknowledgeRefund(RentalSimulationOrder order,string? actor=null)
@@ -166,12 +181,18 @@ internal sealed partial class RentalSimulationStore
 
     private async Task<RentalSimulationOrder?> ReadAsync(Guid key,CancellationToken ct)
     {
+        if(Sandbox is {} sandbox)return await sandbox.Persistence.ReadAsync(key,Json,ct);
         var path=OrderPath(key);
         return File.Exists(path)?JsonSerializer.Deserialize<RentalSimulationOrder>(await File.ReadAllTextAsync(path,ct),Json):null;
     }
 
-    private async Task WriteAsync(RentalSimulationOrder order,CancellationToken ct)
+    private async Task WriteAsync(RentalSimulationOrder order,CancellationToken ct,RentalEvidence? evidence=null)
     {
+        if(Sandbox is {} sandbox)
+        {
+            if(!await sandbox.Persistence.WriteAsync(order,evidence,Json,ct))throw Rejected("订单已更新，请刷新后重试。");
+            return;
+        }
         Directory.CreateDirectory(root);
         var path=OrderPath(order.Key);
         var temporary=path+".tmp";

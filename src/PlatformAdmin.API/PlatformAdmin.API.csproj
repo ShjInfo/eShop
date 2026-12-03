@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup><ProjectReference Include="../Shop.Backups/Shop.Backups.csproj"/></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/DurableAttachmentProtection.cs" Link="Storage/DurableAttachmentProtection.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/LifeTipContracts.cs" Link="Contracts/LifeTipContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/ContactInvitationPage.cs" Link="Contracts/ContactInvitationPage.cs" /></ItemGroup>
   <PropertyGroup>

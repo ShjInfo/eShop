@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Antiforgery;
+using eShop.Shop.API;
 using MockPay;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -31,7 +32,23 @@ app.Use(async (context, next) =>
 });
 app.MapPost("/api/payments", (CreatePayment input, Gateway gateway) => gateway.Create(input));
 app.MapGet("/api/payments/{id:guid}", (Guid id, Gateway gateway) => gateway.Read(id));
-app.MapPost("/api/payments/{id:guid}/refunds", (Guid id, RefundPayment input, Gateway gateway) => gateway.Refund(id, input));
+if(settings.RequireSignedRefunds)
+{
+    app.MapPost("/api/payments/{id:guid}/refunds",async (Guid id,HttpContext http,Gateway gateway)=>
+    {
+        var shops=http.Request.Headers["X-MockPay-Shop-Id"];
+        if(shops.Count!=1||!long.TryParse(shops[0],out var shop)||!settings.Secrets.TryGetValue(shop,out var secret))
+            return Results.Unauthorized();
+        var (trusted,input)=await ShopRefundSignature.ReadPayloadAsync<RefundPayment>(http.Request,secret,
+            "mockpay-refund-command-v1",ShopRefundSignature.TimestampHeader,ShopRefundSignature.SignatureHeader,http.RequestAborted);
+        if(!trusted)return Results.Unauthorized();
+        return input is null?Results.BadRequest():gateway.Refund(id,input,shop);
+    });
+}
+else
+{
+    app.MapPost("/api/payments/{id:guid}/refunds",(Guid id,RefundPayment input,Gateway gateway)=>gateway.Refund(id,input));
+}
 app.MapGet("/pay/{id:guid}", (Guid id, Gateway gateway, HttpContext context, IAntiforgery antiforgery) =>
     gateway.Cashier(id, Token(context, antiforgery)));
 app.MapPost("/pay/{id:guid}/confirm", async (Guid id, Gateway gateway, HttpContext context, IAntiforgery antiforgery) =>

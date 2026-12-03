@@ -92,13 +92,14 @@ internal sealed class Gateway(GatewaySettings settings, HttpClient client, ILogg
         }
     }
 
-    public IResult Refund(Guid id, RefundPayment refund)
+    public IResult Refund(Guid id, RefundPayment refund,long? authorizedShop=null)
     {
         if (refund.RefundId == Guid.Empty || refund.ReturnKey == Guid.Empty || !Money(refund.Amount))
             return Results.BadRequest("Invalid refund.");
         lock (gate)
         {
             if (!payments.TryGetValue(id, out var payment)) return Results.NotFound();
+            if (authorizedShop is not null&&payment.Input.ShopId!=authorizedShop) return Results.NotFound();
             if (payment.Refunds.TryGetValue(refund.RefundId, out var prior))
             {
                 if(prior.Request!=refund)return Results.Conflict("Refund details differ.");

@@ -2,7 +2,7 @@ using System.Net;
 
 namespace MockPay;
 
-internal sealed record GatewaySettings(Uri BaseUrl, Uri CallbackOrigin, IPAddress BindAddress, int RetryCount,
+internal sealed record GatewaySettings(Uri BaseUrl, Uri CallbackOrigin, IPAddress BindAddress, int RetryCount,bool RequireSignedRefunds,
     IReadOnlyDictionary<long, string> Secrets)
 {
     internal static GatewaySettings Read(IConfiguration config)
@@ -18,7 +18,7 @@ internal sealed record GatewaySettings(Uri BaseUrl, Uri CallbackOrigin, IPAddres
             secrets.Add(config.GetValue("MockPay:ShopId", 1L), secret);
         if (secrets.Count == 0 || secrets.Keys.Any(id => id <= 0) || retryCount is < 0 or > 3 || baseUrl.Port == callbackOrigin.Port)
             throw new InvalidOperationException("Configure a shop secret, a distinct callback port and 0–3 retries.");
-        return new(baseUrl, callbackOrigin, bindAddress, retryCount, secrets);
+        return new(baseUrl, callbackOrigin, bindAddress, retryCount, config.GetValue<bool>("MockPay:RequireSignedRefunds"), secrets);
     }
 
     private static Uri ReadOrigin(string? value)

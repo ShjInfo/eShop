@@ -1,6 +1,11 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
+using eShop.Shop.API;
 using eShop.WebApp.Services.Workspace;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
+using Npgsql;
 
 namespace eShop.WebApp.Services.Commerce;
 
@@ -28,13 +33,15 @@ internal static class RentalParticipantEndpoints
                 var evidence=action is RentalParticipantAction.UploadEvidence or RentalParticipantAction.UploadRepairEvidence
                     ?await RentalEvidence.ReadAsync(form.Files.GetFile("Evidence"),actor.Subject,
                         action==RentalParticipantAction.UploadRepairEvidence,http.RequestAborted):null;
-                await store.ApplyParticipantAsync(key,actor,revision,action,checklist,evidence,form["Reason"].ToString(),http.RequestAborted);
+                var order=await store.ApplyParticipantAsync(key,actor,revision,action,checklist,evidence,form["Reason"].ToString(),http.RequestAborted);
+                await store.DispatchSandboxAsync(order,http.RequestAborted);
                 return Results.LocalRedirect($"/demo/rental-orders/{key:D}");
             }
             catch(AntiforgeryValidationException){return Results.BadRequest("账号或会话已切换，请重新打开订单。");}
             catch(InvalidDataException){return Results.BadRequest("凭据表单无效或超过大小限制。");}
             catch(WebWorkspaceException e){return Results.Problem(e.Message,statusCode:(int)e.Status);}
-            catch(IOException){return Results.Problem("模拟订单保存结果尚未确认，请重新打开订单。",statusCode:503);}
+            catch(Exception e)when(Unavailable(e))
+            {return Results.Problem("隔离存储或沙箱暂不可用，请返回订单核对状态后重试。",statusCode:503);}
         }).WithMetadata(new RequestSizeLimitAttribute(80*1024),new RequestFormLimitsAttribute {MultipartBodyLengthLimit=RentalEvidence.Limit});
 
         group.MapGet("/evidence/{id:guid}",async(Guid key,Guid id,HttpContext http,IConfiguration configuration,
@@ -49,10 +56,45 @@ internal static class RentalParticipantEndpoints
                 var actor=await RentalActor.ReadAsync(accounts,http,context,workspace);
                 var order=await store.GetParticipantOrderAsync(key,actor,http.RequestAborted);
                 var file=(order.HandoverChecklist?.Evidence??[]).Concat(order.ReturnChecklist?.Evidence??[]).SingleOrDefault(x=>x.Id==id);
-                return file is null?Results.NotFound():Results.File(file.Bytes,file.MediaType,file.FileName);
+                return file is null?Results.NotFound():Results.File(await store.EvidenceBytesAsync(key,file,http.RequestAborted),file.MediaType,file.FileName);
             }
             catch(WebWorkspaceException e){return Results.StatusCode((int)e.Status);}
-            catch(IOException){return Results.StatusCode(503);}
+            catch(Exception e)when(Unavailable(e)){return Results.StatusCode(503);}
         });
+
+        app.MapPost("/api/hosted-shops/{shopId:int}/api/shop/stock-payments/callback",
+            (int shopId,HttpContext http,IConfiguration configuration,IWebHostEnvironment environment)=>
+                SandboxCallbackAsync<RentalSandboxCharge>(http,configuration,environment,
+                    "shop-stock-payment-v1","X-Stock-Payment-Timestamp","X-Stock-Payment-Signature",
+                    async(store,payload,envelope)=>Results.Ok(new {status=await store.ApplySandboxPaymentAsync(shopId,payload,envelope,http.RequestAborted)})))
+            .AllowAnonymous();
+        app.MapPost("/api/hosted-shops/{shopId:int}/api/shop/refunds/callback",
+            (int shopId,HttpContext http,IConfiguration configuration,IWebHostEnvironment environment)=>
+                SandboxCallbackAsync<ShopRefundConfirmation>(http,configuration,environment,
+                    "shop-refund-v1",ShopRefundSignature.TimestampHeader,ShopRefundSignature.SignatureHeader,
+                    async(store,payload,envelope)=>Results.Ok(new {applied=await store.ApplySandboxRefundAsync(shopId,payload,envelope,http.RequestAborted)})))
+            .AllowAnonymous();
     }
+
+    private static async Task<IResult> SandboxCallbackAsync<T>(HttpContext http,IConfiguration configuration,IWebHostEnvironment environment,
+        string domain,string timestampHeader,string signatureHeader,Func<RentalSimulationStore,T,PaymentWebhookEnvelope,Task<IResult>> apply) where T:class
+    {
+        http.Response.Headers.CacheControl="no-store";
+        if(http.Connection.RemoteIpAddress is not {} source||!IPAddress.IsLoopback(source))return Results.NotFound();
+        var store=RentalSimulationStore.Open(configuration,environment);
+        if(store?.Sandbox is not {} sandbox)return Results.NotFound();
+        try
+        {
+            var (trusted,payload,envelope)=await ShopRefundSignature.ReadCallbackAsync<T>(http.Request,
+                sandbox.CallbackSecret,domain,timestampHeader,signatureHeader,http.RequestAborted,useEnvelope:true,requireEnvelope:true);
+            if(!trusted||envelope is null)return Results.Unauthorized();
+            if(payload is null)return Results.BadRequest();
+            return await apply(store,payload,envelope);
+        }
+        catch(WebWorkspaceException e){return Results.Problem(e.Message,statusCode:(int)e.Status);}
+        catch(Exception e)when(Unavailable(e)){return Results.StatusCode(503);}
+    }
+
+    internal static bool Unavailable(Exception error)=>
+        error is IOException or NpgsqlException or CryptographicException or HttpRequestException or TaskCanceledException or JsonException;
 }

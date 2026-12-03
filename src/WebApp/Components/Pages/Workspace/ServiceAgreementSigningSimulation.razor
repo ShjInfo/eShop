@@ -166,7 +166,7 @@
             stage=Stage.Complete;
         }
         catch(WebWorkspaceException e){error=e.Message;}
-        catch(IOException){error="模拟订单保存结果尚未确认，请重试签署。";}
+        catch(Exception e)when(RentalParticipantEndpoints.Unavailable(e)){error="模拟订单保存结果尚未确认，请重试签署。";}
         finally{saving=false;}
     }
 

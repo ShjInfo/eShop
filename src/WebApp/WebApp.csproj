@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="WebApp.UnitTests" />
+    <Compile Include="../Shared/DurableAttachmentProtection.cs" Link="Storage/DurableAttachmentProtection.cs" />
+    <Compile Include="../Shared/PaymentWebhookSignature.cs;../Shared/ShopFinanceCallbackSignatures.cs" Link="Contracts/%(Filename)%(Extension)" />
     <Compile Include="../Shared/ConsumptionCalendarContracts.cs" Link="Models/ConsumptionCalendarContracts.cs" />
     <Compile Include="../Shared/ContactDiscoveryContracts.cs" Link="Models/ContactDiscoveryContracts.cs" />
     <Compile Include="../Shared/LifeTipContracts.cs" Link="Models/LifeTipContracts.cs" />
@@ -25,6 +27,7 @@
 
   <ItemGroup>
     <PackageReference Include="QRCoder" />
+    <PackageReference Include="Npgsql" />
     <PackageReference Include="Asp.Versioning.Http.Client" />
     <PackageReference Include="Aspire.Azure.AI.OpenAI" />
     <PackageReference Include="CommunityToolkit.Aspire.OllamaSharp" />

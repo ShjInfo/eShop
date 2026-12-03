@@ -29,18 +29,24 @@
             }
             @if(current.Stage==RentalSimulationStage.RefundPending)
             {
-                <p role="status">原路退款申请已记录，等待模拟渠道回执。</p>
+                <p role="status">原路退款申请已记录，等待@(current.SandboxPayment is null?"模拟渠道":"支付沙箱")回执。</p>
             }
             @if(actor is {} account&&current.Participants is {} parties)
             {
-                @if(current.Stage is RentalSimulationStage.Signed or RentalSimulationStage.Paid or RentalSimulationStage.Delivered or RentalSimulationStage.RefundPending)
+                @if(current.Stage==RentalSimulationStage.AwaitingPayment&&current.SandboxPayment?.PayUrl is {} cashier&&account.Role==RentalRole.Customer)
+                {
+                    <a class="agreement-button" href="@cashier" target="_blank" rel="noopener">打开沙箱收银台</a>
+                    <p>在沙箱完成付款后，刷新本单查看付款结果。</p>
+                }
+                @if(current.Stage is RentalSimulationStage.Signed or RentalSimulationStage.Paid or RentalSimulationStage.Delivered
+                      or RentalSimulationStage.AwaitingPayment or RentalSimulationStage.RefundPending)
                 {
                     <form method="post" action="@ParticipantUrl">
                         <AntiforgeryToken />
                         <input type="hidden" name="Revision" value="@current.Receipts.Length" />
                         @if(current.Stage==RentalSimulationStage.Signed&&account.Role==RentalRole.Customer)
                         {
-                            @ParticipantButton(RentalParticipantAction.Pay,$"模拟付款 {Money((long)current.Agreement.RentCents+current.Agreement.DepositCents)}")
+                            @ParticipantButton(RentalParticipantAction.Pay,$"{(current.SandboxPayment is null?"模拟付款":"创建沙箱付款")} {Money((long)current.Agreement.RentCents+current.Agreement.DepositCents)}")
                         }
                         @if(current.Stage==RentalSimulationStage.Paid&&account.Role==RentalRole.Merchant)
                         {
@@ -51,9 +57,14 @@
                             @ParticipantButton(RentalParticipantAction.OpenReturn,"登记按时完好归还")
                             @ParticipantButton(RentalParticipantAction.OpenIssueReturn,"登记逾期及损坏主张")
                         }
-                        @if(current.Stage==RentalSimulationStage.RefundPending&&account.Role==RentalRole.Reviewer)
+                        @if(current.SandboxPayment is null&&current.Stage==RentalSimulationStage.RefundPending&&account.Role==RentalRole.Reviewer)
                         {
                             @ParticipantButton(RentalParticipantAction.AcknowledgeRefund,"登记模拟渠道退款回执")
+                        }
+                        @if(current.SandboxPayment is not null&&(current.Stage==RentalSimulationStage.RefundPending&&account.Role==RentalRole.Reviewer
+                             ||current.Stage==RentalSimulationStage.AwaitingPayment&&current.SandboxPayment.PayUrl is null&&account.Role==RentalRole.Customer))
+                        {
+                            @ParticipantButton(RentalParticipantAction.RetrySandbox,"重试发送沙箱请求")
                         }
                     </form>
                 }
@@ -258,7 +269,7 @@
             order=await simulation.GetAsync(Key,shopId,owner,request.RequestAborted);
         }
         catch(WebWorkspaceException e){Fail((int)e.Status,e.Message);}
-        catch(Exception e)when(e is IOException or HttpRequestException){Fail(503,"暂时无法读取模拟订单。");}
+        catch(Exception e)when(RentalParticipantEndpoints.Unavailable(e)){Fail(503,"暂时无法读取模拟订单。");}
     }
 
     private async Task SubmitAsync()
@@ -307,6 +318,8 @@
     private static string StageLabel(RentalSimulationStage stage)=>stage switch
     {
         RentalSimulationStage.Signed=>"已签署，待付款",
+        RentalSimulationStage.AwaitingPayment=>"待支付沙箱回执",
+        RentalSimulationStage.PaymentFailed=>"沙箱付款未入账",
         RentalSimulationStage.Paid=>"已付款，待交付",
         RentalSimulationStage.Handover=>"交付清单待双方确认",
         RentalSimulationStage.Delivered=>"已交付，待归还",

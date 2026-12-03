@@ -9,7 +9,7 @@ internal enum RentalRole {Customer,Merchant,Reviewer}
 internal enum RentalParticipantAction
 {
     Pay,OpenHandover,OpenReturn,OpenIssueReturn,UploadEvidence,ConfirmChecklist,RaiseDispute,
-    UploadRepairEvidence,ResolveReview,ResolveWithoutRepair,AcknowledgeRefund
+    UploadRepairEvidence,ResolveReview,ResolveWithoutRepair,AcknowledgeRefund,RetrySandbox
 }
 
 internal sealed record RentalParticipants(int ShopId,string Customer,string Merchant,string Reviewer)
@@ -112,7 +112,8 @@ internal sealed partial class RentalSimulationStore
             {
                 if(!Authorized(actor.Role,action))throw Forbidden("当前账号无权执行此操作。");
                 if(order.Receipts.Length!=revision)throw Rejected("订单已更新，请刷新后核对清单。");
-                updated=ApplyParticipant(order,actor,action,checklistId,evidence,reason.Trim());
+                var storedEvidence=Sandbox is not null&&evidence is not null?evidence with {Bytes=[]}:evidence;
+                updated=ApplyParticipant(order,actor,action,checklistId,storedEvidence,reason.Trim());
             }
             catch(WebWorkspaceException e)
             {
@@ -120,7 +121,7 @@ internal sealed partial class RentalSimulationStore
                 await WriteAsync(order with {Rejections=[..order.Rejections.TakeLast(39),rejected]},ct);
                 throw;
             }
-            await WriteAsync(updated,ct);
+            if(!ReferenceEquals(order,updated))await WriteAsync(updated,ct,evidence);
             return updated;
         }
         finally{Gate.Release();}
@@ -133,6 +134,7 @@ internal sealed partial class RentalSimulationStore
             or RentalParticipantAction.OpenIssueReturn or RentalParticipantAction.UploadRepairEvidence=>role==RentalRole.Merchant,
         RentalParticipantAction.ResolveReview or RentalParticipantAction.ResolveWithoutRepair
             or RentalParticipantAction.AcknowledgeRefund=>role==RentalRole.Reviewer,
+        RentalParticipantAction.RetrySandbox=>true,
         RentalParticipantAction.UploadEvidence or RentalParticipantAction.ConfirmChecklist
             or RentalParticipantAction.RaiseDispute=>role is RentalRole.Customer or RentalRole.Merchant,
         _=>false
@@ -144,6 +146,8 @@ internal sealed partial class RentalSimulationStore
         var subject=actor.Subject;
         return action switch
         {
+            RentalParticipantAction.Pay when order.Stage==RentalSimulationStage.Signed&&order.SandboxPayment is not null
+                =>Move(order,RentalSimulationStage.AwaitingPayment,Receipt(order,"沙箱付款请求","等待支付沙箱签名回执。",actor:subject)),
             RentalParticipantAction.Pay when order.Stage==RentalSimulationStage.Signed=>Move(order,RentalSimulationStage.Paid,
                 Receipt(order,"租金付款","模拟渠道成功回执 · 租金独立入账",order.Agreement.RentCents,actor:subject),
                 Receipt(order,"押金付款","模拟渠道成功回执 · 押金单列保管",order.Agreement.DepositCents,actor:subject)),
@@ -157,7 +161,11 @@ internal sealed partial class RentalSimulationStore
                 =>RaiseDispute(order,subject,CurrentChecklist(order,checklistId),reason),
             RentalParticipantAction.ResolveReview or RentalParticipantAction.ResolveWithoutRepair when order.Stage==RentalSimulationStage.InReview
                 =>Decide(order,subject,CurrentChecklist(order,checklistId),reason,action==RentalParticipantAction.ResolveReview),
-            RentalParticipantAction.AcknowledgeRefund when order.Stage==RentalSimulationStage.RefundPending=>AcknowledgeRefund(order,subject),
+            RentalParticipantAction.AcknowledgeRefund when order.Stage==RentalSimulationStage.RefundPending&&order.SandboxPayment is null
+                =>AcknowledgeRefund(order,subject),
+            RentalParticipantAction.RetrySandbox when order.SandboxPayment is not null&&
+                (order.Stage==RentalSimulationStage.AwaitingPayment&&actor.Role==RentalRole.Customer
+                    ||order.Stage==RentalSimulationStage.RefundPending&&actor.Role==RentalRole.Reviewer)=>order,
             _=>throw Rejected("当前状态不允许办理此步骤。")
         };
     }
