@@ -1,0 +1,137 @@
+.repair-preview {
+    --ink: #20332e;
+    --muted: #556a63;
+    --line: #d6e3dd;
+    --accent: #1d6551;
+    box-sizing: border-box;
+    max-width: 70rem;
+    margin-inline: auto;
+    padding: 1.2rem clamp(1rem, 4vw, 2rem) 2.5rem;
+    color: var(--ink);
+    font-size: .875rem;
+    line-height: 1.6;
+}
+
+.repair-header, .repair-nav, .editor-actions {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    flex-wrap: wrap;
+}
+
+.repair-header { padding-block-end: .75rem; border-block-end: 1px solid var(--line); }
+.repair-header img { height: 2rem; }
+.demo-label { margin-inline-start: auto; }
+.repair-nav { gap: .35rem; margin-block: 1rem 1.35rem; }
+.repair-nav button { border-color: transparent; }
+.repair-nav [aria-current="page"] { border-color: #c5dcd3; background: #eaf4ef; color: var(--accent); }
+
+h1, h2, h3, p { margin: 0 0 .55rem; }
+h1 { font-size: 1rem; font-weight: 500; }
+h2 { font-size: .875rem; font-weight: 650; }
+h3 { font-size: .8125rem; margin-block-start: .85rem; }
+.muted { color: var(--muted); font-size: .8125rem; }
+.detail-heading { margin-block-end: .9rem; }
+
+.repair-columns, .repair-fields { display: grid; align-items: start; gap: .9rem; }
+.repair-columns { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+.repair-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .8rem; row-gap: 0; }
+.repair-detail { grid-template-areas: "scope quote" "scope aftercare"; }
+.detail-quote { grid-area: quote; }
+.detail-scope { grid-area: scope; }
+.detail-aftercare { grid-area: aftercare; }
+
+.panel {
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: .65rem;
+    background: #fff;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.panel + .panel { margin-block-start: .75rem; }
+.repair-detail > .panel + .panel { margin-block-start: 0; }
+.card-preview { max-width: 15rem; }
+
+.cover-field { display: flex; gap: .75rem; align-items: center; margin-block-start: .85rem; }
+.cover-field img { display: block; width: 4.25rem; height: 4.25rem; object-fit: cover; border-radius: .35rem; }
+.cover-field p { margin: 0; }
+
+label { display: grid; gap: .3rem; margin-block: .5rem; }
+input, textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 2.65rem;
+    padding: .4rem .55rem;
+    border: 1px solid #b9cbc4;
+    border-radius: .45rem;
+    color: inherit;
+    background: #fff;
+    font: inherit;
+}
+
+dl { margin: .45rem 0 .7rem; }
+dl div {
+    display: grid;
+    grid-template-columns: minmax(4.5rem, 1fr) minmax(0, 2fr);
+    gap: .65rem;
+    align-items: baseline;
+    padding: .5rem 0;
+    border-block-end: 1px solid var(--line);
+}
+
+dd { margin: 0; }
+.fee-breakdown dd { text-align: end; font-variant-numeric: tabular-nums; }
+.fee-breakdown dd span { display: block; color: var(--muted); font-size: .8125rem; }
+.fee-breakdown .total {
+    display: flex;
+    justify-content: space-between;
+    gap: .6rem;
+    padding: .6rem .75rem;
+    border-radius: .4rem;
+    background: #edf6f0;
+    color: var(--accent);
+}
+
+.repair-photo { margin: 0 0 .85rem; }
+.repair-photo img {
+    display: block;
+    width: 100%;
+    height: clamp(12rem, 50vw, 21rem);
+    object-fit: contain;
+    background: #f0f5f2;
+    border-radius: .45rem;
+}
+.repair-photo figcaption { margin-block-start: .3rem; }
+
+button {
+    min-height: 2.65rem;
+    padding: .4rem .8rem;
+    border: 1px solid #b8cbc5;
+    border-radius: .45rem;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.editor-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    justify-content: flex-end;
+    padding-block: .65rem;
+    margin-block-start: 1rem;
+    border-block-start: 1px solid var(--line);
+    background: #fff;
+}
+.editor-actions [role="alert"] { flex: 1; min-width: min(100%, 16rem); color: #9a3232; }
+.notice { background: #edf6f0; padding: .65rem .8rem; border-radius: .4rem; }
+
+@media (max-width: 43rem) {
+    .repair-columns, .repair-fields { grid-template-columns: minmax(0, 1fr); }
+    .repair-detail { grid-template-areas: "quote" "scope" "aftercare"; }
+}

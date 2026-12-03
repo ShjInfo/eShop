@@ -1,0 +1,231 @@
+@page "/demo/appliance-repair"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@layout Layout.ServiceAgreementPreviewLayout
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment Environment
+@inject IHttpContextAccessor Http
+
+<PageTitle>家电维修 | 街商汇</PageTitle>
+@if (!enabled)
+{
+    <p>未开放家电维修预览。</p>
+}
+else
+{
+    <div class="repair-preview">
+        <header class="repair-header">
+            <img src="/images/logo-header.png" alt="街商汇" />
+            <span>家电维修</span>
+            <span class="muted demo-label">隔离演示 · 布局预览</span>
+        </header>
+        <nav class="repair-nav" aria-label="预览页面">
+            <button type="button" aria-current="@Current(Page.Seller)" @onclick="Edit">店铺上架</button>
+            <button type="button" aria-current="@Current(Page.Catalog)" @onclick="() => Show(Page.Catalog)">商汇列表</button>
+            <button type="button" aria-current="@Current(Page.Detail)" @onclick="() => Show(Page.Detail)">商品详情</button>
+        </nav>
+
+        @if (page == Page.Seller)
+        {
+            <h1>编辑家电维修商品</h1>
+            <p class="muted">S04 上门维修安装 · @ShopName</p>
+            <div class="repair-columns">
+                <div>
+                    <section class="panel">
+                        <h2>服务范围</h2>
+                        <label>商品名称<input maxlength="60" @bind="title" @bind:event="oninput" /></label>
+                        <label>适用设备与故障<textarea maxlength="300" rows="3" @bind="scope"></textarea></label>
+                        <label>上门范围<input maxlength="100" @bind="area" /></label>
+                        <div class="cover-field">
+                            <a href="@CoverUrl" target="_blank" rel="noopener"><img src="@CoverUrl" alt="查看空调检修商品主图" /></a>
+                            <div><strong>商品主图</strong><p class="muted">商汇方卡与详情共用样图</p></div>
+                        </div>
+                    </section>
+                    <section class="panel">
+                        <h2>费用明细</h2>
+                        <div class="repair-fields">
+                            <label>上门检测费（元／次）<input type="number" min="0.01" max="10000" step="0.01" @bind="visitFee" @bind:event="oninput" /></label>
+                            <label>维修人工单价（元／分钟）<input type="number" min="0.01" max="10000" step="0.01" @bind="laborRate" @bind:event="oninput" /></label>
+                            <label>报价示例的人工时长（分钟）<input type="number" min="1" max="480" step="1" @bind="laborMinutes" @bind:event="oninput" /></label>
+                        </div>
+                        <h3>示例配件</h3>
+                        <label>配件名称及规格<input maxlength="100" @bind="partName" @bind:event="oninput" /></label>
+                        <div class="repair-fields">
+                            <label>配件单价（元／件）<input type="number" min="0.01" max="10000" step="0.01" @bind="partPrice" @bind:event="oninput" /></label>
+                            <label>示例数量（件）<input type="number" min="0" max="100" step="1" @bind="partQuantity" @bind:event="oninput" /></label>
+                        </div>
+                        <p class="muted">是否更换、所用规格和数量，在本单报价里确认。现场新增配件须先经客户确认。</p>
+                    </section>
+                    <section class="panel">
+                        <h2>验收约定</h2>
+                        <label>试机与分项验收<textarea maxlength="300" rows="3" @bind="acceptance"></textarea></label>
+                    </section>
+                </div>
+                <aside>
+                    <section class="panel quote">
+                        <h2>报价示例</h2>
+                        @if (CurrentExample is {} example)
+                        {
+                            @QuoteTable(example)
+                        }
+                        else
+                        {
+                            <p class="muted">填好检测费、人工单价与时长、配件单价和数量后显示合计。</p>
+                        }
+                        <p class="muted">店铺与客户核对本单报价后再下单。</p>
+                    </section>
+                    <section class="panel">
+                        <h2>商汇方卡预览</h2>
+                        <div class="card-preview">
+                            <MallProductCard Product="@DraftCard" Service="@ServiceCard" PreviewOnly="true" PricePending="@(!ValidRate(visitFee))" />
+                        </div>
+                    </section>
+                </aside>
+            </div>
+            <div class="editor-actions">
+                @if (error is not null){<p role="alert">@error</p>}
+                <button type="button" @onclick="() => Show(Page.Catalog)">取消</button>
+                <button type="button" class="primary" @onclick="Apply">应用到商品预览</button>
+            </div>
+        }
+        else if (page == Page.Catalog)
+        {
+            <h1>商汇商品列表</h1>
+            @if (notice is not null){<p class="notice" role="status">@notice</p>}
+            <div class="mall-results">
+                <div class="store-products">
+                    <MallProductCard Product="@PublishedCard" Service="@ServiceCard" OnOpen="() => Show(Page.Detail)" />
+                </div>
+            </div>
+        }
+        else
+        {
+            <header class="detail-heading">
+                <p class="muted">家电维修 · 先核对报价</p>
+                <h1>@listing.Title</h1>
+                <p class="muted">@ShopName</p>
+            </header>
+            <div class="repair-columns repair-detail">
+                <section class="panel detail-quote">
+                    <h2>检测、人工与配件费用</h2>
+                    @QuoteTable(listing.Fees)
+                    <p>方卡展示的是上门检测费。完整金额按本单分项报价确认后下单。</p>
+                    <p class="muted">检测后需要增加配件时，先核对名称、规格、数量和价格，再由客户确认加项。</p>
+                </section>
+                <section class="panel detail-scope">
+                    <figure class="repair-photo">
+                        <img src="@CoverUrl" alt="师傅检查室内壁挂空调的示意图" />
+                        <figcaption class="muted">上门检修场景示意</figcaption>
+                    </figure>
+                    <h2>适用设备与故障</h2>
+                    <p>@listing.Scope</p>
+                    <h2>上门范围</h2>
+                    <p>@listing.Area</p>
+                </section>
+                <section class="panel detail-aftercare">
+                    <h2>验收与售后</h2>
+                    <dl>
+                        <div><dt>试机验收</dt><dd>@listing.Acceptance</dd></div>
+                        <div><dt>核对结算</dt><dd>核对到场、实际人工分钟和实用件数。未履约的已付款分项，按原付款渠道退回差额。</dd></div>
+                        <div><dt>发生异议</dt><dd>提交工项或配件凭据，争议期间暂停结算，复核后按分项处理。</dd></div>
+                    </dl>
+                </section>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+    private const string ShopName = "街商汇家电服务店（演示）";
+    private const string CoverUrl = "/images/demo-appliance-inspection.png";
+    private enum Page { Seller, Catalog, Detail }
+    private sealed record Fees(decimal VisitFee, decimal LaborRate, int LaborMinutes, string PartName, decimal PartPrice, int PartQuantity)
+    {
+        public decimal LaborTotal => LaborRate * LaborMinutes;
+        public decimal PartTotal => PartPrice * PartQuantity;
+        public decimal Total => VisitFee + LaborTotal + PartTotal;
+    }
+    private sealed record Listing(string Title, string Scope, string Area, string Acceptance, Fees Fees);
+    private Listing listing = new("空调上门检修", "家用壁挂式分体空调，检查排水异常、运行异响或制冷异常。检测后列出维修工项与所需配件。",
+        "城北片区（演示），预约时核对具体地址。", "核对检测记录及更换配件，通电试机并记录运行状态。",
+        new(60m, 2m, 30, "排水软管（示例规格）", 80m, 1));
+    private Page page;
+    private bool enabled;
+    private string title = "", scope = "", area = "", acceptance = "", partName = "";
+    private string? notice, error;
+    private decimal? visitFee, laborRate, partPrice;
+    private int? laborMinutes, partQuantity;
+    private WebMallProduct PublishedCard => new(0, 0, listing.Title, listing.Fees.VisitFee, "CNY", false);
+    private WebMallProduct DraftCard => PublishedCard with { Name = string.IsNullOrWhiteSpace(title) ? "商品名称待填" : title.Trim(), Price = visitFee.GetValueOrDefault() };
+    private static readonly MallServiceCardPresentation ServiceCard = new("/demo/appliance-repair?view=detail",
+        "/ 次上门检测", "家电维修 · 先核对报价", "人工与配件以本单报价为准", CoverUrl, "查看详情");
+    private Fees? CurrentExample => ValidRate(visitFee) && ValidRate(laborRate) && ValidRate(partPrice)
+        && laborMinutes is >= 1 and <= 480 && partQuantity is >= 0 and <= 100 && !string.IsNullOrWhiteSpace(partName)
+            ? new(visitFee!.Value, laborRate!.Value, laborMinutes.Value, partName.Trim(), partPrice!.Value, partQuantity.Value)
+            : null;
+
+    protected override void OnInitialized()
+    {
+        enabled = Environment.IsDevelopment() && Configuration.GetValue<bool>("ServiceAgreementPreview:ApplianceRepairEnabled");
+        if (!enabled)
+        {
+            if (Http.HttpContext?.Response is { HasStarted: false } response) response.StatusCode = 404;
+            return;
+        }
+        if (View == "seller") Edit();
+        else Show(View == "detail" ? Page.Detail : Page.Catalog);
+    }
+
+    private string? Current(Page target) => page == target ? "page" : null;
+    private static bool ValidRate(decimal? rate) => rate is > 0 and <= 10000 && decimal.Round(rate.Value, 2) == rate;
+    private static string Money(decimal amount) => $"¥{amount:0.00}";
+
+    private RenderFragment QuoteTable(Fees fees) => @<div class="fee-breakdown">
+        <dl>
+            <div><dt>上门检测</dt><dd>@Money(fees.VisitFee)<span>1 次</span></dd></div>
+            <div>
+                <dt>维修人工</dt>
+                <dd>@Money(fees.LaborTotal)<span>@Money(fees.LaborRate)／分钟 × @fees.LaborMinutes 分钟</span></dd>
+            </div>
+            <div>
+                <dt>配件</dt>
+                <dd>@Money(fees.PartTotal)<span>@fees.PartName · @Money(fees.PartPrice)／件 × @fees.PartQuantity 件</span></dd>
+            </div>
+        </dl>
+        <p class="total"><strong>示例报价合计</strong><strong>@Money(fees.Total)</strong></p>
+    </div>;
+
+    private void Show(Page target)
+    {
+        page = target;
+        error = null;
+    }
+
+    private void Edit()
+    {
+        (title, scope, area, acceptance) = (listing.Title, listing.Scope, listing.Area, listing.Acceptance);
+        var fees = listing.Fees;
+        (visitFee, laborRate, laborMinutes, partName, partPrice, partQuantity) =
+            (fees.VisitFee, fees.LaborRate, fees.LaborMinutes, fees.PartName, fees.PartPrice, fees.PartQuantity);
+        notice = null;
+        Show(Page.Seller);
+    }
+
+    private void Apply()
+    {
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(scope) || string.IsNullOrWhiteSpace(area) || string.IsNullOrWhiteSpace(acceptance))
+        {
+            error = "请填写商品名称、适用设备与故障、上门范围和验收约定。";
+            return;
+        }
+        if (CurrentExample is not {} fees)
+        {
+            error = "请核对三项费用、人工分钟和配件规格及数量。";
+            return;
+        }
+        listing = new(title.Trim(), scope.Trim(), area.Trim(), acceptance.Trim(), fees);
+        notice = "已应用到本次商品预览。";
+        Show(Page.Catalog);
+    }
+}
