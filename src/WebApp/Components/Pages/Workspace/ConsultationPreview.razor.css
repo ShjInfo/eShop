@@ -253,6 +253,311 @@ summary {
     margin-block-start: .55rem;
 }
 
+.seller-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-block-end: 1rem;
+}
+
+.eyebrow {
+    margin: 0 0 .25rem;
+    color: var(--muted);
+    font-size: .75rem;
+    letter-spacing: .02em;
+}
+
+.state {
+    flex: 0 0 auto;
+    padding: .2rem .65rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #f6faf8;
+    color: var(--muted);
+    font-size: .75rem;
+    white-space: nowrap;
+}
+
+.state.is-dirty {
+    border-color: #e6cf9c;
+    background: #fdf6e6;
+    color: #8a5a00;
+}
+
+.seller-form .section + .section {
+    margin-block-start: 1.5rem;
+    padding-block-start: 1.25rem;
+    border-top: 1px solid var(--line);
+}
+
+.seller-form .section h2 {
+    margin-block-end: .6rem;
+}
+
+.field {
+    margin-block: .7rem;
+}
+
+.label-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .5rem;
+    margin-block-end: .3rem;
+}
+
+.counter {
+    color: var(--muted);
+    font-size: .75rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.req {
+    margin-inline-start: .15rem;
+    color: #b3261e;
+}
+
+.field-note {
+    margin: .3rem 0 0;
+    color: var(--muted);
+    font-size: .75rem;
+}
+
+.field-error {
+    margin: .3rem 0 0;
+    color: #b3261e;
+    font-size: .75rem;
+}
+
+.money {
+    position: relative;
+    display: block;
+}
+
+.money input {
+    padding-inline-end: 2.4rem;
+}
+
+.money .unit {
+    position: absolute;
+    inset-inline-end: .7rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    font-size: .75rem;
+    pointer-events: none;
+}
+
+.slot-preview {
+    margin: .5rem 0 0;
+    font-size: .8125rem;
+}
+
+.rail {
+    display: grid;
+    gap: .875rem;
+    align-content: start;
+}
+
+.rail > .sheet {
+    margin-block-start: 0;
+}
+
+.rail h2 {
+    margin-block-end: .5rem;
+}
+
+.rail h2:not(:first-child) {
+    margin-block-start: 1rem;
+}
+
+.preview-card {
+    display: flex;
+    gap: .75rem;
+    padding: .6rem;
+    border: 1px solid var(--line);
+    border-radius: .6rem;
+    background: #fff;
+}
+
+.preview-cover {
+    flex: 0 0 auto;
+    width: 4.5rem;
+    height: 4.5rem;
+    border-radius: .4rem;
+    background: #f4f7f6;
+    overflow: hidden;
+}
+
+.preview-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.preview-body {
+    min-width: 0;
+}
+
+.preview-title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    margin: 0 0 .2rem;
+    font-size: .8125rem;
+    font-weight: 600;
+    line-height: 1.5;
+    overflow: hidden;
+}
+
+.preview-price {
+    margin: 0 0 .2rem;
+    color: #e1251b;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.preview-price span {
+    margin-inline-start: .15rem;
+    color: var(--muted);
+    font-size: .75rem;
+    font-weight: 400;
+}
+
+.preview-meta {
+    margin: 0;
+    color: var(--muted);
+    font-size: .75rem;
+}
+
+.checklist {
+    margin: .2rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.checklist li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .4rem 0;
+    border-bottom: 1px solid var(--line);
+    font-size: .8125rem;
+}
+
+.checklist li::before {
+    content: "";
+    flex: 0 0 auto;
+    width: .4rem;
+    height: .4rem;
+    margin-inline-end: .45rem;
+    border-radius: 50%;
+    background: #c8d6d1;
+    align-self: center;
+}
+
+.checklist li.ok::before {
+    background: #2f8f68;
+}
+
+.checklist li.todo::before {
+    background: #d9a441;
+}
+
+.checklist a {
+    flex: 0 1 auto;
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px dashed #c3d2cd;
+}
+
+.checklist li.ok a {
+    border-bottom-color: transparent;
+}
+
+.checklist span {
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+    color: var(--muted);
+}
+
+.checklist li.ok span {
+    color: var(--accent);
+}
+
+.checklist li.todo span {
+    color: #8a5a00;
+}
+
+.ok-badge {
+    margin-inline-start: .4rem;
+    padding: .05rem .3rem;
+    border: 1px solid #bfd8cf;
+    border-radius: .25rem;
+    background: #eaf4ef;
+    color: var(--accent);
+    font-size: .6875rem;
+}
+
+.rules {
+    margin: .2rem 0 0;
+    padding-inline-start: 1.1rem;
+    font-size: .8125rem;
+}
+
+.rules li + li {
+    margin-block-start: .35rem;
+}
+
+.seller-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-block-start: 1.25rem;
+    padding: .75rem 0;
+    border-top: 1px solid var(--line);
+    background: #fff;
+    box-shadow: 0 -10px 20px #172f3224;
+}
+
+.action-status {
+    margin: 0;
+    color: var(--muted);
+    font-size: .8125rem;
+}
+
+.action-status.is-error {
+    color: #b3261e;
+}
+
+.seller-actions .primary {
+    min-width: 9rem;
+}
+
+.link {
+    min-height: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    text-decoration: underline;
+}
+
+.notice.error {
+    border-inline-start-color: #b3261e;
+    background: #fdf1f0;
+    color: #7a1c16;
+}
+
 @media (max-width: 42rem) {
     .columns, .fields {
         grid-template-columns: minmax(0, 1fr);
@@ -260,6 +565,22 @@ summary {
 
     .detail {
         grid-template-areas: "overview" "booking" "cancellation";
+    }
+
+    .seller-actions {
+        padding-block: .65rem;
+    }
+
+    .seller-actions .action-status {
+        width: 100%;
+    }
+
+    .seller-actions .actions {
+        width: 100%;
+    }
+
+    .seller-actions .actions button {
+        flex: 1 1 0;
     }
 
 }

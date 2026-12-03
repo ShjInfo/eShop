@@ -31,6 +31,10 @@ else
         {
             case Screen.Catalog:
                 <h1>商汇商品列表</h1>
+                @if (catalogNotice is not null)
+                {
+                    <p class="notice" role="status">@catalogNotice <button type="button" class="link" @onclick="EditListing">继续编辑</button></p>
+                }
                 <div class="mall-results">
                     <div class="store-products">
                         <MallProductCard Product="@ConsultationCard" Service="@ConsultationPresentation" OnOpen="() => Show(Screen.Detail)" />
@@ -85,39 +89,132 @@ else
                 break;
 
             case Screen.Seller:
-                <h1>店铺上架</h1>
+                <div class="seller-head">
+                    <div>
+                        <p class="eyebrow">S07 标准预约咨询 · 每次 30 分钟</p>
+                        <h1>编辑咨询商品</h1>
+                        <p class="muted">@ShopName · 隔离演示数据，上架只影响本次预览</p>
+                    </div>
+                    <span class="state @(IsDirty ? "is-dirty" : "")">@(IsDirty ? "有未上架的改动" : "与已上架版本一致")</span>
+                </div>
                 <div class="columns">
-                    <section class="sheet seller">
-                        <h2>S07 标准预约咨询</h2>
-                        <p class="muted">@ShopName · 编辑模拟商品</p>
-                        <label>商品名称 <input maxlength="60" @bind="title" /></label>
-                        <label>服务范围 <textarea maxlength="300" rows="3" @bind="scope"></textarea></label>
-                        <div class="fields">
-                            <label>咨询方式 <select @bind="deliveryMode"><option>线上咨询</option><option>到店咨询</option></select></label>
-                            <label>30 分钟预约费（元） <input type="number" min="0.01" max="99999" step="0.01" @bind="price" /></label>
-                        </div>
-                        <label>已付款订单显示的接入方式或到店地点 <input maxlength="120" @bind="access" /></label>
-                        <h2>预约档期</h2>
-                        <div class="fields">
-                            <label>时段一 <input type="datetime-local" @bind="firstSlot" /></label>
-                            <label>时段二 <input type="datetime-local" @bind="secondSlot" /></label>
-                        </div>
-                        @if (publishMessage is not null)
+                    <section class="sheet seller-form">
+                        @if (attempted && !ReadyToPublish)
                         {
-                            <p class="notice" role="status">@publishMessage</p>
+                            <p class="notice error" role="alert">还有 @MissingCount 项待补：@string.Join("、", MissingItems)。</p>
                         }
-                        <button class="primary" @onclick="Publish">模拟上架并查看列表</button>
+                        <div class="section">
+                            <h2>商品信息</h2>
+                            <p class="field-note">带 * 的为必填，客户在商品列表和详情中看到这些内容。</p>
+                            <label class="field">
+                                <span class="label-row"><span>商品名称<span class="req">*</span></span><span class="counter">@title.Length/60</span></span>
+                                <input id="f-title" maxlength="60" @bind="title" @bind:event="oninput" aria-invalid="@(!NameOk ? "true" : "false")" />
+                            </label>
+                            @if (attempted && !NameOk)
+                            {
+                                <p class="field-error">请填写商品名称，最多 60 个字。</p>
+                            }
+                            <label class="field">
+                                <span class="label-row"><span>服务范围<span class="req">*</span></span><span class="counter">@scope.Length/300</span></span>
+                                <textarea id="f-scope" maxlength="300" rows="3" @bind="scope" @bind:event="oninput" aria-invalid="@(!ScopeOk ? "true" : "false")"></textarea>
+                            </label>
+                            <p class="field-note">写清本次咨询解决什么、客户需要准备哪些资料。</p>
+                            @if (attempted && !ScopeOk)
+                            {
+                                <p class="field-error">请填写本次咨询的服务范围。</p>
+                            }
+                        </div>
+                        <div class="section">
+                            <h2>预约方式与价格</h2>
+                            <div class="fields">
+                                <label class="field">咨询方式
+                                    <select @bind="deliveryMode"><option>线上咨询</option><option>到店咨询</option></select>
+                                </label>
+                                <label class="field">预约费
+                                    <span class="money">
+                                        <input id="f-price" type="number" min="0.01" max="99999" step="0.01" @bind="price" aria-invalid="@(!PriceOk ? "true" : "false")" />
+                                        <span class="unit">元</span>
+                                    </span>
+                                </label>
+                            </div>
+                            <p class="field-note">预约费是客户为 30 分钟咨询实付的金额，最多两位小数。</p>
+                            @if (attempted && !PriceOk)
+                            {
+                                <p class="field-error">预约费应在 0.01–99999 元之间，最多两位小数。</p>
+                            }
+                            <label class="field">@AccessLabel
+                                <input id="f-access" maxlength="120" @bind="access" @bind:event="oninput" aria-invalid="@(!AccessOk ? "true" : "false")" />
+                            </label>
+                            <p class="field-note">@AccessHint</p>
+                            @if (attempted && !AccessOk)
+                            {
+                                <p class="field-error">@AccessError</p>
+                            }
+                        </div>
+                        <div class="section">
+                            <h2>预约档期</h2>
+                            <div class="fields">
+                                <label class="field">时段一
+                                    <input id="f-slots" type="datetime-local" @bind="firstSlot" />
+                                </label>
+                                <label class="field">时段二
+                                    <input type="datetime-local" @bind="secondSlot" />
+                                </label>
+                            </div>
+                            <p class="field-note">按北京时间填写。两个时段属于同一位咨询人员，至少相隔 30 分钟。</p>
+                            <p class="slot-preview">客户将看到：@SlotPreviewText</p>
+                            @if (attempted && !SlotsOk)
+                            {
+                                <p class="field-error">两个 30 分钟档期重叠了，请至少错开 30 分钟。</p>
+                            }
+                        </div>
                     </section>
-                    <section class="sheet">
-                        <h2>上架前核对</h2>
-                        <dl>
-                            <div><dt>咨询人员</dt><dd>周老师（演示）</dd></div>
-                            <div><dt>人员准入</dt><dd>演示人员已由平台核验</dd></div>
-                            <div><dt>单次时长</dt><dd>30 分钟</dd></div>
-                        </dl>
-                        <h2>成交规则</h2>
-                        <p>@CancellationTerms</p>
-                    </section>
+                    <div class="rail">
+                        <section class="sheet">
+                            <h2>客户看到的</h2>
+                            <div class="preview-card">
+                                <div class="preview-cover"><img src="/images/store-placeholder.svg" alt="" /></div>
+                                <div class="preview-body">
+                                    <p class="preview-title">@(NameOk ? title.Trim() : "（待填写商品名称）")</p>
+                                    <p class="preview-price">@(PriceOk ? Money(price) : "¥—")<span>/ 30 分钟</span></p>
+                                    <p class="preview-meta">@deliveryMode · 最近可约 @SlotPreviewShort</p>
+                                </div>
+                            </div>
+                            <p class="field-note">列表卡片按这些内容生成，封面在商品图集中维护。</p>
+                        </section>
+                        <section class="sheet">
+                            <h2>上架核对</h2>
+                            <ul class="checklist">
+                                <li class="@(NameOk ? "ok" : "todo")"><a href="#f-title">商品名称</a><span>@(NameOk ? "已填写" : "待补")</span></li>
+                                <li class="@(ScopeOk ? "ok" : "todo")"><a href="#f-scope">服务范围</a><span>@(ScopeOk ? "已填写" : "待补")</span></li>
+                                <li class="@(PriceOk ? "ok" : "todo")"><a href="#f-price">预约费</a><span>@(PriceOk ? "已填写" : "待补")</span></li>
+                                <li class="@(AccessOk ? "ok" : "todo")"><a href="#f-access">@AccessLabel</a><span>@(AccessOk ? "已填写" : "待补")</span></li>
+                                <li class="@(SlotsOk ? "ok" : "todo")"><a href="#f-slots">预约档期</a><span>@(SlotsOk ? "不重叠" : "待调整")</span></li>
+                            </ul>
+                            <h2>人员与准入</h2>
+                            <dl class="facts">
+                                <div><dt>咨询人员</dt><dd>周老师（演示）<span class="ok-badge">已核准</span></dd></div>
+                                <div><dt>单次时长</dt><dd>30 分钟</dd></div>
+                            </dl>
+                        </section>
+                        <section class="sheet">
+                            <h2>成交约定</h2>
+                            <ul class="rules">
+                                @foreach (var rule in CancellationRules)
+                                {
+                                    <li>@rule</li>
+                                }
+                            </ul>
+                            <p class="field-note">标准模板的固定条款，客户下单前可见。</p>
+                        </section>
+                    </div>
+                </div>
+                <div class="seller-actions">
+                    <p class="action-status @(attempted && !ReadyToPublish ? "is-error" : "")" aria-live="polite">@ActionStatus</p>
+                    <div class="actions">
+                        <button type="button" @onclick="CancelEdit">取消</button>
+                        <button type="button" class="primary" @onclick="Publish">模拟上架</button>
+                    </div>
                 </div>
                 break;
 
@@ -232,7 +329,13 @@ else
 @code {
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
     private const string ShopName = "街商汇咨询服务店（演示）";
-    private const string CancellationTerms = "开场前可取消并全额原路退款。开场后按客户确认或复核核准的有效分钟结算，差额原路退回。零交付全额退款。";
+    private static readonly string[] CancellationRules =
+    [
+        "开场前可取消并全额原路退款。",
+        "开场后按客户确认或复核核准的有效分钟结算，差额原路退回。",
+        "零交付全额退款。"
+    ];
+    private static readonly string CancellationTerms = string.Join("", CancellationRules);
     private sealed record Listing(string Title, string Scope, string Mode, string Advisor, string Access, decimal Price, string[] Slots);
     private sealed record Booking(string Number, Listing Listing, string Slot);
     private enum Screen { Catalog, Detail, Seller, Checkout, Order }
@@ -251,12 +354,15 @@ else
     private static readonly MallServiceCardPresentation RentalPresentation = new(RentalCatalogPreview.DetailUrl,"/ 2 天","设备租赁","可退押金 ¥500","/images/demo-rental-audio-kit.jpg");
     private Booking? order;
     private readonly List<string> receipts = [];
-    private string? selectedSlot, publishMessage;
+    private string? selectedSlot, catalogNotice;
+    private bool attempted;
     private string title = "", scope = "", deliveryMode = "", access = "";
     private decimal price, refund;
     private int minutes = 30;
     private DateTime firstSlot = new(2026, 12, 8, 10, 0, 0);
     private DateTime secondSlot = new(2026, 12, 8, 14, 30, 0);
+    private DateTime publishedFirst = new(2026, 12, 8, 10, 0, 0);
+    private DateTime publishedSecond = new(2026, 12, 8, 14, 30, 0);
     private bool ActiveOrder => order is not null && stage is not (Stage.Completed or Stage.Refunded);
 
     protected override void OnInitialized()
@@ -273,6 +379,42 @@ else
 
     private string? Current(Screen item) => item == screen ? "page" : null;
     private static string Money(decimal amount) => $"¥{amount:0.00}";
+    private bool NameOk => !string.IsNullOrWhiteSpace(title);
+    private bool ScopeOk => !string.IsNullOrWhiteSpace(scope);
+    private bool PriceOk => price is > 0 and <= 99999 && decimal.Round(price, 2) == price;
+    private bool AccessOk => !string.IsNullOrWhiteSpace(access);
+    private (DateTime Early, DateTime Late) OrderedSlots => firstSlot <= secondSlot ? (firstSlot, secondSlot) : (secondSlot, firstSlot);
+    private bool SlotsOk => OrderedSlots.Late - OrderedSlots.Early >= TimeSpan.FromMinutes(30);
+    private bool ReadyToPublish => NameOk && ScopeOk && PriceOk && AccessOk && SlotsOk;
+    private int MissingCount => (NameOk ? 0 : 1) + (ScopeOk ? 0 : 1) + (PriceOk ? 0 : 1) + (AccessOk ? 0 : 1) + (SlotsOk ? 0 : 1);
+    private IEnumerable<string> MissingItems
+    {
+        get
+        {
+            if (!NameOk) yield return "商品名称";
+            if (!ScopeOk) yield return "服务范围";
+            if (!PriceOk) yield return "预约费";
+            if (!AccessOk) yield return AccessLabel;
+            if (!SlotsOk) yield return "预约档期";
+        }
+    }
+    private string AccessLabel => deliveryMode == "到店咨询" ? "到店地址" : "客户在哪里接入";
+    private string AccessHint => deliveryMode == "到店咨询"
+        ? "客户付款后在订单里看到这个地址，请写到门牌号。"
+        : "客户付款后在订单里看到这条接入方式，例如咨询链接或进群说明。";
+    private string AccessError => deliveryMode == "到店咨询" ? "请填写到店地址，写到门牌号。" : "请填写客户付款后看到的接入方式。";
+    private string SlotPreviewPair => $"{OrderedSlots.Early.ToString("M 月 d 日 HH:mm")}、{OrderedSlots.Late.ToString("M 月 d 日 HH:mm")}";
+    private string SlotPreviewShort => OrderedSlots.Early.ToString("M 月 d 日 HH:mm");
+    private string SlotPreviewText => $"{SlotPreviewPair}（各 30 分钟）";
+    private string ActionStatus => ReadyToPublish
+        ? "5 项核对已完成，上架后回到商品列表查看效果。"
+        : attempted
+            ? $"还有 {MissingCount} 项待补：{string.Join("、", MissingItems)}。"
+            : $"还有 {MissingCount} 项待补，补齐后即可上架。";
+    private bool IsDirty =>
+        title.Trim() != listing.Title || scope.Trim() != listing.Scope || deliveryMode != listing.Mode
+        || access.Trim() != listing.Access || price != listing.Price
+        || !string.Equals(SlotPreviewPair, string.Join("、", listing.Slots), StringComparison.Ordinal);
     private string StageText => stage switch
     {
         Stage.Booked => "已付款 · 待咨询",
@@ -290,27 +432,29 @@ else
     private void EditListing()
     {
         (title, scope, deliveryMode, access, price) = (listing.Title, listing.Scope, listing.Mode, listing.Access, listing.Price);
-        publishMessage = null;
+        (firstSlot, secondSlot) = (publishedFirst, publishedSecond);
+        attempted = false;
+        catalogNotice = null;
         Show(Screen.Seller);
+    }
+
+    private void CancelEdit()
+    {
+        attempted = false;
+        Show(Screen.Catalog);
     }
 
     private void Publish()
     {
-        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(scope) || string.IsNullOrWhiteSpace(access)
-            || price is <= 0 or > 99999 || decimal.Round(price, 2) != price)
-        {
-            publishMessage = "请填写商品名称、咨询范围、参加方式和有效预约费（最多两位小数）。";
-            return;
-        }
+        attempted = true;
+        if (!ReadyToPublish) return;
         var slots = new[] { firstSlot, secondSlot }.Order().ToArray();
-        if (slots[1] - slots[0] < TimeSpan.FromMinutes(30))
-        {
-            publishMessage = "同一咨询人员的两个 30 分钟档期不能重叠。";
-            return;
-        }
+        (publishedFirst, publishedSecond) = (slots[0], slots[1]);
         listing = listing with { Title = title.Trim(), Scope = scope.Trim(), Mode = deliveryMode, Access = access.Trim(), Price = price,
             Slots = slots.Select(date => date.ToString("M 月 d 日 HH:mm")).ToArray() };
         selectedSlot = null;
+        attempted = false;
+        catalogNotice = $"已上架「{listing.Title}」，客户现在可以在商品列表里预约。";
         Show(Screen.Catalog);
     }
 
