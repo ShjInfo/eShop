@@ -82,4 +82,4 @@ S11 的退款均对应未履约的基础费。S12 拒绝结算有争议的已付
 
 ## 回归与上架状态
 
-隔离报告目录为 `C:\Users\Administrator\AppData\Local\Temp\eshop-wk18-acceptance\results`。两组定向报告 `wk21-referrals-41017.trx`、`wk21-referrals-92063.trx` 分别通过 8 项和 2 项。共 4 项分类业务测试，另有 6 项迁移测试。
+隔离报告目录为 `C:\Users\Administrator\AppData\Local\Temp\eshop-wk18-acceptance\results`。两组定向报告 `wk21-referrals-41017.trx`、`wk21-referrals-92063.trx` 分别通过 8 项和 2 项。共 4 项分类业务测试，另有 6 项迁移测试。报告 `wk21-regression.trx` 记录既有实物、下载、服务、退款、毛利、自提和迁移回归 39 项通过，0 项失败或跳过。
