@@ -51,7 +51,7 @@
   <ItemGroup><InternalsVisibleTo Include="PlatformAdmin.UnitTests" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="HostedCommerce.Schema.sql" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="LocalListings.Schema.sql" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="StoreCommerceContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="StoreCommerceContracts.cs" /><Compile Include="../Shared/ListingTemplateContracts.cs" Link="ListingTemplateContracts.cs" /></ItemGroup>
   <ItemGroup>
     <Compile Include="../ShopHost.Runtime/ShopCatalogRepository.cs" Link="Hosting/ShopCatalogRepository.cs" />
     <Compile Include="../Shop.API/ShopCatalogModels.cs" Link="Hosting/ShopCatalogModels.cs" />

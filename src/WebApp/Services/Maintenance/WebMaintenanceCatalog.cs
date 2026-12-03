@@ -43,6 +43,7 @@ public static partial class WebMaintenanceCatalog
             new("financial-advisors","财务顾问登记","系统维护",[V("advisors","顾问目录","api/financial-services/advisors",id:"personId")],[A<FinancialAdvisorRegistration>("register","登记／更新财务顾问","api/financial-services/advisors",method:"PUT")]),
             new("recognition-rules","账单识别规则","系统维护",[V("rules","识别规则候选与版本","api/personal-ledger-recognition/rules")],[A<WebRuleReview>("review","审核识别规则","api/personal-ledger-recognition/rules/{id}/review",true)]),
             new("template-products","商品列表","商品模板",[V("products","平台商品模板","catalog:api/catalog/items?api-version=2.0",["name"],detail:"catalog:api/catalog/items/{id}?api-version=2.0")],[]),
+            new("listing-templates","类目上架模板","商品模板",[V("templates","上架模板目录","api/platform/listing-templates",id:"code",detail:"api/platform/listing-templates/{id}")],[]),
             new("template-categories","商品分类","商品模板",[V("categories","商品分类","catalog:api/catalog/catalogtypes?api-version=2.0",["search"])],[]),
             new("template-brands","商品品牌","商品模板",[V("brands","商品品牌","catalog:api/catalog/catalogbrands?api-version=2.0",["search"])],[]),
             new("template-tags","商品标签","商品模板",[V("tags","商品标签","api/platform/product-tags",["search"])],[]),

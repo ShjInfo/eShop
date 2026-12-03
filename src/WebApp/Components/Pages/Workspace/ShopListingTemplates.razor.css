@@ -1,0 +1,38 @@
+.listing-template-picker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem .75rem;
+    margin-bottom: 1rem;
+}
+.listing-template-picker select {
+    max-width: 100%;
+    min-height: 2.5rem;
+}
+.listing-template-editor h2,
+.listing-templates .workspace-panel h2 {
+    font-size: .875rem;
+}
+.listing-template-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: .75rem;
+}
+.listing-template-fields label {
+    display: grid;
+    align-content: start;
+    gap: .25rem;
+    min-width: 0;
+}
+.listing-template-fields textarea,
+.listing-template-fields input,
+.listing-template-fields select {
+    width: 100%;
+    min-width: 0;
+    font-size: .875rem;
+    padding: .5rem;
+    border: 1px solid var(--workspace-border, #aebbb2);
+    border-radius: .375rem;
+    background: var(--workspace-surface, Canvas);
+    color: var(--workspace-text, CanvasText);
+}

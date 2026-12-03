@@ -27,6 +27,13 @@ public sealed partial class WebStoreClient(IHttpClientFactory clients, IHttpCont
         if(reply.Content.Headers.ContentType?.MediaType!="image/png")throw new WebWorkspaceException(HttpStatusCode.BadGateway,"图片格式无效。");
         return(await reply.Content.ReadAsByteArrayAsync(accessor.HttpContext.RequestAborted),"image/png");
     }
+    public Task<ListingEditTemplate[]> ListingTemplatesAsync(int shop)=>ReadAsync<ListingEditTemplate[]>($"{Root(shop)}/api/listing-templates");
+    public Task<ListingEditDraftPage> ListingDraftsAsync(int shop,int page)=>
+        ReadAsync<ListingEditDraftPage>($"{Root(shop)}/api/listing-templates/drafts?page={page}");
+    public Task<ListingEditDraft> ListingDraftAsync(int shop,Guid key)=>
+        ReadAsync<ListingEditDraft>($"{Root(shop)}/api/listing-templates/drafts/{key:D}");
+    public Task<ListingEditDraft> SaveListingDraftAsync(int shop,Guid key,SaveListingEditDraft input)=>
+        WriteAsync<ListingEditDraft>(HttpMethod.Put,$"{Root(shop)}/api/listing-templates/drafts/{key:D}",input);
     private static string Root(int shop) => $"api/hosted-shops/{shop}";
     internal async Task<System.Text.Json.Nodes.JsonNode?> MaintenanceAsync(string path,HttpMethod? method=null,System.Text.Json.Nodes.JsonNode? body=null,string? key=null){
         var catalog=path.StartsWith("catalog:",StringComparison.Ordinal);var relative=catalog?path[8..]:path;

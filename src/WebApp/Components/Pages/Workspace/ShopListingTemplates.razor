@@ -1,0 +1,175 @@
+@page "/operations/listing-templates"
+@attribute [Authorize]
+@layout Layout.OperationsLayout
+@using eShop.StoreCommerce
+@inject WebWorkspaceContext Workspace
+@inject WebStoreContext Context
+@inject WebStoreClient Store
+@inject WebStoreForms Forms
+@inject IHttpContextAccessor Http
+@inject NavigationManager Navigation
+
+<PageTitle>类目上架模板 | 街商汇</PageTitle>
+<div class="workspace-page listing-templates">
+    <header class="workspace-page-heading"><h1>类目上架模板</h1><a href="/operations/work/catalog">返回商品列表</a></header>
+    @if(error is not null){<p class="workspace-alert" role="alert">@error</p>}
+    @if(scope is not null && templates.Length>0)
+    {
+        @if(DraftKey is null)
+        {
+            <form method="get" action="@PagePath" class="listing-template-picker">
+                <label for="listing-category">商品类目</label>
+                <select id="listing-category" name="template" required>
+                    <option value="" selected="@(selected is null)">请选择</option>
+                    @foreach(var group in templates.GroupBy(t=>t.Group))
+                    {
+                        <optgroup label="@group.Key">
+                            @foreach(var t in group)
+                            {
+                                <option value="@t.Code" selected="@(selected?.Code==t.Code)">@t.Name · @t.Example</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+                <button type="submit" class="workspace-button">选用模板</button>
+            </form>
+        }
+        @if(selected is not null && draftId!=Guid.Empty)
+        {
+            <section class="workspace-panel listing-template-editor">
+                <h2>@selected.Name @if(DraftKey is not null){<span class="workspace-muted"> · 草稿</span>}</h2>
+                <p>办理方式 <strong>@selected.Mode</strong></p>
+                <p class="workspace-muted">@selected.Rule</p>
+                @if(saved && error is null){<p role="status">本店草稿已保存。</p>}
+                <form method="post" @onsubmit="SaveAsync" @formname="listing-draft" class="store-form">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="Token" value="@Forms.Protect(scope,Purpose(selected.Code),revision,product:selected.Version,order:draftId)" />
+                    <label>上架名称<input name="Title" value="@title" maxlength="120" placeholder="@selected.Example" required /></label>
+                    <div class="listing-template-fields">
+                        @foreach(var field in selected.Fields)
+                        {
+                            var inputName="Field."+field.Key;
+                            var value=fields.GetValueOrDefault(field.Key);
+                            <label>
+                                @field.Label @if(!field.Required){<span class="workspace-muted">（按需）</span>}
+                                @if(field.Kind=="choice")
+                                {
+                                    <select name="@inputName">
+                                        <option value="" selected="@(value is null)">请选择</option>
+                                        @foreach(var choice in field.Options!)
+                                        {
+                                            <option value="@choice" selected="@(value==choice)">@choice</option>
+                                        }
+                                    </select>
+                                }
+                                else if(field.Kind=="text")
+                                {
+                                    <textarea name="@inputName" rows="2" maxlength="800">@value</textarea>
+                                }
+                                else
+                                {
+                                    <input name="@inputName" type="@(field.Kind=="date"?"date":"number")" value="@value"
+                                           min="@(field.Kind=="date"?null:field.Minimum.ToString(System.Globalization.CultureInfo.InvariantCulture))"
+                                           step="@(field.Kind=="money"?"0.01":field.Kind=="integer"?"1":null)" />
+                                }
+                            </label>
+                        }
+                    </div>
+                    @if(missing.Length>0){<p class="workspace-muted">待补 @string.Join("、",missing)</p>}
+                    <button type="submit" class="workspace-button">保存草稿</button>
+                    @if(DraftKey is not null){<a href="@PagePath">另建草稿</a>}
+                </form>
+            </section>
+        }
+        <section class="workspace-panel">
+            <h2>本店上架草稿</h2>
+            @if(drafts.Items.Length==0){<p class="workspace-muted">本页暂无草稿。</p>}
+            @foreach(var draft in drafts.Items)
+            {
+                <a class="workspace-row" href="@DraftUrl(draft.DraftKey)">@draft.Title <span>@templates.FirstOrDefault(t=>t.Code==draft.TemplateCode)?.Name</span></a>
+            }
+            @if(drafts.Page>1||drafts.HasMore)
+            {
+                <nav aria-label="草稿分页">
+                    @if(drafts.Page>1){<a href="@($"{PagePath}?page={drafts.Page-1}")">上一页</a>}
+                    @if(drafts.HasMore){<a href="@($"{PagePath}?page={drafts.Page+1}")">下一页</a>}
+                </nav>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private const string PagePath="/operations/listing-templates";
+    [SupplyParameterFromQuery(Name="template")]public string? TemplateCode{get;set;}
+    [SupplyParameterFromQuery(Name="draft")]public Guid? DraftKey{get;set;}
+    [SupplyParameterFromQuery(Name="page")]public int? PageNumber{get;set;}
+    [SupplyParameterFromQuery(Name="saved")]public bool saved{get;set;}
+    private WebStoreScope? scope;
+    private ListingEditTemplate[] templates=[];
+    private ListingEditDraftPage drafts=new([],1,false);
+    private ListingEditTemplate? selected;
+    private Guid draftId;
+    private string? error;
+    private string title="";
+    private long revision;
+    private Dictionary<string,string> fields=new(StringComparer.Ordinal);
+    private string[] missing=[];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var state=await Workspace.GetAsync();
+            if(state.OperationShop is not{CanManage:true,Role:"Owner"} shop)
+            {
+                error="请由店主进入本店选用模板。";
+                return;
+            }
+            scope=new(Context.Account().Subject,shop.Id,shop.Name);
+            templates=await Store.ListingTemplatesAsync(shop.Id);
+            drafts=await Store.ListingDraftsAsync(shop.Id,PageNumber??1);
+            if(DraftKey is {} key)
+            {
+                var draft=await Store.ListingDraftAsync(shop.Id,key);
+                selected=templates.Single(t=>t.Code==draft.TemplateCode);
+                draftId=key;
+                title=draft.Title;
+                revision=draft.Revision;
+                fields=draft.Fields;
+                missing=draft.MissingFields;
+            }
+            else if(TemplateCode is not null)
+            {
+                selected=templates.SingleOrDefault(t=>t.Code==TemplateCode);
+                if(selected is null)error="该类目模板不可用，请重新选择。";
+                else draftId=Guid.NewGuid();
+            }
+        }
+        catch(WebWorkspaceException e){error=e.Message;}
+        catch(Exception e)when(e is HttpRequestException or TaskCanceledException){error="暂时无法读取上架模板或草稿。";}
+    }
+
+    private async Task SaveAsync()
+    {
+        if(scope is null||selected is null||Http.HttpContext is not {} context)return;
+        try
+        {
+            var form=await context.Request.ReadFormAsync(context.RequestAborted);
+            var intent=Forms.Read(form["Token"],scope,Purpose(selected.Code));
+            if((DraftKey.HasValue&&DraftKey!=intent.OrderId)||intent.OrderId==Guid.Empty)
+                throw new WebWorkspaceException(System.Net.HttpStatusCode.Conflict,"草稿已切换，请重新打开。");
+            draftId=intent.OrderId;
+            revision=intent.Revision;
+            title=form["Title"].ToString();
+            fields=selected.Fields.ToDictionary(f=>f.Key,f=>form["Field."+f.Key].ToString(),StringComparer.Ordinal);
+            var draft=await Store.SaveListingDraftAsync(scope.ShopId,draftId,new(selected.Code,intent.ProductId,title,fields,revision));
+            Navigation.NavigateTo(DraftUrl(draft.DraftKey)+"&saved=true",forceLoad:true);
+        }
+        catch(WebWorkspaceException e){error=e.Message;}
+        catch(Exception e)when(e is HttpRequestException or TaskCanceledException){error="草稿保存结果尚未确认，请核对本店草稿。";}
+    }
+
+    private static string Purpose(string code)=>"listing-template-"+code;
+    private static string DraftUrl(Guid key)=>$"{PagePath}?draft={key:D}";
+}

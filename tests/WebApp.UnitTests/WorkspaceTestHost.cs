@@ -109,6 +109,7 @@ public sealed class WorkspaceTestHost : IAsyncDisposable
         {
             if (backend.WorkspaceLoadDelay > TimeSpan.Zero && request.RequestUri!.AbsolutePath == "/api/shops/directory")
                 await Task.Delay(backend.WorkspaceLoadDelay, cancellationToken);
+            if(request.RequestUri!.AbsolutePath.StartsWith("/api/hosted-shops/10/api/listing-templates",StringComparison.Ordinal))return backend.Respond(request);
             return await backend.Commerce.RespondAsync(request) ?? backend.Respond(request);
         }
     }
@@ -119,6 +120,8 @@ public sealed class WorkspaceBackend
     public TimeSpan WorkspaceLoadDelay { get; set; }
     public bool MapUnavailable {get;set;}
     public CommerceBackend Commerce { get; } = new();
+    public eShop.StoreCommerce.SaveListingEditDraft? ListingSave { get; private set; }
+    private eShop.StoreCommerce.ListingEditDraft? listingDraft;
     public bool RevokeAlice { get; set; }
     public bool RevokeShop { get; set; }
     public bool IdentityUnavailable { get; set; }
@@ -177,6 +180,22 @@ public sealed class WorkspaceBackend
             ? RevokeShop ? Array.Empty<WebShop>() : subject switch { "alice" or "admin" => [shops[0]], "bob" => [shops[1]], _ => [] }
             : request.RequestUri.Query.Contains("history=true", StringComparison.Ordinal)
                 ? shops.Append(new WebShop(30, "历史店铺", "旧店", "旧街", false)).ToArray() : shops);
+        const string listingRoot="/api/hosted-shops/10/api/listing-templates";
+        if(path==listingRoot)return Json(new eShop.StoreCommerce.ListingEditTemplate[]
+        {
+            new("S11",1,"房源与场地引荐","服务商品","先核对需求及报价","仓库引荐","正式签约后核验",
+                [new("base_fee","基础引荐费","money",true),new("result_fee","成交佣金","money",true)])
+        });
+        if(path==listingRoot+"/drafts")return Json(new eShop.StoreCommerce.ListingEditDraftPage(listingDraft is null?[]:
+            [new(listingDraft.DraftKey,listingDraft.TemplateCode,listingDraft.Title,listingDraft.Revision,listingDraft.UpdatedAt)],1,false));
+        if(path.StartsWith(listingRoot+"/drafts/",StringComparison.Ordinal)&&Guid.TryParse(path.Split('/').Last(),out var listingKey))
+        {
+            if(request.Method==HttpMethod.Get)return listingDraft?.DraftKey==listingKey?Json(listingDraft):new(HttpStatusCode.NotFound);
+            ListingSave=System.Text.Json.JsonSerializer.Deserialize<eShop.StoreCommerce.SaveListingEditDraft>(
+                request.Content!.ReadAsStringAsync().GetAwaiter().GetResult(),new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+            listingDraft=new(listingKey,ListingSave.TemplateCode,ListingSave.TemplateVersion,ListingSave.Title,ListingSave.Fields,ListingSave.Revision+1,DateTime.UtcNow,[]);
+            return Json(listingDraft);
+        }
         if (path.EndsWith("/api/shop/capabilities", StringComparison.Ordinal))
         {
             if (RevokeShop) return new(HttpStatusCode.Forbidden);

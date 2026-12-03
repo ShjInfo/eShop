@@ -142,6 +142,13 @@ app.MapQuotaAdminPages();
 app.MapShopApplications();
 app.MapSelfHosting();
 app.MapHostedShops();
+app.MapGet("/api/platform/listing-templates",async(HttpContext context,PlatformAdminRepository repository,CancellationToken ct)=>
+    await IsPlatformAdminAsync(context,repository,ct)?Results.Ok(ListingTemplateCatalog.Templates.Select(t=>ListingTemplateCatalog.MaintenanceView(t))):Results.Forbid())
+    .RequireAuthorization("PlatformAdmin");
+app.MapGet("/api/platform/listing-templates/{code}",async(string code,HttpContext context,PlatformAdminRepository repository,CancellationToken ct)=>
+    !await IsPlatformAdminAsync(context,repository,ct)?Results.Forbid():
+    ListingTemplateCatalog.Templates.SingleOrDefault(t=>t.Code==code) is {} template?Results.Ok(ListingTemplateCatalog.MaintenanceView(template,details:true)):Results.NotFound())
+    .RequireAuthorization("PlatformAdmin");
 app.MapHostedShopRecovery();
 app.MapShopAiGuidance();
 app.MapShopVoucherEvidenceRecognition();

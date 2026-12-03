@@ -6,10 +6,12 @@
     <p class="workspace-muted maintenance-menu-empty" role="status" hidden>没有匹配的菜单</p>
     <a class="operations-home-link" href="/operations" title="本店工作台" aria-label="本店工作台" aria-current="@(Path=="/operations"?"page":null)"><WorkspaceMenuIcon Name="shops" /><span class="maintenance-menu-text">本店工作台</span></a>
     @foreach(var group in Groups){
-        <details class="operations-menu-group" open="@(group.Any(m=>IsCurrent(WebOperationCatalog.Url(m.Key)))||Path=="/operations"&&group.Key=="商品管理"||group.Key=="商品管理"&&Path=="/operations/products")">
+        <details class="operations-menu-group" open="@(group.Any(m=>IsCurrent(WebOperationCatalog.Url(m.Key)))||Path=="/operations"&&group.Key=="商品管理"||group.Key=="商品管理"&&(Path is "/operations/products" or "/operations/listing-templates"))">
             <summary title="@group.Key" aria-label="@group.Key"><WorkspaceMenuIcon Name="@group.Key" /><span class="maintenance-menu-text">@group.Key</span></summary><div>
                 @foreach(var module in group){<a href="@WebOperationCatalog.Url(module.Key)" title="@module.Title" aria-label="@module.Title" aria-current="@(IsCurrent(WebOperationCatalog.Url(module.Key))?"page":null)"><WorkspaceMenuIcon Name="@group.Key" /><span class="maintenance-menu-text">@module.Title</span></a>}
-                @if(group.Key=="商品管理"&&Role=="Owner"){<a href="/operations/products" title="商品图片" aria-label="商品图片" aria-current="@(IsCurrent("/operations/products")?"page":null)"><WorkspaceMenuIcon Name="image" /><span class="maintenance-menu-text">商品图片</span></a>}
+                @if(group.Key=="商品管理"&&Role=="Owner"){
+                    <a href="/operations/listing-templates" title="类目上架模板" aria-current="@(IsCurrent("/operations/listing-templates")?"page":null)"><WorkspaceMenuIcon Name="商品模板" /><span class="maintenance-menu-text">类目上架模板</span></a>
+                    <a href="/operations/products" title="商品图片" aria-label="商品图片" aria-current="@(IsCurrent("/operations/products")?"page":null)"><WorkspaceMenuIcon Name="image" /><span class="maintenance-menu-text">商品图片</span></a>}
             </div>
         </details>
     }

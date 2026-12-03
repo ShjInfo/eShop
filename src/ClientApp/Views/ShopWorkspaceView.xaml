@@ -35,6 +35,7 @@
    <SearchBar Text="{Binding SearchText}" Placeholder="按商品名称搜索" SearchCommand="{Binding RefreshCommand}"/>
    <Button Text="查询 / 刷新商品" Style="{StaticResource Action}" Command="{Binding RefreshCommand}"/>
    <Button Text="新增商品" Style="{StaticResource Action}" Command="{Binding AddCommand}" IsVisible="{Binding CanManage}"/>
+   <Button Text="类目上架模板" Style="{StaticResource Action}" Clicked="OnOpenListingTemplatesClicked" IsVisible="{Binding CanManage}"/>
    <Border x:Name="ProductEditor" Padding="16" Stroke="#26834A" IsVisible="{Binding IsEditing}"><VerticalStackLayout Spacing="10">
     <Label Text="商品编辑" FontAttributes="Bold"/>
     <Button Text="从平台模板复制" Style="{StaticResource Action}" Command="{Binding OpenPlatformTemplatesCommand}" IsVisible="{Binding CanCopyPlatformTemplate}"/>
@@ -387,6 +388,7 @@
     <Button Grid.Column="3" Text="新增商品" Style="{StaticResource Action}" Command="{Binding AddCommand}" IsVisible="{Binding CanManage}"/>
   </Grid>
   <VerticalStackLayout Grid.Row="1" Spacing="4">
+   <Button Text="类目上架模板" Style="{StaticResource Action}" Clicked="OnOpenListingTemplatesClicked" IsVisible="{Binding CanManage}" HorizontalOptions="Start" />
    <Button Text="数据导出" Style="{StaticResource Action}" Command="{Binding OpenDataExportCommand}"
            IsVisible="{Binding CanManage}" HorizontalOptions="Start" />
    <HorizontalStackLayout IsVisible="{Binding HasLinkedProduct}" Spacing="10">

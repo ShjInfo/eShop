@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Shop.API/Shop.API.csproj" />
+    <Compile Include="../../src/Shared/ListingTemplateContracts.cs" Link="ListingTemplateContracts.cs" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
 </Project>

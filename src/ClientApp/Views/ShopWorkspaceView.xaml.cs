@@ -1,7 +1,16 @@
+using eShop.ClientApp.Services.Shops;
+
 namespace eShop.ClientApp.Views;
 public partial class ShopWorkspaceView:ContentPageBase, IQueryAttributable
 {
     public ShopWorkspaceView(ShopWorkspaceViewModel viewModel){BindingContext=viewModel;InitializeComponent();}
+
+    private async void OnOpenListingTemplatesClicked(object sender,EventArgs e)
+    {
+        if(BindingContext is not ShopWorkspaceViewModel {CanManage:true,CurrentShop:{ } shop}
+            ||Handler?.MauiContext?.Services is not {} services)return;
+        await Navigation.PushAsync(new ShopListingTemplatesPage(shop.Id,services.GetRequiredService<ShopRegistrationService>()));
+    }
     private bool _navigationAttached;
     private async void OnContactSettingsClicked(object sender, EventArgs e)
     {

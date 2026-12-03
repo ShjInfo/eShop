@@ -15,6 +15,7 @@
     <header class="workspace-page-heading"><h1>@(page?.Module.Title??"经营业务")</h1><a href="/operations">返回经营</a></header>
     @if(error is not null){<p role="alert" class="workspace-alert">@error</p>}
     @if(page is not null){
+        @if(Module=="catalog"&&page.Scope.Role=="Owner"){<a class="workspace-button" href="/operations/listing-templates">按类目模板建草稿</a>}
         <p class="workspace-muted">@(page.Scope.Store.ShopName) @if(page.Module.TenantStateRequired){<span> · @Mode</span>}</p>
         @if(Module=="opening"&&page.Scope.Role=="Owner"){<OperationAiGuidance Scope="page.Scope" Scene="@(page.View.Key=="bridge"?"bridge":"review")" />}
         @if(Module=="vouchers"&&Guid.TryParse(page.Id,out var aiVoucher)&&page.Scope.Role is "Owner" or "Accountant"){<OperationAiGuidance Scope="page.Scope" Scene="voucher-correction" Voucher="aiVoucher" />}

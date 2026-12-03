@@ -18,6 +18,7 @@ public static class WebOperationsNavigation
         if(module is not null)return(Group(module.Group),module.Title);
         if(role=="Owner")foreach(var item in Decoration)if(path==item.Path)return("店铺装修",item.Title);
         if(path=="/operations/products"&&role=="Owner")return("商品管理","商品图片");
+        if(path=="/operations/listing-templates"&&role=="Owner")return("商品管理","类目上架模板");
         return(null,"本店工作台");
     }
 }
