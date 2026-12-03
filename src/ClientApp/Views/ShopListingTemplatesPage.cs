@@ -104,7 +104,9 @@ internal sealed class ShopListingTemplatesPage : ContentPageBase
         editor.Children.Clear();
         editor.Children.Add(BusinessPageTypography.Section(template.Name));
         if(template.DraftOnly)
-            editor.Children.Add(BusinessPageTypography.Body("仅供准备服务约定，暂未开放线上办理。"));
+            editor.Children.Add(BusinessPageTypography.Body(template.Agreement is null
+                ? "仅供准备商品草稿，暂未开放线上下单。"
+                : "仅供准备服务约定，暂未开放线上办理。"));
         editor.Children.Add(BusinessPageTypography.Body(template.Mode));
         editor.Children.Add(new Label{Text=template.Rule,FontSize=BusinessPageTypography.CaptionSize});
         editor.Children.Add(BusinessPageTypography.Body("上架名称"));

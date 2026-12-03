@@ -95,6 +95,25 @@ public sealed class ListingTemplatePageTests
     }
 
     [TestMethod]
+    public async Task FoodTemplateOffersADraftAndGalleryWithPerPlatePricing()
+    {
+        await using var host=await WorkspaceTestHost.StartAsync();
+        using var browser=host.Browser();
+        using var login=await browser.GetAsync("/__test/signin/alice");
+        using var response=await browser.GetAsync("/operations/listing-templates?template=G08");
+        Assert.AreEqual(HttpStatusCode.OK,response.StatusCode);
+        var page=WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        Assert.Contains("<optgroup label=\"餐饮菜品\"",page);
+        Assert.Contains("仅供准备商品草稿，暂未开放线上下单",page);
+        Assert.Contains("每盘售价",page);
+        Assert.Contains("每盘份量",page);
+        Assert.Contains("已知过敏原",page);
+        Assert.Contains("/operations/listing-extras/template/G08/gallery",page);
+        Assert.Contains("保存草稿",page);
+        Assert.DoesNotContain("编辑本店服务协议模板",page);
+    }
+
+    [TestMethod]
     public async Task RentalTemplateMakesItsDraftOnlyStatusAndSeparateDepositClear()
     {
         await using var host=await WorkspaceTestHost.StartAsync();

@@ -40,7 +40,7 @@
                 <h2>@selected.Name @if(DraftKey is not null){<span class="workspace-muted"> · 草稿</span>}</h2>
                 @if(selected.DraftOnly)
                 {
-                    <p class="listing-draft-status">仅供准备服务约定，暂未开放线上办理。</p>
+                    <p class="listing-draft-status">@(selected.Agreement is null?"仅供准备商品草稿，暂未开放线上下单。":"仅供准备服务约定，暂未开放线上办理。")</p>
                 }
                 <p>@(selected.DraftOnly?"拟办理方式":"办理方式") <strong>@selected.Mode</strong></p>
                 @if(selected.Agreement is null)

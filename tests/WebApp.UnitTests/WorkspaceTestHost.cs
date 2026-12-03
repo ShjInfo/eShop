@@ -216,7 +216,10 @@ public sealed class WorkspaceBackend
             {
                 ServiceFamily="礼艺、影像与设备租用",DraftOnly=true,
                 Agreement=new(["scope"],["rental_fee","deposit"],[],[new("return","租物归还","按编号核对实物和归还状态")])
-            }
+            },
+            new("G08",1,"单点热菜","餐饮菜品","固定份量，按所选交付方式出餐","番茄炒蛋","记录售价、份量和交付方式。",
+                [new("price","每盘售价","money",true,0.01m),new("dish_portion","每盘份量（克数或参考人数）","text",true),
+                    new("allergens","已知过敏原及共用设备提示","text",true)]) { DraftOnly=true }
         });
         if(path==listingRoot+"/galleries/template/S11")
             return Json(ListingPhotos with { Samples=[new(ListingSampleKey,"住宅租房中介","/images/demo-housing-referral.png")] });

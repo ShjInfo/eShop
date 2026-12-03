@@ -14,6 +14,16 @@ internal static class ListingTemplateCatalog
         G("G05","成品鲜花与礼盒","生日花束","变更品种或规格须经客户确认",T("composition","花材及规格"),M("price","每束单价"),D("delivery_day","可交付日期"),T("region","配送范围")),
         G("G06","标准配件与耗材","空调滤网","滤网和安装独立计价、履约与退款",T("model","适配型号"),T("spec","滤网规格"),M("price","滤网单价"),M("install_fee","安装费")),
         G("G07","宠物清洁与用品","袋装猫砂","锁定袋数、每袋重量和袋价",T("spec","规格"),N("grams","每袋克重"),M("price","每袋单价"),N("stock","计划可售袋数",0)),
+        Food("G08", "单点热菜", "番茄炒蛋", "每盘售价",
+            T("dish_portion", "每盘份量（克数或参考人数）")),
+        Food("G09", "米饭套餐", "卤鸡饭套餐", "每套售价",
+            T("meal_contents", "每套所含主菜、米饭、配菜及各项份量")),
+        Food("G10", "面食与粉类", "红烧牛肉面", "每碗售价",
+            T("bowl_contents", "每碗面或粉、配料及份量"),
+            C("broth", "汤底交付方式", "汤面同装", "汤面分装", "无汤")),
+        Food("G11", "小吃与点心", "猪肉白菜水饺", "每份售价",
+            N("pieces_per_portion", "每份件数"),
+            C("serving", "出餐方式", "热食", "常温", "冷食")),
         Download("D01","表格与记录模板","家庭记账表",T("software","适用软件")),
         Download("D02","讲义与练习资料","烘焙讲义",T("audience","适合人群")),
         Download("D03","可下载设计文件","图标包",T("formats","素材格式")),
@@ -112,6 +122,18 @@ internal static class ListingTemplateCatalog
 
     private static ListingEditTemplate G(string code,string name,string example,string rule,params ListingEditField[] fields)=>
         New(code,name,"实物销售","按商品下单",example,rule,fields);
+    private static ListingEditTemplate Food(string code, string name, string example, string priceLabel, params ListingEditField[] details) =>
+        New(code, name, "餐饮菜品", "固定份量，按所选交付方式出餐", example,
+            "记录售价、份量和交付方式。缺货或需换菜时先征得顾客同意。",
+            [
+                M("price", priceLabel, 0.01m),
+                ..details,
+                T("ingredients", "主要食材"),
+                T("allergens", "已知过敏原及共用设备提示"),
+                C("fulfillment", "售卖方式", "堂食", "到店自取", "配送", "堂食及到店自取", "到店自取及配送", "堂食及配送", "堂食、到店自取及配送"),
+                T("availability", "供应日期及时段"),
+                T("options", "口味或餐具备注（如免辣、不加葱）", false)
+            ]) with { DraftOnly = true };
     private static ListingEditTemplate S(string code,string name,string example,string rule,params ListingEditField[] fields)=>
         Service(New(code,name,"服务商品",code is "S01" or "S02" or "S07"?"选服务或档期":"先核对需求及报价",example,rule,fields));
     private static ListingEditTemplate DraftService(string code,string name,string example,string mode,string rule,params ListingEditField[] fields)=>

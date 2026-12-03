@@ -7,6 +7,10 @@ internal static class ListingGallerySampleCatalog
     // Each ID identifies one published sample version. Give replacement images their own ID.
     private static readonly Dictionary<string, Sample[]> Samples = new(StringComparer.Ordinal)
     {
+        ["G08"] = [new(new Guid("b9f4aff8-f4c7-42df-a048-18c751b7a0ed"), "番茄炒蛋", "demo-food-hot-dish.jpg")],
+        ["G09"] = [new(new Guid("6eb5f3ce-bcc3-4b46-a6d2-5a0746a4cdea"), "卤鸡饭套餐", "demo-food-rice-set.jpg")],
+        ["G10"] = [new(new Guid("c0b8bb02-60ca-494b-aa7f-4ca76919d4ee"), "红烧牛肉面", "demo-food-noodles.jpg")],
+        ["G11"] = [new(new Guid("4fcb1440-1f65-4ebd-a6d1-74bf4e0a30d7"), "猪肉白菜水饺", "demo-food-snack.jpg")],
         ["S04"] = [new(new Guid("19371b58-62a4-4717-9e4f-2a3208e95804"), "空调上门检修", "demo-appliance-inspection.png")],
         ["S05"] = [new(new Guid("c634f84c-56fa-4808-82d5-607cda9cc105"), "双人临时装卸", "demo-temporary-loading.png")],
         ["S07"] = [new(new Guid("008acaeb-f809-4ba8-aa52-17f5ca95f307"), "视频预约咨询", "demo-consultation-online.png")],

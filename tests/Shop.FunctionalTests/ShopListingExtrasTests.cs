@@ -17,6 +17,8 @@ public sealed partial class ShopOperationsRouteTests
         using var api=host.GetTestClient();
         var expected=new Dictionary<string,string>
         {
+            ["G08"]="demo-food-hot-dish.jpg",["G09"]="demo-food-rice-set.jpg",
+            ["G10"]="demo-food-noodles.jpg",["G11"]="demo-food-snack.jpg",
             ["S04"]="demo-appliance-inspection.png",["S05"]="demo-temporary-loading.png",["S07"]="demo-consultation-online.png",
             ["S11"]="demo-housing-referral.png",["S13"]="demo-adult-photography-course.png",["S17"]="demo-wedding-photography.png",
             ["S25"]="demo-rental-audio-kit.jpg"
@@ -33,7 +35,7 @@ public sealed partial class ShopOperationsRouteTests
             Assert.IsTrue(added.Images.Single().IsPrimary);
             using var photo=await SendAsync(api,HttpMethod.Get,$"{path}/{sample.ImageKey:D}",Owner);
             Assert.AreEqual(HttpStatusCode.OK,photo.StatusCode);
-            Assert.AreEqual(code=="S25"?"image/jpeg":"image/png",photo.Content.Headers.ContentType?.MediaType);
+            Assert.AreEqual(file.EndsWith(".jpg",StringComparison.Ordinal)?"image/jpeg":"image/png",photo.Content.Headers.ContentType?.MediaType);
             Assert.IsGreaterThan(1000,(await photo.Content.ReadAsByteArrayAsync(Ct)).Length);
         }
 
