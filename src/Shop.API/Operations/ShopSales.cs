@@ -134,25 +134,34 @@ public static class ShopSales
     }
 
     internal static async Task PostCourierAsync(NpgsqlConnection db,NpgsqlTransaction tx,long orderId,Guid orderKey,
-        Guid actor,CancellationToken ct)
+        Guid actor,CancellationToken ct) =>
+        await PostStocklessServiceAsync(db,tx,orderId,orderKey,1,"跑腿服务签收",true,actor,ct);
+
+    internal static Task PostCleaningAsync(NpgsqlConnection db,NpgsqlTransaction tx,long orderId,Guid orderKey,
+        int minutes,bool complete,Guid actor,CancellationToken ct) =>
+        PostStocklessServiceAsync(db,tx,orderId,orderKey,minutes,"上门保洁验收",complete,actor,ct);
+
+    private static async Task PostStocklessServiceAsync(NpgsqlConnection db,NpgsqlTransaction tx,long orderId,Guid orderKey,
+        int quantity,string receipt,bool complete,Guid actor,CancellationToken ct)
     {
-        var item = await db.ExecuteScalarAsync<long>(new CommandDefinition("""
-            SELECT Id FROM dbo.ShopOrderItem WHERE ShopOrderId=@orderId AND NOT TrackInventorySnapshot AND Quantity=1
-            """,new{orderId},tx,cancellationToken:ct));
+        var item = await db.QuerySingleOrDefaultAsync<long?>(new CommandDefinition("""
+            SELECT Id FROM dbo.ShopOrderItem WHERE ShopOrderId=@orderId AND NOT TrackInventorySnapshot AND Quantity>=@quantity
+            """,new{orderId,quantity},tx,cancellationToken:ct)) ?? throw InvalidState("缺少原服务订单明细。");
         var warehouse = await db.ExecuteScalarAsync<long?>(new CommandDefinition("""
             SELECT Id FROM dbo.Warehouse WHERE IsDefault AND IsActive
             """,transaction:tx,cancellationToken:ct)) ?? throw InvalidState("缺少本店履约入账所需的默认仓。");
-        var request = new ShopSalesDeliveryRequest(warehouse,"跑腿服务签收",null,[new(item,1)]);
-        await DeliverCoreAsync(db,tx,new(orderId,orderKey,2,0,false,false),$"Courier:{orderKey:N}",request,
-            [new(item,1)],actor,ct,courier:true);
-        await db.ExecuteAsync(new CommandDefinition("""
-            UPDATE dbo.ShopOrder SET OrderStatus=6,CompletedOnUtc=clock_timestamp(),UpdatedOnUtc=clock_timestamp() WHERE Id=@orderId
-            """,new{orderId},tx,cancellationToken:ct));
+        var request = new ShopSalesDeliveryRequest(warehouse,receipt,null,[new(item,quantity)]);
+        await DeliverCoreAsync(db,tx,new(orderId,orderKey,2,0,false,false),$"Service:{orderKey:N}",request,
+            [new(item,quantity)],actor,ct,stocklessService:true);
+        if(complete)
+            await db.ExecuteAsync(new CommandDefinition("""
+                UPDATE dbo.ShopOrder SET OrderStatus=6,CompletedOnUtc=clock_timestamp(),UpdatedOnUtc=clock_timestamp() WHERE Id=@orderId
+                """,new{orderId},tx,cancellationToken:ct));
     }
 
     private static async Task<ShopSalesDeliveryResult> DeliverCoreAsync(NpgsqlConnection db, NpgsqlTransaction tx,
         LockedOrder order, string key, ShopSalesDeliveryRequest request, QuantityLine[] lines, Guid actor, CancellationToken ct,
-        ShopPostingRules.PosFunding? funding = null, bool courier = false)
+        ShopPostingRules.PosFunding? funding = null, bool stocklessService = false)
     {
         if (order.OrderStatus == 6)
             throw InvalidState("已完成订单不能继续发货。");
@@ -209,7 +218,7 @@ public static class ShopSales
                 throw InvalidState("履约规格不属于本订单明细。");
             if (line.Quantity > item.Quantity - item.Delivered - (excluded.GetValueOrDefault(item.Id)?.Quantity ?? 0))
                 throw InvalidQuantity("发货数量超过剩余可发数量。");
-            if (!courier) work.AddRange(Expand(item, line.Quantity));
+            if (!stocklessService) work.AddRange(Expand(item, line.Quantity));
         }
 
         var reservations = funding is not null ? new Dictionary<long, HeldReservation>() :
@@ -336,10 +345,11 @@ public static class ShopSales
             .ToDictionary(group => group.Key, group => group.Sum(item => item.Quantity));
     }
 
-    private static Task<bool> IsNonStockOrderAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, CancellationToken ct) =>
+    internal static Task<bool> IsNonStockOrderAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, CancellationToken ct) =>
         db.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS(SELECT 1 FROM dbo.DownloadOrder WHERE OrderId=@orderId)
                 OR EXISTS(SELECT 1 FROM dbo.CourierServiceOrder WHERE OrderId=@orderId)
+                OR EXISTS(SELECT 1 FROM dbo.CleaningBooking WHERE OrderId=@orderId OR ExtraOrderId=@orderId)
             """,new { orderId }, tx, cancellationToken: ct));
 
     private static async Task<Dictionary<long, UndeliveredQuantity>> ReadUndeliveredRefundQuantitiesAsync(NpgsqlConnection db,

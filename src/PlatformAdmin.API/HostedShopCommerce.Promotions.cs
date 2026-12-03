@@ -322,6 +322,11 @@ public sealed partial class HostedShopCommerce
             """, new { orderId }, tx, cancellationToken: ct))).AsList();
         if (reservations.Any(reservation => reservation.Status == 1 || reservation.HasConsumption))
             throw InvalidCancellation("订单已发货，不能整单取消。");
+        if (await ShopSales.IsNonStockOrderAsync(db,tx,orderId,ct))
+        {
+            if (reservations.Count!=0) throw MissingReservation(orderId);
+            return;
+        }
 
         var lines = await db.QueryAsync<CancellationLine>(new CommandDefinition("""
             SELECT ProductId,Quantity,IsBundle,BundleSnapshotJson,TrackInventorySnapshot

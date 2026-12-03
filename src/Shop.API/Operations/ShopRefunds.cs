@@ -91,6 +91,21 @@ internal static class ShopRefunds
                     late=order.OrderStatus==4 && order.PaidOnUtc is null && request.Amount==request.PaidAmount},tx,ct)))
             throw Conflict("跑腿退款必须匹配取消或已退件的审批，或过期到账记录。","courier_refund_mismatch");
 
+        var cleaning = await db.QuerySingleOrDefaultAsync<ApprovedCleaningRefund>(Cmd("""
+            SELECT r.RefundKey,r.Amount,r.RequestedAt FROM dbo.CleaningBooking b
+            LEFT JOIN dbo.CleaningRefund r ON r.OrderId=b.OrderId AND r.AppliedAt IS NULL AND b.OrderId=@Id
+            WHERE b.OrderId=@Id OR b.ExtraOrderId=@Id
+            """,order,tx,ct));
+        var cleaningApproved = cleaning is not null && cleaning.RefundKey==request.RefundKey && cleaning.Amount==request.Amount
+            && cleaning.RequestedAt<=occurred && request.ReturnKey is null && order.PaidOnUtc is not null
+            && order.OrderStatus==2 && mode.InventoryEnabled && request.Amount<=order.PrepaidAmount;
+        if(cleaning is not null && !cleaningApproved && !await db.ExecuteScalarAsync<bool>(Cmd("""
+            SELECT @late AND EXISTS(SELECT 1 FROM dbo.OnlineStockPayment p
+                WHERE p.ShopOrderId=@orderId AND p.Status='RefundRequired' AND p.PaidAmount=@Amount)
+            """,new{orderId=order.Id,request.Amount,late=order.OrderStatus==4 && order.PaidOnUtc is null
+                && request.Amount==request.PaidAmount && request.ReturnKey is null},tx,ct)))
+            throw Conflict("保洁退款须与原套餐的已批准差额或过期到账记录一致。","cleaning_refund_mismatch");
+
         var undelivered = await db.QuerySingleOrDefaultAsync<UndeliveredRefund>(Cmd("""
             SELECT RefundKey,Amount,RequestedOnUtc FROM dbo.UndeliveredRefund WHERE OrderId=@Id AND AppliedOnUtc IS NULL
             """, order, tx, ct));
@@ -116,7 +131,7 @@ internal static class ShopRefunds
                 """, new { request.ReturnKey, orderId = order.Id }, tx, ct))
                 ?? throw Conflict("退款与已过账的本订单退货单不匹配。", "refund_return_mismatch");
         }
-        else if (order.HasDelivery && undelivered is null)
+        else if (order.HasDelivery && undelivered is null && !cleaningApproved)
         {
             throw Conflict("已发货订单退款须关联已过账退货单。", "refund_return_required");
         }
@@ -191,6 +206,13 @@ internal static class ShopRefunds
         if (approvedReturn is not null)
             await db.ExecuteAsync(Cmd("UPDATE dbo.HostedReturnRefund SET AppliedOnUtc=@occurred WHERE RefundKey=@RefundKey",
                 args, tx, ct));
+        if(cleaningApproved)
+            await db.ExecuteAsync(Cmd("""
+                UPDATE dbo.CleaningRefund SET AppliedAt=@occurred WHERE OrderId=@orderId AND RefundKey=@RefundKey;
+                UPDATE dbo.CleaningBooking SET State='Refunded' WHERE OrderId=@orderId;
+                UPDATE dbo.ShopOrder SET OrderStatus=6,DeliveryStatus=2,CompletedOnUtc=@occurred
+                WHERE Id=@orderId AND NOT @cancel;
+                """,args,tx,ct));
         await db.ExecuteAsync(Cmd("""
             UPDATE dbo.CourierServiceOrder SET State='Refunded' WHERE OrderId=@orderId AND RefundKey=@RefundKey
                 AND State IN ('Returned','CanceledBeforePickup')
@@ -324,6 +346,7 @@ internal static class ShopRefunds
         decimal ConfirmedPaidAmount, decimal RefundedAmount, decimal PrepaidAmount, DateTime? PaidOnUtc, int OrderStatus, bool HasDelivery);
     private sealed record UndeliveredRefund(Guid RefundKey, decimal Amount, DateTime RequestedOnUtc);
     private sealed record ApprovedReturnRefund(Guid RefundKey, decimal Amount, DateTime RequestedOnUtc, Guid ReturnKey);
+    private sealed record ApprovedCleaningRefund(Guid? RefundKey,decimal? Amount,DateTime? RequestedAt);
     private sealed record ReturnRow(long Id, decimal RefundedAmount);
     private sealed record Reservation(long Id, long ProductId);
     private sealed record ReceivableOrder(Guid ShopOrderKey, Guid PlatformShopOrderKey, string CurrencyCode,

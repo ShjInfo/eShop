@@ -29,13 +29,17 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     public Task CourierTradeRequiresHandoverAndReconcilesOriginalPayment() => VerifyTradeAsync("S01",0);
 
+    [TestMethod]
+    public Task CleaningTradeReservesTimeAndSettlesConfirmedService() => VerifyTradeAsync("S02",0);
+
     private Task VerifyTradeAsync(string scenario,int unitsPerPackage) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
         var random = CommerceRandom(scenario);
         var executable = Environment.GetEnvironmentVariable("ESHOP_TEST_MOCKPAY_DLL");
         if (string.IsNullOrWhiteSpace(executable)) Assert.Inconclusive("Set ESHOP_TEST_MOCKPAY_DLL.");
-        await using var host = await OpenHostedAsync(fixture, loopback: true);
+        var serviceClock = scenario=="S02" ? new CleaningTestClock(DateTimeOffset.UtcNow) : null;
+        await using var host = await OpenHostedAsync(fixture, loopback: true, timeProvider: serviceClock);
         host.Services.GetRequiredService<IHostEnvironment>().EnvironmentName = Environments.Development;
         var settings = host.Services.GetRequiredService<IConfiguration>();
         var secret = Guid.NewGuid().ToString("N");
@@ -46,6 +50,7 @@ public sealed partial class ShopOperationsRouteTests
         settings["LocalCommerce:UniquePhysicalGoodsEnabled"] = "true";
         settings["LocalCommerce:SpecializedPhysicalGoodsEnabled"] = "true";
         settings["LocalCommerce:CourierEnabled"] = "true";
+        settings["LocalCommerce:CleaningEnabled"] = "true";
         var gateway = FreeLoopbackUri();
         settings["Payments:Gateway:BaseUrl"] = gateway.AbsoluteUri;
 
@@ -87,6 +92,11 @@ public sealed partial class ShopOperationsRouteTests
 
             const string root = "/api/hosted-shops/1";
             const string commerce = root + "/commerce";
+            if (serviceClock is not null)
+            {
+                await VerifyCleaningOrdersAsync(api,db,settings,gateway,random,serviceClock,PayAsync,WaitAsync);
+                return;
+            }
             if (scenario=="S01")
             {
                 await VerifyCourierOrderAsync(api,db,settings,gateway,random,PayAsync,WaitAsync);

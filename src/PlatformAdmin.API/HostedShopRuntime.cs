@@ -137,6 +137,10 @@ public sealed class HostedShopHealthWorker(IConfiguration configuration,Platform
                             WHERE State IN ('Returned','CanceledBeforePickup') AND RefundKey IS NOT NULL AND NextRefundAttempt<=clock_timestamp())
                         """,cancellationToken:ct)))
                         await HostedShopCommerce.ProcessCourierRefundsAsync(db,gateway,ct);
+                    if(await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                        SELECT EXISTS(SELECT 1 FROM dbo.CleaningRefund WHERE AppliedAt IS NULL AND NextAttempt<=clock_timestamp())
+                        """,cancellationToken:ct)))
+                        await HostedShopCommerce.ProcessCleaningRefundsAsync(db,gateway,ct);
                 }
             }
             catch (ShopOperationException error) when (error.StatusCode == 423) { }

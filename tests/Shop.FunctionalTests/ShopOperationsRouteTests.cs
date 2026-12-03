@@ -554,7 +554,7 @@ public sealed partial class ShopOperationsRouteTests
         }
     }
 
-    private async Task<WebApplication> OpenHostedAsync(ShopFixture fixture, bool loopback = false)
+    private async Task<WebApplication> OpenHostedAsync(ShopFixture fixture, bool loopback = false, TimeProvider? timeProvider = null)
     {
         var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(HostPath("PlatformAdmin.API"));
         assembly.GetType("eShop.PlatformAdmin.API.PlatformDatabase")!.GetMethod("ConfigureMappings")!.Invoke(null, null);
@@ -574,6 +574,7 @@ public sealed partial class ShopOperationsRouteTests
         });
         builder.Services.AddSingleton(assembly.GetType("eShop.PlatformAdmin.API.PlatformAdminRepository")!);
         builder.Services.AddSingleton(assembly.GetType("eShop.PlatformAdmin.API.HostedShopRuntime")!);
+        if(timeProvider is not null) builder.Services.AddSingleton<TimeProvider>(timeProvider);
         builder.Services.AddOwnedResourceAuthorization();
         builder.Services.AddHttpClient("PlatformMessageAccess").ConfigurePrimaryHttpMessageHandler(() => new SessionFixture());
         AddAuthentication(builder.Services);

@@ -256,14 +256,15 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
         }).ToList();
         var details=await db.QuerySingleAsync<OrderCoupon>(new CommandDefinition("""
             SELECT r.CouponCode,o.DiscountAmount-COALESCE(p.Points,0)/100.0 DiscountAmount,o.StockPaymentDeadline,
-                COALESCE(p.Points,0) PointsRedeemed,(d.OrderId IS NOT NULL) AS IsDownload,c.State AS CourierState
+                COALESCE(p.Points,0) PointsRedeemed,(d.OrderId IS NOT NULL) AS IsDownload,c.State AS CourierState,
+                EXISTS(SELECT 1 FROM dbo.CleaningBooking b WHERE b.OrderId=o.Id OR b.ExtraOrderId=o.Id) AS IsCleaning
             FROM dbo.HostedCheckoutRequest r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId
             LEFT JOIN dbo.OnlinePointRedemption p ON p.ShopOrderId=o.Id
             LEFT JOIN dbo.DownloadOrder d ON d.OrderId=o.Id
             LEFT JOIN dbo.CourierServiceOrder c ON c.OrderId=o.Id
             WHERE r.Subject=@subject AND r.RequestId=@id
             """,new{subject,id},tx,cancellationToken:ct));
-        order=order with{Items=items,CouponCode=details.CouponCode,CouponDiscount=details.DiscountAmount,StockPaymentDeadline=details.StockPaymentDeadline,PointsRedeemed=details.PointsRedeemed,IsDownload=details.IsDownload,CourierState=details.CourierState};
+        order=order with{Items=items,CouponCode=details.CouponCode,CouponDiscount=details.DiscountAmount,StockPaymentDeadline=details.StockPaymentDeadline,PointsRedeemed=details.PointsRedeemed,IsDownload=details.IsDownload,CourierState=details.CourierState,IsCleaning=details.IsCleaning};
         return await ReadPickupAsync(db,tx,order,id,ct);
     }
     public async Task<List<StoreOrder>> OrdersAsync(string subject,CancellationToken ct)
@@ -338,7 +339,7 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
     private sealed record OrderItem(int ProductId,string ProductName,decimal UnitPrice,int Quantity,decimal Total,
         string? AttributeSnapshotJson,long OrderItemId,string? LocalTermsJson);
     private sealed record PriorRequest(string Subject,byte[] RequestHash,long ShopOrderId);
-    private sealed record OrderCoupon(string? CouponCode,decimal DiscountAmount,DateTime? StockPaymentDeadline,long PointsRedeemed,bool IsDownload,string? CourierState);
+    private sealed record OrderCoupon(string? CouponCode,decimal DiscountAmount,DateTime? StockPaymentDeadline,long PointsRedeemed,bool IsDownload,string? CourierState,bool IsCleaning);
     private sealed record CartShop(string DefaultCurrencyCode,bool InventoryEnabled);
     private sealed record CancelOrder(long Id,Guid ShopOrderKey,Guid? GlobalPersonId,int OrderStatus,int PaymentStatus);
 }
