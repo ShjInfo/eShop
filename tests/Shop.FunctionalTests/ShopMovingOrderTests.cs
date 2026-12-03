@@ -113,7 +113,7 @@ public sealed partial class ShopOperationsRouteTests
         }
         Assert.AreEqual("closed",(await Read(HttpMethod.Post,adminCase+"/refund",Admin,new{refundKey})).GetProperty("state").GetString());
 
-        var rows=(await db.QueryAsync<MovingTestPayment>("""
+        var rows=(await db.QueryAsync<ServiceTestPayment>("""
             SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
                 coalesce(a.Amount,0) AS Earned,r.RefundKey,r.Amount,r.FundTransactionId
             FROM dbo.ShopOrder o JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
@@ -149,7 +149,7 @@ public sealed partial class ShopOperationsRouteTests
             new{pieces,extraPieces=0,note="原清单所有物品已送达"})).GetProperty("reportKey").GetGuid();
         var accepted=await Read(HttpMethod.Post,$"{root}/commerce/moving-orders/{fullOrderKey}/reports/{fullReport}/accept",buyer);
         Assert.AreEqual(pieces,accepted.GetProperty("acceptedPieces").GetInt32());
-        var retained=await db.QuerySingleAsync<MovingTestPayment>("""
+        var retained=await db.QuerySingleAsync<ServiceTestPayment>("""
             SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
                 a.Amount AS Earned,r.RefundKey,r.Amount,r.FundTransactionId
             FROM dbo.ShopOrder o JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
@@ -177,6 +177,6 @@ public sealed partial class ShopOperationsRouteTests
         }
     }
 
-    private sealed record MovingTestPayment(Guid OrderKey,Guid PaymentKey,decimal Paid,decimal Residual,decimal Earned,
+    private sealed record ServiceTestPayment(Guid OrderKey,Guid PaymentKey,decimal Paid,decimal Residual,decimal Earned,
         Guid? RefundKey,decimal? Amount,long? FundTransactionId);
 }

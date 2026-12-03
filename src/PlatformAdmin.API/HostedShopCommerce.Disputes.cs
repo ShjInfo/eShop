@@ -39,6 +39,7 @@ public sealed partial class HostedShopCommerce
         if(await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS(SELECT 1 FROM dbo.CleaningBooking WHERE ExtraOrderId=@Id)
                 OR EXISTS(SELECT 1 FROM dbo.MovingBooking WHERE ChangeOrderId=@Id)
+                OR EXISTS(SELECT 1 FROM dbo.RepairOrder WHERE ChangeOrderId=@Id)
             """,new{order.Id},tx,cancellationToken:ct)))
             throw new ShopRegistrationException("请在关联的服务主订单发起争议。",409);
 
@@ -107,6 +108,7 @@ public sealed partial class HostedShopCommerce
                 SELECT EXISTS(SELECT 1 FROM dbo.CleaningBooking
                     WHERE OrderId=@Id AND (State<>'Delivered' OR @RefundAmount>0))
                     OR EXISTS(SELECT 1 FROM dbo.MovingBooking WHERE OrderId=@Id AND (State<>'Finished' OR @RefundAmount>0))
+                    OR EXISTS(SELECT 1 FROM dbo.RepairOrder WHERE OrderId=@Id AND (State<>'Finished' OR @RefundAmount>0))
                 """,new{order.Id,input.RefundAmount},tx,cancellationToken:ct)))
                 throw new ShopRegistrationException("服务争议须按实际履约记录处理差额。",409);
             var courierState = await db.ExecuteScalarAsync<string?>(new CommandDefinition("""
@@ -145,12 +147,15 @@ public sealed partial class HostedShopCommerce
             var service = await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
                 SELECT EXISTS(SELECT 1 FROM dbo.CleaningBooking WHERE OrderId=@id)
                     OR EXISTS(SELECT 1 FROM dbo.MovingBooking WHERE OrderId=@id)
+                    OR EXISTS(SELECT 1 FROM dbo.RepairOrder WHERE OrderId=@id)
                 """,new{order.Id},tx,cancellationToken:ct));
             var linked = await db.ExecuteAsync(new CommandDefinition(service ? """
                 WITH refunds AS (
                     SELECT OrderId,RefundKey,Amount,AppliedAt FROM dbo.CleaningRefund WHERE DisputeId=@id
                     UNION ALL
                     SELECT OrderId,RefundKey,Amount,AppliedAt FROM dbo.MovingRefund WHERE DisputeId=@id
+                    UNION ALL
+                    SELECT OrderId,RefundKey,Amount,AppliedAt FROM dbo.RepairRefund WHERE DisputeId=@id
                 )
                 UPDATE dbo.HostedOrderDispute d SET RefundKey=@RefundKey
                 WHERE d.Id=@id AND EXISTS(SELECT 1 FROM refunds WHERE RefundKey=@RefundKey)

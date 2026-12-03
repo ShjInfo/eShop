@@ -144,6 +144,18 @@ public sealed partial class HostedShopCommerce
         Guid buyer,Guid offerId,string name,decimal price,int minutes,byte[] hash,CancellationToken ct,
         string auditAction="CleaningCheckout")
     {
+        var id=await InsertStocklessOrderHeaderAsync(db,tx,requestId,subject,buyer,price,hash,ct);
+        await db.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO dbo.ShopOrderItem(ShopOrderId,ProductKey,ProductName,UnitPrice,Quantity,LineTotal,TrackInventorySnapshot,NetPaidAllocation)
+            VALUES(@id,@offerId,@name,round(@price/@minutes,4),@minutes,@price,false,@price)
+            """,new{id,offerId,name,price,minutes},tx,cancellationToken:ct));
+        await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",requestId,auditAction,buyer,null,new{offerId,Quantity=minutes,price},ct);
+        return id;
+    }
+
+    private static async Task<long> InsertStocklessOrderHeaderAsync(NpgsqlConnection db,NpgsqlTransaction tx,
+        Guid requestId,string subject,Guid buyer,decimal price,byte[] hash,CancellationToken ct)
+    {
         if(await db.ExecuteScalarAsync<string?>(new CommandDefinition("""
                 SELECT DefaultCurrencyCode FROM dbo.ShopInstance WHERE Id=1 AND IsActive
                 """,transaction:tx,cancellationToken:ct))!="CNY")
@@ -159,11 +171,8 @@ public sealed partial class HostedShopCommerce
             """,new{requestId,buyer,number="C"+requestId.ToString("N").ToUpperInvariant(),price},tx,cancellationToken:ct))
             ?? throw new ShopRegistrationException("当前客户不能在本店下单。",403);
         await db.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO dbo.ShopOrderItem(ShopOrderId,ProductKey,ProductName,UnitPrice,Quantity,LineTotal,TrackInventorySnapshot,NetPaidAllocation)
-            VALUES(@id,@offerId,@name,round(@price/@minutes,4),@minutes,@price,false,@price);
             INSERT INTO dbo.HostedCheckoutRequest(RequestId,Subject,RequestHash,ShopOrderId) VALUES(@requestId,@subject,@hash,@id)
-            """,new{id,offerId,name,price,minutes,requestId,subject,hash},tx,cancellationToken:ct));
-        await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",requestId,auditAction,buyer,null,new{offerId,Quantity=minutes,price},ct);
+            """,new{id,requestId,subject,hash},tx,cancellationToken:ct));
         return id;
     }
 

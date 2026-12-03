@@ -151,12 +151,18 @@ public static class ShopSales
         var item = await db.QuerySingleOrDefaultAsync<long?>(new CommandDefinition("""
             SELECT Id FROM dbo.ShopOrderItem WHERE ShopOrderId=@orderId AND NOT TrackInventorySnapshot AND Quantity>=@quantity
             """,new{orderId,quantity},tx,cancellationToken:ct)) ?? throw InvalidState("缺少原服务订单明细。");
+        await PostStocklessItemsAsync(db,tx,orderId,orderKey,[new(item,quantity)],receipt,complete,actor,ct);
+    }
+
+    internal static async Task PostStocklessItemsAsync(NpgsqlConnection db,NpgsqlTransaction tx,long orderId,Guid orderKey,
+        ShopSalesDeliveryRequestLine[] items,string receipt,bool complete,Guid actor,CancellationToken ct)
+    {
         var warehouse = await db.ExecuteScalarAsync<long?>(new CommandDefinition("""
             SELECT Id FROM dbo.Warehouse WHERE IsDefault AND IsActive
             """,transaction:tx,cancellationToken:ct)) ?? throw InvalidState("缺少本店履约入账所需的默认仓。");
-        var request = new ShopSalesDeliveryRequest(warehouse,receipt,null,[new(item,quantity)]);
+        var request = new ShopSalesDeliveryRequest(warehouse,receipt,null,items);
         await DeliverCoreAsync(db,tx,new(orderId,orderKey,2,0,false,false),$"Service:{orderKey:N}",request,
-            [new(item,quantity)],actor,ct,stocklessService:true);
+            items.Select(item=>new QuantityLine(item.OrderItemId,item.Quantity)).ToArray(),actor,ct,stocklessService:true);
         if(complete)
             await db.ExecuteAsync(new CommandDefinition("""
                 UPDATE dbo.ShopOrder SET OrderStatus=6,CompletedOnUtc=clock_timestamp(),UpdatedOnUtc=clock_timestamp() WHERE Id=@orderId
@@ -355,6 +361,7 @@ public static class ShopSales
                 OR EXISTS(SELECT 1 FROM dbo.CourierServiceOrder WHERE OrderId=@orderId)
                 OR EXISTS(SELECT 1 FROM dbo.CleaningBooking WHERE OrderId=@orderId OR ExtraOrderId=@orderId)
                 OR EXISTS(SELECT 1 FROM dbo.MovingBooking WHERE OrderId=@orderId OR ChangeOrderId=@orderId)
+                OR EXISTS(SELECT 1 FROM dbo.RepairOrder WHERE OrderId=@orderId OR ChangeOrderId=@orderId)
             """,new { orderId }, tx, cancellationToken: ct));
 
     private static async Task<Dictionary<long, UndeliveredQuantity>> ReadUndeliveredRefundQuantitiesAsync(NpgsqlConnection db,
