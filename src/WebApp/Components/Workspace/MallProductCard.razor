@@ -5,7 +5,7 @@
     var display=ProductDisplayPresenter.Present(Product.Display??new(Product.Price),DateTimeOffset.UtcNow);
     var source=RequestContext.HttpContext?.Request;
     var returnUrl=source is null?"/":source.Path+source.QueryString;
-    var url=Service?.DetailsUrl??(WebStoreDisplay.ProductUrl(Product.ShopId,Product.ProductId)+"?returnUrl="+Uri.EscapeDataString(returnUrl));
+    var url=PreviewOnly ? null : Service?.DetailsUrl??(WebStoreDisplay.ProductUrl(Product.ShopId,Product.ProductId)+"?returnUrl="+Uri.EscapeDataString(returnUrl));
     var cover=Service?.CoverUrl??(Product.HasImage?$"/map/shops/{Product.ShopId}/discovery/image/{Product.ProductId}":"/images/store-placeholder.svg");
     var priceCaption=Service?.PriceCaption??display.PriceCaption;
 }
@@ -13,11 +13,18 @@
     <a class="mall-product-main" href="@url" @onclick="OnOpen" @onclick:preventDefault="OnOpen.HasDelegate">
         <div class="mall-product-picture"><img src="@cover" alt="@Product.Name" loading="lazy" data-store-image /></div>
         <h2 title="@Product.Name">@Product.Name</h2>
-        <div class="mall-product-price" aria-label="@($"{priceCaption} {WebStoreDisplay.Money(display.Price,Product.CurrencyCode)}")">
-            <span class="mall-product-symbol">@Symbol</span><strong>@display.Price.ToString("N2",CultureInfo.CurrentCulture)</strong>
-            @if(display.HasActiveOffer){<del aria-label="原价">@Product.Price.ToString("N2",CultureInfo.CurrentCulture)</del>}
-            <span class="mall-product-caption">@priceCaption</span><span class="mall-product-currency">@Product.CurrencyCode</span>
-        </div>
+        @if (PricePending)
+        {
+            <div class="mall-service-label">价格待填写</div>
+        }
+        else
+        {
+            <div class="mall-product-price" aria-label="@($"{priceCaption} {WebStoreDisplay.Money(display.Price,Product.CurrencyCode)}")">
+                <span class="mall-product-symbol">@Symbol</span><strong>@display.Price.ToString("N2",CultureInfo.CurrentCulture)</strong>
+                @if(display.HasActiveOffer){<del aria-label="原价">@Product.Price.ToString("N2",CultureInfo.CurrentCulture)</del>}
+                <span class="mall-product-caption">@priceCaption</span><span class="mall-product-currency">@Product.CurrencyCode</span>
+            </div>
+        }
     </a>
     @if(Service is {} service)
     {
@@ -49,6 +56,8 @@
     [Parameter]public bool Selected{get;set;}
     [Parameter] public MallServiceCardPresentation? Service { get; set; }
     [Parameter] public EventCallback OnOpen { get; set; }
+    [Parameter] public bool PreviewOnly { get; set; }
+    [Parameter] public bool PricePending { get; set; }
     private string Symbol=>Product.CurrencyCode.ToUpperInvariant() switch {"CNY"=>"¥","USD"=>"$","EUR"=>"€","GBP"=>"£","JPY"=>"¥","HKD"=>"HK$","KRW"=>"₩",_=>""};
     private static string Remaining(DateTimeOffset target){var left=target-DateTimeOffset.UtcNow;if(left<=TimeSpan.Zero)return "正在更新";return $"{(left.Days>0?$"{left.Days}天 ":"")}{left.Hours:00}:{left.Minutes:00}:{left.Seconds:00}";}
 }

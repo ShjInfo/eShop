@@ -52,6 +52,18 @@ else
                             <p>@ShopName · @listing.Advisor（准入已核验）</p>
                             <h2>本次咨询范围</h2>
                             <p>@listing.Scope</p>
+                            @if (listing.Gallery.Length > 0)
+                            {
+                                <details>
+                                    <summary>查看商品图集</summary>
+                                    <ul class="gallery" aria-label="商品图片">
+                                        @foreach (var photo in listing.Gallery)
+                                        {
+                                            <li><img src="@photo.Source" alt="@photo.Name" /></li>
+                                        }
+                                    </ul>
+                                </details>
+                            }
                             <p class="muted">交付凭据为咨询开始、结束和实际分钟记录。</p>
                             <button @onclick="() => showChat = !showChat" aria-expanded="@showChat">和店主聊聊（模拟）</button>
                             @if (showChat)
@@ -108,7 +120,7 @@ else
                             <p class="field-note">带 * 的为必填，客户在商品列表和详情中看到这些内容。</p>
                             <label class="field">
                                 <span class="label-row"><span>商品名称<span class="req">*</span></span><span class="counter">@title.Length/60</span></span>
-                                <input id="f-title" maxlength="60" @bind="title" @bind:event="oninput" aria-invalid="@(!NameOk ? "true" : "false")" />
+                                <input @ref="titleField" id="f-title" maxlength="60" @bind="title" @bind:event="oninput" aria-invalid="@(!NameOk ? "true" : "false")" />
                             </label>
                             @if (attempted && !NameOk)
                             {
@@ -116,12 +128,46 @@ else
                             }
                             <label class="field">
                                 <span class="label-row"><span>服务范围<span class="req">*</span></span><span class="counter">@scope.Length/300</span></span>
-                                <textarea id="f-scope" maxlength="300" rows="3" @bind="scope" @bind:event="oninput" aria-invalid="@(!ScopeOk ? "true" : "false")"></textarea>
+                                <textarea @ref="scopeField" id="f-scope" maxlength="300" rows="3" @bind="scope" @bind:event="oninput" aria-invalid="@(!ScopeOk ? "true" : "false")"></textarea>
                             </label>
                             <p class="field-note">写清本次咨询解决什么、客户需要准备哪些资料。</p>
                             @if (attempted && !ScopeOk)
                             {
                                 <p class="field-error">请填写本次咨询的服务范围。</p>
+                            }
+                        </div>
+                        <div class="section">
+                            <h2>商品图集</h2>
+                            <p class="field-note">主图用于商汇方卡。可选 PNG、JPEG 或 WebP，每张不超过 2 MB，最多 @GalleryLimit 张。</p>
+                            @if (draftGallery.Count > 0)
+                            {
+                                <ul class="gallery" aria-label="商品图片">
+                                    @foreach (var photo in draftGallery)
+                                    {
+                                        <li @key="photo">
+                                            <img src="@photo.Source" alt="@photo.Name" />
+                                            <div class="gallery-actions">
+                                                @if (ReferenceEquals(draftGallery[0], photo))
+                                                {
+                                                    <span>主图</span>
+                                                }
+                                                else
+                                                {
+                                                    <button type="button" disabled="@galleryLoading" @onclick="() => SetCover(photo)" aria-label="@($"设为主图：{photo.Name}")">设为主图</button>
+                                                }
+                                                <button type="button" disabled="@galleryLoading" @onclick="() => RemovePhoto(photo)" aria-label="@($"移除图片：{photo.Name}")">移除</button>
+                                            </div>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            @if (draftGallery.Count < GalleryLimit)
+                            {
+                                <InputFile OnChange="AddPhotoAsync" accept="image/png,image/jpeg,image/webp" aria-label="添加商品图片" disabled="@galleryLoading" />
+                            }
+                            @if (galleryMessage is not null)
+                            {
+                                <p class="field-note" role="status">@galleryMessage</p>
                             }
                         </div>
                         <div class="section">
@@ -132,7 +178,7 @@ else
                                 </label>
                                 <label class="field">预约费
                                     <span class="money">
-                                        <input id="f-price" type="number" min="0.01" max="99999" step="0.01" @bind="price" aria-invalid="@(!PriceOk ? "true" : "false")" />
+                                        <input @ref="priceField" id="f-price" type="number" min="0.01" max="99999" step="0.01" @bind="price" aria-invalid="@(!PriceOk ? "true" : "false")" />
                                         <span class="unit">元</span>
                                     </span>
                                 </label>
@@ -143,7 +189,7 @@ else
                                 <p class="field-error">预约费应在 0.01–99999 元之间，最多两位小数。</p>
                             }
                             <label class="field">@AccessLabel
-                                <input id="f-access" maxlength="120" @bind="access" @bind:event="oninput" aria-invalid="@(!AccessOk ? "true" : "false")" />
+                                <input @ref="accessField" id="f-access" maxlength="120" @bind="access" @bind:event="oninput" aria-invalid="@(!AccessOk ? "true" : "false")" />
                             </label>
                             <p class="field-note">@AccessHint</p>
                             @if (attempted && !AccessOk)
@@ -155,47 +201,44 @@ else
                             <h2>预约档期</h2>
                             <div class="fields">
                                 <label class="field">时段一
-                                    <input id="f-slots" type="datetime-local" @bind="firstSlot" />
+                                    <input @ref="firstSlotField" id="f-slots" type="datetime-local" @bind="firstSlot" aria-invalid="@(!SlotsOk ? "true" : "false")" />
                                 </label>
                                 <label class="field">时段二
-                                    <input type="datetime-local" @bind="secondSlot" />
+                                    <input @ref="secondSlotField" type="datetime-local" @bind="secondSlot" aria-invalid="@(!SlotsOk ? "true" : "false")" />
                                 </label>
                             </div>
                             <p class="field-note">按北京时间填写。两个时段属于同一位咨询人员，至少相隔 30 分钟。</p>
-                            <p class="slot-preview">客户将看到：@SlotPreviewText</p>
+                            @if (SlotsOk)
+                            {
+                                <p class="slot-preview">客户将看到：@SlotPreviewText</p>
+                            }
                             @if (attempted && !SlotsOk)
                             {
-                                <p class="field-error">两个 30 分钟档期重叠了，请至少错开 30 分钟。</p>
+                                <p class="field-error">@SlotError</p>
                             }
                         </div>
                     </section>
                     <div class="rail">
                         <section class="sheet">
-                            <h2>客户看到的</h2>
-                            <div class="preview-card">
-                                <div class="preview-cover"><img src="/images/store-placeholder.svg" alt="" /></div>
-                                <div class="preview-body">
-                                    <p class="preview-title">@(NameOk ? title.Trim() : "（待填写商品名称）")</p>
-                                    <p class="preview-price">@(PriceOk ? Money(price) : "¥—")<span>/ 30 分钟</span></p>
-                                    <p class="preview-meta">@deliveryMode · 最近可约 @SlotPreviewShort</p>
-                                </div>
-                            </div>
-                            <p class="field-note">列表卡片按这些内容生成，封面在商品图集中维护。</p>
-                        </section>
-                        <section class="sheet">
                             <h2>上架核对</h2>
                             <ul class="checklist">
-                                <li class="@(NameOk ? "ok" : "todo")"><a href="#f-title">商品名称</a><span>@(NameOk ? "已填写" : "待补")</span></li>
-                                <li class="@(ScopeOk ? "ok" : "todo")"><a href="#f-scope">服务范围</a><span>@(ScopeOk ? "已填写" : "待补")</span></li>
-                                <li class="@(PriceOk ? "ok" : "todo")"><a href="#f-price">预约费</a><span>@(PriceOk ? "已填写" : "待补")</span></li>
-                                <li class="@(AccessOk ? "ok" : "todo")"><a href="#f-access">@AccessLabel</a><span>@(AccessOk ? "已填写" : "待补")</span></li>
-                                <li class="@(SlotsOk ? "ok" : "todo")"><a href="#f-slots">预约档期</a><span>@(SlotsOk ? "不重叠" : "待调整")</span></li>
+                                <li class="@(NameOk ? "ok" : "todo")"><button type="button" @onclick="async () => await titleField.FocusAsync()">商品名称</button><span>@(NameOk ? "已填写" : "待补")</span></li>
+                                <li class="@(ScopeOk ? "ok" : "todo")"><button type="button" @onclick="async () => await scopeField.FocusAsync()">服务范围</button><span>@(ScopeOk ? "已填写" : "待补")</span></li>
+                                <li class="@(PriceOk ? "ok" : "todo")"><button type="button" @onclick="async () => await priceField.FocusAsync()">预约费</button><span>@(PriceOk ? "已填写" : "待补")</span></li>
+                                <li class="@(AccessOk ? "ok" : "todo")"><button type="button" @onclick="async () => await accessField.FocusAsync()">@AccessLabel</button><span>@(AccessOk ? "已填写" : "待补")</span></li>
+                                <li class="@(SlotsOk ? "ok" : "todo")"><button type="button" @onclick="async () => await SlotField.FocusAsync()">预约档期</button><span>@(SlotsOk ? "不重叠" : "待调整")</span></li>
                             </ul>
                             <h2>人员与准入</h2>
                             <dl class="facts">
                                 <div><dt>咨询人员</dt><dd>周老师（演示）<span class="ok-badge">已核准</span></dd></div>
                                 <div><dt>单次时长</dt><dd>30 分钟</dd></div>
                             </dl>
+                        </section>
+                        <section class="sheet">
+                            <h2>商汇方卡预览</h2>
+                            <div class="preview-tile">
+                                <MallProductCard Product="@DraftCard" Service="@DraftPresentation" PreviewOnly="true" PricePending="@(!PriceOk)" />
+                            </div>
                         </section>
                         <section class="sheet">
                             <h2>成交约定</h2>
@@ -213,7 +256,7 @@ else
                     <p class="action-status @(attempted && !ReadyToPublish ? "is-error" : "")" aria-live="polite">@ActionStatus</p>
                     <div class="actions">
                         <button type="button" @onclick="CancelEdit">取消</button>
-                        <button type="button" class="primary" @onclick="Publish">模拟上架</button>
+                        <button type="button" class="primary" disabled="@galleryLoading" @onclick="PublishAsync">模拟上架</button>
                     </div>
                 </div>
                 break;
@@ -336,7 +379,11 @@ else
         "零交付全额退款。"
     ];
     private static readonly string CancellationTerms = string.Join("", CancellationRules);
-    private sealed record Listing(string Title, string Scope, string Mode, string Advisor, string Access, decimal Price, string[] Slots);
+    private sealed record Listing(string Title, string Scope, string Mode, string Advisor, string Access, decimal Price, string[] Slots)
+    {
+        public PreviewPhoto[] Gallery { get; init; } = [];
+    }
+    private sealed record PreviewPhoto(Guid Id, string Name, string Source);
     private sealed record Booking(string Number, Listing Listing, string Slot);
     private enum Screen { Catalog, Detail, Seller, Checkout, Order }
     private enum Role { Customer, Advisor, Reviewer }
@@ -349,18 +396,33 @@ else
     private Listing listing = new("30 分钟线上初询", "围绕一个主题梳理问题、说明需要准备的资料，并约定下一步。", "线上咨询", "周老师", "预约开始时在本订单内加入演示咨询。", 70.79m,
         ["12 月 8 日 10:00", "12 月 8 日 14:30"]);
     private WebMallProduct ConsultationCard => new(0,0,listing.Title,listing.Price,"CNY",false);
-    private MallServiceCardPresentation ConsultationPresentation => new("/demo/consultations?view=detail","/ 30 分钟",listing.Mode,$"最近可约 {listing.Slots[0]}");
+    private MallServiceCardPresentation ConsultationPresentation => new("/demo/consultations?view=detail", "/ 30 分钟",
+        listing.Mode, $"最近可约 {listing.Slots[0]}", listing.Gallery.FirstOrDefault()?.Source);
+    private WebMallProduct DraftCard => ConsultationCard with { Name = NameOk ? title.Trim() : "商品名称待填写", Price = price.GetValueOrDefault() };
+    private MallServiceCardPresentation DraftPresentation => ConsultationPresentation with
+    {
+        Label = deliveryMode,
+        Availability = SlotsOk ? $"最近可约 {SlotPreviewShort}" : "档期待完善",
+        CoverUrl = draftGallery.FirstOrDefault()?.Source
+    };
     private static readonly WebMallProduct RentalCard = new(0,0,"活动音响租用（示例）",300m,"CNY",false);
     private static readonly MallServiceCardPresentation RentalPresentation = new(RentalCatalogPreview.DetailUrl,"/ 2 天","设备租赁","可退押金 ¥500","/images/demo-rental-audio-kit.jpg");
     private Booking? order;
     private readonly List<string> receipts = [];
+    private const int GalleryLimit = 4;
+    private const long PreviewImageLimit = 2 * 1024 * 1024;
+    private readonly List<PreviewPhoto> draftGallery = [];
+    private string? galleryMessage;
+    private bool galleryLoading;
+    private int galleryRevision;
+    private ElementReference titleField, scopeField, priceField, accessField, firstSlotField, secondSlotField;
     private string? selectedSlot, catalogNotice;
     private bool attempted;
     private string title = "", scope = "", deliveryMode = "", access = "";
-    private decimal price, refund;
+    private decimal? price;
+    private decimal refund;
     private int minutes = 30;
-    private DateTime firstSlot = new(2026, 12, 8, 10, 0, 0);
-    private DateTime secondSlot = new(2026, 12, 8, 14, 30, 0);
+    private DateTime? firstSlot, secondSlot;
     private DateTime publishedFirst = new(2026, 12, 8, 10, 0, 0);
     private DateTime publishedSecond = new(2026, 12, 8, 14, 30, 0);
     private bool ActiveOrder => order is not null && stage is not (Stage.Completed or Stage.Refunded);
@@ -381,10 +443,14 @@ else
     private static string Money(decimal amount) => $"¥{amount:0.00}";
     private bool NameOk => !string.IsNullOrWhiteSpace(title);
     private bool ScopeOk => !string.IsNullOrWhiteSpace(scope);
-    private bool PriceOk => price is > 0 and <= 99999 && decimal.Round(price, 2) == price;
+    private bool PriceOk => price is decimal value && value is > 0 and <= 99999 && decimal.Round(value, 2) == value;
     private bool AccessOk => !string.IsNullOrWhiteSpace(access);
-    private (DateTime Early, DateTime Late) OrderedSlots => firstSlot <= secondSlot ? (firstSlot, secondSlot) : (secondSlot, firstSlot);
+    private (DateTime? Early, DateTime? Late) OrderedSlots => firstSlot <= secondSlot ? (firstSlot, secondSlot) : (secondSlot, firstSlot);
     private bool SlotsOk => OrderedSlots.Late - OrderedSlots.Early >= TimeSpan.FromMinutes(30);
+    private ElementReference SlotField => firstSlot is not null && secondSlot is null ? secondSlotField : firstSlotField;
+    private string SlotError => firstSlot is null || secondSlot is null
+        ? "请填写两个预约时段。"
+        : "两个 30 分钟档期重叠了，请至少错开 30 分钟。";
     private bool ReadyToPublish => NameOk && ScopeOk && PriceOk && AccessOk && SlotsOk;
     private int MissingCount => (NameOk ? 0 : 1) + (ScopeOk ? 0 : 1) + (PriceOk ? 0 : 1) + (AccessOk ? 0 : 1) + (SlotsOk ? 0 : 1);
     private IEnumerable<string> MissingItems
@@ -403,9 +469,8 @@ else
         ? "客户付款后在订单里看到这个地址，请写到门牌号。"
         : "客户付款后在订单里看到这条接入方式，例如咨询链接或进群说明。";
     private string AccessError => deliveryMode == "到店咨询" ? "请填写到店地址，写到门牌号。" : "请填写客户付款后看到的接入方式。";
-    private string SlotPreviewPair => $"{OrderedSlots.Early.ToString("M 月 d 日 HH:mm")}、{OrderedSlots.Late.ToString("M 月 d 日 HH:mm")}";
-    private string SlotPreviewShort => OrderedSlots.Early.ToString("M 月 d 日 HH:mm");
-    private string SlotPreviewText => $"{SlotPreviewPair}（各 30 分钟）";
+    private string SlotPreviewShort => $"{OrderedSlots.Early:M 月 d 日 HH:mm}";
+    private string SlotPreviewText => $"{SlotPreviewShort}、{OrderedSlots.Late:M 月 d 日 HH:mm}（各 30 分钟）";
     private string ActionStatus => ReadyToPublish
         ? "5 项核对已完成，上架后回到商品列表查看效果。"
         : attempted
@@ -414,7 +479,8 @@ else
     private bool IsDirty =>
         title.Trim() != listing.Title || scope.Trim() != listing.Scope || deliveryMode != listing.Mode
         || access.Trim() != listing.Access || price != listing.Price
-        || !string.Equals(SlotPreviewPair, string.Join("、", listing.Slots), StringComparison.Ordinal);
+        || OrderedSlots != ((DateTime?)publishedFirst, (DateTime?)publishedSecond)
+        || !draftGallery.SequenceEqual(listing.Gallery);
     private string StageText => stage switch
     {
         Stage.Booked => "已付款 · 待咨询",
@@ -433,6 +499,11 @@ else
     {
         (title, scope, deliveryMode, access, price) = (listing.Title, listing.Scope, listing.Mode, listing.Access, listing.Price);
         (firstSlot, secondSlot) = (publishedFirst, publishedSecond);
+        galleryRevision++;
+        galleryLoading = false;
+        galleryMessage = null;
+        draftGallery.Clear();
+        draftGallery.AddRange(listing.Gallery);
         attempted = false;
         catalogNotice = null;
         Show(Screen.Seller);
@@ -444,19 +515,78 @@ else
         Show(Screen.Catalog);
     }
 
-    private void Publish()
+    private async Task PublishAsync()
     {
+        if (galleryLoading) return;
         attempted = true;
-        if (!ReadyToPublish) return;
-        var slots = new[] { firstSlot, secondSlot }.Order().ToArray();
-        (publishedFirst, publishedSecond) = (slots[0], slots[1]);
-        listing = listing with { Title = title.Trim(), Scope = scope.Trim(), Mode = deliveryMode, Access = access.Trim(), Price = price,
-            Slots = slots.Select(date => date.ToString("M 月 d 日 HH:mm")).ToArray() };
+        if (!ReadyToPublish)
+        {
+            var invalidField = !NameOk ? titleField : !ScopeOk ? scopeField : !PriceOk ? priceField : !AccessOk ? accessField : SlotField;
+            await invalidField.FocusAsync();
+            return;
+        }
+        var slots = OrderedSlots;
+        (publishedFirst, publishedSecond) = (slots.Early!.Value, slots.Late!.Value);
+        listing = listing with { Title = title.Trim(), Scope = scope.Trim(), Mode = deliveryMode, Access = access.Trim(), Price = price!.Value,
+            Slots = [SlotPreviewShort, $"{publishedSecond:M 月 d 日 HH:mm}"], Gallery = draftGallery.ToArray() };
         selectedSlot = null;
         attempted = false;
         catalogNotice = $"已上架「{listing.Title}」，客户现在可以在商品列表里预约。";
         Show(Screen.Catalog);
     }
+
+    private async Task AddPhotoAsync(InputFileChangeEventArgs change)
+    {
+        if (galleryLoading || draftGallery.Count >= GalleryLimit) return;
+        var file = change.File;
+        if (file.Size is <= 0 or > PreviewImageLimit)
+        {
+            galleryMessage = "请选择不超过 2 MB 的图片。";
+            return;
+        }
+        var revision = galleryRevision;
+        galleryLoading = true;
+        galleryMessage = "正在读取图片…";
+        try
+        {
+            await using var stream = file.OpenReadStream(PreviewImageLimit);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            if (revision != galleryRevision || screen != Screen.Seller) return;
+            var bytes = buffer.ToArray();
+            var mediaType = GetImageMediaType(bytes);
+            if (mediaType is null)
+            {
+                galleryMessage = "请上传 PNG、JPEG 或 WebP 图片。";
+                return;
+            }
+            draftGallery.Add(new(Guid.NewGuid(), file.Name, $"data:{mediaType};base64,{Convert.ToBase64String(bytes)}"));
+            galleryMessage = null;
+        }
+        catch (IOException)
+        {
+            if (revision == galleryRevision) galleryMessage = "图片读取失败，请重新选择。";
+        }
+        finally
+        {
+            if (revision == galleryRevision) galleryLoading = false;
+        }
+    }
+
+    private static string? GetImageMediaType(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })) return "image/png";
+        if (bytes.StartsWith(new byte[] { 255, 216, 255 })) return "image/jpeg";
+        if (bytes.Length >= 16 && bytes.StartsWith("RIFF"u8) && bytes[8..].StartsWith("WEBP"u8)) return "image/webp";
+        return null;
+    }
+
+    private void SetCover(PreviewPhoto photo)
+    {
+        if (draftGallery.Remove(photo)) draftGallery.Insert(0, photo);
+    }
+
+    private void RemovePhoto(PreviewPhoto photo) => draftGallery.Remove(photo);
 
     private void BeginCheckout()
     {

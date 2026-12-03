@@ -46,3 +46,11 @@ Chrome 桌面及 390 像素移动视口实测。桌面走通模拟上架、列�
 WebApp 单元测试 179 项中 174 项通过、5 项失败，失败均为租赁模拟向 `E:\Temp` 写入时报拒绝访问，该盘当时剩余约 14MB，与本次页面改动无关，未计为通过。截图与脚本位于 Git 忽略目录 `tmp/seller-layout`：`01-seller-desktop.png`、`02-seller-invalid.png`、`03-catalog-after-publish.png`、`04-seller-mobile-top.png`、`05-seller-mobile-bottom.png`、`10-desktop-top.png`、`12-desktop-error.png`、`13-mobile-top.png`、`14-mobile-check.png`、`verify.cjs`、`wk40-web.trx`。
 
 隔离预览仍在本机 54178 运行，正式服务无需重启。真实上架、图集封面与交易接入不在本次范围，分别归 WK-20261203-21 与 WK-20261203-24。
+
+## WK-20261203-41 上架表单复评
+
+保留分段表单和吸底操作条。右栏先列上架核对与人员准入，再显示与商汇同组件的方卡。核对项直接聚焦本页对应字段。提交时聚焦首个待补项；清空价格或任一档期后，预览显示待填提示并阻止上架。
+
+在商品信息之后加入图集。隔离会话可加图、改主图和移除图片。主图同时更新编辑预览和模拟上架后的方卡，客户详情可展开其余图片。取消编辑保留已上架版本。正式商品图集与交易接入沿用独立任务管理。
+
+Chrome 桌面及 390 像素手机视口复测通过，覆盖定位字段、清空价格与档期、档期重叠、伪装图片拒绝、选主图及取消复原。商汇及模板相关定向 4 项通过。截图 `wk41-seller-desktop.png`、`wk41-seller-gallery.png`、`wk41-seller-mobile.png` 与报告 `browser-wk41.log`、`wk41-web.trx` 位于 `tmp/wk38-consultation-ui`。
