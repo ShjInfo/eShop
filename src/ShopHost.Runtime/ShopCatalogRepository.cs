@@ -211,7 +211,7 @@ public sealed partial class ShopCatalogRepository
         }
     }
 
-    private static async Task<byte[]> ReadWithLimitAsync(Stream source, CancellationToken cancellationToken)
+    internal static async Task<byte[]> ReadWithLimitAsync(Stream source, CancellationToken cancellationToken, int maximumLength=MaximumImageLength)
     {
         using var destination = new MemoryStream();
         var buffer = new byte[81920];
@@ -219,13 +219,13 @@ public sealed partial class ShopCatalogRepository
         {
             var read = await source.ReadAsync(buffer, cancellationToken);
             if (read == 0) break;
-            if (destination.Length + read > MaximumImageLength) throw new InvalidDataException("Image cannot exceed 25 MB.");
+            if (destination.Length + read > maximumLength) throw new InvalidDataException($"Image cannot exceed {maximumLength / (1024 * 1024)} MB.");
             await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
         }
         return destination.ToArray();
     }
 
-    private static string? DetectExtension(ReadOnlySpan<byte> bytes)
+    internal static string? DetectExtension(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length >= 3 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff) return "jpg";
         if (bytes.Length >= 8 && bytes[..8].SequenceEqual(new byte[] {0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a})) return "png";

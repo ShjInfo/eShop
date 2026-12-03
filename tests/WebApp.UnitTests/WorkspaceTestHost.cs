@@ -122,6 +122,8 @@ public sealed class WorkspaceBackend
     public CommerceBackend Commerce { get; } = new();
     public eShop.StoreCommerce.SaveListingEditDraft? ListingSave { get; private set; }
     private eShop.StoreCommerce.ListingEditDraft? listingDraft;
+    public eShop.StoreCommerce.ListingGallery ListingPhotos { get; private set; }=new(0,[]);
+    public eShop.StoreCommerce.ListingServiceAgreement ListingAgreement { get; private set; }=new("仓库引荐服务协议","填写服务范围、验收及退款约定。",0);
     public bool RevokeAlice { get; set; }
     public bool RevokeShop { get; set; }
     public bool IdentityUnavailable { get; set; }
@@ -186,6 +188,23 @@ public sealed class WorkspaceBackend
             new("S11",1,"房源与场地引荐","服务商品","先核对需求及报价","仓库引荐","正式签约后核验",
                 [new("base_fee","基础引荐费","money",true),new("result_fee","成交佣金","money",true)])
         });
+        if(path==listingRoot+"/galleries/template/S11")return Json(ListingPhotos);
+        if(path.StartsWith(listingRoot+"/galleries/template/S11/",StringComparison.Ordinal)&&request.Method==HttpMethod.Put
+            &&Guid.TryParse(path.Split('/').Last(),out var imageKey))
+        {
+            ListingPhotos=new(ListingPhotos.Revision+1,
+                [..ListingPhotos.Images,new(imageKey,ListingPhotos.Images.Length==0,ListingPhotos.Images.Length)]);
+            return Json(ListingPhotos);
+        }
+        if(path==listingRoot+"/service-agreements/template/S11")
+        {
+            if(request.Method==HttpMethod.Put)
+            {
+                var input=request.Content!.ReadFromJsonAsync<eShop.StoreCommerce.SaveListingServiceAgreement>().GetAwaiter().GetResult()!;
+                ListingAgreement=new(input.Title,input.Body,input.Revision+1);
+            }
+            return Json(ListingAgreement);
+        }
         if(path==listingRoot+"/drafts")return Json(new eShop.StoreCommerce.ListingEditDraftPage(listingDraft is null?[]:
             [new(listingDraft.DraftKey,listingDraft.TemplateCode,listingDraft.Title,listingDraft.Revision,listingDraft.UpdatedAt)],1,false));
         if(path.StartsWith(listingRoot+"/drafts/",StringComparison.Ordinal)&&Guid.TryParse(path.Split('/').Last(),out var listingKey))

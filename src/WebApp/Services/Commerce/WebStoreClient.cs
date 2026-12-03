@@ -93,12 +93,12 @@ public sealed partial class WebStoreClient(IHttpClientFactory clients, IHttpCont
         using var reply=await clients.CreateClient("WebCommerce").SendAsync(request,accessor.HttpContext!.RequestAborted);
         if(!reply.IsSuccessStatusCode)throw await ErrorAsync(reply,accessor.HttpContext.RequestAborted);
     }
-    private async Task<(byte[] Bytes,string Mime)> ReadMediaAsync(string path){
+    private async Task<(byte[] Bytes,string Mime)> ReadMediaAsync(string path,bool allowBmp=false){
         using var request=await RequestAsync(HttpMethod.Get,path);using var reply=await clients.CreateClient("WebCommerce").SendAsync(request,accessor.HttpContext!.RequestAborted);
         if(!reply.IsSuccessStatusCode)throw await ErrorAsync(reply,accessor.HttpContext.RequestAborted);
         var mime=reply.Content.Headers.ContentType?.MediaType;
-        if(mime is not("image/png" or "image/jpeg" or "image/webp" or "image/gif"))throw new WebWorkspaceException(HttpStatusCode.BadGateway,"图片格式暂不支持。");
-        return(await reply.Content.ReadAsByteArrayAsync(accessor.HttpContext.RequestAborted),mime);
+        if(mime is not("image/png" or "image/jpeg" or "image/webp" or "image/gif")&&!(allowBmp&&mime=="image/bmp"))throw new WebWorkspaceException(HttpStatusCode.BadGateway,"图片格式暂不支持。");
+        return(await reply.Content.ReadAsByteArrayAsync(accessor.HttpContext.RequestAborted),mime!);
     }
     public Task<eShop.ShopCards.ShopCardStyle> CardStyleAsync(int shop)=>ReadAsync<eShop.ShopCards.ShopCardStyle>($"api/shops/{shop}/map-promotion/settings/card-style");
     public Task<eShop.ShopCards.ShopCardStyle> SaveCardStyleAsync(int shop,eShop.ShopCards.ShopCardStyle style)=>WriteAsync<eShop.ShopCards.ShopCardStyle>(HttpMethod.Put,$"api/shops/{shop}/map-promotion/settings/card-style",style);

@@ -13,6 +13,8 @@ internal static class HostedListingTemplateEndpoints
     {
         var group=routes.MapGroup("/api/listing-templates").WithMetadata(new HostedManagementOperation());
         group.MapGet("",()=>Results.Ok(ListingTemplateCatalog.Templates));
+        group.MapListingGalleryRoutes();
+        group.MapListingServiceAgreementRoutes();
         group.MapGet("/drafts",async(HttpContext context,int? page,CancellationToken ct)=>
             Results.Ok(await Repository(context).ListAsync(page??1,ct)));
         group.MapGet("/drafts/{key:guid}",async(HttpContext context,Guid key,CancellationToken ct)=>
@@ -78,8 +80,15 @@ internal sealed class ShopListingDraftRepository(string connectionString)
                 AND (Title<>@title OR FieldValues<>CAST(@json AS jsonb)) RETURNING {Details}
                 """,args,tx,cancellationToken:ct));
         if(saved is not null)
+        {
+            if(input.Revision==0)
+            {
+                await ShopListingGalleryRepository.CopyTemplateAsync(db,tx,template.Code,key,ct);
+                await ShopListingServiceAgreementRepository.CopyTemplateAsync(db,tx,template,key,ct);
+            }
             await ShopAuditWriter.WriteAsync(db,tx,"ShopListingDraft",key,input.Revision==0?"Create":"Update",actor,null,
                 new{template.Code,template.Version,saved.Revision},ct);
+        }
         else
             saved=await db.QuerySingleOrDefaultAsync<DraftRow>(new CommandDefinition($"""
                 SELECT {Details} FROM dbo.ShopListingDraft

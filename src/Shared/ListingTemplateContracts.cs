@@ -7,3 +7,14 @@ public sealed record SaveListingEditDraft(string TemplateCode,int TemplateVersio
 public sealed record ListingEditDraft(Guid DraftKey,string TemplateCode,int TemplateVersion,string Title,Dictionary<string,string> Fields,long Revision,DateTime UpdatedAt,string[] MissingFields);
 public sealed record ListingEditDraftSummary(Guid DraftKey,string TemplateCode,string Title,long Revision,DateTime UpdatedAt);
 public sealed record ListingEditDraftPage(ListingEditDraftSummary[] Items,int Page,bool HasMore);
+
+public sealed record ListingGalleryImage(Guid ImageKey,bool IsPrimary,int DisplayOrder);
+public sealed record ListingGallery(long Revision,ListingGalleryImage[] Images)
+{
+    public const int ImageLimit=20;
+    public const int ImageByteLimit=10*1024*1024;
+}
+public sealed record SaveListingGallery(long Revision,Guid[] ImageKeys,Guid? PrimaryImageKey);
+
+public sealed record ListingServiceAgreement(string Title,string Body,long Revision);
+public sealed record SaveListingServiceAgreement(string Title,string Body,long Revision);

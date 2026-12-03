@@ -40,6 +40,13 @@
                 <h2>@selected.Name @if(DraftKey is not null){<span class="workspace-muted"> · 草稿</span>}</h2>
                 <p>办理方式 <strong>@selected.Mode</strong></p>
                 <p class="workspace-muted">@selected.Rule</p>
+                <nav class="operation-actions" aria-label="模板附加资料">
+                    <a class="workspace-button" href="@ExtrasUrl("gallery")">@(DraftKey is null?"编辑本店模板图集":"编辑草稿图集")</a>
+                    @if(selected.Code.StartsWith('S'))
+                    {
+                        <a class="workspace-button" href="@ExtrasUrl("agreement")">@(DraftKey is null?"编辑本店服务协议模板":"编辑草稿服务协议")</a>
+                    }
+                </nav>
                 @if(saved && error is null){<p role="status">本店草稿已保存。</p>}
                 <form method="post" @onsubmit="SaveAsync" @formname="listing-draft" class="store-form">
                     <AntiforgeryToken />
@@ -169,6 +176,10 @@
         catch(WebWorkspaceException e){error=e.Message;}
         catch(Exception e)when(e is HttpRequestException or TaskCanceledException){error="草稿保存结果尚未确认，请核对本店草稿。";}
     }
+
+    private string ExtrasUrl(string section)=>DraftKey is {} key
+        ?WebListingExtras.PageUrl("draft",key.ToString("D"),section)
+        :WebListingExtras.PageUrl("template",selected!.Code,section);
 
     private static string Purpose(string code)=>"listing-template-"+code;
     private static string DraftUrl(Guid key)=>$"{PagePath}?draft={key:D}";
