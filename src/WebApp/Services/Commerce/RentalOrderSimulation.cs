@@ -80,7 +80,7 @@ internal sealed partial class RentalSimulationStore
             var prior=await ReadAsync(key,ct);
             if(prior is not null)return RequireOwner(prior,shopId,owner);
             var order=new RentalSimulationOrder(key,shopId,owner,agreement,RentalSimulationStage.Signed,[]){Participants=Accounts};
-            if(Sandbox is not null)order=order with {SandboxPayment=new(null,DateTimeOffset.UtcNow.AddHours(1),null,null,null,null)};
+            if(Sandbox is {} sandbox)order=order with {SandboxPayment=new(null,DateTimeOffset.UtcNow.AddHours(1),null,null,null,null,sandbox.AlipayTest)};
             order=order with {Receipts=[
                 Receipt(order,"告知","留存说明已读："+signature.NoticeVersion+" · "+signature.NoticeRead,actor:owner),
                 Receipt(order,"单独同意",signature.SeparateConsent is null?"本次使用手机号核验，无刷脸同意。":"刷脸模拟单独同意 · "+signature.SeparateConsent,actor:owner),
@@ -154,7 +154,7 @@ internal sealed partial class RentalSimulationStore
             if(amount<=0)throw Rejected("此演示只办理存在可退余额的押金订单。");
             order=order with {SandboxRefund=new(Guid.NewGuid(),original,checklist,amount,null,null)};
         }
-        var channel=order.SandboxPayment is null?"模拟渠道":"沙箱渠道";
+        var channel=order.SandboxPayment is null?"模拟渠道":order.SandboxPayment.AlipayTest?"支付宝协议测试查询":"沙箱渠道";
         return Move(order,RentalSimulationStage.RefundPending,Receipt(order,"原路退款申请",
             $"在归还验收或复核完成后发起。逾期 ¥{late/100m:0.00}，损坏 ¥{damage/100m:0.00}，余额按原押金付款渠道退回，等待{channel}回执。",amount,payment.Number,actor:actor));
     }

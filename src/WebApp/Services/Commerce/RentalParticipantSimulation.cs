@@ -110,6 +110,8 @@ internal sealed partial class RentalSimulationStore
             RentalSimulationOrder updated;
             try
             {
+                if(Sandbox is {} sandbox&&order.SandboxPayment?.AlipayTest!=sandbox.AlipayTest)
+                    throw Rejected("订单付款方式与当前隔离通道不符。");
                 if(!Authorized(actor.Role,action))throw Forbidden("当前账号无权执行此操作。");
                 if(order.Receipts.Length!=revision)throw Rejected("订单已更新，请刷新后核对清单。");
                 var storedEvidence=Sandbox is not null&&evidence is not null?evidence with {Bytes=[]}:evidence;
@@ -147,7 +149,8 @@ internal sealed partial class RentalSimulationStore
         return action switch
         {
             RentalParticipantAction.Pay when order.Stage==RentalSimulationStage.Signed&&order.SandboxPayment is not null
-                =>Move(order,RentalSimulationStage.AwaitingPayment,Receipt(order,"沙箱付款请求","等待支付沙箱签名回执。",actor:subject)),
+                =>Move(order,RentalSimulationStage.AwaitingPayment,Receipt(order,"沙箱付款请求",
+                    order.SandboxPayment.AlipayTest?"等待支付宝协议测试应答。":"等待支付沙箱签名回执。",actor:subject)),
             RentalParticipantAction.Pay when order.Stage==RentalSimulationStage.Signed=>Move(order,RentalSimulationStage.Paid,
                 Receipt(order,"租金付款","模拟渠道成功回执 · 租金独立入账",order.Agreement.RentCents,actor:subject),
                 Receipt(order,"押金付款","模拟渠道成功回执 · 押金单列保管",order.Agreement.DepositCents,actor:subject)),
@@ -165,7 +168,8 @@ internal sealed partial class RentalSimulationStore
                 =>AcknowledgeRefund(order,subject),
             RentalParticipantAction.RetrySandbox when order.SandboxPayment is not null&&
                 (order.Stage==RentalSimulationStage.AwaitingPayment&&actor.Role==RentalRole.Customer
-                    ||order.Stage==RentalSimulationStage.RefundPending&&actor.Role==RentalRole.Reviewer)=>order,
+                    ||order.Stage==RentalSimulationStage.RefundPending&&actor.Role==RentalRole.Reviewer
+                    ||order.Stage==RentalSimulationStage.Closed&&order.SandboxPayment.AlipayTest&&actor.Role==RentalRole.Reviewer)=>order,
             _=>throw Rejected("当前状态不允许办理此步骤。")
         };
     }

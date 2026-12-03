@@ -16,6 +16,10 @@
     {
         <h1>@current.Agreement.Title</h1>
         <p>@current.Number · @current.Agreement.Version</p>
+        @if(current.SandboxPayment?.AlipayTest==true)
+        {
+            <p>支付宝协议测试应答 · 隔离环境</p>
+        }
         @if(actor is {} participant)
         {
             <p>当前账号 <strong>@RoleLabel(participant.Role)</strong> · @participant.Subject</p>
@@ -29,7 +33,7 @@
             }
             @if(current.Stage==RentalSimulationStage.RefundPending)
             {
-                <p role="status">原路退款申请已记录，等待@(current.SandboxPayment is null?"模拟渠道":"支付沙箱")回执。</p>
+                <p role="status">原路退款申请已记录，等待@(current.SandboxPayment?.AlipayTest==true?"支付宝协议测试结果":current.SandboxPayment is null?"模拟渠道回执":"支付沙箱回执")。</p>
             }
             @if(actor is {} account&&current.Participants is {} parties)
             {
@@ -39,14 +43,15 @@
                     <p>在沙箱完成付款后，刷新本单查看付款结果。</p>
                 }
                 @if(current.Stage is RentalSimulationStage.Signed or RentalSimulationStage.Paid or RentalSimulationStage.Delivered
-                      or RentalSimulationStage.AwaitingPayment or RentalSimulationStage.RefundPending)
+                      or RentalSimulationStage.AwaitingPayment or RentalSimulationStage.RefundPending
+                      ||current.Stage==RentalSimulationStage.Closed&&current.SandboxPayment?.AlipayTest==true&&account.Role==RentalRole.Reviewer)
                 {
                     <form method="post" action="@ParticipantUrl">
                         <AntiforgeryToken />
                         <input type="hidden" name="Revision" value="@current.Receipts.Length" />
                         @if(current.Stage==RentalSimulationStage.Signed&&account.Role==RentalRole.Customer)
                         {
-                            @ParticipantButton(RentalParticipantAction.Pay,$"{(current.SandboxPayment is null?"模拟付款":"创建沙箱付款")} {Money((long)current.Agreement.RentCents+current.Agreement.DepositCents)}")
+                            @ParticipantButton(RentalParticipantAction.Pay,$"{(current.SandboxPayment?.AlipayTest==true?"确认测试付款":current.SandboxPayment is null?"模拟付款":"创建沙箱付款")} {Money((long)current.Agreement.RentCents+current.Agreement.DepositCents)}")
                         }
                         @if(current.Stage==RentalSimulationStage.Paid&&account.Role==RentalRole.Merchant)
                         {
@@ -65,6 +70,10 @@
                              ||current.Stage==RentalSimulationStage.AwaitingPayment&&current.SandboxPayment.PayUrl is null&&account.Role==RentalRole.Customer))
                         {
                             @ParticipantButton(RentalParticipantAction.RetrySandbox,"重试发送沙箱请求")
+                        }
+                        @if(current.Stage==RentalSimulationStage.Closed&&current.SandboxPayment?.AlipayTest==true&&account.Role==RentalRole.Reviewer)
+                        {
+                            @ParticipantButton(RentalParticipantAction.RetrySandbox,"重复处理同一退款测试应答")
                         }
                     </form>
                 }

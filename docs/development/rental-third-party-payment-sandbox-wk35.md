@@ -1,12 +1,25 @@
 # WK-20261203-35 第三方支付沙箱接入与音响租赁验收计划
 
-状态为**支付宝沙箱配置已预填，待应用凭据和退款验收口径确认**。范围限第三方支付机构的沙箱和本项目的隔离环境。本项通过后提交验收记录，商品和功能先不上架。生产附件证书另见 [WK-20261203-34](work-status.md#wk-20261203-34)。已有 [MockPay 验收](rental-sandbox-wk32.md) 可作为预期结果基线。
+状态为**支付宝协议测试应答已验收，待实际渠道开通联调**。商品和功能先不上架。生产附件证书另见 [WK-20261203-34](work-status.md#wk-20261203-34)。已有 [MockPay 验收](rental-sandbox-wk32.md) 可作为预期结果基线。
+
+## 2026-12-03 支付宝协议测试应答实测
+
+按用户确认先用协议测试应答。在隔离 WebApp 的 Development 配置设置 `ServiceAgreementPreview:RentalSandbox:TestReplyProfile=AlipayBalance`，绑定本机隔离 PostgreSQL、合成店铺和三个测试账号，使用既有附件证书与密钥备份。此模式由服务端生成 `alipay_trade_query_response` 和 `alipay_trade_fastpay_refund_query_response` 测试报文，按商户订单号、原交易号、退款请求号、金额和业务状态校验并保存。它直接进入隔离订单资金状态处理，无支付宝网络请求。
+
+| 场景 | 订单 | 处理结果 | 到账凭据 |
+| --- | --- | --- | --- |
+| 正常归还 | `SIM-RENT-A7BC9C33C72B` | 双方确认归还后退 ¥500 | `SIM-RENT-A7BC9C33C72B-63efc961` |
+| 逾期及损坏争议 | `SIM-RENT-D9F1E9D1287F` | 异议后冻结 ¥500，商家单方确认与复核请求被拦截。复核前无扣费和退款申请，核定 ¥150 后退 ¥350 | `SIM-RENT-D9F1E9D1287F-e7dafcac` |
+
+两笔均使用客户、商家和复核员三个独立会话。共保存 9 份附件，验证授权读取、摘要一致、未授权及跨单下载拦截。每笔重复处理同一退款查询测试应答两次，重启隔离 WebApp 后各复测一次，订单版本与内容不变，仍各只有一条到账记录。WebApp 构建通过，租赁及模板定向测试 12 项通过。
+
+逐笔订单、交接附件、三方操作及测试应答保存在 `tmp/wk35-alipay-replies`。凭据文件为 `a7bc9c33-c72b-449f-9eac-7dc5ba2f6eb4.evidence.json` 和 `d9f1e9d1-287f-45c0-95c4-63a711760ce4.evidence.json`，同名 GUID 子目录保存合成附件。此批凭据用于验证协议形状及内部状态；支付宝真实签名、付款通知、退款查询、渠道对账及正式开通后联调继续待办。
 
 ## 支付宝沙箱评估与配置
 
 - **部分原路退款可以作为接入目标。** 电脑网站支付支持沙箱余额付款，退款按原支付交易和人民币金额办理。部分退款指定 `out_request_no`，同一笔退款查询或重试沿用原退款请求号与金额。退款查询须核对原交易、退款单号、金额以及业务状态；单纯查询成功或状态缺失时继续核实。[电脑网站支付沙箱说明](https://s.apifox.cn/apidoc/docs-site/3618910/doc-3271411) · [退款接口](https://aipay.alipay.com/docs/vibe-pay/ai-web-app-payment-qianyi/api-list/alipay-trade-refund.html) · [退款查询接口](https://aipay.alipay.com/docs/vibe-pay/ai-web-app-payment-qianyi/api-list/alipay-trade-fastpay-refund-query.html)
 - **付款通知和退款结果分别验收。** 可用支付宝付款异步通知核对重送与重复入账。官方退款完成通知对应退回银行卡的冲退结果，而电脑网站支付沙箱说明只支持余额付款。本轮无法把该银行卡通知列为两笔余额退款的验收凭据。建议分别验证付款通知再次投递，以及相同退款请求重试、重复查询和退款结果重复入账。若仍要求重放机构发出的退款通知，需确定支持该通知的沙箱产品及付款场景后另测。[电脑网站支付接入](https://s.apifox.cn/apidoc/docs-site/3618910/doc-3271411) · [退款冲退完成通知](https://s.apifox.cn/apidoc/docs-site/3618910/doc-3276277)
-- 已预填电脑网站支付、沙箱网关、CNY、RSA2、UTF-8 和付款、查询、退款接口。沙箱网关域名本机解析成功，最终地址以应用控制台为准。模板已复制到本机 Git 忽略目录 `tmp/wk35-alipay-sandbox/settings.json`，用于录入配置引用。模板和本机副本是接入准备文件，当前租赁服务仍使用 MockPay，支付宝接口及回调端点待接入。[配置模板](../../deploy/alipay-rental-sandbox.example.json) · [支付宝沙箱网关说明](https://aipay.alipay.com/article/3470)
+- 已预填电脑网站支付、沙箱网关、CNY、RSA2、UTF-8 和付款、查询、退款接口。沙箱网关域名本机解析成功，最终地址以应用控制台为准。模板已复制到本机 Git 忽略目录 `tmp/wk35-alipay-sandbox/settings.json`，用于录入配置引用。支付宝实际接口及回调端点待接入。[配置模板](../../deploy/alipay-rental-sandbox.example.json) · [支付宝沙箱网关说明](https://aipay.alipay.com/article/3470)
 
 | 需开通或填写 | 操作 |
 | --- | --- |

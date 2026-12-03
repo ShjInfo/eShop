@@ -82,11 +82,11 @@ internal static class RentalParticipantEndpoints
         http.Response.Headers.CacheControl="no-store";
         if(http.Connection.RemoteIpAddress is not {} source||!IPAddress.IsLoopback(source))return Results.NotFound();
         var store=RentalSimulationStore.Open(configuration,environment);
-        if(store?.Sandbox is not {} sandbox)return Results.NotFound();
+        if(store?.Sandbox is not {AlipayTest:false,CallbackSecret:{} secret})return Results.NotFound();
         try
         {
             var (trusted,payload,envelope)=await ShopRefundSignature.ReadCallbackAsync<T>(http.Request,
-                sandbox.CallbackSecret,domain,timestampHeader,signatureHeader,http.RequestAborted,useEnvelope:true,requireEnvelope:true);
+                secret,domain,timestampHeader,signatureHeader,http.RequestAborted,useEnvelope:true,requireEnvelope:true);
             if(!trusted||envelope is null)return Results.Unauthorized();
             if(payload is null)return Results.BadRequest();
             return await apply(store,payload,envelope);
