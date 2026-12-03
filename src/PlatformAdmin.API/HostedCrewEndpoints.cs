@@ -39,6 +39,10 @@ internal static class HostedCrewEndpoints
             var order=await shop.CheckoutCrewExtraAsync(key,buyer,subject,input,Now(c),ct);
             return Results.Ok(await HostedCheckoutPayment.StartAsync(shop,shopId,order,gateway,logger,ct));
         });
+        orders.MapPost("/check-in",async(Guid key,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} worker ? Results.Ok(new{checkedInAt=await Shop(c).StampCrewAsync(key,worker,false,Now(c),ct)}) : Results.Forbid());
+        orders.MapPost("/check-out",async(Guid key,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} worker ? Results.Ok(new{checkedOutAt=await Shop(c).StampCrewAsync(key,worker,true,Now(c),ct)}) : Results.Forbid());
         orders.MapPost("/report",async(Guid key,CrewReportInput input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} worker ? Results.Ok(await Shop(c).ReportCrewAsync(key,worker,worker,input,false,Now(c),ct)) : Results.Forbid());
         orders.MapPost("/reports/{reportKey:guid}/confirm",async(Guid key,Guid reportKey,HttpContext c,CancellationToken ct)=>

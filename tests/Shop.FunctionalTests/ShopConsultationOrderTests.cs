@@ -66,6 +66,12 @@ public sealed partial class ShopOperationsRouteTests
             await Expect(HttpMethod.Post,work+"/cancel-consultation",buyer,HttpStatusCode.Conflict);
             await Expect(HttpMethod.Post,work+"/report",worker,HttpStatusCode.Conflict,
                 new{minutes=actual,extraMinutes=0,note="预约正在进行"});
+            if(!absent)
+            {
+                await Read(HttpMethod.Post,work+"/check-in",worker);
+                clock.Set(capacity.startsAt.AddMinutes(actual));
+                await Read(HttpMethod.Post,work+"/check-out",worker);
+            }
             clock.Set(capacity.startsAt.AddMinutes(30));
             var actualReport=absent
                 ? await Read(HttpMethod.Post,$"{seller}/orders/{key}/absences/{worker}",Owner,new{note="咨询人员未到场，零交付"})

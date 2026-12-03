@@ -39,13 +39,14 @@ public sealed partial class ShopOperationsRouteTests
             var earned=workerCharge+Money(workerCharge*approvedB/maximum);
             var refund=total-earned;
             var offer=new{quoteId,category,buyer,scope=absent?"仓库短时分拣":"仓库临时装卸",startsAt=start,
-                minutesPerWorker=maximum,hourlyRate=price,workerA=a,workerB=b};
+                minutesPerWorker=maximum,hourlyRate=price,workerA=a,workerB=b,workLocation="隔离验收仓 1 号"};
             var quotePath=$"{root}/commerce/crew-quotes/{quoteId}";
             await Read(HttpMethod.Post,seller+"/quotes",Owner,offer);
             await Expect(HttpMethod.Get,quotePath,outsider,HttpStatusCode.NotFound);
             var shown=await Read(HttpMethod.Get,quotePath,buyer);
             Assert.AreEqual(total,shown.GetProperty("total").GetDecimal());
             Assert.AreEqual(maximum,shown.GetProperty("minutesPerWorker").GetInt32());
+            Assert.AreEqual(offer.workLocation,shown.GetProperty("workLocation").GetString());
             var checkout=new{requestId=orderKey,expectedTotal=total};
             await Expect(HttpMethod.Post,quotePath+"/checkout",buyer,HttpStatusCode.Conflict,checkout with{expectedTotal=total+0.01m});
             var ordered=await Read(HttpMethod.Post,quotePath+"/checkout",buyer,checkout);
@@ -69,17 +70,32 @@ public sealed partial class ShopOperationsRouteTests
                 await Expect(HttpMethod.Post,$"{root}/commerce/cleaning/{cleaningId}/checkout",buyer,HttpStatusCode.Conflict,
                     new{requestId=Guid.NewGuid(),address="隔离仓 1 号",expectedTotal=100m});
             }
+            await Expect(HttpMethod.Post,work+"/check-in",a,HttpStatusCode.Conflict);
             await pay(ordered,orderKey);
+            var reportedB=absent?0:Math.Min(maximum,approvedB+random.Next(6,26));
             clock.Set(start);
+            await Expect(HttpMethod.Post,work+"/check-in",c,HttpStatusCode.NotFound);
+            await Read(HttpMethod.Post,work+"/check-in",a);
+            await Expect(HttpMethod.Post,work+"/check-out",a,HttpStatusCode.Conflict);
+            if(!absent) await Read(HttpMethod.Post,work+"/check-in",b);
             await Expect(HttpMethod.Post,work+"/report",a,HttpStatusCode.Conflict,new{minutes=maximum,extraMinutes=0,note="未结束"});
-            clock.Set(start.AddMinutes(maximum));
+            if(!absent)
+            {
+                clock.Set(start.AddMinutes(reportedB));
+                await Read(HttpMethod.Post,work+"/check-out",b);
+            }
+            clock.Set(start.AddMinutes(maximum+1));
+            await Expect(HttpMethod.Post,work+"/report",a,HttpStatusCode.Conflict,
+                new{minutes=maximum,extraMinutes=0,note="本人仍未签退"});
+            await Read(HttpMethod.Post,work+"/check-out",a);
             await Expect(HttpMethod.Post,work+"/report",c,HttpStatusCode.NotFound,new{minutes=maximum,extraMinutes=0,note="未派工"});
             await Expect(HttpMethod.Post,work+"/report",a,HttpStatusCode.Conflict,new{minutes=maximum+1,extraMinutes=0,note="超过上限"});
             var hoursA=await Read(HttpMethod.Post,work+"/report",a,new{minutes=maximum,extraMinutes=0,note="第一位完成约定班次"});
             var reportA=hoursA.GetProperty("reportKey").GetGuid();
             await Read(HttpMethod.Post,$"{work}/reports/{reportA}/confirm",buyer);
             await Expect(HttpMethod.Post,work+"/settle",buyer,HttpStatusCode.Conflict);
-            var reportedB=absent?0:Math.Min(maximum,approvedB+random.Next(6,26));
+            await Expect(HttpMethod.Post,work+"/report",b,HttpStatusCode.Conflict,
+                new{minutes=reportedB+1,extraMinutes=0,note="超过本人签到签退分钟"});
             var hoursB=absent
                 ? await Read(HttpMethod.Post,$"{seller}/orders/{orderKey}/absences/{b}",Owner,new{note="第二位缺席，现场仅一人到岗"})
                 : await Read(HttpMethod.Post,work+"/report",b,new{minutes=reportedB,extraMinutes=0,note="第二位提交本人申报工时"});
@@ -90,6 +106,13 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(a,assignment.Single(x=>x.GetProperty("reportKey").GetGuid()==reportA).GetProperty("reportedBy").GetGuid());
             Assert.AreEqual(absent?Owner:b,assignment.Single(x=>x.GetProperty("reportKey").GetGuid()==reportB).GetProperty("reportedBy").GetGuid());
             Assert.IsTrue(assignment.All(x=>x.GetProperty("confirmedAt").ValueKind==JsonValueKind.String));
+            var firstAttendance=assignment.Single(x=>x.GetProperty("worker").GetGuid()==a);
+            var secondAttendance=assignment.Single(x=>x.GetProperty("worker").GetGuid()==b);
+            Assert.AreEqual(start,firstAttendance.GetProperty("checkedInAt").GetDateTimeOffset());
+            Assert.AreEqual(start.AddMinutes(maximum+1),firstAttendance.GetProperty("checkedOutAt").GetDateTimeOffset());
+            Assert.AreEqual(absent?JsonValueKind.Null:JsonValueKind.String,secondAttendance.GetProperty("checkedInAt").ValueKind);
+            if(!absent) Assert.AreEqual(start.AddMinutes(reportedB),secondAttendance.GetProperty("checkedOutAt").GetDateTimeOffset());
+            TestContext.WriteLine($"CREW_ATTENDANCE\t{orderKey}\t{reportA}\t{start:O}\t{start.AddMinutes(maximum+1):O}\t{reportB}\t{(absent?"—":start.ToString("O"))}\t{(absent?"—":start.AddMinutes(reportedB).ToString("O"))}");
 
             var buyerCase=$"{root}/commerce/orders/{orderKey}/dispute";
             var caseId=(await Read(HttpMethod.Post,buyerCase,buyer,new{reason=absent?"人员缺席，按实际到岗复核":"第二位实际工时与申报不同"}))
@@ -148,7 +171,7 @@ public sealed partial class ShopOperationsRouteTests
             var amount=2*Money(price*maximum/60);
             var extraAmount=Money(price*overtime/60);
             var extraEarned=Money(extraAmount*extraWorked/overtime);
-            var offer=new{quoteId,category,buyer,scope="仓库延时装卸",startsAt=start,minutesPerWorker=maximum,hourlyRate=price,workerA=a,workerB=b};
+            var offer=new{quoteId,category,buyer,scope="仓库延时装卸",startsAt=start,minutesPerWorker=maximum,hourlyRate=price,workerA=a,workerB=b,workLocation="隔离验收仓 1 号"};
             var rival=offer with{quoteId=Guid.NewGuid(),workerA=b,workerB=c};
             await Read(HttpMethod.Post,seller+"/quotes",Owner,offer);
             await Read(HttpMethod.Post,seller+"/quotes",Owner,rival);
@@ -166,9 +189,11 @@ public sealed partial class ShopOperationsRouteTests
             var work=$"{root}/commerce/crew-orders/{orderKey}";
             var management=$"{seller}/orders/{orderKey}";
             var proposal=new{worker=b,minutes=overtime,reason="客户可能需要继续装卸"};
-            clock.Set(start.AddMinutes(1));
+            clock.Set(start);
             await Expect(HttpMethod.Post,management+"/extra",Owner,HttpStatusCode.Conflict,proposal);
             await pay(await race[winner].Content.ReadFromJsonAsync<JsonElement>(Ct),orderKey);
+            await Read(HttpMethod.Post,work+"/check-in",b);
+            await Read(HttpMethod.Post,work+"/check-in",other);
             var change=await Read(HttpMethod.Post,management+"/extra",Owner,proposal);
             var extraKey=change.GetProperty("extraKey").GetGuid();
             Assert.AreEqual(extraAmount,change.GetProperty("amount").GetDecimal());
@@ -185,6 +210,10 @@ public sealed partial class ShopOperationsRouteTests
             await Read(HttpMethod.Post,seller+"/quotes",Owner,collision);
             await Expect(HttpMethod.Post,$"{root}/commerce/crew-quotes/{collision.quoteId}/checkout",buyer,HttpStatusCode.Conflict,
                 new{requestId=Guid.NewGuid(),expectedTotal=amount});
+            clock.Set(start.AddMinutes(maximum));
+            await Read(HttpMethod.Post,work+"/check-out",other);
+            clock.Set(start.AddMinutes(maximum+extraWorked));
+            await Read(HttpMethod.Post,work+"/check-out",b);
             clock.Set(start.AddMinutes(maximum+overtime));
             var reportB=(await Read(HttpMethod.Post,work+"/report",b,
                 new{minutes=maximum,extraMinutes=extraWorked,note="本人部分延时已完成"})).GetProperty("reportKey").GetGuid();

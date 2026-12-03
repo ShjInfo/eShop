@@ -47,8 +47,7 @@ public sealed partial class HostedShopCommerce
             foreach(var report in reports)
             {
                 if(report.ReportKey is not {} reportKey || !byReport.TryGetValue(reportKey,out var actual)
-                    || actual.Minutes<0 || actual.Minutes>report.Minutes || actual.ExtraMinutes<0 || actual.ExtraMinutes>report.ExtraMinutes
-                    || (actual.ExtraMinutes>0 && actual.Minutes!=order.MinutesPerWorker))
+                    || actual.Minutes<0 || actual.Minutes>report.Minutes || actual.ExtraMinutes<0 || actual.ExtraMinutes>report.ExtraMinutes)
                     throw CrewConflict("复核工时须引用本单报告且不能超过该人员申报上限。");
             }
             if(order.State!="Booked")
