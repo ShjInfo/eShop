@@ -1,9 +1,13 @@
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider Authentication
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment Environment
 
 <div class="signing-demo">
     <h2>模拟实名认证与签署</h2>
-    <p class="demo-note">此流程使用虚构会员和演示凭据。页面刷新后演示进度会清空。</p>
+    <p class="demo-note">此流程使用虚构会员和演示凭据。签署前刷新页面会重置当前步骤。</p>
+    @if(error is not null){<p role="alert">@error</p>}
     <ol class="demo-progress" aria-label="签署进度">
         <li aria-current="@(stage==Stage.Notice?"step":null)">留存说明</li>
         <li aria-current="@(stage is Stage.Method or Stage.FaceConsent or Stage.Verify?"step":null)">身份核验</li>
@@ -60,7 +64,7 @@
                 @foreach(var item in Summary){<li>@item</li>}
             </ul>
             @if(NeedsCompletion){<p class="demo-note">此草稿还有待补项。以下确认仅用于演示。</p>}
-            <button type="button" class="demo-primary" @onclick="SignAgreement">确认模拟签署本协议</button>
+            <button type="button" class="demo-primary" disabled="@saving" @onclick="SignAgreement">确认模拟签署本协议</button>
             break;
         case Stage.Complete:
             <h3 role="status">模拟签署已完成</h3>
@@ -71,7 +75,15 @@
                 <div><dt>实名认证</dt><dd>@verificationMethod · 李*（虚构） · @verified</dd></div>
                 <div><dt>确认签署</dt><dd>模拟确认 · @signed</dd></div>
             </dl>
-            <button type="button" @onclick="Reset">重新演示</button>
+            @if(order is not null)
+            {
+                <p>模拟订单 @order.Number</p>
+                <a class="agreement-button" href="@($"/demo/rental-orders/{order.Key:D}")" data-enhance-nav="false">去模拟付款</a>
+            }
+            else
+            {
+                <button type="button" @onclick="Reset">重新演示</button>
+            }
             break;
     }
 </div>
@@ -83,10 +95,20 @@
     [Parameter] public string ShopName { get; set; }="";
     [Parameter] public string[] Summary { get; set; }=[];
     [Parameter] public bool NeedsCompletion { get; set; }
+    [Parameter] public Guid RentalDraftKey { get; set; }
+    [Parameter] public int RentalShopId { get; set; }
+    [Parameter] public string? RentalOwner { get; set; }
+    [Parameter] public int RentCents { get; set; }
+    [Parameter] public int DepositCents { get; set; }
+    [Parameter] public string? AgreementText { get; set; }
     private Stage stage;
     private bool allowFace;
     private string? noticeRead,faceConsent,verified,signed;
     private string verificationMethod="";
+    private bool saving;
+    private string? error;
+    private readonly Guid attempt=Guid.NewGuid();
+    private RentalSimulationOrder? order;
 
     private void AcknowledgeNotice()
     {
@@ -118,11 +140,34 @@
         stage=Stage.Sign;
     }
 
-    private void SignAgreement()
+    private async Task SignAgreement()
     {
-        if(stage!=Stage.Sign||noticeRead is null||verified is null)return;
+        if(stage!=Stage.Sign||noticeRead is null||verified is null||saving)return;
+        saving=true;
+        error=null;
         signed=TimeLabel();
-        stage=Stage.Complete;
+        try
+        {
+            if(AgreementText is not null)
+            {
+                var state=await Authentication.GetAuthenticationStateAsync();
+                var actor=state.User.FindFirst("sub")?.Value
+                    ??state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                var store=RentalSimulationStore.Open(Configuration,Environment);
+                if(actor is null||actor!=RentalOwner||store is null||NeedsCompletion)
+                {
+                    error="当前身份或协议无法创建模拟订单，请重新打开商品详情核对。";
+                    return;
+                }
+                order=await store.CreateAsync(attempt,RentalShopId,actor,
+                    new(RentalDraftKey,AgreementTitle,AgreementVersion,AgreementText,RentCents,DepositCents),
+                    new(NoticeVersion,noticeRead,faceConsent,verificationMethod,verified,signed),CancellationToken.None);
+            }
+            stage=Stage.Complete;
+        }
+        catch(WebWorkspaceException e){error=e.Message;}
+        catch(IOException){error="模拟订单保存结果尚未确认，请重试签署。";}
+        finally{saving=false;}
     }
 
     private void Reset()

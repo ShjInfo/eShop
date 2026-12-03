@@ -1,0 +1,14 @@
+.rental-preview{max-width:960px;margin:auto;padding:0 24px 40px;color:#18342b}
+.rental-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0;border-bottom:1px solid #dfe8e3}
+.rental-bar span,.rental-muted{font-size:.85rem;color:#4c6259;overflow-wrap:anywhere}
+.rental-sheet{padding:18px;margin-block:14px;border:1px solid #dfe8e3;border-radius:12px;background:#fff}
+.rental-sheet h2{font-size:1.125rem;margin:0 0 .6em}
+.rental-sheet h3{font-size:1rem;margin:0}
+.rental-sheet p{margin:.5em 0}
+.rental-sheet form{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.agreement-button{background:#21563f;color:white;border:1px solid #21563f;border-radius:6px;padding:8px 14px;cursor:pointer}
+.agreement-button:focus-visible{outline:3px solid #477d69;outline-offset:2px}
+.rental-checks{margin:0;padding:0;list-style:none}
+.rental-checks li{padding:10px 0;border-bottom:1px solid #dfe8e3}
+.rental-checks li:last-child{border-bottom:0}
+.agreement-prose{white-space:pre-wrap;overflow-wrap:anywhere}

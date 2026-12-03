@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @layout Layout.ServiceAgreementPreviewLayout
 @inject WebWorkspaceContext Workspace
+@inject WebStoreContext Context
 @inject WebStoreClient Store
 @inject IHttpContextAccessor Http
 @inject IConfiguration Configuration
@@ -46,7 +47,7 @@
           <div class="agreement-body">
             <nav class="agreement-tabs" aria-label="服务约定章节">
                 <a href="@SectionUrl("scope")">做什么</a><a href="@SectionUrl("pricing")">怎么算</a><a href="@SectionUrl("acceptance")">怎么验收</a>
-                <a href="@SectionUrl("rules")">验收及售后规则</a><a href="@SectionUrl("supplement")">补充条款</a>
+                    <a href="@SectionUrl("rules")">验收及售后规则</a><a href="@SectionUrl("supplement")">补充条款</a>
                 @if(ShowSigningSimulation){<a href="@SectionUrl("signing")">模拟签署</a>}
             </nav>
             <div class="agreement-sheet">
@@ -81,7 +82,7 @@
                 <section class="agreement-card" id="rules">
                     <h2>@view.RuleLabel</h2><p>@view.Rule</p>
                 </section>
-                <details class="agreement-card" id="supplement" open="@(view.SupplementPrompts.Length>0)">
+                <details class="agreement-card" id="supplement" open="@(rentalTermsReady||view.SupplementPrompts.Length>0)">
                     <summary>补充条款 @if(view.SupplementPrompts.Length>0){<span class="agreement-badge">@view.SupplementPrompts.Length 项待补</span>}</summary>
                     <p><strong>@view.Supplement.Title</strong></p>
                     <p class="agreement-prose">@view.Supplement.Body</p>
@@ -95,7 +96,9 @@
             {
                 <section class="agreement-sheet agreement-signing" id="signing" aria-label="模拟实名认证与签署">
                     <ServiceAgreementSigningSimulation @key="(DraftKey,view.Version)" AgreementTitle="@view.Title" AgreementVersion="@view.Version"
-                        ShopName="@shopName" Summary="@SigningSummary(view)" NeedsCompletion="@(view.MissingFields.Length>0||view.SupplementPrompts.Length>0)" />
+                        ShopName="@shopName" Summary="@SigningSummary(view)" NeedsCompletion="@(view.MissingFields.Length>0||view.SupplementPrompts.Length>0)"
+                        RentalDraftKey="@DraftKey" RentalShopId="@rentalShopId" RentalOwner="@rentalOwner"
+                        RentCents="@rentCents" DepositCents="@depositCents" AgreementText="@(rentalTermsReady?view.CopyText:null)" />
                 </section>
             }
           </div>
@@ -125,7 +128,7 @@
                     <ul>
                         <li>双方身份、设备编号和配件</li>
                         <li>交付与归还的具体日期、时间和地点</li>
-                        <li>押金退还时限、逾期和损坏处理</li>
+                        <li>@(rentalTermsReady?"已填写押金退还、逾期和损坏条款，请核对补充条款。":"押金退还时限、逾期和损坏处理")</li>
                     </ul>
                 }
                 else
@@ -152,6 +155,9 @@
     private WebListingAgreementPreview? preview;
     private string shopName="";
     private string? error;
+    private bool rentalTermsReady;
+    private int rentalShopId,rentCents,depositCents;
+    private string? rentalOwner;
     private bool FromRentalPreview=>ShowSigningSimulation&&Entry=="rental-preview";
     private string BackUrl=>FromRentalPreview?RentalCatalogPreview.DetailUrl:$"/operations/listing-templates?draft={DraftKey:D}";
     private string SectionUrl(string section)=>$"/operations/service-agreements/preview/{DraftKey:D}{(FromRentalPreview?"?from=rental-preview":"")}#{section}";
@@ -163,6 +169,7 @@
         template=null;
         preview=null;
         error=null;
+        rentalTermsReady=false;
         var response=Http.HttpContext?.Response;
         if(response is {HasStarted:false})response.Headers.CacheControl="private, no-store";
         try
@@ -184,6 +191,17 @@
             var supplement=await Store.ListingAgreementAsync(shop.Id,"draft",DraftKey.ToString("D"));
             shopName=shop.Name;
             preview=WebListingAgreementText.Create(template,draft,supplement,shop.Name,ShowSigningSimulation);
+            if(FromRentalPreview&&RentalSimulationStore.Open(Configuration,Environment) is not null
+                &&supplement.Body==RentalSimulationTerms.Supplement
+                &&draft.Fields.GetValueOrDefault("handover")==RentalSimulationTerms.Handover
+                &&preview.MissingFields.Length==0&&preview.SupplementPrompts.Length==0
+                &&MoneyCents(draft.Fields.GetValueOrDefault("rental_fee"),out rentCents)
+                &&MoneyCents(draft.Fields.GetValueOrDefault("deposit"),out depositCents))
+            {
+                rentalShopId=shop.Id;
+                rentalOwner=Context.Account().Subject;
+                rentalTermsReady=true;
+            }
         }
         catch(WebWorkspaceException e){ShowError(e.Message,(int)e.Status);}
         catch(Exception e)when(e is HttpRequestException or TaskCanceledException)
@@ -204,4 +222,14 @@
     private static string[] SigningSummary(WebListingAgreementPreview view)=>view.Overview
         .Concat(view.Sections[0].Items)
         .Select(item=>item.Label+"　"+item.Value).ToArray();
+
+    private static bool MoneyCents(string? value,out int cents)
+    {
+        cents=0;
+        if(!decimal.TryParse(value,System.Globalization.NumberStyles.AllowDecimalPoint,
+            System.Globalization.CultureInfo.InvariantCulture,out var amount)||amount<=0||amount>int.MaxValue/100m
+            ||decimal.Truncate(amount*100)!=amount*100)return false;
+        cents=(int)(amount*100);
+        return true;
+    }
 }

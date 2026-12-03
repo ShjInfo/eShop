@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="WebApp.UnitTests" />
     <Compile Include="../Shared/ConsumptionCalendarContracts.cs" Link="Models/ConsumptionCalendarContracts.cs" />
     <Compile Include="../Shared/ContactDiscoveryContracts.cs" Link="Models/ContactDiscoveryContracts.cs" />
     <Compile Include="../Shared/LifeTipContracts.cs" Link="Models/LifeTipContracts.cs" />

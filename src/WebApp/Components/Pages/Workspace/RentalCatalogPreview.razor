@@ -85,6 +85,14 @@
             }
             <section class="rental-sheet">
                 <h2>@view.RuleLabel</h2><p>@view.Rule</p>
+                @if(view.Supplement.Body==RentalSimulationTerms.Supplement)
+                {
+                    <h3>押金、逾期和损坏</h3>
+                    @foreach(var rule in view.Supplement.Body.Split('\n'))
+                    {
+                        <p>@rule</p>
+                    }
+                }
                 @if(view.SupplementPrompts.Length>0)
                 {
                     <p class="rental-waiting">草稿还有 @view.SupplementPrompts.Length 项补充条款待完善。签署流程可模拟预览。</p>

@@ -1,0 +1,163 @@
+@page "/demo/rental-orders/{Key:guid}"
+@attribute [Authorize]
+@layout Layout.ServiceAgreementPreviewLayout
+@inject WebWorkspaceContext Workspace
+@inject WebStoreContext Context
+@inject IHttpContextAccessor Http
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment Environment
+@inject NavigationManager Navigation
+
+<PageTitle>音响租赁模拟订单 | 街商汇</PageTitle>
+<main class="rental-preview">
+    <header class="rental-bar"><a href="@RentalCatalogPreview.DetailUrl">← 返回租赁详情</a><span>隔离环境 · 模拟订单</span></header>
+    @if(error is not null){<p role="alert">@error</p>}
+    @if(order is {} current)
+    {
+        <h1>@current.Agreement.Title</h1>
+        <p>@current.Number · @current.Agreement.Version</p>
+        <section class="rental-sheet">
+            <h2>@StageLabel(current.Stage)</h2>
+            <p>租金 @Money(current.Agreement.RentCents) · 押金 @Money(current.Agreement.DepositCents)</p>
+            @if(current.Stage==RentalSimulationStage.InReview)
+            {
+                <p role="status">押金已冻结。复核完成前，后台不会发起退款或扣款。</p>
+            }
+            @if(current.Stage==RentalSimulationStage.RefundPending)
+            {
+                <p role="status">原路退款申请已记录，等待模拟渠道回执。</p>
+            }
+            @if(current.Stage!=RentalSimulationStage.Closed)
+            {
+                <form method="post" @formname="rental-simulation" @onsubmit="SubmitAsync">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="Revision" value="@current.Receipts.Length" />
+                    @switch(current.Stage)
+                    {
+                        case RentalSimulationStage.Signed:
+                            @Action(RentalSimulationAction.Pay,$"模拟付款 {Money((long)current.Agreement.RentCents+current.Agreement.DepositCents)}")
+                            break;
+                        case RentalSimulationStage.Paid:
+                            @Action(RentalSimulationAction.Deliver,"确认模拟交付交接")
+                            break;
+                        case RentalSimulationStage.Delivered:
+                            @Action(RentalSimulationAction.ReturnNormally,"模拟按时完好归还")
+                            @Action(RentalSimulationAction.ReturnWithIssue,"模拟逾期归还及损坏异议")
+                            break;
+                        case RentalSimulationStage.Returned:
+                            @if(current.ReturnedWithIssue)
+                            {
+                                @Action(RentalSimulationAction.OpenReview,"提交异议并冻结押金")
+                            }
+                            else
+                            {
+                                @Action(RentalSimulationAction.AcceptReturn,"确认归还验收并申请退押金")
+                            }
+                            break;
+                        case RentalSimulationStage.InReview:
+                            @Action(RentalSimulationAction.ResolveReview,"模拟复核并发起余额退款")
+                            break;
+                        case RentalSimulationStage.RefundPending:
+                            @Action(RentalSimulationAction.AcknowledgeRefund,"记录模拟渠道退款回执")
+                            break;
+                    }
+                </form>
+            }
+        </section>
+        <section class="rental-sheet">
+            <h2>处理凭据</h2>
+            <ol class="rental-checks">
+                @foreach(var receipt in current.Receipts)
+                {
+                    <li>
+                        <h3>@receipt.Type @if(receipt.AmountCents is {} amount){<span>· @Money(amount)</span>}</h3>
+                        <p>@receipt.Detail</p>
+                        <p class="rental-muted">@receipt.Number · 记录于 @TimeLabel(receipt.RecordedAt)</p>
+                        @if(receipt.BusinessTime is {} businessTime){<p>模拟业务时间 @TimeLabel(businessTime)</p>}
+                        @if(receipt.RelatedReceipt is {} source){<p>关联凭据 @source</p>}
+                    </li>
+                }
+            </ol>
+        </section>
+        <details class="rental-sheet">
+            <summary>查看签署时锁定的协议 @current.Agreement.Version</summary>
+            <p class="agreement-prose">@current.Agreement.Text</p>
+        </details>
+    }
+</main>
+
+@code {
+    [Parameter] public Guid Key {get;set;}
+    private RentalSimulationStore? simulation;
+    private RentalSimulationOrder? order;
+    private string? error;
+    private string owner="";
+    private int shopId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        order=null;
+        error=null;
+        if(Http.HttpContext is not {} request)return;
+        request.Response.Headers.CacheControl="private, no-store";
+        simulation=RentalSimulationStore.Open(Configuration,Environment);
+        if(simulation is null)
+        {
+            Fail(404,"未开放模拟租赁订单。");
+            return;
+        }
+        try
+        {
+            var state=await Workspace.GetAsync();
+            if(state.OperationShop is not {CanManage:true,Role:"Owner"} shop)
+            {
+                Fail(403,"仅演示店主可以办理本店模拟订单。");
+                return;
+            }
+            owner=Context.Account().Subject;
+            shopId=shop.Id;
+            order=await simulation.GetAsync(Key,shopId,owner,request.RequestAborted);
+        }
+        catch(WebWorkspaceException e){Fail((int)e.Status,e.Message);}
+        catch(Exception e)when(e is IOException or HttpRequestException){Fail(503,"暂时无法读取模拟订单。");}
+    }
+
+    private async Task SubmitAsync()
+    {
+        if(order is null||simulation is null||Http.HttpContext is not {} context)return;
+        try
+        {
+            var form=await context.Request.ReadFormAsync(context.RequestAborted);
+            if(!int.TryParse(form["Revision"],out var revision)||!Enum.TryParse<RentalSimulationAction>(form["Action"],out var action))
+            {
+                Fail(400,"无法识别模拟操作。");
+                return;
+            }
+            await simulation.ApplyAsync(Key,shopId,owner,revision,action,context.RequestAborted);
+            Navigation.NavigateTo($"/demo/rental-orders/{Key:D}",forceLoad:true);
+        }
+        catch(WebWorkspaceException e){Fail((int)e.Status,e.Message);}
+        catch(IOException){Fail(503,"模拟订单保存结果尚未确认，请刷新查看。");}
+    }
+
+    private void Fail(int status,string message)
+    {
+        error=message;
+        if(Http.HttpContext?.Response is {HasStarted:false} response)response.StatusCode=status;
+    }
+
+    private static RenderFragment Action(RentalSimulationAction action,string label)=>@<button class="agreement-button" type="submit" name="Action" value="@action">@label</button>;
+    private static string Money(long cents)=>$"¥{cents/100m:0.00}";
+    private static string TimeLabel(DateTimeOffset time)=>time.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm:ss");
+    private static string StageLabel(RentalSimulationStage stage)=>stage switch
+    {
+        RentalSimulationStage.Signed=>"已签署，待付款",
+        RentalSimulationStage.Paid=>"已付款，待交付",
+        RentalSimulationStage.Delivered=>"已交付，待归还",
+        RentalSimulationStage.Returned=>"已登记归还，待验收",
+        RentalSimulationStage.InReview=>"异议复核中",
+        RentalSimulationStage.RefundPending=>"押金退款处理中",
+        RentalSimulationStage.Closed=>"押金已原路退回",
+        _=>throw new ArgumentOutOfRangeException(nameof(stage))
+    };
+}
