@@ -1,0 +1,184 @@
+@page "/demo/training-course"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@layout Layout.ServiceAgreementPreviewLayout
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment Environment
+@inject IHttpContextAccessor Http
+
+<PageTitle>成人技能小班 | 街商汇</PageTitle>
+@if (!enabled)
+{
+    <p>未开放教培预览。</p>
+}
+else
+{
+    <div class="course-preview">
+        <header class="header"><img src="/images/logo-header.png" alt="街商汇" /><span>教培 · 成人技能</span><span class="muted environment">隔离预览</span></header>
+        <nav aria-label="预览页面">
+            <button type="button" aria-current="@Current(Screen.Seller)" @onclick="Edit">店铺上架</button>
+            <button type="button" aria-current="@Current(Screen.Catalog)" @onclick="() => Open(Screen.Catalog)">商汇列表</button>
+            <button type="button" aria-current="@Current(Screen.Detail)" @onclick="() => Open(Screen.Detail)">商品详情</button>
+        </nav>
+        @if (screen == Screen.Seller)
+        {
+            <h1>编辑成人技能小班</h1>
+            <p class="muted">S13 体验与课程场次 · @Shop</p>
+            <div class="columns">
+                <div>
+                    <section class="panel">
+                        <h2>课程内容</h2>
+                        <label>课程名称<input maxlength="60" @bind="draft.Title" @bind:event="oninput" /></label>
+                        <label>教学内容<textarea rows="2" maxlength="250" @bind="draft.Content"></textarea></label>
+                        <label>面向学员与课前准备<textarea rows="2" maxlength="200" @bind="draft.Preparation"></textarea></label>
+                        <label>更换课程封面（1 MB 以内）<InputFile OnChange="ChangeCover" accept="image/png,image/jpeg,image/webp" /></label>
+                        <img class="thumb" src="@draft.Cover" alt="当前课程封面" />
+                    </section>
+                    <section class="panel">
+                        <h2>场次、班额与收费</h2>
+                        <div class="fields">
+                            <label>开课时间（北京时间）<input type="datetime-local" @bind="draft.StartsAt" /></label>
+                            <label>报名截止（北京时间）<input type="datetime-local" @bind="draft.ClosesAt" /></label>
+                            <label>授课分钟数<input type="number" min="1" max="720" @bind="draft.Minutes" @bind:event="oninput" /></label>
+                            <label>每席费用（元）<input type="number" min="0.01" max="10000" step="0.01" @bind="draft.Price" @bind:event="oninput" /></label>
+                            <label>最低成班人数<input type="number" min="1" max="200" @bind="draft.Minimum" /></label>
+                            <label>班额上限<input type="number" min="1" max="200" @bind="draft.Capacity" /></label>
+                        </div>
+                        <label>上课地点<input maxlength="120" @bind="draft.Venue" /></label>
+                        <p class="muted">每席对应一位学员。以报名截止时的有效付费席位核对成班人数。</p>
+                    </section>
+                    <section class="panel">
+                        <h2>签到、验收与退费</h2>
+                        <label>验收项目<textarea rows="2" maxlength="240" @bind="draft.Acceptance"></textarea></label>
+                        <label>自助退费提前小时数<input type="number" min="0" max="168" @bind="draft.RefundHours" /></label>
+                        <p class="muted">未成班或机构取消，已付席位原路全退。临近开课或缺课，按已确认的报名约定及签到记录复核。</p>
+                    </section>
+                </div>
+                <aside class="panel"><h2>商汇方卡预览</h2><div class="card"><MallProductCard Product="@Card(draft)" Service="@Presentation(draft)" PreviewOnly="true" PricePending="@(!ValidPrice(draft.Price))" /></div></aside>
+            </div>
+            @if (error is not null) { <p class="message" role="alert">@error</p> }
+            <button type="button" class="primary" @onclick="Apply">应用到本次预览</button>
+        }
+        else if (screen == Screen.Catalog)
+        {
+            <h1>商汇商品列表</h1>
+            @if (applied) { <p class="message" role="status">已应用到本次预览。</p> }
+            <div class="mall-results"><div class="store-products"><MallProductCard Product="@Card(listing)" Service="@Presentation(listing)" OnOpen="() => Open(Screen.Detail)" /></div></div>
+        }
+        else
+        {
+            <h1>@listing.Title</h1><p class="muted">@Shop · 线下单场体验</p>
+            <div class="columns">
+                <div class="terms">
+                    <section class="panel">
+                        <h2>日期、班额和每席费用</h2>
+                        <p class="price"><strong>@Money(listing.Price.GetValueOrDefault())／席</strong> · 1 位学员 · @listing.Minutes 分钟</p>
+                        <p><strong>@When(listing.StartsAt, "MM月dd日 HH:mm")–@When(listing.StartsAt?.AddMinutes(listing.Minutes.GetValueOrDefault()), "HH:mm")</strong>（北京时间） · @listing.Venue</p>
+                        <p>报名截止 @When(listing.ClosesAt, "MM月dd日 HH:mm")。@listing.Minimum 位已付款学员成班，最多 @listing.Capacity 位。成班结果在报名截止后通知。</p>
+                    </section>
+                    <section class="panel">
+                        <h2>这节课包含什么</h2><p>@listing.Content</p>
+                        <p><strong>课前准备</strong>　@listing.Preparation</p>
+                        <p class="muted">费用包含本场教学、课堂练习和讲评。</p>
+                    </section>
+                    <section class="panel">
+                        <h2>到课和验收</h2>
+                        <p>每席由本人签到一次。课后核对实际授课时间及本场完成内容，有差异可提交售后。</p>
+                        <p>@listing.Acceptance</p>
+                    </section>
+                    <section class="panel">
+                        <h2>取消、未成班和缺课</h2>
+                        <ul>
+                            <li><strong>未成班或机构取消</strong>　已付席位原路全额退款。</li>
+                            <li><strong>学员主动取消</strong>　开课至少提前 @listing.RefundHours 小时可申请原路全退，本场截止 @When(listing.StartsAt?.AddHours(-listing.RefundHours.GetValueOrDefault()), "MM月dd日 HH:mm")。</li>
+                            <li><strong>临近开课或未到场</strong>　可提交售后，按报名约定与签到、授课记录复核。</li>
+                        </ul>
+                    </section>
+                </div>
+                <section class="panel"><figure><img class="cover" src="@listing.Cover" alt="成人学员使用手机练习静物摄影" /><figcaption class="muted">课程场景示意</figcaption></figure></section>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+    private const string Shop = "街商汇邻里学堂（演示）";
+    private enum Screen { Seller, Catalog, Detail }
+    private sealed record Course
+    {
+        public string Title { get; set; } = "成人手机摄影实操小班";
+        public string Content { get; set; } = "学习取景、对焦和光线，现场用手机完成一次静物拍摄，由讲师逐席点评，并提供一份练习清单。";
+        public string Preparation { get; set; } = "成人零基础可参加，自带有电且可拍照的手机。";
+        public string Venue { get; set; } = "城北邻里学堂 · 实训教室（演示）";
+        public string Acceptance { get; set; } = "学员核对构图与用光讲解、静物实拍指导及一次作品点评。";
+        public string Cover { get; set; } = "/images/demo-adult-photography-course.png";
+        public DateTime? StartsAt { get; set; } = new DateTime(2026, 12, 12, 14, 0, 0);
+        public DateTime? ClosesAt { get; set; } = new DateTime(2026, 12, 10, 19, 0, 0);
+        public int? Minutes { get; set; } = 120;
+        public decimal? Price { get; set; } = 128;
+        public int? Minimum { get; set; } = 4;
+        public int? Capacity { get; set; } = 8;
+        public int? RefundHours { get; set; } = 24;
+    }
+
+    private Course listing = new(), draft = new();
+    private Screen screen;
+    private bool enabled, applied;
+    private string? error;
+
+    protected override void OnInitialized()
+    {
+        enabled = Environment.IsDevelopment() && Configuration.GetValue<bool>("ServiceAgreementPreview:TrainingCourseEnabled");
+        if (!enabled)
+        {
+            if (Http.HttpContext?.Response is { HasStarted: false } response) response.StatusCode = 404;
+            return;
+        }
+        if (View == "seller") Edit();
+        else Open(View == "detail" ? Screen.Detail : Screen.Catalog);
+    }
+
+    private void Edit() { draft = listing with { }; Open(Screen.Seller); }
+    private void Open(Screen next) { screen = next; applied = false; error = null; }
+
+    private void Apply()
+    {
+        if (draft.StartsAt is not { } start || start < DateTime.MinValue.AddDays(7) || start > DateTime.MaxValue.AddHours(-12)
+            || draft.ClosesAt is not { } close || close >= start)
+        { error = "请填写有效的开课时间，报名截止须早于开课。"; return; }
+        if (draft.Minimum is not (> 0 and <= 200) || draft.Capacity is not (> 0 and <= 200) || draft.Minimum > draft.Capacity)
+        { error = "成班人数须在班额上限以内。"; return; }
+        if (!ValidPrice(draft.Price) || draft.Minutes is not (> 0 and <= 720) || draft.RefundHours is not (>= 0 and <= 168)
+            || new[] { draft.Title, draft.Content, draft.Venue, draft.Preparation, draft.Acceptance }.Any(string.IsNullOrWhiteSpace))
+        { error = "请核对课程内容、课时、席位费用和验收约定。"; return; }
+        listing = draft with { };
+        Open(Screen.Catalog);
+        applied = true;
+    }
+
+    private async Task ChangeCover(InputFileChangeEventArgs change)
+    {
+        const int limit = 1024 * 1024;
+        var file = change.File;
+        if (file.ContentType is not ("image/png" or "image/jpeg" or "image/webp") || file.Size > limit)
+        { error = "请选择不超过 1 MB 的 JPG、PNG 或 WebP 图片。"; return; }
+        try
+        {
+            using var buffer = new MemoryStream();
+            await using var input = file.OpenReadStream(limit);
+            await input.CopyToAsync(buffer);
+            draft.Cover = $"data:{file.ContentType};base64,{Convert.ToBase64String(buffer.ToArray())}";
+            error = null;
+        }
+        catch (IOException) { error = "图片读取失败，请重新选择。"; }
+    }
+
+    private string? Current(Screen target) => screen == target ? "page" : null;
+    private static string When(DateTime? time, string format) => time?.ToString(format, System.Globalization.CultureInfo.InvariantCulture) ?? "待填写";
+    private static bool ValidPrice(decimal? value) => value is > 0 and <= 10000 && decimal.Round(value.Value, 2) == value;
+    private static string Money(decimal amount) => $"¥{amount:0.00}";
+    private static WebMallProduct Card(Course item) => new(0, 0, item.Title, item.Price.GetValueOrDefault(), "CNY", false);
+    private static MallServiceCardPresentation Presentation(Course item) => new("/demo/training-course?view=detail", "／席", "成人技能体验",
+        $"{When(item.StartsAt, "MM/dd HH:mm")} · {item.Minutes} 分钟\n{item.Minimum} 人成班 · {item.Capacity} 席上限", item.Cover, "查看详情");
+}

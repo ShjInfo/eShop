@@ -1,0 +1,31 @@
+.course-preview { --edge:#d8e4dd; --ink:#24362e; --accent:#28604c; max-width:69rem; margin:auto; padding:1.15rem clamp(1rem,4vw,2rem) 2rem; color:var(--ink); font-size:.875rem; line-height:1.65; }
+.header, nav { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; }
+.header { padding-bottom:.75rem; border-bottom:1px solid var(--edge); }
+.header img { height:2rem; }
+.environment { margin-inline-start:auto; }
+nav { margin-block:.9rem 1.2rem; }
+h1 { font-size:1rem; font-weight:600; }
+h2 { font-size:.875rem; font-weight:650; }
+h1, h2, p, figure { margin:0 0 .6rem; }
+.muted { color:#53655c; font-size:.8125rem; }
+.columns, .fields { display:grid; align-items:start; gap:.85rem; }
+.columns { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); }
+.fields { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:0; }
+.panel { min-width:0; margin-bottom:.85rem; padding:1rem; border:1px solid var(--edge); border-radius:.65rem; background:#fff; overflow-wrap:anywhere; }
+.card { max-width:15rem; }
+label { display:grid; margin-block:.55rem; gap:.25rem; }
+input, textarea, label ::deep input { box-sizing:border-box; width:100%; min-width:0; padding:.43rem .55rem; border:1px solid #b7c8bd; border-radius:.42rem; font:inherit; }
+button { padding:.43rem .7rem; border:1px solid var(--edge); border-radius:.4rem; background:white; color:var(--ink); font:inherit; cursor:pointer; }
+.primary { color:white; background:var(--accent); border-color:var(--accent); }
+[aria-current="page"] { color:var(--accent); border-color:#a3c3b1; background:#ebf4ef; }
+.price { padding:.45rem .55rem; background:#ebf4ef; border-radius:.4rem; }
+.cover, .thumb { display:block; aspect-ratio:1; object-fit:cover; border-radius:.4rem; }
+.cover { width:100%; }
+.thumb { width:4.5rem; }
+figcaption { margin-top:.4rem; }
+.message { color:#774938; }
+ul { margin:0; padding-inline-start:1.2rem; }
+li + li { margin-block-start:.35rem; }
+
+@media (max-width:650px) { .columns { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:390px) { .fields { grid-template-columns:minmax(0,1fr); } }
