@@ -57,6 +57,7 @@
 | WK-20261203-12 | G04 阶梯价、实退和实付分摊 | 进行中，未上架 | `9936d00`。G04 两笔独立样单通过，累计 12/35。仍待 G02、G03、G05、G06、G07 及 S01–S18。[实测凭据](../reviews/WK-20261203-12-wholesale-refund-verification.md) |
 | WK-20261203-13 | G02、G03 单件购买与退货验收 | 进行中，未上架 | `e9963a7`。G02、G03 后台独立样单通过，累计 14/35。仍待 G05–G07 和 S01–S18。[实测凭据](../reviews/WK-20261203-13-unique-physical-goods-verification.md) |
 | WK-20261203-14 | G05–G07 专项实物及服务类续验 | 进行中，未上架 | `4a8c64a`。G05–G07 后台实测通过，累计 17/35。S01–S18 待逐类实测。[验收记录](../reviews/WK-20261203-14-specialized-physical-orders-verification.md) |
+| WK-20261203-15 | 商品发布到售后的随机自动化验收 | 进行中，未上架 | `63968ce`。17 类按两组种子复测，34 项通过。S01–S18 仍待服务交易验收。[验收记录](../reviews/WK-20261203-15-random-commerce-acceptance.md) |
 
 ## WK-20261201-01
 
