@@ -42,6 +42,18 @@ internal static class HostedOrderDisputeEndpoints
                 ?? throw new ShopRegistrationException("本店退款渠道暂不可用。", 503);
             return Results.Ok(await Store(context).ApproveUndeliveredRefundAsync(orderKey, person, input, gateway, ct));
         });
+        reviewers.MapPost("/return/quote", async (Guid orderKey, ReturnRefundQuoteInput input, HttpContext context,
+            PlatformAdminRepository repo, CancellationToken ct) =>
+            await ReviewerAsync(context, repo, ct) is { } person
+                ? Results.Ok(await Store(context).QuoteReturnRefundAsync(orderKey, person, input.ReturnKey, ct)) : Results.Forbid());
+        reviewers.MapPost("/return", async (Guid orderKey, ReturnRefundApproval input, HttpContext context,
+            PlatformAdminRepository repo, CancellationToken ct) =>
+        {
+            if (await ReviewerAsync(context, repo, ct) is not { } person) return Results.Forbid();
+            var gateway = HostedCheckoutPayment.BaseUrl(context)
+                ?? throw new ShopRegistrationException("本店退款渠道暂不可用。", 503);
+            return Results.Ok(await Store(context).ApproveReturnRefundAsync(orderKey, person, input, gateway, ct));
+        });
 
     }
 

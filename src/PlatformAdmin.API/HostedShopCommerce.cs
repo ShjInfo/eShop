@@ -130,7 +130,8 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
         }
         await tx.CommitAsync(ct);return cart;
     }
-    public async Task<StoreOrder> CheckoutAsync(string subject,Guid person,StoreCheckoutRequest request,CancellationToken ct)
+    public async Task<StoreOrder> CheckoutAsync(string subject,Guid person,StoreCheckoutRequest request,CancellationToken ct,
+        bool freezePaidAllocation = false)
     {
         if(request.RequestId==Guid.Empty||person==Guid.Empty||(!request.Pickup&&(request.Shipping is null||string.IsNullOrWhiteSpace(request.Shipping.Recipient)
             ||request.Shipping.Recipient.Length>100||string.IsNullOrWhiteSpace(request.Shipping.Phone)||request.Shipping.Phone.Length>50
@@ -186,6 +187,17 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
                 CASE WHEN @InventoryEnabled THEN clock_timestamp()+interval '15 minutes' END) RETURNING Id;
             """,new{request.RequestId,customer,person,number,cart.CurrencyCode,cart.Subtotal,CouponDiscount=couponDiscount+pointDiscount,Total=pricedTotal-pointDiscount,address,writeState.InventoryEnabled},tx,cancellationToken:ct));
         await SaveOrderItemsAsync(db,tx,orderId,cart.Items,writeState.InventoryEnabled,ct);
+        if (freezePaidAllocation && cart.CurrencyCode == "CNY" && decimal.Round(request.ExpectedTotal, 2) == request.ExpectedTotal)
+            await db.ExecuteAsync(new CommandDefinition("""
+                WITH weights AS (
+                    SELECT i.Id,i.LineTotal,sum(i.LineTotal) OVER() AS total,
+                        sum(i.LineTotal) OVER(ORDER BY i.Id ROWS UNBOUNDED PRECEDING) AS tail
+                    FROM dbo.ShopOrderItem i WHERE i.ShopOrderId=@orderId
+                )
+                UPDATE dbo.ShopOrderItem i SET NetPaidAllocation=round(@paid*w.tail/w.total,2)
+                    -round(@paid*(w.tail-w.LineTotal)/w.total,2)
+                FROM weights w WHERE w.Id=i.Id AND w.total>0
+                """, new { orderId, paid = request.ExpectedTotal }, tx, cancellationToken: ct));
         if(request.Pickup)
             await db.ExecuteAsync(new CommandDefinition("INSERT INTO dbo.StorePickup(OrderId,Token) VALUES(@orderId,@token)",
                 new {orderId,token=ShopPickup.Token()},tx,cancellationToken:ct));

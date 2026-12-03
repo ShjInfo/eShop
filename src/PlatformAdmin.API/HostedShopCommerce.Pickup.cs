@@ -146,7 +146,7 @@ public sealed partial class HostedShopCommerce
         try
         {
             using var response = await RefundClient.PostAsJsonAsync(new Uri(gateway, $"/api/payments/{refund.PaymentKey:D}/refunds"),
-                new { refundId = refund.RefundKey, refund.Amount }, ct);
+                new { refundId = refund.RefundKey, refund.Amount, refund.ReturnKey }, ct);
             response.EnsureSuccessStatusCode();
         }
         catch (Exception error) when (!ct.IsCancellationRequested && error is HttpRequestException or OperationCanceledException)
@@ -157,7 +157,10 @@ public sealed partial class HostedShopCommerce
 
     private sealed record PickupView(string Status,string? Code,string? Receipt);
     private sealed record PickupRefundState(long Id,int OrderStatus,int PaymentStatus,Guid? RefundKey);
-    private sealed record HostedRefundDispatch(Guid RefundKey,Guid PaymentKey,decimal Amount);
+    private sealed record HostedRefundDispatch(Guid RefundKey,Guid PaymentKey,decimal Amount)
+    {
+        public Guid? ReturnKey { get; init; }
+    }
 }
 
 public sealed partial class PlatformAdminRepository

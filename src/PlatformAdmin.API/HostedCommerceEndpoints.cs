@@ -108,7 +108,8 @@ public static class HostedCommerceEndpoints
                 throw new ShopRegistrationException("本店当前未提供自提服务。",403);
             var gateway=HostedCheckoutPayment.BaseUrl(c);
             var shop=Service(c);
-            var order=await shop.CheckoutAsync(Subject(c),person,request,ct);
+            var order=await shop.CheckoutAsync(Subject(c),person,request,ct,
+                c.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("LocalCommerce:OrderDisputesEnabled"));
             return Results.Ok(await HostedCheckoutPayment.StartAsync(shop,shopId,order,gateway,logger,ct));
         });
         cart.MapPost("/payment/{id:guid}",async(int shopId,Guid id,HttpContext c,ILogger<HostedShopCommerce> logger,CancellationToken ct)=>

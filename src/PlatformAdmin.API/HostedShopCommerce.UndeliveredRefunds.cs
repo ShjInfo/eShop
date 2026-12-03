@@ -125,21 +125,32 @@ public sealed partial class HostedShopCommerce
               AND NOT EXISTS (SELECT 1 FROM dbo.ShopRefund r WHERE r.ShopOrderId=o.Id AND r.PrepaidAmount>0)
               AND NOT EXISTS (SELECT 1 FROM dbo.StorePickup p WHERE p.OrderId=o.Id)
               AND NOT EXISTS (SELECT 1 FROM dbo.UndeliveredRefund r WHERE r.OrderId=o.Id)
+              AND NOT EXISTS (SELECT 1 FROM dbo.HostedReturnRefund r WHERE r.OrderId=o.Id)
               AND NOT EXISTS (SELECT 1 FROM dbo.OpeningOrderReview r WHERE r.ShopOrderId=o.Id AND r.Decision IN ('Ignore','AlreadyShipped'))
             """, new { orderId }, tx, cancellationToken: ct))
             ?? throw new ShopRegistrationException("此订单当前不能按未交付明细退款。", 409);
         var items = (await db.QueryAsync<UndeliveredOrderLine>(new CommandDefinition("""
-            SELECT i.Id,i.Quantity,i.LineTotal,COALESCE((SELECT sum(di.Quantity) FROM dbo.SalesDeliveryItem di
+            SELECT i.Id,i.Quantity,i.LineTotal,i.NetPaidAllocation,COALESCE((SELECT sum(di.Quantity) FROM dbo.SalesDeliveryItem di
                 JOIN dbo.SalesDelivery d ON d.Id=di.SalesDeliveryId
                 WHERE di.ShopOrderItemId=i.Id AND d.ShopOrderId=i.ShopOrderId AND d.Status=1),0) AS Delivered
             FROM dbo.ShopOrderItem i WHERE i.ShopOrderId=@orderId
             """, new { orderId }, tx, cancellationToken: ct))).ToDictionary(item => item.Id);
         var returnedWeight = 0m;
+        var snapshotAmount = 0m;
         foreach (var line in lines)
         {
             if (!items.TryGetValue(line.OrderItemId, out var item) || line.Quantity > item.Quantity - item.Delivered)
                 throw new ShopRegistrationException("退款明细不属于本单，或数量超过未交付部分。", 409);
             returnedWeight += item.LineTotal * line.Quantity / item.Quantity;
+            if (item.NetPaidAllocation is { } linePaid)
+                snapshotAmount += linePaid - decimal.Round(linePaid * (item.Quantity - line.Quantity) / item.Quantity, 2,
+                    MidpointRounding.AwayFromZero);
+        }
+        if (items.Values.All(item => item.NetPaidAllocation.HasValue))
+        {
+            if (snapshotAmount <= 0 || snapshotAmount > refundable.PrepaidAmount)
+                throw new ShopRegistrationException("所选数量的实付分摊不在剩余预收范围内。", 409);
+            return new(snapshotAmount, refundable.CurrencyCode);
         }
         var totalWeight = items.Values.Sum(item => item.LineTotal);
         if (totalWeight <= 0 || returnedWeight <= 0) throw new ShopRegistrationException("所选明细没有可退实付。", 409);
@@ -164,6 +175,6 @@ public sealed partial class HostedShopCommerce
 
     private sealed record UndeliveredPayment(string CurrencyCode, decimal ConfirmedPaidAmount, decimal RefundedAmount,
         decimal PrepaidAmount, decimal ReceivableRefunded);
-    private sealed record UndeliveredOrderLine(long Id, decimal Quantity, decimal LineTotal, decimal Delivered);
+    private sealed record UndeliveredOrderLine(long Id, decimal Quantity, decimal LineTotal, decimal? NetPaidAllocation, decimal Delivered);
     private sealed record UndeliveredRefundDispatch(Guid RefundKey, Guid PaymentKey, decimal Amount, long OrderId);
 }

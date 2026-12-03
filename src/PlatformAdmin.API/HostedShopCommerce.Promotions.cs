@@ -14,7 +14,8 @@ public sealed partial class HostedShopCommerce
     private sealed record CartCoupon(bool IsPercentage, decimal Discount);
 
     private const string BundleColumns = """
-        SELECT b.Id BundleId,b.Name BundleName,b.TotalPrice,{0} CartQuantity,
+            SELECT b.Id BundleId,b.Name BundleName,COALESCE((SELECT t.UnitPrice FROM dbo.ShopBundlePriceTier t
+                WHERE t.BundleId=b.Id AND t.MinimumQuantity<={0} ORDER BY t.MinimumQuantity DESC LIMIT 1),b.TotalPrice) TotalPrice,{0} CartQuantity,
             p.Id::int ProductId,p.Name ProductName,l.Quantity ComponentQuantity,
             FLOOR(LEAST(CASE WHEN (SELECT InventoryEnabled FROM dbo.ShopInstance WHERE Id=1)
                 THEN COALESCE((SELECT b.QuantityAvailable FROM dbo.InventoryBalance b JOIN dbo.Warehouse w ON w.Id=b.WarehouseId

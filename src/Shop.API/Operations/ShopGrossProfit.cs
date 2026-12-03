@@ -24,7 +24,7 @@ internal static class ShopGrossProfit
             ), days AS (
                 SELECT d::date AS business_day FROM generate_series(@From::timestamp,@To::timestamp,interval '1 day') d
             )
-            SELECT d.business_day AS "Day",count(DISTINCT e.OrderId) OrderCount,
+            SELECT d.business_day::timestamp AS "Day",count(DISTINCT e.OrderId) OrderCount,
                 COALESCE(sum(GREATEST(e.Revenue,0)),0) Sales,
                 COALESCE(sum(GREATEST(-e.Revenue,0)),0) Returns,
                 COALESCE(sum(e.Revenue),0) NetRevenue,

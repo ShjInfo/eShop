@@ -89,6 +89,14 @@ internal static class ShopRefunds
                 || order.OrderStatus != 2 || !mode.InventoryEnabled || request.Amount > order.PrepaidAmount))
             throw Conflict("退款金额、凭据或款项状态与未交付退款申请不符。", "undelivered_refund_mismatch");
 
+        var approvedReturn = await db.QuerySingleOrDefaultAsync<ApprovedReturnRefund>(Cmd("""
+            SELECT h.RefundKey,h.Amount,h.RequestedOnUtc,r.ReturnKey FROM dbo.HostedReturnRefund h
+            JOIN dbo.SalesReturn r ON r.Id=h.ReturnId WHERE h.OrderId=@Id AND h.AppliedOnUtc IS NULL
+            """, order, tx, ct));
+        if (approvedReturn is not null && (approvedReturn.RefundKey != request.RefundKey || approvedReturn.ReturnKey != request.ReturnKey
+                || approvedReturn.Amount != request.Amount || occurred < approvedReturn.RequestedOnUtc || order.PaidOnUtc is null))
+            throw Conflict("退款必须与已批准的原退货单及金额一致。", "approved_return_refund_mismatch");
+
         ReturnRow? saleReturn = null;
         if (request.ReturnKey is not null)
         {
@@ -170,6 +178,9 @@ internal static class ShopRefunds
                 RowVersion=RowVersion+1
             WHERE Id=@orderId;
             """, args, tx, ct));
+        if (approvedReturn is not null)
+            await db.ExecuteAsync(Cmd("UPDATE dbo.HostedReturnRefund SET AppliedOnUtc=@occurred WHERE RefundKey=@RefundKey",
+                args, tx, ct));
         await ShopOpenItems.ReverseRefundAllocationsAsync(db, tx, SystemRefundActor, request.RefundKey,
             order.Id, receivablePart, occurred, ct);
         await RefreshReceivableAsync(db, tx, order.Id, ct);
@@ -252,8 +263,10 @@ internal static class ShopRefunds
 
     private static Task<decimal> DeliveryAmountAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, CancellationToken ct) =>
         db.ExecuteScalarAsync<decimal>(Cmd("""
-            SELECT COALESCE(round(o.PayableAmount * sum(i.LineTotal * COALESCE(d.Quantity,0) / i.Quantity)
-                / NULLIF(sum(i.LineTotal),0),4),0)
+            SELECT CASE WHEN bool_and(i.NetPaidAllocation IS NOT NULL)
+                THEN COALESCE((SELECT sum(e.Revenue) FROM dbo.shop_gross_profit_events(o.Id) e WHERE e.EventKind='Delivery'),0)
+                ELSE COALESCE(round(o.PayableAmount * sum(i.LineTotal * COALESCE(d.Quantity,0) / i.Quantity)
+                    / NULLIF(sum(i.LineTotal),0),4),0) END
             FROM dbo.ShopOrder o JOIN dbo.ShopOrderItem i ON i.ShopOrderId=o.Id
             LEFT JOIN LATERAL (
                 SELECT sum(di.Quantity) Quantity FROM dbo.SalesDeliveryItem di
@@ -263,10 +276,14 @@ internal static class ShopRefunds
             WHERE o.Id=@orderId GROUP BY o.Id
             """, new { orderId }, tx, ct));
 
-    private static Task<decimal> ReturnAmountAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, long returnId, CancellationToken ct) =>
+    internal static Task<decimal> ReturnAmountAsync(NpgsqlConnection db, NpgsqlTransaction tx, long orderId, long returnId, CancellationToken ct) =>
         db.ExecuteScalarAsync<decimal>(Cmd("""
-            SELECT COALESCE(round(sum(i.LineTotal * r.Quantity/i.Quantity) *
+            SELECT CASE WHEN bool_and(i.NetPaidAllocation IS NOT NULL)
+                THEN COALESCE((SELECT -sum(e.Revenue) FROM dbo.shop_gross_profit_events(o.Id) e WHERE e.EventKind='Return'
+                    AND e.EventKey=(SELECT ReturnKey FROM dbo.SalesReturn WHERE Id=@returnId)),0)
+                ELSE COALESCE(round(sum(i.LineTotal * r.Quantity/i.Quantity) *
                 LEAST(1,o.PayableAmount / NULLIF((SELECT sum(LineTotal) FROM dbo.ShopOrderItem WHERE ShopOrderId=o.Id),0)),4),0)
+                END
             FROM dbo.SalesReturnItem r JOIN dbo.ShopOrderItem i ON i.Id=r.ShopOrderItemId
             JOIN dbo.ShopOrder o ON o.Id=i.ShopOrderId WHERE r.SalesReturnId=@returnId AND o.Id=@orderId
             GROUP BY o.Id
@@ -292,6 +309,7 @@ internal static class ShopRefunds
     private sealed record OrderRow(long Id, string CurrencyCode, decimal PayableAmount,
         decimal ConfirmedPaidAmount, decimal RefundedAmount, decimal PrepaidAmount, DateTime? PaidOnUtc, int OrderStatus, bool HasDelivery);
     private sealed record UndeliveredRefund(Guid RefundKey, decimal Amount, DateTime RequestedOnUtc);
+    private sealed record ApprovedReturnRefund(Guid RefundKey, decimal Amount, DateTime RequestedOnUtc, Guid ReturnKey);
     private sealed record ReturnRow(long Id, decimal RefundedAmount);
     private sealed record Reservation(long Id, long ProductId);
     private sealed record ReceivableOrder(Guid ShopOrderKey, Guid PlatformShopOrderKey, string CurrencyCode,
