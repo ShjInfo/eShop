@@ -1,0 +1,55 @@
+.rental-preview {
+    --rental-ink: #1b3529;
+    --rental-muted: #4f685b;
+    --rental-edge: #dce6df;
+    --rental-main: #14532d;
+    max-width: 72.5rem;
+    margin: auto;
+    padding: 0 clamp(1rem, 4vw, 2rem) 2rem;
+    color: var(--rental-ink);
+    line-height: 1.5;
+    font-size: .875rem;
+    overflow-wrap: anywhere;
+}
+.rental-preview h1 { font-size: clamp(1.4rem, 3vw, 2rem); font-weight: 600; line-height: 1.25; }
+.rental-preview h2 { font-size: 1rem; margin: 0 0 .75rem; }
+.rental-preview h3 { font-size: .875rem; margin: 0 0 .25rem; }
+.rental-preview p { margin: .375rem 0; }
+.rental-preview a { color: var(--rental-main); text-underline-offset: .1875rem; }
+.rental-bar, .rental-bar > div { display: flex; align-items: center; gap: .5rem .875rem; flex-wrap: wrap; }
+.rental-bar { justify-content: space-between; min-height: 3.5rem; margin-bottom: 1.25rem; border-bottom: 1px solid var(--rental-edge); }
+.rental-bar img { width: auto; height: 2rem; }
+.rental-bar span, .rental-muted { color: var(--rental-muted); }
+.rental-list { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%, 17rem),19.5rem)); gap: 1rem; }
+.rental-list-card, .rental-detail, .rental-sheet { border: 1px solid var(--rental-edge); border-radius: .875rem; background: #fff; }
+.rental-list-card { overflow: hidden; }
+.rental-list-main { display: block; text-decoration: none; }
+.rental-list-main > img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #eaf0ea; }
+.rental-list-main:hover .rental-details-link { text-decoration: underline; }
+.rental-card-content { padding: .875rem 1rem 1rem; }
+.rental-card-content h2 { margin: .375rem 0 .5rem; }
+.rental-category { display: inline-flex; padding: .125rem .5rem; border-radius: .3125rem; color: #285540; background: #e8f2eb; font-size: .75rem; }
+.rental-price strong { font-size: 1.375rem; }
+.rental-price span, .rental-price-box small { font-size: .8125rem; font-weight: 400; }
+.rental-details-link { display: inline-block; margin-top: .375rem; font-weight: 600; }
+.rental-detail { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); overflow: hidden; margin: .875rem 0; }
+.rental-detail figure { margin: 0; align-self: start; position: relative; }
+.rental-detail figure img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #eaf0ea; }
+.rental-detail figcaption { position: absolute; inset: auto auto .625rem .625rem; padding: .2rem .5rem; border-radius: .375rem; background: #fff; color: var(--rental-muted); font-size: .75rem; }
+.rental-detail-content, .rental-sheet { padding: clamp(1rem, 3vw, 1.5rem); }
+.rental-detail-content h1 { margin: .375rem 0; }
+.rental-price-box { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; padding: .75rem; margin: .75rem 0; border-radius: .5rem; background: #f0f6f2; }
+.rental-price-box div { display: grid; gap: .1875rem; }
+.rental-price-box strong { font-size: 1.25rem; }
+.rental-continue { display: inline-flex; align-items: center; min-height: 2.5rem; margin-top: .75rem; padding: .375rem .875rem; background: var(--rental-main); border-radius: .5rem; color: #fff !important; text-decoration: none; }
+.rental-sheet { margin-top: .875rem; }
+.rental-facts { margin: 0; }
+.rental-facts > div { display: grid; grid-template-columns: minmax(5.5rem, 1fr) minmax(0, 3fr); gap: .25rem .75rem; padding: .4375rem 0; border-bottom: 1px solid var(--rental-edge); }
+.rental-facts dt { font-weight: 600; }
+.rental-facts dd { margin: 0; white-space: pre-wrap; }
+.rental-checks { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .625rem; padding: 0; list-style: none; }
+.rental-checks li { padding: .75rem; border-radius: .5rem; background: #f1f6f2; }
+.rental-waiting { color: #785018; }
+@media (max-width: 46rem) {
+    .rental-detail, .rental-checks { grid-template-columns: 1fr; }
+}

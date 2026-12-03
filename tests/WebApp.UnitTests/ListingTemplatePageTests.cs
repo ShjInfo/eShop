@@ -110,5 +110,9 @@ public sealed class ListingTemplatePageTests
         Assert.Contains("name=\"Field.deposit\"",page);
         Assert.Contains("按编号核对实物和归还状态",page);
         Assert.Contains("保存服务约定草稿",page);
+
+        using var unconfigured=await browser.GetAsync("/demo/rentals/audio");
+        Assert.AreEqual(HttpStatusCode.NotFound,unconfigured.StatusCode);
+        Assert.DoesNotContain("查看并模拟确认租赁约定",await unconfigured.Content.ReadAsStringAsync());
     }
 }

@@ -1,0 +1,153 @@
+@page "/demo/rentals"
+@page "/demo/rentals/{Item}"
+@attribute [Authorize]
+@layout Layout.ServiceAgreementPreviewLayout
+@inject WebWorkspaceContext Workspace
+@inject WebStoreClient Store
+@inject IHttpContextAccessor Http
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment Environment
+
+<PageTitle>@(Item is null?"租赁商品预览":preview?.Title??"租赁详情预览") | 街商汇</PageTitle>
+<div class="rental-preview">
+    <header class="rental-bar">
+        <div><img src="/images/logo-header.png" alt="街商汇" /><span>商汇 / 租赁商品</span></div>
+        <span>顾客视角 · 本机演示</span>
+    </header>
+    @if(error is not null){<p role="alert">@error</p>}
+    @if(preview is {} view)
+    {
+        @if(Item is null)
+        {
+            <h1>租赁商品</h1>
+            <div class="rental-list">
+                <article class="rental-list-card">
+                    <a class="rental-list-main" href="@DetailUrl" aria-label="查看活动音响租赁详情">
+                        <img src="@ImageUrl" alt="示意图：音响一台、麦克风两支及电源线" />
+                        <div class="rental-card-content">
+                            <span class="rental-category">设备租赁</span>
+                            <h2>@view.Title</h2>
+                            <p class="rental-price"><strong>@Rent</strong> <span>/ @Duration</span></p>
+                            <p>可退押金 @Deposit</p>
+                            <p class="rental-muted">@shopName · 先核对租用安排</p>
+                            <span class="rental-details-link">查看租赁详情 →</span>
+                        </div>
+                    </a>
+                </article>
+            </div>
+        }
+        else
+        {
+            <nav aria-label="租赁商品导航"><a href="@ListUrl">← 返回租赁商品列表</a></nav>
+            <section class="rental-detail" aria-label="租赁商品摘要">
+                <figure>
+                    <img src="@ImageUrl" alt="音响一台、麦克风两支及电源线的组合示意图" />
+                    <figcaption>设备示意图</figcaption>
+                </figure>
+                <div class="rental-detail-content">
+                    <span class="rental-category">设备租赁</span>
+                    <h1>@view.Title</h1>
+                    <p class="rental-muted">服务店铺 · @shopName</p>
+                    <div class="rental-price-box">
+                        <div><span>约定租期租金</span><strong>@Rent <small>/ @Duration</small></strong></div>
+                        <div><span>可退押金</span><strong>@Deposit</strong></div>
+                    </div>
+                    <dl class="rental-facts">
+                        @foreach(var item in view.Overview.Where(item=>item.Key is null))
+                        {
+                            <div><dt>@item.Label</dt><dd>@item.Value</dd></div>
+                        }
+                    </dl>
+                    <a class="rental-continue" href="@AgreementUrl">查看并模拟确认租赁约定</a>
+                    <p class="rental-muted">演示使用虚构数据，无真实下单及扣款。</p>
+                </div>
+            </section>
+            @foreach(var section in view.Sections.Where(section=>section.Title!="怎么算"))
+            {
+                <section class="rental-sheet">
+                    <h2>@section.Title</h2>
+                    <dl class="rental-facts">
+                        @foreach(var item in section.Items)
+                        {
+                            <div><dt>@item.Label</dt><dd>@item.Value</dd></div>
+                        }
+                    </dl>
+                    @if(section.Checks.Length>0)
+                    {
+                        <ul class="rental-checks">
+                            @foreach(var check in section.Checks)
+                            {
+                                <li><h3>@check.Title</h3><p>@check.Measure</p><p class="rental-muted">凭据 · @check.Evidence</p></li>
+                            }
+                        </ul>
+                    }
+                </section>
+            }
+            <section class="rental-sheet">
+                <h2>@view.RuleLabel</h2><p>@view.Rule</p>
+                @if(view.SupplementPrompts.Length>0)
+                {
+                    <p class="rental-waiting">草稿还有 @view.SupplementPrompts.Length 项补充条款待完善。签署流程可模拟预览。</p>
+                }
+                <a href="@AgreementUrl">查看完整约定与补充条款 →</a>
+            </section>
+        }
+    }
+</div>
+
+@code {
+    public const string ListUrl="/demo/rentals";
+    public const string DetailUrl=ListUrl+"/audio";
+    private const string ImageUrl="/images/demo-rental-audio-kit.jpg";
+    [Parameter] public string? Item {get;set;}
+    private WebListingAgreementPreview? preview;
+    private Guid sampleKey;
+    private string? error;
+    private string shopName="";
+    private string AgreementUrl=>$"/operations/service-agreements/preview/{sampleKey:D}?from=rental-preview";
+    private string Rent=>Summary("rental_fee");
+    private string Deposit=>Summary("deposit");
+    private string Duration=>Summary("rental_days");
+    private string Summary(string key)=>preview!.Overview.Single(item=>item.Key==key).Value;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        preview=null;
+        error=null;
+        var response=Http.HttpContext?.Response;
+        if(response is {HasStarted:false})response.Headers.CacheControl="private, no-store";
+        if(!Environment.IsDevelopment()||Item is not (null or "audio")||
+            !Guid.TryParse(Configuration["ServiceAgreementPreview:SigningSimulationDraft"],out sampleKey))
+        {
+            Fail(404,"未开放此租赁商品预览。");
+            return;
+        }
+        try
+        {
+            var state=await Workspace.GetAsync();
+            if(state.OperationShop is not {CanManage:true,Role:"Owner"} shop)
+            {
+                Fail(403,"仅本店店主可查看此租赁演示。");
+                return;
+            }
+            var draft=await Store.ListingDraftAsync(shop.Id,sampleKey);
+            var template=(await Store.ListingTemplatesAsync(shop.Id)).SingleOrDefault(t=>t.Code==draft.TemplateCode);
+            if(template is not {Code:"S25",Agreement:not null})
+            {
+                Fail(404,"未找到租赁商品样例。");
+                return;
+            }
+            var supplement=await Store.ListingAgreementAsync(shop.Id,"draft",sampleKey.ToString("D"));
+            shopName=shop.Name;
+            preview=WebListingAgreementText.Create(template,draft,supplement,shop.Name,showSampleCurrency:true);
+        }
+        catch(WebWorkspaceException e){Fail((int)e.Status,e.Message);}
+        catch(Exception e)when(e is HttpRequestException or TaskCanceledException){Fail(503,"暂时无法打开租赁商品预览。");}
+
+        void Fail(int status,string message)
+        {
+            error=message;
+            if(response is {HasStarted:false})response.StatusCode=status;
+        }
+    }
+}

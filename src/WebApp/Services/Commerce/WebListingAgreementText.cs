@@ -75,14 +75,14 @@ internal static class WebListingAgreementText
                 &&issue.Length>3&&returned.Length>3
                 ?[new("交付",issue[3..].Trim()),new("归还",returned[3..].Trim())]
                 :[new("交付与归还",handover??"待填写")];
-            return [new("约定租期",days is null?"待填写":$"{days} 天"),
-                new("租期租金",ReadValue("rental_fee")??"待填写"),
-                new("可退押金",ReadValue("deposit")??"待填写"),..timing];
+            return [new("约定租期",days is null?"待填写":$"{days} 天","rental_days"),
+                new("租期租金",ReadValue("rental_fee")??"待填写","rental_fee"),
+                new("可退押金",ReadValue("deposit")??"待填写","deposit"),..timing];
         }
     }
 }
 
-internal sealed record WebListingAgreementItem(string Label,string Value);
+internal sealed record WebListingAgreementItem(string Label,string Value,string? Key=null);
 internal sealed record WebListingAgreementSection(string Title,WebListingAgreementItem[] Items)
 {
     public WebListingAgreementCheck[] Checks { get; init; }=[];

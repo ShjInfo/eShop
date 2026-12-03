@@ -12,7 +12,7 @@
   <div class="agreement-screen">
     <div class="agreement-bar">
         <div><img src="/images/logo-header.png" alt="街商汇" /> <span>服务约定预览</span></div>
-        <div><span>@shopName</span><a class="agreement-button" href="@BackUrl">返回编辑</a></div>
+        <div><span>@shopName</span><a class="agreement-button" href="@BackUrl">@(FromRentalPreview?"返回租赁详情":"返回编辑")</a></div>
     </div>
     @if(error is not null)
     {
@@ -147,12 +147,14 @@
 @code {
     private static readonly string[] SectionIds=["scope","pricing","acceptance"];
     [Parameter] public Guid DraftKey { get; set; }
+    [SupplyParameterFromQuery(Name="from")] public string? Entry { get; set; }
     private ListingEditTemplate? template;
     private WebListingAgreementPreview? preview;
     private string shopName="";
     private string? error;
-    private string BackUrl=>$"/operations/listing-templates?draft={DraftKey:D}";
-    private string SectionUrl(string section)=>$"/operations/service-agreements/preview/{DraftKey:D}#{section}";
+    private bool FromRentalPreview=>ShowSigningSimulation&&Entry=="rental-preview";
+    private string BackUrl=>FromRentalPreview?RentalCatalogPreview.DetailUrl:$"/operations/listing-templates?draft={DraftKey:D}";
+    private string SectionUrl(string section)=>$"/operations/service-agreements/preview/{DraftKey:D}{(FromRentalPreview?"?from=rental-preview":"")}#{section}";
     private bool ShowSigningSimulation=>Environment.IsDevelopment()&&template?.Code=="S25"&&
         Guid.TryParse(Configuration["ServiceAgreementPreview:SigningSimulationDraft"],out var sample)&&sample==DraftKey;
 
