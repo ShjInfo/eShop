@@ -1,5 +1,7 @@
 using System.Security.Claims;
 using eShop.WebApp.Components;
+using eShop.WebApp.Services.Commerce;
+using eShop.WebApp.Services.Workspace;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
@@ -10,6 +12,7 @@ if (!Uri.TryCreate(System.Environment.GetEnvironmentVariable("REPAIR_FIXTURE_WEB
 
 var bootstrap = System.Environment.GetEnvironmentVariable("REPAIR_FIXTURE_BOOTSTRAP")
     ?? throw new InvalidOperationException("The repair browser fixture requires a one-run login key.");
+var listingWorkspace = System.Environment.GetEnvironmentVariable("LISTING_FIXTURE_WORKSPACE") == "1";
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
     ApplicationName = typeof(App).Assembly.GetName().Name,
@@ -30,7 +33,19 @@ builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
     ["ServiceAgreementPreview:HousingReferralShopId"] = "1"
 });
 builder.AddWebWorkspaceServices();
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie();
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
+{
+    if (!listingWorkspace) return;
+    options.Events.OnValidatePrincipal = context =>
+    {
+        if (context.Principal?.FindFirst("sub")?.Value == "merchant")
+            context.HttpContext.Items[WebSessionEvents.AccountKey] = new WebAccount("merchant", Guid.Parse("9a559aee-014d-44e4-bc4d-2d063ec672aa"),
+                ["Registered"], ["shops"], true);
+        return Task.CompletedTask;
+    };
+});
+if (listingWorkspace)
+    builder.Services.AddHttpClient("WebPlatform").ConfigurePrimaryHttpMessageHandler(() => new ListingFixtureDirectory());
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
@@ -40,6 +55,7 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
+if (listingWorkspace) app.MapListingExtras();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 app.MapGet("/fixture/ready", () => Results.Ok());
 app.MapPost("/fixture/session", async (HttpContext http, FixtureLogin input) =>
@@ -52,10 +68,32 @@ app.MapPost("/fixture/session", async (HttpContext http, FixtureLogin input) =>
     var properties = new AuthenticationProperties();
     properties.StoreTokens([new AuthenticationToken { Name = "access_token", Value = token }]);
     await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
-        new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, input.Role)], CookieAuthenticationDefaults.AuthenticationScheme)),
+        new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, input.Role), new Claim("sub", input.Role)], CookieAuthenticationDefaults.AuthenticationScheme)),
         properties);
     return Results.NoContent();
 });
 app.Run();
 
 internal sealed record FixtureLogin(string Role, string Key);
+
+// Only the directory is synthetic here. Gallery and draft calls still go to the hosted shop fixture.
+internal sealed class ListingFixtureDirectory : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var path = request.RequestUri!.AbsolutePath;
+        var reply = path switch
+        {
+            "/api/shops/directory" => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = System.Net.Http.Json.JsonContent.Create(new[] { new WebShop(1, "隔离成人技能店", "教培", "隔离场地", true, Role: "Owner") })
+            },
+            "/api/community-captains/access" => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = System.Net.Http.Json.JsonContent.Create(new WebMaintenanceAccess(false, false))
+            },
+            _ => new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)
+        };
+        return Task.FromResult(reply);
+    }
+}

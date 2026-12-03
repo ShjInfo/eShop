@@ -96,7 +96,7 @@ public sealed partial class ShopOperationsRouteTests
     }
 
     private async Task<string> RunCommerceBrowserAsync(HttpClient api, Dictionary<string, RepairBrowserActor> actors,
-        string script, Dictionary<string, string> inputs, Action<string>? poll = null)
+        string script, Dictionary<string, string> inputs, Action<string>? poll = null, bool listingWorkspace = false)
     {
         var web = FreeLoopbackUri();
         var bootstrap = Guid.NewGuid().ToString("N");
@@ -110,6 +110,7 @@ public sealed partial class ShopOperationsRouteTests
         webStart.Environment["REPAIR_FIXTURE_API"] = api.BaseAddress!.AbsoluteUri;
         webStart.Environment["REPAIR_FIXTURE_WEB"] = web.AbsoluteUri;
         webStart.Environment["REPAIR_FIXTURE_BOOTSTRAP"] = bootstrap;
+        if (listingWorkspace) webStart.Environment["LISTING_FIXTURE_WORKSPACE"] = "1";
         foreach (var actor in actors) webStart.Environment["REPAIR_FIXTURE_TOKEN_" + actor.Key] = actor.Value.Token;
         using var webProcess = Process.Start(webStart)!;
         try
