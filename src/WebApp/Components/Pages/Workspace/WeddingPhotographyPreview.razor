@@ -1,0 +1,250 @@
+@page "/demo/wedding-photography"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@layout Layout.ServiceAgreementPreviewLayout
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment Environment
+@inject IHttpContextAccessor Http
+
+<PageTitle>婚礼跟拍 | 街商汇</PageTitle>
+@if (!enabled)
+{
+    <p>未开放婚礼摄影预览。</p>
+}
+else
+{
+    <div class="wedding-preview">
+        <header class="header"><img src="/images/logo-header.png" alt="街商汇" /><span>礼艺服务 · 婚礼跟拍</span><span class="quiet environment">隔离预览</span></header>
+        <nav aria-label="预览页面">
+            <button type="button" aria-current="@Current(ViewPage.Seller)" @onclick="Edit">店铺上架</button>
+            <button type="button" aria-current="@Current(ViewPage.Catalog)" @onclick="() => Open(ViewPage.Catalog)">商汇列表</button>
+            <button type="button" aria-current="@Current(ViewPage.Detail)" @onclick="() => Open(ViewPage.Detail)">商品详情</button>
+        </nav>
+        @if (page == ViewPage.Seller)
+        {
+            <h1>编辑婚礼跟拍套餐</h1>
+            <p class="quiet">S17 摄影摄像 · @Shop</p>
+            <div class="columns">
+                <div>
+                    <section class="panel">
+                        <h2>套餐范围</h2>
+                        <label>套餐名称<input maxlength="60" @bind="draft.Title" @bind:event="oninput" /></label>
+                        <label>拍摄环节及场地<textarea rows="2" maxlength="200" @bind="draft.Scope"></textarea></label>
+                        <p class="quiet">1 名摄影师。具体开拍、结束时间和必拍清单随本单确认。</p>
+                        <div class="fields">
+                            <label>套餐拍摄分钟<input type="number" min="1" max="1440" @bind="draft.Minutes" @bind:event="oninput" /></label>
+                            <label>拍摄单价（元／分钟）<input type="number" min="0.01" max="10000" step="0.01" @bind="draft.CoverageRate" @bind:event="oninput" /></label>
+                            <label>精修成片（张）<input type="number" min="1" max="5000" @bind="draft.Photos" @bind:event="oninput" /></label>
+                            <label>精修单价（元／张）<input type="number" min="0.01" max="10000" step="0.01" @bind="draft.PhotoRate" @bind:event="oninput" /></label>
+                        </div>
+                        <label>套餐不含项目<input maxlength="120" @bind="draft.Exclusions" /></label>
+                        <label>示例图集 · 可添加图片和更换封面<InputFile OnChange="AddPhotos" accept="image/jpeg,image/png,image/webp" multiple /></label>
+                        <div class="gallery">
+                            @foreach (var index in Enumerable.Range(0, draft.Gallery.Count))
+                            {
+                                <button class="thumb" type="button" aria-pressed="@(draft.Cover == index ? "true" : "false")" @onclick="() => draft.Cover = index"><img src="@draft.Gallery[index]" alt="@($"作品图 {index + 1}")" /><span>@(draft.Cover == index ? "封面" : "设为封面")</span></button>
+                            }
+                        </div>
+                    </section>
+                    <section class="panel">
+                        <h2>超时确认与计量</h2>
+                        <label>超时单价（元／分钟）<input type="number" min="0.01" max="10000" step="0.01" @bind="draft.OvertimeRate" /></label>
+                        <p>@OvertimeAgreement</p>
+                    </section>
+                    <section class="panel">
+                        <h2>交付时间和验收标准</h2>
+                        <p class="quiet">两批交付都从拍摄结束次日起算，先发照片计入套餐总张数。</p>
+                        <div class="fields">
+                            <label>先发精修（张）<input type="number" min="1" max="5000" @bind="draft.EarlyPhotos" /></label>
+                            <label>先发期限（自然日）<input type="number" min="1" max="180" @bind="draft.EarlyDays" /></label>
+                            <label>全部交付期限（自然日）<input type="number" min="1" max="180" @bind="draft.FinalDays" /></label>
+                            <label>照片长边至少（像素）<input type="number" min="1" max="20000" @bind="draft.ImageSize" /></label>
+                        </div>
+                        <label>应覆盖的关键画面<textarea rows="2" maxlength="200" @bind="draft.Acceptance"></textarea></label>
+                        <p>通过本单私密链接交付 JPG 和交付清单。客户收到成片后核对张数、文件和关键画面。@DisputeAgreement</p>
+                    </section>
+                </div>
+                <aside>
+                    <section class="panel">
+                        <h2>套餐计价</h2>
+                        @if (draft.HasPrice) { @Prices(draft) }
+                        else { <p class="quiet">填好拍摄分钟、精修张数和对应单价后显示合计。</p> }
+                    </section>
+                    <section class="panel"><h2>商汇方卡预览</h2><div class="card-preview"><MallProductCard Product="@Card(draft)" Service="@Presentation(draft)" PreviewOnly="true" PricePending="@(!draft.HasPrice)" /></div></section>
+                </aside>
+            </div>
+            @if (error is not null) { <p role="alert" class="message">@error</p> }
+            <button type="button" class="primary" @onclick="Apply">应用到本次预览</button>
+        }
+        else if (page == ViewPage.Catalog)
+        {
+            <h1>商汇商品列表</h1>
+            @if (applied) { <p class="message" role="status">已应用到本次预览。</p> }
+            <div class="mall-results"><div class="store-products"><MallProductCard Product="@Card(listing)" Service="@Presentation(listing)" OnOpen="() => Open(ViewPage.Detail)" /></div></div>
+        }
+        else
+        {
+            <h1>@listing.Title</h1>
+            <p class="quiet">@Shop · 具体档期、场地及必拍清单随本单确认</p>
+            <div class="columns detail">
+                <div class="terms">
+                    <section class="panel">
+                        <h2>套餐包含什么</h2>
+                        @Prices(listing)
+                        <p>1 名摄影师。@listing.Scope</p>
+                        <p class="quiet">套餐不含 @listing.Exclusions。</p>
+                    </section>
+                    <section class="panel">
+                        <h2>超时怎么计费</h2>
+                        <p><strong>@Money(listing.OvertimeRate.GetValueOrDefault())／分钟</strong>。例如客户同意延时最多 30 分钟，实际确认拍了 20 分钟，只计 @Money(listing.OvertimeRate.GetValueOrDefault() * 20)。</p>
+                        <p>@OvertimeAgreement</p>
+                    </section>
+                    <section class="panel">
+                        <h2>照片何时交付</h2>
+                        <p>拍摄结束次日为第 1 天，<strong>@listing.EarlyDays 个自然日内先发 @listing.EarlyPhotos 张</strong>，<strong>@listing.FinalDays 个自然日内交齐 @listing.Photos 张</strong>。先发照片包含在总张数内。</p>
+                        <p>通过本单私密下载链接交付 JPG 和对应文件清单。未经客户授权，店铺不得将交付照片用于公开案例。</p>
+                    </section>
+                    <section class="panel">
+                        <h2>怎么验收</h2>
+                        <ul>
+                            <li>现场拍摄。双方核对开始与结束时间，确认已拍环节和约定的延时。</li>
+                            <li>照片交付。按清单核对 @listing.Photos 张不重复精修 JPG，文件能打开，长边至少 @listing.ImageSize 像素，覆盖 @listing.Acceptance。</li>
+                            <li>@DisputeAgreement</li>
+                        </ul>
+                    </section>
+                </div>
+                <section class="panel visual">
+                    <figure><img class="cover" src="@listing.Gallery[activePhoto]" alt="婚礼仪式与摄影师跟拍示意" /><figcaption class="quiet">婚礼跟拍作品示意</figcaption></figure>
+                    @if (listing.Gallery.Count > 1)
+                    {
+                        <div class="gallery">
+                            @foreach (var index in Enumerable.Range(0, listing.Gallery.Count))
+                            { <button type="button" class="thumb" aria-pressed="@(activePhoto == index ? "true" : "false")" @onclick="() => activePhoto = index"><img src="@listing.Gallery[index]" alt="@($"查看作品图 {index + 1}")" /></button> }
+                        </div>
+                    }
+                </section>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+    private const string Route = "/demo/wedding-photography";
+    private const string Shop = "晴日婚礼影像（演示）";
+    private const string SampleImage = "/images/demo-wedding-photography.png";
+    private const string OvertimeAgreement = "先确认延时单价和分钟上限，再继续拍摄。按双方确认的实际完整分钟计，不足一分钟免计。未经确认或超过上限的部分不计费。";
+    private const string DisputeAgreement = "客户可按文件编号提交缺件、损坏或画面异议，店铺按原约定补交或修正。争议项先暂停验收，待双方核对或平台复核。";
+    private enum ViewPage { Seller, Catalog, Detail }
+
+    private sealed record Package
+    {
+        public string Title { get; set; } = "婚礼跟拍 · 单摄影师套餐";
+        public string Scope { get; set; } = "在约定场地跟拍接亲、仪式、合影与宴席。";
+        public string Exclusions { get; set; } = "视频、RAW 源文件及纸质相册";
+        public int? Minutes { get; set; } = 480;
+        public decimal? CoverageRate { get; set; } = 4;
+        public int? Photos { get; set; } = 40;
+        public decimal? PhotoRate { get; set; } = 19;
+        public decimal? OvertimeRate { get; set; } = 4;
+        public int? EarlyPhotos { get; set; } = 10;
+        public int? EarlyDays { get; set; } = 7;
+        public int? FinalDays { get; set; } = 15;
+        public int? ImageSize { get; set; } = 3000;
+        public string Acceptance { get; set; } = "仪式交换戒指、新人合影和双方约定的家人合影";
+        public List<string> Gallery { get; init; } = [SampleImage];
+        public int Cover { get; set; }
+        public bool HasPrice => Minutes is > 0 and <= 1440 && Photos is > 0 and <= 5000 && ValidRate(CoverageRate) && ValidRate(PhotoRate);
+        public decimal Total => Minutes.GetValueOrDefault() * CoverageRate.GetValueOrDefault() + Photos.GetValueOrDefault() * PhotoRate.GetValueOrDefault();
+    }
+
+    private Package listing = new(), draft = new();
+    private ViewPage page;
+    private int activePhoto;
+    private bool enabled, applied;
+    private string? error;
+
+    protected override void OnInitialized()
+    {
+        enabled = Environment.IsDevelopment() && Configuration.GetValue<bool>("ServiceAgreementPreview:WeddingPhotographyEnabled");
+        if (!enabled)
+        {
+            if (Http.HttpContext?.Response is { HasStarted: false } response) response.StatusCode = 404;
+            return;
+        }
+        if (View == "seller") Edit();
+        else Open(View == "detail" ? ViewPage.Detail : ViewPage.Catalog);
+    }
+
+    private void Edit() { draft = listing with { Gallery = [.. listing.Gallery] }; Open(ViewPage.Seller); }
+
+    private void Open(ViewPage target)
+    {
+        page = target;
+        activePhoto = listing.Cover;
+        applied = false;
+        error = null;
+    }
+
+    private void Apply()
+    {
+        if (!draft.HasPrice || !ValidRate(draft.OvertimeRate) || draft.EarlyPhotos is not > 0 || draft.EarlyPhotos >= draft.Photos ||
+            draft.EarlyDays is not (> 0 and <= 180) || draft.FinalDays is not (> 0 and <= 180) || draft.FinalDays <= draft.EarlyDays ||
+            draft.ImageSize is not (> 0 and <= 20000) || new[] { draft.Title, draft.Scope, draft.Exclusions, draft.Acceptance }.Any(string.IsNullOrWhiteSpace))
+        {
+            error = "请核对套餐、超时单价和交付标准。先发张数须少于总张数，先发期限须早于全部交付期限。";
+            return;
+        }
+        listing = draft with { Gallery = [.. draft.Gallery] };
+        Open(ViewPage.Catalog);
+        applied = true;
+    }
+
+    private async Task AddPhotos(InputFileChangeEventArgs upload)
+    {
+        const int maximumBytes = 1024 * 1024;
+        const int size = 4;
+        if (upload.FileCount > size - draft.Gallery.Count)
+        {
+            error = "图集最多保留 4 张图片。";
+            return;
+        }
+        var chosen = upload.GetMultipleFiles(size);
+        if (chosen.Any(file => file.Size > maximumBytes || file.ContentType is not ("image/jpeg" or "image/png" or "image/webp")))
+        {
+            error = "请使用单张不超过 1 MB 的 JPG、PNG 或 WebP 图片。";
+            return;
+        }
+        var photos = new List<string>();
+        try
+        {
+            foreach (var file in chosen)
+            {
+                using var buffer = new MemoryStream();
+                await using var stream = file.OpenReadStream(maximumBytes);
+                await stream.CopyToAsync(buffer);
+                photos.Add($"data:{file.ContentType};base64,{Convert.ToBase64String(buffer.ToArray())}");
+            }
+        }
+        catch (IOException)
+        {
+            error = "图片读取失败，请重新选择。";
+            return;
+        }
+        draft.Gallery.AddRange(photos);
+        error = null;
+    }
+
+    private RenderFragment Prices(Package item) => @<dl class="price-lines">
+        <div><dt>现场跟拍</dt><dd>@item.Minutes 分钟 × @Money(item.CoverageRate.GetValueOrDefault())／分钟</dd></div>
+        <div><dt>精修成片</dt><dd>@item.Photos 张 × @Money(item.PhotoRate.GetValueOrDefault())／张</dd></div>
+        <div class="total"><dt>套餐合计</dt><dd><strong>@Money(item.Total)</strong></dd></div>
+    </dl>;
+
+    private string? Current(ViewPage target) => target == page ? "page" : null;
+    private static bool ValidRate(decimal? amount) => amount is > 0 and <= 10000 && decimal.Round(amount.Value, 2) == amount;
+    private static string Money(decimal amount) => $"¥{amount:0.00}";
+    private static WebMallProduct Card(Package item) => new(0, 0, item.Title, item.Total, "CNY", false);
+    private static MallServiceCardPresentation Presentation(Package item) => new(Route + "?view=detail", "／套", "婚礼摄影",
+        item.HasPrice ? $"1 名摄影师 · {item.Minutes} 分钟\n{item.Photos} 张精修 JPG" : "套餐明细待填写", item.Gallery[item.Cover], "查看详情");
+}
