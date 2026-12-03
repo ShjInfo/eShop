@@ -38,7 +38,7 @@ public static class WebListingExtras
             async(string kind,string id,string action,HttpContext http,IAntiforgery anti,WebWorkspaceContext workspace,
                 WebStoreContext context,WebStoreForms forms,WebStoreClient store)=>
         {
-            if(action is not ("upload" or "gallery" or "agreement"))return Results.NotFound();
+            if(action is not ("upload" or "sample" or "gallery" or "agreement"))return Results.NotFound();
             try
             {
                 await anti.ValidateRequestAsync(http);
@@ -54,6 +54,8 @@ public static class WebListingExtras
                     await file.CopyToAsync(buffer,http.RequestAborted);
                     await store.UploadListingPhotoAsync(scope.ShopId,kind,id,intent.OrderId,intent.Revision,buffer.ToArray());
                 }
+                else if(action=="sample")
+                    await store.AddListingSampleAsync(scope.ShopId,kind,id,intent.OrderId,intent.Revision);
                 else if(action=="gallery")
                 {
                     var current=await store.ListingGalleryAsync(scope.ShopId,kind,id);

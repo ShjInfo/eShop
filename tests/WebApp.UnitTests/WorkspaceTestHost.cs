@@ -126,6 +126,7 @@ public sealed class WorkspaceBackend
     private eShop.StoreCommerce.ListingEditDraft? listingDraft;
     public eShop.StoreCommerce.ListingEditDraft? RentalSampleDraft {get;init;}
     public eShop.StoreCommerce.ListingGallery ListingPhotos { get; private set; }=new(0,[]);
+    public static readonly Guid ListingSampleKey=new("abc44ded-eaa4-4c16-ad26-2377e8bb5511");
     public eShop.StoreCommerce.ListingServiceAgreement ListingAgreement { get; private set; }=new("仓库引荐服务协议","填写服务范围、验收及退款约定。",0);
     public bool RevokeAlice { get; set; }
     public bool RevokeShop { get; set; }
@@ -217,7 +218,15 @@ public sealed class WorkspaceBackend
                 Agreement=new(["scope"],["rental_fee","deposit"],[],[new("return","租物归还","按编号核对实物和归还状态")])
             }
         });
-        if(path==listingRoot+"/galleries/template/S11")return Json(ListingPhotos);
+        if(path==listingRoot+"/galleries/template/S11")
+            return Json(ListingPhotos with { Samples=[new(ListingSampleKey,"住宅租房中介","/images/demo-housing-referral.png")] });
+        if(path==listingRoot+$"/galleries/template/S11/samples/{ListingSampleKey:D}"&&request.Method==HttpMethod.Post)
+        {
+            if(!ListingPhotos.Images.Any(image=>image.ImageKey==ListingSampleKey))
+                ListingPhotos=new(ListingPhotos.Revision+1,
+                    [..ListingPhotos.Images,new(ListingSampleKey,ListingPhotos.Images.Length==0,ListingPhotos.Images.Length)]);
+            return Json(ListingPhotos);
+        }
         if(path.StartsWith(listingRoot+"/galleries/template/S11/",StringComparison.Ordinal)&&request.Method==HttpMethod.Put
             &&Guid.TryParse(path.Split('/').Last(),out var imageKey))
         {

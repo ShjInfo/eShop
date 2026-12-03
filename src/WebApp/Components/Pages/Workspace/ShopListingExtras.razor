@@ -30,9 +30,10 @@
                         <div class="shop-gallery">
                             @foreach(var image in gallery.Images)
                             {
+                                var source=gallery.Samples.FirstOrDefault(sample=>sample.ImageKey==image.ImageKey);
                                 <fieldset>
-                                    <legend>第 @(image.DisplayOrder+1) 张</legend>
-                                    <img src="@WebListingExtras.ImageUrl(Kind,Id,image.ImageKey)" alt="第 @(image.DisplayOrder+1) 张图片" loading="lazy" />
+                                    <legend>第 @(image.DisplayOrder+1) 张@(source is not null?" · 模板示例":"")</legend>
+                                    <img src="@WebListingExtras.ImageUrl(Kind,Id,image.ImageKey)" alt="@(source?.Name ?? $"第 {image.DisplayOrder+1} 张图片")" loading="lazy" />
                                     <label><input type="radio" name="Primary" value="@image.ImageKey.ToString("D")" checked="@image.IsPrimary" /> 主图</label>
                                     <label>排序<input type="number" name="@($"Order.{image.ImageKey:D}")" value="@(image.DisplayOrder+1)" min="1" max="@ListingGallery.ImageLimit" /></label>
                                     <label><input type="checkbox" name="Remove" value="@image.ImageKey.ToString("D")" /> 移除</label>
@@ -51,6 +52,31 @@
                         <p class="workspace-muted">最多 20 张，每张不超过 10 MB。</p>
                         <button type="submit" class="workspace-button">上传图片</button>
                     </form>
+                }
+                @if(gallery.Samples.Length>0)
+                {
+                    <h2>模板示例图</h2>
+                    <p class="workspace-muted">按本店实际服务选用。添加后可在上方设为主图或移除。</p>
+                    @if(gallery.Images.Length>=ListingGallery.ImageLimit){<p class="workspace-muted">图集已满，移除图片后可添加示例图。</p>}
+                    <div class="shop-gallery">
+                        @foreach(var sample in gallery.Samples)
+                        {
+                            <fieldset>
+                                <legend>@sample.Name</legend>
+                                <img src="@sample.PreviewUrl" alt="@($"{sample.Name}示例图")" loading="lazy" />
+                                @if(gallery.Images.Any(image=>image.ImageKey==sample.ImageKey))
+                                { <p class="workspace-muted">已添加</p> }
+                                else if(gallery.Images.Length<ListingGallery.ImageLimit)
+                                {
+                                    <form action="@SaveUrl("sample")" method="post" data-enhance="false">
+                                        <AntiforgeryToken />
+                                        <input type="hidden" name="Token" value="@Token("sample",gallery.Revision,sample.ImageKey)" />
+                                        <button type="submit" class="workspace-button">添加到图集</button>
+                                    </form>
+                                }
+                            </fieldset>
+                        }
+                    </div>
                 }
             }
             @if(agreement is not null)

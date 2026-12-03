@@ -14,6 +14,9 @@ public sealed partial class WebStoreClient
     public Task<ListingGallery> SaveListingGalleryAsync(int shop,string kind,string id,SaveListingGallery input)=>
         WriteAsync<ListingGallery>(HttpMethod.Put,ListingExtrasPath(shop,"galleries",kind,id),input);
 
+    public Task<ListingGallery> AddListingSampleAsync(int shop,string kind,string id,Guid image,long revision)=>
+        WriteAsync<ListingGallery>(HttpMethod.Post,$"{ListingExtrasPath(shop,"galleries",kind,id)}/samples/{image:D}?revision={revision}",null);
+
     public async Task UploadListingPhotoAsync(int shop,string kind,string id,Guid key,long revision,byte[] bytes)
     {
         using var request=await RequestAsync(HttpMethod.Put,$"{ListingExtrasPath(shop,"galleries",kind,id)}/{key:D}?revision={revision}");

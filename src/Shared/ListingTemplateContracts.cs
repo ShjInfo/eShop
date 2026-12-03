@@ -19,10 +19,12 @@ public sealed record ListingEditDraftSummary(Guid DraftKey,string TemplateCode,s
 public sealed record ListingEditDraftPage(ListingEditDraftSummary[] Items,int Page,bool HasMore);
 
 public sealed record ListingGalleryImage(Guid ImageKey,bool IsPrimary,int DisplayOrder);
+public sealed record ListingGallerySample(Guid ImageKey,string Name,string PreviewUrl);
 public sealed record ListingGallery(long Revision,ListingGalleryImage[] Images)
 {
     public const int ImageLimit=20;
     public const int ImageByteLimit=10*1024*1024;
+    public ListingGallerySample[] Samples { get; init; } = [];
 }
 public sealed record SaveListingGallery(long Revision,Guid[] ImageKeys,Guid? PrimaryImageKey);
 

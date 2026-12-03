@@ -49,15 +49,45 @@ public sealed class ListingExtrasPageTests
         var page=WebUtility.HtmlDecode(await revised.Content.ReadAsStringAsync());
         Assert.Contains(host.Backend.ListingAgreement.Body,page);
         Assert.Contains("平台交易规则",page);
+    }
 
-        static async Task<(string Token,string Anti)> Form(HttpResponseMessage response,string action)
+    [TestMethod]
+    public async Task OwnerCanChooseASampleWithoutAutomaticallyChangingTheGallery()
+    {
+        await using var host=await WorkspaceTestHost.StartAsync();
+        using var browser=host.Browser();
+        using var login=await browser.GetAsync("/__test/signin/alice");
+        const string gallery="/operations/listing-extras/template/S11/gallery";
+        const string action="/operations/listing-extras/template/S11/save/sample";
+        using var shown=await browser.GetAsync(gallery);
+        var html=WebUtility.HtmlDecode(await shown.Content.ReadAsStringAsync());
+        Assert.Contains("模板示例图",html);
+        Assert.Contains("/images/demo-housing-referral.png",html);
+        Assert.IsEmpty(host.Backend.ListingPhotos.Images);
+        var selection=await Form(shown,action);
+        using var added=await browser.SendAsync(new(HttpMethod.Post,"https://web.test"+action)
         {
-            Assert.AreEqual(HttpStatusCode.OK,response.StatusCode);
-            var html=WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
-            var form=Regex.Matches(html,"<form\\b[^>]*>.*?</form>",RegexOptions.Singleline)
-                .Select(x=>x.Value).Single(x=>x.Contains($"action=\"{action}\"",StringComparison.Ordinal));
-            string Field(string name)=>Regex.Match(form,$"name=\"{name}\"[^>]*value=\"([^\"]*)\"").Groups[1].Value;
-            return (Field("Token"),Field("__RequestVerificationToken"));
-        }
+            Content=new FormUrlEncodedContent(new Dictionary<string,string>
+            {
+                ["Token"]=selection.Token,["__RequestVerificationToken"]=selection.Anti
+            })
+        });
+        Assert.AreEqual(HttpStatusCode.Redirect,added.StatusCode);
+        Assert.AreEqual(WorkspaceBackend.ListingSampleKey,host.Backend.ListingPhotos.Images.Single().ImageKey);
+        using var reopened=await browser.GetAsync(added.Headers.Location!.ToString());
+        var updated=WebUtility.HtmlDecode(await reopened.Content.ReadAsStringAsync());
+        Assert.Contains("已添加",updated);
+        Assert.Contains("保存图集",updated);
+        Assert.DoesNotContain("添加到图集",updated);
+    }
+
+    private static async Task<(string Token,string Anti)> Form(HttpResponseMessage response,string action)
+    {
+        Assert.AreEqual(HttpStatusCode.OK,response.StatusCode);
+        var html=WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        var form=Regex.Matches(html,"<form\\b[^>]*>.*?</form>",RegexOptions.Singleline)
+            .Select(x=>x.Value).Single(x=>x.Contains($"action=\"{action}\"",StringComparison.Ordinal));
+        string Field(string name)=>Regex.Match(form,$"name=\"{name}\"[^>]*value=\"([^\"]*)\"").Groups[1].Value;
+        return (Field("Token"),Field("__RequestVerificationToken"));
     }
 }

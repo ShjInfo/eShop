@@ -27,6 +27,11 @@ internal static class HostedListingGalleryEndpoints
             catch(InvalidDataException){return Results.BadRequest("每张图片最多 10 MB。");}
             return Results.Ok(await Repo(context).UploadAsync(kind,id,key,revision,actor,content,ct));
         }).WithMetadata(new RequestSizeLimitAttribute(ListingGallery.ImageByteLimit));
+        routes.MapPost("/samples/{key:guid}",async(string kind,string id,Guid key,long revision,HttpContext context,CancellationToken ct)=>
+        {
+            var actor=Actor(context);
+            return actor==Guid.Empty?Results.Forbid():Results.Ok(await Repo(context).AddSampleAsync(kind,id,key,revision,actor,ct));
+        });
         routes.MapPut("",async(string kind,string id,SaveListingGallery input,HttpContext context,CancellationToken ct)=>
         {
             var actor=Actor(context);
@@ -46,14 +51,15 @@ internal sealed class ShopListingGalleryRepository(string connectionString)
     public async Task<ListingGallery> ReadAsync(string kind,string id,CancellationToken ct)
     {
         await using var db=await OpenAsync(ct);
-        var scope=await ResolveAsync(db,null,kind,id,ct);
-        return await ReadAsync(db,null,scope,ct);
+        var (scope,code)=await ResolveAsync(db,null,kind,id,ct);
+        var gallery=await ReadAsync(db,null,scope,ct);
+        return gallery with { Samples=ListingGallerySampleCatalog.Describe(code) };
     }
 
     public async Task<GalleryAsset?> ReadImageAsync(string kind,string id,Guid key,CancellationToken ct)
     {
         await using var db=await OpenAsync(ct);
-        var scope=await ResolveAsync(db,null,kind,id,ct);
+        var (scope,_)=await ResolveAsync(db,null,kind,id,ct);
         return await db.QuerySingleOrDefaultAsync<GalleryAsset>(new CommandDefinition("""
             SELECT a.MimeType,a.Content FROM dbo.ShopListingGalleryItem i
             JOIN dbo.ShopListingGalleryAsset a ON a.ImageKey=i.ImageKey
@@ -61,43 +67,52 @@ internal sealed class ShopListingGalleryRepository(string connectionString)
             """,new{scope,key},cancellationToken:ct));
     }
 
-    public async Task<ListingGallery> UploadAsync(string kind,string id,Guid key,long revision,Guid actor,byte[] content,CancellationToken ct)
+    public Task<ListingGallery> UploadAsync(string kind,string id,Guid key,long revision,Guid actor,byte[] content,CancellationToken ct)
     {
         if(key==Guid.Empty||content.Length==0||content.Length>ListingGallery.ImageByteLimit)
             throw Invalid("请选择不超过 10 MB 的有效图片。");
+        if(ListingGallerySampleCatalog.IsReserved(key))throw Invalid("请通过模板示例图添加该图片。");
         var mime=ShopCatalogRepository.DetectExtension(content) switch
         {
             "jpg"=>"image/jpeg","png"=>"image/png","webp"=>"image/webp","gif"=>"image/gif","bmp"=>"image/bmp",
             _=>throw Invalid("支持 JPG、PNG、WebP、GIF 和 BMP 图片。")
         };
+        return AddAsync(kind,id,key,revision,actor,new(mime,content),ct);
+    }
+
+    public Task<ListingGallery> AddSampleAsync(string kind,string id,Guid key,long revision,Guid actor,CancellationToken ct)=>
+        AddAsync(kind,id,key,revision,actor,null,ct);
+
+    private async Task<ListingGallery> AddAsync(string kind,string id,Guid key,long revision,Guid actor,GalleryAsset? upload,CancellationToken ct)
+    {
         await using var db=await OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
         await ShopOperationGate.EnsureWritableAsync(db,tx,ct);
         await LockAsync(db,tx,ct);
-        var scope=await ResolveAsync(db,tx,kind,id,ct);
+        var (scope,code)=await ResolveAsync(db,tx,kind,id,ct);
+        var asset=upload??await ListingGallerySampleCatalog.ReadAsync(code,key,ct)
+            ??throw new ShopRegistrationException("当前类目没有该示例图。",404);
         var current=await ReadAsync(db,tx,scope,ct);
+        var existing=await db.QuerySingleOrDefaultAsync<bool?>(new CommandDefinition("""
+            SELECT Content=@Content AND MimeType=@MimeType FROM dbo.ShopListingGalleryAsset WHERE ImageKey=@key
+            """,new{key,asset.Content,asset.MimeType},tx,cancellationToken:ct));
         if(current.Images.Any(i=>i.ImageKey==key))
         {
-            var identical=await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
-                SELECT Content=@content FROM dbo.ShopListingGalleryAsset WHERE ImageKey=@key
-                """,new{key,content},tx,cancellationToken:ct));
-            if(!identical)throw Conflict();
+            if(existing!=true)throw Conflict();
             await tx.CommitAsync(ct);
             return current;
         }
         CheckRevision(current,revision);
         if(current.Images.Length>=ListingGallery.ImageLimit)throw Invalid("每个图集最多 20 张图片。");
-        if(await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
-            SELECT EXISTS(SELECT 1 FROM dbo.ShopListingGalleryAsset WHERE ImageKey=@key)
-            """,new{key},tx,cancellationToken:ct)))throw Conflict();
+        if(existing.HasValue && (upload is not null || !existing.Value))throw Conflict();
         await db.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO dbo.ShopListingGalleryAsset(ImageKey,MimeType,Content) VALUES(@key,@mime,@content);
+            INSERT INTO dbo.ShopListingGalleryAsset(ImageKey,MimeType,Content) SELECT @key,@MimeType,@Content WHERE @createAsset;
             INSERT INTO dbo.ShopListingGallery(ScopeKey,Revision,PrimaryImageKey) VALUES(@scope,1,@key)
             ON CONFLICT(ScopeKey) DO UPDATE SET Revision=ShopListingGallery.Revision+1,
                 PrimaryImageKey=coalesce(ShopListingGallery.PrimaryImageKey,EXCLUDED.PrimaryImageKey);
             INSERT INTO dbo.ShopListingGalleryItem(ScopeKey,ImageKey,DisplayOrder) VALUES(@scope,@key,@position);
-            """,new{scope,key,mime,content,position=current.Images.Length},tx,cancellationToken:ct));
-        await ShopAuditWriter.WriteAsync(db,tx,"ShopListingGallery",key,"UploadImage",actor,null,new{scope},ct);
+            """,new{scope,key,asset.MimeType,asset.Content,createAsset=!existing.HasValue,position=current.Images.Length},tx,cancellationToken:ct));
+        await ShopAuditWriter.WriteAsync(db,tx,"ShopListingGallery",key,upload is null?"AddSampleImage":"UploadImage",actor,null,new{scope},ct);
         var saved=await ReadAsync(db,tx,scope,ct);
         await tx.CommitAsync(ct);
         return saved;
@@ -114,7 +129,7 @@ internal sealed class ShopListingGalleryRepository(string connectionString)
         await using var tx=await db.BeginTransactionAsync(ct);
         await ShopOperationGate.EnsureWritableAsync(db,tx,ct);
         await LockAsync(db,tx,ct);
-        var scope=await ResolveAsync(db,tx,kind,id,ct);
+        var (scope,_)=await ResolveAsync(db,tx,kind,id,ct);
         var current=await ReadAsync(db,tx,scope,ct);
         var keys=current.Images.Select(x=>x.ImageKey).ToArray();
         if(keys.SequenceEqual(input.ImageKeys)&&current.Images.FirstOrDefault(x=>x.IsPrimary)?.ImageKey==input.PrimaryImageKey)
@@ -159,13 +174,17 @@ internal sealed class ShopListingGalleryRepository(string connectionString)
         catch{await db.DisposeAsync();throw;}
     }
 
-    private static async Task<string> ResolveAsync(NpgsqlConnection db,NpgsqlTransaction? tx,string kind,string id,CancellationToken ct)
+    private static async Task<(string Scope,string TemplateCode)> ResolveAsync(NpgsqlConnection db,NpgsqlTransaction? tx,string kind,string id,CancellationToken ct)
     {
-        if(kind=="template")return Scope(kind,ListingTemplateCatalog.Get(id).Code);
+        if(kind=="template")
+        {
+            var code=ListingTemplateCatalog.Get(id).Code;
+            return (Scope(kind,code),code);
+        }
         if(kind=="draft"&&Guid.TryParseExact(id,"D",out var key)
-            &&await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
-                SELECT EXISTS(SELECT 1 FROM dbo.ShopListingDraft WHERE DraftKey=@key)
-                """,new{key},tx,cancellationToken:ct)))return Scope(kind,key.ToString("D"));
+            &&await db.ExecuteScalarAsync<string?>(new CommandDefinition("""
+                SELECT TemplateCode FROM dbo.ShopListingDraft WHERE DraftKey=@key
+                """,new{key},tx,cancellationToken:ct)) is { } templateCode)return (Scope(kind,key.ToString("D")),templateCode);
         throw new ShopRegistrationException("找不到该图集对应的本店模板或草稿。",404);
     }
 

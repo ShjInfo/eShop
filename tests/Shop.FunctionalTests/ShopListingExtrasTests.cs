@@ -9,6 +9,82 @@ namespace Shop.FunctionalTests;
 public sealed partial class ShopOperationsRouteTests
 {
     [TestMethod]
+    public Task ListingSamplesAreOptInAndStayScopedToTheirTemplateAndShop() => WithShopsAsync(async fixture =>
+    {
+        const string root="/api/hosted-shops/1/api/listing-templates";
+        const string template=root+"/galleries/template/S11";
+        await using var host=await OpenHostedAsync(fixture);
+        using var api=host.GetTestClient();
+        var expected=new Dictionary<string,string>
+        {
+            ["S04"]="demo-appliance-inspection.png",["S05"]="demo-temporary-loading.png",["S07"]="demo-consultation-online.png",
+            ["S11"]="demo-housing-referral.png",["S13"]="demo-adult-photography-course.png",["S17"]="demo-wedding-photography.png",
+            ["S25"]="demo-rental-audio-kit.jpg"
+        };
+        foreach(var (code,file) in expected)
+        {
+            var path=$"{root}/galleries/template/{code}";
+            var gallery=await Read<ListingGallery>(HttpMethod.Get,path);
+            Assert.IsEmpty(gallery.Images);
+            var sample=gallery.Samples.Single();
+            Assert.AreEqual("/images/"+file,sample.PreviewUrl);
+            var added=await Read<ListingGallery>(HttpMethod.Post,$"{path}/samples/{sample.ImageKey:D}?revision=0");
+            Assert.AreEqual(sample.ImageKey,added.Images.Single().ImageKey);
+            Assert.IsTrue(added.Images.Single().IsPrimary);
+            using var photo=await SendAsync(api,HttpMethod.Get,$"{path}/{sample.ImageKey:D}",Owner);
+            Assert.AreEqual(HttpStatusCode.OK,photo.StatusCode);
+            Assert.AreEqual(code=="S25"?"image/jpeg":"image/png",photo.Content.Headers.ContentType?.MediaType);
+            Assert.IsGreaterThan(1000,(await photo.Content.ReadAsByteArrayAsync(Ct)).Length);
+        }
+
+        var saved=await Read<ListingGallery>(HttpMethod.Get,template);
+        var selected=saved.Samples.Single().ImageKey;
+        var replay=await Read<ListingGallery>(HttpMethod.Post,$"{template}/samples/{selected:D}?revision=0");
+        Assert.AreEqual(saved.Revision,replay.Revision);
+        Assert.HasCount(1,replay.Images);
+        using(var otherClass=await SendAsync(api,HttpMethod.Post,$"{root}/galleries/template/G01/samples/{selected:D}?revision=0",Owner))
+            Assert.AreEqual(HttpStatusCode.NotFound,otherClass.StatusCode);
+        using(var otherShop=await SendAsync(api,HttpMethod.Post,$"{template}/samples/{selected:D}?revision=1",OtherOwner))
+            Assert.AreEqual(HttpStatusCode.Forbidden,otherShop.StatusCode);
+
+        var draftKey=Guid.NewGuid();
+        var version=(await Read<ListingEditTemplate[]>(HttpMethod.Get,root)).Single(t=>t.Code=="S11").Version;
+        await Read<ListingEditDraft>(HttpMethod.Put,$"{root}/drafts/{draftKey:D}",new SaveListingEditDraft("S11",version,"住宅租房引荐",[],0));
+        var draftPath=$"{root}/galleries/draft/{draftKey:D}";
+        var draft=await Read<ListingGallery>(HttpMethod.Get,draftPath);
+        Assert.AreEqual(selected,draft.Samples.Single().ImageKey);
+        Assert.AreEqual(selected,draft.Images.Single().ImageKey);
+        await Read<ListingGallery>(HttpMethod.Put,template,new SaveListingGallery(saved.Revision,[],null));
+        using(var stale=await SendAsync(api,HttpMethod.Post,$"{template}/samples/{selected:D}?revision=1",Owner))
+            Assert.AreEqual(HttpStatusCode.Conflict,stale.StatusCode);
+        var restored=await Read<ListingGallery>(HttpMethod.Post,$"{template}/samples/{selected:D}?revision=2");
+        Assert.AreEqual(selected,restored.Images.Single().ImageKey);
+        await Read<ListingGallery>(HttpMethod.Put,draftPath,new SaveListingGallery(draft.Revision,[],null));
+        var draftSelection=await Read<ListingGallery>(HttpMethod.Post,$"{draftPath}/samples/{selected:D}?revision=2");
+        Assert.AreEqual(selected,draftSelection.Images.Single().ImageKey);
+        Assert.AreEqual(restored.Revision,(await Read<ListingGallery>(HttpMethod.Get,template)).Revision);
+
+        var ownImage=Guid.NewGuid();
+        var pixels=Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+pX8sAAAAASUVORK5CYII=");
+        using var upload=new HttpRequestMessage(HttpMethod.Put,$"{template}/{ownImage:D}?revision={restored.Revision}")
+            {Content=new ByteArrayContent(pixels)};
+        upload.Headers.Add("X-Test-Person",Owner.ToString());
+        upload.Headers.Authorization=new("Bearer","active");
+        using var uploaded=await api.SendAsync(upload,Ct);
+        Assert.AreEqual(HttpStatusCode.OK,uploaded.StatusCode);
+        var ownGallery=await Read<ListingGallery>(HttpMethod.Put,template,new SaveListingGallery(restored.Revision+1,[ownImage],ownImage));
+        var withSample=await Read<ListingGallery>(HttpMethod.Post,$"{template}/samples/{selected:D}?revision={ownGallery.Revision}");
+        Assert.AreEqual(ownImage,withSample.Images.Single(image=>image.IsPrimary).ImageKey);
+
+        async Task<T> Read<T>(HttpMethod method,string url,object? body=null)
+        {
+            using var response=await SendAsync(api,method,url,Owner,body);
+            Assert.AreEqual(HttpStatusCode.OK,response.StatusCode,await response.Content.ReadAsStringAsync(Ct));
+            return (await response.Content.ReadFromJsonAsync<T>(Ct))!;
+        }
+    });
+
+    [TestMethod]
     public Task ListingGalleryAndServiceAgreementAreCopiedIndependentlyAndRemainPrivate() => WithShopsAsync(async fixture =>
     {
         const string root="/api/hosted-shops/1/api/listing-templates";

@@ -54,6 +54,9 @@
   <ItemGroup><EmbeddedResource Include="LocalListings.Schema.sql" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="StoreCommerceContracts.cs" /><Compile Include="../Shared/ListingTemplateContracts.cs" Link="ListingTemplateContracts.cs" /></ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../WebApp/wwwroot/images/demo-appliance-inspection.png;../WebApp/wwwroot/images/demo-temporary-loading.png;../WebApp/wwwroot/images/demo-consultation-online.png;../WebApp/wwwroot/images/demo-housing-referral.png;../WebApp/wwwroot/images/demo-adult-photography-course.png;../WebApp/wwwroot/images/demo-wedding-photography.png;../WebApp/wwwroot/images/demo-rental-audio-kit.jpg" LogicalName="ListingSamples.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="../ShopHost.Runtime/ShopCatalogRepository.cs" Link="Hosting/ShopCatalogRepository.cs" />
     <Compile Include="../Shop.API/ShopCatalogModels.cs" Link="Hosting/ShopCatalogModels.cs" />
     <Compile Include="../Shop.API/ShopProductMetadata.cs" Link="Hosting/ShopProductMetadata.cs" />
