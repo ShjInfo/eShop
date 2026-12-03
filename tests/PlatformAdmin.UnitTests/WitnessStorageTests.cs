@@ -5,8 +5,11 @@ using System.Text.Json;
 using Dapper;
 using eShop.Chat;
 using eShop.PlatformAdmin.API;
+using eShop.Storage;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
@@ -57,6 +60,59 @@ public sealed class WitnessStorageCryptoTests
             Assert.AreEqual("corrupted backup",File.ReadAllText(files[0]));
         }
         finally{Directory.Delete(root,true);}
+    }
+
+    [TestMethod]
+    public void RotatedCertificateReadsOldAndNewAttachmentsAndBacksUpBothKeys()
+    {
+        var root=Path.Combine(AppContext.BaseDirectory,"witness-cert-rotation-"+Guid.NewGuid().ToString("N"));
+        var keys=Path.Combine(root,"keys");
+        var backup=Path.Combine(root,"backup");
+        Directory.CreateDirectory(keys);
+        using var oldCertificate=FixtureCertificate("Old");
+        using var newCertificate=FixtureCertificate("New");
+        try
+        {
+            var contact=Guid.NewGuid();
+            var before=Guid.NewGuid();
+            var after=Guid.NewGuid();
+            byte[] oldBytes=[12,5,0,92],newBytes=[55,7,91];
+            using var oldServices=Provider(keys,oldCertificate);
+            var oldStore=new WitnessStorageProtection(oldServices.GetRequiredService<IDataProtectionProvider>(),keys,backup);
+            var oldCipher=oldStore.Protect("contract-file",contact,before,0,oldBytes);
+            using var rotatedServices=Provider(keys,newCertificate,oldCertificate);
+            var activation=DateTimeOffset.UtcNow;
+            var newKey=rotatedServices.GetRequiredService<IKeyManager>().CreateNewKey(activation,activation.AddDays(90));
+            var rotated=new WitnessStorageProtection(rotatedServices.GetRequiredService<IDataProtectionProvider>(),keys,backup);
+            var newCipher=rotated.Protect("contract-file",contact,after,0,newBytes);
+            Assert.AreEqual(newKey.KeyId,new Guid(newCipher.AsSpan(4,16)));
+            Assert.AreNotEqual(newKey.KeyId,new Guid(oldCipher.AsSpan(4,16)));
+            using var both=Provider(backup,newCertificate,oldCertificate);
+            var restored=new WitnessStorageProtection(both.GetRequiredService<IDataProtectionProvider>());
+            CollectionAssert.AreEqual(oldBytes,restored.Unprotect("contract-file",contact,before,0,oldCipher));
+            CollectionAssert.AreEqual(newBytes,restored.Unprotect("contract-file",contact,after,0,newCipher));
+            using var onlyNew=Provider(backup,newCertificate);
+            var withoutOld=new WitnessStorageProtection(onlyNew.GetRequiredService<IDataProtectionProvider>());
+            Assert.ThrowsExactly<ShopRegistrationException>(()=>withoutOld.Unprotect("contract-file",contact,before,0,oldCipher));
+            CollectionAssert.AreEqual(newBytes,withoutOld.Unprotect("contract-file",contact,after,0,newCipher));
+        }
+        finally{Directory.Delete(root,true);}
+
+        static X509Certificate2 FixtureCertificate(string name)
+        {
+            using var rsa=RSA.Create(2048);
+            return new CertificateRequest("CN=Witness fixture "+name,rsa,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1)
+                .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1),DateTimeOffset.UtcNow.AddHours(1));
+        }
+
+        static ServiceProvider Provider(string directory,X509Certificate2 current,params X509Certificate2[] previous)
+        {
+            var services=new ServiceCollection();
+            var protection=services.AddDataProtection().SetApplicationName("witness-rotation-test")
+                .PersistKeysToFileSystem(new DirectoryInfo(directory));
+            DurableAttachmentProtection.ConfigureCertificates(protection,current,previous);
+            return services.BuildServiceProvider();
+        }
     }
 
     [TestMethod]

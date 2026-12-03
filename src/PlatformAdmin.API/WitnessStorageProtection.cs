@@ -21,7 +21,8 @@ public sealed class WitnessStorageProtection
             var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Jieshanghui","WitnessStorage");
             keys??=Path.Combine(root,"keys");backup??=Path.Combine(root,"key-backups");
         }
-        _protection=new(Application,keys,backup,configuration["WitnessStorage:CertificateThumbprint"],environment);
+        _protection=new(Application,keys,backup,configuration["WitnessStorage:CertificateThumbprint"],environment,
+            configuration["WitnessStorage:PreviousCertificateThumbprints"]);
     }
 
     internal WitnessStorageProtection(IDataProtectionProvider provider,string? keys=null,string? backup=null)

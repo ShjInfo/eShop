@@ -11,12 +11,20 @@
 | `WitnessStorage__KeyDirectory` | 服务账号可读写的持久绝对路径；不要放在随发布清空的目录 |
 | `WitnessStorage__KeyBackupDirectory` | 独立的绝对路径，不能与密钥目录相同或互相包含；建议独立受控存储 |
 | `WitnessStorage__CertificateThumbprint` | 正式部署必须配置可供服务账号访问私钥的保护证书；保留旧证书私钥用于解密旧密钥 |
+| `WitnessStorage__PreviousCertificateThumbprints` | 证书轮换时使用，可用逗号或分号列出服务账号可访问的历史 RSA 证书指纹。历史证书供解密旧密钥，当前证书保护新生成的数据密钥 |
 
 仅 Windows Development 允许未配置证书时使用当前用户 DPAPI 保护密钥。默认目录为 `%LOCALAPPDATA%\Jieshanghui\WitnessStorage\keys` 和同级 `key-backups`；本机已把备份另设到 `D:\netmaui\eShop-backups\witness-storage-keys`。DPAPI 备份依赖原 Windows 用户、机器及用户配置文件，不能当成跨机器灾难恢复方案。生产／非 Windows 未配置证书直接拒绝启动，不允许明文持久主密钥。
 
 限制密钥目录、备份目录和证书私钥的 ACL，仅给服务身份及受控恢复管理员所需权限。备份目录不应在站点公开目录内；系统不提供网页下载密钥的入口。
 
 框架生成／轮换数据保护密钥；新内容在提交前复制全部密钥及撤销 XML 描述文件，并核对备份哈希。备份不一致时拒绝覆盖并阻止新内容提交；应调查来源，不要直接删除校验失败的备份。旧密钥和旧保护证书必须保留，不能按当前有效期删除。数据库、密钥环及证书私钥需纳入独立受控备份；本地文件复制不能替代异地备份和恢复演练。
+
+## 切换存储保护证书
+
+1. 备份当前密钥环、独立副本及附件库。在隔离环境确认服务账号能使用当前和历史证书私钥。保留应用名及原密钥目录。
+2. 将新证书指纹设为当前值，将仍有数据依赖的旧证书列入 `PreviousCertificateThumbprints`。租赁演示使用 `ServiceAgreementPreview__RentalSandbox__CertificateThumbprint` 和 `ServiceAgreementPreview__RentalSandbox__PreviousCertificateThumbprints`。
+3. 在隔离副本对旧附件逐份核对下载权限和摘要。如需立即使用新证书保护新写入的数据密钥，在停止旧写入实例后，由维护程序使用同一密钥环及证书配置调用 `IKeyManager.CreateNewKey(activationDate: now, expirationDate: now.AddDays(90))`。仅更新证书配置时，现有数据密钥可能继续用于写入，直至框架生成新密钥。[ASP.NET Core 密钥设置](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/implementation/key-immutability?view=aspnetcore-10.0)
+4. 核对新密钥文件的证书指纹、密钥备份副本和新附件引用的数据密钥。再次用原授权账号和越权账号下载旧、新附件。实验性证书用于隔离数据；正式部署由正式证书接管。
 
 ## 升级及旧记录迁移
 

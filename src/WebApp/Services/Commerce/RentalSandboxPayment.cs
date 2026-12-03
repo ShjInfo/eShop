@@ -30,7 +30,7 @@ internal sealed record RentalSandboxOptions(Uri Gateway,Guid ShopKey,string Call
         var pg=new NpgsqlConnectionStringBuilder(config["ConnectionString"]);
         if(pg.Host!="127.0.0.1"||pg.Database?.StartsWith("eshop_rental_",StringComparison.Ordinal)!=true)return null;
         var protection=new DurableAttachmentProtection("eShop.RentalEvidence.v1",config["KeyDirectory"],
-            config["KeyBackupDirectory"],config["CertificateThumbprint"],environment);
+            config["KeyBackupDirectory"],config["CertificateThumbprint"],environment,config["PreviousCertificateThumbprints"]);
         return new(gateway,shopKey,secret,new(pg.ConnectionString,protection));
     }
 }

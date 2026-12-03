@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Hosting;
 
@@ -11,7 +12,8 @@ internal sealed class DurableAttachmentProtection
     private readonly string? _keys,_backup;
     private readonly object _backupGate=new();
 
-    public DurableAttachmentProtection(string application,string? keys,string? backup,string? certificate,IHostEnvironment environment)
+    public DurableAttachmentProtection(string application,string? keys,string? backup,string? certificate,
+        IHostEnvironment environment,string? previousCertificates=null)
     {
         Application=application;
         if(string.IsNullOrWhiteSpace(keys)||string.IsNullOrWhiteSpace(backup)||!Path.IsPathFullyQualified(keys)||!Path.IsPathFullyQualified(backup))
@@ -24,17 +26,49 @@ internal sealed class DurableAttachmentProtection
 
         if(string.IsNullOrWhiteSpace(certificate)&&(!environment.IsDevelopment()||!OperatingSystem.IsWindows()))
             throw new InvalidOperationException("正式部署须配置见证密钥保护证书，不能将持久密钥明文保存。");
+        var previous=previousCertificates?.Split([',',';'],StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)??[];
+        if(previous.Length>0&&string.IsNullOrWhiteSpace(certificate))
+            throw new InvalidOperationException("配置旧证书时须同时指定当前写入证书。");
+        var active=string.IsNullOrWhiteSpace(certificate)?null:ResolveCertificate(certificate);
+        var retained=previous.Distinct(StringComparer.OrdinalIgnoreCase).Select(ResolveCertificate).ToArray();
         Directory.CreateDirectory(_keys);
         _provider=DataProtectionProvider.Create(new DirectoryInfo(_keys),builder=>
         {
             builder.SetApplicationName(Application);
-            if(!string.IsNullOrWhiteSpace(certificate))builder.ProtectKeysWithCertificate(certificate);
+            if(active is not null)ConfigureCertificates(builder,active,retained);
             else if(OperatingSystem.IsWindows())builder.ProtectKeysWithDpapi();
         });
     }
 
     public DurableAttachmentProtection(string application,IDataProtectionProvider provider,string? keys=null,string? backup=null)
     { Application=application;_provider=provider;_keys=keys;_backup=backup; }
+
+    internal static void ConfigureCertificates(IDataProtectionBuilder builder,X509Certificate2 current,X509Certificate2[] previous)
+    {
+        builder.ProtectKeysWithCertificate(current);
+        if(previous.Length>0)builder.UnprotectKeysWithAnyCertificate(previous);
+    }
+
+    internal static X509Certificate2 ResolveCertificate(string thumbprint)
+    {
+        foreach(var location in new[]{StoreLocation.CurrentUser,StoreLocation.LocalMachine})
+        {
+            using var store=new X509Store(StoreName.My,location);
+            try{store.Open(OpenFlags.ReadOnly|OpenFlags.OpenExistingOnly);}
+            catch(CryptographicException){continue;}
+            // The configured thumbprint pins the wrapping certificate. Expired certificates may still decrypt old keys.
+            var matches=store.Certificates.Find(X509FindType.FindByThumbprint,thumbprint.Trim(),validOnly:false);
+            X509Certificate2? selected=null;
+            foreach(var certificate in matches)
+            {
+                using var rsa=certificate.GetRSAPrivateKey();
+                if(selected is null&&rsa is not null)selected=certificate;
+                else certificate.Dispose();
+            }
+            if(selected is not null)return selected;
+        }
+        throw new InvalidOperationException("服务身份无法使用配置的附件存储证书私钥。");
+    }
 
     private IDataProtector Protector(string kind,Guid contact,Guid record,int position) =>
         _provider.CreateProtector(Application,kind,contact.ToString("D"),record.ToString("D"),position.ToString(System.Globalization.CultureInfo.InvariantCulture));
