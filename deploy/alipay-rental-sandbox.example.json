@@ -1,0 +1,18 @@
+{
+  "Environment": "Sandbox",
+  "Gateway": "https://openapi-sandbox.dl.alipaydev.com/gateway.do",
+  "ProductCode": "FAST_INSTANT_TRADE_PAY",
+  "Currency": "CNY",
+  "SignType": "RSA2",
+  "Charset": "UTF-8",
+  "PaymentMethod": "alipay.trade.page.pay",
+  "TradeQueryMethod": "alipay.trade.query",
+  "RefundMethod": "alipay.trade.refund",
+  "RefundQueryMethod": "alipay.trade.fastpay.refund.query",
+  "AppId": "",
+  "SellerId": "",
+  "MerchantPrivateKeyRef": "",
+  "AlipayPublicKeyRef": "",
+  "PaymentNotifyUrl": "",
+  "ReturnUrl": ""
+}

@@ -1,6 +1,19 @@
 # WK-20261203-35 第三方支付沙箱接入与音响租赁验收计划
 
-状态为**已核对，待第三方沙箱配置**。范围限第三方支付机构的沙箱和本项目的隔离环境。本项通过后提交验收记录，商品和功能先不上架。生产附件证书另见 [WK-20261203-34](work-status.md#wk-20261203-34)。已有 [MockPay 验收](rental-sandbox-wk32.md) 可作为预期结果基线。
+状态为**支付宝沙箱配置已预填，待应用凭据和退款验收口径确认**。范围限第三方支付机构的沙箱和本项目的隔离环境。本项通过后提交验收记录，商品和功能先不上架。生产附件证书另见 [WK-20261203-34](work-status.md#wk-20261203-34)。已有 [MockPay 验收](rental-sandbox-wk32.md) 可作为预期结果基线。
+
+## 支付宝沙箱评估与配置
+
+- **部分原路退款可以作为接入目标。** 电脑网站支付支持沙箱余额付款，退款按原支付交易和人民币金额办理。部分退款指定 `out_request_no`，同一笔退款查询或重试沿用原退款请求号与金额。退款查询须核对原交易、退款单号、金额以及业务状态；单纯查询成功或状态缺失时继续核实。[电脑网站支付沙箱说明](https://s.apifox.cn/apidoc/docs-site/3618910/doc-3271411) · [退款接口](https://aipay.alipay.com/docs/vibe-pay/ai-web-app-payment-qianyi/api-list/alipay-trade-refund.html) · [退款查询接口](https://aipay.alipay.com/docs/vibe-pay/ai-web-app-payment-qianyi/api-list/alipay-trade-fastpay-refund-query.html)
+- **付款通知和退款结果分别验收。** 可用支付宝付款异步通知核对重送与重复入账。官方退款完成通知对应退回银行卡的冲退结果，而电脑网站支付沙箱说明只支持余额付款。本轮无法把该银行卡通知列为两笔余额退款的验收凭据。建议分别验证付款通知再次投递，以及相同退款请求重试、重复查询和退款结果重复入账。若仍要求重放机构发出的退款通知，需确定支持该通知的沙箱产品及付款场景后另测。[电脑网站支付接入](https://s.apifox.cn/apidoc/docs-site/3618910/doc-3271411) · [退款冲退完成通知](https://s.apifox.cn/apidoc/docs-site/3618910/doc-3276277)
+- 已预填电脑网站支付、沙箱网关、CNY、RSA2、UTF-8 和付款、查询、退款接口。沙箱网关域名本机解析成功，最终地址以应用控制台为准。模板已复制到本机 Git 忽略目录 `tmp/wk35-alipay-sandbox/settings.json`，用于录入配置引用。模板和本机副本是接入准备文件，当前租赁服务仍使用 MockPay，支付宝接口及回调端点待接入。[配置模板](../../deploy/alipay-rental-sandbox.example.json) · [支付宝沙箱网关说明](https://aipay.alipay.com/article/3470)
+
+| 需开通或填写 | 操作 |
+| --- | --- |
+| 沙箱应用与买家 | 在支付宝开放平台沙箱选择电脑网站支付，确认支付、交易查询、退款和退款查询接口可用。填沙箱 `AppId` 和收款商户 `SellerId`，准备有足够余额支付两笔 ¥800 的沙箱买家账号。买家密码由测试人持有。 [支付宝开放平台](https://developers.alipay.com/) |
+| 应用签名与支付宝验签 | 本轮模板按 RSA2 公钥模式准备。在沙箱控制台登记应用公钥，把对应应用私钥与支付宝沙箱公钥保存到受控配置。只填 `MerchantPrivateKeyRef` 和 `AlipayPublicKeyRef`，分别指向其存放位置。 |
+| 通知与返回地址 | 提供沙箱可访问的隔离 HTTPS 地址或已有受控转发位置，用于配置 `PaymentNotifyUrl`。如需付款后返回预览，再填 `ReturnUrl`。 |
+| 退款重放验收口径 | 确认是否接受余额沙箱的重复退款查询和幂等入账作为退款侧验收。付款通知重送单独记录。 |
 
 ## 2026-12-03 配置核对
 
