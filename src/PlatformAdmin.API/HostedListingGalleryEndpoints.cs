@@ -18,6 +18,11 @@ internal static class HostedListingGalleryEndpoints
             var image=await Repo(context).ReadImageAsync(kind,id,key,ct);
             return image is null?Results.NotFound():Results.Bytes(image.Content,image.MimeType);
         });
+        routes.MapGet("/samples/{key:guid}", async (string kind, string id, Guid key, HttpContext context, CancellationToken ct) =>
+        {
+            var image = await Repo(context).ReadSampleAsync(kind, id, key, ct);
+            return image is null ? Results.NotFound() : Results.Bytes(image.Content, image.MimeType);
+        });
         routes.MapPut("/{key:guid}",async(string kind,string id,Guid key,long revision,HttpContext context,CancellationToken ct)=>
         {
             var actor=Actor(context);
@@ -65,6 +70,13 @@ internal sealed class ShopListingGalleryRepository(string connectionString)
             JOIN dbo.ShopListingGalleryAsset a ON a.ImageKey=i.ImageKey
             WHERE i.ScopeKey=@scope AND i.ImageKey=@key
             """,new{scope,key},cancellationToken:ct));
+    }
+
+    public async Task<GalleryAsset?> ReadSampleAsync(string kind, string id, Guid key, CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        var (_, code) = await ResolveAsync(db, null, kind, id, ct);
+        return await ListingGallerySampleCatalog.ReadAsync(code, key, ct);
     }
 
     public Task<ListingGallery> UploadAsync(string kind,string id,Guid key,long revision,Guid actor,byte[] content,CancellationToken ct)

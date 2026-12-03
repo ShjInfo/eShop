@@ -28,5 +28,30 @@ public sealed record ListingGallery(long Revision,ListingGalleryImage[] Images)
 }
 public sealed record SaveListingGallery(long Revision,Guid[] ImageKeys,Guid? PrimaryImageKey);
 
+public static class ListingDraftPreview
+{
+    private static readonly HashSet<string> DetailKeys = new(StringComparer.Ordinal)
+    {
+        "description","spec","unit","condition","model","units_per_box","tiers","composition","delivery_day","region",
+        "grams","software","audience","formats","system","version","license","access_days","minutes","distance",
+        "workers","max_hours","languages","billing","revisions","date","hours","venue","capacity","cancel","program",
+        "host_minutes","program_count","pieces","visits","valid_days","rental_days","months","response_hours","days",
+        "usage","budget","work","compensation","availability","direction","item","dish_portion","meal_contents",
+        "bowl_contents","broth","pieces_per_portion","serving","ingredients","allergens","fulfillment","options"
+    };
+
+    public static bool IsInformation(ListingEditTemplate template) => template.Group == "信息发布";
+
+    public static ListingEditField[] Prices(ListingEditTemplate template, ListingEditDraft draft) =>
+        IsInformation(template) ? [] : template.Fields
+            .Where(field => field.Kind == "money" && draft.Fields.ContainsKey(field.Key)).ToArray();
+
+    public static ListingEditField[] Details(ListingEditTemplate template, ListingEditDraft draft) =>
+        template.Fields.Where(field => DetailKeys.Contains(field.Key) && draft.Fields.ContainsKey(field.Key)).ToArray();
+
+    public static string FieldText(ListingEditField field, ListingEditDraft draft) =>
+        field.Label + " · " + (field.Kind == "money" ? "¥" : "") + draft.Fields[field.Key];
+}
+
 public sealed record ListingServiceAgreement(string Title,string Body,long Revision);
 public sealed record SaveListingServiceAgreement(string Title,string Body,long Revision);

@@ -67,6 +67,19 @@ public sealed class ListingTemplatePageTests
         var reopenedHtml=WebUtility.HtmlDecode(await reopened.Content.ReadAsStringAsync());
         var previewPath=Regex.Match(reopenedHtml,"href=\"(/operations/service-agreements/preview/[^\"]+)\"").Groups[1].Value;
         Assert.IsFalse(string.IsNullOrWhiteSpace(previewPath));
+        var cardPath=Regex.Match(reopenedHtml,"href=\"(/operations/listing-preview/[^\"]+)\"").Groups[1].Value;
+        Assert.IsFalse(string.IsNullOrWhiteSpace(cardPath));
+        using var card=await browser.GetAsync(cardPath);
+        var cardHtml=WebUtility.HtmlDecode(await card.Content.ReadAsStringAsync());
+        var imagePath=$"/operations/listing-photos/draft/{draftId()}/{WorkspaceBackend.ListingSampleKey:D}";
+        Assert.Contains(imagePath,cardHtml);
+        Assert.Contains("基础引荐费 · ¥100",cardHtml);
+        Assert.DoesNotContain("成交佣金 · ¥900",cardHtml);
+        using var details=await browser.GetAsync(cardPath+"?detail=true");
+        var detailHtml=WebUtility.HtmlDecode(await details.Content.ReadAsStringAsync());
+        Assert.Contains(imagePath,detailHtml);
+        Assert.Contains("成交佣金 · ¥900",detailHtml);
+        Assert.DoesNotContain("正式签约凭据，经平台独立复核",detailHtml);
         using var preview=await browser.GetAsync(previewPath);
         Assert.AreEqual(HttpStatusCode.OK,preview.StatusCode);
         Assert.IsTrue(preview.Headers.CacheControl?.NoStore);
@@ -90,7 +103,10 @@ public sealed class ListingTemplatePageTests
         using var forbidden=await otherBrowser.GetAsync(previewPath);
         Assert.AreEqual(HttpStatusCode.Forbidden,forbidden.StatusCode);
         Assert.DoesNotContain(draft.Title,await forbidden.Content.ReadAsStringAsync());
+        using var forbiddenCard=await otherBrowser.GetAsync(cardPath);
+        Assert.DoesNotContain(draft.Title,WebUtility.HtmlDecode(await forbiddenCard.Content.ReadAsStringAsync()));
 
+        string draftId()=>cardPath.Split('/').Last();
         Task<HttpResponseMessage> Post()=>browser.SendAsync(new(HttpMethod.Post,"https://web.test"+page){Content=new FormUrlEncodedContent(form)});
     }
 

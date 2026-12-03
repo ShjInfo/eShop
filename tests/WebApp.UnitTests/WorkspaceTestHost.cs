@@ -247,6 +247,8 @@ public sealed class WorkspaceBackend
             return Json(ListingAgreement);
         }
         if(listingDraft is not null&&path==listingRoot+$"/service-agreements/draft/{listingDraft.DraftKey:D}")return Json(ListingAgreement);
+        if(listingDraft is not null&&path==listingRoot+$"/galleries/draft/{listingDraft.DraftKey:D}")
+            return Json(new eShop.StoreCommerce.ListingGallery(1,[new(ListingSampleKey,true,0)]));
         if(path==listingRoot+"/drafts")return Json(new eShop.StoreCommerce.ListingEditDraftPage(listingDraft is null?[]:
             [new(listingDraft.DraftKey,listingDraft.TemplateCode,listingDraft.Title,listingDraft.Revision,listingDraft.UpdatedAt)],1,false));
         if(path.StartsWith(listingRoot+"/drafts/",StringComparison.Ordinal)&&Guid.TryParse(path.Split('/').Last(),out var listingKey))

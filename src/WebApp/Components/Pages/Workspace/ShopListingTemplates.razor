@@ -108,7 +108,11 @@
                     }
                     @if(missing.Length>0){<p class="workspace-muted">待补 @string.Join("、",missing)</p>}
                     <button type="submit" class="workspace-button">@(selected.Agreement is null?"保存草稿":"保存服务约定草稿")</button>
-                    @if(DraftKey is not null){<a href="@PagePath">另建草稿</a>}
+                    @if(DraftKey is {} savedKey)
+                    {
+                        <a href="@PagePath">另建草稿</a>
+                        <a href="@($"/operations/listing-preview/{savedKey:D}")">预览方卡和详情</a>
+                    }
                 </form>
                 @if(selected.Agreement is not null)
                 {

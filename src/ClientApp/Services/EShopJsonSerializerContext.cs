@@ -45,6 +45,8 @@ namespace eShop.ClientApp.Services;
 [JsonSerializable(typeof(eShop.StoreCommerce.ListingEditDraftPage))]
 [JsonSerializable(typeof(eShop.StoreCommerce.ListingEditDraft))]
 [JsonSerializable(typeof(eShop.StoreCommerce.SaveListingEditDraft))]
+[JsonSerializable(typeof(eShop.StoreCommerce.ListingGallery))]
+[JsonSerializable(typeof(eShop.StoreCommerce.SaveListingGallery))]
 [JsonSerializable(typeof(eShop.StoreCommerce.StoreReviewPage))]
 [JsonSerializable(typeof(eShop.StoreCommerce.StoreCart))]
 [JsonSerializable(typeof(eShop.StoreCommerce.StoreCartChange))]

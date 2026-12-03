@@ -30,17 +30,26 @@ public sealed partial class ShopOperationsRouteTests
             Assert.IsEmpty(gallery.Images);
             var sample=gallery.Samples.Single();
             Assert.AreEqual("/images/"+file,sample.PreviewUrl);
+            using var preview=await SendAsync(api,HttpMethod.Get,$"{path}/samples/{sample.ImageKey:D}",Owner);
+            Assert.AreEqual(HttpStatusCode.OK,preview.StatusCode);
+            Assert.IsEmpty((await Read<ListingGallery>(HttpMethod.Get,path)).Images);
             var added=await Read<ListingGallery>(HttpMethod.Post,$"{path}/samples/{sample.ImageKey:D}?revision=0");
             Assert.AreEqual(sample.ImageKey,added.Images.Single().ImageKey);
             Assert.IsTrue(added.Images.Single().IsPrimary);
             using var photo=await SendAsync(api,HttpMethod.Get,$"{path}/{sample.ImageKey:D}",Owner);
             Assert.AreEqual(HttpStatusCode.OK,photo.StatusCode);
             Assert.AreEqual(file.EndsWith(".jpg",StringComparison.Ordinal)?"image/jpeg":"image/png",photo.Content.Headers.ContentType?.MediaType);
-            Assert.IsGreaterThan(1000,(await photo.Content.ReadAsByteArrayAsync(Ct)).Length);
+            var stored=await photo.Content.ReadAsByteArrayAsync(Ct);
+            Assert.IsGreaterThan(1000,stored.Length);
+            CollectionAssert.AreEqual(stored,await preview.Content.ReadAsByteArrayAsync(Ct));
         }
 
         var saved=await Read<ListingGallery>(HttpMethod.Get,template);
         var selected=saved.Samples.Single().ImageKey;
+        using(var crossTemplate=await SendAsync(api,HttpMethod.Get,$"{root}/galleries/template/G01/samples/{selected:D}",Owner))
+            Assert.AreEqual(HttpStatusCode.NotFound,crossTemplate.StatusCode);
+        using(var otherOwner=await SendAsync(api,HttpMethod.Get,$"{template}/samples/{selected:D}",OtherOwner))
+            Assert.AreEqual(HttpStatusCode.Forbidden,otherOwner.StatusCode);
         var replay=await Read<ListingGallery>(HttpMethod.Post,$"{template}/samples/{selected:D}?revision=0");
         Assert.AreEqual(saved.Revision,replay.Revision);
         Assert.HasCount(1,replay.Images);

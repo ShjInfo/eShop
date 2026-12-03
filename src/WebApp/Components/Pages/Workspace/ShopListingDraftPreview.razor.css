@@ -1,0 +1,11 @@
+.draft-preview-card { width: min(100%, 15rem); }
+.draft-preview-detail { width: min(100%, 40rem); }
+.draft-preview-card img, .draft-preview-card .draft-preview-empty {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+}
+.draft-preview-detail img { width: min(100%, 26rem); aspect-ratio: 1; object-fit: cover; }
+.draft-preview-empty { display: grid; place-items: center; min-height: 4rem; background: #f1f5f2; color: #365344; }
+.draft-preview-price { font-weight: 600; overflow-wrap: anywhere; }
+.draft-preview-field { white-space: pre-wrap; overflow-wrap: anywhere; }

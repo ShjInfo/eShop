@@ -1,0 +1,95 @@
+@page "/operations/listing-preview/{DraftKey:guid}"
+@attribute [Authorize]
+@layout Layout.OperationsLayout
+@using eShop.StoreCommerce
+@inject WebWorkspaceContext Workspace
+@inject WebStoreClient Store
+
+<PageTitle>上架草稿预览 | 街商汇</PageTitle>
+<div class="workspace-page">
+    <header class="workspace-page-heading"><h1>上架草稿预览</h1></header>
+    @if (error is not null)
+    {
+        <p class="workspace-alert" role="alert">@error</p>
+    }
+    @if (draft is not null && template is not null)
+    {
+        <nav class="operation-actions" aria-label="草稿视图">
+            <a href="@($"/operations/listing-templates?draft={DraftKey:D}")">店铺上架编辑</a>
+            <a href="@PreviewUrl(false)" aria-current="@(!Detail ? "page" : null)">商汇方卡</a>
+            <a href="@PreviewUrl(true)" aria-current="@(Detail ? "page" : null)">@(ListingDraftPreview.IsInformation(template) ? "信息详情" : "商品详情")</a>
+        </nav>
+        <p class="workspace-muted">本店草稿 · 仅店主可见 · 未发布 @if (exampleImage){<span> · 当前显示示例图，图集主图待设置</span>}</p>
+        <article class="workspace-panel @(Detail ? "draft-preview-detail" : "draft-preview-card")">
+            @if (cover is not null)
+            {
+                @if (Detail)
+                {
+                    <img src="@cover" alt="@draft.Title" />
+                }
+                else
+                {
+                    <a href="@PreviewUrl(true)" aria-label="@($"查看{draft.Title}详情预览")"><img src="@cover" alt="@draft.Title" /></a>
+                }
+            }
+            else { <div class="draft-preview-empty">主图待设置</div> }
+            <h2>@draft.Title</h2>
+            <p>@template.Name</p>
+            @foreach (var price in Detail ? prices : prices.Take(1))
+            {
+                <p class="draft-preview-price">@ListingDraftPreview.FieldText(price, draft)</p>
+            }
+            @if (Detail)
+            {
+                @foreach (var field in ListingDraftPreview.Details(template, draft))
+                {
+                    <p class="draft-preview-field">@ListingDraftPreview.FieldText(field, draft)</p>
+                }
+            }
+            else { <a href="@PreviewUrl(true)">查看详情预览</a> }
+        </article>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid DraftKey { get; set; }
+    [SupplyParameterFromQuery] public bool Detail { get; set; }
+    private ListingEditDraft? draft;
+    private ListingEditTemplate? template;
+    private ListingEditField[] prices = [];
+    private string? cover;
+    private string? error;
+    private bool exampleImage;
+    private string PreviewUrl(bool detail) => $"/operations/listing-preview/{DraftKey:D}" + (detail ? "?detail=true" : "");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        draft = null;
+        template = null;
+        cover = null;
+        error = null;
+        exampleImage = false;
+        try
+        {
+            var state = await Workspace.GetAsync();
+            if (state.OperationShop is not { CanManage: true, Role: "Owner" } shop)
+            {
+                error = "请由店主查看本店草稿。";
+                return;
+            }
+            var saved = await Store.ListingDraftAsync(shop.Id, DraftKey);
+            var selected = (await Store.ListingTemplatesAsync(shop.Id)).Single(t => t.Code == saved.TemplateCode);
+            var gallery = await Store.ListingGalleryAsync(shop.Id, "draft", DraftKey.ToString("D"));
+            var primary = gallery.Images.SingleOrDefault(image => image.IsPrimary);
+            cover = primary is null ? gallery.Samples.FirstOrDefault()?.PreviewUrl
+                : WebListingExtras.ImageUrl("draft", DraftKey.ToString("D"), primary.ImageKey);
+            exampleImage = primary is null && cover is not null;
+            prices = ListingDraftPreview.Prices(selected, saved);
+            template = selected;
+            draft = saved;
+        }
+        catch (WebWorkspaceException e) { error = e.Message; }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        { error = "暂时无法读取本店草稿预览。"; }
+    }
+}

@@ -134,6 +134,13 @@ internal sealed class ShopListingTemplatesPage : ContentPageBase
         }
         else foreach(var field in template.Fields)AddField(field);
         editor.Children.Add(Action(template.Agreement is null?"保存草稿":"保存服务约定草稿",SaveAsync));
+        var galleryKind = draft is null ? "template" : "draft";
+        var galleryId = draft is null ? template.Code : draft.DraftKey.ToString("D");
+        editor.Children.Add(Action(draft is null ? "编辑本店模板图集" : "编辑草稿图集",
+            _ => Navigation.PushAsync(new ShopListingPresentationPage(shopId, shop, galleryKind, galleryId, template, null))));
+        if (draft is not null)
+            editor.Children.Add(Action("预览方卡和详情",
+                _ => Navigation.PushAsync(new ShopListingPresentationPage(shopId, shop, galleryKind, galleryId, template, draft))));
         status.Text=draft is {MissingFields.Length:>0}?"待补 "+string.Join("、",draft.MissingFields):"";
 
         void AddField(ListingEditField field)
