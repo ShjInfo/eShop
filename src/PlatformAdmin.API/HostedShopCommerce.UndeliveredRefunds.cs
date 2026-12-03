@@ -116,6 +116,8 @@ public sealed partial class HostedShopCommerce
     private static async Task<UndeliveredRefundQuote> CalculateUndeliveredRefundAsync(NpgsqlConnection db, NpgsqlTransaction tx,
         long orderId, UndeliveredRefundLine[] lines, CancellationToken ct)
     {
+        if (await ShopSales.IsNonStockOrderAsync(db, tx, orderId, ct))
+            throw new ShopRegistrationException("服务或下载订单须使用对应的争议退款流程。", 409);
         var refundable = await db.QuerySingleOrDefaultAsync<UndeliveredPayment>(new CommandDefinition("""
             SELECT o.CurrencyCode,o.ConfirmedPaidAmount,o.RefundedAmount,o.PrepaidAmount,
                 COALESCE((SELECT sum(ReceivableAmount) FROM dbo.ShopRefund WHERE ShopOrderId=o.Id),0) AS ReceivableRefunded

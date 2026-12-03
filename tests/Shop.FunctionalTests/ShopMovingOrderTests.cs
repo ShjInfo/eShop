@@ -95,6 +95,16 @@ public sealed partial class ShopOperationsRouteTests
             ? parts.Single(p=>p.GetProperty("orderKey").GetGuid()==changeOrderKey).GetProperty("refundKey").GetGuid()
             : null;
         Assert.HasCount(extraRefundKey.HasValue?2:1,parts);
+        var itemId=await db.ExecuteScalarAsync<long>("""
+            SELECT i.Id FROM dbo.ShopOrderItem i JOIN dbo.ShopOrder o ON o.Id=i.ShopOrderId WHERE o.ShopOrderKey=@orderKey
+            """,new{orderKey});
+        var physicalLines=new[]{new{orderItemId=itemId,quantity=pieces-actual}};
+        if(!extraRefundKey.HasValue)
+        {
+            await Expect(HttpMethod.Post,adminCase+"/undelivered/quote",Admin,HttpStatusCode.Conflict,new{lines=physicalLines});
+            await Expect(HttpMethod.Post,adminCase+"/undelivered",Admin,HttpStatusCode.Conflict,
+                new{verdict.reason,expectedAmount=expectedRefund,lines=physicalLines});
+        }
         await Expect(HttpMethod.Post,adminCase+"/refund",Admin,HttpStatusCode.Conflict,new{refundKey});
         settings["Payments:Gateway:BaseUrl"]=gateway.AbsoluteUri;
         await db.ExecuteAsync("""
