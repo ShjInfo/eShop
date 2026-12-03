@@ -157,6 +157,10 @@ public sealed class HostedShopHealthWorker(IConfiguration configuration,Platform
                         SELECT EXISTS(SELECT 1 FROM dbo.DocumentServiceRefund WHERE AppliedAt IS NULL AND NextAttempt<=clock_timestamp())
                         """,cancellationToken:ct)))
                         await HostedShopCommerce.ProcessDocumentRefundsAsync(db,gateway,ct);
+                    if(await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                        SELECT EXISTS(SELECT 1 FROM dbo.ReferralRefund WHERE AppliedAt IS NULL AND NextAttempt<=clock_timestamp())
+                        """,cancellationToken:ct)))
+                        await HostedShopCommerce.ProcessReferralRefundsAsync(db,gateway,ct);
                 }
             }
             catch (ShopOperationException error) when (error.StatusCode == 423) { }

@@ -58,6 +58,13 @@ public sealed partial class HostedShopCommerce
             """, new { id = Guid.NewGuid(), orderId = order.Id, buyer, reason }, tx, cancellationToken: ct));
         var result = (await ReadDisputeViewAsync(db, tx, orderKey, buyer, ct))!;
         if (result.Reason != reason) throw new ShopRegistrationException("已有争议，请在原记录补充证据。", 409);
+        if(result.State!="closed")
+        {
+            var referralQuote=await db.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+                SELECT QuoteKey FROM dbo.ReferralPayment WHERE OrderId=@Id
+                """,new{order.Id},tx,cancellationToken:ct));
+            if(referralQuote is {} quoteKey) await VoidPendingReferralPaymentsAsync(db,tx,quoteKey,ct);
+        }
         await tx.CommitAsync(ct);
         return result;
     }
@@ -120,6 +127,7 @@ public sealed partial class HostedShopCommerce
                     OR EXISTS(SELECT 1 FROM dbo.RepairOrder WHERE OrderId=@Id AND (State<>'Finished' OR @RefundAmount>0))
                     OR EXISTS(SELECT 1 FROM dbo.CrewOrder WHERE OrderId=@Id)
                     OR EXISTS(SELECT 1 FROM dbo.DocumentServiceOrder WHERE OrderId=@Id)
+                    OR EXISTS(SELECT 1 FROM dbo.ReferralPayment WHERE OrderId=@Id)
                 """,new{order.Id,input.RefundAmount},tx,cancellationToken:ct)))
                 throw new ShopRegistrationException("服务争议须按实际履约记录处理差额。",409);
             var courierState = await db.ExecuteScalarAsync<string?>(new CommandDefinition("""
@@ -161,6 +169,7 @@ public sealed partial class HostedShopCommerce
                     OR EXISTS(SELECT 1 FROM dbo.RepairOrder WHERE OrderId=@id)
                     OR EXISTS(SELECT 1 FROM dbo.CrewOrder WHERE OrderId=@id)
                     OR EXISTS(SELECT 1 FROM dbo.DocumentServiceOrder WHERE OrderId=@id)
+                    OR EXISTS(SELECT 1 FROM dbo.ReferralPayment WHERE OrderId=@id)
                 """,new{order.Id},tx,cancellationToken:ct));
             var linked = await db.ExecuteAsync(new CommandDefinition(service ? """
                 WITH refunds AS (
@@ -173,6 +182,8 @@ public sealed partial class HostedShopCommerce
                     SELECT OrderId,RefundKey,Amount,AppliedAt FROM dbo.CrewRefund WHERE DisputeId=@id
                     UNION ALL
                     SELECT OrderId,RefundKey,Amount,AppliedAt FROM dbo.DocumentServiceRefund WHERE DisputeId=@id
+                    UNION ALL
+                    SELECT OrderId,RefundKey,Amount,AppliedAt FROM dbo.ReferralRefund WHERE DisputeId=@id
                 )
                 UPDATE dbo.HostedOrderDispute d SET RefundKey=@RefundKey
                 WHERE d.Id=@id AND EXISTS(SELECT 1 FROM refunds WHERE RefundKey=@RefundKey)

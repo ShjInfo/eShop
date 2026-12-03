@@ -182,6 +182,20 @@ internal static class ShopRefunds
                 && request.Amount==request.PaidAmount && request.ReturnKey is null},tx,ct)))
             throw Conflict("文件服务退款须与已核准的成果差额或过期到账记录一致。","document_service_refund_mismatch");
 
+        var referral = await db.QuerySingleOrDefaultAsync<ApprovedServiceRefund>(Cmd("""
+            SELECT b.OrderId AS BookingId,r.RefundKey,r.Amount,r.RequestedAt FROM dbo.ReferralPayment b
+            LEFT JOIN dbo.ReferralRefund r ON r.OrderId=b.OrderId AND r.AppliedAt IS NULL WHERE b.OrderId=@Id
+            """,order,tx,ct));
+        var referralApproved = referral is not null && referral.RefundKey==request.RefundKey && referral.Amount==request.Amount
+            && referral.RequestedAt<=occurred && request.ReturnKey is null && order.PaidOnUtc is not null
+            && order.OrderStatus==2 && mode.InventoryEnabled && request.Amount<=order.PrepaidAmount;
+        if(referral is not null && !referralApproved && !await db.ExecuteScalarAsync<bool>(Cmd("""
+            SELECT @late AND EXISTS(SELECT 1 FROM dbo.OnlineStockPayment p
+                WHERE p.ShopOrderId=@orderId AND p.Status='RefundRequired' AND p.PaidAmount=@Amount)
+            """,new{orderId=order.Id,request.Amount,late=order.OrderStatus==4 && order.PaidOnUtc is null
+                && request.Amount==request.PaidAmount && request.ReturnKey is null},tx,ct)))
+            throw Conflict("引荐费用退款须与本笔付款的争议决定或过期到账记录一致。","referral_refund_mismatch");
+
         var undelivered = await db.QuerySingleOrDefaultAsync<UndeliveredRefund>(Cmd("""
             SELECT RefundKey,Amount,RequestedOnUtc FROM dbo.UndeliveredRefund WHERE OrderId=@Id AND AppliedOnUtc IS NULL
             """, order, tx, ct));
@@ -207,7 +221,7 @@ internal static class ShopRefunds
                 """, new { request.ReturnKey, orderId = order.Id }, tx, ct))
                 ?? throw Conflict("退款与已过账的本订单退货单不匹配。", "refund_return_mismatch");
         }
-        else if (order.HasDelivery && undelivered is null && !cleaningApproved && !movingApproved && !repairApproved && !crewApproved && !documentApproved)
+        else if (order.HasDelivery && undelivered is null && !cleaningApproved && !movingApproved && !repairApproved && !crewApproved && !documentApproved && !referralApproved)
         {
             throw Conflict("已发货订单退款须关联已过账退货单。", "refund_return_required");
         }
@@ -320,6 +334,13 @@ internal static class ShopRefunds
                 UPDATE dbo.DocumentServiceOrder SET State='Refunded' WHERE OrderId=@orderId;
                 UPDATE dbo.DocumentServiceLineState SET FinalDisposition='Refunded'
                 WHERE OrderId=@orderId AND FinalDisposition='RefundPending';
+                UPDATE dbo.ShopOrder SET OrderStatus=6,DeliveryStatus=2,CompletedOnUtc=@occurred
+                WHERE Id=@orderId AND NOT @cancel;
+                """,args,tx,ct));
+        if(referralApproved)
+            await db.ExecuteAsync(Cmd("""
+                UPDATE dbo.ReferralRefund SET AppliedAt=@occurred WHERE OrderId=@orderId AND RefundKey=@RefundKey;
+                UPDATE dbo.ReferralPayment SET State='Refunded' WHERE OrderId=@orderId;
                 UPDATE dbo.ShopOrder SET OrderStatus=6,DeliveryStatus=2,CompletedOnUtc=@occurred
                 WHERE Id=@orderId AND NOT @cancel;
                 """,args,tx,ct));
