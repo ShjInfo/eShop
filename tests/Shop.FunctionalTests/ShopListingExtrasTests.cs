@@ -42,7 +42,8 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(HttpStatusCode.NotFound,wrongClass.StatusCode);
 
         var defaultAgreement=await Read<ListingServiceAgreement>(HttpMethod.Get,agreement);
-        Assert.Contains("基础服务范围及费用",defaultAgreement.Body);
+        Assert.Contains("授权撤回后的通知方式",defaultAgreement.Body);
+        Assert.Contains("补充条款",defaultAgreement.Title);
         var baseAgreement=await Read<ListingServiceAgreement>(HttpMethod.Put,agreement,
             new SaveListingServiceAgreement("引荐服务协议","限定仓库范围。\n服务费及成交条件分开约定。",0));
         Assert.AreEqual(1L,baseAgreement.Revision);
@@ -50,7 +51,8 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(HttpStatusCode.NotFound,goods.StatusCode);
 
         var draft=Guid.NewGuid();
-        await Read<ListingEditDraft>(HttpMethod.Put,$"{root}/drafts/{draft:D}",new SaveListingEditDraft("S11",1,"仓库引荐",[ ],0));
+        var templates=await Read<ListingEditTemplate[]>(HttpMethod.Get,root);
+        await Read<ListingEditDraft>(HttpMethod.Put,$"{root}/drafts/{draft:D}",new SaveListingEditDraft("S11",templates.Single(t=>t.Code=="S11").Version,"仓库引荐",[ ],0));
         var draftGallery=$"{root}/galleries/draft/{draft:D}";
         var draftAgreement=$"{root}/service-agreements/draft/{draft:D}";
         var inherited=await Read<ListingGallery>(HttpMethod.Get,draftGallery);

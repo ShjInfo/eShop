@@ -21,6 +21,11 @@ public sealed class ListingTemplatePageTests
         Assert.Contains("仓库引荐",html);
         Assert.Contains("基础引荐费",html);
         Assert.Contains("成交佣金",html);
+        Assert.Contains("做什么",html);
+        Assert.Contains("怎么算",html);
+        Assert.Contains("怎么验收",html);
+        Assert.Contains("正式签约凭据，经平台独立复核",html);
+        Assert.DoesNotContain("name=\"Field.evidence_deal\"",html);
         string Field(string name)
         {
             var value=Regex.Match(html,$"name=\"{name}\"[^>]*value=\"([^\"]*)\"").Groups[1].Value;
@@ -34,7 +39,8 @@ public sealed class ListingTemplatePageTests
             ["Token"]=Field("Token"),
             ["Title"]="A warehouse introduction",
             ["Field.base_fee"]="100",
-            ["Field.result_fee"]="900"
+            ["Field.result_fee"]="900",
+            ["Field.evidence_introduction"]="双方在订单内确认"
         };
 
         using(var scope=host.App.Services.CreateScope())
@@ -54,10 +60,14 @@ public sealed class ListingTemplatePageTests
         Assert.AreEqual("S11",draft.TemplateCode);
         Assert.AreEqual("100",draft.Fields["base_fee"]);
         Assert.AreEqual("900",draft.Fields["result_fee"]);
+        Assert.AreEqual("双方在订单内确认",draft.Fields["evidence_introduction"]);
         var location=posted.Headers.Location!.ToString();
         using var reopened=await browser.GetAsync(location);
         Assert.AreEqual(HttpStatusCode.OK,reopened.StatusCode);
-        Assert.Contains(draft.Title,await reopened.Content.ReadAsStringAsync());
+        var reopenedHtml=WebUtility.HtmlDecode(await reopened.Content.ReadAsStringAsync());
+        Assert.Contains(draft.Title+" · 服务约定草稿",reopenedHtml);
+        Assert.Contains("成交佣金　900",reopenedHtml);
+        Assert.Contains("凭据　双方在订单内确认",reopenedHtml);
 
         Task<HttpResponseMessage> Post()=>browser.SendAsync(new(HttpMethod.Post,"https://web.test"+page){Content=new FormUrlEncodedContent(form)});
     }

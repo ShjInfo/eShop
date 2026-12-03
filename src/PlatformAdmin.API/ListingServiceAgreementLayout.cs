@@ -1,0 +1,48 @@
+using eShop.StoreCommerce;
+
+namespace eShop.PlatformAdmin.API;
+
+internal static class ListingServiceAgreementLayout
+{
+    private const string Account="双方在订单内确认";
+    private const string Photo="现场图片，并由双方在订单内确认";
+    private const string Signed="双方签字凭证，并由双方在订单内确认";
+    private const string PhotoAndSigned="现场图片及双方签字凭证，并由双方在订单内确认";
+    private const string Document="交付文件及版本，由商家提交、客户逐项验收";
+    private const string Event="实名席位核销记录";
+
+    public static (ListingAgreementCheckpoint[] Checkpoints,ListingEditField[] Fields) For(string code)
+    {
+        (string Key,string Name,string Measure,string[] Options)[] stages=code switch
+        {
+            "S01"=>[Work("pickup","取件","按件核对取件清单、外包装状态和交接时间"),Work("receipt","签收或退件","按件核对签收或退件数量、时间、接收人和异常情况")],
+            "S02"=>[Work("start","开始服务","记录开始时间和本次包含的区域与项目"),Work("finish","套餐完工验收","逐项核对原套餐的实际完成情况和服务分钟数"),Work("extras","加项验收（有加项时）","核对客户事前确认的加项、实际完成数量或分钟数及单价")],
+            "S03"=>[Work("load","装车交接","核对约定的件数、楼层、路线和已确认加项"),Work("unload","卸车交付","按件核对完好、缺少和损坏明细")],
+            "S04"=>[Work("start","上门开工","记录到场时间、工项和配件清单"),Work("finish","完工验收","核对实际人工时长、配件数量与分项验收结果")],
+            "S05" or "S06"=>[Work("start","逐人开工确认","逐人记录开工时间及在场人员"),Work("finish","逐人完工确认","逐人记录完工时间和扣除休息后的有效分钟数，逐人确认后汇总人工时")],
+            "S07"=>[Work("start","咨询开始","核对约定人员和开始时间"),Work("finish","咨询结束","核对实际咨询分钟数")],
+            "S08"=>[("risk_list","风险清单验收","核对书面风险清单及对应费用",[Document]),
+                ("written_opinion","书面意见验收","核对书面意见文件、版本和对应费用",[Document])],
+            "S09"=>[("deliverable","成果验收","核对交付份数、约定字数或包价、交付版本和修改次数",[Document])],
+            "S10"=>[("index","归档目录验收","核对目录文件及其覆盖的资料范围",[Document]),
+                ("summary","整理摘要验收","核对摘要文件及约定的交付份数",[Document])],
+            "S11" or "S12"=>[("introduction","基础服务验收","核对授权主体、对象、有效期及已经完成的对接明细",[Account,Document]),
+                ("deal","成交证据核验（有正式成交时）","核对正式合同主体、标的、签约日期和唯一成交记录",["正式签约凭据，经平台独立复核"])],
+            "S13" or "S14"=>[("admission","入场核销","每位参与人按本场次核销一席",[Event])],
+            "S15"=>[Work("start","人员到岗","逐人核对岗位和到岗时间"),Work("finish","派工验收","逐人核对服务时段及已完成的岗位项目")],
+            "S16"=>[Work("host","主持服务验收","核对主持时段和主持流程"),Work("performance","演出验收","逐项核对完成的节目及已确认的替换")],
+            "S17"=>[Work("start","开始拍摄","核对实际开始时间和拍摄事项"),Work("finish","结束拍摄","记录拍摄结束时间和确认的拍摄分钟数"),
+                ("works","作品验收","逐批核对作品数量、格式和交付版本",[Document])],
+            "S18"=>[Work("setup","布场验收","核对布场完成时间和逐项布置结果"),Work("materials","材料交接","按品名和数量分别登记租用、购买及消耗材料"),Work("removal","撤场及归还验收","核对撤场完成时间、应归还和实归还数量及损坏情况")],
+            _=>throw new ArgumentOutOfRangeException(nameof(code))
+        };
+
+        var checkpoints=stages.Select(s=>new ListingAgreementCheckpoint(s.Key,s.Name,s.Measure)).ToArray();
+        var fields=stages.Select(s=>new ListingEditField(ListingAgreementLayout.EvidencePrefix+s.Key,
+            s.Name+"凭据","choice",true,Options:s.Options)).ToArray();
+        return (checkpoints,fields);
+    }
+
+    private static (string Key,string Name,string Measure,string[] Options) Work(string key,string name,string measure)=>
+        (key,name,measure,[Account,Photo,Signed,PhotoAndSigned]);
+}

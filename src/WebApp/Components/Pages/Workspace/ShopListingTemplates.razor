@@ -39,53 +39,87 @@
             <section class="workspace-panel listing-template-editor">
                 <h2>@selected.Name @if(DraftKey is not null){<span class="workspace-muted"> · 草稿</span>}</h2>
                 <p>办理方式 <strong>@selected.Mode</strong></p>
-                <p class="workspace-muted">@selected.Rule</p>
-                <nav class="operation-actions" aria-label="模板附加资料">
-                    <a class="workspace-button" href="@ExtrasUrl("gallery")">@(DraftKey is null?"编辑本店模板图集":"编辑草稿图集")</a>
-                    @if(selected.Code.StartsWith('S'))
-                    {
-                        <a class="workspace-button" href="@ExtrasUrl("agreement")">@(DraftKey is null?"编辑本店服务协议模板":"编辑草稿服务协议")</a>
-                    }
-                </nav>
+                @if(selected.Agreement is null)
+                {
+                    <p class="workspace-muted">@selected.Rule</p>
+                }
+                else
+                {
+                    <p class="workspace-muted">平台规则 · @selected.Rule</p>
+                }
+                @if(selected.Agreement is null)
+                {
+                    <nav class="operation-actions" aria-label="模板附加资料">
+                        <a class="workspace-button" href="@ExtrasUrl("gallery")">@(DraftKey is null?"编辑本店模板图集":"编辑草稿图集")</a>
+                        @if(selected.Code.StartsWith('S'))
+                        {
+                            <a class="workspace-button" href="@ExtrasUrl("agreement")">@(DraftKey is null?"编辑本店服务协议模板":"编辑草稿服务协议")</a>
+                        }
+                    </nav>
+                }
                 @if(saved && error is null){<p role="status">本店草稿已保存。</p>}
                 <form method="post" @onsubmit="SaveAsync" @formname="listing-draft" class="store-form">
                     <AntiforgeryToken />
                     <input type="hidden" name="Token" value="@Forms.Protect(scope,Purpose(selected.Code),revision,product:selected.Version,order:draftId)" />
                     <label>上架名称<input name="Title" value="@title" maxlength="120" placeholder="@selected.Example" required /></label>
-                    <div class="listing-template-fields">
-                        @foreach(var field in selected.Fields)
-                        {
-                            var inputName="Field."+field.Key;
-                            var value=fields.GetValueOrDefault(field.Key);
-                            <label>
-                                @field.Label @if(!field.Required){<span class="workspace-muted">（按需）</span>}
-                                @if(field.Kind=="choice")
+                    @if(selected.Agreement is {} agreement)
+                    {
+                        @AgreementFields("做什么",agreement.ScopeFields)
+                        @AgreementFields("怎么算",agreement.PricingFields)
+                        <fieldset class="listing-agreement-section">
+                            <legend>怎么验收</legend>
+                            <div class="listing-template-fields">
+                                @foreach(var checkpoint in agreement.Checkpoints)
                                 {
-                                    <select name="@inputName">
-                                        <option value="" selected="@(value is null)">请选择</option>
-                                        @foreach(var choice in field.Options!)
+                                    var evidence=selected.Fields.Single(f=>f.Key==ListingAgreementLayout.EvidencePrefix+checkpoint.Key);
+                                    <div class="listing-agreement-checkpoint">
+                                        <strong>@checkpoint.Name</strong>
+                                        <p>@checkpoint.Measure</p>
+                                        @if(evidence.Options is [var fixedEvidence])
                                         {
-                                            <option value="@choice" selected="@(value==choice)">@choice</option>
+                                            <p class="workspace-muted">@fixedEvidence</p>
                                         }
-                                    </select>
+                                        else
+                                        {
+                                            @FieldInput(evidence)
+                                        }
+                                    </div>
                                 }
-                                else if(field.Kind=="text")
+                                @foreach(var key in agreement.DeliveryFields)
                                 {
-                                    <textarea name="@inputName" rows="2" maxlength="800">@value</textarea>
+                                    @FieldInput(selected.Fields.Single(f=>f.Key==key))
                                 }
-                                else
-                                {
-                                    <input name="@inputName" type="@(field.Kind=="date"?"date":"number")" value="@value"
-                                           min="@(field.Kind=="date"?null:field.Minimum.ToString(System.Globalization.CultureInfo.InvariantCulture))"
-                                           step="@(field.Kind=="money"?"0.01":field.Kind=="integer"?"1":null)" />
-                                }
-                            </label>
-                        }
-                    </div>
+                            </div>
+                            <p class="workspace-muted">在这里约定凭据方式。履约图片和签字凭据归对应订单的履约记录。</p>
+                        </fieldset>
+                    }
+                    else
+                    {
+                        <div class="listing-template-fields">
+                            @foreach(var field in selected.Fields)
+                            {
+                                @FieldInput(field)
+                            }
+                        </div>
+                    }
                     @if(missing.Length>0){<p class="workspace-muted">待补 @string.Join("、",missing)</p>}
-                    <button type="submit" class="workspace-button">保存草稿</button>
+                    <button type="submit" class="workspace-button">@(selected.Agreement is null?"保存草稿":"保存服务约定草稿")</button>
                     @if(DraftKey is not null){<a href="@PagePath">另建草稿</a>}
                 </form>
+                @if(selected.Agreement is not null)
+                {
+                    <nav class="operation-actions" aria-label="服务补充资料">
+                        <a href="@ExtrasUrl("agreement")">@(DraftKey is null?"编辑本店协议补充条款":"编辑草稿协议补充条款")</a>
+                        <a href="@ExtrasUrl("gallery")">@(DraftKey is null?"编辑本店模板图集":"编辑草稿图集")</a>
+                    </nav>
+                    @if(agreementText is not null&&error is null)
+                    {
+                        <details class="listing-agreement-preview">
+                            <summary>查看可复制的服务约定文本</summary>
+                            <textarea aria-label="服务约定文本" rows="16" readonly>@agreementText</textarea>
+                        </details>
+                    }
+                }
             </section>
         }
         <section class="workspace-panel">
@@ -122,6 +156,42 @@
     private long revision;
     private Dictionary<string,string> fields=new(StringComparer.Ordinal);
     private string[] missing=[];
+    private string? agreementText;
+
+    private RenderFragment AgreementFields(string label,string[] keys)=>@<fieldset class="listing-agreement-section">
+        <legend>@label</legend>
+        <div class="listing-template-fields">
+            @foreach(var key in keys)
+            {
+                @FieldInput(selected!.Fields.Single(f=>f.Key==key))
+            }
+        </div>
+    </fieldset>;
+
+    private RenderFragment FieldInput(ListingEditField field)=>@<label>
+        @{var inputName="Field."+field.Key; var value=fields.GetValueOrDefault(field.Key);}
+        @field.Label @if(!field.Required){<span class="workspace-muted">（按需）</span>}
+        @if(field.Kind=="choice")
+        {
+            <select name="@inputName">
+                <option value="" selected="@(string.IsNullOrEmpty(value))">请选择</option>
+                @foreach(var choice in field.Options!)
+                {
+                    <option value="@choice" selected="@(value==choice)">@choice</option>
+                }
+            </select>
+        }
+        else if(field.Kind=="text")
+        {
+            <textarea name="@inputName" rows="2" maxlength="800">@value</textarea>
+        }
+        else
+        {
+            <input name="@inputName" type="@(field.Kind=="date"?"date":"number")" value="@value"
+                   min="@(field.Kind=="date"?null:field.Minimum.ToString(System.Globalization.CultureInfo.InvariantCulture))"
+                   step="@(field.Kind=="money"?"0.01":field.Kind=="integer"?"1":null)" />
+        }
+    </label>;
 
     protected override async Task OnInitializedAsync()
     {
@@ -145,6 +215,11 @@
                 revision=draft.Revision;
                 fields=draft.Fields;
                 missing=draft.MissingFields;
+                if(selected.Agreement is not null)
+                {
+                    var supplement=await Store.ListingAgreementAsync(shop.Id,"draft",key.ToString("D"));
+                    agreementText=WebListingAgreementText.Format(selected,draft,supplement);
+                }
             }
             else if(TemplateCode is not null)
             {
@@ -169,7 +244,8 @@
             draftId=intent.OrderId;
             revision=intent.Revision;
             title=form["Title"].ToString();
-            fields=selected.Fields.ToDictionary(f=>f.Key,f=>form["Field."+f.Key].ToString(),StringComparer.Ordinal);
+            fields=selected.Fields.Where(f=>form.ContainsKey("Field."+f.Key))
+                .ToDictionary(f=>f.Key,f=>form["Field."+f.Key].ToString(),StringComparer.Ordinal);
             var draft=await Store.SaveListingDraftAsync(scope.ShopId,draftId,new(selected.Code,intent.ProductId,title,fields,revision));
             Navigation.NavigateTo(DraftUrl(draft.DraftKey)+"&saved=true",forceLoad:true);
         }

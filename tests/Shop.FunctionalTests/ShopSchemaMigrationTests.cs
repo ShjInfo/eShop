@@ -97,6 +97,7 @@ public sealed class ShopSchemaMigrationTests
     [DataRow(26)]
     [DataRow(27)]
     [DataRow(28)]
+    [DataRow(68)]
     public Task PosUpgradePreservesPlatformOrders(int startingVersion) => WithDatabaseAsync(async connection =>
     {
         var assembly = typeof(ShopSchemaMigrator).Assembly;
@@ -136,6 +137,12 @@ public sealed class ShopSchemaMigrationTests
                 INSERT INTO dbo.PosPayment(PaymentKey,ShopOrderId,Provider,Amount,RefundedAmount)
                 SELECT gen_random_uuid(),Id,'Manual',20,5 FROM sale
                 """);
+        if (startingVersion == 68)
+            await connection.ExecuteAsync("""
+                INSERT INTO dbo.ShopListingDraft(DraftKey,TemplateCode,TemplateVersion,Title,FieldValues,Revision)
+                VALUES(gen_random_uuid(),'S05',1,'Legacy service','{"workers":"2"}',4),
+                      (gen_random_uuid(),'G01',1,'Legacy goods','{}',1)
+                """);
         var result = await ShopSchemaMigrator.EnsureAsync(connection, CancellationToken);
         CollectionAssert.AreEqual(ExpectedVersions.Where(version => version > startingVersion).ToArray(), result.AppliedVersions.ToArray());
         Assert.AreEqual("Platform", await connection.ExecuteScalarAsync<string>(
@@ -145,6 +152,16 @@ public sealed class ShopSchemaMigrationTests
             Assert.AreEqual("PartiallyRefunded", await connection.ExecuteScalarAsync<string>(
                 "SELECT Status FROM dbo.PosPayment WHERE Provider='Manual' AND Amount=20 AND RefundedAmount=5"));
             Assert.AreEqual(0, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.PosPaymentAttempt"));
+        }
+        if (startingVersion == 68)
+        {
+            Assert.AreEqual(1,await connection.ExecuteScalarAsync<int>("""
+                SELECT count(*)::int FROM dbo.ShopListingDraft
+                WHERE TemplateCode='S05' AND TemplateVersion=2 AND Revision=4 AND FieldValues->>'workers'='2'
+                """));
+            Assert.AreEqual(1,await connection.ExecuteScalarAsync<int>("""
+                SELECT count(*)::int FROM dbo.ShopListingDraft WHERE TemplateCode='G01' AND TemplateVersion=1
+                """));
         }
         Assert.IsEmpty((await ShopSchemaMigrator.EnsureAsync(connection, CancellationToken)).AppliedVersions);
     });

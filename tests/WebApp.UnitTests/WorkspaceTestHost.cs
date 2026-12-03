@@ -186,7 +186,13 @@ public sealed class WorkspaceBackend
         if(path==listingRoot)return Json(new eShop.StoreCommerce.ListingEditTemplate[]
         {
             new("S11",1,"房源与场地引荐","服务商品","先核对需求及报价","仓库引荐","正式签约后核验",
-                [new("base_fee","基础引荐费","money",true),new("result_fee","成交佣金","money",true)])
+                [new("scope","引荐范围","text",true),new("base_fee","基础引荐费","money",true),new("result_fee","成交佣金","money",true),
+                    new("evidence_introduction","基础服务验收凭据","choice",true,Options:["双方在订单内确认","交付文件"]),
+                    new("evidence_deal","成交证据核验凭据","choice",true,Options:["正式签约凭据，经平台独立复核"])])
+            {
+                Agreement=new(["scope"],["base_fee","result_fee"],[],
+                    [new("introduction","基础服务验收","核对授权及对接明细"),new("deal","成交证据核验","仅核对正式签约")])
+            }
         });
         if(path==listingRoot+"/galleries/template/S11")return Json(ListingPhotos);
         if(path.StartsWith(listingRoot+"/galleries/template/S11/",StringComparison.Ordinal)&&request.Method==HttpMethod.Put
@@ -205,6 +211,7 @@ public sealed class WorkspaceBackend
             }
             return Json(ListingAgreement);
         }
+        if(listingDraft is not null&&path==listingRoot+$"/service-agreements/draft/{listingDraft.DraftKey:D}")return Json(ListingAgreement);
         if(path==listingRoot+"/drafts")return Json(new eShop.StoreCommerce.ListingEditDraftPage(listingDraft is null?[]:
             [new(listingDraft.DraftKey,listingDraft.TemplateCode,listingDraft.Title,listingDraft.Revision,listingDraft.UpdatedAt)],1,false));
         if(path.StartsWith(listingRoot+"/drafts/",StringComparison.Ordinal)&&Guid.TryParse(path.Split('/').Last(),out var listingKey))

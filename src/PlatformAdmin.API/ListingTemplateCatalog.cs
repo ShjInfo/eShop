@@ -18,14 +18,14 @@ internal static class ListingTemplateCatalog
         Download("D02","讲义与练习资料","烘焙讲义",T("audience","适合人群")),
         Download("D03","可下载设计文件","图标包",T("formats","素材格式")),
         Download("D04","可下载工具","表格转换工具",T("system","支持的系统及版本")),
-        S("S01","标准跑腿","同城送文件","取送范围、签收与退件按约定记录", T("region","取送范围"),M("fee","基础跑腿费"),N("distance","基础距离（米）"),T("handover","交接要求")),
-        S("S02","标准保洁","两小时上门","校验档期，超时加项经客户确认", N("minutes","套餐分钟数"),M("fee","套餐价格"),T("scope","保洁清单"),M("extra_fee","超时加项单价")),
-        S("S03","搬运搬家","小型搬家","件数、楼层与路程锁价，现场加价须确认", M("piece_fee","每件费"),M("floor_fee","每层费"),M("distance_fee","每公里费"),T("scope","搬运范围")),
-        S("S04","上门维修安装","灯具安装","上门、人工和配件分列", M("visit_fee","上门费"),M("labor_fee","每小时人工费"),T("parts","配件及分项计价"),T("scope","上门服务范围")),
+        S("S01","标准跑腿","同城送文件","取送范围、签收与退件按约定记录", T("region","取送范围"),M("fee","基础跑腿费"),N("distance","基础距离（米）"),T("handover","签收人、改派和退件交接要求")),
+        S("S02","标准保洁","两小时上门","校验档期，超时加项经客户确认", N("minutes","套餐分钟数"),M("fee","套餐价格"),T("scope","套餐包含的清洁区域及项目"),M("extra_fee","超时加项单价"),C("extra_unit","加项计量口径","按分钟","按项")),
+        S("S03","搬运搬家","小型搬家","件数、楼层与路程锁价，现场加价须确认", M("piece_fee","每件费"),M("floor_fee","每层费"),M("distance_fee","每公里费"),T("scope","搬运范围"),T("floor_basis","起终点楼层、电梯及楼层计费口径")),
+        S("S04","上门维修安装","灯具安装","上门、人工和配件分列", M("visit_fee","上门费"),M("labor_fee","每小时人工费"),T("parts","配件名称、规格和分项单价"),T("scope","上门服务范围"),T("acceptance","各工项的试用或验收条件")),
         S("S05","临时装卸","两人仓库卸货","逐人占档、确认工时，超额须客户确认", N("workers","安排人数"),N("max_hours","预付人工时上限"),M("hour_fee","每人工时单价"),T("scope","作业内容及地点")),
         S("S06","短时作业协作","临时分拣","排班与工时逐人记录，缺员按实结算", T("shift","班次安排"),N("workers","安排人数"),M("hour_fee","每人工时单价"),T("scope","岗位及地点")),
         S("S07","标准预约咨询","三十分钟咨询","核对人员准入及档期，按确认时段计算退款", T("qualification","准入资料编号"),N("minutes","预约分钟数"),M("fee","预约费"),T("cancel","取消约定")),
-        S("S08","文书与审阅","合同审阅","原材料限权，书面成果逐项验收", M("risk_fee","风险清单费"),M("opinion_fee","书面意见费"),T("delivery","交付时限及标准"),T("access","材料授权范围")),
+        S("S08","文书与审阅","合同审阅","原材料限权，书面成果逐项验收", M("risk_fee","风险清单费"),M("opinion_fee","书面意见费"),T("delivery","两项成果的文件格式和验收要求"),T("access","材料授权范围"),N("risk_due_days","风险清单交付时限（确认材料后天数）",0),N("opinion_due_days","书面意见交付时限（确认材料后天数）",0)),
         S("S09","翻译与设计","文件翻译","锁定报价、字数或包价及修改次数", T("languages","源语言与目标语言"),C("billing","计价方式","按字数","固定包价"),M("fee","所选方式单价"),N("revisions","含修改次数",0),T("delivery","交付时限及标准")),
         S("S10","经营事务支持","资料整理","目录与摘要独立验收，限制原材料访问", M("index_fee","归档目录费"),M("summary_fee","整理摘要费"),T("access","材料授权范围"),T("delivery","交付时限及标准")),
         S("S11","房源与场地引荐","仓库引荐","授权和正式租赁合同经复核后方可发起佣金支付。意向书不触发收费", M("base_fee","基础引荐费",0.01m),M("result_fee","成交佣金",0.01m),T("scope","引荐标的及服务范围"),T("authorization","引荐授权凭据索引"),T("deadline","基础服务及成交核验期限"),T("proof","正式签约证据要求")),
@@ -33,7 +33,7 @@ internal static class ListingTemplateCatalog
         Event("S13","体验与课程场次","烘焙课","按席位付费、逐席核销和退款",false),
         Event("S14","讲座与公开活动","社区讲座","支持零元登记。场次取消时免费撤销，实收票款原路退",true),
         S("S15","礼仪接待","开业迎宾","人员替换须客户确认，未履约项目按成交明细退款", T("staff","岗位及人数"),T("schedule","人员及上岗时段"),M("fee","分项报价"),T("acceptance","派工验收要求")),
-        S("S16","主持与演出","庆典主持和演出","主持和节目分别报价，未经确认的替演不计费", T("program","主持流程和节目"),T("schedule","人员及档期"),M("host_fee","主持费"),M("show_fee","演出费")),
+        S("S16","主持与演出","庆典主持和演出","主持和节目分别报价，未经确认的替演不计费", T("program","主持流程和节目清单"),T("schedule","人员及档期"),M("host_fee","主持费"),M("show_fee","演出费"),N("host_minutes","约定主持分钟数"),N("program_count","约定节目数")),
         S("S17","摄影摄像","婚礼跟拍","按拍摄分钟和作品份数分列计价与退款", N("minutes","拍摄分钟数"),M("minute_fee","每分钟费用"),N("pieces","交付作品份数"),M("piece_fee","每份作品费"),T("delivery","交付期限、格式及使用范围")),
         S("S18","花艺与庆典布置","开业花艺布置","分别确认布场、撤场与材料归属，缺项按成交明细退款", T("venue","场地及授权凭据索引"),T("schedule","布场与撤场时段"),M("setup_fee","布场费"),M("removal_fee","撤场费"),M("material_fee","材料费"),T("materials","材料清单及租赁、买断归属")),
         Info("I01","出租或出售供给","仓库出租",T("subject","标的及地址"),T("authorization","出租或出售授权凭据索引"),T("terms","租售条件")),
@@ -48,7 +48,7 @@ internal static class ListingTemplateCatalog
     {
         template.Code,template.Name,ListingVersion=template.Version,ListingGroup=template.Group,
         ListingMode=template.Mode,ListingExample=template.Example,ListingRule=template.Rule,
-        ListingFields=details?template.Fields:null
+        ListingFields=details?template.Fields:null, ListingAgreement=details?template.Agreement:null
     };
 
     public static ListingEditTemplate Get(string code) =>
@@ -78,12 +78,14 @@ internal static class ListingTemplateCatalog
                 _=>throw Invalid($"{field.Label}不符合模板要求。")
             };
         }
+        foreach(var field in template.Fields.Where(IsFixedEvidence))
+            result.TryAdd(field.Key,field.Options![0]);
         return result;
     }
 
     public static string[] Missing(ListingEditTemplate template,IReadOnlyDictionary<string,string> fields)
     {
-        var missing=template.Fields.Where(x=>x.Required&&!fields.ContainsKey(x.Key)).Select(x=>x.Label).ToList();
+        var missing=template.Fields.Where(x=>x.Required&&!IsFixedEvidence(x)&&!fields.ContainsKey(x.Key)).Select(x=>x.Label).ToList();
         if(template.Code=="I06"&&fields.GetValueOrDefault("role")=="回收方"&&!fields.ContainsKey("authorization"))
             missing.Add("回收方授权凭据索引");
         return missing.ToArray();
@@ -92,13 +94,31 @@ internal static class ListingTemplateCatalog
     private static ListingEditTemplate G(string code,string name,string example,string rule,params ListingEditField[] fields)=>
         New(code,name,"实物销售","按商品下单",example,rule,fields);
     private static ListingEditTemplate S(string code,string name,string example,string rule,params ListingEditField[] fields)=>
-        New(code,name,"服务商品",code is "S01" or "S02" or "S07"?"选服务或档期":"先核对需求及报价",example,rule,fields);
+        Service(New(code,name,"服务商品",code is "S01" or "S02" or "S07"?"选服务或档期":"先核对需求及报价",example,rule,fields));
     private static ListingEditTemplate Download(string code,string name,string example,ListingEditField specific)=>
         New(code,name,"数字下载","付款后下载",example,"按成交文件版本发放访问权，退款后撤销后续下载权",
             [T("version","交付文件版本"),T("license","使用许可"),M("price","下载价格",0.01m),N("access_days","下载有效天数"),specific]);
     private static ListingEditTemplate Event(string code,string name,string example,string rule,bool freeAllowed)=>
-        New(code,name,"场次报名","按场次报名",example,rule,
-            [D("date","活动日期"),T("hours","开始及结束时间"),T("venue","地址"),N("capacity","名额"),M("seat_price","每席票价",freeAllowed?0:0.01m),T("cancel","取消说明")]);
+        Service(New(code,name,"场次报名","按场次报名",example,rule,
+            [D("date","活动日期"),T("hours","开始及结束时间"),T("venue","地址"),N("capacity","名额"),M("seat_price","每席票价",freeAllowed?0:0.01m),T("cancel","取消说明")]));
+
+    private static ListingEditTemplate Service(ListingEditTemplate template)
+    {
+        var (checkpoints,evidence)=ListingServiceAgreementLayout.For(template.Code);
+        var scope=new List<string>();
+        var pricing=new List<string>();
+        var delivery=new List<string>();
+        foreach(var field in template.Fields)
+        {
+            if(field.Key is "handover" or "delivery" or "proof" or "acceptance" or "materials" or "cancel" or "risk_due_days" or "opinion_due_days")delivery.Add(field.Key);
+            else if(field.Kind is "money" or "integer"||field.Key is "billing" or "extra_unit" or "floor_basis" or "parts")pricing.Add(field.Key);
+            else scope.Add(field.Key);
+        }
+        return template with {Version=2,Fields=[..template.Fields,..evidence],Agreement=new(scope.ToArray(),pricing.ToArray(),delivery.ToArray(),checkpoints)};
+    }
+
+    private static bool IsFixedEvidence(ListingEditField field)=>
+        field.Key.StartsWith(ListingAgreementLayout.EvidencePrefix,StringComparison.Ordinal)&&field.Options is {Length:1};
     private static ListingEditTemplate Info(string code,string name,string example,params ListingEditField[] details)=>
         New(code,name,"信息发布","发布信息",example,"仅发布、联系和撤回，不创建交易订单或支付",
             [T("region","所在区域"),D("expires","有效截止日期"),T("contact","联系安排"),..details]);

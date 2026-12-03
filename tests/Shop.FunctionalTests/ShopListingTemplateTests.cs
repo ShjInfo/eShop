@@ -28,6 +28,14 @@ public sealed partial class ShopOperationsRouteTests
         foreach(var template in templates)
         {
             Assert.AreEqual(template.Fields.Length,template.Fields.Select(f=>f.Key).Distinct(StringComparer.Ordinal).Count(),template.Code);
+            if(template.Code.StartsWith('S'))
+            {
+                var agreement=template.Agreement!;
+                var grouped=agreement.ScopeFields.Concat(agreement.PricingFields).Concat(agreement.DeliveryFields)
+                    .Concat(agreement.Checkpoints.Select(c=>ListingAgreementLayout.EvidencePrefix+c.Key)).ToArray();
+                CollectionAssert.AreEquivalent(template.Fields.Select(f=>f.Key).ToArray(),grouped,template.Code);
+            }
+            else Assert.IsNull(template.Agreement,template.Code);
             var values=template.Fields.Where(f=>f.Required).ToDictionary(f=>f.Key,Sample,StringComparer.Ordinal);
             var title=$"{template.Name} 草稿";
             var key=Guid.NewGuid();
@@ -72,17 +80,34 @@ public sealed partial class ShopOperationsRouteTests
         var informationPath=$"{root}/drafts/{Guid.NewGuid():D}";
         await Expect(HttpMethod.Put,informationPath,Owner,HttpStatusCode.BadRequest,
             new SaveListingEditDraft("I01",1,"出租信息",new(){{"price","200"}},0));
+        var eventVersion=templates.Single(t=>t.Code=="S13").Version;
         await Expect(HttpMethod.Put,informationPath,Owner,HttpStatusCode.BadRequest,
-            new SaveListingEditDraft("S13",1,"烘焙课",new(){{"seat_price","0"}},0));
+            new SaveListingEditDraft("S13",eventVersion,"烘焙课",new(){{"seat_price","0"}},0));
         await Expect(HttpMethod.Put,informationPath,Owner,HttpStatusCode.BadRequest,
-            new SaveListingEditDraft("S11",1,"仓库引荐",new(){{"result_fee","0"}},0));
+            new SaveListingEditDraft("S11",referral.Version,"仓库引荐",new(){{"result_fee","0"}},0));
+        await Expect(HttpMethod.Put,informationPath,Owner,HttpStatusCode.BadRequest,
+            referralInput with{Fields=new(){{"evidence_deal","仅提交意向书"}}});
+        await Expect(HttpMethod.Put,informationPath,Owner,HttpStatusCode.Conflict,referralInput with{TemplateVersion=1});
+        var crew=templates.Single(t=>t.Code=="S05");
+        var crewFields=crew.Fields.ToDictionary(f=>f.Key,StringComparer.Ordinal);
+        var crewSaved=await Read<ListingEditDraft>(HttpMethod.Put,$"{root}/drafts/{Guid.NewGuid():D}",Owner,
+            new SaveListingEditDraft("S05",crew.Version,"双人卸货",new()
+            {
+                ["workers"]="2",["max_hours"]="8",["hour_fee"]="50",
+                ["evidence_start"]=crewFields["evidence_start"].Options![1],
+                ["evidence_finish"]=crewFields["evidence_finish"].Options![2]
+            },0));
+        Assert.Contains("现场图片",crewSaved.Fields["evidence_start"]);
+        Assert.Contains("双方签字凭证",crewSaved.Fields["evidence_finish"]);
+        Assert.AreEqual("50.00",crewSaved.Fields["hour_fee"]);
+        Assert.Contains("平台独立复核",draft.Fields["evidence_deal"]);
         await Expect(HttpMethod.Put,informationPath,Owner,HttpStatusCode.BadRequest,
             new SaveListingEditDraft("D01",1,"表格下载",new(){{"price","0"}},0));
         var recycling=await Read<ListingEditDraft>(HttpMethod.Put,informationPath,Owner,
             new SaveListingEditDraft("I06",1,"回收信息",new(){{"role","回收方"}},0));
         Assert.Contains("回收方授权凭据索引",recycling.MissingFields);
         Assert.AreEqual(counts,await ReadCounts());
-        Assert.AreEqual(37,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.ShopListingDraft"));
+        Assert.AreEqual(38,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.ShopListingDraft"));
         TestContext.WriteLine($"LISTING_TEMPLATES\t{templates.Length}\t{referralKey}\t{recycling.DraftKey}");
 
         Task<(int Products,int Orders)> ReadCounts()=>db.QuerySingleAsync<(int Products,int Orders)>("""
