@@ -160,6 +160,7 @@ public sealed record StoreOrder(Guid RequestId,string OrderNumber,decimal Total,
     public bool IsMoving { get; init; }
     public bool IsRepair { get; init; }
     public bool IsCrew { get; init; }
+    public bool IsDocumentService { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CourierState { get; init; }
     public string? PickupCode { get; init; }
@@ -187,7 +188,7 @@ public sealed record StoreOrder(Guid RequestId,string OrderNumber,decimal Total,
     };
     private string PaymentText => OrderStatus == 4 ? "已取消" : PaymentStatus switch
     {
-        0 when (IsDownload || IsCleaning || IsMoving || IsRepair || IsCrew || CourierState is not null) && StockPaymentDeadline is { } deadline => $"待付款，请于 {deadline.ToLocalTime():HH:mm} 前支付",
+        0 when (IsDownload || IsCleaning || IsMoving || IsRepair || IsCrew || IsDocumentService || CourierState is not null) && StockPaymentDeadline is { } deadline => $"待付款，请于 {deadline.ToLocalTime():HH:mm} 前支付",
         0 when StockPaymentDeadline is { } deadline => $"待付款，库存预留至 {deadline.ToLocalTime():HH:mm}",
         0 => "待付款，库存已预留",
         2 => "已支付",

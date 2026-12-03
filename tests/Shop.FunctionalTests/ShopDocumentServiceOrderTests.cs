@@ -1,0 +1,261 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Dapper;
+using Microsoft.Extensions.Configuration;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Npgsql;
+
+namespace Shop.FunctionalTests;
+
+public sealed partial class ShopOperationsRouteTests
+{
+    private async Task VerifyDocumentServiceOrdersAsync(string category,HttpClient api,NpgsqlConnection db,IConfiguration settings,Uri gateway,
+        Random random,CleaningTestClock clock,Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait)
+    {
+        const string root="/api/hosted-shops/1";
+        var buyer=Guid.NewGuid();
+        var worker=Guid.NewGuid();
+        var outsider=Guid.NewGuid();
+        var legal=category=="S08";
+        var translation=category=="S09";
+        await db.ExecuteAsync("INSERT INTO dbo.ShopStaff(GlobalPersonId,Role) VALUES(@worker,'Viewer')",new{worker});
+        if(legal)
+        {
+            var admission=new{worker,evidenceReference="隔离夹具合同审阅准入",approvedUntil=clock.GetUtcNow().AddDays(3),active=true};
+            var sample=new{requestKey=Guid.NewGuid(),category,worker,scope="未核验人员试单",accessUntil=clock.GetUtcNow().AddHours(2),
+                source=new{format="text/plain",text="隔离测试合同书面材料"}};
+            await Expect(HttpMethod.Post,root+"/commerce/document-requests",buyer,HttpStatusCode.Conflict,sample);
+            await Expect(HttpMethod.Post,root+"/api/document-providers",Owner,HttpStatusCode.Forbidden,admission);
+            await Read(HttpMethod.Post,root+"/api/document-providers",Admin,admission);
+            await Verify("fixed",partial:true,primaryPrice:200m,secondaryPrice:400m);
+        }
+
+        if(category=="S10")
+        {
+            var expires=clock.GetUtcNow().AddMinutes(2);
+            var temporary=new{requestKey=Guid.NewGuid(),category,worker,scope="限时整理档案授权",accessUntil=expires,
+                source=new{format="text/plain",text="原材料仅在短时授权内可见"}};
+            await Read(HttpMethod.Post,root+"/commerce/document-requests",buyer,temporary);
+            var temporarySource=$"{root}/commerce/document-requests/{temporary.requestKey}/source";
+            await Read(HttpMethod.Get,temporarySource,worker);
+            clock.Set(expires.AddSeconds(1));
+            await Expect(HttpMethod.Get,temporarySource,worker,HttpStatusCode.NotFound);
+            await Read(HttpMethod.Get,temporarySource,buyer);
+        }
+        await Verify("random",partial:true,primaryPrice:translation?RandomPrice(random,67,221):RandomPrice(random,13500,26950),
+            secondaryPrice:RandomPrice(random,28200,48650));
+        if(!legal) await Verify("full",partial:false,primaryPrice:RandomPrice(random,3900,12000),
+            secondaryPrice:RandomPrice(random,5100,9885));
+
+        async Task Verify(string variant,bool partial,decimal primaryPrice,decimal secondaryPrice)
+        {
+            var now=clock.GetUtcNow();
+            var deadline=now.AddMinutes(random.Next(43,138));
+            var requestKey=Guid.NewGuid();
+            var firstKey=Guid.NewGuid();
+            var quoteKey=Guid.NewGuid();
+            var orderKey=Guid.NewGuid();
+            var bodyText=translation?string.Join(" ",Enumerable.Repeat("Cedar invoice contains five entries.",random.Next(2,7)))
+                : $"隔离原始资料私有标识 {Guid.NewGuid():N}";
+            var byCharacter=translation && partial;
+            var units=byCharacter?bodyText.Count(char.IsLetterOrDigit):1;
+            var earned=units*primaryPrice;
+            var total=earned+secondaryPrice;
+            var request=new{requestKey,category,worker,scope=legal?"审阅模拟合同":translation?"翻译模拟交易说明":"整理模拟业务资料",accessUntil=deadline.AddMinutes(25),
+                source=new{format="text/plain",text=bodyText}};
+            var requestPath=$"{root}/commerce/document-requests/{requestKey}";
+            var source=await Read(HttpMethod.Post,root+"/commerce/document-requests",buyer,request);
+            if(byCharacter) Assert.AreEqual(units,source.GetProperty("characterCount").GetInt32());
+            var sourceKey=source.GetProperty("sourceKey").GetGuid();
+            var sourceDigest=source.GetProperty("sourceDigest").GetString();
+            var materialPath=requestPath+"/source";
+            using(var response=await SendAsync(api,HttpMethod.Get,materialPath,worker,null))
+            {
+                Assert.AreEqual(HttpStatusCode.OK,response.StatusCode,await response.Content.ReadAsStringAsync(Ct));
+                Assert.IsTrue(response.Headers.CacheControl?.NoStore==true);
+                var material=await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+                Assert.AreEqual(sourceKey,material.GetProperty("key").GetGuid());
+                Assert.AreEqual(bodyText,material.GetProperty("text").GetString());
+                Assert.AreEqual(sourceDigest,material.GetProperty("digest").GetString());
+            }
+            foreach(var actor in new[]{Owner,Admin,outsider})
+                await ExpectPrivateReadDenied(materialPath,actor);
+            var cipher=await db.QuerySingleAsync<byte[]>("SELECT SourceData FROM dbo.DocumentServiceRequest WHERE RequestKey=@requestKey",
+                new{requestKey});
+            Assert.IsFalse(Encoding.UTF8.GetString(cipher).Contains(bodyText,StringComparison.Ordinal));
+
+            var firstKind=legal?"RiskChecklist":translation?"Translation":"MaterialIndex";
+            var lastKind=legal?"WrittenOpinion":translation?"Glossary":"OrganizationSummary";
+            var pricing=byCharacter?"ByCharacter":"Fixed";
+            var lines=new[]{
+                new{kind=firstKind,terms=legal?"逐条列出模拟合同风险":translation?"提交完整中文书面译稿":"提交带档案编号的归档目录",
+                    pricing,unitPrice=primaryPrice,revisionLimit=translation?1:0},
+                new{kind=lastKind,terms=legal?"单独提交完整书面意见":translation?"单独提交对照术语表":"单独提交整理摘要",
+                    pricing="Fixed",unitPrice=secondaryPrice,revisionLimit=0}};
+            var offer=new{quoteKey,dueAt=deadline,lines};
+            if(partial)
+            {
+                var old=offer with{quoteKey=firstKey,lines=new[]{lines[0],lines[1] with{unitPrice=secondaryPrice+1}}};
+                await Read(HttpMethod.Post,requestPath+"/quotes",worker,old);
+            }
+            await Expect(HttpMethod.Post,requestPath+"/quotes",Owner,HttpStatusCode.NotFound,offer);
+            var latest=await Read(HttpMethod.Post,requestPath+"/quotes",worker,offer);
+            Assert.AreEqual(total,latest.GetProperty("total").GetDecimal());
+            var quotedLines=latest.GetProperty("lines").EnumerateArray().ToArray();
+            var retained=quotedLines.Single(line=>line.GetProperty("kind").GetString()==firstKind);
+            var missing=quotedLines.Single(line=>line.GetProperty("kind").GetString()==lastKind);
+            Assert.AreEqual(units,retained.GetProperty("units").GetInt32());
+            var keptKey=retained.GetProperty("lineKey").GetGuid();
+            var otherKey=missing.GetProperty("lineKey").GetGuid();
+            var quotePath=$"{root}/commerce/document-quotes/{quoteKey}";
+            await Expect(HttpMethod.Get,quotePath,Owner,HttpStatusCode.NotFound);
+            var checkout=new{requestId=orderKey,expectedTotal=total};
+            await Expect(HttpMethod.Post,quotePath+"/checkout",buyer,HttpStatusCode.Conflict,checkout);
+            if(partial) await Expect(HttpMethod.Post,$"{root}/commerce/document-quotes/{firstKey}/approve",buyer,
+                HttpStatusCode.Conflict,new{expectedTotal=total+1});
+            await Expect(HttpMethod.Post,quotePath+"/approve",worker,HttpStatusCode.NotFound,new{expectedTotal=total});
+            await Expect(HttpMethod.Post,quotePath+"/approve",buyer,HttpStatusCode.Conflict,new{expectedTotal=total-0.01m});
+            var approved=await Read(HttpMethod.Post,quotePath+"/approve",buyer,new{expectedTotal=total});
+            Assert.AreEqual(JsonValueKind.String,approved.GetProperty("approvedAt").ValueKind);
+            await Expect(HttpMethod.Post,requestPath+"/quotes",worker,HttpStatusCode.Conflict,
+                offer with{quoteKey=Guid.NewGuid(),lines=new[]{lines[0],lines[1] with{unitPrice=secondaryPrice+1}}});
+            await Expect(HttpMethod.Post,quotePath+"/checkout",buyer,HttpStatusCode.Conflict,checkout with{expectedTotal=total+0.01m});
+            var ordered=await Read(HttpMethod.Post,quotePath+"/checkout",buyer,checkout);
+            await Read(HttpMethod.Post,quotePath+"/checkout",buyer,checkout);
+            await Expect(HttpMethod.Post,quotePath+"/checkout",buyer,HttpStatusCode.Conflict,checkout with{requestId=Guid.NewGuid()});
+            Assert.HasCount(2,ordered.GetProperty("items").EnumerateArray().ToArray());
+            var orderPath=$"{root}/commerce/document-orders/{orderKey}";
+            var primary=$"{orderPath}/lines/{keptKey}";
+            var secondary=$"{orderPath}/lines/{otherKey}";
+            var firstDelivery=new{format="text/plain",text=legal?"风险清单书面件：第一条，核对合同签署方的权限。":translation?"隔离测试译稿第一版。":"归档目录：A01 模拟入库单。"};
+            await Expect(HttpMethod.Post,primary+"/deliver",worker,HttpStatusCode.Conflict,firstDelivery);
+            await pay(ordered,orderKey);
+            await Expect(HttpMethod.Delete,requestPath+"/access",worker,HttpStatusCode.NotFound);
+            await Read(HttpMethod.Delete,requestPath+"/access",buyer);
+            await Expect(HttpMethod.Get,materialPath,worker,HttpStatusCode.NotFound);
+            await Read(HttpMethod.Get,materialPath,buyer);
+            await Expect(HttpMethod.Post,primary+"/deliver",Owner,HttpStatusCode.NotFound,firstDelivery);
+            var delivered=await Read(HttpMethod.Post,primary+"/deliver",worker,firstDelivery);
+            var deliveryKey=delivered.GetProperty("deliveryKey").GetGuid();
+            string? revisedKey=null;
+            if(translation)
+            {
+                var revision=new{deliveryKey,note="请按锁定版式补全第一节"};
+                await Read(HttpMethod.Post,primary+"/revise",buyer,revision);
+                var notePath=$"{primary}/deliveries/{deliveryKey}/revision";
+                await Expect(HttpMethod.Get,notePath,Owner,HttpStatusCode.NotFound);
+                Assert.AreEqual(revision.note,(await Read(HttpMethod.Get,notePath,worker)).GetProperty("text").GetString());
+                var encryptedNote=await db.QuerySingleAsync<byte[]>("SELECT NoteData FROM dbo.DocumentServiceRevisionRequest WHERE DeliveryKey=@deliveryKey",
+                    new{deliveryKey});
+                Assert.IsFalse(Encoding.UTF8.GetString(encryptedNote).Contains(revision.note,StringComparison.Ordinal));
+                await Expect(HttpMethod.Post,$"{primary}/deliveries/{deliveryKey}/accept",buyer,HttpStatusCode.Conflict);
+                var revised=await Read(HttpMethod.Post,primary+"/deliver",worker,firstDelivery with{text="隔离测试译稿第二版，已补全第一节。"});
+                var oldKey=deliveryKey;
+                deliveryKey=revised.GetProperty("deliveryKey").GetGuid();
+                revisedKey=oldKey.ToString();
+                Assert.AreEqual(2,revised.GetProperty("version").GetInt32());
+                await Expect(HttpMethod.Post,primary+"/revise",buyer,HttpStatusCode.Conflict,revision with{deliveryKey=deliveryKey});
+                await Expect(HttpMethod.Post,$"{primary}/deliveries/{oldKey}/accept",buyer,HttpStatusCode.Conflict);
+            }
+            var deliveredPath=$"{primary}/deliveries/{deliveryKey}";
+            await Expect(HttpMethod.Get,deliveredPath,Owner,HttpStatusCode.NotFound);
+            await Expect(HttpMethod.Get,$"{secondary}/deliveries/{deliveryKey}",buyer,HttpStatusCode.NotFound);
+            await Read(HttpMethod.Get,deliveredPath,buyer);
+            await Expect(HttpMethod.Post,deliveredPath+"/accept",worker,HttpStatusCode.NotFound);
+            await Read(HttpMethod.Post,deliveredPath+"/accept",buyer);
+            await Expect(HttpMethod.Post,$"{secondary}/deliveries/{deliveryKey}/accept",buyer,HttpStatusCode.Conflict);
+
+            if(!partial)
+            {
+                var second=(await Read(HttpMethod.Post,secondary+"/deliver",worker,new{format="text/plain",text=translation?"术语书面对照表：发票，invoice。":"整理摘要：入库单 A01 已归档。"}))
+                    .GetProperty("deliveryKey").GetGuid();
+                await Read(HttpMethod.Post,$"{secondary}/deliveries/{second}/accept",buyer);
+                var normal=await Read(HttpMethod.Post,orderPath+"/settle",buyer);
+                Assert.AreEqual(total,normal.GetProperty("earnedAmount").GetDecimal());
+                Assert.AreEqual(0m,normal.GetProperty("refundedAmount").GetDecimal());
+                var paymentKey=await db.QuerySingleAsync<Guid>("""
+                    SELECT p.PaymentKey FROM dbo.OnlineStockPayment p JOIN dbo.ShopOrder o ON o.Id=p.ShopOrderId
+                    WHERE o.ShopOrderKey=@orderKey AND o.OrderStatus=6 AND o.PrepaidAmount=0
+                    """,new{orderKey});
+                await VerifyGatewayRefundAsync(gateway,paymentKey,orderKey,0);
+                TestContext.WriteLine($"DOCUMENT_COMPLETE\t{category}\t{requestKey}\t{quoteKey}\t{orderKey}\t{paymentKey}\t{deliveryKey}\t{second}\t{total:F2}");
+                return;
+            }
+
+            await Expect(HttpMethod.Post,orderPath+"/settle",buyer,HttpStatusCode.Conflict);
+            await Expect(HttpMethod.Post,secondary+"/deliver",worker,HttpStatusCode.BadRequest,new{format="oral",text="电话口头说明已完成"});
+            var buyerCase=$"{root}/commerce/orders/{orderKey}/dispute";
+            var caseId=(await Read(HttpMethod.Post,buyerCase,buyer,new{reason="仅收到第一项，第二项约定书面件未交付"})).GetProperty("id").GetGuid();
+            await Read(HttpMethod.Post,buyerCase+"/evidence",buyer,new{requestId=Guid.NewGuid(),statement="验收第一项书面版本，第二项缺书面文件"});
+            await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey}/evidence",Owner,
+                new{requestId=Guid.NewGuid(),statement="工作人员称已经口头说明，暂无第二项书面版"});
+            var adminCase=$"{root}/api/order-dispute-review/{orderKey}";
+            var review=$"{root}/api/document-review/{orderKey}";
+            var verdict=new{retain=new[]{keptKey},reason="保留已验收书面成果，另一项没有验收，按原价退款"};
+            await Expect(HttpMethod.Post,adminCase+"/decision",Admin,HttpStatusCode.Conflict,new{refundAmount=secondaryPrice,verdict.reason});
+            await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,verdict);
+            var manifest=await Read(HttpMethod.Get,review,Admin);
+            Assert.AreEqual(JsonValueKind.Null,manifest.GetProperty("lines").EnumerateArray()
+                .Single(line=>line.GetProperty("lineKey").GetGuid()==otherKey).GetProperty("deliveryKey").ValueKind);
+            await ExpectPrivateReadDenied(deliveredPath,Admin);
+            clock.Set(deadline.AddMinutes(1));
+            await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,verdict with{retain=new[]{keptKey,otherKey}});
+            settings["Payments:Gateway:BaseUrl"]=FreeLoopbackUri().AbsoluteUri;
+            var decision=await Read(HttpMethod.Post,review,Admin,verdict);
+            var refundKey=decision.GetProperty("refundKey").GetGuid();
+            Assert.AreEqual(earned,decision.GetProperty("earnedAmount").GetDecimal());
+            Assert.AreEqual(secondaryPrice,decision.GetProperty("approvedRefund").GetDecimal());
+            Assert.AreEqual(0m,decision.GetProperty("refundedAmount").GetDecimal());
+            var pending=await Read(HttpMethod.Get,orderPath,buyer);
+            Assert.AreEqual("RefundPending",pending.GetProperty("state").GetString());
+            Assert.AreEqual("RefundPending",pending.GetProperty("lines").EnumerateArray()
+                .Single(line=>line.GetProperty("lineKey").GetGuid()==otherKey).GetProperty("finalDisposition").GetString());
+            await Expect(HttpMethod.Post,adminCase+"/refund",Admin,HttpStatusCode.Conflict,new{refundKey});
+            settings["Payments:Gateway:BaseUrl"]=gateway.AbsoluteUri;
+            await db.ExecuteAsync("UPDATE dbo.DocumentServiceRefund SET NextAttempt=clock_timestamp() WHERE RefundKey=@refundKey",new{refundKey});
+            Assert.AreEqual(refundKey,(await Read(HttpMethod.Post,review,Admin,verdict)).GetProperty("refundKey").GetGuid());
+            await wait(async()=>await db.ExecuteScalarAsync<int>(
+                "SELECT count(*)::int FROM dbo.ShopRefund WHERE RefundKey=@refundKey",new{refundKey})==1);
+            var receipt=await db.QuerySingleAsync<ServiceTestPayment>("""
+                SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
+                    coalesce(a.Amount,0) AS Earned,r.RefundKey,r.Amount,r.FundTransactionId
+                FROM dbo.ShopOrder o JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
+                LEFT JOIN dbo.AccountsReceivable a ON a.ShopOrderId=o.Id JOIN dbo.ShopRefund r ON r.ShopOrderId=o.Id
+                WHERE o.ShopOrderKey=@orderKey AND r.RefundKey=@refundKey
+                """,new{orderKey,refundKey});
+            Assert.AreEqual(total,receipt.Paid);
+            Assert.AreEqual(earned,receipt.Earned);
+            Assert.AreEqual(secondaryPrice,receipt.Amount);
+            Assert.AreEqual(0m,receipt.Residual);
+            await VerifyGatewayRefundAsync(gateway,receipt.PaymentKey,orderKey,secondaryPrice);
+            Assert.AreEqual(secondaryPrice,(await Read(HttpMethod.Post,review,Admin,verdict)).GetProperty("refundedAmount").GetDecimal());
+            Assert.AreEqual("closed",(await Read(HttpMethod.Post,adminCase+"/refund",Admin,new{refundKey})).GetProperty("state").GetString());
+            var final=(await Read(HttpMethod.Get,orderPath,buyer)).GetProperty("lines").EnumerateArray().ToArray();
+            Assert.AreEqual("Retained",final.Single(line=>line.GetProperty("lineKey").GetGuid()==keptKey).GetProperty("finalDisposition").GetString());
+            Assert.AreEqual("Refunded",final.Single(line=>line.GetProperty("lineKey").GetGuid()==otherKey).GetProperty("finalDisposition").GetString());
+            TestContext.WriteLine($"DOCUMENT_REFUND\t{category}\t{variant}\t{requestKey}\t{sourceKey}\t{quoteKey}\t{approved.GetProperty("revision").GetInt32()}\t{orderKey}\t{receipt.PaymentKey}\t{keptKey}\t{otherKey}\t{deliveryKey}\t{revisedKey??"-"}\t{caseId}\t{refundKey}\t{receipt.FundTransactionId}\t{units}\t{total:F2}\t{earned:F2}\t{secondaryPrice:F2}");
+        }
+
+        async Task<JsonElement> Read(HttpMethod method,string path,Guid actor,object? body=null)
+        {
+            using var response=await SendAsync(api,method,path,actor,body);
+            Assert.AreEqual(HttpStatusCode.OK,response.StatusCode,$"{path} {await response.Content.ReadAsStringAsync(Ct)}");
+            return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        }
+
+        async Task ExpectPrivateReadDenied(string path,Guid actor)
+        {
+            using var response=await SendAsync(api,HttpMethod.Get,path,actor,null);
+            Assert.IsTrue(response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound,
+                $"Sensitive document read returned {response.StatusCode}, expected denial. {path}");
+        }
+
+        async Task Expect(HttpMethod method,string path,Guid actor,HttpStatusCode status,object? body=null)
+        {
+            using var response=await SendAsync(api,method,path,actor,body);
+            Assert.AreEqual(status,response.StatusCode,$"{path} {await response.Content.ReadAsStringAsync(Ct)}");
+        }
+    }
+}

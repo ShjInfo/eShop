@@ -574,6 +574,8 @@ public sealed partial class ShopOperationsRouteTests
         });
         builder.Services.AddSingleton(assembly.GetType("eShop.PlatformAdmin.API.PlatformAdminRepository")!);
         builder.Services.AddSingleton(assembly.GetType("eShop.PlatformAdmin.API.HostedShopRuntime")!);
+        builder.Services.AddSingleton<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider,
+            Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider>();
         if(timeProvider is not null) builder.Services.AddSingleton<TimeProvider>(timeProvider);
         builder.Services.AddOwnedResourceAuthorization();
         builder.Services.AddHttpClient("PlatformMessageAccess").ConfigurePrimaryHttpMessageHandler(() => new SessionFixture());

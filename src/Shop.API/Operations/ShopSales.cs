@@ -363,6 +363,7 @@ public static class ShopSales
                 OR EXISTS(SELECT 1 FROM dbo.MovingBooking WHERE OrderId=@orderId OR ChangeOrderId=@orderId)
                 OR EXISTS(SELECT 1 FROM dbo.RepairOrder WHERE OrderId=@orderId OR ChangeOrderId=@orderId)
                 OR EXISTS(SELECT 1 FROM dbo.CrewOrder WHERE OrderId=@orderId OR ExtraOrderId=@orderId)
+                OR EXISTS(SELECT 1 FROM dbo.DocumentServiceOrder WHERE OrderId=@orderId)
             """,new { orderId }, tx, cancellationToken: ct));
 
     private static async Task<Dictionary<long, UndeliveredQuantity>> ReadUndeliveredRefundQuantitiesAsync(NpgsqlConnection db,

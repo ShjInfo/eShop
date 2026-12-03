@@ -46,13 +46,19 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     public Task ConsultationTradeChecksQualificationTimingAndRefund()=>VerifyTradeAsync("S07",0);
 
+    [TestMethod]
+    [DataRow("S08")]
+    [DataRow("S09")]
+    [DataRow("S10")]
+    public Task DocumentTradePreservesMaterialRightsAndOriginalRefund(string category)=>VerifyTradeAsync(category,0);
+
     private Task VerifyTradeAsync(string scenario,int unitsPerPackage) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
         var random = CommerceRandom(scenario);
         var executable = Environment.GetEnvironmentVariable("ESHOP_TEST_MOCKPAY_DLL");
         if (string.IsNullOrWhiteSpace(executable)) Assert.Inconclusive("Set ESHOP_TEST_MOCKPAY_DLL.");
-        var serviceClock = scenario is "S02" or "S05" or "S06" or "S07" ? new CleaningTestClock(DateTimeOffset.UtcNow) : null;
+        var serviceClock = scenario is "S02" or "S05" or "S06" or "S07" or "S08" or "S09" or "S10" ? new CleaningTestClock(DateTimeOffset.UtcNow) : null;
         await using var host = await OpenHostedAsync(fixture, loopback: true, timeProvider: serviceClock);
         host.Services.GetRequiredService<IHostEnvironment>().EnvironmentName = Environments.Development;
         var settings = host.Services.GetRequiredService<IConfiguration>();
@@ -68,6 +74,7 @@ public sealed partial class ShopOperationsRouteTests
         settings["LocalCommerce:MovingEnabled"] = "true";
         settings["LocalCommerce:RepairEnabled"] = "true";
         settings["LocalCommerce:CrewEnabled"] = "true";
+        settings["LocalCommerce:DocumentServicesEnabled"] = "true";
         var gateway = FreeLoopbackUri();
         settings["Payments:Gateway:BaseUrl"] = gateway.AbsoluteUri;
 
@@ -137,6 +144,11 @@ public sealed partial class ShopOperationsRouteTests
             if(scenario=="S07")
             {
                 await VerifyConsultationOrdersAsync(api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync);
+                return;
+            }
+            if(scenario is "S08" or "S09" or "S10")
+            {
+                await VerifyDocumentServiceOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync);
                 return;
             }
             if (unique)
