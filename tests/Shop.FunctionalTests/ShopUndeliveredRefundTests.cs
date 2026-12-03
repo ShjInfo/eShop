@@ -39,6 +39,9 @@ public sealed partial class ShopOperationsRouteTests
     public Task RepairTradeSettlesVisitLaborAndPartsSeparately() => VerifyTradeAsync("S04",0);
 
     [TestMethod]
+    public Task ApplianceRepairRequiresPaidAdditionsAndRefundsEachOriginalPayment() => VerifyTradeAsync("S04",0,applianceRepair:true);
+
+    [TestMethod]
     [DataRow("S05")]
     [DataRow("S06")]
     public Task CrewTradeChecksScheduleHoursAndOriginalPayment(string category)=>VerifyTradeAsync(category,0);
@@ -69,7 +72,7 @@ public sealed partial class ShopOperationsRouteTests
     [DataRow("S18")]
     public Task OccasionTradeChecksScheduleSubstitutionsAndOriginalRefund(string category)=>VerifyTradeAsync(category,0);
 
-    private Task VerifyTradeAsync(string scenario,int unitsPerPackage) => WithShopsAsync(async fixture =>
+    private Task VerifyTradeAsync(string scenario,int unitsPerPackage,bool applianceRepair=false) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
         var random = CommerceRandom(scenario);
@@ -153,7 +156,7 @@ public sealed partial class ShopOperationsRouteTests
             }
             if (scenario=="S04")
             {
-                await VerifyRepairOrdersAsync(api,db,settings,gateway,random,PayAsync,WaitAsync);
+                await VerifyRepairOrdersAsync(api,db,settings,gateway,random,PayAsync,WaitAsync,applianceRepair);
                 return;
             }
             if(scenario is "S05" or "S06")

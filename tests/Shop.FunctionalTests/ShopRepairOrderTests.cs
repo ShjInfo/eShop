@@ -11,29 +11,29 @@ namespace Shop.FunctionalTests;
 public sealed partial class ShopOperationsRouteTests
 {
     private async Task VerifyRepairOrdersAsync(HttpClient api,NpgsqlConnection db,IConfiguration settings,Uri gateway,Random random,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool applianceRepair)
     {
         const string root="/api/hosted-shops/1";
         var buyer=Guid.NewGuid();
         var quoteId=Guid.NewGuid();
         var orderKey=Guid.NewGuid();
         var extraOrderKey=Guid.NewGuid();
-        var visitFee=RandomPrice(random,1800,4700);
-        var laborRate=RandomPrice(random,82,316);
-        var laborMinutes=random.Next(45,120);
-        var partPrice=RandomPrice(random,580,2310);
-        var partCount=random.Next(2,5);
-        var extraPartCount=random.Next(1,4);
-        var actualMinutes=laborMinutes-random.Next(3,23);
-        var used=partCount-1;
+        var visitFee=applianceRepair?60m:RandomPrice(random,1800,4700);
+        var laborRate=applianceRepair?2m:RandomPrice(random,82,316);
+        var laborMinutes=applianceRepair?30:random.Next(45,120);
+        var partPrice=applianceRepair?80m:RandomPrice(random,580,2310);
+        var partCount=applianceRepair?1:random.Next(2,5);
+        var extraPartCount=applianceRepair?2:random.Next(1,4);
+        var actualMinutes=applianceRepair?20:laborMinutes-random.Next(3,23);
+        var used=applianceRepair?partCount:partCount-1;
         var usedExtra=extraPartCount-1;
         var total=visitFee+laborRate*laborMinutes+partPrice*partCount;
         var extraTotal=extraPartCount*partPrice;
         var earned=visitFee+laborRate*actualMinutes+partPrice*used;
         var expectedRefund=total-earned;
         var refundExtra=partPrice;
-        var quote=new{quoteId,buyer,address="隔离验收上门地址",workScope="安装吸顶灯",visitFee,laborRate,laborMinutes,
-            partName="技术人员自带固定件",partPrice,partCount};
+        var quote=new{quoteId,buyer,address="隔离验收上门地址",workScope=applianceRepair?"壁挂式空调排水异常上门检修、通电试机":"安装吸顶灯",
+            visitFee,laborRate,laborMinutes,partName=applianceRepair?"技术人员自带同规格排水软管（示例）":"技术人员自带固定件",partPrice,partCount};
         var quotePath=$"{root}/commerce/repair-quotes/{quoteId}";
         var seller=$"{root}/api/repair/orders/{orderKey}";
         var customer=$"{root}/commerce/repair-orders/{orderKey}";
@@ -54,32 +54,48 @@ public sealed partial class ShopOperationsRouteTests
         await Expect(HttpMethod.Post,seller+"/start",Owner,HttpStatusCode.Conflict);
         await pay(ordered,orderKey);
         await Read(HttpMethod.Post,seller+"/start",Owner);
-        var proposed=await Read(HttpMethod.Post,seller+"/change",Owner,new{partCount=extraPartCount,note="现场需增加同款固定件"});
+        var proposed=await Read(HttpMethod.Post,seller+"/change",Owner,
+            new{partCount=extraPartCount,note=applianceRepair?"现场排水线路需延长，增加同规格排水软管":"现场需增加同款固定件"});
         var changeId=proposed.GetProperty("changeId").GetGuid();
         var viewed=await Read(HttpMethod.Get,customer+"/change",buyer);
         Assert.AreEqual(extraTotal,viewed.GetProperty("total").GetDecimal());
-        var report=new{quantities=new{visitDone=true,laborMinutes=actualMinutes,partsUsed=used,extraPartsUsed=extraPartCount},
-            note="现场记录上门、安装分钟与实际用件"};
+        var report=new{quantities=new{visitDone=true,laborMinutes=applianceRepair?laborMinutes:actualMinutes,
+            partsUsed=used,extraPartsUsed=extraPartCount},
+            note=applianceRepair?"完成通电和排水试机；师傅申报分项人工与用件，实际分钟和件数由客户核对。":"现场记录上门、安装分钟与实际用件"};
         await Expect(HttpMethod.Post,seller+"/report",Owner,HttpStatusCode.Conflict,report);
+        if(applianceRepair)
+            await AssertUnsettledAsync("未确认加项",total,0m,jsonReportExpected:false);
         var add=new{requestId=extraOrderKey,changeId,expectedTotal=extraTotal};
         await Expect(HttpMethod.Post,customer+"/change-checkout",Owner,HttpStatusCode.NotFound,add);
         await Expect(HttpMethod.Post,customer+"/change-checkout",buyer,HttpStatusCode.Conflict,add with{expectedTotal=extraTotal+0.01m});
         var extraOrder=await Read(HttpMethod.Post,customer+"/change-checkout",buyer,add);
         await Expect(HttpMethod.Post,seller+"/report",Owner,HttpStatusCode.Conflict,report);
+        if(applianceRepair)
+            await AssertUnsettledAsync("加项已确认未付款",total,0m,jsonReportExpected:false);
         await pay(extraOrder,extraOrderKey);
         var recorded=await Read(HttpMethod.Post,seller+"/report",Owner,
-            report with{quantities=report.quantities with{extraPartsUsed=usedExtra}});
+            report with{quantities=report.quantities with{extraPartsUsed=applianceRepair?extraPartCount:usedExtra}});
         var reportId=recorded.GetProperty("reportId").GetGuid();
         Assert.AreEqual(reportId,(await Read(HttpMethod.Get,customer+"/report",buyer)).GetProperty("reportId").GetGuid());
-        await Expect(HttpMethod.Post,$"{customer}/reports/{reportId}/accept",buyer,HttpStatusCode.Conflict);
+        if(!applianceRepair)
+            await Expect(HttpMethod.Post,$"{customer}/reports/{reportId}/accept",buyer,HttpStatusCode.Conflict);
 
-        var opened=await Read(HttpMethod.Post,buyerCase,buyer,new{reason="安装提前结束，两笔均有未使用配件"});
-        await Read(HttpMethod.Post,buyerCase+"/evidence",buyer,new{requestId=Guid.NewGuid(),statement="核对实际安装时长和使用件数"});
-        await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey}/evidence",Owner,
-            new{requestId=Guid.NewGuid(),statement="上门已完成，确认剩余配件未安装且未移交"});
+        var opened=await Read(HttpMethod.Post,buyerCase,buyer,new{reason=applianceRepair?"试机通过，对申报人工分钟和加项用件提出异议":"安装提前结束，两笔均有未使用配件"});
+        var buyerEvidence=new{requestId=Guid.NewGuid(),statement=applianceRepair?"客户核对试机及现场记录，有效人工 20 分钟，实际使用原单软管 1 件、加项软管 1 件。":"核对实际安装时长和使用件数"};
+        var merchantEvidence=new{requestId=Guid.NewGuid(),statement=applianceRepair?"师傅核对开工、完工及试机记录，确认实际人工 20 分钟，另一件加项软管未安装也未移交。":"上门已完成，确认剩余配件未安装且未移交"};
         var accepted=new{visitDone=true,laborMinutes=actualMinutes,partsUsed=used,extraPartsUsed=usedExtra};
         var verdict=new{accepted,reason="保留上门费，人工与配件按实际确认，未使用部分由原支付退回"};
-        await Expect(HttpMethod.Post,settlement,Admin,HttpStatusCode.Conflict,verdict with{accepted=accepted with{laborMinutes=actualMinutes+1}});
+        if(applianceRepair)
+        {
+            await Expect(HttpMethod.Post,$"{customer}/reports/{reportId}/accept",buyer,HttpStatusCode.Conflict);
+            await Expect(HttpMethod.Post,settlement,Owner,HttpStatusCode.Forbidden,verdict);
+            await Expect(HttpMethod.Post,settlement,Admin,HttpStatusCode.Conflict,verdict);
+            await AssertUnsettledAsync("争议已受理，复核前冻结",total,extraTotal,jsonReportExpected:true);
+        }
+        await Read(HttpMethod.Post,buyerCase+"/evidence",buyer,buyerEvidence);
+        await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey}/evidence",Owner,merchantEvidence);
+        await Expect(HttpMethod.Post,settlement,Admin,HttpStatusCode.Conflict,
+            verdict with{accepted=accepted with{laborMinutes=report.quantities.laborMinutes+1}});
         settings["Payments:Gateway:BaseUrl"]=FreeLoopbackUri().AbsoluteUri;
         var adjusted=await Read(HttpMethod.Post,settlement,Admin,verdict);
         Assert.AreEqual(expectedRefund+refundExtra,adjusted.GetProperty("amount").GetDecimal());
@@ -94,7 +110,8 @@ public sealed partial class ShopOperationsRouteTests
         Assert.AreEqual(refundKey,(await Read(HttpMethod.Post,settlement,Admin,verdict)).GetProperty("refundKey").GetGuid());
         await wait(async()=>await db.ExecuteScalarAsync<int>(
             "SELECT count(*)::int FROM dbo.ShopRefund WHERE RefundKey IN (@refundKey,@extraRefundKey)",new{refundKey,extraRefundKey})==2);
-        Assert.AreEqual("closed",(await Read(HttpMethod.Post,adminCase+"/refund",Admin,new{refundKey})).GetProperty("state").GetString());
+        var closed=await Read(HttpMethod.Post,adminCase+"/refund",Admin,new{refundKey});
+        Assert.AreEqual("closed",closed.GetProperty("state").GetString());
         var rows=(await db.QueryAsync<ServiceTestPayment>("""
             SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
                 coalesce(a.Amount,0) AS Earned,r.RefundKey,r.Amount,r.FundTransactionId
@@ -116,6 +133,12 @@ public sealed partial class ShopOperationsRouteTests
         await VerifyGatewayRefundAsync(gateway,main.PaymentKey,orderKey,expectedRefund);
         await VerifyGatewayRefundAsync(gateway,extra.PaymentKey,extraOrderKey,refundExtra);
         Assert.AreEqual(0,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.InventoryReservation"));
+        if(applianceRepair)
+            TestContext.WriteLine("APPLIANCE_EVIDENCE\t"+JsonSerializer.Serialize(new
+            {
+                quote=shown, orderKey, extraOrderKey, addition=viewed, trial=recorded, disputeId=opened.GetProperty("id").GetGuid(),
+                buyerEvidence, merchantEvidence, review=verdict, adjustment=adjusted, closed, main, extra
+            }));
         foreach(var row in rows)
             TestContext.WriteLine($"REPAIR_PROOF\t{quoteId}\t{changeId}\t{reportId}\t{opened.GetProperty("id").GetGuid()}\t{row.OrderKey}\t{row.PaymentKey}\t{row.RefundKey}\t{row.FundTransactionId}\t{visitFee}\t{laborRate}\t{laborMinutes}\t{actualMinutes}\t{partPrice}\t{partCount}\t{used}\t{extraPartCount}\t{usedExtra}\t{row.Paid}\t{row.Earned}\t{row.Amount}");
 
@@ -126,9 +149,21 @@ public sealed partial class ShopOperationsRouteTests
             checkout with{requestId=fullKey}),fullKey);
         var fullSeller=$"{root}/api/repair/orders/{fullKey}";
         await Read(HttpMethod.Post,fullSeller+"/start",Owner);
-        var fullReport=(await Read(HttpMethod.Post,fullSeller+"/report",Owner,
-            report with{quantities=new{visitDone=true,laborMinutes,partsUsed=partCount,extraPartsUsed=0}}))
-            .GetProperty("reportId").GetGuid();
+        var fullExtraKey=Guid.NewGuid();
+        Guid? fullChangeId=null;
+        if(applianceRepair)
+        {
+            var fullChange=await Read(HttpMethod.Post,fullSeller+"/change",Owner,
+                new{partCount=1,note="现场确认排水线路需要另加一件同规格软管"});
+            fullChangeId=fullChange.GetProperty("changeId").GetGuid();
+            var fullExtra=await Read(HttpMethod.Post,$"{root}/commerce/repair-orders/{fullKey}/change-checkout",buyer,
+                new{requestId=fullExtraKey,changeId=fullChangeId,expectedTotal=partPrice});
+            await pay(fullExtra,fullExtraKey);
+        }
+        var fullRecorded=await Read(HttpMethod.Post,fullSeller+"/report",Owner,
+            report with{quantities=new{visitDone=true,laborMinutes,partsUsed=partCount,extraPartsUsed=applianceRepair?1:0},
+                note=applianceRepair?"室内机通电试机及排水测试通过，核对原单和加项软管各使用一件。":report.note});
+        var fullReport=fullRecorded.GetProperty("reportId").GetGuid();
         await Read(HttpMethod.Post,$"{root}/commerce/repair-orders/{fullKey}/reports/{fullReport}/accept",buyer);
         var full=await db.QuerySingleAsync<ServiceTestPayment>("""
             SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
@@ -141,7 +176,40 @@ public sealed partial class ShopOperationsRouteTests
         Assert.AreEqual(total,full.Earned);
         Assert.AreEqual(0m,full.Residual);
         Assert.IsNull(full.RefundKey);
+        if(applianceRepair)
+        {
+            var completeExtra=await db.QuerySingleAsync<ServiceTestPayment>("""
+                SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
+                    a.Amount AS Earned,r.RefundKey,r.Amount,r.FundTransactionId
+                FROM dbo.ShopOrder o JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
+                JOIN dbo.AccountsReceivable a ON a.ShopOrderId=o.Id
+                LEFT JOIN dbo.ShopRefund r ON r.ShopOrderId=o.Id
+                WHERE o.ShopOrderKey=@fullExtraKey AND o.OrderStatus=6 AND o.DeliveryStatus=2
+                """,new{fullExtraKey});
+            Assert.AreEqual(partPrice,completeExtra.Paid);
+            Assert.AreEqual(partPrice,completeExtra.Earned);
+            Assert.AreEqual(0m,completeExtra.Residual);
+            Assert.IsNull(completeExtra.RefundKey);
+            TestContext.WriteLine("APPLIANCE_COMPLETE\t"+JsonSerializer.Serialize(new
+            {
+                quoteId=fullQuoteId, changeId=fullChangeId, trial=fullRecorded, main=full, extra=completeExtra
+            }));
+        }
         TestContext.WriteLine($"REPAIR_COMPLETE\t{fullQuoteId}\t{fullKey}\t{full.PaymentKey}\t{fullReport}\t{total}");
+
+        async Task AssertUnsettledAsync(string stage,decimal mainPrepaid,decimal extraPrepaid,bool jsonReportExpected)
+        {
+            var amounts=await db.QuerySingleAsync<(decimal MainPrepaid,decimal ExtraPrepaid,int RevenueRows,int RefundRows,bool HasReport)>("""
+                SELECT p.PrepaidAmount, coalesce(c.PrepaidAmount,0),
+                    (SELECT count(*)::int FROM dbo.AccountsReceivable WHERE ShopOrderId IN (p.Id,c.Id)),
+                    (SELECT count(*)::int FROM dbo.RepairRefund WHERE OrderId IN (p.Id,c.Id)),
+                    b.Report IS NOT NULL
+                FROM dbo.ShopOrder p JOIN dbo.RepairOrder b ON b.OrderId=p.Id
+                LEFT JOIN dbo.ShopOrder c ON c.Id=b.ChangeOrderId WHERE p.ShopOrderKey=@orderKey
+                """,new{orderKey});
+            Assert.AreEqual((mainPrepaid,extraPrepaid,0,0,jsonReportExpected),amounts,stage);
+            TestContext.WriteLine($"APPLIANCE_HOLD\t{stage}\t{orderKey}\t{extraOrderKey}\t{amounts.MainPrepaid:F2}\t{amounts.ExtraPrepaid:F2}\t{amounts.RevenueRows}\t{amounts.RefundRows}");
+        }
 
         async Task<JsonElement> Read(HttpMethod method,string path,Guid actor,object? body=null)
         {
@@ -154,6 +222,7 @@ public sealed partial class ShopOperationsRouteTests
         {
             using var response=await SendAsync(api,method,path,actor,body);
             Assert.AreEqual(expected,response.StatusCode,$"{path} {await response.Content.ReadAsStringAsync(Ct)}");
+            if(applianceRepair) TestContext.WriteLine($"APPLIANCE_BLOCK\t{method}\t{path}\t{(int)response.StatusCode}");
         }
     }
 }
