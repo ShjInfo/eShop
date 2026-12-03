@@ -1,0 +1,331 @@
+.consultation {
+    --ink: #172f32;
+    --muted: #54666a;
+    --line: #d5e1df;
+    --accent: #185f53;
+    margin: 0 auto;
+    max-width: 67rem;
+    padding: 1.25rem clamp(1rem, 4vw, 2.5rem) 3rem;
+    color: var(--ink);
+    line-height: 1.6;
+    font-size: .875rem;
+}
+
+.consultation-header, .views, .order-head, .actions {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    flex-wrap: wrap;
+}
+
+.consultation-header, .order-head {
+    justify-content: space-between;
+}
+
+.consultation-header {
+    padding-block-end: .75rem;
+    border-bottom: 1px solid var(--line);
+}
+
+.consultation-header > div {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+}
+
+.consultation-header img {
+    width: auto;
+    height: 2rem;
+}
+
+.mode, .muted {
+    color: var(--muted);
+    font-size: .8125rem;
+}
+
+.views {
+    margin-block: 1rem 1.5rem;
+}
+
+.views button {
+    border-color: transparent;
+    background: transparent;
+}
+
+.views [aria-current="page"] {
+    border-color: #c4dcd5;
+    background: #eaf4ef;
+    color: var(--accent);
+}
+
+h1, h2, p {
+    margin: 0 0 .55rem;
+}
+
+h1 {
+    font-size: 1rem;
+    font-weight: 500;
+}
+
+h2 {
+    font-size: .875rem;
+    font-weight: 650;
+}
+
+.columns, .fields {
+    display: grid;
+    gap: 1rem;
+}
+
+.columns {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    align-items: start;
+}
+
+.detail {
+    grid-template-areas: "overview booking" "cancellation booking";
+}
+
+.overview { grid-area: overview; }
+.booking { grid-area: booking; }
+.cancellation { grid-area: cancellation; }
+
+.fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.sheet, .catalog-item {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+    padding: 1.125rem;
+}
+
+.sheet + .sheet {
+    margin-block-start: .875rem;
+}
+
+.columns > .sheet {
+    margin-block-start: 0;
+}
+
+.narrow {
+    max-width: 38rem;
+}
+
+.catalog-item {
+    display: grid;
+    grid-template-columns: minmax(6.5rem, 8rem) minmax(0, 1fr) auto;
+    align-items: stretch;
+    gap: 1.125rem;
+}
+
+.catalog-content {
+    padding-block: .375rem;
+    overflow-wrap: anywhere;
+}
+
+.catalog-action {
+    align-self: center;
+    text-align: right;
+}
+
+.category {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    color: var(--accent);
+    background: #eaf4ef;
+    border-radius: .5rem;
+    min-height: 7rem;
+}
+
+.category strong {
+    font-size: 1.5rem;
+}
+
+.price {
+    font-weight: 700;
+    color: var(--accent);
+}
+
+.price span {
+    font-weight: 400;
+    color: var(--muted);
+}
+
+button {
+    color: var(--ink);
+    background: #fff;
+    border: 1px solid #b8cbc5;
+    border-radius: .45rem;
+    padding: .45rem .8rem;
+    min-height: 2.65rem;
+    cursor: pointer;
+    font: inherit;
+}
+
+button:hover:not(:disabled) {
+    background: #edf5f1;
+}
+
+.primary {
+    color: white;
+    border-color: var(--accent);
+    background: var(--accent);
+}
+
+.primary:hover:not(:disabled) {
+    background: #104d42;
+}
+
+button:disabled {
+    color: #5d6967;
+    background: #edf0ef;
+    border-color: #d5dddb;
+    cursor: default;
+}
+
+.back {
+    background: transparent;
+    border-color: transparent;
+    margin-block-end: .65rem;
+    padding-inline-start: 0;
+}
+
+label {
+    display: block;
+    margin-block: .5rem;
+}
+
+input:not([type="radio"], [type="checkbox"]), textarea, select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 2.65rem;
+    box-sizing: border-box;
+    background: #fff;
+    color: var(--ink);
+    border: 1px solid #b8cbc5;
+    border-radius: .45rem;
+    padding: .4rem .55rem;
+    font: inherit;
+}
+
+fieldset {
+    padding: 0;
+    margin: .75rem 0;
+    border: 0;
+}
+
+.choice {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    min-height: 2.5rem;
+    border: 1px solid var(--line);
+    padding: .35rem .65rem;
+    border-radius: .45rem;
+}
+
+input[type="checkbox"], input[type="radio"] {
+    accent-color: var(--accent);
+}
+
+:is(button, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+}
+
+dl {
+    margin: .8rem 0;
+}
+
+dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .45rem 0;
+    border-bottom: 1px solid var(--line);
+}
+
+dd {
+    margin: 0;
+    text-align: right;
+}
+
+.journey {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    margin-block-start: 1.25rem;
+}
+
+.journey div {
+    display: grid;
+    gap: .25rem;
+    border-bottom: 0;
+    border-top: 1px solid var(--line);
+    padding-block-start: .75rem;
+}
+
+.journey dt {
+    font-weight: 650;
+}
+
+.journey dd {
+    text-align: start;
+    color: var(--muted);
+}
+
+details {
+    margin-block: .75rem;
+}
+
+summary {
+    cursor: pointer;
+    color: var(--accent);
+}
+
+.notice {
+    margin-block: .7rem;
+    padding: .65rem .8rem;
+    border-inline-start: .2rem solid var(--accent);
+    background: #edf5f1;
+}
+
+.notice p:last-child {
+    margin: 0;
+}
+
+.receipts {
+    padding-inline-start: 1.25rem;
+    margin: .5rem 0;
+    overflow-wrap: anywhere;
+}
+
+.receipts li + li {
+    margin-block-start: .55rem;
+}
+
+@media (max-width: 42rem) {
+    .columns, .fields, .journey {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .detail {
+        grid-template-areas: "overview" "booking" "cancellation";
+    }
+
+    .catalog-item {
+        grid-template-columns: 5rem minmax(0, 1fr);
+        gap: .65rem;
+    }
+
+    .catalog-action {
+        grid-column: 1 / -1;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+}

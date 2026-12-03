@@ -1,0 +1,418 @@
+@page "/demo/consultations"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@layout Layout.ServiceAgreementPreviewLayout
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment Environment
+@inject IHttpContextAccessor Http
+
+<PageTitle>标准预约咨询 | 街商汇</PageTitle>
+@if (!enabled)
+{
+    <p>未开放咨询预览。</p>
+}
+else
+{
+    <div class="consultation">
+        <header class="consultation-header">
+            <div><img src="/images/logo-header.png" alt="街商汇" /> <span>预约咨询</span></div>
+            <span class="mode">隔离演示 · 模拟数据</span>
+        </header>
+        <nav class="views" aria-label="预览页面">
+            <button type="button" aria-current="@Current(Screen.Catalog)" @onclick="() => Show(Screen.Catalog)">咨询商品</button>
+            <button type="button" aria-current="@Current(Screen.Seller)" @onclick="EditListing">店铺上架</button>
+            @if (order is not null)
+            {
+                <button type="button" aria-current="@Current(Screen.Order)" @onclick="() => Show(Screen.Order)">预约订单</button>
+            }
+        </nav>
+
+        @switch (screen)
+        {
+            case Screen.Catalog:
+                <h1>咨询商品</h1>
+                <article class="catalog-item">
+                    <div class="category"><strong>30</strong><span>分钟预约</span></div>
+                    <div class="catalog-content">
+                        <span class="muted">标准预约咨询 · @listing.Mode</span>
+                        <h2>@listing.Title</h2>
+                        <p>@listing.Scope</p>
+                        <p class="muted">@ShopName · @listing.Advisor · 准入已核验</p>
+                        <p class="muted">最近可约 @listing.Slots[0]（北京时间）</p>
+                    </div>
+                    <div class="catalog-action">
+                        <p class="price">@Money(listing.Price)<span> / 次</span></p>
+                        <button class="primary" @onclick="() => Show(Screen.Detail)">查看并预约</button>
+                    </div>
+                </article>
+                <dl class="journey" aria-label="咨询服务环节">
+                    <div><dt>售前</dt><dd>了解范围、联系店铺、选择档期</dd></div>
+                    <div><dt>服务中</dt><dd>确认预约、签到签退、核对分钟</dd></div>
+                    <div><dt>售后</dt><dd>取消退款、时长异议与复核</dd></div>
+                </dl>
+                break;
+
+            case Screen.Detail:
+                <button class="back" @onclick="() => Show(Screen.Catalog)">← 返回咨询商品</button>
+                <div class="columns detail">
+                        <section class="sheet overview">
+                            <p class="muted">标准预约咨询 · @listing.Mode</p>
+                            <h1>@listing.Title</h1>
+                            <p>@ShopName · @listing.Advisor（准入已核验）</p>
+                            <h2>本次咨询范围</h2>
+                            <p>@listing.Scope</p>
+                            <p class="muted">交付凭据为咨询开始、结束和实际分钟记录。</p>
+                            <button @onclick="() => showChat = !showChat" aria-expanded="@showChat">和店主聊聊（模拟）</button>
+                            @if (showChat)
+                            {
+                                <div class="notice">
+                                    <p>客户 · 可以先了解能咨询哪些问题吗？</p>
+                                    <p>店主 · 可以。先核对本页服务范围和预约规则，再选择时段。</p>
+                                </div>
+                            }
+                        </section>
+                    <section class="sheet booking">
+                        <h2>选择预约时段</h2>
+                        <p class="price">@Money(listing.Price)<span> / 30 分钟</span></p>
+                        <fieldset>
+                            <legend>北京时间</legend>
+                            @foreach (var slot in listing.Slots)
+                            {
+                                <label class="choice">
+                                    <input type="radio" name="appointment" checked="@(selectedSlot == slot)" @onchange="() => selectedSlot = slot" />
+                                    @slot
+                                </label>
+                            }
+                        </fieldset>
+                        @if (ActiveOrder)
+                        {
+                            <p class="muted">当前有一笔演示订单，请先办理该订单。</p>
+                        }
+                        <button class="primary" disabled="@(selectedSlot is null || ActiveOrder)" @onclick="BeginCheckout">核对预约</button>
+                    </section>
+                    <section class="sheet cancellation">
+                        <h2>取消与退款</h2>
+                        <p>@CancellationTerms</p>
+                    </section>
+                </div>
+                break;
+
+            case Screen.Seller:
+                <h1>店铺上架</h1>
+                <div class="columns">
+                    <section class="sheet seller">
+                        <h2>S07 标准预约咨询</h2>
+                        <p class="muted">@ShopName · 编辑模拟商品</p>
+                        <label>商品名称 <input maxlength="60" @bind="title" /></label>
+                        <label>服务范围 <textarea maxlength="300" rows="3" @bind="scope"></textarea></label>
+                        <div class="fields">
+                            <label>咨询方式 <select @bind="deliveryMode"><option>线上咨询</option><option>到店咨询</option></select></label>
+                            <label>30 分钟预约费（元） <input type="number" min="0.01" max="99999" step="0.01" @bind="price" /></label>
+                        </div>
+                        <label>已付款订单显示的接入方式或到店地点 <input maxlength="120" @bind="access" /></label>
+                        <h2>预约档期</h2>
+                        <div class="fields">
+                            <label>时段一 <input type="datetime-local" @bind="firstSlot" /></label>
+                            <label>时段二 <input type="datetime-local" @bind="secondSlot" /></label>
+                        </div>
+                        @if (publishMessage is not null)
+                        {
+                            <p class="notice" role="status">@publishMessage</p>
+                        }
+                        <button class="primary" @onclick="Publish">模拟上架并查看列表</button>
+                    </section>
+                    <section class="sheet">
+                        <h2>上架前核对</h2>
+                        <dl>
+                            <div><dt>咨询人员</dt><dd>周老师（演示）</dd></div>
+                            <div><dt>人员准入</dt><dd>演示人员已由平台核验</dd></div>
+                            <div><dt>单次时长</dt><dd>30 分钟</dd></div>
+                        </dl>
+                        <h2>成交规则</h2>
+                        <p>@CancellationTerms</p>
+                    </section>
+                </div>
+                break;
+
+            case Screen.Checkout:
+                <button class="back" @onclick="() => Show(Screen.Detail)">← 返回商品详情</button>
+                <section class="sheet narrow">
+                    <h1>确认预约</h1>
+                    <h2>@listing.Title</h2>
+                    <dl>
+                        <div><dt>咨询人员</dt><dd>@listing.Advisor</dd></div>
+                        <div><dt>时间（北京时间）</dt><dd>@selectedSlot</dd></div>
+                        <div><dt>方式与时长</dt><dd>@listing.Mode · 30 分钟</dd></div>
+                        <div><dt>本单应付</dt><dd>@Money(listing.Price)</dd></div>
+                    </dl>
+                    <details><summary>查看预约协议与退款规则</summary><p>@listing.Scope</p><p>@CancellationTerms</p></details>
+                    <label class="choice"><input type="checkbox" @bind="agreementRead" /> 我已核对预约协议、时段及应付金额</label>
+                    <button class="primary" disabled="@(!agreementRead)" @onclick="PlaceOrder">提交预约并模拟付款</button>
+                </section>
+                break;
+
+            case Screen.Order when order is {} current:
+                <div class="order-head">
+                    <div><h1>预约订单</h1><p class="muted">@current.Number · @current.Slot（北京时间）</p></div>
+                    <label>操作角色（演示）
+                        <select @bind="role"><option value="@Role.Customer">客户</option><option value="@Role.Advisor">店铺 / 咨询人员</option><option value="@Role.Reviewer">平台复核员</option></select>
+                    </label>
+                </div>
+                <div class="columns">
+                    <section class="sheet">
+                        <h2>@StageText</h2>
+                        <p>@current.Listing.Title · @current.Listing.Advisor · @current.Listing.Mode</p>
+                        <p>成交预约费 @Money(current.Listing.Price) · 约定 30 分钟</p>
+                        @if (stage is Stage.Booked or Stage.Started)
+                        {
+                            <p>@current.Listing.Access</p>
+                        }
+                        @if (stage == Stage.Booked && role == Role.Advisor)
+                        {
+                            <button class="primary" @onclick="Start">模拟到点并签到</button>
+                        }
+                        @if (stage == Stage.Booked && role == Role.Customer)
+                        {
+                            <button @onclick="Cancel">取消预约，申请全额退款</button>
+                        }
+                        @if (stage == Stage.Started && role == Role.Advisor)
+                        {
+                            <label>实际有效分钟 <select @bind="minutes"><option value="30">30 分钟</option><option value="20">20 分钟</option></select></label>
+                            <button class="primary" @onclick="Finish">签退并提交咨询记录</button>
+                        }
+                        @if (stage == Stage.Reported && role == Role.Customer)
+                        {
+                            <p>已申报 @minutes 分钟。请核对起止记录后办理。</p>
+                            <div class="actions">
+                                <button class="primary" @onclick="AcceptReport">确认分钟并结算</button>
+                                <button @onclick="OpenDispute">对时长有异议</button>
+                            </div>
+                        }
+                        @if (stage is Stage.Reported or Stage.Dispute && role != Role.Reviewer)
+                        {
+                            <details>
+                                <summary>与店铺沟通（模拟）</summary>
+                                <p>客户 · 请核对本单的签到、签退时间和有效咨询分钟。</p>
+                                <p>店铺 · 请一并核对订单里的履约记录。有异议可以提交复核。</p>
+                            </details>
+                        }
+                        @if (stage == Stage.Dispute)
+                        {
+                            <p class="notice">预付款冻结。复核前无法结算或退款。</p>
+                            <p>客户凭据 @(customerEvidence ? "已提交" : "待提交") · 店铺凭据 @(advisorEvidence ? "已提交" : "待提交")</p>
+                            @if (role == Role.Customer && !customerEvidence)
+                            {
+                                <button @onclick="SubmitCustomerEvidence">提交客户时长说明（模拟）</button>
+                            }
+                            @if (role == Role.Advisor && !advisorEvidence)
+                            {
+                                <button @onclick="SubmitAdvisorEvidence">提交签到签退记录（模拟）</button>
+                            }
+                            @if (role == Role.Reviewer)
+                            {
+                                <button class="primary" disabled="@(!customerEvidence || !advisorEvidence)" @onclick="Review">核准 @minutes 分钟并处理差额</button>
+                            }
+                        }
+                        @if (stage == Stage.RefundPending)
+                        {
+                            <p>应退 @Money(refund)，等待原付款渠道应答。</p>
+                            <button class="primary" @onclick="ReceiveRefundReply">处理模拟退款应答</button>
+                        }
+                        @if (stage is Stage.Completed or Stage.Refunded)
+                        {
+                            <p>确认收入 @Money(current.Listing.Price - refund) · 已原路退款 @Money(refund)</p>
+                        }
+                    </section>
+                    <section class="sheet">
+                        <h2>订单和办理凭据</h2>
+                        <ol class="receipts">
+                            @foreach (var entry in receipts)
+                            {
+                                <li>@entry</li>
+                            }
+                        </ol>
+                        @if (stage is Stage.Completed or Stage.Refunded)
+                        {
+                            <button @onclick="Reset">重新演示一笔预约</button>
+                        }
+                    </section>
+                </div>
+                break;
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+    private const string ShopName = "街商汇咨询服务店（演示）";
+    private const string CancellationTerms = "开场前可取消并全额原路退款。开场后按客户确认或复核核准的有效分钟结算，差额原路退回。零交付全额退款。";
+    private sealed record Listing(string Title, string Scope, string Mode, string Advisor, string Access, decimal Price, string[] Slots);
+    private sealed record Booking(string Number, Listing Listing, string Slot);
+    private enum Screen { Catalog, Detail, Seller, Checkout, Order }
+    private enum Role { Customer, Advisor, Reviewer }
+    private enum Stage { Booked, Started, Reported, Dispute, RefundPending, Completed, Refunded }
+
+    private bool enabled, showChat, agreementRead, customerEvidence, advisorEvidence;
+    private Screen screen;
+    private Role role;
+    private Stage stage;
+    private Listing listing = new("30 分钟线上初询", "围绕一个主题梳理问题、说明需要准备的资料，并约定下一步。", "线上咨询", "周老师", "预约开始时在本订单内加入演示咨询。", 70.79m,
+        ["12 月 8 日 10:00", "12 月 8 日 14:30"]);
+    private Booking? order;
+    private readonly List<string> receipts = [];
+    private string? selectedSlot, publishMessage;
+    private string title = "", scope = "", deliveryMode = "", access = "";
+    private decimal price, refund;
+    private int minutes = 30;
+    private DateTime firstSlot = new(2026, 12, 8, 10, 0, 0);
+    private DateTime secondSlot = new(2026, 12, 8, 14, 30, 0);
+    private bool ActiveOrder => order is not null && stage is not (Stage.Completed or Stage.Refunded);
+
+    protected override void OnInitialized()
+    {
+        enabled = Environment.IsDevelopment() && Configuration.GetValue<bool>("ServiceAgreementPreview:ConsultationEnabled");
+        if (!enabled)
+        {
+            if (Http.HttpContext?.Response is { HasStarted: false } response) response.StatusCode = 404;
+            return;
+        }
+        if (View == "seller") EditListing();
+        else if (View == "detail") Show(Screen.Detail);
+    }
+
+    private string? Current(Screen item) => item == screen ? "page" : null;
+    private static string Money(decimal amount) => $"¥{amount:0.00}";
+    private string StageText => stage switch
+    {
+        Stage.Booked => "已付款 · 待咨询",
+        Stage.Started => "咨询进行中",
+        Stage.Reported => "待客户核对咨询记录",
+        Stage.Dispute => "争议复核中",
+        Stage.RefundPending => "原路退款处理中",
+        Stage.Completed => "咨询已完成",
+        Stage.Refunded => "原路退款已确认",
+        _ => ""
+    };
+
+    private void Show(Screen page) => screen = page;
+
+    private void EditListing()
+    {
+        (title, scope, deliveryMode, access, price) = (listing.Title, listing.Scope, listing.Mode, listing.Access, listing.Price);
+        publishMessage = null;
+        Show(Screen.Seller);
+    }
+
+    private void Publish()
+    {
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(scope) || string.IsNullOrWhiteSpace(access)
+            || price is <= 0 or > 99999 || decimal.Round(price, 2) != price)
+        {
+            publishMessage = "请填写商品名称、咨询范围、参加方式和有效预约费（最多两位小数）。";
+            return;
+        }
+        var slots = new[] { firstSlot, secondSlot }.Order().ToArray();
+        if (slots[1] - slots[0] < TimeSpan.FromMinutes(30))
+        {
+            publishMessage = "同一咨询人员的两个 30 分钟档期不能重叠。";
+            return;
+        }
+        listing = listing with { Title = title.Trim(), Scope = scope.Trim(), Mode = deliveryMode, Access = access.Trim(), Price = price,
+            Slots = slots.Select(date => date.ToString("M 月 d 日 HH:mm")).ToArray() };
+        selectedSlot = null;
+        Show(Screen.Catalog);
+    }
+
+    private void BeginCheckout()
+    {
+        if (selectedSlot is null || ActiveOrder) return;
+        agreementRead = false;
+        Show(Screen.Checkout);
+    }
+
+    private void PlaceOrder()
+    {
+        if (!agreementRead || selectedSlot is null || ActiveOrder) return;
+        order = new($"SIM-CONSULT-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}", listing, selectedSlot);
+        role = Role.Customer;
+        stage = Stage.Booked;
+        receipts.Clear();
+        receipts.AddRange([$"预约协议 v1 · 已锁定时段、范围及成交价", $"模拟付款已确认 · {Money(listing.Price)} · 原付款 {order.Number}-P"]);
+        minutes = 30;
+        refund = 0;
+        customerEvidence = advisorEvidence = false;
+        Show(Screen.Order);
+    }
+
+    private void Start()
+    {
+        stage = Stage.Started;
+        receipts.Add($"{order!.Slot} · 咨询人员已签到");
+    }
+
+    private void Finish()
+    {
+        stage = Stage.Reported;
+        receipts.Add($"咨询人员已签退 · 申报有效咨询 {minutes} 分钟");
+    }
+
+    private void Cancel()
+    {
+        receipts.Add("客户在开场前取消 · 释放预约档期");
+        Settle(0);
+    }
+
+    private void AcceptReport()
+    {
+        receipts.Add($"客户确认咨询记录 · {minutes} 分钟");
+        Settle(minutes);
+    }
+
+    private void OpenDispute()
+    {
+        stage = Stage.Dispute;
+        receipts.Add("客户提交时长异议 · 预付款冻结");
+    }
+
+    private void SubmitCustomerEvidence()
+    {
+        customerEvidence = true;
+        receipts.Add("客户已提交时长说明（合成凭据）");
+    }
+
+    private void SubmitAdvisorEvidence()
+    {
+        advisorEvidence = true;
+        receipts.Add("店铺已提交签到签退记录（合成凭据）");
+    }
+
+    private void Review()
+    {
+        if (!customerEvidence || !advisorEvidence) return;
+        receipts.Add($"平台核对双方凭据 · 核准有效咨询 {minutes} 分钟");
+        Settle(minutes);
+    }
+
+    private void Settle(int accepted)
+    {
+        var paid = order!.Listing.Price;
+        refund = paid - decimal.Round(paid * accepted / 30, 2, MidpointRounding.AwayFromZero);
+        stage = refund > 0 ? Stage.RefundPending : Stage.Completed;
+        receipts.Add($"结算 {Money(paid - refund)} · 应退 {Money(refund)}");
+        if (refund > 0) receipts.Add($"原路退款申请 · {order.Number}-R · 关联 {order.Number}-P");
+    }
+
+    private void ReceiveRefundReply()
+    {
+        if (stage != Stage.RefundPending) return;
+        stage = Stage.Refunded;
+        receipts.Add($"模拟原路退款已确认 · {Money(refund)} · {order!.Number}-R");
+    }
+
+    private void Reset()
+    {
+        order = null;
+        selectedSlot = null;
+        Show(Screen.Detail);
+    }
+}
