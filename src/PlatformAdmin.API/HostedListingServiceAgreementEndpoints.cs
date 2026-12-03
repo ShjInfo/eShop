@@ -96,7 +96,7 @@ internal sealed class ShopListingServiceAgreementRepository(string connectionStr
             SELECT Title,Body,Revision FROM dbo.ShopListingServiceAgreement WHERE ScopeKey=@scope
             """,new{scope},tx,cancellationToken:ct));
 
-    private static bool IsService(ListingEditTemplate template)=>template.Code.StartsWith('S');
+    private static bool IsService(ListingEditTemplate template)=>template.Agreement is not null;
     private static Task LockAsync(NpgsqlConnection db,NpgsqlTransaction tx,CancellationToken ct)=>
         db.ExecuteAsync(new CommandDefinition("SELECT pg_advisory_xact_lock(751028973)",transaction:tx,cancellationToken:ct));
 
@@ -111,6 +111,15 @@ internal sealed class ShopListingServiceAgreementRepository(string connectionStr
             "S15" or "S16"=>"【补充现场联系人、彩排与设备安排、人员替换的通知方式】",
             "S17"=>"【补充拍摄现场联系人、选片或反馈方式、成品保管安排】",
             "S18"=>"【补充场地进出、临时存放、撤场联系人及材料归还地点】",
+            "S19"=>"【补充入场条件、停机安排、材质限制及清洁后复检方法】",
+            "S20"=>"【补充办理方要求、资料归还及无法受理时的通知方式】",
+            "S21"=>"【补充钥匙保管、走失防范、异常联系人及通知方式】",
+            "S22"=>"【补充源资料交接、留存期限与返工沟通方式】",
+            "S23"=>"【补充场地进入授权、影响巡检的情况与异常反馈方式】",
+            "S24"=>"【补充每次预约的提前期、替代时段和剩余次数核对方式】",
+            "S25"=>"【补充使用限制、搬运责任、按时归还及状态争议处理】",
+            "S26"=>"【补充巡检窗口、故障联系人及停机维护通知方式】",
+            "S27"=>"【补充紧急联系人、替代照护或保管、退出与移交安排】",
             _=>"【补充现场联系人、进出要求、交接地点和特殊注意事项】"
         };
         return new(template.Name+"补充条款",string.Join("\n\n",

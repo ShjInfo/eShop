@@ -56,7 +56,7 @@
             @if(agreement is not null)
             {
                 <p class="workspace-muted">@(Kind=="template"?"新建草稿会带入当前协议底稿。":"当前协议归这份草稿使用。")</p>
-                <p><strong>平台交易规则</strong> @template.Rule</p>
+                <p><strong>@(template.DraftOnly?"拟验收及售后规则":"平台交易规则")</strong> @template.Rule</p>
                 <form action="@SaveUrl("agreement")" method="post" data-enhance="false" class="store-form">
                     <AntiforgeryToken />
                     <input type="hidden" name="Token" value="@Token("agreement",agreement.Revision)" />

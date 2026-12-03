@@ -21,12 +21,12 @@
                 <label for="listing-category">商品类目</label>
                 <select id="listing-category" name="template" required>
                     <option value="" selected="@(selected is null)">请选择</option>
-                    @foreach(var group in templates.GroupBy(t=>t.Group))
+                    @foreach(var group in templates.GroupBy(t=>t.ServiceFamily??t.Group))
                     {
                         <optgroup label="@group.Key">
                             @foreach(var t in group)
                             {
-                                <option value="@t.Code" selected="@(selected?.Code==t.Code)">@t.Name · @t.Example</option>
+                                <option value="@t.Code" selected="@(selected?.Code==t.Code)">@t.Name · @t.Example @(t.DraftOnly?"（仅草稿）":"")</option>
                             }
                         </optgroup>
                     }
@@ -38,14 +38,18 @@
         {
             <section class="workspace-panel listing-template-editor">
                 <h2>@selected.Name @if(DraftKey is not null){<span class="workspace-muted"> · 草稿</span>}</h2>
-                <p>办理方式 <strong>@selected.Mode</strong></p>
+                @if(selected.DraftOnly)
+                {
+                    <p class="listing-draft-status">仅供准备服务约定，暂未开放线上办理。</p>
+                }
+                <p>@(selected.DraftOnly?"拟办理方式":"办理方式") <strong>@selected.Mode</strong></p>
                 @if(selected.Agreement is null)
                 {
                     <p class="workspace-muted">@selected.Rule</p>
                 }
                 else
                 {
-                    <p class="workspace-muted">平台规则 · @selected.Rule</p>
+                    <p class="workspace-muted">@(selected.DraftOnly?"拟验收及售后规则":"平台规则") · @selected.Rule</p>
                 }
                 @if(selected.Agreement is null)
                 {
@@ -90,7 +94,7 @@
                                     @FieldInput(selected.Fields.Single(f=>f.Key==key))
                                 }
                             </div>
-                            <p class="workspace-muted">在这里约定凭据方式。履约图片和签字凭据归对应订单的履约记录。</p>
+                            <p class="workspace-muted">在这里约定各项交付所需的凭据方式。</p>
                         </fieldset>
                     }
                     else
@@ -112,11 +116,48 @@
                         <a href="@ExtrasUrl("agreement")">@(DraftKey is null?"编辑本店协议补充条款":"编辑草稿协议补充条款")</a>
                         <a href="@ExtrasUrl("gallery")">@(DraftKey is null?"编辑本店模板图集":"编辑草稿图集")</a>
                     </nav>
-                    @if(agreementText is not null&&error is null)
+                    @if(agreementPreview is {} preview&&error is null)
                     {
                         <details class="listing-agreement-preview">
-                            <summary>查看可复制的服务约定文本</summary>
-                            <textarea aria-label="服务约定文本" rows="16" readonly>@agreementText</textarea>
+                            <summary>预览客户看到的服务约定</summary>
+                            <div class="listing-agreement-sheet">
+                                <h3>@preview.Title</h3>
+                                <p class="workspace-muted">草稿预览 · 仅当前店主可查看</p>
+                                @foreach(var section in preview.Sections)
+                                {
+                                    <section>
+                                        <h4>@section.Title</h4>
+                                        @if(section.Items.Length>0)
+                                        {
+                                            <dl>
+                                                @foreach(var item in section.Items)
+                                                {
+                                                    <div><dt>@item.Label</dt><dd>@item.Value</dd></div>
+                                                }
+                                            </dl>
+                                        }
+                                        @if(section.Checks.Length>0)
+                                        {
+                                            <ul class="listing-agreement-checks">
+                                                @foreach(var check in section.Checks)
+                                                {
+                                                    <li><strong>@check.Title</strong><div>@check.Measure</div><div class="workspace-muted">凭据 · @check.Evidence</div></li>
+                                                }
+                                            </ul>
+                                        }
+                                    </section>
+                                }
+                                <p><strong>@preview.RuleLabel</strong> @preview.Rule</p>
+                                <details>
+                                    <summary>补充条款</summary>
+                                    <p><strong>@preview.Supplement.Title</strong></p>
+                                    <p class="listing-agreement-prose">@preview.Supplement.Body</p>
+                                </details>
+                                <details>
+                                    <summary>查看可复制的服务约定文本</summary>
+                                    <textarea aria-label="服务约定文本" rows="16" readonly>@preview.CopyText</textarea>
+                                </details>
+                            </div>
                         </details>
                     }
                 }
@@ -156,7 +197,7 @@
     private long revision;
     private Dictionary<string,string> fields=new(StringComparer.Ordinal);
     private string[] missing=[];
-    private string? agreementText;
+    private WebListingAgreementPreview? agreementPreview;
 
     private RenderFragment AgreementFields(string label,string[] keys)=>@<fieldset class="listing-agreement-section">
         <legend>@label</legend>
@@ -218,7 +259,7 @@
                 if(selected.Agreement is not null)
                 {
                     var supplement=await Store.ListingAgreementAsync(shop.Id,"draft",key.ToString("D"));
-                    agreementText=WebListingAgreementText.Format(selected,draft,supplement);
+                    agreementPreview=WebListingAgreementText.Create(selected,draft,supplement);
                 }
             }
             else if(TemplateCode is not null)

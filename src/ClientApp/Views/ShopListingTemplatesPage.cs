@@ -51,7 +51,8 @@ internal sealed class ShopListingTemplatesPage : ContentPageBase
         {
             templates=await shop.GetListingTemplatesAsync(shopId,ct);
             ct.ThrowIfCancellationRequested();
-            categoryPicker.ItemsSource=templates.Select(t=>$"{t.Group} · {t.Name}").ToArray();
+            categoryPicker.ItemsSource=templates.Select(t=>
+                $"{t.ServiceFamily??t.Group} · {t.Name}{(t.DraftOnly?"（仅草稿）":"")}").ToArray();
             await LoadDraftsAsync(1,ct);
             loaded=true;
         });
@@ -102,11 +103,38 @@ internal sealed class ShopListingTemplatesPage : ContentPageBase
         inputs.Clear();
         editor.Children.Clear();
         editor.Children.Add(BusinessPageTypography.Section(template.Name));
+        if(template.DraftOnly)
+            editor.Children.Add(BusinessPageTypography.Body("仅供准备服务约定，暂未开放线上办理。"));
         editor.Children.Add(BusinessPageTypography.Body(template.Mode));
         editor.Children.Add(new Label{Text=template.Rule,FontSize=BusinessPageTypography.CaptionSize});
         editor.Children.Add(BusinessPageTypography.Body("上架名称"));
         editor.Children.Add(title);
-        foreach(var field in template.Fields)
+        if(template.Agreement is {} layout)
+        {
+            var byKey=template.Fields.ToDictionary(f=>f.Key,StringComparer.Ordinal);
+            AddSection("做什么",layout.ScopeFields);
+            AddSection("怎么算",layout.PricingFields);
+            AddSection("怎么验收",layout.DeliveryFields);
+            foreach(var checkpoint in layout.Checkpoints)
+            {
+                editor.Children.Add(BusinessPageTypography.Body(checkpoint.Measure));
+                var field=byKey[ListingAgreementLayout.EvidencePrefix+checkpoint.Key];
+                if(field.Options is [var fixedEvidence])
+                    editor.Children.Add(BusinessPageTypography.Body(field.Label+" · "+fixedEvidence));
+                else AddField(field);
+            }
+
+            void AddSection(string heading,string[] keys)
+            {
+                editor.Children.Add(BusinessPageTypography.Section(heading));
+                foreach(var key in keys)AddField(byKey[key]);
+            }
+        }
+        else foreach(var field in template.Fields)AddField(field);
+        editor.Children.Add(Action(template.Agreement is null?"保存草稿":"保存服务约定草稿",SaveAsync));
+        status.Text=draft is {MissingFields.Length:>0}?"待补 "+string.Join("、",draft.MissingFields):"";
+
+        void AddField(ListingEditField field)
         {
             editor.Children.Add(BusinessPageTypography.Body(field.Label+(field.Required?"":"（按需）")));
             var value=storedFields.GetValueOrDefault(field.Key,"");
@@ -115,8 +143,6 @@ internal sealed class ShopListingTemplatesPage : ContentPageBase
             inputs.Add(field.Key,read);
             editor.Children.Add(view);
         }
-        editor.Children.Add(Action("保存草稿",SaveAsync));
-        status.Text=draft is {MissingFields.Length:>0}?"待补 "+string.Join("、",draft.MissingFields):"";
     }
 
     private static (View,Func<string>) MakeInput(ListingEditField field,string value)

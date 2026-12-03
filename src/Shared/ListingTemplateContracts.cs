@@ -10,6 +10,8 @@ public sealed record ListingAgreementLayout(string[] ScopeFields,string[] Pricin
 public sealed record ListingEditTemplate(string Code,int Version,string Name,string Group,string Mode,string Example,string Rule,ListingEditField[] Fields)
 {
     public ListingAgreementLayout? Agreement { get; init; }
+    public string? ServiceFamily { get; init; }
+    public bool DraftOnly { get; init; }
 }
 public sealed record SaveListingEditDraft(string TemplateCode,int TemplateVersion,string Title,Dictionary<string,string> Fields,long Revision);
 public sealed record ListingEditDraft(Guid DraftKey,string TemplateCode,int TemplateVersion,string Title,Dictionary<string,string> Fields,long Revision,DateTime UpdatedAt,string[] MissingFields);

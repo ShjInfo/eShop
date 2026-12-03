@@ -66,9 +66,29 @@ public sealed class ListingTemplatePageTests
         Assert.AreEqual(HttpStatusCode.OK,reopened.StatusCode);
         var reopenedHtml=WebUtility.HtmlDecode(await reopened.Content.ReadAsStringAsync());
         Assert.Contains(draft.Title+" · 服务约定草稿",reopenedHtml);
+        Assert.Contains("预览客户看到的服务约定",reopenedHtml);
+        Assert.Contains("草稿预览 · 仅当前店主可查看",reopenedHtml);
         Assert.Contains("成交佣金　900",reopenedHtml);
         Assert.Contains("凭据　双方在订单内确认",reopenedHtml);
 
         Task<HttpResponseMessage> Post()=>browser.SendAsync(new(HttpMethod.Post,"https://web.test"+page){Content=new FormUrlEncodedContent(form)});
+    }
+
+    [TestMethod]
+    public async Task RentalTemplateMakesItsDraftOnlyStatusAndSeparateDepositClear()
+    {
+        await using var host=await WorkspaceTestHost.StartAsync();
+        using var browser=host.Browser();
+        using var login=await browser.GetAsync("/__test/signin/alice");
+        using var response=await browser.GetAsync("/operations/listing-templates?template=S25");
+        Assert.AreEqual(HttpStatusCode.OK,response.StatusCode);
+        var page=WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        Assert.Contains("礼艺、影像与设备租用",page);
+        Assert.Contains("仅供准备服务约定，暂未开放线上办理",page);
+        Assert.Contains("拟办理方式",page);
+        Assert.Contains("name=\"Field.rental_fee\"",page);
+        Assert.Contains("name=\"Field.deposit\"",page);
+        Assert.Contains("按编号核对实物和归还状态",page);
+        Assert.Contains("保存服务约定草稿",page);
     }
 }

@@ -65,3 +65,42 @@
     margin-top: .5rem;
     font: inherit;
 }
+.listing-draft-status {
+    padding: .5rem .75rem;
+    border: 1px solid var(--workspace-border, #aebbb2);
+    border-radius: .375rem;
+    font-weight: 600;
+}
+.listing-agreement-sheet {
+    display: grid;
+    gap: .75rem;
+    margin-top: .5rem;
+    padding: .875rem;
+    border: 1px solid var(--workspace-border, #aebbb2);
+    border-radius: .375rem;
+    overflow-wrap: anywhere;
+}
+.listing-agreement-sheet h3,
+.listing-agreement-sheet h4,
+.listing-agreement-sheet p,
+.listing-agreement-sheet dl,
+.listing-agreement-sheet dd {
+    margin: 0;
+}
+.listing-agreement-sheet h3 { font-size: 1rem; }
+.listing-agreement-sheet h4 { font-size: .875rem; }
+.listing-agreement-sheet section {
+    padding-top: .75rem;
+    border-top: 1px solid var(--workspace-border, #aebbb2);
+}
+.listing-agreement-sheet dl > div {
+    display: grid;
+    grid-template-columns: minmax(7rem, 1fr) minmax(0, 2fr);
+    gap: .5rem;
+    margin-top: .375rem;
+}
+.listing-agreement-sheet dt { font-weight: 600; }
+.listing-agreement-sheet dd,
+.listing-agreement-prose { white-space: pre-wrap; }
+.listing-agreement-checks { padding-inline-start: 1rem; }
+.listing-agreement-checks li + li { margin-top: .5rem; }

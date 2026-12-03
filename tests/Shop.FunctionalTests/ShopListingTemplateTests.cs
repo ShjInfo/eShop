@@ -22,8 +22,10 @@ public sealed partial class ShopOperationsRouteTests
         using(var unauthorized=await SendAsync(api,HttpMethod.Get,root,OtherOwner))
             Assert.AreEqual(HttpStatusCode.Forbidden,unauthorized.StatusCode);
         var templates=await Read<ListingEditTemplate[]>(HttpMethod.Get,root,Owner);
-        var codes=new[]{("G",7),("D",4),("S",18),("I",6)}.SelectMany(g=>Enumerable.Range(1,g.Item2).Select(i=>$"{g.Item1}{i:00}")).ToArray();
+        var codes=new[]{("G",7),("D",4),("S",27),("I",6)}.SelectMany(g=>Enumerable.Range(1,g.Item2).Select(i=>$"{g.Item1}{i:00}")).ToArray();
         CollectionAssert.AreEquivalent(codes,templates.Select(t=>t.Code).ToArray());
+        CollectionAssert.AreEquivalent(codes.Where(code=>code[0]=='S'&&string.CompareOrdinal(code,"S19")>=0).ToArray(),
+            templates.Where(t=>t.DraftOnly).Select(t=>t.Code).ToArray());
         Assert.HasCount(5,templates.Select(t=>t.Group).Distinct().ToArray());
         foreach(var template in templates)
         {
@@ -48,15 +50,21 @@ public sealed partial class ShopOperationsRouteTests
             Assert.IsEmpty(saved.MissingFields);
             var reopened=await Read<ListingEditDraft>(HttpMethod.Get,$"{root}/drafts/{key:D}",Owner);
             Assert.AreEqual(reopened.Title,saved.Title);
+            if(template.DraftOnly&&template.Agreement is not null)
+            {
+                var agreement=await Read<ListingServiceAgreement>(HttpMethod.Get,$"{root}/service-agreements/draft/{key:D}",Owner);
+                Assert.AreEqual(1L,agreement.Revision);
+                Assert.Contains(template.Name,agreement.Title);
+            }
         }
 
         var firstPage=await Read<ListingEditDraftPage>(HttpMethod.Get,root+"/drafts?page=1",Owner);
         var secondPage=await Read<ListingEditDraftPage>(HttpMethod.Get,root+"/drafts?page=2",Owner);
         Assert.HasCount(30,firstPage.Items);
-        Assert.HasCount(5,secondPage.Items);
+        Assert.HasCount(14,secondPage.Items);
         Assert.IsTrue(firstPage.HasMore);
         Assert.IsFalse(secondPage.HasMore);
-        Assert.HasCount(35,firstPage.Items.Concat(secondPage.Items).Select(d=>d.DraftKey).Distinct().ToArray());
+        Assert.HasCount(44,firstPage.Items.Concat(secondPage.Items).Select(d=>d.DraftKey).Distinct().ToArray());
 
         var referral=templates.Single(t=>t.Code=="S11");
         Assert.IsTrue(referral.Fields.Any(f=>f.Key=="base_fee")&&referral.Fields.Any(f=>f.Key=="result_fee"));
@@ -107,7 +115,7 @@ public sealed partial class ShopOperationsRouteTests
             new SaveListingEditDraft("I06",1,"回收信息",new(){{"role","回收方"}},0));
         Assert.Contains("回收方授权凭据索引",recycling.MissingFields);
         Assert.AreEqual(counts,await ReadCounts());
-        Assert.AreEqual(38,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.ShopListingDraft"));
+        Assert.AreEqual(47,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.ShopListingDraft"));
         TestContext.WriteLine($"LISTING_TEMPLATES\t{templates.Length}\t{referralKey}\t{recycling.DraftKey}");
 
         Task<(int Products,int Orders)> ReadCounts()=>db.QuerySingleAsync<(int Products,int Orders)>("""

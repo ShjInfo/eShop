@@ -109,6 +109,8 @@ public static class WebOperationText
         Labels["WeightGrams"]="重量（克）";
         Labels["ListingGroup"]="基础模板";
         Labels["ListingMode"]="办理方式";
+        Labels["ListingServiceFamily"]="服务分组";
+        Labels["ListingAvailability"]="模板开放状态";
         Labels["ListingExample"]="填写示例";
         Labels["ListingRule"]="发布及履约校验";
         Labels["ListingFields"]="编辑字段";

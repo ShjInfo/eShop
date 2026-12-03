@@ -190,8 +190,16 @@ public sealed class WorkspaceBackend
                     new("evidence_introduction","基础服务验收凭据","choice",true,Options:["双方在订单内确认","交付文件"]),
                     new("evidence_deal","成交证据核验凭据","choice",true,Options:["正式签约凭据，经平台独立复核"])])
             {
+                ServiceFamily="引荐与撮合",
                 Agreement=new(["scope"],["base_fee","result_fee"],[],
                     [new("introduction","基础服务验收","核对授权及对接明细"),new("deal","成交证据核验","仅核对正式签约")])
+            },
+            new("S25",2,"设备与道具租用","服务商品","先核对租期、租金及押金","活动音响租用","核对租物编号和归还状态",
+                [new("scope","实物编号清单","text",true),new("rental_fee","租金","money",true),new("deposit","押金","money",true),
+                    new("evidence_return","归还凭据","choice",true,Options:["双方签字凭证"])])
+            {
+                ServiceFamily="礼艺、影像与设备租用",DraftOnly=true,
+                Agreement=new(["scope"],["rental_fee","deposit"],[],[new("return","租物归还","按编号核对实物和归还状态")])
             }
         });
         if(path==listingRoot+"/galleries/template/S11")return Json(ListingPhotos);

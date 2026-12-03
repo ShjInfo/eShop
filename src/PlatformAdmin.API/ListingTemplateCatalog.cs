@@ -36,6 +36,24 @@ internal static class ListingTemplateCatalog
         S("S16","主持与演出","庆典主持和演出","主持和节目分别报价，未经确认的替演不计费", T("program","主持流程和节目清单"),T("schedule","人员及档期"),M("host_fee","主持费"),M("show_fee","演出费"),N("host_minutes","约定主持分钟数"),N("program_count","约定节目数")),
         S("S17","摄影摄像","婚礼跟拍","按拍摄分钟和作品份数分列计价与退款", N("minutes","拍摄分钟数"),M("minute_fee","每分钟费用"),N("pieces","交付作品份数"),M("piece_fee","每份作品费"),T("delivery","交付期限、格式及使用范围")),
         S("S18","花艺与庆典布置","开业花艺布置","分别确认布场、撤场与材料归属，缺项按成交明细退款", T("venue","场地及授权凭据索引"),T("schedule","布场与撤场时段"),M("setup_fee","布场费"),M("removal_fee","撤场费"),M("material_fee","材料费"),T("materials","材料清单及租赁、买断归属")),
+        DraftService("S19","专项清洗与养护","油烟机深洗","先核对清洗对象及报价","按台或区域核对交付。超出报价的项目由客户确认，漏做项目按成交明细处理。",
+            T("scope","设备、材质及要清洗的部位"),C("billing","计价单位","台","平方米","区域"),N("quantity","预计计费数量"),M("unit_fee","每计价单位费用"),T("acceptance","完工标准及检查方式")),
+        DraftService("S20","代办与现场协助","代递交材料","先核对事项、授权及报价","材料交接、正式递交、取回结果按约定分别验收。等候超时须重新确认费用。",
+            T("scope","地点、事项及代办范围"),T("authorization","允许代为办理的事项及授权时限"),C("delivery","交付目标","到场协助","递交并取得回执","取回结果并交接"),N("wait_minutes","已含等候分钟数",0),M("base_fee","基础服务费"),M("wait_fee","每额外等候分钟费用")),
+        DraftService("S21","宠物日常照护","上门喂猫","先核对照护计划及报价","按次验收，漏访和缩短服务时长按该次约定处理。临时加项由客户确认。",
+            T("scope","照护项目、地点和特殊注意事项"),N("pets","照护只数"),N("visits","计划上门次数"),N("minutes","每次服务分钟数"),M("visit_fee","每次费用"),T("handover","联系人、钥匙交接及异常处理")),
+        DraftService("S22","数字资料加工","录音转写","先核对材料及报价","锁定输入数量及交付批次，按交付版本逐批验收。返工中的批次保持待验收。",
+            T("access","原资料使用范围和归还或删除约定"),C("billing","计价单位","页","音频分钟","条记录"),N("quantity","预计计费数量"),M("unit_fee","每计价单位费用"),N("batches","交付批次数"),T("delivery","交付格式和每批截止时间"),T("acceptance","抽检范围及允许差错标准")),
+        DraftService("S23","门店巡检与现场记录","展陈巡检","先核对点位及报价","按本次任务的点位和清单验收，漏检可补交或按点位处理。",
+            T("scope","地址、点位清单及逐点检查事项"),T("schedule","巡检日期及时段"),N("points","点位数"),M("point_fee","每点位费用"),T("delivery","逐点照片、报告与异常记录要求")),
+        DraftService("S24","连续预约服务","四次上门园艺养护","先核对预约计划及报价","按预约次数确认交付，同一次不得重复核销。退款按成交时的单次分摊金额处理。",
+            T("scope","每次服务地点及内容"),N("visits","总次数"),N("minutes","每次服务分钟数"),N("valid_days","约定有效天数"),M("package_fee","套餐总价"),T("allocation","单次分摊规则"),T("cancel","改期、取消和未使用次数的处理方式")),
+        DraftService("S25","设备与道具租用","活动音响租用","先核对租期、租金及押金","租金、押金及损坏争议分开处理。按实物编号和交接记录核对归还。",
+            T("scope","设备规格、数量和实物编号清单"),N("rental_days","约定租用天数"),M("rental_fee","约定租期租金"),M("deposit","可退押金金额"),T("handover","交付和归还时间、地点及配件清单"),T("acceptance","成色及功能核验、逾期或损坏处理")),
+        DraftService("S26","周期巡检与维保","门店设备月度巡检","先核对维保计划及报价","巡检、故障响应、实际维修和配件分别记录。额外维修和配件由客户另行确认。",
+            T("scope","设备及巡检项目清单"),N("months","约定服务月数"),N("visits","每月巡检次数"),N("response_hours","故障响应时限（小时）"),M("monthly_fee","每月基础服务费"),T("parts","维修人工及配件追加报价口径"),T("delivery","按次报告和月度验收要求")),
+        DraftService("S27","长期托管及复杂代办","宠物寄养、物品托管或多环节代办","先核对范围、分段安排及报价","按接管、中途记录、转交或终止分别确认。只有已核对的服务项目可以结算。",
+            T("scope","托管对象或代办事项、数量及责任边界"),T("authorization","接管或代办授权及可转交范围"),N("days","约定服务天数"),M("daily_fee","每个服务日费用"),N("review_days","每隔多少天核对中途记录"),T("handover","初始状态、联系人及最终交回条件"),T("cancel","异常通知、提前终止及费用分摊")),
         Info("I01","出租或出售供给","仓库出租",T("subject","标的及地址"),T("authorization","出租或出售授权凭据索引"),T("terms","租售条件")),
         Info("I02","求租求购需求","求租商铺",T("usage","标的用途"),T("budget","参考预算")),
         Info("I03","招聘岗位","装卸工招聘",T("employer","用工主体及授权凭据索引"),T("work","工作地点、时段及内容"),T("compensation","薪酬说明")),
@@ -48,6 +66,7 @@ internal static class ListingTemplateCatalog
     {
         template.Code,template.Name,ListingVersion=template.Version,ListingGroup=template.Group,
         ListingMode=template.Mode,ListingExample=template.Example,ListingRule=template.Rule,
+        ListingServiceFamily=template.ServiceFamily,ListingAvailability=template.DraftOnly?"仅提案及草稿":"可用模板",
         ListingFields=details?template.Fields:null, ListingAgreement=details?template.Agreement:null
     };
 
@@ -95,6 +114,8 @@ internal static class ListingTemplateCatalog
         New(code,name,"实物销售","按商品下单",example,rule,fields);
     private static ListingEditTemplate S(string code,string name,string example,string rule,params ListingEditField[] fields)=>
         Service(New(code,name,"服务商品",code is "S01" or "S02" or "S07"?"选服务或档期":"先核对需求及报价",example,rule,fields));
+    private static ListingEditTemplate DraftService(string code,string name,string example,string mode,string rule,params ListingEditField[] fields)=>
+        Service(New(code,name,"服务商品",mode,example,rule,fields) with {DraftOnly=true});
     private static ListingEditTemplate Download(string code,string name,string example,ListingEditField specific)=>
         New(code,name,"数字下载","付款后下载",example,"按成交文件版本发放访问权，退款后撤销后续下载权",
             [T("version","交付文件版本"),T("license","使用许可"),M("price","下载价格",0.01m),N("access_days","下载有效天数"),specific]);
@@ -111,10 +132,22 @@ internal static class ListingTemplateCatalog
         foreach(var field in template.Fields)
         {
             if(field.Key is "handover" or "delivery" or "proof" or "acceptance" or "materials" or "cancel" or "risk_due_days" or "opinion_due_days")delivery.Add(field.Key);
-            else if(field.Kind is "money" or "integer"||field.Key is "billing" or "extra_unit" or "floor_basis" or "parts")pricing.Add(field.Key);
+            else if(field.Kind is "money" or "integer"||field.Key is "billing" or "extra_unit" or "floor_basis" or "parts" or "allocation")pricing.Add(field.Key);
             else scope.Add(field.Key);
         }
-        return template with {Version=2,Fields=[..template.Fields,..evidence],Agreement=new(scope.ToArray(),pricing.ToArray(),delivery.ToArray(),checkpoints)};
+        var family=template.Code switch
+        {
+            "S01" or "S03" or "S20"=>"跑腿、搬运与代办",
+            "S02" or "S04" or "S19" or "S26"=>"清洗、安装与维保",
+            "S05" or "S06"=>"临时用工",
+            "S07" or "S08" or "S09" or "S10" or "S22" or "S23"=>"咨询、文书与经营支持",
+            "S11" or "S12"=>"引荐与撮合",
+            "S15" or "S16" or "S17" or "S18" or "S25"=>"礼艺、影像与设备租用",
+            "S21" or "S24" or "S27"=>"日常照护、连续预约与托管",
+            _=>null
+        };
+        return template with {Version=2,ServiceFamily=family,Fields=[..template.Fields,..evidence],
+            Agreement=new(scope.ToArray(),pricing.ToArray(),delivery.ToArray(),checkpoints)};
     }
 
     private static bool IsFixedEvidence(ListingEditField field)=>
