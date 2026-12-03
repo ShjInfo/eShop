@@ -155,6 +155,8 @@ public sealed record StoreOrder(Guid RequestId,string OrderNumber,decimal Total,
     public bool CanResumePayment { get; init; }
     public string? PickupStatus { get; init; }
     public bool IsDownload { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CourierState { get; init; }
     public string? PickupCode { get; init; }
     public string? ElectronicReceiptToken { get; init; }
     public bool HasPickupCode => PickupCode is not null;
@@ -166,11 +168,21 @@ public sealed record StoreOrder(Guid RequestId,string OrderNumber,decimal Total,
         "ready" => "待核销",
         "completed" => "已完成",
         "refund_pending" => "退款处理中",
-        _ => PaymentText
+        _ => CourierState switch
+        {
+            "Assigned" => "待取件",
+            "PickedUp" => "配送中",
+            "Returning" => "退回途中",
+            "Returned" => "已退件，待售后处理",
+            "CanceledBeforePickup" => "已取消取件，待退款",
+            "Delivered" => "已签收",
+            "Refunded" => "已退款",
+            _ => PaymentText
+        }
     };
     private string PaymentText => OrderStatus == 4 ? "已取消" : PaymentStatus switch
     {
-        0 when IsDownload && StockPaymentDeadline is { } deadline => $"待付款，请于 {deadline.ToLocalTime():HH:mm} 前支付",
+        0 when (IsDownload || CourierState is not null) && StockPaymentDeadline is { } deadline => $"待付款，请于 {deadline.ToLocalTime():HH:mm} 前支付",
         0 when StockPaymentDeadline is { } deadline => $"待付款，库存预留至 {deadline.ToLocalTime():HH:mm}",
         0 => "待付款，库存已预留",
         2 => "已支付",

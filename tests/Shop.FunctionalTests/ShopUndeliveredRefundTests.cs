@@ -23,7 +23,13 @@ public sealed partial class ShopOperationsRouteTests
     [DataRow("G05", 1)]
     [DataRow("G06", 1)]
     [DataRow("G07", 1)]
-    public Task PhysicalTradeRefundPreservesOriginalStockAndPayment(string scenario, int unitsPerPackage) => WithShopsAsync(async fixture =>
+    public Task PhysicalTradeRefundPreservesOriginalStockAndPayment(string scenario, int unitsPerPackage) =>
+        VerifyTradeAsync(scenario,unitsPerPackage);
+
+    [TestMethod]
+    public Task CourierTradeRequiresHandoverAndReconcilesOriginalPayment() => VerifyTradeAsync("S01",0);
+
+    private Task VerifyTradeAsync(string scenario,int unitsPerPackage) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
         var random = CommerceRandom(scenario);
@@ -39,6 +45,7 @@ public sealed partial class ShopOperationsRouteTests
         settings["LocalCommerce:OrderDisputesEnabled"] = "true";
         settings["LocalCommerce:UniquePhysicalGoodsEnabled"] = "true";
         settings["LocalCommerce:SpecializedPhysicalGoodsEnabled"] = "true";
+        settings["LocalCommerce:CourierEnabled"] = "true";
         var gateway = FreeLoopbackUri();
         settings["Payments:Gateway:BaseUrl"] = gateway.AbsoluteUri;
 
@@ -80,6 +87,11 @@ public sealed partial class ShopOperationsRouteTests
 
             const string root = "/api/hosted-shops/1";
             const string commerce = root + "/commerce";
+            if (scenario=="S01")
+            {
+                await VerifyCourierOrderAsync(api,db,settings,gateway,random,PayAsync,WaitAsync);
+                return;
+            }
             if (unique)
             {
                 await VerifyUniquePhysicalGoodAsync(scenario, api, db, warehouseId, random, PayAsync, WaitAsync);

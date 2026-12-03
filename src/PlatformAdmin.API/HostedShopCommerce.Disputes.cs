@@ -98,6 +98,12 @@ public sealed partial class HostedShopCommerce
         {
             if (input.RefundAmount > order.ConfirmedPaidAmount - order.RefundedAmount)
                 throw new ShopRegistrationException("批准金额超过该单剩余实收。", 409);
+            var courierState = await db.ExecuteScalarAsync<string?>(new CommandDefinition("""
+                SELECT State FROM dbo.CourierServiceOrder WHERE OrderId=@Id
+                """,new{order.Id},tx,cancellationToken:ct));
+            if (courierState is not null && !(((courierState is "Returned" or "CanceledBeforePickup") && input.RefundAmount==order.ConfirmedPaidAmount
+                    && input.RefundAmount>0 && order.RefundedAmount==0) || (courierState=="Delivered" && input.RefundAmount==0)))
+                throw new ShopRegistrationException("请先核对跑腿取消、签收或退件凭据。取消取件或已退件时须按原实付全额退回。",409);
             if (input.RefundAmount > 0 && (input.RefundAmount != order.ConfirmedPaidAmount || order.RefundedAmount != 0)
                 && await db.ExecuteScalarAsync<bool>(new CommandDefinition("SELECT EXISTS(SELECT 1 FROM dbo.DownloadOrder WHERE OrderId=@Id)",
                     new { order.Id }, tx, cancellationToken: ct)))
@@ -131,6 +137,8 @@ public sealed partial class HostedShopCommerce
                     AND r.Amount=d.ApprovedRefund AND r.OccurredOnUtc>=d.ReviewedOnUtc
                     AND NOT EXISTS (SELECT 1 FROM dbo.UndeliveredRefund u WHERE u.DisputeId=d.Id AND u.RefundKey<>r.RefundKey)
                     AND NOT EXISTS (SELECT 1 FROM dbo.HostedReturnRefund u WHERE u.DisputeId=d.Id AND u.RefundKey<>r.RefundKey)
+                    AND NOT EXISTS (SELECT 1 FROM dbo.CourierServiceOrder c WHERE c.OrderId=d.OrderId
+                        AND (c.RefundKey IS DISTINCT FROM r.RefundKey OR c.State<>'Refunded'))
                 """, new { dispute.Id, input.RefundKey }, tx, cancellationToken: ct));
             if (linked != 1) throw new ShopRegistrationException("尚无此订单同金额的有效退款入账记录。", 409);
         }

@@ -81,6 +81,16 @@ internal static class ShopRefunds
                 late = order.OrderStatus == 4 && order.PaidOnUtc is null && request.Amount == request.PaidAmount }, tx, ct)))
             throw Conflict("下载退款未匹配已批准申请或过期到账记录。", "download_refund_mismatch");
 
+        if (await db.ExecuteScalarAsync<bool>(Cmd("""
+                SELECT EXISTS(SELECT 1 FROM dbo.CourierServiceOrder c WHERE c.OrderId=@Id AND NOT (
+                    (c.State IN ('Returned','CanceledBeforePickup') AND c.RefundKey IS NOT NULL AND c.RefundKey=@RefundKey
+                        AND @ReturnKey::uuid IS NULL AND @Amount=@PayableAmount)
+                    OR (@late AND EXISTS(SELECT 1 FROM dbo.OnlineStockPayment p
+                        WHERE p.ShopOrderId=c.OrderId AND p.Status='RefundRequired' AND p.PaidAmount=@Amount))))
+                """,new{order.Id,order.PayableAmount,request.RefundKey,request.ReturnKey,request.Amount,
+                    late=order.OrderStatus==4 && order.PaidOnUtc is null && request.Amount==request.PaidAmount},tx,ct)))
+            throw Conflict("跑腿退款必须匹配取消或已退件的审批，或过期到账记录。","courier_refund_mismatch");
+
         var undelivered = await db.QuerySingleOrDefaultAsync<UndeliveredRefund>(Cmd("""
             SELECT RefundKey,Amount,RequestedOnUtc FROM dbo.UndeliveredRefund WHERE OrderId=@Id AND AppliedOnUtc IS NULL
             """, order, tx, ct));
@@ -181,6 +191,10 @@ internal static class ShopRefunds
         if (approvedReturn is not null)
             await db.ExecuteAsync(Cmd("UPDATE dbo.HostedReturnRefund SET AppliedOnUtc=@occurred WHERE RefundKey=@RefundKey",
                 args, tx, ct));
+        await db.ExecuteAsync(Cmd("""
+            UPDATE dbo.CourierServiceOrder SET State='Refunded' WHERE OrderId=@orderId AND RefundKey=@RefundKey
+                AND State IN ('Returned','CanceledBeforePickup')
+            """,args,tx,ct));
         await ShopOpenItems.ReverseRefundAllocationsAsync(db, tx, SystemRefundActor, request.RefundKey,
             order.Id, receivablePart, occurred, ct);
         await RefreshReceivableAsync(db, tx, order.Id, ct);
