@@ -38,9 +38,9 @@ public sealed partial class HostedShopCommerce
                 reason=DisputeText(resolution.Reason);
                 if(!dispute.Evidence.Any(e=>e.Party=="buyer") || !dispute.Evidence.Any(e=>e.Party=="merchant"))
                     throw CrewConflict("请先核对双方的工时证据。");
-                if(resolution.Workers is not {Length:2} || resolution.Workers.Any(x=>x is null)
-                    || resolution.Workers.Select(a=>a.ReportKey).Distinct().Count()!=2)
-                    throw CrewConflict("请逐人填写两份工时复核结果。");
+                if(resolution.Workers is null || resolution.Workers.Length!=reports.Length || resolution.Workers.Any(x=>x is null)
+                    || resolution.Workers.Select(a=>a.ReportKey).Distinct().Count()!=reports.Length)
+                    throw CrewConflict("请逐人填写本人订单的履约时间复核结果。");
                 accepted=resolution.Workers;
             }
             var byReport=accepted.ToDictionary(a=>a.ReportKey);
@@ -74,7 +74,7 @@ public sealed partial class HostedShopCommerce
                 var lines=reports.Select(a=>new ShopSalesDeliveryRequestLine(sale[a.Worker],byReport[a.ReportKey!.Value].Minutes))
                     .Where(a=>a.Quantity>0).ToArray();
                 var earned=accepted.Sum(a=>CrewMoney(order.WorkerCharge*a.Minutes/order.MinutesPerWorker));
-                var refund=await PostCrewPaymentAsync(db,tx,order.Id,key,order.Id,dispute?.Id,order.WorkerCharge*2,earned,lines,actor,ct);
+                var refund=await PostCrewPaymentAsync(db,tx,order.Id,key,order.Id,dispute?.Id,order.WorkerCharge*reports.Length,earned,lines,actor,ct);
                 if(paidExtra)
                 {
                     var item=await db.ExecuteScalarAsync<long>(new CommandDefinition("""

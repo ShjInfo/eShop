@@ -8,11 +8,13 @@ using Npgsql;
 namespace eShop.PlatformAdmin.API;
 
 internal sealed record CrewQuoteInput(Guid QuoteId,string Category,Guid Buyer,string Scope,DateTimeOffset StartsAt,
-    int MinutesPerWorker,decimal HourlyRate,Guid WorkerA,Guid WorkerB);
+    int MinutesPerWorker,decimal HourlyRate,Guid WorkerA,Guid? WorkerB,decimal? PackagePrice=null,string? ConsultationMode=null);
 internal sealed record CrewQuote(Guid QuoteId,string Category,string Scope,DateTime StartsAt,int MinutesPerWorker,
-    decimal HourlyRate,Guid WorkerA,Guid WorkerB,decimal WorkerCharge)
+    decimal HourlyRate,Guid WorkerA,Guid? WorkerB,decimal WorkerCharge,string? CancellationPolicy,string? ConsultationMode)
 {
-    public decimal Total => 2*WorkerCharge;
+    public decimal Total => (WorkerB.HasValue?2:1)*WorkerCharge;
+    public string? CancellationTerms => CancellationPolicy is null ? null :
+        "预约开始前取消可全额原路退，开始后的差额按双方确认或复核的实际分钟比例结算，零交付全退。";
 }
 internal sealed record CrewCheckout(Guid RequestId,decimal ExpectedTotal);
 internal sealed record CrewExtraInput(Guid Worker,int Minutes,string Reason);
@@ -30,7 +32,7 @@ internal sealed record CrewSettlement(decimal EarnedAmount,decimal RefundAmount,
 
 public sealed partial class HostedShopCommerce
 {
-    private const string CrewQuoteColumns="q.QuoteId,q.Category,q.Scope,q.StartsAt,q.MinutesPerWorker,q.HourlyRate,q.WorkerA,q.WorkerB,q.WorkerCharge";
+    private const string CrewQuoteColumns="q.QuoteId,q.Category,q.Scope,q.StartsAt,q.MinutesPerWorker,q.HourlyRate,q.WorkerA,q.WorkerB,q.WorkerCharge,q.CancellationPolicy,q.ConsultationMode";
     private const string CrewAssignmentColumns="""
         a.Worker,a.ReportKey,a.Minutes,a.ExtraWorked AS ExtraMinutes,a.Note,a.ReportedBy,a.ReportedAt,a.ConfirmedAt,
         a.SettledMinutes,a.SettledExtra
@@ -39,24 +41,34 @@ public sealed partial class HostedShopCommerce
     internal async Task<CrewQuote> PublishCrewAsync(CrewQuoteInput input,Guid actor,DateTimeOffset now,CancellationToken ct)
     {
         var scope=CleaningText(input.Scope,500);
-        if(input.QuoteId==Guid.Empty || input.Buyer==Guid.Empty || input.Buyer==actor || input.WorkerA==Guid.Empty
-            || input.WorkerB==Guid.Empty || input.WorkerA==input.WorkerB || input.Buyer==input.WorkerA || input.Buyer==input.WorkerB
-            || input.StartsAt<=now || input.Category is not ("S05" or "S06") || input.MinutesPerWorker is <30 or >480
-            || input.HourlyRate is <1 or >10000 || decimal.Round(input.HourlyRate,2)!=input.HourlyRate)
-            throw new ShopRegistrationException("请核对用工类目、客户、两名人员、预约档期和计费上限。",400);
+        var consultation=input.Category=="S07";
+        var validConsultation=input.Buyer==Guid.Empty && input.WorkerB is null && input.MinutesPerWorker==30
+            && input.PackagePrice is >=0.50m and <=5000m && decimal.Round(input.PackagePrice.Value,2)==input.PackagePrice
+            && input.ConsultationMode is "remote" or "onSite";
+        var validCrew=input.Category is "S05" or "S06" && input.Buyer!=Guid.Empty && input.Buyer!=actor
+            && input.WorkerB is {} b && b!=Guid.Empty && b!=input.WorkerA && input.Buyer!=input.WorkerA && input.Buyer!=b
+            && input.MinutesPerWorker is >=30 and <=480 && input.PackagePrice is null && input.ConsultationMode is null;
+        if(input.QuoteId==Guid.Empty || input.WorkerA==Guid.Empty || input.StartsAt<=now
+            || !(consultation?validConsultation:validCrew)
+            || (!consultation && (input.HourlyRate is <1 or >10000 || decimal.Round(input.HourlyRate,2)!=input.HourlyRate)))
+            throw new ShopRegistrationException("请核对商品类目、人员、预约档期及计费条款。",400);
+        var hourlyRate=consultation?input.PackagePrice!.Value*2:input.HourlyRate;
         await using var db=await OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
         await RequireCrewWritesAsync(db,tx,ct);
         var owner=await CrewOwnerAsync(db,tx,ct);
         await RequireCrewWorkerAsync(db,tx,input.WorkerA,owner,ct);
-        await RequireCrewWorkerAsync(db,tx,input.WorkerB,owner,ct);
+        if(input.WorkerB is {} other) await RequireCrewWorkerAsync(db,tx,other,owner,ct);
+        var approval=consultation ? await RequireConsultantAsync(db,tx,input.WorkerA,input.StartsAt.UtcDateTime.AddMinutes(30),ct) : (Guid?)null;
         var quote=await db.QuerySingleOrDefaultAsync<CrewQuote>(new CommandDefinition($"""
-            INSERT INTO dbo.CrewQuote AS q(QuoteId,Category,Buyer,Scope,StartsAt,MinutesPerWorker,HourlyRate,WorkerA,WorkerB)
-            VALUES(@QuoteId,@Category,@Buyer,@scope,@startsAt,@MinutesPerWorker,@HourlyRate,@WorkerA,@WorkerB)
+            INSERT INTO dbo.CrewQuote AS q(QuoteId,Category,Buyer,Scope,StartsAt,MinutesPerWorker,HourlyRate,WorkerA,WorkerB,
+                CancellationPolicy,ConsultationMode)
+            VALUES(@QuoteId,@Category,@buyer,@scope,@startsAt,@MinutesPerWorker,@hourlyRate,@WorkerA,@WorkerB,
+                @policy,@ConsultationMode)
             ON CONFLICT DO NOTHING RETURNING {CrewQuoteColumns}
-            """,new{input.QuoteId,input.Category,input.Buyer,scope,startsAt=input.StartsAt.UtcDateTime,input.MinutesPerWorker,
-                input.HourlyRate,input.WorkerA,input.WorkerB},tx,cancellationToken:ct)) ?? throw CrewConflict("报价编号已使用。");
-        await ShopAuditWriter.WriteAsync(db,tx,"CrewQuote",quote.QuoteId,"Publish",actor,null,quote,ct);
+            """,new{input.QuoteId,input.Category,buyer=consultation?(Guid?)null:input.Buyer,scope,startsAt=input.StartsAt.UtcDateTime,
+                input.MinutesPerWorker,hourlyRate,input.WorkerA,input.WorkerB,policy=consultation?ConsultationPolicy:null,input.ConsultationMode},tx,cancellationToken:ct)) ?? throw CrewConflict("报价编号已使用。");
+        await ShopAuditWriter.WriteAsync(db,tx,"CrewQuote",quote.QuoteId,"Publish",actor,null,new{quote,approval},ct);
         await tx.CommitAsync(ct);
         return quote;
     }
@@ -65,7 +77,9 @@ public sealed partial class HostedShopCommerce
     {
         await using var db=await OpenAsync(ct);
         return await db.QuerySingleOrDefaultAsync<CrewQuote>(new CommandDefinition($"""
-            SELECT {CrewQuoteColumns} FROM dbo.CrewQuote q WHERE q.QuoteId=@quoteId AND q.Buyer=@buyer
+            SELECT {CrewQuoteColumns} FROM dbo.CrewQuote q WHERE q.QuoteId=@quoteId AND (q.Buyer=@buyer OR q.Buyer IS NULL AND q.WorkerA<>@buyer)
+                AND (q.Category<>'S07' OR EXISTS(SELECT 1 FROM dbo.ConsultationProvider p WHERE p.Worker=q.WorkerA
+                    AND p.Active AND p.ApprovedUntil>=q.StartsAt+interval '30 minutes'))
             """,new{quoteId,buyer},cancellationToken:ct));
     }
 
@@ -79,14 +93,17 @@ public sealed partial class HostedShopCommerce
         if(!await StocklessCheckoutReplayAsync(db,tx,input.RequestId,subject,hash,ct))
         {
             var quote=await db.QuerySingleOrDefaultAsync<CrewQuote>(new CommandDefinition($"""
-                SELECT {CrewQuoteColumns} FROM dbo.CrewQuote q WHERE q.QuoteId=@quoteId AND q.Buyer=@buyer FOR UPDATE
+                SELECT {CrewQuoteColumns} FROM dbo.CrewQuote q WHERE q.QuoteId=@quoteId AND (q.Buyer=@buyer OR q.Buyer IS NULL AND q.WorkerA<>@buyer) FOR UPDATE
                 """,new{quoteId,buyer},tx,cancellationToken:ct)) ?? throw CrewMissing();
             if(quote.Total!=input.ExpectedTotal || quote.StartsAt<=now.UtcDateTime || await db.ExecuteScalarAsync<bool>(
                 new CommandDefinition("SELECT EXISTS(SELECT 1 FROM dbo.CrewOrder WHERE QuoteId=@quoteId)",
                     new{quoteId},tx,cancellationToken:ct)))
                 throw CrewConflict("请核对预付上限、可购买档期和原报价。");
             var owner=await CrewOwnerAsync(db,tx,ct);
-            foreach(var worker in new[]{quote.WorkerA,quote.WorkerB}.Order())
+            var workers=quote.WorkerB is {} other ? new[]{quote.WorkerA,other}.Order().ToArray() : [quote.WorkerA];
+            var approval=quote.Category=="S07"
+                ? await RequireConsultantAsync(db,tx,quote.WorkerA,quote.StartsAt.AddMinutes(quote.MinutesPerWorker),ct) : (Guid?)null;
+            foreach(var worker in workers)
             {
                 await RequireCrewWorkerAsync(db,tx,worker,owner,ct);
                 await RequireWorkerSlotAsync(db,tx,worker,quote.StartsAt,quote.StartsAt.AddMinutes(quote.MinutesPerWorker),null,ct);
@@ -94,13 +111,14 @@ public sealed partial class HostedShopCommerce
             var id=await InsertStocklessOrderHeaderAsync(db,tx,input.RequestId,subject,buyer,quote.Total,hash,ct);
             await db.ExecuteAsync(new CommandDefinition("""
                 UPDATE dbo.ShopOrder SET StockPaymentDeadline=least(StockPaymentDeadline,@StartsAt) WHERE Id=@id;
-                INSERT INTO dbo.CrewOrder(OrderId,QuoteId) VALUES(@id,@quoteId)
-                """,new{id,quoteId,quote.StartsAt},tx,cancellationToken:ct));
+                INSERT INTO dbo.CrewOrder(OrderId,QuoteId,ProviderApprovalKey) VALUES(@id,@quoteId,@approval)
+                """,new{id,quoteId,quote.StartsAt,approval},tx,cancellationToken:ct));
             var assignments=await db.QueryAsync<CrewItem>(new CommandDefinition("""
-                INSERT INTO dbo.CrewAssignment(OrderId,Worker) VALUES(@id,@WorkerA),(@id,@WorkerB) RETURNING Worker,ItemKey
-                """,new{id,quote.WorkerA,quote.WorkerB},tx,cancellationToken:ct));
+                INSERT INTO dbo.CrewAssignment(OrderId,Worker) SELECT @id,unnest(@workers) RETURNING Worker,ItemKey
+                """,new{id,workers},tx,cancellationToken:ct));
             foreach(var a in assignments)
-                await InsertCrewItemAsync(db,tx,id,a.ItemKey,quote.Scope+" · 人工分钟",quote.MinutesPerWorker,quote.WorkerCharge,ct);
+                await InsertCrewItemAsync(db,tx,id,a.ItemKey,quote.Scope+(quote.Category=="S07"?" · 咨询分钟":" · 人工分钟"),
+                    quote.MinutesPerWorker,quote.WorkerCharge,ct);
             await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",input.RequestId,"CrewCheckout",buyer,null,quote,ct);
         }
         var order=await ReadOrderAsync(db,tx,subject,input.RequestId,ct);
@@ -117,7 +135,7 @@ public sealed partial class HostedShopCommerce
         if(actor!=order.Buyer && !await IsCourierStaffAsync(db,tx,actor,order.Owner,ct)) throw CrewMissing();
         var assignments=await ReadCrewAssignmentsAsync(db,tx,order.Id,ct);
         var view=new CrewOrderView(key,order.State,order.Disputed,new(order.QuoteId,order.Category,order.Scope,order.StartsAt,
-            order.MinutesPerWorker,order.HourlyRate,order.WorkerA,order.WorkerB,order.WorkerCharge),
+            order.MinutesPerWorker,order.HourlyRate,order.WorkerA,order.WorkerB,order.WorkerCharge,order.CancellationPolicy,order.ConsultationMode),
             order.ExtraKey is {} extra ? new(extra,order.ExtraWorker!.Value,order.ExtraMinutes,order.ExtraReason!,order.ExtraCharge) : null,
             actor==order.Buyer || actor==order.Owner ? assignments : assignments.Where(a=>a.Worker==actor).ToArray());
         await tx.CommitAsync(ct);
@@ -131,7 +149,7 @@ public sealed partial class HostedShopCommerce
         await using var db=await OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
         var order=await LockPaidCrewAsync(db,tx,key,ct);
-        if(order.Disputed || order.ExtraKey.HasValue || !order.Includes(input.Worker)
+        if(order.Category=="S07" || order.Disputed || order.ExtraKey.HasValue || !order.Includes(input.Worker)
             || now.UtcDateTime<order.StartsAt || now.UtcDateTime>=order.EndsAt)
             throw CrewConflict("只能在已付款班次的履约时段内提出指定人员的延时加项。");
         var extra=new CrewExtra(Guid.NewGuid(),input.Worker,input.Minutes,reason,CrewMoney(order.HourlyRate*input.Minutes/60));
@@ -181,7 +199,11 @@ public sealed partial class HostedShopCommerce
         await using var tx=await db.BeginTransactionAsync(ct);
         var order=await LockPaidCrewAsync(db,tx,key,ct);
         if(!order.Includes(worker) || (!absent && actor!=worker)) throw CrewMissing();
-        if(!absent) await RequireCrewWorkerAsync(db,tx,actor,order.Owner,ct);
+        if(!absent)
+        {
+            await RequireCrewWorkerAsync(db,tx,actor,order.Owner,ct);
+            if(order.Category=="S07") await RequireConsultantAsync(db,tx,worker,order.EndsAt,ct);
+        }
         var paidExtra=worker==order.ExtraWorker && await CrewExtraPaidAsync(db,tx,order,ct);
         if(input.Minutes<0 || input.Minutes>order.MinutesPerWorker || input.ExtraMinutes<0
             || input.ExtraMinutes>(paidExtra?order.ExtraMinutes:0) || (input.ExtraMinutes>0 && input.Minutes!=order.MinutesPerWorker))
@@ -233,7 +255,7 @@ public sealed partial class HostedShopCommerce
     private static async Task<CrewBooking> ReadCrewBookingAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid key,CancellationToken ct)=>
         await db.QuerySingleOrDefaultAsync<CrewBooking>(new CommandDefinition($"""
             SELECT o.Id,o.GlobalPersonId AS Buyer,s.OwnerGlobalPersonId AS Owner,b.State,{CrewQuoteColumns},b.ExtraKey,b.ExtraWorker,
-                coalesce(b.ExtraMinutes,0) AS ExtraMinutes,b.ExtraReason,b.ExtraOrderId,e.ShopOrderKey AS ExtraOrderKey,
+                coalesce(b.ExtraMinutes,0) AS ExtraMinutes,b.ExtraReason,b.ExtraOrderId,e.ShopOrderKey AS ExtraOrderKey,b.CancelledAt,
                 (o.OrderStatus=2 AND o.PaymentStatus=2 AND o.ConfirmedPaidAmount=o.PayableAmount AND o.RefundedAmount=0) AS Paid,
                 EXISTS(SELECT 1 FROM dbo.HostedOrderDispute d WHERE d.OrderId=b.OrderId AND d.Decision IS NULL) AS Disputed
             FROM dbo.CrewOrder b JOIN dbo.ShopOrder o ON o.Id=b.OrderId JOIN dbo.CrewQuote q ON q.QuoteId=b.QuoteId
@@ -277,8 +299,9 @@ public sealed partial class HostedShopCommerce
 
     private sealed record CrewItem(Guid Worker,Guid ItemKey);
     private sealed record CrewBooking(long Id,Guid Buyer,Guid Owner,string State,Guid QuoteId,string Category,string Scope,
-        DateTime StartsAt,int MinutesPerWorker,decimal HourlyRate,Guid WorkerA,Guid WorkerB,decimal WorkerCharge,Guid? ExtraKey,
-        Guid? ExtraWorker,int ExtraMinutes,string? ExtraReason,long? ExtraOrderId,Guid? ExtraOrderKey,bool Paid,bool Disputed)
+        DateTime StartsAt,int MinutesPerWorker,decimal HourlyRate,Guid WorkerA,Guid? WorkerB,decimal WorkerCharge,
+        string? CancellationPolicy,string? ConsultationMode,Guid? ExtraKey,Guid? ExtraWorker,int ExtraMinutes,string? ExtraReason,
+        long? ExtraOrderId,Guid? ExtraOrderKey,DateTime? CancelledAt,bool Paid,bool Disputed)
     {
         public DateTime EndsAt=>StartsAt.AddMinutes(MinutesPerWorker);
         public decimal ExtraCharge=>CrewMoney(HourlyRate*ExtraMinutes/60);

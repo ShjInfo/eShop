@@ -43,13 +43,16 @@ public sealed partial class ShopOperationsRouteTests
     [DataRow("S06")]
     public Task CrewTradeChecksScheduleHoursAndOriginalPayment(string category)=>VerifyTradeAsync(category,0);
 
+    [TestMethod]
+    public Task ConsultationTradeChecksQualificationTimingAndRefund()=>VerifyTradeAsync("S07",0);
+
     private Task VerifyTradeAsync(string scenario,int unitsPerPackage) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
         var random = CommerceRandom(scenario);
         var executable = Environment.GetEnvironmentVariable("ESHOP_TEST_MOCKPAY_DLL");
         if (string.IsNullOrWhiteSpace(executable)) Assert.Inconclusive("Set ESHOP_TEST_MOCKPAY_DLL.");
-        var serviceClock = scenario is "S02" or "S05" or "S06" ? new CleaningTestClock(DateTimeOffset.UtcNow) : null;
+        var serviceClock = scenario is "S02" or "S05" or "S06" or "S07" ? new CleaningTestClock(DateTimeOffset.UtcNow) : null;
         await using var host = await OpenHostedAsync(fixture, loopback: true, timeProvider: serviceClock);
         host.Services.GetRequiredService<IHostEnvironment>().EnvironmentName = Environments.Development;
         var settings = host.Services.GetRequiredService<IConfiguration>();
@@ -129,6 +132,11 @@ public sealed partial class ShopOperationsRouteTests
             if(scenario is "S05" or "S06")
             {
                 await VerifyCrewOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync);
+                return;
+            }
+            if(scenario=="S07")
+            {
+                await VerifyConsultationOrdersAsync(api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync);
                 return;
             }
             if (unique)

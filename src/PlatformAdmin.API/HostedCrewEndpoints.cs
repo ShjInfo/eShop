@@ -46,6 +46,16 @@ internal static class HostedCrewEndpoints
         orders.MapPost("/settle",async(Guid key,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer ? Results.Ok(await Shop(c).SettleCrewAsync(key,buyer,RequireGateway(c),ct)) : Results.Forbid());
 
+        orders.MapPost("/cancel-consultation",async(Guid key,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} buyer ? Results.Ok(await Shop(c).CancelConsultationAsync(key,buyer,Now(c),RequireGateway(c),ct)) : Results.Forbid());
+
+        var consult=Group(hosted,"/api/consultation-providers",true).RequireAuthorization("PlatformAdmin");
+        consult.MapPost("",async(ConsultationProviderInput input,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
+        {
+            if(Person(c) is not {} reviewer || !await repo.IsPlatformAdminAsync(reviewer,ct)) return Results.Forbid();
+            return Results.Ok(await Shop(c).ReviewConsultantAsync(reviewer,input,Now(c),ct));
+        });
+
         var review=Group(hosted,"/api/crew-review",true).RequireAuthorization("PlatformAdmin");
         review.MapPost("/{key:guid}",async(Guid key,CrewResolution input,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
         {
