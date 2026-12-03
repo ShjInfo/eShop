@@ -15,3 +15,9 @@ Chrome 桌面与 390 像素手机视口实测三页。编辑后将参考单价�
 示例图使用内置 ImageGen，保存至 `src/WebApp/wwwroot/images/demo-temporary-loading.png`。
 
 > Create a square realistic editorial photo for a Chinese marketplace listing of a two-person temporary warehouse loading and unloading service. Two adult warehouse workers in simple navy work clothes and protective gloves coordinate transferring closed, unbranded cardboard cartons between a waist-high trolley and the loading area of a small clean warehouse. Medium-wide view, cartons fully supported, natural approachable daylight, neutral warm gray industrial colors with a quiet green accent. Keep the main scene centered for a 1:1 product tile and visible full-size in the product detail. No readable text, branding, watermark or legible personal information.
+
+## WK-20261204-02 三页信息层级复核
+
+- 店铺上架与商品详情共用报价摘要。将计划人数、拟开工时间、每人工时单价、每人时长及参考预付款放在一起。参考预付款下面显示每人预付和人数，人选、档期及应付金额以本单确认报价为准。
+- 商汇方卡依次展示每人工时单价、服务人数与先核对报价提示，底部用两行显示拟开工时间和参考预付款。手机详情先显示报价摘要，再显示图片和作业内容。
+- Chrome 复测桌面及 390 像素手机视口。将开工改为 12 月 9 日 10:30、每人工时 ¥60、每人 180 分钟，确认列表与详情同步显示参考预付 ¥360，详情可见每人 ¥180 × 2 人。商汇和模板定向 3 项通过。新版截图、`browser-wk02.log` 与 `wk1204-02-web.trx` 在 `E:/Temp/eshop-wk1204-crew`。先不上架。
