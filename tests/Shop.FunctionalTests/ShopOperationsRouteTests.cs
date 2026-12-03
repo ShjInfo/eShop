@@ -554,7 +554,8 @@ public sealed partial class ShopOperationsRouteTests
         }
     }
 
-    private async Task<WebApplication> OpenHostedAsync(ShopFixture fixture, bool loopback = false, TimeProvider? timeProvider = null)
+    private async Task<WebApplication> OpenHostedAsync(ShopFixture fixture, bool loopback = false, TimeProvider? timeProvider = null,
+        IReadOnlyDictionary<string, Guid>? browserTokens = null)
     {
         var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(HostPath("PlatformAdmin.API"));
         assembly.GetType("eShop.PlatformAdmin.API.PlatformDatabase")!.GetMethod("ConfigureMappings")!.Invoke(null, null);
@@ -593,6 +594,13 @@ public sealed partial class ShopOperationsRouteTests
                 {
                     if (context.Request.Path.StartsWithSegments("/platform-admin-api", out var remaining))
                         context.Request.Path = remaining;
+                    var bearer = context.Request.Headers.Authorization.ToString();
+                    if (browserTokens is not null && bearer.StartsWith("Bearer ", StringComparison.Ordinal) &&
+                        browserTokens.TryGetValue(bearer[7..], out var actor))
+                    {
+                        context.Request.Headers["X-Test-Person"] = actor.ToString("D");
+                        context.Request.Headers.Authorization = "Bearer active";
+                    }
                     return next(context);
                 });
                 app.UseRouting();

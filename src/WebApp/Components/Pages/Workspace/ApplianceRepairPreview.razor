@@ -95,7 +95,14 @@ else
             @if (notice is not null){<p class="notice" role="status">@notice</p>}
             <div class="mall-results">
                 <div class="store-products">
-                    <MallProductCard Product="@PublishedCard" Service="@ServiceCard" OnOpen="() => Show(Page.Detail)" />
+                    @if (OrderQuote is { } quote)
+                    {
+                        <MallProductCard Product="@PublishedCard" Service="@(ServiceCard with { DetailsUrl = $"/demo/appliance-repair?view=detail&quote={quote:D}" })" />
+                    }
+                    else
+                    {
+                        <MallProductCard Product="@PublishedCard" Service="@ServiceCard" OnOpen="() => Show(Page.Detail)" />
+                    }
                 </div>
             </div>
         }
@@ -112,6 +119,10 @@ else
                     <p class="visit-scope"><strong>方卡价 @Money(listing.Fees.VisitFee)／次</strong>，仅含上门和故障检测。维修人工、配件另计。</p>
                     @QuoteTable(listing.Fees)
                     <p><strong>下单前</strong> · @InitialApproval</p>
+                    @if (OrderQuote is { } quote)
+                    {
+                        <a class="workspace-button primary" href="@($"/demo/appliance-repair/transaction?quote={quote:D}")">查看本单报价</a>
+                    }
                     <p><strong>现场加项</strong> · @OnSiteApproval</p>
                     <details class="addition">
                         <summary>查看一笔配件加项示例</summary>
@@ -144,6 +155,7 @@ else
 
 @code {
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+    [SupplyParameterFromQuery(Name = "quote")] public Guid? QuoteId { get; set; }
     private const string ShopName = "街商汇家电服务店（演示）";
     private const string CoverUrl = "/images/demo-appliance-inspection.png";
     private const string InitialApproval = "先核对检测、人工和配件三项，再确认本单报价并下单。";
@@ -169,6 +181,9 @@ else
     private WebMallProduct DraftCard => PublishedCard with { Name = string.IsNullOrWhiteSpace(title) ? "商品名称待填" : title.Trim(), Price = visitFee.GetValueOrDefault() };
     private static readonly MallServiceCardPresentation ServiceCard = new("/demo/appliance-repair?view=detail",
         "/ 次上门检测", "家电维修 · 先核对报价", "仅含上门和故障检测\n维修人工、配件另计", CoverUrl, "查看详情");
+    private Guid? OrderQuote => QuoteId is { } key && key != Guid.Empty &&
+        Configuration.GetValue<bool>("ServiceAgreementPreview:ApplianceRepairOrdersEnabled") &&
+        Configuration.GetValue<int>("ServiceAgreementPreview:ApplianceRepairShopId") > 0 ? key : null;
     private Fees? CurrentExample => ValidRate(visitFee) && ValidRate(laborRate) && ValidRate(partPrice)
         && laborMinutes is >= 1 and <= 480 && partQuantity is >= 0 and <= 100 && !string.IsNullOrWhiteSpace(partName)
             ? new(visitFee!.Value, laborRate!.Value, laborMinutes.Value, partName.Trim(), partPrice!.Value, partQuantity.Value)

@@ -9,6 +9,8 @@ internal static class HostedRepairEndpoints
         var seller=Group(routes,"/api/repair").WithMetadata(new HostedManagementOperation());
         seller.MapPost("/quotes",async(RepairQuoteInput input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} actor ? Results.Ok(await Shop(c).PublishRepairQuoteAsync(input,actor,ct)) : Results.Forbid());
+        seller.MapGet("/orders/{orderKey:guid}",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
+            OrderView(await Shop(c).ReadRepairOrderAsync(orderKey,null,ct)));
         seller.MapPost("/orders/{orderKey:guid}/start",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} actor ? Results.Ok(await Shop(c).StartRepairAsync(orderKey,actor,ct)) : Results.Forbid());
         seller.MapPost("/orders/{orderKey:guid}/change",async(Guid orderKey,RepairChangeInput input,HttpContext c,CancellationToken ct)=>
@@ -31,6 +33,8 @@ internal static class HostedRepairEndpoints
         });
 
         var orders=Group(routes,"/commerce/repair-orders/{orderKey:guid}",true);
+        orders.MapGet("",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} buyer ? OrderView(await Shop(c).ReadRepairOrderAsync(orderKey,buyer,ct)) : Results.Forbid());
         orders.MapGet("/change",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer && await Shop(c).ReadRepairChangeAsync(orderKey,buyer,ct) is {} change
                 ? Results.Ok(change) : Results.NotFound());
@@ -50,12 +54,18 @@ internal static class HostedRepairEndpoints
             Person(c) is {} buyer ? Results.Ok(await Shop(c).AcceptRepairAsync(orderKey,buyer,reportId,ct)) : Results.Forbid());
 
         var review=Group(hosted,"/api/repair-refunds",true).RequireAuthorization("PlatformAdmin");
+        review.MapGet("/{orderKey:guid}",async(Guid orderKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
+            Person(c) is {} reviewer && await repo.IsPlatformAdminAsync(reviewer,ct)
+                ? OrderView(await Shop(c).ReadRepairOrderAsync(orderKey,null,ct), requireDispute: true) : Results.Forbid());
         review.MapPost("/{orderKey:guid}",async(Guid orderKey,RepairResolution input,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
         {
             if(Person(c) is not {} reviewer || !await repo.IsPlatformAdminAsync(reviewer,ct)) return Results.Forbid();
             return Results.Ok(await Shop(c).ResolveRepairAsync(orderKey,reviewer,input,RequireGateway(c),ct));
         });
     }
+
+    private static IResult OrderView(RepairOrderView? order, bool requireDispute = false) =>
+        order is null || (requireDispute && order.Dispute is null) ? Results.NotFound() : Results.Ok(order);
 
     private static RouteGroupBuilder Group(RouteGroupBuilder parent,string prefix,bool history=false) => parent.MapGroup(prefix)
         .WithMetadata(new HostedCustomerOperation(history)).AddEndpointFilter((call,next)=>

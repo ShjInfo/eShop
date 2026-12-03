@@ -1,0 +1,18 @@
+.repair-transaction {
+    max-width: 56rem;
+    margin: 0 auto;
+    padding: 1.25rem;
+    font-size: .875rem;
+    line-height: 1.6;
+}
+
+.repair-transaction h1 { font-size: 1rem; font-weight: 600; }
+.repair-transaction h2 { font-size: .875rem; font-weight: 650; margin-top: 0; }
+.repair-transaction section { margin: .875rem 0; }
+.repair-transaction dl { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1rem; }
+.repair-transaction dd { margin: 0; }
+.repair-transaction output { overflow-wrap: anywhere; }
+.repair-transaction label { display: block; margin: .5rem 0; }
+.repair-transaction ::deep textarea { display: block; width: 100%; min-height: 4rem; }
+.repair-transaction ::deep input[type=number] { max-width: 6rem; }
+.quantity-fields { display: flex; flex-wrap: wrap; gap: 0 1rem; }

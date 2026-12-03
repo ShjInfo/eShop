@@ -1,0 +1,360 @@
+@page "/demo/appliance-repair/transaction"
+@using System.Text.Json
+@using Microsoft.AspNetCore.DataProtection
+@attribute [Authorize]
+@layout Layout.ServiceAgreementPreviewLayout
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment Environment
+@inject IHttpContextAccessor Http
+@inject WebStoreClient Store
+@inject NavigationManager Navigation
+@inject IDataProtectionProvider Protection
+
+<PageTitle>空调上门检修订单</PageTitle>
+<div class="repair-transaction">
+    <a href="@CatalogUrl">返回商汇列表</a>
+    <h1>空调上门检修 · @DeskName</h1>
+    @if (message is not null)
+    {
+        <p class="workspace-alert" role="alert">@message</p>
+    }
+    @if (quote is not null || order is not null)
+    {
+        <EditForm Model="Input!" FormName="appliance-repair-transaction" OnSubmit="SubmitAsync">
+            <input type="hidden" name="Input.RequestId" value="@Input!.RequestId" />
+            @if (paymentLink is not null)
+            {
+                <section class="workspace-panel">
+                    <h2>付款清单</h2>
+                    <p>本次应付 @Money(paymentAmount)。支付后返回本页核对到账状态。</p>
+                    <a class="workspace-button primary" href="@paymentLink" target="_blank" rel="noopener noreferrer">打开模拟收银台</a>
+                    <a class="workspace-button" href="@CurrentUrl">刷新订单状态</a>
+                </section>
+            }
+            @if (quote is { } offer)
+            {
+                <section class="workspace-panel">
+                    <h2>核对本单报价</h2>
+                    <p>@offer.WorkScope</p>
+                    <p>上门地址　@offer.Address</p>
+                    <dl>
+                        <dt>上门检测</dt><dd>@Money(offer.VisitFee)</dd>
+                        <dt>维修人工</dt><dd>@Money(offer.LaborRate)／分钟 × @offer.LaborMinutes 分钟</dd>
+                        <dt>原单配件</dt><dd>@offer.PartName · @Money(offer.PartPrice)／件 × @offer.PartCount 件</dd>
+                        <dt>本单应付</dt><dd><strong>@Money(offer.Total)</strong></dd>
+                    </dl>
+                    <input type="hidden" name="Input.ExpectedTotal" value="@Invariant(offer.Total)" />
+                    @Action("checkout", "确认报价并下单")
+                </section>
+            }
+            @if (order is { } current)
+            {
+                <section class="workspace-panel">
+                    <h2>订单与结算</h2>
+                    <p>主订单号 <output id="repair-order-key">@current.Main.OrderKey</output></p>
+                    <p role="status">@Status(current)</p>
+                    @if (current.Dispute?.State == "open")
+                    {
+                        <p><strong>结算冻结 @Money(current.Main.Prepaid + (current.Extra?.Prepaid ?? 0))</strong>。请先核对双方凭据。</p>
+                    }
+                    <p>原单实付 @Money(current.Main.Paid) · 预收余额 @Money(current.Main.Prepaid) · 原路已退 @Money(current.Main.Refunded)</p>
+                    @if (current.Main.RefundKey is { } mainRefund)
+                    {
+                        <p>原单退款凭据 <output>@mainRefund</output></p>
+                    }
+                    @if (Desk == "customer" && current.Main.Paid == 0)
+                    {
+                        @Action("pay-main", "支付原单")
+                    }
+                    @if (Desk == "merchant" && current.State == "Booked" && current.Main.Paid > 0)
+                    {
+                        @Action("start", "确认到场并开工")
+                    }
+                    <a class="workspace-button" href="@CurrentUrl">刷新订单状态</a>
+                </section>
+                <section class="workspace-panel">
+                    <h2>现场配件加项</h2>
+                    @if (current.Change is { } change)
+                    {
+                        <p>@current.Quote.PartName · @Money(current.Quote.PartPrice)／件 × @change.PartCount 件 · @Money(change.Total)</p>
+                        <p>@change.Note</p>
+                        @if (current.Extra is { } extra)
+                        {
+                            <p>加项订单号 <output id="repair-extra-key">@extra.OrderKey</output></p>
+                            <p>加项实付 @Money(extra.Paid) · 预收余额 @Money(extra.Prepaid) · 原路已退 @Money(extra.Refunded)</p>
+                            @if (extra.RefundKey is { } extraRefund)
+                            {
+                                <p>加项退款凭据 <output>@extraRefund</output></p>
+                            }
+                            @if (extra.Paid == 0 && current.State == "Working" && current.Dispute is null)
+                            {
+                                <p>客户已确认，待付款。付款前不可施工或计费。</p>
+                                @if (Desk == "customer") { @Action("pay-extra", "支付加项") }
+                            }
+                        }
+                        else
+                        {
+                            <p>待客户确认和付款。付款前不可施工或计费。</p>
+                            @if (Desk == "customer" && current.State == "Working" && current.Dispute is null)
+                            {
+                                <input type="hidden" name="Input.ExpectedTotal" value="@Invariant(change.Total)" />
+                                @Action("confirm-extra", "确认加项并生成待付款单")
+                            }
+                        }
+                    }
+                    else if (Desk == "merchant" && current.State == "Working" && current.Dispute is null)
+                    {
+                        <label>新增配件件数 <InputNumber @bind-Value="Input.AddedParts" /></label>
+                        <label>加项原因 <InputTextArea @bind-Value="Input.ChangeNote" maxlength="500" /></label>
+                        @Action("propose", "提交加项报价")
+                    }
+                    else
+                    {
+                        <p>暂无现场加项。</p>
+                    }
+                </section>
+                <section class="workspace-panel">
+                    <h2>上门检修与试机验收</h2>
+                    @if (current.Report is { } report)
+                    {
+                        <p>试机凭据 <output>@report.ReportId</output></p>
+                        <p>@report.Note</p>
+                        <p>@Format(report.Quantities)</p>
+                        @if (current.Accepted is { } accepted) { <p>核定结果　@Format(accepted)</p> }
+                        @if (Desk == "customer" && current.State == "Reported" && current.Dispute is null)
+                        {
+                            @Action("accept", "确认试机验收")
+                            <label>异议说明 <InputTextArea @bind-Value="Input.Statement" maxlength="2000" /></label>
+                            @Action("dispute", "提交争议并暂停结算")
+                        }
+                    }
+                    else if (Desk == "merchant" && current.State == "Working")
+                    {
+                        @QuantityFields
+                        <label>试机及交付记录 <InputTextArea @bind-Value="Input.Statement" maxlength="1000" /></label>
+                        @Action("report", "提交试机报告")
+                    }
+                    else
+                    {
+                        <p>待商家提交试机记录。</p>
+                    }
+                </section>
+                @if (current.Dispute is { } dispute)
+                {
+                    <section class="workspace-panel">
+                        <h2>争议与复核</h2>
+                        <p>争议编号 <output>@dispute.Id</output></p>
+                        <p>@dispute.Reason</p>
+                        @foreach (var evidence in dispute.Evidence)
+                        {
+                            <p><strong>@(evidence.Party == "buyer" ? "客户凭据" : "商家凭据")</strong>　@evidence.Statement</p>
+                        }
+                        @if (dispute.Decision is { } decision) { <p>复核决定　@decision</p> }
+                        @if (dispute.State == "open" && Desk != "reviewer")
+                        {
+                            <label>本方凭据 <InputTextArea @bind-Value="Input.Statement" maxlength="2000" /></label>
+                            @Action("evidence", "提交本方凭据")
+                        }
+                        @if (Desk == "reviewer" && dispute.State == "open" && current.Report is not null)
+                        {
+                            @QuantityFields
+                            <label>复核决定及依据 <InputTextArea @bind-Value="Input.Statement" maxlength="2000" /></label>
+                            @Action("review", "确认复核并按原付款退款")
+                        }
+                        @if (Desk == "reviewer" && dispute.State == "awaiting-refund")
+                        {
+                            @Action("close", "核对退款到账并关闭争议")
+                        }
+                    </section>
+                }
+            }
+        </EditForm>
+    }
+</div>
+
+@code {
+    private const string PagePath = "/demo/appliance-repair/transaction";
+    private const string ErrorCookie = "RepairOrderFeedback";
+    [SupplyParameterFromQuery(Name = "quote")] public Guid? QuoteKey { get; set; }
+    [SupplyParameterFromQuery(Name = "order")] public Guid? OrderKey { get; set; }
+    [SupplyParameterFromQuery(Name = "desk")] public string? RequestedDesk { get; set; }
+    [SupplyParameterFromForm] private TransactionInput? Input { get; set; }
+
+    private int shopId;
+    private string? message, paymentLink;
+    private decimal paymentAmount;
+    private WebRepairQuote? quote;
+    private WebRepairOrder? order;
+    private string Desk => RequestedDesk is "merchant" or "reviewer" ? RequestedDesk : "customer";
+    private string DeskName => Desk switch { "merchant" => "商家", "reviewer" => "平台复核员", _ => "客户" };
+    private string CatalogUrl => "/demo/appliance-repair" + (QuoteKey is { } key ? $"?quote={key:D}" : "");
+    private string CurrentUrl => OrderKey is { } key ? $"{PagePath}?order={key:D}&desk={Desk}" : $"{PagePath}?quote={QuoteKey:D}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        shopId = Configuration.GetValue<int>("ServiceAgreementPreview:ApplianceRepairShopId");
+        if (!Environment.IsDevelopment() || shopId <= 0 ||
+            !Configuration.GetValue<bool>("ServiceAgreementPreview:ApplianceRepairEnabled") ||
+            !Configuration.GetValue<bool>("ServiceAgreementPreview:ApplianceRepairOrdersEnabled"))
+        {
+            if (Http.HttpContext?.Response is { HasStarted: false } response) response.StatusCode = 404;
+            message = "未开放空调检修交易。";
+            return;
+        }
+        try
+        {
+            ReadFeedback();
+            if (OrderKey is { } key) order = await Store.RepairOrderAsync(shopId, key, Desk);
+            else if (QuoteKey is { } id && Desk == "customer") quote = await Store.RepairQuoteAsync(shopId, id);
+            else message = "请从商品详情打开本单报价，或打开已有工单。";
+            Input ??= new();
+        }
+        catch (WebWorkspaceException error) { message = error.Message; }
+        catch (HttpRequestException) { message = "交易服务暂不可用，请刷新后重试。"; }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (Input is not { } input || input.RequestId == Guid.Empty) return;
+        try
+        {
+            if (quote is { } offer && Desk == "customer" && input.Action == "checkout")
+            {
+                var created = await Store.RepairCommandAsync<StoreOrder>(shopId, $"commerce/repair-quotes/{offer.QuoteId:D}/checkout",
+                    new { input.RequestId, input.ExpectedTotal });
+                Navigation.NavigateTo($"{PagePath}?order={created.RequestId:D}");
+                return;
+            }
+            if (order is not { } current) return;
+            var key = current.Main.OrderKey.ToString("D");
+            var merchantPath = $"api/repair/orders/{key}";
+            var disputePath = Desk switch
+            {
+                "merchant" => $"api/order-disputes/{key}", "reviewer" => $"api/order-dispute-review/{key}",
+                _ => $"commerce/orders/{key}/dispute"
+            };
+            var customerPath = $"commerce/repair-orders/{key}";
+            var quantities = new WebRepairQuantities(input.VisitDone, input.LaborMinutes, input.PartsUsed, input.ExtraPartsUsed);
+            switch (Desk, input.Action)
+            {
+                case ("customer", "pay-main"):
+                    await OpenPaymentAsync(current.Main.OrderKey);
+                    return;
+                case ("customer", "pay-extra") when current.Extra is { } extra:
+                    await OpenPaymentAsync(extra.OrderKey);
+                    return;
+                case ("customer", "confirm-extra") when current.Change is { } change:
+                    await PostAsync(customerPath + "/change-checkout", new { input.RequestId, change.ChangeId, input.ExpectedTotal });
+                    break;
+                case ("customer", "accept") when current.Report is { } report:
+                    await PostAsync($"{customerPath}/reports/{report.ReportId:D}/accept");
+                    break;
+                case ("customer", "dispute"):
+                    await PostAsync(disputePath, new { reason = input.Statement });
+                    break;
+                case ("customer" or "merchant", "evidence"):
+                    await PostAsync(disputePath + "/evidence", new { input.RequestId, input.Statement });
+                    break;
+                case ("merchant", "start"):
+                    await PostAsync(merchantPath + "/start");
+                    break;
+                case ("merchant", "propose"):
+                    await PostAsync(merchantPath + "/change", new { partCount = input.AddedParts, note = input.ChangeNote });
+                    break;
+                case ("merchant", "report"):
+                    await PostAsync(merchantPath + "/report", new { quantities, note = input.Statement });
+                    break;
+                case ("reviewer", "review"):
+                    await PostAsync($"api/repair-refunds/{key}", new { accepted = quantities, reason = input.Statement });
+                    break;
+                case ("reviewer", "close") when (current.Main.RefundKey ?? current.Extra?.RefundKey) is { } refundKey:
+                    await PostAsync(disputePath + "/refund", new { refundKey });
+                    break;
+                default:
+                    message = "当前工单不支持此操作，请刷新确认。";
+                    return;
+            }
+            Navigation.NavigateTo(CurrentUrl);
+        }
+        catch (WebWorkspaceException error) { RedirectWithFeedback(error.Message); }
+        catch (HttpRequestException) { RedirectWithFeedback("交易服务暂不可用，请刷新后重试。"); }
+    }
+
+    private Task<JsonElement> PostAsync(string path, object? payload = null) => Store.RepairCommandAsync<JsonElement>(shopId, path, payload);
+
+    private ITimeLimitedDataProtector FeedbackProtector => Protection.CreateProtector("WebApp.ApplianceRepair.Feedback").ToTimeLimitedDataProtector();
+
+    private void RedirectWithFeedback(string text)
+    {
+        var http = Http.HttpContext!;
+        var value = FeedbackProtector.Protect(FeedbackScope(http) + text, TimeSpan.FromMinutes(1));
+        http.Response.Cookies.Append(ErrorCookie, value, new CookieOptions
+        {
+            HttpOnly = true, Secure = http.Request.IsHttps, SameSite = SameSiteMode.Strict, Path = PagePath,
+            MaxAge = TimeSpan.FromMinutes(1), IsEssential = true
+        });
+        Navigation.NavigateTo(CurrentUrl);
+    }
+
+    private void ReadFeedback()
+    {
+        var http = Http.HttpContext!;
+        if (!HttpMethods.IsGet(http.Request.Method) || !http.Request.Cookies.TryGetValue(ErrorCookie, out var value)) return;
+        http.Response.Cookies.Delete(ErrorCookie, new CookieOptions { Path = PagePath });
+        var prefix = FeedbackScope(http);
+        try
+        {
+            var decoded = FeedbackProtector.Unprotect(value);
+            if (decoded.StartsWith(prefix, StringComparison.Ordinal)) message = decoded[prefix.Length..];
+        }
+        catch (System.Security.Cryptography.CryptographicException) { }
+    }
+
+    private string FeedbackScope(HttpContext http) =>
+        (http.User.FindFirst("sub")?.Value ?? http.User.Identity?.Name ?? "") + "\n" + CurrentUrl + "\n";
+
+    private async Task OpenPaymentAsync(Guid key)
+    {
+        var pending = await Store.ResumeAsync(shopId, key);
+        paymentLink = WebStoreCommands.PaymentLink(pending);
+        paymentAmount = pending.Total;
+        if (paymentLink is null) message = "当前没有可继续付款的订单，请刷新核对到账状态。";
+    }
+
+    private RenderFragment Action(string action, string title) => @<button class="workspace-button" type="submit" name="Input.Action" value="@action">@title</button>;
+
+    private RenderFragment QuantityFields => @<div class="quantity-fields">
+        <label><InputCheckbox @bind-Value="Input!.VisitDone" /> 确认已到场</label>
+        <label>实际人工分钟 <InputNumber @bind-Value="Input!.LaborMinutes" /></label>
+        <label>原单用件数 <InputNumber @bind-Value="Input!.PartsUsed" /></label>
+        <label>加项用件数 <InputNumber @bind-Value="Input!.ExtraPartsUsed" /></label>
+    </div>;
+
+    private static string Invariant(decimal value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private static string Money(decimal value) => $"¥{value:0.00}";
+    private static string Format(WebRepairQuantities value) =>
+        $"{(value.VisitDone ? "已到场" : "未到场")}，人工 {value.LaborMinutes} 分钟，原单 {value.PartsUsed} 件，加项 {value.ExtraPartsUsed} 件";
+    private static string Status(WebRepairOrder order) => order.Dispute?.State switch
+    {
+        "open" => "争议处理中", "awaiting-refund" => "复核已完成，待核对退款", "closed" => "争议已关闭",
+        _ => order.State switch
+        {
+            "Booked" => order.Main.Paid > 0 ? "已付款，待上门" : "待付款", "Working" => "上门检修中",
+            "Reported" => "待客户试机验收", "Finished" => "已验收并结算", _ => "请核对处理记录"
+        }
+    };
+
+    public sealed class TransactionInput
+    {
+        public Guid RequestId { get; set; } = Guid.NewGuid();
+        public string? Action { get; set; }
+        public decimal ExpectedTotal { get; set; }
+        public int AddedParts { get; set; } = 1;
+        public string? ChangeNote { get; set; }
+        public string? Statement { get; set; }
+        public bool VisitDone { get; set; } = true;
+        public int LaborMinutes { get; set; }
+        public int PartsUsed { get; set; }
+        public int ExtraPartsUsed { get; set; }
+    }
+}

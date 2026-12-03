@@ -20,6 +20,9 @@ internal sealed record RepairReportInput(RepairQuantities Quantities,string Note
 internal sealed record RepairReport(Guid ReportId,RepairQuantities Quantities,string Note);
 internal sealed record RepairResolution(RepairQuantities Accepted,string Reason);
 internal sealed record RepairAdjustment(Guid RefundKey,decimal Amount,RepairQuantities Accepted,HostedShopCommerce.ServiceRefundPart[] Refunds);
+internal sealed record RepairPaymentView(Guid OrderKey, decimal Paid, decimal Prepaid, decimal Refunded, Guid? RefundKey);
+internal sealed record RepairOrderView(string State, RepairQuote Quote, RepairPaymentView Main, RepairChange? Change,
+    RepairPaymentView? Extra, RepairReport? Report, RepairQuantities? Accepted, HostedDisputeView? Dispute);
 
 public sealed partial class HostedShopCommerce
 {
@@ -54,6 +57,43 @@ public sealed partial class HostedShopCommerce
             SELECT {RepairQuoteColumns} FROM dbo.RepairQuote WHERE QuoteId=@quoteId AND Buyer=@buyer
             """,new{quoteId,buyer},cancellationToken:ct));
     }
+
+    internal async Task<RepairOrderView?> ReadRepairOrderAsync(Guid orderKey, Guid? buyer, CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        var order = await db.QuerySingleOrDefaultAsync<RepairReadRow>(new CommandDefinition("""
+            SELECT b.QuoteId, b.State, b.ChangeId, b.ChangeParts, b.ChangeNote, b.Report::text AS Report,
+                b.Accepted::text AS Accepted, o.ConfirmedPaidAmount AS Paid, o.PrepaidAmount AS Prepaid,
+                o.RefundedAmount AS Refunded, original.RefundKey, x.ShopOrderKey AS ExtraKey,
+                x.ConfirmedPaidAmount AS ExtraPaid, x.PrepaidAmount AS ExtraPrepaid,
+                x.RefundedAmount AS ExtraRefunded, extra.RefundKey AS ExtraRefundKey
+            FROM dbo.RepairOrder b JOIN dbo.ShopOrder o ON o.Id=b.OrderId
+            LEFT JOIN dbo.ShopOrder x ON x.Id=b.ChangeOrderId
+            LEFT JOIN dbo.RepairRefund original ON original.OrderId=o.Id
+            LEFT JOIN dbo.RepairRefund extra ON extra.OrderId=x.Id
+            WHERE o.ShopOrderKey=@orderKey AND (@buyer::uuid IS NULL OR o.GlobalPersonId=@buyer)
+            """, new { orderKey, buyer }, tx, cancellationToken: ct));
+        if (order is null) return null;
+
+        var quote = await db.QuerySingleAsync<RepairQuote>(new CommandDefinition($"""
+            SELECT {RepairQuoteColumns} FROM dbo.RepairQuote WHERE QuoteId=@QuoteId
+            """, new { order.QuoteId }, tx, cancellationToken: ct));
+        var change = order.ChangeId is { } id && order.ChangeParts is { } count
+            ? new RepairChange(id, count, order.ChangeNote!, quote.PartPrice * count) : null;
+        var extra = order.ExtraKey is { } extraKey
+            ? new RepairPaymentView(extraKey, order.ExtraPaid ?? 0, order.ExtraPrepaid ?? 0, order.ExtraRefunded ?? 0,
+                order.ExtraRefundKey) : null;
+        var dispute = await ReadDisputeViewAsync(db, tx, orderKey, buyer, ct);
+        await tx.CommitAsync(ct);
+        return new(order.State, quote, new(orderKey, order.Paid, order.Prepaid, order.Refunded, order.RefundKey),
+            change, extra, order.Report is { } report ? JsonSerializer.Deserialize<RepairReport>(report) : null,
+            order.Accepted is { } accepted ? JsonSerializer.Deserialize<RepairQuantities>(accepted) : null, dispute);
+    }
+
+    private sealed record RepairReadRow(Guid QuoteId, string State, Guid? ChangeId, int? ChangeParts, string? ChangeNote,
+        string? Report, string? Accepted, decimal Paid, decimal Prepaid, decimal Refunded, Guid? RefundKey,
+        Guid? ExtraKey, decimal? ExtraPaid, decimal? ExtraPrepaid, decimal? ExtraRefunded, Guid? ExtraRefundKey);
 
     internal async Task<StoreOrder> CheckoutRepairAsync(Guid quoteId,Guid buyer,string subject,RepairCheckout input,CancellationToken ct)
     {
