@@ -81,7 +81,7 @@ public sealed partial class HostedShopCommerce
             if(offer.StartsAt<=now.UtcDateTime || offer.Worker==buyer || offer.Price!=input.ExpectedTotal
                 || !address.StartsWith(offer.AddressPrefix,StringComparison.Ordinal))
                 throw new ShopRegistrationException("请重新确认上门范围、价格和可预约时段。",409);
-            await RequireCleaningSlotAsync(db,tx,offer.Worker,offer.StartsAt,offer.StartsAt.AddMinutes(CleaningPackageMinutes),null,ct);
+            await RequireWorkerSlotAsync(db,tx,offer.Worker,offer.StartsAt,offer.StartsAt.AddMinutes(CleaningPackageMinutes),null,ct);
             var owner=await db.ExecuteScalarAsync<Guid?>(new CommandDefinition("SELECT OwnerGlobalPersonId FROM dbo.ShopInstance WHERE Id=1",
                 transaction:tx,cancellationToken:ct));
             if(!await IsCourierStaffAsync(db,tx,offer.Worker,owner,ct))
@@ -112,7 +112,7 @@ public sealed partial class HostedShopCommerce
             if(booking.State!="Working" || booking.Disputed || booking.ExtraKey!=input.ExtraKey || input.ExtraKey==Guid.Empty
                 || booking.ExtraOrderId.HasValue || booking.ExtraPrice!=input.ExpectedTotal || now.UtcDateTime>=end)
                 throw new ShopRegistrationException("加项报价已变化或不能确认，请重新核对。",409);
-            await RequireCleaningSlotAsync(db,tx,booking.Worker,end,end.AddMinutes(CleaningExtraMinutes),booking.Id,ct);
+            await RequireWorkerSlotAsync(db,tx,booking.Worker,end,end.AddMinutes(CleaningExtraMinutes),booking.Id,ct);
             var extraOrder=await InsertStocklessServiceOrderAsync(db,tx,input.RequestId,subject,buyer,booking.OfferId,
                 "保洁延时半小时",booking.ExtraPrice,CleaningExtraMinutes,hash,ct);
             await db.ExecuteAsync(new CommandDefinition("""
@@ -176,8 +176,8 @@ public sealed partial class HostedShopCommerce
         return id;
     }
 
-    private static async Task RequireCleaningSlotAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid worker,
-        DateTime start,DateTime end,long? excluded,CancellationToken ct)
+    private static async Task RequireWorkerSlotAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid worker,
+        DateTime start,DateTime end,long? excluded,CancellationToken ct,long? excludedCrew=null)
     {
         await db.ExecuteAsync(new CommandDefinition("SELECT pg_advisory_xact_lock(hashtextextended(CAST(@worker AS text),751028907))",
             new{worker},tx,cancellationToken:ct));
@@ -189,7 +189,15 @@ public sealed partial class HostedShopCommerce
                 AND f.StartsAt<@end AND f.StartsAt+interval '120 minutes'+CASE WHEN x.OrderStatus IN (2,6)
                     OR (x.OrderStatus=1 AND x.StockPaymentDeadline>clock_timestamp()) THEN interval '30 minutes'
                     ELSE interval '0 minutes' END>@start)
-            """,new{worker,start,end,excluded},tx,cancellationToken:ct)))
+            OR EXISTS(SELECT 1 FROM dbo.CrewAssignment a JOIN dbo.CrewOrder b ON b.OrderId=a.OrderId
+                JOIN dbo.CrewQuote q ON q.QuoteId=b.QuoteId JOIN dbo.ShopOrder o ON o.Id=b.OrderId
+                LEFT JOIN dbo.ShopOrder e ON e.Id=b.ExtraOrderId
+                WHERE a.Worker=@worker AND (@excludedCrew::bigint IS NULL OR b.OrderId<>@excludedCrew)
+                AND (o.OrderStatus IN (2,6) OR (o.OrderStatus=1 AND o.StockPaymentDeadline>clock_timestamp()))
+                AND q.StartsAt<@end AND q.StartsAt+make_interval(mins=>q.MinutesPerWorker+CASE WHEN b.ExtraWorker=@worker
+                    AND (e.OrderStatus IN (2,6) OR (e.OrderStatus=1 AND e.StockPaymentDeadline>clock_timestamp()))
+                    THEN b.ExtraMinutes ELSE 0 END)>@start)
+            """,new{worker,start,end,excluded,excludedCrew},tx,cancellationToken:ct)))
             throw new ShopRegistrationException("服务人员在该时段已有预约，请另选档期。",409);
     }
 

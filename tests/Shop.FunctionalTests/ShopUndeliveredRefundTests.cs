@@ -38,13 +38,18 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     public Task RepairTradeSettlesVisitLaborAndPartsSeparately() => VerifyTradeAsync("S04",0);
 
+    [TestMethod]
+    [DataRow("S05")]
+    [DataRow("S06")]
+    public Task CrewTradeChecksScheduleHoursAndOriginalPayment(string category)=>VerifyTradeAsync(category,0);
+
     private Task VerifyTradeAsync(string scenario,int unitsPerPackage) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
         var random = CommerceRandom(scenario);
         var executable = Environment.GetEnvironmentVariable("ESHOP_TEST_MOCKPAY_DLL");
         if (string.IsNullOrWhiteSpace(executable)) Assert.Inconclusive("Set ESHOP_TEST_MOCKPAY_DLL.");
-        var serviceClock = scenario=="S02" ? new CleaningTestClock(DateTimeOffset.UtcNow) : null;
+        var serviceClock = scenario is "S02" or "S05" or "S06" ? new CleaningTestClock(DateTimeOffset.UtcNow) : null;
         await using var host = await OpenHostedAsync(fixture, loopback: true, timeProvider: serviceClock);
         host.Services.GetRequiredService<IHostEnvironment>().EnvironmentName = Environments.Development;
         var settings = host.Services.GetRequiredService<IConfiguration>();
@@ -59,6 +64,7 @@ public sealed partial class ShopOperationsRouteTests
         settings["LocalCommerce:CleaningEnabled"] = "true";
         settings["LocalCommerce:MovingEnabled"] = "true";
         settings["LocalCommerce:RepairEnabled"] = "true";
+        settings["LocalCommerce:CrewEnabled"] = "true";
         var gateway = FreeLoopbackUri();
         settings["Payments:Gateway:BaseUrl"] = gateway.AbsoluteUri;
 
@@ -100,9 +106,9 @@ public sealed partial class ShopOperationsRouteTests
 
             const string root = "/api/hosted-shops/1";
             const string commerce = root + "/commerce";
-            if (serviceClock is not null)
+            if (scenario=="S02")
             {
-                await VerifyCleaningOrdersAsync(api,db,settings,gateway,random,serviceClock,PayAsync,WaitAsync);
+                await VerifyCleaningOrdersAsync(api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync);
                 return;
             }
             if (scenario=="S01")
@@ -118,6 +124,11 @@ public sealed partial class ShopOperationsRouteTests
             if (scenario=="S04")
             {
                 await VerifyRepairOrdersAsync(api,db,settings,gateway,random,PayAsync,WaitAsync);
+                return;
+            }
+            if(scenario is "S05" or "S06")
+            {
+                await VerifyCrewOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync);
                 return;
             }
             if (unique)

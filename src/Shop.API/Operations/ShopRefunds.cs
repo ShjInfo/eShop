@@ -149,6 +149,25 @@ internal static class ShopRefunds
                 SELECT OrderId FROM dbo.RepairOrder WHERE OrderId=@BookingId FOR UPDATE
                 """,repair,tx,ct));
 
+        var crew = await db.QuerySingleOrDefaultAsync<ApprovedServiceRefund>(Cmd("""
+            SELECT b.OrderId AS BookingId,r.RefundKey,r.Amount,r.RequestedAt FROM dbo.CrewOrder b
+            LEFT JOIN dbo.CrewRefund r ON r.BookingOrderId=b.OrderId AND r.OrderId=@Id AND r.AppliedAt IS NULL
+            WHERE b.OrderId=@Id OR b.ExtraOrderId=@Id
+            """,order,tx,ct));
+        var crewApproved = crew is not null && crew.RefundKey==request.RefundKey && crew.Amount==request.Amount
+            && crew.RequestedAt<=occurred && request.ReturnKey is null && order.PaidOnUtc is not null
+            && order.OrderStatus==2 && mode.InventoryEnabled && request.Amount<=order.PrepaidAmount;
+        if(crew is not null && !crewApproved && !await db.ExecuteScalarAsync<bool>(Cmd("""
+            SELECT @late AND EXISTS(SELECT 1 FROM dbo.OnlineStockPayment p
+                WHERE p.ShopOrderId=@orderId AND p.Status='RefundRequired' AND p.PaidAmount=@Amount)
+            """,new{orderId=order.Id,request.Amount,late=order.OrderStatus==4 && order.PaidOnUtc is null
+                && request.Amount==request.PaidAmount && request.ReturnKey is null},tx,ct)))
+            throw Conflict("用工退款须与已确认的工时差额或过期到账记录一致。","crew_refund_mismatch");
+        if(crewApproved)
+            await db.ExecuteScalarAsync<long>(Cmd("""
+                SELECT OrderId FROM dbo.CrewOrder WHERE OrderId=@BookingId FOR UPDATE
+                """,crew,tx,ct));
+
         var undelivered = await db.QuerySingleOrDefaultAsync<UndeliveredRefund>(Cmd("""
             SELECT RefundKey,Amount,RequestedOnUtc FROM dbo.UndeliveredRefund WHERE OrderId=@Id AND AppliedOnUtc IS NULL
             """, order, tx, ct));
@@ -174,7 +193,7 @@ internal static class ShopRefunds
                 """, new { request.ReturnKey, orderId = order.Id }, tx, ct))
                 ?? throw Conflict("退款与已过账的本订单退货单不匹配。", "refund_return_mismatch");
         }
-        else if (order.HasDelivery && undelivered is null && !cleaningApproved && !movingApproved && !repairApproved)
+        else if (order.HasDelivery && undelivered is null && !cleaningApproved && !movingApproved && !repairApproved && !crewApproved)
         {
             throw Conflict("已发货订单退款须关联已过账退货单。", "refund_return_required");
         }
@@ -273,6 +292,14 @@ internal static class ShopRefunds
                 UPDATE dbo.ShopOrder SET OrderStatus=6,DeliveryStatus=2,CompletedOnUtc=@occurred
                 WHERE Id=@orderId AND NOT @cancel;
                 """,new{args.orderId,args.RefundKey,args.occurred,args.cancel,bookingId=repair!.BookingId},tx,ct));
+        if(crewApproved)
+            await db.ExecuteAsync(Cmd("""
+                UPDATE dbo.CrewRefund SET AppliedAt=@occurred WHERE OrderId=@orderId AND RefundKey=@RefundKey;
+                UPDATE dbo.CrewOrder b SET State='Refunded' WHERE b.OrderId=@bookingId
+                    AND NOT EXISTS(SELECT 1 FROM dbo.CrewRefund WHERE BookingOrderId=b.OrderId AND AppliedAt IS NULL);
+                UPDATE dbo.ShopOrder SET OrderStatus=6,DeliveryStatus=2,CompletedOnUtc=@occurred
+                WHERE Id=@orderId AND NOT @cancel;
+                """,new{args.orderId,args.RefundKey,args.occurred,args.cancel,bookingId=crew!.BookingId},tx,ct));
         await db.ExecuteAsync(Cmd("""
             UPDATE dbo.CourierServiceOrder SET State='Refunded' WHERE OrderId=@orderId AND RefundKey=@RefundKey
                 AND State IN ('Returned','CanceledBeforePickup')
