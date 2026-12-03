@@ -21,34 +21,42 @@ public static class RentalSimulationTerms
         (int)Math.Ceiling(Math.Max(0,(returned-Due).TotalMinutes-GraceMinutes)/60)*LateHourRateCents;
 }
 
-internal enum RentalSimulationStage {Signed,Paid,Delivered,Returned,InReview,RefundPending,Closed}
+internal enum RentalSimulationStage {Signed,Paid,Delivered,Returned,InReview,RefundPending,Closed,Handover}
 internal enum RentalSimulationAction {Pay,Deliver,ReturnNormally,ReturnWithIssue,AcceptReturn,OpenReview,ResolveReview,AcknowledgeRefund}
 
 internal sealed record RentalSimulationAgreement(Guid DraftKey,string Title,string Version,string Text,int RentCents,int DepositCents);
 internal sealed record RentalSimulationSignature(string NoticeVersion,string NoticeRead,string? SeparateConsent,string Method,string Verified,string Signed);
 internal sealed record RentalSimulationReceipt(string Number,string Type,DateTimeOffset RecordedAt,string Detail,
-    int? AmountCents=null,string? RelatedReceipt=null,DateTimeOffset? BusinessTime=null);
+    int? AmountCents=null,string? RelatedReceipt=null,DateTimeOffset? BusinessTime=null,string? Actor=null,Guid? ChecklistId=null);
 internal sealed record RentalSimulationOrder(Guid Key,int ShopId,string Owner,RentalSimulationAgreement Agreement,
     RentalSimulationStage Stage,RentalSimulationReceipt[] Receipts,bool ReturnedWithIssue=false)
 {
     public string Number=>"SIM-RENT-"+Key.ToString("N")[..12].ToUpperInvariant();
+    public RentalParticipants? Participants {get;init;}
+    public RentalChecklist? HandoverChecklist {get;init;}
+    public RentalChecklist? ReturnChecklist {get;init;}
+    public RentalRejection[] Rejections {get;init;}=[];
 }
 
-internal sealed class RentalSimulationStore
+internal sealed partial class RentalSimulationStore
 {
     private static readonly SemaphoreSlim Gate=new(1,1);
     private static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){WriteIndented=true,Converters={new JsonStringEnumConverter()}};
     private readonly string root;
     public Guid DraftKey {get;}
 
-    private RentalSimulationStore(string root,Guid draftKey){this.root=root;DraftKey=draftKey;}
+    private RentalSimulationStore(string root,Guid draftKey,RentalParticipants? accounts)
+    {this.root=root;DraftKey=draftKey;Accounts=accounts;}
 
     public static RentalSimulationStore? Open(IConfiguration configuration,IWebHostEnvironment environment)
     {
         var location=configuration["ServiceAgreementPreview:RentalReceiptDirectory"];
         if(!environment.IsDevelopment()||string.IsNullOrWhiteSpace(location)||!Path.IsPathFullyQualified(location)
             ||!Guid.TryParse(configuration["ServiceAgreementPreview:SigningSimulationDraft"],out var draftKey))return null;
-        return new(Path.GetFullPath(location),draftKey);
+        var roles=configuration.GetSection("ServiceAgreementPreview:RentalAccounts");
+        var accounts=RentalParticipants.Load(roles);
+        if(roles.Exists()&&accounts is null)return null;
+        return new(Path.GetFullPath(location),draftKey,accounts);
     }
 
     public async Task<RentalSimulationOrder> CreateAsync(Guid key,int shopId,string owner,RentalSimulationAgreement agreement,
@@ -58,17 +66,19 @@ internal sealed class RentalSimulationStore
             ||!agreement.Text.Contains(RentalSimulationTerms.Supplement,StringComparison.Ordinal)
             ||string.IsNullOrWhiteSpace(signature.NoticeRead)||string.IsNullOrWhiteSpace(signature.Verified)||string.IsNullOrWhiteSpace(signature.Signed))
             throw Rejected("模拟协议、金额或签署记录不完整。");
+        if(Accounts is {} accounts&&(owner!=accounts.Customer||shopId!=accounts.ShopId))
+            throw Forbidden("只有本单客户能创建这笔模拟订单。");
         await Gate.WaitAsync(ct);
         try
         {
             var prior=await ReadAsync(key,ct);
             if(prior is not null)return RequireOwner(prior,shopId,owner);
-            var order=new RentalSimulationOrder(key,shopId,owner,agreement,RentalSimulationStage.Signed,[]);
+            var order=new RentalSimulationOrder(key,shopId,owner,agreement,RentalSimulationStage.Signed,[]){Participants=Accounts};
             order=order with {Receipts=[
-                Receipt(order,"告知","留存说明已读："+signature.NoticeVersion+" · "+signature.NoticeRead),
-                Receipt(order,"单独同意",signature.SeparateConsent is null?"本次使用手机号核验，无刷脸同意。":"刷脸模拟单独同意 · "+signature.SeparateConsent),
-                Receipt(order,"实名核验",signature.Method+" · "+signature.Verified),
-                Receipt(order,"签署","租赁约定 "+agreement.Version+" · "+signature.Signed)
+                Receipt(order,"告知","留存说明已读："+signature.NoticeVersion+" · "+signature.NoticeRead,actor:owner),
+                Receipt(order,"单独同意",signature.SeparateConsent is null?"本次使用手机号核验，无刷脸同意。":"刷脸模拟单独同意 · "+signature.SeparateConsent,actor:owner),
+                Receipt(order,"实名核验",signature.Method+" · "+signature.Verified,actor:owner),
+                Receipt(order,"签署","租赁约定 "+agreement.Version+" · "+signature.Signed,actor:owner)
             ]};
             await WriteAsync(order,ct);
             return order;
@@ -85,6 +95,7 @@ internal sealed class RentalSimulationStore
         try
         {
             var order=await GetAsync(key,shopId,owner,ct);
+            if(order.Participants is not null)throw Forbidden("本单需要按客户、商家和复核员权限办理。");
             if(order.Receipts.Length!=expectedReceipts)throw Rejected("订单已经更新，请按最新状态办理。");
             order=action switch
             {
@@ -125,26 +136,27 @@ internal sealed class RentalSimulationStore
         return RequestRefund(Move(order,RentalSimulationStage.InReview,comparison,decision),late,RentalSimulationTerms.DemonstratedRepairCents);
     }
 
-    private static RentalSimulationOrder RequestRefund(RentalSimulationOrder order,int late,int damage)
+    private static RentalSimulationOrder RequestRefund(RentalSimulationOrder order,int late,int damage,string? actor=null)
     {
         var payment=order.Receipts.Single(r=>r.Type=="押金付款");
         var amount=Math.Max(0,order.Agreement.DepositCents-late-damage);
         return Move(order,RentalSimulationStage.RefundPending,Receipt(order,"原路退款申请",
-            $"在归还验收或复核完成后发起。逾期 ¥{late/100m:0.00}，损坏 ¥{damage/100m:0.00}，余额按原押金付款渠道退回，等待模拟渠道回执。",amount,payment.Number));
+            $"在归还验收或复核完成后发起。逾期 ¥{late/100m:0.00}，损坏 ¥{damage/100m:0.00}，余额按原押金付款渠道退回，等待模拟渠道回执。",amount,payment.Number,actor:actor));
     }
 
-    private static RentalSimulationOrder AcknowledgeRefund(RentalSimulationOrder order)
+    private static RentalSimulationOrder AcknowledgeRefund(RentalSimulationOrder order,string? actor=null)
     {
         var request=order.Receipts.Single(r=>r.Type=="原路退款申请");
         return Move(order,RentalSimulationStage.Closed,Receipt(order,"原路退款到账",
-            $"模拟渠道确认到账。退款申请 {request.Number}，原押金付款 {request.RelatedReceipt}。",request.AmountCents,request.RelatedReceipt));
+            $"模拟渠道确认到账。退款申请 {request.Number}，原押金付款 {request.RelatedReceipt}。",request.AmountCents,request.RelatedReceipt,actor:actor));
     }
 
     private static RentalSimulationOrder Move(RentalSimulationOrder order,RentalSimulationStage stage,params RentalSimulationReceipt[] receipts)=>
         order with {Stage=stage,Receipts=[..order.Receipts,..receipts]};
 
-    private static RentalSimulationReceipt Receipt(RentalSimulationOrder order,string type,string detail,int? amount=null,string? related=null,DateTimeOffset? at=null)=>
-        new(order.Number+"-"+Guid.NewGuid().ToString("N")[..8],type,DateTimeOffset.UtcNow,detail,amount,related,at);
+    private static RentalSimulationReceipt Receipt(RentalSimulationOrder order,string type,string detail,int? amount=null,string? related=null,
+        DateTimeOffset? at=null,string? actor=null,Guid? checklist=null)=>
+        new(order.Number+"-"+Guid.NewGuid().ToString("N")[..8],type,DateTimeOffset.UtcNow,detail,amount,related,at,actor,checklist);
 
     private static RentalSimulationOrder RequireOwner(RentalSimulationOrder? order,int shopId,string owner)=>
         order is not null&&order.ShopId==shopId&&order.Owner==owner?order:throw new WebWorkspaceException(HttpStatusCode.NotFound,"未找到本次模拟订单。");

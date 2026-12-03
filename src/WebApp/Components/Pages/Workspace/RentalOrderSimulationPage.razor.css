@@ -6,6 +6,9 @@
 .rental-sheet h3{font-size:1rem;margin:0}
 .rental-sheet p{margin:.5em 0}
 .rental-sheet form{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.rental-sheet form label{display:grid;gap:5px}
+.rental-sheet form.review-form{align-items:flex-end}
+.rental-sheet textarea{display:block;min-width:min(18rem,60vw)}
 .agreement-button{background:#21563f;color:white;border:1px solid #21563f;border-radius:6px;padding:8px 14px;cursor:pointer}
 .agreement-button:focus-visible{outline:3px solid #477d69;outline-offset:2px}
 .rental-checks{margin:0;padding:0;list-style:none}

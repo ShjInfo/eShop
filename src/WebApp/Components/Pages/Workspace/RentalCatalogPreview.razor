@@ -3,6 +3,7 @@
 @attribute [Authorize]
 @layout Layout.ServiceAgreementPreviewLayout
 @inject WebWorkspaceContext Workspace
+@inject WebStoreContext Context
 @inject WebStoreClient Store
 @inject IHttpContextAccessor Http
 @inject IConfiguration Configuration
@@ -133,9 +134,12 @@
         try
         {
             var state=await Workspace.GetAsync();
-            if(state.OperationShop is not {CanManage:true,Role:"Owner"} shop)
+            var accounts=RentalSimulationStore.Open(Configuration,Environment)?.Accounts;
+            var shop=accounts is not null&&Context.Account().Subject==accounts.Customer
+                ?state.FindAllowed(ShopContextKind.Browse,accounts.ShopId):state.OperationShop;
+            if(shop is null||accounts?.Customer!=Context.Account().Subject&&(shop is not {CanManage:true,Role:"Owner"}))
             {
-                Fail(403,"仅本店店主可查看此租赁演示。");
+                Fail(403,"此账号无法查看该租赁演示。");
                 return;
             }
             var draft=await Store.ListingDraftAsync(shop.Id,sampleKey);

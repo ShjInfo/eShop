@@ -28,7 +28,8 @@ public sealed class WorkspaceTestHost : IAsyncDisposable
     private readonly string? ownedDraftRoot;
     private WorkspaceTestHost(WebApplication app, WorkspaceBackend backend, string? ownedRoot) { App = app; Backend = backend; ownedDraftRoot = ownedRoot; }
 
-    public static async Task<WorkspaceTestHost> StartAsync(bool preview = false, string? webRoot = null, string? draftRoot = null, WorkspaceBackend? sharedBackend = null, int previewPort = 5096)
+    public static async Task<WorkspaceTestHost> StartAsync(bool preview = false, string? webRoot = null, string? draftRoot = null,
+        WorkspaceBackend? sharedBackend = null, int previewPort = 5096, IReadOnlyDictionary<string,string?>? settings = null)
     {
         var backend = sharedBackend ?? new WorkspaceBackend();
         var ownedRoot = draftRoot is null ? Path.GetFullPath(Path.Combine(".codex", "validation", "web-draft-tests", Guid.NewGuid().ToString("N"))) : null;
@@ -47,6 +48,7 @@ public sealed class WorkspaceTestHost : IAsyncDisposable
             , ["WebMessages:DraftStoragePath"] = draftRoot ?? ownedRoot
             , ["WebOperations:ReceiptRoot"] = Path.Combine(draftRoot ?? ownedRoot!,"business-receipts")
         });
+        if(settings is not null)builder.Configuration.AddInMemoryCollection(settings);
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
         builder.AddAuthenticationServices();
         builder.Services.AddHttpClient("WebIdentity").ConfigurePrimaryHttpMessageHandler(() => new FakeBackendHandler(backend));
@@ -122,6 +124,7 @@ public sealed class WorkspaceBackend
     public CommerceBackend Commerce { get; } = new();
     public eShop.StoreCommerce.SaveListingEditDraft? ListingSave { get; private set; }
     private eShop.StoreCommerce.ListingEditDraft? listingDraft;
+    public eShop.StoreCommerce.ListingEditDraft? RentalSampleDraft {get;init;}
     public eShop.StoreCommerce.ListingGallery ListingPhotos { get; private set; }=new(0,[]);
     public eShop.StoreCommerce.ListingServiceAgreement ListingAgreement { get; private set; }=new("仓库引荐服务协议","填写服务范围、验收及退款约定。",0);
     public bool RevokeAlice { get; set; }
@@ -169,8 +172,14 @@ public sealed class WorkspaceBackend
         {
             if (IdentityUnavailable) return new(HttpStatusCode.ServiceUnavailable);
             if (subject == "alice" && RevokeAlice) return new(HttpStatusCode.Unauthorized);
-            return Json(new WebAccount(subject, Guid.Parse(subject == "bob" ? "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" : "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
-                subject == "admin" ? ["Registered", "PlatformAdministrators"] : ["Registered"],
+            var person=subject switch
+            {
+                "bob"=>"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                "rental-reviewer"=>"cccccccc-cccc-cccc-cccc-cccccccccccc",
+                _=>"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+            };
+            return Json(new WebAccount(subject, Guid.Parse(person),
+                subject is "admin" or "rental-reviewer" ? ["Registered", "PlatformAdministrators"] : ["Registered"],
                 subject == "old" ? ["orders", "basket"] : ["orders", "basket", "shops", "platform-admin"], true));
         }
         if (PlatformUnavailable) return new(HttpStatusCode.ServiceUnavailable);
@@ -183,6 +192,12 @@ public sealed class WorkspaceBackend
             : request.RequestUri.Query.Contains("history=true", StringComparison.Ordinal)
                 ? shops.Append(new WebShop(30, "历史店铺", "旧店", "旧街", false)).ToArray() : shops);
         const string listingRoot="/api/hosted-shops/10/api/listing-templates";
+        if(RentalSampleDraft is {} sample&&request.Method==HttpMethod.Get)
+        {
+            if(path==listingRoot+$"/drafts/{sample.DraftKey:D}")return Json(sample);
+            if(path==listingRoot+$"/service-agreements/draft/{sample.DraftKey:D}")
+                return Json(new eShop.StoreCommerce.ListingServiceAgreement("租用补充条款（示例）",RentalSimulationTerms.Supplement,2));
+        }
         if(path==listingRoot)return Json(new eShop.StoreCommerce.ListingEditTemplate[]
         {
             new("S11",1,"房源与场地引荐","服务商品","先核对需求及报价","仓库引荐","正式签约后核验",

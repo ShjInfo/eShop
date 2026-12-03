@@ -11,6 +11,7 @@ public static class WebStoreEndpoints
         app.MapShopDesignForms();
         app.MapShopMedia();
         app.MapListingExtras();
+        app.MapRentalParticipantSimulation();
         eShop.WebApp.Services.Operations.WebOperationEndpoints.MapWebOperations(app);
         eShop.WebApp.Services.Maintenance.WebMaintenanceEndpoints.MapWebMaintenance(app);
         app.MapPost("/maintenance/community-office/save",async(HttpContext http,Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery,

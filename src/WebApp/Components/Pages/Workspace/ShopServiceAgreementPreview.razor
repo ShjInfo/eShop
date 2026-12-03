@@ -26,7 +26,7 @@
                 <p>@source.Name <span class="agreement-badge">草稿 · 未发布</span></p>
                 <h1>@view.Title</h1>
                 <div class="agreement-meta">
-                    <span>@view.Version</span><span>商家预览 · 仅本店店主可见</span>
+                    <span>@view.Version</span><span>@(demoCustomer?"客户视角 · 隔离演示":"商家预览 · 仅本店店主可见")</span>
                 </div>
             </div>
             <div class="agreement-tools">
@@ -48,7 +48,7 @@
             <nav class="agreement-tabs" aria-label="服务约定章节">
                 <a href="@SectionUrl("scope")">做什么</a><a href="@SectionUrl("pricing")">怎么算</a><a href="@SectionUrl("acceptance")">怎么验收</a>
                     <a href="@SectionUrl("rules")">验收及售后规则</a><a href="@SectionUrl("supplement")">补充条款</a>
-                @if(ShowSigningSimulation){<a href="@SectionUrl("signing")">模拟签署</a>}
+                @if(CanSign){<a href="@SectionUrl("signing")">模拟签署</a>}
             </nav>
             <div class="agreement-sheet">
                 @foreach(var (section,index) in view.Sections.Select((section,index)=>(section,index)))
@@ -92,7 +92,7 @@
                 <summary>查看可复制的服务约定文本</summary>
                 <textarea aria-label="服务约定文本" rows="16" readonly>@view.CopyText</textarea>
             </details>
-            @if(ShowSigningSimulation)
+            @if(CanSign)
             {
                 <section class="agreement-sheet agreement-signing" id="signing" aria-label="模拟实名认证与签署">
                     <ServiceAgreementSigningSimulation @key="(DraftKey,view.Version)" AgreementTitle="@view.Title" AgreementVersion="@view.Version"
@@ -156,9 +156,12 @@
     private string shopName="";
     private string? error;
     private bool rentalTermsReady;
+    private bool demoCustomer;
+    private bool splitRoles;
     private int rentalShopId,rentCents,depositCents;
     private string? rentalOwner;
     private bool FromRentalPreview=>ShowSigningSimulation&&Entry=="rental-preview";
+    private bool CanSign=>ShowSigningSimulation&&(!splitRoles||demoCustomer&&rentalTermsReady);
     private string BackUrl=>FromRentalPreview?RentalCatalogPreview.DetailUrl:$"/operations/listing-templates?draft={DraftKey:D}";
     private string SectionUrl(string section)=>$"/operations/service-agreements/preview/{DraftKey:D}{(FromRentalPreview?"?from=rental-preview":"")}#{section}";
     private bool ShowSigningSimulation=>Environment.IsDevelopment()&&template?.Code=="S25"&&
@@ -170,12 +173,20 @@
         preview=null;
         error=null;
         rentalTermsReady=false;
+        demoCustomer=false;
+        splitRoles=false;
         var response=Http.HttpContext?.Response;
         if(response is {HasStarted:false})response.Headers.CacheControl="private, no-store";
         try
         {
             var state=await Workspace.GetAsync();
-            if(state.OperationShop is not {CanManage:true,Role:"Owner"} shop)
+            var simulation=RentalSimulationStore.Open(Configuration,Environment);
+            var accounts=simulation?.Accounts;
+            splitRoles=accounts is not null;
+            var subject=Context.Account().Subject;
+            demoCustomer=Entry=="rental-preview"&&simulation?.DraftKey==DraftKey&&accounts?.Customer==subject;
+            var shop=demoCustomer?state.FindAllowed(ShopContextKind.Browse,accounts!.ShopId):state.OperationShop;
+            if(shop is null||!demoCustomer&&shop is not {CanManage:true,Role:"Owner"})
             {
                 ShowError("仅本店店主可预览这份服务约定。",403);
                 return;
@@ -191,7 +202,7 @@
             var supplement=await Store.ListingAgreementAsync(shop.Id,"draft",DraftKey.ToString("D"));
             shopName=shop.Name;
             preview=WebListingAgreementText.Create(template,draft,supplement,shop.Name,ShowSigningSimulation);
-            if(FromRentalPreview&&RentalSimulationStore.Open(Configuration,Environment) is not null
+            if(FromRentalPreview&&simulation is not null&&(!splitRoles||demoCustomer)
                 &&supplement.Body==RentalSimulationTerms.Supplement
                 &&draft.Fields.GetValueOrDefault("handover")==RentalSimulationTerms.Handover
                 &&preview.MissingFields.Length==0&&preview.SupplementPrompts.Length==0
@@ -199,7 +210,7 @@
                 &&MoneyCents(draft.Fields.GetValueOrDefault("deposit"),out depositCents))
             {
                 rentalShopId=shop.Id;
-                rentalOwner=Context.Account().Subject;
+                rentalOwner=subject;
                 rentalTermsReady=true;
             }
         }

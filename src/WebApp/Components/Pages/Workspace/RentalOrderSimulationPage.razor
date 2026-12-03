@@ -16,6 +16,10 @@
     {
         <h1>@current.Agreement.Title</h1>
         <p>@current.Number · @current.Agreement.Version</p>
+        @if(actor is {} participant)
+        {
+            <p>当前账号 <strong>@RoleLabel(participant.Role)</strong> · @participant.Subject</p>
+        }
         <section class="rental-sheet">
             <h2>@StageLabel(current.Stage)</h2>
             <p>租金 @Money(current.Agreement.RentCents) · 押金 @Money(current.Agreement.DepositCents)</p>
@@ -27,7 +31,103 @@
             {
                 <p role="status">原路退款申请已记录，等待模拟渠道回执。</p>
             }
-            @if(current.Stage!=RentalSimulationStage.Closed)
+            @if(actor is {} account&&current.Participants is {} parties)
+            {
+                @if(current.Stage is RentalSimulationStage.Signed or RentalSimulationStage.Paid or RentalSimulationStage.Delivered or RentalSimulationStage.RefundPending)
+                {
+                    <form method="post" action="@ParticipantUrl">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="Revision" value="@current.Receipts.Length" />
+                        @if(current.Stage==RentalSimulationStage.Signed&&account.Role==RentalRole.Customer)
+                        {
+                            @ParticipantButton(RentalParticipantAction.Pay,$"模拟付款 {Money((long)current.Agreement.RentCents+current.Agreement.DepositCents)}")
+                        }
+                        @if(current.Stage==RentalSimulationStage.Paid&&account.Role==RentalRole.Merchant)
+                        {
+                            @ParticipantButton(RentalParticipantAction.OpenHandover,"创建交付清单")
+                        }
+                        @if(current.Stage==RentalSimulationStage.Delivered&&account.Role==RentalRole.Merchant)
+                        {
+                            @ParticipantButton(RentalParticipantAction.OpenReturn,"登记按时完好归还")
+                            @ParticipantButton(RentalParticipantAction.OpenIssueReturn,"登记逾期及损坏主张")
+                        }
+                        @if(current.Stage==RentalSimulationStage.RefundPending&&account.Role==RentalRole.Reviewer)
+                        {
+                            @ParticipantButton(RentalParticipantAction.AcknowledgeRefund,"登记模拟渠道退款回执")
+                        }
+                    </form>
+                }
+                @if(current.Stage is RentalSimulationStage.Handover or RentalSimulationStage.Returned or RentalSimulationStage.InReview)
+                {
+                    var checklist=current.Stage==RentalSimulationStage.Handover?current.HandoverChecklist!:current.ReturnChecklist!;
+                    <h3>@checklist.Title</h3>
+                    <p>@checklist.Facts · @TimeLabel(checklist.BusinessTime)</p>
+                    <p class="rental-muted">清单编号 @checklist.Id</p>
+                    <p>客户 @(checklist.ConfirmedBy.Contains(parties.Customer)?"已确认":"待确认") · 商家 @(checklist.ConfirmedBy.Contains(parties.Merchant)?"已确认":"待确认")</p>
+                    @if(checklist.Evidence.Length>0)
+                    {
+                        <ul>
+                            @foreach(var evidence in checklist.Evidence)
+                            {
+                                <li>@RoleLabel(parties.Role(evidence.Actor)!.Value) · @if(evidence.Repair){<span>维修凭据 · </span>}<a href="@EvidenceUrl(evidence)">@evidence.FileName</a></li>
+                            }
+                        </ul>
+                    }
+                    @if(account.Role is RentalRole.Customer or RentalRole.Merchant)
+                    {
+                        @if(!checklist.HasEvidence(account.Subject))
+                        {
+                            @UploadForm(current,checklist,RentalParticipantAction.UploadEvidence,"上传我的交接凭据")
+                        }
+                        @if(!checklist.HasBothEvidence(parties))
+                        {
+                            <p>双方各上传一份凭据后可确认同一版清单。</p>
+                        }
+                        else if(!checklist.ConfirmedBy.Contains(account.Subject))
+                        {
+                            <form method="post" action="@ParticipantUrl">
+                                @ParticipantFields(current,checklist)
+                                @ParticipantButton(RentalParticipantAction.ConfirmChecklist,"确认这份清单")
+                            </form>
+                        }
+                        @if(current.Stage==RentalSimulationStage.Returned)
+                        {
+                            <p>双方确认且无异议时，系统完成验收并申请退回押金。对损坏或费用有异议，请先提交复核。</p>
+                            <form method="post" action="@ParticipantUrl" class="review-form">
+                                @ParticipantFields(current,checklist)
+                                <label>异议说明 <textarea name="Reason" required maxlength="500"></textarea></label>
+                                @ParticipantButton(RentalParticipantAction.RaiseDispute,"提交异议并冻结押金")
+                            </form>
+                        }
+                        @if(current.Stage==RentalSimulationStage.InReview&&current.ReturnedWithIssue&&account.Role==RentalRole.Merchant
+                            &&!checklist.Evidence.Any(e=>e.Repair))
+                        {
+                            @UploadForm(current,checklist,RentalParticipantAction.UploadRepairEvidence,"上传维修凭据")
+                        }
+                    }
+                    @if(current.Stage==RentalSimulationStage.InReview&&account.Role==RentalRole.Reviewer)
+                    {
+                        <p>请核对双方提交的交付、归还凭据及维修附件，再选择处理结果。</p>
+                        @if(checklist.HasBothEvidence(parties))
+                        {
+                            @if(!checklist.HasBothConfirmations(parties))
+                            {
+                                <p>双方清单确认尚未齐全。请在复核决定中说明采信的凭据和理由。</p>
+                            }
+                            <form method="post" action="@ParticipantUrl" class="review-form">
+                                @ParticipantFields(current,checklist)
+                                <label>复核理由 <textarea name="Reason" required maxlength="500"></textarea></label>
+                                @if(current.ReturnedWithIssue&&checklist.Evidence.Any(e=>e.Repair))
+                                {
+                                    @ParticipantButton(RentalParticipantAction.ResolveReview,$"认可维修费 {Money(RentalSimulationTerms.DemonstratedRepairCents)} 并提交复核")
+                                }
+                                @ParticipantButton(RentalParticipantAction.ResolveWithoutRepair,"维修费不予认可并提交复核")
+                            </form>
+                        }
+                    }
+                }
+            }
+            else if(current.Stage!=RentalSimulationStage.Closed)
             {
                 <form method="post" @formname="rental-simulation" @onsubmit="SubmitAsync">
                     <AntiforgeryToken />
@@ -73,12 +173,41 @@
                         <h3>@receipt.Type @if(receipt.AmountCents is {} amount){<span>· @Money(amount)</span>}</h3>
                         <p>@receipt.Detail</p>
                         <p class="rental-muted">@receipt.Number · 记录于 @TimeLabel(receipt.RecordedAt)</p>
+                        @if(receipt.Actor is {} subject){<p>办理账号 @subject</p>}
+                        @if(receipt.ChecklistId is {} checklist){<p>清单编号 @checklist</p>}
                         @if(receipt.BusinessTime is {} businessTime){<p>模拟业务时间 @TimeLabel(businessTime)</p>}
                         @if(receipt.RelatedReceipt is {} source){<p>关联凭据 @source</p>}
                     </li>
                 }
             </ol>
         </section>
+        @foreach(var checklist in new[]{current.HandoverChecklist,current.ReturnChecklist}.OfType<RentalChecklist>())
+        {
+            <details class="rental-sheet">
+                <summary>@(checklist.Title)存档</summary>
+                <p>@checklist.Facts · @TimeLabel(checklist.BusinessTime)</p>
+                <p class="rental-muted">清单编号 @checklist.Id</p>
+                <p>确认账号 @string.Join("、",checklist.ConfirmedBy)</p>
+                <ul>
+                    @foreach(var evidence in checklist.Evidence)
+                    {
+                        <li>@evidence.Actor · <a href="@EvidenceUrl(evidence)">@evidence.FileName</a></li>
+                    }
+                </ul>
+            </details>
+        }
+        @if(current.Rejections.Length>0&&actor?.Role==RentalRole.Reviewer)
+        {
+            <details class="rental-sheet">
+                <summary>后台拦截记录</summary>
+                <ul>
+                    @foreach(var rejected in current.Rejections)
+                    {
+                        <li>@TimeLabel(rejected.At) · @rejected.Actor · @rejected.Action · @rejected.Status · @rejected.Reason</li>
+                    }
+                </ul>
+            </details>
+        }
         <details class="rental-sheet">
             <summary>查看签署时锁定的协议 @current.Agreement.Version</summary>
             <p class="agreement-prose">@current.Agreement.Text</p>
@@ -93,11 +222,15 @@
     private string? error;
     private string owner="";
     private int shopId;
+    private RentalActor? actor;
+    private string ParticipantUrl=>$"/demo/rental-orders/{Key:D}/actions";
+    private string EvidenceUrl(RentalEvidence evidence)=>$"/demo/rental-orders/{Key:D}/evidence/{evidence.Id:D}";
 
     protected override async Task OnParametersSetAsync()
     {
         order=null;
         error=null;
+        actor=null;
         if(Http.HttpContext is not {} request)return;
         request.Response.Headers.CacheControl="private, no-store";
         simulation=RentalSimulationStore.Open(Configuration,Environment);
@@ -108,6 +241,12 @@
         }
         try
         {
+            if(simulation.Accounts is {} accounts)
+            {
+                actor=await RentalActor.ReadAsync(accounts,request,Context,Workspace);
+                order=await simulation.GetParticipantOrderAsync(Key,actor,request.RequestAborted);
+                return;
+            }
             var state=await Workspace.GetAsync();
             if(state.OperationShop is not {CanManage:true,Role:"Owner"} shop)
             {
@@ -147,12 +286,29 @@
     }
 
     private static RenderFragment Action(RentalSimulationAction action,string label)=>@<button class="agreement-button" type="submit" name="Action" value="@action">@label</button>;
+    private static RenderFragment ParticipantButton(RentalParticipantAction action,string label)=>@<button class="agreement-button" type="submit" name="Action" value="@action">@label</button>;
+    private static RenderFragment ParticipantFields(RentalSimulationOrder order,RentalChecklist checklist)=>@<text>
+        <AntiforgeryToken />
+        <input type="hidden" name="Revision" value="@order.Receipts.Length" />
+        <input type="hidden" name="Checklist" value="@checklist.Id" />
+    </text>;
+    private RenderFragment UploadForm(RentalSimulationOrder order,RentalChecklist checklist,RentalParticipantAction action,string title)=>@<form method="post" enctype="multipart/form-data" action="@ParticipantUrl">
+        @ParticipantFields(order,checklist)
+        <label>@title <input type="file" name="Evidence" required accept=".png,.jpg,.jpeg,.txt" /></label>
+        @ParticipantButton(action,"提交凭据")
+    </form>;
+    private static string RoleLabel(RentalRole role)=>role switch
+    {
+        RentalRole.Customer=>"客户",RentalRole.Merchant=>"商家",RentalRole.Reviewer=>"平台复核员",
+        _=>throw new ArgumentOutOfRangeException(nameof(role))
+    };
     private static string Money(long cents)=>$"¥{cents/100m:0.00}";
     private static string TimeLabel(DateTimeOffset time)=>time.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm:ss");
     private static string StageLabel(RentalSimulationStage stage)=>stage switch
     {
         RentalSimulationStage.Signed=>"已签署，待付款",
         RentalSimulationStage.Paid=>"已付款，待交付",
+        RentalSimulationStage.Handover=>"交付清单待双方确认",
         RentalSimulationStage.Delivered=>"已交付，待归还",
         RentalSimulationStage.Returned=>"已登记归还，待验收",
         RentalSimulationStage.InReview=>"异议复核中",
