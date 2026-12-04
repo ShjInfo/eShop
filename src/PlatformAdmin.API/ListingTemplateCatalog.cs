@@ -17,7 +17,9 @@ internal static class ListingTemplateCatalog
         Food("G08", "单点热菜", "番茄炒蛋", "每盘售价",
             T("dish_portion", "每盘份量（克数或参考人数）")),
         Food("G09", "米饭套餐", "卤鸡饭套餐", "每套售价",
-            T("meal_contents", "每套所含主菜、米饭、配菜及各项份量")),
+            T("meal_contents", "分行填写主菜：、米饭：、配菜：及各项份量"),
+            M("meal_main_amount","主菜成交分摊",0.01m),M("meal_rice_amount","米饭成交分摊",0.01m),M("meal_side_amount","配菜成交分摊",0.01m))
+            with { Version=2, Rule="三项分摊合计须等于套餐售价。未交付项按成交时的分摊退款。" },
         Food("G10", "面食与粉类", "红烧牛肉面", "每碗售价",
             T("bowl_contents", "每碗面或粉、配料及份量"),
             C("broth", "汤底交付方式", "汤面同装", "汤面分装", "无汤")),
@@ -91,6 +93,7 @@ internal static class ListingTemplateCatalog
     // Version 1 definitions come from the original 35-category rollout; shop drafts pin these versions.
     internal static IReadOnlyList<ListingEditTemplate> HistoricalTemplates { get; } = Array.AsReadOnly(new ListingEditTemplate[]
     {
+        Food("G09", "米饭套餐", "卤鸡饭套餐", "每套售价", T("meal_contents", "每套所含主菜、米饭、配菜及各项份量")),
         LegacyService("S01","标准跑腿","同城送文件","取送范围、签收与退件按约定记录", T("region","取送范围"),M("fee","基础跑腿费"),N("distance","基础距离（米）"),T("handover","交接要求")),
         LegacyService("S02","标准保洁","两小时上门","校验档期，超时加项经客户确认", N("minutes","套餐分钟数"),M("fee","套餐价格"),T("scope","保洁清单"),M("extra_fee","超时加项单价")),
         LegacyService("S03","搬运搬家","小型搬家","件数、楼层与路程锁价，现场加价须确认", M("piece_fee","每件费"),M("floor_fee","每层费"),M("distance_fee","每公里费"),T("scope","搬运范围")),

@@ -21,7 +21,7 @@ public sealed partial class HostedShopCommerce
             if(lines.Any(line=>IsOccasionSupplementLine(line.Kind))) throw OccasionConflict("请在原服务订单办理加价结算。");
             if(order.Category=="S26" && now.UtcDateTime<order.DueAt) throw OccasionConflict("请在本服务月结束后办理月度结算或复核。");
             var boardingReturn=order.Category=="S27"?await RequireBoardingReturnAsync(db,tx,order.Id,ct):(DateTime?)null;
-            var individual=SettlesSampleLines(order.Category) || order.Category=="G08" && lines.Length>1;
+            var individual=SettlesSampleLines(order.Category) || IsPreparedFood(order.Category) && lines.Length>1;
             HostedDisputeView? dispute=null;
             string? reason=null;
             var accepted=lines.Where(x=>x.AcceptedAt.HasValue).ToArray();
@@ -53,7 +53,11 @@ public sealed partial class HostedShopCommerce
                 if(individual && order.Category!="S27" && accepted.Any(line=>!keys.Contains(line.LineKey)))
                     throw OccasionConflict("已确认且已结算的明细须保留。");
             }
-            var earned=retain.Sum(line=>line.UnitPrice*line.UnitsDelivered!.Value);
+            var earned=order.Category=="G09" && individual
+                ?await db.ExecuteScalarAsync<decimal>(new CommandDefinition("""
+                    SELECT coalesce(sum(NetPaidAllocation),0) FROM dbo.ShopOrderItem WHERE ShopOrderId=@Id AND Id=ANY(@kept)
+                    """,new{order.Id,kept=retain.Select(line=>line.OrderItemId).ToArray()},tx,cancellationToken:ct))
+                :retain.Sum(line=>line.UnitPrice*line.UnitsDelivered!.Value);
             var refund=paid.ConfirmedPaidAmount-earned;
             if(refund<0 || refund>0 && boardingReturn is null && now.UtcDateTime<order.DueAt)
                 throw OccasionConflict("服务仍在交付期内或计费金额不一致。");

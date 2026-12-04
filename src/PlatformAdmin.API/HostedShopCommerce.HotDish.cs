@@ -10,11 +10,11 @@ namespace eShop.PlatformAdmin.API;
 
 internal sealed record HotDishAction(Guid Key,string? Name=null,string? Ingredients=null,string? Allergens=null,string? Portion=null,Guid? LineKey=null,string? Component=null);
 internal sealed record HotDishState(Guid? ChangeKey,string? Replacement,string? ReplacementTerms,DateTime? ChangeApprovedAt,
-    Guid? ReadyKey,DateTime? ReadyAt,DateTime? PickedUpAt,int PickedUpQuantity,int OrderedQuantity);
+    Guid? ReadyKey,DateTime? ReadyAt,DateTime? PickedUpAt,int PickedUpQuantity,int OrderedQuantity,Guid? ChangeLineKey);
 
 public sealed partial class HostedShopCommerce
 {
-    internal static bool IsPreparedFood(string category)=>category is "G08" or "G09";
+    internal static bool IsPreparedFood(string category)=>category is "G08" or "G09" or "G10";
 
     internal async Task<ListingTrialOffer> ReadListingTrialAsync(string category,Guid draftKey,Guid? quoteKey,Guid buyer,
         DateTimeOffset? pickup,CancellationToken ct)
@@ -37,31 +37,54 @@ public sealed partial class HostedShopCommerce
     {
         if(!draft.Fields["fulfillment"].Contains("到店自取",StringComparison.Ordinal)) throw OccasionConflict("此样品未开放到店自取。");
         var fields=draft.Fields;
-        var content=category=="G09"?MealContents(fields["meal_contents"]):$"每盘份量：{fields["dish_portion"]}";
-        var terms=$"{content}\n食材：{fields["ingredients"]}\n过敏原：{fields["allergens"]}\n供应安排：{fields["availability"]}\n到店自取";
+        var content=category switch
+        {
+            "G09"=>string.Join('\n',MealParts(draft).Select(part=>$"{part.Description} · 分摊 ¥{part.Amount:F2}")),
+            "G10"=>$"每碗规格：{fields["bowl_contents"]}\n汤底交付：{fields["broth"]}",
+            _=>$"每盘份量：{fields["dish_portion"]}"
+        };
+        var terms=$"{content}\n{FoodTerms(fields)}";
         return new(key,draft.Title,draft.Revision,SamplePrice(draft,"price"),terms,pickup,null);
     }
 
-    private static string MealContents(string contents)
+    private sealed record MealPart(string Kind,string Description,decimal Amount);
+
+    private static string FoodTerms(Dictionary<string,string> fields)=>
+        $"食材：{fields["ingredients"]}\n过敏原：{fields["allergens"]}\n供应安排：{fields["availability"]}\n到店自取";
+
+    private static string? MealPartKind(string? label)=>label switch
     {
-        var rows=contents.Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
+        "主菜"=>"RiceMain","米饭"=>"RiceStaple","配菜"=>"RiceSide",_=>null
+    };
+
+    private static MealPart[] MealParts(SampleDraft draft)
+    {
+        var rows=draft.Fields["meal_contents"].Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
         if(rows.Length!=3) throw OccasionConflict("请分别填写一行主菜、米饭和配菜的名称及份量。");
-        var components=new[]{"主菜：","米饭：","配菜："};
-        var ordered=components.Select(component=>rows.Where(row=>row.StartsWith(component,StringComparison.Ordinal)
-            && row.Length>component.Length).ToArray()).ToArray();
-        if(ordered.Any(matches=>matches.Length!=1)) throw OccasionConflict("请分别填写主菜：、米饭：、配菜：及对应份量。");
-        return string.Join('\n',ordered.Select(matches=>matches[0]));
+        (string Name,string AmountField)[] components=[("主菜","meal_main_amount"),("米饭","meal_rice_amount"),("配菜","meal_side_amount")];
+        var parts=new List<MealPart>(components.Length);
+        foreach(var (name,field) in components)
+        {
+            var prefix=name+"：";
+            var matches=rows.Where(row=>row.StartsWith(prefix,StringComparison.Ordinal) && row.Length>prefix.Length).ToArray();
+            if(matches.Length!=1) throw OccasionConflict("请分别填写主菜：、米饭：、配菜：及对应份量。");
+            var amount=SamplePrice(draft,field);
+            if(!ReferralPrice(amount)) throw OccasionConflict("套餐每项须设置有效的退款分摊金额。");
+            parts.Add(new(MealPartKind(name)!,matches[0],amount));
+        }
+        if(parts.Sum(part=>part.Amount)!=SamplePrice(draft,"price")) throw OccasionConflict("主菜、米饭和配菜分摊合计须等于套餐售价。");
+        return parts.ToArray();
     }
 
     internal async Task<StoreOrder> CheckoutHotDishAsync(string category,Guid draftKey,Guid buyer,string subject,ListingTrialCheckout input,
         DateTimeOffset now,DateTimeOffset? pickup,int capacity,CancellationToken ct)
     {
         if(input.RequestId==Guid.Empty || pickup is null || input.Quantity is <1 or >20 || input.Quantity>capacity
-            || category=="G09" && input.Quantity!=1 || !ReferralPrice(input.ExpectedTotal))
+            || (category is "G09" or "G10") && input.Quantity!=1 || !ReferralPrice(input.ExpectedTotal))
             throw OccasionConflict("请核对自取时段、购买数量及成交金额。");
         var hash=SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
-            operation=category=="G09"?"RiceMealPickup":input.Quantity==1?"HotDishPickup":$"HotDishPickup:{input.Quantity}",
+            operation=category switch {"G09"=>"RiceMealPickup","G10"=>"NoodlePickup",_=>input.Quantity==1?"HotDishPickup":$"HotDishPickup:{input.Quantity}"},
             draftKey,input.RequestId,input.ExpectedRevision,
             expectedTotal=input.ExpectedTotal.ToString("0.00",CultureInfo.InvariantCulture)
         }));
@@ -80,15 +103,18 @@ public sealed partial class HostedShopCommerce
             await db.ExecuteAsync(new CommandDefinition("SELECT pg_advisory_xact_lock(hashtextextended(CAST(@draftKey AS text),8728091))",
                 new{draftKey},tx,cancellationToken:ct));
             var reserved=await db.ExecuteScalarAsync<int>(new CommandDefinition("""
-                SELECT count(*)::int FROM dbo.OccasionQuote q JOIN dbo.OccasionQuoteLine l ON l.QuoteKey=q.QuoteKey
+                SELECT CASE WHEN @category='G09' THEN count(DISTINCT a.OrderId)::int ELSE count(*)::int END
+                FROM dbo.OccasionQuote q JOIN dbo.OccasionQuoteLine l ON l.QuoteKey=q.QuoteKey
                 JOIN dbo.OccasionOrder a ON a.QuoteKey=q.QuoteKey
                 JOIN dbo.ShopOrder o ON o.Id=a.OrderId WHERE q.DraftKey=@draftKey AND q.Category=@category AND q.DueAt=@due
                 AND (o.OrderStatus IN (2,6) OR (o.OrderStatus=1 AND o.StockPaymentDeadline>clock_timestamp()))
                 """,new{draftKey,category,due},tx,cancellationToken:ct));
             if(reserved+input.Quantity>capacity) throw OccasionConflict("该时段剩余可售数量不足。");
-            var kind=category=="G09"?"RiceMeal":"HotDish";
-            var lines=Enumerable.Range(1,input.Quantity).Select(number=>new OccasionLine(Guid.NewGuid(),kind,
-                input.Quantity==1?offer.Terms:$"第 {number} 盘\n{offer.Terms}",owner,start,due,1,offer.Total,null)).ToArray();
+            var kind=category=="G10"?"NoodleBowl":"HotDish";
+            var lines=category=="G09"?MealParts(draft).Select(part=>new OccasionLine(Guid.NewGuid(),part.Kind,
+                $"{part.Description}\n{FoodTerms(draft.Fields)}",owner,start,due,1,part.Amount,null)).ToArray():
+                Enumerable.Range(1,input.Quantity).Select(number=>new OccasionLine(Guid.NewGuid(),kind,
+                    input.Quantity==1?offer.Terms:$"第 {number} 盘\n{offer.Terms}",owner,start,due,1,offer.Total,null)).ToArray();
             var proposal=new OccasionQuoteInput(Guid.NewGuid(),category,buyer,offer.Title,"本店自取柜台",new(due),[],draftKey);
             var quote=await SaveOccasionQuoteAsync(db,tx,proposal,lines,owner,draft.Revision,null,ct);
             await db.ExecuteAsync(new CommandDefinition("UPDATE dbo.OccasionQuote SET ApprovedAt=clock_timestamp() WHERE QuoteKey=@QuoteKey",
@@ -132,18 +158,21 @@ public sealed partial class HostedShopCommerce
         var at=now.UtcDateTime;
         switch(action)
         {
-            case "propose-change" when current.ChangeKey is null && current.ReadyKey is null:
+            case "propose-change" when order.Category!="G10" && current.ChangeKey is null && current.ReadyKey is null:
                 var name=CleaningText(input.Name,120);
                 var terms=$"份量：{CleaningText(input.Portion,120)} / 食材：{CleaningText(input.Ingredients,220)} / 过敏原：{CleaningText(input.Allergens,220)}";
+                Guid? changeLineKey=null;
                 if(order.Category=="G09")
                 {
-                    if(input.Component is not ("主菜" or "米饭" or "配菜")) throw OccasionConflict("请指定套餐中需要替换的一项。");
-                    var original=schedule.CurrentTerms.Split('\n').First(row=>row.StartsWith(input.Component+"：",StringComparison.Ordinal));
+                    var partKind=MealPartKind(input.Component) ?? throw OccasionConflict("请指定套餐中需要替换的一项。");
+                    var part=lines.Length==1?schedule:lines.Single(item=>item.Kind==partKind);
+                    changeLineKey=part.LineKey;
+                    var original=part.CurrentTerms.Split('\n').First(row=>row.StartsWith(input.Component+"：",StringComparison.Ordinal));
                     terms=$"原{original}\n替换{input.Component}：{name}\n{terms}";
                 }
                 await db.ExecuteAsync(new CommandDefinition("""
-                    UPDATE dbo.OccasionHotDish SET ChangeKey=@Key,Replacement=@name,ReplacementTerms=@terms WHERE OrderId=@Id
-                    """,new{order.Id,input.Key,name,terms},tx,cancellationToken:ct));
+                    UPDATE dbo.OccasionHotDish SET ChangeKey=@Key,Replacement=@name,ReplacementTerms=@terms,ChangeLineKey=@changeLineKey WHERE OrderId=@Id
+                    """,new{order.Id,input.Key,name,terms,changeLineKey},tx,cancellationToken:ct));
                 break;
             case "confirm-change" when current.ChangeKey==input.Key && current.ChangeApprovedAt is null && current.ReadyKey is null:
                 await db.ExecuteAsync(new CommandDefinition("""
@@ -160,12 +189,13 @@ public sealed partial class HostedShopCommerce
                 var line=input.LineKey is {} lineKey?lines.SingleOrDefault(item=>item.LineKey==lineKey):lines.Length==1?schedule:null;
                 if(line is null || line.AcceptedAt is not null) throw OccasionConflict("请选择本单尚未自取的成交明细。");
                 var proof=lines.Length==1?input.Key:Guid.NewGuid();
+                var changed=current.Replacement is not null && (current.ChangeLineKey is null || current.ChangeLineKey==line.LineKey);
                 await db.ExecuteAsync(new CommandDefinition("""
                     UPDATE dbo.OccasionHotDish SET PickedUpAt=coalesce(PickedUpAt,@at) WHERE OrderId=@Id;
                     UPDATE dbo.OccasionOrderLine SET ProofKey=@proof,UnitsDelivered=1,Evidence=@dish,
                         ReportedBy=@worker,RecordedAt=@at,AcceptedAt=@at WHERE OrderItemId=@OrderItemId
-                    """,new{order.Id,proof,at,line.OrderItemId,worker=line.CurrentWorker,dish=current.Replacement is null?line.CurrentTerms:
-                        $"{line.CurrentTerms}\n本单已确认换菜：{current.Replacement}\n{current.ReplacementTerms}"},
+                    """,new{order.Id,proof,at,line.OrderItemId,worker=line.CurrentWorker,dish=changed?
+                        $"{line.CurrentTerms}\n本单已确认换菜：{current.Replacement}\n{current.ReplacementTerms}":line.CurrentTerms},
                     tx,cancellationToken:ct));
                 if(lines.Length>1)
                     await PostSampleLineAsync(db,tx,order,key,line with{ProofKey=proof,UnitsDelivered=1,AcceptedAt=at},actor,ct);
@@ -183,7 +213,7 @@ public sealed partial class HostedShopCommerce
         db.QuerySingleAsync<HotDishState>(new CommandDefinition("""
             SELECT ChangeKey,Replacement,ReplacementTerms,ChangeApprovedAt,ReadyKey,ReadyAt,PickedUpAt,
                 (SELECT count(*)::int FROM dbo.OccasionOrderLine WHERE OrderId=@id AND AcceptedAt IS NOT NULL) AS PickedUpQuantity,
-                (SELECT count(*)::int FROM dbo.OccasionOrderLine WHERE OrderId=@id) AS OrderedQuantity
+                (SELECT count(*)::int FROM dbo.OccasionOrderLine WHERE OrderId=@id) AS OrderedQuantity,ChangeLineKey
             FROM dbo.OccasionHotDish WHERE OrderId=@id
             """,new{id},tx,cancellationToken:ct));
 }

@@ -157,7 +157,7 @@ internal static class NativeListingAcceptance
         var scroll=new ScrollView{Content=panel};
         var page=new ContentPage{Title="隔离商汇",Content=scroll};
         var action=new Button{Text="查看商品详情"};
-        var unit=code switch{"G08"=>"／盘","G09"=>"／套",_=>" · 本单报价"};
+        var unit=code switch{"G08"=>"／盘","G09"=>"／套","G10"=>"／碗",_=>" · 本单报价"};
         var price=BusinessPageTypography.Body($"¥{offer.Total:F2}{unit}");
         var detail=false;
         var approved=false;
