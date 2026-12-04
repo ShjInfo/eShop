@@ -13,10 +13,31 @@ internal static class HostedRepairEndpoints
             OrderView(await Shop(c).ReadRepairOrderAsync(orderKey,null,ct)));
         seller.MapPost("/orders/{orderKey:guid}/start",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} actor ? Results.Ok(await Shop(c).StartRepairAsync(orderKey,actor,ct)) : Results.Forbid());
+        seller.MapPost("/orders/{orderKey:guid}/start-repair",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} actor ? Results.Ok(await Shop(c).StartRepairWorkAsync(orderKey,actor,ct)) : Results.Forbid());
         seller.MapPost("/orders/{orderKey:guid}/change",async(Guid orderKey,RepairChangeInput input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} actor ? Results.Ok(await Shop(c).ProposeRepairChangeAsync(orderKey,actor,input,ct)) : Results.Forbid());
         seller.MapPost("/orders/{orderKey:guid}/report",async(Guid orderKey,RepairReportInput input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} actor ? Results.Ok(await Shop(c).ReportRepairAsync(orderKey,actor,input,ct)) : Results.Forbid());
+
+        var inspection=Group(routes,"/commerce/repair-inspection/{draftKey:guid}");
+        inspection.MapGet("",async(int shopId,Guid draftKey,HttpContext c,CancellationToken ct)=>
+            AllowedInspection(c,shopId,draftKey) && Person(c) is not null
+                ? Results.Ok(await Shop(c).ReadRepairInspectionAsync(draftKey,ct)) : Results.NotFound());
+        inspection.MapGet("/cover",async(int shopId,Guid draftKey,HttpContext c,CancellationToken ct)=>
+            AllowedInspection(c,shopId,draftKey) && Person(c) is not null &&
+            await Shop(c).ReadRepairInspectionCoverAsync(draftKey,ct) is { } asset
+                ? Results.Bytes(asset.Content,asset.MimeType) : Results.NotFound());
+        inspection.MapPost("/checkout",async(int shopId,Guid draftKey,RepairInspectionCheckout input,HttpContext c,
+            ILogger<HostedShopCommerce> logger,CancellationToken ct)=>
+        {
+            if(!AllowedInspection(c,shopId,draftKey)) return Results.NotFound();
+            if(Person(c) is not {} buyer || Subject(c) is not {} subject) return Results.Forbid();
+            var gateway=RequireGateway(c);
+            var shop=Shop(c);
+            var order=await shop.CheckoutRepairInspectionAsync(draftKey,buyer,subject,input,ct);
+            return Results.Ok(await HostedCheckoutPayment.StartAsync(shop,shopId,order,gateway,logger,ct));
+        });
 
         var quotes=Group(routes,"/commerce/repair-quotes/{quoteId:guid}");
         quotes.MapGet("",async(Guid quoteId,HttpContext c,CancellationToken ct)=>
@@ -78,6 +99,14 @@ internal static class HostedRepairEndpoints
     private static Guid? Person(HttpContext c) => Guid.TryParse(c.User.FindFirst("global_person_id")?.Value,out var person)
         && person!=Guid.Empty ? person : null;
     private static string? Subject(HttpContext c) => c.User.FindFirst("sub")?.Value ?? c.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    private static bool AllowedInspection(HttpContext c,int shopId,Guid draftKey)
+    {
+        var config=c.RequestServices.GetRequiredService<IConfiguration>();
+        return c.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment()
+            && c.Connection.RemoteIpAddress is { } address && System.Net.IPAddress.IsLoopback(address)
+            && shopId==config.GetValue<int>("LocalCommerce:RepairInspectionShopId")
+            && draftKey!=Guid.Empty && draftKey==config.GetValue<Guid>("LocalCommerce:RepairInspectionDraftKey");
+    }
     private static Uri RequireGateway(HttpContext c) => HostedCheckoutPayment.BaseUrl(c)
         ?? throw new ShopRegistrationException("本店线上收付款暂不可用。",503);
     private static HostedShopCommerce Shop(HttpContext c) => (HostedShopCommerce)c.Items[typeof(HostedShopCommerce)]!;

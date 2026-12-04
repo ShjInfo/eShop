@@ -22,7 +22,7 @@ public sealed partial class ShopOperationsRouteTests
         using(var unauthorized=await SendAsync(api,HttpMethod.Get,root,OtherOwner))
             Assert.AreEqual(HttpStatusCode.Forbidden,unauthorized.StatusCode);
         var templates=await Read<ListingEditTemplate[]>(HttpMethod.Get,root,Owner);
-        var codes=new[]{("G",11),("D",4),("S",27),("I",6)}.SelectMany(g=>Enumerable.Range(1,g.Item2).Select(i=>$"{g.Item1}{i:00}")).ToArray();
+        var codes=new[]{("G",11),("D",4),("S",32),("I",6)}.SelectMany(g=>Enumerable.Range(1,g.Item2).Select(i=>$"{g.Item1}{i:00}")).ToArray();
         CollectionAssert.AreEquivalent(codes,templates.Select(t=>t.Code).ToArray());
         CollectionAssert.AreEquivalent(codes.Where(code=>code[0]=='S'&&string.CompareOrdinal(code,"S19")>=0 ||
                                                         code[0]=='G'&&string.CompareOrdinal(code,"G08")>=0).ToArray(),
@@ -62,10 +62,10 @@ public sealed partial class ShopOperationsRouteTests
         var firstPage=await Read<ListingEditDraftPage>(HttpMethod.Get,root+"/drafts?page=1",Owner);
         var secondPage=await Read<ListingEditDraftPage>(HttpMethod.Get,root+"/drafts?page=2",Owner);
         Assert.HasCount(30,firstPage.Items);
-        Assert.HasCount(18,secondPage.Items);
+        Assert.HasCount(23,secondPage.Items);
         Assert.IsTrue(firstPage.HasMore);
         Assert.IsFalse(secondPage.HasMore);
-        Assert.HasCount(48,firstPage.Items.Concat(secondPage.Items).Select(d=>d.DraftKey).Distinct().ToArray());
+        Assert.HasCount(53,firstPage.Items.Concat(secondPage.Items).Select(d=>d.DraftKey).Distinct().ToArray());
 
         var referral=templates.Single(t=>t.Code=="S11");
         Assert.IsTrue(referral.Fields.Any(f=>f.Key=="base_fee")&&referral.Fields.Any(f=>f.Key=="result_fee"));
@@ -122,7 +122,7 @@ public sealed partial class ShopOperationsRouteTests
             new SaveListingEditDraft("I06",1,"回收信息",new(){{"role","回收方"}},0));
         Assert.Contains("回收方授权凭据索引",recycling.MissingFields);
         Assert.AreEqual(counts,await ReadCounts());
-        Assert.AreEqual(51,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.ShopListingDraft"));
+        Assert.AreEqual(templates.Length+3,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.ShopListingDraft"));
         TestContext.WriteLine($"LISTING_TEMPLATES\t{templates.Length}\t{referralKey}\t{recycling.DraftKey}");
 
         Task<(int Products,int Orders)> ReadCounts()=>db.QuerySingleAsync<(int Products,int Orders)>("""
@@ -141,7 +141,7 @@ public sealed partial class ShopOperationsRouteTests
             using var response=await SendAsync(api,method,path,actor,body);
             Assert.AreEqual(code,response.StatusCode,await response.Content.ReadAsStringAsync(Ct));
         }
-    });
+    },reuseConnections:true);
 
     private static string Sample(ListingEditField field)=>field.Kind switch
     {

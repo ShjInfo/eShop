@@ -1,7 +1,10 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Dapper;
+using eShop.StoreCommerce;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
 
 namespace Shop.FunctionalTests;
@@ -15,6 +18,114 @@ public sealed partial class ShopOperationsRouteTests
             Assert.Inconclusive("Build Shop.RepairBrowserHost and set ESHOP_TEST_REPAIR_WEB_DLL for the isolated browser run.");
         return VerifyTradeAsync("S04", 0, repairBrowser: true);
     }
+
+    [TestMethod]
+    public Task FixedInspectionBrowserSeparatesDiagnosisFromPaidRepair()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_WEB_DLL")))
+            Assert.Inconclusive("Build Shop.RepairBrowserHost and set ESHOP_TEST_REPAIR_WEB_DLL.");
+        return VerifyTradeAsync("S28",0,inspectionBrowser:true);
+    }
+
+    private async Task VerifyInspectionFromBrowserAsync(HttpClient api,NpgsqlConnection db,Uri gateway,
+        Dictionary<string,RepairBrowserActor> actors,IConfiguration settings)
+    {
+        const string root="/api/hosted-shops/1";
+        const string listings=root+"/api/listing-templates";
+        var draftKey=Guid.NewGuid();
+        using var templates=await SendAsync(api,HttpMethod.Get,listings,Owner);
+        var template=(await templates.Content.ReadFromJsonAsync<ListingEditTemplate[]>(Ct))!.Single(t=>t.Code=="S28");
+        var fields=new Dictionary<string,string>
+        {
+            ["description"]="固定价检测，维修人工及配件另行确认付款。",
+            ["scope"]="家用壁挂空调。检查排水、异响和制冷状态。",
+            ["region"]="城北片区（隔离）",
+            ["schedule"]="测试时段，联系后确认上门安排",
+            ["visit_fee"]="60",
+            ["delivery"]="本次上门结束交付检测结论及维修建议",
+            ["cancel"]="到场前取消按测试约定处理"
+        };
+        foreach (var field in template.Fields.Where(f=>f.Key.StartsWith("evidence_",StringComparison.Ordinal)))
+            fields[field.Key]=field.Options![0];
+        using var created=await SendAsync(api,HttpMethod.Put,$"{listings}/drafts/{draftKey:D}",Owner,
+            new SaveListingEditDraft(template.Code,template.Version,"空调上门检测",fields,0));
+        Assert.AreEqual(HttpStatusCode.OK,created.StatusCode,await created.Content.ReadAsStringAsync(Ct));
+        var saved=(await created.Content.ReadFromJsonAsync<ListingEditDraft>(Ct))!;
+        Assert.IsEmpty(saved.MissingFields);
+        var galleryPath=$"{listings}/galleries/draft/{draftKey:D}";
+        using var galleryReply=await SendAsync(api,HttpMethod.Get,galleryPath,Owner);
+        galleryReply.EnsureSuccessStatusCode();
+        var gallery=(await galleryReply.Content.ReadFromJsonAsync<ListingGallery>(Ct))!;
+        var sample=gallery.Samples.Single();
+        using var add=await SendAsync(api,HttpMethod.Post,$"{galleryPath}/samples/{sample.ImageKey:D}?revision={gallery.Revision}",Owner);
+        add.EnsureSuccessStatusCode();
+        var withSample=(await add.Content.ReadFromJsonAsync<ListingGallery>(Ct))!;
+        using var choose=await SendAsync(api,HttpMethod.Put,galleryPath,Owner,
+            new SaveListingGallery(withSample.Revision,[sample.ImageKey],sample.ImageKey));
+        choose.EnsureSuccessStatusCode();
+        var inspection=$"{root}/commerce/repair-inspection/{draftKey:D}";
+        var buyer=actors["customer"].Person;
+        using var disabled=await SendAsync(api,HttpMethod.Get,inspection,buyer);
+        Assert.AreEqual(HttpStatusCode.NotFound,disabled.StatusCode);
+        settings["LocalCommerce:RepairInspectionShopId"]="1";
+        settings["LocalCommerce:RepairInspectionDraftKey"]=draftKey.ToString("D");
+        using(var wrong=await SendAsync(api,HttpMethod.Get,$"{root}/commerce/repair-inspection/{Guid.NewGuid():D}",buyer))
+            Assert.AreEqual(HttpStatusCode.NotFound,wrong.StatusCode);
+        using(var tamper=await SendAsync(api,HttpMethod.Post,inspection+"/checkout",buyer,
+            new{requestId=Guid.NewGuid(),address="隔离地址",expectedTotal=1m,expectedRevision=saved.Revision}))
+            Assert.AreEqual(HttpStatusCode.Conflict,tamper.StatusCode,await tamper.Content.ReadAsStringAsync(Ct));
+
+        var artifacts=await RunCommerceBrowserAsync(api,actors,"appliance-inspection-live.cjs",new()
+        {
+            ["REPAIR_FIXTURE_INSPECTION_DRAFT"]=draftKey.ToString("D")
+        },listingWorkspace:true);
+        using var document=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(artifacts,"browser-orders.json"),Ct));
+        var main=document.RootElement.GetProperty("main").GetGuid();
+        var extra=document.RootElement.GetProperty("extra").GetGuid();
+        var rows=(await db.QueryAsync<InspectionPayment>("""
+            SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
+                a.Amount AS Earned,(SELECT string_agg(x.ProductName,E'\n' ORDER BY x.Id) FROM dbo.ShopOrderItem x WHERE x.ShopOrderId=o.Id) AS Lines
+            FROM dbo.ShopOrder o JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
+            JOIN dbo.AccountsReceivable a ON a.ShopOrderId=o.Id
+            WHERE o.ShopOrderKey IN (@main,@extra) AND o.DeliveryStatus=2
+            """,new{main,extra})).ToDictionary(row=>row.OrderKey);
+        Assert.HasCount(2,rows);
+        Assert.AreEqual(60m,rows[main].Paid);
+        Assert.AreEqual(140m,rows[extra].Paid);
+        Assert.AreEqual("上门检测费",rows[main].Lines);
+        Assert.AreEqual("维修人工（分钟）\n排水软管",rows[extra].Lines);
+        foreach(var payment in rows.Values)
+        {
+            Assert.AreEqual(0m,payment.Residual);
+            Assert.AreEqual(payment.Paid,payment.Earned);
+            await VerifyGatewayRefundAsync(gateway,payment.PaymentKey,payment.OrderKey,0m);
+        }
+        var state=await db.QuerySingleAsync<InspectionState>("""
+            SELECT b.State,b.RepairStartedAt,q.QuoteId,b.ChangeId,b.ReportId FROM dbo.RepairOrder b
+            JOIN dbo.ShopOrder o ON o.Id=b.OrderId JOIN dbo.RepairQuote q ON q.QuoteId=b.QuoteId
+            WHERE o.ShopOrderKey=@main AND q.InspectionDraftKey=@draftKey
+            """,new{main,draftKey});
+        Assert.AreEqual("Finished",state.State);
+        Assert.IsNotNull(state.RepairStartedAt);
+        var disputed=document.RootElement.GetProperty("disputed").GetGuid();
+        var refunded=await db.QuerySingleAsync<InspectionRefund>("""
+            SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,r.RefundKey,r.Amount,r.FundTransactionId,d.Id AS DisputeId
+            FROM dbo.ShopOrder o JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
+            JOIN dbo.ShopRefund r ON r.ShopOrderId=o.Id JOIN dbo.HostedOrderDispute d ON d.OrderId=o.Id
+            WHERE o.ShopOrderKey=@disputed AND o.PrepaidAmount=0
+            """,new{disputed});
+        Assert.AreEqual(60m,refunded.Amount);
+        Assert.AreEqual(document.RootElement.GetProperty("refund").GetGuid(),refunded.RefundKey);
+        Assert.AreEqual(document.RootElement.GetProperty("dispute").GetGuid(),refunded.DisputeId);
+        await VerifyGatewayRefundAsync(gateway,refunded.PaymentKey,disputed,60m);
+        await File.WriteAllTextAsync(Path.Combine(artifacts,"payment-receipts.json"),
+            JsonSerializer.Serialize(new{draftKey,state,main=rows[main],extra=rows[extra],refunded,disabled=404,wrongDraft=404,changedPrice=409},
+                new JsonSerializerOptions{WriteIndented=true}),Ct);
+    }
+
+    private sealed record InspectionPayment(Guid OrderKey,Guid PaymentKey,decimal Paid,decimal Residual,decimal Earned,string Lines);
+    private sealed record InspectionState(string State,DateTime? RepairStartedAt,Guid QuoteId,Guid ChangeId,Guid ReportId);
+    private sealed record InspectionRefund(Guid OrderKey,Guid PaymentKey,Guid RefundKey,decimal Amount,long FundTransactionId,Guid DisputeId);
 
     private sealed record RepairBrowserActor(Guid Person, string Token);
 
@@ -110,6 +221,8 @@ public sealed partial class ShopOperationsRouteTests
         webStart.Environment["REPAIR_FIXTURE_API"] = api.BaseAddress!.AbsoluteUri;
         webStart.Environment["REPAIR_FIXTURE_WEB"] = web.AbsoluteUri;
         webStart.Environment["REPAIR_FIXTURE_BOOTSTRAP"] = bootstrap;
+        if(inputs.TryGetValue("REPAIR_FIXTURE_INSPECTION_DRAFT",out var draft))
+            webStart.Environment["REPAIR_FIXTURE_INSPECTION_DRAFT"]=draft;
         if (listingWorkspace) webStart.Environment["LISTING_FIXTURE_WORKSPACE"] = "1";
         foreach (var actor in actors) webStart.Environment["REPAIR_FIXTURE_TOKEN_" + actor.Key] = actor.Value.Token;
         using var webProcess = Process.Start(webStart)!;

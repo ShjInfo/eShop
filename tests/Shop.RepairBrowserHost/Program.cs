@@ -28,6 +28,7 @@ builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
     ["ServiceAgreementPreview:ApplianceRepairEnabled"] = "true",
     ["ServiceAgreementPreview:ApplianceRepairOrdersEnabled"] = "true",
     ["ServiceAgreementPreview:ApplianceRepairShopId"] = "1",
+    ["ServiceAgreementPreview:ApplianceInspectionDraftKey"] = System.Environment.GetEnvironmentVariable("REPAIR_FIXTURE_INSPECTION_DRAFT"),
     ["ServiceAgreementPreview:HousingReferralEnabled"] = "true",
     ["ServiceAgreementPreview:HousingReferralOrdersEnabled"] = "true",
     ["ServiceAgreementPreview:HousingReferralShopId"] = "1"

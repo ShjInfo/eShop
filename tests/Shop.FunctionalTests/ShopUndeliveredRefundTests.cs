@@ -72,14 +72,14 @@ public sealed partial class ShopOperationsRouteTests
     [DataRow("S18")]
     public Task OccasionTradeChecksScheduleSubstitutionsAndOriginalRefund(string category)=>VerifyTradeAsync(category,0);
 
-    private Task VerifyTradeAsync(string scenario,int unitsPerPackage,bool applianceRepair=false,bool repairBrowser=false,bool housingBrowser=false) => WithShopsAsync(async fixture =>
+    private Task VerifyTradeAsync(string scenario,int unitsPerPackage,bool applianceRepair=false,bool repairBrowser=false,bool housingBrowser=false,bool inspectionBrowser=false) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
         var random = CommerceRandom(scenario);
         var executable = Environment.GetEnvironmentVariable("ESHOP_TEST_MOCKPAY_DLL");
         if (string.IsNullOrWhiteSpace(executable)) Assert.Inconclusive("Set ESHOP_TEST_MOCKPAY_DLL.");
         var serviceClock = scenario is "S02" or "S05" or "S06" or "S07" or "S08" or "S09" or "S10" or "S11" or "S12" or "S13" or "S14" or "S15" or "S16" or "S17" or "S18" ? new CleaningTestClock(DateTimeOffset.UtcNow) : null;
-        var actors = repairBrowser || housingBrowser ? NewRepairBrowserActors() : null;
+        var actors = repairBrowser || housingBrowser || inspectionBrowser ? NewRepairBrowserActors() : null;
         var referralClock = housingBrowser ? new HousingBrowserClock() : null;
         if (housingBrowser) actors!["landlord"] = new(Guid.NewGuid(), Guid.NewGuid().ToString("N"));
         await using var host = await OpenHostedAsync(fixture, loopback: true, timeProvider: (TimeProvider?)referralClock ?? serviceClock,
@@ -144,6 +144,7 @@ public sealed partial class ShopOperationsRouteTests
             if (actors is not null)
             {
                 if (referralClock is not null) await VerifyHousingFromBrowserAsync(api, db, gateway, actors, referralClock);
+                else if(inspectionBrowser) await VerifyInspectionFromBrowserAsync(api,db,gateway,actors,settings);
                 else await VerifyRepairFromBrowserAsync(api, db, gateway, actors);
                 return;
             }
@@ -458,7 +459,7 @@ public sealed partial class ShopOperationsRouteTests
                 await Task.Delay(100, Ct);
             }
         }
-    });
+    },reuseConnections:inspectionBrowser);
 
     private static decimal Money(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
 

@@ -22,10 +22,11 @@ internal sealed class ListingTemplateLibrary(IConfiguration configuration)
             .GetManifestResourceStream("PlatformAdmin.API.ListingLibrary.Schema.sql")!;
         using var reader = new StreamReader(stream);
         await db.ExecuteAsync(Command(await reader.ReadToEndAsync(ct), null, tx, ct));
-        if (await db.ExecuteScalarAsync<bool>(Command("SELECT EXISTS(SELECT 1 FROM dbo.ListingLibraryCategory)", null, tx, ct)))
-            return;
-        var order = 0;
-        foreach (var template in ListingTemplateCatalog.Templates)
+        var existing = (await db.QueryAsync<string>(Command("SELECT Code FROM dbo.ListingLibraryCategory",null,tx,ct))).ToHashSet(StringComparer.Ordinal);
+        var order = await db.ExecuteScalarAsync<int>(Command("SELECT coalesce(max(DisplayOrder),0) FROM dbo.ListingLibraryCategory",null,tx,ct));
+        var templates = existing.Count==0 ? ListingTemplateCatalog.Templates :
+            ListingTemplateCatalog.Templates.Where(t=>t.Code is "S28" or "S29" or "S30" or "S31" or "S32");
+        foreach (var template in templates.Where(t=>!existing.Contains(t.Code)))
         {
             await db.ExecuteAsync(Command("""
                 INSERT INTO dbo.ListingLibraryCategory(Code,Family,DisplayOrder) VALUES(@Code,@Code,@order)
@@ -41,8 +42,9 @@ internal sealed class ListingTemplateLibrary(IConfiguration configuration)
             }
             await RefreshDigestAsync(db, tx, template.Code, template.Version, ct);
         }
-        foreach (var template in ListingTemplateCatalog.HistoricalTemplates)
-            await InsertAsync(db, tx, template, Retired, ct);
+        if(existing.Count==0)
+            foreach (var template in ListingTemplateCatalog.HistoricalTemplates)
+                await InsertAsync(db, tx, template, Retired, ct);
     }
 
     public async Task<ListingEditTemplate[]> ActiveAsync(int shopId, CancellationToken ct)

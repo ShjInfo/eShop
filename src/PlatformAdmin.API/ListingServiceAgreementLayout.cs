@@ -52,6 +52,12 @@ internal static class ListingServiceAgreementLayout
                 ("monthly","月度履约核对","核对本期应巡检、实巡检及未完成项",["逐次巡检报告及维修明细，由双方核对"])],
             "S27"=>[Work("intake","接管或受托交接","核对对象、数量、初始状态和授权时限"),Work("review","中途记录核对","按约定间隔核对服务日期、已办事项、异常及处理经过"),
                 ("closure","交回、移交或终止","核对对象的状态、交回数量、确认天数与未完成事项",[Signed,PhotoAndSigned])],
+            "S28"=>[Work("arrival","上门检测","核对到场时间、设备型号和逐项检查结果"),
+                ("report","检测报告验收","核对故障、检测结果和建议，维修及配件另单确认",[Document])],
+            "S29"=>[Work("intake","逐件收取","核对编号、材质、数量及原状瑕疵"),Work("return","逐件交还","按原件编号验收洗护结果及缺漏")],
+            "S30"=>[("artwork","设计成果验收","核对尺寸、版数、格式、源文件和修改轮次",[Document])],
+            "S31"=>[Work("delivery","分批送餐","核对批次、送达时刻、实收份数和已确认的菜单变更")],
+            "S32"=>[Work("intake","宠物交接","核对宠物体型、原状态及基础项目"),Work("return","洗护及交还验收","核对已完成项目、确认过的加项和异常记录")],
             _=>throw new ArgumentOutOfRangeException(nameof(code))
         };
 

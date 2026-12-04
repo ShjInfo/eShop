@@ -1,0 +1,102 @@
+@page "/demo/appliance-inspection"
+@attribute [Authorize]
+@layout Layout.ServiceAgreementPreviewLayout
+@inject IConfiguration Configuration
+@inject IWebHostEnvironment Environment
+@inject WebStoreClient Store
+@inject NavigationManager Navigation
+@inject IHttpContextAccessor Http
+
+<PageTitle>固定价上门检测 | 街商汇</PageTitle>
+<main class="repair-preview">
+    @if (offer is { } current)
+    {
+        <p class="muted">隔离预览 · 固定价上门检测</p>
+        @if (View != "detail")
+        {
+            <h1>商汇商品列表</h1>
+            <div class="mall-results">
+                <div class="store-products">
+                    <MallProductCard Product="@(new WebMallProduct(0,0,current.Title,current.Fee,"CNY",false))"
+                                     Service="@(new MallServiceCardPresentation(PagePath+"?view=detail","/ 次上门检测","家电维修 · 固定价","仅含检测和报告\n维修人工、配件另行确认付款",Cover,"查看详情"))" />
+                </div>
+            </div>
+        }
+        else
+        {
+            <a href="@PagePath">返回商汇列表</a>
+            <h1>@current.Title</h1>
+            <div class="repair-columns repair-detail">
+                <section class="panel">
+                    <h2>固定检测费用</h2>
+                    <p><strong>¥@current.Fee.ToString("0.00")／次</strong>，只含上门检测和检测报告。</p>
+                    <p>@current.Scope</p>
+                    <p>上门范围　@current.Region</p>
+                    <p>预约安排　@current.Schedule</p>
+                    <p>交付　@current.Delivery</p>
+                    <p>需要维修时，商家另报人工和配件。客户确认并单独付款后，商家才能登记开工。</p>
+                    <EditForm Model="Input!" FormName="inspection-checkout" OnSubmit="CheckoutAsync">
+                        <input type="hidden" name="Input.RequestId" value="@Input!.RequestId" />
+                        <input type="hidden" name="Input.ExpectedTotal" value="@Input.ExpectedTotal.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                        <input type="hidden" name="Input.ExpectedRevision" value="@Input.ExpectedRevision" />
+                        <label>上门地址 <InputText @bind-Value="Input.Address" maxlength="300" required /></label>
+                        <button class="workspace-button primary" type="submit">仅下单上门检测</button>
+                    </EditForm>
+                </section>
+                <figure class="repair-photo"><img src="@Cover" alt="空调上门检测" /></figure>
+            </div>
+        }
+    }
+    @if (message is not null) { <p role="alert">@message</p> }
+</main>
+
+@code {
+    private const string PagePath="/demo/appliance-inspection";
+    private const string Cover=PagePath+"/cover";
+    [SupplyParameterFromQuery(Name="view")] public string? View { get; set; }
+    [SupplyParameterFromForm] private CheckoutForm? Input { get; set; }
+    private WebRepairInspection? offer;
+    private int shop;
+    private Guid draft;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        shop=Configuration.GetValue<int>("ServiceAgreementPreview:ApplianceRepairShopId");
+        draft=Configuration.GetValue<Guid>("ServiceAgreementPreview:ApplianceInspectionDraftKey");
+        if(!Environment.IsDevelopment() || shop<=0 || draft==Guid.Empty ||
+            !Configuration.GetValue<bool>("ServiceAgreementPreview:ApplianceRepairOrdersEnabled"))
+        {
+            if(Http.HttpContext?.Response is { HasStarted:false } response) response.StatusCode=404;
+            message="未开放固定价上门检测。";
+            return;
+        }
+        try
+        {
+            offer=await Store.RepairInspectionAsync(shop,draft);
+            Input??=new() { ExpectedTotal=offer.Fee,ExpectedRevision=offer.Revision };
+        }
+        catch(WebWorkspaceException error) { message=error.Message; }
+        catch(HttpRequestException) { message="检测服务暂不可用，请稍后再试。"; }
+    }
+
+    private async Task CheckoutAsync()
+    {
+        if(offer is null || Input is not { } input || input.RequestId==Guid.Empty) return;
+        try
+        {
+            var order=await Store.RepairCommandAsync<StoreOrder>(shop,$"commerce/repair-inspection/{draft:D}/checkout",input);
+            Navigation.NavigateTo($"/demo/appliance-repair/transaction?order={order.RequestId:D}");
+        }
+        catch(WebWorkspaceException error) { message=error.Message; }
+        catch(HttpRequestException) { message="暂无法下单，请稍后重试。"; }
+    }
+
+    public sealed class CheckoutForm
+    {
+        public Guid RequestId { get; set; }=Guid.NewGuid();
+        public string Address { get; set; }="";
+        public decimal ExpectedTotal { get; set; }
+        public long ExpectedRevision { get; set; }
+    }
+}

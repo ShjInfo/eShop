@@ -12,7 +12,7 @@
 
 <PageTitle>空调上门检修订单</PageTitle>
 <div class="repair-transaction">
-    <a href="@CatalogUrl">返回商汇列表</a>
+    <a href="@(Inspection ? "/demo/appliance-inspection" : CatalogUrl)">返回商汇列表</a>
     <h1>空调上门检修 · @DeskName</h1>
     @if (message is not null)
     {
@@ -68,15 +68,23 @@
                     }
                     @if (Desk == "merchant" && current.State == "Booked" && current.Main.Paid > 0)
                     {
-                        @Action("start", "确认到场并开工")
+                        @Action("start", Inspection ? "确认到场并开始检测" : "确认到场并开工")
                     }
                     <a class="workspace-button" href="@CurrentUrl">刷新订单状态</a>
                 </section>
                 <section class="workspace-panel">
-                    <h2>现场配件加项</h2>
+                    <h2>@(Inspection ? "维修及配件加项" : "现场配件加项")</h2>
                     @if (current.Change is { } change)
                     {
-                        <p>@current.Quote.PartName · @Money(current.Quote.PartPrice)／件 × @change.PartCount 件 · @Money(change.Total)</p>
+                        @if (change.LaborMinutes > 0)
+                        {
+                            <p>维修人工 · @Money(change.LaborRate)／分钟 × @change.LaborMinutes 分钟</p>
+                        }
+                        @if (change.PartCount > 0)
+                        {
+                            <p>@change.PartName · @Money(change.PartPrice)／件 × @change.PartCount 件</p>
+                        }
+                        <p>加项应付 @Money(change.Total)</p>
                         <p>@change.Note</p>
                         @if (current.Extra is { } extra)
                         {
@@ -90,6 +98,14 @@
                             {
                                 <p>客户已确认，待付款。付款前不可施工或计费。</p>
                                 @if (Desk == "customer") { @Action("pay-extra", "支付加项") }
+                            }
+                            @if (Inspection && current.RepairStarted)
+                            {
+                                <p>维修已登记开工。</p>
+                            }
+                            else if (Inspection && Desk == "merchant" && extra.Paid > 0 && current.State == "Working" && current.Dispute is null)
+                            {
+                                @Action("start-repair", "确认开始维修施工")
                             }
                         }
                         else
@@ -105,6 +121,13 @@
                     else if (Desk == "merchant" && current.State == "Working" && current.Dispute is null)
                     {
                         <label>新增配件件数 <InputNumber @bind-Value="Input.AddedParts" /></label>
+                        @if (Inspection)
+                        {
+                            <label>维修人工分钟 <InputNumber @bind-Value="Input.AddedLaborMinutes" /></label>
+                            <label>每分钟人工费 <InputNumber @bind-Value="Input.AddedLaborRate" /></label>
+                            <label>配件名称 <InputText @bind-Value="Input.AddedPartName" maxlength="100" /></label>
+                            <label>每件配件费 <InputNumber @bind-Value="Input.AddedPartPrice" /></label>
+                        }
                         <label>加项原因 <InputTextArea @bind-Value="Input.ChangeNote" maxlength="500" /></label>
                         @Action("propose", "提交加项报价")
                     }
@@ -131,7 +154,7 @@
                     else if (Desk == "merchant" && current.State == "Working")
                     {
                         @QuantityFields
-                        <label>试机及交付记录 <InputTextArea @bind-Value="Input.Statement" maxlength="1000" /></label>
+                        <label>@(Inspection ? "检测及交付记录" : "试机及交付记录") <InputTextArea @bind-Value="Input.Statement" maxlength="1000" /></label>
                         @Action("report", "提交试机报告")
                     }
                     else
@@ -185,6 +208,7 @@
     private decimal paymentAmount;
     private WebRepairQuote? quote;
     private WebRepairOrder? order;
+    private bool Inspection => order?.Quote.InspectionDraftKey is not null;
     private string Desk => RequestedDesk is "merchant" or "reviewer" ? RequestedDesk : "customer";
     private string DeskName => Desk switch { "merchant" => "商家", "reviewer" => "平台复核员", _ => "客户" };
     private string CatalogUrl => "/demo/appliance-repair" + (QuoteKey is { } key ? $"?quote={key:D}" : "");
@@ -234,7 +258,7 @@
                 _ => $"commerce/orders/{key}/dispute"
             };
             var customerPath = $"commerce/repair-orders/{key}";
-            var quantities = new WebRepairQuantities(input.VisitDone, input.LaborMinutes, input.PartsUsed, input.ExtraPartsUsed);
+            var quantities = new WebRepairQuantities(input.VisitDone, input.LaborMinutes, input.PartsUsed, input.ExtraPartsUsed,input.ExtraLaborMinutes);
             switch (Desk, input.Action)
             {
                 case ("customer", "pay-main"):
@@ -258,8 +282,13 @@
                 case ("merchant", "start"):
                     await PostAsync(merchantPath + "/start");
                     break;
+                case ("merchant", "start-repair") when Inspection:
+                    await PostAsync(merchantPath + "/start-repair");
+                    break;
                 case ("merchant", "propose"):
-                    await PostAsync(merchantPath + "/change", new { partCount = input.AddedParts, note = input.ChangeNote });
+                    await PostAsync(merchantPath + "/change", new { partCount = input.AddedParts, note = input.ChangeNote,
+                        laborMinutes = input.AddedLaborMinutes, laborRate = input.AddedLaborRate,
+                        partName = input.AddedPartName, partPrice = input.AddedPartPrice });
                     break;
                 case ("merchant", "report"):
                     await PostAsync(merchantPath + "/report", new { quantities, note = input.Statement });
@@ -324,16 +353,23 @@
     private RenderFragment Action(string action, string title) => @<button class="workspace-button" type="submit" name="Input.Action" value="@action">@title</button>;
 
     private RenderFragment QuantityFields => @<div class="quantity-fields">
-        <label><InputCheckbox @bind-Value="Input!.VisitDone" /> 确认已到场</label>
-        <label>实际人工分钟 <InputNumber @bind-Value="Input!.LaborMinutes" /></label>
-        <label>原单用件数 <InputNumber @bind-Value="Input!.PartsUsed" /></label>
+        <label><InputCheckbox @bind-Value="Input!.VisitDone" /> @(Inspection ? "确认检测已完成" : "确认已到场")</label>
+        @if (Inspection)
+        {
+            <label>加项实际人工分钟 <InputNumber @bind-Value="Input!.ExtraLaborMinutes" /></label>
+        }
+        else
+        {
+            <label>实际人工分钟 <InputNumber @bind-Value="Input!.LaborMinutes" /></label>
+            <label>原单用件数 <InputNumber @bind-Value="Input!.PartsUsed" /></label>
+        }
         <label>加项用件数 <InputNumber @bind-Value="Input!.ExtraPartsUsed" /></label>
     </div>;
 
     private static string Invariant(decimal value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
     private static string Money(decimal value) => $"¥{value:0.00}";
     private static string Format(WebRepairQuantities value) =>
-        $"{(value.VisitDone ? "已到场" : "未到场")}，人工 {value.LaborMinutes} 分钟，原单 {value.PartsUsed} 件，加项 {value.ExtraPartsUsed} 件";
+        $"{(value.VisitDone ? "已到场" : "未到场")}，人工 {value.LaborMinutes+value.ExtraLaborMinutes} 分钟，原单 {value.PartsUsed} 件，加项 {value.ExtraPartsUsed} 件";
     private static string Status(WebRepairOrder order) => order.Dispute?.State switch
     {
         "open" => "争议处理中", "awaiting-refund" => "复核已完成，待核对退款", "closed" => "争议已关闭",
@@ -350,11 +386,16 @@
         public string? Action { get; set; }
         public decimal ExpectedTotal { get; set; }
         public int AddedParts { get; set; } = 1;
+        public int AddedLaborMinutes { get; set; }
+        public decimal AddedLaborRate { get; set; }
+        public string? AddedPartName { get; set; }
+        public decimal AddedPartPrice { get; set; }
         public string? ChangeNote { get; set; }
         public string? Statement { get; set; }
         public bool VisitDone { get; set; } = true;
         public int LaborMinutes { get; set; }
         public int PartsUsed { get; set; }
         public int ExtraPartsUsed { get; set; }
+        public int ExtraLaborMinutes { get; set; }
     }
 }

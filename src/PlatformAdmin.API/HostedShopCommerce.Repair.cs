@@ -10,23 +10,23 @@ namespace eShop.PlatformAdmin.API;
 internal sealed record RepairQuoteInput(Guid QuoteId,Guid Buyer,string Address,string WorkScope,decimal VisitFee,
     decimal LaborRate,int LaborMinutes,string PartName,decimal PartPrice,int PartCount);
 internal sealed record RepairQuote(Guid QuoteId,string Address,string WorkScope,decimal VisitFee,decimal LaborRate,
-    int LaborMinutes,string PartName,decimal PartPrice,int PartCount,decimal Total);
-internal sealed record RepairChangeInput(int PartCount,string Note);
-internal sealed record RepairChange(Guid ChangeId,int PartCount,string Note,decimal Total);
+    int LaborMinutes,string PartName,decimal PartPrice,int PartCount,decimal Total,Guid? InspectionDraftKey);
+internal sealed record RepairChangeInput(int PartCount,string Note,int LaborMinutes=0,decimal LaborRate=0,string? PartName=null,decimal PartPrice=0);
+internal sealed record RepairChange(Guid ChangeId,int PartCount,string Note,decimal Total,int LaborMinutes,decimal LaborRate,string PartName,decimal PartPrice);
 internal sealed record RepairCheckout(Guid RequestId,decimal ExpectedTotal);
 internal sealed record RepairChangeCheckout(Guid RequestId,Guid ChangeId,decimal ExpectedTotal);
-internal sealed record RepairQuantities(bool VisitDone,int LaborMinutes,int PartsUsed,int ExtraPartsUsed);
+internal sealed record RepairQuantities(bool VisitDone,int LaborMinutes,int PartsUsed,int ExtraPartsUsed,int ExtraLaborMinutes=0);
 internal sealed record RepairReportInput(RepairQuantities Quantities,string Note);
 internal sealed record RepairReport(Guid ReportId,RepairQuantities Quantities,string Note);
 internal sealed record RepairResolution(RepairQuantities Accepted,string Reason);
 internal sealed record RepairAdjustment(Guid RefundKey,decimal Amount,RepairQuantities Accepted,HostedShopCommerce.ServiceRefundPart[] Refunds);
 internal sealed record RepairPaymentView(Guid OrderKey, decimal Paid, decimal Prepaid, decimal Refunded, Guid? RefundKey);
 internal sealed record RepairOrderView(string State, RepairQuote Quote, RepairPaymentView Main, RepairChange? Change,
-    RepairPaymentView? Extra, RepairReport? Report, RepairQuantities? Accepted, HostedDisputeView? Dispute);
+    RepairPaymentView? Extra, RepairReport? Report, RepairQuantities? Accepted, HostedDisputeView? Dispute,bool RepairStarted);
 
 public sealed partial class HostedShopCommerce
 {
-    private const string RepairQuoteColumns="QuoteId,Address,WorkScope,VisitFee,LaborRate,LaborMinutes,PartName,PartPrice,PartCount,Total";
+    private const string RepairQuoteColumns="QuoteId,Address,WorkScope,VisitFee,LaborRate,LaborMinutes,PartName,PartPrice,PartCount,Total,InspectionDraftKey";
 
     internal async Task<RepairQuote> PublishRepairQuoteAsync(RepairQuoteInput input,Guid actor,CancellationToken ct)
     {
@@ -63,7 +63,8 @@ public sealed partial class HostedShopCommerce
         await using var db = await OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         var order = await db.QuerySingleOrDefaultAsync<RepairReadRow>(new CommandDefinition("""
-            SELECT b.QuoteId, b.State, b.ChangeId, b.ChangeParts, b.ChangeNote, b.Report::text AS Report,
+            SELECT b.QuoteId, b.State, b.ChangeId, b.ChangeParts, b.ChangeNote, b.ChangeLaborMinutes, b.ChangeLaborRate,
+                b.ChangePartName, b.ChangePartPrice, b.RepairStartedAt IS NOT NULL AS RepairStarted, b.Report::text AS Report,
                 b.Accepted::text AS Accepted, o.ConfirmedPaidAmount AS Paid, o.PrepaidAmount AS Prepaid,
                 o.RefundedAmount AS Refunded, original.RefundKey, x.ShopOrderKey AS ExtraKey,
                 x.ConfirmedPaidAmount AS ExtraPaid, x.PrepaidAmount AS ExtraPrepaid,
@@ -80,7 +81,8 @@ public sealed partial class HostedShopCommerce
             SELECT {RepairQuoteColumns} FROM dbo.RepairQuote WHERE QuoteId=@QuoteId
             """, new { order.QuoteId }, tx, cancellationToken: ct));
         var change = order.ChangeId is { } id && order.ChangeParts is { } count
-            ? new RepairChange(id, count, order.ChangeNote!, quote.PartPrice * count) : null;
+            ? BuildRepairChange(id,count,order.ChangeNote!,order.ChangeLaborMinutes,order.ChangeLaborRate,
+                order.ChangePartName??quote.PartName,order.ChangePartPrice??quote.PartPrice) : null;
         var extra = order.ExtraKey is { } extraKey
             ? new RepairPaymentView(extraKey, order.ExtraPaid ?? 0, order.ExtraPrepaid ?? 0, order.ExtraRefunded ?? 0,
                 order.ExtraRefundKey) : null;
@@ -88,10 +90,11 @@ public sealed partial class HostedShopCommerce
         await tx.CommitAsync(ct);
         return new(order.State, quote, new(orderKey, order.Paid, order.Prepaid, order.Refunded, order.RefundKey),
             change, extra, order.Report is { } report ? JsonSerializer.Deserialize<RepairReport>(report) : null,
-            order.Accepted is { } accepted ? JsonSerializer.Deserialize<RepairQuantities>(accepted) : null, dispute);
+            order.Accepted is { } accepted ? JsonSerializer.Deserialize<RepairQuantities>(accepted) : null, dispute,order.RepairStarted);
     }
 
     private sealed record RepairReadRow(Guid QuoteId, string State, Guid? ChangeId, int? ChangeParts, string? ChangeNote,
+        int ChangeLaborMinutes,decimal ChangeLaborRate,string? ChangePartName,decimal? ChangePartPrice,bool RepairStarted,
         string? Report, string? Accepted, decimal Paid, decimal Prepaid, decimal Refunded, Guid? RefundKey,
         Guid? ExtraKey, decimal? ExtraPaid, decimal? ExtraPrepaid, decimal? ExtraRefunded, Guid? ExtraRefundKey);
 
@@ -109,15 +112,7 @@ public sealed partial class HostedShopCommerce
             if(quote.Total!=input.ExpectedTotal || await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
                 SELECT EXISTS(SELECT 1 FROM dbo.RepairOrder WHERE QuoteId=@quoteId)
                 """,new{quoteId},tx,cancellationToken:ct))) throw RepairState("请核对成交报价及金额。");
-            var id=await InsertStocklessOrderHeaderAsync(db,tx,input.RequestId,subject,buyer,quote.Total,hash,ct);
-            var keys=await db.QuerySingleAsync<RepairItemKeys>(new CommandDefinition("""
-                INSERT INTO dbo.RepairOrder(OrderId,QuoteId) VALUES(@id,@quoteId)
-                RETURNING VisitItemKey,LaborItemKey,PartItemKey
-                """,new{id,quoteId},tx,cancellationToken:ct));
-            await InsertRepairItemAsync(db,tx,id,keys.VisitItemKey,"上门费",1,quote.VisitFee,ct);
-            await InsertRepairItemAsync(db,tx,id,keys.LaborItemKey,"安装人工（分钟）",quote.LaborMinutes,quote.LaborRate,ct);
-            if(quote.PartCount>0) await InsertRepairItemAsync(db,tx,id,keys.PartItemKey,quote.PartName,quote.PartCount,quote.PartPrice,ct);
-            await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",input.RequestId,"RepairCheckout",buyer,null,new{quoteId,quote.Total},ct);
+            await BookRepairAsync(db,tx,quote,buyer,subject,input.RequestId,hash,ct);
         }
         var order=await ReadOrderAsync(db,tx,subject,input.RequestId,ct);
         await tx.CommitAsync(ct);
@@ -140,15 +135,24 @@ public sealed partial class HostedShopCommerce
     internal async Task<RepairChange> ProposeRepairChangeAsync(Guid orderId,Guid actor,RepairChangeInput input,CancellationToken ct)
     {
         var note=CleaningText(input.Note,500);
-        if(input.PartCount is <1 or >100) throw new ShopRegistrationException("请填写有效的配件数量。",400);
         await using var db=await OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
         var order=await LockRepairAsync(db,tx,orderId,ct);
         if(order.State!="Working" || order.Disputed || order.ChangeId.HasValue) throw RepairState();
-        var change=new RepairChange(Guid.NewGuid(),input.PartCount,note,input.PartCount*order.PartPrice);
+        var inspection=order.InspectionDraftKey.HasValue;
+        if(input.PartCount is <0 or >100 || input.LaborMinutes is <0 or >480
+            || (input.PartCount==0 && input.LaborMinutes==0)
+            || (inspection && ((input.LaborMinutes>0 ? !RepairRate(input.LaborRate) : input.LaborRate!=0)
+                || (input.PartCount>0 ? !RepairRate(input.PartPrice) : input.PartPrice!=0)))
+            || (!inspection && (input.LaborMinutes!=0 || input.LaborRate!=0 || input.PartName is not null || input.PartPrice!=0)))
+            throw new ShopRegistrationException("请核对加项人工、配件数量和分项价格。",400);
+        var partName=inspection && input.PartCount>0 ? CleaningText(input.PartName??"",100) : order.PartName;
+        var change=BuildRepairChange(Guid.NewGuid(),input.PartCount,note,input.LaborMinutes,input.LaborRate,
+            partName,inspection?input.PartPrice:order.PartPrice);
         await db.ExecuteAsync(new CommandDefinition("""
-            UPDATE dbo.RepairOrder SET ChangeId=@ChangeId,ChangeParts=@PartCount,ChangeNote=@Note WHERE OrderId=@Id
-            """,new{order.Id,change.ChangeId,change.PartCount,change.Note},tx,cancellationToken:ct));
+            UPDATE dbo.RepairOrder SET ChangeId=@ChangeId,ChangeParts=@PartCount,ChangeNote=@Note,
+                ChangeLaborMinutes=@LaborMinutes,ChangeLaborRate=@LaborRate,ChangePartName=@PartName,ChangePartPrice=@PartPrice WHERE OrderId=@Id
+            """,new{order.Id,change.ChangeId,change.PartCount,change.Note,change.LaborMinutes,change.LaborRate,change.PartName,change.PartPrice},tx,cancellationToken:ct));
         await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",orderId,"RepairChangeOffer",actor,null,change,ct);
         await tx.CommitAsync(ct);
         return change;
@@ -158,7 +162,10 @@ public sealed partial class HostedShopCommerce
     {
         await using var db=await OpenAsync(ct);
         return await db.QuerySingleOrDefaultAsync<RepairChange>(new CommandDefinition("""
-            SELECT b.ChangeId,b.ChangeParts AS PartCount,b.ChangeNote AS Note,b.ChangeParts*q.PartPrice AS Total
+            SELECT b.ChangeId,b.ChangeParts AS PartCount,b.ChangeNote AS Note,
+                b.ChangeParts*coalesce(b.ChangePartPrice,q.PartPrice)+b.ChangeLaborMinutes*b.ChangeLaborRate AS Total,
+                b.ChangeLaborMinutes AS LaborMinutes,b.ChangeLaborRate AS LaborRate,
+                coalesce(b.ChangePartName,q.PartName) AS PartName,coalesce(b.ChangePartPrice,q.PartPrice) AS PartPrice
             FROM dbo.RepairOrder b JOIN dbo.ShopOrder o ON o.Id=b.OrderId JOIN dbo.RepairQuote q ON q.QuoteId=b.QuoteId
             WHERE o.ShopOrderKey=@orderId AND o.GlobalPersonId=@buyer AND b.ChangeId IS NOT NULL
             """,new{orderId,buyer},cancellationToken:ct));
@@ -175,9 +182,12 @@ public sealed partial class HostedShopCommerce
             var order=await LockRepairAsync(db,tx,orderId,ct);
             if(order.Buyer!=buyer) throw RepairMissing();
             if(order.State!="Working" || order.Disputed || order.ChangeOrderId.HasValue || order.ChangeId!=input.ChangeId
-                || input.ExpectedTotal!=order.ChangeParts*order.PartPrice) throw RepairState("请核对客户确认的配件和加项金额。");
+                || input.ExpectedTotal!=order.ChangeTotal) throw RepairState("请核对客户确认的配件和加项金额。");
             var id=await InsertStocklessOrderHeaderAsync(db,tx,input.RequestId,subject,buyer,input.ExpectedTotal,hash,ct);
-            await InsertRepairItemAsync(db,tx,id,order.PartItemKey,order.PartName,order.ChangeParts,order.PartPrice,ct);
+            if(order.ChangeLaborMinutes>0)
+                await InsertRepairItemAsync(db,tx,id,order.LaborItemKey,"维修人工（分钟）",order.ChangeLaborMinutes,order.ChangeLaborRate,ct);
+            if(order.ChangeParts>0)
+                await InsertRepairItemAsync(db,tx,id,order.PartItemKey,order.ChangePartName,order.ChangeParts,order.ChangePartPrice,ct);
             await db.ExecuteAsync(new CommandDefinition("UPDATE dbo.RepairOrder SET ChangeOrderId=@id WHERE OrderId=@baseId",
                 new{id,baseId=order.Id},tx,cancellationToken:ct));
             await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",input.RequestId,"RepairChangeCheckout",buyer,null,
@@ -201,7 +211,9 @@ public sealed partial class HostedShopCommerce
                 WHERE Id=@child AND OrderStatus=1 AND PaymentStatus=0
                 """,new{child},tx,cancellationToken:ct));
         var paid=await RepairExtraPaidAsync(db,tx,order,ct);
-        var purchased=new RepairQuantities(true,order.LaborMinutes,order.PartCount,paid?order.ChangeParts:0);
+        var canReportExtra=paid && (!order.InspectionDraftKey.HasValue || order.RepairStarted);
+        var purchased=new RepairQuantities(true,order.LaborMinutes,order.PartCount,canReportExtra?order.ChangeParts:0,
+            canReportExtra?order.ChangeLaborMinutes:0);
         RequireRepairQuantities(input.Quantities,purchased);
         var report=new RepairReport(Guid.NewGuid(),input.Quantities,note);
         await db.ExecuteAsync(new CommandDefinition("""
@@ -231,7 +243,7 @@ public sealed partial class HostedShopCommerce
         var paid=await RepairExtraPaidAsync(db,tx,order,ct);
         var reported=RepairRecorded(order);
         if(order.State!="Reported" || order.Disputed || reported.ReportId!=reportId
-            || reported.Quantities!=new RepairQuantities(true,order.LaborMinutes,order.PartCount,paid?order.ChangeParts:0))
+            || reported.Quantities!=new RepairQuantities(true,order.LaborMinutes,order.PartCount,paid?order.ChangeParts:0,paid?order.ChangeLaborMinutes:0))
             throw RepairState("请核对各项履约量，存在差额时请提交争议。");
         await SettleRepairAsync(db,tx,order,orderId,reported.Quantities,paid,null,buyer,ct);
         await db.ExecuteAsync(new CommandDefinition("""
@@ -288,21 +300,24 @@ public sealed partial class HostedShopCommerce
     {
         var earned=(q.VisitDone?order.VisitFee:0)+q.LaborMinutes*order.LaborRate+q.PartsUsed*order.PartPrice;
         var refund=await PostRepairPaymentAsync(db,tx,order.Id,key,order.Id,disputeId,order.Total-earned,
-            [(order.VisitItemKey,q.VisitDone?1:0),(order.LaborItemKey,q.LaborMinutes),(order.PartItemKey,q.PartsUsed)],actor,ct);
+            [(order.VisitItemKey,q.VisitDone?1:0),(order.LaborItemKey,q.LaborMinutes),(order.PartItemKey,q.PartsUsed)],
+            order.InspectionDraftKey.HasValue?"上门检测验收":"上门安装验收",actor,ct);
         if(paid)
             refund+=await PostRepairPaymentAsync(db,tx,order.ChangeOrderId!.Value,order.ChangeOrderKey!.Value,order.Id,disputeId,
-                (order.ChangeParts-q.ExtraPartsUsed)*order.PartPrice,[(order.PartItemKey,q.ExtraPartsUsed)],actor,ct);
+                (order.ChangeParts-q.ExtraPartsUsed)*order.ChangePartPrice+(order.ChangeLaborMinutes-q.ExtraLaborMinutes)*order.ChangeLaborRate,
+                [(order.PartItemKey,q.ExtraPartsUsed),(order.LaborItemKey,q.ExtraLaborMinutes)],
+                order.InspectionDraftKey.HasValue?"维修加项验收":"上门安装验收",actor,ct);
         return refund;
     }
 
     private static async Task<decimal> PostRepairPaymentAsync(NpgsqlConnection db,NpgsqlTransaction tx,long id,Guid orderKey,
-        long bookingId,Guid? disputeId,decimal refund,(Guid Key,int Quantity)[] accepted,Guid actor,CancellationToken ct)
+        long bookingId,Guid? disputeId,decimal refund,(Guid Key,int Quantity)[] accepted,string description,Guid actor,CancellationToken ct)
     {
         var items=(await db.QueryAsync<RepairSaleLine>(new CommandDefinition("""
             SELECT Id,ProductKey FROM dbo.ShopOrderItem WHERE ShopOrderId=@id AND NOT TrackInventorySnapshot
             """,new{id},tx,cancellationToken:ct))).ToDictionary(l=>l.ProductKey,l=>l.Id);
         var lines=accepted.Where(l=>l.Quantity>0).Select(l=>new ShopSalesDeliveryRequestLine(items[l.Key],l.Quantity)).ToArray();
-        if(lines.Length>0) await ShopSales.PostStocklessItemsAsync(db,tx,id,orderKey,lines,"上门安装验收",refund==0,actor,ct);
+        if(lines.Length>0) await ShopSales.PostStocklessItemsAsync(db,tx,id,orderKey,lines,description,refund==0,actor,ct);
         if(refund==0) return 0;
         if(disputeId is null) throw RepairState();
         var key=Guid.NewGuid();
@@ -359,7 +374,9 @@ public sealed partial class HostedShopCommerce
             SELECT o.Id,o.GlobalPersonId AS Buyer,b.QuoteId,b.State,b.VisitItemKey,b.LaborItemKey,b.PartItemKey,
                 q.VisitFee,q.LaborRate,q.LaborMinutes,q.PartName,q.PartPrice,q.PartCount,q.Total,b.ChangeId,
                 coalesce(b.ChangeParts,0) AS ChangeParts,b.ChangeOrderId,x.ShopOrderKey AS ChangeOrderKey,b.Report::text AS Report,
-                EXISTS(SELECT 1 FROM dbo.HostedOrderDispute d WHERE d.OrderId=o.Id) AS Disputed
+                EXISTS(SELECT 1 FROM dbo.HostedOrderDispute d WHERE d.OrderId=o.Id) AS Disputed,q.InspectionDraftKey,
+                b.ChangeLaborMinutes,b.ChangeLaborRate,coalesce(b.ChangePartName,q.PartName) AS ChangePartName,
+                coalesce(b.ChangePartPrice,q.PartPrice) AS ChangePartPrice,b.RepairStartedAt IS NOT NULL AS RepairStarted
             FROM dbo.RepairOrder b JOIN dbo.RepairQuote q ON q.QuoteId=b.QuoteId JOIN dbo.ShopOrder o ON o.Id=b.OrderId
             LEFT JOIN dbo.ShopOrder x ON x.Id=b.ChangeOrderId WHERE o.Id=@Id AND o.OrderStatus=2 AND o.PaymentStatus=2
                 AND o.ConfirmedPaidAmount=o.PayableAmount AND o.RefundedAmount=0
@@ -370,7 +387,7 @@ public sealed partial class HostedShopCommerce
         order.ChangeOrderId is {} child && await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT PaymentStatus=2 AND OrderStatus=2 AND ConfirmedPaidAmount=@total AND RefundedAmount=0
             FROM dbo.ShopOrder WHERE Id=@child FOR UPDATE
-            """,new{child,total=order.ChangeParts*order.PartPrice},tx,cancellationToken:ct));
+            """,new{child,total=order.ChangeTotal},tx,cancellationToken:ct));
 
     private static Task InsertRepairItemAsync(NpgsqlConnection db,NpgsqlTransaction tx,long id,Guid key,string name,int count,decimal rate,CancellationToken ct) =>
         db.ExecuteAsync(new CommandDefinition("""
@@ -382,7 +399,8 @@ public sealed partial class HostedShopCommerce
     {
         if(value is null || (value.VisitDone && !limit.VisitDone) || value.LaborMinutes<0 || value.LaborMinutes>limit.LaborMinutes
             || value.PartsUsed<0 || value.PartsUsed>limit.PartsUsed || value.ExtraPartsUsed<0 || value.ExtraPartsUsed>limit.ExtraPartsUsed
-            || (!value.VisitDone && (value.LaborMinutes>0 || value.PartsUsed>0 || value.ExtraPartsUsed>0)))
+            || value.ExtraLaborMinutes<0 || value.ExtraLaborMinutes>limit.ExtraLaborMinutes
+            || (!value.VisitDone && (value.LaborMinutes>0 || value.PartsUsed>0 || value.ExtraPartsUsed>0 || value.ExtraLaborMinutes>0)))
             throw RepairState("履约数量超过已付款确认的明细，或与上门记录不一致。");
     }
 
@@ -396,5 +414,9 @@ public sealed partial class HostedShopCommerce
     private sealed record RepairSaleLine(long Id,Guid ProductKey);
     private sealed record LockedRepair(long Id,Guid Buyer,Guid QuoteId,string State,Guid VisitItemKey,Guid LaborItemKey,Guid PartItemKey,
         decimal VisitFee,decimal LaborRate,int LaborMinutes,string PartName,decimal PartPrice,int PartCount,decimal Total,Guid? ChangeId,
-        int ChangeParts,long? ChangeOrderId,Guid? ChangeOrderKey,string? Report,bool Disputed);
+        int ChangeParts,long? ChangeOrderId,Guid? ChangeOrderKey,string? Report,bool Disputed,Guid? InspectionDraftKey,
+        int ChangeLaborMinutes,decimal ChangeLaborRate,string ChangePartName,decimal ChangePartPrice,bool RepairStarted)
+    {
+        public decimal ChangeTotal=>ChangeParts*ChangePartPrice+ChangeLaborMinutes*ChangeLaborRate;
+    }
 }
