@@ -20,9 +20,9 @@ internal sealed record OccasionCareAccessView(string VisitAddress,Guid KeyHandof
 
 public sealed partial class HostedShopCommerce
 {
-    internal static bool IsSampleService(string category)=>category is "S19" or "S20" or "S21" or "S22" or "S23" or "S29" or "S30" or "S31" or "S32";
+    internal static bool IsSampleService(string category)=>category is "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S29" or "S30" or "S31" or "S32";
     private static bool DirectSample(string category)=>category is "S29" or "S32";
-    private static bool SettlesSampleLines(string category)=>category is "S21" or "S23" || AllowsSampleSupplement(category);
+    private static bool SettlesSampleLines(string category)=>category is "S21" or "S23" or "S24" || AllowsSampleSupplement(category);
     private static bool AllowsSampleSupplement(string category)=>category is "S19" or "S20" || DirectSample(category);
 
     internal async Task<OccasionCareAccessView> ReadCareVisitAccessAsync(Guid key,Guid lineKey,Guid actor,DateTimeOffset now,CancellationToken ct)
@@ -197,9 +197,9 @@ public sealed partial class HostedShopCommerce
         if(careVisitOnly && order.Category!="S21") throw OccasionMissing();
         if(now.UtcDateTime>order.DueAt || order.Category is "S20" or "S32" && now.UtcDateTime<line.StartsAt)
             throw OccasionConflict("当前时间与约定交接档期不符。");
-        if(order.Category=="S21" && (now.UtcDateTime<line.StartsAt || now.UtcDateTime>=line.EndsAt))
+        if(order.Category is "S21" or "S24" && (now.UtcDateTime<line.StartsAt || now.UtcDateTime>=line.EndsAt))
             throw OccasionConflict("到访签到须在本次预约时段内登记。");
-        if(order.Category=="S21")
+        if(order.Category is "S21" or "S24")
             await RequireCrewWorkerAsync(db,tx,actor,await CrewOwnerAsync(db,tx,ct),ct);
         var count=await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO dbo.OccasionServiceHandoff(OrderItemId,HandoffKey,Label,ConditionNote,HandoffAt)
@@ -234,7 +234,7 @@ public sealed partial class HostedShopCommerce
         var (order,line)=await LockSampleLineAsync(db,tx,key,lineKey,buyer,seller:false,ct);
         if(order.Category=="S20" && now.UtcDateTime>order.DueAt)
             throw OccasionConflict("本单委托履约期限已过。");
-        if(order.Category=="S21" && now.UtcDateTime>=line.EndsAt)
+        if(order.Category is "S21" or "S24" && now.UtcDateTime>=line.EndsAt)
             throw OccasionConflict("本次到访已超过约定时段。");
         var changed=await db.ExecuteAsync(new CommandDefinition("""
             UPDATE dbo.OccasionServiceHandoff SET ConfirmedAt=clock_timestamp()
@@ -258,9 +258,9 @@ public sealed partial class HostedShopCommerce
         if(careVisitOnly && order.Category!="S21") throw OccasionMissing();
         if(order.Category=="S20" && now.UtcDateTime>order.DueAt)
             throw OccasionConflict("本单委托履约期限已过。");
-        if(order.Category=="S21" && now.UtcDateTime>=line.EndsAt)
+        if(order.Category is "S21" or "S24" && now.UtcDateTime>=line.EndsAt)
             throw OccasionConflict("本次到访已超过约定时段。");
-        if(order.Category=="S21")
+        if(order.Category is "S21" or "S24")
             await RequireCrewWorkerAsync(db,tx,actor,await CrewOwnerAsync(db,tx,ct),ct);
         var supplement=await ReadSampleSupplementAsync(db,tx,line.OrderItemId,ct);
         if(supplement is not null && (supplement.Paid!=supplement.Total || supplement.Total is null || supplement.Refunded!=0))

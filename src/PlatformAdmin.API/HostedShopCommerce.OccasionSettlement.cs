@@ -26,8 +26,13 @@ public sealed partial class HostedShopCommerce
             var retain=accepted;
             if(review is null)
             {
+                var unusedGardenVisits=order.Category=="S24" && now.UtcDateTime>=order.DueAt
+                    && !await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                        SELECT EXISTS(SELECT 1 FROM dbo.OccasionOrderLine l JOIN dbo.OccasionServiceHandoff h ON h.OrderItemId=l.OrderItemId
+                        WHERE l.OrderId=@Id AND l.AcceptedAt IS NULL)
+                        """,new{order.Id},tx,cancellationToken:ct));
                 if(await EventDisputedAsync(db,tx,order.Id,ct)
-                    || IsSampleService(order.Category) && lines.Any(line=>line.AcceptedAt is null || line.UnitsDelivered!=line.Units)
+                    || IsSampleService(order.Category) && !unusedGardenVisits && lines.Any(line=>line.AcceptedAt is null || line.UnitsDelivered!=line.Units)
                     || lines.Any(line=>line.ProofKey.HasValue && !line.AcceptedAt.HasValue))
                     throw OccasionConflict("尚有未验收的履约凭据或未结案的争议，请提交复核。");
             }

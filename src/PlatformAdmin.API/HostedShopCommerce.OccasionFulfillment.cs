@@ -114,7 +114,7 @@ public sealed partial class HostedShopCommerce
         var handoff=IsSampleService(order.Category)?await ReadSampleHandoffAsync(db,tx,line.OrderItemId,ct):null;
         if(IsSampleService(order.Category) && (line.Kind=="Supplement" || handoff is not {ConfirmedAt:not null,WorkKey:not null}))
             throw OccasionConflict("请先完成该件确认交接和作业，追加项目随原明细一同交付。");
-        if(order.Category=="S21" && now.UtcDateTime<handoff!.HandoffAt+(line.EndsAt-line.StartsAt))
+        if(order.Category is "S21" or "S24" && now.UtcDateTime<handoff!.HandoffAt+(line.EndsAt-line.StartsAt))
             throw OccasionConflict("到访时长未达到成交约定。");
         var incident=order.Category=="S21" && !string.IsNullOrWhiteSpace(input.IncidentNote)
             ?CleaningText(input.IncidentNote,800):null;

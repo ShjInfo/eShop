@@ -28,6 +28,9 @@ internal static class HostedOccasionEndpoints
         seller.MapPost("/orders/{orderKey:guid}/lines/{lineKey:guid}/substitute",
             async(Guid orderKey,Guid lineKey,OccasionSubstitutionInput input,HttpContext c,CancellationToken ct)=>
                 Person(c) is {} actor?Results.Ok(await Shop(c).ProposeOccasionSubstituteAsync(orderKey,lineKey,actor,input,Now(c),ct)):Results.Forbid());
+        seller.MapPost("/orders/{orderKey:guid}/lines/{lineKey:guid}/garden-reschedule",
+            async(Guid orderKey,Guid lineKey,GardenRescheduleInput input,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} actor?Results.Ok(await Shop(c).ProposeGardenRescheduleAsync(orderKey,lineKey,actor,input,Now(c),ct)):Results.Forbid());
 
         var quotes=Group(routes,"/commerce/occasion-quotes/{quoteKey:guid}");
         quotes.MapPost("/decline",async(Guid quoteKey,HttpContext c,CancellationToken ct)=>
@@ -70,6 +73,10 @@ internal static class HostedOccasionEndpoints
             Person(c) is {} buyer?Results.Ok(await Shop(c).ReadOccasionSubstituteAsync(orderKey,changeKey,buyer,ct)):Results.Forbid());
         orders.MapPost("/changes/{changeKey:guid}",async(Guid orderKey,Guid changeKey,OccasionSubstitutionDecision input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).DecideOccasionSubstituteAsync(orderKey,changeKey,buyer,input,Now(c),ct)):Results.Forbid());
+        orders.MapGet("/garden-reschedules/{changeKey:guid}",async(Guid orderKey,Guid changeKey,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} buyer?Results.Ok(await Shop(c).ReadGardenRescheduleAsync(orderKey,changeKey,buyer,ct)):Results.Forbid());
+        orders.MapPost("/garden-reschedules/{changeKey:guid}",async(Guid orderKey,Guid changeKey,GardenRescheduleDecision input,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} buyer?Results.Ok(await Shop(c).DecideGardenRescheduleAsync(orderKey,changeKey,buyer,input,Now(c),ct)):Results.Forbid());
         orders.MapPost("/lines/{lineKey:guid}/proof",async(Guid orderKey,Guid lineKey,OccasionProofInput input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} worker?Results.Ok(await Shop(c).ReportOccasionProofAsync(orderKey,lineKey,worker,input,Now(c),ct)):Results.Forbid());
         orders.MapGet("/lines/{lineKey:guid}/proof",async(Guid orderKey,Guid lineKey,HttpContext c,CancellationToken ct)=>
