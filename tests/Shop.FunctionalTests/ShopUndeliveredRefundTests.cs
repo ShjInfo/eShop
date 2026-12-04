@@ -159,6 +159,11 @@ public sealed partial class ShopOperationsRouteTests
 
             const string root = "/api/hosted-shops/1";
             const string commerce = root + "/commerce";
+            if (scenario == "G09")
+            {
+                await VerifyRiceMealOrdersAsync(api,db,warehouseId,gateway,PayAsync,WaitAsync);
+                return;
+            }
             if (scenario=="S02")
             {
                 await VerifyCleaningOrdersAsync(api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync);
@@ -492,7 +497,7 @@ public sealed partial class ShopOperationsRouteTests
                 await Task.Delay(100, Ct);
             }
         }
-    },reuseConnections:inspectionBrowser || scenario is "G08" or "S15" or "S16" or "S17" or "S18" or "S29" or "S30" or "S31" or "S32");
+    },reuseConnections:inspectionBrowser || scenario is "G08" or "G09" or "S15" or "S16" or "S17" or "S18" or "S29" or "S30" or "S31" or "S32");
 
     private static decimal Money(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
 
