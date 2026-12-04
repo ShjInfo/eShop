@@ -48,14 +48,14 @@ public static class WebOrderAfterSale
         }).RequireAuthorization();
 
         app.MapGet("/user/after-sales/{shop:int}/{order:guid}/{role}/photos/{transfer:guid}", async (
-            int shop, Guid order, string role, Guid transfer, HttpContext http, WebStoreClient store) =>
+            int shop, Guid order, string role, Guid transfer, Guid? point, HttpContext http, WebStoreClient store) =>
         {
-            if (!TryRole(role, out var parsed)) return Results.NotFound();
+            if (!TryRole(role, out var parsed) || point.HasValue && parsed != OrderAfterSaleRole.Reviewer) return Results.NotFound();
             http.Response.Headers.CacheControl = "private, no-store";
             http.Response.Headers.XContentTypeOptions = "nosniff";
             try
             {
-                var file = await store.ReadFulfillmentFileAsync(OrderAfterSale.PhotoPath(shop, order, transfer, parsed));
+                var file = await store.ReadFulfillmentFileAsync(OrderAfterSale.PhotoPath(shop, order, transfer, parsed, point));
                 return Results.File(file.Bytes, file.Mime);
             }
             catch (WebWorkspaceException error) { return Results.StatusCode((int)error.Status); }

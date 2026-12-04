@@ -92,7 +92,7 @@
                     @foreach (var photo in item.Photos)
                     {
                         <figure style="margin:0">
-                            <a href="@PhotoUrl(photo.TransferKey)"><img data-after-sale-photo="@photo.TransferKey" src="@PhotoUrl(photo.TransferKey)" alt="@photo.Label" style="max-width:100%;height:160px;object-fit:contain" /></a>
+                            <a href="@ReviewPhotoUrl(photo)"><img data-after-sale-photo="@photo.TransferKey" src="@ReviewPhotoUrl(photo)" alt="@photo.Label" style="max-width:100%;height:160px;object-fit:contain" /></a>
                             <figcaption>@photo.Label</figcaption>
                         </figure>
                     }
@@ -107,6 +107,7 @@
                                 disabled="@(!item.CanResolve || !line.CanRetain || line.MustRetain)" />
                             @line.Label · ¥@line.Allocation.ToString("F2") · @(line.Accepted ? "已验收" : line.CanRetain ? "待核对" : "无可结算凭据")
                         </label></p>
+                        @if (line.InspectionAcceptance is { } acceptance) { <p data-after-sale-acceptance="@line.Key">@acceptance</p> }
                         @if (line.MustRetain) { <input type="hidden" name="retain" value="@line.Key" /> }
                     }
                     @if (item.CanResolve)
@@ -114,7 +115,7 @@
                         @if (item.RequiresPhotoReview)
                         {
                             @foreach (var photo in item.Photos) { <input type="hidden" name="checkedTransfer" value="@photo.TransferKey" /> }
-                            <p><label><input type="checkbox" name="checkedPhotos" value="yes" required /> 我已核对接管和归还照片</label></p>
+                            <p><label><input type="checkbox" name="checkedPhotos" value="yes" required /> @item.PhotoReviewPrompt</label></p>
                         }
                         <label>裁定说明 <textarea name="text" maxlength="2000" required></textarea></label>
                         <button class="workspace-button primary" name="action" value="Resolve" type="submit">提交裁定</button>
@@ -141,6 +142,8 @@
     private string PageUrl => WebOrderAfterSale.Url(Shop, Order, side);
     private string ActionUrl => PageUrl + "/action";
     private string PhotoUrl(Guid transfer) => $"{PageUrl}/photos/{transfer:D}";
+    private string ReviewPhotoUrl(AfterSalePhoto photo) => photo.LineKey is { } line
+        ? $"{PhotoUrl(photo.TransferKey)}?point={line:D}" : PhotoUrl(photo.TransferKey);
     private string RoleTitle => side switch { OrderAfterSaleRole.Merchant => "商家", OrderAfterSaleRole.Reviewer => "独立复核员", _ => "客户" };
 
     protected override async Task OnParametersSetAsync()

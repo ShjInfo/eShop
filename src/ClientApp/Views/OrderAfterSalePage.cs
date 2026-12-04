@@ -128,17 +128,19 @@ public sealed class OrderAfterSalePage : ContentPage
             var label=BusinessPageTypography.Body($"{line.Label} · ¥{line.Allocation:F2} · {(line.Accepted?"已验收":line.CanRetain?"待核对":"无可结算凭据")}");
             var row=new HorizontalStackLayout { Spacing=8, Children={check,label} };
             panel.Add(row);
+            if (line.InspectionAcceptance is { } confirmation)
+                panel.Add(BusinessPageTypography.Body(confirmation,$"after-sale-acceptance-{line.Key:D}"));
         }
         if (view.CanResolve)
         {
             var attestation=new CheckBox { AutomationId="after-sale-photo-attestation" };
             if (view.RequiresPhotoReview)
-                panel.Add(new HorizontalStackLayout { Children={attestation,BusinessPageTypography.Body("我已核对接管和归还照片")} });
+                panel.Add(new HorizontalStackLayout { Children={attestation,BusinessPageTypography.Body(view.PhotoReviewPrompt)} });
             var reason=TextInput("裁定说明","after-sale-decision-text");
             panel.Add(ActionButton("提交裁定","after-sale-resolve",ct=>
             {
                 if (view.RequiresPhotoReview && (!attestation.IsChecked || !view.Photos.All(item=>viewedPhotos.Contains(item.TransferKey))))
-                    throw new InvalidOperationException("请打开并核对本单两张交接照片。");
+                    throw new InvalidOperationException("请打开本单照片并确认已核对相关凭据。");
                 return ApplyAsync(OrderAfterSaleAction.Resolve,reason.Text,Guid.Empty,ct,
                     retain:selected.Where(item=>item.Value.IsChecked).Select(item=>item.Key).ToArray(),
                     checkedPhotos:attestation.IsChecked ? viewedPhotos.ToArray() : []);
@@ -153,7 +155,7 @@ public sealed class OrderAfterSalePage : ContentPage
         var image=new Image { IsVisible=false,HeightRequest=170,Aspect=Aspect.AspectFit,AutomationId=automation+"-preview" };
         panel.Add(ActionButton(attachment.Label,automation,async ct=>
         {
-            var bytes=await photo(OrderAfterSale.PhotoPath(shop,order,attachment.TransferKey,role),ct);
+            var bytes=await photo(OrderAfterSale.PhotoPath(shop,order,attachment.TransferKey,role,attachment.LineKey),ct);
             ct.ThrowIfCancellationRequested();
             image.Source=ImageSource.FromStream(()=>new MemoryStream(bytes,writable:false));
             image.IsVisible=true;

@@ -53,6 +53,10 @@ public sealed partial class ShopOperationsRouteTests
     public Task InspectionS23FulfillmentScreensUsePointPhotosAndRefundMissedPoints() =>
         VerifyTradeAsync("S23", 0, fulfillmentUi: true);
 
+    [TestMethod]
+    public Task InspectionS23AfterSaleOnThreePlatforms() =>
+        VerifyTradeAsync("S23", 0, fulfillmentUi: true, afterSaleScreens: true);
+
     private async Task VerifyFulfillmentScreensAsync(string category, HttpClient api, NpgsqlConnection db, Uri gateway,
         Dictionary<string, RepairBrowserActor> actors, IConfiguration settings, CleaningTestClock clock,
         Func<JsonElement, Guid, Task> pay, Func<Func<Task<bool>>, Task> wait, string? afterSaleClockKey)
@@ -95,7 +99,7 @@ public sealed partial class ShopOperationsRouteTests
         Assert.AreEqual(0, draft.GetProperty("missingFields").GetArrayLength());
         settings["LocalCommerce:SampleServiceShopId"] = "1";
         settings[$"LocalCommerce:SampleServiceDrafts:{category}"] = draftKey.ToString("D");
-        if (afterSaleClockKey is not null)
+        if (afterSaleClockKey is not null && delegation)
         {
             await VerifyDelegationAfterSaleAsync();
             return;
@@ -103,10 +107,16 @@ public sealed partial class ShopOperationsRouteTests
         var photo = "";
         if (!delegation)
         {
-            await using var resource = Assembly.GetExecutingAssembly().GetManifestResourceStream("InspectionFixtures.A02.png")!;
+            var fixture = afterSaleClockKey is null ? "InspectionFixtures.A02.png" : "InspectionFixtures.A01.png";
+            await using var resource = Assembly.GetExecutingAssembly().GetManifestResourceStream(fixture)!;
             using var bytes = new MemoryStream();
             await resource.CopyToAsync(bytes, Ct);
             photo = Convert.ToBase64String(bytes.ToArray());
+        }
+        if (afterSaleClockKey is not null)
+        {
+            await VerifyInspectionAfterSaleAsync(Convert.FromBase64String(photo));
+            return;
         }
 
         try
@@ -185,7 +195,8 @@ public sealed partial class ShopOperationsRouteTests
                 await Read(HttpMethod.Post, $"{root}/api/order-disputes/{missing.OrderKey:D}/evidence", Owner, merchantEvidence);
                 var review = $"api/occasion-review/{missing.OrderKey:D}/resolve";
                 var verdict = new { retain = missingState.Lines.Where(line => line.Accepted).Select(line => line.LineKey).ToArray(),
-                    reason = "按本单已验收明细结算，未完成部分按原付款退款。" };
+                    reason = "按本单已验收明细结算，未完成部分按原付款退款。",
+                    checkedTransfers = missingState.Lines.Select(line=>line.PhotoKey).OfType<Guid>().ToArray() };
                 await Expect(HttpMethod.Post, review, Owner, HttpStatusCode.Forbidden, verdict);
                 await Expect(HttpMethod.Post, review, buyer, HttpStatusCode.Forbidden, verdict);
                 await Expect(HttpMethod.Post, review, Admin, HttpStatusCode.Conflict, verdict with { retain = [..verdict.retain, unfulfilled.LineKey] });
@@ -219,6 +230,96 @@ public sealed partial class ShopOperationsRouteTests
             }
         }
         finally { Environment.SetEnvironmentVariable(artifactVariable, directory); }
+
+        async Task VerifyInspectionAfterSaleAsync(byte[] photoBytes)
+        {
+            var digest=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(photoBytes));
+            foreach(var platform in new[]{"web","windows","android"})
+            {
+                var start=DateTimeOffset.FromUnixTimeMilliseconds(clock.GetUtcNow().ToUnixTimeMilliseconds()).AddHours(1);
+                var due=start.AddHours(2);
+                var order=await BookAsync(start,due);
+                clock.Set(start.AddHours(1));
+                var customerPath=$"commerce/occasion-orders/{order.OrderKey:D}";
+                var workerPath=$"api/occasion/orders/{order.OrderKey:D}";
+                var reviewPath=$"api/occasion-review/{order.OrderKey:D}";
+                var lines=(await ViewAsync(order.OrderKey)).Lines;
+                var completed=lines.Single(item=>item.Terms.StartsWith("A01 入口灯箱 /",StringComparison.Ordinal)).LineKey;
+                var missing=lines.Single(item=>item.LineKey!=completed).LineKey;
+                var customerLine=$"{root}/{customerPath}/lines/{completed:D}";
+                var workerLine=$"{root}/{workerPath}/lines/{completed:D}";
+                var handoff=Guid.NewGuid();
+                var photoKey=Guid.NewGuid();
+                var proofKey=Guid.NewGuid();
+                await Read(HttpMethod.Post,workerLine+"/handoff",Owner,new{key=handoff,label=$"复核巡检 {order.OrderKey:N}",note="核对入口灯箱点位"});
+                await Read(HttpMethod.Post,$"{customerLine}/handoff/{handoff:D}/confirm",buyer);
+                await Read(HttpMethod.Post,workerLine+"/work",Owner,new{key=Guid.NewGuid(),note="巡检入口灯箱，上传本点位照片"});
+                var uploaded=await Read(HttpMethod.Post,customerLine+"/inspection-photo",Owner,new{photoKey,mediaType="image/png",content=photoBytes});
+                Assert.AreEqual(digest,uploaded.GetProperty("digest").GetString());
+                await Read(HttpMethod.Post,customerLine+"/proof",Owner,new{proofKey,unitsDelivered=1,evidence="入口灯箱已巡检，附现场照片。",inspectionPhotoKey=photoKey});
+                await Read(HttpMethod.Post,customerLine+"/accept",buyer,new{proofKey});
+                var fulfillment=await ViewAsync(order.OrderKey);
+                Assert.IsTrue(fulfillment.Lines.Single(item=>item.LineKey==completed).Accepted);
+                Assert.IsNull(fulfillment.Lines.Single(item=>item.LineKey==missing).ProofKey);
+                var reviewerPhoto=$"{reviewPath}/lines/{completed:D}/inspection-photo/{photoKey:D}";
+                await Expect(HttpMethod.Get,reviewerPhoto,Admin,HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get,$"{customerPath}/lines/{completed:D}/inspection-photo/{photoKey:D}",outsider,HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get,$"{customerPath}/lines/{missing:D}/inspection-photo/{photoKey:D}",buyer,HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Post,$"{customerPath}/settle",buyer,HttpStatusCode.Conflict);
+                await VerifyGatewayRefundAsync(gateway,order.PaymentKey,order.OrderKey,0m);
+
+                var output=Path.Combine(directory!,platform);
+                var timed=new{afterSale=true,clockKey=afterSaleClockKey,due,line=completed,missing,photoKey,proofKey,photoDigest=digest,
+                    reviewerToken=platform=="web"?null:actors["reviewer"].Token};
+                await RunTimedFulfillmentScreensAsync(api,actors,"S23",platform,order.OrderKey,output,timed);
+
+                var disputePath=$"commerce/orders/{order.OrderKey:D}/dispute/workspace";
+                var snapshot=(await Read(HttpMethod.Get,$"{root}/{disputePath}",buyer)).Deserialize<OrderAfterSaleView>(options)!;
+                var reviewed=(await Read(HttpMethod.Get,$"{root}/api/order-dispute-review/{order.OrderKey:D}/workspace",Admin))
+                    .Deserialize<OrderAfterSaleView>(options)!;
+                Assert.IsTrue(snapshot.Closed);
+                Assert.AreEqual(total,snapshot.Paid);
+                Assert.AreEqual(0m,snapshot.Frozen);
+                Assert.AreEqual(refundAmount,snapshot.ApprovedRefund);
+                Assert.IsNotNull(snapshot.RefundedAt);
+                CollectionAssert.AreEquivalent(new[]{"buyer","merchant"},snapshot.Evidence.Select(item=>item.Party).ToArray());
+                Assert.AreEqual(photoKey,reviewed.Photos.Single().TransferKey);
+                Assert.AreEqual(completed,reviewed.Photos.Single().LineKey);
+                var accepted=reviewed.Lines.Single(item=>item.Key==completed);
+                Assert.IsTrue(accepted.Accepted && accepted.MustRetain && accepted.AcceptedAt.HasValue);
+                Assert.AreEqual(proofKey,accepted.ProofKey);
+                Assert.AreEqual(total-refundAmount,accepted.Allocation);
+                Assert.IsFalse(reviewed.Lines.Single(item=>item.Key==missing).CanRetain);
+                Assert.AreEqual(refundAmount,reviewed.Lines.Single(item=>item.Key==missing).Allocation);
+                using var retrieved=await SendAsync(api,HttpMethod.Get,$"{root}/{reviewerPhoto}",Admin);
+                Assert.AreEqual(HttpStatusCode.OK,retrieved.StatusCode);
+                Assert.IsTrue(retrieved.Headers.CacheControl?.NoStore==true);
+                CollectionAssert.AreEqual(photoBytes,await retrieved.Content.ReadAsByteArrayAsync(Ct));
+                await Expect(HttpMethod.Get,$"{reviewPath}/lines/{missing:D}/inspection-photo/{photoKey:D}",Admin,HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get,$"api/order-dispute-review/{order.OrderKey:D}/workspace",Owner,HttpStatusCode.Forbidden);
+                var refunds=(await db.QueryAsync<decimal>("""
+                    SELECT r.Amount FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@OrderKey
+                    """,order)).ToArray();
+                CollectionAssert.AreEqual(new[]{refundAmount},refunds);
+                await VerifyGatewayRefundAsync(gateway,order.PaymentKey,order.OrderKey,refundAmount);
+                var audit=await db.QuerySingleAsync<(Guid Reviewer,string Payload)>("""
+                    SELECT OperatorId,AfterJson::text FROM dbo.DocumentAudit
+                    WHERE EntityType='ShopOrder' AND EntityId=@OrderKey AND Action='SettleOccasion'
+                    """,order);
+                Assert.AreEqual(Admin,audit.Reviewer);
+                var recorded=JsonSerializer.Deserialize<JsonElement>(audit.Payload);
+                Assert.AreEqual(photoKey,recorded.GetProperty("checkedInspectionPhotos")[0].GetGuid());
+                var checks=Path.Combine(output,platform=="web"?"S23":Path.Combine(platform,"S23"),"after-sale-checks.json");
+                var uiChecks=JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(checks,Ct));
+                Assert.AreEqual(snapshot.RefundKey,uiChecks.GetProperty("refundKey").GetGuid());
+                await File.WriteAllBytesAsync(Path.Combine(output,"inspection-photo.png"),photoBytes,Ct);
+                await File.WriteAllTextAsync(Path.Combine(output,"processing.json"),JsonSerializer.Serialize(new
+                {
+                    platform,order,photoKey,photoDigest=digest,handoff,accepted,missing,frozen=refundAmount,
+                    refundCount=refunds.Length,refunded=refunds.Single(),snapshot,reviewed,uiChecks,reviewer=audit.Reviewer,audit=recorded
+                },options),Ct);
+            }
+        }
 
         async Task VerifyDelegationAfterSaleAsync()
         {

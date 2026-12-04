@@ -5,8 +5,14 @@ namespace eShop.StoreCommerce;
 public enum OrderAfterSaleRole { Buyer, Merchant, Reviewer }
 public enum OrderAfterSaleAction { Open, Evidence, Resolve, Close }
 public sealed record AfterSaleEvidence(string Party, string Statement, DateTimeOffset CreatedOnUtc, Guid? PhotoTransferKey);
-public sealed record AfterSalePhoto(Guid TransferKey, string Label);
-public sealed record AfterSaleLine(Guid Key, string Label, decimal Allocation, bool Accepted, bool CanRetain, bool MustRetain);
+public sealed record AfterSalePhoto(Guid TransferKey, string Label, Guid? LineKey = null);
+public sealed record AfterSaleLine(Guid Key, string Label, decimal Allocation, bool Accepted, bool CanRetain, bool MustRetain,
+    DateTimeOffset? AcceptedAt = null, Guid? ProofKey = null)
+{
+    public string? InspectionAcceptance => AcceptedAt is { } time && ProofKey is { } proof
+        ? $"客户验收于 {time.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间） · 履约凭据 {proof:D}"
+        : null;
+}
 public sealed record AfterSaleRefundReceipt(Guid RefundKey, decimal Amount, DateTimeOffset? AppliedAt);
 
 public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string OrderNumber, decimal Paid, decimal Frozen,
@@ -22,13 +28,14 @@ public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string O
         null => null
     };
     public bool CanGiveEvidence => CaseId.HasValue && Decision is null;
+    public string PhotoReviewPrompt => Category == "S23" ? "我已核对本单点位照片和验收记录" : "我已核对接管和归还照片";
     public string Status => Closed ? "已结案" : RefundedAt.HasValue ? "原路退款已确认，待结案"
         : Decision is not null ? "已裁定，等待原路退款" : CaseId.HasValue ? "争议处理中" : "尚无争议";
 }
 
 public static class OrderAfterSale
 {
-    public static bool Supports(string? category) => category is "S20" or "S21" or "S27";
+    public static bool Supports(string? category) => category is "S20" or "S21" or "S23" or "S27";
     public static string RolePath(OrderAfterSaleRole role) => role.ToString().ToLowerInvariant();
 
     private static string OrderPath(int shop, Guid order, OrderAfterSaleRole role) => role switch
@@ -41,8 +48,9 @@ public static class OrderAfterSale
 
     public static string ViewPath(int shop, Guid order, OrderAfterSaleRole role) => $"{OrderPath(shop, order, role)}/workspace";
 
-    public static string PhotoPath(int shop, Guid order, Guid transfer, OrderAfterSaleRole role) => role switch
+    public static string PhotoPath(int shop, Guid order, Guid transfer, OrderAfterSaleRole role, Guid? point = null) => role switch
     {
+        OrderAfterSaleRole.Reviewer when point is { } line => $"api/hosted-shops/{shop}/api/occasion-review/{order:D}/lines/{line:D}/inspection-photo/{transfer:D}",
         OrderAfterSaleRole.Reviewer => $"api/hosted-shops/{shop}/api/occasion-review/{order:D}/boarding/transfers/{transfer:D}/photo",
         OrderAfterSaleRole.Merchant => $"{ViewPath(shop,order,role)}/photos/{transfer:D}",
         _ => ServiceFulfillment.BoardingPhotoPath(shop, order, transfer)

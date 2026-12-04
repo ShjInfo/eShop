@@ -56,8 +56,10 @@ public sealed partial class HostedShopCommerce
         if (custody is { HasIntakePhoto: true, IntakeKey: { } intake }) photos.Add(new(intake, "接管原状照片"));
         if (custody is { HasReturnPhoto: true, ReturnKey: { } returned }) photos.Add(new(returned, "归还照片"));
         var lines = Array.Empty<AfterSaleLine>();
+        var inspection=order.Category=="S23";
         if (role == OrderAfterSaleRole.Reviewer)
         {
+            if (inspection) photos.AddRange(await ReadInspectionReviewPhotosAsync(db,tx,order.Id,ct));
             var posted = boarding ? await ReadPostedBoardingItemsAsync(db, tx, order.Id, ct) : [];
             var allocations = (await db.QueryAsync<(long Id, decimal Amount)>(new CommandDefinition("""
                 SELECT Id,NetPaidAllocation FROM dbo.ShopOrderItem WHERE ShopOrderId=@Id
@@ -65,7 +67,8 @@ public sealed partial class HostedShopCommerce
             lines = (await ReadOccasionOrderLinesAsync(db, tx, order.Id, ct)).Select(line => new AfterSaleLine(line.LineKey,
                 line.CurrentTerms.Split('\n', 2)[0], allocations[line.OrderItemId], line.AcceptedAt.HasValue,
                 line.ProofKey.HasValue && delegationReceipt != false && (!boarding || custody?.ReturnOfferedAt is { } returnedAt && line.EndsAt <= returnedAt),
-                boarding ? posted.Contains(line.OrderItemId) : line.AcceptedAt.HasValue)).ToArray();
+                boarding ? posted.Contains(line.OrderItemId) : line.AcceptedAt.HasValue,
+                inspection ? line.AcceptedAt : null, inspection ? line.ProofKey : null)).ToArray();
         }
         await tx.CommitAsync(ct);
         DateTimeOffset? reviewNotBefore = !boarding && role==OrderAfterSaleRole.Reviewer && dispute is { Decision: null }
@@ -77,7 +80,7 @@ public sealed partial class HostedShopCommerce
             dispute?.Id, dispute?.Reason, dispute?.Decision, dispute?.ApprovedRefund, refundKey, refundedAt,
             dispute?.State == "closed", role == OrderAfterSaleRole.Buyer && dispute is null && funds.Paid > 0 && order.State == "Open",
             canReview, role == OrderAfterSaleRole.Reviewer && refundedAt.HasValue && dispute?.State == "awaiting-refund",
-            boarding && funds.BoardingPhotoRequired, dispute?.Evidence.Select(item => new AfterSaleEvidence(item.Party, item.Statement,
+            boarding && funds.BoardingPhotoRequired || inspection && photos.Count>0, dispute?.Evidence.Select(item => new AfterSaleEvidence(item.Party, item.Statement,
                 item.CreatedOnUtc, item.PhotoTransferKey)).ToArray() ?? [], photos.ToArray(), lines, reviewNotBefore, delegationReceipt,
             refunds.Select(row=>new AfterSaleRefundReceipt(row.RefundKey,row.Amount,row.AppliedAt)).ToArray());
     }

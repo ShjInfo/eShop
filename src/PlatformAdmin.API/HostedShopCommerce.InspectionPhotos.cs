@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Dapper;
 using eShop.Shop.API;
+using eShop.StoreCommerce;
 using Npgsql;
 using SkiaSharp;
 
@@ -74,6 +75,21 @@ public sealed partial class HostedShopCommerce
                 END FROM dbo.OccasionQuote WHERE QuoteKey=@quoteKey
             """,new{quoteKey,orderItemId,photoKey},tx,cancellationToken:ct));
         if(!valid) throw OccasionConflict("巡检报告须关联本单当前点位已上传的照片。");
+    }
+
+    private static Task<IEnumerable<AfterSalePhoto>> ReadInspectionReviewPhotosAsync(NpgsqlConnection db,NpgsqlTransaction tx,long orderId,CancellationToken ct) =>
+        db.QueryAsync<AfterSalePhoto>(new CommandDefinition("""
+            SELECT p.PhotoKey AS TransferKey,split_part(l.CurrentTerms,chr(10),1) || ' · 现场照片' AS Label,l.LineKey
+            FROM dbo.OccasionOrderLine l JOIN dbo.OccasionInspectionPhoto p ON p.OrderItemId=l.OrderItemId
+            WHERE l.OrderId=@orderId AND l.ProofKey IS NOT NULL ORDER BY l.StartsAt,l.LineKey
+            """,new{orderId},tx,cancellationToken:ct));
+
+    private static async Task RequireInspectionReviewAsync(NpgsqlConnection db,NpgsqlTransaction tx,long orderId,Guid[]? checkedPhotos,CancellationToken ct)
+    {
+        var saved=(await ReadInspectionReviewPhotosAsync(db,tx,orderId,ct)).Select(photo=>photo.TransferKey).ToHashSet();
+        var confirmed=checkedPhotos ?? [];
+        if (saved.Count!=confirmed.Length || !saved.SetEquals(confirmed))
+            throw OccasionConflict("请核对本单点位照片和验收记录后再裁定。");
     }
 
     private static ShopRegistrationException InvalidInspectionPhoto()=>

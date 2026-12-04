@@ -77,6 +77,8 @@ public sealed partial class HostedShopCommerce
                                 WHERE d.OrderId=@Id AND (d.RefusedAt IS NOT NULL OR h.PickedUpAt IS NOT NULL AND d.OfferedPieces<d.OrderedPieces))
                         """,new{order.Id},tx,cancellationToken:ct))))
                 throw OccasionConflict("服务仍在交付期内或计费金额不一致。");
+            if (order.Category=="S23" && review is not null && dispute?.Decision is null)
+                await RequireInspectionReviewAsync(db,tx,order.Id,review.CheckedTransfers,ct);
             var persistedRefund=dispute?.Decision is not null && individual
                 ?await db.ExecuteScalarAsync<decimal>(new CommandDefinition("""
                     SELECT coalesce(sum(Amount),0) FROM dbo.OccasionRefund WHERE DisputeId=@id
@@ -125,7 +127,8 @@ public sealed partial class HostedShopCommerce
                             ReviewedOnUtc=clock_timestamp() WHERE Id=@disputeId
                         """,new{reason,refund,actor,disputeId=dispute.Id},tx,cancellationToken:ct));
                 await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",key,"SettleOccasion",actor,null,
-                    new{earned,refund,lines=retain.Select(line=>new{line.LineKey,line.ProofKey,line.UnitsDelivered}),disputeId=dispute?.Id},ct);
+                    new{earned,refund,lines=retain.Select(line=>new{line.LineKey,line.ProofKey,line.UnitsDelivered}),disputeId=dispute?.Id,
+                        checkedInspectionPhotos=order.Category=="S23"?review?.CheckedTransfers:null},ct);
             }
             else if(dispute is {Decision:null}) throw OccasionConflict("本单已有结算或退款记录。");
             result=await db.QuerySingleAsync<OccasionSettlement>(new CommandDefinition("""

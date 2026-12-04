@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const { chromium } = require(process.env.ESHOP_TEST_REPAIR_PLAYWRIGHT);
 
 async function run() {
@@ -12,8 +12,8 @@ async function run() {
     await fs.mkdir(folder, { recursive: true });
     try {
         const buyer = await session('customer');
-        const worker = await session(order.code === 'S27' ? 'merchant' : 'careworker');
-        if (order.code === 'S20') {
+        const worker = await session(['S27','S23'].includes(order.code) ? 'merchant' : 'careworker');
+        if (order.code === 'S20' || order.code === 'S23') {
             await walkAfterSale();
             return;
         }
@@ -108,8 +108,9 @@ async function run() {
         async function walkAfterSale() {
             const care=order.code==='S21';
             const delegation=order.code==='S20';
-            const timedReview=care||delegation;
-            const amount=delegation?'100.00':care?'45.00':'160.02';
+            const inspection=order.code==='S23';
+            const timedReview=care||delegation||inspection;
+            const amount={S20:'100.00',S21:'45.00',S23:'60.00',S27:'160.02'}[order.code];
             if(timedReview){
                 if(care) await setTime(timed.missedAt);
                 const orderUrl=new URL(`/user/orders/1/${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href;
@@ -128,9 +129,17 @@ async function run() {
                     await shot(buyer,'04-missing.png');
                     await buyer.goto(orderUrl);
                 }
+                if(inspection){
+                    await buyer.getByRole('link',{name:'进入履约'}).click();
+                    await buyer.locator(`[data-fulfillment-line="${timed.line}"]`).getByText('已验收',{exact:true}).waitFor();
+                    assert.equal(await buyer.locator(`[data-fulfillment-line="${timed.missing}"] [data-custody="photo"]`).count(),0);
+                    assert.equal(await buyer.locator('button[value="Settle"]').count(),0);
+                    await shot(buyer,'04-missing.png');
+                    await buyer.goto(orderUrl);
+                }
             }
             await buyer.getByRole('link', { name: '订单售后' }).click();
-            await submit(buyer,'Open',delegation?'本单材料已交接，未完成递交，也没有受理回执。':care?'首次到访已验收，第二次预约未到访。':'寄养两天已接回，请核对未使用两天的款项。');
+            await submit(buyer,'Open',inspection?'入口灯箱已验收，收银展示架漏检。':delegation?'本单材料已交接，未完成递交，也没有受理回执。':care?'首次到访已验收，第二次预约未到访。':'寄养两天已接回，请核对未使用两天的款项。');
             assert.equal(await buyer.locator('#after-sale-frozen').innerText(),`¥${amount}`);
             assert.equal(await buyer.locator('#after-sale-refund').count(),0);
             if(timedReview) await fieldsHidden(buyer);
@@ -139,7 +148,7 @@ async function run() {
                 assert.equal((await worker.request.get(workerFile)).status(),404);
             }
             await shot(buyer,'05-frozen.png');
-            await submit(buyer,'Evidence',delegation?'客户已确认材料交接，未收到递交回执。':care?'客户提交首次验收记录，第二次没有签到或履约回执。':'客户已经接回宠物，提交本单归还照片。',timedReview?null:2);
+            await submit(buyer,'Evidence',inspection?'已核对入口灯箱照片和报告，收银展示架没有巡检记录。':delegation?'客户已确认材料交接，未收到递交回执。':care?'客户提交首次验收记录，第二次没有签到或履约回执。':'客户已经接回宠物，提交本单归还照片。',timedReview?null:2);
             await shot(buyer,'06-buyer-evidence.png');
             const merchant=timedReview?await session('merchant'):worker;
             if(timedReview) await merchant.goto(new URL(`/user/after-sales/find/merchant?shop=1&order=${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href);
@@ -147,7 +156,7 @@ async function run() {
                 await open(merchant,true);
                 await merchant.getByRole('link',{name:'订单售后'}).click();
             }
-            await submit(merchant,'Evidence',delegation?'核对委托交接后确认未完成递交，未上传受理回执。':care?'商家核对到访记录，确认第二次未派员到访。':'商家核对接管原状和前两天照护，提交接管照片。',timedReview?null:1);
+            await submit(merchant,'Evidence',inspection?'入口灯箱已巡检并验收，收银展示架未上传报告和点位照片。':delegation?'核对委托交接后确认未完成递交，未上传受理回执。':care?'商家核对到访记录，确认第二次未派员到访。':'商家核对接管原状和前两天照护，提交接管照片。',timedReview?null:1);
             assert.equal(await merchant.locator('[data-evidence-party]').count(),2);
             if(timedReview) await fieldsHidden(merchant);
             await shot(merchant,'07-merchant-evidence.png');
@@ -156,7 +165,7 @@ async function run() {
             const response=await reviewer.goto(reviewUrl);
             assert.equal(response.status(),200);
             const photos=reviewer.locator('img[data-after-sale-photo]');
-            assert.equal(await photos.count(),timedReview?0:2);
+            assert.equal(await photos.count(),inspection?1:timedReview?0:2);
             assert.equal(await reviewer.locator('#after-sale-frozen').innerText(),`¥${amount}`);
             if(timedReview){
                 assert.equal(await reviewer.locator('button[value="Resolve"]').count(),0);
@@ -182,6 +191,24 @@ async function run() {
                     assert.equal(noReceipt.status(),302);
                     assert.match(decodeURIComponent(noReceipt.headers().location),/notice=.*缺少本单递交回执/);
                 } else assert.equal(await retained.inputValue(),timed.line);
+                if(inspection){
+                    const unchecked=await reviewer.request.post(held.url,{data:`${held.body}&action=Resolve&text=${encodeURIComponent('未核对照片裁定验证')}`,
+                        maxRedirects:0,headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+                    assert.equal(unchecked.status(),302);
+                    assert.match(decodeURIComponent(unchecked.headers().location),/notice=.*请核对本单点位照片/);
+                    assert.equal(await photos.getAttribute('data-after-sale-photo'),timed.photoKey);
+                    await reviewer.waitForFunction(()=>document.querySelector('img[data-after-sale-photo]')?.naturalWidth>0);
+                    const source=new URL(await photos.getAttribute('src'),reviewer.url());
+                    const original=await reviewer.request.get(source.href);
+                    assert.equal(original.status(),200);
+                    assert.equal(createHash('sha256').update(await original.body()).digest('hex'),timed.photoDigest);
+                    source.searchParams.set('point',timed.missing);
+                    assert.equal((await reviewer.request.get(source.href)).status(),404);
+                    const accepted=reviewer.locator(`[data-after-sale-acceptance="${timed.line}"]`);
+                    assert.ok((await accepted.innerText()).includes(timed.proofKey));
+                    assert.equal(await reviewer.locator(`[data-after-sale-acceptance="${timed.missing}"]`).count(),0);
+                    await reviewer.getByLabel('我已核对本单点位照片和验收记录').check();
+                }
                 await fieldsHidden(reviewer);
                 await shot(reviewer,'08b-reviewer-eligible.png');
             } else {
@@ -189,7 +216,7 @@ async function run() {
                 await shot(reviewer,'08-reviewer-photos.png');
                 await reviewer.getByLabel('我已核对接管和归还照片').check();
             }
-            const decision=await submit(reviewer,'Resolve',delegation?'核对双方举证，本单未递交且缺回执，原路退回100元。':care?'核对双方凭据与本单到访，首次已验收，第二次按成交分摊原路退45元。':'核对接管与归还照片和两天照护记录，原路退还未使用两天的款项。');
+            const decision=await submit(reviewer,'Resolve',inspection?'已核对入口灯箱照片及客户验收，保留该点位，漏检点位按成交分摊原路退60元。':delegation?'核对双方举证，本单未递交且缺回执，原路退回100元。':care?'核对双方凭据与本单到访，首次已验收，第二次按成交分摊原路退45元。':'核对接管与归还照片和两天照护记录，原路退还未使用两天的款项。');
             await replay(reviewer,decision);
             for(let attempt=0;attempt<30 && await reviewer.locator('button[value="Close"]').count()===0;attempt++){
                 await new Promise(resolve=>setTimeout(resolve,400));
@@ -208,12 +235,14 @@ async function run() {
                 await fs.writeFile(path.join(folder,'after-sale-checks.json'),JSON.stringify({
                     orderEntry:true,earlyDecision:'blocked',eligibleAt:timed.due,privateFieldsHidden:true,
                     replayed:['resolve','close'],refundKey:receipt.trim().split(/\s+/).at(-1),
-                    ...(delegation?{missingReceipt:true,workerAccessDuringDispute:404}: {})
+                    ...(delegation?{missingReceipt:true,workerAccessDuringDispute:404}: {}),
+                    ...(inspection?{reviewedPhoto:timed.photoKey,reviewedAcceptance:timed.proofKey}: {})
                 },null,2));
             }
             await shot(buyer,'09-buyer-refunded.png');
 
             async function fieldsHidden(page){
+                if(inspection) return;
                 const text=await page.locator('body').innerText();
                 if(delegation){
                     assert.ok(!text.includes(timed.marker));

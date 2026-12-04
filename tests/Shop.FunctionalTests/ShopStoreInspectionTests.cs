@@ -180,8 +180,11 @@ public sealed partial class ShopOperationsRouteTests
             await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey:D}/evidence",Owner,
                 new{requestId=merchantEvidence,statement="核实第二点位没有照片和报告。"});
             var review=reviewPath+"/resolve";
-            var decision=new{retain=new[]{plan.First.Key},reason="保留已验收的入口灯箱，漏检点位按成交分摊原路退款。"};
+            var decision=new{retain=new[]{plan.First.Key},reason="保留已验收的入口灯箱，漏检点位按成交分摊原路退款。",
+                checkedTransfers=new[]{first.PhotoKey}};
             await Expect(HttpMethod.Post,review,Owner,HttpStatusCode.Forbidden,decision);
+            await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,decision with{checkedTransfers=[]});
+            await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,decision with{checkedTransfers=[Guid.NewGuid()]});
             await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,decision with{retain=new[]{plan.First.Key,plan.Second.Key}});
             var resolved=await Read(HttpMethod.Post,review,Admin,decision);
             Assert.AreEqual(allocations[plan.First.Key],resolved.GetProperty("recognizedAmount").GetDecimal());
