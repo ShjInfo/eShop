@@ -63,11 +63,11 @@ public sealed partial class HostedShopCommerce
         if (custody is { HasIntakePhoto: true, IntakeKey: { } intake }) photos.Add(new(intake, "接管原状照片"));
         if (custody is { HasReturnPhoto: true, ReturnKey: { } returned }) photos.Add(new(returned, "归还照片"));
         var lines = Array.Empty<AfterSaleLine>();
-        var hotDish=order.Category=="G08";
+        var pickup=order.Category is "G08" or "G09";
         var inspection=order.Category=="S23";
         var garden=order.Category=="S24";
         var scheduledVisits=garden || order.Category=="S26";
-        if (role == OrderAfterSaleRole.Reviewer || scheduledVisits || cleaning || hotDish)
+        if (role == OrderAfterSaleRole.Reviewer || scheduledVisits || cleaning || pickup)
         {
             if (inspection) photos.AddRange(await ReadInspectionReviewPhotosAsync(db,tx,order.Id,ct));
             var posted = boarding ? await ReadPostedBoardingItemsAsync(db, tx, order.Id, ct) : [];
@@ -77,20 +77,24 @@ public sealed partial class HostedShopCommerce
             var originalVisits = scheduledVisits ? (await db.QueryAsync<Guid>(new CommandDefinition("""
                 SELECT LineKey FROM dbo.OccasionQuoteLine WHERE QuoteKey=@QuoteKey ORDER BY StartsAt,LineKey
                 """,new{order.QuoteKey},tx,cancellationToken:ct))).ToArray() : [];
-            lines = (await ReadOccasionOrderLinesAsync(db, tx, order.Id, ct)).Select(line => new AfterSaleLine(line.LineKey,
-                scheduledVisits ? $"第 {Array.IndexOf(originalVisits,line.LineKey)+1} 次{(garden ? "养护" : "巡检")}" : line.CurrentTerms.Split('\n',2)[0],
+            IEnumerable<OccasionOrderLine> orderLines=await ReadOccasionOrderLinesAsync(db,tx,order.Id,ct);
+            if(order.Category=="G09")
+                orderLines=orderLines.OrderBy(line=>line.Kind switch { "RiceMain"=>0,"RiceStaple"=>1,"RiceSide"=>2,_=>3 });
+            lines = orderLines.Select(line => new AfterSaleLine(line.LineKey,
+                scheduledVisits ? $"第 {Array.IndexOf(originalVisits,line.LineKey)+1} 次{(garden ? "养护" : "巡检")}" :
+                    line.Kind=="RiceMeal" ? "整套米饭套餐" : line.CurrentTerms.Split('\n',2)[0],
                 allocations[line.OrderItemId], line.AcceptedAt.HasValue,
                 line.ProofKey.HasValue && delegationReceipt != false && (!boarding || custody?.ReturnOfferedAt is { } returnedAt && line.EndsAt <= returnedAt),
                 boarding ? posted.Contains(line.OrderItemId) : line.AcceptedAt.HasValue,
-                inspection || scheduledVisits || cleaning || hotDish ? line.AcceptedAt : null,
-                inspection || scheduledVisits || cleaning || hotDish ? line.ProofKey : null,
-                scheduledVisits ? line.StartsAt : null,Measurement:cleaning ? CleaningMeasurement(line) : null,IsPickup:hotDish)).ToArray();
+                inspection || scheduledVisits || cleaning || pickup ? line.AcceptedAt : null,
+                inspection || scheduledVisits || cleaning || pickup ? line.ProofKey : null,
+                scheduledVisits ? line.StartsAt : null,Measurement:cleaning ? CleaningMeasurement(line) : null,IsPickup:pickup)).ToArray();
             if (scheduledVisits)
             {
                 var byKey=lines.ToDictionary(line=>line.Key);
                 lines=originalVisits.Select(visit=>byKey[visit]).ToArray();
             }
-            if(hotDish)
+            if(order.Category=="G08")
                 lines=lines.OrderBy(line=>line.Label.Length).ThenBy(line=>line.Label,StringComparer.Ordinal).ToArray();
         }
         await tx.CommitAsync(ct);

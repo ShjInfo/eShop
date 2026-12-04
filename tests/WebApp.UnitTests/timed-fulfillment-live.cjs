@@ -12,8 +12,8 @@ async function run() {
     await fs.mkdir(folder, { recursive: true });
     try {
         const buyer = await session('customer');
-        const worker = await session(['G08','S19','S27','S22','S23','S24','S26'].includes(order.code) ? 'merchant' : 'careworker');
-        if (['G08','S19','S20','S22','S23','S24','S26'].includes(order.code)) {
+        const worker = await session(['G08','G09','S19','S27','S22','S23','S24','S26'].includes(order.code) ? 'merchant' : 'careworker');
+        if (['G08','G09','S19','S20','S22','S23','S24','S26'].includes(order.code)) {
             await walkAfterSale();
             return;
         }
@@ -106,7 +106,7 @@ async function run() {
 
         async function act(page, action) { await apply(page, action, timed.line); }
         async function walkAfterSale() {
-            const hotDish=order.code==='G08';
+            const foodPickup=['G08','G09'].includes(order.code);
             const cleaning=order.code==='S19';
             const squareMeters=cleaning&&timed.unit==='平方米';
             const care=order.code==='S21';
@@ -115,10 +115,10 @@ async function run() {
             const inspection=order.code==='S23';
             const garden=order.code==='S24';
             const maintenance=order.code==='S26';
-            const showLines=garden||maintenance||transcript||cleaning||hotDish;
+            const showLines=garden||maintenance||transcript||cleaning||foodPickup;
             const timedReview=care||delegation||inspection||showLines;
             const amount=cleaning?timed.amount.toFixed(2):
-                {G08:'18.00',S20:'100.00',S21:'45.00',S22:'25.00',S23:'60.00',S24:'200.01',S26:'90.00',S27:'160.02'}[order.code];
+                {G08:'18.00',G09:'4.00',S20:'100.00',S21:'45.00',S22:'25.00',S23:'60.00',S24:'200.01',S26:'90.00',S27:'160.02'}[order.code];
             let expiredFreeze;
             let expiredSettlementStatus;
             let blockedPickupDuringDispute;
@@ -150,8 +150,8 @@ async function run() {
                 }
             }
             await buyer.getByRole('link', { name: '订单售后' }).click();
-            if(hotDish){
-                await assertPlatePickup(buyer);
+            if(foodPickup){
+                await assertFoodPickup(buyer);
                 await shot(buyer,'04-missing.png');
             } else if(showLines){
                 assert.equal(await buyer.locator('[data-after-sale-visit]').count(),timed.visits.length);
@@ -169,6 +169,7 @@ async function run() {
                 await shot(buyer,'04-missing.png');
             }
             const opening={G08:'两盘番茄炒蛋只自取了第一盘，申请退回第二盘的实付。',
+                G09:'套餐只收到卤鸡和米饭，少一份配菜，申请退回配菜的实付。',
                 S19:squareMeters?'成交 8 平方米，只验收 6 平方米，申请退回未清洗的 2 平方米。':'厨房和储物间已验收，走廊未清洗，申请退回该区域费用。',
                 S20:'本单材料已交接，未完成递交，也没有受理回执。',S21:'首次到访已验收，第二次预约未到访。',
                 S22:'第一批转写已经验收，第二批两分钟未交付。',
@@ -177,7 +178,7 @@ async function run() {
             await submit(buyer,'Open',opening[order.code]);
             assert.equal(await buyer.locator('#after-sale-frozen').innerText(),`¥${amount}`);
             assert.equal(await buyer.locator('#after-sale-refund').count(),0);
-            if(hotDish){
+            if(foodPickup){
                 const endpoint=new URL(`/api/hosted-shops/1/commerce/occasion-orders/${order.normal}/hot-dish/pickup`,process.env.REPAIR_FIXTURE_API);
                 const result=await fetch(endpoint,{method:'POST',headers:{Authorization:`Bearer ${timed.buyerToken}`,'Content-Type':'application/json'},
                     body:JSON.stringify({key:timed.ready,lineKey:timed.missing})});
@@ -191,6 +192,7 @@ async function run() {
             }
             await shot(buyer,'05-frozen.png');
             const buyerEvidence={G08:'核对本单自取凭据，只收到第一盘番茄炒蛋。',
+                G09:'自取时核对包装，只收到卤鸡和米饭，没有配菜。',
                 S19:squareMeters?'核对验收记录，实际完成 6 平方米，另 2 平方米未做。':'已验收厨房和储物间，走廊没有交付凭据。',
                 S20:'客户已确认材料交接，未收到递交回执。',S21:'客户提交首次验收记录，第二次没有签到或履约回执。',
                 S22:'客户确认首批第 2 版，第二批没有收到书面转写。',
@@ -205,6 +207,7 @@ async function run() {
                 await merchant.getByRole('link',{name:'订单售后'}).click();
             }
             const merchantEvidence={G08:'核对柜台交接，第二盘没有客户自取凭据。',
+                G09:'核对本单柜台交接，配菜未交付，也没有自取凭据。',
                 S19:squareMeters?'核对作业报告，2 平方米未清洗。':'核对作业报告，走廊未清洗。',
                 S20:'核对委托交接后确认未完成递交，未上传受理回执。',S21:'商家核对到访记录，确认第二次未派员到访。',
                 S22:'商家核对版本记录，第二批尚未提交。',
@@ -260,7 +263,7 @@ async function run() {
                         maxRedirects:0,headers:{'Content-Type':'application/x-www-form-urlencoded'}});
                     assert.equal(noReceipt.status(),302);
                     assert.match(decodeURIComponent(noReceipt.headers().location),/notice=.*缺少本单递交回执/);
-                } else if(garden||cleaning) {
+                } else if(garden||cleaning||foodPickup) {
                     const retainedKeys=await retained.evaluateAll(inputs=>inputs.map(input=>input.value));
                     assert.deepEqual(retainedKeys,timed.retained);
                     assert.equal(await reviewer.locator('[data-after-sale-acceptance]').count(),timed.retained.length);
@@ -273,7 +276,7 @@ async function run() {
                     if(transcript) assert.ok(acceptance.includes('第 2 版'));
                     assert.equal(await reviewer.locator(`[data-after-sale-acceptance="${timed.missing}"]`).count(),0);
                 }
-                if(hotDish) await assertPlatePickup(reviewer);
+                if(foodPickup) await assertFoodPickup(reviewer);
                 if(inspection){
                     const unchecked=await reviewer.request.post(held.url,{data:`${held.body}&action=Resolve&text=${encodeURIComponent('未核对照片裁定验证')}`,
                         maxRedirects:0,headers:{'Content-Type':'application/x-www-form-urlencoded'}});
@@ -300,6 +303,7 @@ async function run() {
                 await reviewer.getByLabel('我已核对接管和归还照片').check();
             }
             const advice={G08:'保留已自取的第一盘，未交付的第二盘按成交分摊原路退 18 元。',
+                G09:'保留已自取的卤鸡和米饭，未交付的配菜按成交分摊原路退 4 元。',
                 S19:squareMeters?'核对清洗计量及验收凭据，未完成的 2 平方米按原成交分摊退 37 元。':'保留已验收的厨房和储物间，走廊按成交明细原路退 90 元。',
                 S20:'核对双方举证，本单未递交且缺回执，原路退回100元。',S21:'核对双方凭据与本单到访，首次已验收，第二次按成交分摊原路退45元。',
                 S22:'保留已验收的第一批，漏转两分钟按原成交分摊原路退 25 元。',
@@ -330,17 +334,19 @@ async function run() {
                     ...(delegation?{missingReceipt:true,workerAccessDuringDispute:404}: {}),
                     ...(inspection?{reviewedPhoto:timed.photoKey,reviewedAcceptance:timed.proofKey}: {}),
                     ...(showLines?{expiredFreeze,expiredSettlementStatus}: {}),
-                    ...(hotDish?{blockedPickupDuringDispute}: {})
+                    ...(foodPickup?{blockedPickupDuringDispute}: {})
                 },null,2));
             }
             await shot(buyer,'09-buyer-refunded.png');
 
-            async function assertPlatePickup(page){
-                assert.equal(await page.getByText(/第 1 盘.*¥18\.00.*已自取/).count(),1);
-                assert.equal(await page.getByText(/第 2 盘.*¥18\.00.*未自取/).count(),1);
-                const proof=page.locator(`[data-after-sale-acceptance="${timed.line}"]`);
-                assert.ok((await proof.innerText()).includes(`自取凭据 ${timed.proofKey}`));
-                assert.equal(await page.locator(`[data-after-sale-acceptance="${timed.missing}"]`).count(),0);
+            async function assertFoodPickup(page){
+                for(const item of timed.pickupLines){
+                    const state=item.picked?'已自取':'未自取';
+                    assert.equal(await page.getByText(`${item.label} · ¥${item.amount.toFixed(2)} · ${state}`,{exact:true}).count(),1);
+                    const proof=page.locator(`[data-after-sale-acceptance="${item.key}"]`);
+                    if(item.picked) assert.ok((await proof.innerText()).includes(`自取凭据 ${item.proofKey}`));
+                    else assert.equal(await proof.count(),0);
+                }
             }
 
             async function assertMeasurements(page){

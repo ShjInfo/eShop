@@ -28,6 +28,10 @@ public sealed partial class ShopOperationsRouteTests
     public Task G09ListingTrialRefundsOmittedSideAtLockedAllocation()=>VerifyTradeAsync("G09",1,listingTrial:true,shortPickup:true);
 
     [TestMethod]
+    public Task G09MissingSideAfterSaleOnThreePlatforms()=>
+        VerifyTradeAsync("G09",1,listingTrial:true,shortPickup:true,fulfillmentUi:true,afterSaleScreens:true);
+
+    [TestMethod]
     public Task G10ListingTrialChecksOutAndCollectsOnThreePlatforms()=>VerifyTradeAsync("G10",1,listingTrial:true);
 
     [TestMethod]
@@ -288,11 +292,28 @@ public sealed partial class ShopOperationsRouteTests
                 await Expect(HttpMethod.Post,orderPath+"/hot-dish/pickup",buyer,HttpStatusCode.Conflict,new{key=ready,lineKey=received[0]});
                 if(afterSaleClockKey is not null)
                 {
-                    var receivedKey=received.Single();
-                    var proof=await Read(HttpMethod.Get,$"{orderPath}/lines/{receivedKey:D}/proof",buyer);
-                    var proofKey=proof.GetProperty("proofKey").GetGuid();
-                    Assert.AreEqual(1,proof.GetProperty("unitsDelivered").GetInt32());
-                    Assert.Contains("第 1 盘",proof.GetProperty("evidence").GetString()!);
+                    var sorted=meal?new[]{"RiceMain","RiceStaple","RiceSide"}.Select(kind=>
+                        items.Single(item=>item.GetProperty("kind").GetString()==kind)).ToArray()
+                        :items.OrderBy(item=>item.GetProperty("currentTerms").GetString(),StringComparer.Ordinal).ToArray();
+                    var pickupProofs=new Dictionary<Guid,JsonElement>();
+                    foreach(var item in sorted[..^1])
+                    {
+                        var key=item.GetProperty("lineKey").GetGuid();
+                        var pickedProof=await Read(HttpMethod.Get,$"{orderPath}/lines/{key:D}/proof",buyer);
+                        Assert.AreEqual(1,pickedProof.GetProperty("unitsDelivered").GetInt32());
+                        Assert.Contains(item.GetProperty("currentTerms").GetString()!.Split('\n',2)[0],pickedProof.GetProperty("evidence").GetString()!);
+                        pickupProofs.Add(key,pickedProof);
+                    }
+                    var pickupLines=sorted.Select(item=>
+                    {
+                        var key=item.GetProperty("lineKey").GetGuid();
+                        var picked=pickupProofs.TryGetValue(key,out var pickedProof);
+                        return new{key,label=item.GetProperty("currentTerms").GetString()!.Split('\n',2)[0],
+                            amount=item.GetProperty("unitPrice").GetDecimal(),picked,proofKey=picked?(Guid?)pickedProof.GetProperty("proofKey").GetGuid():null};
+                    }).ToArray();
+                    var expectedAmounts=meal?new[]{18m,8m,4m}:new[]{18m,18m};
+                    CollectionAssert.AreEqual(expectedAmounts,pickupLines.Select(item=>item.amount).ToArray());
+                    var retained=pickupLines.Where(item=>item.picked).Select(item=>item.key).ToArray();
                     await Expect(HttpMethod.Get,$"{orderPath}/lines/{missingKey:D}/proof",buyer,HttpStatusCode.NotFound);
                     await Expect(HttpMethod.Post,orderPath+"/hot-dish/pickup",Owner,HttpStatusCode.NotFound,new{key=ready,lineKey=missingKey});
                     await VerifyGatewayRefundAsync(gateway,paid,orderKey,0m);
@@ -300,8 +321,8 @@ public sealed partial class ShopOperationsRouteTests
                     var output=Path.Combine(artifacts,platform,"after-sale");
                     await RunTimedFulfillmentScreensAsync(api,actors,category,platform,orderKey,output,new
                     {
-                        afterSale=true,clockKey=afterSaleClockKey,due,afterDue=due.AddSeconds(1),line=receivedKey,missing=missingKey,
-                        ready,proofKey,buyerToken=platform=="web"?actors["customer"].Token:null,
+                        afterSale=true,clockKey=afterSaleClockKey,due,afterDue=due.AddSeconds(1),missing=missingKey,
+                        ready,pickupLines,retained,buyerToken=platform=="web"?actors["customer"].Token:null,
                         reviewerToken=platform=="web"?null:actors["reviewer"].Token
                     });
                     var salePath=$"{commerce}/orders/{orderKey:D}/dispute/workspace";
@@ -314,9 +335,10 @@ public sealed partial class ShopOperationsRouteTests
                     Assert.AreEqual(expectedRefund,final.ApprovedRefund);
                     Assert.AreEqual(0m,final.Frozen);
                     CollectionAssert.AreEquivalent(new[]{"buyer","merchant"},final.Evidence.Select(item=>item.Party).ToArray());
-                    CollectionAssert.AreEqual(new[]{receivedKey,missingKey},reviewed.Lines.Select(line=>line.Key).ToArray());
-                    CollectionAssert.AreEqual(new[]{18m,18m},reviewed.Lines.Select(line=>line.Allocation).ToArray());
-                    Assert.AreEqual(proofKey,reviewed.Lines.Single(line=>line.MustRetain).ProofKey);
+                    CollectionAssert.AreEqual(pickupLines.Select(item=>item.key).ToArray(),reviewed.Lines.Select(line=>line.Key).ToArray());
+                    CollectionAssert.AreEqual(expectedAmounts,reviewed.Lines.Select(line=>line.Allocation).ToArray());
+                    CollectionAssert.AreEqual(retained,reviewed.Lines.Where(line=>line.MustRetain).Select(line=>line.Key).ToArray());
+                    CollectionAssert.AreEqual(pickupLines.Select(item=>item.proofKey).ToArray(),reviewed.Lines.Select(line=>line.ProofKey).ToArray());
                     Assert.IsFalse(reviewed.Lines.Single(line=>line.Key==missingKey).CanRetain);
                     await Expect(HttpMethod.Get,salePath,other,HttpStatusCode.NotFound);
                     await Expect(HttpMethod.Get,reviewPath,Owner,HttpStatusCode.Forbidden);
@@ -344,7 +366,8 @@ public sealed partial class ShopOperationsRouteTests
                         """,new{orderKey});
                     Assert.AreEqual(1,refundCount);
                     await VerifyGatewayRefundAsync(gateway,paid,orderKey,expectedRefund);
-                    await Save(platform,new{category,draftKey,cover,orderKey,pickupRecord,proof,undelivered=missingKey,
+                    await Save(platform,new{category,draftKey,cover,orderKey,pickupRecord,proof=pickupProofs[retained[0]],pickupLines,
+                        undelivered=missingKey,editedSideAllocation=meal?6m:(decimal?)null,
                         final,review=reviewed,uiChecks=checks,funds,refundCount});
                     continue;
                 }
