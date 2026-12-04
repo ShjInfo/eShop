@@ -14,4 +14,17 @@ public sealed partial class WebStoreClient
 
     internal Task<StoreOrder> CheckoutLaundryAsync(int shop,Guid draft,object command) =>
         WriteAsync<StoreOrder>(HttpMethod.Post,$"{Root(shop)}/commerce/sample-services/S29/{draft:D}/checkout",command);
+
+    internal Task<ListingTrialOffer> ListingTrialAsync(int shop,string category,Guid draft,Guid? quote) =>
+        ReadAsync<ListingTrialOffer>($"{Root(shop)}/commerce/listing-trials/{category}/{draft:D}"+(quote is {} key?$"?quoteKey={key:D}":""));
+
+    internal Task<(byte[] Bytes,string Mime)> ListingTrialCoverAsync(int shop,string category,Guid draft) =>
+        ReadMediaAsync($"{Root(shop)}/commerce/sample-services/{category}/{draft:D}/cover",allowBmp:true);
+
+    internal Task ConfirmListingTrialQuoteAsync(int shop,Guid quote,decimal expectedTotal) =>
+        WriteAsync<System.Text.Json.JsonElement>(HttpMethod.Post,$"{Root(shop)}/commerce/occasion-quotes/{quote:D}/approve",new{expectedTotal});
+
+    internal Task<StoreOrder> CheckoutListingTrialAsync(int shop,string category,Guid draft,Guid? quote,ListingTrialCheckout command) =>
+        WriteAsync<StoreOrder>(HttpMethod.Post,quote is {} key?$"{Root(shop)}/commerce/occasion-quotes/{key:D}/checkout":
+            $"{Root(shop)}/commerce/listing-trials/{category}/{draft:D}/checkout",command);
 }

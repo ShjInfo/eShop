@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using eShop.StoreCommerce;
 
 namespace eShop.PlatformAdmin.API;
 
@@ -108,6 +109,10 @@ internal static class HostedOccasionEndpoints
             Person(c) is {} buyer?Results.Ok(await Shop(c).AcceptOccasionProofAsync(orderKey,lineKey,buyer,input,ct)):Results.Forbid());
         orders.MapPost("/settle",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).CompleteOccasionAsync(orderKey,buyer,null,Now(c),Gateway(c),ct)):Results.Forbid());
+        orders.MapGet("/hot-dish",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} buyer?Results.Ok(await Shop(c).ReadHotDishAsync(orderKey,buyer,ct)):Results.Forbid());
+        orders.MapPost("/hot-dish/{action}",async(Guid orderKey,string action,HotDishAction input,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} actor?Results.Ok(await Shop(c).RecordHotDishAsync(orderKey,action,actor,input,Now(c),ct)):Results.Forbid());
 
         var review=Group(hosted,"/api/occasion-review/{orderKey:guid}",true).RequireAuthorization("PlatformAdmin");
         review.MapGet("/boarding",async(Guid orderKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
@@ -135,6 +140,21 @@ internal static class HostedOccasionEndpoints
             Person(c) is {} actor && await repo.IsPlatformAdminAsync(actor,ct)
                 ?Results.Ok(await Shop(c).CompleteOccasionAsync(orderKey,actor,input,Now(c),Gateway(c),ct)):Results.Forbid());
         var sample=Group(routes,"/commerce/sample-services/{category}/{draftKey:guid}");
+        var trials=Group(routes,"/commerce/listing-trials/{category}/{draftKey:guid}");
+        trials.MapGet("",async(string category,Guid draftKey,Guid? quoteKey,HttpContext c,CancellationToken ct)=>
+            (category is "G08" or "S19") && SampleAllowed(c,category,draftKey) && Person(c) is {} buyer
+                ?Results.Ok(await Shop(c).ReadListingTrialAsync(category,draftKey,quoteKey,buyer,HotDishSlot(c),ct)):Results.NotFound());
+        trials.MapPost("/checkout",async(string category,Guid draftKey,int shopId,ListingTrialCheckout input,HttpContext c,
+            ILogger<HostedShopCommerce> logger,CancellationToken ct)=>
+        {
+            if(category!="G08" || !SampleAllowed(c,category,draftKey)) return Results.NotFound();
+            if(Person(c) is not {} buyer || Subject(c) is not {} subject) return Results.Forbid();
+            var shop=Shop(c);
+            var gateway=Gateway(c);
+            var capacity=c.RequestServices.GetRequiredService<IConfiguration>().GetValue<int>("LocalCommerce:HotDishCapacity");
+            var order=await shop.CheckoutHotDishAsync(draftKey,buyer,subject,input,Now(c),HotDishSlot(c),capacity,ct);
+            return Results.Ok(await HostedCheckoutPayment.StartAsync(shop,shopId,order,gateway,logger,ct));
+        });
         sample.MapGet("",async(string category,Guid draftKey,HttpContext c,CancellationToken ct)=>
             SampleAllowed(c,category,draftKey) && Person(c) is not null
                 ?Results.Ok(await Shop(c).ReadSampleServiceOfferAsync(draftKey,category,SamplePetSlot(c),ct)):Results.NotFound());
@@ -166,6 +186,9 @@ internal static class HostedOccasionEndpoints
 
     private static DateTimeOffset? SamplePetSlot(HttpContext c)=>
         c.RequestServices.GetRequiredService<IConfiguration>().GetValue<DateTimeOffset?>("LocalCommerce:SampleServicePetSlot");
+
+    private static DateTimeOffset? HotDishSlot(HttpContext c)=>
+        c.RequestServices.GetRequiredService<IConfiguration>().GetValue<DateTimeOffset?>("LocalCommerce:HotDishPickupAt");
 
     private static RouteGroupBuilder Group(RouteGroupBuilder parent,string path,bool history=false)=>parent.MapGroup(path)
         .WithMetadata(new HostedCustomerOperation(history)).AddEndpointFilter((call,next)=>

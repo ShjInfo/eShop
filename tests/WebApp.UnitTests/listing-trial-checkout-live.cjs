@@ -1,0 +1,65 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { chromium } = require(process.env.ESHOP_TEST_REPAIR_PLAYWRIGHT || 'playwright');
+
+const web = process.env.REPAIR_FIXTURE_WEB;
+const output = path.join(process.env.ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS,'web');
+const trial = JSON.parse(process.env.LISTING_TRIAL_CASE);
+
+async function run() {
+    const browser = await chromium.launch({ executablePath: process.env.ESHOP_TEST_REPAIR_CHROME });
+    await fs.mkdir(output,{recursive:true});
+    let page;
+    try {
+        const merchant = await session('merchant');
+        await merchant.goto(new URL('/operations/listing-templates?draft=' + trial.draftKey,web).href);
+        await merchant.getByRole('link',{name:'预览方卡和详情'}).waitFor();
+        await merchant.screenshot({path:path.join(output,'01-editor.png'),fullPage:true});
+        await merchant.getByRole('link',{name:'预览方卡和详情'}).click();
+        const saved = await digest(merchant,'.draft-preview-card img');
+        assert.equal(saved,trial.cover);
+        page = await session('customer');
+        const entry = new URL(`/demo/listing-trial/${trial.code}/${trial.draftKey}`,web);
+        if(trial.quote) entry.searchParams.set('quote',trial.quote);
+        await page.goto(entry.href);
+        assert.equal(await digest(page,'.trial-card img'),saved);
+        await page.screenshot({path:path.join(output,'02-square-card.png'),fullPage:true});
+        await page.getByRole('link',{name:/查看商品详情/}).click();
+        assert.equal(await digest(page,'.trial-main'),saved);
+        await page.screenshot({path:path.join(output,'03-detail.png'),fullPage:true});
+        if(trial.quote) await page.getByRole('button',{name:'确认本单报价',exact:true}).click();
+        await page.getByRole('button',{name:trial.quote?'按报价下单':'确认自取下单',exact:true}).click();
+        const orderKey=await page.locator('#trial-order').innerText({timeout:12000});
+        assert.match(orderKey,/^[0-9a-f-]{36}$/);
+        await page.getByRole('link',{name:'打开模拟收银台'}).waitFor();
+        await page.screenshot({path:path.join(output,'04-order.png'),fullPage:true});
+        await fs.writeFile(path.join(output,'order.json'),JSON.stringify({draftKey:trial.draftKey,orderKey,expectedRevision:trial.revision,total:trial.total,cover:saved},null,2));
+    } catch(error) {
+        if(page) {
+            await page.screenshot({path:path.join(output,'failure.png'),fullPage:true}).catch(()=>{});
+            await fs.writeFile(path.join(output,'failure.txt'),await page.locator('body').innerText().catch(()=>''));
+        }
+        throw error;
+    } finally {
+        await browser.close();
+    }
+
+    async function session(role) {
+        const context=await browser.newContext({viewport:{width:1080,height:900},reducedMotion:'reduce'});
+        const login=await context.request.post(new URL('/fixture/session',web).href,{data:{role,key:process.env.REPAIR_FIXTURE_BOOTSTRAP}});
+        assert.equal(login.status(),204);
+        return context.newPage();
+    }
+}
+
+async function digest(page,selector) {
+    const image=page.locator(selector);
+    assert.ok(await image.evaluate(async node=>{await node.decode();return node.naturalWidth>0 && node.naturalHeight>0}));
+    const result=await page.request.get(new URL(await image.getAttribute('src'),page.url()).href);
+    assert.equal(result.status(),200);
+    return createHash('sha256').update(await result.body()).digest('hex');
+}
+
+run().catch(error=>{console.error(error.stack);process.exitCode=1;});

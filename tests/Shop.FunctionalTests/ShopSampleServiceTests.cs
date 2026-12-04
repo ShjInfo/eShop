@@ -440,16 +440,18 @@ public sealed partial class ShopOperationsRouteTests
         }
     }
 
-    private async Task RunSampleNativeAsync(HttpClient api,string token)
+    private async Task RunSampleNativeAsync(HttpClient api,string token,string? customerToken=null,string? platforms=null)
     {
         var repository=Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_REPO")!;
         var args=new ProcessStartInfo("node")
         {
-            UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=repository,RedirectStandardOutput=true,RedirectStandardError=true
+            UseShellExecute=false,WorkingDirectory=repository,RedirectStandardOutput=true,RedirectStandardError=true
         };
         args.ArgumentList.Add(Path.Combine(repository,"tests","WebApp.UnitTests","listing-three-views-native.cjs"));
         args.Environment["LISTING_FIXTURE_API"]=api.BaseAddress!.AbsoluteUri;
         args.Environment["LISTING_FIXTURE_TOKEN"]=token;
+        if(customerToken is not null) args.Environment["LISTING_FIXTURE_CUSTOMER"]=customerToken;
+        if(platforms is not null) args.Environment["ESHOP_TEST_LISTING_PLATFORMS"]=platforms;
         using var runner=Process.Start(args)!;
         try
         {

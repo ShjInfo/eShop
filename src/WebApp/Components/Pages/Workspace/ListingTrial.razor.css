@@ -1,0 +1,6 @@
+.listing-trial { width: min(100% - 2rem, 38rem); margin: 1.5rem auto; }
+.trial-card { width: min(100%, 15rem); display: grid; gap: .45rem; color: inherit; text-decoration: none; }
+.trial-card img, .trial-main { display: block; aspect-ratio: 1; object-fit: cover; border-radius: .65rem; width: 100%; }
+.trial-main { width: min(100%, 22rem); margin-top: .75rem; }
+.trial-price { font-weight: 600; }
+.trial-terms { white-space: pre-line; }

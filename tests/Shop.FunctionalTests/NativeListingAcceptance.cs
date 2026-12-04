@@ -1,4 +1,5 @@
 #if ESHOP_LISTING_ACCEPTANCE
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services.Settings;
@@ -46,14 +47,14 @@ internal static class NativeListingAcceptance
             if (started) return;
             started = true;
             Directory.CreateDirectory(evidence);
-            try { await RunAsync(navigation, editor, service, configuration.Skip(2), evidence); }
+            try { await RunAsync(navigation, editor, service, endpoint, configuration.Skip(2), evidence); }
             catch (Exception e) { await File.WriteAllTextAsync(Path.Combine(evidence, "error.txt"), e.ToString()); }
         };
         return window;
     }
 
     private static async Task RunAsync(NavigationPage navigation, ShopListingTemplatesPage editor,
-        ShopRegistrationService service, IEnumerable<string> drafts, string evidence)
+        ShopRegistrationService service, Uri endpoint, IEnumerable<string> drafts, string evidence)
     {
         const string kind = "draft";
         await WaitAsync(() => editor.AcceptanceReady, "店铺模板未加载");
@@ -65,6 +66,21 @@ internal static class NativeListingAcceptance
             await editor.OpenAcceptanceDraftAsync(key);
             var gallery = await service.GetListingGalleryAsync(1, kind, id, default);
             var initial = gallery.Images.Single(image => image.IsPrimary).ImageKey;
+            if (fields.Length==7 && fields[4]=="trial")
+            {
+                var draft=await service.GetListingDraftAsync(1,key,default);
+                if(draft.TemplateVersion!=int.Parse(fields[2],System.Globalization.CultureInfo.InvariantCulture) || initial!=Guid.Parse(fields[3]))
+                    throw new InvalidOperationException($"{code} 草稿版本或主图不一致");
+                var folder=Path.Combine(evidence,code);
+                Directory.CreateDirectory(folder);
+                var expected=SHA256.HashData(await service.GetListingImageAsync(1,kind,id,initial,false,default));
+                await WaitAsync(()=>editor.AcceptanceReady && FindImage(editor) is not null,$"{code}编辑页未显示主图");
+                await CheckImageAsync(editor,expected,code,"editor");
+                await SaveScreenAsync(Path.Combine(folder,"01-editor.png"));
+                await RunTrialAsync(navigation,endpoint,fields[6],key,code,Guid.TryParse(fields[5],out var quote)?quote:null,expected,folder);
+                await File.AppendAllTextAsync(Path.Combine(evidence,"receipts.tsv"),$"{code}\t{id}\t{draft.TemplateVersion}\t{initial:D}\t{gallery.Revision}\n");
+                continue;
+            }
             if (fields.Length is 4 or 5)
             {
                 var draft = await service.GetListingDraftAsync(1, key, default);
@@ -125,6 +141,100 @@ internal static class NativeListingAcceptance
         await File.WriteAllTextAsync(Path.Combine(evidence, "done.txt"), "PASS");
     }
 
+    private static async Task RunTrialAsync(NavigationPage navigation,Uri endpoint,string token,Guid draft,string code,Guid? quote,byte[] expected,string folder)
+    {
+        using var customer=new HttpClient(new FixtureTransport(endpoint,token,commerce:true)){BaseAddress=endpoint,Timeout=TimeSpan.FromSeconds(25)};
+        const string root="/api/hosted-shops/1/commerce";
+        var offerPath=$"{root}/listing-trials/{code}/{draft:D}";
+        var quotePath=quote is {} key?$"{root}/occasion-quotes/{key:D}":null;
+        var offer=await customer.GetFromJsonAsync<ListingTrialOffer>(offerPath+(quote is {} q?$"?quoteKey={q:D}":""))
+            ?? throw new InvalidOperationException("隔离商品为空");
+        var bytes=await customer.GetByteArrayAsync($"{root}/sample-services/{code}/{draft:D}/cover");
+        if(!SHA256.HashData(bytes).SequenceEqual(expected)) throw new InvalidOperationException($"{code} 买家主图与店铺草稿不同");
+        var image=new Image{AutomationId="listing-draft-primary",Source=ImageSource.FromStream(()=>new MemoryStream(bytes)),
+            WidthRequest=180,HeightRequest=180,Aspect=Aspect.AspectFill,HorizontalOptions=LayoutOptions.Start};
+        var panel=new VerticalStackLayout{Padding=16,Spacing=10,MaximumWidthRequest=520};
+        var scroll=new ScrollView{Content=panel};
+        var page=new ContentPage{Title="隔离商汇",Content=scroll};
+        var action=new Button{Text="查看商品详情"};
+        var price=BusinessPageTypography.Body($"¥{offer.Total:F2}"+(quote is null?"／盘":" · 本单报价"));
+        var detail=false;
+        var approved=false;
+        var recorded=false;
+        ListingTrialOrder receipt=null;
+        Exception failure=null;
+        panel.Children.Add(image);
+        panel.Children.Add(BusinessPageTypography.Section(offer.Title));
+        panel.Children.Add(price);
+        panel.Children.Add(action);
+        action.Clicked+=async (_,_) =>
+        {
+            try
+            {
+                if(!detail)
+                {
+                    detail=true;
+                    page.Title="商品详情";
+                    image.WidthRequest=280;
+                    image.HeightRequest=280;
+                    panel.Children.Insert(3,BusinessPageTypography.Body(offer.Terms));
+                    if(offer.PickupAt is {} pickup)
+                        panel.Children.Insert(4,BusinessPageTypography.Body($"本店自取 · {pickup.ToOffset(TimeSpan.FromHours(8)):MM-dd HH:mm}"));
+                    action.Text=quotePath is null?"确认自取下单":"确认本单报价";
+                    return;
+                }
+                action.IsEnabled=false;
+                if(quotePath is not null && !approved)
+                {
+                    using var response=await customer.PostAsJsonAsync(quotePath+"/approve",new{expectedTotal=offer.Total});
+                    response.EnsureSuccessStatusCode();
+                    approved=true;
+                    action.Text="按报价下单";
+                    action.IsEnabled=true;
+                    return;
+                }
+                var command=new ListingTrialCheckout(Guid.NewGuid(),offer.Revision,offer.Total);
+                using var checkout=await customer.PostAsJsonAsync(quotePath is null?offerPath+"/checkout":quotePath+"/checkout",command);
+                checkout.EnsureSuccessStatusCode();
+                receipt=await checkout.Content.ReadFromJsonAsync<ListingTrialOrder>()
+                    ?? throw new InvalidOperationException("下单未返回订单号");
+                if(receipt.RequestId!=command.RequestId || receipt.Total!=command.ExpectedTotal)
+                    throw new InvalidOperationException("下单回执与收到的报价不一致");
+                panel.Children.Remove(action);
+                panel.Children.Add(BusinessPageTypography.Section("订单已创建"));
+                var order=BusinessPageTypography.Body($"订单号 {receipt.RequestId:D} · 应付 ¥{receipt.Total:F2}");
+                panel.Children.Add(order);
+                await scroll.ScrollToAsync(order,ScrollToPosition.End,false);
+                await File.WriteAllTextAsync(Path.Combine(folder,"order.json"),System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    draftKey=draft,orderKey=receipt.RequestId,expectedRevision=command.ExpectedRevision,total=receipt.Total
+                }));
+                recorded=true;
+            }
+            catch(Exception error){failure=error;}
+        };
+        await navigation.PushAsync(page);
+        await WaitAsync(()=>FindImage(page) is not null,$"{code}方卡主图未显示");
+        await CheckImageAsync(page,expected,code,"buyer-card");
+        await SaveScreenAsync(Path.Combine(folder,"02-square-card.png"));
+        ((IButton)action).Clicked();
+        await CheckImageAsync(page,expected,code,"buyer-detail");
+        await SaveScreenAsync(Path.Combine(folder,"03-detail.png"));
+        await scroll.ScrollToAsync(action,ScrollToPosition.End,false);
+        ((IButton)action).Clicked();
+        if(quote is not null)
+        {
+            await WaitAsync(()=>approved || failure is not null,$"{code} 确认报价未完成");
+            if(failure is not null) throw failure;
+            ((IButton)action).Clicked();
+        }
+        await WaitAsync(()=>recorded || failure is not null,$"{code} 实际下单未完成");
+        if(failure is not null) throw failure;
+        await SaveScreenAsync(Path.Combine(folder,"04-order.png"));
+        await navigation.PopAsync();
+        await WaitAsync(()=>navigation.CurrentPage is ShopListingTemplatesPage && FindImage(navigation.CurrentPage) is not null,$"{code}未返回编辑页");
+    }
+
     private static async Task CheckImageAsync(Page page, byte[] expected, string code, string view)
     {
         var image = FindImage(page);
@@ -165,13 +275,18 @@ internal static class NativeListingAcceptance
             yield return element;
     }
 
-    private sealed class FixtureTransport(Uri endpoint, string token) : DelegatingHandler(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })
+    private sealed class FixtureTransport(Uri endpoint, string token,bool commerce=false) : DelegatingHandler(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri.PathAndQuery;
-            if (!path.StartsWith("/platform-admin-api/api/hosted-shops/1/api/listing-templates", StringComparison.Ordinal))
-                throw new InvalidOperationException("The acceptance transport only allows the fixture listing endpoints.");
+            const string root="/api/hosted-shops/1/commerce/";
+            var allowed=commerce
+                ? path.StartsWith(root+"listing-trials/",StringComparison.Ordinal)
+                    || path.StartsWith(root+"sample-services/",StringComparison.Ordinal)
+                    || path.StartsWith(root+"occasion-quotes/",StringComparison.Ordinal)
+                : path.StartsWith("/platform-admin-api/api/hosted-shops/1/api/listing-templates", StringComparison.Ordinal);
+            if (!allowed) throw new InvalidOperationException("The acceptance transport only allows the scoped fixture endpoints.");
             request.RequestUri = new Uri(endpoint, path);
             request.Headers.Authorization = new("Bearer", token);
             return base.SendAsync(request, ct);

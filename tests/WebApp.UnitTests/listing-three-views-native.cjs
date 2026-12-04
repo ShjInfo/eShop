@@ -32,16 +32,22 @@ async function waitFor(result, time, platform) {
 
 async function run() {
     const cases = JSON.parse(await fs.readFile(path.join(artifacts, 'web-receipts.json'), 'utf8'));
+    const selected = new Set((process.env.ESHOP_TEST_LISTING_PLATFORMS ?? 'windows,android').split(','));
     const endpoint = new URL(process.env.LISTING_FIXTURE_API);
     assert.equal(endpoint.hostname, '127.0.0.1');
-    const drafts = cases.map(item => Number.isInteger(item.templateVersion)
-        ? [item.code, item.draftKey, item.templateVersion, item.second, ...(item.agreementLabel ? [item.agreementLabel] : [])].join('|')
-        : `${item.code}|${item.draftKey}`);
-    const data = [endpoint.href, process.env.LISTING_FIXTURE_TOKEN, ...drafts].join('\n');
+    function fixtureData(platform) {
+        const drafts = cases.map(item => item.trial
+            ? [item.code,item.draftKey,item.templateVersion,item.second,'trial',item.trial[platform] || '',process.env.LISTING_FIXTURE_CUSTOMER].join('|')
+            : Number.isInteger(item.templateVersion)
+                ? [item.code, item.draftKey, item.templateVersion, item.second, ...(item.agreementLabel ? [item.agreementLabel] : [])].join('|')
+                : `${item.code}|${item.draftKey}`);
+        return [endpoint.href, process.env.LISTING_FIXTURE_TOKEN, ...drafts].join('\n');
+    }
     const config = path.join(await fs.mkdtemp(path.join(process.env.TEMP, 'eshop-listing-')), 'fixture.txt');
-    await fs.writeFile(config, data);
+    await fs.writeFile(config, fixtureData('windows'));
     try {
         const windows = path.join(artifacts, 'windows');
+        if (selected.has('windows')) {
         await fs.mkdir(windows, { recursive: true });
         const exe = process.env.ESHOP_TEST_LISTING_WINDOWS_EXE;
         const app = spawn(exe, [], { cwd: path.dirname(exe), windowsHide: false, stdio: 'ignore',
@@ -56,15 +62,17 @@ async function run() {
                 return '';
             }, 480000, 'Windows');
         } finally { app.kill(); }
+        }
 
         const android = path.join(artifacts, 'android');
+        if (selected.has('android')) {
         await fs.mkdir(android, { recursive: true });
         const port = 'tcp:' + endpoint.port;
         runAdb(['install', '-r', process.env.ESHOP_TEST_LISTING_ANDROID_APK]);
         runAdb(['shell', 'pm', 'clear', packageId]);
         runAdb(['reverse', port, port]);
         try {
-            runAdb(['shell', `run-as ${packageId} sh -c 'mkdir -p files && cat > files/listing-fixture.txt'`], { input: data });
+            runAdb(['shell', `run-as ${packageId} sh -c 'mkdir -p files && cat > files/listing-fixture.txt'`], { input: fixtureData('android') });
             const activity = runAdb(['shell', 'cmd', 'package', 'resolve-activity', '--brief',
                 '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', packageId]).split(/\r?\n/).at(-1);
             assert.ok(activity.startsWith(packageId + '/'));
@@ -98,7 +106,9 @@ async function run() {
             runAdb(['shell', 'am', 'force-stop', packageId]);
             runAdb(['shell', 'pm', 'clear', packageId]);
         }
+        }
         for (const [platform, folder] of [['Windows', windows], ['Android', android]]) {
+            if (!selected.has(platform.toLowerCase())) continue;
             const rows = (await fs.readFile(path.join(folder, 'receipts.tsv'), 'utf8')).trim().split(/\r?\n/);
             assert.deepEqual(rows.map(row => row.split('\t')[0]), cases.map(item => item.code));
             for (const item of cases) {
@@ -108,6 +118,7 @@ async function run() {
                     if (item.agreementLabel) assert.equal(saved[5], item.agreementLabel);
                 }
                 const shots = ['01-editor.png', '02-square-card.png', '03-detail.png'];
+                if (item.trial) shots.push('04-order.png');
                 if (item.agreementLabel) shots.push('04-agreement.png');
                 for (const shot of shots) {
                     const image = await fs.readFile(path.join(folder, item.code, shot));
