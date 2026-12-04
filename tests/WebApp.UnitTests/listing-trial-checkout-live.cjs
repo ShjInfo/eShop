@@ -28,6 +28,10 @@ async function run() {
         await page.screenshot({path:path.join(output,'02-square-card.png'),fullPage:true});
         await page.getByRole('link',{name:/查看商品详情/}).click();
         assert.equal(await digest(page,'.trial-main'),saved);
+        if(trial.expectedTerms?.length) {
+            const terms=await page.locator('.trial-terms').innerText();
+            for(const expected of trial.expectedTerms) assert.ok(terms.includes(expected),expected);
+        }
         if(trial.code==='G10') await page.getByText('汤底交付：汤面分装',{exact:false}).waitFor();
         if(trial.code==='S21') {
             const terms=await page.locator('.trial-terms').innerText();

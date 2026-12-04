@@ -41,9 +41,15 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     public Task S19ListingTrialQuotesAndRefundsOnThreePlatforms()=>VerifyTradeAsync("S19",0,listingTrial:true);
 
+    [TestMethod]
+    public Task S19ListingTrialQuotesSquareMetersAndRefundsMissingWork() => VerifyTradeAsync("S19",0,listingTrial:true,cleaningUnit:"平方米");
+
+    [TestMethod]
+    public Task S19ListingTrialQuotesNamedAreasAndRefundsMissingArea() => VerifyTradeAsync("S19",0,listingTrial:true,cleaningUnit:"区域");
+
     private async Task VerifyListingTrialAsync(string category,HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool shortPickup,bool wrongHandoff)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool shortPickup,bool wrongHandoff,string? cleaningUnit)
     {
         const string root="/api/hosted-shops/1";
         const string templates=root+"/api/listing-templates";
@@ -60,6 +66,15 @@ public sealed partial class ShopOperationsRouteTests
         var template=(await Read(HttpMethod.Get,templates,Owner)).Deserialize<ListingEditTemplate[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!
             .Single(t=>t.Code==category);
         var fields=template.Fields.Where(field=>field.Required).ToDictionary(field=>field.Key,Sample);
+        var cleaning=(cleaningUnit switch
+        {
+            "平方米"=>(Price:18.50m, Units:8, Names:new[]{"油烟机周边油污面"}, Completed:new[]{6},
+                Scope:"油烟机周边油污面共 8 平方米", Acceptance:"按实测完成面积验收"),
+            "区域"=>(Price:90m, Units:3, Names:new[]{"厨房","储物间","走廊"}, Completed:new[]{1,1},
+                Scope:"厨房、储物间、走廊各自计价", Acceptance:"逐区域验收"),
+            _=>(Price:160m, Units:2, Names:new[]{"厨房 A 油烟机","厨房 B 油烟机"}, Completed:new[]{1},
+                Scope:"两台油烟机分别清洗外壳和滤网", Acceptance:"逐台核对外壳、滤网清洁情况及试机结果")
+        });
         fields["description"]=template.Example;
         if(food)
         {
@@ -92,11 +107,11 @@ public sealed partial class ShopOperationsRouteTests
         }
         else
         {
-            fields["billing"]="台";
-            fields["unit_fee"]="160";
-            fields["quantity"]="2";
-            fields["scope"]="两台油烟机分别清洗外壳和滤网";
-            fields["acceptance"]="逐台核对外壳、滤网清洁情况及试机结果";
+            fields["billing"]=cleaningUnit??"台";
+            fields["unit_fee"]=cleaning.Price.ToString("F2",System.Globalization.CultureInfo.InvariantCulture);
+            fields["quantity"]=cleaning.Units.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            fields["scope"]=cleaning.Scope;
+            fields["acceptance"]=cleaning.Acceptance;
         }
         var draft=(await Read(HttpMethod.Put,$"{templates}/drafts/{draftKey}",Owner,
             new SaveListingEditDraft(category,template.Version,template.Example,fields,0))).Deserialize<ListingEditDraft>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
@@ -121,27 +136,38 @@ public sealed partial class ShopOperationsRouteTests
         var quantity=shortPickup && category=="G08"?2:1;
         if(food) settings["LocalCommerce:HotDishCapacity"]=Math.Max(3,platforms.Length*quantity).ToString();
         TestContext.WriteLine($"Listing trial clients: {string.Join(", ",platforms)}");
-        var quotes=new Dictionary<string,(Guid Key,Guid First,Guid Second,DateTimeOffset Slot,DateTimeOffset Due)>();
+        var quotes=new Dictionary<string,(Guid Key,SampleTestLine[] Lines,DateTimeOffset Due,string Terms)>();
+        var unitsPerLine=cleaning.Units/cleaning.Names.Length;
+        var expectedTerms=cleaningUnit is null?Array.Empty<string>():
+            cleaning.Names.Select(name=>$"{name} / {unitsPerLine} {cleaningUnit}")
+                .Append($"¥{fields["unit_fee"]} × {unitsPerLine}").Append(cleaning.Acceptance).ToArray();
         if(!food)
             for(var index=0;index<platforms.Length;index++)
             {
                 var slot=start.AddHours(6+index*6);
                 var due=slot.AddHours(3);
                 var quote=Guid.NewGuid();
-                var first=Guid.NewGuid();
-                var second=Guid.NewGuid();
-                await Read(HttpMethod.Post,$"{root}/api/occasion/quotes",Owner,new
+                var lines=cleaning.Names.Select((name,position)=>Visit(name,slot.AddMinutes(position*25))).ToArray();
+                var input=new
                 {
-                    quoteKey=quote,category,buyer,title=draft.Title,location="隔离厨房",dueAt=due,draftKey,
-                    lines=new[]{Visit(first,"厨房 A 油烟机",slot),Visit(second,"厨房 B 油烟机",slot.AddMinutes(25))}
-                });
-                quotes.Add(platforms[index],(quote,first,second,slot,due));
+                    quoteKey=quote,category,buyer,title=draft.Title,location="隔离厨房",dueAt=due,draftKey,lines
+                };
+                var sellerQuotes=$"{root}/api/occasion/quotes";
+                if(cleaningUnit=="区域" && index==0)
+                    await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.Conflict,
+                        input with{lines=[lines[0] with{Units=3}]});
+                var priced=await Read(HttpMethod.Post,sellerQuotes,Owner,input);
+                Assert.AreEqual(cleaning.Price*cleaning.Units,priced.GetProperty("total").GetDecimal());
+                var listingOffer=await Read(HttpMethod.Get,$"{commerce}/listing-trials/{category}/{draftKey:D}?quoteKey={quote:D}",buyer);
+                var terms=listingOffer.GetProperty("terms").GetString()!;
+                foreach(var expected in expectedTerms) Assert.Contains(expected,terms);
+                quotes.Add(platforms[index],(quote,lines,due,terms));
             }
-        var total=category switch{"G08"=>shortPickup?36m:18m,"G09"=>30m,"G10"=>26m,"G11"=>19.99m,_=>320m};
+        var total=category switch{"G08"=>shortPickup?36m:18m,"G09"=>30m,"G10"=>26m,"G11"=>19.99m,_=>cleaning.Price*cleaning.Units};
         if(platforms.Contains("web"))
             await RunCommerceBrowserAsync(api,actors,"listing-trial-checkout-live.cjs",new()
             {
-                ["LISTING_TRIAL_CASE"]=JsonSerializer.Serialize(new{code=category,draftKey,quote=Quote("web"),draft.Revision,total,cover,quantity},
+                ["LISTING_TRIAL_CASE"]=JsonSerializer.Serialize(new{code=category,draftKey,quote=Quote("web"),draft.Revision,total,cover,quantity,expectedTerms},
                     new JsonSerializerOptions(JsonSerializerDefaults.Web))
             },listingWorkspace:true);
         var nativePlatforms=platforms.Where(platform=>platform!="web").ToArray();
@@ -355,12 +381,16 @@ public sealed partial class ShopOperationsRouteTests
                 await VerifyGatewayRefundAsync(gateway,paid,orderKey,0);
                 await Save(platform,new{category,draftKey,cover,orderKey,paymentKey=paid,total,original=draft.Title,lockedTerms,replacement=picked,settlement=result});
             }
+            else if(cleaningUnit is not null)
+                await VerifyMeasuredCleaningAsync(platform,orderKey,paid,orderPath);
             else
             {
                 var quote=quotes[platform];
-                clock.Set(quote.Slot);
-                var seller=$"{root}/api/occasion/orders/{orderKey}/lines/{quote.First}";
-                var customer=$"{orderPath}/lines/{quote.First}";
+                var first=quote.Lines[0];
+                var second=quote.Lines[1];
+                clock.Set(first.StartsAt);
+                var seller=$"{root}/api/occasion/orders/{orderKey}/lines/{first.LineKey}";
+                var customer=$"{orderPath}/lines/{first.LineKey}";
                 var handoff=Guid.NewGuid();
                 await Read(HttpMethod.Post,seller+"/handoff",Owner,new{key=handoff,label=$"S19-{platform}-{orderKey:N}",note="双方核对厨房 A 油烟机外壳及滤网"});
                 await Read(HttpMethod.Post,$"{customer}/handoff/{handoff}/confirm",buyer);
@@ -389,7 +419,7 @@ public sealed partial class ShopOperationsRouteTests
                 await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey}/evidence",Owner,new{requestId=Guid.NewGuid(),statement="确认 B 漏洗"});
                 clock.Set(quote.Due.AddSeconds(1));
                 var review=$"{root}/api/occasion-review/{orderKey}/resolve";
-                var decision=new{retain=new[]{quote.First},reason="A 已验收，B 按成交明细退款"};
+                var decision=new{retain=new[]{first.LineKey},reason="A 已验收，B 按成交明细退款"};
                 var resolved=await Read(HttpMethod.Post,review,Admin,decision);
                 var refundKey=resolved.GetProperty("refundKey").GetGuid();
                 Assert.AreEqual(160m,resolved.GetProperty("approvedRefund").GetDecimal());
@@ -402,10 +432,78 @@ public sealed partial class ShopOperationsRouteTests
                     SELECT p.PaymentKey FROM dbo.OnlineStockPayment p JOIN dbo.ShopOrder o ON o.Id=p.ShopOrderId WHERE o.ShopOrderKey=@supplementOrder
                     """,new{supplementOrder});
                 await VerifyGatewayRefundAsync(gateway,supplementPayment,supplementOrder,0);
-                await Save(platform,new{category,draftKey,cover,orderKey,paymentKey=paid,quote=quote.Key,quote.First,quote.Second,
+                await Save(platform,new{category,draftKey,cover,orderKey,paymentKey=paid,quote=quote.Key,First=first.LineKey,Second=second.LineKey,
                     supplementOrder,supplementQuote,supplementPayment,handoff,work=work.key,proofKey,disputeId=dispute.GetProperty("id").GetGuid(),
                     frozen,refundKey,disputeState=closed.GetProperty("state").GetString(),settlement=resolved});
             }
+        }
+
+        async Task VerifyMeasuredCleaningAsync(string platform,Guid orderKey,Guid payment,string orderPath)
+        {
+            var quote=quotes[platform];
+            var confirmedQuote=await Read(HttpMethod.Get,$"{commerce}/occasion-quotes/{quote.Key:D}",buyer);
+            Assert.AreEqual(JsonValueKind.String,confirmedQuote.GetProperty("approvedAt").ValueKind);
+            var order=await Read(HttpMethod.Get,orderPath,buyer);
+            Assert.AreEqual(quote.Key,order.GetProperty("quoteKey").GetGuid());
+            var lines=order.GetProperty("lines").EnumerateArray().ToArray();
+            CollectionAssert.AreEqual(quote.Lines.Select(line=>line.LineKey).ToArray(),
+                lines.Select(line=>line.GetProperty("lineKey").GetGuid()).ToArray());
+            for(var index=0;index<lines.Length;index++)
+            {
+                var line=lines[index];
+                Assert.AreEqual(unitsPerLine,line.GetProperty("units").GetInt32());
+                Assert.AreEqual(cleaning.Price,line.GetProperty("unitPrice").GetDecimal());
+                Assert.Contains(expectedTerms[index],line.GetProperty("currentTerms").GetString()!);
+            }
+            var fulfilled=new List<object>();
+            var retain=new List<Guid>();
+            for(var index=0;index<cleaning.Completed.Length;index++)
+            {
+                var line=quote.Lines[index];
+                var completed=cleaning.Completed[index];
+                var seller=SellerLine(line.LineKey);
+                var client=$"{orderPath}/lines/{line.LineKey:D}";
+                clock.Set(line.StartsAt.AddMinutes(4));
+                var handoff=Guid.NewGuid();
+                var work=new{key=Guid.NewGuid(),note=$"{line.Terms}已完成 {completed} {cleaningUnit}"};
+                await Read(HttpMethod.Post,seller+"/handoff",Owner,new{key=handoff,label=$"S19-{platform}-{index+1}",note=$"核对{line.Terms}和清洗范围"});
+                await Expect(HttpMethod.Post,seller+"/work",Owner,HttpStatusCode.Conflict,work);
+                await Read(HttpMethod.Post,$"{client}/handoff/{handoff:D}/confirm",buyer);
+                await Read(HttpMethod.Post,seller+"/work",Owner,work);
+                clock.Set(line.EndsAt);
+                var report=new{proofKey=Guid.NewGuid(),unitsDelivered=completed,evidence=work.note};
+                await Expect(HttpMethod.Post,client+"/proof",Owner,HttpStatusCode.Conflict,report with{unitsDelivered=line.Units+1});
+                await Read(HttpMethod.Post,client+"/proof",Owner,report);
+                await Read(HttpMethod.Post,client+"/accept",buyer,new{report.proofKey});
+                var accepted=await Read(HttpMethod.Get,client+"/proof",buyer);
+                Assert.AreEqual(completed,accepted.GetProperty("unitsDelivered").GetInt32());
+                retain.Add(line.LineKey);
+                fulfilled.Add(new{line.LineKey,handoff,work,report,accepted});
+            }
+            var amount=cleaningUnit=="平方米"?37m:90m;
+            var earned=total-amount;
+            Assert.AreEqual(amount,(cleaning.Units-cleaning.Completed.Sum())*cleaning.Price);
+            var disputePath=$"{commerce}/orders/{orderKey:D}/dispute";
+            var dispute=await Read(HttpMethod.Post,disputePath,buyer,new{reason="清洗仅完成部分成交明细，申请按未完成部分退款。"});
+            clock.Set(quote.Due.AddSeconds(1));
+            await Expect(HttpMethod.Post,orderPath+"/settle",buyer,HttpStatusCode.Conflict);
+            await Expect(HttpMethod.Post,SellerLine(quote.Lines[^1].LineKey)+"/work",Owner,HttpStatusCode.Conflict,
+                new{key=Guid.NewGuid(),note="争议期间尝试补记服务"});
+            var frozen=await db.ExecuteScalarAsync<decimal>("SELECT PrepaidAmount FROM dbo.ShopOrder WHERE ShopOrderKey=@orderKey",new{orderKey});
+            Assert.AreEqual(amount,frozen);
+            await VerifyGatewayRefundAsync(gateway,payment,orderKey,0m);
+            var buyerEvidence=new{requestId=Guid.NewGuid(),statement="仅验收已完成的计量和清洗区域。"};
+            var merchantEvidence=new{requestId=Guid.NewGuid(),statement="确认成交明细中仍有未清洗的部分。"};
+            await Read(HttpMethod.Post,disputePath+"/evidence",buyer,buyerEvidence);
+            await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey:D}/evidence",Owner,merchantEvidence);
+            var review=$"{root}/api/occasion-review/{orderKey:D}/resolve";
+            var decision=new{retain,reason="按成交单价和已验收数量结算，未完成部分按原付款退款。"};
+            await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,decision with{retain=[..retain,Guid.NewGuid()]});
+            var refund=await ReviewListingRefundAsync(orderKey,payment,review,decision,earned,amount);
+            await Save(platform,new{category,cleaningUnit,draftKey,cover,orderKey,paymentKey=payment,total,quote.Key,
+                listingTerms=quote.Terms,confirmedQuote,lines,fulfilled,frozen,dispute,buyerEvidence,merchantEvidence,decision,refund});
+
+            string SellerLine(Guid lineKey)=>$"{root}/api/occasion/orders/{orderKey:D}/lines/{lineKey:D}";
         }
 
         async Task VerifyShortDumplingPickupAsync(string platform,Guid orderKey,Guid payment,string orderPath)
@@ -450,7 +548,7 @@ public sealed partial class ShopOperationsRouteTests
             var review=$"{root}/api/occasion-review/{orderKey}/resolve";
             await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,new{retain=new[]{ordinaryKey,tailKey},reason="尝试将尾件记作已交付"});
             var decision=new{retain=new[]{ordinaryKey},reason="仅结算实取九个，缺三个按原逐件分摊及尾差原路退款。"};
-            var refund=await ReviewFoodRefundAsync(orderKey,payment,review,decision,14.94m,5.05m);
+            var refund=await ReviewListingRefundAsync(orderKey,payment,review,decision,14.94m,5.05m);
             var delivery=await Read(HttpMethod.Get,$"{orderPath}/lines/{ordinaryKey}/proof",buyer);
             Assert.AreEqual(9,delivery.GetProperty("unitsDelivered").GetInt32());
             await Save(platform,new{category,draftKey,cover,orderKey,paymentKey=payment,total,ordinary,tail,lockedAllocation,
@@ -500,12 +598,12 @@ public sealed partial class ShopOperationsRouteTests
             var review=$"{root}/api/occasion-review/{orderKey}/resolve";
             await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,new{retain=new[]{lineKey},reason="尝试按已收货结算"});
             var decision=new{retain=Array.Empty<Guid>(),reason="实际交付与成交约定不符，客户已拒收，按原付款全额退款。"};
-            var refund=await ReviewFoodRefundAsync(orderKey,payment,review,decision,0m,total);
+            var refund=await ReviewListingRefundAsync(orderKey,payment,review,decision,0m,total);
             await Save(platform,new{category,draftKey,cover,orderKey,paymentKey=payment,total,lineKey,lockedTerms,handoff,
                 attempted,refusal,repeatedRefusal,state,disputeId,buyerEvidence,merchantEvidence,frozen,decision,refund});
         }
 
-        async Task<object> ReviewFoodRefundAsync(Guid orderKey,Guid payment,string review,object decision,decimal earned,decimal amount)
+        async Task<object> ReviewListingRefundAsync(Guid orderKey,Guid payment,string review,object decision,decimal earned,decimal amount)
         {
             await Expect(HttpMethod.Post,review,Owner,HttpStatusCode.Forbidden,decision);
             await Expect(HttpMethod.Post,review,buyer,HttpStatusCode.Forbidden,decision);
@@ -540,7 +638,8 @@ public sealed partial class ShopOperationsRouteTests
         }
 
         Guid? Quote(string platform)=>quotes.TryGetValue(platform,out var quote)?quote.Key:null;
-        object Visit(Guid lineKey,string terms,DateTimeOffset at)=>new{lineKey,kind="CleaningTask",terms,worker=Owner,startsAt=at,endsAt=at.AddMinutes(20),units=1,unitPrice=160m};
+        SampleTestLine Visit(string terms,DateTimeOffset at)=>
+            new(Guid.NewGuid(),"CleaningTask",terms,Owner,at,at.AddMinutes(20),unitsPerLine,cleaning.Price);
         Task Save(string platform,object receipt)=>File.WriteAllTextAsync(Path.Combine(artifacts,$"{platform}-processing.json"),
             JsonSerializer.Serialize(receipt,new JsonSerializerOptions{WriteIndented=true}),Ct);
         async Task<JsonElement> Read(HttpMethod method,string path,Guid actor,object? input=null)
