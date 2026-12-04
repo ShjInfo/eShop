@@ -87,7 +87,7 @@
     protected override async Task OnInitializedAsync()
     {
         shop=Configuration.GetValue<int>("ServiceAgreementPreview:SampleServiceShopId");
-        if(!Environment.IsDevelopment() || shop<=0 || Category is not ("G08" or "G09" or "G10" or "G11" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26"))
+        if(!Environment.IsDevelopment() || shop<=0 || Category is not ("G08" or "G09" or "G10" or "G11" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27"))
         {
             if(Http.HttpContext?.Response is { HasStarted:false } response) response.StatusCode=404;
             message="未开放隔离交易。";

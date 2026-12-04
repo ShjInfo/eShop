@@ -70,6 +70,14 @@ internal static class HostedOccasionEndpoints
         });
         boarding.MapPost("/authorization",async(Guid orderKey,BoardingAuthorizationInput input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).AuthorizeBoardingAsync(orderKey,buyer,input,Now(c),ct)):Results.Forbid());
+        boarding.MapPost("/pickup-authorization",async(Guid orderKey,BoardingPickupInput input,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
+        {
+            if(Person(c) is not {} buyer) return Results.Forbid();
+            var activeDelegate=await repo.IsActivePersonAsync(input.DelegatePersonId,ct);
+            return Results.Ok(await Shop(c).AuthorizeBoardingPickupAsync(orderKey,buyer,input,activeDelegate,Now(c),ct));
+        });
+        boarding.MapDelete("/pickup-authorization/{authorizationKey:guid}",async(Guid orderKey,Guid authorizationKey,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} buyer?Results.Ok(await Shop(c).RevokeBoardingPickupAsync(orderKey,authorizationKey,buyer,Now(c),ct)):Results.Forbid());
         boarding.MapPost("/intake",async(Guid orderKey,BoardingTransferInput input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} worker?Results.Ok(await Shop(c).OfferBoardingTransferAsync(orderKey,worker,input,Now(c),false,ct)):Results.Forbid());
         boarding.MapPost("/intake/{transferKey:guid}/confirm",async(Guid orderKey,Guid transferKey,HttpContext c,CancellationToken ct)=>
@@ -78,6 +86,15 @@ internal static class HostedOccasionEndpoints
             Person(c) is {} worker?Results.Ok(await Shop(c).OfferBoardingTransferAsync(orderKey,worker,input,Now(c),true,ct)):Results.Forbid());
         boarding.MapPost("/return/{transferKey:guid}/confirm",async(Guid orderKey,Guid transferKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).ConfirmBoardingTransferAsync(orderKey,transferKey,buyer,Now(c),true,ct)):Results.Forbid());
+        boarding.MapGet("/return/{transferKey:guid}/pickup",async(Guid orderKey,Guid transferKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
+        {
+            if(Person(c) is not {} actor || !await repo.IsActivePersonAsync(actor,ct)) return Results.Forbid();
+            c.Response.Headers.CacheControl="private, no-store";
+            return Results.Ok(await Shop(c).ReadOrConfirmBoardingPickupAsync(orderKey,transferKey,actor,Now(c),false,ct));
+        });
+        boarding.MapPost("/return/{transferKey:guid}/pickup",async(Guid orderKey,Guid transferKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
+            Person(c) is {} actor && await repo.IsActivePersonAsync(actor,ct)
+                ?Results.Ok(await Shop(c).ReadOrConfirmBoardingPickupAsync(orderKey,transferKey,actor,Now(c),true,ct)):Results.Forbid());
         boarding.MapPost("/days/{lineKey:guid}",async(Guid orderKey,Guid lineKey,BoardingDailyInput input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} worker?Results.Ok(await Shop(c).ReportBoardingDayAsync(orderKey,lineKey,worker,input,Now(c),ct)):Results.Forbid());
         orders.MapGet("/lines/{lineKey:guid}/visit-access",async(Guid orderKey,Guid lineKey,HttpContext c,CancellationToken ct)=>
@@ -166,7 +183,7 @@ internal static class HostedOccasionEndpoints
         var sample=Group(routes,"/commerce/sample-services/{category}/{draftKey:guid}");
         var trials=Group(routes,"/commerce/listing-trials/{category}/{draftKey:guid}");
         trials.MapGet("",async(string category,Guid draftKey,Guid? quoteKey,HttpContext c,CancellationToken ct)=>
-            (HostedShopCommerce.IsPreparedFood(category) || category is "S19" or "S20" or "S21" or "S23" or "S24" or "S26"
+            (HostedShopCommerce.IsPreparedFood(category) || category is "S19" or "S20" or "S21" or "S23" or "S24" or "S26" or "S27"
                 || category=="S22" && c.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("LocalCommerce:DocumentServicesEnabled"))
                 && SampleAllowed(c,category,draftKey) && Person(c) is {} buyer
                 ?Results.Ok(await Shop(c).ReadListingTrialAsync(category,draftKey,quoteKey,buyer,HotDishSlot(c),ct)):Results.NotFound());

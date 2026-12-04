@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Dapper;
 using eShop.StoreCommerce;
@@ -13,9 +14,12 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     public Task BoardingS27VerifiesCustodyAndRefundsUnservedDaysBeforeExpiry()=>VerifyTradeAsync("S27",0);
 
+    [TestMethod]
+    public Task S27ListingTrialChecksOutAndVerifiesBoardingPickupOnThreePlatforms()=>VerifyTradeAsync("S27",0,listingTrial:true);
+
     private async Task VerifyBoardingAsync(HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial)
     {
         const string root="/api/hosted-shops/1";
         const string listing=root+"/api/listing-templates";
@@ -24,51 +28,136 @@ public sealed partial class ShopOperationsRouteTests
         const decimal total=320.04m;
         const decimal earned=160.02m;
         const decimal expectedRefund=160.02m;
+        const string title="四天小型犬寄养";
         var buyer=actors["customer"].Person;
         var outsider=actors["other"].Person;
+        var pickupPerson=OtherOwner;
         var template=(await Read(HttpMethod.Get,listing,Owner)).Deserialize<ListingEditTemplate[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!
             .Single(t=>t.Code=="S27");
         var fields=template.Fields.Where(field=>field.Required).ToDictionary(field=>field.Key,Sample);
-        fields["description"]="一只猫的四天寄养";
-        fields["scope"]="对授权标记对应的一只猫提供寄养、定量喂食和清洁";
-        fields["authorization"]="仅交本订单承办人员照护，归还本单客户";
+        fields["description"]="一只小型犬的四天寄养";
+        fields["scope"]="对授权标记对应的一只小型犬提供寄养、定量喂食和清洁";
+        fields["authorization"]="由本单承办人员照护，归还由客户本人或已授权的代接人签收";
         fields["days"]="4";
         fields["daily_fee"]="80.01";
         fields["review_days"]="1";
         fields["handover"]="接收核对宠物标记、原有状况和随身用品，归还仍按原清单验收";
         fields["cancel"]="记录提前归还时间，只结算完整且核对的寄养日";
         var draftKey=Guid.NewGuid();
-        var draft=await Read(HttpMethod.Put,$"{listing}/drafts/{draftKey}",Owner,new SaveListingEditDraft("S27",template.Version,"四天猫咪寄养",fields,0));
+        var draft=await Read(HttpMethod.Put,$"{listing}/drafts/{draftKey}",Owner,new SaveListingEditDraft("S27",template.Version,title,fields,0));
         Assert.AreEqual(0,draft.GetProperty("missingFields").GetArrayLength(),draft.GetProperty("missingFields").ToString());
         settings["LocalCommerce:SampleServiceShopId"]="1";
         settings["LocalCommerce:SampleServiceDrafts:S27"]=draftKey.ToString("D");
-        await Verify(disputed:false);
-        await Verify(disputed:true);
-
-        async Task Verify(bool disputed)
+        var now=clock.GetUtcNow();
+        var localOffset=TimeSpan.FromHours(8);
+        var firstStart=new DateTimeOffset(now.ToOffset(localOffset).Date.AddDays(1).AddHours(9),localOffset).ToUniversalTime();
+        var artifacts=Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS");
+        if(listingTrial)
         {
-            var start=DateTimeOffset.FromUnixTimeMilliseconds(clock.GetUtcNow().ToUnixTimeMilliseconds()).AddDays(1);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(artifacts));
+            var plans=new Dictionary<string,BoardingPlan>
+            {
+                ["web"]=await OfferAsync(firstStart,checkPricing:true),
+                ["windows"]=await OfferAsync(firstStart.AddDays(5),checkPricing:false),
+                ["android"]=await OfferAsync(firstStart.AddDays(10),checkPricing:false)
+            };
+            await PlaceOrdersAsync(artifacts!,plans);
+            foreach(var (platform,plan) in plans)
+            {
+                clock.Set(now);
+                var path=platform=="web"?Path.Combine(artifacts!,"web","order.json"):Path.Combine(artifacts!,platform,"S27","order.json");
+                var placed=JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(path,Ct));
+                Assert.AreEqual(draftKey,placed.GetProperty("draftKey").GetGuid());
+                Assert.AreEqual(total,placed.GetProperty("total").GetDecimal());
+                var orderKey=placed.GetProperty("orderKey").GetGuid();
+                var quote=await Read(HttpMethod.Get,Quote(plan.QuoteKey),buyer);
+                Assert.AreEqual(JsonValueKind.String,quote.GetProperty("approvedAt").ValueKind);
+                var evidence=await VerifyAsync(plan,orderKey,platform!="web",platform=="android",disputeBeforeReturn:false);
+                await SaveAsync(Path.Combine(artifacts!,platform+"-processing.json"),evidence);
+            }
+        }
+        else
+        {
+            await BookAndVerifyAsync(firstStart,disputed:false);
+            clock.Set(now);
+            await BookAndVerifyAsync(firstStart.AddDays(5),disputed:true);
+        }
+
+        async Task<BoardingPlan> OfferAsync(DateTimeOffset start,bool checkPricing)
+        {
             var due=start.AddDays(4);
-            var days=Enumerable.Range(0,4).Select(day=>new{lineKey=Guid.NewGuid(),kind="BoardingDay",terms="同一只猫的完整照护日",
-                worker=Owner,startsAt=start.AddDays(day),endsAt=start.AddDays(day+1),units=1,unitPrice=rate}).ToArray();
+            var days=Enumerable.Range(0,4).Select(day=>new BoardingDay(Guid.NewGuid(),start.AddDays(day),start.AddDays(day+1))).ToArray();
+            var lines=days.Select(day=>new{day.LineKey,kind="BoardingDay",terms="同一只小型犬的完整照护日",
+                worker=Owner,day.StartsAt,day.EndsAt,units=1,unitPrice=rate}).ToArray();
             var quoteKey=Guid.NewGuid();
-            var orderKey=Guid.NewGuid();
-            var quotePath=$"{root}/commerce/occasion-quotes/{quoteKey}";
-            var orderPath=$"{root}/commerce/occasion-orders/{orderKey}";
-            var boarding=orderPath+"/boarding";
-            var offer=new{quoteKey,category="S27",buyer,title="四天猫咪寄养",location="隔离寄养门店",dueAt=due,draftKey,lines=days};
-            await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.NotFound,offer with{draftKey=Guid.NewGuid()});
-            await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.Conflict,offer with{lines=days[..3]});
-            await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.Conflict,offer with{lines=new[]{days[0] with{unitPrice=rate+1},days[1],days[2],days[3]}});
+            var offer=new{quoteKey,category="S27",buyer,title,location="隔离寄养门店",dueAt=due,draftKey,lines};
+            if(checkPricing)
+            {
+                await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.NotFound,offer with{draftKey=Guid.NewGuid()});
+                await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.Conflict,offer with{lines=lines[..3]});
+                await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.Conflict,offer with{lines=new[]{lines[0] with{unitPrice=rate+1},lines[1],lines[2],lines[3]}});
+            }
             Assert.AreEqual(total,(await Read(HttpMethod.Post,sellerQuotes,Owner,offer)).GetProperty("total").GetDecimal());
+            await Expect(HttpMethod.Post,Quote(quoteKey)+"/approve",outsider,HttpStatusCode.NotFound,new{expectedTotal=total});
+            await Expect(HttpMethod.Post,Quote(quoteKey)+"/approve",buyer,HttpStatusCode.Conflict,new{expectedTotal=total-0.01m});
+            return new(quoteKey,start,due,days);
+        }
+
+        async Task BookAndVerifyAsync(DateTimeOffset start,bool disputed)
+        {
+            var plan=await OfferAsync(start,checkPricing:true);
+            var orderKey=Guid.NewGuid();
+            var quotePath=Quote(plan.QuoteKey);
             var checkout=new{requestId=orderKey,expectedTotal=total};
             await Expect(HttpMethod.Post,quotePath+"/checkout",buyer,HttpStatusCode.Conflict,checkout);
             await Read(HttpMethod.Post,quotePath+"/approve",buyer,new{expectedTotal=total});
-            await pay(await Read(HttpMethod.Post,quotePath+"/checkout",buyer,checkout),orderKey);
+            await Read(HttpMethod.Post,quotePath+"/checkout",buyer,checkout);
+            var evidence=await VerifyAsync(plan,orderKey,delegatePickup:disputed,disputed:disputed,disputeBeforeReturn:disputed);
+            if(!string.IsNullOrWhiteSpace(artifacts))
+            {
+                Directory.CreateDirectory(artifacts);
+                await SaveAsync(Path.Combine(artifacts,disputed?"S27-dispute-refund.json":"S27-early-return.json"),evidence);
+            }
+        }
+
+        async Task PlaceOrdersAsync(string directory,Dictionary<string,BoardingPlan> plans)
+        {
+            var galleryPath=$"{listing}/galleries/draft/{draftKey:D}";
+            var options=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            var gallery=(await Read(HttpMethod.Get,galleryPath,Owner)).Deserialize<ListingGallery>(options)!;
+            var image=gallery.Samples.Single().ImageKey;
+            gallery=(await Read(HttpMethod.Post,$"{galleryPath}/samples/{image:D}?revision={gallery.Revision}",Owner)).Deserialize<ListingGallery>(options)!;
+            await Read(HttpMethod.Put,galleryPath,Owner,new SaveListingGallery(gallery.Revision,gallery.Images.Select(item=>item.ImageKey).ToArray(),image));
+            using var picture=await SendAsync(api,HttpMethod.Get,$"{galleryPath}/{image:D}",Owner);
+            Assert.AreEqual(HttpStatusCode.OK,picture.StatusCode);
+            var cover=Convert.ToHexStringLower(SHA256.HashData(await picture.Content.ReadAsByteArrayAsync(Ct)));
+            var revision=draft.GetProperty("revision").GetInt64();
+            await RunCommerceBrowserAsync(api,actors,"listing-trial-checkout-live.cjs",new()
+            {
+                ["LISTING_TRIAL_CASE"]=JsonSerializer.Serialize(new{code="S27",draftKey,quote=plans["web"].QuoteKey,revision,total,cover,quantity=1})
+            },listingWorkspace:true);
+            await SaveAsync(Path.Combine(directory,"web-receipts.json"),new[]{new{code="S27",draftKey,templateVersion=template.Version,
+                second=image,trial=new{windows=plans["windows"].QuoteKey,android=plans["android"].QuoteKey}}});
+            await RunSampleNativeAsync(api,actors["merchant"].Token,actors["customer"].Token,"windows,android");
+        }
+
+        async Task<object> VerifyAsync(BoardingPlan plan,Guid orderKey,bool delegatePickup,bool disputed,bool disputeBeforeReturn)
+        {
+            var (quoteKey,start,due,days)=plan;
+            var orderPath=$"{root}/commerce/occasion-orders/{orderKey:D}";
+            var boarding=orderPath+"/boarding";
+            var pending=await Read(HttpMethod.Post,$"{root}/commerce/payment/{orderKey:D}",buyer);
+            await pay(pending,orderKey);
+            Assert.AreEqual(quoteKey,(await Read(HttpMethod.Get,orderPath,buyer)).GetProperty("quoteKey").GetGuid());
+            var allocations=(await db.QueryAsync<BoardingAllocation>("""
+                SELECT l.LineKey,i.NetPaidAllocation AS Amount FROM dbo.ShopOrder o JOIN dbo.OccasionOrderLine l ON l.OrderId=o.Id
+                JOIN dbo.ShopOrderItem i ON i.Id=l.OrderItemId WHERE o.ShopOrderKey=@orderKey
+                """,new{orderKey})).ToDictionary(item=>item.LineKey,item=>item.Amount);
+            CollectionAssert.AreEqual(new[]{rate,rate,rate,rate},days.Select(day=>allocations[day.LineKey]).ToArray());
 
             var petKey=Guid.NewGuid();
-            var authority=new{authorizationKey=Guid.NewGuid(),petKey,scope="授权该店承办人在约定寄养期照护本猫，只向本单客户交还",authorizedUntil=due};
-            var intake=new{key=Guid.NewGuid(),petKey,condition="右耳原有小缺口，精神正常，交接蓝色航空箱和一袋猫粮",evidenceKey=Guid.NewGuid()};
+            var authority=new{authorizationKey=Guid.NewGuid(),petKey,scope="授权该店承办人在约定寄养期照护本犬，按本单授权归还",authorizedUntil=due};
+            var intake=new{key=Guid.NewGuid(),petKey,condition="右耳原有小缺口，精神正常，交接蓝色航空箱和一袋犬粮",evidenceKey=Guid.NewGuid()};
             clock.Set(start.AddMinutes(-10));
             await Expect(HttpMethod.Post,boarding+"/intake",Owner,HttpStatusCode.Conflict,intake);
             await Expect(HttpMethod.Post,boarding+"/authorization",Owner,HttpStatusCode.NotFound,authority);
@@ -83,49 +172,106 @@ public sealed partial class ShopOperationsRouteTests
             await Expect(HttpMethod.Post,$"{boarding}/intake/{intake.key}/confirm",Owner,HttpStatusCode.NotFound);
             await Expect(HttpMethod.Post,$"{boarding}/intake/{Guid.NewGuid()}/confirm",buyer,HttpStatusCode.Conflict);
             await Read(HttpMethod.Post,$"{boarding}/intake/{intake.key}/confirm",buyer);
-            await Expect(HttpMethod.Post,$"{boarding}/days/{days[0].lineKey}",Owner,HttpStatusCode.Conflict,Daily());
+            await Expect(HttpMethod.Post,$"{boarding}/days/{days[0].LineKey}",Owner,HttpStatusCode.Conflict,Daily());
 
-            clock.Set(days[0].endsAt);
-            var first=await Report(days[0].lineKey,accept:true);
-            Assert.AreEqual(total,(await Funds(orderKey)).Residual);
+            clock.Set(days[0].EndsAt);
+            var first=await Report(days[0].LineKey,accept:true);
+            var beforeReturn=await Funds(orderKey);
+            Assert.AreEqual(total,beforeReturn.Residual);
             Guid? caseId=null;
             var dispute=$"{root}/commerce/orders/{orderKey}/dispute";
             var review=$"{root}/api/occasion-review/{orderKey}";
-            if(disputed)
+            if(disputeBeforeReturn)
             {
                 await Expect(HttpMethod.Get,review+"/boarding",Admin,HttpStatusCode.NotFound);
                 caseId=(await Read(HttpMethod.Post,dispute,buyer,new{reason="待核对提前归还状态与第二日照护记录"})).GetProperty("id").GetGuid();
             }
 
-            clock.Set(days[1].endsAt);
-            var second=await Report(days[1].lineKey,accept:!disputed);
-            if(disputed) await Expect(HttpMethod.Post,$"{orderPath}/lines/{days[1].lineKey}/accept",buyer,HttpStatusCode.Conflict,
+            clock.Set(days[1].EndsAt);
+            var second=await Report(days[1].LineKey,accept:!disputeBeforeReturn);
+            if(disputeBeforeReturn) await Expect(HttpMethod.Post,$"{orderPath}/lines/{days[1].LineKey}/accept",buyer,HttpStatusCode.Conflict,
                 new{proofKey=second.GetProperty("proofKey").GetGuid()});
             await Expect(HttpMethod.Post,orderPath+"/settle",buyer,HttpStatusCode.Conflict);
-            clock.Set(days[1].endsAt.AddHours(3));
-            var returned=new{key=Guid.NewGuid(),petKey,condition="标记吻合，右耳原有小缺口无变化，航空箱及剩余猫粮已归还",evidenceKey=Guid.NewGuid()};
+            var returned=new{key=Guid.NewGuid(),petKey,condition="标记吻合，右耳原有小缺口无变化，航空箱及剩余犬粮已归还",
+                evidenceKey=Guid.NewGuid(),pickupAuthorizationKey=(Guid?)null};
             await Expect(HttpMethod.Post,boarding+"/return",Owner,HttpStatusCode.Conflict,returned with{petKey=Guid.NewGuid()});
+            await Expect(HttpMethod.Post,boarding+"/return",Owner,HttpStatusCode.Conflict,returned with{evidenceKey=intake.evidenceKey});
+            JsonElement? authorizedPickup=null,pickupReceipt=null;
+            Guid? revokedPickup=null,withdrawnReturn=null;
+            if(delegatePickup)
+            {
+                var grantPath=boarding+"/pickup-authorization";
+                var grant=new{authorizationKey=Guid.NewGuid(),delegatePersonId=pickupPerson,authorizedUntil=due};
+                await Expect(HttpMethod.Post,grantPath,Owner,HttpStatusCode.NotFound,grant);
+                await Expect(HttpMethod.Post,grantPath,buyer,HttpStatusCode.Conflict,grant with{delegatePersonId=outsider});
+                await Expect(HttpMethod.Post,grantPath,buyer,HttpStatusCode.Conflict,grant with{authorizedUntil=clock.GetUtcNow().AddMinutes(-1)});
+                await Expect(HttpMethod.Post,grantPath,buyer,HttpStatusCode.Conflict,grant with{delegatePersonId=Owner});
+                await Read(HttpMethod.Post,grantPath,buyer,grant);
+                var withdrawn=returned with{key=Guid.NewGuid(),pickupAuthorizationKey=(Guid?)grant.authorizationKey};
+                await Read(HttpMethod.Post,boarding+"/return",Owner,withdrawn);
+                await Read(HttpMethod.Delete,$"{grantPath}/{grant.authorizationKey:D}",buyer);
+                await Expect(HttpMethod.Post,$"{boarding}/return/{withdrawn.key:D}/pickup",pickupPerson,HttpStatusCode.NotFound);
+                revokedPickup=grant.authorizationKey;
+                withdrawnReturn=withdrawn.key;
+                grant=grant with{authorizationKey=Guid.NewGuid()};
+                authorizedPickup=await Read(HttpMethod.Post,grantPath,buyer,grant);
+                Assert.AreEqual(pickupPerson,authorizedPickup.Value.GetProperty("delegatePersonId").GetGuid());
+                returned=returned with{pickupAuthorizationKey=(Guid?)grant.authorizationKey};
+                await Expect(HttpMethod.Get,boarding,pickupPerson,HttpStatusCode.NotFound);
+            }
             await Read(HttpMethod.Post,boarding+"/return",Owner,returned);
             await Expect(HttpMethod.Post,orderPath+"/settle",buyer,HttpStatusCode.Conflict);
             await Expect(HttpMethod.Post,$"{boarding}/return/{returned.key}/confirm",Owner,HttpStatusCode.NotFound);
-            var checkedReturn=await Read(HttpMethod.Post,$"{boarding}/return/{returned.key}/confirm",buyer);
+            if(delegatePickup)
+            {
+                var pickup=$"{boarding}/return/{returned.key:D}/pickup";
+                await Expect(HttpMethod.Post,$"{boarding}/return/{returned.key:D}/confirm",buyer,HttpStatusCode.Conflict);
+                await Expect(HttpMethod.Post,pickup,Owner,HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get,pickup,Admin,HttpStatusCode.Forbidden);
+                var offer=await Read(HttpMethod.Get,pickup,pickupPerson);
+                Assert.AreEqual(petKey,offer.GetProperty("petKey").GetGuid());
+                Assert.AreEqual(returned.condition,offer.GetProperty("condition").GetString());
+                Assert.IsFalse(offer.TryGetProperty("intakeCondition",out _));
+                pickupReceipt=await Read(HttpMethod.Post,pickup,pickupPerson);
+                Assert.AreEqual(returned.evidenceKey,pickupReceipt.Value.GetProperty("evidenceKey").GetGuid());
+                await Read(HttpMethod.Post,pickup,pickupPerson);
+                await Expect(HttpMethod.Post,orderPath+"/settle",pickupPerson,HttpStatusCode.NotFound);
+            }
+            else
+            {
+                await Expect(HttpMethod.Post,$"{boarding}/return/{returned.key:D}/pickup",pickupPerson,HttpStatusCode.NotFound);
+                await Read(HttpMethod.Post,$"{boarding}/return/{returned.key}/confirm",buyer);
+            }
+            var checkedReturn=await Read(HttpMethod.Get,boarding,buyer);
             Assert.AreEqual(returned.condition,checkedReturn.GetProperty("returnCondition").GetString());
             Assert.AreEqual(returned.evidenceKey,checkedReturn.GetProperty("returnEvidenceKey").GetGuid());
+            Assert.AreEqual(delegatePickup?pickupPerson:buyer,checkedReturn.GetProperty("returnConfirmedBy").GetGuid());
+            if(disputed && !disputeBeforeReturn)
+            {
+                await Expect(HttpMethod.Get,review+"/boarding",Admin,HttpStatusCode.NotFound);
+                caseId=(await Read(HttpMethod.Post,dispute,buyer,new{reason="已接回宠物，核对未用两日的退款"})).GetProperty("id").GetGuid();
+            }
             // A completed clock interval after return cannot be converted into a paid care day.
-            clock.Set(days[2].endsAt);
-            await Expect(HttpMethod.Post,$"{boarding}/days/{days[2].lineKey}",Owner,HttpStatusCode.Conflict,Daily());
+            clock.Set(days[2].EndsAt);
+            await Expect(HttpMethod.Post,$"{boarding}/days/{days[2].LineKey}",Owner,HttpStatusCode.Conflict,Daily());
 
             var frozen=(await Funds(orderKey)).Residual;
-            Assert.AreEqual(total,frozen);
+            Assert.AreEqual(disputeBeforeReturn?total:allocations[days[2].LineKey]+allocations[days[3].LineKey],frozen);
+            await VerifyGatewayRefundAsync(gateway,beforeReturn.PaymentKey,orderKey,0m);
             JsonElement settlement;
+            Guid? buyerEvidence=null,merchantEvidence=null;
             if(disputed)
             {
                 await Expect(HttpMethod.Post,orderPath+"/settle",buyer,HttpStatusCode.Conflict);
                 Assert.AreEqual(returned.key,(await Read(HttpMethod.Get,review+"/boarding",Admin)).GetProperty("returnKey").GetGuid());
-                await Read(HttpMethod.Post,dispute+"/evidence",buyer,new{requestId=Guid.NewGuid(),statement="已接回宠物，确认收到两日记录，第三日不足完整日"});
-                await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey}/evidence",Owner,new{requestId=Guid.NewGuid(),statement="提交原状及归还对照，按两日结算"});
-                var decision=new{retain=new[]{days[0].lineKey,days[1].lineKey},reason="核对照护报告和双方归还凭据，按完成的两日结算"};
-                await Expect(HttpMethod.Post,review+"/resolve",Admin,HttpStatusCode.Conflict,decision with{retain=new[]{days[2].lineKey}});
+                buyerEvidence=Guid.NewGuid();
+                merchantEvidence=Guid.NewGuid();
+                await Read(HttpMethod.Post,dispute+"/evidence",buyer,new{requestId=buyerEvidence,statement="已接回宠物，确认两日照护，剩余两天未使用"});
+                await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey}/evidence",Owner,new{requestId=merchantEvidence,statement="提交原状及归还对照，按两日结算"});
+                var decision=new{retain=new[]{days[0].LineKey,days[1].LineKey},reason="核对照护报告和双方归还凭据，按完成的两日结算"};
+                await Expect(HttpMethod.Post,review+"/resolve",Admin,HttpStatusCode.Conflict,decision with{retain=new[]{days[2].LineKey}});
+                if(!disputeBeforeReturn)
+                    await Expect(HttpMethod.Post,review+"/resolve",Admin,HttpStatusCode.Conflict,decision with{retain=new[]{days[0].LineKey}});
                 settlement=await Read(HttpMethod.Post,review+"/resolve",Admin,decision);
                 await WaitForRefund(settlement);
                 Assert.AreEqual(settlement.GetProperty("refundKey").GetGuid(),
@@ -148,15 +294,13 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(expectedRefund,funds.Amount);
             Assert.AreEqual(0m,funds.Residual);
             await VerifyGatewayRefundAsync(gateway,funds.PaymentKey,orderKey,expectedRefund);
-            var json=JsonSerializer.Serialize(new{category="S27",draftKey,quoteKey,orderKey,days,authority,first,second,
-                custody=checkedReturn,frozen,caseId,settlement,funds},new JsonSerializerOptions{WriteIndented=true});
-            TestContext.WriteLine(json);
-            var artifacts=Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS");
-            if(!string.IsNullOrWhiteSpace(artifacts))
-            {
-                Directory.CreateDirectory(artifacts);
-                await File.WriteAllTextAsync(Path.Combine(artifacts,disputed?"S27-dispute-refund.json":"S27-early-return.json"),json,Ct);
-            }
+            var refundCount=await db.ExecuteScalarAsync<int>("""
+                SELECT count(*) FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@orderKey
+                """,new{orderKey});
+            Assert.AreEqual(1,refundCount);
+            return new{category="S27",draftKey,quoteKey,orderKey,days,authority,first,second,allocations,
+                custody=checkedReturn,authorizedPickup,pickupReceipt,revokedPickup,withdrawnReturn,frozen,caseId,buyerEvidence,merchantEvidence,
+                settlement,funds,refundCount};
 
             async Task<JsonElement> Report(Guid line,bool accept)
             {
@@ -165,7 +309,11 @@ public sealed partial class ShopOperationsRouteTests
                 await Expect(HttpMethod.Post,$"{boarding}/days/{line}",Owner,HttpStatusCode.Conflict,daily);
                 var path=$"{orderPath}/lines/{line}";
                 if(accept) await Read(HttpMethod.Post,path+"/accept",buyer,new{daily.ProofKey});
-                return await Read(HttpMethod.Get,path+"/proof",buyer);
+                var evidence=await Read(HttpMethod.Get,path+"/proof",buyer);
+                Assert.AreEqual(daily.ProofKey,evidence.GetProperty("proofKey").GetGuid());
+                Assert.AreEqual(daily.EvidenceKey.ToString("D"),evidence.GetProperty("receiptReference").GetString());
+                Assert.AreEqual($"喂养：{daily.Feeding}\n照护：{daily.Care}\n状态：{daily.Condition}",evidence.GetProperty("evidence").GetString());
+                return evidence;
             }
         }
 
@@ -175,8 +323,11 @@ public sealed partial class ShopOperationsRouteTests
             await wait(async()=>await db.ExecuteScalarAsync<bool>(
                 "SELECT EXISTS(SELECT 1 FROM dbo.OccasionRefund WHERE RefundKey=@refundKey AND AppliedAt IS NOT NULL)",new{refundKey}));
         }
-        static BoardingDailyTestInput Daily()=>new(Guid.NewGuid(),"定量供应猫粮和饮用水","清洁猫砂及休息区",
+        static BoardingDailyTestInput Daily()=>new(Guid.NewGuid(),"定量供应犬粮和饮用水","清洁休息区并安排日常活动",
             "进食、活动与入店对照无变化",Guid.NewGuid());
+        static string Quote(Guid quoteKey)=>$"/api/hosted-shops/1/commerce/occasion-quotes/{quoteKey:D}";
+        Task SaveAsync(string path,object evidence)=>
+            File.WriteAllTextAsync(path,JsonSerializer.Serialize(evidence,new JsonSerializerOptions{WriteIndented=true}),Ct);
         Task<ServiceTestPayment> Funds(Guid order)=>db.QuerySingleAsync<ServiceTestPayment>("""
             SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
                 coalesce((SELECT sum(Amount) FROM dbo.AccountsReceivable WHERE ShopOrderId=o.Id),0) AS Earned,
@@ -197,4 +348,7 @@ public sealed partial class ShopOperationsRouteTests
     }
 
     private sealed record BoardingDailyTestInput(Guid ProofKey,string Feeding,string Care,string Condition,Guid EvidenceKey);
+    private sealed record BoardingPlan(Guid QuoteKey,DateTimeOffset Start,DateTimeOffset Due,BoardingDay[] Days);
+    private sealed record BoardingDay(Guid LineKey,DateTimeOffset StartsAt,DateTimeOffset EndsAt);
+    private sealed record BoardingAllocation(Guid LineKey,decimal Amount);
 }

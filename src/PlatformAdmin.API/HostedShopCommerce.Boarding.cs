@@ -5,14 +5,25 @@ using Npgsql;
 namespace eShop.PlatformAdmin.API;
 
 internal sealed record BoardingAuthorizationInput(Guid AuthorizationKey,Guid PetKey,string Scope,DateTimeOffset AuthorizedUntil);
-internal sealed record BoardingTransferInput(Guid Key,Guid PetKey,string Condition,Guid EvidenceKey);
+internal sealed record BoardingTransferInput(Guid Key,Guid PetKey,string Condition,Guid EvidenceKey,Guid? PickupAuthorizationKey=null);
 internal sealed record BoardingDailyInput(Guid ProofKey,string Feeding,string Care,string Condition,Guid EvidenceKey);
 internal sealed record BoardingCustodyView(Guid AuthorizationKey,Guid PetKey,string Scope,DateTime AuthorizedUntil,DateTime AuthorizedAt,
     Guid? IntakeKey,string? IntakeCondition,Guid? IntakeEvidenceKey,DateTime? IntakeOfferedAt,DateTime? IntakeConfirmedAt,
-    Guid? ReturnKey,string? ReturnCondition,Guid? ReturnEvidenceKey,DateTime? ReturnOfferedAt,DateTime? ReturnConfirmedAt);
+    Guid? ReturnKey,string? ReturnCondition,Guid? ReturnEvidenceKey,DateTime? ReturnOfferedAt,DateTime? ReturnConfirmedAt,
+    Guid? ReturnPickupAuthorizationKey,Guid? ReturnConfirmedBy);
 
 public sealed partial class HostedShopCommerce
 {
+    private static string BoardingListingTerms(OccasionQuoteView quote)
+    {
+        var days=quote.Lines.Select(line=>
+            $"{line.Terms.Split('\n',2)[0]} · ¥{line.UnitPrice:F2}\n"
+            +$"北京时间 {line.StartsAt.AddHours(8):yyyy-MM-dd HH:mm}–{line.EndsAt.AddHours(8):yyyy-MM-dd HH:mm}");
+        var terms=string.Join('\n',quote.Lines[0].Terms.Split('\n').Skip(1));
+        return $"连续 {quote.Lines.Length} 天 · 日价 ¥{quote.Lines[0].UnitPrice:F2}\n\n"
+            +string.Join("\n\n",days)+$"\n\n{terms}\n代接须由客户提前授权，并由指定账号核对归还凭据。";
+    }
+
     private static OccasionLine[] ValidateBoardingQuote(SampleDraft draft,DateTimeOffset due,OccasionLine[] lines)
     {
         var days=lines.OrderBy(line=>line.StartsAt).ToArray();
@@ -70,25 +81,28 @@ public sealed partial class HostedShopCommerce
         {
             if(custody.IntakeConfirmedAt is null || custody.ReturnKey is not null || input.EvidenceKey==custody.IntakeEvidenceKey)
                 throw OccasionConflict("须核对已接管的宠物和独立归还凭据。");
+            if(input.PickupAuthorizationKey is {} pickupKey && await ActiveBoardingPickupAsync(db,tx,order.Id,pickupKey,now,ct) is null)
+                throw OccasionConflict("请核对本单仍有效的代接授权。");
         }
-        else if(custody.IntakeKey is not null || !BoardingIntakeWindow(first,now) || await EventDisputedAsync(db,tx,order.Id,ct))
+        else if(input.PickupAuthorizationKey.HasValue || custody.IntakeKey is not null || !BoardingIntakeWindow(first,now)
+            || await EventDisputedAsync(db,tx,order.Id,ct))
             throw OccasionConflict("接管须在约定窗口核对原状，争议期间暂停新增接管。");
         try
         {
             await db.ExecuteAsync(new CommandDefinition(returning?"""
                 UPDATE dbo.OccasionBoardingCustody SET ReturnKey=@Key,ReturnCondition=@condition,
-                    ReturnEvidenceKey=@EvidenceKey,ReturnOfferedAt=@at WHERE OrderId=@Id
+                    ReturnEvidenceKey=@EvidenceKey,ReturnOfferedAt=@at,ReturnPickupAuthorizationKey=@PickupAuthorizationKey WHERE OrderId=@Id
                 """:"""
                 UPDATE dbo.OccasionBoardingCustody SET IntakeKey=@Key,IntakeCondition=@condition,
                     IntakeEvidenceKey=@EvidenceKey,IntakeOfferedAt=@at WHERE OrderId=@Id
-                """,new{order.Id,input.Key,input.EvidenceKey,condition,at=now.UtcDateTime},tx,cancellationToken:ct));
+                """,new{order.Id,input.Key,input.EvidenceKey,input.PickupAuthorizationKey,condition,at=now.UtcDateTime},tx,cancellationToken:ct));
         }
         catch(PostgresException error) when(error.SqlState==PostgresErrorCodes.UniqueViolation)
         {
             throw OccasionConflict("此交接记录编号已使用。");
         }
         await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",key,returning?"OfferBoardingReturn":"OfferBoardingIntake",actor,null,
-            new{input.Key,input.PetKey,input.EvidenceKey},ct);
+            new{input.Key,input.PetKey,input.EvidenceKey,input.PickupAuthorizationKey},ct);
         var updated=await ReadBoardingCustodyCoreAsync(db,tx,order.Id,ct);
         await tx.CommitAsync(ct);
         return updated;
@@ -106,17 +120,21 @@ public sealed partial class HostedShopCommerce
         var expected=returning?custody.ReturnKey:custody.IntakeKey;
         var confirmed=returning?custody.ReturnConfirmedAt:custody.IntakeConfirmedAt;
         if(expected!=transferKey) throw OccasionConflict("须确认本单的同一份交接凭据。");
+        if(returning && custody.ReturnPickupAuthorizationKey.HasValue)
+            throw OccasionConflict("本次归还指定了代接人，请由该账号核对签收。");
         if(confirmed is null)
         {
             if(!returning && (!BoardingIntakeWindow(first,now) || await EventDisputedAsync(db,tx,order.Id,ct)))
                 throw OccasionConflict("当前不能确认接管。");
-            await db.ExecuteAsync(new CommandDefinition(returning?"""
-                UPDATE dbo.OccasionBoardingCustody SET ReturnConfirmedAt=@at WHERE OrderId=@Id
-                """:"""
-                UPDATE dbo.OccasionBoardingCustody SET IntakeConfirmedAt=@at WHERE OrderId=@Id
-                """,new{order.Id,at=now.UtcDateTime},tx,cancellationToken:ct));
-            await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",key,returning?"ConfirmBoardingReturn":"ConfirmBoardingIntake",buyer,null,
-                new{transferKey,custody.PetKey},ct);
+            if(returning)
+                await RecordBoardingReturnAsync(db,tx,key,order,custody,buyer,now,ct);
+            else
+            {
+                await db.ExecuteAsync(new CommandDefinition("""
+                    UPDATE dbo.OccasionBoardingCustody SET IntakeConfirmedAt=@at WHERE OrderId=@Id
+                    """,new{order.Id,at=now.UtcDateTime},tx,cancellationToken:ct));
+                await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",key,"ConfirmBoardingIntake",buyer,null,new{transferKey,custody.PetKey},ct);
+            }
             custody=await ReadBoardingCustodyCoreAsync(db,tx,order.Id,ct);
         }
         await tx.CommitAsync(ct);
@@ -180,7 +198,8 @@ public sealed partial class HostedShopCommerce
     private static async Task<BoardingCustodyView> ReadBoardingCustodyCoreAsync(NpgsqlConnection db,NpgsqlTransaction tx,long orderId,CancellationToken ct)=>
         await db.QuerySingleOrDefaultAsync<BoardingCustodyView>(new CommandDefinition("""
             SELECT AuthorizationKey,PetKey,Scope,AuthorizedUntil,AuthorizedAt,IntakeKey,IntakeCondition,IntakeEvidenceKey,
-                IntakeOfferedAt,IntakeConfirmedAt,ReturnKey,ReturnCondition,ReturnEvidenceKey,ReturnOfferedAt,ReturnConfirmedAt
+                IntakeOfferedAt,IntakeConfirmedAt,ReturnKey,ReturnCondition,ReturnEvidenceKey,ReturnOfferedAt,ReturnConfirmedAt,
+                ReturnPickupAuthorizationKey,ReturnConfirmedBy
             FROM dbo.OccasionBoardingCustody WHERE OrderId=@orderId
             """,new{orderId},tx,cancellationToken:ct))??throw OccasionConflict("该寄养订单尚未取得本单客户的接管授权。");
 

@@ -21,6 +21,7 @@ public sealed partial class HostedShopCommerce
             if(lines.Any(line=>IsOccasionSupplementLine(line.Kind))) throw OccasionConflict("请在原服务订单办理加价结算。");
             if(order.Category=="S26" && now.UtcDateTime<order.DueAt) throw OccasionConflict("请在本服务月结束后办理月度结算或复核。");
             var boardingReturn=order.Category=="S27"?await RequireBoardingReturnAsync(db,tx,order.Id,ct):(DateTime?)null;
+            var postedBoardingItems=boardingReturn.HasValue?await ReadPostedBoardingItemsAsync(db,tx,order.Id,ct):[];
             var dumplingAllocation=order.Category=="G11" && lines.Any(line=>line.Kind=="DumplingTail");
             var individual=SettlesSampleLines(order.Category) || IsPreparedFood(order.Category) && lines.Length>1 || dumplingAllocation;
             HostedDisputeView? dispute=null;
@@ -43,6 +44,8 @@ public sealed partial class HostedShopCommerce
             else
             {
                 await RequireIndependentReviewerAsync(db,tx,paid,actor,ct);
+                if(boardingReturn.HasValue && (await ReadBoardingCustodyCoreAsync(db,tx,order.Id,ct)).ReturnConfirmedBy==actor)
+                    throw new ShopRegistrationException("归还签收人不能复核本单。",403);
                 dispute=await RequiredDisputeAsync(db,tx,key,null,ct);
                 reason=DisputeText(review.Reason);
                 if(!dispute.Evidence.Any(e=>e.Party=="buyer") || !dispute.Evidence.Any(e=>e.Party=="merchant"))
@@ -53,8 +56,10 @@ public sealed partial class HostedShopCommerce
                 if(retain.Length!=keys.Count) throw OccasionConflict("未提交实际履约凭据的明细不能结算。");
                 if(individual && order.Category!="S27" && accepted.Any(line=>!keys.Contains(line.LineKey)))
                     throw OccasionConflict("已确认且已结算的明细须保留。");
+                if(!postedBoardingItems.IsSubsetOf(retain.Select(line=>line.OrderItemId)))
+                    throw OccasionConflict("已验收且已入账的寄养日须保留。");
             }
-            var earned=order.Category is "S21" or "S23" or "S24" or "S26" || order.Category=="G09" && individual || dumplingAllocation
+            var earned=order.Category is "S21" or "S23" or "S24" or "S26" or "S27" || order.Category=="G09" && individual || dumplingAllocation
                 ?await db.ExecuteScalarAsync<decimal>(new CommandDefinition("""
                     SELECT coalesce(sum(round(i.NetPaidAllocation*l.UnitsDelivered/i.Quantity,2)),0)
                     FROM dbo.ShopOrderItem i JOIN dbo.OccasionOrderLine l ON l.OrderItemId=i.Id WHERE i.ShopOrderId=@Id AND i.Id=ANY(@kept)
@@ -84,7 +89,8 @@ public sealed partial class HostedShopCommerce
                         // S26 posts new base-fee lines on acceptance. Its repair order still settles at month close.
                         if(order.Category=="S26" && await ReadSampleHandoffAsync(db,tx,line.OrderItemId,ct) is {PostedAt:not null})
                             await PostSampleSupplementAsync(db,tx,line.OrderItemId,actor,ct);
-                        else if(order.Category is "S26" or "S27" || line.AcceptedAt is null)
+                        else if(order.Category=="S26" || order.Category=="S27" && !postedBoardingItems.Contains(line.OrderItemId)
+                            || line.AcceptedAt is null)
                             await PostSampleLineAsync(db,tx,order,key,line,actor,ct);
                     }
                     refund+=await ResolveSampleSupplementsAsync(db,tx,lines,retain.Select(l=>l.LineKey).ToHashSet(),dispute?.Id,actor,ct);

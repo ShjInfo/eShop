@@ -29,7 +29,8 @@ internal static class ListingGallerySampleCatalog
         ["S22"] = [new(new Guid("7b63b360-2419-4b8d-8eca-1236d385d0ac"), "录音转写", "demo-recording-transcript.png")],
         ["S23"] = [new(new Guid("506471b5-ede5-4a12-a7b1-4e040eddd6bd"), "门店巡检", "demo-store-inspection.png")],
         ["S24"] = [new(new Guid("7befe49a-a3da-4add-812d-00fcdf7eeef4"), "四次园艺养护", "demo-garden-maintenance.png")],
-        ["S26"] = [new(new Guid("02bfcd8e-1c4f-478e-b431-4bd2f8251d38"), "门店设备月度巡检", "demo-monthly-equipment-inspection.png")]
+        ["S26"] = [new(new Guid("02bfcd8e-1c4f-478e-b431-4bd2f8251d38"), "门店设备月度巡检", "demo-monthly-equipment-inspection.png")],
+        ["S27"] = [new(new Guid("9fa9c962-c475-4904-a62f-d31e580af26f"), "四天小型犬寄养", "demo-pet-boarding.png")]
     };
 
     internal static ListingGallerySample[] Describe(string code) => Samples.TryGetValue(code, out var images)

@@ -157,8 +157,8 @@ public sealed partial class ShopOperationsRouteTests
                 else if(scenario=="S23") await VerifyStoreInspectionAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
                 else if(scenario=="S24") await VerifyGardenVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
                 else if(scenario=="S26") await VerifyMonthlyMaintenanceAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
+                else if(scenario=="S27") await VerifyBoardingAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
                 else if(listingTrial) await VerifyListingTrialAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,shortPickup,wrongHandoff);
-                else if(scenario=="S27") await VerifyBoardingAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync);
                 else if(samples) await VerifySampleServiceAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,sampleRefundSupplement,cleaningUnit);
                 else if (referralClock is not null) await VerifyHousingFromBrowserAsync(api, db, gateway, actors, referralClock);
                 else if(inspectionBrowser) await VerifyInspectionFromBrowserAsync(api,db,gateway,actors,settings);

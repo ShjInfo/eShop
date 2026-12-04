@@ -55,6 +55,11 @@ async function run() {
             for(const expected of ['月度基础费 ¥180.00','本月第 1 次','本月第 2 次','基础费分摊 ¥90.00','客户确认并支付后施工'])
                 assert.ok(terms.includes(expected),expected);
         }
+        if(trial.code==='S27') {
+            const terms=await page.locator('.trial-terms').innerText();
+            for(const expected of ['连续 4 天','日价 ¥80.01','第 1 个寄养日','第 4 个寄养日','代接须由客户提前授权','原成交分摊'])
+                assert.ok(terms.includes(expected),expected);
+        }
         if(trial.code==='G11') {
             await page.getByText('每份件数：12 个',{exact:false}).waitFor();
             await page.getByText('出餐方式：热食',{exact:false}).waitFor();
