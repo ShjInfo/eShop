@@ -88,10 +88,15 @@ public sealed partial class ShopOperationsRouteTests
         var samples=scenario is "S19" or "S20" or "S21" or "S23" or "S24" or "S26" or "S27" or "S29" or "S30" or "S31" or "S32";
         var serviceClock = samples || listingTrial || scenario is "S02" or "S05" or "S06" or "S07" or "S08" or "S09" or "S10" or "S11" or "S12" or "S13" or "S14" or "S15" or "S16" or "S17" or "S18" or "S22" ? new CleaningTestClock(DateTimeOffset.UtcNow) : null;
         var actors = repairBrowser || housingBrowser || inspectionBrowser || samples || listingTrial ? NewRepairBrowserActors() : null;
+        var fulfillmentClockKey = fulfillmentUi && scenario is ("S21" or "S27") ? Guid.NewGuid().ToString("N") : null;
+        if (fulfillmentClockKey is not null && scenario == "S21")
+            actors!["careworker"] = new(Guid.NewGuid(), Guid.NewGuid().ToString("N"));
+        if (fulfillmentClockKey is not null && scenario == "S27")
+            actors!["pickup"] = new(OtherOwner, Guid.NewGuid().ToString("N"));
         var referralClock = housingBrowser ? new HousingBrowserClock() : null;
         if (housingBrowser) actors!["landlord"] = new(Guid.NewGuid(), Guid.NewGuid().ToString("N"));
         await using var host = await OpenHostedAsync(fixture, loopback: true, timeProvider: (TimeProvider?)referralClock ?? serviceClock,
-            browserTokens: actors?.Values.ToDictionary(a => a.Token, a => a.Person));
+            browserTokens: actors?.Values.ToDictionary(a => a.Token, a => a.Person), fulfillmentClockKey: fulfillmentClockKey);
         host.Services.GetRequiredService<IHostEnvironment>().EnvironmentName = Environments.Development;
         var settings = host.Services.GetRequiredService<IConfiguration>();
         var secret = Guid.NewGuid().ToString("N");
@@ -151,14 +156,14 @@ public sealed partial class ShopOperationsRouteTests
 
             if (actors is not null)
             {
-                if(fulfillmentUi) await VerifyFulfillmentScreensAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync);
+                if(fulfillmentUi && scenario is not ("S21" or "S27")) await VerifyFulfillmentScreensAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync);
                 else if(scenario=="S20") await VerifyDelegationOrdersAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
-                else if(scenario=="S21") await VerifyCareVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
+                else if(scenario=="S21") await VerifyCareVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,fulfillmentClockKey);
                 else if(scenario=="S22" && listingTrial) await VerifyDocumentServiceOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync,actors);
                 else if(scenario=="S23") await VerifyStoreInspectionAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
                 else if(scenario=="S24") await VerifyGardenVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,gardenDispute);
                 else if(scenario=="S26") await VerifyMonthlyMaintenanceAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
-                else if(scenario=="S27") await VerifyBoardingAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
+                else if(scenario=="S27") await VerifyBoardingAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,fulfillmentClockKey);
                 else if(listingTrial) await VerifyListingTrialAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,shortPickup,wrongHandoff,cleaningUnit);
                 else if(samples) await VerifySampleServiceAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,sampleRefundSupplement,cleaningUnit);
                 else if (referralClock is not null) await VerifyHousingFromBrowserAsync(api, db, gateway, actors, referralClock);

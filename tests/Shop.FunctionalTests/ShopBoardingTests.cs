@@ -17,9 +17,13 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     public Task S27ListingTrialChecksOutAndVerifiesBoardingPickupOnThreePlatforms()=>VerifyTradeAsync("S27",0,listingTrial:true);
 
+    [TestMethod]
+    public Task BoardingS27FulfillmentScreensAuthorizeIntakeAndReturnOnThreePlatforms() =>
+        VerifyTradeAsync("S27", 0, listingTrial: true, fulfillmentUi: true);
+
     private async Task VerifyBoardingAsync(HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial,string? fulfillmentClockKey)
     {
         const string root="/api/hosted-shops/1";
         const string listing=root+"/api/listing-templates";
@@ -65,6 +69,8 @@ public sealed partial class ShopOperationsRouteTests
             foreach(var (platform,plan) in plans)
             {
                 clock.Set(now);
+                if (fulfillmentClockKey is not null && platform == "windows")
+                    await RunSampleNativeAsync(api, actors["merchant"].Token, actors["customer"].Token, "windows,android");
                 var path=platform=="web"?Path.Combine(artifacts!,"web","order.json"):Path.Combine(artifacts!,platform,"S27","order.json");
                 var placed=JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(path,Ct));
                 Assert.AreEqual(draftKey,placed.GetProperty("draftKey").GetGuid());
@@ -72,7 +78,9 @@ public sealed partial class ShopOperationsRouteTests
                 var orderKey=placed.GetProperty("orderKey").GetGuid();
                 var quote=await Read(HttpMethod.Get,Quote(plan.QuoteKey),buyer);
                 Assert.AreEqual(JsonValueKind.String,quote.GetProperty("approvedAt").ValueKind);
-                var evidence=await VerifyAsync(plan,orderKey,platform!="web",platform=="android",disputeBeforeReturn:false);
+                var evidence = fulfillmentClockKey is null
+                    ? await VerifyAsync(plan,orderKey,platform!="web",platform=="android",disputeBeforeReturn:false)
+                    : await VerifyScreensAsync(plan, orderKey, platform);
                 await SaveAsync(Path.Combine(artifacts!,platform+"-processing.json"),evidence);
             }
         }
@@ -138,7 +146,74 @@ public sealed partial class ShopOperationsRouteTests
             },listingWorkspace:true);
             await SaveAsync(Path.Combine(directory,"web-receipts.json"),new[]{new{code="S27",draftKey,templateVersion=template.Version,
                 second=image,trial=new{windows=plans["windows"].QuoteKey,android=plans["android"].QuoteKey}}});
-            await RunSampleNativeAsync(api,actors["merchant"].Token,actors["customer"].Token,"windows,android");
+            if (fulfillmentClockKey is null)
+                await RunSampleNativeAsync(api,actors["merchant"].Token,actors["customer"].Token,"windows,android");
+        }
+
+        async Task<object> VerifyScreensAsync(BoardingPlan plan, Guid orderKey, string platform)
+        {
+            var pending = await Read(HttpMethod.Post, $"{root}/commerce/payment/{orderKey:D}", buyer);
+            await pay(pending, orderKey);
+            var orderRoute = $"{root}/commerce/occasion-orders/{orderKey:D}";
+            var boarding = orderRoute + "/boarding";
+            var dispute = $"{root}/commerce/orders/{orderKey:D}/dispute";
+            var review = $"{root}/api/occasion-review/{orderKey:D}";
+            var attended = plan.Days[..2];
+            var allocations = (await db.QueryAsync<BoardingAllocation>("""
+                SELECT l.LineKey,i.NetPaidAllocation AS Amount FROM dbo.ShopOrder o JOIN dbo.OccasionOrderLine l ON l.OrderId=o.Id
+                JOIN dbo.ShopOrderItem i ON i.Id=l.OrderItemId WHERE o.ShopOrderKey=@orderKey
+                """, new { orderKey })).ToDictionary(item => item.LineKey, item => item.Amount);
+            Assert.AreEqual(4, allocations.Count);
+            Assert.IsTrue(allocations.Values.All(value => value == rate));
+            var delegateOnWeb = platform == "web";
+            var timed = new { clockKey = fulfillmentClockKey, intakeAt = plan.Start.AddMinutes(-10), pet = Guid.NewGuid(), days = attended,
+                pickup = delegateOnWeb ? (Guid?)pickupPerson : null };
+            await Expect(HttpMethod.Get, boarding, outsider, HttpStatusCode.NotFound);
+            await RunTimedFulfillmentScreensAsync(api, actors, "S27", platform, orderKey, Path.Combine(artifacts!, platform, "fulfillment"), timed);
+            var custody = await Read(HttpMethod.Get, boarding, buyer);
+            Assert.AreEqual(timed.pet, custody.GetProperty("petKey").GetGuid());
+            Assert.AreEqual(JsonValueKind.String, custody.GetProperty("intakeConfirmedAt").ValueKind);
+            Assert.AreEqual(delegateOnWeb ? pickupPerson : buyer, custody.GetProperty("returnConfirmedBy").GetGuid());
+            Assert.AreNotEqual(custody.GetProperty("intakeEvidenceKey").GetGuid(), custody.GetProperty("returnEvidenceKey").GetGuid());
+            var reports = new List<JsonElement>();
+            foreach (var day in attended)
+                reports.Add(await Read(HttpMethod.Get, $"{orderRoute}/lines/{day.LineKey:D}/proof", buyer));
+            clock.Set(plan.Days[2].EndsAt);
+            await Expect(HttpMethod.Post, $"{boarding}/days/{plan.Days[2].LineKey:D}", Owner, HttpStatusCode.Conflict, Daily());
+            var caseId = (await Read(HttpMethod.Post, dispute, buyer, new { reason = "只寄养两天，核对未使用的两天退款" })).GetProperty("id").GetGuid();
+            var frozen = (await Funds(orderKey)).Residual;
+            Assert.AreEqual(expectedRefund, frozen);
+            await Expect(HttpMethod.Post, orderRoute + "/settle", buyer, HttpStatusCode.Conflict);
+            var payment = await Funds(orderKey);
+            await VerifyGatewayRefundAsync(gateway, payment.PaymentKey, orderKey, 0m);
+            var buyerEvidence = Guid.NewGuid();
+            var merchantEvidence = Guid.NewGuid();
+            await Read(HttpMethod.Post, dispute + "/evidence", buyer, new { requestId = buyerEvidence, statement = "已核对归还签收，只使用两个寄养日。" });
+            await Read(HttpMethod.Post, $"{root}/api/order-disputes/{orderKey:D}/evidence", Owner,
+                new { requestId = merchantEvidence, statement = "可按本单接管和归还记录核对两日照护及回执。" });
+            var decision = new { retain = attended.Select(day => day.LineKey).ToArray(), reason = "核对两次验收和归还凭据，未履约两日按成交分摊退款。" };
+            await Expect(HttpMethod.Post, review + "/resolve", Owner, HttpStatusCode.Forbidden, decision);
+            await Expect(HttpMethod.Post, review + "/resolve", Admin, HttpStatusCode.Conflict,
+                decision with { retain = [..decision.retain, plan.Days[2].LineKey] });
+            var settlement = await Read(HttpMethod.Post, review + "/resolve", Admin, decision);
+            await WaitForRefund(settlement);
+            var refundKey = settlement.GetProperty("refundKey").GetGuid();
+            Assert.AreEqual(refundKey, (await Read(HttpMethod.Post, review + "/resolve", Admin, decision)).GetProperty("refundKey").GetGuid());
+            var closePath = $"{root}/api/order-dispute-review/{orderKey:D}/refund";
+            for (var attempt = 0; attempt < 2; attempt++)
+                Assert.AreEqual("closed", (await Read(HttpMethod.Post, closePath, Admin, new { refundKey })).GetProperty("state").GetString());
+            var funds = await Funds(orderKey);
+            Assert.AreEqual(total, funds.Paid);
+            Assert.AreEqual(earned, funds.Earned);
+            Assert.AreEqual(expectedRefund, funds.Amount);
+            Assert.AreEqual(0m, funds.Residual);
+            await VerifyGatewayRefundAsync(gateway, funds.PaymentKey, orderKey, expectedRefund);
+            var refundCount = await db.ExecuteScalarAsync<int>("""
+                SELECT count(*) FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@orderKey
+                """, new { orderKey });
+            Assert.AreEqual(1, refundCount);
+            return new { category = "S27", draftKey, plan.QuoteKey, orderKey, plan.Days, custody, reports, allocations,
+                caseId, buyerEvidence, merchantEvidence, frozen, reviewer = Admin, settlement, funds, refundCount };
         }
 
         async Task<object> VerifyAsync(BoardingPlan plan,Guid orderKey,bool delegatePickup,bool disputed,bool disputeBeforeReturn)

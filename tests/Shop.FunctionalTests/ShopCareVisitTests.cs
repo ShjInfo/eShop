@@ -17,9 +17,13 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     public Task S21ListingTrialChecksOutAndVerifiesCareVisitsOnThreePlatforms()=>VerifyTradeAsync("S21",0,listingTrial:true);
 
+    [TestMethod]
+    public Task CareS21FulfillmentScreensEnforceAccessAndRefundOnThreePlatforms() =>
+        VerifyTradeAsync("S21", 0, listingTrial: true, fulfillmentUi: true);
+
     private async Task VerifyCareVisitsAsync(HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial,string? fulfillmentClockKey)
     {
         const string root="/api/hosted-shops/1";
         const string listing=root+"/api/listing-templates";
@@ -28,7 +32,7 @@ public sealed partial class ShopOperationsRouteTests
         const string address="隔离地址：测试路 21 号";
         var buyer=actors["customer"].Person;
         var outsider=actors["other"].Person;
-        var worker=Guid.NewGuid();
+        var worker=fulfillmentClockKey is null ? Guid.NewGuid() : actors["careworker"].Person;
         await db.ExecuteAsync("INSERT INTO dbo.ShopStaff(GlobalPersonId,Role) VALUES(@worker,'Viewer')",new{worker});
         var template=(await Read(HttpMethod.Get,listing,Owner)).Deserialize<ListingEditTemplate[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!
             .Single(t=>t.Code=="S21");
@@ -169,8 +173,8 @@ public sealed partial class ShopOperationsRouteTests
             await Expect(HttpMethod.Get,firstRoute+"/visit-access",worker,HttpStatusCode.NotFound);
             Assert.AreEqual(address,(await Read(HttpMethod.Get,firstRoute+"/visit-access",buyer)).GetProperty("visitAddress").GetString());
 
-            var firstVisit=await CompleteVisitAsync(first,firstRoute,1);
-            if(platform is "web" or "windows")
+            var firstVisit=fulfillmentClockKey is null ? await CompleteVisitAsync(first,firstRoute,1) : await CompleteOnScreenAsync();
+            if(fulfillmentClockKey is null && platform is ("web" or "windows"))
             {
                 await Expect(HttpMethod.Post,orderRoute+"/settle",buyer,HttpStatusCode.Conflict);
                 var secondVisit=await CompleteVisitAsync(second,secondRoute,2);
@@ -227,6 +231,48 @@ public sealed partial class ShopOperationsRouteTests
             return new{quoteKey,orderKey,paymentKey,paid=2*visitPrice,allocations,firstVisit,missedVisit=second,
                 disputeId=dispute.GetProperty("id").GetGuid(),buyerEvidence,merchantEvidence,frozen,refundKey,refundCount,accountingRefund,
                 retained=allocations[first.Key],refunded=allocations[second.Key]};
+
+            async Task<object> CompleteOnScreenAsync()
+            {
+                var directory = Path.Combine(artifacts!, platform, "fulfillment");
+                var before = clock.GetUtcNow();
+                clock.Set(first.StartsAt);
+                await Expect(HttpMethod.Get, firstRoute + "/visit-access", Owner, HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get, firstRoute + "/visit-access", outsider, HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get, firstRoute + "/visit-access", Admin, HttpStatusCode.Forbidden);
+                await Expect(HttpMethod.Get, secondRoute + "/visit-access", worker, HttpStatusCode.NotFound);
+                using var response = await SendAsync(api, HttpMethod.Get, firstRoute + "/visit-access", worker);
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+                Assert.IsTrue(response.Headers.CacheControl?.NoStore == true);
+                var access = await response.Content.ReadFromJsonAsync<ServiceVisitAccess>(Ct);
+                Assert.AreEqual(60_000, access!.AvailableMilliseconds);
+                clock.Set(first.EndsAt.AddSeconds(-2));
+                var expiring = await Read(HttpMethod.Get, firstRoute + "/visit-access", worker);
+                Assert.AreEqual(2000, expiring.GetProperty("availableMilliseconds").GetInt32());
+                clock.Set(before);
+                var timed = new { clockKey = fulfillmentClockKey, first.StartsAt, first.EndsAt, line = first.Key,
+                    address, keyReference, workerToken = platform == "web" ? null : actors["careworker"].Token };
+                await RunTimedFulfillmentScreensAsync(api, actors, "S21", platform, orderKey, directory, timed);
+                var assigned = $"{orderRoute}/fulfillment?assigned=true";
+                await Expect(HttpMethod.Get, assigned, outsider, HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get, firstRoute + "/visit-access", worker, HttpStatusCode.NotFound);
+                var progress = (await Read(HttpMethod.Get, assigned, worker)).Deserialize<ServiceFulfillmentOrder>(
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+                var served = progress.Lines.Single(line => line.LineKey == first.Key);
+                var missed = progress.Lines.Single(line => line.LineKey == second.Key);
+                Assert.IsTrue(served.Confirmed && served.Worked && served.Accepted);
+                Assert.IsNotNull(served.HandoffKey);
+                Assert.IsNotNull(served.ProofKey);
+                Assert.IsFalse(missed.Worked || missed.Accepted || missed.HandoffKey.HasValue);
+                var handoff = await Read(HttpMethod.Get, firstRoute + "/handoff", buyer);
+                Assert.AreEqual(served.HandoffKey, handoff.GetProperty("handoffKey").GetGuid());
+                Assert.AreEqual(JsonValueKind.String, handoff.GetProperty("confirmedAt").ValueKind);
+                Assert.AreEqual(JsonValueKind.String, handoff.GetProperty("workKey").ValueKind);
+                var proof = await Read(HttpMethod.Get, firstRoute + "/proof", buyer);
+                return new { visit = first, handoff, proof, accepted = served.Accepted,
+                    workerAccess = new { responseNoStore = true, before = 404, during = 200, atEnd = 404,
+                        unassignedShopOwner = 404, outsideCustomer = 404, reviewer = 403, wrongVisit = 404 } };
+            }
 
             async Task<object> CompleteVisitAsync(VisitSlot visit,string route,int sequence)
             {

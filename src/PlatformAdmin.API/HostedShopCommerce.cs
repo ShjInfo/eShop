@@ -266,7 +266,7 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
                 EXISTS(SELECT 1 FROM dbo.EventRegistration b WHERE b.OrderId=o.Id) AS IsEventRegistration,
                 EXISTS(SELECT 1 FROM dbo.OccasionOrder b WHERE b.OrderId=o.Id) AS IsOccasion,
                 (SELECT q.Category FROM dbo.OccasionOrder b JOIN dbo.OccasionQuote q ON q.QuoteKey=b.QuoteKey
-                 WHERE b.OrderId=o.Id AND q.Category IN ('S20','S23')) AS FulfillmentCategory
+                 WHERE b.OrderId=o.Id AND q.Category IN ('S20','S21','S23','S27')) AS FulfillmentCategory
             FROM dbo.HostedCheckoutRequest r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId
             LEFT JOIN dbo.OnlinePointRedemption p ON p.ShopOrderId=o.Id
             LEFT JOIN dbo.DownloadOrder d ON d.OrderId=o.Id

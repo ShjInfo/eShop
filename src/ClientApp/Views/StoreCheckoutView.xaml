@@ -141,7 +141,6 @@
                 <VerticalStackLayout Spacing="10" IsVisible="False" x:Name="OwnerTools">
                   <Button Text="更换入口码并显示二维码" IsVisible="{Binding CurrentShop.CanManage}" Clicked="OnRotatePickupEntry" Style="{StaticResource Action}" />
                   <Button Text="管理任务与券模板" Style="{StaticResource Action}" IsVisible="{Binding CurrentShop.CanManage}" Clicked="OnManageTasksClicked" />
-                  <Button Text="查找承办订单" Style="{StaticResource Action}" IsVisible="{Binding CurrentShop.CanManage}" Clicked="OnOpenAssignedFulfillment" />
                 </VerticalStackLayout>
               </VerticalStackLayout>
             </Border>
@@ -191,6 +190,8 @@
         <Border Style="{StaticResource Panel}" IsVisible="False" x:Name="OrdersPane">
           <VerticalStackLayout Spacing="10">
             <Label Text="我的本店订单（最近 50 笔）" FontSize="14" FontAttributes="Bold" />
+            <Button Text="查找承办订单" Style="{StaticResource Action}" Clicked="OnOpenAssignedFulfillment" />
+            <Button Text="寄养代接签收" Style="{StaticResource Action}" Clicked="OnOpenBoardingPickup" />
             <VerticalStackLayout BindableLayout.ItemsSource="{Binding Orders}" Spacing="10">
               <BindableLayout.EmptyView>
                 <Label Text="暂无本店订单。" />

@@ -39,7 +39,7 @@
                     <p>已购 @Input!.Quantity 盘</p>
                 }
                 <p>本单应付 ¥@placed.Total.ToString("F2")</p>
-                @if (Category is "S20" or "S23")
+                @if (Category is "S20" or "S21" or "S23" or "S27")
                 {
                     <a class="workspace-button" href="@WebServiceFulfillment.Url(shop, placed.RequestId)">进入履约</a>
                 }
@@ -66,7 +66,7 @@
                     <input type="hidden" name="Input.Total" value="@Input.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
                     <input type="hidden" name="Input.Quantity" value="@Input.Quantity" />
                     <input type="hidden" name="Input.Confirmed" value="@Input.Confirmed.ToString()" />
-                    <button class="workspace-button primary" type="submit">@(item.QuoteKey.HasValue ? Input.Confirmed ? "按报价下单" : "确认本单报价" : "确认自取下单")</button>
+                    <button class="workspace-button primary" type="submit">@(item.QuoteKey.HasValue ? Input.Confirmed ? "按报价下单" : QuoteApprovalLabel : "确认自取下单")</button>
                 </EditForm>
             }
         }
@@ -83,6 +83,7 @@
     private int shop;
     private ListingTrialOffer? offer;
     private StoreOrder? order;
+    private string QuoteApprovalLabel => Category == "S21" ? "确认报价并授权照护" : "确认本单报价";
     private string? message;
     private string PriceUnit=>Category switch{"G08"=>"／盘","G09"=>"／套","G10"=>"／碗","G11"=>"／份",_=>"本单报价"};
     private string Cover=> $"/demo/listing-trial/{Category}/{DraftKey:D}/cover";

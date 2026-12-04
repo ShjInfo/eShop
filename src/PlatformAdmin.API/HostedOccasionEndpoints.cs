@@ -58,8 +58,8 @@ internal static class HostedOccasionEndpoints
         });
 
         var orders=Group(routes,"/commerce/occasion-orders/{orderKey:guid}",true);
-        orders.MapGet("/fulfillment", (Guid orderKey, HttpContext c, CancellationToken ct) =>
-            ServiceFulfillmentViewAsync(orderKey, c, false, ct));
+        orders.MapGet("/fulfillment", (Guid orderKey, bool? assigned, HttpContext c, CancellationToken ct) =>
+            ServiceFulfillmentViewAsync(orderKey, c, assigned == true, ct));
         orders.MapPost("/delegation-files/material",async(Guid orderKey,DelegationFileInput input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).SaveDelegationFileAsync(orderKey,buyer,input,false,Now(c),Custody(c),ct)):Results.Forbid())
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2*HostedShopCommerce.DelegationFileLimit));

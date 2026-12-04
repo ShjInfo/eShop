@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using eShop.ClientApp.Services.Shops;
 using eShop.StoreCommerce;
@@ -10,11 +11,14 @@ public sealed class ServiceFulfillmentPage : ContentPage
     private readonly Guid order;
     private readonly bool worker;
     private readonly Func<CancellationToken, Task<ServiceFulfillmentOrder>> read;
-    private readonly Func<string, JsonObject, CancellationToken, Task> send;
+    private readonly Func<HttpMethod, string, JsonObject, CancellationToken, Task> send;
     private readonly Func<string, CancellationToken, Task<(string Name, byte[] Bytes)>> download;
     private readonly VerticalStackLayout details = new() { Spacing = 12 };
     private readonly Label status = BusinessPageTypography.Body("");
+    private readonly List<Label> visitSecrets = [];
     private CancellationTokenSource scope = new();
+    private Window? visibleWindow;
+    private int visitDisplayVersion;
     private bool busy;
 
     public ServiceFulfillmentPage(ShopRegistrationService shops, int shop, Guid order, bool worker = false)
@@ -23,7 +27,7 @@ public sealed class ServiceFulfillmentPage : ContentPage
 
     internal ServiceFulfillmentPage(int shop, Guid order, bool worker,
         Func<CancellationToken, Task<ServiceFulfillmentOrder>> read,
-        Func<string, JsonObject, CancellationToken, Task> send,
+        Func<HttpMethod, string, JsonObject, CancellationToken, Task> send,
         Func<string, CancellationToken, Task<(string Name, byte[] Bytes)>> download)
     {
         this.shop = shop;
@@ -51,11 +55,16 @@ public sealed class ServiceFulfillmentPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        visibleWindow = Window;
+        if (visibleWindow is not null) visibleWindow.Deactivated += OnWindowDeactivated;
         await RunAsync(RefreshAsync);
     }
 
     protected override void OnDisappearing()
     {
+        if (visibleWindow is not null) visibleWindow.Deactivated -= OnWindowDeactivated;
+        visibleWindow = null;
+        ClearVisitSecrets();
         scope.Cancel();
         scope.Dispose();
         scope = new();
@@ -66,6 +75,8 @@ public sealed class ServiceFulfillmentPage : ContentPage
 
     private async Task RefreshAsync(CancellationToken ct)
     {
+        ClearVisitSecrets();
+        visitSecrets.Clear();
         var view = await read(ct);
         ct.ThrowIfCancellationRequested();
         Current = view;
@@ -75,6 +86,24 @@ public sealed class ServiceFulfillmentPage : ContentPage
             : view.State == "Complete" ? "本单已结算。" : view.State == "Open" ? "本单履约中。" : "请核对本单结算进度。";
         details.Children.Clear();
         var steps = ServiceFulfillment.Steps(view, worker).ToArray();
+        if (view.AuthorizationConfirmedAt is { } authority)
+            details.Children.Add(BusinessPageTypography.Body(
+                $"客户已于 {authority.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间）确认照护授权。地址和钥匙仅向相应时段的照护员开放。"));
+        if (view.Boarding is { } custody)
+        {
+            details.Children.Add(BusinessPageTypography.Section("接管与归还"));
+            details.Children.Add(BusinessPageTypography.Body($"已授权宠物 {custody.PetKey:D}\n{custody.Scope}"));
+            if (custody.IntakeKey.HasValue) details.Children.Add(BusinessPageTypography.Body(
+                $"{(custody.IntakeConfirmed ? "接管已确认" : "接管待确认")} · 凭据 {custody.IntakeEvidenceKey:D}\n{custody.IntakeCondition}"));
+            if (custody.ReturnKey.HasValue) details.Children.Add(BusinessPageTypography.Body(
+                $"{(custody.ReturnConfirmed ? "归还已签收" : "归还待签收")} · 凭据 {custody.ReturnEvidenceKey:D}\n{custody.ReturnCondition}"));
+            if (custody.ReturnPickupKey.HasValue && custody.ReturnKey is { } transfer && !custody.ReturnConfirmed)
+            {
+                details.Children.Add(BusinessPageTypography.Body("请把签收编号发给本单已授权的代接人。"));
+                details.Children.Add(Button("复制签收编号", "boarding-copy-transfer", () => Clipboard.Default.SetTextAsync($"{order:D}/{transfer:D}")));
+            }
+        }
+        else if (view.Category == "S27") details.Children.Add(BusinessPageTypography.Body("等待客户确认宠物档案和接管范围。"));
         if (view.AuthorizationUntil is { } expiry)
         {
             details.Children.Add(BusinessPageTypography.Section("委托与材料"));
@@ -90,6 +119,12 @@ public sealed class ServiceFulfillmentPage : ContentPage
         foreach (var line in view.Lines)
         {
             details.Children.Add(BusinessPageTypography.Body(line.Terms));
+            if (view.Category is "S21" or "S27")
+            {
+                details.Children.Add(BusinessPageTypography.Body(
+                    $"{line.StartsAt.ToOffset(TimeSpan.FromHours(8)):MM-dd HH:mm} 至 {line.EndsAt.ToOffset(TimeSpan.FromHours(8)):MM-dd HH:mm}（北京时间）"));
+                if (line.CanReadVisitAccess) AddVisitAccess(line);
+            }
             details.Children.Add(new Label { FontSize = BusinessPageTypography.CaptionSize,
                 Text = line.Accepted ? "已验收" : line.ProofKey.HasValue ? "待验收"
                     : line.Worked ? "作业已登记" : line.Confirmed ? "交接已确认" : "待交接" });
@@ -97,7 +132,51 @@ public sealed class ServiceFulfillmentPage : ContentPage
             if (line.PhotoKey is { } photo) AddFile("查看点位照片", $"fulfillment-photo-{line.LineKey:D}", photo, line.LineKey);
             foreach (var step in steps.Where(item => item.Line == line.LineKey)) AddStep(view, step);
         }
-        foreach (var step in steps.Where(item => item.Action == FulfillmentAction.Settle)) AddStep(view, step);
+        foreach (var step in steps.Where(item => item.Line is null && item.Action != FulfillmentAction.Material)) AddStep(view, step);
+    }
+
+    private void AddVisitAccess(ServiceFulfillmentLine line)
+    {
+        var sensitive = BusinessPageTypography.Body("");
+        sensitive.AutomationId = $"visit-sensitive-{line.LineKey:D}";
+        sensitive.IsVisible = false;
+        visitSecrets.Add(sensitive);
+        details.Children.Add(Button("查看本次地址和钥匙", $"visit-access-{line.LineKey:D}", () => RunAsync(async ct =>
+        {
+            ClearVisitSecrets();
+            var version = visitDisplayVersion;
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            var response = await download(ServiceFulfillment.VisitAccessPath(shop, order, line.LineKey), ct);
+            var access = JsonSerializer.Deserialize(response.Bytes, eShop.ClientApp.Services.EShopJsonSerializerContext.Default.ServiceVisitAccess)
+                ?? throw new InvalidOperationException("无法读取本次照护资料。");
+            var remaining = access.AvailableMilliseconds - elapsed.ElapsedMilliseconds;
+            if (remaining <= 0) throw new InvalidOperationException("本次查看时段已结束，请刷新。");
+            ct.ThrowIfCancellationRequested();
+            if (version != visitDisplayVersion) return;
+            sensitive.Text = $"地址 {access.VisitAddress}\n钥匙交接编号 {access.KeyHandoffReference:D}";
+            sensitive.IsVisible = true;
+            _ = HideVisitAccessAsync(version, remaining, ct);
+        })));
+        details.Children.Add(sensitive);
+    }
+
+    private async Task HideVisitAccessAsync(int version, long milliseconds, CancellationToken ct)
+    {
+        try { await Task.Delay(TimeSpan.FromMilliseconds(milliseconds), ct); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+        if (version == visitDisplayVersion) ClearVisitSecrets();
+    }
+
+    private void OnWindowDeactivated(object? sender, EventArgs e) => ClearVisitSecrets();
+
+    private void ClearVisitSecrets()
+    {
+        visitDisplayVersion++;
+        foreach (var label in visitSecrets)
+        {
+            label.Text = "";
+            label.IsVisible = false;
+        }
     }
 
     private void AddStep(ServiceFulfillmentOrder view, FulfillmentStep step)
@@ -118,6 +197,15 @@ public sealed class ServiceFulfillmentPage : ContentPage
             report = new() { Placeholder = "填写履约结果", MaxLength = 500, AutomationId = $"fulfillment-report-{step.Line:D}" };
             details.Children.Add(report);
         }
+        var inputs = new Dictionary<string, Entry>();
+        foreach (var field in step.Fields)
+        {
+            details.Children.Add(new Label { Text = field.Label, FontSize = BusinessPageTypography.CaptionSize });
+            var entry = new Entry { AutomationId = $"fulfillment-input-{step.Action}-{step.Line:D}-{field.Key}",
+                Placeholder = field.Label, MaxLength = 900 };
+            inputs.Add(field.Key, entry);
+            details.Children.Add(entry);
+        }
         details.Children.Add(Button(step.Label, $"fulfillment-{step.Action}-{step.Line:D}", () => RunAsync(async ct =>
         {
             (string Name, byte[] Bytes)? file = null;
@@ -129,8 +217,9 @@ public sealed class ServiceFulfillmentPage : ContentPage
                 if (file is null) return;
             }
             var command = ServiceFulfillment.Command(shop, view, worker, step.Action, step.Line, Guid.NewGuid(),
-                report?.Text, file?.Bytes, file?.Name, authorization?.IsChecked == true);
-            await send(command.Path, command.Payload, ct);
+                report?.Text, file?.Bytes, file?.Name, authorization?.IsChecked == true,
+                inputs.ToDictionary(item => item.Key, item => item.Value.Text ?? ""));
+            await send(ServiceFulfillment.Method(step.Action), command.Path, command.Payload, ct);
             await RefreshAsync(ct);
         })));
     }

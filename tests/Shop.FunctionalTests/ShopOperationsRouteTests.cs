@@ -555,7 +555,7 @@ public sealed partial class ShopOperationsRouteTests
     }
 
     private async Task<WebApplication> OpenHostedAsync(ShopFixture fixture, bool loopback = false, TimeProvider? timeProvider = null,
-        IReadOnlyDictionary<string, Guid>? browserTokens = null)
+        IReadOnlyDictionary<string, Guid>? browserTokens = null, string? fulfillmentClockKey = null)
     {
         var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(HostPath("PlatformAdmin.API"));
         assembly.GetType("eShop.PlatformAdmin.API.PlatformDatabase")!.GetMethod("ConfigureMappings")!.Invoke(null, null);
@@ -618,6 +618,14 @@ public sealed partial class ShopOperationsRouteTests
             assembly.GetType("eShop.PlatformAdmin.API.HostedShopEndpoints")!.GetMethod("MapHostedShops")!.Invoke(null, [app]);
             assembly.GetType("eShop.PlatformAdmin.API.ListingLibraryEndpoints")!
                 .GetMethod("MapListingLibrary", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [app]);
+            if (loopback && timeProvider is CleaningTestClock clock && fulfillmentClockKey is not null)
+                app.MapPost("/fixture/fulfillment-clock", (HttpContext context, string at) =>
+                {
+                    if (context.Request.Headers["X-Fixture-Clock"] != fulfillmentClockKey ||
+                        !DateTimeOffset.TryParse(at, out var instant)) return Results.NotFound();
+                    clock.Set(instant);
+                    return Results.NoContent();
+                });
             await app.StartAsync(Ct);
             return app;
         }

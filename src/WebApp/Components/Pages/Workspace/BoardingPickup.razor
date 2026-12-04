@@ -1,0 +1,41 @@
+@page "/user/boarding-pickup/{Shop:int}/{Order:guid}/{Transfer:guid}"
+@attribute [Authorize]
+@layout Layout.ServiceAgreementPreviewLayout
+@inject WebStoreClient Store
+@inject IHttpContextAccessor Http
+
+<PageTitle>寄养代接签收</PageTitle>
+<section class="workspace-page store-body">
+    <h1>寄养代接签收</h1>
+    @if (receipt is { } item)
+    {
+        <p>宠物编号 @item.PetKey</p>
+        <p>@item.Condition</p>
+        <p>归还凭据 @item.EvidenceKey</p>
+        @if (item.ConfirmedAt.HasValue) { <p role="status">归还已签收。</p> }
+        else
+        {
+            <form method="post" action="@($"/user/boarding-pickup/{Shop}/{Order:D}/{Transfer:D}/confirm")">
+                <AntiforgeryToken />
+                <button class="workspace-button primary" type="submit">确认已按清单接回</button>
+            </form>
+        }
+    }
+    else { <p role="alert">当前账号无权查看该归还凭据，或代接授权已结束。</p> }
+</section>
+
+@code {
+    [Parameter] public int Shop { get; set; }
+    [Parameter] public Guid Order { get; set; }
+    [Parameter] public Guid Transfer { get; set; }
+    private ServiceBoardingPickup? receipt;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        receipt = null;
+        if (Http.HttpContext is { Response.HasStarted: false } http) http.Response.Headers.CacheControl = "private, no-store";
+        try { receipt = await Store.BoardingPickupAsync(Shop, Order, Transfer); }
+        catch (WebWorkspaceException) { }
+        catch (HttpRequestException) { }
+    }
+}

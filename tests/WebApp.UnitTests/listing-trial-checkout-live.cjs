@@ -76,7 +76,7 @@ async function run() {
             assert.equal(await digest(page,'.trial-main'),saved);
         }
         await page.screenshot({path:path.join(output,'03-detail.png'),fullPage:true});
-        if(trial.quote) await page.getByRole('button',{name:'确认本单报价',exact:true}).click();
+        if(trial.quote) await page.getByRole('button',{name:trial.code==='S21'?'确认报价并授权照护':'确认本单报价',exact:true}).click();
         await page.getByRole('button',{name:trial.quote?'按报价下单':'确认自取下单',exact:true}).click();
         const orderKey=await page.locator('#trial-order').innerText({timeout:12000});
         assert.match(orderKey,/^[0-9a-f-]{36}$/);

@@ -17,7 +17,10 @@ internal sealed record SampleServiceHandoff(Guid HandoffKey,string Label,string 
 internal sealed record SampleServiceSupplementInput(Guid QuoteKey,decimal Amount,string Terms,int? WaitMinutes=null,
     MaintenanceChargeInput[]? MaintenanceCharges=null);
 internal sealed record OccasionCareAccess(string VisitAddress,Guid KeyHandoffReference);
-internal sealed record OccasionCareAccessView(string VisitAddress,Guid KeyHandoffReference,string CareInstructions,string HandoffInstructions);
+internal sealed record OccasionCareAccessView(string VisitAddress,Guid KeyHandoffReference,string CareInstructions,string HandoffInstructions)
+{
+    public int AvailableMilliseconds { get; init; }
+}
 
 public sealed partial class HostedShopCommerce
 {
@@ -46,7 +49,8 @@ public sealed partial class HostedShopCommerce
             )
             """,new{order.QuoteKey,order.Id},tx,cancellationToken:ct)) ?? throw OccasionMissing();
         await tx.CommitAsync(ct);
-        return access;
+        var remaining = actor == order.Buyer ? 60_000 : (line.EndsAt - now.UtcDateTime).TotalMilliseconds;
+        return access with { AvailableMilliseconds = (int)Math.Clamp(remaining, 0, 60_000) };
     }
 
     private sealed record SampleDraftRow(string Title,long Revision,string FieldsJson);

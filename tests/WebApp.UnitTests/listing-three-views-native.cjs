@@ -37,7 +37,8 @@ async function run() {
     assert.equal(endpoint.hostname, '127.0.0.1');
     function fixtureData(platform) {
         const drafts = cases.map(item => item.fulfillment
-            ? ['fulfillment',item.code,item.fulfillment.normal,item.fulfillment.missing,process.env.LISTING_FIXTURE_CUSTOMER,item.fulfillment.photo].join('|')
+            ? ['fulfillment',item.code,item.fulfillment.normal,item.fulfillment.missing,process.env.LISTING_FIXTURE_CUSTOMER,item.fulfillment.photo,
+                item.fulfillment.timed ? Buffer.from(JSON.stringify(item.fulfillment.timed)).toString('base64') : ''].join('|')
             : item.trial
             ? [item.code,item.draftKey,item.templateVersion,item.second,'trial',item.trial[platform] || '',process.env.LISTING_FIXTURE_CUSTOMER,item.quantity ?? 1].join('|')
             : Number.isInteger(item.templateVersion)
@@ -131,7 +132,8 @@ async function run() {
                     assert.deepEqual(saved.slice(1), [item.fulfillment.normal, item.fulfillment.missing]);
                 }
                 const shots = item.fulfillment
-                    ? ['01-customer.png','02-worker.png','03-accept.png','04-missing.png','05-settled.png']
+                    ? (item.fulfillment.timed ? ['01-customer.png','02-worker.png','03-accept.png','04-missing.png']
+                        : ['01-customer.png','02-worker.png','03-accept.png','04-missing.png','05-settled.png'])
                     : ['01-editor.png', '02-square-card.png', '03-detail.png'];
                 if (item.trial) shots.push('04-order.png');
                 if (item.agreementLabel) shots.push('04-agreement.png');

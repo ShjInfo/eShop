@@ -63,7 +63,7 @@ app.MapGet("/fixture/ready", () => Results.Ok());
 app.MapPost("/fixture/session", async (HttpContext http, FixtureLogin input) =>
 {
     if (!string.Equals(input.Key, bootstrap, StringComparison.Ordinal) ||
-        input.Role is not ("customer" or "merchant" or "reviewer" or "other" or "landlord"))
+        input.Role is not ("customer" or "merchant" or "reviewer" or "other" or "landlord" or "careworker" or "pickup"))
         return Results.NotFound();
     var token = System.Environment.GetEnvironmentVariable("REPAIR_FIXTURE_TOKEN_" + input.Role)
         ?? throw new InvalidOperationException("Missing fixture account.");

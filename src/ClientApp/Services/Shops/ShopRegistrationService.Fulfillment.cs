@@ -7,11 +7,15 @@ namespace eShop.ClientApp.Services.Shops;
 public sealed partial class ShopRegistrationService
 {
     public Task<ServiceFulfillmentOrder> GetServiceFulfillmentAsync(int shop, Guid order, bool worker, CancellationToken ct) =>
-        SendAsync(HttpMethod.Get, "/fulfillment", null, EShopJsonSerializerContext.Default.ServiceFulfillmentOrder,
-            ct, ServiceFulfillment.Root(shop, order, worker), shopOperation: true);
+        SendAsync(HttpMethod.Get, "", null, EShopJsonSerializerContext.Default.ServiceFulfillmentOrder,
+            ct, ServiceFulfillment.ViewPath(shop, order, worker), shopOperation: true);
 
-    internal async Task SendServiceFulfillmentAsync(string path, JsonObject payload, CancellationToken ct) =>
-        await SendAsync<string>(HttpMethod.Post, "", new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"),
+    public Task<ServiceBoardingPickup> GetBoardingPickupAsync(int shop, Guid order, Guid transfer, bool confirm, CancellationToken ct) =>
+        SendAsync(confirm ? HttpMethod.Post : HttpMethod.Get, "", null, EShopJsonSerializerContext.Default.ServiceBoardingPickup,
+            ct, ServiceFulfillment.BoardingPickupPath(shop, order, transfer), shopOperation: true);
+
+    internal async Task SendServiceFulfillmentAsync(HttpMethod method, string path, JsonObject payload, CancellationToken ct) =>
+        await SendAsync<string>(method, "", new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"),
             null, ct, path, shopOperation: true, readDownload: (response, token) => response.Content.ReadAsStringAsync(token));
 
     internal Task<(string Name, byte[] Bytes)> DownloadServiceFulfillmentAsync(string path, CancellationToken ct) =>

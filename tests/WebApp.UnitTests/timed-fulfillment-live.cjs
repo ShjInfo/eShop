@@ -1,0 +1,136 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { chromium } = require(process.env.ESHOP_TEST_REPAIR_PLAYWRIGHT);
+
+async function run() {
+    const order = JSON.parse(process.env.SERVICE_FULFILLMENT_CASE);
+    const { timed } = order;
+    const folder = path.join(process.env.ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS, order.code);
+    const browser = await chromium.launch({ executablePath: process.env.ESHOP_TEST_REPAIR_CHROME });
+    await fs.mkdir(folder, { recursive: true });
+    try {
+        const buyer = await session('customer');
+        const worker = await session(order.code === 'S21' ? 'careworker' : 'merchant');
+        if (order.code === 'S27') {
+            await open(buyer, false);
+            await apply(buyer, 'BoardAuthorize', null, { pet: timed.pet, scope: '四天按本单约定照护小型犬，归还时核对原有状况和随身用品。' });
+            await shot(buyer, '01-customer.png');
+            await setTime(timed.intakeAt);
+            await open(worker, true);
+            await apply(worker, 'BoardIntake', null, { condition: '右耳原有小缺口，精神正常，附蓝色航空箱。', evidence: randomUUID() });
+            await open(buyer, false);
+            await shot(buyer, '02-worker.png');
+            await apply(buyer, 'BoardConfirmIntake');
+            for (const day of timed.days) {
+                await setTime(day.endsAt);
+                await open(worker, true);
+                await apply(worker, 'BoardDay', day.lineKey, { feeding: '定量喂食与补水', care: '清洁并观察活动', condition: '状态平稳', evidence: randomUUID() });
+                await open(buyer, false);
+                await apply(buyer, 'Accept', day.lineKey);
+            }
+            await shot(buyer, '03-accept.png');
+            assert.equal(await buyer.locator('button[value="Settle"]').count(), 0);
+            if (timed.pickup)
+                await apply(buyer, 'BoardDelegate', null, { delegate: timed.pickup });
+            await open(worker, true);
+            await apply(worker, 'BoardReturn', null, { condition: '右耳原有缺口无变化，蓝色航空箱已归还。', evidence: randomUUID() });
+            await open(buyer, false);
+            if (timed.pickup) {
+                assert.equal(await buyer.locator('button[value="BoardConfirmReturn"]').count(), 0);
+                const link = await buyer.getByRole('link', { name: '代接人确认归还' }).getAttribute('href');
+                const url = new URL(link, process.env.REPAIR_FIXTURE_WEB).href;
+                const stranger = await session('other');
+                await stranger.goto(url);
+                assert.match(await stranger.getByRole('alert').innerText(), /无权查看/);
+                assert.equal(await stranger.getByRole('button', { name: '确认已按清单接回' }).count(), 0);
+                const delegate = await session('pickup');
+                const pickupResponse = await delegate.goto(url);
+                assert.match(pickupResponse.headers()['cache-control'], /no-store/);
+                await delegate.getByText('蓝色航空箱已归还', { exact: false }).waitFor();
+                const [submit] = await Promise.all([
+                    delegate.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/confirm')),
+                    delegate.waitForNavigation(),
+                    delegate.getByRole('button', { name: '确认已按清单接回' }).click()
+                ]);
+                assert.equal(submit.status(), 302, `代接确认 HTTP ${submit.status()}: ${await submit.text().catch(() => '')}`);
+                assert.match(await delegate.getByRole('status').innerText(), /归还已签收/);
+                await shot(delegate, '05-delegate.png');
+                await open(buyer, false);
+            } else await apply(buyer, 'BoardConfirmReturn');
+            await buyer.getByText('归还已签收', { exact: false }).waitFor();
+            await shot(buyer, '04-missing.png');
+            return;
+        }
+        const line = page => page.locator(`[data-fulfillment-line="${timed.line}"]`);
+        const readButton = line(worker).locator('[data-visit-access] button');
+        await open(worker, true);
+        assert.equal(await readButton.count(), 0);
+        await open(buyer, false);
+        await buyer.getByText('确认本单照护授权', { exact: false }).waitFor();
+        await shot(buyer, '01-customer.png');
+        await setTime(timed.startsAt);
+        await open(worker, true);
+        const [reply] = await Promise.all([
+            worker.waitForResponse(response => response.url().endsWith('/access')),
+            readButton.click()
+        ]);
+        assert.equal(reply.status(), 200);
+        assert.match(reply.headers()['cache-control'], /no-store/);
+        const output = line(worker).locator('output');
+        await line(worker).getByText(timed.keyReference, { exact: false }).waitFor();
+        assert.ok((await output.innerText()).includes(timed.address));
+        await shot(worker, '02-worker.png');
+        await act(worker, 'Handoff');
+        await open(buyer, false);
+        await act(buyer, 'Confirm');
+        await open(worker, true);
+        await act(worker, 'Work');
+        await setTime(timed.endsAt);
+        await open(worker, true);
+        assert.equal(await readButton.count(), 0);
+        await line(worker).getByRole('textbox', { name: '履约结果' }).fill('模拟喂食、补水和猫砂检查');
+        await act(worker, 'Report');
+        await open(buyer, false);
+        await shot(buyer, '03-accept.png');
+        await act(buyer, 'Accept');
+        assert.equal(await buyer.locator('button[value="Settle"]').count(), 0);
+        await shot(buyer, '04-missing.png');
+
+        async function act(page, action) { await apply(page, action, timed.line); }
+        async function apply(page, action, lineKey, values = {}) {
+            const scope = lineKey ? page.locator(`[data-fulfillment-line="${lineKey}"]`) : page;
+            const button = scope.locator(`button[value="${action}"]`);
+            const form = button.locator('xpath=ancestor::form');
+            for (const [field, value] of Object.entries(values))
+                await form.locator(`input[name="value-${field}"]`).fill(value);
+            await Promise.all([page.waitForNavigation(), button.click()]);
+            const problem = page.getByRole('alert');
+            if (await problem.count()) throw new Error(await problem.innerText());
+        }
+        async function open(page, workerSide) {
+            const url = `/user/service-orders/1/${order.normal}/${workerSide ? 'worker' : 'customer'}`;
+            assert.equal((await page.goto(new URL(url, process.env.REPAIR_FIXTURE_WEB).href)).status(), 200);
+            await page.locator('#fulfillment-status').waitFor();
+        }
+        async function session(role) {
+            const context = await browser.newContext({ viewport: { width: 1080, height: 900 } });
+            const response = await context.request.post(new URL('/fixture/session', process.env.REPAIR_FIXTURE_WEB).href,
+                { data: { role, key: process.env.REPAIR_FIXTURE_BOOTSTRAP } });
+            assert.equal(response.status(), 204);
+            return context.newPage();
+        }
+        async function setTime(at) {
+            const url = new URL('/fixture/fulfillment-clock', process.env.REPAIR_FIXTURE_API);
+            url.searchParams.set('at', at);
+            const response = await fetch(url, { method: 'POST', headers: { 'X-Fixture-Clock': timed.clockKey } });
+            assert.equal(response.status, 204);
+        }
+        async function shot(page, name) {
+            await page.screenshot({ path: path.join(folder, name), fullPage: true });
+        }
+    } finally { await browser.close(); }
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; });

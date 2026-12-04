@@ -67,14 +67,130 @@ internal static class NativeListingAcceptance
         var (code, normal, missing) = (input[1], Guid.Parse(input[2]), Guid.Parse(input[3]));
         var document = code == "S20";
         var photo = Convert.FromBase64String(input[5]);
-        using var seller = new HttpClient(new FixtureTransport(endpoint, workerToken, fulfillment:true)) { BaseAddress = endpoint };
+        var timed = input.Length > 6 && input[6].Length > 0
+            ? JsonNode.Parse(Convert.FromBase64String(input[6])) : null;
+        using var seller = new HttpClient(new FixtureTransport(endpoint, timed?["workerToken"]?.GetValue<string>() ?? workerToken, fulfillment:true)) { BaseAddress = endpoint };
         using var buyer = new HttpClient(new FixtureTransport(endpoint, input[4], fulfillment:true)) { BaseAddress = endpoint };
         var folder = Path.Combine(evidence, code);
         Directory.CreateDirectory(folder);
-        await WalkAsync(normal, false);
-        await WalkAsync(missing, true);
+        if (timed is null)
+        {
+            await WalkAsync(normal, false);
+            await WalkAsync(missing, true);
+        }
+        else if (code == "S21") await WalkCareAsync(timed);
+        else await WalkBoardingAsync(timed);
         await File.WriteAllTextAsync(Path.Combine(evidence, "receipts.tsv"), $"{code}\t{normal:D}\t{missing:D}\n");
         await File.WriteAllTextAsync(Path.Combine(evidence, "done.txt"), "PASS");
+
+        async Task WalkCareAsync(JsonNode caseData)
+        {
+            var line = caseData["line"]!.GetValue<Guid>();
+            var sensitiveId = $"visit-sensitive-{line:D}";
+            var accessId = $"visit-access-{line:D}";
+            var worker = await OpenAsync(normal, true);
+            if (Elements(worker).Any(item => item is Button button && button.AutomationId == accessId))
+                throw new InvalidOperationException("授权开始前可查看地址。");
+            await navigation.PopAsync();
+            var customer = await OpenAsync(normal, false);
+            if (customer.Current!.AuthorizationConfirmedAt is null) throw new InvalidOperationException("缺少客户授权记录。");
+            await SaveScreenAsync(Path.Combine(folder, "01-customer.png"), 500);
+            await navigation.PopAsync();
+            await SetClockAsync("startsAt");
+            worker = await OpenAsync(normal, true);
+            await ClickAsync(worker, accessId);
+            var label = Elements(worker).OfType<Label>().Single(item => item.AutomationId == sensitiveId);
+            if (!label.Text.Contains(caseData["address"]!.GetValue<string>(), StringComparison.Ordinal) ||
+                !label.Text.Contains(caseData["keyReference"]!.GetValue<Guid>().ToString("D"), StringComparison.Ordinal))
+                throw new InvalidOperationException("限时显示的模拟地址或钥匙编号有误。");
+            await SaveScreenAsync(Path.Combine(folder, "02-worker.png"), 500);
+            await ActAsync(worker, FulfillmentAction.Handoff, line);
+            await navigation.PopAsync();
+            customer = await OpenAsync(normal, false);
+            await ActAsync(customer, FulfillmentAction.Confirm, line);
+            await navigation.PopAsync();
+            worker = await OpenAsync(normal, true);
+            await ActAsync(worker, FulfillmentAction.Work, line);
+            await navigation.PopAsync();
+            await SetClockAsync("endsAt");
+            worker = await OpenAsync(normal, true);
+            if (Elements(worker).Any(item => item is Button button && button.AutomationId == accessId))
+                throw new InvalidOperationException("授权结束后仍可查看地址。");
+            Elements(worker).OfType<Editor>().Single(item => item.AutomationId == $"fulfillment-report-{line:D}").Text = "模拟喂食、补水和猫砂检查";
+            await ActAsync(worker, FulfillmentAction.Report, line);
+            await navigation.PopAsync();
+            customer = await OpenAsync(normal, false);
+            await SaveScreenAsync(Path.Combine(folder, "03-accept.png"), 500);
+            await ActAsync(customer, FulfillmentAction.Accept, line);
+            if (ServiceFulfillment.Steps(customer.Current!, false).Any(step => step.Action == FulfillmentAction.Settle))
+                throw new InvalidOperationException("漏访订单出现结算按钮。");
+            await SaveScreenAsync(Path.Combine(folder, "04-missing.png"), 500);
+            await navigation.PopAsync();
+
+            Task SetClockAsync(string property) => AdvanceAsync(caseData, caseData[property]!);
+        }
+
+        async Task WalkBoardingAsync(JsonNode caseData)
+        {
+            var customer = await OpenAsync(normal, false);
+            Fill(customer, FulfillmentAction.BoardAuthorize, null, ("pet", caseData["pet"]!.GetValue<string>()),
+                ("scope", "四天按本单照护小型犬，归还时核对原状与随身用品。"));
+            await ActAsync(customer, FulfillmentAction.BoardAuthorize);
+            await SaveScreenAsync(Path.Combine(folder, "01-customer.png"), 500);
+            await navigation.PopAsync();
+            await AdvanceAsync(caseData, caseData["intakeAt"]!);
+            var worker = await OpenAsync(normal, true);
+            Fill(worker, FulfillmentAction.BoardIntake, null,
+                ("condition", "右耳原有小缺口，精神正常，附蓝色航空箱。"), ("evidence", Guid.NewGuid().ToString("D")));
+            await ActAsync(worker, FulfillmentAction.BoardIntake);
+            await navigation.PopAsync();
+            customer = await OpenAsync(normal, false);
+            await SaveScreenAsync(Path.Combine(folder, "02-worker.png"), 500);
+            await ActAsync(customer, FulfillmentAction.BoardConfirmIntake);
+            await navigation.PopAsync();
+            foreach (var day in caseData["days"]!.AsArray())
+            {
+                var line = day!["lineKey"]!.GetValue<Guid>();
+                await AdvanceAsync(caseData, day["endsAt"]!);
+                worker = await OpenAsync(normal, true);
+                Fill(worker, FulfillmentAction.BoardDay, line, ("feeding", "定量喂食与补水"),
+                    ("care", "清洁并观察活动"), ("condition", "状态平稳"), ("evidence", Guid.NewGuid().ToString("D")));
+                await ActAsync(worker, FulfillmentAction.BoardDay, line);
+                await navigation.PopAsync();
+                customer = await OpenAsync(normal, false);
+                await ActAsync(customer, FulfillmentAction.Accept, line);
+                await SaveScreenAsync(Path.Combine(folder, "03-accept.png"), 500);
+                await navigation.PopAsync();
+            }
+            worker = await OpenAsync(normal, true);
+            Fill(worker, FulfillmentAction.BoardReturn, null,
+                ("condition", "右耳原有缺口无变化，蓝色航空箱已归还。"), ("evidence", Guid.NewGuid().ToString("D")));
+            await ActAsync(worker, FulfillmentAction.BoardReturn);
+            await navigation.PopAsync();
+            customer = await OpenAsync(normal, false);
+            if (ServiceFulfillment.Steps(customer.Current!, false).Any(step => step.Action == FulfillmentAction.Settle))
+                throw new InvalidOperationException("归还未签收时不应出现结算入口。");
+            await ActAsync(customer, FulfillmentAction.BoardConfirmReturn);
+            if (customer.Current!.Boarding?.ReturnConfirmed != true)
+                throw new InvalidOperationException("未显示客户归还签收。");
+            await SaveScreenAsync(Path.Combine(folder, "04-missing.png"), 500);
+            await navigation.PopAsync();
+        }
+
+        async Task AdvanceAsync(JsonNode caseData, JsonNode time)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post,
+                "/fixture/fulfillment-clock?at=" + Uri.EscapeDataString(time.GetValue<string>()));
+            request.Headers.Add("X-Fixture-Clock", caseData["clockKey"]!.GetValue<string>());
+            using var response = await seller.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+        }
+
+        static void Fill(ServiceFulfillmentPage page, FulfillmentAction action, Guid? line, params (string Key, string Value)[] values)
+        {
+            foreach (var (key, value) in values)
+                Elements(page).OfType<Entry>().Single(item => item.AutomationId == $"fulfillment-input-{action}-{line:D}-{key}").Text = value;
+        }
 
         async Task WalkAsync(Guid order, bool incomplete)
         {
@@ -135,13 +251,13 @@ internal static class NativeListingAcceptance
         async Task<ServiceFulfillmentPage> OpenAsync(Guid order, bool worker)
         {
             var http = worker ? seller : buyer;
-            var root = ServiceFulfillment.Root(1, order, worker);
             var page = new ServiceFulfillmentPage(1, order, worker,
-                async ct => await http.GetFromJsonAsync<ServiceFulfillmentOrder>($"{root}/fulfillment", ct)
+                async ct => await http.GetFromJsonAsync<ServiceFulfillmentOrder>(ServiceFulfillment.ViewPath(1, order, worker), ct)
                     ?? throw new InvalidOperationException("订单履约未加载。"),
-                async (path, payload, ct) =>
+                async (method, path, payload, ct) =>
                 {
-                    using var reply = await http.PostAsJsonAsync(path, payload, ct);
+                    using var request = new HttpRequestMessage(method, path) { Content = JsonContent.Create(payload) };
+                    using var reply = await http.SendAsync(request, ct);
                     if (!reply.IsSuccessStatusCode) throw new InvalidOperationException($"{path} {(int)reply.StatusCode} {await reply.Content.ReadAsStringAsync(ct)}");
                 },
                 async (path, ct) =>
@@ -319,7 +435,7 @@ internal static class NativeListingAcceptance
                         panel.Children.Insert(panel.Children.Count-1,summary);
                         panel.Children.Insert(panel.Children.Count-1,dishQuantity);
                     }
-                    action.Text=quotePath is null?"确认自取下单":"确认本单报价";
+                    action.Text=quotePath is null?"确认自取下单":code=="S21"?"确认报价并授权照护":"确认本单报价";
                     return;
                 }
                 action.IsEnabled=false;
@@ -428,6 +544,7 @@ internal static class NativeListingAcceptance
             var allowed=fulfillment
                 ? path.StartsWith(root+"occasion-orders/",StringComparison.Ordinal)
                     || path.StartsWith("/api/hosted-shops/1/api/occasion/orders/",StringComparison.Ordinal)
+                    || path.StartsWith("/fixture/fulfillment-clock?at=", StringComparison.Ordinal)
                 : commerce
                 ? path.StartsWith(root+"listing-trials/",StringComparison.Ordinal)
                     || path.StartsWith(root+"sample-services/",StringComparison.Ordinal)

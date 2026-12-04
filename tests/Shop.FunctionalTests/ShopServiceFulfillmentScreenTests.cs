@@ -12,6 +12,35 @@ namespace Shop.FunctionalTests;
 
 public sealed partial class ShopOperationsRouteTests
 {
+    private async Task RunTimedFulfillmentScreensAsync(HttpClient api, Dictionary<string, RepairBrowserActor> actors,
+        string category, string platform, Guid order, string directory, object timed)
+    {
+        const string variable = "ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS";
+        var previous = Environment.GetEnvironmentVariable(variable);
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var fulfillment = new { code = category, normal = order, missing = order, photo = "", timed };
+        Directory.CreateDirectory(directory);
+        Environment.SetEnvironmentVariable(variable, directory);
+        try
+        {
+            if (platform == "web")
+                await RunCommerceBrowserAsync(api, actors, "timed-fulfillment-live.cjs", new()
+                {
+                    ["SERVICE_FULFILLMENT_CASE"] = JsonSerializer.Serialize(fulfillment, options),
+                    ["REPAIR_FIXTURE_API"] = api.BaseAddress!.AbsoluteUri
+                }, listingWorkspace: true);
+            else
+            {
+                var fixtureFile = Path.Combine(directory, "web-receipts.json");
+                await File.WriteAllTextAsync(fixtureFile,
+                    JsonSerializer.Serialize(new[] { new { code = category, fulfillment } }, options), Ct);
+                try { await RunSampleNativeAsync(api, actors["merchant"].Token, actors["customer"].Token, platform); }
+                finally { File.Delete(fixtureFile); }
+            }
+        }
+        finally { Environment.SetEnvironmentVariable(variable, previous); }
+    }
+
     [TestMethod]
     public Task DelegationS20FulfillmentScreensUseAuthorizedFilesAndRefundUnperformedOrders() =>
         VerifyTradeAsync("S20", 0, fulfillmentUi: true);

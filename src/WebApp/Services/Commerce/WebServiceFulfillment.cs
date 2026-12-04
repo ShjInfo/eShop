@@ -23,6 +23,14 @@ public static class WebServiceFulfillment
             }
             catch (WebWorkspaceException error) { return Results.StatusCode((int)error.Status); }
         }).RequireAuthorization();
+        app.MapGet("/user/service-orders/{shop:int}/{order:guid}/visits/{line:guid}/access", async (
+            int shop, Guid order, Guid line, HttpContext http, WebStoreClient store) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            try { return Results.Json(await store.ServiceVisitAccessAsync(shop, order, line)); }
+            catch (WebWorkspaceException error) { return Results.StatusCode((int)error.Status); }
+        }).RequireAuthorization();
         app.MapPost("/user/service-orders/{shop:int}/{order:guid}/{role}/action", async (
             int shop, Guid order, string role, HttpContext http, IAntiforgery antiforgery, WebStoreClient store) =>
         {
@@ -47,8 +55,10 @@ public static class WebServiceFulfillment
                     await file.CopyToAsync(buffer, http.RequestAborted);
                     bytes = buffer.ToArray();
                 }
+                var values = form.Where(pair => pair.Key.StartsWith("value-", StringComparison.Ordinal))
+                    .ToDictionary(pair => pair.Key[6..], pair => pair.Value.ToString());
                 await store.ApplyServiceFulfillmentAsync(shop, current, worker, action, line, request, form["note"], bytes,
-                    file?.FileName, form["authorized"] == "yes");
+                    file?.FileName, form["authorized"] == "yes", values);
                 return Results.Redirect(page);
             }
             catch (AntiforgeryValidationException) { return Results.BadRequest(); }
@@ -57,6 +67,19 @@ public static class WebServiceFulfillment
             catch (WebWorkspaceException error) { return Message(page, error.Message); }
             catch (InvalidOperationException error) { return Message(page, error.Message); }
         }).RequireAuthorization().WithMetadata(new RequestSizeLimitAttribute(ServiceFulfillment.PhotoLimit + 1024 * 64));
+        app.MapPost("/user/boarding-pickup/{shop:int}/{order:guid}/{transfer:guid}/confirm", async (
+            int shop, Guid order, Guid transfer, HttpContext http, IAntiforgery antiforgery, WebStoreClient store) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            try
+            {
+                await antiforgery.ValidateRequestAsync(http);
+                await store.ConfirmBoardingPickupAsync(shop, order, transfer);
+                return Results.Redirect($"/user/boarding-pickup/{shop}/{order:D}/{transfer:D}");
+            }
+            catch (AntiforgeryValidationException) { return Results.BadRequest(); }
+            catch (WebWorkspaceException error) { return Results.StatusCode((int)error.Status); }
+        }).RequireAuthorization();
 
         app.MapGet("/user/service-orders/{shop:int}/{order:guid}/{role}/files/{key:guid}", async (
             int shop, Guid order, string role, Guid key, Guid? line, HttpContext http, WebStoreClient store) =>
@@ -80,13 +103,23 @@ public static class WebServiceFulfillment
 public sealed partial class WebStoreClient
 {
     internal Task<ServiceFulfillmentOrder> ServiceFulfillmentAsync(int shop, Guid order, bool worker) =>
-        ReadAsync<ServiceFulfillmentOrder>($"{ServiceFulfillment.Root(shop, order, worker)}/fulfillment");
+        ReadAsync<ServiceFulfillmentOrder>(ServiceFulfillment.ViewPath(shop, order, worker));
+
+    internal Task<ServiceVisitAccess> ServiceVisitAccessAsync(int shop, Guid order, Guid line) =>
+        ReadAsync<ServiceVisitAccess>(ServiceFulfillment.VisitAccessPath(shop, order, line));
+
+    internal Task<ServiceBoardingPickup> BoardingPickupAsync(int shop, Guid order, Guid transfer) =>
+        ReadAsync<ServiceBoardingPickup>(ServiceFulfillment.BoardingPickupPath(shop, order, transfer));
+
+    internal Task<ServiceBoardingPickup> ConfirmBoardingPickupAsync(int shop, Guid order, Guid transfer) =>
+        WriteAsync<ServiceBoardingPickup>(HttpMethod.Post, ServiceFulfillment.BoardingPickupPath(shop, order, transfer), new { });
 
     internal Task<JsonElement> ApplyServiceFulfillmentAsync(int shop, ServiceFulfillmentOrder order, bool worker,
-        FulfillmentAction action, Guid? line, Guid request, string? note, byte[]? bytes, string? filename, bool authorized)
+        FulfillmentAction action, Guid? line, Guid request, string? note, byte[]? bytes, string? filename, bool authorized,
+        IReadOnlyDictionary<string, string> values)
     {
-        var command = ServiceFulfillment.Command(shop, order, worker, action, line, request, note, bytes, filename, authorized);
-        return WriteAsync<JsonElement>(HttpMethod.Post, command.Path, command.Payload);
+        var command = ServiceFulfillment.Command(shop, order, worker, action, line, request, note, bytes, filename, authorized, values);
+        return WriteAsync<JsonElement>(ServiceFulfillment.Method(action), command.Path, command.Payload);
     }
 
     internal async Task<(byte[] Bytes, string Mime, string Name)> ServiceFulfillmentFileAsync(int shop, Guid order,

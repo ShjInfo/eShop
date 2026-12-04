@@ -22,17 +22,52 @@
                 @foreach (var step in Steps.Where(item => item.Action == FulfillmentAction.Material)) { @ActionForm(step) }
             </section>
         }
+        @if (view.AuthorizationConfirmedAt is { } authority)
+        {
+            <p>客户已在 @authority.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm")（北京时间）确认本单照护授权。照护员只可在本次授权时段查看地址和钥匙交接编号。</p>
+            <script src="/js/service-visit-access.js" defer></script>
+        }
+        @if (view.Boarding is { } custody)
+        {
+            <section class="workspace-panel">
+                <h2>接管与归还</h2>
+                <p>已授权宠物 @custody.PetKey · @custody.Scope</p>
+                @if (custody.IntakeKey.HasValue)
+                {
+                    <p>@(custody.IntakeConfirmed ? "接管已确认" : "接管待确认") · 凭据 @custody.IntakeEvidenceKey<br />@custody.IntakeCondition</p>
+                }
+                @if (custody.ReturnKey.HasValue)
+                {
+                    <p>@(custody.ReturnConfirmed ? "归还已签收" : "归还待签收") · 凭据 @custody.ReturnEvidenceKey<br />@custody.ReturnCondition</p>
+                }
+                @if (custody.ReturnPickupKey.HasValue && custody.ReturnKey is { } transfer && !custody.ReturnConfirmed)
+                {
+                    <p>将归还入口发给本单已授权的代接人。<a href="@($"/user/boarding-pickup/{Shop}/{Order:D}/{transfer:D}")">代接人确认归还</a></p>
+                }
+            </section>
+        }
         @foreach (var line in view.Lines)
         {
             <section class="workspace-panel" data-fulfillment-line="@line.LineKey">
                 <p style="white-space:pre-line">@line.Terms</p>
+                @if (view.Category is "S21" or "S27")
+                {
+                    <p>@line.StartsAt.ToOffset(TimeSpan.FromHours(8)).ToString("MM-dd HH:mm") 至 @line.EndsAt.ToOffset(TimeSpan.FromHours(8)).ToString("MM-dd HH:mm")（北京时间）</p>
+                    @if (line.CanReadVisitAccess)
+                    {
+                        <div data-visit-access="@($"/user/service-orders/{Shop}/{Order:D}/visits/{line.LineKey:D}/access")">
+                            <button type="button" class="workspace-button">查看本次地址和钥匙</button>
+                            <output style="display:block;white-space:pre-line" aria-live="polite"></output>
+                        </div>
+                    }
+                }
                 <p>@(line.Accepted ? "已验收" : line.ProofKey.HasValue ? "待验收" : line.Worked ? "作业已登记" : line.Confirmed ? "交接已确认" : "待交接")</p>
                 @if (line.Evidence is { } evidence) { <p>@evidence</p> }
                 @if (line.PhotoKey is { } photo) { <p><a href="@FileUrl(photo, line.LineKey)" data-custody="photo">查看点位照片</a></p> }
                 @foreach (var step in Steps.Where(item => item.Line == line.LineKey)) { @ActionForm(step) }
             </section>
         }
-        @foreach (var step in Steps.Where(item => item.Action == FulfillmentAction.Settle)) { @ActionForm(step) }
+        @foreach (var step in Steps.Where(item => item.Line is null && item.Action != FulfillmentAction.Material)) { @ActionForm(step) }
         <p><a href="@WebServiceFulfillment.Url(Shop, Order, Worker)">刷新本单进度</a></p>
     }
     else { <p role="alert">本单不可查看或当前账号无权办理。</p> }
@@ -79,6 +114,10 @@
         @if (step.NeedsReport)
         {
             <label>履约结果 <textarea name="note" maxlength="500" required></textarea></label>
+        }
+        @foreach (var field in step.Fields)
+        {
+            <label>@field.Label <input name="@("value-" + field.Key)" maxlength="900" required /></label>
         }
         <button class="workspace-button primary" type="submit" name="action" value="@step.Action">@step.Label</button>
     </form>;
