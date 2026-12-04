@@ -71,6 +71,14 @@ public sealed class OrderAfterSalePage : ContentPage
         panel.Add(BusinessPageTypography.Section(view.Status,"after-sale-status"));
         var paymentLabel=view.Category=="S26"?"月度基础费实付":"实付";
         panel.Add(BusinessPageTypography.Body($"{paymentLabel} ¥{view.Paid:F2} · 冻结金额 ¥{view.Frozen:F2}","after-sale-funds"));
+        if(view.Inspection is { } inspection)
+        {
+            panel.Add(BusinessPageTypography.Body($"检测费实付 ¥{inspection.FeePaid:F2} · 维修及配件另付 ¥{inspection.AddOnPaid:F2}",
+                "after-sale-inspection-payments"));
+            panel.Add(BusinessPageTypography.Body(inspection.HasInspectionReport?"已提交检测报告":"缺少检测报告，检测费不可结算。",
+                "after-sale-inspection-report"));
+            panel.Add(BusinessPageTypography.Body(inspection.RepairStarted?"维修已登记开工":"维修未登记开工"));
+        }
         if(view.Category=="S29")
         {
             panel.Add(BusinessPageTypography.Body($"洗护实付 ¥{view.Paid-view.LaundrySupplementPaid:F2} · 加项另付 ¥{view.LaundrySupplementPaid:F2}",

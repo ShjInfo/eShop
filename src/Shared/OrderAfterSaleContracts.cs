@@ -40,6 +40,7 @@ public sealed record AfterSaleLine(Guid Key, string Label, decimal Allocation, b
         ? $"预约 {time.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间）" : null;
 }
 public sealed record AfterSaleRefundReceipt(Guid RefundKey, decimal Amount, DateTimeOffset? AppliedAt, bool IsSupplement = false);
+public sealed record AfterSaleInspection(decimal FeePaid,decimal AddOnPaid,bool HasInspectionReport,bool RepairStarted);
 public sealed record AfterSaleFoodHandoff(string OrderedPackaging, string? ActualPackaging, DateTimeOffset? RefusedAt, Guid? RefusalKey,
     int? OrderedPieces = null, int? OfferedPieces = null, int? PickedUpPieces = null, Guid? ShortPickupKey = null)
 {
@@ -58,7 +59,7 @@ public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string O
     AfterSaleEvidence[] Evidence, AfterSalePhoto[] Photos, AfterSaleLine[] Lines, DateTimeOffset? ReviewNotBefore = null,
     bool? HasVerifiedDelegationReceipt = null, AfterSaleRefundReceipt[]? RefundReceipts = null,
     bool ExpiredGardenDispute = false, AfterSaleFoodHandoff? FoodHandoff = null, decimal CleaningSupplementPaid = 0m,
-    decimal LaundrySupplementPaid = 0m, decimal LaundrySupplementFrozen = 0m)
+    decimal LaundrySupplementPaid = 0m, decimal LaundrySupplementFrozen = 0m, AfterSaleInspection? Inspection = null)
 {
     public string? DelegationReceiptStatus => HasVerifiedDelegationReceipt switch
     {
@@ -74,7 +75,7 @@ public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string O
 
 public static class OrderAfterSale
 {
-    public static bool Supports(string? category) => category is "G08" or "G09" or "G10" or "G11" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27" or "S29";
+    public static bool Supports(string? category) => category is "G08" or "G09" or "G10" or "G11" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27" or "S28" or "S29";
     public static string RolePath(OrderAfterSaleRole role) => role.ToString().ToLowerInvariant();
 
     private static string OrderPath(int shop, Guid order, OrderAfterSaleRole role) => role switch
@@ -113,6 +114,8 @@ public static class OrderAfterSale
                 new() { ["requestId"] = requestId, ["statement"] = text, ["photoTransferKey"] = photo?.ToString("D") }),
             OrderAfterSaleAction.Resolve when role == OrderAfterSaleRole.Reviewer && category == "S22" =>
                 ($"api/hosted-shops/{shop}/api/document-review/{order:D}/resolve", new() { ["retain"] = Keys(retain), ["reason"] = text }),
+            OrderAfterSaleAction.Resolve when role == OrderAfterSaleRole.Reviewer && category == "S28" =>
+                ($"api/hosted-shops/{shop}/api/repair-refunds/{order:D}/inspection", new() { ["retain"] = Keys(retain), ["reason"] = text }),
             OrderAfterSaleAction.Resolve when role == OrderAfterSaleRole.Reviewer => ($"api/hosted-shops/{shop}/api/occasion-review/{order:D}/resolve",
                 new() { ["retain"] = Keys(retain), ["reason"] = text, ["checkedTransfers"] = Keys(checkedTransfers) }),
             OrderAfterSaleAction.Close when role == OrderAfterSaleRole.Reviewer => ($"{path}/refund",

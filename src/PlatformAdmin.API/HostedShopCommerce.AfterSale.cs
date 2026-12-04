@@ -17,6 +17,11 @@ public sealed partial class HostedShopCommerce
             await tx.CommitAsync(ct);
             return result;
         }
+        if(await ReadInspectionAfterSaleAsync(db,tx,key,actor,role,ct) is { } inspectionView)
+        {
+            await tx.CommitAsync(ct);
+            return inspectionView;
+        }
         var order = await ReadOccasionOrderCoreAsync(db, tx, key, ct);
         if (!OrderAfterSale.Supports(order.Category) || role == OrderAfterSaleRole.Buyer && order.Buyer != actor)
             throw OccasionMissing();

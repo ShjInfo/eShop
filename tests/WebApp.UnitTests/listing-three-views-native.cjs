@@ -131,13 +131,13 @@ async function run() {
                     const saved = rows.find(row => row.startsWith(`${item.code}\t`)).split('\t');
                     assert.deepEqual(saved.slice(1), [item.fulfillment.normal, item.fulfillment.missing]);
                 }
-                const shots = item.fulfillment?.timed?.afterSale && ['G08','G09','G10','G11','S19','S20','S22','S23','S24','S26','S29'].includes(item.code) ? ['04-missing.png'] : item.fulfillment
+                const shots = item.fulfillment?.timed?.afterSale && ['G08','G09','G10','G11','S19','S20','S22','S23','S24','S26','S28','S29'].includes(item.code) ? ['04-missing.png'] : item.fulfillment
                     ? (item.fulfillment.timed ? ['01-customer.png','02-worker.png','03-accept.png','04-missing.png']
                         : ['01-customer.png','02-worker.png','03-accept.png','04-missing.png','05-settled.png'])
                     : ['01-editor.png', '02-square-card.png', '03-detail.png'];
                 if (item.fulfillment?.timed?.afterSale) {
                     shots.push('05-frozen.png','06-buyer-evidence.png','07-merchant-evidence.png','09-buyer-refunded.png');
-                    if(['G08','G09','G10','G11','S19','S20','S21','S22','S23','S24','S26','S29'].includes(item.code)) shots.push('00-order-entry.png','08-reviewer-held.png','08b-reviewer-eligible.png');
+                    if(['G08','G09','G10','G11','S19','S20','S21','S22','S23','S24','S26','S28','S29'].includes(item.code)) shots.push('00-order-entry.png','08-reviewer-held.png','08b-reviewer-eligible.png');
                     else shots.push('08-reviewer-photos.png');
                     if(['G08','G09','S19','S22','S24','S26','S29'].includes(item.code)) shots.push('08a-expired-frozen.png');
                 }

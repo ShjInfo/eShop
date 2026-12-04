@@ -114,5 +114,83 @@ public sealed partial class HostedShopCommerce
     private static RepairChange BuildRepairChange(Guid id,int parts,string note,int minutes,decimal rate,string part,decimal price) =>
         new(id,parts,note,parts*price+minutes*rate,minutes,rate,part,price);
 
+    private static async Task<RepairQuantities> ReadInspectionReviewSelectionAsync(NpgsqlConnection db,NpgsqlTransaction tx,
+        long orderId,Guid[] items,CancellationToken ct)
+    {
+        var row=await db.QuerySingleOrDefaultAsync<InspectionReviewItems>(new CommandDefinition("""
+            SELECT b.VisitItemKey,b.LaborItemKey,b.PartItemKey,b.Report::text AS Report
+            FROM dbo.RepairOrder b JOIN dbo.RepairQuote q ON q.QuoteId=b.QuoteId
+            WHERE b.OrderId=@orderId AND q.InspectionDraftKey IS NOT NULL
+            """,new{orderId},tx,cancellationToken:ct)) ?? throw RepairMissing();
+        var reported=DeserializeRepairReport(row.Report)?.Quantities;
+        var keep=items.ToHashSet();
+        var visit=keep.Remove(row.VisitItemKey);
+        var labor=keep.Remove(row.LaborItemKey);
+        var parts=keep.Remove(row.PartItemKey);
+        if(keep.Count>0 || visit && reported?.VisitDone!=true ||
+            labor && reported?.ExtraLaborMinutes is not >0 || parts && reported?.ExtraPartsUsed is not >0)
+            throw RepairState("缺少对应检测报告或维修履约凭据，不能计入结算。");
+        return new(visit,0,0,parts?reported!.ExtraPartsUsed:0,labor?reported!.ExtraLaborMinutes:0);
+    }
+
+    private static async Task<OrderAfterSaleView?> ReadInspectionAfterSaleAsync(NpgsqlConnection db,NpgsqlTransaction tx,
+        Guid key,Guid actor,OrderAfterSaleRole role,CancellationToken ct)
+    {
+        var row=await db.QuerySingleOrDefaultAsync<InspectionWorkspaceOrder>(new CommandDefinition("""
+            SELECT o.Id,o.OrderNumber,b.VisitItemKey,b.LaborItemKey,b.PartItemKey
+            FROM dbo.ShopOrder o JOIN dbo.RepairOrder b ON b.OrderId=o.Id JOIN dbo.RepairQuote q ON q.QuoteId=b.QuoteId
+            WHERE o.ShopOrderKey=@key AND q.InspectionDraftKey IS NOT NULL
+            """,new{key},tx,cancellationToken:ct));
+        if(row is null) return null;
+        var order=await ReadRepairOrderAsync(db,tx,key,role==OrderAfterSaleRole.Buyer?actor:null,ct) ?? throw RepairMissing();
+        var dispute=order.Dispute;
+        if(role!=OrderAfterSaleRole.Buyer && dispute is null) throw RepairMissing();
+        if(role==OrderAfterSaleRole.Reviewer)
+            await RequireIndependentReviewerAsync(db,tx,await DisputeOrderAsync(db,tx,key,null,ct,lockRow:false),actor,ct);
+
+        var received=order.Report?.Quantities;
+        var accepted=order.Accepted;
+        var reportId=order.Report?.ReportId;
+        var lines=new List<AfterSaleLine>
+        {
+            new(row.VisitItemKey,"上门检测及报告",order.Quote.VisitFee,accepted?.VisitDone==true,received?.VisitDone==true,false,
+                ProofKey:received?.VisitDone==true?reportId:null)
+        };
+        var addOnPaid=order.Extra?.Paid??0m;
+        if(order.Change is { } change && addOnPaid>0)
+        {
+            if(change.LaborMinutes>0)
+                lines.Add(new(row.LaborItemKey,$"维修人工 · {change.LaborMinutes} 分钟",change.LaborRate*change.LaborMinutes,
+                    accepted?.ExtraLaborMinutes>0,received?.ExtraLaborMinutes>0,false,
+                    ProofKey:received?.ExtraLaborMinutes>0?reportId:null,
+                    Measurement:new(change.LaborMinutes,received?.ExtraLaborMinutes??0,"分钟")));
+            if(change.PartCount>0)
+                lines.Add(new(row.PartItemKey,$"{change.PartName} · {change.PartCount} 件",change.PartPrice*change.PartCount,
+                    accepted?.ExtraPartsUsed>0,received?.ExtraPartsUsed>0,false,
+                    ProofKey:received?.ExtraPartsUsed>0?reportId:null,
+                    Measurement:new(change.PartCount,received?.ExtraPartsUsed??0,"件")));
+        }
+        var adjustment=dispute?.Decision is not null?await ReadRepairAdjustmentAsync(db,tx,row.Id,dispute.Id,ct):null;
+        var receipts=adjustment?.Refunds.Select(refund=>new AfterSaleRefundReceipt(refund.RefundKey,refund.Amount,
+            refund.AppliedAt,refund.OrderKey!=key)).ToArray()??[];
+        DateTimeOffset? refundedAt=receipts.Length>0 && receipts.All(refund=>refund.AppliedAt.HasValue)
+            ?receipts.Max(refund=>refund.AppliedAt):null;
+        var supportedState=order.State is "Booked" or "Working" or "Reported";
+        var canResolve=role==OrderAfterSaleRole.Reviewer && supportedState && dispute is {Decision:null} &&
+            dispute.Evidence.Any(e=>e.Party=="buyer") && dispute.Evidence.Any(e=>e.Party=="merchant");
+        return new(key,"S28",row.OrderNumber,order.Main.Paid+addOnPaid,
+            dispute is null or {State:"closed"}?0m:order.Main.Prepaid+(order.Extra?.Prepaid??0m),
+            dispute?.Id,dispute?.Reason,dispute?.Decision,dispute?.ApprovedRefund,adjustment?.RefundKey,refundedAt,
+            dispute?.State=="closed",role==OrderAfterSaleRole.Buyer && dispute is null && order.Main.Paid>0 && supportedState,
+            canResolve,role==OrderAfterSaleRole.Reviewer && dispute?.State=="awaiting-refund" && refundedAt.HasValue,false,
+            dispute?.Evidence.Select(e=>new AfterSaleEvidence(e.Party,e.Statement,e.CreatedOnUtc,null)).ToArray()??[],[],lines.ToArray(),
+            RefundReceipts:receipts,Inspection:new(order.Main.Paid,addOnPaid,received?.VisitDone==true,order.RepairStarted));
+    }
+
+    private static RepairReport? DeserializeRepairReport(string? report) =>
+        report is null?null:JsonSerializer.Deserialize<RepairReport>(report);
+
+    private sealed record InspectionReviewItems(Guid VisitItemKey,Guid LaborItemKey,Guid PartItemKey,string? Report);
+    private sealed record InspectionWorkspaceOrder(long Id,string OrderNumber,Guid VisitItemKey,Guid LaborItemKey,Guid PartItemKey);
     private sealed record InspectionDraft(string Title,string Fields,long Revision);
 }

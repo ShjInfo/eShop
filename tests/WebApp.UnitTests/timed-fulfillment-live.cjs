@@ -12,8 +12,8 @@ async function run() {
     await fs.mkdir(folder, { recursive: true });
     try {
         const buyer = await session('customer');
-        const worker = await session(['G08','G09','G10','G11','S19','S27','S22','S23','S24','S26','S29'].includes(order.code) ? 'merchant' : 'careworker');
-        if (['G08','G09','G10','G11','S19','S20','S22','S23','S24','S26','S29'].includes(order.code)) {
+        const worker = await session(['G08','G09','G10','G11','S19','S27','S22','S23','S24','S26','S28','S29'].includes(order.code) ? 'merchant' : 'careworker');
+        if (['G08','G09','G10','G11','S19','S20','S22','S23','S24','S26','S28','S29'].includes(order.code)) {
             await walkAfterSale();
             return;
         }
@@ -113,6 +113,7 @@ async function run() {
             const counterHandoff=noodle||dumpling;
             const cleaning=order.code==='S19';
             const laundry=order.code==='S29';
+            const fixedInspection=order.code==='S28';
             const squareMeters=cleaning&&timed.unit==='平方米';
             const perUnit=cleaning&&timed.unit==='台';
             const care=order.code==='S21';
@@ -122,9 +123,9 @@ async function run() {
             const garden=order.code==='S24';
             const maintenance=order.code==='S26';
             const showLines=garden||maintenance||transcript||cleaning||foodPickup||laundry;
-            const timedReview=care||delegation||inspection||showLines||counterHandoff;
+            const timedReview=care||delegation||inspection||showLines||counterHandoff||fixedInspection;
             const amount=dumpling?(shortDumplings?'5.05':'19.99'):cleaning||laundry?timed.amount.toFixed(2):
-                {G08:'18.00',G09:'4.00',G10:'26.00',S20:'100.00',S21:'45.00',S22:'25.00',S23:'60.00',S24:'200.01',S26:'90.00',S27:'160.02'}[order.code];
+                {G08:'18.00',G09:'4.00',G10:'26.00',S20:'100.00',S21:'45.00',S22:'25.00',S23:'60.00',S24:'200.01',S26:'90.00',S28:'60.00',S27:'160.02'}[order.code];
             let expiredFreeze;
             let expiredSettlementStatus;
             let blockedPickupDuringDispute;
@@ -161,6 +162,10 @@ async function run() {
                 }
             }
             await buyer.getByRole('link', { name: '订单售后' }).click();
+            if(fixedInspection){
+                await assertMissingInspection(buyer);
+                await shot(buyer,'04-missing.png');
+            }
             if(foodPickup){
                 await assertFoodPickup(buyer);
                 await shot(buyer,'04-missing.png');
@@ -186,7 +191,7 @@ async function run() {
                 S20:'本单材料已交接，未完成递交，也没有受理回执。',S21:'首次到访已验收，第二次预约未到访。',
                 S22:'第一批转写已经验收，第二批两分钟未交付。',
                 S23:'入口灯箱已验收，收银展示架漏检。',S24:'只完成并验收第 1、3 次养护，申请退回第 2、4 次。',
-                S29:'白衬衫已领回，蓝衬衫未交还，请按本件及已付加项处理。',S26:'月度首检已验收，第二次未巡检，申请退回该次基础费。',S27:'寄养两天已接回，请核对未使用两天的款项。'};
+                S28:'仅付上门检测费，未收到约定报告，申请退款。',S29:'白衬衫已领回，蓝衬衫未交还，请按本件及已付加项处理。',S26:'月度首检已验收，第二次未巡检，申请退回该次基础费。',S27:'寄养两天已接回，请核对未使用两天的款项。'};
             if(counterHandoff){
                 await assertCounterHandoff(buyer,false);
                 await shot(buyer,'04-missing.png');
@@ -229,19 +234,21 @@ async function run() {
                 S20:'客户已确认材料交接，未收到递交回执。',S21:'客户提交首次验收记录，第二次没有签到或履约回执。',
                 S22:'客户确认首批第 2 版，第二批没有收到书面转写。',
                 S23:'已核对入口灯箱照片和报告，收银展示架没有巡检记录。',S24:'第 1、3 次已经验收，第 2、4 次均未到访。',
-                S29:'核对两件收衣吊牌，白衬衫已验收，蓝衬衫未领回。',S26:'首检及维修已验收，第二次没有收到巡检报告。',S27:'客户已经接回宠物，提交本单归还照片。'};
+                S28:'师傅已到场，但客户未收到检测报告。',S29:'核对两件收衣吊牌，白衬衫已验收，蓝衬衫未领回。',S26:'首检及维修已验收，第二次没有收到巡检报告。',S27:'客户已经接回宠物，提交本单归还照片。'};
             await submit(buyer,'Evidence',buyerEvidence[order.code],timedReview?null:2);
             await shot(buyer,'06-buyer-evidence.png');
             const reviewer=await session('reviewer');
             const reviewUrl=new URL(`/user/after-sales/find/reviewer?shop=1&order=${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href;
-            if(counterHandoff){
+            if(counterHandoff||fixedInspection){
                 assert.equal((await reviewer.goto(reviewUrl)).status(),200);
-                await assertCounterHandoff(reviewer,true);
+                if(fixedInspection) await assertMissingInspection(reviewer);
+                else await assertCounterHandoff(reviewer,true);
                 assert.equal(await reviewer.locator('#after-sale-frozen').innerText(),`¥${amount}`);
                 assert.equal(await reviewer.locator('[data-evidence-party]').count(),1);
                 assert.equal(await reviewer.locator('button[value="Resolve"]').count(),0);
                 blockedDecisionBeforeBothEvidence=(await fixturePost(
-                    `/api/hosted-shops/1/api/occasion-review/${order.normal}/resolve`,timed.reviewerToken,
+                    fixedInspection?`/api/hosted-shops/1/api/repair-refunds/${order.normal}/inspection`:
+                        `/api/hosted-shops/1/api/occasion-review/${order.normal}/resolve`,timed.reviewerToken,
                     {retain:shortDumplings?[timed.line]:[],reason:'验证仅客户举证时不能裁定',checkedTransfers:[]})).status;
                 assert.equal(blockedDecisionBeforeBothEvidence,409);
                 await shot(reviewer,'08-reviewer-held.png');
@@ -260,7 +267,7 @@ async function run() {
                 S20:'核对委托交接后确认未完成递交，未上传受理回执。',S21:'商家核对到访记录，确认第二次未派员到访。',
                 S22:'商家核对版本记录，第二批尚未提交。',
                 S23:'入口灯箱已巡检并验收，收银展示架未上传报告和点位照片。',S24:'核对档期及作业记录，第 2、4 次没有到访或报告。',
-                S29:'按两件原吊牌核对，蓝衬衫尚无交还记录。',S26:'核对签到和作业记录，第二次未巡检，维修加项已另单支付。',S27:'商家核对接管原状和前两天照护，提交接管照片。'};
+                S28:'商家确认没有交付约定检测报告，维修加项未付款、未施工。',S29:'按两件原吊牌核对，蓝衬衫尚无交还记录。',S26:'核对签到和作业记录，第二次未巡检，维修加项已另单支付。',S27:'商家核对接管原状和前两天照护，提交接管照片。'};
             await submit(merchant,'Evidence',merchantEvidence[order.code],timedReview?null:1);
             assert.equal(await merchant.locator('[data-evidence-party]').count(),2);
             if(timedReview) await fieldsHidden(merchant);
@@ -270,8 +277,9 @@ async function run() {
             const photos=reviewer.locator('img[data-after-sale-photo]');
             assert.equal(await photos.count(),inspection?1:timedReview?0:2);
             assert.equal(await reviewer.locator('#after-sale-frozen').innerText(),`¥${amount}`);
-            if(counterHandoff){
-                await assertCounterHandoff(reviewer,true);
+            if(counterHandoff||fixedInspection){
+                if(fixedInspection) await assertMissingInspection(reviewer);
+                else await assertCounterHandoff(reviewer,true);
                 assert.equal(await reviewer.locator('[data-evidence-party]').count(),2);
                 assert.equal(await reviewer.locator('button[value="Resolve"]').count(),1);
                 assert.equal(await reviewer.locator('input[name="retain"][type="checkbox"]:enabled').count(),0);
@@ -372,7 +380,7 @@ async function run() {
                 S22:'保留已验收的第一批，漏转两分钟按原成交分摊原路退 25 元。',
                 S23:'已核对入口灯箱照片及客户验收，保留该点位，漏检点位按成交分摊原路退60元。',
                 S24:'保留已验收的第 1、3 次，未履约的第 2、4 次按原成交分摊退回 200.01 元。',
-                S29:'核对两件收衣原状、吊牌和交还凭据，蓝衬衫及对应未履约加项按原付款退款。',S26:'核对首检报告及客户验收，漏检的一次按原成交分摊退回基础费 90 元。',
+                S28:'本单未交付检测报告，按检测费原付款退回 60 元。',S29:'核对两件收衣原状、吊牌和交还凭据，蓝衬衫及对应未履约加项按原付款退款。',S26:'核对首检报告及客户验收，漏检的一次按原成交分摊退回基础费 90 元。',
                 S27:'核对接管与归还照片和两天照护记录，原路退还未使用两天的款项。'};
             const decision=await submit(reviewer,'Resolve',advice[order.code]);
             await replay(reviewer,decision);
@@ -405,10 +413,11 @@ async function run() {
                     ...(inspection?{reviewedPhoto:timed.photoKey,reviewedAcceptance:timed.proofKey}: {}),
                     ...(showLines?{expiredFreeze,expiredSettlementStatus}: {}),
                     ...(foodPickup||counterHandoff?{blockedPickupDuringDispute}: {}),
-                    ...(counterHandoff?{refusalFreeze,repeatedRefusalCase,blockedSettlementDuringDispute,blockedDecisionBeforeBothEvidence,blockedUnearnedDecision}: {})
+                    ...(counterHandoff||fixedInspection?{refusalFreeze,repeatedRefusalCase,blockedSettlementDuringDispute,blockedDecisionBeforeBothEvidence,blockedUnearnedDecision}: {})
                 },null,2));
             }
             if(counterHandoff) await assertCounterHandoff(buyer,true);
+            if(fixedInspection) await assertMissingInspection(buyer);
             await shot(buyer,'09-buyer-refunded.png');
 
             async function fixturePost(route,token,data){
@@ -475,6 +484,12 @@ async function run() {
                 }
             }
 
+            async function assertMissingInspection(page){
+                assert.equal(await page.locator('#after-sale-inspection-report').innerText(),'缺少检测报告，检测费不可结算。');
+                assert.equal(await page.locator('#after-sale-inspection-paid').innerText(),'¥60.00');
+                assert.equal(await page.locator('#after-sale-inspection-extra').innerText(),'¥0.00');
+            }
+
             async function fieldsHidden(page){
                 if(transcript){
                     const html=(await page.content()).toLowerCase();
@@ -483,7 +498,7 @@ async function run() {
                     assert.equal(await page.locator('audio,[data-after-sale-photo]').count(),0);
                     return;
                 }
-                if(inspection||showLines||counterHandoff) return;
+                if(inspection||showLines||counterHandoff||fixedInspection) return;
                 const text=await page.locator('body').innerText();
                 if(delegation){
                     assert.ok(!text.includes(timed.marker));

@@ -83,6 +83,11 @@ internal static class HostedRepairEndpoints
             if(Person(c) is not {} reviewer || !await repo.IsPlatformAdminAsync(reviewer,ct)) return Results.Forbid();
             return Results.Ok(await Shop(c).ResolveRepairAsync(orderKey,reviewer,input,RequireGateway(c),ct));
         });
+        review.MapPost("/{orderKey:guid}/inspection",async(Guid orderKey,RepairInspectionResolution input,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
+        {
+            if(Person(c) is not {} reviewer || !await repo.IsPlatformAdminAsync(reviewer,ct)) return Results.Forbid();
+            return Results.Ok(await Shop(c).ResolveRepairInspectionAsync(orderKey,reviewer,input,RequireGateway(c),ct));
+        });
     }
 
     private static IResult OrderView(RepairOrderView? order, bool requireDispute = false) =>

@@ -170,7 +170,7 @@ public sealed partial class ShopOperationsRouteTests
                 else if(listingTrial) await VerifyListingTrialAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,shortPickup,wrongHandoff,cleaningUnit,fulfillmentClockKey);
                 else if(samples) await VerifySampleServiceAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,sampleRefundSupplement,cleaningUnit,fulfillmentClockKey);
                 else if (referralClock is not null) await VerifyHousingFromBrowserAsync(api, db, gateway, actors, referralClock);
-                else if(inspectionBrowser) await VerifyInspectionFromBrowserAsync(api,db,gateway,actors,settings);
+                else if(inspectionBrowser) await VerifyInspectionFromBrowserAsync(api,db,gateway,actors,settings,PayAsync,afterSaleScreens);
                 else await VerifyRepairFromBrowserAsync(api, db, gateway, actors);
                 return;
             }

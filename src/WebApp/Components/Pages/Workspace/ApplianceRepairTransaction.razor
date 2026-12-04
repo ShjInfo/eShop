@@ -151,7 +151,7 @@
                             @Action("dispute", "提交争议并暂停结算")
                         }
                     }
-                    else if (Desk == "merchant" && current.State == "Working")
+                    else if (Desk == "merchant" && current.State == "Working" && current.Dispute is null)
                     {
                         @QuantityFields
                         <label>@(Inspection ? "检测及交付记录" : "试机及交付记录") <InputTextArea @bind-Value="Input.Statement" maxlength="1000" /></label>
@@ -159,7 +159,12 @@
                     }
                     else
                     {
-                        <p>待商家提交试机记录。</p>
+                        <p>@(Inspection ? "尚未交付检测报告。" : "待商家提交试机记录。")</p>
+                        @if (Inspection && Desk == "customer" && current.Main.Paid > 0 && current.State is ("Booked" or "Working") && current.Dispute is null)
+                        {
+                            <label>异议说明 <InputTextArea @bind-Value="Input.Statement" maxlength="2000" /></label>
+                            @Action("dispute", "提交争议并暂停结算")
+                        }
                     }
                 </section>
                 @if (current.Dispute is { } dispute)
@@ -178,9 +183,11 @@
                             <label>本方凭据 <InputTextArea @bind-Value="Input.Statement" maxlength="2000" /></label>
                             @Action("evidence", "提交本方凭据")
                         }
-                        @if (Desk == "reviewer" && dispute.State == "open" && current.Report is not null)
+                        @if (Desk == "reviewer" && dispute.State == "open" && (current.Report is not null || Inspection)
+                            && (!Inspection || dispute.Evidence.Any(e=>e.Party=="buyer") && dispute.Evidence.Any(e=>e.Party=="merchant")))
                         {
-                            @QuantityFields
+                            @if (current.Report is not null) { @QuantityFields }
+                            else { <p>缺少检测报告，本单无可结算的履约明细。</p> }
                             <label>复核决定及依据 <InputTextArea @bind-Value="Input.Statement" maxlength="2000" /></label>
                             @Action("review", "确认复核并按原付款退款")
                         }
@@ -294,7 +301,8 @@
                     await PostAsync(merchantPath + "/report", new { quantities, note = input.Statement });
                     break;
                 case ("reviewer", "review"):
-                    await PostAsync($"api/repair-refunds/{key}", new { accepted = quantities, reason = input.Statement });
+                    var accepted = Inspection && current.Report is null ? new WebRepairQuantities(false,0,0,0) : quantities;
+                    await PostAsync($"api/repair-refunds/{key}", new { accepted, reason = input.Statement });
                     break;
                 case ("reviewer", "close") when (current.Main.RefundKey ?? current.Extra?.RefundKey) is { } refundKey:
                     await PostAsync(disputePath + "/refund", new { refundKey });

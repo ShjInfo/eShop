@@ -78,6 +78,12 @@ public sealed partial class HostedShopCommerce
                 SELECT QuoteKey FROM dbo.ReferralPayment WHERE OrderId=@Id
                 """,new{order.Id},tx,cancellationToken:ct));
             if(referralQuote is {} quoteKey) await VoidPendingReferralPaymentsAsync(db,tx,quoteKey,ct);
+            await db.ExecuteAsync(new CommandDefinition("""
+                UPDATE dbo.ShopOrder child SET OrderStatus=4,UpdatedOnUtc=clock_timestamp(),RowVersion=child.RowVersion+1
+                FROM dbo.RepairOrder r JOIN dbo.RepairQuote q ON q.QuoteId=r.QuoteId
+                WHERE r.OrderId=@Id AND q.InspectionDraftKey IS NOT NULL
+                    AND child.Id=r.ChangeOrderId AND child.OrderStatus=1 AND child.PaymentStatus=0
+                """,new{order.Id},tx,cancellationToken:ct));
         }
         return result;
     }

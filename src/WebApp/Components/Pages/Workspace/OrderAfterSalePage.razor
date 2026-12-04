@@ -20,6 +20,11 @@
             <p id="after-sale-status" role="status">@item.Status</p>
             <dl class="store-review">
                 <dt>@(item.Category == "S26" ? "月度基础费实付" : "实付")</dt><dd>¥@item.Paid.ToString("F2")</dd>
+                @if (item.Inspection is { } inspection)
+                {
+                    <dt>检测费实付</dt><dd id="after-sale-inspection-paid">¥@inspection.FeePaid.ToString("F2")</dd>
+                    <dt>维修及配件另付</dt><dd id="after-sale-inspection-extra">¥@inspection.AddOnPaid.ToString("F2")</dd>
+                }
                 @if (item.CleaningSupplementPaid > 0m)
                 {
                     <dt>基础清洗实付</dt><dd id="after-sale-cleaning-base">¥@((item.Paid - item.CleaningSupplementPaid).ToString("F2"))</dd>
@@ -55,6 +60,14 @@
             else if (item.RefundedAt.HasValue) { <p>退款凭据 @item.RefundKey</p> }
             <a class="workspace-button" href="@PageUrl">刷新办理进度</a>
         </section>
+        @if (item.Inspection is { } diagnosis)
+        {
+            <section class="workspace-panel">
+                <h2>检测与维修</h2>
+                <p id="after-sale-inspection-report">@(diagnosis.HasInspectionReport?"已提交检测报告":"缺少检测报告，检测费不可结算。")</p>
+                <p>@(diagnosis.RepairStarted?"维修已登记开工":"维修未登记开工")</p>
+            </section>
+        }
         @if (item.FoodHandoff is { } handoff)
         {
             <section class="workspace-panel">

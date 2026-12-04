@@ -19,6 +19,7 @@ internal sealed record RepairQuantities(bool VisitDone,int LaborMinutes,int Part
 internal sealed record RepairReportInput(RepairQuantities Quantities,string Note);
 internal sealed record RepairReport(Guid ReportId,RepairQuantities Quantities,string Note);
 internal sealed record RepairResolution(RepairQuantities Accepted,string Reason);
+internal sealed record RepairInspectionResolution(Guid[] Retain,string Reason);
 internal sealed record RepairAdjustment(Guid RefundKey,decimal Amount,RepairQuantities Accepted,HostedShopCommerce.ServiceRefundPart[] Refunds);
 internal sealed record RepairPaymentView(Guid OrderKey, decimal Paid, decimal Prepaid, decimal Refunded, Guid? RefundKey);
 internal sealed record RepairOrderView(string State, RepairQuote Quote, RepairPaymentView Main, RepairChange? Change,
@@ -62,6 +63,14 @@ public sealed partial class HostedShopCommerce
     {
         await using var db = await OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        var result=await ReadRepairOrderAsync(db,tx,orderKey,buyer,ct);
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    private static async Task<RepairOrderView?> ReadRepairOrderAsync(NpgsqlConnection db,NpgsqlTransaction tx,
+        Guid orderKey,Guid? buyer,CancellationToken ct)
+    {
         var order = await db.QuerySingleOrDefaultAsync<RepairReadRow>(new CommandDefinition("""
             SELECT b.QuoteId, b.State, b.ChangeId, b.ChangeParts, b.ChangeNote, b.ChangeLaborMinutes, b.ChangeLaborRate,
                 b.ChangePartName, b.ChangePartPrice, b.RepairStartedAt IS NOT NULL AS RepairStarted, b.Report::text AS Report,
@@ -87,7 +96,6 @@ public sealed partial class HostedShopCommerce
             ? new RepairPaymentView(extraKey, order.ExtraPaid ?? 0, order.ExtraPrepaid ?? 0, order.ExtraRefunded ?? 0,
                 order.ExtraRefundKey) : null;
         var dispute = await ReadDisputeViewAsync(db, tx, orderKey, buyer, ct);
-        await tx.CommitAsync(ct);
         return new(order.State, quote, new(orderKey, order.Paid, order.Prepaid, order.Refunded, order.RefundKey),
             change, extra, order.Report is { } report ? JsonSerializer.Deserialize<RepairReport>(report) : null,
             order.Accepted is { } accepted ? JsonSerializer.Deserialize<RepairQuantities>(accepted) : null, dispute,order.RepairStarted);
@@ -204,7 +212,7 @@ public sealed partial class HostedShopCommerce
         await using var db=await OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
         var order=await LockRepairAsync(db,tx,orderId,ct);
-        if(order.State!="Working") throw RepairState();
+        if(order.State!="Working" || order.Disputed) throw RepairState();
         if(order.ChangeOrderId is {} child)
             await db.ExecuteAsync(new CommandDefinition("""
                 UPDATE dbo.ShopOrder SET OrderStatus=4,UpdatedOnUtc=clock_timestamp(),RowVersion=RowVersion+1
@@ -214,7 +222,7 @@ public sealed partial class HostedShopCommerce
         var canReportExtra=paid && (!order.InspectionDraftKey.HasValue || order.RepairStarted);
         var purchased=new RepairQuantities(true,order.LaborMinutes,order.PartCount,canReportExtra?order.ChangeParts:0,
             canReportExtra?order.ChangeLaborMinutes:0);
-        RequireRepairQuantities(input.Quantities,purchased);
+        RequireRepairQuantities(input.Quantities,purchased,order.InspectionDraftKey.HasValue);
         var report=new RepairReport(Guid.NewGuid(),input.Quantities,note);
         await db.ExecuteAsync(new CommandDefinition("""
             UPDATE dbo.RepairOrder SET State='Reported',ReportId=@ReportId,Report=CAST(@json AS jsonb) WHERE OrderId=@Id
@@ -254,9 +262,17 @@ public sealed partial class HostedShopCommerce
         return reported.Quantities;
     }
 
-    internal async Task<RepairAdjustment> ResolveRepairAsync(Guid orderId,Guid reviewer,RepairResolution input,Uri gateway,CancellationToken ct)
+    internal Task<RepairAdjustment> ResolveRepairAsync(Guid orderId,Guid reviewer,RepairResolution input,Uri gateway,CancellationToken ct) =>
+        ResolveRepairCoreAsync(orderId,reviewer,input.Reason,input.Accepted,null,gateway,ct);
+
+    internal Task<RepairAdjustment> ResolveRepairInspectionAsync(Guid orderId,Guid reviewer,RepairInspectionResolution input,Uri gateway,CancellationToken ct) =>
+        ResolveRepairCoreAsync(orderId,reviewer,input.Reason,null,input.Retain??
+            throw RepairState("请明确提交复核后可结算的明细。"),gateway,ct);
+
+    private async Task<RepairAdjustment> ResolveRepairCoreAsync(Guid orderId,Guid reviewer,string statement,RepairQuantities? accepted,
+        Guid[]? retainedInspectionItems,Uri gateway,CancellationToken ct)
     {
-        var reason=DisputeText(input.Reason);
+        var reason=DisputeText(statement);
         await using var db=await OpenAsync(ct);
         RepairAdjustment result;
         await using(var tx=await db.BeginTransactionAsync(ct))
@@ -265,27 +281,31 @@ public sealed partial class HostedShopCommerce
             var target=await DisputeOrderAsync(db,tx,orderId,null,ct);
             await RequireIndependentReviewerAsync(db,tx,target,reviewer,ct);
             var dispute=await RequiredDisputeAsync(db,tx,orderId,null,ct);
+            if(retainedInspectionItems is not null)
+                accepted=await ReadInspectionReviewSelectionAsync(db,tx,target.Id,retainedInspectionItems,ct);
             var existing=await ReadRepairAdjustmentAsync(db,tx,target.Id,dispute.Id,ct);
             if(existing is not null)
             {
-                if(existing.Accepted!=input.Accepted || dispute.Decision!=reason) throw RepairState("差额处理已登记。");
+                if(existing.Accepted!=accepted || dispute.Decision!=reason) throw RepairState("差额处理已登记。");
                 result=existing;
             }
             else
             {
                 var order=await LockRepairAsync(db,tx,orderId,ct);
-                if(order.State!="Reported" || dispute.Decision is not null || !dispute.Evidence.Any(e=>e.Party=="buyer")
+                var inspection=order.InspectionDraftKey.HasValue;
+                var missingReport=inspection && order.Report is null && order.State is ("Booked" or "Working");
+                if((order.State!="Reported" && !missingReport) || dispute.Decision is not null || !dispute.Evidence.Any(e=>e.Party=="buyer")
                     || !dispute.Evidence.Any(e=>e.Party=="merchant")) throw RepairState("请先核对履约和双方凭据。");
-                var reported=RepairRecorded(order);
-                RequireRepairQuantities(input.Accepted,reported.Quantities);
+                var reported=missingReport?new RepairQuantities(false,0,0,0):RepairRecorded(order).Quantities;
+                RequireRepairQuantities(accepted,reported,inspection);
                 var paid=await RepairExtraPaidAsync(db,tx,order,ct);
-                var refund=await SettleRepairAsync(db,tx,order,orderId,input.Accepted,paid,dispute.Id,reviewer,ct);
+                var refund=await SettleRepairAsync(db,tx,order,orderId,accepted!,paid,dispute.Id,reviewer,ct);
                 if(refund<=0) throw RepairState("已确认的分项未产生差额。");
                 await db.ExecuteAsync(new CommandDefinition("""
                     UPDATE dbo.HostedOrderDispute SET Decision=@reason,ApprovedRefund=@refund,ReviewedBy=@reviewer,
                         ReviewedOnUtc=clock_timestamp() WHERE Id=@disputeId;
                     UPDATE dbo.RepairOrder SET State='RefundPending',Accepted=CAST(@accepted AS jsonb) WHERE OrderId=@orderId
-                    """,new{reason,refund,reviewer,disputeId=dispute.Id,orderId=order.Id,accepted=JsonSerializer.Serialize(input.Accepted)},
+                    """,new{reason,refund,reviewer,disputeId=dispute.Id,orderId=order.Id,accepted=JsonSerializer.Serialize(accepted)},
                     tx,cancellationToken:ct));
                 result=(await ReadRepairAdjustmentAsync(db,tx,target.Id,dispute.Id,ct))!;
             }
@@ -395,12 +415,13 @@ public sealed partial class HostedShopCommerce
             VALUES(@id,@key,@name,@rate,@count,@rate*@count,false,@rate*@count)
             """,new{id,key,name,count,rate},tx,cancellationToken:ct));
 
-    private static void RequireRepairQuantities(RepairQuantities? value,RepairQuantities limit)
+    private static void RequireRepairQuantities(RepairQuantities? value,RepairQuantities limit,bool independentInspection)
     {
         if(value is null || (value.VisitDone && !limit.VisitDone) || value.LaborMinutes<0 || value.LaborMinutes>limit.LaborMinutes
             || value.PartsUsed<0 || value.PartsUsed>limit.PartsUsed || value.ExtraPartsUsed<0 || value.ExtraPartsUsed>limit.ExtraPartsUsed
             || value.ExtraLaborMinutes<0 || value.ExtraLaborMinutes>limit.ExtraLaborMinutes
-            || (!value.VisitDone && (value.LaborMinutes>0 || value.PartsUsed>0 || value.ExtraPartsUsed>0 || value.ExtraLaborMinutes>0)))
+            || (!value.VisitDone && (value.LaborMinutes>0 || value.PartsUsed>0 ||
+                !independentInspection && (value.ExtraPartsUsed>0 || value.ExtraLaborMinutes>0))))
             throw RepairState("履约数量超过已付款确认的明细，或与上门记录不一致。");
     }
 

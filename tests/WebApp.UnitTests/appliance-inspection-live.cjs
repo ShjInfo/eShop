@@ -37,6 +37,11 @@ async function run() {
         await customer.getByLabel('上门地址').fill('隔离测试地址，城北片区 10 号');
         await press(customer, '仅下单上门检测');
         const main = await customer.locator('#repair-order-key').innerText();
+        if(process.env.REPAIR_FIXTURE_INSPECTION_CHECKOUT_ONLY==='1'){
+            await capture(customer,'04-order');
+            await fs.writeFile(path.join(folder,'order.json'),JSON.stringify({orderKey:main,draftKey:draft,total:60,cover:primary},null,2));
+            return;
+        }
         const merchantUrl = new URL('/demo/appliance-repair/transaction?order=' + main + '&desk=merchant', web).href;
         await other.goto(customer.url());
         await other.getByRole('alert').waitFor();
@@ -82,8 +87,6 @@ async function run() {
         const transaction = '/demo/appliance-repair/transaction?order='+disputed;
         await merchant.goto(new URL(transaction+'&desk=merchant',web).href);
         await press(merchant,'确认到场并开始检测');
-        await merchant.getByLabel('检测及交付记录').fill('商家声称检测完成，客户对报告交付有异议。');
-        await press(merchant,'提交试机报告');
         await customer.reload();
         await customer.getByLabel('异议说明').fill('未收到约定检测项目的正式报告，请复核。');
         await press(customer,'提交争议并暂停结算');
@@ -96,7 +99,7 @@ async function run() {
         await merchant.getByLabel('本方凭据').fill('说明未能提供约定检测报告，接受复核。');
         await press(merchant,'提交本方凭据');
         await reviewer.goto(new URL(transaction+'&desk=reviewer',web).href);
-        await reviewer.getByLabel('确认检测已完成').uncheck();
+        await reviewer.getByText('缺少检测报告，本单无可结算的履约明细。',{exact:true}).waitFor();
         await reviewer.getByLabel('复核决定及依据').fill('未交付约定检测成果，检测项目不予结算，原路退回检测费。');
         await press(reviewer,'确认复核并按原付款退款');
         await refreshFor(reviewer,/原路已退 ¥60\.00/);
