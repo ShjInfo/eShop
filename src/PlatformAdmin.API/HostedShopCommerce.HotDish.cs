@@ -27,6 +27,8 @@ public sealed partial class HostedShopCommerce
         var draft=await ReadSampleServiceDraftAsync(db,tx,draftKey,category,ct);
         if(IsPreparedFood(category) && quoteKey is null && pickup is not null)
             return HotDishOffer(category,draftKey,draft,pickup.Value);
+        if(category=="S22" && quoteKey is {} documentQuote)
+            return await ReadTranscriptListingOfferAsync(db,tx,draftKey,draft.Title,documentQuote,buyer,ct);
         if(category is not ("S19" or "S20" or "S21") || quoteKey is not {} key || !await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS(SELECT 1 FROM dbo.OccasionQuote WHERE QuoteKey=@key AND DraftKey=@draftKey AND Category=@category AND Buyer=@buyer
                 AND ParentItemId IS NULL)

@@ -45,6 +45,8 @@ public sealed partial class HostedShopCommerce
                 retain=review.Retain.ToHashSet();
                 if(!retain.IsSubsetOf(accepted))
                     throw DocumentConflict("未验收的书面成果不能计入收入。口头说明不记作交付。");
+                if(order.Category=="S22" && lines.Any(l=>l.FinalDisposition=="Retained" && !retain.Contains(l.LineKey)))
+                    throw DocumentConflict("已逐批验收并结算的转写明细须保留。");
                 if(retain.Count<lines.Length && now.UtcDateTime<order.DueAt)
                     throw DocumentConflict("成果仍在约定时限内，不能据此批准未交付退款。");
             }
@@ -54,14 +56,24 @@ public sealed partial class HostedShopCommerce
                 if(!order.Paid || dispute?.Decision is not null) throw DocumentConflict("订单尚未付清或争议已有处理结果。");
                 var earned=lines.Where(l=>retain.Contains(l.LineKey)).Sum(l=>l.Amount);
                 var refund=order.Amount-earned;
-                if(retain.Count>0)
+                var unposted=lines.Where(l=>retain.Contains(l.LineKey) && l.FinalDisposition!="Retained").Select(l=>l.LineKey).ToArray();
+                if(unposted.Length>0)
                 {
                     var items=(await db.QueryAsync<long>(new CommandDefinition("""
-                        SELECT Id FROM dbo.ShopOrderItem WHERE ShopOrderId=@Id AND ProductKey=ANY(@keys)
-                        """,new{order.Id,keys=retain.ToArray()},tx,cancellationToken:ct))).ToArray();
-                    if(items.Length!=retain.Count) throw DocumentConflict("原成交成果明细不完整。");
+                        SELECT Id FROM dbo.ShopOrderItem WHERE ShopOrderId=@Id AND ProductKey=ANY(@unposted)
+                        """,new{order.Id,unposted},tx,cancellationToken:ct))).ToArray();
+                    if(items.Length!=unposted.Length) throw DocumentConflict("原成交成果明细不完整。");
                     await ShopSales.PostStocklessItemsAsync(db,tx,order.Id,key,items.Select(id=>new ShopSalesDeliveryRequestLine(id,1)).ToArray(),
                         "书面成果验收",refund==0,actor,ct);
+                }
+                else if(refund==0)
+                {
+                    await db.ExecuteAsync(new CommandDefinition("""
+                        UPDATE dbo.ShopOrder SET OrderStatus=6,CompletedOnUtc=clock_timestamp(),UpdatedOnUtc=clock_timestamp() WHERE Id=@Id
+                        """,new{order.Id},tx,cancellationToken:ct));
+                }
+                if(retain.Count>0)
+                {
                     var posted=await db.ExecuteScalarAsync<decimal>(new CommandDefinition("""
                         SELECT coalesce(sum(Amount),0) FROM dbo.AccountsReceivable WHERE ShopOrderId=@Id
                         """,new{order.Id},tx,cancellationToken:ct));

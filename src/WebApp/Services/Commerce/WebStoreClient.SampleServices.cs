@@ -21,10 +21,13 @@ public sealed partial class WebStoreClient
     internal Task<(byte[] Bytes,string Mime)> ListingTrialCoverAsync(int shop,string category,Guid draft) =>
         ReadMediaAsync($"{Root(shop)}/commerce/sample-services/{category}/{draft:D}/cover",allowBmp:true);
 
-    internal Task ConfirmListingTrialQuoteAsync(int shop,Guid quote,decimal expectedTotal) =>
-        WriteAsync<System.Text.Json.JsonElement>(HttpMethod.Post,$"{Root(shop)}/commerce/occasion-quotes/{quote:D}/approve",new{expectedTotal});
+    internal Task ConfirmListingTrialQuoteAsync(int shop,string category,Guid quote,decimal expectedTotal) =>
+        WriteAsync<System.Text.Json.JsonElement>(HttpMethod.Post,$"{ListingTrialQuotePath(shop,category,quote)}/approve",new{expectedTotal});
 
     internal Task<StoreOrder> CheckoutListingTrialAsync(int shop,string category,Guid draft,Guid? quote,ListingTrialCheckout command) =>
-        WriteAsync<StoreOrder>(HttpMethod.Post,quote is {} key?$"{Root(shop)}/commerce/occasion-quotes/{key:D}/checkout":
+        WriteAsync<StoreOrder>(HttpMethod.Post,quote is {} key?$"{ListingTrialQuotePath(shop,category,key)}/checkout":
             $"{Root(shop)}/commerce/listing-trials/{category}/{draft:D}/checkout",command);
+
+    private string ListingTrialQuotePath(int shop,string category,Guid quote) =>
+        $"{Root(shop)}/commerce/{(category=="S22"?"document-quotes":"occasion-quotes")}/{quote:D}";
 }

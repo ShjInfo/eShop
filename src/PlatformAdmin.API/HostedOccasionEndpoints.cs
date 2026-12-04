@@ -157,7 +157,9 @@ internal static class HostedOccasionEndpoints
         var sample=Group(routes,"/commerce/sample-services/{category}/{draftKey:guid}");
         var trials=Group(routes,"/commerce/listing-trials/{category}/{draftKey:guid}");
         trials.MapGet("",async(string category,Guid draftKey,Guid? quoteKey,HttpContext c,CancellationToken ct)=>
-            (HostedShopCommerce.IsPreparedFood(category) || category is "S19" or "S20" or "S21") && SampleAllowed(c,category,draftKey) && Person(c) is {} buyer
+            (HostedShopCommerce.IsPreparedFood(category) || category is "S19" or "S20" or "S21"
+                || category=="S22" && c.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("LocalCommerce:DocumentServicesEnabled"))
+                && SampleAllowed(c,category,draftKey) && Person(c) is {} buyer
                 ?Results.Ok(await Shop(c).ReadListingTrialAsync(category,draftKey,quoteKey,buyer,HotDishSlot(c),ct)):Results.NotFound());
         trials.MapPost("/checkout",async(string category,Guid draftKey,int shopId,ListingTrialCheckout input,HttpContext c,
             ILogger<HostedShopCommerce> logger,CancellationToken ct)=>

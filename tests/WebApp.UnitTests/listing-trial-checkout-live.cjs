@@ -35,6 +35,11 @@ async function run() {
                 assert.ok(terms.includes(expected),expected);
             assert.ok(!terms.includes('测试路'));
         }
+        if(trial.code==='S22') {
+            const terms=await page.locator('.trial-terms').innerText();
+            for(const expected of ['00:00–01:00','01:00–03:00','1 分钟 × ¥12.50','2 分钟 × ¥12.50','逐批验收'])
+                assert.ok(terms.includes(expected),expected);
+        }
         if(trial.code==='G11') {
             await page.getByText('每份件数：12 个',{exact:false}).waitFor();
             await page.getByText('出餐方式：热食',{exact:false}).waitFor();

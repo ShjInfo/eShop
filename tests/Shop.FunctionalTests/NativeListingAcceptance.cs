@@ -146,7 +146,8 @@ internal static class NativeListingAcceptance
         using var customer=new HttpClient(new FixtureTransport(endpoint,token,commerce:true)){BaseAddress=endpoint,Timeout=TimeSpan.FromSeconds(25)};
         const string root="/api/hosted-shops/1/commerce";
         var offerPath=$"{root}/listing-trials/{code}/{draft:D}";
-        var quotePath=quote is {} key?$"{root}/occasion-quotes/{key:D}":null;
+        var quoteGroup=code=="S22"?"document-quotes":"occasion-quotes";
+        var quotePath=quote is {} key?$"{root}/{quoteGroup}/{key:D}":null;
         var offer=await customer.GetFromJsonAsync<ListingTrialOffer>(offerPath+(quote is {} q?$"?quoteKey={q:D}":""))
             ?? throw new InvalidOperationException("隔离商品为空");
         var bytes=await customer.GetByteArrayAsync($"{root}/sample-services/{code}/{draft:D}/cover");
@@ -286,6 +287,7 @@ internal static class NativeListingAcceptance
                 ? path.StartsWith(root+"listing-trials/",StringComparison.Ordinal)
                     || path.StartsWith(root+"sample-services/",StringComparison.Ordinal)
                     || path.StartsWith(root+"occasion-quotes/",StringComparison.Ordinal)
+                    || path.StartsWith(root+"document-quotes/",StringComparison.Ordinal)
                 : path.StartsWith("/platform-admin-api/api/hosted-shops/1/api/listing-templates", StringComparison.Ordinal);
             if (!allowed) throw new InvalidOperationException("The acceptance transport only allows the scoped fixture endpoints.");
             request.RequestUri = new Uri(endpoint, path);

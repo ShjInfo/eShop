@@ -175,6 +175,19 @@ public sealed partial class HostedShopCommerce
         return quote;
     }
 
+    private static async Task<ListingTrialOffer> ReadTranscriptListingOfferAsync(NpgsqlConnection db,NpgsqlTransaction tx,
+        Guid draftKey,string title,Guid key,Guid buyer,CancellationToken ct)
+    {
+        var revision=await db.QuerySingleOrDefaultAsync<long?>(new CommandDefinition("""
+            SELECT r.DraftRevision FROM dbo.DocumentServiceQuote q JOIN dbo.DocumentServiceRequest r ON r.RequestKey=q.RequestKey
+            WHERE q.QuoteKey=@key AND r.DraftKey=@draftKey AND r.Category='S22' AND r.Buyer=@buyer
+            """,new{key,draftKey,buyer},tx,cancellationToken:ct)) ?? throw DocumentMissing();
+        var quote=await ReadDocumentQuoteCoreAsync(db,tx,key,ct);
+        var terms=string.Join("\n\n",quote.Lines.Select(line=>$"{line.Terms}\n{line.Units} 分钟 × ¥{line.UnitPrice:F2} = ¥{line.Amount:F2}"));
+        terms+="\n\n按已确认的录音时长计费，分批提交书面转写稿，由客户逐批验收。原录音仅按本单授权读取。";
+        return new(draftKey,title,revision,quote.Total,terms,null,key);
+    }
+
     internal async Task<DocumentQuoteView> ReadDocumentQuoteAsync(Guid key,Guid actor,CancellationToken ct)
     {
         await using var db=await OpenAsync(ct);

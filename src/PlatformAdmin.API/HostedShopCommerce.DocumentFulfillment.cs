@@ -148,10 +148,20 @@ public sealed partial class HostedShopCommerce
             throw DocumentConflict("该明细没有可验收的对应书面版本，或争议处理中。");
         if(line.AcceptedKey is null)
         {
+            var settleBatch=order.Category=="S22";
+            if(settleBatch)
+            {
+                var item=await db.QuerySingleAsync<long>(new CommandDefinition("""
+                    SELECT Id FROM dbo.ShopOrderItem WHERE ShopOrderId=@Id AND ProductKey=@lineKey
+                    """,new{order.Id,lineKey},tx,cancellationToken:ct));
+                await ShopSales.PostStocklessItemsAsync(db,tx,order.Id,key,[new(item,1)],
+                    "录音转写批次验收",false,buyer,ct,confirmedLine:lineKey);
+            }
             await db.ExecuteAsync(new CommandDefinition("""
-                UPDATE dbo.DocumentServiceLineState SET AcceptedKey=@deliveryKey,AcceptedAt=clock_timestamp()
+                UPDATE dbo.DocumentServiceLineState SET AcceptedKey=@deliveryKey,AcceptedAt=clock_timestamp(),
+                    FinalDisposition=CASE WHEN @settleBatch THEN 'Retained' ELSE FinalDisposition END
                 WHERE OrderId=@Id AND LineKey=@lineKey
-                """,new{order.Id,lineKey,deliveryKey},tx,cancellationToken:ct));
+                """,new{order.Id,lineKey,deliveryKey,settleBatch},tx,cancellationToken:ct));
             await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",key,"AcceptDocument",buyer,null,new{lineKey,deliveryKey,line.Digest},ct);
         }
         await tx.CommitAsync(ct);
