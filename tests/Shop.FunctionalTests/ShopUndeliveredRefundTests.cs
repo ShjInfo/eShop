@@ -152,8 +152,8 @@ public sealed partial class ShopOperationsRouteTests
             if (actors is not null)
             {
                 if(scenario=="S20") await VerifyDelegationOrdersAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
+                else if(scenario=="S21") await VerifyCareVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
                 else if(listingTrial) await VerifyListingTrialAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,shortPickup,wrongHandoff);
-                else if(scenario=="S21") await VerifyCareVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync);
                 else if(scenario=="S24") await VerifyGardenVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync);
                 else if(scenario=="S26") await VerifyMonthlyMaintenanceAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync);
                 else if(scenario=="S27") await VerifyBoardingAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync);

@@ -29,6 +29,12 @@ async function run() {
         await page.getByRole('link',{name:/查看商品详情/}).click();
         assert.equal(await digest(page,'.trial-main'),saved);
         if(trial.code==='G10') await page.getByText('汤底交付：汤面分装',{exact:false}).waitFor();
+        if(trial.code==='S21') {
+            const terms=await page.locator('.trial-terms').innerText();
+            for(const expected of ['第 1 次上门照护','第 2 次上门照护','到访（北京时间）','每次 ¥45.00','逐次验收'])
+                assert.ok(terms.includes(expected),expected);
+            assert.ok(!terms.includes('测试路'));
+        }
         if(trial.code==='G11') {
             await page.getByText('每份件数：12 个',{exact:false}).waitFor();
             await page.getByText('出餐方式：热食',{exact:false}).waitFor();

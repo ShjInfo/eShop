@@ -54,7 +54,7 @@ public sealed partial class HostedShopCommerce
                 if(individual && order.Category!="S27" && accepted.Any(line=>!keys.Contains(line.LineKey)))
                     throw OccasionConflict("已确认且已结算的明细须保留。");
             }
-            var earned=order.Category=="G09" && individual || dumplingAllocation
+            var earned=order.Category=="S21" || order.Category=="G09" && individual || dumplingAllocation
                 ?await db.ExecuteScalarAsync<decimal>(new CommandDefinition("""
                     SELECT coalesce(sum(round(i.NetPaidAllocation*l.UnitsDelivered/i.Quantity,2)),0)
                     FROM dbo.ShopOrderItem i JOIN dbo.OccasionOrderLine l ON l.OrderItemId=i.Id WHERE i.ShopOrderId=@Id AND i.Id=ANY(@kept)

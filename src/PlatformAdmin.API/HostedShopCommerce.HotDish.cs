@@ -27,12 +27,16 @@ public sealed partial class HostedShopCommerce
         var draft=await ReadSampleServiceDraftAsync(db,tx,draftKey,category,ct);
         if(IsPreparedFood(category) && quoteKey is null && pickup is not null)
             return HotDishOffer(category,draftKey,draft,pickup.Value);
-        if(category is not ("S19" or "S20") || quoteKey is not {} key || !await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+        if(category is not ("S19" or "S20" or "S21") || quoteKey is not {} key || !await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS(SELECT 1 FROM dbo.OccasionQuote WHERE QuoteKey=@key AND DraftKey=@draftKey AND Category=@category AND Buyer=@buyer
                 AND ParentItemId IS NULL)
             """,new{key,draftKey,category,buyer},tx,cancellationToken:ct))) throw OccasionMissing();
         var quote=await ReadOccasionQuoteCoreAsync(db,tx,key,false,ct);
-        var terms=string.Join("\n\n",quote.Lines.Select(line=>$"{line.Terms}\n¥{line.UnitPrice:F2} × {line.Units}"));
+        var terms=string.Join("\n\n",quote.Lines.Select(line=>category=="S21"
+            ?$"{line.Terms}\n到访（北京时间）：{line.StartsAt.AddHours(8):yyyy-MM-dd HH:mm}–{line.EndsAt.AddHours(8):yyyy-MM-dd HH:mm}\n每次 ¥{line.UnitPrice:F2}"
+            :$"{line.Terms}\n¥{line.UnitPrice:F2} × {line.Units}"));
+        if(category=="S21")
+            terms+="\n\n确认本报价后可下单。每次到访由客户确认交接后开始照护，到访结束后逐次验收。具体地址和钥匙交接编号仅在本单授权范围内查看。";
         return new(draftKey,quote.Title,draft.Revision,quote.Total,terms,null,key);
     }
 
