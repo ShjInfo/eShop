@@ -59,7 +59,7 @@
     <EmbeddedResource Include="../WebApp/wwwroot/images/demo-piece-laundry.jpg;../WebApp/wwwroot/images/demo-menu-design.jpg;../WebApp/wwwroot/images/demo-group-catering.jpg;../WebApp/wwwroot/images/demo-pet-grooming.jpg" LogicalName="ListingSamples.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../WebApp/wwwroot/images/demo-range-hood-cleaning.png" LogicalName="ListingSamples.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../WebApp/wwwroot/images/demo-delegation-delivery.png;../WebApp/wwwroot/images/demo-home-cat-care.png" LogicalName="ListingSamples.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../WebApp/wwwroot/images/demo-recording-transcript.png" LogicalName="ListingSamples.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../WebApp/wwwroot/images/demo-recording-transcript.png;../WebApp/wwwroot/images/demo-store-inspection.png" LogicalName="ListingSamples.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../ShopHost.Runtime/ShopCatalogRepository.cs" Link="Hosting/ShopCatalogRepository.cs" />

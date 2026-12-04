@@ -40,6 +40,11 @@ async function run() {
             for(const expected of ['00:00–01:00','01:00–03:00','1 分钟 × ¥12.50','2 分钟 × ¥12.50','逐批验收'])
                 assert.ok(terms.includes(expected),expected);
         }
+        if(trial.code==='S23') {
+            const terms=await page.locator('.trial-terms').innerText();
+            for(const expected of ['A01 入口灯箱','A02 收银展示架','¥60.00 × 1','逐点验收'])
+                assert.ok(terms.includes(expected),expected);
+        }
         if(trial.code==='G11') {
             await page.getByText('每份件数：12 个',{exact:false}).waitFor();
             await page.getByText('出餐方式：热食',{exact:false}).waitFor();

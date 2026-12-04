@@ -29,7 +29,7 @@ public sealed partial class HostedShopCommerce
             return HotDishOffer(category,draftKey,draft,pickup.Value);
         if(category=="S22" && quoteKey is {} documentQuote)
             return await ReadTranscriptListingOfferAsync(db,tx,draftKey,draft.Title,documentQuote,buyer,ct);
-        if(category is not ("S19" or "S20" or "S21") || quoteKey is not {} key || !await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+        if(category is not ("S19" or "S20" or "S21" or "S23") || quoteKey is not {} key || !await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS(SELECT 1 FROM dbo.OccasionQuote WHERE QuoteKey=@key AND DraftKey=@draftKey AND Category=@category AND Buyer=@buyer
                 AND ParentItemId IS NULL)
             """,new{key,draftKey,category,buyer},tx,cancellationToken:ct))) throw OccasionMissing();
@@ -39,6 +39,8 @@ public sealed partial class HostedShopCommerce
             :$"{line.Terms}\n¥{line.UnitPrice:F2} × {line.Units}"));
         if(category=="S21")
             terms+="\n\n确认本报价后可下单。每次到访由客户确认交接后开始照护，到访结束后逐次验收。具体地址和钥匙交接编号仅在本单授权范围内查看。";
+        if(category=="S23")
+            terms+="\n\n每个点位分别上传照片和巡检报告，由客户逐点验收。漏检按成交时的点位分摊金额处理。";
         return new(draftKey,quote.Title,draft.Revision,quote.Total,terms,null,key);
     }
 

@@ -36,7 +36,7 @@ internal static class HostedOccasionEndpoints
             Person(c) is {} actor?Results.Ok(await Shop(c).SaveDelegationFileAsync(orderKey,actor,input,true,Now(c),Custody(c),ct)):Results.Forbid())
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2*HostedShopCommerce.DelegationFileLimit));
         seller.MapGet("/orders/{orderKey:guid}/delegation-files/{fileKey:guid}",async(Guid orderKey,Guid fileKey,HttpContext c,CancellationToken ct)=>
-            Person(c) is {} actor?DelegationDownload(c,await Shop(c).ReadDelegationFileAsync(orderKey,actor,fileKey,Now(c),Custody(c),ct,worker:true)):Results.Forbid());
+            Person(c) is {} actor?CustodyDownload(c,await Shop(c).ReadDelegationFileAsync(orderKey,actor,fileKey,Now(c),Custody(c),ct,worker:true)):Results.Forbid());
 
         var quotes=Group(routes,"/commerce/occasion-quotes/{quoteKey:guid}");
         quotes.MapPost("/decline",async(Guid quoteKey,HttpContext c,CancellationToken ct)=>
@@ -60,7 +60,7 @@ internal static class HostedOccasionEndpoints
             Person(c) is {} buyer?Results.Ok(await Shop(c).SaveDelegationFileAsync(orderKey,buyer,input,false,Now(c),Custody(c),ct)):Results.Forbid())
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2*HostedShopCommerce.DelegationFileLimit));
         orders.MapGet("/delegation-files/{fileKey:guid}",async(Guid orderKey,Guid fileKey,HttpContext c,CancellationToken ct)=>
-            Person(c) is {} buyer?DelegationDownload(c,await Shop(c).ReadDelegationFileAsync(orderKey,buyer,fileKey,Now(c),Custody(c),ct)):Results.Forbid());
+            Person(c) is {} buyer?CustodyDownload(c,await Shop(c).ReadDelegationFileAsync(orderKey,buyer,fileKey,Now(c),Custody(c),ct)):Results.Forbid());
         var boarding=orders.MapGroup("/boarding");
         boarding.MapGet("",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
         {
@@ -109,6 +109,11 @@ internal static class HostedOccasionEndpoints
             Person(c) is {} buyer?Results.Ok(await Shop(c).DecideGardenRescheduleAsync(orderKey,changeKey,buyer,input,Now(c),ct)):Results.Forbid());
         orders.MapPost("/lines/{lineKey:guid}/proof",async(Guid orderKey,Guid lineKey,OccasionProofInput input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} worker?Results.Ok(await Shop(c).ReportOccasionProofAsync(orderKey,lineKey,worker,input,Now(c),ct)):Results.Forbid());
+        orders.MapPost("/lines/{lineKey:guid}/inspection-photo",async(Guid orderKey,Guid lineKey,InspectionPhotoInput input,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} worker?Results.Ok(await Shop(c).SaveInspectionPhotoAsync(orderKey,lineKey,worker,input,Now(c),Custody(c),ct)):Results.Forbid())
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2*HostedShopCommerce.InspectionPhotoLimit));
+        orders.MapGet("/lines/{lineKey:guid}/inspection-photo/{photoKey:guid}",async(Guid orderKey,Guid lineKey,Guid photoKey,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} actor?CustodyDownload(c,await Shop(c).ReadInspectionPhotoAsync(orderKey,lineKey,photoKey,actor,Custody(c),ct)):Results.Forbid());
         orders.MapGet("/lines/{lineKey:guid}/proof",async(Guid orderKey,Guid lineKey,HttpContext c,CancellationToken ct)=>
         {
             if(Person(c) is not {} buyer) return Results.Forbid();
@@ -127,9 +132,13 @@ internal static class HostedOccasionEndpoints
             Person(c) is {} actor?Results.Ok(await Shop(c).RecordHotDishAsync(orderKey,action,actor,input,Now(c),ct)):Results.Forbid());
 
         var review=Group(hosted,"/api/occasion-review/{orderKey:guid}",true).RequireAuthorization("PlatformAdmin");
+        review.MapGet("/lines/{lineKey:guid}/inspection-photo/{photoKey:guid}",async(Guid orderKey,Guid lineKey,Guid photoKey,HttpContext c,
+            PlatformAdminRepository repo,CancellationToken ct)=>
+            Person(c) is {} actor && await repo.IsPlatformAdminAsync(actor,ct)
+                ?CustodyDownload(c,await Shop(c).ReadInspectionPhotoAsync(orderKey,lineKey,photoKey,actor,Custody(c),ct,review:true)):Results.Forbid());
         review.MapGet("/delegation-files/{fileKey:guid}",async(Guid orderKey,Guid fileKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
             Person(c) is {} actor && await repo.IsPlatformAdminAsync(actor,ct)
-                ?DelegationDownload(c,await Shop(c).ReadDelegationFileAsync(orderKey,actor,fileKey,Now(c),Custody(c),ct,review:true)):Results.Forbid());
+                ?CustodyDownload(c,await Shop(c).ReadDelegationFileAsync(orderKey,actor,fileKey,Now(c),Custody(c),ct,review:true)):Results.Forbid());
         review.MapGet("/boarding",async(Guid orderKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
         {
             if(Person(c) is not {} actor || !await repo.IsPlatformAdminAsync(actor,ct)) return Results.Forbid();
@@ -157,7 +166,7 @@ internal static class HostedOccasionEndpoints
         var sample=Group(routes,"/commerce/sample-services/{category}/{draftKey:guid}");
         var trials=Group(routes,"/commerce/listing-trials/{category}/{draftKey:guid}");
         trials.MapGet("",async(string category,Guid draftKey,Guid? quoteKey,HttpContext c,CancellationToken ct)=>
-            (HostedShopCommerce.IsPreparedFood(category) || category is "S19" or "S20" or "S21"
+            (HostedShopCommerce.IsPreparedFood(category) || category is "S19" or "S20" or "S21" or "S23"
                 || category=="S22" && c.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("LocalCommerce:DocumentServicesEnabled"))
                 && SampleAllowed(c,category,draftKey) && Person(c) is {} buyer
                 ?Results.Ok(await Shop(c).ReadListingTrialAsync(category,draftKey,quoteKey,buyer,HotDishSlot(c),ct)):Results.NotFound());
@@ -209,7 +218,7 @@ internal static class HostedOccasionEndpoints
 
     private static WitnessStorageProtection Custody(HttpContext c)=>c.RequestServices.GetRequiredService<WitnessStorageProtection>();
 
-    private static IResult DelegationDownload(HttpContext c,DelegationFileDownload file)
+    private static IResult CustodyDownload(HttpContext c,OccasionFileDownload file)
     {
         c.Response.Headers.CacheControl="private, no-store";
         c.Response.Headers.XContentTypeOptions="nosniff";

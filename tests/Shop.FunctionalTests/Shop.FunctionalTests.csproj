@@ -10,6 +10,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Shop.API/Shop.API.csproj" />
     <Compile Include="../../src/Shared/ListingTemplateContracts.cs" Link="ListingTemplateContracts.cs" />
+    <EmbeddedResource Include="../../src/WebApp/wwwroot/images/demo-store-inspection.png" LogicalName="InspectionFixtures.A01.png" />
+    <EmbeddedResource Include="Fixtures/inspection-checkout.png" LogicalName="InspectionFixtures.A02.png" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
 </Project>

@@ -6,7 +6,7 @@ using Npgsql;
 namespace eShop.PlatformAdmin.API;
 
 internal sealed record DelegationFileInput(Guid FileKey,string MediaType,byte[] Content,bool AuthorizeWorker=false);
-internal sealed record DelegationFileDownload(string MediaType,string FileName,byte[] Content);
+internal sealed record OccasionFileDownload(string MediaType,string FileName,byte[] Content);
 
 public sealed partial class HostedShopCommerce
 {
@@ -56,7 +56,7 @@ public sealed partial class HostedShopCommerce
         return input.FileKey;
     }
 
-    internal async Task<DelegationFileDownload> ReadDelegationFileAsync(Guid key,Guid actor,Guid fileKey,
+    internal async Task<OccasionFileDownload> ReadDelegationFileAsync(Guid key,Guid actor,Guid fileKey,
         DateTimeOffset now,WitnessStorageProtection protection,CancellationToken ct,bool worker=false,bool review=false)
     {
         await using var db=await OpenAsync(ct);

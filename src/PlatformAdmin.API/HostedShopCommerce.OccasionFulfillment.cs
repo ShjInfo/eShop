@@ -7,7 +7,7 @@ namespace eShop.PlatformAdmin.API;
 internal sealed record OccasionSubstitutionInput(Guid ChangeKey,Guid Worker,string Terms);
 internal sealed record OccasionSubstitutionDecision(bool Accepted);
 internal sealed record OccasionProofInput(Guid ProofKey,int UnitsDelivered,string Evidence,bool? RentalReturned,
-    string? ReceiptReference=null,string? IncidentNote=null);
+    string? ReceiptReference=null,string? IncidentNote=null,Guid? InspectionPhotoKey=null);
 internal sealed record OccasionProofAcceptance(Guid ProofKey);
 internal sealed record OccasionReview(Guid[] Retain,string Reason);
 internal sealed record OccasionOrderView(Guid OrderKey,Guid QuoteKey,string Category,DateTime DueAt,string State,bool Disputed,OccasionOrderLine[] Lines);
@@ -118,6 +118,10 @@ public sealed partial class HostedShopCommerce
         if(order.Category=="S20" && await DelegationDeadlineAsync(db,tx,order,ct) is not null
             && (!Guid.TryParse(receipt,out var receiptKey) || !await HasDelegationFileAsync(db,tx,order.Id,"receipt",receiptKey,ct)))
             throw OccasionConflict("递交完成须关联本单已上传的受理回执文件。");
+        if(order.Category=="S23")
+            await RequireInspectionPhotoAsync(db,tx,order.QuoteKey,line.OrderItemId,input.InspectionPhotoKey,ct);
+        else if(input.InspectionPhotoKey.HasValue)
+            throw new ShopRegistrationException("巡检照片仅可用于门店巡检点位。",400);
         if(order.Category is "S21" or "S24" && now.UtcDateTime<handoff!.HandoffAt+(line.EndsAt-line.StartsAt))
             throw OccasionConflict("到访时长未达到成交约定。");
         var incident=order.Category=="S21" && !string.IsNullOrWhiteSpace(input.IncidentNote)
@@ -148,8 +152,9 @@ public sealed partial class HostedShopCommerce
         await RequireOccasionReadAsync(db,tx,key,order.Buyer,actor,review,ct);
         var result=await db.QuerySingleOrDefaultAsync<OccasionProofInput>(new CommandDefinition("""
             SELECT l.ProofKey,l.UnitsDelivered,l.Evidence,CASE WHEN q.MaterialDisposition='Rental' THEN true ELSE NULL END AS RentalReturned,
-                l.ReceiptReference,l.IncidentNote
+                l.ReceiptReference,l.IncidentNote,p.PhotoKey AS InspectionPhotoKey
             FROM dbo.OccasionOrderLine l JOIN dbo.OccasionQuoteLine q ON q.LineKey=l.LineKey
+            LEFT JOIN dbo.OccasionInspectionPhoto p ON p.OrderItemId=l.OrderItemId
             WHERE l.OrderId=@Id AND l.LineKey=@lineKey AND l.ProofKey IS NOT NULL
             """,new{order.Id,lineKey},tx,cancellationToken:ct)) ?? throw OccasionMissing();
         await tx.CommitAsync(ct);
