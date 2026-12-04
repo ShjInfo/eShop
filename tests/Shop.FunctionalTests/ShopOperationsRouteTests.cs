@@ -626,7 +626,7 @@ public sealed partial class ShopOperationsRouteTests
             options.DefaultForbidScheme = "Fixture";
         }).AddScheme<AuthenticationSchemeOptions, FixtureAuthentication>("Fixture", null);
 
-    private async Task WithShopsAsync(Func<ShopFixture, Task> run)
+    private async Task WithShopsAsync(Func<ShopFixture, Task> run, bool reuseConnections = false)
     {
         var configured = Environment.GetEnvironmentVariable("ESHOP_TEST_SHOP_CONNECTION");
         if (string.IsNullOrWhiteSpace(configured))
@@ -643,7 +643,16 @@ public sealed partial class ShopOperationsRouteTests
         {
             Database = "postgres", Pooling = false, PersistSecurityInfo = true
         };
-        string Connection(string name) => new NpgsqlConnectionStringBuilder(settings.ConnectionString) { Database = name }.ConnectionString;
+        string Connection(string name)
+        {
+            var connection = new NpgsqlConnectionStringBuilder(settings.ConnectionString) { Database = name };
+            if (reuseConnections)
+            {
+                connection.Pooling = true;
+                connection.MaxPoolSize = 16;
+            }
+            return connection.ConnectionString;
+        }
         await using var admin = new NpgsqlConnection(settings.ConnectionString);
         await admin.OpenAsync(Ct);
         var names = new[] { platformName, first, second };
@@ -697,6 +706,11 @@ public sealed partial class ShopOperationsRouteTests
             {
                 try
                 {
+                    if (reuseConnections)
+                    {
+                        using var fixturePool = new NpgsqlConnection(Connection(name));
+                        NpgsqlConnection.ClearPool(fixturePool);
+                    }
                     await using var cleanup = new NpgsqlConnection(settings.ConnectionString);
                     await cleanup.OpenAsync(CancellationToken.None);
                     await cleanup.ExecuteAsync($"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)",

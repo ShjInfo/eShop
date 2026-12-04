@@ -93,5 +93,5 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(System.Net.HttpStatusCode.OK, response.StatusCode);
             return (await response.Content.ReadFromJsonAsync<T>(Ct))!;
         }
-    });
+    }, reuseConnections: true);
 }
