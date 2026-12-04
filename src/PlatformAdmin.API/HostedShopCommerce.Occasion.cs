@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Dapper;
 using eShop.Shop.API;
@@ -42,12 +43,13 @@ public sealed partial class HostedShopCommerce
             "S19"=>kinds.SetEquals(["CleaningTask"]),
             "S20"=>lines.Length==1 && lines[0].Kind=="DelegationReceipt" && lines[0].Units==1,
             "S21"=>kinds.SetEquals(["HomeCareVisit"]) && lines.All(line=>line.Units==1),
+            "S23"=>kinds.SetEquals(["InspectionPoint"]) && lines.All(line=>line.Units==1),
             "S30"=>kinds.SetEquals(["Design"]) && lines.All(line=>line.Units==1),
             "S31"=>kinds.SetEquals(["MealBatch"]),
             _=>false
         };
         if(!complete || lines.Select(line=>line.LineKey).Distinct().Count()!=lines.Length
-            || (!sample || input.Category is "S19" or "S21") && lines.Any(line=>lines.Any(other=>other.LineKey!=line.LineKey && (other.Worker==line.Worker || input.Category=="S21")
+            || (!sample || input.Category is "S19" or "S21" or "S23") && lines.Any(line=>lines.Any(other=>other.LineKey!=line.LineKey && (other.Worker==line.Worker || input.Category=="S21")
                 && line.StartsAt<other.EndsAt && line.EndsAt>other.StartsAt)))
             throw new ShopRegistrationException("服务明细不齐、编号重复、人员时段重叠或布撤场次序不符。",400);
         await using var db=await OpenAsync(ct);
@@ -100,6 +102,19 @@ public sealed partial class HostedShopCommerce
         }
         else if(input.CareAccess is not null)
             throw OccasionConflict("地址及钥匙交接仅可用于上门照护。");
+        if(input.Category=="S23")
+        {
+            var plan=draft!;
+            var price=SamplePrice(plan,"point_fee");
+            var pointNames=lines.Select(line=>line.Terms.Normalize(NormalizationForm.FormKC).Trim());
+            if(lines.Length!=SampleCount(plan,"points") || lines.Any(line=>line.UnitPrice!=price)
+                || pointNames.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=lines.Length)
+                throw OccasionConflict("请按草稿核对独立点位数和单价；同一点位只可出现在一条明细中。");
+            lines=lines.Select(line=>line with
+            {
+                Terms=$"{line.Terms} / 1 点位\n范围：{plan.Fields["scope"]}\n档期：{plan.Fields["schedule"]}\n交付：{plan.Fields["delivery"]}"
+            }).ToArray();
+        }
         if(input.Category=="S31" && (lines.Sum(line=>line.Units)<SampleCount(draft!,"minimum") ||
             lines.Sum(line=>line.Units)!=SampleCount(draft!,"quantity")))
             throw new ShopRegistrationException("请按已约定预订份数与最低起订量拆分批次。",400);
@@ -209,7 +224,7 @@ public sealed partial class HostedShopCommerce
             foreach(var line in quote.Lines.OrderBy(x=>x.Worker).ThenBy(x=>x.StartsAt))
             {
                 await RequireCrewWorkerAsync(db,tx,line.Worker,owner,ct);
-                if(!IsSampleService(quote.Category) || line.Kind is "PetCare" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit")
+                if(!IsSampleService(quote.Category) || line.Kind is "PetCare" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit" or "InspectionPoint")
                     await RequireWorkerSlotAsync(db,tx,line.Worker,line.StartsAt,line.EndsAt,null,ct);
             }
             if(quote.Category=="S18") await RequireOccasionVenueAsync(db,tx,quote,ct);
@@ -256,7 +271,7 @@ public sealed partial class HostedShopCommerce
     {
         if(line.LineKey==Guid.Empty || line.Worker==Guid.Empty || line.Worker==buyer || line.StartsAt<=now.AddMinutes(15)
             || line.EndsAt<=line.StartsAt || line.EndsAt>due || line.Units is <1 or >5000 || !ReferralPrice(line.UnitPrice)
-            || line.Kind is not ("Reception" or "Hosting" or "Performance" or "Coverage" or "Photo" or "Setup" or "Teardown" or "Material" or "Design" or "MealBatch" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit")
+            || line.Kind is not ("Reception" or "Hosting" or "Performance" or "Coverage" or "Photo" or "Setup" or "Teardown" or "Material" or "Design" or "MealBatch" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit" or "InspectionPoint")
             || line.Kind=="Coverage" && line.EndsAt-line.StartsAt!=TimeSpan.FromMinutes(line.Units)
             || line.Kind is "Reception" or "Hosting" or "Performance" or "Setup" or "Teardown" && line.Units!=1
             || (line.Kind=="Material"?line.MaterialDisposition is not ("Transfer" or "Rental"):line.MaterialDisposition is not null))
@@ -295,6 +310,7 @@ public sealed partial class HostedShopCommerce
         "CleaningTask"=>"专项清洗",
         "DelegationReceipt"=>"代递材料及回执",
         "HomeCareVisit"=>"上门照护",
+        "InspectionPoint"=>"门店巡检点位",
         "Material"=>"材料",
         "Garment"=>"按件洗护",
         "Design"=>"设计交付",

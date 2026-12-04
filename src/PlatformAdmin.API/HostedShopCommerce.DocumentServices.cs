@@ -10,15 +10,15 @@ using Npgsql;
 namespace eShop.PlatformAdmin.API;
 
 internal sealed record DocumentRequestInput(Guid RequestKey,string Category,Guid Worker,string Scope,DateTimeOffset AccessUntil,
-    DocumentFileInput Source);
+    DocumentFileInput Source,Guid? DraftKey=null);
 internal sealed record DocumentFileInput(string Format,string Text);
 internal sealed record DocumentAsset(Guid Key,string Digest,string Format,string Text);
 internal sealed record DocumentRequestView(Guid RequestKey,string Category,string Scope,Guid Worker,Guid SourceKey,string SourceDigest,
-    int CharacterCount,DateTime AccessUntil);
+    int CharacterCount,DateTime AccessUntil,int? AudioMinutes);
 internal sealed record DocumentProviderInput(Guid Worker,string EvidenceReference,DateTimeOffset ApprovedUntil,bool Active);
 internal sealed record DocumentProvider(Guid Worker,Guid ApprovalKey,DateTime ApprovedUntil,bool Active);
 internal sealed record DocumentQuoteInput(Guid QuoteKey,DateTimeOffset DueAt,DocumentLineInput[] Lines);
-internal sealed record DocumentLineInput(string Kind,string Terms,string Pricing,decimal UnitPrice,int RevisionLimit);
+internal sealed record DocumentLineInput(string Kind,string Terms,string Pricing,decimal UnitPrice,int RevisionLimit,int? Units=null);
 internal sealed record DocumentQuoteLine(Guid LineKey,string Kind,string Terms,string Pricing,decimal UnitPrice,int Units,decimal Amount,
     int RevisionLimit);
 internal sealed record DocumentQuoteView(Guid QuoteKey,Guid RequestKey,int Revision,DateTime DueAt,DateTime? ApprovedAt,
@@ -31,7 +31,7 @@ internal sealed record DocumentCheckout(Guid RequestId,decimal ExpectedTotal);
 
 public sealed partial class HostedShopCommerce
 {
-    private const string DocumentRequestColumns="RequestKey,Category,Buyer,Worker,Scope,SourceKey,SourceDigest,CharacterCount,AccessUntil,RevokedAt";
+    private const string DocumentRequestColumns="RequestKey,Category,Buyer,Worker,Scope,SourceKey,SourceDigest,CharacterCount,AccessUntil,RevokedAt,AudioMinutes,TranscriptBatches,TranscriptUnitPrice";
     private static readonly UTF8Encoding DocumentUtf8=new(false,true);
 
     internal async Task<DocumentProvider> ReviewDocumentProviderAsync(Guid reviewer,DocumentProviderInput input,DateTimeOffset now,CancellationToken ct)
@@ -60,28 +60,42 @@ public sealed partial class HostedShopCommerce
         IDataProtectionProvider protection,CancellationToken ct)
     {
         var scope=CleaningText(input.Scope,500);
-        if(input.RequestKey==Guid.Empty || input.Worker==Guid.Empty || input.Worker==buyer || input.Category is not ("S08" or "S09" or "S10")
+        if(input.RequestKey==Guid.Empty || input.Worker==Guid.Empty || input.Worker==buyer || input.Category is not ("S08" or "S09" or "S10" or "S22")
+            || (input.Category=="S22")!=input.DraftKey.HasValue
             || input.AccessUntil<=now || input.AccessUntil>now.AddDays(30))
             throw new ShopRegistrationException("请明确类目、受托人员及不超过 30 天的材料授权。",400);
-        var bytes=WrittenDocument(input.Source);
+        var audio=input.Category=="S22";
+        var bytes=audio?TranscriptAudio(input.Source):WrittenDocument(input.Source);
+        int? minutes=audio?(bytes.Length-TranscriptHeaderSize)/TranscriptBytesPerMinute:null;
         var digest=Convert.ToHexStringLower(SHA256.HashData(bytes));
-        var units=input.Source.Text.EnumerateRunes().Count(Rune.IsLetterOrDigit);
+        var units=audio?0:input.Source.Text.EnumerateRunes().Count(Rune.IsLetterOrDigit);
         await using var db=await OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
         await RequireCrewWritesAsync(db,tx,ct);
         await RequireDocumentProviderAsync(db,tx,input.Category,input.Worker,now.UtcDateTime,ct);
+        var draft=audio?await ReadSampleServiceDraftAsync(db,tx,input.DraftKey!.Value,"S22",ct):null;
+        int? batches=draft is null?null:SampleCount(draft,"batches");
+        decimal? rate=draft is null?null:SamplePrice(draft,"unit_fee");
+        if(draft is not null)
+        {
+            if(draft.Fields["billing"]!="音频分钟" || SampleCount(draft,"quantity")!=minutes || batches is <1 or >3 || batches>minutes
+                || rate is <=0 or >100000)
+                throw DocumentConflict("请按试单草稿核对录音分钟、可交付批次与单价。");
+            scope+=$"\n材料约定：{draft.Fields["access"]}\n交付：{draft.Fields["delivery"]}\n验收：{draft.Fields["acceptance"]}";
+        }
         var sourceKey=Guid.NewGuid();
         var protector=await DocumentProtectionAsync(db,tx,protection,input.RequestKey,sourceKey,ct);
         var result=await db.QuerySingleOrDefaultAsync<DocumentRequestView>(new CommandDefinition("""
-            INSERT INTO dbo.DocumentServiceRequest(RequestKey,Category,Buyer,Worker,Scope,SourceKey,SourceData,SourceDigest,CharacterCount,AccessUntil)
-            VALUES(@RequestKey,@Category,@buyer,@Worker,@scope,@sourceKey,@payload,@digest,@units,@until)
+            INSERT INTO dbo.DocumentServiceRequest(RequestKey,Category,Buyer,Worker,Scope,SourceKey,SourceData,SourceDigest,CharacterCount,AccessUntil,
+                DraftKey,DraftRevision,AudioMinutes,TranscriptBatches,TranscriptUnitPrice)
+            VALUES(@RequestKey,@Category,@buyer,@Worker,@scope,@sourceKey,@payload,@digest,@units,@until,@DraftKey,@revision,@minutes,@batches,@rate)
             ON CONFLICT DO NOTHING
-            RETURNING RequestKey,Category,Scope,Worker,SourceKey,SourceDigest,CharacterCount,AccessUntil
+            RETURNING RequestKey,Category,Scope,Worker,SourceKey,SourceDigest,CharacterCount,AccessUntil,AudioMinutes
             """,new{input.RequestKey,input.Category,buyer,input.Worker,scope,sourceKey,payload=protector.Protect(bytes),digest,units,
-                until=input.AccessUntil.UtcDateTime},tx,cancellationToken:ct))
+                until=input.AccessUntil.UtcDateTime,input.DraftKey,revision=draft?.Revision,minutes,batches,rate},tx,cancellationToken:ct))
             ?? throw DocumentConflict("需求编号已使用。");
         await ShopAuditWriter.WriteAsync(db,tx,"DocumentServiceRequest",input.RequestKey,"AuthorizeSource",buyer,null,
-            new{input.Worker,sourceKey,digest,input.AccessUntil},ct);
+            new{input.Worker,sourceKey,digest,input.AccessUntil,input.DraftKey,revision=draft?.Revision,minutes,batches,rate},ct);
         await tx.CommitAsync(ct);
         return result;
     }
@@ -100,7 +114,8 @@ public sealed partial class HostedShopCommerce
         var payload=await db.ExecuteScalarAsync<byte[]>(new CommandDefinition("""
             SELECT SourceData FROM dbo.DocumentServiceRequest WHERE RequestKey=@requestKey
             """,new{requestKey},tx,cancellationToken:ct));
-        var result=await OpenDocumentAssetAsync(db,tx,protection,requestKey,request.SourceKey,request.SourceDigest,payload!,ct);
+        var result=await OpenDocumentAssetAsync(db,tx,protection,requestKey,request.SourceKey,request.SourceDigest,payload!,ct,
+            request.Category=="S22"?"audio/wav":"text/plain");
         await ShopAuditWriter.WriteAsync(db,tx,"DocumentServiceRequest",requestKey,"ReadSource",actor,null,new{request.SourceKey},ct);
         await tx.CommitAsync(ct);
         return result;
@@ -151,7 +166,7 @@ public sealed partial class HostedShopCommerce
                 INSERT INTO dbo.DocumentServiceQuoteLine(LineKey,QuoteKey,Kind,Terms,Pricing,UnitPrice,Units,RevisionLimit)
                 VALUES(@lineKey,@QuoteKey,@Kind,@terms,@Pricing,@UnitPrice,@units,@RevisionLimit)
                 """,new{lineKey=Guid.NewGuid(),input.QuoteKey,line.Kind,terms,line.Pricing,line.UnitPrice,
-                    units=line.Pricing=="Fixed"?1:request.CharacterCount,line.RevisionLimit},tx,cancellationToken:ct));
+                    units=line.Units??(line.Pricing=="Fixed"?1:request.CharacterCount),line.RevisionLimit},tx,cancellationToken:ct));
         }
         var quote=await ReadDocumentQuoteCoreAsync(db,tx,input.QuoteKey,ct);
         await ShopAuditWriter.WriteAsync(db,tx,"DocumentServiceQuote",input.QuoteKey,"Publish",actor,null,
@@ -220,7 +235,8 @@ public sealed partial class HostedShopCommerce
                 SELECT @id,LineKey,
                     CASE Kind WHEN 'RiskChecklist' THEN '风险清单' WHEN 'WrittenOpinion' THEN '书面审阅意见' WHEN 'Translation' THEN '书面译稿'
                         WHEN 'Glossary' THEN '术语表' WHEN 'MaterialIndex' THEN '归档目录' WHEN 'OrganizationSummary' THEN '整理摘要'
-                        ELSE '校对成果' END,1,Amount,Amount,false,Amount
+                        WHEN 'Transcript1' THEN '录音转写第 1 批' WHEN 'Transcript2' THEN '录音转写第 2 批'
+                        WHEN 'Transcript3' THEN '录音转写第 3 批' ELSE '校对成果' END,1,Amount,Amount,false,Amount
                 FROM dbo.DocumentServiceQuoteLine WHERE QuoteKey=@key;
                 INSERT INTO dbo.DocumentServiceLineState(LineKey,OrderId)
                 SELECT LineKey,@id FROM dbo.DocumentServiceQuoteLine WHERE QuoteKey=@key
@@ -265,8 +281,7 @@ public sealed partial class HostedShopCommerce
     {
         if(lines is not {Length:>=1 and <=3} || lines.Any(l=>l is null) || lines.Select(l=>l.Kind).Distinct().Count()!=lines.Length
             || lines.Any(l=>l.UnitPrice is <=0 or >100000 || decimal.Round(l.UnitPrice,2)!=l.UnitPrice || l.RevisionLimit is <0 or >3
-                || (l.Pricing!="Fixed" && !(l.Pricing=="ByCharacter" && request.Category=="S09" && l.Kind=="Translation"
-                    && request.CharacterCount>0 && l.UnitPrice*request.CharacterCount<=100000))))
+                || !ValidDocumentPricing(request,l)))
             throw new ShopRegistrationException("请逐项核对书面成果、计量、分项金额及修改次数。",400);
         var kinds=lines.Select(l=>l.Kind).ToHashSet(StringComparer.Ordinal);
         var matches=request.Category switch
@@ -274,10 +289,18 @@ public sealed partial class HostedShopCommerce
             "S08"=>kinds.SetEquals(["RiskChecklist","WrittenOpinion"]),
             "S09"=>kinds.Contains("Translation") && kinds.All(k=>k is "Translation" or "Glossary" or "Proofread"),
             "S10"=>kinds.SetEquals(["MaterialIndex","OrganizationSummary"]),
+            "S22"=>kinds.SetEquals(Enumerable.Range(1,request.TranscriptBatches!.Value).Select(batch=>$"Transcript{batch}"))
+                && lines.Sum(l=>l.Units)==request.AudioMinutes,
             _=>false
         };
         if(!matches) throw new ShopRegistrationException("成果须对应所选服务类目。",400);
     }
+
+    private static bool ValidDocumentPricing(DocumentRequest request,DocumentLineInput line)=>request.Category=="S22"
+        ? line.Pricing=="ByMinute" && line.Units is >0 and <=TranscriptMaxMinutes && line.UnitPrice==request.TranscriptUnitPrice
+            && line.UnitPrice*line.Units<=100000
+        : line.Units is null && (line.Pricing=="Fixed" || line.Pricing=="ByCharacter" && request.Category=="S09" && line.Kind=="Translation"
+            && request.CharacterCount>0 && line.UnitPrice*request.CharacterCount<=100000);
 
     private static async Task<Guid?> RequireDocumentProviderAsync(NpgsqlConnection db,NpgsqlTransaction tx,string category,Guid worker,
         DateTime expires,CancellationToken ct)
@@ -314,7 +337,7 @@ public sealed partial class HostedShopCommerce
     }
 
     private static async Task<DocumentAsset> OpenDocumentAssetAsync(NpgsqlConnection db,NpgsqlTransaction tx,IDataProtectionProvider provider,
-        Guid requestKey,Guid assetKey,string digest,byte[] payload,CancellationToken ct)
+        Guid requestKey,Guid assetKey,string digest,byte[] payload,CancellationToken ct,string format="text/plain")
     {
         var protector=await DocumentProtectionAsync(db,tx,provider,requestKey,assetKey,ct);
         try
@@ -324,7 +347,7 @@ public sealed partial class HostedShopCommerce
             {
                 if(Convert.ToHexStringLower(SHA256.HashData(bytes))!=digest)
                     throw new CryptographicException("Document digest mismatch.");
-                return new(assetKey,digest,"text/plain",DocumentUtf8.GetString(bytes));
+                return new(assetKey,digest,format,format=="audio/wav"?Convert.ToBase64String(bytes):DocumentUtf8.GetString(bytes));
             }
             finally { CryptographicOperations.ZeroMemory(bytes); }
         }
@@ -335,7 +358,7 @@ public sealed partial class HostedShopCommerce
     private static ShopRegistrationException DocumentConflict(string message)=>new(message,409);
     private sealed record DocumentQuoteHeader(Guid QuoteKey,Guid RequestKey,int Revision,DateTime DueAt,DateTime? ApprovedAt);
     private sealed record DocumentRequest(Guid RequestKey,string Category,Guid Buyer,Guid Worker,string Scope,Guid SourceKey,string SourceDigest,
-        int CharacterCount,DateTime AccessUntil,DateTime? RevokedAt)
+        int CharacterCount,DateTime AccessUntil,DateTime? RevokedAt,int? AudioMinutes,int? TranscriptBatches,decimal? TranscriptUnitPrice)
     {
         public bool CanShare(DateTimeOffset now)=>RevokedAt is null && AccessUntil>now.UtcDateTime;
     }

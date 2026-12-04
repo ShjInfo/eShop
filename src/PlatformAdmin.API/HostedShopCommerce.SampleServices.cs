@@ -20,9 +20,9 @@ internal sealed record OccasionCareAccessView(string VisitAddress,Guid KeyHandof
 
 public sealed partial class HostedShopCommerce
 {
-    internal static bool IsSampleService(string category)=>category is "S19" or "S20" or "S21" or "S29" or "S30" or "S31" or "S32";
+    internal static bool IsSampleService(string category)=>category is "S19" or "S20" or "S21" or "S22" or "S23" or "S29" or "S30" or "S31" or "S32";
     private static bool DirectSample(string category)=>category is "S29" or "S32";
-    private static bool SettlesSampleLines(string category)=>category=="S21" || AllowsSampleSupplement(category);
+    private static bool SettlesSampleLines(string category)=>category is "S21" or "S23" || AllowsSampleSupplement(category);
     private static bool AllowsSampleSupplement(string category)=>category is "S19" or "S20" || DirectSample(category);
 
     internal async Task<OccasionCareAccessView> ReadCareVisitAccessAsync(Guid key,Guid lineKey,Guid actor,DateTimeOffset now,CancellationToken ct)

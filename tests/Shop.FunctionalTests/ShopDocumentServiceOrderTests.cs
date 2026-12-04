@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Dapper;
+using eShop.StoreCommerce;
 using Microsoft.Extensions.Configuration;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Npgsql;
@@ -11,6 +12,9 @@ namespace Shop.FunctionalTests;
 
 public sealed partial class ShopOperationsRouteTests
 {
+    [TestMethod]
+    public Task TranscriptS22PricesMeasuredAudioAndRefundsTheUnacceptedBatch()=>VerifyTradeAsync("S22",0);
+
     private async Task VerifyDocumentServiceOrdersAsync(string category,HttpClient api,NpgsqlConnection db,IConfiguration settings,Uri gateway,
         Random random,CleaningTestClock clock,Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait)
     {
@@ -20,6 +24,21 @@ public sealed partial class ShopOperationsRouteTests
         var outsider=Guid.NewGuid();
         var legal=category=="S08";
         var translation=category=="S09";
+        var transcript=category=="S22";
+        Guid? draftKey=null;
+        if(transcript)
+        {
+            const string templates=root+"/api/listing-templates";
+            var template=(await Read(HttpMethod.Get,templates,Owner)).Deserialize<ListingEditTemplate[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!
+                .Single(t=>t.Code==category);
+            var fields=new Dictionary<string,string>{["description"]="按录音分钟计价的分批书面转写",["access"]="仅受托人限时读取合成录音",["billing"]="音频分钟",["quantity"]="3",
+                ["unit_fee"]="12.50",["batches"]="2",["delivery"]="分两批提交书面转写",["acceptance"]="抽查时间点及文本，按最新版本确认"};
+            draftKey=Guid.NewGuid();
+            var draft=await Read(HttpMethod.Put,$"{templates}/drafts/{draftKey}",Owner,new SaveListingEditDraft(category,template.Version,template.Example,fields,0));
+            Assert.AreEqual(0,draft.GetProperty("missingFields").GetArrayLength(),draft.GetProperty("missingFields").ToString());
+            settings["LocalCommerce:SampleServiceShopId"]="1";
+            settings[$"LocalCommerce:SampleServiceDrafts:{category}"]=draftKey.Value.ToString("D");
+        }
         await db.ExecuteAsync("INSERT INTO dbo.ShopStaff(GlobalPersonId,Role) VALUES(@worker,'Viewer')",new{worker});
         if(legal)
         {
@@ -44,10 +63,10 @@ public sealed partial class ShopOperationsRouteTests
             await Expect(HttpMethod.Get,temporarySource,worker,HttpStatusCode.NotFound);
             await Read(HttpMethod.Get,temporarySource,buyer);
         }
-        await Verify("random",partial:true,primaryPrice:translation?RandomPrice(random,67,221):RandomPrice(random,13500,26950),
-            secondaryPrice:RandomPrice(random,28200,48650));
-        if(!legal) await Verify("full",partial:false,primaryPrice:RandomPrice(random,3900,12000),
-            secondaryPrice:RandomPrice(random,5100,9885));
+        await Verify(transcript?"audio-partial":"random",partial:true,primaryPrice:transcript?12.50m:translation?RandomPrice(random,67,221):RandomPrice(random,13500,26950),
+            secondaryPrice:transcript?25m:RandomPrice(random,28200,48650));
+        if(!legal) await Verify("full",partial:false,primaryPrice:transcript?12.50m:RandomPrice(random,3900,12000),
+            secondaryPrice:transcript?25m:RandomPrice(random,5100,9885));
 
         async Task Verify(string variant,bool partial,decimal primaryPrice,decimal secondaryPrice)
         {
@@ -57,17 +76,24 @@ public sealed partial class ShopOperationsRouteTests
             var firstKey=Guid.NewGuid();
             var quoteKey=Guid.NewGuid();
             var orderKey=Guid.NewGuid();
-            var bodyText=translation?string.Join(" ",Enumerable.Repeat("Cedar invoice contains five entries.",random.Next(2,7)))
+            var bodyText=transcript?SyntheticTranscriptAudio(3):translation?string.Join(" ",Enumerable.Repeat("Cedar invoice contains five entries.",random.Next(2,7)))
                 : $"隔离原始资料私有标识 {Guid.NewGuid():N}";
             var byCharacter=translation && partial;
             var units=byCharacter?bodyText.Count(char.IsLetterOrDigit):1;
             var earned=units*primaryPrice;
             var total=earned+secondaryPrice;
             var request=new{requestKey,category,worker,scope=legal?"审阅模拟合同":translation?"翻译模拟交易说明":"整理模拟业务资料",accessUntil=deadline.AddMinutes(25),
-                source=new{format="text/plain",text=bodyText}};
+                draftKey,source=new{format=transcript?"audio/wav":"text/plain",text=bodyText}};
             var requestPath=$"{root}/commerce/document-requests/{requestKey}";
+            if(transcript && partial)
+            {
+                await Expect(HttpMethod.Post,root+"/commerce/document-requests",buyer,HttpStatusCode.NotFound,request with{draftKey=Guid.NewGuid()});
+                await Expect(HttpMethod.Post,root+"/commerce/document-requests",buyer,HttpStatusCode.BadRequest,request with{source=request.source with{text="not audio"}});
+                await Expect(HttpMethod.Post,root+"/commerce/document-requests",buyer,HttpStatusCode.Conflict,request with{source=request.source with{text=SyntheticTranscriptAudio(2)}});
+            }
             var source=await Read(HttpMethod.Post,root+"/commerce/document-requests",buyer,request);
             if(byCharacter) Assert.AreEqual(units,source.GetProperty("characterCount").GetInt32());
+            if(transcript) Assert.AreEqual(3,source.GetProperty("audioMinutes").GetInt32());
             var sourceKey=source.GetProperty("sourceKey").GetGuid();
             var sourceDigest=source.GetProperty("sourceDigest").GetString();
             var materialPath=requestPath+"/source";
@@ -86,16 +112,21 @@ public sealed partial class ShopOperationsRouteTests
                 new{requestKey});
             Assert.IsFalse(Encoding.UTF8.GetString(cipher).Contains(bodyText,StringComparison.Ordinal));
 
-            var firstKind=legal?"RiskChecklist":translation?"Translation":"MaterialIndex";
-            var lastKind=legal?"WrittenOpinion":translation?"Glossary":"OrganizationSummary";
-            var pricing=byCharacter?"ByCharacter":"Fixed";
+            var firstKind=transcript?"Transcript1":legal?"RiskChecklist":translation?"Translation":"MaterialIndex";
+            var lastKind=transcript?"Transcript2":legal?"WrittenOpinion":translation?"Glossary":"OrganizationSummary";
+            var pricing=transcript?"ByMinute":byCharacter?"ByCharacter":"Fixed";
             var lines=new[]{
-                new{kind=firstKind,terms=legal?"逐条列出模拟合同风险":translation?"提交完整中文书面译稿":"提交带档案编号的归档目录",
-                    pricing,unitPrice=primaryPrice,revisionLimit=translation?1:0},
-                new{kind=lastKind,terms=legal?"单独提交完整书面意见":translation?"单独提交对照术语表":"单独提交整理摘要",
-                    pricing="Fixed",unitPrice=secondaryPrice,revisionLimit=0}};
+                new{kind=firstKind,terms=transcript?"第一批 00:00–01:00，提交带时间点的转写稿":legal?"逐条列出模拟合同风险":translation?"提交完整中文书面译稿":"提交带档案编号的归档目录",
+                    pricing,unitPrice=primaryPrice,revisionLimit=translation || transcript?1:0,units=transcript?(int?)1:null},
+                new{kind=lastKind,terms=transcript?"第二批 01:00–03:00，提交带时间点的转写稿":legal?"单独提交完整书面意见":translation?"单独提交对照术语表":"单独提交整理摘要",
+                    pricing=transcript?"ByMinute":"Fixed",unitPrice=transcript?primaryPrice:secondaryPrice,revisionLimit=0,units=transcript?(int?)2:null}};
             var offer=new{quoteKey,dueAt=deadline,lines};
-            if(partial)
+            if(transcript && partial)
+            {
+                await Expect(HttpMethod.Post,requestPath+"/quotes",worker,HttpStatusCode.BadRequest,offer with{lines=new[]{lines[0],lines[1] with{units=3}}});
+                await Expect(HttpMethod.Post,requestPath+"/quotes",worker,HttpStatusCode.BadRequest,offer with{lines=new[]{lines[0],lines[1] with{unitPrice=13m}}});
+            }
+            if(partial && !transcript)
             {
                 var old=offer with{quoteKey=firstKey,lines=new[]{lines[0],lines[1] with{unitPrice=secondaryPrice+1}}};
                 await Read(HttpMethod.Post,requestPath+"/quotes",worker,old);
@@ -113,14 +144,13 @@ public sealed partial class ShopOperationsRouteTests
             await Expect(HttpMethod.Get,quotePath,Owner,HttpStatusCode.NotFound);
             var checkout=new{requestId=orderKey,expectedTotal=total};
             await Expect(HttpMethod.Post,quotePath+"/checkout",buyer,HttpStatusCode.Conflict,checkout);
-            if(partial) await Expect(HttpMethod.Post,$"{root}/commerce/document-quotes/{firstKey}/approve",buyer,
+            if(partial && !transcript) await Expect(HttpMethod.Post,$"{root}/commerce/document-quotes/{firstKey}/approve",buyer,
                 HttpStatusCode.Conflict,new{expectedTotal=total+1});
             await Expect(HttpMethod.Post,quotePath+"/approve",worker,HttpStatusCode.NotFound,new{expectedTotal=total});
             await Expect(HttpMethod.Post,quotePath+"/approve",buyer,HttpStatusCode.Conflict,new{expectedTotal=total-0.01m});
             var approved=await Read(HttpMethod.Post,quotePath+"/approve",buyer,new{expectedTotal=total});
             Assert.AreEqual(JsonValueKind.String,approved.GetProperty("approvedAt").ValueKind);
-            await Expect(HttpMethod.Post,requestPath+"/quotes",worker,HttpStatusCode.Conflict,
-                offer with{quoteKey=Guid.NewGuid(),lines=new[]{lines[0],lines[1] with{unitPrice=secondaryPrice+1}}});
+            await Expect(HttpMethod.Post,requestPath+"/quotes",worker,HttpStatusCode.Conflict,offer with{quoteKey=Guid.NewGuid()});
             await Expect(HttpMethod.Post,quotePath+"/checkout",buyer,HttpStatusCode.Conflict,checkout with{expectedTotal=total+0.01m});
             var ordered=await Read(HttpMethod.Post,quotePath+"/checkout",buyer,checkout);
             await Read(HttpMethod.Post,quotePath+"/checkout",buyer,checkout);
@@ -129,7 +159,7 @@ public sealed partial class ShopOperationsRouteTests
             var orderPath=$"{root}/commerce/document-orders/{orderKey}";
             var primary=$"{orderPath}/lines/{keptKey}";
             var secondary=$"{orderPath}/lines/{otherKey}";
-            var firstDelivery=new{format="text/plain",text=legal?"风险清单书面件：第一条，核对合同签署方的权限。":translation?"隔离测试译稿第一版。":"归档目录：A01 模拟入库单。"};
+            var firstDelivery=new{format="text/plain",text=transcript?"00:00–01:00 合成录音第一批转写第一版。":legal?"风险清单书面件：第一条，核对合同签署方的权限。":translation?"隔离测试译稿第一版。":"归档目录：A01 模拟入库单。"};
             await Expect(HttpMethod.Post,primary+"/deliver",worker,HttpStatusCode.Conflict,firstDelivery);
             await pay(ordered,orderKey);
             await Expect(HttpMethod.Delete,requestPath+"/access",worker,HttpStatusCode.NotFound);
@@ -140,9 +170,9 @@ public sealed partial class ShopOperationsRouteTests
             var delivered=await Read(HttpMethod.Post,primary+"/deliver",worker,firstDelivery);
             var deliveryKey=delivered.GetProperty("deliveryKey").GetGuid();
             string? revisedKey=null;
-            if(translation)
+            if(translation || transcript)
             {
-                var revision=new{deliveryKey,note="请按锁定版式补全第一节"};
+                var revision=new{deliveryKey,note=transcript?"请按第一批约定补齐时间点":"请按锁定版式补全第一节"};
                 await Read(HttpMethod.Post,primary+"/revise",buyer,revision);
                 var notePath=$"{primary}/deliveries/{deliveryKey}/revision";
                 await Expect(HttpMethod.Get,notePath,Owner,HttpStatusCode.NotFound);
@@ -151,7 +181,7 @@ public sealed partial class ShopOperationsRouteTests
                     new{deliveryKey});
                 Assert.IsFalse(Encoding.UTF8.GetString(encryptedNote).Contains(revision.note,StringComparison.Ordinal));
                 await Expect(HttpMethod.Post,$"{primary}/deliveries/{deliveryKey}/accept",buyer,HttpStatusCode.Conflict);
-                var revised=await Read(HttpMethod.Post,primary+"/deliver",worker,firstDelivery with{text="隔离测试译稿第二版，已补全第一节。"});
+                var revised=await Read(HttpMethod.Post,primary+"/deliver",worker,firstDelivery with{text=transcript?"00:00–01:00 第二版，已补齐时间点。":"隔离测试译稿第二版，已补全第一节。"});
                 var oldKey=deliveryKey;
                 deliveryKey=revised.GetProperty("deliveryKey").GetGuid();
                 revisedKey=oldKey.ToString();
@@ -169,7 +199,7 @@ public sealed partial class ShopOperationsRouteTests
 
             if(!partial)
             {
-                var second=(await Read(HttpMethod.Post,secondary+"/deliver",worker,new{format="text/plain",text=translation?"术语书面对照表：发票，invoice。":"整理摘要：入库单 A01 已归档。"}))
+                var second=(await Read(HttpMethod.Post,secondary+"/deliver",worker,new{format="text/plain",text=transcript?"01:00–03:00 合成录音第二批转写。":translation?"术语书面对照表：发票，invoice。":"整理摘要：入库单 A01 已归档。"}))
                     .GetProperty("deliveryKey").GetGuid();
                 await Read(HttpMethod.Post,$"{secondary}/deliveries/{second}/accept",buyer);
                 var normal=await Read(HttpMethod.Post,orderPath+"/settle",buyer);
@@ -181,6 +211,8 @@ public sealed partial class ShopOperationsRouteTests
                     """,new{orderKey});
                 await VerifyGatewayRefundAsync(gateway,paymentKey,orderKey,0);
                 TestContext.WriteLine($"DOCUMENT_COMPLETE\t{category}\t{requestKey}\t{quoteKey}\t{orderKey}\t{paymentKey}\t{deliveryKey}\t{second}\t{total:F2}");
+                if(transcript) await SaveTranscriptEvidence("S22-completed",new{draftKey,requestKey,sourceKey,sourceDigest,quoteKey,orderKey,paymentKey,
+                    firstLine=keptKey,secondLine=otherKey,firstAccepted=deliveryKey,secondAccepted=second,paid=total,earned=total,refunded=0m});
                 return;
             }
 
@@ -188,6 +220,12 @@ public sealed partial class ShopOperationsRouteTests
             await Expect(HttpMethod.Post,secondary+"/deliver",worker,HttpStatusCode.BadRequest,new{format="oral",text="电话口头说明已完成"});
             var buyerCase=$"{root}/commerce/orders/{orderKey}/dispute";
             var caseId=(await Read(HttpMethod.Post,buyerCase,buyer,new{reason="仅收到第一项，第二项约定书面件未交付"})).GetProperty("id").GetGuid();
+            var frozen=transcript?await db.ExecuteScalarAsync<decimal>("SELECT PrepaidAmount FROM dbo.ShopOrder WHERE ShopOrderKey=@orderKey",new{orderKey}):0m;
+            if(transcript)
+            {
+                Assert.AreEqual(total,frozen);
+                await Expect(HttpMethod.Post,secondary+"/deliver",worker,HttpStatusCode.Conflict,firstDelivery);
+            }
             await Read(HttpMethod.Post,buyerCase+"/evidence",buyer,new{requestId=Guid.NewGuid(),statement="验收第一项书面版本，第二项缺书面文件"});
             await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey}/evidence",Owner,
                 new{requestId=Guid.NewGuid(),statement="工作人员称已经口头说明，暂无第二项书面版"});
@@ -236,6 +274,9 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual("Retained",final.Single(line=>line.GetProperty("lineKey").GetGuid()==keptKey).GetProperty("finalDisposition").GetString());
             Assert.AreEqual("Refunded",final.Single(line=>line.GetProperty("lineKey").GetGuid()==otherKey).GetProperty("finalDisposition").GetString());
             TestContext.WriteLine($"DOCUMENT_REFUND\t{category}\t{variant}\t{requestKey}\t{sourceKey}\t{quoteKey}\t{approved.GetProperty("revision").GetInt32()}\t{orderKey}\t{receipt.PaymentKey}\t{keptKey}\t{otherKey}\t{deliveryKey}\t{revisedKey??"-"}\t{caseId}\t{refundKey}\t{receipt.FundTransactionId}\t{units}\t{total:F2}\t{earned:F2}\t{secondaryPrice:F2}");
+            if(transcript) await SaveTranscriptEvidence("S22-partial-refund",new{draftKey,requestKey,sourceKey,sourceDigest,quoteKey,orderKey,
+                firstLine=keptKey,secondLine=otherKey,firstVersion=revisedKey,acceptedVersion=deliveryKey,caseId,receipt,minuteRate=primaryPrice,
+                audioMinutes=3,acceptedMinutes=1,undeliveredMinutes=2,frozen});
         }
 
         async Task<JsonElement> Read(HttpMethod method,string path,Guid actor,object? body=null)
@@ -257,5 +298,35 @@ public sealed partial class ShopOperationsRouteTests
             using var response=await SendAsync(api,method,path,actor,body);
             Assert.AreEqual(status,response.StatusCode,$"{path} {await response.Content.ReadAsStringAsync(Ct)}");
         }
+    }
+
+    private async Task SaveTranscriptEvidence(string name,object evidence)
+    {
+        var directory=Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS");
+        if(string.IsNullOrWhiteSpace(directory)) return;
+        Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(Path.Combine(directory,name+".json"),JsonSerializer.Serialize(evidence,new JsonSerializerOptions{WriteIndented=true}),Ct);
+    }
+
+    private static string SyntheticTranscriptAudio(int minutes)
+    {
+        var data=new byte[minutes*480000];
+        Array.Fill(data,(byte)128);
+        using var stream=new MemoryStream();
+        using var writer=new BinaryWriter(stream);
+        writer.Write("RIFF"u8);
+        writer.Write(data.Length+36);
+        writer.Write("WAVEfmt "u8);
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write((short)1);
+        writer.Write(8000);
+        writer.Write(8000);
+        writer.Write((short)1);
+        writer.Write((short)8);
+        writer.Write("data"u8);
+        writer.Write(data.Length);
+        writer.Write(data);
+        return Convert.ToBase64String(stream.ToArray());
     }
 }

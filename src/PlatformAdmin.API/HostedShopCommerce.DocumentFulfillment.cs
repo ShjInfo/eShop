@@ -50,6 +50,8 @@ public sealed partial class HostedShopCommerce
         var order=await LockDocumentOrderAsync(db,tx,key,ct);
         if(worker!=order.Worker) throw DocumentMissing();
         await RequireDocumentProviderAsync(db,tx,order.Category,worker,now.UtcDateTime,ct);
+        if(order.Category=="S22" && order.Disputed)
+            throw DocumentConflict("转写批次在争议期间暂停更新，请在争议记录中提交凭据。");
         if(now.UtcDateTime>=order.DueAt) throw DocumentConflict("成交截止时间已过，请进入争议处理。");
         var line=await RequiredDocumentLineAsync(db,tx,order.Id,lineKey,ct);
         if(line.AcceptedKey.HasValue || line.DeliveryKey.HasValue && !line.RevisionRequested)

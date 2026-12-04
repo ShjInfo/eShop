@@ -122,7 +122,7 @@ internal static class HostedOccasionEndpoints
         });
     }
 
-    private static bool SampleAllowed(HttpContext c,string category,Guid draftKey)
+    internal static bool SampleAllowed(HttpContext c,string category,Guid draftKey)
     {
         if(!HostedShopCommerce.IsSampleService(category) || draftKey==Guid.Empty ||
             !c.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment() ||

@@ -9,7 +9,12 @@ internal static class HostedDocumentServiceEndpoints
     {
         var requests=Group(routes,"/commerce/document-requests");
         requests.MapPost("",async(DocumentRequestInput input,HttpContext c,IDataProtectionProvider protection,CancellationToken ct)=>
-            Person(c) is {} buyer ? Results.Ok(await Shop(c).SubmitDocumentRequestAsync(buyer,input,Now(c),protection,ct)) : Results.Forbid());
+        {
+            if(Person(c) is not {} buyer) return Results.Forbid();
+            if(input.Category=="S22" && (input.DraftKey is not {} key || !HostedOccasionEndpoints.SampleAllowed(c,"S22",key)))
+                return Results.NotFound();
+            return Results.Ok(await Shop(c).SubmitDocumentRequestAsync(buyer,input,Now(c),protection,ct));
+        });
         requests.MapGet("/{requestKey:guid}/source",async(Guid requestKey,HttpContext c,IDataProtectionProvider protection,CancellationToken ct)=>
         {
             if(Person(c) is not {} actor) return Results.Forbid();
