@@ -18,6 +18,10 @@ if [[ ! $release =~ ^[a-z0-9][a-z0-9._-]{0,62}$ || ! $guest_ip =~ ^[0-9]+\.[0-9]
     exit 1
 fi
 ip -o -4 addr show scope global | awk '{split($4, addr, "/"); print addr[1]}' | grep -Fxq "$guest_ip"
+if [[ ! -s rental-sandbox.sql ]]; then
+    echo 'Stage docs/database/rental-sandbox.sql next to start.sh before deployment.' >&2
+    exit 1
+fi
 
 umask 077
 if [[ ! -s .env ]]; then
@@ -65,6 +69,7 @@ done
 
 docker compose config --quiet
 docker compose up -d --wait --wait-timeout 180
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U wk19 -d eshop_rental_wk19 < rental-sandbox.sql
 printf 'RELEASE=%s\nPREPROD_IP=%s\nATTACHMENT_CERT=%s\n' \
     "$RELEASE" "$PREPROD_IP" "$ATTACHMENT_CERT" > release.env
 docker compose ps

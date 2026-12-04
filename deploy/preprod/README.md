@@ -15,7 +15,7 @@ Docker Compose 只在 Hyper-V 来宾 `eshop-preprod-wk19` 上运行。交换机�
 | `mockpay` | `tools/MockPay/MockPay.csproj` |
 | `catalog` | `src/Catalog.API/Catalog.API.csproj` |
 
-把本目录和 `publish/` 传到来宾同一目录。在该目录运行 `bash start.sh rc-<提交短号> <来宾IPv4>`。脚本生成本环境的凭据、HTTPS 证书和实验性附件证书。保管来宾 `.env`、`attachment-store/` 和 `tls/server.key`。日志保留镜像 ID、版本和访问结果。
+把本目录、`publish/` 和 [租赁沙箱数据库结构](../../docs/database/rental-sandbox.sql)传到来宾同一目录。在该目录运行 `bash start.sh rc-<提交短号> <来宾IPv4>`。脚本生成本环境的凭据、HTTPS 证书和实验性附件证书，并初始化租赁测试数据库。保管来宾 `.env`、`attachment-store/` 和 `tls/server.key`。日志保留镜像 ID、版本和访问结果。
 
 音响租用客户演示启用前，由测试店主经已授权的草稿和协议接口导出一份合成样例，保存为 `rental-sample/sample.json`，格式为 `{ "shopId": 1, "draft": {...}, "agreement": {...} }`。将 `RENTAL_SAMPLE_PATH` 设为容器内的 `/wk19-sample/sample.json`，并核对 `RENTAL_DRAFT`、`RENTAL_SHOP_ID` 与实际导出内容。预发布 Web 以只读方式挂载这个样例目录，客户仍须以配置绑定的测试账号登录。
 
