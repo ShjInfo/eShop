@@ -98,6 +98,7 @@ internal static class HostedOrderDisputeEndpoints
     {
         c.Response.Headers.CacheControl = "private, no-store";
         var now=(c.RequestServices.GetService<TimeProvider>()??TimeProvider.System).GetUtcNow();
-        return Person(c) is { } actor ? Results.Ok(await Store(c).ReadOccasionAfterSaleAsync(order,actor,role,now,ct)) : Results.Forbid();
+        var includeDocuments=c.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("LocalCommerce:DocumentServicesEnabled");
+        return Person(c) is { } actor ? Results.Ok(await Store(c).ReadAfterSaleAsync(order,actor,role,now,includeDocuments,ct)) : Results.Forbid();
     }
 }

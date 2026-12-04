@@ -115,12 +115,15 @@ public sealed class OrderAfterSalePage : ContentPage
             }
         }
         if (role==OrderAfterSaleRole.Reviewer) AddReview(view);
-        else if (view.Category is "S24" or "S26")
+        else if (view.Category is "S22" or "S24" or "S26")
         {
-            panel.Add(BusinessPageTypography.Section(view.Category=="S26"?"巡检记录与基础费分摊":"四次养护与成交分摊"));
+            panel.Add(BusinessPageTypography.Section(view.Category switch
+            {
+                "S22"=>"分批转写与成交分摊", "S26"=>"巡检记录与基础费分摊", _=>"四次养护与成交分摊"
+            }));
             foreach (var line in view.Lines)
             {
-                panel.Add(BusinessPageTypography.Body($"{line.Label} · ¥{line.Allocation:F2} · {(line.Accepted?"已验收":line.CanRetain?"待验收":"未履约")}",
+                panel.Add(BusinessPageTypography.Body($"{line.Label} · ¥{line.Allocation:F2} · {line.DeliveryStatus}",
                     $"after-sale-visit-{line.Key:D}"));
                 AddVisitDetails(line);
             }
@@ -194,7 +197,7 @@ public sealed class OrderAfterSalePage : ContentPage
     private async Task ApplyAsync(OrderAfterSaleAction action,string? text,Guid request,CancellationToken ct,
         Guid? attachment=null,Guid[]? retain=null,Guid[]? checkedPhotos=null,Guid? refund=null)
     {
-        var command=OrderAfterSale.Command(shop,order,role,action,text,request,attachment,retain,checkedPhotos,refund);
+        var command=OrderAfterSale.Command(shop,order,role,action,text,request,attachment,retain,checkedPhotos,refund,Current?.Category);
         await send(command.Path,command.Body,ct);
         await RefreshAsync(ct);
     }

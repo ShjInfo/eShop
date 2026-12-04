@@ -35,8 +35,10 @@ public static class WebOrderAfterSale
                     return Results.BadRequest();
                 Guid[] Keys(string name) => fields[name].Select(x => Guid.TryParse(x, out var key) ? key : Guid.Empty).ToArray();
                 Guid? Key(string name) => Guid.TryParse(fields[name], out var key) ? key : null;
+                var category=action==OrderAfterSaleAction.Resolve && parsed==OrderAfterSaleRole.Reviewer
+                    ? (await store.ReadAfterSaleAsync(shop,order,parsed)).Category : null;
                 var command = OrderAfterSale.Command(shop, order, parsed, action, fields["text"], request, Key("photo"),
-                    Keys("retain"), fields["checkedPhotos"] == "yes" ? Keys("checkedTransfer") : [], Key("refund"));
+                    Keys("retain"), fields["checkedPhotos"] == "yes" ? Keys("checkedTransfer") : [], Key("refund"), category);
                 await store.WriteAfterSaleAsync(command);
                 return Results.Redirect(page);
             }

@@ -9,7 +9,7 @@ namespace eShop.PlatformAdmin.API;
 internal sealed record DocumentDelivery(Guid DeliveryKey,Guid LineKey,int Version,string Digest);
 internal sealed record DocumentRevision(Guid DeliveryKey,string Note);
 internal sealed record DocumentLineView(Guid LineKey,string Kind,string Terms,decimal Amount,int RevisionLimit,
-    Guid? DeliveryKey,int? Version,string? Digest,bool RevisionRequested,Guid? AcceptedKey,DateTime? AcceptedAt,string? FinalDisposition);
+    Guid? DeliveryKey,int? Version,string? Digest,bool RevisionRequested,Guid? AcceptedKey,DateTime? AcceptedAt,string? FinalDisposition,int Units);
 internal sealed record DocumentOrderView(Guid OrderKey,Guid QuoteKey,string Category,string State,DateTime DueAt,bool Disputed,DocumentLineView[] Lines);
 internal sealed record DocumentResolution(Guid[] Retain,string Reason);
 internal sealed record DocumentSettlement(decimal EarnedAmount,decimal ApprovedRefund,Guid? RefundKey,DateTime? AppliedAt)
@@ -178,6 +178,9 @@ public sealed partial class HostedShopCommerce
     }
 
     private static async Task<DocumentOrder> ReadDocumentOrderCoreAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid key,CancellationToken ct)=>
+        await FindDocumentOrderAsync(db,tx,key,ct)??throw DocumentMissing();
+
+    private static async Task<DocumentOrder?> FindDocumentOrderAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid key,CancellationToken ct)=>
         await db.QuerySingleOrDefaultAsync<DocumentOrder>(new CommandDefinition("""
             SELECT o.Id,b.QuoteKey,q.RequestKey,r.Category,r.Buyer,r.Worker,b.State,q.DueAt,o.PayableAmount AS Amount,
                 (o.OrderStatus=2 AND o.PaymentStatus=2 AND o.ConfirmedPaidAmount=o.PayableAmount AND o.RefundedAmount=0) AS Paid,
@@ -185,12 +188,12 @@ public sealed partial class HostedShopCommerce
             FROM dbo.DocumentServiceOrder b JOIN dbo.ShopOrder o ON o.Id=b.OrderId
             JOIN dbo.DocumentServiceQuote q ON q.QuoteKey=b.QuoteKey JOIN dbo.DocumentServiceRequest r ON r.RequestKey=q.RequestKey
             WHERE o.ShopOrderKey=@key
-            """,new{key},tx,cancellationToken:ct))??throw DocumentMissing();
+            """,new{key},tx,cancellationToken:ct));
 
     private static async Task<DocumentLineView[]> ReadDocumentLinesAsync(NpgsqlConnection db,NpgsqlTransaction tx,long id,CancellationToken ct)=>
         (await db.QueryAsync<DocumentLineView>(new CommandDefinition("""
             SELECT l.LineKey,l.Kind,l.Terms,l.Amount,l.RevisionLimit,s.CurrentKey AS DeliveryKey,d.Version,d.Digest,
-                s.RevisionRequested,s.AcceptedKey,s.AcceptedAt,s.FinalDisposition
+                s.RevisionRequested,s.AcceptedKey,s.AcceptedAt,s.FinalDisposition,l.Units
             FROM dbo.DocumentServiceLineState s JOIN dbo.DocumentServiceQuoteLine l ON l.LineKey=s.LineKey
             LEFT JOIN dbo.DocumentServiceDelivery d ON d.DeliveryKey=s.CurrentKey
             WHERE s.OrderId=@id ORDER BY l.Kind

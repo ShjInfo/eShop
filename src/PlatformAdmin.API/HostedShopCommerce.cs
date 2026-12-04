@@ -267,8 +267,10 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
                 EXISTS(SELECT 1 FROM dbo.OccasionOrder b WHERE b.OrderId=o.Id) AS IsOccasion,
                 EXISTS(SELECT 1 FROM dbo.OccasionOrder b JOIN dbo.OccasionQuote q ON q.QuoteKey=b.QuoteKey
                     WHERE b.OrderId=o.Id AND q.ParentItemId IS NOT NULL) AS IsOccasionSupplement,
-                (SELECT q.Category FROM dbo.OccasionOrder b JOIN dbo.OccasionQuote q ON q.QuoteKey=b.QuoteKey
-                 WHERE b.OrderId=o.Id AND q.Category IN ('S20','S21','S23','S24','S26','S27')) AS FulfillmentCategory
+                COALESCE((SELECT q.Category FROM dbo.OccasionOrder b JOIN dbo.OccasionQuote q ON q.QuoteKey=b.QuoteKey
+                 WHERE b.OrderId=o.Id AND q.Category IN ('S20','S21','S23','S24','S26','S27')),
+                (SELECT d.Category FROM dbo.DocumentServiceOrder b JOIN dbo.DocumentServiceQuote q ON q.QuoteKey=b.QuoteKey
+                 JOIN dbo.DocumentServiceRequest d ON d.RequestKey=q.RequestKey WHERE b.OrderId=o.Id AND d.Category='S22')) AS FulfillmentCategory
             FROM dbo.HostedCheckoutRequest r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId
             LEFT JOIN dbo.OnlinePointRedemption p ON p.ShopOrderId=o.Id
             LEFT JOIN dbo.DownloadOrder d ON d.OrderId=o.Id

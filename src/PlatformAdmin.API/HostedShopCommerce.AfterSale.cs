@@ -6,11 +6,17 @@ namespace eShop.PlatformAdmin.API;
 
 public sealed partial class HostedShopCommerce
 {
-    internal async Task<OrderAfterSaleView> ReadOccasionAfterSaleAsync(Guid key, Guid actor, OrderAfterSaleRole role,
-        DateTimeOffset now, CancellationToken ct)
+    internal async Task<OrderAfterSaleView> ReadAfterSaleAsync(Guid key, Guid actor, OrderAfterSaleRole role,
+        DateTimeOffset now, bool includeDocuments, CancellationToken ct)
     {
         await using var db = await OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        if (includeDocuments && await FindDocumentOrderAsync(db,tx,key,ct) is { } document)
+        {
+            var result=await ReadTranscriptAfterSaleAsync(db,tx,key,actor,role,now,document,ct);
+            await tx.CommitAsync(ct);
+            return result;
+        }
         var order = await ReadOccasionOrderCoreAsync(db, tx, key, ct);
         if (!OrderAfterSale.Supports(order.Category) || role == OrderAfterSaleRole.Buyer && order.Buyer != actor)
             throw OccasionMissing();
@@ -96,6 +102,39 @@ public sealed partial class HostedShopCommerce
                 item.CreatedOnUtc, item.PhotoTransferKey)).ToArray() ?? [], photos.ToArray(), lines, reviewNotBefore, delegationReceipt,
             refunds.Select(row=>new AfterSaleRefundReceipt(row.RefundKey,row.Amount,row.AppliedAt)).ToArray(),
             garden && dispute is { Decision: null } && funds.Prepaid>0 && now.UtcDateTime>=order.DueAt);
+    }
+
+    private static async Task<OrderAfterSaleView> ReadTranscriptAfterSaleAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid key,
+        Guid actor,OrderAfterSaleRole role,DateTimeOffset now,DocumentOrder order,CancellationToken ct)
+    {
+        if(order.Category!="S22" || role==OrderAfterSaleRole.Buyer && actor!=order.Buyer) throw DocumentMissing();
+        var dispute=await ReadDisputeViewAsync(db,tx,key,null,ct);
+        if(role!=OrderAfterSaleRole.Buyer && dispute is null) throw DocumentMissing();
+        if(role==OrderAfterSaleRole.Reviewer)
+            await RequireIndependentReviewerAsync(db,tx,await DisputeOrderAsync(db,tx,key,null,ct,lockRow:false),actor,ct);
+        var funds=await db.QuerySingleAsync<(string Number,decimal Paid,decimal Prepaid)>(new CommandDefinition("""
+            SELECT OrderNumber,ConfirmedPaidAmount,PrepaidAmount FROM dbo.ShopOrder WHERE Id=@Id
+            """,new{order.Id},tx,cancellationToken:ct));
+        var allocations=(await db.QueryAsync<(Guid Line,decimal Amount)>(new CommandDefinition("""
+            SELECT ProductKey,NetPaidAllocation FROM dbo.ShopOrderItem WHERE ShopOrderId=@Id
+            """,new{order.Id},tx,cancellationToken:ct))).ToDictionary(row=>row.Line,row=>row.Amount);
+        var segments=(await ReadDocumentLinesAsync(db,tx,order.Id,ct)).Select((line,index)=>new AfterSaleLine(line.LineKey,
+            $"第 {index+1} 批转写（{line.Units} 分钟）",allocations[line.LineKey],line.AcceptedKey.HasValue,
+            line.AcceptedKey.HasValue,line.FinalDisposition=="Retained",line.AcceptedAt,line.AcceptedKey,
+            DeliveryVersion:line.Version,RevisionRequested:line.RevisionRequested)).ToArray();
+        var refund=dispute?.ApprovedRefund is >0 ? await db.QuerySingleOrDefaultAsync<AfterSaleRefundRow>(new CommandDefinition("""
+            SELECT RefundKey,Amount,AppliedAt FROM dbo.DocumentServiceRefund WHERE OrderId=@Id AND DisputeId=@disputeId
+            """,new{order.Id,disputeId=dispute.Id},tx,cancellationToken:ct)) : null;
+        DateTimeOffset? reviewNotBefore=role==OrderAfterSaleRole.Reviewer && dispute is {Decision:null} && funds.Prepaid>0
+            && now.UtcDateTime<order.DueAt ? order.DueAt : null;
+        var canReview=role==OrderAfterSaleRole.Reviewer && dispute is {Decision:null} && reviewNotBefore is null
+            && dispute.Evidence.Any(item=>item.Party=="buyer") && dispute.Evidence.Any(item=>item.Party=="merchant");
+        return new(key,order.Category,funds.Number,funds.Paid,dispute is null or {State:"closed"}?0:funds.Prepaid,
+            dispute?.Id,dispute?.Reason,dispute?.Decision,dispute?.ApprovedRefund,refund?.RefundKey,refund?.AppliedAt,
+            dispute?.State=="closed",role==OrderAfterSaleRole.Buyer && dispute is null && order.Paid && order.State=="InProgress",
+            canReview,role==OrderAfterSaleRole.Reviewer && refund?.AppliedAt is not null && dispute?.State=="awaiting-refund",false,
+            dispute?.Evidence.Select(item=>new AfterSaleEvidence(item.Party,item.Statement,item.CreatedOnUtc,null)).ToArray()??[],[],
+            segments,reviewNotBefore,RefundReceipts:refund is null?[]:[new(refund.RefundKey,refund.Amount,refund.AppliedAt)]);
     }
 
     private static async Task RequireBoardingReviewPhotosAsync(NpgsqlConnection db, NpgsqlTransaction tx, OccasionOrderCore order,

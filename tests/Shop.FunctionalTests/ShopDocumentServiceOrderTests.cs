@@ -19,14 +19,17 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     public Task S22ListingTrialChecksOutAndVerifiesTranscriptBatchesOnThreePlatforms()=>VerifyTradeAsync("S22",0,listingTrial:true);
 
+    [TestMethod]
+    public Task TranscriptS22AfterSaleOnThreePlatforms()=>VerifyTradeAsync("S22",0,fulfillmentUi:true,afterSaleScreens:true);
+
     private async Task VerifyDocumentServiceOrdersAsync(string category,HttpClient api,NpgsqlConnection db,IConfiguration settings,Uri gateway,
         Random random,CleaningTestClock clock,Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,
-        Dictionary<string,RepairBrowserActor>? actors=null)
+        Dictionary<string,RepairBrowserActor>? actors=null,string? afterSaleClockKey=null)
     {
         const string root="/api/hosted-shops/1";
         const string templates=root+"/api/listing-templates";
         var buyer=actors?["customer"].Person??Guid.NewGuid();
-        var worker=Guid.NewGuid();
+        var defaultWorker=Guid.NewGuid();
         var outsider=actors?["other"].Person??Guid.NewGuid();
         var legal=category=="S08";
         var translation=category=="S09";
@@ -35,8 +38,9 @@ public sealed partial class ShopOperationsRouteTests
         int templateVersion=0;
         long revision=0;
         var artifacts=Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS");
-        var listingTrial=actors is not null;
+        var listingTrial=actors is not null && afterSaleClockKey is null;
         var plans=new Dictionary<string,(Guid Quote,Func<Task> Finish)>();
+        var assignedSources=new List<(Guid Worker,string Path)>();
         if(transcript)
         {
             var template=(await Read(HttpMethod.Get,templates,Owner)).Deserialize<ListingEditTemplate[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!
@@ -51,7 +55,18 @@ public sealed partial class ShopOperationsRouteTests
             settings["LocalCommerce:SampleServiceShopId"]="1";
             settings[$"LocalCommerce:SampleServiceDrafts:{category}"]=draftKey.Value.ToString("D");
         }
-        await db.ExecuteAsync("INSERT INTO dbo.ShopStaff(GlobalPersonId,Role) VALUES(@worker,'Viewer')",new{worker});
+        if(afterSaleClockKey is not null)
+        {
+            Assert.IsFalse(string.IsNullOrWhiteSpace(artifacts));
+            var now=clock.GetUtcNow();
+            foreach(var platform in new[]{"web","windows","android"})
+            {
+                clock.Set(now);
+                await Verify(platform,partial:true,12.50m,25m);
+            }
+            return;
+        }
+        await db.ExecuteAsync("INSERT INTO dbo.ShopStaff(GlobalPersonId,Role) VALUES(@defaultWorker,'Viewer')",new{defaultWorker});
         if(actors is not null)
         {
             Assert.IsFalse(string.IsNullOrWhiteSpace(artifacts));
@@ -79,8 +94,8 @@ public sealed partial class ShopOperationsRouteTests
         }
         if(legal)
         {
-            var admission=new{worker,evidenceReference="隔离夹具合同审阅准入",approvedUntil=clock.GetUtcNow().AddDays(3),active=true};
-            var sample=new{requestKey=Guid.NewGuid(),category,worker,scope="未核验人员试单",accessUntil=clock.GetUtcNow().AddHours(2),
+            var admission=new{worker=defaultWorker,evidenceReference="隔离夹具合同审阅准入",approvedUntil=clock.GetUtcNow().AddDays(3),active=true};
+            var sample=new{requestKey=Guid.NewGuid(),category,worker=defaultWorker,scope="未核验人员试单",accessUntil=clock.GetUtcNow().AddHours(2),
                 source=new{format="text/plain",text="隔离测试合同书面材料"}};
             await Expect(HttpMethod.Post,root+"/commerce/document-requests",buyer,HttpStatusCode.Conflict,sample);
             await Expect(HttpMethod.Post,root+"/api/document-providers",Owner,HttpStatusCode.Forbidden,admission);
@@ -91,13 +106,13 @@ public sealed partial class ShopOperationsRouteTests
         if(category=="S10")
         {
             var expires=clock.GetUtcNow().AddMinutes(2);
-            var temporary=new{requestKey=Guid.NewGuid(),category,worker,scope="限时整理档案授权",accessUntil=expires,
+            var temporary=new{requestKey=Guid.NewGuid(),category,worker=defaultWorker,scope="限时整理档案授权",accessUntil=expires,
                 source=new{format="text/plain",text="原材料仅在短时授权内可见"}};
             await Read(HttpMethod.Post,root+"/commerce/document-requests",buyer,temporary);
             var temporarySource=$"{root}/commerce/document-requests/{temporary.requestKey}/source";
-            await Read(HttpMethod.Get,temporarySource,worker);
+            await Read(HttpMethod.Get,temporarySource,defaultWorker);
             clock.Set(expires.AddSeconds(1));
-            await Expect(HttpMethod.Get,temporarySource,worker,HttpStatusCode.NotFound);
+            await Expect(HttpMethod.Get,temporarySource,defaultWorker,HttpStatusCode.NotFound);
             await Read(HttpMethod.Get,temporarySource,buyer);
         }
         await Verify(transcript?"audio-partial":"random",partial:true,primaryPrice:transcript?12.50m:translation?RandomPrice(random,67,221):RandomPrice(random,13500,26950),
@@ -108,7 +123,10 @@ public sealed partial class ShopOperationsRouteTests
         async Task Verify(string variant,bool partial,decimal primaryPrice,decimal secondaryPrice)
         {
             var now=clock.GetUtcNow();
-            var deadline=now.AddMinutes(random.Next(43,138));
+            var deadline=DateTimeOffset.FromUnixTimeMilliseconds(now.AddMinutes(random.Next(43,138)).ToUnixTimeMilliseconds());
+            var worker=afterSaleClockKey is null?defaultWorker:Guid.NewGuid();
+            if(afterSaleClockKey is not null)
+                await db.ExecuteAsync("INSERT INTO dbo.ShopStaff(GlobalPersonId,Role) VALUES(@worker,'Viewer')",new{worker});
             var requestKey=Guid.NewGuid();
             var firstKey=Guid.NewGuid();
             var quoteKey=Guid.NewGuid();
@@ -145,6 +163,21 @@ public sealed partial class ShopOperationsRouteTests
             }
             foreach(var actor in new[]{Owner,Admin,outsider})
                 await ExpectPrivateReadDenied(materialPath,actor);
+            if(afterSaleClockKey is not null)
+            {
+                await ExpectPrivateReadDenied(materialPath,actors!["reviewer"].Person);
+                Assert.AreEqual(sourceDigest,(await Read(HttpMethod.Get,materialPath,buyer)).GetProperty("digest").GetString());
+                foreach(var previous in assignedSources)
+                {
+                    await ExpectPrivateReadDenied(materialPath,previous.Worker);
+                    await ExpectPrivateReadDenied(previous.Path,worker);
+                }
+                assignedSources.Add((worker,materialPath));
+                clock.Set(request.accessUntil.AddSeconds(1));
+                await Expect(HttpMethod.Get,materialPath,worker,HttpStatusCode.NotFound);
+                clock.Set(now);
+                Assert.AreEqual(sourceDigest,(await Read(HttpMethod.Get,materialPath,worker)).GetProperty("digest").GetString());
+            }
             var cipher=await db.QuerySingleAsync<byte[]>("SELECT SourceData FROM dbo.DocumentServiceRequest WHERE RequestKey=@requestKey",
                 new{requestKey});
             Assert.IsFalse(Encoding.UTF8.GetString(cipher).Contains(bodyText,StringComparison.Ordinal));
@@ -236,6 +269,7 @@ public sealed partial class ShopOperationsRouteTests
                 await Expect(HttpMethod.Post,primary+"/deliver",Owner,HttpStatusCode.NotFound,firstDelivery);
                 var delivered=await Read(HttpMethod.Post,primary+"/deliver",worker,firstDelivery);
                 var deliveryKey=delivered.GetProperty("deliveryKey").GetGuid();
+                var acceptedDigest=delivered.GetProperty("digest").GetString();
                 string? revisedKey=null;
                 if(translation || transcript)
                 {
@@ -251,6 +285,7 @@ public sealed partial class ShopOperationsRouteTests
                     var revised=await Read(HttpMethod.Post,primary+"/deliver",worker,firstDelivery with{text=transcript?"00:00–01:00 第二版，已补齐时间点。":"隔离测试译稿第二版，已补全第一节。"});
                     var oldKey=deliveryKey;
                     deliveryKey=revised.GetProperty("deliveryKey").GetGuid();
+                    acceptedDigest=revised.GetProperty("digest").GetString();
                     revisedKey=oldKey.ToString();
                     Assert.AreEqual(2,revised.GetProperty("version").GetInt32());
                     await Expect(HttpMethod.Post,primary+"/revise",buyer,HttpStatusCode.Conflict,revision with{deliveryKey=deliveryKey});
@@ -297,6 +332,68 @@ public sealed partial class ShopOperationsRouteTests
 
                 await Expect(HttpMethod.Post,orderPath+"/settle",buyer,HttpStatusCode.Conflict);
                 await Expect(HttpMethod.Post,secondary+"/deliver",worker,HttpStatusCode.BadRequest,new{format="oral",text="电话口头说明已完成"});
+                if(afterSaleClockKey is not null)
+                {
+                    var originalPayment=await db.QuerySingleAsync<Guid>("""
+                        SELECT p.PaymentKey FROM dbo.OnlineStockPayment p JOIN dbo.ShopOrder o ON o.Id=p.ShopOrderId
+                        WHERE o.ShopOrderKey=@orderKey AND p.Status='Applied'
+                        """,new{orderKey});
+                    await VerifyGatewayRefundAsync(gateway,originalPayment,orderKey,0m);
+                    var output=Path.Combine(artifacts!,variant,"after-sale");
+                    var visits=new[]{new{key=keptKey,share=earned,accepted=true,minutes=1},new{key=otherKey,share=secondaryPrice,accepted=false,minutes=2}};
+                    await RunTimedFulfillmentScreensAsync(api,actors!,category,variant,orderKey,output,new
+                    {
+                        afterSale=true,clockKey=afterSaleClockKey,due=deadline,afterDue=deadline.AddSeconds(1),line=keptKey,missing=otherKey,
+                        visits,proofKey=deliveryKey,sourceKey,sourceRequest=requestKey,sourceDigest,
+                        buyerToken=variant=="web"?actors!["customer"].Token:null,
+                        reviewerToken=variant=="web"?null:actors!["reviewer"].Token
+                    });
+                    var salePath=$"{root}/commerce/orders/{orderKey:D}/dispute/workspace";
+                    var reviewPath=$"{root}/api/order-dispute-review/{orderKey:D}/workspace";
+                    var finalJson=await Read(HttpMethod.Get,salePath,buyer);
+                    var reviewJson=await Read(HttpMethod.Get,reviewPath,Admin);
+                    var options=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+                    var finalView=finalJson.Deserialize<OrderAfterSaleView>(options)!;
+                    var reviewView=reviewJson.Deserialize<OrderAfterSaleView>(options)!;
+                    Assert.IsTrue(finalView.Closed && finalView.RefundedAt.HasValue);
+                    Assert.AreEqual(total,finalView.Paid);
+                    Assert.AreEqual(secondaryPrice,finalView.ApprovedRefund);
+                    Assert.AreEqual(0m,finalView.Frozen);
+                    CollectionAssert.AreEquivalent(new[]{"buyer","merchant"},finalView.Evidence.Select(item=>item.Party).ToArray());
+                    CollectionAssert.AreEqual(new[]{keptKey,otherKey},reviewView.Lines.Select(item=>item.Key).ToArray());
+                    Assert.AreEqual(deliveryKey,reviewView.Lines.Single(item=>item.MustRetain).ProofKey);
+                    Assert.AreEqual(2,reviewView.Lines.Single(item=>item.MustRetain).DeliveryVersion);
+                    foreach(var result in new[]{finalJson,reviewJson})
+                    {
+                        var raw=result.GetRawText();
+                        Assert.IsFalse(raw.Contains(sourceKey.ToString("D")) || raw.Contains(requestKey.ToString("D")) || raw.Contains(sourceDigest!));
+                    }
+                    await ExpectPrivateReadDenied(materialPath,actors!["reviewer"].Person);
+                    await ExpectPrivateReadDenied(deliveredPath,actors["reviewer"].Person);
+                    await ExpectPrivateReadDenied(salePath,outsider);
+                    await Expect(HttpMethod.Get,reviewPath,Owner,HttpStatusCode.Forbidden);
+                    var checks=JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(Path.Combine(output,
+                        variant=="web"?category:Path.Combine(variant,category),"after-sale-checks.json"),Ct));
+                    Assert.AreEqual(secondaryPrice,checks.GetProperty("expiredFreeze").GetDecimal());
+                    Assert.AreEqual(409,checks.GetProperty("expiredSettlementStatus").GetInt32());
+                    Assert.AreEqual(finalView.RefundKey,checks.GetProperty("refundKey").GetGuid());
+                    var funds=await ReadRefundReceipt(finalView.RefundKey!.Value);
+                    Assert.AreEqual(originalPayment,funds.PaymentKey);
+                    Assert.AreEqual(earned,funds.Earned);
+                    Assert.AreEqual(secondaryPrice,funds.Amount);
+                    Assert.AreEqual(0m,funds.Residual);
+                    var refundCount=await db.ExecuteScalarAsync<int>("""
+                        SELECT count(*) FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@orderKey
+                        """,new{orderKey});
+                    Assert.AreEqual(1,refundCount);
+                    await VerifyGatewayRefundAsync(gateway,originalPayment,orderKey,secondaryPrice);
+                    await SaveTranscriptEvidence(variant+"-processing",new{category,draftKey,quoteKey,orderKey,minuteRate=primaryPrice,audioMinutes=3,
+                        acceptedMinutes=1,undeliveredMinutes=2,allocations,acceptedVersion=deliveryKey,acceptedDigest,firstVersion=revisedKey,
+                        source=new{requestKey,sourceKey,sourceDigest,worker,authorizedRead=true,noStore=true,reviewerDenied=true,
+                            revokedDenied=true,expiredDenied=true,otherAccountsDenied=true,crossOrderPairs=assignedSources.Count-1},
+                        final=finalView,review=reviewView,uiChecks=checks,funds,refundCount});
+                    return;
+                }
                 var buyerCase=$"{root}/commerce/orders/{orderKey}/dispute";
                 var caseId=(await Read(HttpMethod.Post,buyerCase,buyer,new{reason="仅收到第一项，第二项约定书面件未交付"})).GetProperty("id").GetGuid();
                 var frozen=transcript?await db.ExecuteScalarAsync<decimal>("SELECT PrepaidAmount FROM dbo.ShopOrder WHERE ShopOrderKey=@orderKey",new{orderKey}):0m;
@@ -335,13 +432,7 @@ public sealed partial class ShopOperationsRouteTests
                 Assert.AreEqual(refundKey,(await Read(HttpMethod.Post,review,Admin,verdict)).GetProperty("refundKey").GetGuid());
                 await wait(async()=>await db.ExecuteScalarAsync<int>(
                     "SELECT count(*)::int FROM dbo.ShopRefund WHERE RefundKey=@refundKey",new{refundKey})==1);
-                var receipt=await db.QuerySingleAsync<ServiceTestPayment>("""
-                    SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
-                        coalesce(a.Amount,0) AS Earned,r.RefundKey,r.Amount,r.FundTransactionId
-                    FROM dbo.ShopOrder o JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
-                    LEFT JOIN dbo.AccountsReceivable a ON a.ShopOrderId=o.Id JOIN dbo.ShopRefund r ON r.ShopOrderId=o.Id
-                    WHERE o.ShopOrderKey=@orderKey AND r.RefundKey=@refundKey
-                    """,new{orderKey,refundKey});
+                var receipt=await ReadRefundReceipt(refundKey);
                 Assert.AreEqual(total,receipt.Paid);
                 Assert.AreEqual(earned,receipt.Earned);
                 Assert.AreEqual(secondaryPrice,receipt.Amount);
@@ -364,6 +455,14 @@ public sealed partial class ShopOperationsRouteTests
                         allocations,firstLine=keptKey,secondLine=otherKey,firstVersion=revisedKey,acceptedVersion=deliveryKey,caseId,receipt,minuteRate=primaryPrice,
                         audioMinutes=3,acceptedMinutes=1,undeliveredMinutes=2,frozen,refunds});
                 }
+
+                Task<ServiceTestPayment> ReadRefundReceipt(Guid key)=>db.QuerySingleAsync<ServiceTestPayment>("""
+                    SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
+                        coalesce(a.Amount,0) AS Earned,r.RefundKey,r.Amount,r.FundTransactionId
+                    FROM dbo.ShopOrder o JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
+                    LEFT JOIN dbo.AccountsReceivable a ON a.ShopOrderId=o.Id JOIN dbo.ShopRefund r ON r.ShopOrderId=o.Id
+                    WHERE o.ShopOrderKey=@orderKey AND r.RefundKey=@key
+                    """,new{orderKey,key});
             }
         }
 

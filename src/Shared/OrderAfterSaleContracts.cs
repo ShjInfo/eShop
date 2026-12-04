@@ -7,10 +7,13 @@ public enum OrderAfterSaleAction { Open, Evidence, Resolve, Close }
 public sealed record AfterSaleEvidence(string Party, string Statement, DateTimeOffset CreatedOnUtc, Guid? PhotoTransferKey);
 public sealed record AfterSalePhoto(Guid TransferKey, string Label, Guid? LineKey = null);
 public sealed record AfterSaleLine(Guid Key, string Label, decimal Allocation, bool Accepted, bool CanRetain, bool MustRetain,
-    DateTimeOffset? AcceptedAt = null, Guid? ProofKey = null, DateTimeOffset? AppointmentAt = null)
+    DateTimeOffset? AcceptedAt = null, Guid? ProofKey = null, DateTimeOffset? AppointmentAt = null, int? DeliveryVersion = null,
+    bool RevisionRequested = false)
 {
+    public string DeliveryStatus => Accepted ? "已验收" : RevisionRequested ? "待返工"
+        : CanRetain || DeliveryVersion.HasValue ? "待验收" : "未履约";
     public string? AcceptanceRecord => AcceptedAt is { } time && ProofKey is { } proof
-        ? $"客户验收于 {time.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间） · 履约凭据 {proof:D}"
+        ? $"客户验收于 {time.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间）{(DeliveryVersion is { } version ? $" · 第 {version} 版" : "")} · 履约凭据 {proof:D}"
         : null;
     public string? AppointmentRecord => AppointmentAt is { } time
         ? $"预约 {time.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间）" : null;
@@ -38,7 +41,7 @@ public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string O
 
 public static class OrderAfterSale
 {
-    public static bool Supports(string? category) => category is "S20" or "S21" or "S23" or "S24" or "S26" or "S27";
+    public static bool Supports(string? category) => category is "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27";
     public static string RolePath(OrderAfterSaleRole role) => role.ToString().ToLowerInvariant();
 
     private static string OrderPath(int shop, Guid order, OrderAfterSaleRole role) => role switch
@@ -61,7 +64,7 @@ public static class OrderAfterSale
 
     public static (string Path, JsonObject Body) Command(int shop, Guid order, OrderAfterSaleRole role,
         OrderAfterSaleAction action, string? text, Guid requestId, Guid? photo = null,
-        Guid[]? retain = null, Guid[]? checkedTransfers = null, Guid? refundKey = null)
+        Guid[]? retain = null, Guid[]? checkedTransfers = null, Guid? refundKey = null, string? category = null)
     {
         var path = OrderPath(shop, order, role);
         return action switch
@@ -69,6 +72,8 @@ public static class OrderAfterSale
             OrderAfterSaleAction.Open when role == OrderAfterSaleRole.Buyer => (path, new() { ["reason"] = text }),
             OrderAfterSaleAction.Evidence when role != OrderAfterSaleRole.Reviewer => ($"{path}/evidence",
                 new() { ["requestId"] = requestId, ["statement"] = text, ["photoTransferKey"] = photo?.ToString("D") }),
+            OrderAfterSaleAction.Resolve when role == OrderAfterSaleRole.Reviewer && category == "S22" =>
+                ($"api/hosted-shops/{shop}/api/document-review/{order:D}/resolve", new() { ["retain"] = Keys(retain), ["reason"] = text }),
             OrderAfterSaleAction.Resolve when role == OrderAfterSaleRole.Reviewer => ($"api/hosted-shops/{shop}/api/occasion-review/{order:D}/resolve",
                 new() { ["retain"] = Keys(retain), ["reason"] = text, ["checkedTransfers"] = Keys(checkedTransfers) }),
             OrderAfterSaleAction.Close when role == OrderAfterSaleRole.Reviewer => ($"{path}/refund",

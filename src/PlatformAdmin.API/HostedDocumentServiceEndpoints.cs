@@ -78,10 +78,13 @@ internal static class HostedDocumentServiceEndpoints
         review.MapGet("",async(Guid orderKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
             await ReviewerAsync(c,repo,ct) is {} reviewer
                 ? Results.Ok(await Shop(c).ReadDocumentOrderAsync(orderKey,reviewer,true,ct)) : Results.Forbid());
-        review.MapPost("",async(Guid orderKey,DocumentResolution input,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
-            await ReviewerAsync(c,repo,ct) is {} reviewer
-                ? Results.Ok(await Shop(c).ResolveDocumentsAsync(orderKey,reviewer,input,Now(c),RequireGateway(c),ct)) : Results.Forbid());
+        review.MapPost("",ResolveAsync);
+        review.MapPost("/resolve",ResolveAsync);
     }
+
+    private static async Task<IResult> ResolveAsync(Guid orderKey,DocumentResolution input,HttpContext c,
+        PlatformAdminRepository repo,CancellationToken ct)=>await ReviewerAsync(c,repo,ct) is {} reviewer
+            ? Results.Ok(await Shop(c).ResolveDocumentsAsync(orderKey,reviewer,input,Now(c),RequireGateway(c),ct)) : Results.Forbid();
 
     private static RouteGroupBuilder Group(RouteGroupBuilder parent,string prefix,bool history=false)=>parent.MapGroup(prefix)
         .WithMetadata(new HostedCustomerOperation(history)).AddEndpointFilter((call,next)=>
