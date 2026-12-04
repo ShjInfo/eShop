@@ -27,6 +27,12 @@ public sealed partial class HostedShopCommerce
         var draft=await ReadSampleServiceDraftAsync(db,tx,draftKey,category,ct);
         if(IsPreparedFood(category) && quoteKey is null && pickup is not null)
             return HotDishOffer(category,draftKey,draft,pickup.Value);
+        if(category=="S29" && quoteKey is null)
+        {
+            var offer=SampleOffer(draft,category,null);
+            var laundryTerms=$"{draft.Fields["scope"]}\n收衣：{draft.Fields["handover"]}\n交还验收：{draft.Fields["delivery"]}";
+            return new(draftKey,offer.Title,offer.Revision,offer.Price,laundryTerms,null,null,offer.MaxUnits);
+        }
         if(category=="S22" && quoteKey is {} documentQuote)
             return await ReadTranscriptListingOfferAsync(db,tx,draftKey,draft.Title,documentQuote,buyer,ct);
         if(category is not ("S19" or "S20" or "S21" or "S23" or "S24" or "S26" or "S27") || quoteKey is not {} key || !await db.ExecuteScalarAsync<bool>(new CommandDefinition("""

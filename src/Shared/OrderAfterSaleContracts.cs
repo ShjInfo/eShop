@@ -7,9 +7,14 @@ public enum OrderAfterSaleAction { Open, Evidence, Resolve, Close, Refuse, Confi
 public sealed record AfterSaleEvidence(string Party, string Statement, DateTimeOffset CreatedOnUtc, Guid? PhotoTransferKey);
 public sealed record AfterSalePhoto(Guid TransferKey, string Label, Guid? LineKey = null);
 public sealed record AfterSaleMeasurement(int Ordered, int Reported, string Unit);
+public sealed record AfterSaleLaundryHandoff(Guid Key,string Label,string Condition, bool Confirmed)
+{
+    public string Record => $"收衣吊牌 {Label} · {(Confirmed?"客户已确认":"待客户确认")}\n原状 {Condition}\n收衣凭据 {Key:D}";
+}
 public sealed record AfterSaleLine(Guid Key, string Label, decimal Allocation, bool Accepted, bool CanRetain, bool MustRetain,
     DateTimeOffset? AcceptedAt = null, Guid? ProofKey = null, DateTimeOffset? AppointmentAt = null, int? DeliveryVersion = null,
-    bool RevisionRequested = false, AfterSaleMeasurement? Measurement = null, bool IsPickup = false)
+    bool RevisionRequested = false, AfterSaleMeasurement? Measurement = null, bool IsPickup = false,
+    AfterSaleLaundryHandoff? LaundryHandoff = null)
 {
     public string? MeasurementRecord
     {
@@ -34,7 +39,7 @@ public sealed record AfterSaleLine(Guid Key, string Label, decimal Allocation, b
     public string? AppointmentRecord => AppointmentAt is { } time
         ? $"预约 {time.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间）" : null;
 }
-public sealed record AfterSaleRefundReceipt(Guid RefundKey, decimal Amount, DateTimeOffset? AppliedAt);
+public sealed record AfterSaleRefundReceipt(Guid RefundKey, decimal Amount, DateTimeOffset? AppliedAt, bool IsSupplement = false);
 public sealed record AfterSaleFoodHandoff(string OrderedPackaging, string? ActualPackaging, DateTimeOffset? RefusedAt, Guid? RefusalKey,
     int? OrderedPieces = null, int? OfferedPieces = null, int? PickedUpPieces = null, Guid? ShortPickupKey = null)
 {
@@ -52,7 +57,8 @@ public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string O
     bool Closed, bool CanOpen, bool CanResolve, bool CanClose, bool RequiresPhotoReview,
     AfterSaleEvidence[] Evidence, AfterSalePhoto[] Photos, AfterSaleLine[] Lines, DateTimeOffset? ReviewNotBefore = null,
     bool? HasVerifiedDelegationReceipt = null, AfterSaleRefundReceipt[]? RefundReceipts = null,
-    bool ExpiredGardenDispute = false, AfterSaleFoodHandoff? FoodHandoff = null, decimal CleaningSupplementPaid = 0m)
+    bool ExpiredGardenDispute = false, AfterSaleFoodHandoff? FoodHandoff = null, decimal CleaningSupplementPaid = 0m,
+    decimal LaundrySupplementPaid = 0m, decimal LaundrySupplementFrozen = 0m)
 {
     public string? DelegationReceiptStatus => HasVerifiedDelegationReceipt switch
     {
@@ -68,7 +74,7 @@ public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string O
 
 public static class OrderAfterSale
 {
-    public static bool Supports(string? category) => category is "G08" or "G09" or "G10" or "G11" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27";
+    public static bool Supports(string? category) => category is "G08" or "G09" or "G10" or "G11" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27" or "S29";
     public static string RolePath(OrderAfterSaleRole role) => role.ToString().ToLowerInvariant();
 
     private static string OrderPath(int shop, Guid order, OrderAfterSaleRole role) => role switch

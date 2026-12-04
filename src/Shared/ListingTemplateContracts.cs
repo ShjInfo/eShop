@@ -22,7 +22,7 @@ public sealed record ListingEditDraftSummary(Guid DraftKey,string TemplateCode,s
 public sealed record ListingEditDraftPage(ListingEditDraftSummary[] Items,int Page,bool HasMore);
 
 public sealed record ListingTrialOffer(Guid DraftKey,string Title,long Revision,decimal Total,string Terms,
-    DateTimeOffset? PickupAt,Guid? QuoteKey);
+    DateTimeOffset? PickupAt,Guid? QuoteKey,int MaxQuantity=1);
 public sealed record ListingTrialCheckout(Guid RequestId,long ExpectedRevision,decimal ExpectedTotal,int Quantity=1);
 public sealed record ListingTrialOrder(Guid RequestId,decimal Total);
 

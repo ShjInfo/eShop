@@ -17,25 +17,25 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod] public Task SpecialtyCleaningS19RefundsTheMissingArea()=>VerifyTradeAsync("S19",0,cleaningUnit:"区域");
     [TestMethod] public Task LaundryS29KeepsItemHandoffsAndRefundsTheMissingItem()=>VerifyTradeAsync("S29",0);
     [TestMethod] public Task LaundryS29RefundsPaidSupplementForTheMissingItem()=>VerifyTradeAsync("S29",0,sampleRefundSupplement:true);
+    [TestMethod] public Task LaundryS29ShortReturnAfterSaleOnThreePlatforms()=>
+        VerifyTradeAsync("S29",0,fulfillmentUi:true,afterSaleScreens:true);
+    [TestMethod] public Task LaundryS29SplitRefundAfterSaleOnThreePlatforms()=>
+        VerifyTradeAsync("S29",0,fulfillmentUi:true,afterSaleScreens:true,sampleRefundSupplement:true);
     [TestMethod] public Task DesignS30RefundsUndeliveredSourceFiles()=>VerifyTradeAsync("S30",0);
     [TestMethod] public Task CateringS31RefundsOnlyMissingPortions()=>VerifyTradeAsync("S31",0);
     [TestMethod] public Task PetS32ReservesItsSlotAndRefundsUnperformedCare()=>VerifyTradeAsync("S32",0);
 
     private async Task VerifySampleServiceAsync(string category,HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool sampleRefundSupplement,string? cleaningUnit)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool sampleRefundSupplement,string? cleaningUnit,string? afterSaleClockKey)
     {
         const string root="/api/hosted-shops/1";
         const string listing=root+"/api/listing-templates";
-        var buyer=actors["customer"].Person;
-        var other=actors["other"].Person;
-        var start=clock.GetUtcNow().AddHours(1);
-        var due=start.AddHours(3);
         var draftKey=Guid.NewGuid();
         var artifacts=Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS");
         var template=(await Read(HttpMethod.Get,listing,Owner)).Deserialize<ListingEditTemplate[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!
             .Single(t=>t.Code==category);
-        var laundryBrowser=category=="S29" && !sampleRefundSupplement &&
+        var laundryBrowser=category=="S29" && afterSaleClockKey is null && !sampleRefundSupplement &&
             !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_WEB_DLL"));
         if(laundryBrowser)
         {
@@ -77,9 +77,67 @@ public sealed partial class ShopOperationsRouteTests
         }
         settings["LocalCommerce:SampleServiceShopId"]="1";
         settings[$"LocalCommerce:SampleServiceDrafts:{category}"]=draftKey.ToString("D");
-        settings["LocalCommerce:SampleServicePetSlot"]=start.ToString("O");
+        settings["LocalCommerce:SampleServicePetSlot"]=clock.GetUtcNow().AddHours(1).ToString("O");
+        if(afterSaleClockKey is null) await WalkOrderAsync(null,null);
+        else
+        {
+            var options=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            var galleryPath=$"{listing}/galleries/draft/{draftKey:D}";
+            var gallery=(await Read(HttpMethod.Get,galleryPath,Owner)).Deserialize<ListingGallery>(options)!;
+            var chosen=gallery.Samples.Single().ImageKey;
+            if(!gallery.Images.Any(image=>image.ImageKey==chosen))
+                gallery=(await Read(HttpMethod.Post,$"{galleryPath}/samples/{chosen}?revision={gallery.Revision}",Owner))
+                    .Deserialize<ListingGallery>(options)!;
+            await Read(HttpMethod.Put,galleryPath,Owner,new SaveListingGallery(gallery.Revision,
+                gallery.Images.Select(image=>image.ImageKey).ToArray(),chosen));
+            var draft=(await Read(HttpMethod.Get,$"{listing}/drafts/{draftKey:D}",Owner)).Deserialize<ListingEditDraft>(options)!;
+            using var imageResponse=await SendAsync(api,HttpMethod.Get,$"{galleryPath}/{chosen}",Owner);
+            imageResponse.EnsureSuccessStatusCode();
+            var cover=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(await imageResponse.Content.ReadAsByteArrayAsync(Ct)));
+            var initialTime=clock.GetUtcNow();
+            await RunCommerceBrowserAsync(api,actors,"listing-trial-checkout-live.cjs",new()
+            {
+                ["LISTING_TRIAL_CASE"]=JsonSerializer.Serialize(new{code=category,draftKey,draft.Revision,total=57m,cover,quantity=2},options)
+            },listingWorkspace:true);
+            await File.WriteAllTextAsync(Path.Combine(artifacts!,"web-receipts.json"),JsonSerializer.Serialize(new[]{
+                new{code=category,draftKey,draft.TemplateVersion,second=chosen,quantity=2,trial=new{windows=(Guid?)null,android=(Guid?)null}}
+            },options),Ct);
+            await RunSampleNativeAsync(api,actors["merchant"].Token,actors["customer"].Token,"windows,android");
+            var orderKeys=new HashSet<Guid>();
+            foreach(var platform in new[]{"web","windows","android"})
+            {
+                var receiptPath=platform=="web"?Path.Combine(artifacts!,platform,"order.json"):
+                    Path.Combine(artifacts!,platform,category,"order.json");
+                using var receipt=JsonDocument.Parse(await File.ReadAllTextAsync(receiptPath,Ct));
+                var key=receipt.RootElement.GetProperty("orderKey").GetGuid();
+                Assert.IsTrue(orderKeys.Add(key));
+                Assert.AreEqual(57m,receipt.RootElement.GetProperty("total").GetDecimal());
+                Assert.AreEqual(draftKey,receipt.RootElement.GetProperty("draftKey").GetGuid());
+                clock.Set(initialTime);
+                await WalkOrderAsync(platform,key);
+            }
+        }
+
+        Task WalkOrderAsync(string? platform,Guid? fromClient)=>VerifySampleOrderAsync(category,api,db,gateway,actors,
+            settings,clock,pay,wait,sampleRefundSupplement,cleaningUnit,afterSaleClockKey,draftKey,template.Example,
+            artifacts,laundryBrowser,platform,fromClient);
+
+        Task<JsonElement> Read(HttpMethod method,string url,Guid person,object? data=null) =>
+            ReadSampleResponseAsync(api,method,url,person,data);
+    }
+
+    private async Task VerifySampleOrderAsync(string category,HttpClient api,NpgsqlConnection db,Uri gateway,
+        Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool sampleRefundSupplement,string? cleaningUnit,
+        string? afterSaleClockKey,Guid draftKey,string title,string? artifacts,bool laundryBrowser,string? platform,Guid? fromClient)
+    {
+        const string root="/api/hosted-shops/1";
+        var buyer=actors["customer"].Person;
+        var other=actors["other"].Person;
         var direct=$"{root}/commerce/sample-services/{category}/{draftKey:D}";
-        var orderKey=Guid.NewGuid();
+        var start=clock.GetUtcNow().AddHours(1);
+        var due=start.AddHours(3);
+        var orderKey=fromClient??Guid.NewGuid();
         decimal total;
         JsonElement checkout;
         Guid? quoteKey=null;
@@ -108,9 +166,14 @@ public sealed partial class ShopOperationsRouteTests
                 orderKey=browserOrder.RootElement.GetProperty("orderKey").GetGuid();
                 request=request with{requestId=orderKey};
             }
-            checkout=await Read(HttpMethod.Post,direct+"/checkout",buyer,request);
-            var replay=await Read(HttpMethod.Post,direct+"/checkout",buyer,request);
-            Assert.AreEqual(orderKey,replay.GetProperty("requestId").GetGuid());
+            if(fromClient.HasValue)
+                checkout=await Read(HttpMethod.Post,$"{root}/commerce/payment/{orderKey:D}",buyer);
+            else
+            {
+                checkout=await Read(HttpMethod.Post,direct+"/checkout",buyer,request);
+                var replay=await Read(HttpMethod.Post,direct+"/checkout",buyer,request);
+                Assert.AreEqual(orderKey,replay.GetProperty("requestId").GetGuid());
+            }
             if(category=="S32") await Expect(HttpMethod.Post,direct+"/checkout",other,HttpStatusCode.Conflict,request with{requestId=Guid.NewGuid()});
             if(category=="S29") { start=clock.GetUtcNow().AddMinutes(30); due=start.AddDays(2); }
             else due=start.AddHours(1);
@@ -131,7 +194,7 @@ public sealed partial class ShopOperationsRouteTests
                     QuoteLine("MealBatch","第二批 14 份鸡腿饭，分批签收",14,24,start.AddMinutes(5))}
             };
             total=lines.Sum(l=>l.Units*l.UnitPrice);
-            var quoteInput=new{quoteKey,category,buyer,title=template.Example,location=requestLocation,dueAt=due,lines,draftKey};
+            var quoteInput=new{quoteKey,category,buyer,title,location=requestLocation,dueAt=due,lines,draftKey};
             var quotePath=$"{root}/api/occasion/quotes";
             if(category=="S19")
             {
@@ -161,7 +224,9 @@ public sealed partial class ShopOperationsRouteTests
             checkout=await Read(HttpMethod.Post,Quote(quoteKey.Value)+"/checkout",buyer,request);
         }
         Assert.AreEqual(total,checkout.GetProperty("total").GetDecimal());
-        var linesView=(await Read(HttpMethod.Get,Order(orderKey),buyer)).GetProperty("lines");
+        var orderView=await Read(HttpMethod.Get,Order(orderKey),buyer);
+        if(platform is not null) due=orderView.GetProperty("dueAt").GetDateTimeOffset();
+        var linesView=orderView.GetProperty("lines");
         var keys=linesView.EnumerateArray().Select(line=>line.GetProperty("lineKey").GetGuid()).ToArray();
         var early=new{key=Guid.NewGuid(),label=$"{category}-EARLY",note="未付款前尝试登记交接"};
         await Expect(HttpMethod.Post,Seller(keys[0])+"/handoff",Owner,HttpStatusCode.Conflict,early);
@@ -170,6 +235,7 @@ public sealed partial class ShopOperationsRouteTests
         clock.Set(start.AddMinutes(4));
 
         var handoffs=new List<object>();
+        var laundryIntake=new Dictionary<Guid,JsonElement>();
         var retained=new List<Guid>();
         Guid? supplementOrder=null;
         Guid? supplementQuote=null;
@@ -254,6 +320,73 @@ public sealed partial class ShopOperationsRouteTests
         var reviewPath=$"{root}/api/occasion-review/{orderKey:D}";
         var reviewHandoff=$"{reviewPath}/lines/{keys[0]:D}/handoff";
         await Expect(HttpMethod.Get,reviewHandoff,Admin,HttpStatusCode.NotFound);
+        if(platform is not null)
+        {
+            var supplementKey=supplementOrder!.Value;
+            var heldBefore=await PaymentAsync(orderKey);
+            var extraBefore=await PaymentAsync(supplementKey);
+            var extraFrozen=sampleRefundSupplement?6.50m:0m;
+            Assert.AreEqual(expected,heldBefore.Residual);
+            Assert.AreEqual(extraFrozen,extraBefore.Residual);
+            await VerifyGatewayRefundAsync(gateway,heldBefore.PaymentKey,orderKey,0m);
+            await VerifyGatewayRefundAsync(gateway,extraBefore.PaymentKey,supplementKey,0m);
+            var output=Path.Combine(artifacts!,platform,"after-sale");
+            var visits=keys.Select(key=>new{key,share=28.50m,accepted=retained.Contains(key),
+                handoff=laundryIntake[key].GetProperty("handoffKey").GetGuid(),
+                label=laundryIntake[key].GetProperty("label").GetString(),
+                condition=laundryIntake[key].GetProperty("conditionNote").GetString()}).ToArray();
+            await RunTimedFulfillmentScreensAsync(api,actors,category,platform,orderKey,output,new
+            {
+                afterSale=true,clockKey=afterSaleClockKey,due,afterDue=due.AddSeconds(1),visits,retained,
+                amount=expected+extraFrozen,extraFrozen,total=total+supplementPrice,line=keys[0],
+                buyerToken=platform=="web"?actors["customer"].Token:null,reviewerToken=actors["reviewer"].Token
+            });
+            var json=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            var final=(await Read(HttpMethod.Get,disputePath+"/workspace",buyer)).Deserialize<OrderAfterSaleView>(json)!;
+            var reviewed=(await Read(HttpMethod.Get,reviewPath.Replace("occasion-review","order-dispute-review")+"/workspace",Admin))
+                .Deserialize<OrderAfterSaleView>(json)!;
+            await Expect(HttpMethod.Get,disputePath+"/workspace",other,HttpStatusCode.NotFound);
+            await Expect(HttpMethod.Get,reviewPath.Replace("occasion-review","order-dispute-review")+"/workspace",Owner,HttpStatusCode.Forbidden);
+            Assert.IsTrue(final.Closed && final.RefundedAt.HasValue);
+            Assert.AreEqual(0m,final.Frozen);
+            Assert.AreEqual(total+supplementPrice,final.Paid);
+            Assert.AreEqual(expected+extraFrozen,final.ApprovedRefund);
+            CollectionAssert.AreEquivalent(new[]{"buyer","merchant"},final.Evidence.Select(e=>e.Party).ToArray());
+            CollectionAssert.AreEqual(retained.ToArray(),reviewed.Lines.Where(line=>line.MustRetain).Select(line=>line.Key).ToArray());
+            Assert.AreEqual(first.GetProperty("handoffKey").GetGuid(),
+                (await Read(HttpMethod.Get,reviewHandoff,Admin)).GetProperty("handoffKey").GetGuid());
+            var checks=JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(Path.Combine(output,
+                platform=="web"?category:Path.Combine(platform,category),"after-sale-checks.json"),Ct));
+            Assert.AreEqual(expected+extraFrozen,checks.GetProperty("expiredFreeze").GetDecimal());
+            Assert.AreEqual(409,checks.GetProperty("expiredSettlementStatus").GetInt32());
+            var main=await PaymentAsync(orderKey);
+            var additional=await PaymentAsync(supplementKey);
+            Assert.AreEqual(total,main.Paid);
+            Assert.AreEqual(total-expected,main.Earned);
+            Assert.AreEqual(expected,main.Amount);
+            Assert.AreEqual(0m,main.Residual);
+            Assert.AreEqual(supplementPrice,additional.Paid);
+            Assert.AreEqual(supplementPrice-extraFrozen,additional.Earned);
+            Assert.AreEqual(extraFrozen,additional.Amount??0m);
+            Assert.AreEqual(0m,additional.Residual);
+            Assert.AreEqual(main.RefundKey,checks.GetProperty("refundKey").GetGuid());
+            var receipts=final.RefundReceipts!;
+            Assert.HasCount(sampleRefundSupplement?2:1,receipts);
+            Assert.AreEqual(main.RefundKey,receipts.Single(r=>!r.IsSupplement).RefundKey);
+            if(sampleRefundSupplement)
+            {
+                Assert.AreEqual(additional.RefundKey,receipts.Single(r=>r.IsSupplement).RefundKey);
+                Assert.AreEqual(additional.RefundKey,checks.GetProperty("extraRefundKey").GetGuid());
+            }
+            await VerifyGatewayRefundAsync(gateway,main.PaymentKey,orderKey,expected);
+            await VerifyGatewayRefundAsync(gateway,additional.PaymentKey,supplementKey,extraFrozen);
+            await File.WriteAllTextAsync(Path.Combine(artifacts!,$"{platform}-processing.json"),JsonSerializer.Serialize(new
+            {
+                category,draftKey,orderKey,supplementOrder,sampleRefundSupplement,visits,retained,handOffs=handoffs,
+                funds=main,supplementFunds=additional,final,review=reviewed,uiChecks=checks
+            },new JsonSerializerOptions{WriteIndented=true}),Ct);
+            return;
+        }
         var dispute=await Read(HttpMethod.Post,disputePath,buyer,new{reason="按本单已核对的原件或明细处理缺失交付。"});
         Assert.AreEqual(first.GetProperty("handoffKey").GetGuid(),
             (await Read(HttpMethod.Get,reviewHandoff,Admin)).GetProperty("handoffKey").GetGuid());
@@ -361,6 +494,7 @@ public sealed partial class ShopOperationsRouteTests
             var confirmed=await Read(HttpMethod.Get,Order(orderKey)+$"/lines/{line:D}/handoff",buyer);
             Assert.AreEqual(JsonValueKind.String,confirmed.GetProperty("confirmedAt").ValueKind);
             handoffs.Add(new{line,record=confirmed});
+            if(platform is not null) laundryIntake.Add(line,confirmed);
             return confirmed;
         }
 
@@ -392,20 +526,23 @@ public sealed partial class ShopOperationsRouteTests
         static string Quote(Guid key)=>$"/api/hosted-shops/1/commerce/occasion-quotes/{key:D}";
         static string Order(Guid key)=>$"/api/hosted-shops/1/commerce/occasion-orders/{key:D}";
 
-        async Task<JsonElement> Read(HttpMethod method,string url,Guid person,object? data=null)
-        {
-            using var response=await SendAsync(api,method,url,person,data);
-            var body=await response.Content.ReadAsStringAsync(Ct);
-            Assert.AreEqual(HttpStatusCode.OK,response.StatusCode,$"{method} {url} {body}");
-            using var doc=JsonDocument.Parse(body);
-            return doc.RootElement.Clone();
-        }
+        Task<JsonElement> Read(HttpMethod method,string url,Guid person,object? data=null) =>
+            ReadSampleResponseAsync(api,method,url,person,data);
 
         async Task Expect(HttpMethod method,string url,Guid person,HttpStatusCode status,object? data=null)
         {
             using var response=await SendAsync(api,method,url,person,data);
             Assert.AreEqual(status,response.StatusCode,$"{method} {url} {await response.Content.ReadAsStringAsync(Ct)}");
         }
+    }
+
+    private async Task<JsonElement> ReadSampleResponseAsync(HttpClient api,HttpMethod method,string url,Guid person,object? data)
+    {
+        using var response=await SendAsync(api,method,url,person,data);
+        var body=await response.Content.ReadAsStringAsync(Ct);
+        Assert.AreEqual(HttpStatusCode.OK,response.StatusCode,$"{method} {url} {body}");
+        using var doc=JsonDocument.Parse(body);
+        return doc.RootElement.Clone();
     }
 
     private async Task RunSampleNativeAsync(HttpClient api,string token,string? customerToken=null,string? platforms=null)

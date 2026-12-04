@@ -70,14 +70,14 @@ async function run() {
             await page.getByText('前 11 个各 ¥1.66，第 12 个 ¥1.73',{exact:false}).waitFor();
         }
         if(trial.quantity>1) {
-            await page.getByLabel('购买盘数').fill(String(trial.quantity));
+            await page.getByLabel(trial.code==='S29'?'购买件数':'购买盘数').fill(String(trial.quantity));
             await page.getByRole('button',{name:'核对数量和总价'}).click();
-            await page.getByText(`购买 ${trial.quantity} 盘 · 应付 ¥${trial.total.toFixed(2)}`,{exact:true}).waitFor();
+            await page.getByText(`购买 ${trial.quantity} ${trial.code==='S29'?'件':'盘'} · 应付 ¥${trial.total.toFixed(2)}`,{exact:true}).waitFor();
             assert.equal(await digest(page,'.trial-main'),saved);
         }
         await page.screenshot({path:path.join(output,'03-detail.png'),fullPage:true});
         if(trial.quote) await page.getByRole('button',{name:trial.code==='S21'?'确认报价并授权照护':'确认本单报价',exact:true}).click();
-        await page.getByRole('button',{name:trial.quote?'按报价下单':'确认自取下单',exact:true}).click();
+        await page.getByRole('button',{name:trial.quote?'按报价下单':trial.code==='S29'?'确认洗护下单':'确认自取下单',exact:true}).click();
         const orderKey=await page.locator('#trial-order').innerText({timeout:12000});
         assert.match(orderKey,/^[0-9a-f-]{36}$/);
         await page.getByRole('link',{name:'打开模拟收银台'}).waitFor();

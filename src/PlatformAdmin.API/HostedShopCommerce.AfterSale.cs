@@ -34,9 +34,12 @@ public sealed partial class HostedShopCommerce
             """, new { order.Id, order.QuoteKey }, tx, cancellationToken: ct));
         if (funds.IsSupplement) throw OccasionMissing();
         var cleaning=order.Category=="S19";
+        var laundry=order.Category=="S29";
         var cleaningSupplementPaid=0m;
+        var laundrySupplementPaid=0m;
+        var laundrySupplementFrozen=0m;
         bool? delegationReceipt = order.Category=="S20" ? await HasDelegationSettlementReceiptAsync(db,tx,order,ct) : null;
-        if (delegationReceipt.HasValue || cleaning)
+        if (delegationReceipt.HasValue || cleaning || laundry)
         {
             var extras = await db.QuerySingleAsync<(decimal Paid, decimal Prepaid)>(new CommandDefinition("""
                 SELECT coalesce(sum(o.ConfirmedPaidAmount),0),coalesce(sum(o.PrepaidAmount),0)
@@ -46,10 +49,15 @@ public sealed partial class HostedShopCommerce
                 """,new{order.Id},tx,cancellationToken:ct));
             funds=funds with { Paid=funds.Paid+extras.Paid,Prepaid=funds.Prepaid+extras.Prepaid };
             if(cleaning) cleaningSupplementPaid=extras.Paid;
+            if(laundry)
+            {
+                laundrySupplementPaid=extras.Paid;
+                if(dispute is not null and not { State:"closed" }) laundrySupplementFrozen=extras.Prepaid;
+            }
         }
         var refunds = dispute?.ApprovedRefund is >0
             ? (await db.QueryAsync<AfterSaleRefundRow>(new CommandDefinition("""
-                SELECT RefundKey,Amount,AppliedAt FROM dbo.OccasionRefund WHERE DisputeId=@Id
+                SELECT RefundKey,Amount,AppliedAt,(OrderId<>@orderId) AS IsSupplement FROM dbo.OccasionRefund WHERE DisputeId=@Id
                 ORDER BY (OrderId<>@orderId),OrderId
                 """,new{dispute.Id,orderId=order.Id},tx,cancellationToken:ct))).ToArray() : [];
         var refundKey=dispute?.RefundKey ?? refunds.FirstOrDefault()?.RefundKey;
@@ -73,7 +81,7 @@ public sealed partial class HostedShopCommerce
         var scheduledVisits=garden || order.Category=="S26";
         AfterSaleFoodHandoff? foodHandoff=null;
         var verifiedFoodDispute=false;
-        if (role == OrderAfterSaleRole.Reviewer || scheduledVisits || cleaning || pickup)
+        if (role == OrderAfterSaleRole.Reviewer || scheduledVisits || cleaning || laundry || pickup)
         {
             if (inspection) photos.AddRange(await ReadInspectionReviewPhotosAsync(db,tx,order.Id,ct));
             var posted = boarding ? await ReadPostedBoardingItemsAsync(db, tx, order.Id, ct) : [];
@@ -84,6 +92,12 @@ public sealed partial class HostedShopCommerce
                 SELECT LineKey FROM dbo.OccasionQuoteLine WHERE QuoteKey=@QuoteKey ORDER BY StartsAt,LineKey
                 """,new{order.QuoteKey},tx,cancellationToken:ct))).ToArray() : [];
             var originalLines=await ReadOccasionOrderLinesAsync(db,tx,order.Id,ct);
+            var laundryHandoffs=laundry ? (await db.QueryAsync<LaundryHandoffRow>(new CommandDefinition("""
+                SELECT h.OrderItemId,h.HandoffKey,h.Label,h.ConditionNote,h.ConfirmedAt IS NOT NULL AS Confirmed
+                FROM dbo.OccasionServiceHandoff h JOIN dbo.OccasionOrderLine l ON l.OrderItemId=h.OrderItemId
+                WHERE l.OrderId=@Id
+                """,new{order.Id},tx,cancellationToken:ct))).ToDictionary(row=>row.OrderItemId,
+                    row=>new AfterSaleLaundryHandoff(row.HandoffKey,row.Label,row.ConditionNote,row.Confirmed)) : null;
             IEnumerable<OccasionOrderLine> orderLines=originalLines;
             var ordered=dumpling?handoff?.OrderedServing:handoff?.OrderedPackaging;
             var actual=dumpling?handoff?.ActualServing:handoff?.ActualPackaging;
@@ -106,17 +120,19 @@ public sealed partial class HostedShopCommerce
                 orderLines=orderLines.OrderBy(line=>line.Kind switch { "RiceMain"=>0,"RiceStaple"=>1,"RiceSide"=>2,_=>3 });
             if(dumpling)
                 orderLines=orderLines.OrderBy(line=>line.Kind=="DumplingTail");
+            if(laundry)
+                orderLines=orderLines.OrderBy(line=>line.CurrentTerms,StringComparer.Ordinal);
             lines = orderLines.Select(line => new AfterSaleLine(line.LineKey,
                 scheduledVisits ? $"第 {Array.IndexOf(originalVisits,line.LineKey)+1} 次{(garden ? "养护" : "巡检")}" :
                     line.Kind=="RiceMeal" ? "整套米饭套餐" : line.CurrentTerms.Split('\n',2)[0],
                 allocations[line.OrderItemId], line.AcceptedAt.HasValue,
                 line.ProofKey.HasValue && delegationReceipt != false && (!boarding || custody?.ReturnOfferedAt is { } returnedAt && line.EndsAt <= returnedAt),
                 boarding ? posted.Contains(line.OrderItemId) : line.AcceptedAt.HasValue,
-                inspection || scheduledVisits || cleaning || pickup ? line.AcceptedAt : null,
-                inspection || scheduledVisits || cleaning || pickup ? line.ProofKey : null,
+                inspection || scheduledVisits || cleaning || laundry || pickup ? line.AcceptedAt : null,
+                inspection || scheduledVisits || cleaning || laundry || pickup ? line.ProofKey : null,
                 scheduledVisits ? line.StartsAt : null,Measurement:cleaning ? CleaningMeasurement(line) :
                     dumpling && line.Kind is ("DumplingPieces" or "DumplingTail") ? new(line.Units,line.UnitsDelivered??0,"个") : null,
-                IsPickup:pickup)).ToArray();
+                IsPickup:pickup,LaundryHandoff:laundryHandoffs?.GetValueOrDefault(line.OrderItemId))).ToArray();
             if (scheduledVisits)
             {
                 var byKey=lines.ToDictionary(line=>line.Key);
@@ -138,8 +154,9 @@ public sealed partial class HostedShopCommerce
             canReview, role == OrderAfterSaleRole.Reviewer && refundedAt.HasValue && dispute?.State == "awaiting-refund",
             boarding && funds.BoardingPhotoRequired || inspection && photos.Count>0, dispute?.Evidence.Select(item => new AfterSaleEvidence(item.Party, item.Statement,
                 item.CreatedOnUtc, item.PhotoTransferKey)).ToArray() ?? [], photos.ToArray(), lines, reviewNotBefore, delegationReceipt,
-            refunds.Select(row=>new AfterSaleRefundReceipt(row.RefundKey,row.Amount,row.AppliedAt)).ToArray(),
-            garden && dispute is { Decision: null } && funds.Prepaid>0 && now.UtcDateTime>=order.DueAt,foodHandoff,cleaningSupplementPaid);
+            refunds.Select(row=>new AfterSaleRefundReceipt(row.RefundKey,row.Amount,row.AppliedAt,row.IsSupplement)).ToArray(),
+            garden && dispute is { Decision: null } && funds.Prepaid>0 && now.UtcDateTime>=order.DueAt,foodHandoff,cleaningSupplementPaid,
+            laundrySupplementPaid,laundrySupplementFrozen);
     }
 
     private static AfterSaleMeasurement CleaningMeasurement(OccasionOrderLine line)
@@ -169,7 +186,7 @@ public sealed partial class HostedShopCommerce
             line.AcceptedKey.HasValue,line.FinalDisposition=="Retained",line.AcceptedAt,line.AcceptedKey,
             DeliveryVersion:line.Version,RevisionRequested:line.RevisionRequested)).ToArray();
         var refund=dispute?.ApprovedRefund is >0 ? await db.QuerySingleOrDefaultAsync<AfterSaleRefundRow>(new CommandDefinition("""
-            SELECT RefundKey,Amount,AppliedAt FROM dbo.DocumentServiceRefund WHERE OrderId=@Id AND DisputeId=@disputeId
+            SELECT RefundKey,Amount,AppliedAt,false AS IsSupplement FROM dbo.DocumentServiceRefund WHERE OrderId=@Id AND DisputeId=@disputeId
             """,new{order.Id,disputeId=dispute.Id},tx,cancellationToken:ct)) : null;
         DateTimeOffset? reviewNotBefore=role==OrderAfterSaleRole.Reviewer && dispute is {Decision:null} && funds.Prepaid>0
             && now.UtcDateTime<order.DueAt ? order.DueAt : null;
@@ -198,5 +215,6 @@ public sealed partial class HostedShopCommerce
     }
 
     private sealed record AfterSaleFunds(string OrderNumber, decimal Paid, decimal Prepaid, bool BoardingPhotoRequired, bool IsSupplement);
-    private sealed record AfterSaleRefundRow(Guid RefundKey,decimal Amount,DateTime? AppliedAt);
+    private sealed record AfterSaleRefundRow(Guid RefundKey,decimal Amount,DateTime? AppliedAt,bool IsSupplement);
+    private sealed record LaundryHandoffRow(long OrderItemId,Guid HandoffKey,string Label,string ConditionNote,bool Confirmed);
 }

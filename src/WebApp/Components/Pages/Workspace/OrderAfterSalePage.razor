@@ -25,6 +25,16 @@
                     <dt>基础清洗实付</dt><dd id="after-sale-cleaning-base">¥@((item.Paid - item.CleaningSupplementPaid).ToString("F2"))</dd>
                     <dt>加项另付</dt><dd id="after-sale-cleaning-supplement">¥@item.CleaningSupplementPaid.ToString("F2")</dd>
                 }
+                @if (item.Category=="S29")
+                {
+                    <dt>洗护实付</dt><dd id="after-sale-laundry-base">¥@((item.Paid-item.LaundrySupplementPaid).ToString("F2"))</dd>
+                    <dt>加项另付</dt><dd id="after-sale-laundry-extra">¥@item.LaundrySupplementPaid.ToString("F2")</dd>
+                    @if(item.CaseId.HasValue)
+                    {
+                        <dt>洗护冻结</dt><dd id="after-sale-laundry-base-held">¥@((item.Frozen-item.LaundrySupplementFrozen).ToString("F2"))</dd>
+                        <dt>加项冻结</dt><dd id="after-sale-laundry-extra-held">¥@item.LaundrySupplementFrozen.ToString("F2")</dd>
+                    }
+                }
                 <dt>冻结金额</dt><dd id="after-sale-frozen">¥@item.Frozen.ToString("F2")</dd>
                 @if (item.ApprovedRefund is { } amount && amount > 0)
                 {
@@ -40,7 +50,7 @@
             @if (item.RefundReceipts is { Length: > 1 } receipts)
             {
                 @foreach (var refund in receipts)
-                { <p>@(refund.AppliedAt.HasValue ? "已原路退回" : "待原路退款") ¥@refund.Amount.ToString("F2") · 退款凭据 @refund.RefundKey</p> }
+                { <p data-after-sale-refund-source="@(refund.IsSupplement?"supplement":"base")">@(item.Category=="S29"?(refund.IsSupplement?"加项付款 · ":"洗护付款 · "):"")@(refund.AppliedAt.HasValue ? "已原路退回" : "待原路退款") ¥@refund.Amount.ToString("F2") · 退款凭据 @refund.RefundKey</p> }
             }
             else if (item.RefundedAt.HasValue) { <p>退款凭据 @item.RefundKey</p> }
             <a class="workspace-button" href="@PageUrl">刷新办理进度</a>
@@ -116,16 +126,17 @@
                 }
             </section>
         }
-        @if (item.Category is ("G08" or "G09" or "G11" or "S19" or "S22" or "S24" or "S26") && side != OrderAfterSaleRole.Reviewer)
+        @if (item.Category is ("G08" or "G09" or "G11" or "S19" or "S22" or "S24" or "S26" or "S29") && side != OrderAfterSaleRole.Reviewer)
         {
             <section class="workspace-panel">
-                <h2>@(item.Category switch { "G08" => "逐盘自取与成交分摊", "G09" => "套餐各项自取与成交分摊", "G11" => "逐件自取与成交分摊", "S19" => "清洗计量与成交分摊", "S22" => "分批转写与成交分摊", "S26" => "巡检记录与基础费分摊", _ => "四次养护与成交分摊" })</h2>
+                <h2>@(item.Category switch { "G08" => "逐盘自取与成交分摊", "G09" => "套餐各项自取与成交分摊", "G11" => "逐件自取与成交分摊", "S19" => "清洗计量与成交分摊", "S22" => "分批转写与成交分摊", "S26" => "巡检记录与基础费分摊", "S29" => "逐件收衣、交还与成交分摊", _ => "四次养护与成交分摊" })</h2>
                 @foreach (var line in item.Lines)
                 {
                     <div data-after-sale-visit="@line.Key">
                         <p>@line.Label · ¥@line.Allocation.ToString("F2") · @line.DeliveryStatus</p>
                         @if (line.MeasurementRecord is { } measurement) { <p data-after-sale-measurement="@line.Key">@measurement</p> }
                         @if (line.AppointmentRecord is { } appointment) { <p>@appointment</p> }
+                        @if (line.LaundryHandoff is { } intake) { <p data-after-sale-laundry-handoff="@line.Key" style="white-space:pre-line">@intake.Record</p> }
                         @if (line.AcceptanceRecord is { } acceptance) { <p data-after-sale-acceptance="@line.Key">@acceptance</p> }
                     </div>
                 }
@@ -158,6 +169,7 @@
                         </label></p>
                         @if (line.MeasurementRecord is { } measurement) { <p data-after-sale-measurement="@line.Key">@measurement</p> }
                         @if (line.AppointmentRecord is { } appointment) { <p>@appointment</p> }
+                        @if (line.LaundryHandoff is { } intake) { <p data-after-sale-laundry-handoff="@line.Key" style="white-space:pre-line">@intake.Record</p> }
                         @if (line.AcceptanceRecord is { } acceptance) { <p data-after-sale-acceptance="@line.Key">@acceptance</p> }
                         @if (line.MustRetain) { <input type="hidden" name="retain" value="@line.Key" /> }
                     }

@@ -71,6 +71,14 @@ public sealed class OrderAfterSalePage : ContentPage
         panel.Add(BusinessPageTypography.Section(view.Status,"after-sale-status"));
         var paymentLabel=view.Category=="S26"?"月度基础费实付":"实付";
         panel.Add(BusinessPageTypography.Body($"{paymentLabel} ¥{view.Paid:F2} · 冻结金额 ¥{view.Frozen:F2}","after-sale-funds"));
+        if(view.Category=="S29")
+        {
+            panel.Add(BusinessPageTypography.Body($"洗护实付 ¥{view.Paid-view.LaundrySupplementPaid:F2} · 加项另付 ¥{view.LaundrySupplementPaid:F2}",
+                "after-sale-laundry-payments"));
+            if(view.CaseId.HasValue)
+                panel.Add(BusinessPageTypography.Body($"洗护冻结 ¥{view.Frozen-view.LaundrySupplementFrozen:F2} · 加项冻结 ¥{view.LaundrySupplementFrozen:F2}",
+                    "after-sale-laundry-holds"));
+        }
         if(view.CleaningSupplementPaid>0m)
             panel.Add(BusinessPageTypography.Body($"基础清洗实付 ¥{view.Paid-view.CleaningSupplementPaid:F2} · 加项另付 ¥{view.CleaningSupplementPaid:F2}",
                 "after-sale-cleaning-payments"));
@@ -86,7 +94,8 @@ public sealed class OrderAfterSalePage : ContentPage
         }
         if (view.RefundReceipts is { Length: > 1 } receipts)
             foreach (var refund in receipts)
-                panel.Add(BusinessPageTypography.Body($"{(refund.AppliedAt.HasValue ? "已原路退回" : "待原路退款")} ¥{refund.Amount:F2}\n退款凭据 {refund.RefundKey:D}"));
+                panel.Add(BusinessPageTypography.Body($"{(view.Category=="S29"?(refund.IsSupplement?"加项付款 · ":"洗护付款 · "):"")}{(refund.AppliedAt.HasValue ? "已原路退回" : "待原路退款")} ¥{refund.Amount:F2}\n退款凭据 {refund.RefundKey:D}",
+                    refund.IsSupplement?"after-sale-extra-refund":"after-sale-base-refund"));
         if (view.CaseId.HasValue) panel.Add(BusinessPageTypography.Body($"争议编号 {view.CaseId:D}\n争议原因 {view.Reason}"));
         if (view.Decision is not null) panel.Add(BusinessPageTypography.Body($"复核结论 {view.Decision}"));
         if (view.FoodHandoff is { } handoff)
@@ -131,13 +140,13 @@ public sealed class OrderAfterSalePage : ContentPage
             }
         }
         if (role==OrderAfterSaleRole.Reviewer) AddReview(view);
-        else if (view.Category is "G08" or "G09" or "G11" or "S19" or "S22" or "S24" or "S26")
+        else if (view.Category is "G08" or "G09" or "G11" or "S19" or "S22" or "S24" or "S26" or "S29")
         {
             panel.Add(BusinessPageTypography.Section(view.Category switch
             {
                 "G08"=>"逐盘自取与成交分摊", "G09"=>"套餐各项自取与成交分摊", "G11"=>"逐件自取与成交分摊",
                 "S19"=>"清洗计量与成交分摊", "S22"=>"分批转写与成交分摊",
-                "S26"=>"巡检记录与基础费分摊", _=>"四次养护与成交分摊"
+                "S26"=>"巡检记录与基础费分摊", "S29"=>"逐件收衣、交还与成交分摊", _=>"四次养护与成交分摊"
             }));
             foreach (var line in view.Lines)
             {
@@ -188,6 +197,8 @@ public sealed class OrderAfterSalePage : ContentPage
         if (line.MeasurementRecord is { } measurement)
             panel.Add(BusinessPageTypography.Body(measurement,$"after-sale-measurement-{line.Key:D}"));
         if (line.AppointmentRecord is { } appointment) panel.Add(BusinessPageTypography.Body(appointment));
+        if (line.LaundryHandoff is { } intake)
+            panel.Add(BusinessPageTypography.Body(intake.Record,$"after-sale-laundry-handoff-{line.Key:D}"));
         if (line.AcceptanceRecord is { } confirmation)
             panel.Add(BusinessPageTypography.Body(confirmation,$"after-sale-acceptance-{line.Key:D}"));
     }

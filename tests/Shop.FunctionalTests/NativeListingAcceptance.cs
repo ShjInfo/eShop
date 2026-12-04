@@ -192,6 +192,7 @@ internal static class NativeListingAcceptance
             var shortDumplings=dumpling && caseData["shortDumplings"]!.GetValue<bool>();
             var counterHandoff=noodle||dumpling;
             var cleaning=code=="S19";
+            var laundry=code=="S29";
             var squareMeters=cleaning && caseData["unit"]!.GetValue<string>()=="平方米";
             var perUnit=cleaning && caseData["unit"]!.GetValue<string>()=="台";
             var care=code=="S21";
@@ -199,9 +200,9 @@ internal static class NativeListingAcceptance
             var inspection=code=="S23";
             var garden=code=="S24";
             var maintenance=code=="S26";
-            var showLines=garden||maintenance||transcript||cleaning||foodPickup;
+            var showLines=garden||maintenance||transcript||cleaning||foodPickup||laundry;
             var timedReview=care||document||inspection||showLines||counterHandoff;
-            var refund=code switch { "G08"=>18m,"G09"=>4m,"G10"=>26m,"G11"=>shortDumplings?5.05m:19.99m,"S19"=>caseData["amount"]!.GetValue<decimal>(),"S20"=>100m,"S21"=>45m,"S22"=>25m,"S23"=>60m,"S24"=>200.01m,"S26"=>90m,_=>160.02m };
+            var refund=code switch { "G08"=>18m,"G09"=>4m,"G10"=>26m,"G11"=>shortDumplings?5.05m:19.99m,"S19" or "S29"=>caseData["amount"]!.GetValue<decimal>(),"S20"=>100m,"S21"=>45m,"S22"=>25m,"S23"=>60m,"S24"=>200.01m,"S26"=>90m,_=>160.02m };
             using var reviewer = new HttpClient(new FixtureTransport(endpoint, caseData["reviewerToken"]!.GetValue<string>(),
                 fulfillment:true)) { BaseAddress = endpoint };
             using var merchantAccess = new HttpClient(new FixtureTransport(endpoint, workerToken, fulfillment:true)) { BaseAddress=endpoint };
@@ -255,6 +256,7 @@ internal static class NativeListingAcceptance
                         throw new InvalidOperationException("售后页转写批次没有显示成交时长。");
                 }
                 if(cleaning) AssertMeasured(customer);
+                if(laundry) AssertLaundry(customer,false);
                 if(maintenance&&!Elements(customer).OfType<Label>().Any(item=>item.AutomationId=="after-sale-funds" &&
                     item.Text.Contains("月度基础费实付 ¥180.00")))
                     throw new InvalidOperationException("巡检基础费与另付维修费未区分。");
@@ -299,6 +301,7 @@ internal static class NativeListingAcceptance
                     "S22"=>"第一批转写已经验收，第二批两分钟未交付。",
                     "S23"=>"入口灯箱已验收，收银展示架漏检。",
                     "S24"=>"只完成并验收第 1、3 次养护，申请退回第 2、4 次。",
+                    "S29"=>"白衬衫已领回，蓝衬衫未交还，请按本件及已付加项处理。",
                     "S26"=>"月度首检已验收，第二次未巡检，申请退回该次基础费。",
                     _=>"寄养两天已接回，请核对未使用两天的款项。" };
                 await PressAsync(customer,"after-sale-open");
@@ -330,6 +333,7 @@ internal static class NativeListingAcceptance
                 "S22"=>"客户确认首批第 2 版，第二批没有收到书面转写。",
                 "S23"=>"已核对入口灯箱照片和报告，收银展示架没有巡检记录。",
                 "S24"=>"第 1、3 次已经验收，第 2、4 次均未到访。",
+                "S29"=>"核对两件收衣吊牌，白衬衫已验收，蓝衬衫未领回。",
                 "S26"=>"首检及维修已验收，第二次没有收到巡检报告。",
                 _=>"客户已经接回宠物，提交本单归还照片。" },timedReview?0:2);
             await SaveScreenAsync(Path.Combine(folder,"06-buyer-evidence.png"),500);
@@ -366,6 +370,7 @@ internal static class NativeListingAcceptance
                 "S22"=>"商家核对版本记录，第二批尚未提交。",
                 "S23"=>"入口灯箱已巡检并验收，收银展示架未上传报告和点位照片。",
                 "S24"=>"核对档期及作业记录，第 2、4 次没有到访或报告。",
+                "S29"=>"按两件原吊牌核对，蓝衬衫尚无交还记录。",
                 "S26"=>"核对签到和作业记录，第二次未巡检，维修加项已另单支付。",
                 _=>"商家核对接管原状和前两天照护，提交接管照片。" },timedReview?0:1);
             if (merchant.Current!.Evidence.Length!=2) throw new InvalidOperationException("双方凭据未分别保存。");
@@ -390,6 +395,7 @@ internal static class NativeListingAcceptance
                 "S22"=>"保留已验收的第一批，漏转两分钟按原成交分摊原路退 25 元。",
                 "S23"=>"已核对入口灯箱照片及客户验收，保留该点位，漏检点位按成交分摊原路退60元。",
                 "S24"=>"保留已验收的第 1、3 次，未履约的第 2、4 次按原成交分摊退回 200.01 元。",
+                "S29"=>"核对两件收衣原状、吊牌和交还凭据，蓝衬衫及对应未履约加项按原付款退款。",
                 "S26"=>"核对首检报告及客户验收，漏检的一次按原成交分摊退回基础费 90 元。",
                 _=>"核对接管与归还照片和两天照护记录，原路退还未使用两天的款项。" };
             var uncheckedCommand=OrderAfterSale.Command(1,normal,OrderAfterSaleRole.Reviewer,OrderAfterSaleAction.Resolve,advice,Guid.Empty,retain:retain,category:code);
@@ -442,7 +448,7 @@ internal static class NativeListingAcceptance
                 }
                 else await PressAsync(review,"after-sale-refresh");
                 var line=caseData["line"]?.GetValue<Guid>()??Guid.Empty;
-                var expectedRetained=garden||cleaning||foodPickup ? caseData["retained"]!.AsArray().Select(value=>value!.GetValue<Guid>()).ToArray()
+                var expectedRetained=garden||cleaning||foodPickup||laundry ? caseData["retained"]!.AsArray().Select(value=>value!.GetValue<Guid>()).ToArray()
                     : document ? Array.Empty<Guid>() : new[]{line};
                 if(review.Current is not {CanResolve:true} || review.Current.RequiresPhotoReview!=inspection ||
                     review.Current.Photos.Length!=(inspection?1:0) ||
@@ -452,6 +458,7 @@ internal static class NativeListingAcceptance
                     item.Text.Contains(caseData["proofKey"]!.GetValue<Guid>().ToString("D")) && (!transcript || item.Text.Contains("第 2 版"))))
                     throw new InvalidOperationException("复核页缺少本单已验收的履约凭据或版本。");
                 if(cleaning) AssertMeasured(review);
+                if(laundry) AssertLaundry(review,true);
                 if(foodPickup) AssertFoodPickup(review);
                 if(document)
                 {
@@ -522,13 +529,25 @@ internal static class NativeListingAcceptance
                 Elements(customer).OfType<Label>().Single(item=>item.AutomationId=="after-sale-refund").Text is not { } receipt ||
                 !receipt.Contains($"已原路退回 ¥{refund:F2}",StringComparison.Ordinal))
                 throw new InvalidOperationException("客户端未显示实际原路退款结果。");
+            Guid? extraRefundKey=null;
+            if(laundry && caseData["extraFrozen"]!.GetValue<decimal>()>0)
+            {
+                var labels=Elements(customer).OfType<Label>().ToArray();
+                var extra=final.RefundReceipts!.Single(r=>r.IsSupplement);
+                var principal=final.RefundReceipts!.Single(r=>!r.IsSupplement);
+                if(!labels.Single(li=>li.AutomationId=="after-sale-extra-refund").Text.Contains("加项付款 · 已原路退回 ¥6.50") ||
+                    !labels.Single(li=>li.AutomationId=="after-sale-base-refund").Text.Contains("洗护付款 · 已原路退回 ¥28.50") ||
+                    principal.RefundKey!=firstKey || extra.AppliedAt is null || principal.AppliedAt is null)
+                    throw new InvalidOperationException("客户页没有分别展示两个已退款的原支付凭据。");
+                extraRefundKey=extra.RefundKey;
+            }
             if(timedReview)
             {
                 AssertPrivateFieldsHidden(customer);
                 await File.WriteAllTextAsync(Path.Combine(folder,"after-sale-checks.json"),JsonSerializer.Serialize(new
                 {
                     orderEntry=true,earlyDecision=409,eligibleAt=caseData["due"],privateFieldsHidden=true,
-                    replayed=new[]{"resolve","close"},refundKey=firstKey,
+                    replayed=new[]{"resolve","close"},refundKey=firstKey,extraRefundKey,
                     missingReceipt=document?true:(bool?)null,workerAccessDuringDispute=document?404:(int?)null,
                     reviewedPhoto=inspection?caseData["photoKey"]:null,reviewedAcceptance=inspection?caseData["proofKey"]:null,
                     expiredFreeze,expiredSettlementStatus,blockedPickupDuringDispute,
@@ -601,12 +620,31 @@ internal static class NativeListingAcceptance
 
             void AssertFrozen(OrderAfterSalePage page)
             {
-                var paid=code switch { "G08"=>36m,"G09"=>30m,"G10"=>26m,"G11"=>19.99m,"S19"=>caseData["total"]!.GetValue<decimal>(),"S20"=>100m,"S21"=>90m,"S22"=>37.50m,"S23"=>120m,"S24"=>399.99m,"S26"=>180m,_=>320.04m };
+                var paid=code switch { "G08"=>36m,"G09"=>30m,"G10"=>26m,"G11"=>19.99m,"S19" or "S29"=>caseData["total"]!.GetValue<decimal>(),"S20"=>100m,"S21"=>90m,"S22"=>37.50m,"S23"=>120m,"S24"=>399.99m,"S26"=>180m,_=>320.04m };
                 if (page.Current is not { RefundedAt:null } current || current.Paid!=paid || current.Frozen!=refund ||
                     !Elements(page).OfType<Label>().Single(item=>item.AutomationId=="after-sale-funds").Text.Contains($"冻结金额 ¥{refund:F2}"))
                     throw new InvalidOperationException("复核前冻结金额显示错误。");
                 if(timedReview) AssertPrivateFieldsHidden(page);
+                if(laundry) AssertLaundry(page,true);
             }
+            void AssertLaundry(OrderAfterSalePage page,bool frozen)
+            {
+                var labels=Elements(page).OfType<Label>().ToArray();
+                if(labels.Single(li=>li.AutomationId=="after-sale-laundry-payments").Text!="洗护实付 ¥57.00 · 加项另付 ¥6.50")
+                    throw new InvalidOperationException("洗护与加项实付未分别显示。");
+                if(frozen && labels.Single(li=>li.AutomationId=="after-sale-laundry-holds").Text!=
+                    $"洗护冻结 ¥28.50 · 加项冻结 ¥{caseData["extraFrozen"]!.GetValue<decimal>():F2}")
+                    throw new InvalidOperationException("两笔付款的冻结金额不符。");
+                foreach(var visit in caseData["visits"]!.AsArray())
+                {
+                    var line=visit!["key"]!.GetValue<Guid>();
+                    var text=labels.Single(li=>li.AutomationId==$"after-sale-laundry-handoff-{line:D}").Text;
+                    if(!text.Contains(visit["handoff"]!.GetValue<Guid>().ToString("D")) || !text.Contains(visit["label"]!.GetValue<string>()) ||
+                        !text.Contains(visit["condition"]!.GetValue<string>()) || !text.Contains("客户已确认"))
+                        throw new InvalidOperationException("售后页未显示本件吊牌、原状或收衣凭据。");
+                }
+            }
+
             void AssertFoodPickup(OrderAfterSalePage page)
             {
                 var expected=caseData["pickupLines"]!.AsArray();
@@ -1071,8 +1109,9 @@ internal static class NativeListingAcceptance
         var scroll=new ScrollView{Content=panel};
         var page=new ContentPage{Title="隔离商汇",Content=scroll};
         var action=new Button{Text="查看商品详情"};
-        var dishQuantity=code=="G08"?new Stepper{Minimum=1,Maximum=20,Value=1,HorizontalOptions=LayoutOptions.Start}:null;
-        var unit=code switch{"G08"=>"／盘","G09"=>"／套","G10"=>"／碗","G11"=>"／份",_=>" · 本单报价"};
+        var quantityUnit=code=="S29"?"件":"盘";
+        var dishQuantity=code is "G08" or "S29"?new Stepper{Minimum=1,Maximum=code=="S29"?offer.MaxQuantity:20,Value=1,HorizontalOptions=LayoutOptions.Start}:null;
+        var unit=code switch{"G08"=>"／盘","G09"=>"／套","G10"=>"／碗","G11"=>"／份","S29"=>"／件",_=>" · 本单报价"};
         var price=BusinessPageTypography.Body($"¥{offer.Total:F2}{unit}");
         var detail=false;
         var approved=false;
@@ -1098,12 +1137,12 @@ internal static class NativeListingAcceptance
                         panel.Children.Insert(4,BusinessPageTypography.Body($"本店自取 · {pickup.ToOffset(TimeSpan.FromHours(8)):MM-dd HH:mm}"));
                     if(dishQuantity is not null)
                     {
-                        var summary=BusinessPageTypography.Body($"购买 1 盘 · 合计 ¥{offer.Total:F2}");
-                        dishQuantity.ValueChanged+=(_,change)=>summary.Text=$"购买 {change.NewValue:F0} 盘 · 合计 ¥{offer.Total*(int)change.NewValue:F2}";
+                        var summary=BusinessPageTypography.Body($"购买 1 {quantityUnit} · 合计 ¥{offer.Total:F2}");
+                        dishQuantity.ValueChanged+=(_,change)=>summary.Text=$"购买 {change.NewValue:F0} {quantityUnit} · 合计 ¥{offer.Total*(int)change.NewValue:F2}";
                         panel.Children.Insert(panel.Children.Count-1,summary);
                         panel.Children.Insert(panel.Children.Count-1,dishQuantity);
                     }
-                    action.Text=quotePath is null?"确认自取下单":code=="S21"?"确认报价并授权照护":"确认本单报价";
+                    action.Text=quotePath is null?(code=="S29"?"确认洗护下单":"确认自取下单"):code=="S21"?"确认报价并授权照护":"确认本单报价";
                     return;
                 }
                 action.IsEnabled=false;
