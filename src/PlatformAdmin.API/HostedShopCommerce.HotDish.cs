@@ -29,11 +29,13 @@ public sealed partial class HostedShopCommerce
             return HotDishOffer(category,draftKey,draft,pickup.Value);
         if(category=="S22" && quoteKey is {} documentQuote)
             return await ReadTranscriptListingOfferAsync(db,tx,draftKey,draft.Title,documentQuote,buyer,ct);
-        if(category is not ("S19" or "S20" or "S21" or "S23") || quoteKey is not {} key || !await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+        if(category is not ("S19" or "S20" or "S21" or "S23" or "S24") || quoteKey is not {} key || !await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS(SELECT 1 FROM dbo.OccasionQuote WHERE QuoteKey=@key AND DraftKey=@draftKey AND Category=@category AND Buyer=@buyer
                 AND ParentItemId IS NULL)
             """,new{key,draftKey,category,buyer},tx,cancellationToken:ct))) throw OccasionMissing();
         var quote=await ReadOccasionQuoteCoreAsync(db,tx,key,false,ct);
+        if(category=="S24")
+            return new(draftKey,quote.Title,draft.Revision,quote.Total,GardenListingTerms(quote),null,key);
         var terms=string.Join("\n\n",quote.Lines.Select(line=>category=="S21"
             ?$"{line.Terms}\n到访（北京时间）：{line.StartsAt.AddHours(8):yyyy-MM-dd HH:mm}–{line.EndsAt.AddHours(8):yyyy-MM-dd HH:mm}\n每次 ¥{line.UnitPrice:F2}"
             :$"{line.Terms}\n¥{line.UnitPrice:F2} × {line.Units}"));

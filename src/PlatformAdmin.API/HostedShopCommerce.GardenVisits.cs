@@ -11,6 +11,17 @@ internal sealed record GardenRescheduleView(Guid ChangeKey,Guid LineKey,DateTime
 
 public sealed partial class HostedShopCommerce
 {
+    private static string GardenListingTerms(OccasionQuoteView quote)
+    {
+        var scheduled=quote.Lines.Select(line=>
+        {
+            var heading=line.Terms.Split('\n',2)[0];
+            return $"{heading} · 分摊 ¥{line.UnitPrice:F2}\n预约（北京时间）：{line.StartsAt.AddHours(8):yyyy-MM-dd HH:mm}–{line.EndsAt.AddHours(8):yyyy-MM-dd HH:mm}";
+        });
+        var common=string.Join('\n',quote.Lines[0].Terms.Split('\n').Skip(1));
+        return string.Join("\n\n",scheduled)+$"\n\n{common}\n有效期至（北京时间）：{quote.DueAt.AddHours(8):yyyy-MM-dd HH:mm}\n改期须经客户确认，保留本次成交分摊。完成后逐次验收。";
+    }
+
     private static OccasionLine[] ValidateGardenPackage(SampleDraft draft,DateTimeOffset deadline,DateTimeOffset now,OccasionLine[] lines)
     {
         const int visits=4;
