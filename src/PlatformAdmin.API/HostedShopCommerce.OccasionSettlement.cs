@@ -59,7 +59,10 @@ public sealed partial class HostedShopCommerce
                     """,new{order.Id,kept=retain.Select(line=>line.OrderItemId).ToArray()},tx,cancellationToken:ct))
                 :retain.Sum(line=>line.UnitPrice*line.UnitsDelivered!.Value);
             var refund=paid.ConfirmedPaidAmount-earned;
-            if(refund<0 || refund>0 && boardingReturn is null && now.UtcDateTime<order.DueAt)
+            if(refund<0 || refund>0 && boardingReturn is null && now.UtcDateTime<order.DueAt
+                && !(order.Category=="G10" && dispute is not null && await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                    SELECT EXISTS(SELECT 1 FROM dbo.OccasionNoodleHandoff WHERE OrderId=@Id AND RefusedAt IS NOT NULL)
+                    """,new{order.Id},tx,cancellationToken:ct))))
                 throw OccasionConflict("服务仍在交付期内或计费金额不一致。");
             var persistedRefund=dispute?.Decision is not null && individual
                 ?await db.ExecuteScalarAsync<decimal>(new CommandDefinition("""

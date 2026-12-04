@@ -33,6 +33,14 @@ public sealed partial class HostedShopCommerce
         await using var db = await OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(ct);
         await ShopOperationGate.EnsureWritableAsync(db, tx, ct);
+        var result = await OpenDisputeCoreAsync(db, tx, orderKey, buyer, reason, ct);
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    private static async Task<HostedDisputeView> OpenDisputeCoreAsync(NpgsqlConnection db, NpgsqlTransaction tx,
+        Guid orderKey, Guid buyer, string reason, CancellationToken ct)
+    {
         var order = await DisputeOrderAsync(db, tx, orderKey, buyer, ct);
         if (order.ConfirmedPaidAmount <= 0)
             throw new ShopRegistrationException("订单尚无已确认的实收记录。", 409);
@@ -71,7 +79,6 @@ public sealed partial class HostedShopCommerce
                 """,new{order.Id},tx,cancellationToken:ct));
             if(referralQuote is {} quoteKey) await VoidPendingReferralPaymentsAsync(db,tx,quoteKey,ct);
         }
-        await tx.CommitAsync(ct);
         return result;
     }
 

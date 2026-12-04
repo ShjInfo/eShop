@@ -25,7 +25,7 @@ public static class WebListingExtras
             http.Response.Headers.CacheControl="private, no-store";
             http.Response.Headers.XContentTypeOptions="nosniff";
             var shop=config.GetValue<int>("ServiceAgreementPreview:SampleServiceShopId");
-            if(!environment.IsDevelopment() || shop<=0 || category is not ("G08" or "G09" or "G10" or "S19")) return Results.NotFound();
+            if(!environment.IsDevelopment() || shop<=0 || category is not ("G08" or "G09" or "G10" or "G11" or "S19")) return Results.NotFound();
             try
             {
                 var photo=await store.ListingTrialCoverAsync(shop,category,draft);

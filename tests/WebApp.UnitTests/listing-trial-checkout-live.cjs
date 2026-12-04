@@ -29,6 +29,10 @@ async function run() {
         await page.getByRole('link',{name:/查看商品详情/}).click();
         assert.equal(await digest(page,'.trial-main'),saved);
         if(trial.code==='G10') await page.getByText('汤底交付：汤面分装',{exact:false}).waitFor();
+        if(trial.code==='G11') {
+            await page.getByText('每份件数：12 个',{exact:false}).waitFor();
+            await page.getByText('出餐方式：热食',{exact:false}).waitFor();
+        }
         if(trial.quantity>1) {
             await page.getByLabel('购买盘数').fill(String(trial.quantity));
             await page.getByRole('button',{name:'核对数量和总价'}).click();

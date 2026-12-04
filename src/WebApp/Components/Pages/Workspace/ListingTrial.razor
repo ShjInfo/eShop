@@ -80,14 +80,14 @@
     private ListingTrialOffer? offer;
     private StoreOrder? order;
     private string? message;
-    private string PriceUnit=>Category switch{"G08"=>"／盘","G09"=>"／套","G10"=>"／碗",_=>"本单报价"};
+    private string PriceUnit=>Category switch{"G08"=>"／盘","G09"=>"／套","G10"=>"／碗","G11"=>"／份",_=>"本单报价"};
     private string Cover=> $"/demo/listing-trial/{Category}/{DraftKey:D}/cover";
     private string Address(bool detail)=> $"/demo/listing-trial/{Category}/{DraftKey:D}?detail={detail.ToString().ToLowerInvariant()}" +(Quote is {} key?$"&quote={key:D}":"");
 
     protected override async Task OnInitializedAsync()
     {
         shop=Configuration.GetValue<int>("ServiceAgreementPreview:SampleServiceShopId");
-        if(!Environment.IsDevelopment() || shop<=0 || Category is not ("G08" or "G09" or "G10" or "S19"))
+        if(!Environment.IsDevelopment() || shop<=0 || Category is not ("G08" or "G09" or "G10" or "G11" or "S19"))
         {
             if(Http.HttpContext?.Response is { HasStarted:false } response) response.StatusCode=404;
             message="未开放隔离交易。";

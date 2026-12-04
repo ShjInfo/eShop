@@ -27,6 +27,12 @@ public sealed partial class ShopOperationsRouteTests
     public Task G10ListingTrialChecksOutAndCollectsOnThreePlatforms()=>VerifyTradeAsync("G10",1,listingTrial:true);
 
     [TestMethod]
+    public Task G10ListingTrialRefundsWrongPackagingAfterRefusal()=>VerifyTradeAsync("G10",1,listingTrial:true,shortPickup:true);
+
+    [TestMethod]
+    public Task G11ListingTrialChecksOutAndCollectsOnThreePlatforms()=>VerifyTradeAsync("G11",1,listingTrial:true);
+
+    [TestMethod]
     public Task S19ListingTrialQuotesAndRefundsOnThreePlatforms()=>VerifyTradeAsync("S19",0,listingTrial:true);
 
     private async Task VerifyListingTrialAsync(string category,HttpClient api,NpgsqlConnection db,Uri gateway,
@@ -38,7 +44,8 @@ public sealed partial class ShopOperationsRouteTests
         const string commerce=root+"/commerce";
         var meal=category=="G09";
         var noodle=category=="G10";
-        var food=category is "G08" or "G09" or "G10";
+        var dumpling=category=="G11";
+        var food=category is "G08" or "G09" or "G10" or "G11";
         var buyer=actors["customer"].Person;
         var other=actors["other"].Person;
         var start=DateTimeOffset.FromUnixTimeMilliseconds(clock.GetUtcNow().ToUnixTimeMilliseconds());
@@ -50,10 +57,11 @@ public sealed partial class ShopOperationsRouteTests
         fields["description"]=template.Example;
         if(food)
         {
-            fields["price"]=category switch{"G09"=>"30","G10"=>"26",_=>"18"};
+            fields["price"]=category switch{"G09"=>"30","G10"=>"26","G11"=>"19.99",_=>"18"};
             fields["fulfillment"]="到店自取";
-            fields["ingredients"]=category switch{"G09"=>"鸡肉、大米、青菜、酱油","G10"=>"小麦面条、牛肉、青菜、大豆酱油",_=>"番茄、鸡蛋"};
-            fields["allergens"]=category switch{"G09"=>"酱油含大豆","G10"=>"含小麦和大豆",_=>"含鸡蛋"};
+            fields["ingredients"]=category switch{"G09"=>"鸡肉、大米、青菜、酱油","G10"=>"小麦面条、牛肉、青菜、大豆酱油",
+                "G11"=>"猪肉、白菜、小麦面皮、大豆酱油",_=>"番茄、鸡蛋"};
+            fields["allergens"]=category switch{"G09"=>"酱油含大豆","G10" or "G11"=>"含小麦和大豆",_=>"含鸡蛋"};
             fields["availability"]="本轮仅开放一个预约自取时段";
             if(meal)
             {
@@ -66,6 +74,11 @@ public sealed partial class ShopOperationsRouteTests
             {
                 fields["bowl_contents"]="面条 220 克、红烧牛肉 80 克、青菜 40 克、汤 350 毫升";
                 fields["broth"]="汤面分装";
+            }
+            else if(dumpling)
+            {
+                fields["pieces_per_portion"]="12";
+                fields["serving"]="热食";
             }
             else fields["dish_portion"]="每盘 300 克";
             settings["LocalCommerce:HotDishPickupAt"]=pickup.ToString("O");
@@ -116,10 +129,10 @@ public sealed partial class ShopOperationsRouteTests
                 });
                 quotes.Add(platforms[index],(quote,first,second,slot,due));
             }
-        var total=category switch{"G08"=>shortPickup?36m:18m,"G09"=>30m,"G10"=>26m,_=>320m};
+        var total=category switch{"G08"=>shortPickup?36m:18m,"G09"=>30m,"G10"=>26m,"G11"=>19.99m,_=>320m};
         await RunCommerceBrowserAsync(api,actors,"listing-trial-checkout-live.cjs",new()
         {
-            ["LISTING_TRIAL_CASE"]=JsonSerializer.Serialize(new{code=category,draftKey,quote=Quote("web"),draft.Revision,total,cover,quantity=shortPickup && !meal?2:1},
+            ["LISTING_TRIAL_CASE"]=JsonSerializer.Serialize(new{code=category,draftKey,quote=Quote("web"),draft.Revision,total,cover,quantity=shortPickup && category=="G08"?2:1},
                 new JsonSerializerOptions(JsonSerializerDefaults.Web))
         },listingWorkspace:true);
         await File.WriteAllTextAsync(Path.Combine(artifacts,"web-receipts.json"),JsonSerializer.Serialize(new[]{
@@ -133,6 +146,15 @@ public sealed partial class ShopOperationsRouteTests
             var edited=await Read(HttpMethod.Put,$"{templates}/drafts/{draftKey}",Owner,
                 new SaveListingEditDraft(category,template.Version,template.Example,fields,draft.Revision));
             Assert.AreEqual("汤面同装",edited.GetProperty("fields").GetProperty("broth").GetString());
+        }
+        if(dumpling)
+        {
+            fields["pieces_per_portion"]="10";
+            fields["serving"]="冷食";
+            var edited=await Read(HttpMethod.Put,$"{templates}/drafts/{draftKey}",Owner,
+                new SaveListingEditDraft(category,template.Version,template.Example,fields,draft.Revision));
+            Assert.AreEqual("10",edited.GetProperty("fields").GetProperty("pieces_per_portion").GetString());
+            Assert.AreEqual("冷食",edited.GetProperty("fields").GetProperty("serving").GetString());
         }
         var orderKeys=new HashSet<Guid>();
         foreach(var platform in platforms)
@@ -148,14 +170,16 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(orderKey,pending.GetProperty("requestId").GetGuid());
             var next=new{key=Guid.NewGuid(),name=meal?"蒜蓉西兰花":"青椒炒蛋",portion=meal?"80 克":"每盘 300 克",
                 ingredients=meal?"西兰花、大蒜":"青椒、鸡蛋",allergens=meal?"配菜无已知过敏原，主菜仍含大豆":"含鸡蛋",component=meal?"配菜":null};
-            if(food && !noodle && !shortPickup)
+            if((category is "G08" or "G09") && !shortPickup)
                 await Expect(HttpMethod.Post,orderPath+"/hot-dish/propose-change",Owner,HttpStatusCode.Conflict,next);
             await pay(pending,orderKey);
             var paid=await db.QuerySingleAsync<Guid>("""
                 SELECT p.PaymentKey FROM dbo.OnlineStockPayment p JOIN dbo.ShopOrder o ON o.Id=p.ShopOrderId
                 WHERE o.ShopOrderKey=@orderKey AND p.Status='Applied'
                 """,new{orderKey});
-            if(shortPickup)
+            if(shortPickup && noodle)
+                await VerifyWrongNoodleHandoffAsync(platform,orderKey,paid,orderPath);
+            else if(shortPickup)
             {
                 clock.Set(pickup);
                 if(meal)
@@ -218,34 +242,41 @@ public sealed partial class ShopOperationsRouteTests
                     editedSideAllocation=meal?6m:(decimal?)null,
                     frozen,disputeId=dispute.GetProperty("id").GetGuid(),refundKey,refundCount,settlement=replay,disputeState=closed.GetProperty("state").GetString()});
             }
-            else if(noodle)
+            else if(noodle || dumpling)
             {
                 var order=await Read(HttpMethod.Get,orderPath,buyer);
                 var line=order.GetProperty("lines").EnumerateArray().Single();
                 var lineKey=line.GetProperty("lineKey").GetGuid();
                 var lockedTerms=line.GetProperty("currentTerms").GetString()!;
-                Assert.AreEqual("NoodleBowl",line.GetProperty("kind").GetString());
+                Assert.AreEqual(noodle?"NoodleBowl":"DumplingPortion",line.GetProperty("kind").GetString());
                 Assert.AreEqual(1,line.GetProperty("units").GetInt32());
                 Assert.AreEqual(total,line.GetProperty("unitPrice").GetDecimal());
-                StringAssert.Contains(lockedTerms,"红烧牛肉 80 克");
-                StringAssert.Contains(lockedTerms,"汤底交付：汤面分装");
+                StringAssert.Contains(lockedTerms,noodle?"红烧牛肉 80 克":"每份件数：12 个");
+                var servingTerm=noodle?"汤底交付：汤面分装":"出餐方式：热食";
+                StringAssert.Contains(lockedTerms,servingTerm);
                 var ready=Guid.NewGuid();
                 clock.Set(pickup.AddMinutes(-16));
-                await Expect(HttpMethod.Post,orderPath+"/hot-dish/ready",Owner,HttpStatusCode.Conflict,new{key=ready});
+                var packaging=new{key=ready,packaging=noodle?"汤面分装":null};
+                await Expect(HttpMethod.Post,orderPath+"/hot-dish/ready",Owner,HttpStatusCode.Conflict,packaging);
                 clock.Set(pickup);
                 await Expect(HttpMethod.Post,orderPath+"/hot-dish/pickup",buyer,HttpStatusCode.Conflict,new{key=ready,lineKey});
-                await Read(HttpMethod.Post,orderPath+"/hot-dish/ready",Owner,new{key=ready});
+                await Read(HttpMethod.Post,orderPath+"/hot-dish/ready",Owner,packaging);
+                if(noodle) await Expect(HttpMethod.Post,orderPath+"/hot-dish/refuse",buyer,HttpStatusCode.Conflict,new{key=ready});
                 await Expect(HttpMethod.Post,orderPath+"/hot-dish/pickup",buyer,HttpStatusCode.Conflict,new{key=Guid.NewGuid(),lineKey});
                 await Expect(HttpMethod.Post,orderPath+"/hot-dish/pickup",other,HttpStatusCode.NotFound,new{key=ready,lineKey});
                 var picked=await Read(HttpMethod.Post,orderPath+"/hot-dish/pickup",buyer,new{key=ready,lineKey});
                 Assert.AreEqual(1,picked.GetProperty("pickedUpQuantity").GetInt32());
                 var delivery=await Read(HttpMethod.Get,$"{orderPath}/lines/{lineKey}/proof",buyer);
                 Assert.AreEqual(ready,delivery.GetProperty("proofKey").GetGuid());
-                StringAssert.Contains(delivery.GetProperty("evidence").GetString(),"汤底交付：汤面分装");
+                var delivered=delivery.GetProperty("evidence").GetString();
+                StringAssert.Contains(delivered,servingTerm);
+                if(dumpling) StringAssert.Contains(delivered,"每份件数：12 个");
                 var settled=await Read(HttpMethod.Post,orderPath+"/settle",buyer);
                 Assert.AreEqual(total,settled.GetProperty("recognizedAmount").GetDecimal());
                 await VerifyGatewayRefundAsync(gateway,paid,orderKey,0);
-                await Save(platform,new{category,draftKey,cover,orderKey,paymentKey=paid,total,lineKey,lockedTerms,editedDraftPackaging=fields["broth"],
+                await Save(platform,new{category,draftKey,cover,orderKey,paymentKey=paid,total,lineKey,lockedTerms,
+                    editedDraftPackaging=fields.GetValueOrDefault("broth"),editedDraftServing=fields.GetValueOrDefault("serving"),
+                    editedDraftPortion=fields.GetValueOrDefault("pieces_per_portion"),
                     pickup=picked,delivery,settlement=settled});
             }
             else if(food)
@@ -341,6 +372,60 @@ public sealed partial class ShopOperationsRouteTests
                     supplementOrder,supplementQuote,supplementPayment,handoff,work=work.key,proofKey,disputeId=dispute.GetProperty("id").GetGuid(),
                     frozen,refundKey,disputeState=closed.GetProperty("state").GetString(),settlement=resolved});
             }
+        }
+
+        async Task VerifyWrongNoodleHandoffAsync(string platform,Guid orderKey,Guid payment,string orderPath)
+        {
+            clock.Set(pickup);
+            var order=await Read(HttpMethod.Get,orderPath,buyer);
+            var line=order.GetProperty("lines").EnumerateArray().Single();
+            var lineKey=line.GetProperty("lineKey").GetGuid();
+            var lockedTerms=line.GetProperty("currentTerms").GetString()!;
+            StringAssert.Contains(lockedTerms,"汤底交付：汤面分装");
+            var handoff=Guid.NewGuid();
+            var handoffPath=orderPath+"/hot-dish";
+            await Expect(HttpMethod.Post,handoffPath+"/ready",Owner,HttpStatusCode.Conflict,new{key=handoff});
+            var attempted=await Read(HttpMethod.Post,handoffPath+"/ready",Owner,new{key=handoff,packaging="汤面同装"});
+            Assert.AreEqual("汤面分装",attempted.GetProperty("orderedPackaging").GetString());
+            Assert.AreEqual("汤面同装",attempted.GetProperty("actualPackaging").GetString());
+            await Expect(HttpMethod.Post,handoffPath+"/pickup",buyer,HttpStatusCode.Conflict,new{key=handoff,lineKey});
+            await Expect(HttpMethod.Post,handoffPath+"/refuse",other,HttpStatusCode.NotFound,new{key=handoff});
+            await Expect(HttpMethod.Post,handoffPath+"/refuse",buyer,HttpStatusCode.Conflict,new{key=Guid.NewGuid()});
+            var refusal=await Read(HttpMethod.Post,handoffPath+"/refuse",buyer,new{key=handoff});
+            var disputeId=refusal.GetProperty("id").GetGuid();
+            var repeatedRefusal=await Read(HttpMethod.Post,handoffPath+"/refuse",buyer,new{key=handoff});
+            Assert.AreEqual(disputeId,repeatedRefusal.GetProperty("id").GetGuid());
+            var state=await Read(HttpMethod.Get,handoffPath,buyer);
+            Assert.IsTrue(state.GetProperty("refusedAt").GetDateTime()>DateTime.MinValue);
+            Assert.AreEqual(0,state.GetProperty("pickedUpQuantity").GetInt32());
+            await Expect(HttpMethod.Post,handoffPath+"/ready",Owner,HttpStatusCode.Conflict,new{key=Guid.NewGuid(),packaging="汤面分装"});
+            await Expect(HttpMethod.Post,orderPath+"/settle",buyer,HttpStatusCode.Conflict);
+            var frozen=await db.ExecuteScalarAsync<decimal>("SELECT PrepaidAmount FROM dbo.ShopOrder WHERE ShopOrderKey=@orderKey",new{orderKey});
+            Assert.AreEqual(total,frozen);
+            await VerifyGatewayRefundAsync(gateway,payment,orderKey,0);
+            var buyerEvidence=Guid.NewGuid();
+            var merchantEvidence=Guid.NewGuid();
+            await Read(HttpMethod.Post,$"{commerce}/orders/{orderKey}/dispute/evidence",buyer,new{requestId=buyerEvidence,statement="订单约定分装，柜台收到的是同装，未收取。"});
+            await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey}/evidence",Owner,new{requestId=merchantEvidence,statement="现场登记同装，客户拒收。"});
+            var review=$"{root}/api/occasion-review/{orderKey}/resolve";
+            await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,new{retain=new[]{lineKey},reason="尝试按已收货结算"});
+            var decision=new{retain=Array.Empty<Guid>(),reason="实物包装与成交约定不符，客户已拒收，按原付款全额退款。"};
+            var initiallyResolved=await Read(HttpMethod.Post,review,Admin,decision);
+            var refundKey=initiallyResolved.GetProperty("refundKey").GetGuid();
+            await wait(async()=>await db.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM dbo.OccasionRefund WHERE RefundKey=@refundKey AND AppliedAt IS NOT NULL)",new{refundKey}));
+            var settled=await Read(HttpMethod.Post,review,Admin,decision);
+            Assert.AreEqual(refundKey,settled.GetProperty("refundKey").GetGuid());
+            Assert.AreEqual(0m,settled.GetProperty("recognizedAmount").GetDecimal());
+            Assert.AreEqual(total,settled.GetProperty("refundedAmount").GetDecimal());
+            await VerifyGatewayRefundAsync(gateway,payment,orderKey,total);
+            var refundCount=await db.ExecuteScalarAsync<int>("""
+                SELECT count(*)::int FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@orderKey
+                """,new{orderKey});
+            Assert.AreEqual(1,refundCount);
+            var closed=await Read(HttpMethod.Post,$"{root}/api/order-dispute-review/{orderKey}/refund",Admin,new{refundKey});
+            Assert.AreEqual("closed",closed.GetProperty("state").GetString());
+            await Save(platform,new{category,draftKey,cover,orderKey,paymentKey=payment,total,lineKey,lockedTerms,handoff,state,
+                disputeId,buyerEvidence,merchantEvidence,frozen,refundKey,refundCount,settlement=settled,disputeState=closed.GetProperty("state").GetString()});
         }
 
         Guid? Quote(string platform)=>quotes.TryGetValue(platform,out var quote)?quote.Key:null;
