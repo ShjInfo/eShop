@@ -12,8 +12,8 @@ async function run() {
     await fs.mkdir(folder, { recursive: true });
     try {
         const buyer = await session('customer');
-        const worker = await session(['S27','S22','S23','S24','S26'].includes(order.code) ? 'merchant' : 'careworker');
-        if (['S20','S22','S23','S24','S26'].includes(order.code)) {
+        const worker = await session(['S19','S27','S22','S23','S24','S26'].includes(order.code) ? 'merchant' : 'careworker');
+        if (['S19','S20','S22','S23','S24','S26'].includes(order.code)) {
             await walkAfterSale();
             return;
         }
@@ -106,15 +106,18 @@ async function run() {
 
         async function act(page, action) { await apply(page, action, timed.line); }
         async function walkAfterSale() {
+            const cleaning=order.code==='S19';
+            const squareMeters=cleaning&&timed.unit==='平方米';
             const care=order.code==='S21';
             const delegation=order.code==='S20';
             const transcript=order.code==='S22';
             const inspection=order.code==='S23';
             const garden=order.code==='S24';
             const maintenance=order.code==='S26';
-            const showLines=garden||maintenance||transcript;
+            const showLines=garden||maintenance||transcript||cleaning;
             const timedReview=care||delegation||inspection||showLines;
-            const amount={S20:'100.00',S21:'45.00',S22:'25.00',S23:'60.00',S24:'200.01',S26:'90.00',S27:'160.02'}[order.code];
+            const amount=cleaning?timed.amount.toFixed(2):
+                {S20:'100.00',S21:'45.00',S22:'25.00',S23:'60.00',S24:'200.01',S26:'90.00',S27:'160.02'}[order.code];
             let expiredFreeze;
             let expiredSettlementStatus;
             if(timedReview){
@@ -153,13 +156,15 @@ async function run() {
                     assert.ok(text.includes(visit.accepted?'已验收':'未履约'));
                     if(transcript) assert.ok(text.includes(`${visit.minutes} 分钟`));
                 }
+                if(cleaning) await assertMeasurements(buyer);
                 if(maintenance){
                     assert.equal(await buyer.getByText('月度基础费实付',{exact:true}).count(),1);
                     assert.ok((await buyer.locator(`[data-after-sale-acceptance="${timed.line}"]`).innerText()).includes(timed.proofKey));
                 }
                 await shot(buyer,'04-missing.png');
             }
-            const opening={S20:'本单材料已交接，未完成递交，也没有受理回执。',S21:'首次到访已验收，第二次预约未到访。',
+            const opening={S19:squareMeters?'成交 8 平方米，只验收 6 平方米，申请退回未清洗的 2 平方米。':'厨房和储物间已验收，走廊未清洗，申请退回该区域费用。',
+                S20:'本单材料已交接，未完成递交，也没有受理回执。',S21:'首次到访已验收，第二次预约未到访。',
                 S22:'第一批转写已经验收，第二批两分钟未交付。',
                 S23:'入口灯箱已验收，收银展示架漏检。',S24:'只完成并验收第 1、3 次养护，申请退回第 2、4 次。',
                 S26:'月度首检已验收，第二次未巡检，申请退回该次基础费。',S27:'寄养两天已接回，请核对未使用两天的款项。'};
@@ -172,7 +177,8 @@ async function run() {
                 assert.equal((await worker.request.get(workerFile)).status(),404);
             }
             await shot(buyer,'05-frozen.png');
-            const buyerEvidence={S20:'客户已确认材料交接，未收到递交回执。',S21:'客户提交首次验收记录，第二次没有签到或履约回执。',
+            const buyerEvidence={S19:squareMeters?'核对验收记录，实际完成 6 平方米，另 2 平方米未做。':'已验收厨房和储物间，走廊没有交付凭据。',
+                S20:'客户已确认材料交接，未收到递交回执。',S21:'客户提交首次验收记录，第二次没有签到或履约回执。',
                 S22:'客户确认首批第 2 版，第二批没有收到书面转写。',
                 S23:'已核对入口灯箱照片和报告，收银展示架没有巡检记录。',S24:'第 1、3 次已经验收，第 2、4 次均未到访。',
                 S26:'首检及维修已验收，第二次没有收到巡检报告。',S27:'客户已经接回宠物，提交本单归还照片。'};
@@ -184,7 +190,8 @@ async function run() {
                 await open(merchant,true);
                 await merchant.getByRole('link',{name:'订单售后'}).click();
             }
-            const merchantEvidence={S20:'核对委托交接后确认未完成递交，未上传受理回执。',S21:'商家核对到访记录，确认第二次未派员到访。',
+            const merchantEvidence={S19:squareMeters?'核对作业报告，2 平方米未清洗。':'核对作业报告，走廊未清洗。',
+                S20:'核对委托交接后确认未完成递交，未上传受理回执。',S21:'商家核对到访记录，确认第二次未派员到访。',
                 S22:'商家核对版本记录，第二批尚未提交。',
                 S23:'入口灯箱已巡检并验收，收银展示架未上传报告和点位照片。',S24:'核对档期及作业记录，第 2、4 次没有到访或报告。',
                 S26:'核对签到和作业记录，第二次未巡检，维修加项已另单支付。',S27:'商家核对接管原状和前两天照护，提交接管照片。'};
@@ -238,11 +245,12 @@ async function run() {
                         maxRedirects:0,headers:{'Content-Type':'application/x-www-form-urlencoded'}});
                     assert.equal(noReceipt.status(),302);
                     assert.match(decodeURIComponent(noReceipt.headers().location),/notice=.*缺少本单递交回执/);
-                } else if(garden) {
+                } else if(garden||cleaning) {
                     const retainedKeys=await retained.evaluateAll(inputs=>inputs.map(input=>input.value));
                     assert.deepEqual(retainedKeys,timed.retained);
-                    assert.equal(await reviewer.locator('[data-after-sale-acceptance]').count(),2);
+                    assert.equal(await reviewer.locator('[data-after-sale-acceptance]').count(),timed.retained.length);
                     assert.equal(await reviewer.locator('#after-sale-frozen').innerText(),`¥${amount}`);
+                    if(cleaning) await assertMeasurements(reviewer);
                 } else assert.equal(await retained.inputValue(),timed.line);
                 if(maintenance||transcript){
                     const acceptance=await reviewer.locator(`[data-after-sale-acceptance="${timed.line}"]`).innerText();
@@ -275,7 +283,8 @@ async function run() {
                 await shot(reviewer,'08-reviewer-photos.png');
                 await reviewer.getByLabel('我已核对接管和归还照片').check();
             }
-            const advice={S20:'核对双方举证，本单未递交且缺回执，原路退回100元。',S21:'核对双方凭据与本单到访，首次已验收，第二次按成交分摊原路退45元。',
+            const advice={S19:squareMeters?'核对清洗计量及验收凭据，未完成的 2 平方米按原成交分摊退 37 元。':'保留已验收的厨房和储物间，走廊按成交明细原路退 90 元。',
+                S20:'核对双方举证，本单未递交且缺回执，原路退回100元。',S21:'核对双方凭据与本单到访，首次已验收，第二次按成交分摊原路退45元。',
                 S22:'保留已验收的第一批，漏转两分钟按原成交分摊原路退 25 元。',
                 S23:'已核对入口灯箱照片及客户验收，保留该点位，漏检点位按成交分摊原路退60元。',
                 S24:'保留已验收的第 1、3 次，未履约的第 2、4 次按原成交分摊退回 200.01 元。',
@@ -307,6 +316,19 @@ async function run() {
                 },null,2));
             }
             await shot(buyer,'09-buyer-refunded.png');
+
+            async function assertMeasurements(page){
+                for(const visit of timed.visits){
+                    const measure=await page.locator(`[data-after-sale-measurement="${visit.key}"]`).innerText();
+                    assert.ok(measure.includes(`成交 ${visit.ordered} ${visit.unit} · 已验收 ${visit.completed} ${visit.unit}`));
+                    if(visit.ordered>visit.completed)
+                        assert.ok(measure.includes(`未验收 ${visit.ordered-visit.completed} ${visit.unit}（¥${amount}）`));
+                    if(visit.completed>0 && visit.completed<visit.ordered) await page.getByText(/部分已验收/).waitFor();
+                    const proof=page.locator(`[data-after-sale-acceptance="${visit.key}"]`);
+                    if(visit.accepted) assert.ok((await proof.innerText()).includes(visit.proofKey));
+                    else assert.equal(await proof.count(),0);
+                }
+            }
 
             async function fieldsHidden(page){
                 if(transcript){

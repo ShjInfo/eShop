@@ -6,12 +6,27 @@ public enum OrderAfterSaleRole { Buyer, Merchant, Reviewer }
 public enum OrderAfterSaleAction { Open, Evidence, Resolve, Close }
 public sealed record AfterSaleEvidence(string Party, string Statement, DateTimeOffset CreatedOnUtc, Guid? PhotoTransferKey);
 public sealed record AfterSalePhoto(Guid TransferKey, string Label, Guid? LineKey = null);
+public sealed record AfterSaleMeasurement(int Ordered, int Reported, string Unit);
 public sealed record AfterSaleLine(Guid Key, string Label, decimal Allocation, bool Accepted, bool CanRetain, bool MustRetain,
     DateTimeOffset? AcceptedAt = null, Guid? ProofKey = null, DateTimeOffset? AppointmentAt = null, int? DeliveryVersion = null,
-    bool RevisionRequested = false)
+    bool RevisionRequested = false, AfterSaleMeasurement? Measurement = null)
 {
-    public string DeliveryStatus => Accepted ? "已验收" : RevisionRequested ? "待返工"
-        : CanRetain || DeliveryVersion.HasValue ? "待验收" : "未履约";
+    public string? MeasurementRecord
+    {
+        get
+        {
+            if (Measurement is not { } quantity) return null;
+            var accepted = Accepted ? quantity.Reported : 0;
+            var outstanding = quantity.Ordered - accepted;
+            var retained = decimal.Round(Allocation * accepted / quantity.Ordered, 2, MidpointRounding.AwayFromZero);
+            var record = $"成交 {quantity.Ordered} {quantity.Unit} · 已验收 {accepted} {quantity.Unit}";
+            if (!Accepted && quantity.Reported > 0) record += $" · 已提交 {quantity.Reported} {quantity.Unit}待验收";
+            if (outstanding > 0) record += $" · 未验收 {outstanding} {quantity.Unit}（¥{Allocation - retained:F2}）";
+            return record;
+        }
+    }
+    public string DeliveryStatus => Accepted ? Measurement is { } quantity && quantity.Reported < quantity.Ordered ? "部分已验收" : "已验收"
+        : RevisionRequested ? "待返工" : CanRetain || DeliveryVersion.HasValue ? "待验收" : "未履约";
     public string? AcceptanceRecord => AcceptedAt is { } time && ProofKey is { } proof
         ? $"客户验收于 {time.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间）{(DeliveryVersion is { } version ? $" · 第 {version} 版" : "")} · 履约凭据 {proof:D}"
         : null;
@@ -41,7 +56,7 @@ public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string O
 
 public static class OrderAfterSale
 {
-    public static bool Supports(string? category) => category is "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27";
+    public static bool Supports(string? category) => category is "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27";
     public static string RolePath(OrderAfterSaleRole role) => role.ToString().ToLowerInvariant();
 
     private static string OrderPath(int shop, Guid order, OrderAfterSaleRole role) => role switch

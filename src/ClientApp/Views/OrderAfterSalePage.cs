@@ -115,11 +115,11 @@ public sealed class OrderAfterSalePage : ContentPage
             }
         }
         if (role==OrderAfterSaleRole.Reviewer) AddReview(view);
-        else if (view.Category is "S22" or "S24" or "S26")
+        else if (view.Category is "S19" or "S22" or "S24" or "S26")
         {
             panel.Add(BusinessPageTypography.Section(view.Category switch
             {
-                "S22"=>"分批转写与成交分摊", "S26"=>"巡检记录与基础费分摊", _=>"四次养护与成交分摊"
+                "S19"=>"清洗计量与成交分摊", "S22"=>"分批转写与成交分摊", "S26"=>"巡检记录与基础费分摊", _=>"四次养护与成交分摊"
             }));
             foreach (var line in view.Lines)
             {
@@ -141,7 +141,7 @@ public sealed class OrderAfterSalePage : ContentPage
         {
             var check=new CheckBox { IsChecked=line.Accepted, IsEnabled=view.CanResolve && line.CanRetain && !line.MustRetain };
             if (line.CanRetain) selected[line.Key]=check;
-            var label=BusinessPageTypography.Body($"{line.Label} · ¥{line.Allocation:F2} · {(line.Accepted?"已验收":line.CanRetain?"待核对":"无可结算凭据")}");
+            var label=BusinessPageTypography.Body($"{line.Label} · ¥{line.Allocation:F2} · {(line.Accepted?line.DeliveryStatus:line.CanRetain?"待核对":"无可结算凭据")}");
             var row=new HorizontalStackLayout { Spacing=8, Children={check,label} };
             panel.Add(row);
             AddVisitDetails(line);
@@ -167,6 +167,8 @@ public sealed class OrderAfterSalePage : ContentPage
 
     private void AddVisitDetails(AfterSaleLine line)
     {
+        if (line.MeasurementRecord is { } measurement)
+            panel.Add(BusinessPageTypography.Body(measurement,$"after-sale-measurement-{line.Key:D}"));
         if (line.AppointmentRecord is { } appointment) panel.Add(BusinessPageTypography.Body(appointment));
         if (line.AcceptanceRecord is { } confirmation)
             panel.Add(BusinessPageTypography.Body(confirmation,$"after-sale-acceptance-{line.Key:D}"));

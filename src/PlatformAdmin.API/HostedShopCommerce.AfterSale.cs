@@ -33,8 +33,9 @@ public sealed partial class HostedShopCommerce
             WHERE o.Id=@Id
             """, new { order.Id, order.QuoteKey }, tx, cancellationToken: ct));
         if (funds.IsSupplement) throw OccasionMissing();
+        var cleaning=order.Category=="S19";
         bool? delegationReceipt = order.Category=="S20" ? await HasDelegationSettlementReceiptAsync(db,tx,order,ct) : null;
-        if (delegationReceipt.HasValue)
+        if (delegationReceipt.HasValue || cleaning)
         {
             var extras = await db.QuerySingleAsync<(decimal Paid, decimal Prepaid)>(new CommandDefinition("""
                 SELECT coalesce(sum(o.ConfirmedPaidAmount),0),coalesce(sum(o.PrepaidAmount),0)
@@ -65,7 +66,7 @@ public sealed partial class HostedShopCommerce
         var inspection=order.Category=="S23";
         var garden=order.Category=="S24";
         var scheduledVisits=garden || order.Category=="S26";
-        if (role == OrderAfterSaleRole.Reviewer || scheduledVisits)
+        if (role == OrderAfterSaleRole.Reviewer || scheduledVisits || cleaning)
         {
             if (inspection) photos.AddRange(await ReadInspectionReviewPhotosAsync(db,tx,order.Id,ct));
             var posted = boarding ? await ReadPostedBoardingItemsAsync(db, tx, order.Id, ct) : [];
@@ -80,8 +81,9 @@ public sealed partial class HostedShopCommerce
                 allocations[line.OrderItemId], line.AcceptedAt.HasValue,
                 line.ProofKey.HasValue && delegationReceipt != false && (!boarding || custody?.ReturnOfferedAt is { } returnedAt && line.EndsAt <= returnedAt),
                 boarding ? posted.Contains(line.OrderItemId) : line.AcceptedAt.HasValue,
-                inspection || scheduledVisits ? line.AcceptedAt : null, inspection || scheduledVisits ? line.ProofKey : null,
-                scheduledVisits ? line.StartsAt : null)).ToArray();
+                inspection || scheduledVisits || cleaning ? line.AcceptedAt : null,
+                inspection || scheduledVisits || cleaning ? line.ProofKey : null,
+                scheduledVisits ? line.StartsAt : null,Measurement:cleaning ? CleaningMeasurement(line) : null)).ToArray();
             if (scheduledVisits)
             {
                 var byKey=lines.ToDictionary(line=>line.Key);
@@ -102,6 +104,14 @@ public sealed partial class HostedShopCommerce
                 item.CreatedOnUtc, item.PhotoTransferKey)).ToArray() ?? [], photos.ToArray(), lines, reviewNotBefore, delegationReceipt,
             refunds.Select(row=>new AfterSaleRefundReceipt(row.RefundKey,row.Amount,row.AppliedAt)).ToArray(),
             garden && dispute is { Decision: null } && funds.Prepaid>0 && now.UtcDateTime>=order.DueAt);
+    }
+
+    private static AfterSaleMeasurement CleaningMeasurement(OccasionOrderLine line)
+    {
+        var lockedTerms=line.CurrentTerms.Split('\n',2)[0];
+        var unit=lockedTerms.EndsWith(" 平方米",StringComparison.Ordinal)?"平方米"
+            : lockedTerms.EndsWith(" 区域",StringComparison.Ordinal)?"个区域":"台";
+        return new(line.Units,line.UnitsDelivered??0,unit);
     }
 
     private static async Task<OrderAfterSaleView> ReadTranscriptAfterSaleAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid key,
