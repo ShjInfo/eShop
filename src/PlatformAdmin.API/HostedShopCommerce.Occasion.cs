@@ -8,7 +8,7 @@ using Npgsql;
 namespace eShop.PlatformAdmin.API;
 
 internal sealed record OccasionQuoteInput(Guid QuoteKey,string Category,Guid Buyer,string Title,string Location,DateTimeOffset DueAt,OccasionLineInput[] Lines,
-    Guid? DraftKey=null,DateTimeOffset? AuthorizationUntil=null);
+    Guid? DraftKey=null,DateTimeOffset? AuthorizationUntil=null,OccasionCareAccess? CareAccess=null);
 internal sealed record OccasionLineInput(Guid LineKey,string Kind,string Terms,Guid Worker,DateTimeOffset StartsAt,DateTimeOffset EndsAt,
     int Units,decimal UnitPrice,string? MaterialDisposition);
 internal sealed record OccasionQuoteView(Guid QuoteKey,string Category,Guid Buyer,string Title,string Location,DateTime DueAt,DateTime? ApprovedAt)
@@ -41,12 +41,13 @@ public sealed partial class HostedShopCommerce
                 && lines.Where(line=>line.Kind=="Setup").Max(line=>line.EndsAt)<=lines.Where(line=>line.Kind=="Teardown").Min(line=>line.StartsAt),
             "S19"=>kinds.SetEquals(["CleaningTask"]),
             "S20"=>lines.Length==1 && lines[0].Kind=="DelegationReceipt" && lines[0].Units==1,
+            "S21"=>kinds.SetEquals(["HomeCareVisit"]) && lines.All(line=>line.Units==1),
             "S30"=>kinds.SetEquals(["Design"]) && lines.All(line=>line.Units==1),
             "S31"=>kinds.SetEquals(["MealBatch"]),
             _=>false
         };
         if(!complete || lines.Select(line=>line.LineKey).Distinct().Count()!=lines.Length
-            || (!sample || input.Category=="S19") && lines.Any(line=>lines.Any(other=>other.LineKey!=line.LineKey && other.Worker==line.Worker
+            || (!sample || input.Category is "S19" or "S21") && lines.Any(line=>lines.Any(other=>other.LineKey!=line.LineKey && (other.Worker==line.Worker || input.Category=="S21")
                 && line.StartsAt<other.EndsAt && line.EndsAt>other.StartsAt)))
             throw new ShopRegistrationException("服务明细不齐、编号重复、人员时段重叠或布撤场次序不符。",400);
         await using var db=await OpenAsync(ct);
@@ -56,6 +57,7 @@ public sealed partial class HostedShopCommerce
         if(sample && draft is null || !sample && input.DraftKey.HasValue)
             throw new ShopRegistrationException("报价须关联本类可用样例草稿。",400);
         DelegationWaitTerms? waitTerms=null;
+        OccasionCareAccessView? carePlan=null;
         if(input.Category=="S19")
         {
             var unit=draft!.Fields["billing"];
@@ -79,6 +81,25 @@ public sealed partial class HostedShopCommerce
                 +$"含等候 {waitTerms.IncludedWaitMinutes} 分钟，超时每分钟 {waitTerms.WaitUnitPrice:F2} 元";
             lines[0]=lines[0] with{Terms=terms};
         }
+        if(input.Category=="S21")
+        {
+            var plan=draft!;
+            var minutes=SampleCount(plan,"minutes");
+            var price=SamplePrice(plan,"visit_fee");
+            if(lines.Length!=SampleCount(plan,"visits") || lines.Any(line=>line.UnitPrice!=price
+                    || line.EndsAt-line.StartsAt!=TimeSpan.FromMinutes(minutes))
+                || input.CareAccess is not {} access || access.KeyHandoffReference==Guid.Empty)
+                throw OccasionConflict("请按草稿核对到访次数、每次时长、单价和钥匙交接编号。");
+            carePlan=new(CleaningText(access.VisitAddress,240),access.KeyHandoffReference,plan.Fields["scope"],plan.Fields["handover"]);
+            input=input with{Location="上门照护"};
+            // Access details belong to the visit-access endpoint. The order keeps the agreed count and duration.
+            lines=lines.Select((line,index)=>line with
+            {
+                Terms=$"第 {index+1} 次上门照护 / {plan.Fields["pets"]} 只宠物 / {minutes} 分钟"
+            }).ToArray();
+        }
+        else if(input.CareAccess is not null)
+            throw OccasionConflict("地址及钥匙交接仅可用于上门照护。");
         if(input.Category=="S31" && (lines.Sum(line=>line.Units)<SampleCount(draft!,"minimum") ||
             lines.Sum(line=>line.Units)!=SampleCount(draft!,"quantity")))
             throw new ShopRegistrationException("请按已约定预订份数与最低起订量拆分批次。",400);
@@ -87,13 +108,14 @@ public sealed partial class HostedShopCommerce
         var owner=await CrewOwnerAsync(db,tx,ct);
         foreach(var worker in lines.Select(x=>x.Worker).Distinct())
             await RequireCrewWorkerAsync(db,tx,worker,owner,ct);
-        var result=await SaveOccasionQuoteAsync(db,tx,input,lines,actor,draft?.Revision,null,ct,waitTerms);
+        var result=await SaveOccasionQuoteAsync(db,tx,input,lines,actor,draft?.Revision,null,ct,waitTerms,carePlan);
         await tx.CommitAsync(ct);
         return result;
     }
 
     private static async Task<OccasionQuoteView> SaveOccasionQuoteAsync(NpgsqlConnection db,NpgsqlTransaction tx,
-        OccasionQuoteInput input,OccasionLine[] lines,Guid actor,long? revision,long? parentItem,CancellationToken ct,DelegationWaitTerms? waitTerms=null)
+        OccasionQuoteInput input,OccasionLine[] lines,Guid actor,long? revision,long? parentItem,CancellationToken ct,
+        DelegationWaitTerms? waitTerms=null,OccasionCareAccessView? carePlan=null)
     {
         var title=CleaningText(input.Title,160);
         var location=CleaningText(input.Location,240);
@@ -103,6 +125,11 @@ public sealed partial class HostedShopCommerce
             """,new{input.QuoteKey,input.Category,input.Buyer,title,location,due=input.DueAt.UtcDateTime,actor,input.DraftKey,revision,parentItem,
                 included=waitTerms?.IncludedWaitMinutes,waitPrice=waitTerms?.WaitUnitPrice},tx,cancellationToken:ct));
         if(added!=1) throw OccasionConflict("报价编号已经使用。");
+        if(carePlan is {} access)
+            await db.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO dbo.OccasionCareAccess(QuoteKey,VisitAddress,KeyHandoffReference,CareInstructions,HandoffInstructions)
+                VALUES(@QuoteKey,@VisitAddress,@KeyHandoffReference,@CareInstructions,@HandoffInstructions)
+                """,new{input.QuoteKey,access.VisitAddress,access.KeyHandoffReference,access.CareInstructions,access.HandoffInstructions},tx,cancellationToken:ct));
         if(await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS(SELECT 1 FROM dbo.OccasionQuoteLine WHERE LineKey=ANY(@keys))
             """,new{keys=lines.Select(x=>x.LineKey).ToArray()},tx,cancellationToken:ct)))
@@ -182,7 +209,7 @@ public sealed partial class HostedShopCommerce
             foreach(var line in quote.Lines.OrderBy(x=>x.Worker).ThenBy(x=>x.StartsAt))
             {
                 await RequireCrewWorkerAsync(db,tx,line.Worker,owner,ct);
-                if(!IsSampleService(quote.Category) || line.Kind is "PetCare" or "CleaningTask" or "DelegationReceipt")
+                if(!IsSampleService(quote.Category) || line.Kind is "PetCare" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit")
                     await RequireWorkerSlotAsync(db,tx,line.Worker,line.StartsAt,line.EndsAt,null,ct);
             }
             if(quote.Category=="S18") await RequireOccasionVenueAsync(db,tx,quote,ct);
@@ -229,7 +256,7 @@ public sealed partial class HostedShopCommerce
     {
         if(line.LineKey==Guid.Empty || line.Worker==Guid.Empty || line.Worker==buyer || line.StartsAt<=now.AddMinutes(15)
             || line.EndsAt<=line.StartsAt || line.EndsAt>due || line.Units is <1 or >5000 || !ReferralPrice(line.UnitPrice)
-            || line.Kind is not ("Reception" or "Hosting" or "Performance" or "Coverage" or "Photo" or "Setup" or "Teardown" or "Material" or "Design" or "MealBatch" or "CleaningTask" or "DelegationReceipt")
+            || line.Kind is not ("Reception" or "Hosting" or "Performance" or "Coverage" or "Photo" or "Setup" or "Teardown" or "Material" or "Design" or "MealBatch" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit")
             || line.Kind=="Coverage" && line.EndsAt-line.StartsAt!=TimeSpan.FromMinutes(line.Units)
             || line.Kind is "Reception" or "Hosting" or "Performance" or "Setup" or "Teardown" && line.Units!=1
             || (line.Kind=="Material"?line.MaterialDisposition is not ("Transfer" or "Rental"):line.MaterialDisposition is not null))
@@ -267,6 +294,7 @@ public sealed partial class HostedShopCommerce
         "Teardown"=>"撤场",
         "CleaningTask"=>"专项清洗",
         "DelegationReceipt"=>"代递材料及回执",
+        "HomeCareVisit"=>"上门照护",
         "Material"=>"材料",
         "Garment"=>"按件洗护",
         "Design"=>"设计交付",

@@ -15,12 +15,37 @@ internal sealed record SampleServiceWorkInput(Guid Key,string Note);
 internal sealed record SampleServiceHandoff(Guid HandoffKey,string Label,string ConditionNote,DateTime HandoffAt,
     DateTime? ConfirmedAt,Guid? WorkKey,string? WorkNote,DateTime? WorkedAt,DateTime? PostedAt);
 internal sealed record SampleServiceSupplementInput(Guid QuoteKey,decimal Amount,string Terms,int? WaitMinutes=null);
+internal sealed record OccasionCareAccess(string VisitAddress,Guid KeyHandoffReference);
+internal sealed record OccasionCareAccessView(string VisitAddress,Guid KeyHandoffReference,string CareInstructions,string HandoffInstructions);
 
 public sealed partial class HostedShopCommerce
 {
-    internal static bool IsSampleService(string category)=>category is "S19" or "S20" or "S29" or "S30" or "S31" or "S32";
+    internal static bool IsSampleService(string category)=>category is "S19" or "S20" or "S21" or "S29" or "S30" or "S31" or "S32";
     private static bool DirectSample(string category)=>category is "S29" or "S32";
-    private static bool SettlesSampleLines(string category)=>category is "S19" or "S20" || DirectSample(category);
+    private static bool SettlesSampleLines(string category)=>category=="S21" || AllowsSampleSupplement(category);
+    private static bool AllowsSampleSupplement(string category)=>category is "S19" or "S20" || DirectSample(category);
+
+    internal async Task<OccasionCareAccessView> ReadCareVisitAccessAsync(Guid key,Guid lineKey,Guid actor,DateTimeOffset now,CancellationToken ct)
+    {
+        await using var db=await OpenAsync(ct);
+        await using var tx=await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead,ct);
+        var order=await ReadOccasionOrderCoreAsync(db,tx,key,ct);
+        if(order.Category!="S21" || order.State!="Open") throw OccasionMissing();
+        var line=await RequiredOccasionLineAsync(db,tx,order.Id,lineKey,ct);
+        if(actor!=order.Buyer && (actor!=line.CurrentWorker || now.UtcDateTime<line.StartsAt
+            || now.UtcDateTime>=line.EndsAt || await EventDisputedAsync(db,tx,order.Id,ct)))
+            throw OccasionMissing();
+        if(actor!=order.Buyer)
+            await RequireCrewWorkerAsync(db,tx,actor,await CrewOwnerAsync(db,tx,ct),ct);
+        var access=await db.QuerySingleOrDefaultAsync<OccasionCareAccessView>(new CommandDefinition("""
+            SELECT a.VisitAddress,a.KeyHandoffReference,a.CareInstructions,a.HandoffInstructions FROM dbo.OccasionCareAccess a
+            WHERE a.QuoteKey=@QuoteKey AND EXISTS(
+                SELECT 1 FROM dbo.ShopOrder o WHERE o.Id=@Id AND o.OrderStatus=2 AND o.PaymentStatus=2
+            )
+            """,new{order.QuoteKey,order.Id},tx,cancellationToken:ct)) ?? throw OccasionMissing();
+        await tx.CommitAsync(ct);
+        return access;
+    }
 
     private sealed record SampleDraftRow(string Title,long Revision,string FieldsJson);
     private sealed record SampleDraft(string Title,long Revision,Dictionary<string,string> Fields);
@@ -115,7 +140,7 @@ public sealed partial class HostedShopCommerce
         var order=await LockOccasionOrderAsync(db,tx,key,null,ct);
         var line=await RequiredOccasionLineAsync(db,tx,order.Id,lineKey,ct);
         var handoff=await ReadSampleHandoffAsync(db,tx,line.OrderItemId,ct);
-        if(!SettlesSampleLines(order.Category) || line.Kind=="Supplement" || line.CurrentWorker!=actor || actor==order.Buyer ||
+        if(!AllowsSampleSupplement(order.Category) || line.Kind=="Supplement" || line.CurrentWorker!=actor || actor==order.Buyer ||
             handoff is not {ConfirmedAt:not null,WorkKey:null} || now.UtcDateTime.AddMinutes(20)>=order.DueAt ||
             await EventDisputedAsync(db,tx,order.Id,ct))
             throw OccasionConflict("只有已确认交接且尚未作业的本单明细可以加价。");
@@ -145,7 +170,7 @@ public sealed partial class HostedShopCommerce
     private static async Task RequireSampleSupplementCheckoutAsync(NpgsqlConnection db,NpgsqlTransaction tx,
         OccasionQuoteView quote,CancellationToken ct)
     {
-        if(!DirectSample(quote.Category) && !(SettlesSampleLines(quote.Category) && quote.Lines.Any(line=>line.Kind=="Supplement"))) return;
+        if(!DirectSample(quote.Category) && !(AllowsSampleSupplement(quote.Category) && quote.Lines.Any(line=>line.Kind=="Supplement"))) return;
         var parent=await db.QuerySingleOrDefaultAsync<SampleParentRow>(new CommandDefinition("""
             SELECT b.OrderId,b.OrderItemId,o.ShopOrderKey FROM dbo.OccasionQuote q JOIN dbo.OccasionOrderLine b ON b.OrderItemId=q.ParentItemId
             JOIN dbo.ShopOrder o ON o.Id=b.OrderId WHERE q.QuoteKey=@QuoteKey FOR UPDATE OF o
@@ -160,7 +185,7 @@ public sealed partial class HostedShopCommerce
     private sealed record SampleParentRow(long OrderId,long OrderItemId,Guid ShopOrderKey);
 
     internal async Task<SampleServiceHandoff> RecordSampleHandoffAsync(Guid key,Guid lineKey,Guid actor,
-        SampleServiceHandoffInput input,DateTimeOffset now,CancellationToken ct)
+        SampleServiceHandoffInput input,DateTimeOffset now,CancellationToken ct,bool careVisitOnly=false)
     {
         if(input.Key==Guid.Empty) throw new ShopRegistrationException("交接凭据编号无效。",400);
         var label=CleaningText(input.Label,100);
@@ -169,8 +194,13 @@ public sealed partial class HostedShopCommerce
         await using var tx=await db.BeginTransactionAsync(ct);
         await RequireCrewWritesAsync(db,tx,ct);
         var (order,line)=await LockSampleLineAsync(db,tx,key,lineKey,actor,seller:true,ct);
+        if(careVisitOnly && order.Category!="S21") throw OccasionMissing();
         if(now.UtcDateTime>order.DueAt || order.Category is "S20" or "S32" && now.UtcDateTime<line.StartsAt)
             throw OccasionConflict("当前时间与约定交接档期不符。");
+        if(order.Category=="S21" && (now.UtcDateTime<line.StartsAt || now.UtcDateTime>=line.EndsAt))
+            throw OccasionConflict("到访签到须在本次预约时段内登记。");
+        if(order.Category=="S21")
+            await RequireCrewWorkerAsync(db,tx,actor,await CrewOwnerAsync(db,tx,ct),ct);
         var count=await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO dbo.OccasionServiceHandoff(OrderItemId,HandoffKey,Label,ConditionNote,HandoffAt)
             VALUES(@OrderItemId,@Key,@label,@note,@at) ON CONFLICT DO NOTHING
@@ -204,6 +234,8 @@ public sealed partial class HostedShopCommerce
         var (order,line)=await LockSampleLineAsync(db,tx,key,lineKey,buyer,seller:false,ct);
         if(order.Category=="S20" && now.UtcDateTime>order.DueAt)
             throw OccasionConflict("本单委托履约期限已过。");
+        if(order.Category=="S21" && now.UtcDateTime>=line.EndsAt)
+            throw OccasionConflict("本次到访已超过约定时段。");
         var changed=await db.ExecuteAsync(new CommandDefinition("""
             UPDATE dbo.OccasionServiceHandoff SET ConfirmedAt=clock_timestamp()
             WHERE OrderItemId=@OrderItemId AND HandoffKey=@handoffKey AND ConfirmedAt IS NULL
@@ -214,7 +246,8 @@ public sealed partial class HostedShopCommerce
         return handoffKey;
     }
 
-    internal async Task<Guid> RecordSampleWorkAsync(Guid key,Guid lineKey,Guid actor,SampleServiceWorkInput input,DateTimeOffset now,CancellationToken ct)
+    internal async Task<Guid> RecordSampleWorkAsync(Guid key,Guid lineKey,Guid actor,SampleServiceWorkInput input,DateTimeOffset now,
+        CancellationToken ct,bool careVisitOnly=false)
     {
         if(input.Key==Guid.Empty) throw new ShopRegistrationException("作业凭据编号无效。",400);
         var note=CleaningText(input.Note,1000);
@@ -222,8 +255,13 @@ public sealed partial class HostedShopCommerce
         await using var tx=await db.BeginTransactionAsync(ct);
         await RequireCrewWritesAsync(db,tx,ct);
         var (order,line)=await LockSampleLineAsync(db,tx,key,lineKey,actor,seller:true,ct);
+        if(careVisitOnly && order.Category!="S21") throw OccasionMissing();
         if(order.Category=="S20" && now.UtcDateTime>order.DueAt)
             throw OccasionConflict("本单委托履约期限已过。");
+        if(order.Category=="S21" && now.UtcDateTime>=line.EndsAt)
+            throw OccasionConflict("本次到访已超过约定时段。");
+        if(order.Category=="S21")
+            await RequireCrewWorkerAsync(db,tx,actor,await CrewOwnerAsync(db,tx,ct),ct);
         var supplement=await ReadSampleSupplementAsync(db,tx,line.OrderItemId,ct);
         if(supplement is not null && (supplement.Paid!=supplement.Total || supplement.Total is null || supplement.Refunded!=0))
             throw OccasionConflict("已提出的加价须经客户确认并付款后才可登记作业。");

@@ -47,6 +47,18 @@ internal static class HostedOccasionEndpoints
         });
 
         var orders=Group(routes,"/commerce/occasion-orders/{orderKey:guid}",true);
+        orders.MapGet("/lines/{lineKey:guid}/visit-access",async(Guid orderKey,Guid lineKey,HttpContext c,CancellationToken ct)=>
+        {
+            if(Person(c) is not {} actor) return Results.Forbid();
+            c.Response.Headers.CacheControl="private, no-store";
+            return Results.Ok(await Shop(c).ReadCareVisitAccessAsync(orderKey,lineKey,actor,Now(c),ct));
+        });
+        orders.MapPost("/lines/{lineKey:guid}/visit-check-in",
+            async(Guid orderKey,Guid lineKey,SampleServiceHandoffInput input,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} worker?Results.Ok(await Shop(c).RecordSampleHandoffAsync(orderKey,lineKey,worker,input,Now(c),ct,careVisitOnly:true)):Results.Forbid());
+        orders.MapPost("/lines/{lineKey:guid}/visit-work",
+            async(Guid orderKey,Guid lineKey,SampleServiceWorkInput input,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} worker?Results.Ok(await Shop(c).RecordSampleWorkAsync(orderKey,lineKey,worker,input,Now(c),ct,careVisitOnly:true)):Results.Forbid());
         orders.MapGet("/lines/{lineKey:guid}/handoff",async(Guid orderKey,Guid lineKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).ReadSampleHandoffAsync(orderKey,lineKey,buyer,false,ct)):Results.Forbid());
         orders.MapPost("/lines/{lineKey:guid}/handoff/{handoffKey:guid}/confirm",

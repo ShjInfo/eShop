@@ -6,7 +6,8 @@ namespace eShop.PlatformAdmin.API;
 
 internal sealed record OccasionSubstitutionInput(Guid ChangeKey,Guid Worker,string Terms);
 internal sealed record OccasionSubstitutionDecision(bool Accepted);
-internal sealed record OccasionProofInput(Guid ProofKey,int UnitsDelivered,string Evidence,bool? RentalReturned,string? ReceiptReference=null);
+internal sealed record OccasionProofInput(Guid ProofKey,int UnitsDelivered,string Evidence,bool? RentalReturned,
+    string? ReceiptReference=null,string? IncidentNote=null);
 internal sealed record OccasionProofAcceptance(Guid ProofKey);
 internal sealed record OccasionReview(Guid[] Retain,string Reason);
 internal sealed record OccasionOrderView(Guid OrderKey,Guid QuoteKey,string Category,DateTime DueAt,string State,bool Disputed,OccasionOrderLine[] Lines);
@@ -110,9 +111,13 @@ public sealed partial class HostedShopCommerce
             ?CleaningText(input.ReceiptReference,120):null;
         if(order.Category=="S20" && receipt is null)
             throw OccasionConflict("递交完成须提供本单的受理回执。");
-        if(IsSampleService(order.Category) && (line.Kind=="Supplement" ||
-            await ReadSampleHandoffAsync(db,tx,line.OrderItemId,ct) is not {ConfirmedAt:not null,WorkKey:not null}))
+        var handoff=IsSampleService(order.Category)?await ReadSampleHandoffAsync(db,tx,line.OrderItemId,ct):null;
+        if(IsSampleService(order.Category) && (line.Kind=="Supplement" || handoff is not {ConfirmedAt:not null,WorkKey:not null}))
             throw OccasionConflict("请先完成该件确认交接和作业，追加项目随原明细一同交付。");
+        if(order.Category=="S21" && now.UtcDateTime<handoff!.HandoffAt+(line.EndsAt-line.StartsAt))
+            throw OccasionConflict("到访时长未达到成交约定。");
+        var incident=order.Category=="S21" && !string.IsNullOrWhiteSpace(input.IncidentNote)
+            ?CleaningText(input.IncidentNote,800):null;
         await RequireCrewWorkerAsync(db,tx,worker,await CrewOwnerAsync(db,tx,ct),ct);
         var elapsed=(now.UtcDateTime-line.StartsAt).TotalMinutes;
         if(now.UtcDateTime<line.StartsAt || now.UtcDateTime>order.DueAt || input.UnitsDelivered>line.Units
@@ -122,11 +127,11 @@ public sealed partial class HostedShopCommerce
             || line.ProofKey.HasValue || await EventDisputedAsync(db,tx,order.Id,ct))
             throw OccasionConflict("凭据时间、实交数量或材料归还记录不符合确认的服务明细。");
         await db.ExecuteAsync(new CommandDefinition("""
-            UPDATE dbo.OccasionOrderLine SET ProofKey=@ProofKey,UnitsDelivered=@UnitsDelivered,Evidence=@evidence,ReceiptReference=@receipt,
+            UPDATE dbo.OccasionOrderLine SET ProofKey=@ProofKey,UnitsDelivered=@UnitsDelivered,Evidence=@evidence,ReceiptReference=@receipt,IncidentNote=@incident,
                 RecordedAt=clock_timestamp(),ReportedBy=@worker WHERE OrderItemId=@OrderItemId
-            """,new{line.OrderItemId,input.ProofKey,input.UnitsDelivered,evidence,worker,receipt},tx,cancellationToken:ct));
+            """,new{line.OrderItemId,input.ProofKey,input.UnitsDelivered,evidence,worker,receipt,incident},tx,cancellationToken:ct));
         await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",key,"ReportOccasionProof",worker,null,
-            new{lineKey,input.ProofKey,input.UnitsDelivered,input.RentalReturned,receipt},ct);
+            new{lineKey,input.ProofKey,input.UnitsDelivered,input.RentalReturned,receipt,hasIncident=incident is not null},ct);
         await tx.CommitAsync(ct);
         return input.ProofKey;
     }
@@ -138,7 +143,8 @@ public sealed partial class HostedShopCommerce
         var order=await ReadOccasionOrderCoreAsync(db,tx,key,ct);
         await RequireOccasionReadAsync(db,tx,key,order.Buyer,actor,review,ct);
         var result=await db.QuerySingleOrDefaultAsync<OccasionProofInput>(new CommandDefinition("""
-            SELECT l.ProofKey,l.UnitsDelivered,l.Evidence,CASE WHEN q.MaterialDisposition='Rental' THEN true ELSE NULL END AS RentalReturned,l.ReceiptReference
+            SELECT l.ProofKey,l.UnitsDelivered,l.Evidence,CASE WHEN q.MaterialDisposition='Rental' THEN true ELSE NULL END AS RentalReturned,
+                l.ReceiptReference,l.IncidentNote
             FROM dbo.OccasionOrderLine l JOIN dbo.OccasionQuoteLine q ON q.LineKey=l.LineKey
             WHERE l.OrderId=@Id AND l.LineKey=@lineKey AND l.ProofKey IS NOT NULL
             """,new{order.Id,lineKey},tx,cancellationToken:ct)) ?? throw OccasionMissing();
