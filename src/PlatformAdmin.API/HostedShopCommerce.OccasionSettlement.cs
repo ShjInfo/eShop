@@ -21,7 +21,7 @@ public sealed partial class HostedShopCommerce
             if(lines.Any(line=>IsOccasionSupplementLine(line.Kind))) throw OccasionConflict("请在原服务订单办理加价结算。");
             if(order.Category=="S26" && now.UtcDateTime<order.DueAt) throw OccasionConflict("请在本服务月结束后办理月度结算或复核。");
             var boardingReturn=order.Category=="S27"?await RequireBoardingReturnAsync(db,tx,order.Id,ct):(DateTime?)null;
-            var individual=SettlesSampleLines(order.Category);
+            var individual=SettlesSampleLines(order.Category) || order.Category=="G08" && lines.Length>1;
             HostedDisputeView? dispute=null;
             string? reason=null;
             var accepted=lines.Where(x=>x.AcceptedAt.HasValue).ToArray();
@@ -79,7 +79,7 @@ public sealed partial class HostedShopCommerce
                 else if(earned>0)
                     await ShopSales.PostStocklessItemsAsync(db,tx,order.Id,key,
                         retain.Select(line=>new ShopSalesDeliveryRequestLine(line.OrderItemId,line.UnitsDelivered!.Value)).ToArray(),
-                        "礼艺服务已复核交付",refund==0,actor,ct);
+                        IsPreparedFood(order.Category)?"确认餐饮订单自取":"礼艺服务已复核交付",refund==0,actor,ct);
                 await db.ExecuteAsync(new CommandDefinition("""
                     UPDATE dbo.OccasionOrder SET State=@state WHERE OrderId=@Id
                     """,new{order.Id,state=refund>0?"RefundPending":"Complete"},tx,cancellationToken:ct));

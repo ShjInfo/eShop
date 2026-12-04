@@ -23,7 +23,7 @@ public sealed record ListingEditDraftPage(ListingEditDraftSummary[] Items,int Pa
 
 public sealed record ListingTrialOffer(Guid DraftKey,string Title,long Revision,decimal Total,string Terms,
     DateTimeOffset? PickupAt,Guid? QuoteKey);
-public sealed record ListingTrialCheckout(Guid RequestId,long ExpectedRevision,decimal ExpectedTotal);
+public sealed record ListingTrialCheckout(Guid RequestId,long ExpectedRevision,decimal ExpectedTotal,int Quantity=1);
 public sealed record ListingTrialOrder(Guid RequestId,decimal Total);
 
 public sealed record ListingGalleryImage(Guid ImageKey,bool IsPrimary,int DisplayOrder);

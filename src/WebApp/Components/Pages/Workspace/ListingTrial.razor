@@ -17,7 +17,7 @@
             <a class="trial-card" href="@Address(true)">
                 <img src="@Cover" alt="@item.Title" />
                 <strong>@item.Title</strong>
-                <span>¥@item.Total.ToString("F2") @(item.QuoteKey.HasValue ? "本单报价" : "／盘")</span>
+                <span>¥@item.Total.ToString("F2") @PriceUnit</span>
                 <span>查看商品详情</span>
             </a>
         }
@@ -25,7 +25,7 @@
         {
             <a href="@Address(false)">返回商汇方卡</a>
             <img class="trial-main" src="@Cover" alt="@item.Title" />
-            <p class="trial-price">¥@item.Total.ToString("F2") @(item.QuoteKey.HasValue ? "本单报价" : "／盘")</p>
+            <p class="trial-price">¥@item.Total.ToString("F2") @PriceUnit</p>
             @if(item.PickupAt is { } pickup)
             {
                 <p>本店柜台自取 · @pickup.ToOffset(TimeSpan.FromHours(8)).ToString("MM-dd HH:mm") 起</p>
@@ -34,6 +34,10 @@
             @if (order is { } placed)
             {
                 <p>订单号 <output id="trial-order">@placed.RequestId</output></p>
+                @if (Category=="G08")
+                {
+                    <p>已购 @Input!.Quantity 盘</p>
+                }
                 <p>本单应付 ¥@placed.Total.ToString("F2")</p>
                 @if (WebStoreCommands.PaymentLink(placed) is { } link)
                 {
@@ -42,10 +46,21 @@
             }
             else
             {
+                @if (Category=="G08")
+                {
+                    <form method="get" action="@($"/demo/listing-trial/{Category}/{DraftKey:D}")">
+                        <input type="hidden" name="detail" value="true" />
+                        <label for="trial-quantity">购买盘数</label>
+                        <input id="trial-quantity" name="quantity" type="number" min="1" max="20" value="@Input!.Quantity" required />
+                        <button type="submit">核对数量和总价</button>
+                    </form>
+                    <p>购买 @Input!.Quantity 盘 · 应付 ¥@Input.Total.ToString("F2")</p>
+                }
                 <EditForm Model="Input!" FormName="listing-trial-order" OnSubmit="SubmitAsync">
                     <input type="hidden" name="Input.RequestId" value="@Input!.RequestId" />
                     <input type="hidden" name="Input.Revision" value="@Input.Revision" />
                     <input type="hidden" name="Input.Total" value="@Input.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                    <input type="hidden" name="Input.Quantity" value="@Input.Quantity" />
                     <input type="hidden" name="Input.Confirmed" value="@Input.Confirmed.ToString()" />
                     <button class="workspace-button primary" type="submit">@(item.QuoteKey.HasValue ? Input.Confirmed ? "按报价下单" : "确认本单报价" : "确认自取下单")</button>
                 </EditForm>
@@ -59,18 +74,20 @@
     [Parameter] public Guid DraftKey { get; set; }
     [SupplyParameterFromQuery] public Guid? Quote { get; set; }
     [SupplyParameterFromQuery] public bool Detail { get; set; }
+    [SupplyParameterFromQuery(Name="quantity")] public int? Quantity { get; set; }
     [SupplyParameterFromForm] private TrialForm? Input { get; set; }
     private int shop;
     private ListingTrialOffer? offer;
     private StoreOrder? order;
     private string? message;
+    private string PriceUnit=>Category switch{"G08"=>"／盘","G09"=>"／套",_=>"本单报价"};
     private string Cover=> $"/demo/listing-trial/{Category}/{DraftKey:D}/cover";
     private string Address(bool detail)=> $"/demo/listing-trial/{Category}/{DraftKey:D}?detail={detail.ToString().ToLowerInvariant()}" +(Quote is {} key?$"&quote={key:D}":"");
 
     protected override async Task OnInitializedAsync()
     {
         shop=Configuration.GetValue<int>("ServiceAgreementPreview:SampleServiceShopId");
-        if(!Environment.IsDevelopment() || shop<=0 || Category is not ("G08" or "S19"))
+        if(!Environment.IsDevelopment() || shop<=0 || Category is not ("G08" or "G09" or "S19"))
         {
             if(Http.HttpContext?.Response is { HasStarted:false } response) response.StatusCode=404;
             message="未开放隔离交易。";
@@ -79,7 +96,8 @@
         try
         {
             offer=await Store.ListingTrialAsync(shop,Category,DraftKey,Quote);
-            Input??=new(){Revision=offer.Revision,Total=offer.Total};
+            var quantity=Category=="G08"?Math.Clamp(Quantity??1,1,20):1;
+            Input??=new(){Revision=offer.Revision,Total=offer.Total*quantity,Quantity=quantity};
         }
         catch(WebWorkspaceException error){message=error.Message;}
         catch(HttpRequestException){message="暂无法读取隔离商品。";}
@@ -96,7 +114,7 @@
                 input.Confirmed=true;
             }
             else
-                order=await Store.CheckoutListingTrialAsync(shop,Category,DraftKey,offer.QuoteKey,new(input.RequestId,input.Revision,input.Total));
+                order=await Store.CheckoutListingTrialAsync(shop,Category,DraftKey,offer.QuoteKey,new(input.RequestId,input.Revision,input.Total,input.Quantity));
         }
         catch(WebWorkspaceException error){message=error.Message;}
         catch(HttpRequestException){message="暂无法提交订单。";}
@@ -107,6 +125,7 @@
         public Guid RequestId { get; set; }=Guid.NewGuid();
         public long Revision { get; set; }
         public decimal Total { get; set; }
+        public int Quantity { get; set; }=1;
         public bool Confirmed { get; set; }
     }
 }

@@ -107,7 +107,7 @@ public sealed partial class HostedShopCommerce
         var order=await LockOccasionOrderAsync(db,tx,key,null,ct);
         var line=await RequiredOccasionLineAsync(db,tx,order.Id,lineKey,ct);
         if(worker!=line.CurrentWorker) throw OccasionMissing();
-        if(order.Category is "S27" or "G08") throw OccasionConflict("请使用本单的专用履约入口。");
+        if(order.Category=="S27" || IsPreparedFood(order.Category)) throw OccasionConflict("请使用本单的专用履约入口。");
         var receipt=order.Category=="S20" && !string.IsNullOrWhiteSpace(input.ReceiptReference)
             ?CleaningText(input.ReceiptReference,120):null;
         if(order.Category=="S20" && receipt is null)

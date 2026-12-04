@@ -142,17 +142,17 @@ internal static class HostedOccasionEndpoints
         var sample=Group(routes,"/commerce/sample-services/{category}/{draftKey:guid}");
         var trials=Group(routes,"/commerce/listing-trials/{category}/{draftKey:guid}");
         trials.MapGet("",async(string category,Guid draftKey,Guid? quoteKey,HttpContext c,CancellationToken ct)=>
-            (category is "G08" or "S19") && SampleAllowed(c,category,draftKey) && Person(c) is {} buyer
+            (HostedShopCommerce.IsPreparedFood(category) || category=="S19") && SampleAllowed(c,category,draftKey) && Person(c) is {} buyer
                 ?Results.Ok(await Shop(c).ReadListingTrialAsync(category,draftKey,quoteKey,buyer,HotDishSlot(c),ct)):Results.NotFound());
         trials.MapPost("/checkout",async(string category,Guid draftKey,int shopId,ListingTrialCheckout input,HttpContext c,
             ILogger<HostedShopCommerce> logger,CancellationToken ct)=>
         {
-            if(category!="G08" || !SampleAllowed(c,category,draftKey)) return Results.NotFound();
+            if(!HostedShopCommerce.IsPreparedFood(category) || !SampleAllowed(c,category,draftKey)) return Results.NotFound();
             if(Person(c) is not {} buyer || Subject(c) is not {} subject) return Results.Forbid();
             var shop=Shop(c);
             var gateway=Gateway(c);
             var capacity=c.RequestServices.GetRequiredService<IConfiguration>().GetValue<int>("LocalCommerce:HotDishCapacity");
-            var order=await shop.CheckoutHotDishAsync(draftKey,buyer,subject,input,Now(c),HotDishSlot(c),capacity,ct);
+            var order=await shop.CheckoutHotDishAsync(category,draftKey,buyer,subject,input,Now(c),HotDishSlot(c),capacity,ct);
             return Results.Ok(await HostedCheckoutPayment.StartAsync(shop,shopId,order,gateway,logger,ct));
         });
         sample.MapGet("",async(string category,Guid draftKey,HttpContext c,CancellationToken ct)=>

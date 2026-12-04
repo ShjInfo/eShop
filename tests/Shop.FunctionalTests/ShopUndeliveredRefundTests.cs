@@ -77,7 +77,7 @@ public sealed partial class ShopOperationsRouteTests
     public Task OccasionTradeChecksScheduleSubstitutionsAndOriginalRefund(string category)=>VerifyTradeAsync(category,0);
 
     private Task VerifyTradeAsync(string scenario,int unitsPerPackage,bool applianceRepair=false,bool repairBrowser=false,
-        bool housingBrowser=false,bool inspectionBrowser=false,bool sampleRefundSupplement=false,string? cleaningUnit=null,bool listingTrial=false) => WithShopsAsync(async fixture =>
+        bool housingBrowser=false,bool inspectionBrowser=false,bool sampleRefundSupplement=false,string? cleaningUnit=null,bool listingTrial=false,bool shortPickup=false) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
         var hotDish = scenario == "G08";
@@ -150,7 +150,7 @@ public sealed partial class ShopOperationsRouteTests
 
             if (actors is not null)
             {
-                if(listingTrial) await VerifyListingTrialAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync);
+                if(listingTrial) await VerifyListingTrialAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,shortPickup);
                 else if(scenario=="S20") await VerifyDelegationOrdersAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync);
                 else if(scenario=="S21") await VerifyCareVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync);
                 else if(scenario=="S24") await VerifyGardenVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync);

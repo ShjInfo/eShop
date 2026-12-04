@@ -233,7 +233,7 @@ public sealed partial class HostedShopCommerce
             foreach(var line in quote.Lines.OrderBy(x=>x.Worker).ThenBy(x=>x.StartsAt))
             {
                 await RequireCrewWorkerAsync(db,tx,line.Worker,owner,ct);
-                if(quote.Category!="G08" && (!IsSampleService(quote.Category) || line.Kind is "PetCare" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit" or "InspectionPoint" or "GardenVisit" or "MaintenanceVisit" or "BoardingDay"))
+                if(!IsPreparedFood(quote.Category) && (!IsSampleService(quote.Category) || line.Kind is "PetCare" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit" or "InspectionPoint" or "GardenVisit" or "MaintenanceVisit" or "BoardingDay"))
                     await RequireWorkerSlotAsync(db,tx,line.Worker,line.StartsAt,line.EndsAt,null,ct);
             }
             if(quote.Category=="S18") await RequireOccasionVenueAsync(db,tx,quote,ct);
@@ -324,6 +324,7 @@ public sealed partial class HostedShopCommerce
         "MaintenanceVisit"=>"例行设备巡检",
         "BoardingDay"=>"宠物寄养日",
         "HotDish"=>"热菜自取（盘）",
+        "RiceMeal"=>"米饭套餐自取（套）",
         "MaintenanceLabor"=>"维修人工（工时）",
         "MaintenancePart"=>"维修配件（件）",
         "Material"=>"材料",
