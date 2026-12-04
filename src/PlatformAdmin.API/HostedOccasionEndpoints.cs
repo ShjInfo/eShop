@@ -50,6 +50,25 @@ internal static class HostedOccasionEndpoints
         });
 
         var orders=Group(routes,"/commerce/occasion-orders/{orderKey:guid}",true);
+        var boarding=orders.MapGroup("/boarding");
+        boarding.MapGet("",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
+        {
+            if(Person(c) is not {} actor) return Results.Forbid();
+            c.Response.Headers.CacheControl="private, no-store";
+            return Results.Ok(await Shop(c).ReadBoardingAsync(orderKey,actor,ct));
+        });
+        boarding.MapPost("/authorization",async(Guid orderKey,BoardingAuthorizationInput input,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} buyer?Results.Ok(await Shop(c).AuthorizeBoardingAsync(orderKey,buyer,input,Now(c),ct)):Results.Forbid());
+        boarding.MapPost("/intake",async(Guid orderKey,BoardingTransferInput input,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} worker?Results.Ok(await Shop(c).OfferBoardingTransferAsync(orderKey,worker,input,Now(c),false,ct)):Results.Forbid());
+        boarding.MapPost("/intake/{transferKey:guid}/confirm",async(Guid orderKey,Guid transferKey,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} buyer?Results.Ok(await Shop(c).ConfirmBoardingTransferAsync(orderKey,transferKey,buyer,Now(c),false,ct)):Results.Forbid());
+        boarding.MapPost("/return",async(Guid orderKey,BoardingTransferInput input,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} worker?Results.Ok(await Shop(c).OfferBoardingTransferAsync(orderKey,worker,input,Now(c),true,ct)):Results.Forbid());
+        boarding.MapPost("/return/{transferKey:guid}/confirm",async(Guid orderKey,Guid transferKey,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} buyer?Results.Ok(await Shop(c).ConfirmBoardingTransferAsync(orderKey,transferKey,buyer,Now(c),true,ct)):Results.Forbid());
+        boarding.MapPost("/days/{lineKey:guid}",async(Guid orderKey,Guid lineKey,BoardingDailyInput input,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} worker?Results.Ok(await Shop(c).ReportBoardingDayAsync(orderKey,lineKey,worker,input,Now(c),ct)):Results.Forbid());
         orders.MapGet("/lines/{lineKey:guid}/visit-access",async(Guid orderKey,Guid lineKey,HttpContext c,CancellationToken ct)=>
         {
             if(Person(c) is not {} actor) return Results.Forbid();
@@ -91,6 +110,12 @@ internal static class HostedOccasionEndpoints
             Person(c) is {} buyer?Results.Ok(await Shop(c).CompleteOccasionAsync(orderKey,buyer,null,Now(c),Gateway(c),ct)):Results.Forbid());
 
         var review=Group(hosted,"/api/occasion-review/{orderKey:guid}",true).RequireAuthorization("PlatformAdmin");
+        review.MapGet("/boarding",async(Guid orderKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
+        {
+            if(Person(c) is not {} actor || !await repo.IsPlatformAdminAsync(actor,ct)) return Results.Forbid();
+            c.Response.Headers.CacheControl="private, no-store";
+            return Results.Ok(await Shop(c).ReadBoardingAsync(orderKey,actor,ct,review:true));
+        });
         review.MapGet("",async(Guid orderKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
             Person(c) is {} actor && await repo.IsPlatformAdminAsync(actor,ct)
                 ?Results.Ok(await Shop(c).ReadOccasionOrderAsync(orderKey,actor,ct,review:true)):Results.Forbid());

@@ -46,6 +46,7 @@ public sealed partial class HostedShopCommerce
             "S23"=>kinds.SetEquals(["InspectionPoint"]) && lines.All(line=>line.Units==1),
             "S24"=>kinds.SetEquals(["GardenVisit"]) && lines.All(line=>line.Units==1),
             "S26"=>kinds.SetEquals(["MaintenanceVisit"]) && lines.All(line=>line.Units==1),
+            "S27"=>kinds.SetEquals(["BoardingDay"]) && lines.All(line=>line.Units==1),
             "S30"=>kinds.SetEquals(["Design"]) && lines.All(line=>line.Units==1),
             "S31"=>kinds.SetEquals(["MealBatch"]),
             _=>false
@@ -118,6 +119,7 @@ public sealed partial class HostedShopCommerce
             }).ToArray();
         }
         if(input.Category=="S24") lines=ValidateGardenPackage(draft!,input.DueAt,now,lines);
+        if(input.Category=="S27") lines=ValidateBoardingQuote(draft!,input.DueAt,lines);
         if(input.Category=="S26") lines=ValidateMaintenancePeriod(draft!,input,lines);
         else if(input.MaintenancePeriodStart.HasValue) throw OccasionConflict("服务月仅用于月度巡检。");
         if(input.Category=="S31" && (lines.Sum(line=>line.Units)<SampleCount(draft!,"minimum") ||
@@ -231,7 +233,7 @@ public sealed partial class HostedShopCommerce
             foreach(var line in quote.Lines.OrderBy(x=>x.Worker).ThenBy(x=>x.StartsAt))
             {
                 await RequireCrewWorkerAsync(db,tx,line.Worker,owner,ct);
-                if(!IsSampleService(quote.Category) || line.Kind is "PetCare" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit" or "InspectionPoint" or "GardenVisit" or "MaintenanceVisit")
+                if(!IsSampleService(quote.Category) || line.Kind is "PetCare" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit" or "InspectionPoint" or "GardenVisit" or "MaintenanceVisit" or "BoardingDay")
                     await RequireWorkerSlotAsync(db,tx,line.Worker,line.StartsAt,line.EndsAt,null,ct);
             }
             if(quote.Category=="S18") await RequireOccasionVenueAsync(db,tx,quote,ct);
@@ -278,7 +280,7 @@ public sealed partial class HostedShopCommerce
     {
         if(line.LineKey==Guid.Empty || line.Worker==Guid.Empty || line.Worker==buyer || line.StartsAt<=now.AddMinutes(15)
             || line.EndsAt<=line.StartsAt || line.EndsAt>due || line.Units is <1 or >5000 || !ReferralPrice(line.UnitPrice)
-            || line.Kind is not ("Reception" or "Hosting" or "Performance" or "Coverage" or "Photo" or "Setup" or "Teardown" or "Material" or "Design" or "MealBatch" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit" or "InspectionPoint" or "GardenVisit" or "MaintenanceVisit")
+            || line.Kind is not ("Reception" or "Hosting" or "Performance" or "Coverage" or "Photo" or "Setup" or "Teardown" or "Material" or "Design" or "MealBatch" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit" or "InspectionPoint" or "GardenVisit" or "MaintenanceVisit" or "BoardingDay")
             || line.Kind=="Coverage" && line.EndsAt-line.StartsAt!=TimeSpan.FromMinutes(line.Units)
             || line.Kind is "Reception" or "Hosting" or "Performance" or "Setup" or "Teardown" && line.Units!=1
             || (line.Kind=="Material"?line.MaterialDisposition is not ("Transfer" or "Rental"):line.MaterialDisposition is not null))
@@ -320,6 +322,7 @@ public sealed partial class HostedShopCommerce
         "InspectionPoint"=>"门店巡检点位",
         "GardenVisit"=>"上门园艺养护",
         "MaintenanceVisit"=>"例行设备巡检",
+        "BoardingDay"=>"宠物寄养日",
         "MaintenanceLabor"=>"维修人工（工时）",
         "MaintenancePart"=>"维修配件（件）",
         "Material"=>"材料",

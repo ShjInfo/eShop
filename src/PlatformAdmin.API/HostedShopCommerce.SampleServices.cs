@@ -21,9 +21,9 @@ internal sealed record OccasionCareAccessView(string VisitAddress,Guid KeyHandof
 
 public sealed partial class HostedShopCommerce
 {
-    internal static bool IsSampleService(string category)=>category is "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S29" or "S30" or "S31" or "S32";
+    internal static bool IsSampleService(string category)=>category is "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27" or "S29" or "S30" or "S31" or "S32";
     private static bool DirectSample(string category)=>category is "S29" or "S32";
-    private static bool SettlesSampleLines(string category)=>category is "S21" or "S23" or "S24" || AllowsSampleSupplement(category);
+    private static bool SettlesSampleLines(string category)=>category is "S21" or "S23" or "S24" or "S27" || AllowsSampleSupplement(category);
     private static bool AllowsSampleSupplement(string category)=>category is "S19" or "S20" or "S26" || DirectSample(category);
     private static bool IsOccasionSupplementLine(string kind)=>kind is "Supplement" or "MaintenanceLabor" or "MaintenancePart";
 
@@ -295,7 +295,7 @@ public sealed partial class HostedShopCommerce
     {
         var order=await LockOccasionOrderAsync(db,tx,key,seller?null:actor,ct);
         var line=await RequiredOccasionLineAsync(db,tx,order.Id,lineKey,ct);
-        if(!IsSampleService(order.Category) || IsOccasionSupplementLine(line.Kind) || seller && line.CurrentWorker!=actor) throw OccasionMissing();
+        if(!IsSampleService(order.Category) || order.Category=="S27" || IsOccasionSupplementLine(line.Kind) || seller && line.CurrentWorker!=actor) throw OccasionMissing();
         if(await EventDisputedAsync(db,tx,order.Id,ct)) throw OccasionConflict("争议期间暂停作业和验收。");
         return (order,line);
     }

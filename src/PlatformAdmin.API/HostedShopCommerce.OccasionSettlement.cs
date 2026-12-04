@@ -20,6 +20,7 @@ public sealed partial class HostedShopCommerce
             var lines=await ReadOccasionOrderLinesAsync(db,tx,order.Id,ct);
             if(lines.Any(line=>IsOccasionSupplementLine(line.Kind))) throw OccasionConflict("请在原服务订单办理加价结算。");
             if(order.Category=="S26" && now.UtcDateTime<order.DueAt) throw OccasionConflict("请在本服务月结束后办理月度结算或复核。");
+            var boardingReturn=order.Category=="S27"?await RequireBoardingReturnAsync(db,tx,order.Id,ct):(DateTime?)null;
             var individual=SettlesSampleLines(order.Category);
             HostedDisputeView? dispute=null;
             string? reason=null;
@@ -33,7 +34,8 @@ public sealed partial class HostedShopCommerce
                         WHERE l.OrderId=@Id AND l.AcceptedAt IS NULL)
                         """,new{order.Id},tx,cancellationToken:ct));
                 if(await EventDisputedAsync(db,tx,order.Id,ct)
-                    || IsSampleService(order.Category) && !unusedGardenVisits && lines.Any(line=>line.AcceptedAt is null || line.UnitsDelivered!=line.Units)
+                    || IsSampleService(order.Category) && !unusedGardenVisits
+                        && lines.Any(line=>(boardingReturn is null || line.EndsAt<=boardingReturn) && (line.AcceptedAt is null || line.UnitsDelivered!=line.Units))
                     || lines.Any(line=>line.ProofKey.HasValue && !line.AcceptedAt.HasValue))
                     throw OccasionConflict("尚有未验收的履约凭据或未结案的争议，请提交复核。");
             }
@@ -45,14 +47,15 @@ public sealed partial class HostedShopCommerce
                 if(!dispute.Evidence.Any(e=>e.Party=="buyer") || !dispute.Evidence.Any(e=>e.Party=="merchant"))
                     throw OccasionConflict("须核对双方的服务交付及争议材料。");
                 var keys=review.Retain?.ToHashSet() ?? throw new ShopRegistrationException("请确认独立复核的履约明细。",400);
-                retain=lines.Where(line=>line.ProofKey.HasValue && keys.Contains(line.LineKey)).ToArray();
+                retain=lines.Where(line=>line.ProofKey.HasValue && keys.Contains(line.LineKey)
+                    && (boardingReturn is null || line.EndsAt<=boardingReturn)).ToArray();
                 if(retain.Length!=keys.Count) throw OccasionConflict("未提交实际履约凭据的明细不能结算。");
-                if(individual && accepted.Any(line=>!keys.Contains(line.LineKey)))
+                if(individual && order.Category!="S27" && accepted.Any(line=>!keys.Contains(line.LineKey)))
                     throw OccasionConflict("已确认且已结算的明细须保留。");
             }
             var earned=retain.Sum(line=>line.UnitPrice*line.UnitsDelivered!.Value);
             var refund=paid.ConfirmedPaidAmount-earned;
-            if(refund<0 || refund>0 && now.UtcDateTime<order.DueAt)
+            if(refund<0 || refund>0 && boardingReturn is null && now.UtcDateTime<order.DueAt)
                 throw OccasionConflict("服务仍在交付期内或计费金额不一致。");
             var persistedRefund=dispute?.Decision is not null && individual
                 ?await db.ExecuteScalarAsync<decimal>(new CommandDefinition("""
@@ -64,7 +67,7 @@ public sealed partial class HostedShopCommerce
             {
                 if(individual)
                 {
-                    foreach(var line in retain.Where(line=>order.Category=="S26" || line.AcceptedAt is null))
+                    foreach(var line in retain.Where(line=>order.Category is "S26" or "S27" || line.AcceptedAt is null))
                         await PostSampleLineAsync(db,tx,order,key,line,actor,ct);
                     refund+=await ResolveSampleSupplementsAsync(db,tx,lines,retain.Select(l=>l.LineKey).ToHashSet(),dispute?.Id,actor,ct);
                     if(refund==0)

@@ -203,7 +203,9 @@ public sealed partial class HostedShopCommerce
                 AND l.Kind NOT IN ('Garment','Design','MealBatch','Supplement','MaintenanceLabor','MaintenancePart')
                 AND a.StartsAt<@end AND a.EndsAt>@start
                 AND o.OrderStatus IN (1,2,6)
-                AND (l.Kind NOT IN ('PetCare','CleaningTask','DelegationReceipt','HomeCareVisit','InspectionPoint','GardenVisit','MaintenanceVisit') OR o.OrderStatus<>1 OR o.StockPaymentDeadline>clock_timestamp()))
+                AND (l.Kind NOT IN ('PetCare','CleaningTask','DelegationReceipt','HomeCareVisit','InspectionPoint','GardenVisit','MaintenanceVisit','BoardingDay') OR o.OrderStatus<>1 OR o.StockPaymentDeadline>clock_timestamp())
+                AND NOT (l.Kind='BoardingDay' AND EXISTS(SELECT 1 FROM dbo.OccasionBoardingCustody c
+                    WHERE c.OrderId=a.OrderId AND c.ReturnConfirmedAt IS NOT NULL AND c.ReturnOfferedAt<=@start)))
             """,new{worker,start,end,excluded,excludedCrew,excludedOccasionLine},tx,cancellationToken:ct)))
             throw new ShopRegistrationException("服务人员在该时段已有预约，请另选档期。",409);
     }

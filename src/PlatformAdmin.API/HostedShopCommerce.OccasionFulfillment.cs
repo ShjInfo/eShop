@@ -107,6 +107,7 @@ public sealed partial class HostedShopCommerce
         var order=await LockOccasionOrderAsync(db,tx,key,null,ct);
         var line=await RequiredOccasionLineAsync(db,tx,order.Id,lineKey,ct);
         if(worker!=line.CurrentWorker) throw OccasionMissing();
+        if(order.Category=="S27") throw OccasionConflict("寄养须提交本单的每日照护记录。");
         var receipt=order.Category=="S20" && !string.IsNullOrWhiteSpace(input.ReceiptReference)
             ?CleaningText(input.ReceiptReference,120):null;
         if(order.Category=="S20" && receipt is null)
@@ -168,7 +169,7 @@ public sealed partial class HostedShopCommerce
                 """,new{line.OrderItemId},tx,cancellationToken:ct));
             await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",key,"AcceptOccasionProof",buyer,null,
                 new{lineKey,input.ProofKey,line.UnitsDelivered},ct);
-            if(order.Category!="S26" && SettlesSampleLines(order.Category)) await PostSampleLineAsync(db,tx,order,key,line,buyer,ct);
+            if(order.Category is not ("S26" or "S27") && SettlesSampleLines(order.Category)) await PostSampleLineAsync(db,tx,order,key,line,buyer,ct);
         }
         await tx.CommitAsync(ct);
         return input.ProofKey;
