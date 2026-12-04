@@ -32,6 +32,7 @@ async function run() {
         if(trial.code==='G11') {
             await page.getByText('每份件数：12 个',{exact:false}).waitFor();
             await page.getByText('出餐方式：热食',{exact:false}).waitFor();
+            await page.getByText('前 11 个各 ¥1.66，第 12 个 ¥1.73',{exact:false}).waitFor();
         }
         if(trial.quantity>1) {
             await page.getByLabel('购买盘数').fill(String(trial.quantity));

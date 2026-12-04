@@ -27,17 +27,23 @@ public sealed partial class ShopOperationsRouteTests
     public Task G10ListingTrialChecksOutAndCollectsOnThreePlatforms()=>VerifyTradeAsync("G10",1,listingTrial:true);
 
     [TestMethod]
-    public Task G10ListingTrialRefundsWrongPackagingAfterRefusal()=>VerifyTradeAsync("G10",1,listingTrial:true,shortPickup:true);
+    public Task G10ListingTrialRefundsWrongPackagingAfterRefusal()=>VerifyTradeAsync("G10",1,listingTrial:true,wrongHandoff:true);
 
     [TestMethod]
     public Task G11ListingTrialChecksOutAndCollectsOnThreePlatforms()=>VerifyTradeAsync("G11",1,listingTrial:true);
+
+    [TestMethod]
+    public Task G11ListingTrialRefundsThreeMissingDumplingsAtLockedAllocation()=>VerifyTradeAsync("G11",1,listingTrial:true,shortPickup:true);
+
+    [TestMethod]
+    public Task G11ListingTrialRefundsColdDumplingsAfterRefusal()=>VerifyTradeAsync("G11",1,listingTrial:true,wrongHandoff:true);
 
     [TestMethod]
     public Task S19ListingTrialQuotesAndRefundsOnThreePlatforms()=>VerifyTradeAsync("S19",0,listingTrial:true);
 
     private async Task VerifyListingTrialAsync(string category,HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool shortPickup)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool shortPickup,bool wrongHandoff)
     {
         const string root="/api/hosted-shops/1";
         const string templates=root+"/api/listing-templates";
@@ -110,7 +116,7 @@ public sealed partial class ShopOperationsRouteTests
         settings["LocalCommerce:SampleServiceShopId"]="1";
         settings[$"LocalCommerce:SampleServiceDrafts:{category}"]=draftKey.ToString("D");
         var artifacts=Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS")!;
-        var platforms=shortPickup?["web"]:(Environment.GetEnvironmentVariable("ESHOP_TEST_LISTING_TRIAL_PLATFORMS")??"web,windows,android").Split(',');
+        var platforms=shortPickup || wrongHandoff?["web"]:(Environment.GetEnvironmentVariable("ESHOP_TEST_LISTING_TRIAL_PLATFORMS")??"web,windows,android").Split(',');
         Assert.Contains("web",platforms);
         TestContext.WriteLine($"Listing trial clients: {string.Join(", ",platforms)}");
         var quotes=new Dictionary<string,(Guid Key,Guid First,Guid Second,DateTimeOffset Slot,DateTimeOffset Due)>();
@@ -177,8 +183,10 @@ public sealed partial class ShopOperationsRouteTests
                 SELECT p.PaymentKey FROM dbo.OnlineStockPayment p JOIN dbo.ShopOrder o ON o.Id=p.ShopOrderId
                 WHERE o.ShopOrderKey=@orderKey AND p.Status='Applied'
                 """,new{orderKey});
-            if(shortPickup && noodle)
-                await VerifyWrongNoodleHandoffAsync(platform,orderKey,paid,orderPath);
+            if(wrongHandoff)
+                await VerifyWrongFoodHandoffAsync(platform,orderKey,paid,orderPath);
+            else if(shortPickup && dumpling)
+                await VerifyShortDumplingPickupAsync(platform,orderKey,paid,orderPath);
             else if(shortPickup)
             {
                 clock.Set(pickup);
@@ -245,29 +253,31 @@ public sealed partial class ShopOperationsRouteTests
             else if(noodle || dumpling)
             {
                 var order=await Read(HttpMethod.Get,orderPath,buyer);
-                var line=order.GetProperty("lines").EnumerateArray().Single();
+                var lines=order.GetProperty("lines").EnumerateArray().ToArray();
+                var line=noodle?lines.Single():lines.Single(item=>item.GetProperty("kind").GetString()=="DumplingPieces");
                 var lineKey=line.GetProperty("lineKey").GetGuid();
                 var lockedTerms=line.GetProperty("currentTerms").GetString()!;
-                Assert.AreEqual(noodle?"NoodleBowl":"DumplingPortion",line.GetProperty("kind").GetString());
-                Assert.AreEqual(1,line.GetProperty("units").GetInt32());
-                Assert.AreEqual(total,line.GetProperty("unitPrice").GetDecimal());
+                Assert.AreEqual(noodle?"NoodleBowl":"DumplingPieces",line.GetProperty("kind").GetString());
+                Assert.AreEqual(noodle?1:12,lines.Sum(item=>item.GetProperty("units").GetInt32()));
+                Assert.AreEqual(total,lines.Sum(item=>item.GetProperty("unitPrice").GetDecimal()*item.GetProperty("units").GetInt32()));
                 StringAssert.Contains(lockedTerms,noodle?"红烧牛肉 80 克":"每份件数：12 个");
                 var servingTerm=noodle?"汤底交付：汤面分装":"出餐方式：热食";
                 StringAssert.Contains(lockedTerms,servingTerm);
                 var ready=Guid.NewGuid();
                 clock.Set(pickup.AddMinutes(-16));
-                var packaging=new{key=ready,packaging=noodle?"汤面分装":null};
+                var packaging=new{key=ready,packaging=noodle?"汤面分装":null,pieces=dumpling?12:(int?)null,serving=dumpling?"热食":null};
+                var receive=new{key=ready,lineKey=noodle?lineKey:(Guid?)null,pieces=dumpling?12:(int?)null};
                 await Expect(HttpMethod.Post,orderPath+"/hot-dish/ready",Owner,HttpStatusCode.Conflict,packaging);
                 clock.Set(pickup);
-                await Expect(HttpMethod.Post,orderPath+"/hot-dish/pickup",buyer,HttpStatusCode.Conflict,new{key=ready,lineKey});
+                await Expect(HttpMethod.Post,orderPath+"/hot-dish/pickup",buyer,HttpStatusCode.Conflict,receive);
                 await Read(HttpMethod.Post,orderPath+"/hot-dish/ready",Owner,packaging);
                 if(noodle) await Expect(HttpMethod.Post,orderPath+"/hot-dish/refuse",buyer,HttpStatusCode.Conflict,new{key=ready});
-                await Expect(HttpMethod.Post,orderPath+"/hot-dish/pickup",buyer,HttpStatusCode.Conflict,new{key=Guid.NewGuid(),lineKey});
-                await Expect(HttpMethod.Post,orderPath+"/hot-dish/pickup",other,HttpStatusCode.NotFound,new{key=ready,lineKey});
-                var picked=await Read(HttpMethod.Post,orderPath+"/hot-dish/pickup",buyer,new{key=ready,lineKey});
-                Assert.AreEqual(1,picked.GetProperty("pickedUpQuantity").GetInt32());
+                await Expect(HttpMethod.Post,orderPath+"/hot-dish/pickup",buyer,HttpStatusCode.Conflict,receive with{key=Guid.NewGuid()});
+                await Expect(HttpMethod.Post,orderPath+"/hot-dish/pickup",other,HttpStatusCode.NotFound,receive);
+                var picked=await Read(HttpMethod.Post,orderPath+"/hot-dish/pickup",buyer,receive);
+                Assert.AreEqual(noodle?1:12,picked.GetProperty("pickedUpQuantity").GetInt32());
                 var delivery=await Read(HttpMethod.Get,$"{orderPath}/lines/{lineKey}/proof",buyer);
-                Assert.AreEqual(ready,delivery.GetProperty("proofKey").GetGuid());
+                if(noodle) Assert.AreEqual(ready,delivery.GetProperty("proofKey").GetGuid());
                 var delivered=delivery.GetProperty("evidence").GetString();
                 StringAssert.Contains(delivered,servingTerm);
                 if(dumpling) StringAssert.Contains(delivered,"每份件数：12 个");
@@ -374,21 +384,85 @@ public sealed partial class ShopOperationsRouteTests
             }
         }
 
-        async Task VerifyWrongNoodleHandoffAsync(string platform,Guid orderKey,Guid payment,string orderPath)
+        async Task VerifyShortDumplingPickupAsync(string platform,Guid orderKey,Guid payment,string orderPath)
         {
             clock.Set(pickup);
             var order=await Read(HttpMethod.Get,orderPath,buyer);
-            var line=order.GetProperty("lines").EnumerateArray().Single();
+            var items=order.GetProperty("lines").EnumerateArray().ToArray();
+            var ordinary=items.Single(line=>line.GetProperty("kind").GetString()=="DumplingPieces");
+            var tail=items.Single(line=>line.GetProperty("kind").GetString()=="DumplingTail");
+            var ordinaryKey=ordinary.GetProperty("lineKey").GetGuid();
+            var tailKey=tail.GetProperty("lineKey").GetGuid();
+            Assert.AreEqual(11,ordinary.GetProperty("units").GetInt32());
+            Assert.AreEqual(1,tail.GetProperty("units").GetInt32());
+            Assert.AreEqual(1.66m,ordinary.GetProperty("unitPrice").GetDecimal());
+            Assert.AreEqual(1.73m,tail.GetProperty("unitPrice").GetDecimal());
+            var lockedAllocation=await db.QueryAsync<decimal>("""
+                SELECT i.NetPaidAllocation FROM dbo.ShopOrderItem i JOIN dbo.OccasionOrderLine l ON l.OrderItemId=i.Id
+                WHERE l.LineKey IN (@ordinaryKey,@tailKey) ORDER BY i.NetPaidAllocation DESC
+                """,new{ordinaryKey,tailKey});
+            CollectionAssert.AreEqual(new[]{18.26m,1.73m},lockedAllocation.ToArray());
+            var handoff=Guid.NewGuid();
+            var handoffPath=orderPath+"/hot-dish";
+            await Expect(HttpMethod.Post,handoffPath+"/ready",Owner,HttpStatusCode.Conflict,new{key=handoff,pieces=13,serving="热食"});
+            await Read(HttpMethod.Post,handoffPath+"/ready",Owner,new{key=handoff,pieces=9,serving="热食"});
+            await Expect(HttpMethod.Post,handoffPath+"/pickup",buyer,HttpStatusCode.Conflict,new{key=handoff,pieces=12});
+            await Expect(HttpMethod.Post,handoffPath+"/pickup",buyer,HttpStatusCode.Conflict,new{key=handoff,pieces=9,lineKey=tailKey});
+            var pickupRecord=await Read(HttpMethod.Post,handoffPath+"/pickup",buyer,new{key=handoff,pieces=9});
+            Assert.AreEqual(9,pickupRecord.GetProperty("pickedUpQuantity").GetInt32());
+            Assert.AreEqual(12,pickupRecord.GetProperty("orderedQuantity").GetInt32());
+            var disputePath=$"{commerce}/orders/{orderKey}/dispute";
+            var dispute=await Read(HttpMethod.Get,disputePath,buyer);
+            var disputeId=dispute.GetProperty("id").GetGuid();
+            await Expect(HttpMethod.Post,handoffPath+"/pickup",buyer,HttpStatusCode.Conflict,new{key=handoff,pieces=9});
+            await Expect(HttpMethod.Post,orderPath+"/settle",buyer,HttpStatusCode.Conflict);
+            var frozen=await db.ExecuteScalarAsync<decimal>("SELECT PrepaidAmount FROM dbo.ShopOrder WHERE ShopOrderKey=@orderKey",new{orderKey});
+            Assert.AreEqual(5.05m,frozen);
+            await VerifyGatewayRefundAsync(gateway,payment,orderKey,0);
+            await Read(HttpMethod.Post,disputePath+"/evidence",buyer,new{requestId=Guid.NewGuid(),statement="柜台点数实取九个，缺三个。"});
+            await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey}/evidence",Owner,new{requestId=Guid.NewGuid(),statement="交接记录登记热食九个。"});
+            var review=$"{root}/api/occasion-review/{orderKey}/resolve";
+            await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,new{retain=new[]{ordinaryKey,tailKey},reason="尝试将尾件记作已交付"});
+            var decision=new{retain=new[]{ordinaryKey},reason="仅结算实取九个，缺三个按原逐件分摊及尾差原路退款。"};
+            var result=await Read(HttpMethod.Post,review,Admin,decision);
+            var refundKey=result.GetProperty("refundKey").GetGuid();
+            await wait(async()=>await db.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM dbo.OccasionRefund WHERE RefundKey=@refundKey AND AppliedAt IS NOT NULL)",new{refundKey}));
+            var settled=await Read(HttpMethod.Post,review,Admin,decision);
+            Assert.AreEqual(refundKey,settled.GetProperty("refundKey").GetGuid());
+            Assert.AreEqual(14.94m,settled.GetProperty("recognizedAmount").GetDecimal());
+            Assert.AreEqual(5.05m,settled.GetProperty("refundedAmount").GetDecimal());
+            await VerifyGatewayRefundAsync(gateway,payment,orderKey,5.05m);
+            var closed=await Read(HttpMethod.Post,$"{root}/api/order-dispute-review/{orderKey}/refund",Admin,new{refundKey});
+            Assert.AreEqual("closed",closed.GetProperty("state").GetString());
+            var refundCount=await db.ExecuteScalarAsync<int>("""
+                SELECT count(*)::int FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@orderKey
+                """,new{orderKey});
+            Assert.AreEqual(1,refundCount);
+            var delivery=await Read(HttpMethod.Get,$"{orderPath}/lines/{ordinaryKey}/proof",buyer);
+            Assert.AreEqual(9,delivery.GetProperty("unitsDelivered").GetInt32());
+            await Save(platform,new{category,draftKey,cover,orderKey,paymentKey=payment,total,ordinary,tail,lockedAllocation,
+                handoff,pickupRecord,delivery,disputeId,frozen,refundKey,refundCount,settlement=settled,disputeState=closed.GetProperty("state").GetString()});
+        }
+
+        async Task VerifyWrongFoodHandoffAsync(string platform,Guid orderKey,Guid payment,string orderPath)
+        {
+            clock.Set(pickup);
+            var order=await Read(HttpMethod.Get,orderPath,buyer);
+            var items=order.GetProperty("lines").EnumerateArray().ToArray();
+            var line=dumpling?items.Single(item=>item.GetProperty("kind").GetString()=="DumplingPieces"):items.Single();
             var lineKey=line.GetProperty("lineKey").GetGuid();
             var lockedTerms=line.GetProperty("currentTerms").GetString()!;
-            StringAssert.Contains(lockedTerms,"汤底交付：汤面分装");
+            StringAssert.Contains(lockedTerms,dumpling?"出餐方式：热食":"汤底交付：汤面分装");
+            if(dumpling) StringAssert.Contains(lockedTerms,"每份件数：12 个");
             var handoff=Guid.NewGuid();
             var handoffPath=orderPath+"/hot-dish";
             await Expect(HttpMethod.Post,handoffPath+"/ready",Owner,HttpStatusCode.Conflict,new{key=handoff});
-            var attempted=await Read(HttpMethod.Post,handoffPath+"/ready",Owner,new{key=handoff,packaging="汤面同装"});
-            Assert.AreEqual("汤面分装",attempted.GetProperty("orderedPackaging").GetString());
-            Assert.AreEqual("汤面同装",attempted.GetProperty("actualPackaging").GetString());
-            await Expect(HttpMethod.Post,handoffPath+"/pickup",buyer,HttpStatusCode.Conflict,new{key=handoff,lineKey});
+            var attempted=await Read(HttpMethod.Post,handoffPath+"/ready",Owner,
+                new{key=handoff,packaging=noodle?"汤面同装":null,pieces=dumpling?12:(int?)null,serving=dumpling?"冷食":null});
+            Assert.AreEqual(dumpling?"热食":"汤面分装",attempted.GetProperty(dumpling?"orderedServing":"orderedPackaging").GetString());
+            Assert.AreEqual(dumpling?"冷食":"汤面同装",attempted.GetProperty(dumpling?"actualServing":"actualPackaging").GetString());
+            await Expect(HttpMethod.Post,handoffPath+"/pickup",buyer,HttpStatusCode.Conflict,
+                new{key=handoff,lineKey=noodle?lineKey:(Guid?)null,pieces=dumpling?12:(int?)null});
             await Expect(HttpMethod.Post,handoffPath+"/refuse",other,HttpStatusCode.NotFound,new{key=handoff});
             await Expect(HttpMethod.Post,handoffPath+"/refuse",buyer,HttpStatusCode.Conflict,new{key=Guid.NewGuid()});
             var refusal=await Read(HttpMethod.Post,handoffPath+"/refuse",buyer,new{key=handoff});
@@ -398,18 +472,21 @@ public sealed partial class ShopOperationsRouteTests
             var state=await Read(HttpMethod.Get,handoffPath,buyer);
             Assert.IsTrue(state.GetProperty("refusedAt").GetDateTime()>DateTime.MinValue);
             Assert.AreEqual(0,state.GetProperty("pickedUpQuantity").GetInt32());
-            await Expect(HttpMethod.Post,handoffPath+"/ready",Owner,HttpStatusCode.Conflict,new{key=Guid.NewGuid(),packaging="汤面分装"});
+            await Expect(HttpMethod.Post,handoffPath+"/ready",Owner,HttpStatusCode.Conflict,
+                new{key=Guid.NewGuid(),packaging=noodle?"汤面分装":null,pieces=dumpling?12:(int?)null,serving=dumpling?"热食":null});
             await Expect(HttpMethod.Post,orderPath+"/settle",buyer,HttpStatusCode.Conflict);
             var frozen=await db.ExecuteScalarAsync<decimal>("SELECT PrepaidAmount FROM dbo.ShopOrder WHERE ShopOrderKey=@orderKey",new{orderKey});
             Assert.AreEqual(total,frozen);
             await VerifyGatewayRefundAsync(gateway,payment,orderKey,0);
             var buyerEvidence=Guid.NewGuid();
             var merchantEvidence=Guid.NewGuid();
-            await Read(HttpMethod.Post,$"{commerce}/orders/{orderKey}/dispute/evidence",buyer,new{requestId=buyerEvidence,statement="订单约定分装，柜台收到的是同装，未收取。"});
-            await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey}/evidence",Owner,new{requestId=merchantEvidence,statement="现场登记同装，客户拒收。"});
+            await Read(HttpMethod.Post,$"{commerce}/orders/{orderKey}/dispute/evidence",buyer,
+                new{requestId=buyerEvidence,statement=dumpling?"订单约定热食，柜台提供冷食，未收取。":"订单约定分装，柜台收到的是同装，未收取。"});
+            await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey}/evidence",Owner,
+                new{requestId=merchantEvidence,statement=dumpling?"现场实际登记冷食，客户拒收。":"现场登记同装，客户拒收。"});
             var review=$"{root}/api/occasion-review/{orderKey}/resolve";
             await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,new{retain=new[]{lineKey},reason="尝试按已收货结算"});
-            var decision=new{retain=Array.Empty<Guid>(),reason="实物包装与成交约定不符，客户已拒收，按原付款全额退款。"};
+            var decision=new{retain=Array.Empty<Guid>(),reason="实际交付与成交约定不符，客户已拒收，按原付款全额退款。"};
             var initiallyResolved=await Read(HttpMethod.Post,review,Admin,decision);
             var refundKey=initiallyResolved.GetProperty("refundKey").GetGuid();
             await wait(async()=>await db.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM dbo.OccasionRefund WHERE RefundKey=@refundKey AND AppliedAt IS NOT NULL)",new{refundKey}));

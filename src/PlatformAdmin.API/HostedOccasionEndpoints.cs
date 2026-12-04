@@ -112,7 +112,7 @@ internal static class HostedOccasionEndpoints
         orders.MapGet("/hot-dish",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).ReadHotDishAsync(orderKey,buyer,ct)):Results.Forbid());
         orders.MapPost("/hot-dish/refuse",async(Guid orderKey,HotDishAction input,HttpContext c,CancellationToken ct)=>
-            Person(c) is {} buyer?Results.Ok(await Shop(c).RefuseNoodleHandoffAsync(orderKey,buyer,input.Key,Now(c),ct)):Results.Forbid());
+            Person(c) is {} buyer?Results.Ok(await Shop(c).RefuseFoodHandoffAsync(orderKey,buyer,input.Key,Now(c),ct)):Results.Forbid());
         orders.MapPost("/hot-dish/{action}",async(Guid orderKey,string action,HotDishAction input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} actor?Results.Ok(await Shop(c).RecordHotDishAsync(orderKey,action,actor,input,Now(c),ct)):Results.Forbid());
 

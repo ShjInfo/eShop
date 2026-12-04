@@ -330,6 +330,8 @@ public sealed partial class HostedShopCommerce
         "RiceSide"=>"套餐配菜",
         "NoodleBowl"=>"面食自取（碗）",
         "DumplingPortion"=>"水饺自取（份）",
+        "DumplingPieces"=>"水饺逐件分摊",
+        "DumplingTail"=>"水饺最后一件分摊",
         "MaintenanceLabor"=>"维修人工（工时）",
         "MaintenancePart"=>"维修配件（件）",
         "Material"=>"材料",
