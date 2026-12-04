@@ -9,7 +9,7 @@ internal sealed record OccasionSubstitutionDecision(bool Accepted);
 internal sealed record OccasionProofInput(Guid ProofKey,int UnitsDelivered,string Evidence,bool? RentalReturned,
     string? ReceiptReference=null,string? IncidentNote=null,Guid? InspectionPhotoKey=null);
 internal sealed record OccasionProofAcceptance(Guid ProofKey);
-internal sealed record OccasionReview(Guid[] Retain,string Reason);
+internal sealed record OccasionReview(Guid[] Retain,string Reason,Guid[]? CheckedTransfers=null);
 internal sealed record OccasionOrderView(Guid OrderKey,Guid QuoteKey,string Category,DateTime DueAt,string State,bool Disputed,OccasionOrderLine[] Lines);
 internal sealed record OccasionOrderLine(long OrderItemId,Guid LineKey,string Kind,Guid CurrentWorker,string CurrentTerms,
     DateTime StartsAt,DateTime EndsAt,int Units,decimal UnitPrice,string? MaterialDisposition,Guid? ProofKey,int? UnitsDelivered,DateTime? AcceptedAt);

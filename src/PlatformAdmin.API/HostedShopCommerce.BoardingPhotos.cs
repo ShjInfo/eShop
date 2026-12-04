@@ -21,7 +21,7 @@ public sealed partial class HostedShopCommerce
     }
 
     internal async Task<OccasionFileDownload> ReadBoardingPhotoAsync(Guid key, Guid transfer, Guid actor,
-        DateTimeOffset now, WitnessStorageProtection protection, CancellationToken ct, bool pickup = false, bool review = false)
+        DateTimeOffset now, WitnessStorageProtection protection, CancellationToken ct, bool pickup = false, bool review = false, bool merchant = false)
     {
         await using var db = await OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
@@ -29,10 +29,18 @@ public sealed partial class HostedShopCommerce
         var first = await FirstBoardingDayAsync(db, tx, order, ct);
         if (pickup)
             _ = await RequireBoardingPickupAsync(db, tx, order.Id, transfer, actor, now, ct);
-        else if (review || actor != first.CurrentWorker)
+        else if (review)
+        {
             await RequireOccasionReadAsync(db, tx, key, order.Buyer, actor, review, ct);
-        else
+            if ((await ReadBoardingCustodyCoreAsync(db,tx,order.Id,ct)).ReturnConfirmedBy==actor)
+                throw new ShopRegistrationException("归还签收人不能复核本单。",403);
+        }
+        else if (merchant)
+            await RequiredDisputeAsync(db, tx, key, null, ct);
+        else if (actor == first.CurrentWorker)
             await RequireCrewWorkerAsync(db, tx, actor, await CrewOwnerAsync(db, tx, ct), ct);
+        else
+            await RequireOccasionReadAsync(db, tx, key, order.Buyer, actor, review, ct);
 
         var file = await db.QuerySingleOrDefaultAsync<InspectionPhotoAsset>(new CommandDefinition("""
             SELECT p.MediaType,p.ProtectedContent

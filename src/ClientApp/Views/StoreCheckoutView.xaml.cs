@@ -1,3 +1,5 @@
+using eShop.StoreCommerce;
+
 namespace eShop.ClientApp.Views;
 public partial class StoreCheckoutView:ContentPageBase
 {
@@ -64,6 +66,23 @@ public partial class StoreCheckoutView:ContentPageBase
     {
         if (_model.CurrentShop is { } shop && sender is Button { BindingContext: eShop.StoreCommerce.StoreOrder order } && order.HasFulfillment)
             await Navigation.PushAsync(new ServiceFulfillmentPage(_shops, shop.Id, order.RequestId));
+    }
+
+    private async void OnOpenBuyerAfterSale(object sender,EventArgs e)
+    {
+        if (_model.CurrentShop is { } shop && sender is Button { BindingContext: StoreOrder { HasAfterSale: true } order })
+            await Navigation.PushAsync(new OrderAfterSalePage(_shops,shop.Id,order.RequestId,OrderAfterSaleRole.Buyer));
+    }
+
+    private async void OnOpenMerchantAfterSale(object sender,EventArgs e)
+    {
+        if (_model.CurrentShop is not { CanManage: true } shop) return;
+        var code=await DisplayPromptAsync("处理本店争议","输入本店订单的交易编号。");
+        if (code is null || _model.CurrentShop?.Id!=shop.Id) return;
+        if (Guid.TryParse(code,out var order))
+            await Navigation.PushAsync(new OrderAfterSalePage(_shops,shop.Id,order,OrderAfterSaleRole.Merchant));
+        else
+            await DisplayAlertAsync("订单编号有误","请核对交易编号。","知道了");
     }
 
     private async void OnOpenAssignedFulfillment(object sender, EventArgs e)

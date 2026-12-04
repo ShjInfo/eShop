@@ -11,6 +11,7 @@
     <ProjectReference Include="../../src/Shop.API/Shop.API.csproj" />
     <Compile Include="../../src/Shared/ListingTemplateContracts.cs" Link="ListingTemplateContracts.cs" />
     <Compile Include="../../src/Shared/ServiceFulfillmentContracts.cs" Link="ServiceFulfillmentContracts.cs" />
+    <Compile Include="../../src/Shared/OrderAfterSaleContracts.cs" Link="OrderAfterSaleContracts.cs" />
     <EmbeddedResource Include="../../src/WebApp/wwwroot/images/demo-store-inspection.png" LogicalName="InspectionFixtures.A01.png" />
     <EmbeddedResource Include="Fixtures/inspection-checkout.png" LogicalName="InspectionFixtures.A02.png" />
     <EmbeddedResource Include="../../src/WebApp/wwwroot/images/demo-pet-boarding.png" LogicalName="BoardingFixtures.Intake.png" />

@@ -28,6 +28,7 @@
                 @if (order.PaymentStatus == 0 && !order.CanResumePayment) { <p class="workspace-muted">当前未提供可继续付款的在线收银台，请与店铺核对付款安排。</p> }
                 <div class="workspace-actions">
                     @if (order.HasFulfillment) { <a class="workspace-button" href="@WebServiceFulfillment.Url(ShopId, RequestId)">进入履约</a> }
+                    @if (order.HasAfterSale) { <a class="workspace-button" href="@WebOrderAfterSale.Url(ShopId, RequestId, OrderAfterSaleRole.Buyer)">订单售后</a> }
                     <a class="workspace-button" href="@WebStoreDisplay.OrderUrl(ShopId, RequestId)">刷新订单状态</a>
                 </div>
             </section>

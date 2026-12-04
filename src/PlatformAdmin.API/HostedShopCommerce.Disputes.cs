@@ -5,10 +5,10 @@ using Npgsql;
 namespace eShop.PlatformAdmin.API;
 
 internal sealed record HostedDisputeInput(string Reason);
-internal sealed record HostedDisputeEvidenceInput(Guid RequestId, string Statement);
+internal sealed record HostedDisputeEvidenceInput(Guid RequestId, string Statement, Guid? PhotoTransferKey = null);
 internal sealed record HostedDisputeDecision(string Reason, decimal RefundAmount);
 internal sealed record HostedDisputeRefund(Guid RefundKey);
-internal sealed record HostedDisputeEvidence(string Party, string Statement, DateTime CreatedOnUtc);
+internal sealed record HostedDisputeEvidence(string Party, string Statement, DateTime CreatedOnUtc, Guid? PhotoTransferKey);
 internal sealed record HostedDisputeView(Guid Id, Guid OrderKey, string Reason, DateTime OpenedOnUtc,
     string? Decision, decimal? ApprovedRefund, Guid? RefundKey)
 {
@@ -94,17 +94,25 @@ public sealed partial class HostedShopCommerce
         var order = await DisputeOrderAsync(db, tx, orderKey, buyer, ct);
         if (isMerchant && order.Buyer == actor) throw new ShopRegistrationException("请通过买家入口提交本人的证据。", 403);
         var dispute = await RequiredDisputeAsync(db, tx, orderKey, buyer, ct);
-        var args = new { disputeId = dispute.Id, input.RequestId, actor, party = isMerchant ? "merchant" : "buyer", statement };
-        var prior = await db.ExecuteScalarAsync<string?>(new CommandDefinition("""
-            SELECT Statement FROM dbo.HostedDisputeEvidence WHERE DisputeId=@disputeId AND RequestId=@RequestId AND Actor=@actor
+        var args = new { disputeId = dispute.Id, input.RequestId, actor, party = isMerchant ? "merchant" : "buyer", statement, input.PhotoTransferKey };
+        var prior = await db.QuerySingleOrDefaultAsync<DisputeEvidenceIdentity>(new CommandDefinition("""
+            SELECT Statement,PhotoTransferKey FROM dbo.HostedDisputeEvidence WHERE DisputeId=@disputeId AND RequestId=@RequestId AND Actor=@actor
             """, args, tx, cancellationToken: ct));
-        if (prior is not null && prior != statement) throw new ShopRegistrationException("该证据请求已使用。", 409);
+        if (prior is not null && (prior.Statement != statement || prior.PhotoTransferKey != input.PhotoTransferKey))
+            throw new ShopRegistrationException("该证据请求已使用。", 409);
         if (prior is null)
         {
             if (dispute.Decision is not null) throw new ShopRegistrationException("争议已作出决定。", 409);
+            if (input.PhotoTransferKey is { } photo && !await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                SELECT EXISTS (SELECT 1 FROM dbo.OccasionBoardingTransferPhoto p JOIN dbo.OccasionBoardingCustody c ON c.OrderId=p.OrderId
+                    WHERE p.OrderId=@Id AND p.TransferKey=@photo AND
+                    ((p.Phase='intake' AND c.IntakeKey=p.TransferKey AND c.IntakeEvidenceKey=p.PhotoKey)
+                      OR (p.Phase='return' AND c.ReturnKey=p.TransferKey AND c.ReturnEvidenceKey=p.PhotoKey)))
+                """,new { order.Id, photo },tx,cancellationToken:ct)))
+                throw new ShopRegistrationException("请选择本单当前有效的交接照片。", 409);
             await db.ExecuteAsync(new CommandDefinition("""
-                INSERT INTO dbo.HostedDisputeEvidence(DisputeId,RequestId,Actor,Party,Statement)
-                VALUES(@disputeId,@RequestId,@actor,@party,@statement)
+                INSERT INTO dbo.HostedDisputeEvidence(DisputeId,RequestId,Actor,Party,Statement,PhotoTransferKey)
+                VALUES(@disputeId,@RequestId,@actor,@party,@statement,@PhotoTransferKey)
                 """, args, tx, cancellationToken: ct));
         }
         var result = await RequiredDisputeAsync(db, tx, orderKey, buyer, ct);
@@ -229,13 +237,13 @@ public sealed partial class HostedShopCommerce
     }
 
     private static async Task<DisputedOrder> DisputeOrderAsync(NpgsqlConnection db, NpgsqlTransaction tx,
-        Guid orderKey, Guid? buyer, CancellationToken ct) =>
+        Guid orderKey, Guid? buyer, CancellationToken ct, bool lockRow = true) =>
         await db.QuerySingleOrDefaultAsync<DisputedOrder>(new CommandDefinition("""
             SELECT o.Id,o.GlobalPersonId AS Buyer,o.ConfirmedPaidAmount,o.RefundedAmount,s.OwnerGlobalPersonId AS Owner
             FROM dbo.HostedCheckoutRequest h JOIN dbo.ShopOrder o ON o.Id=h.ShopOrderId CROSS JOIN dbo.ShopInstance s
             WHERE h.RequestId=@orderKey AND s.Id=1 AND o.GlobalPersonId IS NOT NULL
-                AND (@buyer::uuid IS NULL OR o.GlobalPersonId=@buyer) FOR UPDATE OF o
-            """, new { orderKey, buyer }, tx, cancellationToken: ct))
+                AND (@buyer::uuid IS NULL OR o.GlobalPersonId=@buyer)
+            """+(lockRow?" FOR UPDATE OF o":""), new { orderKey, buyer }, tx, cancellationToken: ct))
         ?? throw new ShopRegistrationException("订单不存在。", 404);
 
     private static async Task RequireIndependentReviewerAsync(NpgsqlConnection db, NpgsqlTransaction tx,
@@ -263,7 +271,7 @@ public sealed partial class HostedShopCommerce
             """, new { orderKey, buyer }, tx, cancellationToken: ct));
         if (row is null) return null;
         var evidence = await db.QueryAsync<HostedDisputeEvidence>(new CommandDefinition("""
-            SELECT Party,Statement,CreatedOnUtc FROM dbo.HostedDisputeEvidence
+            SELECT Party,Statement,CreatedOnUtc,PhotoTransferKey FROM dbo.HostedDisputeEvidence
             WHERE DisputeId=@Id ORDER BY CreatedOnUtc,RequestId
             """, row, tx, cancellationToken: ct));
         return row with { Evidence = evidence.ToArray() };
@@ -278,4 +286,5 @@ public sealed partial class HostedShopCommerce
     }
 
     private sealed record DisputedOrder(long Id, Guid Buyer, decimal ConfirmedPaidAmount, decimal RefundedAmount, Guid Owner);
+    private sealed record DisputeEvidenceIdentity(string Statement, Guid? PhotoTransferKey);
 }

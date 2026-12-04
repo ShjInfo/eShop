@@ -14,6 +14,7 @@ public static class WebServiceFulfillment
 
     internal static void MapServiceFulfillment(this WebApplication app)
     {
+        app.MapOrderAfterSale();
         app.MapGet("/operations/service-fulfillment", async (int shop, Guid order, WebStoreClient store) =>
         {
             try

@@ -6,6 +6,10 @@ namespace eShop.ClientApp.Services.Shops;
 
 public sealed partial class ShopRegistrationService
 {
+    internal Task<OrderAfterSaleView> GetOrderAfterSaleAsync(int shop, Guid order, OrderAfterSaleRole role, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, "", null, EShopJsonSerializerContext.Default.OrderAfterSaleView,
+            ct, OrderAfterSale.ViewPath(shop,order,role), shopOperation:true);
+
     public Task<ServiceFulfillmentOrder> GetServiceFulfillmentAsync(int shop, Guid order, bool worker, CancellationToken ct) =>
         SendAsync(HttpMethod.Get, "", null, EShopJsonSerializerContext.Default.ServiceFulfillmentOrder,
             ct, ServiceFulfillment.ViewPath(shop, order, worker), shopOperation: true);

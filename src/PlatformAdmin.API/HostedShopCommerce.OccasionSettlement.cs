@@ -44,8 +44,8 @@ public sealed partial class HostedShopCommerce
             else
             {
                 await RequireIndependentReviewerAsync(db,tx,paid,actor,ct);
-                if(boardingReturn.HasValue && (await ReadBoardingCustodyCoreAsync(db,tx,order.Id,ct)).ReturnConfirmedBy==actor)
-                    throw new ShopRegistrationException("归还签收人不能复核本单。",403);
+                if(boardingReturn.HasValue)
+                    await RequireBoardingReviewPhotosAsync(db,tx,order,actor,review.CheckedTransfers,ct);
                 dispute=await RequiredDisputeAsync(db,tx,key,null,ct);
                 reason=DisputeText(review.Reason);
                 if(!dispute.Evidence.Any(e=>e.Party=="buyer") || !dispute.Evidence.Any(e=>e.Party=="merchant"))

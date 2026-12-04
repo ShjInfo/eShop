@@ -1,3 +1,5 @@
+using eShop.StoreCommerce;
+
 namespace eShop.PlatformAdmin.API;
 
 internal static class HostedOrderDisputeEndpoints
@@ -5,6 +7,7 @@ internal static class HostedOrderDisputeEndpoints
     internal static void MapHostedOrderDisputes(this RouteGroupBuilder routes, RouteGroupBuilder hosted)
     {
         var buyers = Group(routes, "/commerce/orders/{orderKey:guid}/dispute");
+        buyers.MapGet("/workspace", (Guid orderKey, HttpContext c, CancellationToken ct) => WorkspaceAsync(c,orderKey,OrderAfterSaleRole.Buyer,ct));
         buyers.MapGet("", async (Guid orderKey, HttpContext context, CancellationToken ct) =>
             Person(context) is { } person ? View(await Store(context).ReadDisputeAsync(orderKey, person, ct)) : Results.Forbid());
         buyers.MapPost("", async (Guid orderKey, HostedDisputeInput input, HttpContext context, CancellationToken ct) =>
@@ -14,6 +17,16 @@ internal static class HostedOrderDisputeEndpoints
                 ? Results.Ok(await Store(context).AppendDisputeEvidenceAsync(orderKey, person, false, input, ct)) : Results.Forbid());
 
         var merchants = Group(routes, "/api/order-disputes/{orderKey:guid}").WithMetadata(new HostedManagementOperation());
+        merchants.MapGet("/workspace", (Guid orderKey, HttpContext c, CancellationToken ct) => WorkspaceAsync(c,orderKey,OrderAfterSaleRole.Merchant,ct));
+        merchants.MapGet("/workspace/photos/{transfer:guid}", async (Guid orderKey, Guid transfer, HttpContext c, CancellationToken ct) =>
+        {
+            if (Person(c) is not { } actor) return Results.Forbid();
+            c.Response.Headers.CacheControl = "private, no-store";
+            c.Response.Headers.XContentTypeOptions = "nosniff";
+            var file = await Store(c).ReadBoardingPhotoAsync(orderKey,transfer,actor,TimeProvider.System.GetUtcNow(),
+                c.RequestServices.GetRequiredService<WitnessStorageProtection>(),ct,merchant:true);
+            return Results.File(file.Content,file.MediaType,file.FileName);
+        });
         merchants.MapGet("", async (Guid orderKey, HttpContext context, CancellationToken ct) =>
             View(await Store(context).ReadDisputeAsync(orderKey, null, ct)));
         merchants.MapPost("/evidence", async (Guid orderKey, HostedDisputeEvidenceInput input, HttpContext context, CancellationToken ct) =>
@@ -21,6 +34,8 @@ internal static class HostedOrderDisputeEndpoints
                 ? Results.Ok(await Store(context).AppendDisputeEvidenceAsync(orderKey, person, true, input, ct)) : Results.Forbid());
 
         var reviewers = Group(hosted, "/api/order-dispute-review/{orderKey:guid}").RequireAuthorization("PlatformAdmin");
+        reviewers.MapGet("/workspace", async (Guid orderKey, HttpContext c, PlatformAdminRepository repo, CancellationToken ct) =>
+            await ReviewerAsync(c,repo,ct) is not null ? await WorkspaceAsync(c,orderKey,OrderAfterSaleRole.Reviewer,ct) : Results.Forbid());
         reviewers.MapGet("", async (Guid orderKey, HttpContext context, PlatformAdminRepository repo, CancellationToken ct) =>
             await ReviewerAsync(context, repo, ct) is not null
                 ? View(await Store(context).ReadDisputeAsync(orderKey, null, ct)) : Results.Forbid());
@@ -78,4 +93,10 @@ internal static class HostedOrderDisputeEndpoints
     private static HostedShopCommerce Store(HttpContext context) => (HostedShopCommerce)context.Items[typeof(HostedShopCommerce)]!;
 
     private static IResult View(HostedDisputeView? dispute) => dispute is null ? Results.NotFound() : Results.Ok(dispute);
+
+    private static async Task<IResult> WorkspaceAsync(HttpContext c, Guid order, OrderAfterSaleRole role, CancellationToken ct)
+    {
+        c.Response.Headers.CacheControl = "private, no-store";
+        return Person(c) is { } actor ? Results.Ok(await Store(c).ReadOccasionAfterSaleAsync(order,actor,role,ct)) : Results.Forbid();
+    }
 }

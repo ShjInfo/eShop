@@ -87,3 +87,5 @@ CREATE TABLE IF NOT EXISTS dbo.HostedDisputeEvidence (
     CreatedOnUtc timestamptz NOT NULL DEFAULT clock_timestamp(),
     PRIMARY KEY (DisputeId, Actor, RequestId)
 );
+
+ALTER TABLE dbo.HostedDisputeEvidence ADD COLUMN IF NOT EXISTS PhotoTransferKey uuid;

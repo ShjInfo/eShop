@@ -10,6 +10,8 @@
     {
         <header><h1>@view.Title</h1><p>订单 @view.OrderKey · @(Worker ? "承办人" : "客户")</p></header>
         <p role="status" id="fulfillment-status">@Status(view)</p>
+        @if (view.Category == "S27" && (!Worker || view.Disputed))
+        { <p><a class="workspace-button" href="@WebOrderAfterSale.Url(Shop, Order, Worker ? OrderAfterSaleRole.Merchant : OrderAfterSaleRole.Buyer)">订单售后</a></p> }
         @if (Notice is not null) { <p role="alert">@Notice</p> }
         @if (view.AuthorizationUntil is { } expiry)
         {

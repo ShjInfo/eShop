@@ -79,7 +79,11 @@ internal static class NativeListingAcceptance
             await WalkAsync(missing, true);
         }
         else if (code == "S21") await WalkCareAsync(timed);
-        else await WalkBoardingAsync(timed);
+        else
+        {
+            await WalkBoardingAsync(timed);
+            if (timed["afterSale"]?.GetValue<bool>() == true) await WalkAfterSaleAsync(timed);
+        }
         await File.WriteAllTextAsync(Path.Combine(evidence, "receipts.tsv"), $"{code}\t{normal:D}\t{missing:D}\n");
         await File.WriteAllTextAsync(Path.Combine(evidence, "done.txt"), "PASS");
 
@@ -177,6 +181,124 @@ internal static class NativeListingAcceptance
                 throw new InvalidOperationException("未显示客户归还签收。");
             await SaveScreenAsync(Path.Combine(folder, "04-missing.png"), 500);
             await navigation.PopAsync();
+        }
+
+        async Task WalkAfterSaleAsync(JsonNode caseData)
+        {
+            using var reviewer = new HttpClient(new FixtureTransport(endpoint, caseData["reviewerToken"]!.GetValue<string>(),
+                fulfillment:true)) { BaseAddress = endpoint };
+            (string Path, JsonObject Body)? decisionRequest = null;
+            (string Path, JsonObject Body)? closureRequest = null;
+            var customer = await OpenAfterSaleAsync(buyer,OrderAfterSaleRole.Buyer);
+            var reason=Elements(customer).OfType<Editor>().Single(item=>item.AutomationId=="after-sale-reason");
+            reason.Text="寄养两天已接回，请核对未使用两天的款项。";
+            await PressAsync(customer,"after-sale-open");
+            AssertFrozen(customer);
+            await SaveScreenAsync(Path.Combine(folder,"05-frozen.png"),500);
+            await SubmitEvidenceAsync(customer,"客户已经接回宠物，提交本单归还照片。",2);
+            await SaveScreenAsync(Path.Combine(folder,"06-buyer-evidence.png"),500);
+            await navigation.PopAsync();
+
+            var merchant = await OpenAfterSaleAsync(seller,OrderAfterSaleRole.Merchant);
+            await SubmitEvidenceAsync(merchant,"商家核对接管原状和前两天照护，提交接管照片。",1);
+            if (merchant.Current!.Evidence.Length!=2) throw new InvalidOperationException("双方凭据未分别保存。");
+            await SaveScreenAsync(Path.Combine(folder,"07-merchant-evidence.png"),500);
+            await navigation.PopAsync();
+
+            var review = await OpenAfterSaleAsync(reviewer,OrderAfterSaleRole.Reviewer);
+            AssertFrozen(review);
+            var reviewState = review.Current!;
+            if (!reviewState.CanResolve || reviewState.Photos.Length!=2 || reviewState.Lines.Count(item=>item.MustRetain)!=2)
+                throw new InvalidOperationException("复核没有获得可核对的照片或成交明细。");
+            var retain=reviewState.Lines.Where(item=>item.MustRetain).Select(item=>item.Key).ToArray();
+            var advice="核对接管与归还照片和两天照护记录，原路退还未使用两天的款项。";
+            var uncheckedCommand=OrderAfterSale.Command(1,normal,OrderAfterSaleRole.Reviewer,OrderAfterSaleAction.Resolve,advice,Guid.Empty,retain:retain);
+            using (var incomplete=await reviewer.PostAsJsonAsync(uncheckedCommand.Path,uncheckedCommand.Body))
+                if (incomplete.StatusCode!=System.Net.HttpStatusCode.Conflict)
+                    throw new InvalidOperationException("后台没有拦截未核对照片的裁定。");
+            foreach (var attachment in reviewState.Photos)
+                await PressAsync(review,$"after-sale-photo-{attachment.TransferKey:D}");
+            if (Elements(review).OfType<Image>().Count(image=>image.IsVisible && image.Source is not null)!=2)
+                throw new InvalidOperationException("复核员未能查看两张交接原件。");
+            if (review.Content is ScrollView scroll)
+                await scroll.ScrollToAsync(Elements(review).OfType<Button>().First(item=>item.AutomationId?.StartsWith("after-sale-photo-")==true),
+                    ScrollToPosition.Start,false);
+            await SaveScreenAsync(Path.Combine(folder,"08-reviewer-photos.png"),500);
+            Elements(review).OfType<CheckBox>().Single(item=>item.AutomationId=="after-sale-photo-attestation").IsChecked=true;
+            Elements(review).OfType<Editor>().Single(item=>item.AutomationId=="after-sale-decision-text").Text=advice;
+            await PressAsync(review,"after-sale-resolve");
+            var firstKey=review.Current!.RefundKey;
+            if (firstKey is null || review.Current.ApprovedRefund!=160.02m || decisionRequest is null)
+                throw new InvalidOperationException("裁定金额或退款凭据有误。");
+            await WriteAsync(reviewer,decisionRequest.Value.Path,decisionRequest.Value.Body,default);
+            for (var attempt=0; attempt<30 && review.Current?.CanClose!=true; attempt++)
+            {
+                await Task.Delay(500);
+                await PressAsync(review,"after-sale-refresh");
+            }
+            if (review.Current?.CanClose!=true) throw new InvalidOperationException("未收到隔离支付退款回执。");
+            if (review.Current!.RefundKey!=firstKey) throw new InvalidOperationException("重复裁定返回了不同的退款凭据。");
+            await PressAsync(review,"after-sale-close");
+            if (closureRequest is null) throw new InvalidOperationException("结案请求未提交。");
+            await WriteAsync(reviewer,closureRequest.Value.Path,closureRequest.Value.Body,default);
+            await navigation.PopAsync();
+
+            customer=await OpenAfterSaleAsync(buyer,OrderAfterSaleRole.Buyer);
+            var final=customer.Current!;
+            if (!final.Closed || final.Frozen!=0m || final.RefundedAt is null || final.RefundKey!=firstKey ||
+                Elements(customer).OfType<Label>().Single(item=>item.AutomationId=="after-sale-refund").Text is not { } receipt ||
+                !receipt.Contains("已原路退回 ¥160.02",StringComparison.Ordinal))
+                throw new InvalidOperationException("客户端未显示实际原路退款结果。");
+            await SaveScreenAsync(Path.Combine(folder,"09-buyer-refunded.png"),500);
+            await navigation.PopAsync();
+
+            async Task<OrderAfterSalePage> OpenAfterSaleAsync(HttpClient client,OrderAfterSaleRole role)
+            {
+                var page=new OrderAfterSalePage(1,normal,role,async ct=>
+                    (await client.GetFromJsonAsync<OrderAfterSaleView>(OrderAfterSale.ViewPath(1,normal,role),ct))!,
+                    (path, body, ct)=>WriteAsync(client,path,body,ct),
+                    async (path,ct)=>
+                    {
+                        var bytes=await client.GetByteArrayAsync(path,ct);
+                        var intake=(await BoardingPhotoFixtureAsync(FulfillmentAction.BoardIntake)).Bytes;
+                        var returned=(await BoardingPhotoFixtureAsync(FulfillmentAction.BoardReturn)).Bytes;
+                        if (!bytes.SequenceEqual(intake) && !bytes.SequenceEqual(returned))
+                            throw new InvalidOperationException("复核照片与原附件不一致。");
+                        return bytes;
+                    });
+                await navigation.PushAsync(page);
+                await WaitAsync(()=>page.Failure is not null || page.Current is not null && !page.Busy,"售后页未加载。");
+                if (page.Failure is { } error) throw new InvalidOperationException(error);
+                return page;
+            }
+
+            async Task WriteAsync(HttpClient client,string path,JsonObject body,CancellationToken ct)
+            {
+                using var reply=await client.PostAsJsonAsync(path,body,ct);
+                var response=await reply.Content.ReadAsStringAsync(ct);
+                if (!reply.IsSuccessStatusCode) throw new InvalidOperationException($"{path} {(int)reply.StatusCode} {response}");
+                if (path.EndsWith("/resolve",StringComparison.Ordinal)) decisionRequest=(path,body);
+                if (path.EndsWith("/refund",StringComparison.Ordinal)) closureRequest=(path,body);
+            }
+
+            static void AssertFrozen(OrderAfterSalePage page)
+            {
+                if (page.Current is not { Paid:320.04m,Frozen:160.02m,RefundedAt:null } ||
+                    !Elements(page).OfType<Label>().Single(item=>item.AutomationId=="after-sale-funds").Text.Contains("冻结金额 ¥160.02"))
+                    throw new InvalidOperationException("复核前冻结金额显示错误。");
+            }
+            static async Task SubmitEvidenceAsync(OrderAfterSalePage page,string statement,int selected)
+            {
+                Elements(page).OfType<Editor>().Single(item=>item.AutomationId=="after-sale-evidence-text").Text=statement;
+                Elements(page).OfType<Picker>().Single(item=>item.AutomationId=="after-sale-evidence-photo").SelectedIndex=selected;
+                await PressAsync(page,"after-sale-evidence");
+            }
+            static async Task PressAsync(OrderAfterSalePage page,string action)
+            {
+                ((IButton)Elements(page).OfType<Button>().Single(item=>item.AutomationId==action)).Clicked();
+                await WaitAsync(()=>!page.Busy,$"售后操作未完成 {action}");
+                if (page.Failure is { } error) throw new InvalidOperationException(error);
+            }
         }
 
         async Task WalkDelegatedPickupAsync(JsonNode caseData)
@@ -679,7 +801,10 @@ internal static class NativeListingAcceptance
             const string root="/api/hosted-shops/1/commerce/";
             var allowed=fulfillment
                 ? path.StartsWith(root+"occasion-orders/",StringComparison.Ordinal)
+                    || path.StartsWith(root+"orders/",StringComparison.Ordinal) && path.Contains("/dispute",StringComparison.Ordinal)
                     || path.StartsWith("/api/hosted-shops/1/api/occasion/orders/",StringComparison.Ordinal)
+                    || path.StartsWith("/api/hosted-shops/1/api/occasion-review/",StringComparison.Ordinal)
+                    || path.StartsWith("/api/hosted-shops/1/api/order-dispute",StringComparison.Ordinal)
                     || path.StartsWith("/fixture/fulfillment-clock?at=", StringComparison.Ordinal)
                 : commerce
                 ? path.StartsWith(root+"listing-trials/",StringComparison.Ordinal)

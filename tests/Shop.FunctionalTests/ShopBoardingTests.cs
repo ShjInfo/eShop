@@ -25,9 +25,13 @@ public sealed partial class ShopOperationsRouteTests
     public Task BoardingS27NativePickupRequiresLiveGrantAndTransferPhotos() =>
         VerifyTradeAsync("S27", 0, listingTrial: true, fulfillmentUi: true, boardingNativePhotos: true);
 
+    [TestMethod]
+    public Task BoardingS27AfterSaleOnThreePlatforms() =>
+        VerifyTradeAsync("S27", 0, listingTrial: true, fulfillmentUi: true, afterSaleScreens: true);
+
     private async Task VerifyBoardingAsync(HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial,string? fulfillmentClockKey,bool boardingNativePhotos)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial,string? fulfillmentClockKey,bool boardingNativePhotos,bool afterSaleScreens)
     {
         const string root="/api/hosted-shops/1";
         const string listing=root+"/api/listing-templates";
@@ -170,12 +174,13 @@ public sealed partial class ShopOperationsRouteTests
                 """, new { orderKey })).ToDictionary(item => item.LineKey, item => item.Amount);
             Assert.AreEqual(4, allocations.Count);
             Assert.IsTrue(allocations.Values.All(value => value == rate));
-            var delegated = platform == "web" || boardingNativePhotos;
+            var delegated = platform == "web" && !afterSaleScreens || boardingNativePhotos;
             var shortExpiry = attended[1].EndsAt.AddMinutes(1);
             var evidenceFolder = Path.Combine(artifacts!, platform, "fulfillment");
             var timed = new { clockKey = fulfillmentClockKey, intakeAt = plan.Start.AddMinutes(-10), pet = Guid.NewGuid(), days = attended,
                 pickup = delegated ? (Guid?)pickupPerson : null, pickupToken = boardingNativePhotos ? actors["pickup"].Token : null,
-                shortExpiry, shortExpiryLocal = shortExpiry.ToOffset(localOffset).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) };
+                shortExpiry, shortExpiryLocal = shortExpiry.ToOffset(localOffset).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+                afterSale = afterSaleScreens, reviewerToken = afterSaleScreens && platform != "web" ? actors["reviewer"].Token : null };
             await Expect(HttpMethod.Get, boarding, outsider, HttpStatusCode.NotFound);
             await RunTimedFulfillmentScreensAsync(api, actors, "S27", platform, orderKey, evidenceFolder, timed);
             var custody = await Read(HttpMethod.Get, boarding, buyer);
@@ -202,7 +207,7 @@ public sealed partial class ShopOperationsRouteTests
                 Assert.AreEqual(Convert.ToHexStringLower(SHA256.HashData(expected)), record.Digest);
             }
             await Expect(HttpMethod.Get, returnPath, outsider, HttpStatusCode.NotFound);
-            await Expect(HttpMethod.Get, $"{review}/boarding/transfers/{returnKey:D}/photo", Admin, HttpStatusCode.NotFound);
+            if (!afterSaleScreens) await Expect(HttpMethod.Get, $"{review}/boarding/transfers/{returnKey:D}/photo", Admin, HttpStatusCode.NotFound);
             JsonElement? pickupChecks = null;
             if (boardingNativePhotos)
             {
@@ -223,6 +228,34 @@ public sealed partial class ShopOperationsRouteTests
             var reports = new List<JsonElement>();
             foreach (var day in attended)
                 reports.Add(await Read(HttpMethod.Get, $"{orderRoute}/lines/{day.LineKey:D}/proof", buyer));
+            if (afterSaleScreens)
+            {
+                var snapshot = await Read(HttpMethod.Get,$"{dispute}/workspace",buyer);
+                Assert.AreEqual(0m,snapshot.GetProperty("frozen").GetDecimal());
+                Assert.AreEqual(expectedRefund,snapshot.GetProperty("approvedRefund").GetDecimal());
+                Assert.AreEqual(JsonValueKind.String,snapshot.GetProperty("refundedAt").ValueKind);
+                Assert.IsTrue(snapshot.GetProperty("closed").GetBoolean());
+                var statements=snapshot.GetProperty("evidence").EnumerateArray().ToArray();
+                Assert.AreEqual(2,statements.Length);
+                Assert.AreEqual(returnKey,statements.Single(item=>item.GetProperty("party").GetString()=="buyer").GetProperty("photoTransferKey").GetGuid());
+                Assert.AreEqual(intakeKey,statements.Single(item=>item.GetProperty("party").GetString()=="merchant").GetProperty("photoTransferKey").GetGuid());
+                await Expect(HttpMethod.Get,$"{dispute}/workspace",outsider,HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get,$"{root}/api/order-dispute-review/{orderKey:D}/workspace",Owner,HttpStatusCode.Forbidden);
+                await VerifyPhotoAsync($"{review}/boarding/transfers/{intakeKey:D}/photo", Admin, intakePhoto, "image/png");
+                await VerifyPhotoAsync($"{review}/boarding/transfers/{returnKey:D}/photo", Admin, returnPhoto, "image/jpeg");
+                var finalFunds = await Funds(orderKey);
+                Assert.AreEqual(total,finalFunds.Paid);
+                Assert.AreEqual(earned,finalFunds.Earned);
+                Assert.AreEqual(expectedRefund,finalFunds.Amount);
+                Assert.AreEqual(0m,finalFunds.Residual);
+                await VerifyGatewayRefundAsync(gateway,finalFunds.PaymentKey,orderKey,expectedRefund);
+                var postedRefundCount = await db.ExecuteScalarAsync<int>("""
+                    SELECT count(*) FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@orderKey
+                    """,new { orderKey });
+                Assert.AreEqual(1,postedRefundCount);
+                return new { category="S27",draftKey,plan.QuoteKey,orderKey,plan.Days,custody,reports,allocations,
+                    photos=new { intake=intakeSaved,returned=returnSaved },snapshot, funds=finalFunds,refundCount=postedRefundCount };
+            }
             clock.Set(plan.Days[2].EndsAt);
             await Expect(HttpMethod.Post, $"{boarding}/days/{plan.Days[2].LineKey:D}", Owner, HttpStatusCode.Conflict, Daily());
             var caseId = (await Read(HttpMethod.Post, dispute, buyer, new { reason = "只寄养两天，核对未使用的两天退款" })).GetProperty("id").GetGuid();
@@ -238,7 +271,8 @@ public sealed partial class ShopOperationsRouteTests
             await Read(HttpMethod.Post, dispute + "/evidence", buyer, new { requestId = buyerEvidence, statement = "已核对归还签收，只使用两个寄养日。" });
             await Read(HttpMethod.Post, $"{root}/api/order-disputes/{orderKey:D}/evidence", Owner,
                 new { requestId = merchantEvidence, statement = "可按本单接管和归还记录核对两日照护及回执。" });
-            var decision = new { retain = attended.Select(day => day.LineKey).ToArray(), reason = "核对两次验收和归还凭据，未履约两日按成交分摊退款。" };
+            var decision = new { retain = attended.Select(day => day.LineKey).ToArray(), reason = "核对两次验收和归还凭据，未履约两日按成交分摊退款。",
+                checkedTransfers = new[] { intakeKey, returnKey } };
             await Expect(HttpMethod.Post, review + "/resolve", Owner, HttpStatusCode.Forbidden, decision);
             await Expect(HttpMethod.Post, review + "/resolve", Admin, HttpStatusCode.Conflict,
                 decision with { retain = [..decision.retain, plan.Days[2].LineKey] });
@@ -417,7 +451,8 @@ public sealed partial class ShopOperationsRouteTests
                 merchantEvidence=Guid.NewGuid();
                 await Read(HttpMethod.Post,dispute+"/evidence",buyer,new{requestId=buyerEvidence,statement="已接回宠物，确认两日照护，剩余两天未使用"});
                 await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey}/evidence",Owner,new{requestId=merchantEvidence,statement="提交原状及归还对照，按两日结算"});
-                var decision=new{retain=new[]{days[0].LineKey,days[1].LineKey},reason="核对照护报告和双方归还凭据，按完成的两日结算"};
+                var decision=new{retain=new[]{days[0].LineKey,days[1].LineKey},reason="核对照护报告和双方归还凭据，按完成的两日结算",
+                    checkedTransfers=new[]{intake.key,returned.key}};
                 await Expect(HttpMethod.Post,review+"/resolve",Admin,HttpStatusCode.Conflict,decision with{retain=new[]{days[2].LineKey}});
                 if(!disputeBeforeReturn)
                     await Expect(HttpMethod.Post,review+"/resolve",Admin,HttpStatusCode.Conflict,decision with{retain=new[]{days[0].LineKey}});

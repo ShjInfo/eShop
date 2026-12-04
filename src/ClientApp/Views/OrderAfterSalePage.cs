@@ -1,0 +1,196 @@
+using System.Text.Json.Nodes;
+using eShop.ClientApp.Services.Shops;
+using eShop.StoreCommerce;
+
+namespace eShop.ClientApp.Views;
+
+public sealed class OrderAfterSalePage : ContentPage
+{
+    private readonly int shop;
+    private readonly Guid order;
+    private readonly OrderAfterSaleRole role;
+    private readonly Func<CancellationToken, Task<OrderAfterSaleView>> read;
+    private readonly Func<string, JsonObject, CancellationToken, Task> send;
+    private readonly Func<string, CancellationToken, Task<byte[]>> photo;
+    private readonly VerticalStackLayout panel = new() { Spacing = 12 };
+    private readonly Label message = BusinessPageTypography.Body("", "after-sale-message");
+    private readonly HashSet<Guid> viewedPhotos = [];
+    private CancellationTokenSource scope = new();
+
+    public OrderAfterSalePage(ShopRegistrationService shops, int shop, Guid order, OrderAfterSaleRole role)
+        : this(shop,order,role,ct => shops.GetOrderAfterSaleAsync(shop,order,role,ct),
+            (path, body, ct) => shops.SendServiceFulfillmentAsync(HttpMethod.Post,path,body,ct),
+            async (path,ct) => (await shops.DownloadServiceFulfillmentAsync(path,ct)).Bytes) { }
+
+    internal OrderAfterSalePage(int shop, Guid order, OrderAfterSaleRole role,
+        Func<CancellationToken,Task<OrderAfterSaleView>> read, Func<string,JsonObject,CancellationToken,Task> send,
+        Func<string,CancellationToken,Task<byte[]>> photo)
+    {
+        this.shop=shop;
+        this.order=order;
+        this.role=role;
+        this.read=read;
+        this.send=send;
+        this.photo=photo;
+        Title="订单售后";
+        BusinessPageTypography.ApplyPageTitle(this);
+        Content=new ScrollView { Content=new VerticalStackLayout { Padding=16, Spacing=12, MaximumWidthRequest=680,
+            Children={message,panel,ActionButton("刷新办理进度","after-sale-refresh",RefreshAsync)} } };
+    }
+
+    internal OrderAfterSaleView? Current { get; private set; }
+    internal bool Busy { get; private set; }
+    internal string? Failure { get; private set; }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        await RunAsync(RefreshAsync);
+    }
+
+    protected override void OnDisappearing()
+    {
+        scope.Cancel();
+        scope.Dispose();
+        scope=new();
+        Current=null;
+        panel.Children.Clear();
+        viewedPhotos.Clear();
+        message.Text="";
+        base.OnDisappearing();
+    }
+
+    private async Task RefreshAsync(CancellationToken ct)
+    {
+        var view=await read(ct);
+        ct.ThrowIfCancellationRequested();
+        Current=view;
+        panel.Children.Clear();
+        var roleName=role switch { OrderAfterSaleRole.Merchant=>"商家",OrderAfterSaleRole.Reviewer=>"独立复核员",_=>"客户" };
+        panel.Add(BusinessPageTypography.Body($"订单 {view.OrderNumber} · {roleName}"));
+        panel.Add(BusinessPageTypography.Section(view.Status,"after-sale-status"));
+        panel.Add(BusinessPageTypography.Body($"实付 ¥{view.Paid:F2} · 冻结金额 ¥{view.Frozen:F2}","after-sale-funds"));
+        if (view.ApprovedRefund is >0)
+            panel.Add(BusinessPageTypography.Body(view.RefundedAt.HasValue
+                ? $"已原路退回 ¥{view.ApprovedRefund:F2}\n退款凭据 {view.RefundKey:D}"
+                : $"待原路退款 ¥{view.ApprovedRefund:F2}", "after-sale-refund"));
+        if (view.CaseId.HasValue) panel.Add(BusinessPageTypography.Body($"争议编号 {view.CaseId:D}\n争议原因 {view.Reason}"));
+        if (view.Decision is not null) panel.Add(BusinessPageTypography.Body($"复核结论 {view.Decision}"));
+        if (view.CanOpen)
+        {
+            var input=TextInput("争议原因","after-sale-reason");
+            panel.Add(ActionButton("发起争议","after-sale-open",ct=>ApplyAsync(OrderAfterSaleAction.Open,input.Text,Guid.Empty,ct)));
+        }
+        if (view.CaseId.HasValue)
+        {
+            panel.Add(BusinessPageTypography.Section("双方凭据"));
+            foreach (var evidence in view.Evidence)
+            {
+                var party=evidence.Party=="buyer"?"客户":"商家";
+                var attachment=view.Photos.FirstOrDefault(item=>item.TransferKey==evidence.PhotoTransferKey);
+                panel.Add(BusinessPageTypography.Body($"{party} · {evidence.Statement}{(attachment is null?"":$" · {attachment.Label}")}"));
+                if (attachment is not null && role!=OrderAfterSaleRole.Reviewer) AddPhoto(attachment,$"after-sale-evidence-photo-{party}");
+            }
+            if (view.CanGiveEvidence && role!=OrderAfterSaleRole.Reviewer)
+            {
+                var input=TextInput("凭据说明","after-sale-evidence-text");
+                var selection=new Picker { Title="关联本单交接照片", AutomationId="after-sale-evidence-photo", FontSize=14,
+                    ItemsSource=new[] {"仅提交说明"}.Concat(view.Photos.Select(item=>item.Label)).ToArray(), SelectedIndex=0 };
+                panel.Add(selection);
+                var request=Guid.NewGuid();
+                input.TextChanged+=(_,_)=>request=Guid.NewGuid();
+                selection.SelectedIndexChanged+=(_,_)=>request=Guid.NewGuid();
+                panel.Add(ActionButton("提交凭据","after-sale-evidence",ct=>ApplyAsync(OrderAfterSaleAction.Evidence,input.Text,request,ct,
+                    selection.SelectedIndex>0 ? view.Photos[selection.SelectedIndex-1].TransferKey : null)));
+            }
+        }
+        if (role==OrderAfterSaleRole.Reviewer) AddReview(view);
+    }
+
+    private void AddReview(OrderAfterSaleView view)
+    {
+        panel.Add(BusinessPageTypography.Section("复核交接与成交明细"));
+        foreach (var attachment in view.Photos) AddPhoto(attachment,$"after-sale-photo-{attachment.TransferKey:D}");
+        var selected=new Dictionary<Guid,CheckBox>();
+        foreach (var line in view.Lines)
+        {
+            var check=new CheckBox { IsChecked=line.Accepted, IsEnabled=view.CanResolve && line.CanRetain && !line.MustRetain };
+            if (line.CanRetain) selected[line.Key]=check;
+            var label=BusinessPageTypography.Body($"{line.Label} · ¥{line.Allocation:F2} · {(line.Accepted?"已验收":line.CanRetain?"待核对":"无可结算凭据")}");
+            var row=new HorizontalStackLayout { Spacing=8, Children={check,label} };
+            panel.Add(row);
+        }
+        if (view.CanResolve)
+        {
+            var attestation=new CheckBox { AutomationId="after-sale-photo-attestation" };
+            if (view.RequiresPhotoReview)
+                panel.Add(new HorizontalStackLayout { Children={attestation,BusinessPageTypography.Body("我已核对接管和归还照片")} });
+            var reason=TextInput("裁定说明","after-sale-decision-text");
+            panel.Add(ActionButton("提交裁定","after-sale-resolve",ct=>
+            {
+                if (view.RequiresPhotoReview && (!attestation.IsChecked || !view.Photos.All(item=>viewedPhotos.Contains(item.TransferKey))))
+                    throw new InvalidOperationException("请打开并核对本单两张交接照片。");
+                return ApplyAsync(OrderAfterSaleAction.Resolve,reason.Text,Guid.Empty,ct,
+                    retain:selected.Where(item=>item.Value.IsChecked).Select(item=>item.Key).ToArray(),
+                    checkedPhotos:attestation.IsChecked ? viewedPhotos.ToArray() : []);
+            }));
+        }
+        if (view.CanClose)
+            panel.Add(ActionButton("确认到账并结案","after-sale-close",ct=>ApplyAsync(OrderAfterSaleAction.Close,null,Guid.Empty,ct,refund:view.RefundKey)));
+    }
+
+    private void AddPhoto(AfterSalePhoto attachment,string automation)
+    {
+        var image=new Image { IsVisible=false,HeightRequest=170,Aspect=Aspect.AspectFit,AutomationId=automation+"-preview" };
+        panel.Add(ActionButton(attachment.Label,automation,async ct=>
+        {
+            var bytes=await photo(OrderAfterSale.PhotoPath(shop,order,attachment.TransferKey,role),ct);
+            ct.ThrowIfCancellationRequested();
+            image.Source=ImageSource.FromStream(()=>new MemoryStream(bytes,writable:false));
+            image.IsVisible=true;
+            viewedPhotos.Add(attachment.TransferKey);
+        }));
+        panel.Add(image);
+    }
+
+    private Editor TextInput(string placeholder,string id)
+    {
+        panel.Add(BusinessPageTypography.Body(placeholder));
+        var result=new Editor { Placeholder=placeholder,AutomationId=id,MaxLength=2000,FontSize=14,AutoSize=EditorAutoSizeOption.TextChanges };
+        panel.Add(result);
+        return result;
+    }
+
+    private async Task ApplyAsync(OrderAfterSaleAction action,string? text,Guid request,CancellationToken ct,
+        Guid? attachment=null,Guid[]? retain=null,Guid[]? checkedPhotos=null,Guid? refund=null)
+    {
+        var command=OrderAfterSale.Command(shop,order,role,action,text,request,attachment,retain,checkedPhotos,refund);
+        await send(command.Path,command.Body,ct);
+        await RefreshAsync(ct);
+    }
+
+    private Button ActionButton(string title,string id,Func<CancellationToken,Task> action)
+    {
+        var button=new Button { Text=title,AutomationId=id,FontSize=14,MinimumHeightRequest=42 };
+        button.SetAppThemeColor(Button.BackgroundColorProperty,Color.FromArgb("#15563C"),Color.FromArgb("#91D3AB"));
+        button.SetAppThemeColor(Button.TextColorProperty,Colors.White,Color.FromArgb("#133725"));
+        button.Clicked+=async(_,_)=>await RunAsync(action);
+        return button;
+    }
+
+    private async Task RunAsync(Func<CancellationToken,Task> action)
+    {
+        if (Busy) return;
+        Busy=true;
+        Failure=null;
+        message.Text="";
+        var ct=scope.Token;
+        try { await action(ct); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            if (!ct.IsCancellationRequested) message.Text=Failure=error.Message;
+        }
+        finally { Busy=false; }
+    }
+}

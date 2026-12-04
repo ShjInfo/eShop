@@ -23,6 +23,11 @@
                 <label>承办订单编号<input name="order" type="text" required /></label>
                 <button class="workspace-button" type="submit">进入服务履约</button>
             </form>
+            <form method="get" action="/user/after-sales/find/merchant" class="operation-filters">
+                <input type="hidden" name="shop" value="@(page.Scope.Store.ShopId)" />
+                <label>争议订单交易编号<input name="order" type="text" required /></label>
+                <button class="workspace-button" type="submit">处理本店争议</button>
+            </form>
         }
         <p class="workspace-muted">@(page.Scope.Store.ShopName) @if(page.Module.TenantStateRequired){<span> · @Mode</span>}</p>
         @if(Module=="opening"&&page.Scope.Role=="Owner"){<OperationAiGuidance Scope="page.Scope" Scene="@(page.View.Key=="bridge"?"bridge":"review")" />}

@@ -1,0 +1,62 @@
+using System.Text.Json.Nodes;
+
+namespace eShop.StoreCommerce;
+
+public enum OrderAfterSaleRole { Buyer, Merchant, Reviewer }
+public enum OrderAfterSaleAction { Open, Evidence, Resolve, Close }
+public sealed record AfterSaleEvidence(string Party, string Statement, DateTimeOffset CreatedOnUtc, Guid? PhotoTransferKey);
+public sealed record AfterSalePhoto(Guid TransferKey, string Label);
+public sealed record AfterSaleLine(Guid Key, string Label, decimal Allocation, bool Accepted, bool CanRetain, bool MustRetain);
+
+public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string OrderNumber, decimal Paid, decimal Frozen,
+    Guid? CaseId, string? Reason, string? Decision, decimal? ApprovedRefund, Guid? RefundKey, DateTimeOffset? RefundedAt,
+    bool Closed, bool CanOpen, bool CanResolve, bool CanClose, bool RequiresPhotoReview,
+    AfterSaleEvidence[] Evidence, AfterSalePhoto[] Photos, AfterSaleLine[] Lines)
+{
+    public bool CanGiveEvidence => CaseId.HasValue && Decision is null;
+    public string Status => Closed ? "已结案" : RefundedAt.HasValue ? "原路退款已确认，待结案"
+        : Decision is not null ? "已裁定，等待原路退款" : CaseId.HasValue ? "争议处理中" : "尚无争议";
+}
+
+public static class OrderAfterSale
+{
+    public static string RolePath(OrderAfterSaleRole role) => role.ToString().ToLowerInvariant();
+
+    private static string OrderPath(int shop, Guid order, OrderAfterSaleRole role) => role switch
+    {
+        OrderAfterSaleRole.Buyer => $"api/hosted-shops/{shop}/commerce/orders/{order:D}/dispute",
+        OrderAfterSaleRole.Merchant => $"api/hosted-shops/{shop}/api/order-disputes/{order:D}",
+        OrderAfterSaleRole.Reviewer => $"api/hosted-shops/{shop}/api/order-dispute-review/{order:D}",
+        _ => throw new ArgumentOutOfRangeException(nameof(role))
+    };
+
+    public static string ViewPath(int shop, Guid order, OrderAfterSaleRole role) => $"{OrderPath(shop, order, role)}/workspace";
+
+    public static string PhotoPath(int shop, Guid order, Guid transfer, OrderAfterSaleRole role) => role switch
+    {
+        OrderAfterSaleRole.Reviewer => $"api/hosted-shops/{shop}/api/occasion-review/{order:D}/boarding/transfers/{transfer:D}/photo",
+        OrderAfterSaleRole.Merchant => $"{ViewPath(shop,order,role)}/photos/{transfer:D}",
+        _ => ServiceFulfillment.BoardingPhotoPath(shop, order, transfer)
+    };
+
+    public static (string Path, JsonObject Body) Command(int shop, Guid order, OrderAfterSaleRole role,
+        OrderAfterSaleAction action, string? text, Guid requestId, Guid? photo = null,
+        Guid[]? retain = null, Guid[]? checkedTransfers = null, Guid? refundKey = null)
+    {
+        var path = OrderPath(shop, order, role);
+        return action switch
+        {
+            OrderAfterSaleAction.Open when role == OrderAfterSaleRole.Buyer => (path, new() { ["reason"] = text }),
+            OrderAfterSaleAction.Evidence when role != OrderAfterSaleRole.Reviewer => ($"{path}/evidence",
+                new() { ["requestId"] = requestId, ["statement"] = text, ["photoTransferKey"] = photo?.ToString("D") }),
+            OrderAfterSaleAction.Resolve when role == OrderAfterSaleRole.Reviewer => ($"api/hosted-shops/{shop}/api/occasion-review/{order:D}/resolve",
+                new() { ["retain"] = Keys(retain), ["reason"] = text, ["checkedTransfers"] = Keys(checkedTransfers) }),
+            OrderAfterSaleAction.Close when role == OrderAfterSaleRole.Reviewer => ($"{path}/refund",
+                new() { ["refundKey"] = refundKey?.ToString("D") }),
+            _ => throw new InvalidOperationException("当前角色无法执行此售后操作。")
+        };
+    }
+
+    private static JsonArray Keys(Guid[]? keys) =>
+        new((keys ?? []).Select(key => (JsonNode?)JsonValue.Create(key)).ToArray());
+}

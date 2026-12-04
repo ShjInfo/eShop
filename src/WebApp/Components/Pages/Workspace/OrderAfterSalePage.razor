@@ -1,0 +1,144 @@
+@page "/user/after-sales/{Shop:int}/{Order:guid}/{Role}"
+@attribute [Authorize]
+@layout Layout.ServiceAgreementPreviewLayout
+@inject WebStoreClient Store
+@inject IHttpContextAccessor Http
+
+<PageTitle>订单售后</PageTitle>
+<section class="workspace-page store-body" style="max-width:56rem;margin:0 auto;padding:1rem">
+    <header class="workspace-page-heading">
+        <h1>订单售后</h1>
+        @if (side == OrderAfterSaleRole.Buyer) { <a href="@($"/user/orders/{Shop}/{Order:D}")">返回订单</a> }
+        @if (side == OrderAfterSaleRole.Merchant) { <a href="/operations/work/orders">返回店铺订单</a> }
+        @if (side == OrderAfterSaleRole.Reviewer) { <a href="/maintenance">返回维护</a> }
+    </header>
+    @if (Notice is not null) { <p role="alert">@Notice</p> }
+    @if (view is { } item)
+    {
+        <section class="workspace-panel">
+            <p>订单 @item.OrderNumber · @RoleTitle</p>
+            <p id="after-sale-status" role="status">@item.Status</p>
+            <dl class="store-review">
+                <dt>实付</dt><dd>¥@item.Paid.ToString("F2")</dd>
+                <dt>冻结金额</dt><dd id="after-sale-frozen">¥@item.Frozen.ToString("F2")</dd>
+                @if (item.ApprovedRefund is { } amount && amount > 0)
+                {
+                    <dt>@(item.RefundedAt.HasValue ? "已原路退回" : "待原路退款")</dt>
+                    <dd id="after-sale-refund">¥@amount.ToString("F2")</dd>
+                }
+            </dl>
+            @if (item.CaseId is { } number) { <p>争议编号 @number</p> }
+            @if (item.Reason is { } reason) { <p>争议原因 · @reason</p> }
+            @if (item.Decision is { } decision) { <p>复核结论 · @decision</p> }
+            @if (item.RefundedAt.HasValue) { <p>退款凭据 @item.RefundKey</p> }
+            <a class="workspace-button" href="@PageUrl">刷新办理进度</a>
+        </section>
+        @if (item.CanOpen)
+        {
+            <section class="workspace-panel">
+                <h2>发起争议</h2>
+                <form method="post" action="@ActionUrl">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="request" value="@Guid.NewGuid()" />
+                    <label>争议原因 <textarea name="text" maxlength="2000" required></textarea></label>
+                    <button class="workspace-button primary" name="action" value="Open" type="submit">发起争议</button>
+                </form>
+            </section>
+        }
+        @if (item.CaseId.HasValue)
+        {
+            <section class="workspace-panel">
+                <h2>双方凭据</h2>
+                @foreach (var evidence in item.Evidence)
+                {
+                    <p data-evidence-party="@evidence.Party"><strong>@(evidence.Party == "buyer" ? "客户" : "商家")</strong> · @evidence.Statement
+                        @if (item.Photos.FirstOrDefault(photo => photo.TransferKey == evidence.PhotoTransferKey) is { } attached)
+                        { <a href="@PhotoUrl(attached.TransferKey)">@attached.Label</a> }
+                    </p>
+                }
+                @if (item.CanGiveEvidence && side != OrderAfterSaleRole.Reviewer)
+                {
+                    <form method="post" action="@ActionUrl">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="request" value="@Guid.NewGuid()" />
+                        <label>凭据说明 <textarea name="text" maxlength="2000" required></textarea></label>
+                        <label>关联本单交接照片
+                            <select name="photo">
+                                <option value="">仅提交说明</option>
+                                @foreach (var photo in item.Photos) { <option value="@photo.TransferKey">@photo.Label</option> }
+                            </select>
+                        </label>
+                        <button class="workspace-button primary" name="action" value="Evidence" type="submit">提交凭据</button>
+                    </form>
+                }
+            </section>
+        }
+        @if (side == OrderAfterSaleRole.Reviewer)
+        {
+            <section class="workspace-panel">
+                <h2>复核交接与成交明细</h2>
+                <div style="display:flex;flex-wrap:wrap;gap:1rem">
+                    @foreach (var photo in item.Photos)
+                    {
+                        <figure style="margin:0">
+                            <a href="@PhotoUrl(photo.TransferKey)"><img data-after-sale-photo="@photo.TransferKey" src="@PhotoUrl(photo.TransferKey)" alt="@photo.Label" style="max-width:100%;height:160px;object-fit:contain" /></a>
+                            <figcaption>@photo.Label</figcaption>
+                        </figure>
+                    }
+                </div>
+                <form method="post" action="@ActionUrl">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="request" value="@Guid.NewGuid()" />
+                    @foreach (var line in item.Lines)
+                    {
+                        <p><label>
+                            <input type="checkbox" name="retain" value="@line.Key" checked="@line.Accepted"
+                                disabled="@(!item.CanResolve || !line.CanRetain || line.MustRetain)" />
+                            @line.Label · ¥@line.Allocation.ToString("F2") · @(line.Accepted ? "已验收" : line.CanRetain ? "待核对" : "无可结算凭据")
+                        </label></p>
+                        @if (line.MustRetain) { <input type="hidden" name="retain" value="@line.Key" /> }
+                    }
+                    @if (item.CanResolve)
+                    {
+                        @if (item.RequiresPhotoReview)
+                        {
+                            @foreach (var photo in item.Photos) { <input type="hidden" name="checkedTransfer" value="@photo.TransferKey" /> }
+                            <p><label><input type="checkbox" name="checkedPhotos" value="yes" required /> 我已核对接管和归还照片</label></p>
+                        }
+                        <label>裁定说明 <textarea name="text" maxlength="2000" required></textarea></label>
+                        <button class="workspace-button primary" name="action" value="Resolve" type="submit">提交裁定</button>
+                    }
+                    @if (item.CanClose)
+                    {
+                        <input type="hidden" name="refund" value="@item.RefundKey" />
+                        <button class="workspace-button primary" name="action" value="Close" type="submit">确认到账并结案</button>
+                    }
+                </form>
+            </section>
+        }
+    }
+    else { <p role="alert">当前账号无法查看该订单售后，或该单尚无争议。</p> }
+</section>
+
+@code {
+    [Parameter] public int Shop { get; set; }
+    [Parameter] public Guid Order { get; set; }
+    [Parameter] public string Role { get; set; } = "";
+    [SupplyParameterFromQuery] public string? Notice { get; set; }
+    private OrderAfterSaleRole side;
+    private OrderAfterSaleView? view;
+    private string PageUrl => WebOrderAfterSale.Url(Shop, Order, side);
+    private string ActionUrl => PageUrl + "/action";
+    private string PhotoUrl(Guid transfer) => $"{PageUrl}/photos/{transfer:D}";
+    private string RoleTitle => side switch { OrderAfterSaleRole.Merchant => "商家", OrderAfterSaleRole.Reviewer => "独立复核员", _ => "客户" };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        view = null;
+        if (Http.HttpContext is { Response.HasStarted: false } http) http.Response.Headers.CacheControl = "private, no-store";
+        if (!WebOrderAfterSale.TryRole(Role, out side)) return;
+        try { view = await Store.ReadAfterSaleAsync(Shop, Order, side); }
+        catch (WebWorkspaceException) { }
+        catch (HttpRequestException) { }
+    }
+}

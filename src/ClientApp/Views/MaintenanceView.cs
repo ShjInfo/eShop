@@ -1,6 +1,7 @@
 using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services.Shops;
 using eShop.Community;
+using eShop.StoreCommerce;
 
 namespace eShop.ClientApp.Views;
 
@@ -47,6 +48,9 @@ public sealed class MaintenanceView : ContentPageBase
                 _body.Add(BusinessPageTypography.Body("已核验当前账号的平台管理员权限。"));
                 _body.Add(Open("小区财务","CommunityExpenses"));
                 _body.Add(Open("平台日志","PlatformLogList"));
+                var review=new Button { Text="订单争议复核", FontSize=14, MinimumHeightRequest=44, HorizontalOptions=LayoutOptions.Start };
+                review.Clicked+=async(_,_)=>await OpenOrderReviewAsync();
+                _body.Add(review);
                 _body.Add(Open("小区管理","CommunityCaptainWorkspace?section="+Uri.EscapeDataString("辖区与任命")+"&mode=list"));
                 await Task.WhenAll(report.LoadAsync(), LoadOpeningAsync(openingStatus, openFinance, account, ct));
             }
@@ -95,4 +99,16 @@ public sealed class MaintenanceView : ContentPageBase
     protected override void OnDisappearing(){_active=false;_customers.Changed-=IdentityChanged;_scope.Cancel();_body.Clear();base.OnDisappearing();}
     private static Button Open(string text,string route)
     {var b=new Button {Text=text,FontSize=14,MinimumHeightRequest=44,HorizontalOptions=LayoutOptions.Start};b.Clicked+=async(_,_)=>await Shell.Current.GoToAsync(route);return b;}
+
+    private async Task OpenOrderReviewAsync()
+    {
+        var account=_customers.Current.Scope;
+        var code=await DisplayPromptAsync("订单争议复核","输入店铺编号/订单交易编号。");
+        if (code is null || !_customers.IsCurrent(account)) return;
+        var parts=code.Split('/');
+        if (parts.Length==2 && int.TryParse(parts[0],out var shop) && shop>0 && Guid.TryParse(parts[1],out var order))
+            await Navigation.PushAsync(new OrderAfterSalePage(_service,shop,order,OrderAfterSaleRole.Reviewer));
+        else
+            await DisplayAlertAsync("编号有误","请核对店铺编号和交易编号。","知道了");
+    }
 }

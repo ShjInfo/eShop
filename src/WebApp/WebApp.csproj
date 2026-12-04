@@ -48,6 +48,7 @@
     <Compile Include="..\Shared\StoreCommerceContracts.cs" Link="Contracts\StoreCommerceContracts.cs" />
     <Compile Include="..\Shared\ListingTemplateContracts.cs" Link="Contracts\ListingTemplateContracts.cs" />
     <Compile Include="..\Shared\ServiceFulfillmentContracts.cs" Link="Contracts\ServiceFulfillmentContracts.cs" />
+    <Compile Include="..\Shared\OrderAfterSaleContracts.cs" Link="Contracts\OrderAfterSaleContracts.cs" />
     <Compile Include="..\Shared\ProductDisplay.cs" Link="Contracts\ProductDisplay.cs" />
     <Compile Include="..\Shared\MessageBadgeDisplay.cs" Link="Contracts\MessageBadgeDisplay.cs" />
     <Compile Include="..\Shared\LocalDiscoveryMerchantGuidance.cs" Link="Contracts\LocalDiscoveryMerchantGuidance.cs" />

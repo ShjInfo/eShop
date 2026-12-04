@@ -1,0 +1,73 @@
+using System.Net;
+using System.Text.Json;
+using eShop.StoreCommerce;
+using eShop.WebApp.Services.Workspace;
+using Microsoft.AspNetCore.Antiforgery;
+
+namespace eShop.WebApp.Services.Commerce;
+
+public static class WebOrderAfterSale
+{
+    public static string Url(int shop, Guid order, OrderAfterSaleRole role) =>
+        $"/user/after-sales/{shop}/{order:D}/{OrderAfterSale.RolePath(role)}";
+
+    internal static bool TryRole(string value, out OrderAfterSaleRole role) =>
+        Enum.TryParse(value, true, out role) && OrderAfterSale.RolePath(role) == value && Enum.IsDefined(role);
+
+    internal static void MapOrderAfterSale(this WebApplication app)
+    {
+        app.MapGet("/user/after-sales/find/{role}", (int shop, Guid order, string role) =>
+            TryRole(role, out var parsed) && parsed != OrderAfterSaleRole.Buyer && shop > 0 && order != Guid.Empty
+                ? Results.Redirect(Url(shop, order, parsed)) : Results.BadRequest()).RequireAuthorization();
+
+        app.MapPost("/user/after-sales/{shop:int}/{order:guid}/{role}/action", async (
+            int shop, Guid order, string role, HttpContext http, IAntiforgery antiforgery, WebStoreClient store) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            if (!TryRole(role, out var parsed)) return Results.NotFound();
+            var page = Url(shop, order, parsed);
+            try
+            {
+                await antiforgery.ValidateRequestAsync(http);
+                var fields = await http.Request.ReadFormAsync(http.RequestAborted);
+                if (!Enum.TryParse<OrderAfterSaleAction>(fields["action"], out var action) ||
+                    !Enum.IsDefined(action) || !Guid.TryParse(fields["request"], out var request))
+                    return Results.BadRequest();
+                Guid[] Keys(string name) => fields[name].Select(x => Guid.TryParse(x, out var key) ? key : Guid.Empty).ToArray();
+                Guid? Key(string name) => Guid.TryParse(fields[name], out var key) ? key : null;
+                var command = OrderAfterSale.Command(shop, order, parsed, action, fields["text"], request, Key("photo"),
+                    Keys("retain"), fields["checkedPhotos"] == "yes" ? Keys("checkedTransfer") : [], Key("refund"));
+                await store.WriteAfterSaleAsync(command);
+                return Results.Redirect(page);
+            }
+            catch (AntiforgeryValidationException) { return Results.BadRequest(); }
+            catch (WebWorkspaceException error) when (error.Status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.Unauthorized)
+            { return Results.StatusCode((int)error.Status); }
+            catch (WebWorkspaceException error) { return Results.Redirect($"{page}?notice={Uri.EscapeDataString(error.Message)}"); }
+            catch (InvalidOperationException error) { return Results.Redirect($"{page}?notice={Uri.EscapeDataString(error.Message)}"); }
+        }).RequireAuthorization();
+
+        app.MapGet("/user/after-sales/{shop:int}/{order:guid}/{role}/photos/{transfer:guid}", async (
+            int shop, Guid order, string role, Guid transfer, HttpContext http, WebStoreClient store) =>
+        {
+            if (!TryRole(role, out var parsed)) return Results.NotFound();
+            http.Response.Headers.CacheControl = "private, no-store";
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            try
+            {
+                var file = await store.ReadFulfillmentFileAsync(OrderAfterSale.PhotoPath(shop, order, transfer, parsed));
+                return Results.File(file.Bytes, file.Mime);
+            }
+            catch (WebWorkspaceException error) { return Results.StatusCode((int)error.Status); }
+        }).RequireAuthorization();
+    }
+}
+
+public sealed partial class WebStoreClient
+{
+    internal Task<OrderAfterSaleView> ReadAfterSaleAsync(int shop, Guid order, OrderAfterSaleRole role) =>
+        ReadAsync<OrderAfterSaleView>(OrderAfterSale.ViewPath(shop, order, role));
+
+    internal Task<JsonElement> WriteAfterSaleAsync((string Path, System.Text.Json.Nodes.JsonObject Body) command) =>
+        WriteAsync<JsonElement>(HttpMethod.Post, command.Path, command.Body);
+}

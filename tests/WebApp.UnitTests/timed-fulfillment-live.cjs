@@ -61,6 +61,7 @@ async function run() {
             } else await apply(buyer, 'BoardConfirmReturn');
             await buyer.getByText('归还已签收', { exact: false }).waitFor();
             await shot(buyer, '04-missing.png');
+            if (timed.afterSale) await walkAfterSale();
             return;
         }
         const line = page => page.locator(`[data-fulfillment-line="${timed.line}"]`);
@@ -99,6 +100,66 @@ async function run() {
         await shot(buyer, '04-missing.png');
 
         async function act(page, action) { await apply(page, action, timed.line); }
+        async function walkAfterSale() {
+            await buyer.getByRole('link', { name: '订单售后' }).click();
+            await submit(buyer,'Open','寄养两天已接回，请核对未使用两天的款项。');
+            assert.match(await buyer.locator('#after-sale-frozen').innerText(), /160\.02/);
+            assert.equal(await buyer.locator('#after-sale-refund').count(),0);
+            await shot(buyer,'05-frozen.png');
+            await submit(buyer,'Evidence','客户已经接回宠物，提交本单归还照片。',2);
+            await shot(buyer,'06-buyer-evidence.png');
+            await open(worker,true);
+            await worker.getByRole('link',{name:'订单售后'}).click();
+            await submit(worker,'Evidence','商家核对接管原状和前两天照护，提交接管照片。',1);
+            assert.equal(await worker.locator('[data-evidence-party]').count(),2);
+            await shot(worker,'07-merchant-evidence.png');
+            const reviewer=await session('reviewer');
+            const reviewUrl=new URL(`/user/after-sales/find/reviewer?shop=1&order=${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href;
+            const response=await reviewer.goto(reviewUrl);
+            assert.equal(response.status(),200);
+            const photos=reviewer.locator('img[data-after-sale-photo]');
+            assert.equal(await photos.count(),2);
+            await reviewer.waitForFunction(()=>Array.from(document.querySelectorAll('img[data-after-sale-photo]')).every(photo=>photo.naturalWidth>0));
+            assert.match(await reviewer.locator('#after-sale-frozen').innerText(),/160\.02/);
+            await shot(reviewer,'08-reviewer-photos.png');
+            await reviewer.getByLabel('我已核对接管和归还照片').check();
+            const decision=await submit(reviewer,'Resolve','核对接管与归还照片和两天照护记录，原路退还未使用两天的款项。');
+            await replay(reviewer,decision);
+            for(let attempt=0;attempt<30 && await reviewer.locator('button[value="Close"]').count()===0;attempt++){
+                await new Promise(resolve=>setTimeout(resolve,400));
+                await reviewer.reload();
+            }
+            const closure=await submit(reviewer,'Close');
+            await replay(reviewer,closure);
+            await buyer.reload();
+            assert.match(await buyer.locator('#after-sale-status').innerText(),/已结案/);
+            assert.match(await buyer.locator('#after-sale-frozen').innerText(),/0\.00/);
+            assert.match(await buyer.locator('#after-sale-refund').innerText(),/160\.02/);
+            await buyer.getByText('已原路退回',{exact:true}).waitFor();
+            await shot(buyer,'09-buyer-refunded.png');
+
+            async function submit(page,action,statement,photoIndex) {
+                const button=page.locator(`button[value="${action}"]`);
+                const form=button.locator('xpath=ancestor::form');
+                if(statement) await form.locator('textarea').fill(statement);
+                if(photoIndex) await form.locator('select[name="photo"]').selectOption({index:photoIndex});
+                const saved=await form.evaluate((element,chosen)=>{
+                    const data=new URLSearchParams(new FormData(element));
+                    data.set('action',chosen);
+                    return {url:new URL(element.getAttribute('action'),location.href).href,body:data.toString()};
+                },action);
+                await Promise.all([page.waitForNavigation(),button.click()]);
+                const warning=page.getByRole('alert');
+                if(await warning.count()) throw new Error(await warning.innerText());
+                return saved;
+            }
+            async function replay(page,record) {
+                const response=await page.request.post(record.url,{data:record.body,maxRedirects:0,
+                    headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+                assert.equal(response.status(),302);
+                assert.doesNotMatch(response.headers().location,/notice=/);
+            }
+        }
         async function apply(page, action, lineKey, values = {}, fixture) {
             const scope = lineKey ? page.locator(`[data-fulfillment-line="${lineKey}"]`) : page;
             const button = scope.locator(`button[value="${action}"]`);

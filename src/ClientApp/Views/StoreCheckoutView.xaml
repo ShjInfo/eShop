@@ -191,6 +191,7 @@
           <VerticalStackLayout Spacing="10">
             <Label Text="我的本店订单（最近 50 笔）" FontSize="14" FontAttributes="Bold" />
             <Button Text="查找承办订单" Style="{StaticResource Action}" Clicked="OnOpenAssignedFulfillment" />
+            <Button Text="处理本店争议" Style="{StaticResource Action}" IsVisible="{Binding CurrentShop.CanManage}" Clicked="OnOpenMerchantAfterSale" />
             <Button Text="寄养代接签收" Style="{StaticResource Action}" Clicked="OnOpenBoardingPickup" />
             <VerticalStackLayout BindableLayout.ItemsSource="{Binding Orders}" Spacing="10">
               <BindableLayout.EmptyView>
@@ -221,6 +222,7 @@
                       </VerticalStackLayout>
                       <FlexLayout Wrap="Wrap">
                         <Button Text="进入履约" Style="{StaticResource Action}" IsVisible="{Binding HasFulfillment}" Clicked="OnOpenFulfillment" />
+                        <Button Text="订单售后" Style="{StaticResource Action}" IsVisible="{Binding HasAfterSale}" Clicked="OnOpenBuyerAfterSale" />
                         <Button Text="继续付款" Style="{StaticResource Action}" IsVisible="{Binding CanResumePayment}" Command="{Binding ResumePaymentCommand,Source={RelativeSource AncestorType={x:Type vm:StoreCheckoutViewModel}}, x:DataType=vm:StoreCheckoutViewModel}" CommandParameter="{Binding .}" />
                         <Button Text="出示提货码" Style="{StaticResource Action}" IsVisible="{Binding HasPickupCode}" Clicked="OnShowPickupCode" />
                         <Button Text="取消自提并退款" Style="{StaticResource Action}" IsVisible="{Binding CanCancelPickup}" Command="{Binding CancelPaidPickupCommand,Source={RelativeSource AncestorType={x:Type vm:StoreCheckoutViewModel}}, x:DataType=vm:StoreCheckoutViewModel}" CommandParameter="{Binding .}" />

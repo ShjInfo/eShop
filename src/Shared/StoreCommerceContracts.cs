@@ -167,6 +167,7 @@ public sealed record StoreOrder(Guid RequestId,string OrderNumber,decimal Total,
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FulfillmentCategory { get; init; }
     public bool HasFulfillment => FulfillmentCategory is "S20" or "S21" or "S23" or "S27";
+    public bool HasAfterSale => FulfillmentCategory == "S27";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CourierState { get; init; }
     public string? PickupCode { get; init; }
