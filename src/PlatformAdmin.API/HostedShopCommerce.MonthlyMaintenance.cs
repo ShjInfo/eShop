@@ -7,6 +7,17 @@ internal sealed record MaintenanceChargeInput(string Kind,string Description,int
 
 public sealed partial class HostedShopCommerce
 {
+    private static string MaintenanceListingTerms(OccasionQuoteView quote)
+    {
+        var scheduled=quote.Lines.Select(line=>
+            $"{line.Terms.Split('\n',2)[0]} · 基础费分摊 ¥{line.UnitPrice:F2}\n"
+            +$"预约（北京时间）：{line.StartsAt.AddHours(8):yyyy-MM-dd HH:mm}–{line.EndsAt.AddHours(8):yyyy-MM-dd HH:mm}");
+        var instructions=string.Join('\n',quote.Lines[0].Terms.Split('\n').Skip(2));
+        return $"月度基础费 ¥{quote.Total:F2}\n"
+            +$"服务月结束（北京时间）：{quote.DueAt.AddHours(8):yyyy-MM-dd HH:mm}\n\n"
+            +string.Join("\n\n",scheduled)+$"\n\n{instructions}\n每次巡检由客户验收。漏检按成交分摊退款。";
+    }
+
     private static OccasionLine[] ValidateMaintenancePeriod(SampleDraft draft,OccasionQuoteInput input,OccasionLine[] lines)
     {
         if(input.MaintenancePeriodStart is not {} periodStart || periodStart.UtcDateTime.Year==9999 && periodStart.UtcDateTime.Month==12

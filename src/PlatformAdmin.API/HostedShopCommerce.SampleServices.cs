@@ -320,7 +320,7 @@ public sealed partial class HostedShopCommerce
     private sealed record SampleSupplement(long? Id,Guid? ShopOrderKey,decimal? Total,decimal? Paid,decimal? Refunded,string? State);
 
     private static async Task PostSampleLineAsync(NpgsqlConnection db,NpgsqlTransaction tx,OccasionOrderCore order,
-        Guid orderKey,OccasionOrderLine line,Guid actor,CancellationToken ct)
+        Guid orderKey,OccasionOrderLine line,Guid actor,CancellationToken ct,bool settleSupplement=true)
     {
         await ShopSales.PostStocklessItemsAsync(db,tx,order.Id,orderKey,
             [new(line.OrderItemId,line.UnitsDelivered!.Value)],IsPreparedFood(order.Category)?"确认单份餐饮自取":"确认交还服务明细",
@@ -328,7 +328,12 @@ public sealed partial class HostedShopCommerce
         await db.ExecuteAsync(new CommandDefinition("""
             UPDATE dbo.OccasionServiceHandoff SET PostedAt=clock_timestamp() WHERE OrderItemId=@OrderItemId
             """,new{line.OrderItemId},tx,cancellationToken:ct));
-        var supplement=await ReadSampleSupplementAsync(db,tx,line.OrderItemId,ct);
+        if(settleSupplement) await PostSampleSupplementAsync(db,tx,line.OrderItemId,actor,ct);
+    }
+
+    private static async Task PostSampleSupplementAsync(NpgsqlConnection db,NpgsqlTransaction tx,long itemId,Guid actor,CancellationToken ct)
+    {
+        var supplement=await ReadSampleSupplementAsync(db,tx,itemId,ct);
         if(supplement is {Id:{ } id,ShopOrderKey:{ } key,State:"Open",Paid:>0})
         {
             var items=(await db.QueryAsync<ShopSalesDeliveryRequestLine>(new CommandDefinition("""

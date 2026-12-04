@@ -50,6 +50,11 @@ async function run() {
             for(const expected of ['第 1 次园艺养护','第 4 次园艺养护','分摊 ¥99.99','分摊 ¥100.02','尾差计入原第四次','逐次验收'])
                 assert.ok(terms.includes(expected),expected);
         }
+        if(trial.code==='S26') {
+            const terms=await page.locator('.trial-terms').innerText();
+            for(const expected of ['月度基础费 ¥180.00','本月第 1 次','本月第 2 次','基础费分摊 ¥90.00','客户确认并支付后施工'])
+                assert.ok(terms.includes(expected),expected);
+        }
         if(trial.code==='G11') {
             await page.getByText('每份件数：12 个',{exact:false}).waitFor();
             await page.getByText('出餐方式：热食',{exact:false}).waitFor();

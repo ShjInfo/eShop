@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Dapper;
 using eShop.StoreCommerce;
@@ -13,9 +14,12 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     public Task MonthlyMaintenanceS26ConfirmsPaidRepairAndSettlesOrRefundsByVisit()=>VerifyTradeAsync("S26",0);
 
+    [TestMethod]
+    public Task S26ListingTrialChecksOutAndVerifiesMonthlyMaintenanceOnThreePlatforms()=>VerifyTradeAsync("S26",0,listingTrial:true);
+
     private async Task VerifyMonthlyMaintenanceAsync(HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial)
     {
         const string root="/api/hosted-shops/1";
         const string listing=root+"/api/listing-templates";
@@ -41,32 +45,117 @@ public sealed partial class ShopOperationsRouteTests
         Assert.AreEqual(0,draft.GetProperty("missingFields").GetArrayLength(),draft.GetProperty("missingFields").ToString());
         settings["LocalCommerce:SampleServiceShopId"]="1";
         settings["LocalCommerce:SampleServiceDrafts:S26"]=draftKey.ToString("D");
-        await VerifyMonthlyOrder(disputed:false);
-        await VerifyMonthlyOrder(disputed:true);
-
-        async Task VerifyMonthlyOrder(bool disputed)
+        var now=clock.GetUtcNow();
+        var localOffset=TimeSpan.FromHours(8);
+        var periodStart=new DateTimeOffset(now.ToOffset(localOffset).Date.AddHours(8),localOffset).ToUniversalTime();
+        var artifacts=Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS");
+        if(listingTrial)
         {
-            var period=DateTimeOffset.FromUnixTimeMilliseconds(clock.GetUtcNow().ToUnixTimeMilliseconds());
+            Assert.IsFalse(string.IsNullOrWhiteSpace(artifacts));
+            var plans=new Dictionary<string,MaintenancePlan>
+            {
+                ["web"]=await OfferAsync(periodStart,checkPricing:true),
+                ["windows"]=await OfferAsync(periodStart.AddHours(4),checkPricing:false),
+                ["android"]=await OfferAsync(periodStart.AddHours(8),checkPricing:false)
+            };
+            await PlaceOrdersAsync(artifacts!,plans);
+            foreach(var (platform,plan) in plans)
+            {
+                clock.Set(now);
+                var path=platform=="web"?Path.Combine(artifacts!,"web","order.json"):Path.Combine(artifacts!,platform,"S26","order.json");
+                var placed=JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(path,Ct));
+                Assert.AreEqual(draftKey,placed.GetProperty("draftKey").GetGuid());
+                Assert.AreEqual(baseFee,placed.GetProperty("total").GetDecimal());
+                var order=placed.GetProperty("orderKey").GetGuid();
+                var approved=await Read(HttpMethod.Get,Quote(plan.QuoteKey),buyer);
+                Assert.AreEqual(JsonValueKind.String,approved.GetProperty("approvedAt").ValueKind);
+                var evidence=await VerifyMonthlyOrder(plan,order,platform=="android");
+                await SaveAsync(Path.Combine(artifacts!,platform+"-processing.json"),evidence);
+            }
+        }
+        else
+        {
+            await BookAndVerifyAsync(periodStart,disputed:false);
+            clock.Set(now);
+            await BookAndVerifyAsync(periodStart.AddHours(4),disputed:true);
+        }
+
+        async Task<MaintenancePlan> OfferAsync(DateTimeOffset period,bool checkPricing)
+        {
             var due=period.AddMonths(1);
-            var visits=new[]{1,14}.Select(day=>new{lineKey=Guid.NewGuid(),kind="MaintenanceVisit",terms="冷藏柜巡检",
-                worker=Owner,startsAt=period.AddDays(day),endsAt=period.AddDays(day).AddHours(3),units=1,unitPrice=visitFee}).ToArray();
+            var slots=new[]{1,14}.Select(day=>new MaintenanceVisit(Guid.NewGuid(),period.AddDays(day))).ToArray();
+            var visits=slots.Select(slot=>new{lineKey=slot.LineKey,kind="MaintenanceVisit",terms="冷藏柜巡检",
+                worker=Owner,startsAt=slot.StartsAt,endsAt=slot.StartsAt.AddHours(3),units=1,unitPrice=visitFee}).ToArray();
             var quoteKey=Guid.NewGuid();
-            var order=Guid.NewGuid();
-            var quotePath=Quote(quoteKey);
-            var orderPath=$"{root}/commerce/occasion-orders/{order}";
             var offer=new{quoteKey,category="S26",buyer,title=template.Example,location="隔离门店",dueAt=due,draftKey,lines=visits,
                 maintenancePeriodStart=period};
-            await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.NotFound,offer with{draftKey=Guid.NewGuid()});
-            await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.Conflict,offer with{lines=visits[..1]});
-            await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.Conflict,offer with{lines=new[]{visits[0] with{unitPrice=visitFee+1},visits[1]}});
+            if(checkPricing)
+            {
+                await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.NotFound,offer with{draftKey=Guid.NewGuid()});
+                await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.Conflict,offer with{lines=visits[..1]});
+                await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.Conflict,offer with{lines=new[]{visits[0] with{unitPrice=visitFee+1},visits[1]}});
+            }
             Assert.AreEqual(baseFee,(await Read(HttpMethod.Post,sellerQuotes,Owner,offer)).GetProperty("total").GetDecimal());
+            await Expect(HttpMethod.Post,Quote(quoteKey)+"/approve",buyer,HttpStatusCode.Conflict,new{expectedTotal=baseFee-0.01m});
+            await Expect(HttpMethod.Post,Quote(quoteKey)+"/approve",outsider,HttpStatusCode.NotFound,new{expectedTotal=baseFee});
+            return new(quoteKey,period,due,slots);
+        }
+
+        async Task BookAndVerifyAsync(DateTimeOffset period,bool disputed)
+        {
+            var plan=await OfferAsync(period,checkPricing:true);
+            var order=Guid.NewGuid();
+            var quotePath=Quote(plan.QuoteKey);
             var checkout=new{requestId=order,expectedTotal=baseFee};
             await Expect(HttpMethod.Post,quotePath+"/checkout",buyer,HttpStatusCode.Conflict,checkout);
             await Read(HttpMethod.Post,quotePath+"/approve",buyer,new{expectedTotal=baseFee});
-            await pay(await Read(HttpMethod.Post,quotePath+"/checkout",buyer,checkout),order);
-            var first=visits[0].lineKey;
-            var second=visits[1].lineKey;
-            clock.Set(visits[0].startsAt);
+            await Read(HttpMethod.Post,quotePath+"/checkout",buyer,checkout);
+            var evidence=await VerifyMonthlyOrder(plan,order,disputed);
+            if(!string.IsNullOrWhiteSpace(artifacts))
+            {
+                Directory.CreateDirectory(artifacts);
+                await SaveAsync(Path.Combine(artifacts,disputed?"S26-missed-visit-refund.json":"S26-monthly-acceptance.json"),evidence);
+            }
+        }
+
+        async Task PlaceOrdersAsync(string directory,Dictionary<string,MaintenancePlan> plans)
+        {
+            var galleryPath=$"{listing}/galleries/draft/{draftKey:D}";
+            var options=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            var gallery=(await Read(HttpMethod.Get,galleryPath,Owner)).Deserialize<ListingGallery>(options)!;
+            var image=gallery.Samples.Single().ImageKey;
+            gallery=(await Read(HttpMethod.Post,$"{galleryPath}/samples/{image:D}?revision={gallery.Revision}",Owner)).Deserialize<ListingGallery>(options)!;
+            await Read(HttpMethod.Put,galleryPath,Owner,new SaveListingGallery(gallery.Revision,gallery.Images.Select(item=>item.ImageKey).ToArray(),image));
+            using var picture=await SendAsync(api,HttpMethod.Get,$"{galleryPath}/{image:D}",Owner);
+            Assert.AreEqual(HttpStatusCode.OK,picture.StatusCode);
+            var cover=Convert.ToHexStringLower(SHA256.HashData(await picture.Content.ReadAsByteArrayAsync(Ct)));
+            var revision=draft.GetProperty("revision").GetInt64();
+            await RunCommerceBrowserAsync(api,actors,"listing-trial-checkout-live.cjs",new()
+            {
+                ["LISTING_TRIAL_CASE"]=JsonSerializer.Serialize(new{code="S26",draftKey,quote=plans["web"].QuoteKey,revision,total=baseFee,cover,quantity=1})
+            },listingWorkspace:true);
+            await SaveAsync(Path.Combine(directory,"web-receipts.json"),new[]{new{code="S26",draftKey,templateVersion=template.Version,
+                second=image,trial=new{windows=plans["windows"].QuoteKey,android=plans["android"].QuoteKey}}});
+            await RunSampleNativeAsync(api,actors["merchant"].Token,actors["customer"].Token,"windows,android");
+        }
+
+        async Task<object> VerifyMonthlyOrder(MaintenancePlan plan,Guid order,bool disputed)
+        {
+            var (quoteKey,period,due,visits)=plan;
+            var orderPath=$"{root}/commerce/occasion-orders/{order:D}";
+            var first=visits[0].LineKey;
+            var second=visits[1].LineKey;
+            await Expect(HttpMethod.Post,Seller(first)+"/handoff",Owner,HttpStatusCode.Conflict,
+                new{key=Guid.NewGuid(),label="未付款交接",note="基础费尚未到账"});
+            var pending=await Read(HttpMethod.Post,$"{root}/commerce/payment/{order:D}",buyer);
+            await pay(pending,order);
+            Assert.AreEqual(quoteKey,(await Read(HttpMethod.Get,orderPath,buyer)).GetProperty("quoteKey").GetGuid());
+            var allocations=(await db.QueryAsync<MaintenanceAllocation>("""
+                SELECT l.LineKey,i.NetPaidAllocation AS Amount FROM dbo.ShopOrder o JOIN dbo.OccasionOrderLine l ON l.OrderId=o.Id
+                JOIN dbo.ShopOrderItem i ON i.Id=l.OrderItemId WHERE o.ShopOrderKey=@order
+                """,new{order})).ToDictionary(line=>line.LineKey,line=>line.Amount);
+            CollectionAssert.AreEqual(new[]{visitFee,visitFee},new[]{allocations[first],allocations[second]});
+            clock.Set(visits[0].StartsAt);
             var firstHandoff=await CheckIn(first);
             var repairQuoteKey=Guid.NewGuid();
             var repairOrder=Guid.NewGuid();
@@ -82,55 +171,73 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(repairFee,extra.GetProperty("total").GetDecimal());
             Assert.AreEqual(40m,charges["MaintenanceLabor"].GetProperty("unitPrice").GetDecimal());
             Assert.AreEqual(20m,charges["MaintenancePart"].GetProperty("unitPrice").GetDecimal());
+            Assert.AreEqual(2,charges["MaintenanceLabor"].GetProperty("units").GetInt32());
+            Assert.AreEqual(2,charges["MaintenancePart"].GetProperty("units").GetInt32());
             var chargeKeys=charges.Values.Select(line=>line.GetProperty("lineKey").GetGuid()).ToArray();
             var work=new{key=Guid.NewGuid(),note="巡检后更换密封条两件，调整门体",maintenanceCharges=chargeKeys};
             var repairCheckout=new{requestId=repairOrder,expectedTotal=repairFee};
             await Expect(HttpMethod.Post,Seller(first)+"/work",Owner,HttpStatusCode.Conflict,work);
             await Expect(HttpMethod.Post,chargeQuote+"/checkout",buyer,HttpStatusCode.Conflict,repairCheckout);
             await Expect(HttpMethod.Post,chargeQuote+"/approve",outsider,HttpStatusCode.NotFound,new{expectedTotal=repairFee});
+            await Expect(HttpMethod.Post,chargeQuote+"/approve",buyer,HttpStatusCode.Conflict,new{expectedTotal=repairFee-0.01m});
             await Read(HttpMethod.Post,chargeQuote+"/approve",buyer,new{expectedTotal=repairFee});
             var repairPayment=await Read(HttpMethod.Post,chargeQuote+"/checkout",buyer,repairCheckout);
             await Expect(HttpMethod.Post,Seller(first)+"/work",Owner,HttpStatusCode.Conflict,work);
             await pay(repairPayment,repairOrder);
             await Expect(HttpMethod.Post,Seller(first)+"/work",Owner,HttpStatusCode.Conflict,work with{maintenanceCharges=chargeKeys[..1]});
-            clock.Set(visits[0].startsAt.AddHours(2));
+            clock.Set(visits[0].StartsAt.AddHours(2));
             await Read(HttpMethod.Post,Seller(first)+"/work",Owner,work);
             var firstProof=await Report(first,"冷藏柜温度正常，故障修复后试机通过");
-            Assert.AreEqual(baseFee,(await Funds(order)).Residual);
-            Assert.AreEqual(repairFee,(await Funds(repairOrder)).Residual);
+            var firstFunds=await Funds(order);
+            var pendingRepairFunds=await Funds(repairOrder);
+            Assert.AreEqual(visitFee,firstFunds.Earned);
+            Assert.AreEqual(allocations[second],firstFunds.Residual);
+            Assert.AreEqual(repairFee,pendingRepairFunds.Residual);
             await Expect(HttpMethod.Post,orderPath+"/settle",buyer,HttpStatusCode.Conflict);
 
             Guid? secondHandoff=null,secondWork=null,secondProof=null,caseId=null,refundKey=null;
+            Guid? buyerEvidence=null,merchantEvidence=null;
+            decimal frozen=0m;
+            string? disputeState=null;
             if(disputed)
             {
+                clock.Set(visits[1].StartsAt.AddHours(3).AddMinutes(1));
                 var dispute=$"{root}/commerce/orders/{order}/dispute";
                 caseId=(await Read(HttpMethod.Post,dispute,buyer,new{reason="核对第二次漏检及已验收维修明细"})).GetProperty("id").GetGuid();
-                clock.Set(visits[1].startsAt);
                 await Expect(HttpMethod.Post,Seller(second)+"/handoff",Owner,HttpStatusCode.Conflict,
                     new{key=Guid.NewGuid(),label=$"S26-{second:N}",note="争议期间尝试补录到场"});
                 await Expect(HttpMethod.Post,orderPath+"/settle",buyer,HttpStatusCode.Conflict);
                 await Expect(HttpMethod.Post,$"{root}/commerce/occasion-orders/{repairOrder}/settle",buyer,HttpStatusCode.Conflict);
-                Assert.AreEqual(baseFee,(await Funds(order)).Residual);
+                frozen=(await Funds(order)).Residual;
+                Assert.AreEqual(allocations[second],frozen);
                 Assert.AreEqual(repairFee,(await Funds(repairOrder)).Residual);
-                await Read(HttpMethod.Post,dispute+"/evidence",buyer,new{requestId=Guid.NewGuid(),statement="首检和维修已验收，第二次巡检未收到报告"});
-                await Read(HttpMethod.Post,$"{root}/api/order-disputes/{order}/evidence",Owner,new{requestId=Guid.NewGuid(),statement="第二次未巡检，同意按成交明细退款"});
+                await VerifyGatewayRefundAsync(gateway,firstFunds.PaymentKey,order,0m);
+                await VerifyGatewayRefundAsync(gateway,pendingRepairFunds.PaymentKey,repairOrder,0m);
+                buyerEvidence=Guid.NewGuid();
+                merchantEvidence=Guid.NewGuid();
+                await Read(HttpMethod.Post,dispute+"/evidence",buyer,new{requestId=buyerEvidence,statement="首检和维修已验收，第二次巡检未收到报告"});
+                await Read(HttpMethod.Post,$"{root}/api/order-disputes/{order}/evidence",Owner,new{requestId=merchantEvidence,statement="第二次未巡检，同意按成交明细退款"});
                 var review=$"{root}/api/occasion-review/{order}/resolve";
                 var decision=new{retain=new[]{first},reason="首检及已付维修有验收凭据，漏检原路退款"};
                 await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,decision);
                 clock.Set(due.AddSeconds(1));
+                await Expect(HttpMethod.Post,review,Owner,HttpStatusCode.Forbidden,decision);
                 await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,decision with{retain=new[]{first,second}});
                 var result=await Read(HttpMethod.Post,review,Admin,decision);
                 Assert.AreEqual(visitFee,result.GetProperty("recognizedAmount").GetDecimal());
-                Assert.AreEqual(visitFee,result.GetProperty("approvedRefund").GetDecimal());
+                Assert.AreEqual(frozen,result.GetProperty("approvedRefund").GetDecimal());
                 refundKey=result.GetProperty("refundKey").GetGuid();
                 await wait(async()=>await db.ExecuteScalarAsync<bool>(
                     "SELECT EXISTS(SELECT 1 FROM dbo.OccasionRefund WHERE RefundKey=@refundKey AND AppliedAt IS NOT NULL)",new{refundKey}));
                 Assert.AreEqual(refundKey,(await Read(HttpMethod.Post,review,Admin,decision)).GetProperty("refundKey").GetGuid());
-                Assert.AreEqual("closed",(await Read(HttpMethod.Post,$"{root}/api/order-dispute-review/{order}/refund",Admin,new{refundKey})).GetProperty("state").GetString());
+                var close=$"{root}/api/order-dispute-review/{order}/refund";
+                disputeState=(await Read(HttpMethod.Post,close,Admin,new{refundKey})).GetProperty("state").GetString();
+                Assert.AreEqual("closed",disputeState);
+                Assert.AreEqual(disputeState,(await Read(HttpMethod.Post,close,Admin,new{refundKey})).GetProperty("state").GetString());
             }
             else
             {
-                clock.Set(visits[1].startsAt);
+                clock.Set(visits[1].StartsAt);
                 secondHandoff=await CheckIn(second);
                 secondWork=Guid.NewGuid();
                 await Read(HttpMethod.Post,Seller(second)+"/work",Owner,new{key=secondWork,note="按计划复检，无异常或收费加项"});
@@ -143,6 +250,8 @@ public sealed partial class ShopOperationsRouteTests
             }
             var monthlyFunds=await Funds(order);
             var repairFunds=await Funds(repairOrder);
+            Assert.AreEqual(baseFee,monthlyFunds.Paid);
+            Assert.AreEqual(repairFee,repairFunds.Paid);
             Assert.AreEqual(disputed?visitFee:baseFee,monthlyFunds.Earned);
             Assert.AreEqual(disputed?visitFee:0m,monthlyFunds.Amount??0m);
             Assert.AreEqual(repairFee,repairFunds.Earned);
@@ -150,16 +259,13 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(0m,repairFunds.Residual);
             await VerifyGatewayRefundAsync(gateway,monthlyFunds.PaymentKey,order,disputed?visitFee:0m);
             await VerifyGatewayRefundAsync(gateway,repairFunds.PaymentKey,repairOrder,0m);
-            var json=JsonSerializer.Serialize(new{category="S26",draftKey,quoteKey,order,repairQuoteKey,repairOrder,charges,period,due,
-                visits,firstHandoff,firstWork=work.key,firstProof,secondHandoff,secondWork,secondProof,caseId,refundKey,monthlyFunds,repairFunds},
-                new JsonSerializerOptions{WriteIndented=true});
-            TestContext.WriteLine(json);
-            var artifacts=Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS");
-            if(!string.IsNullOrWhiteSpace(artifacts))
-            {
-                Directory.CreateDirectory(artifacts);
-                await File.WriteAllTextAsync(Path.Combine(artifacts,disputed?"S26-missed-visit-refund.json":"S26-monthly-acceptance.json"),json,Ct);
-            }
+            var refundCount=await db.ExecuteScalarAsync<int>("""
+                SELECT count(*) FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@order
+                """,new{order});
+            Assert.AreEqual(disputed?1:0,refundCount);
+            return new{category="S26",draftKey,quoteKey,order,repairQuoteKey,repairOrder,charges,period,due,allocations,
+                visits,firstHandoff,firstWork=work.key,firstProof,secondHandoff,secondWork,secondProof,caseId,disputeState,frozen,
+                buyerEvidence,merchantEvidence,refundKey,refundCount,monthlyFunds,repairFunds};
 
             string Seller(Guid line)=>$"{root}/api/occasion/orders/{order}/lines/{line}";
             async Task<Guid> CheckIn(Guid line)
@@ -174,12 +280,20 @@ public sealed partial class ShopOperationsRouteTests
                 var proofKey=Guid.NewGuid();
                 var path=$"{orderPath}/lines/{line}";
                 await Read(HttpMethod.Post,path+"/proof",Owner,new{proofKey,unitsDelivered=1,evidence});
-                await Read(HttpMethod.Post,path+"/accept",buyer,new{proofKey});
+                await Expect(HttpMethod.Post,path+"/accept",Owner,HttpStatusCode.NotFound,new{proofKey});
+                await Task.WhenAll(Read(HttpMethod.Post,path+"/accept",buyer,new{proofKey}),Read(HttpMethod.Post,path+"/accept",buyer,new{proofKey}));
+                var count=await db.ExecuteScalarAsync<int>("""
+                    SELECT count(*) FROM dbo.SalesDeliveryItem d JOIN dbo.SalesDelivery s ON s.Id=d.SalesDeliveryId
+                    JOIN dbo.OccasionOrderLine l ON l.OrderItemId=d.ShopOrderItemId WHERE l.LineKey=@line AND s.Status=1
+                    """,new{line});
+                Assert.AreEqual(1,count);
                 return proofKey;
             }
         }
 
         static string Quote(Guid key)=>$"{root}/commerce/occasion-quotes/{key}";
+        Task SaveAsync(string path,object evidence)=>
+            File.WriteAllTextAsync(path,JsonSerializer.Serialize(evidence,new JsonSerializerOptions{WriteIndented=true}),Ct);
         Task<ServiceTestPayment> Funds(Guid order)=>db.QuerySingleAsync<ServiceTestPayment>("""
             SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
                 coalesce((SELECT sum(Amount) FROM dbo.AccountsReceivable WHERE ShopOrderId=o.Id),0) AS Earned,
@@ -198,4 +312,7 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(status,response.StatusCode,$"{path} {await response.Content.ReadAsStringAsync(Ct)}");
         }
     }
+    private sealed record MaintenancePlan(Guid QuoteKey,DateTimeOffset Period,DateTimeOffset Due,MaintenanceVisit[] Visits);
+    private sealed record MaintenanceVisit(Guid LineKey,DateTimeOffset StartsAt);
+    private sealed record MaintenanceAllocation(Guid LineKey,decimal Amount);
 }
