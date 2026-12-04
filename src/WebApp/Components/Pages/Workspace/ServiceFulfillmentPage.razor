@@ -40,6 +40,12 @@
                 {
                     <p>@(custody.ReturnConfirmed ? "归还已签收" : "归还待签收") · 凭据 @custody.ReturnEvidenceKey<br />@custody.ReturnCondition</p>
                 }
+                @if (custody.HasIntakePhoto && custody.IntakeKey is { } intake)
+                { <p><a href="@BoardingPhotoUrl(intake)">查看接管原状照片</a></p> }
+                @if (custody.HasReturnPhoto && custody.ReturnKey is { } returned)
+                { <p><a href="@BoardingPhotoUrl(returned)">查看归还照片</a></p> }
+                @if (custody.PickupKey.HasValue && !custody.PickupValid && !custody.ReturnConfirmed)
+                { <p>代接授权已到期，请由客户撤销后重新授权。</p> }
                 @if (custody.ReturnPickupKey.HasValue && custody.ReturnKey is { } transfer && !custody.ReturnConfirmed)
                 {
                     <p>将归还入口发给本单已授权的代接人。<a href="@($"/user/boarding-pickup/{Shop}/{Order:D}/{transfer:D}")">代接人确认归还</a></p>
@@ -83,6 +89,7 @@
     private IEnumerable<FulfillmentStep> Steps => current is {} order ? ServiceFulfillment.Steps(order, Worker) : [];
     private string FileUrl(Guid key, Guid? line = null) =>
         $"{WebServiceFulfillment.Url(Shop, Order, Worker)}/files/{key:D}" + (line is {} point ? $"?line={point:D}" : "");
+    private string BoardingPhotoUrl(Guid transfer) => $"/user/service-orders/{Shop}/{Order:D}/boarding-photos/{transfer:D}";
 
     protected override async Task OnParametersSetAsync()
     {
@@ -117,7 +124,7 @@
         }
         @foreach (var field in step.Fields)
         {
-            <label>@field.Label <input name="@("value-" + field.Key)" maxlength="900" required /></label>
+            <label>@field.Label <input name="@("value-" + field.Key)" maxlength="900" required="@field.Required" /></label>
         }
         <button class="workspace-button primary" type="submit" name="action" value="@step.Action">@step.Label</button>
     </form>;

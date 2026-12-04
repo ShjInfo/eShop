@@ -49,7 +49,7 @@ public static class WebServiceFulfillment
                 byte[]? bytes = null;
                 if (file is not null)
                 {
-                    var limit = action == FulfillmentAction.Photo ? ServiceFulfillment.PhotoLimit : ServiceFulfillment.DocumentLimit;
+                    var limit = ServiceFulfillment.FileLimit(action);
                     if (file.Length <= 0 || file.Length > limit) throw new InvalidOperationException("文件大小超出本单允许范围。");
                     using var buffer = new MemoryStream((int)file.Length);
                     await file.CopyToAsync(buffer, http.RequestAborted);
@@ -81,6 +81,13 @@ public static class WebServiceFulfillment
             catch (WebWorkspaceException error) { return Results.StatusCode((int)error.Status); }
         }).RequireAuthorization();
 
+        app.MapGet("/user/service-orders/{shop:int}/{order:guid}/boarding-photos/{transfer:guid}", (
+            int shop, Guid order, Guid transfer, HttpContext http, WebStoreClient store) =>
+            BoardingPhotoAsync(shop, order, transfer, http, store, false)).RequireAuthorization();
+        app.MapGet("/user/boarding-pickup/{shop:int}/{order:guid}/{transfer:guid}/photo", (
+            int shop, Guid order, Guid transfer, HttpContext http, WebStoreClient store) =>
+            BoardingPhotoAsync(shop, order, transfer, http, store, true)).RequireAuthorization();
+
         app.MapGet("/user/service-orders/{shop:int}/{order:guid}/{role}/files/{key:guid}", async (
             int shop, Guid order, string role, Guid key, Guid? line, HttpContext http, WebStoreClient store) =>
         {
@@ -98,6 +105,18 @@ public static class WebServiceFulfillment
 
     private static IResult Message(string page, string text) =>
         Results.Redirect($"{page}?notice={Uri.EscapeDataString(text[..Math.Min(text.Length, 220)])}");
+
+    private static async Task<IResult> BoardingPhotoAsync(int shop, Guid order, Guid transfer, HttpContext http, WebStoreClient store, bool pickup)
+    {
+        http.Response.Headers.CacheControl = "private, no-store";
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        try
+        {
+            var file = await store.ReadFulfillmentFileAsync(ServiceFulfillment.BoardingPhotoPath(shop, order, transfer, pickup));
+            return Results.File(file.Bytes, file.Mime);
+        }
+        catch (WebWorkspaceException error) { return Results.StatusCode((int)error.Status); }
+    }
 }
 
 public sealed partial class WebStoreClient
@@ -126,7 +145,12 @@ public sealed partial class WebStoreClient
         bool worker, Guid key, Guid? line)
     {
         await ServiceFulfillmentAsync(shop, order, worker);
-        using var request = await RequestAsync(HttpMethod.Get, ServiceFulfillment.FilePath(shop, order, worker, key, line));
+        return await ReadFulfillmentFileAsync(ServiceFulfillment.FilePath(shop, order, worker, key, line));
+    }
+
+    internal async Task<(byte[] Bytes, string Mime, string Name)> ReadFulfillmentFileAsync(string path)
+    {
+        using var request = await RequestAsync(HttpMethod.Get, path);
         var ct = accessor.HttpContext!.RequestAborted;
         using var result = await clients.CreateClient("WebCommerce").SendAsync(request, ct);
         if (!result.IsSuccessStatusCode) throw await ErrorAsync(result, ct);

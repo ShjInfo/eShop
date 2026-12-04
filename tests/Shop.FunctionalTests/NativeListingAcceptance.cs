@@ -141,10 +141,11 @@ internal static class NativeListingAcceptance
             await AdvanceAsync(caseData, caseData["intakeAt"]!);
             var worker = await OpenAsync(normal, true);
             Fill(worker, FulfillmentAction.BoardIntake, null,
-                ("condition", "右耳原有小缺口，精神正常，附蓝色航空箱。"), ("evidence", Guid.NewGuid().ToString("D")));
+                ("condition", "模拟接管：核对耳部原有小缺口和随身用品。"));
             await ActAsync(worker, FulfillmentAction.BoardIntake);
             await navigation.PopAsync();
             customer = await OpenAsync(normal, false);
+            await ClickAsync(customer, "boarding-intake-photo");
             await SaveScreenAsync(Path.Combine(folder, "02-worker.png"), 500);
             await ActAsync(customer, FulfillmentAction.BoardConfirmIntake);
             await navigation.PopAsync();
@@ -162,11 +163,12 @@ internal static class NativeListingAcceptance
                 await SaveScreenAsync(Path.Combine(folder, "03-accept.png"), 500);
                 await navigation.PopAsync();
             }
-            worker = await OpenAsync(normal, true);
-            Fill(worker, FulfillmentAction.BoardReturn, null,
-                ("condition", "右耳原有缺口无变化，蓝色航空箱已归还。"), ("evidence", Guid.NewGuid().ToString("D")));
-            await ActAsync(worker, FulfillmentAction.BoardReturn);
-            await navigation.PopAsync();
+            if (caseData["pickupToken"] is not null)
+            {
+                await WalkDelegatedPickupAsync(caseData);
+                return;
+            }
+            await OfferReturnAsync();
             customer = await OpenAsync(normal, false);
             if (ServiceFulfillment.Steps(customer.Current!, false).Any(step => step.Action == FulfillmentAction.Settle))
                 throw new InvalidOperationException("归还未签收时不应出现结算入口。");
@@ -175,6 +177,138 @@ internal static class NativeListingAcceptance
                 throw new InvalidOperationException("未显示客户归还签收。");
             await SaveScreenAsync(Path.Combine(folder, "04-missing.png"), 500);
             await navigation.PopAsync();
+        }
+
+        async Task WalkDelegatedPickupAsync(JsonNode caseData)
+        {
+            using var delegateHttp = new HttpClient(new FixtureTransport(endpoint, caseData["pickupToken"]!.GetValue<string>(),
+                fulfillment: true)) { BaseAddress = endpoint };
+            var delegatePerson = caseData["pickup"]!.GetValue<string>();
+            await GrantAsync(caseData["shortExpiryLocal"]!.GetValue<string>());
+            var revoked = await OfferReturnAsync();
+            await OpenPickupAsync(delegateHttp, revoked, authorized: true);
+            await SaveScreenAsync(Path.Combine(folder, "05-delegate-checklist.png"), 500);
+            await navigation.PopAsync();
+            await OpenPickupAsync(buyer, revoked, authorized: false);
+            await navigation.PopAsync();
+            await RevokeAsync();
+            await ExpectDeniedAsync(delegateHttp, revoked);
+            var revokedPage = await OpenPickupAsync(delegateHttp, revoked, authorized: false);
+            if (revokedPage.Receipt is not null) throw new InvalidOperationException("撤销后仍显示归还清单。");
+            await SaveScreenAsync(Path.Combine(folder, "06-revoked.png"), 500);
+            await navigation.PopAsync();
+
+            await GrantAsync(caseData["shortExpiryLocal"]!.GetValue<string>());
+            var expired = await OfferReturnAsync();
+            var expiringPage = await OpenPickupAsync(delegateHttp, expired, authorized: true);
+            await AdvanceAsync(caseData, caseData["shortExpiry"]!);
+            await PressAsync(expiringPage, "boarding-confirm");
+            if (expiringPage.Receipt is not null) throw new InvalidOperationException("到期时仍可确认归还。");
+            await ExpectDeniedAsync(delegateHttp, expired);
+            await SaveScreenAsync(Path.Combine(folder, "07-expired.png"), 500);
+            await navigation.PopAsync();
+            await RevokeAsync();
+
+            await GrantAsync("");
+            var signedTransfer = await OfferReturnAsync();
+            var pickup = await OpenPickupAsync(delegateHttp, signedTransfer, authorized: true);
+            await PressAsync(pickup, "boarding-confirm");
+            var signed = pickup.Receipt;
+            if (signed?.ConfirmedAt is null) throw new InvalidOperationException("未显示代接人成功签收。");
+            await SaveScreenAsync(Path.Combine(folder, "08-signed.png"), 500);
+            await navigation.PopAsync();
+            var customer = await OpenAsync(normal, false);
+            if (customer.Current!.Boarding?.ReturnConfirmed != true)
+                throw new InvalidOperationException("客户未看到代接签收。");
+            await ClickAsync(customer, "boarding-return-photo");
+            await SaveScreenAsync(Path.Combine(folder, "04-missing.png"), 500);
+            await navigation.PopAsync();
+            await File.WriteAllTextAsync(Path.Combine(folder, "pickup-checks.json"), JsonSerializer.Serialize(new
+            {
+                signedTransfer, signedEvidence = signed.EvidenceKey, confirmedAt = signed.ConfirmedAt, delegatePerson,
+                revokedTransfer = revoked, expiredTransfer = expired, deniedMethods = new[] { "GET checklist", "GET photo", "POST confirm" },
+                expiryBoundary = caseData["shortExpiry"]!.GetValue<string>()
+            }));
+
+            async Task GrantAsync(string ends)
+            {
+                var page = await OpenAsync(normal, false);
+                Fill(page, FulfillmentAction.BoardDelegate, null, ("delegate", delegatePerson), ("expires", ends));
+                await ActAsync(page, FulfillmentAction.BoardDelegate);
+                await navigation.PopAsync();
+            }
+
+            async Task RevokeAsync()
+            {
+                var page = await OpenAsync(normal, false);
+                await ActAsync(page, FulfillmentAction.BoardRevoke);
+                await navigation.PopAsync();
+            }
+
+            async Task<BoardingPickupPage> OpenPickupAsync(HttpClient client, Guid transfer, bool authorized)
+            {
+                var page = new BoardingPickupPage(async (order, handover, confirm, ct) =>
+                {
+                    using var request = new HttpRequestMessage(confirm ? HttpMethod.Post : HttpMethod.Get,
+                        ServiceFulfillment.BoardingPickupPath(1, order, handover));
+                    using var response = await client.SendAsync(request, ct);
+                    response.EnsureSuccessStatusCode();
+                    return (await response.Content.ReadFromJsonAsync<ServiceBoardingPickup>(ct))!;
+                }, async (order, handover, ct) =>
+                {
+                    var bytes = await client.GetByteArrayAsync(ServiceFulfillment.BoardingPhotoPath(1, order, handover, pickup: true), ct);
+                    var fixture = await BoardingPhotoFixtureAsync(FulfillmentAction.BoardReturn);
+                    if (!bytes.SequenceEqual(fixture.Bytes)) throw new InvalidOperationException("代接归还照片与本次上传不一致。");
+                    return bytes;
+                });
+                await navigation.PushAsync(page);
+                Elements(page).OfType<Entry>().Single(item => item.AutomationId == "boarding-code").Text = $"{normal:D}/{transfer:D}";
+                await PressAsync(page, "boarding-lookup");
+                if ((page.Receipt is not null) != authorized ||
+                    Elements(page).OfType<Image>().Single(item => item.AutomationId == "boarding-photo").IsVisible != authorized)
+                    throw new InvalidOperationException("代接清单或照片显示的权限与本单授权不一致。");
+                return page;
+            }
+
+            async Task ExpectDeniedAsync(HttpClient client, Guid transfer)
+            {
+                var path = ServiceFulfillment.BoardingPickupPath(1, normal, transfer);
+                foreach (var (method, route) in new[] { (HttpMethod.Get, path), (HttpMethod.Get, path + "/photo"), (HttpMethod.Post, path) })
+                {
+                    using var request = new HttpRequestMessage(method, route);
+                    using var response = await client.SendAsync(request);
+                    if (response.StatusCode != System.Net.HttpStatusCode.NotFound)
+                        throw new InvalidOperationException($"代接失效后仍允许 {method}，状态 {(int)response.StatusCode}。");
+                }
+            }
+
+            static async Task PressAsync(BoardingPickupPage page, string id)
+            {
+                var button = Elements(page).OfType<Button>().Single(item => item.AutomationId == id);
+                if (!button.IsVisible) throw new InvalidOperationException("代接页面缺少可操作入口。");
+                ((IButton)button).Clicked();
+                await WaitAsync(() => !page.Busy, "代接操作未完成。");
+            }
+        }
+
+        async Task<Guid> OfferReturnAsync()
+        {
+            var worker = await OpenAsync(normal, true);
+            Fill(worker, FulfillmentAction.BoardReturn, null,
+                ("condition", "模拟归还：核对同一宠物的状态和随身用品。"));
+            await ActAsync(worker, FulfillmentAction.BoardReturn);
+            var transfer = worker.Current?.Boarding?.ReturnKey ?? throw new InvalidOperationException("归还凭据未保存。");
+            await navigation.PopAsync();
+            return transfer;
+        }
+
+        static async Task<(string Name, byte[] Bytes)> BoardingPhotoFixtureAsync(FulfillmentAction action)
+        {
+            var file = action == FulfillmentAction.BoardIntake ? "Intake.png" : "Return.jpg";
+            await using var stream = typeof(NativeListingAcceptance).Assembly.GetManifestResourceStream($"BoardingFixtures.{file}")!;
+            using var bytes = new MemoryStream();
+            await stream.CopyToAsync(bytes);
+            return (file, bytes.ToArray());
         }
 
         async Task AdvanceAsync(JsonNode caseData, JsonNode time)
@@ -268,7 +402,9 @@ internal static class NativeListingAcceptance
                         await reply.Content.ReadAsByteArrayAsync(ct));
                 })
             {
-                FixtureFilePicker = (action, _) => Task.FromResult<(string, byte[])?>(action == FulfillmentAction.Photo
+                FixtureFilePicker = async (action, _) => action is FulfillmentAction.BoardIntake or FulfillmentAction.BoardReturn
+                    ? await BoardingPhotoFixtureAsync(action)
+                    : (action == FulfillmentAction.Photo
                     ? ("inspection.png", photo)
                     : ("fixture.txt", Encoding.UTF8.GetBytes(action == FulfillmentAction.Material ? "模拟委托材料" : "模拟受理回执"))),
                 FixtureFileSaver = (_, bytes, _) =>

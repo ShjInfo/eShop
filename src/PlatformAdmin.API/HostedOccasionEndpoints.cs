@@ -83,11 +83,13 @@ internal static class HostedOccasionEndpoints
         boarding.MapDelete("/pickup-authorization/{authorizationKey:guid}",async(Guid orderKey,Guid authorizationKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).RevokeBoardingPickupAsync(orderKey,authorizationKey,buyer,Now(c),ct)):Results.Forbid());
         boarding.MapPost("/intake",async(Guid orderKey,BoardingTransferInput input,HttpContext c,CancellationToken ct)=>
-            Person(c) is {} worker?Results.Ok(await Shop(c).OfferBoardingTransferAsync(orderKey,worker,input,Now(c),false,ct)):Results.Forbid());
+            Person(c) is {} worker?Results.Ok(await Shop(c).OfferBoardingTransferAsync(orderKey,worker,input,Now(c),false,Custody(c),ct)):Results.Forbid())
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2*HostedShopCommerce.InspectionPhotoLimit));
         boarding.MapPost("/intake/{transferKey:guid}/confirm",async(Guid orderKey,Guid transferKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).ConfirmBoardingTransferAsync(orderKey,transferKey,buyer,Now(c),false,ct)):Results.Forbid());
         boarding.MapPost("/return",async(Guid orderKey,BoardingTransferInput input,HttpContext c,CancellationToken ct)=>
-            Person(c) is {} worker?Results.Ok(await Shop(c).OfferBoardingTransferAsync(orderKey,worker,input,Now(c),true,ct)):Results.Forbid());
+            Person(c) is {} worker?Results.Ok(await Shop(c).OfferBoardingTransferAsync(orderKey,worker,input,Now(c),true,Custody(c),ct)):Results.Forbid())
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2*HostedShopCommerce.InspectionPhotoLimit));
         boarding.MapPost("/return/{transferKey:guid}/confirm",async(Guid orderKey,Guid transferKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).ConfirmBoardingTransferAsync(orderKey,transferKey,buyer,Now(c),true,ct)):Results.Forbid());
         boarding.MapGet("/return/{transferKey:guid}/pickup",async(Guid orderKey,Guid transferKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
@@ -99,6 +101,11 @@ internal static class HostedOccasionEndpoints
         boarding.MapPost("/return/{transferKey:guid}/pickup",async(Guid orderKey,Guid transferKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
             Person(c) is {} actor && await repo.IsActivePersonAsync(actor,ct)
                 ?Results.Ok(await Shop(c).ReadOrConfirmBoardingPickupAsync(orderKey,transferKey,actor,Now(c),true,ct)):Results.Forbid());
+        boarding.MapGet("/transfers/{transferKey:guid}/photo",async(Guid orderKey,Guid transferKey,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} actor?CustodyDownload(c,await Shop(c).ReadBoardingPhotoAsync(orderKey,transferKey,actor,Now(c),Custody(c),ct)):Results.Forbid());
+        boarding.MapGet("/return/{transferKey:guid}/pickup/photo",async(Guid orderKey,Guid transferKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
+            Person(c) is {} actor && await repo.IsActivePersonAsync(actor,ct)
+                ?CustodyDownload(c,await Shop(c).ReadBoardingPhotoAsync(orderKey,transferKey,actor,Now(c),Custody(c),ct,pickup:true)):Results.Forbid());
         boarding.MapPost("/days/{lineKey:guid}",async(Guid orderKey,Guid lineKey,BoardingDailyInput input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} worker?Results.Ok(await Shop(c).ReportBoardingDayAsync(orderKey,lineKey,worker,input,Now(c),ct)):Results.Forbid());
         orders.MapGet("/lines/{lineKey:guid}/visit-access",async(Guid orderKey,Guid lineKey,HttpContext c,CancellationToken ct)=>
@@ -166,6 +173,9 @@ internal static class HostedOccasionEndpoints
             c.Response.Headers.CacheControl="private, no-store";
             return Results.Ok(await Shop(c).ReadBoardingAsync(orderKey,actor,ct,review:true));
         });
+        review.MapGet("/boarding/transfers/{transferKey:guid}/photo",async(Guid orderKey,Guid transferKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
+            Person(c) is {} actor && await repo.IsPlatformAdminAsync(actor,ct)
+                ?CustodyDownload(c,await Shop(c).ReadBoardingPhotoAsync(orderKey,transferKey,actor,Now(c),Custody(c),ct,review:true)):Results.Forbid());
         review.MapGet("",async(Guid orderKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
             Person(c) is {} actor && await repo.IsPlatformAdminAsync(actor,ct)
                 ?Results.Ok(await Shop(c).ReadOccasionOrderAsync(orderKey,actor,ct,review:true)):Results.Forbid());

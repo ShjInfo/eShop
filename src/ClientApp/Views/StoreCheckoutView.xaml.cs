@@ -83,32 +83,7 @@ public partial class StoreCheckoutView:ContentPageBase
     private async void OnOpenBoardingPickup(object sender, EventArgs e)
     {
         if (_model.CurrentShop is not { } shop) return;
-        var identifier = await DisplayPromptAsync("寄养代接签收", "粘贴客户发给您的订单和归还编号。");
-        if (identifier is null) return;
-        var parts = identifier.Trim().Split('/');
-        if (parts.Length != 2 || !Guid.TryParse(parts[0], out var order) || !Guid.TryParse(parts[1], out var transfer))
-        {
-            await DisplayAlertAsync("编号有误", "请核对订单和归还编号。", "知道了");
-            return;
-        }
-        try
-        {
-            if (_model.CurrentShop?.Id != shop.Id) return;
-            var receipt = await _shops.GetBoardingPickupAsync(shop.Id, order, transfer, false, default);
-            var details = $"宠物编号 {receipt.PetKey:D}\n{receipt.Condition}\n归还凭据 {receipt.EvidenceKey:D}";
-            if (receipt.ConfirmedAt.HasValue)
-                await DisplayAlertAsync("已签收", details, "知道了");
-            else if (await DisplayAlertAsync("核对归还清单", details, "确认已接回", "返回") && _model.CurrentShop?.Id == shop.Id)
-            {
-                await _shops.GetBoardingPickupAsync(shop.Id, order, transfer, true, default);
-                await DisplayAlertAsync("已签收", "本单归还确认已记录。", "知道了");
-            }
-        }
-        catch (Exception error) when (error is InvalidOperationException or HttpRequestException
-            or eShop.ClientApp.Services.Shops.ShopOperationsRequestException)
-        {
-            await DisplayAlertAsync("无法签收", error.Message, "知道了");
-        }
+        await Navigation.PushAsync(new BoardingPickupPage(_shops, shop.Id));
     }
     private async void OnAddBundleClicked(object sender, EventArgs e)
     {

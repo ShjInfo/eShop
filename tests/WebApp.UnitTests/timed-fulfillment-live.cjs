@@ -19,7 +19,7 @@ async function run() {
             await shot(buyer, '01-customer.png');
             await setTime(timed.intakeAt);
             await open(worker, true);
-            await apply(worker, 'BoardIntake', null, { condition: '右耳原有小缺口，精神正常，附蓝色航空箱。', evidence: randomUUID() });
+            await apply(worker, 'BoardIntake', null, { condition: '右耳原有小缺口，精神正常，附蓝色航空箱。' }, 'demo-pet-boarding.png');
             await open(buyer, false);
             await shot(buyer, '02-worker.png');
             await apply(buyer, 'BoardConfirmIntake');
@@ -35,7 +35,7 @@ async function run() {
             if (timed.pickup)
                 await apply(buyer, 'BoardDelegate', null, { delegate: timed.pickup });
             await open(worker, true);
-            await apply(worker, 'BoardReturn', null, { condition: '右耳原有缺口无变化，蓝色航空箱已归还。', evidence: randomUUID() });
+            await apply(worker, 'BoardReturn', null, { condition: '右耳原有缺口无变化，蓝色航空箱已归还。' }, 'demo-pet-grooming.jpg');
             await open(buyer, false);
             if (timed.pickup) {
                 assert.equal(await buyer.locator('button[value="BoardConfirmReturn"]').count(), 0);
@@ -99,12 +99,13 @@ async function run() {
         await shot(buyer, '04-missing.png');
 
         async function act(page, action) { await apply(page, action, timed.line); }
-        async function apply(page, action, lineKey, values = {}) {
+        async function apply(page, action, lineKey, values = {}, fixture) {
             const scope = lineKey ? page.locator(`[data-fulfillment-line="${lineKey}"]`) : page;
             const button = scope.locator(`button[value="${action}"]`);
             const form = button.locator('xpath=ancestor::form');
             for (const [field, value] of Object.entries(values))
                 await form.locator(`input[name="value-${field}"]`).fill(value);
+            if (fixture) await form.locator('input[type=file]').setInputFiles(path.join('src', 'WebApp', 'wwwroot', 'images', fixture));
             await Promise.all([page.waitForNavigation(), button.click()]);
             const problem = page.getByRole('alert');
             if (await problem.count()) throw new Error(await problem.innerText());

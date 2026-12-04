@@ -6,7 +6,11 @@ namespace eShop.PlatformAdmin.API;
 
 internal sealed record BoardingPickupInput(Guid AuthorizationKey,Guid DelegatePersonId,DateTimeOffset AuthorizedUntil);
 internal sealed record BoardingPickupView(Guid AuthorizationKey,Guid DelegatePersonId,DateTime AuthorizedUntil);
-internal sealed record BoardingPickupReceipt(Guid TransferKey,Guid PetKey,string Condition,Guid EvidenceKey,DateTime? ConfirmedAt);
+internal sealed record BoardingPickupReceipt(Guid TransferKey,Guid PetKey,string Condition,Guid EvidenceKey,DateTime? ConfirmedAt,
+    DateTime AuthorizedUntil,bool HasPhoto)
+{
+    public int AvailableMilliseconds { get; init; }
+}
 
 public sealed partial class HostedShopCommerce
 {
@@ -68,14 +72,7 @@ public sealed partial class HostedShopCommerce
         if(confirm) await RequireCrewWritesAsync(db,tx,ct);
         var order=confirm?await LockOccasionOrderAsync(db,tx,key,null,ct):await ReadOccasionOrderCoreAsync(db,tx,key,ct);
         if(order.Category!="S27") throw OccasionMissing();
-        var receipt=await db.QuerySingleOrDefaultAsync<BoardingPickupReceipt>(new CommandDefinition("""
-            SELECT c.ReturnKey AS TransferKey,c.PetKey,c.ReturnCondition AS Condition,c.ReturnEvidenceKey AS EvidenceKey,
-                c.ReturnConfirmedAt AS ConfirmedAt
-            FROM dbo.OccasionBoardingCustody c JOIN dbo.OccasionBoardingPickupAuthorization a
-            ON a.OrderId=c.OrderId AND a.AuthorizationKey=c.ReturnPickupAuthorizationKey
-            WHERE c.OrderId=@Id AND c.ReturnKey=@transferKey AND a.DelegatePersonId=@actor AND a.RevokedAt IS NULL
-            AND (a.AuthorizedUntil>=@at OR c.ReturnConfirmedBy=@actor)
-            """,new{order.Id,transferKey,actor,at=now.UtcDateTime},tx,cancellationToken:ct)) ?? throw OccasionMissing();
+        var receipt=await RequireBoardingPickupAsync(db,tx,order.Id,transferKey,actor,now,ct);
         if(confirm && receipt.ConfirmedAt is null)
         {
             var custody=await ReadBoardingCustodyCoreAsync(db,tx,order.Id,ct);
@@ -83,14 +80,27 @@ public sealed partial class HostedShopCommerce
             receipt=receipt with{ConfirmedAt=now.UtcDateTime};
         }
         await tx.CommitAsync(ct);
-        return receipt;
+        return receipt with { AvailableMilliseconds = (int)Math.Clamp((receipt.AuthorizedUntil - now.UtcDateTime).TotalMilliseconds, 0, 60_000) };
     }
+
+    private static async Task<BoardingPickupReceipt> RequireBoardingPickupAsync(NpgsqlConnection db,NpgsqlTransaction tx,
+        long orderId,Guid transferKey,Guid actor,DateTimeOffset now,CancellationToken ct) =>
+        await db.QuerySingleOrDefaultAsync<BoardingPickupReceipt>(new CommandDefinition("""
+            SELECT c.ReturnKey AS TransferKey,c.PetKey,c.ReturnCondition AS Condition,c.ReturnEvidenceKey AS EvidenceKey,
+                c.ReturnConfirmedAt AS ConfirmedAt,a.AuthorizedUntil,
+                EXISTS (SELECT 1 FROM dbo.OccasionBoardingTransferPhoto p
+                    WHERE p.OrderId=c.OrderId AND p.TransferKey=c.ReturnKey AND p.PhotoKey=c.ReturnEvidenceKey) AS HasPhoto
+            FROM dbo.OccasionBoardingCustody c JOIN dbo.OccasionBoardingPickupAuthorization a
+            ON a.OrderId=c.OrderId AND a.AuthorizationKey=c.ReturnPickupAuthorizationKey
+            WHERE c.OrderId=@orderId AND c.ReturnKey=@transferKey AND a.DelegatePersonId=@actor AND a.RevokedAt IS NULL
+            AND a.AuthorizedUntil>@at
+            """,new{orderId,transferKey,actor,at=now.UtcDateTime},tx,cancellationToken:ct)) ?? throw OccasionMissing();
 
     private static Task<BoardingPickupView?> ActiveBoardingPickupAsync(NpgsqlConnection db,NpgsqlTransaction tx,
         long orderId,Guid authorizationKey,DateTimeOffset now,CancellationToken ct)=>
         db.QuerySingleOrDefaultAsync<BoardingPickupView>(new CommandDefinition("""
             SELECT AuthorizationKey,DelegatePersonId,AuthorizedUntil FROM dbo.OccasionBoardingPickupAuthorization
-            WHERE OrderId=@orderId AND AuthorizationKey=@authorizationKey AND RevokedAt IS NULL AND AuthorizedUntil>=@at
+            WHERE OrderId=@orderId AND AuthorizationKey=@authorizationKey AND RevokedAt IS NULL AND AuthorizedUntil>@at
             """,new{orderId,authorizationKey,at=now.UtcDateTime},tx,cancellationToken:ct));
 
     private static async Task RecordBoardingReturnAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid key,

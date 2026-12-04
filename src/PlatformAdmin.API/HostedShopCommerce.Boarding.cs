@@ -5,12 +5,13 @@ using Npgsql;
 namespace eShop.PlatformAdmin.API;
 
 internal sealed record BoardingAuthorizationInput(Guid AuthorizationKey,Guid PetKey,string Scope,DateTimeOffset AuthorizedUntil);
-internal sealed record BoardingTransferInput(Guid Key,Guid PetKey,string Condition,Guid EvidenceKey,Guid? PickupAuthorizationKey=null);
+internal sealed record BoardingTransferInput(Guid Key,Guid PetKey,string Condition,Guid EvidenceKey,Guid? PickupAuthorizationKey=null,
+    string? PhotoMediaType=null,byte[]? PhotoContent=null);
 internal sealed record BoardingDailyInput(Guid ProofKey,string Feeding,string Care,string Condition,Guid EvidenceKey);
 internal sealed record BoardingCustodyView(Guid AuthorizationKey,Guid PetKey,string Scope,DateTime AuthorizedUntil,DateTime AuthorizedAt,
     Guid? IntakeKey,string? IntakeCondition,Guid? IntakeEvidenceKey,DateTime? IntakeOfferedAt,DateTime? IntakeConfirmedAt,
     Guid? ReturnKey,string? ReturnCondition,Guid? ReturnEvidenceKey,DateTime? ReturnOfferedAt,DateTime? ReturnConfirmedAt,
-    Guid? ReturnPickupAuthorizationKey,Guid? ReturnConfirmedBy);
+    Guid? ReturnPickupAuthorizationKey,Guid? ReturnConfirmedBy,bool HasIntakePhoto,bool HasReturnPhoto);
 
 public sealed partial class HostedShopCommerce
 {
@@ -64,9 +65,11 @@ public sealed partial class HostedShopCommerce
     }
 
     internal async Task<BoardingCustodyView> OfferBoardingTransferAsync(Guid key,Guid actor,BoardingTransferInput input,
-        DateTimeOffset now,bool returning,CancellationToken ct)
+        DateTimeOffset now,bool returning,WitnessStorageProtection protection,CancellationToken ct)
     {
         var condition=CleaningText(input.Condition,900);
+        if ((input.PhotoContent is not null || input.PhotoMediaType is not null) && !IsValidOccasionPhoto(input.PhotoMediaType, input.PhotoContent))
+            throw new ShopRegistrationException("请上传不超过 4 MiB、像素尺寸有效的 JPEG 或 PNG 交接照片。",400);
         await using var db=await OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
         await RequireCrewWritesAsync(db,tx,ct);
@@ -83,10 +86,18 @@ public sealed partial class HostedShopCommerce
                 throw OccasionConflict("须核对已接管的宠物和独立归还凭据。");
             if(input.PickupAuthorizationKey is {} pickupKey && await ActiveBoardingPickupAsync(db,tx,order.Id,pickupKey,now,ct) is null)
                 throw OccasionConflict("请核对本单仍有效的代接授权。");
+            if (input.PickupAuthorizationKey is null && await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                SELECT EXISTS(SELECT 1 FROM dbo.OccasionBoardingPickupAuthorization WHERE OrderId=@Id AND RevokedAt IS NULL)
+                """, new { order.Id }, tx, cancellationToken: ct)))
+                throw OccasionConflict("本单已有代接授权。请由客户撤销后再改为本人签收。");
         }
         else if(input.PickupAuthorizationKey.HasValue || custody.IntakeKey is not null || !BoardingIntakeWindow(first,now)
             || await EventDisputedAsync(db,tx,order.Id,ct))
             throw OccasionConflict("接管须在约定窗口核对原状，争议期间暂停新增接管。");
+        if (input.PhotoContent is null && await db.ExecuteScalarAsync<bool>(new CommandDefinition(
+            "SELECT BoardingPhotoRequired FROM dbo.OccasionQuote WHERE QuoteKey=@QuoteKey",
+            new { order.QuoteKey }, tx, cancellationToken: ct)))
+            throw OccasionConflict("请上传本次交接照片，再提交清单。");
         try
         {
             await db.ExecuteAsync(new CommandDefinition(returning?"""
@@ -96,6 +107,8 @@ public sealed partial class HostedShopCommerce
                 UPDATE dbo.OccasionBoardingCustody SET IntakeKey=@Key,IntakeCondition=@condition,
                     IntakeEvidenceKey=@EvidenceKey,IntakeOfferedAt=@at WHERE OrderId=@Id
                 """,new{order.Id,input.Key,input.EvidenceKey,input.PickupAuthorizationKey,condition,at=now.UtcDateTime},tx,cancellationToken:ct));
+            if (input.PhotoContent is { } photo)
+                await InsertBoardingPhotoAsync(db, tx, order.Id, key, actor, input, photo, returning, now, protection, ct);
         }
         catch(PostgresException error) when(error.SqlState==PostgresErrorCodes.UniqueViolation)
         {
@@ -199,8 +212,10 @@ public sealed partial class HostedShopCommerce
         await db.QuerySingleOrDefaultAsync<BoardingCustodyView>(new CommandDefinition("""
             SELECT AuthorizationKey,PetKey,Scope,AuthorizedUntil,AuthorizedAt,IntakeKey,IntakeCondition,IntakeEvidenceKey,
                 IntakeOfferedAt,IntakeConfirmedAt,ReturnKey,ReturnCondition,ReturnEvidenceKey,ReturnOfferedAt,ReturnConfirmedAt,
-                ReturnPickupAuthorizationKey,ReturnConfirmedBy
-            FROM dbo.OccasionBoardingCustody WHERE OrderId=@orderId
+                ReturnPickupAuthorizationKey,ReturnConfirmedBy,
+                EXISTS (SELECT 1 FROM dbo.OccasionBoardingTransferPhoto p WHERE p.OrderId=c.OrderId AND p.TransferKey=c.IntakeKey) AS HasIntakePhoto,
+                EXISTS (SELECT 1 FROM dbo.OccasionBoardingTransferPhoto p WHERE p.OrderId=c.OrderId AND p.TransferKey=c.ReturnKey) AS HasReturnPhoto
+            FROM dbo.OccasionBoardingCustody c WHERE OrderId=@orderId
             """,new{orderId},tx,cancellationToken:ct))??throw OccasionConflict("该寄养订单尚未取得本单客户的接管授权。");
 
     private static async Task<DateTime> RequireBoardingReturnAsync(NpgsqlConnection db,NpgsqlTransaction tx,long orderId,CancellationToken ct)=>

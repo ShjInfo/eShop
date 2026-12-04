@@ -18,29 +18,31 @@ public sealed record ServiceFulfillmentLine(Guid LineKey, string Terms, Guid? Ha
 public sealed record ServiceVisitAccess(string VisitAddress, Guid KeyHandoffReference, int AvailableMilliseconds);
 public sealed record ServiceBoardingView(Guid PetKey, string Scope, Guid? IntakeKey, string? IntakeCondition,
     Guid? IntakeEvidenceKey, bool IntakeConfirmed, Guid? ReturnKey, string? ReturnCondition, Guid? ReturnEvidenceKey,
-    bool ReturnConfirmed, Guid? ReturnPickupKey, Guid? PickupKey, bool PickupValid);
-public sealed record ServiceBoardingPickup(Guid TransferKey, Guid PetKey, string Condition, Guid EvidenceKey, DateTimeOffset? ConfirmedAt);
+    bool ReturnConfirmed, Guid? ReturnPickupKey, Guid? PickupKey, bool PickupValid, bool HasIntakePhoto, bool HasReturnPhoto);
+public sealed record ServiceBoardingPickup(Guid TransferKey, Guid PetKey, string Condition, Guid EvidenceKey, DateTimeOffset? ConfirmedAt,
+    DateTimeOffset AuthorizedUntil, bool HasPhoto, int AvailableMilliseconds);
 
 public enum FulfillmentAction { Material, Handoff, Confirm, Work, Receipt, Photo, Report, Accept, Settle,
     BoardAuthorize, BoardIntake, BoardConfirmIntake, BoardDay, BoardReturn, BoardConfirmReturn, BoardDelegate, BoardRevoke }
 
-public sealed record FulfillmentField(string Key, string Label);
+public sealed record FulfillmentField(string Key, string Label, bool Required = true);
 
 public sealed record FulfillmentStep(FulfillmentAction Action, string Label, Guid? Line = null)
 {
     public string? FileTypes => Action switch
     {
         FulfillmentAction.Material or FulfillmentAction.Receipt => ".pdf,.txt",
-        FulfillmentAction.Photo => ".png,.jpg,.jpeg",
+        FulfillmentAction.Photo or FulfillmentAction.BoardIntake or FulfillmentAction.BoardReturn => ".png,.jpg,.jpeg",
         _ => null
     };
     public bool NeedsReport => Action == FulfillmentAction.Report;
     public FulfillmentField[] Fields => Action switch
     {
         FulfillmentAction.BoardAuthorize => [new("pet", "宠物档案编号"), new("scope", "授权照护范围")],
-        FulfillmentAction.BoardIntake or FulfillmentAction.BoardReturn => [new("condition", "宠物状况和随身用品"), new("evidence", "交接凭据编号")],
+        FulfillmentAction.BoardIntake or FulfillmentAction.BoardReturn => [new("condition", "宠物状况和随身用品")],
         FulfillmentAction.BoardDay => [new("feeding", "喂养记录"), new("care", "照护记录"), new("condition", "当天状态"), new("evidence", "照护凭据编号")],
-        FulfillmentAction.BoardDelegate => [new("delegate", "代接会员人员编号")],
+        FulfillmentAction.BoardDelegate => [new("delegate", "代接会员人员编号"),
+            new("expires", "代接截止（北京时间，年-月-日 时:分，留空为订单到期）", false)],
         _ => []
     };
 }
@@ -61,6 +63,12 @@ public static class ServiceFulfillment
 
     public static string BoardingPickupPath(int shop, Guid order, Guid transfer) =>
         $"{Root(shop, order, false)}/boarding/return/{transfer:D}/pickup";
+
+    public static string BoardingPhotoPath(int shop, Guid order, Guid transfer, bool pickup = false) =>
+        pickup ? $"{BoardingPickupPath(shop, order, transfer)}/photo" : $"{Root(shop, order, false)}/boarding/transfers/{transfer:D}/photo";
+
+    public static int FileLimit(FulfillmentAction action) =>
+        action is FulfillmentAction.Photo or FulfillmentAction.BoardIntake or FulfillmentAction.BoardReturn ? PhotoLimit : DocumentLimit;
 
     public static HttpMethod Method(FulfillmentAction action) =>
         action == FulfillmentAction.BoardRevoke ? HttpMethod.Delete : HttpMethod.Post;
@@ -122,13 +130,13 @@ public static class ServiceFulfillment
         var path = Root(shop, order.OrderKey, worker);
         var customerPath = Root(shop, order.OrderKey, false);
         if (order.Category == "S27" && action is not (FulfillmentAction.Accept or FulfillmentAction.Settle))
-            return BoardingCommand($"{customerPath}/boarding", order, action, lineKey, request, values);
+            return BoardingCommand($"{customerPath}/boarding", order, action, lineKey, request, values, bytes, filename);
         var line = order.Lines.SingleOrDefault(item => item.LineKey == lineKey);
         var linePath = $"{path}/lines/{lineKey:D}";
         var customerLine = $"{customerPath}/lines/{lineKey:D}";
         if (step.FileTypes is not null)
         {
-            if (bytes is not { Length: > 0 } || bytes.Length > (action == FulfillmentAction.Photo ? PhotoLimit : DocumentLimit))
+            if (bytes is not { Length: > 0 } || bytes.Length > FileLimit(action))
                 throw new InvalidOperationException("请选择规定大小以内的文件。");
             var type = Path.GetExtension(filename)?.ToLowerInvariant() switch
             {
@@ -182,15 +190,16 @@ public static class ServiceFulfillment
         {
             if (order.BoardingIntakeOpen && !order.Disputed)
             {
-                if (worker && !custody.IntakeKey.HasValue) yield return new(FulfillmentAction.BoardIntake, "登记接管与原状");
+                if (worker && !custody.IntakeKey.HasValue) yield return new(FulfillmentAction.BoardIntake, "上传原状照片并提交接管");
                 if (!worker && custody.IntakeKey.HasValue) yield return new(FulfillmentAction.BoardConfirmIntake, "确认接管清单");
             }
             yield break;
         }
         if (!custody.ReturnKey.HasValue)
         {
-            if (worker) yield return new(FulfillmentAction.BoardReturn, "登记归还与原状");
-            else if (!order.Disputed)
+            if (worker && (!custody.PickupKey.HasValue || custody.PickupValid))
+                yield return new(FulfillmentAction.BoardReturn, "上传归还照片并提交清单");
+            else if (!worker && !order.Disputed)
             {
                 if (custody.PickupKey.HasValue) yield return new(FulfillmentAction.BoardRevoke, "撤销代接授权");
                 else yield return new(FulfillmentAction.BoardDelegate, "确认代接授权");
@@ -214,26 +223,49 @@ public static class ServiceFulfillment
     }
 
     private static (string Path, JsonObject Payload) BoardingCommand(string path, ServiceFulfillmentOrder order,
-        FulfillmentAction action, Guid? line, Guid request, IReadOnlyDictionary<string, string>? values)
+        FulfillmentAction action, Guid? line, Guid request, IReadOnlyDictionary<string, string>? values, byte[]? bytes, string? filename)
     {
         var custody = order.Boarding;
         return action switch
         {
             FulfillmentAction.BoardAuthorize => ($"{path}/authorization", new() { ["authorizationKey"] = request,
                 ["petKey"] = Key("pet"), ["scope"] = Text("scope", 500), ["authorizedUntil"] = order.DueAt }),
-            FulfillmentAction.BoardIntake or FulfillmentAction.BoardReturn =>
-                ($"{path}/{(action == FulfillmentAction.BoardIntake ? "intake" : "return")}", new() { ["key"] = request,
-                    ["petKey"] = custody!.PetKey, ["condition"] = Text("condition", 900), ["evidenceKey"] = Key("evidence"),
-                    ["pickupAuthorizationKey"] = action == FulfillmentAction.BoardReturn && custody.PickupValid ? custody.PickupKey?.ToString("D") : null }),
+            FulfillmentAction.BoardIntake or FulfillmentAction.BoardReturn => Transfer(),
             FulfillmentAction.BoardConfirmIntake => ($"{path}/intake/{custody!.IntakeKey:D}/confirm", new()),
             FulfillmentAction.BoardConfirmReturn => ($"{path}/return/{custody!.ReturnKey:D}/confirm", new()),
             FulfillmentAction.BoardDay => ($"{path}/days/{line:D}", new() { ["proofKey"] = request, ["feeding"] = Text("feeding", 350),
                 ["care"] = Text("care", 350), ["condition"] = Text("condition", 350), ["evidenceKey"] = Key("evidence") }),
             FulfillmentAction.BoardDelegate => ($"{path}/pickup-authorization", new() { ["authorizationKey"] = request,
-                ["delegatePersonId"] = Key("delegate"), ["authorizedUntil"] = order.DueAt }),
+                ["delegatePersonId"] = Key("delegate"), ["authorizedUntil"] = PickupExpiry() }),
             FulfillmentAction.BoardRevoke => ($"{path}/pickup-authorization/{custody!.PickupKey:D}", new()),
             _ => throw new InvalidOperationException("请刷新并核对本单寄养进度。")
         };
+
+        (string Path, JsonObject Payload) Transfer()
+        {
+            var media = Path.GetExtension(filename)?.ToLowerInvariant() switch
+            {
+                ".png" => "image/png",
+                ".jpg" or ".jpeg" => "image/jpeg",
+                _ => null
+            };
+            if (media is null || bytes is not { Length: > 0 and <= PhotoLimit })
+                throw new InvalidOperationException("请选择不超过 4 MiB 的 JPEG 或 PNG 交接照片。");
+            var returning = action == FulfillmentAction.BoardReturn;
+            return ($"{path}/{(returning ? "return" : "intake")}", new() { ["key"] = request,
+                ["petKey"] = custody!.PetKey, ["condition"] = Text("condition", 900), ["evidenceKey"] = request,
+                ["pickupAuthorizationKey"] = returning ? custody.PickupKey?.ToString("D") : null,
+                ["photoMediaType"] = media, ["photoContent"] = Convert.ToBase64String(bytes) });
+        }
+
+        DateTimeOffset PickupExpiry()
+        {
+            var text = values?.GetValueOrDefault("expires")?.Trim();
+            if (string.IsNullOrEmpty(text)) return order.DueAt;
+            return DateTime.TryParseExact(text, "yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var local) ? new DateTimeOffset(local, TimeSpan.FromHours(8))
+                : throw new InvalidOperationException("请按年-月-日 时:分填写北京时间。");
+        }
 
         string Text(string key, int max)
         {

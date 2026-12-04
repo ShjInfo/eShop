@@ -97,6 +97,12 @@ public sealed class ServiceFulfillmentPage : ContentPage
                 $"{(custody.IntakeConfirmed ? "接管已确认" : "接管待确认")} · 凭据 {custody.IntakeEvidenceKey:D}\n{custody.IntakeCondition}"));
             if (custody.ReturnKey.HasValue) details.Children.Add(BusinessPageTypography.Body(
                 $"{(custody.ReturnConfirmed ? "归还已签收" : "归还待签收")} · 凭据 {custody.ReturnEvidenceKey:D}\n{custody.ReturnCondition}"));
+            if (custody.HasIntakePhoto && custody.IntakeKey is { } intake)
+                AddBoardingPhoto("查看接管原状照片", "boarding-intake-photo", intake);
+            if (custody.HasReturnPhoto && custody.ReturnKey is { } returned)
+                AddBoardingPhoto("查看归还照片", "boarding-return-photo", returned);
+            if (custody.PickupKey.HasValue && !custody.PickupValid && !custody.ReturnConfirmed)
+                details.Children.Add(BusinessPageTypography.Body("代接授权已到期，请由客户撤销后重新授权。"));
             if (custody.ReturnPickupKey.HasValue && custody.ReturnKey is { } transfer && !custody.ReturnConfirmed)
             {
                 details.Children.Add(BusinessPageTypography.Body("请把签收编号发给本单已授权的代接人。"));
@@ -238,6 +244,19 @@ public sealed class ServiceFulfillmentPage : ContentPage
             }
         })));
 
+    private void AddBoardingPhoto(string label, string automation, Guid transfer)
+    {
+        var preview = new Image { AutomationId = automation + "-preview", HeightRequest = 240, IsVisible = false, Aspect = Aspect.AspectFit };
+        details.Children.Add(Button(label, automation, () => RunAsync(async ct =>
+        {
+            var file = await download(ServiceFulfillment.BoardingPhotoPath(shop, order, transfer), ct);
+            ct.ThrowIfCancellationRequested();
+            preview.Source = ImageSource.FromStream(() => new MemoryStream(file.Bytes, writable: false));
+            preview.IsVisible = true;
+        })));
+        details.Children.Add(preview);
+    }
+
     private async Task RunAsync(Func<CancellationToken, Task> action)
     {
         if (busy) return;
@@ -263,10 +282,10 @@ public sealed class ServiceFulfillmentPage : ContentPage
 
     private static async Task<(string Name, byte[] Bytes)?> PickFileAsync(FulfillmentAction action, CancellationToken ct)
     {
-        var limit = action == FulfillmentAction.Photo ? ServiceFulfillment.PhotoLimit : ServiceFulfillment.DocumentLimit;
+        var limit = ServiceFulfillment.FileLimit(action);
         var file = await FilePicker.Default.PickAsync(new PickOptions
         {
-            PickerTitle = action == FulfillmentAction.Photo ? "选择点位照片（JPEG 或 PNG）" : "选择 PDF 或 UTF-8 文本"
+            PickerTitle = limit == ServiceFulfillment.PhotoLimit ? "选择照片（JPEG 或 PNG）" : "选择 PDF 或 UTF-8 文本"
         });
         if (file is null) return null;
         ct.ThrowIfCancellationRequested();

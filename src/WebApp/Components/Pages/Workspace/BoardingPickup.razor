@@ -12,6 +12,9 @@
         <p>宠物编号 @item.PetKey</p>
         <p>@item.Condition</p>
         <p>归还凭据 @item.EvidenceKey</p>
+        <p>授权截止 @item.AuthorizedUntil.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm")（北京时间）</p>
+        @if (item.HasPhoto)
+        { <img src="@($"/user/boarding-pickup/{Shop}/{Order:D}/{Transfer:D}/photo")" alt="本次归还照片" style="max-width:100%;max-height:320px" /> }
         @if (item.ConfirmedAt.HasValue) { <p role="status">归还已签收。</p> }
         else
         {

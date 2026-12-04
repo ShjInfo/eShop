@@ -29,12 +29,7 @@ public sealed partial class HostedShopCommerce
             || await ReadSampleHandoffAsync(db,tx,line.OrderItemId,ct) is not {ConfirmedAt:not null,WorkKey:not null})
             throw OccasionConflict("须核对本点位、登记巡检作业，并在报告提交前上传照片。");
 
-        using var codec=SKCodec.Create(new MemoryStream(input.Content,false));
-        if(codec is null || codec.Info.Width<=0 || codec.Info.Height<=0 || (long)codec.Info.Width*codec.Info.Height>16_000_000
-            || codec.EncodedFormat!=(input.MediaType=="image/jpeg"?SKEncodedImageFormat.Jpeg:SKEncodedImageFormat.Png))
-            throw InvalidInspectionPhoto();
-        using var bitmap=SKBitmap.Decode(input.Content);
-        if(bitmap is null) throw InvalidInspectionPhoto();
+        if (!IsValidOccasionPhoto(input.MediaType, input.Content)) throw InvalidInspectionPhoto();
         var digest=Convert.ToHexStringLower(SHA256.HashData(input.Content));
         var cipher=protection.Protect("inspection-photo",key,input.PhotoKey,0,input.Content);
         var added=await db.ExecuteAsync(new CommandDefinition("""
@@ -83,6 +78,19 @@ public sealed partial class HostedShopCommerce
 
     private static ShopRegistrationException InvalidInspectionPhoto()=>
         new("请上传不超过 4 MiB、像素尺寸有效的 JPEG 或 PNG 巡检照片。",400);
+
+    private static bool IsValidOccasionPhoto(string? mediaType, byte[]? bytes)
+    {
+        if (bytes is not { Length: > 0 and <= InspectionPhotoLimit } || mediaType is not ("image/jpeg" or "image/png"))
+            return false;
+        using var stream = new MemoryStream(bytes, writable: false);
+        using var codec = SKCodec.Create(stream);
+        if (codec is null || codec.Info.Width <= 0 || codec.Info.Height <= 0 || (long)codec.Info.Width * codec.Info.Height > 16_000_000
+            || codec.EncodedFormat != (mediaType == "image/jpeg" ? SKEncodedImageFormat.Jpeg : SKEncodedImageFormat.Png))
+            return false;
+        using var bitmap = SKBitmap.Decode(bytes);
+        return bitmap is not null;
+    }
 
     private sealed record InspectionPhotoAsset(string MediaType,byte[] ProtectedContent);
 }

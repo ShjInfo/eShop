@@ -21,9 +21,13 @@ public sealed partial class ShopOperationsRouteTests
     public Task BoardingS27FulfillmentScreensAuthorizeIntakeAndReturnOnThreePlatforms() =>
         VerifyTradeAsync("S27", 0, listingTrial: true, fulfillmentUi: true);
 
+    [TestMethod]
+    public Task BoardingS27NativePickupRequiresLiveGrantAndTransferPhotos() =>
+        VerifyTradeAsync("S27", 0, listingTrial: true, fulfillmentUi: true, boardingNativePhotos: true);
+
     private async Task VerifyBoardingAsync(HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial,string? fulfillmentClockKey)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial,string? fulfillmentClockKey,bool boardingNativePhotos)
     {
         const string root="/api/hosted-shops/1";
         const string listing=root+"/api/listing-templates";
@@ -36,6 +40,8 @@ public sealed partial class ShopOperationsRouteTests
         var buyer=actors["customer"].Person;
         var outsider=actors["other"].Person;
         var pickupPerson=OtherOwner;
+        var intakePhoto = await PhotoFixtureAsync("Intake.png");
+        var returnPhoto = await PhotoFixtureAsync("Return.jpg");
         var template=(await Read(HttpMethod.Get,listing,Owner)).Deserialize<ListingEditTemplate[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!
             .Single(t=>t.Code=="S27");
         var fields=template.Fields.Where(field=>field.Required).ToDictionary(field=>field.Key,Sample);
@@ -59,12 +65,10 @@ public sealed partial class ShopOperationsRouteTests
         if(listingTrial)
         {
             Assert.IsFalse(string.IsNullOrWhiteSpace(artifacts));
-            var plans=new Dictionary<string,BoardingPlan>
-            {
-                ["web"]=await OfferAsync(firstStart,checkPricing:true),
-                ["windows"]=await OfferAsync(firstStart.AddDays(5),checkPricing:false),
-                ["android"]=await OfferAsync(firstStart.AddDays(10),checkPricing:false)
-            };
+            var plans=new Dictionary<string,BoardingPlan>();
+            if (!boardingNativePhotos) plans["web"] = await OfferAsync(firstStart,checkPricing:true);
+            plans["windows"] = await OfferAsync(firstStart.AddDays(5),checkPricing:boardingNativePhotos);
+            plans["android"] = await OfferAsync(firstStart.AddDays(10),checkPricing:false);
             await PlaceOrdersAsync(artifacts!,plans);
             foreach(var (platform,plan) in plans)
             {
@@ -140,10 +144,11 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(HttpStatusCode.OK,picture.StatusCode);
             var cover=Convert.ToHexStringLower(SHA256.HashData(await picture.Content.ReadAsByteArrayAsync(Ct)));
             var revision=draft.GetProperty("revision").GetInt64();
-            await RunCommerceBrowserAsync(api,actors,"listing-trial-checkout-live.cjs",new()
-            {
-                ["LISTING_TRIAL_CASE"]=JsonSerializer.Serialize(new{code="S27",draftKey,quote=plans["web"].QuoteKey,revision,total,cover,quantity=1})
-            },listingWorkspace:true);
+            if (!boardingNativePhotos)
+                await RunCommerceBrowserAsync(api,actors,"listing-trial-checkout-live.cjs",new()
+                {
+                    ["LISTING_TRIAL_CASE"]=JsonSerializer.Serialize(new{code="S27",draftKey,quote=plans["web"].QuoteKey,revision,total,cover,quantity=1})
+                },listingWorkspace:true);
             await SaveAsync(Path.Combine(directory,"web-receipts.json"),new[]{new{code="S27",draftKey,templateVersion=template.Version,
                 second=image,trial=new{windows=plans["windows"].QuoteKey,android=plans["android"].QuoteKey}}});
             if (fulfillmentClockKey is null)
@@ -165,16 +170,56 @@ public sealed partial class ShopOperationsRouteTests
                 """, new { orderKey })).ToDictionary(item => item.LineKey, item => item.Amount);
             Assert.AreEqual(4, allocations.Count);
             Assert.IsTrue(allocations.Values.All(value => value == rate));
-            var delegateOnWeb = platform == "web";
+            var delegated = platform == "web" || boardingNativePhotos;
+            var shortExpiry = attended[1].EndsAt.AddMinutes(1);
+            var evidenceFolder = Path.Combine(artifacts!, platform, "fulfillment");
             var timed = new { clockKey = fulfillmentClockKey, intakeAt = plan.Start.AddMinutes(-10), pet = Guid.NewGuid(), days = attended,
-                pickup = delegateOnWeb ? (Guid?)pickupPerson : null };
+                pickup = delegated ? (Guid?)pickupPerson : null, pickupToken = boardingNativePhotos ? actors["pickup"].Token : null,
+                shortExpiry, shortExpiryLocal = shortExpiry.ToOffset(localOffset).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) };
             await Expect(HttpMethod.Get, boarding, outsider, HttpStatusCode.NotFound);
-            await RunTimedFulfillmentScreensAsync(api, actors, "S27", platform, orderKey, Path.Combine(artifacts!, platform, "fulfillment"), timed);
+            await RunTimedFulfillmentScreensAsync(api, actors, "S27", platform, orderKey, evidenceFolder, timed);
             var custody = await Read(HttpMethod.Get, boarding, buyer);
             Assert.AreEqual(timed.pet, custody.GetProperty("petKey").GetGuid());
             Assert.AreEqual(JsonValueKind.String, custody.GetProperty("intakeConfirmedAt").ValueKind);
-            Assert.AreEqual(delegateOnWeb ? pickupPerson : buyer, custody.GetProperty("returnConfirmedBy").GetGuid());
+            Assert.AreEqual(delegated ? pickupPerson : buyer, custody.GetProperty("returnConfirmedBy").GetGuid());
             Assert.AreNotEqual(custody.GetProperty("intakeEvidenceKey").GetGuid(), custody.GetProperty("returnEvidenceKey").GetGuid());
+            var intakeKey = custody.GetProperty("intakeKey").GetGuid();
+            var returnKey = custody.GetProperty("returnKey").GetGuid();
+            var intakePath = $"{boarding}/transfers/{intakeKey:D}/photo";
+            var returnPath = $"{boarding}/transfers/{returnKey:D}/photo";
+            var intakeSaved = await VerifyPhotoAsync(intakePath, buyer, intakePhoto, "image/png");
+            var returnSaved = await VerifyPhotoAsync(returnPath, buyer, returnPhoto, "image/jpeg");
+            var encrypted = await db.QueryAsync<(Guid Transfer, byte[] Content, string Digest)>("""
+                SELECT p.TransferKey,p.ProtectedContent,p.Digest FROM dbo.OccasionBoardingTransferPhoto p
+                JOIN dbo.ShopOrder o ON o.Id=p.OrderId
+                WHERE o.ShopOrderKey=@orderKey AND p.TransferKey IN (@intakeKey,@returnKey)
+                """, new { orderKey, intakeKey, returnKey });
+            Assert.AreEqual(2, encrypted.Count());
+            foreach (var record in encrypted)
+            {
+                var expected = record.Transfer == intakeKey ? intakePhoto : returnPhoto;
+                Assert.IsFalse(expected.SequenceEqual(record.Content));
+                Assert.AreEqual(Convert.ToHexStringLower(SHA256.HashData(expected)), record.Digest);
+            }
+            await Expect(HttpMethod.Get, returnPath, outsider, HttpStatusCode.NotFound);
+            await Expect(HttpMethod.Get, $"{review}/boarding/transfers/{returnKey:D}/photo", Admin, HttpStatusCode.NotFound);
+            JsonElement? pickupChecks = null;
+            if (boardingNativePhotos)
+            {
+                var checks = Path.Combine(evidenceFolder, platform, "S27", "pickup-checks.json");
+                pickupChecks = JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(checks, Ct));
+                Assert.AreEqual(returnKey, pickupChecks.Value.GetProperty("signedTransfer").GetGuid());
+                await Expect(HttpMethod.Get, intakePath, pickupPerson, HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get, returnPath, pickupPerson, HttpStatusCode.NotFound);
+                var pickupRoute = $"{boarding}/return/{returnKey:D}/pickup";
+                await VerifyPhotoAsync(pickupRoute + "/photo", pickupPerson, returnPhoto, "image/jpeg");
+                var current = clock.GetUtcNow();
+                clock.Set(plan.Due);
+                await Expect(HttpMethod.Get, pickupRoute, pickupPerson, HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get, pickupRoute + "/photo", pickupPerson, HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Post, pickupRoute, pickupPerson, HttpStatusCode.NotFound);
+                clock.Set(current);
+            }
             var reports = new List<JsonElement>();
             foreach (var day in attended)
                 reports.Add(await Read(HttpMethod.Get, $"{orderRoute}/lines/{day.LineKey:D}/proof", buyer));
@@ -184,6 +229,8 @@ public sealed partial class ShopOperationsRouteTests
             var frozen = (await Funds(orderKey)).Residual;
             Assert.AreEqual(expectedRefund, frozen);
             await Expect(HttpMethod.Post, orderRoute + "/settle", buyer, HttpStatusCode.Conflict);
+            await VerifyPhotoAsync($"{review}/boarding/transfers/{intakeKey:D}/photo", Admin, intakePhoto, "image/png");
+            await VerifyPhotoAsync($"{review}/boarding/transfers/{returnKey:D}/photo", Admin, returnPhoto, "image/jpeg");
             var payment = await Funds(orderKey);
             await VerifyGatewayRefundAsync(gateway, payment.PaymentKey, orderKey, 0m);
             var buyerEvidence = Guid.NewGuid();
@@ -213,7 +260,25 @@ public sealed partial class ShopOperationsRouteTests
                 """, new { orderKey });
             Assert.AreEqual(1, refundCount);
             return new { category = "S27", draftKey, plan.QuoteKey, orderKey, plan.Days, custody, reports, allocations,
+                photos = new { intake = intakeSaved, returned = returnSaved }, pickupChecks,
                 caseId, buyerEvidence, merchantEvidence, frozen, reviewer = Admin, settlement, funds, refundCount };
+
+            async Task<object> VerifyPhotoAsync(string path, Guid actor, byte[] expected, string mime)
+            {
+                using var response = await SendAsync(api, HttpMethod.Get, path, actor);
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+                Assert.IsTrue(response.Headers.CacheControl?.NoStore == true);
+                Assert.AreEqual(mime, response.Content.Headers.ContentType?.MediaType);
+                var bytes = await response.Content.ReadAsByteArrayAsync(Ct);
+                CollectionAssert.AreEqual(expected, bytes);
+                if (actor == buyer)
+                {
+                    var directory = Path.Combine(artifacts!, platform, "photos");
+                    Directory.CreateDirectory(directory);
+                    await File.WriteAllBytesAsync(Path.Combine(directory, mime == "image/png" ? "intake.png" : "return.jpg"), bytes, Ct);
+                }
+                return new { mediaType = mime, bytes = bytes.Length, digest = Convert.ToHexStringLower(SHA256.HashData(bytes)) };
+            }
         }
 
         async Task<object> VerifyAsync(BoardingPlan plan,Guid orderKey,bool delegatePickup,bool disputed,bool disputeBeforeReturn)
@@ -232,13 +297,18 @@ public sealed partial class ShopOperationsRouteTests
 
             var petKey=Guid.NewGuid();
             var authority=new{authorizationKey=Guid.NewGuid(),petKey,scope="授权该店承办人在约定寄养期照护本犬，按本单授权归还",authorizedUntil=due};
-            var intake=new{key=Guid.NewGuid(),petKey,condition="右耳原有小缺口，精神正常，交接蓝色航空箱和一袋犬粮",evidenceKey=Guid.NewGuid()};
+            var intake=new{key=Guid.NewGuid(),petKey,condition="右耳原有小缺口，精神正常，交接蓝色航空箱和一袋犬粮",evidenceKey=Guid.NewGuid(),
+                photoMediaType="image/png",photoContent=intakePhoto};
             clock.Set(start.AddMinutes(-10));
             await Expect(HttpMethod.Post,boarding+"/intake",Owner,HttpStatusCode.Conflict,intake);
             await Expect(HttpMethod.Post,boarding+"/authorization",Owner,HttpStatusCode.NotFound,authority);
             await Expect(HttpMethod.Post,boarding+"/authorization",buyer,HttpStatusCode.Conflict,authority with{authorizedUntil=due.AddDays(-1)});
             await Read(HttpMethod.Post,boarding+"/authorization",buyer,authority);
             await Expect(HttpMethod.Get,boarding,outsider,HttpStatusCode.NotFound);
+            await Expect(HttpMethod.Post,boarding+"/intake",Owner,HttpStatusCode.Conflict,
+                intake with { photoContent=(byte[]?)null,photoMediaType=(string?)null });
+            await Expect(HttpMethod.Post,boarding+"/intake",Owner,HttpStatusCode.BadRequest,
+                intake with { photoContent=new byte[]{1,2,3} });
             await Expect(HttpMethod.Post,boarding+"/intake",Owner,HttpStatusCode.Conflict,intake with{petKey=Guid.NewGuid()});
             await Read(HttpMethod.Post,boarding+"/intake",Owner,intake);
             var inspection=await Read(HttpMethod.Get,boarding,buyer);
@@ -268,7 +338,7 @@ public sealed partial class ShopOperationsRouteTests
                 new{proofKey=second.GetProperty("proofKey").GetGuid()});
             await Expect(HttpMethod.Post,orderPath+"/settle",buyer,HttpStatusCode.Conflict);
             var returned=new{key=Guid.NewGuid(),petKey,condition="标记吻合，右耳原有小缺口无变化，航空箱及剩余犬粮已归还",
-                evidenceKey=Guid.NewGuid(),pickupAuthorizationKey=(Guid?)null};
+                evidenceKey=Guid.NewGuid(),pickupAuthorizationKey=(Guid?)null,photoMediaType="image/jpeg",photoContent=returnPhoto};
             await Expect(HttpMethod.Post,boarding+"/return",Owner,HttpStatusCode.Conflict,returned with{petKey=Guid.NewGuid()});
             await Expect(HttpMethod.Post,boarding+"/return",Owner,HttpStatusCode.Conflict,returned with{evidenceKey=intake.evidenceKey});
             JsonElement? authorizedPickup=null,pickupReceipt=null;
@@ -282,7 +352,7 @@ public sealed partial class ShopOperationsRouteTests
                 await Expect(HttpMethod.Post,grantPath,buyer,HttpStatusCode.Conflict,grant with{authorizedUntil=clock.GetUtcNow().AddMinutes(-1)});
                 await Expect(HttpMethod.Post,grantPath,buyer,HttpStatusCode.Conflict,grant with{delegatePersonId=Owner});
                 await Read(HttpMethod.Post,grantPath,buyer,grant);
-                var withdrawn=returned with{key=Guid.NewGuid(),pickupAuthorizationKey=(Guid?)grant.authorizationKey};
+                var withdrawn=returned with{key=Guid.NewGuid(),evidenceKey=Guid.NewGuid(),pickupAuthorizationKey=(Guid?)grant.authorizationKey};
                 await Read(HttpMethod.Post,boarding+"/return",Owner,withdrawn);
                 await Read(HttpMethod.Delete,$"{grantPath}/{grant.authorizationKey:D}",buyer);
                 await Expect(HttpMethod.Post,$"{boarding}/return/{withdrawn.key:D}/pickup",pickupPerson,HttpStatusCode.NotFound);
@@ -300,9 +370,13 @@ public sealed partial class ShopOperationsRouteTests
             if(delegatePickup)
             {
                 var pickup=$"{boarding}/return/{returned.key:D}/pickup";
+                var wrongOrder=$"{root}/commerce/occasion-orders/{Guid.NewGuid():D}/boarding/return/{returned.key:D}/pickup";
                 await Expect(HttpMethod.Post,$"{boarding}/return/{returned.key:D}/confirm",buyer,HttpStatusCode.Conflict);
                 await Expect(HttpMethod.Post,pickup,Owner,HttpStatusCode.NotFound);
                 await Expect(HttpMethod.Get,pickup,Admin,HttpStatusCode.Forbidden);
+                await Expect(HttpMethod.Get,wrongOrder,pickupPerson,HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get,wrongOrder+"/photo",pickupPerson,HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Post,wrongOrder,pickupPerson,HttpStatusCode.NotFound);
                 var offer=await Read(HttpMethod.Get,pickup,pickupPerson);
                 Assert.AreEqual(petKey,offer.GetProperty("petKey").GetGuid());
                 Assert.AreEqual(returned.condition,offer.GetProperty("condition").GetString());
@@ -403,6 +477,13 @@ public sealed partial class ShopOperationsRouteTests
         static string Quote(Guid quoteKey)=>$"/api/hosted-shops/1/commerce/occasion-quotes/{quoteKey:D}";
         Task SaveAsync(string path,object evidence)=>
             File.WriteAllTextAsync(path,JsonSerializer.Serialize(evidence,new JsonSerializerOptions{WriteIndented=true}),Ct);
+        async Task<byte[]> PhotoFixtureAsync(string name)
+        {
+            await using var stream = typeof(ShopOperationsRouteTests).Assembly.GetManifestResourceStream($"BoardingFixtures.{name}")!;
+            using var bytes = new MemoryStream();
+            await stream.CopyToAsync(bytes, Ct);
+            return bytes.ToArray();
+        }
         Task<ServiceTestPayment> Funds(Guid order)=>db.QuerySingleAsync<ServiceTestPayment>("""
             SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
                 coalesce((SELECT sum(Amount) FROM dbo.AccountsReceivable WHERE ShopOrderId=o.Id),0) AS Earned,

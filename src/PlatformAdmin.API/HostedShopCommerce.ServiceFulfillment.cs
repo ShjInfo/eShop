@@ -43,7 +43,8 @@ public sealed partial class HostedShopCommerce
         var boardingView = custody is null ? null : new ServiceBoardingView(custody.PetKey, custody.Scope, custody.IntakeKey,
             custody.IntakeCondition, custody.IntakeEvidenceKey, custody.IntakeConfirmedAt.HasValue, custody.ReturnKey,
             custody.ReturnCondition, custody.ReturnEvidenceKey, custody.ReturnConfirmedAt.HasValue,
-            custody.ReturnPickupAuthorizationKey, pickup?.AuthorizationKey, pickup is not null && pickup.AuthorizedUntil >= now.UtcDateTime);
+            custody.ReturnPickupAuthorizationKey, pickup?.AuthorizationKey, pickup is not null && pickup.AuthorizedUntil > now.UtcDateTime,
+            custody.HasIntakePhoto, custody.HasReturnPhoto);
         var details = new List<ServiceFulfillmentLine>();
         foreach (var line in lines)
         {
