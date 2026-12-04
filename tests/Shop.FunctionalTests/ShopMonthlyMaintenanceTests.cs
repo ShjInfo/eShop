@@ -17,9 +17,12 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     public Task S26ListingTrialChecksOutAndVerifiesMonthlyMaintenanceOnThreePlatforms()=>VerifyTradeAsync("S26",0,listingTrial:true);
 
+    [TestMethod]
+    public Task MonthlyMaintenanceS26AfterSaleOnThreePlatforms()=>VerifyTradeAsync("S26",0,fulfillmentUi:true,afterSaleScreens:true);
+
     private async Task VerifyMonthlyMaintenanceAsync(HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial,string? afterSaleClockKey)
     {
         const string root="/api/hosted-shops/1";
         const string listing=root+"/api/listing-templates";
@@ -49,7 +52,18 @@ public sealed partial class ShopOperationsRouteTests
         var localOffset=TimeSpan.FromHours(8);
         var periodStart=new DateTimeOffset(now.ToOffset(localOffset).Date.AddHours(8),localOffset).ToUniversalTime();
         var artifacts=Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS");
-        if(listingTrial)
+        if(afterSaleClockKey is not null)
+        {
+            Assert.IsFalse(string.IsNullOrWhiteSpace(artifacts));
+            Directory.CreateDirectory(artifacts!);
+            var platforms=new[]{"web","windows","android"};
+            for(var index=0;index<platforms.Length;index++)
+            {
+                clock.Set(now);
+                await BookAndVerifyAsync(periodStart.AddHours(index*4),disputed:true,platforms[index]);
+            }
+        }
+        else if(listingTrial)
         {
             Assert.IsFalse(string.IsNullOrWhiteSpace(artifacts));
             var plans=new Dictionary<string,MaintenancePlan>
@@ -101,7 +115,7 @@ public sealed partial class ShopOperationsRouteTests
             return new(quoteKey,period,due,slots);
         }
 
-        async Task BookAndVerifyAsync(DateTimeOffset period,bool disputed)
+        async Task BookAndVerifyAsync(DateTimeOffset period,bool disputed,string? afterSalePlatform=null)
         {
             var plan=await OfferAsync(period,checkPricing:true);
             var order=Guid.NewGuid();
@@ -110,11 +124,13 @@ public sealed partial class ShopOperationsRouteTests
             await Expect(HttpMethod.Post,quotePath+"/checkout",buyer,HttpStatusCode.Conflict,checkout);
             await Read(HttpMethod.Post,quotePath+"/approve",buyer,new{expectedTotal=baseFee});
             await Read(HttpMethod.Post,quotePath+"/checkout",buyer,checkout);
-            var evidence=await VerifyMonthlyOrder(plan,order,disputed);
+            var evidence=await VerifyMonthlyOrder(plan,order,disputed,afterSalePlatform);
             if(!string.IsNullOrWhiteSpace(artifacts))
             {
                 Directory.CreateDirectory(artifacts);
-                await SaveAsync(Path.Combine(artifacts,disputed?"S26-missed-visit-refund.json":"S26-monthly-acceptance.json"),evidence);
+                var name=afterSalePlatform is not null?afterSalePlatform+"-processing.json":
+                    disputed?"S26-missed-visit-refund.json":"S26-monthly-acceptance.json";
+                await SaveAsync(Path.Combine(artifacts,name),evidence);
             }
         }
 
@@ -139,7 +155,7 @@ public sealed partial class ShopOperationsRouteTests
             await RunSampleNativeAsync(api,actors["merchant"].Token,actors["customer"].Token,"windows,android");
         }
 
-        async Task<object> VerifyMonthlyOrder(MaintenancePlan plan,Guid order,bool disputed)
+        async Task<object> VerifyMonthlyOrder(MaintenancePlan plan,Guid order,bool disputed,string? afterSalePlatform=null)
         {
             var (quoteKey,period,due,visits)=plan;
             var orderPath=$"{root}/commerce/occasion-orders/{order:D}";
@@ -183,6 +199,7 @@ public sealed partial class ShopOperationsRouteTests
             await Read(HttpMethod.Post,chargeQuote+"/approve",buyer,new{expectedTotal=repairFee});
             var repairPayment=await Read(HttpMethod.Post,chargeQuote+"/checkout",buyer,repairCheckout);
             await Expect(HttpMethod.Post,Seller(first)+"/work",Owner,HttpStatusCode.Conflict,work);
+            await Expect(HttpMethod.Get,$"{root}/commerce/orders/{repairOrder:D}/dispute/workspace",buyer,HttpStatusCode.NotFound);
             await pay(repairPayment,repairOrder);
             await Expect(HttpMethod.Post,Seller(first)+"/work",Owner,HttpStatusCode.Conflict,work with{maintenanceCharges=chargeKeys[..1]});
             clock.Set(visits[0].StartsAt.AddHours(2));
@@ -199,7 +216,50 @@ public sealed partial class ShopOperationsRouteTests
             Guid? buyerEvidence=null,merchantEvidence=null;
             decimal frozen=0m;
             string? disputeState=null;
-            if(disputed)
+            OrderAfterSaleView? final=null;
+            OrderAfterSaleView? reviewRecord=null;
+            JsonElement? uiChecks=null;
+            if(afterSalePlatform is not null)
+            {
+                clock.Set(visits[1].StartsAt.AddHours(3).AddMinutes(1));
+                Assert.IsTrue(clock.GetUtcNow()<due);
+                await VerifyGatewayRefundAsync(gateway,firstFunds.PaymentKey,order,0m);
+                await VerifyGatewayRefundAsync(gateway,pendingRepairFunds.PaymentKey,repairOrder,0m);
+                var output=Path.Combine(artifacts!,afterSalePlatform,"after-sale");
+                var visitDetails=visits.Select(visit=>new{key=visit.LineKey,share=allocations[visit.LineKey],accepted=visit.LineKey==first}).ToArray();
+                await RunTimedFulfillmentScreensAsync(api,actors,"S26",afterSalePlatform,order,output,new
+                {
+                    afterSale=true,clockKey=afterSaleClockKey,due,afterDue=due.AddSeconds(1),line=first,missing=second,visits=visitDetails,proofKey=firstProof,
+                    buyerToken=afterSalePlatform=="web"?actors["customer"].Token:null,
+                    reviewerToken=afterSalePlatform=="web"?null:actors["reviewer"].Token
+                });
+                var salePath=$"{root}/commerce/orders/{order:D}/dispute/workspace";
+                var reviewPath=$"{root}/api/order-dispute-review/{order:D}/workspace";
+                var options=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+                final=(await Read(HttpMethod.Get,salePath,buyer)).Deserialize<OrderAfterSaleView>(options)!;
+                reviewRecord=(await Read(HttpMethod.Get,reviewPath,Admin)).Deserialize<OrderAfterSaleView>(options)!;
+                Assert.IsTrue(final.Closed && final.RefundedAt.HasValue);
+                Assert.AreEqual(baseFee,final.Paid);
+                Assert.AreEqual(0m,final.Frozen);
+                Assert.AreEqual(visitFee,final.ApprovedRefund);
+                Assert.AreEqual(firstProof,reviewRecord.Lines.Single(line=>line.MustRetain).ProofKey);
+                CollectionAssert.AreEqual(new[]{first,second},reviewRecord.Lines.Select(line=>line.Key).ToArray());
+                CollectionAssert.AreEqual(new[]{visitFee,visitFee},reviewRecord.Lines.Select(line=>line.Allocation).ToArray());
+                CollectionAssert.AreEquivalent(new[]{"buyer","merchant"},final.Evidence.Select(item=>item.Party).ToArray());
+                await Expect(HttpMethod.Get,salePath,outsider,HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get,reviewPath,Owner,HttpStatusCode.Forbidden);
+                var checks=JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(Path.Combine(output,
+                    afterSalePlatform=="web"?"S26":Path.Combine(afterSalePlatform,"S26"),"after-sale-checks.json"),Ct));
+                Assert.AreEqual(visitFee,checks.GetProperty("expiredFreeze").GetDecimal());
+                Assert.AreEqual(409,checks.GetProperty("expiredSettlementStatus").GetInt32());
+                Assert.AreEqual(final.RefundKey,checks.GetProperty("refundKey").GetGuid());
+                uiChecks=checks;
+                caseId=final.CaseId;
+                refundKey=final.RefundKey;
+                disputeState="closed";
+                frozen=checks.GetProperty("expiredFreeze").GetDecimal();
+            }
+            else if(disputed)
             {
                 clock.Set(visits[1].StartsAt.AddHours(3).AddMinutes(1));
                 var dispute=$"{root}/commerce/orders/{order}/dispute";
@@ -257,6 +317,7 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(repairFee,repairFunds.Earned);
             Assert.AreEqual(0m,monthlyFunds.Residual);
             Assert.AreEqual(0m,repairFunds.Residual);
+            Assert.AreEqual(firstFunds.PaymentKey,monthlyFunds.PaymentKey);
             await VerifyGatewayRefundAsync(gateway,monthlyFunds.PaymentKey,order,disputed?visitFee:0m);
             await VerifyGatewayRefundAsync(gateway,repairFunds.PaymentKey,repairOrder,0m);
             var refundCount=await db.ExecuteScalarAsync<int>("""
@@ -265,7 +326,8 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(disputed?1:0,refundCount);
             return new{category="S26",draftKey,quoteKey,order,repairQuoteKey,repairOrder,charges,period,due,allocations,
                 visits,firstHandoff,firstWork=work.key,firstProof,secondHandoff,secondWork,secondProof,caseId,disputeState,frozen,
-                buyerEvidence,merchantEvidence,refundKey,refundCount,monthlyFunds,repairFunds};
+                buyerEvidence,merchantEvidence,refundKey,refundCount,monthlyFunds,repairFunds,final,reviewRecord,uiChecks,
+                repairChecks=new{unconfirmedWork=409,confirmedUnpaidWork=409,paidIncompleteCharges=409,confirmedPaidWork=200}};
 
             string Seller(Guid line)=>$"{root}/api/occasion/orders/{order}/lines/{line}";
             async Task<Guid> CheckIn(Guid line)

@@ -19,7 +19,7 @@
             <p>订单 @item.OrderNumber · @RoleTitle</p>
             <p id="after-sale-status" role="status">@item.Status</p>
             <dl class="store-review">
-                <dt>实付</dt><dd>¥@item.Paid.ToString("F2")</dd>
+                <dt>@(item.Category == "S26" ? "月度基础费实付" : "实付")</dt><dd>¥@item.Paid.ToString("F2")</dd>
                 <dt>冻结金额</dt><dd id="after-sale-frozen">¥@item.Frozen.ToString("F2")</dd>
                 @if (item.ApprovedRefund is { } amount && amount > 0)
                 {
@@ -83,10 +83,10 @@
                 }
             </section>
         }
-        @if (item.Category == "S24" && side != OrderAfterSaleRole.Reviewer)
+        @if (item.Category is ("S24" or "S26") && side != OrderAfterSaleRole.Reviewer)
         {
             <section class="workspace-panel">
-                <h2>四次养护与成交分摊</h2>
+                <h2>@(item.Category == "S26" ? "巡检记录与基础费分摊" : "四次养护与成交分摊")</h2>
                 @foreach (var line in item.Lines)
                 {
                     <div data-after-sale-visit="@line.Key">

@@ -69,7 +69,8 @@ public sealed class OrderAfterSalePage : ContentPage
         var roleName=role switch { OrderAfterSaleRole.Merchant=>"商家",OrderAfterSaleRole.Reviewer=>"独立复核员",_=>"客户" };
         panel.Add(BusinessPageTypography.Body($"订单 {view.OrderNumber} · {roleName}"));
         panel.Add(BusinessPageTypography.Section(view.Status,"after-sale-status"));
-        panel.Add(BusinessPageTypography.Body($"实付 ¥{view.Paid:F2} · 冻结金额 ¥{view.Frozen:F2}","after-sale-funds"));
+        var paymentLabel=view.Category=="S26"?"月度基础费实付":"实付";
+        panel.Add(BusinessPageTypography.Body($"{paymentLabel} ¥{view.Paid:F2} · 冻结金额 ¥{view.Frozen:F2}","after-sale-funds"));
         if (view.ExpiredGardenDispute)
             panel.Add(BusinessPageTypography.Body("套餐已到期，争议款仍冻结，等待独立复核。","after-sale-expired-hold"));
         if (view.DelegationReceiptStatus is { } receiptStatus)
@@ -114,9 +115,9 @@ public sealed class OrderAfterSalePage : ContentPage
             }
         }
         if (role==OrderAfterSaleRole.Reviewer) AddReview(view);
-        else if (view.Category=="S24")
+        else if (view.Category is "S24" or "S26")
         {
-            panel.Add(BusinessPageTypography.Section("四次养护与成交分摊"));
+            panel.Add(BusinessPageTypography.Section(view.Category=="S26"?"巡检记录与基础费分摊":"四次养护与成交分摊"));
             foreach (var line in view.Lines)
             {
                 panel.Add(BusinessPageTypography.Body($"{line.Label} · ¥{line.Allocation:F2} · {(line.Accepted?"已验收":line.CanRetain?"待验收":"未履约")}",

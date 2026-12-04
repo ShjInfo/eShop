@@ -189,8 +189,10 @@ internal static class NativeListingAcceptance
             var care=code=="S21";
             var inspection=code=="S23";
             var garden=code=="S24";
-            var timedReview=care||document||inspection||garden;
-            var refund=code switch { "S20"=>100m,"S21"=>45m,"S23"=>60m,"S24"=>200.01m,_=>160.02m };
+            var maintenance=code=="S26";
+            var scheduledVisits=garden||maintenance;
+            var timedReview=care||document||inspection||scheduledVisits;
+            var refund=code switch { "S20"=>100m,"S21"=>45m,"S23"=>60m,"S24"=>200.01m,"S26"=>90m,_=>160.02m };
             using var reviewer = new HttpClient(new FixtureTransport(endpoint, caseData["reviewerToken"]!.GetValue<string>(),
                 fulfillment:true)) { BaseAddress = endpoint };
             using var merchantAccess = new HttpClient(new FixtureTransport(endpoint, workerToken, fulfillment:true)) { BaseAddress=endpoint };
@@ -215,11 +217,11 @@ internal static class NativeListingAcceptance
                 await navigation.PopAsync();
             }
             var customer = timedReview ? await OpenCustomerOrderAsync() : await OpenAfterSaleAsync(buyer,OrderAfterSaleRole.Buyer);
-            if(garden)
+            if(scheduledVisits)
             {
                 var visits=caseData["visits"]!.AsArray();
-                if(customer.Current!.Lines.Length!=visits.Count || customer.Current.Lines.Count(line=>line.Accepted)!=2)
-                    throw new InvalidOperationException("套餐明细没有显示四次养护及两次验收。");
+                if(customer.Current!.Lines.Length!=visits.Count || customer.Current.Lines.Count(line=>line.Accepted)!=(garden?2:1))
+                    throw new InvalidOperationException("售后页显示的服务次数或验收次数有误。");
                 foreach(var visit in visits)
                 {
                     var key=visit!["key"]!.GetValue<Guid>();
@@ -229,6 +231,9 @@ internal static class NativeListingAcceptance
                     if(!label.Text.Contains($"¥{share:F2}") || !label.Text.Contains(accepted?"已验收":"未履约"))
                         throw new InvalidOperationException("售后页的原成交分摊或验收状态有误。");
                 }
+                if(maintenance&&!Elements(customer).OfType<Label>().Any(item=>item.AutomationId=="after-sale-funds" &&
+                    item.Text.Contains("月度基础费实付 ¥180.00")))
+                    throw new InvalidOperationException("巡检基础费与另付维修费未区分。");
                 await SaveScreenAsync(Path.Combine(folder,"04-missing.png"),500);
             }
             var reason=Elements(customer).OfType<Editor>().Single(item=>item.AutomationId=="after-sale-reason");
@@ -237,6 +242,7 @@ internal static class NativeListingAcceptance
                 "S21"=>"首次到访已验收，第二次预约未到访。",
                 "S23"=>"入口灯箱已验收，收银展示架漏检。",
                 "S24"=>"只完成并验收第 1、3 次养护，申请退回第 2、4 次。",
+                "S26"=>"月度首检已验收，第二次未巡检，申请退回该次基础费。",
                 _=>"寄养两天已接回，请核对未使用两天的款项。" };
             await PressAsync(customer,"after-sale-open");
             AssertFrozen(customer);
@@ -251,6 +257,7 @@ internal static class NativeListingAcceptance
                 "S21"=>"客户提交首次验收记录，第二次没有签到或履约回执。",
                 "S23"=>"已核对入口灯箱照片和报告，收银展示架没有巡检记录。",
                 "S24"=>"第 1、3 次已经验收，第 2、4 次均未到访。",
+                "S26"=>"首检及维修已验收，第二次没有收到巡检报告。",
                 _=>"客户已经接回宠物，提交本单归还照片。" },timedReview?0:2);
             await SaveScreenAsync(Path.Combine(folder,"06-buyer-evidence.png"),500);
             await navigation.PopAsync();
@@ -262,6 +269,7 @@ internal static class NativeListingAcceptance
                 "S21"=>"商家核对到访记录，确认第二次未派员到访。",
                 "S23"=>"入口灯箱已巡检并验收，收银展示架未上传报告和点位照片。",
                 "S24"=>"核对档期及作业记录，第 2、4 次没有到访或报告。",
+                "S26"=>"核对签到和作业记录，第二次未巡检，维修加项已另单支付。",
                 _=>"商家核对接管原状和前两天照护，提交接管照片。" },timedReview?0:1);
             if (merchant.Current!.Evidence.Length!=2) throw new InvalidOperationException("双方凭据未分别保存。");
             if(timedReview) AssertPrivateFieldsHidden(merchant);
@@ -277,6 +285,7 @@ internal static class NativeListingAcceptance
                 "S21"=>"核对双方凭据与本单到访，首次已验收，第二次按成交分摊原路退45元。",
                 "S23"=>"已核对入口灯箱照片及客户验收，保留该点位，漏检点位按成交分摊原路退60元。",
                 "S24"=>"保留已验收的第 1、3 次，未履约的第 2、4 次按原成交分摊退回 200.01 元。",
+                "S26"=>"核对首检报告及客户验收，漏检的一次按原成交分摊退回基础费 90 元。",
                 _=>"核对接管与归还照片和两天照护记录，原路退还未使用两天的款项。" };
             var uncheckedCommand=OrderAfterSale.Command(1,normal,OrderAfterSaleRole.Reviewer,OrderAfterSaleAction.Resolve,advice,Guid.Empty,retain:retain);
             if(timedReview)
@@ -288,8 +297,8 @@ internal static class NativeListingAcceptance
                 using var early=await reviewer.PostAsJsonAsync(uncheckedCommand.Path,uncheckedCommand.Body);
                 if((int)early.StatusCode!=409) throw new InvalidOperationException("后台未拦截到期前裁定。");
                 await SaveScreenAsync(Path.Combine(folder,"08-reviewer-held.png"),500);
-                await AdvanceAsync(caseData,caseData[garden?"afterDue":"due"]!);
-                if(garden)
+                await AdvanceAsync(caseData,caseData[scheduledVisits?"afterDue":"due"]!);
+                if(scheduledVisits)
                 {
                     var settle=$"{ServiceFulfillment.Root(1,normal,false)}/settle";
                     using var blocked=await buyer.PostAsync(settle,null);
@@ -298,10 +307,10 @@ internal static class NativeListingAcceptance
                     await navigation.PopAsync();
                     var expired=await OpenCustomerOrderAsync();
                     AssertFrozen(expired);
-                    if(expired.Current?.ExpiredGardenDispute!=true || !Elements(expired).OfType<Label>()
-                        .Any(item=>item.AutomationId=="after-sale-expired-hold"))
+                    if(garden && (expired.Current?.ExpiredGardenDispute!=true || !Elements(expired).OfType<Label>()
+                        .Any(item=>item.AutomationId=="after-sale-expired-hold")))
                         throw new InvalidOperationException("到期前发起的争议未保持冻结。");
-                    expiredFreeze=expired.Current.Frozen;
+                    expiredFreeze=expired.Current!.Frozen;
                     await SaveScreenAsync(Path.Combine(folder,"08a-expired-frozen.png"),500);
                     await navigation.PopAsync();
                     await navigation.PopAsync();
@@ -316,6 +325,9 @@ internal static class NativeListingAcceptance
                     review.Current.Photos.Length!=(inspection?1:0) ||
                     review.Current.Lines.Count(item=>item.CanRetain)!=expectedRetained.Length || !retain.SequenceEqual(expectedRetained))
                     throw new InvalidOperationException("到期后的裁定入口或可结算明细有误。");
+                if(maintenance && !Elements(review).OfType<Label>().Any(item=>item.AutomationId==$"after-sale-acceptance-{line:D}" &&
+                    item.Text.Contains(caseData["proofKey"]!.GetValue<Guid>().ToString("D"))))
+                    throw new InvalidOperationException("复核页缺少本单首检验收凭据。");
                 if(document)
                 {
                     var forcePay=OrderAfterSale.Command(1,normal,OrderAfterSaleRole.Reviewer,OrderAfterSaleAction.Resolve,advice,Guid.Empty,retain:new[]{line});
@@ -462,7 +474,7 @@ internal static class NativeListingAcceptance
 
             void AssertFrozen(OrderAfterSalePage page)
             {
-                var paid=code switch { "S20"=>100m,"S21"=>90m,"S23"=>120m,"S24"=>399.99m,_=>320.04m };
+                var paid=code switch { "S20"=>100m,"S21"=>90m,"S23"=>120m,"S24"=>399.99m,"S26"=>180m,_=>320.04m };
                 if (page.Current is not { RefundedAt:null } current || current.Paid!=paid || current.Frozen!=refund ||
                     !Elements(page).OfType<Label>().Single(item=>item.AutomationId=="after-sale-funds").Text.Contains($"冻结金额 ¥{refund:F2}"))
                     throw new InvalidOperationException("复核前冻结金额显示错误。");
@@ -470,7 +482,7 @@ internal static class NativeListingAcceptance
             }
             void AssertPrivateFieldsHidden(OrderAfterSalePage page)
             {
-                if(inspection||garden) return;
+                if(inspection||scheduledVisits) return;
                 var visible=string.Join('\n',Elements(page).OfType<Label>().Where(item=>item.IsVisible).Select(item=>item.Text));
                 if(document)
                 {

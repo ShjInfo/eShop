@@ -58,24 +58,25 @@ public sealed partial class HostedShopCommerce
         var lines = Array.Empty<AfterSaleLine>();
         var inspection=order.Category=="S23";
         var garden=order.Category=="S24";
-        if (role == OrderAfterSaleRole.Reviewer || garden)
+        var scheduledVisits=garden || order.Category=="S26";
+        if (role == OrderAfterSaleRole.Reviewer || scheduledVisits)
         {
             if (inspection) photos.AddRange(await ReadInspectionReviewPhotosAsync(db,tx,order.Id,ct));
             var posted = boarding ? await ReadPostedBoardingItemsAsync(db, tx, order.Id, ct) : [];
             var allocations = (await db.QueryAsync<(long Id, decimal Amount)>(new CommandDefinition("""
                 SELECT Id,NetPaidAllocation FROM dbo.ShopOrderItem WHERE ShopOrderId=@Id
                 """, new { order.Id }, tx, cancellationToken: ct))).ToDictionary(row => row.Id, row => row.Amount);
-            var originalVisits = garden ? (await db.QueryAsync<Guid>(new CommandDefinition("""
+            var originalVisits = scheduledVisits ? (await db.QueryAsync<Guid>(new CommandDefinition("""
                 SELECT LineKey FROM dbo.OccasionQuoteLine WHERE QuoteKey=@QuoteKey ORDER BY StartsAt,LineKey
                 """,new{order.QuoteKey},tx,cancellationToken:ct))).ToArray() : [];
             lines = (await ReadOccasionOrderLinesAsync(db, tx, order.Id, ct)).Select(line => new AfterSaleLine(line.LineKey,
-                garden ? $"第 {Array.IndexOf(originalVisits,line.LineKey)+1} 次养护" : line.CurrentTerms.Split('\n',2)[0],
+                scheduledVisits ? $"第 {Array.IndexOf(originalVisits,line.LineKey)+1} 次{(garden ? "养护" : "巡检")}" : line.CurrentTerms.Split('\n',2)[0],
                 allocations[line.OrderItemId], line.AcceptedAt.HasValue,
                 line.ProofKey.HasValue && delegationReceipt != false && (!boarding || custody?.ReturnOfferedAt is { } returnedAt && line.EndsAt <= returnedAt),
                 boarding ? posted.Contains(line.OrderItemId) : line.AcceptedAt.HasValue,
-                inspection || garden ? line.AcceptedAt : null, inspection || garden ? line.ProofKey : null,
-                garden ? line.StartsAt : null)).ToArray();
-            if (garden)
+                inspection || scheduledVisits ? line.AcceptedAt : null, inspection || scheduledVisits ? line.ProofKey : null,
+                scheduledVisits ? line.StartsAt : null)).ToArray();
+            if (scheduledVisits)
             {
                 var byKey=lines.ToDictionary(line=>line.Key);
                 lines=originalVisits.Select(visit=>byKey[visit]).ToArray();
