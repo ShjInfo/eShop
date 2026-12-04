@@ -443,29 +443,18 @@ public sealed partial class ShopOperationsRouteTests
             var frozen=await db.ExecuteScalarAsync<decimal>("SELECT PrepaidAmount FROM dbo.ShopOrder WHERE ShopOrderKey=@orderKey",new{orderKey});
             Assert.AreEqual(5.05m,frozen);
             await VerifyGatewayRefundAsync(gateway,payment,orderKey,0);
-            await Read(HttpMethod.Post,disputePath+"/evidence",buyer,new{requestId=Guid.NewGuid(),statement="柜台点数实取九个，缺三个。"});
-            await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey}/evidence",Owner,new{requestId=Guid.NewGuid(),statement="交接记录登记热食九个。"});
+            var buyerEvidence=new{requestId=Guid.NewGuid(),statement="柜台点数实取九个，缺三个。"};
+            var merchantEvidence=new{requestId=Guid.NewGuid(),statement="交接记录登记热食九个。"};
+            await Read(HttpMethod.Post,disputePath+"/evidence",buyer,buyerEvidence);
+            await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey}/evidence",Owner,merchantEvidence);
             var review=$"{root}/api/occasion-review/{orderKey}/resolve";
             await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,new{retain=new[]{ordinaryKey,tailKey},reason="尝试将尾件记作已交付"});
             var decision=new{retain=new[]{ordinaryKey},reason="仅结算实取九个，缺三个按原逐件分摊及尾差原路退款。"};
-            var result=await Read(HttpMethod.Post,review,Admin,decision);
-            var refundKey=result.GetProperty("refundKey").GetGuid();
-            await wait(async()=>await db.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM dbo.OccasionRefund WHERE RefundKey=@refundKey AND AppliedAt IS NOT NULL)",new{refundKey}));
-            var settled=await Read(HttpMethod.Post,review,Admin,decision);
-            Assert.AreEqual(refundKey,settled.GetProperty("refundKey").GetGuid());
-            Assert.AreEqual(14.94m,settled.GetProperty("recognizedAmount").GetDecimal());
-            Assert.AreEqual(5.05m,settled.GetProperty("refundedAmount").GetDecimal());
-            await VerifyGatewayRefundAsync(gateway,payment,orderKey,5.05m);
-            var closed=await Read(HttpMethod.Post,$"{root}/api/order-dispute-review/{orderKey}/refund",Admin,new{refundKey});
-            Assert.AreEqual("closed",closed.GetProperty("state").GetString());
-            var refundCount=await db.ExecuteScalarAsync<int>("""
-                SELECT count(*)::int FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@orderKey
-                """,new{orderKey});
-            Assert.AreEqual(1,refundCount);
+            var refund=await ReviewFoodRefundAsync(orderKey,payment,review,decision,14.94m,5.05m);
             var delivery=await Read(HttpMethod.Get,$"{orderPath}/lines/{ordinaryKey}/proof",buyer);
             Assert.AreEqual(9,delivery.GetProperty("unitsDelivered").GetInt32());
             await Save(platform,new{category,draftKey,cover,orderKey,paymentKey=payment,total,ordinary,tail,lockedAllocation,
-                handoff,pickupRecord,delivery,disputeId,frozen,refundKey,refundCount,settlement=settled,disputeState=closed.GetProperty("state").GetString()});
+                handoff,pickupRecord,delivery,disputeId,frozen,buyerEvidence,merchantEvidence,decision,refund});
         }
 
         async Task VerifyWrongFoodHandoffAsync(string platform,Guid orderKey,Guid payment,string orderPath)
@@ -511,22 +500,43 @@ public sealed partial class ShopOperationsRouteTests
             var review=$"{root}/api/occasion-review/{orderKey}/resolve";
             await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,new{retain=new[]{lineKey},reason="尝试按已收货结算"});
             var decision=new{retain=Array.Empty<Guid>(),reason="实际交付与成交约定不符，客户已拒收，按原付款全额退款。"};
-            var initiallyResolved=await Read(HttpMethod.Post,review,Admin,decision);
-            var refundKey=initiallyResolved.GetProperty("refundKey").GetGuid();
+            var refund=await ReviewFoodRefundAsync(orderKey,payment,review,decision,0m,total);
+            await Save(platform,new{category,draftKey,cover,orderKey,paymentKey=payment,total,lineKey,lockedTerms,handoff,
+                attempted,refusal,repeatedRefusal,state,disputeId,buyerEvidence,merchantEvidence,frozen,decision,refund});
+        }
+
+        async Task<object> ReviewFoodRefundAsync(Guid orderKey,Guid payment,string review,object decision,decimal earned,decimal amount)
+        {
+            await Expect(HttpMethod.Post,review,Owner,HttpStatusCode.Forbidden,decision);
+            await Expect(HttpMethod.Post,review,buyer,HttpStatusCode.Forbidden,decision);
+            var attempts=await Task.WhenAll(Read(HttpMethod.Post,review,Admin,decision),Read(HttpMethod.Post,review,Admin,decision));
+            var refundKey=attempts[0].GetProperty("refundKey").GetGuid();
+            foreach(var attempt in attempts)
+            {
+                Assert.AreEqual(refundKey,attempt.GetProperty("refundKey").GetGuid());
+                Assert.AreEqual(earned,attempt.GetProperty("recognizedAmount").GetDecimal());
+                Assert.AreEqual(amount,attempt.GetProperty("approvedRefund").GetDecimal());
+            }
             await wait(async()=>await db.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM dbo.OccasionRefund WHERE RefundKey=@refundKey AND AppliedAt IS NOT NULL)",new{refundKey}));
             var settled=await Read(HttpMethod.Post,review,Admin,decision);
             Assert.AreEqual(refundKey,settled.GetProperty("refundKey").GetGuid());
-            Assert.AreEqual(0m,settled.GetProperty("recognizedAmount").GetDecimal());
-            Assert.AreEqual(total,settled.GetProperty("refundedAmount").GetDecimal());
-            await VerifyGatewayRefundAsync(gateway,payment,orderKey,total);
-            var refundCount=await db.ExecuteScalarAsync<int>("""
-                SELECT count(*)::int FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@orderKey
-                """,new{orderKey});
-            Assert.AreEqual(1,refundCount);
-            var closed=await Read(HttpMethod.Post,$"{root}/api/order-dispute-review/{orderKey}/refund",Admin,new{refundKey});
-            Assert.AreEqual("closed",closed.GetProperty("state").GetString());
-            await Save(platform,new{category,draftKey,cover,orderKey,paymentKey=payment,total,lineKey,lockedTerms,handoff,state,
-                disputeId,buyerEvidence,merchantEvidence,frozen,refundKey,refundCount,settlement=settled,disputeState=closed.GetProperty("state").GetString()});
+            Assert.AreEqual(earned,settled.GetProperty("recognizedAmount").GetDecimal());
+            Assert.AreEqual(amount,settled.GetProperty("refundedAmount").GetDecimal());
+            await VerifyGatewayRefundAsync(gateway,payment,orderKey,amount);
+            var refunds=(await db.QueryAsync<decimal>("""
+                SELECT r.Amount FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@orderKey
+                """,new{orderKey})).ToArray();
+            CollectionAssert.AreEqual(new[]{amount},refunds);
+            var confirmation=$"{root}/api/order-dispute-review/{orderKey}/refund";
+            var confirmations=new[]{await Read(HttpMethod.Post,confirmation,Admin,new{refundKey}),
+                await Read(HttpMethod.Post,confirmation,Admin,new{refundKey})};
+            foreach(var result in confirmations)
+            {
+                Assert.AreEqual("closed",result.GetProperty("state").GetString());
+                Assert.AreEqual(refundKey,result.GetProperty("refundKey").GetGuid());
+            }
+            return new{reviewer=Admin,refundKey,refundCount=refunds.Length,channelRefundBeforeReview=0m,
+                refundedByOriginalPayment=refunds.Single(),reviewAttempts=attempts.Append(settled),confirmations};
         }
 
         Guid? Quote(string platform)=>quotes.TryGetValue(platform,out var quote)?quote.Key:null;
