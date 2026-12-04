@@ -70,6 +70,22 @@ done
 docker compose config --quiet
 docker compose up -d --wait --wait-timeout 180
 docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U wk19 -d eshop_rental_wk19 < rental-sandbox.sql
+
+ready=false
+for _ in {1..30}; do
+    if curl --fail --silent --max-time 4 --cacert tls/server.crt "https://$guest_ip/identity/.well-known/openid-configuration" >/dev/null \
+        && curl --fail --silent --max-time 4 --cacert tls/server.crt "https://$guest_ip/health" >/dev/null \
+        && docker compose exec -T ingress wget -qO- http://platform:8080/health >/dev/null; then
+        ready=true
+        break
+    fi
+    sleep 2
+done
+if [[ $ready != true ]]; then
+    echo 'The preproduction identity, Web or platform endpoint did not become ready.' >&2
+    exit 1
+fi
+
 printf 'RELEASE=%s\nPREPROD_IP=%s\nATTACHMENT_CERT=%s\n' \
     "$RELEASE" "$PREPROD_IP" "$ATTACHMENT_CERT" > release.env
 docker compose ps
