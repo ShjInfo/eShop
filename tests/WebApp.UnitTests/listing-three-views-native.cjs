@@ -37,7 +37,7 @@ async function run() {
     assert.equal(endpoint.hostname, '127.0.0.1');
     function fixtureData(platform) {
         const drafts = cases.map(item => item.trial
-            ? [item.code,item.draftKey,item.templateVersion,item.second,'trial',item.trial[platform] || '',process.env.LISTING_FIXTURE_CUSTOMER].join('|')
+            ? [item.code,item.draftKey,item.templateVersion,item.second,'trial',item.trial[platform] || '',process.env.LISTING_FIXTURE_CUSTOMER,item.quantity ?? 1].join('|')
             : Number.isInteger(item.templateVersion)
                 ? [item.code, item.draftKey, item.templateVersion, item.second, ...(item.agreementLabel ? [item.agreementLabel] : [])].join('|')
                 : `${item.code}|${item.draftKey}`);
@@ -77,7 +77,8 @@ async function run() {
                 '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', packageId]).split(/\r?\n/).at(-1);
             assert.ok(activity.startsWith(packageId + '/'));
             runAdb(['shell', 'am', 'start', '-W', '-n', activity]);
-            const androidStarted = Date.now();
+            let androidStarted = Date.now();
+            let restarted = false;
             await waitFor(async () => {
                 for (const file of ['error.txt', 'done.txt']) {
                     const remoteFile = 'files/listing-evidence/' + file;
@@ -88,7 +89,13 @@ async function run() {
                 }
                 if (Date.now() - androidStarted > 16000 &&
                     !adbCommand(['shell', 'pidof', packageId]).stdout?.trim()) {
-                    const log = runAdb(['logcat', '-d', '-t', '300', '-s', 'AndroidRuntime']);
+                    if (!restarted) {
+                        restarted = true;
+                        runAdb(['shell', 'am', 'start', '-W', '-n', activity]);
+                        androidStarted = Date.now();
+                        return '';
+                    }
+                    const log = runAdb(['logcat', '-d', '-t', '500', '-s', 'AndroidRuntime', 'ActivityManager']);
                     await fs.writeFile(path.join(android, 'startup.log'), log);
                     return '验收应用提前退出，详见 startup.log';
                 }
@@ -124,6 +131,11 @@ async function run() {
                     const image = await fs.readFile(path.join(folder, item.code, shot));
                     assert.equal(image.subarray(1, 4).toString(), 'PNG');
                     assert.ok(image.length > 5000, `${platform} ${item.code} ${shot}`);
+                }
+                if (item.trial) {
+                    const detail = await fs.readFile(path.join(folder, item.code, '03-detail.png'));
+                    const order = await fs.readFile(path.join(folder, item.code, '04-order.png'));
+                    assert.ok(!order.equals(detail), `${platform} ${item.code} 下单截图仍为详情帧`);
                 }
             }
             console.log(platform, 'PASS', rows.length);

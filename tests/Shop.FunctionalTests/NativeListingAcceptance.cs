@@ -66,7 +66,7 @@ internal static class NativeListingAcceptance
             await editor.OpenAcceptanceDraftAsync(key);
             var gallery = await service.GetListingGalleryAsync(1, kind, id, default);
             var initial = gallery.Images.Single(image => image.IsPrimary).ImageKey;
-            if (fields.Length==7 && fields[4]=="trial")
+            if (fields.Length==8 && fields[4]=="trial")
             {
                 var draft=await service.GetListingDraftAsync(1,key,default);
                 if(draft.TemplateVersion!=int.Parse(fields[2],System.Globalization.CultureInfo.InvariantCulture) || initial!=Guid.Parse(fields[3]))
@@ -77,7 +77,8 @@ internal static class NativeListingAcceptance
                 await WaitAsync(()=>editor.AcceptanceReady && FindImage(editor) is not null,$"{code}编辑页未显示主图");
                 await CheckImageAsync(editor,expected,code,"editor");
                 await SaveScreenAsync(Path.Combine(folder,"01-editor.png"));
-                await RunTrialAsync(navigation,endpoint,fields[6],key,code,Guid.TryParse(fields[5],out var quote)?quote:null,expected,folder);
+                var quantity=int.Parse(fields[7],System.Globalization.CultureInfo.InvariantCulture);
+                await RunTrialAsync(navigation,endpoint,fields[6],key,code,Guid.TryParse(fields[5],out var quote)?quote:null,quantity,expected,folder);
                 await File.AppendAllTextAsync(Path.Combine(evidence,"receipts.tsv"),$"{code}\t{id}\t{draft.TemplateVersion}\t{initial:D}\t{gallery.Revision}\n");
                 continue;
             }
@@ -141,7 +142,8 @@ internal static class NativeListingAcceptance
         await File.WriteAllTextAsync(Path.Combine(evidence, "done.txt"), "PASS");
     }
 
-    private static async Task RunTrialAsync(NavigationPage navigation,Uri endpoint,string token,Guid draft,string code,Guid? quote,byte[] expected,string folder)
+    private static async Task RunTrialAsync(NavigationPage navigation,Uri endpoint,string token,Guid draft,string code,Guid? quote,
+        int quantity,byte[] expected,string folder)
     {
         using var customer=new HttpClient(new FixtureTransport(endpoint,token,commerce:true)){BaseAddress=endpoint,Timeout=TimeSpan.FromSeconds(25)};
         const string root="/api/hosted-shops/1/commerce";
@@ -158,6 +160,7 @@ internal static class NativeListingAcceptance
         var scroll=new ScrollView{Content=panel};
         var page=new ContentPage{Title="隔离商汇",Content=scroll};
         var action=new Button{Text="查看商品详情"};
+        var dishQuantity=code=="G08"?new Stepper{Minimum=1,Maximum=20,Value=1,HorizontalOptions=LayoutOptions.Start}:null;
         var unit=code switch{"G08"=>"／盘","G09"=>"／套","G10"=>"／碗","G11"=>"／份",_=>" · 本单报价"};
         var price=BusinessPageTypography.Body($"¥{offer.Total:F2}{unit}");
         var detail=false;
@@ -182,6 +185,13 @@ internal static class NativeListingAcceptance
                     panel.Children.Insert(3,BusinessPageTypography.Body(offer.Terms));
                     if(offer.PickupAt is {} pickup)
                         panel.Children.Insert(4,BusinessPageTypography.Body($"本店自取 · {pickup.ToOffset(TimeSpan.FromHours(8)):MM-dd HH:mm}"));
+                    if(dishQuantity is not null)
+                    {
+                        var summary=BusinessPageTypography.Body($"购买 1 盘 · 合计 ¥{offer.Total:F2}");
+                        dishQuantity.ValueChanged+=(_,change)=>summary.Text=$"购买 {change.NewValue:F0} 盘 · 合计 ¥{offer.Total*(int)change.NewValue:F2}";
+                        panel.Children.Insert(panel.Children.Count-1,summary);
+                        panel.Children.Insert(panel.Children.Count-1,dishQuantity);
+                    }
                     action.Text=quotePath is null?"确认自取下单":"确认本单报价";
                     return;
                 }
@@ -195,7 +205,8 @@ internal static class NativeListingAcceptance
                     action.IsEnabled=true;
                     return;
                 }
-                var command=new ListingTrialCheckout(Guid.NewGuid(),offer.Revision,offer.Total);
+                var selectedQuantity=(int)(dishQuantity?.Value??1);
+                var command=new ListingTrialCheckout(Guid.NewGuid(),offer.Revision,offer.Total*selectedQuantity,selectedQuantity);
                 using var checkout=await customer.PostAsJsonAsync(quotePath is null?offerPath+"/checkout":quotePath+"/checkout",command);
                 checkout.EnsureSuccessStatusCode();
                 receipt=await checkout.Content.ReadFromJsonAsync<ListingTrialOrder>()
@@ -203,13 +214,15 @@ internal static class NativeListingAcceptance
                 if(receipt.RequestId!=command.RequestId || receipt.Total!=command.ExpectedTotal)
                     throw new InvalidOperationException("下单回执与收到的报价不一致");
                 panel.Children.Remove(action);
+                if(dishQuantity is not null) panel.Children.Remove(dishQuantity);
                 panel.Children.Add(BusinessPageTypography.Section("订单已创建"));
                 var order=BusinessPageTypography.Body($"订单号 {receipt.RequestId:D} · 应付 ¥{receipt.Total:F2}");
                 panel.Children.Add(order);
+                await WaitAsync(()=>order.Handler is not null && order.Height>0,$"{code} 下单回执尚未呈现");
                 await scroll.ScrollToAsync(order,ScrollToPosition.End,false);
                 await File.WriteAllTextAsync(Path.Combine(folder,"order.json"),System.Text.Json.JsonSerializer.Serialize(new
                 {
-                    draftKey=draft,orderKey=receipt.RequestId,expectedRevision=command.ExpectedRevision,total=receipt.Total
+                    draftKey=draft,orderKey=receipt.RequestId,expectedRevision=command.ExpectedRevision,total=receipt.Total,quantity=selectedQuantity
                 }));
                 recorded=true;
             }
@@ -220,6 +233,8 @@ internal static class NativeListingAcceptance
         await CheckImageAsync(page,expected,code,"buyer-card");
         await SaveScreenAsync(Path.Combine(folder,"02-square-card.png"));
         ((IButton)action).Clicked();
+        if(dishQuantity is not null) dishQuantity.Value=quantity;
+        else if(quantity!=1) throw new InvalidOperationException($"{code} 不支持购买多份");
         await CheckImageAsync(page,expected,code,"buyer-detail");
         await SaveScreenAsync(Path.Combine(folder,"03-detail.png"));
         await scroll.ScrollToAsync(action,ScrollToPosition.End,false);
@@ -232,7 +247,7 @@ internal static class NativeListingAcceptance
         }
         await WaitAsync(()=>recorded || failure is not null,$"{code} 实际下单未完成");
         if(failure is not null) throw failure;
-        await SaveScreenAsync(Path.Combine(folder,"04-order.png"));
+        await SaveScreenAsync(Path.Combine(folder,"04-order.png"),settleMilliseconds:700);
         await navigation.PopAsync();
         await WaitAsync(()=>navigation.CurrentPage is ShopListingTemplatesPage && FindImage(navigation.CurrentPage) is not null,$"{code}未返回编辑页");
     }
@@ -247,9 +262,9 @@ internal static class NativeListingAcceptance
             throw new InvalidOperationException($"{code} {view} displayed a different primary image");
     }
 
-    private static async Task SaveScreenAsync(string file)
+    private static async Task SaveScreenAsync(string file,int settleMilliseconds=180)
     {
-        await Task.Delay(180);
+        await Task.Delay(settleMilliseconds);
         var capture = await Screenshot.Default.CaptureAsync();
         await using var input = await capture.OpenReadAsync(ScreenshotFormat.Png);
         await using var output = File.Create(file);
