@@ -574,6 +574,13 @@ public sealed partial class ShopOperationsRouteTests
             ["Pos:SandboxEnabled"] = "true"
         });
         builder.Services.AddSingleton(assembly.GetType("eShop.PlatformAdmin.API.PlatformAdminRepository")!);
+        var custodyType=assembly.GetType("eShop.PlatformAdmin.API.WitnessStorageProtection")!;
+        builder.Services.AddSingleton(custodyType,services=>
+        {
+            var constructor=custodyType.GetConstructor(BindingFlags.Instance|BindingFlags.NonPublic,null,
+                [typeof(Microsoft.AspNetCore.DataProtection.IDataProtectionProvider),typeof(string),typeof(string)],null)!;
+            return constructor.Invoke([services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),null,null]);
+        });
         builder.Services.AddSingleton(assembly.GetType("eShop.PlatformAdmin.API.HostedShopRuntime")!);
         builder.Services.AddSingleton(assembly.GetType("eShop.PlatformAdmin.API.ListingTemplateLibrary")!);
         builder.Services.AddSingleton<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider,

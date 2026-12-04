@@ -239,6 +239,9 @@ public sealed partial class HostedShopCommerce
         var (order,line)=await LockSampleLineAsync(db,tx,key,lineKey,buyer,seller:false,ct);
         if(order.Category=="S20" && now.UtcDateTime>order.DueAt)
             throw OccasionConflict("本单委托履约期限已过。");
+        if(order.Category=="S20" && await DelegationDeadlineAsync(db,tx,order,ct) is not null
+            && !await HasDelegationFileAsync(db,tx,order.Id,"material",null,ct))
+            throw OccasionConflict("请由原客户上传本单材料并授权承办人查看，再确认交接。");
         if(order.Category is "S21" or "S24" or "S26" && now.UtcDateTime>=line.EndsAt)
             throw OccasionConflict("本次到访已超过约定时段。");
         var changed=await db.ExecuteAsync(new CommandDefinition("""

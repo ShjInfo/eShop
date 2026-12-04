@@ -27,10 +27,10 @@ public sealed partial class HostedShopCommerce
         var draft=await ReadSampleServiceDraftAsync(db,tx,draftKey,category,ct);
         if(IsPreparedFood(category) && quoteKey is null && pickup is not null)
             return HotDishOffer(category,draftKey,draft,pickup.Value);
-        if(category!="S19" || quoteKey is not {} key || !await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
-            SELECT EXISTS(SELECT 1 FROM dbo.OccasionQuote WHERE QuoteKey=@key AND DraftKey=@draftKey AND Category='S19' AND Buyer=@buyer
+        if(category is not ("S19" or "S20") || quoteKey is not {} key || !await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS(SELECT 1 FROM dbo.OccasionQuote WHERE QuoteKey=@key AND DraftKey=@draftKey AND Category=@category AND Buyer=@buyer
                 AND ParentItemId IS NULL)
-            """,new{key,draftKey,buyer},tx,cancellationToken:ct))) throw OccasionMissing();
+            """,new{key,draftKey,category,buyer},tx,cancellationToken:ct))) throw OccasionMissing();
         var quote=await ReadOccasionQuoteCoreAsync(db,tx,key,false,ct);
         var terms=string.Join("\n\n",quote.Lines.Select(line=>$"{line.Terms}\n¥{line.UnitPrice:F2} × {line.Units}"));
         return new(draftKey,quote.Title,draft.Revision,quote.Total,terms,null,key);

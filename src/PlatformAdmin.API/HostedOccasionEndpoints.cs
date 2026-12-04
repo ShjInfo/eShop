@@ -32,6 +32,11 @@ internal static class HostedOccasionEndpoints
         seller.MapPost("/orders/{orderKey:guid}/lines/{lineKey:guid}/garden-reschedule",
             async(Guid orderKey,Guid lineKey,GardenRescheduleInput input,HttpContext c,CancellationToken ct)=>
                 Person(c) is {} actor?Results.Ok(await Shop(c).ProposeGardenRescheduleAsync(orderKey,lineKey,actor,input,Now(c),ct)):Results.Forbid());
+        seller.MapPost("/orders/{orderKey:guid}/delegation-files/receipt",async(Guid orderKey,DelegationFileInput input,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} actor?Results.Ok(await Shop(c).SaveDelegationFileAsync(orderKey,actor,input,true,Now(c),Custody(c),ct)):Results.Forbid())
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2*HostedShopCommerce.DelegationFileLimit));
+        seller.MapGet("/orders/{orderKey:guid}/delegation-files/{fileKey:guid}",async(Guid orderKey,Guid fileKey,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} actor?DelegationDownload(c,await Shop(c).ReadDelegationFileAsync(orderKey,actor,fileKey,Now(c),Custody(c),ct,worker:true)):Results.Forbid());
 
         var quotes=Group(routes,"/commerce/occasion-quotes/{quoteKey:guid}");
         quotes.MapPost("/decline",async(Guid quoteKey,HttpContext c,CancellationToken ct)=>
@@ -51,6 +56,11 @@ internal static class HostedOccasionEndpoints
         });
 
         var orders=Group(routes,"/commerce/occasion-orders/{orderKey:guid}",true);
+        orders.MapPost("/delegation-files/material",async(Guid orderKey,DelegationFileInput input,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} buyer?Results.Ok(await Shop(c).SaveDelegationFileAsync(orderKey,buyer,input,false,Now(c),Custody(c),ct)):Results.Forbid())
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2*HostedShopCommerce.DelegationFileLimit));
+        orders.MapGet("/delegation-files/{fileKey:guid}",async(Guid orderKey,Guid fileKey,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} buyer?DelegationDownload(c,await Shop(c).ReadDelegationFileAsync(orderKey,buyer,fileKey,Now(c),Custody(c),ct)):Results.Forbid());
         var boarding=orders.MapGroup("/boarding");
         boarding.MapGet("",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
         {
@@ -117,6 +127,9 @@ internal static class HostedOccasionEndpoints
             Person(c) is {} actor?Results.Ok(await Shop(c).RecordHotDishAsync(orderKey,action,actor,input,Now(c),ct)):Results.Forbid());
 
         var review=Group(hosted,"/api/occasion-review/{orderKey:guid}",true).RequireAuthorization("PlatformAdmin");
+        review.MapGet("/delegation-files/{fileKey:guid}",async(Guid orderKey,Guid fileKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
+            Person(c) is {} actor && await repo.IsPlatformAdminAsync(actor,ct)
+                ?DelegationDownload(c,await Shop(c).ReadDelegationFileAsync(orderKey,actor,fileKey,Now(c),Custody(c),ct,review:true)):Results.Forbid());
         review.MapGet("/boarding",async(Guid orderKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
         {
             if(Person(c) is not {} actor || !await repo.IsPlatformAdminAsync(actor,ct)) return Results.Forbid();
@@ -144,7 +157,7 @@ internal static class HostedOccasionEndpoints
         var sample=Group(routes,"/commerce/sample-services/{category}/{draftKey:guid}");
         var trials=Group(routes,"/commerce/listing-trials/{category}/{draftKey:guid}");
         trials.MapGet("",async(string category,Guid draftKey,Guid? quoteKey,HttpContext c,CancellationToken ct)=>
-            (HostedShopCommerce.IsPreparedFood(category) || category=="S19") && SampleAllowed(c,category,draftKey) && Person(c) is {} buyer
+            (HostedShopCommerce.IsPreparedFood(category) || category is "S19" or "S20") && SampleAllowed(c,category,draftKey) && Person(c) is {} buyer
                 ?Results.Ok(await Shop(c).ReadListingTrialAsync(category,draftKey,quoteKey,buyer,HotDishSlot(c),ct)):Results.NotFound());
         trials.MapPost("/checkout",async(string category,Guid draftKey,int shopId,ListingTrialCheckout input,HttpContext c,
             ILogger<HostedShopCommerce> logger,CancellationToken ct)=>
@@ -191,6 +204,15 @@ internal static class HostedOccasionEndpoints
 
     private static DateTimeOffset? HotDishSlot(HttpContext c)=>
         c.RequestServices.GetRequiredService<IConfiguration>().GetValue<DateTimeOffset?>("LocalCommerce:HotDishPickupAt");
+
+    private static WitnessStorageProtection Custody(HttpContext c)=>c.RequestServices.GetRequiredService<WitnessStorageProtection>();
+
+    private static IResult DelegationDownload(HttpContext c,DelegationFileDownload file)
+    {
+        c.Response.Headers.CacheControl="private, no-store";
+        c.Response.Headers.XContentTypeOptions="nosniff";
+        return Results.File(file.Content,file.MediaType,file.FileName);
+    }
 
     private static RouteGroupBuilder Group(RouteGroupBuilder parent,string path,bool history=false)=>parent.MapGroup(path)
         .WithMetadata(new HostedCustomerOperation(history)).AddEndpointFilter((call,next)=>

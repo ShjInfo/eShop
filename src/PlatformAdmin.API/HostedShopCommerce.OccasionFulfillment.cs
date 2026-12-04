@@ -115,6 +115,9 @@ public sealed partial class HostedShopCommerce
         var handoff=IsSampleService(order.Category)?await ReadSampleHandoffAsync(db,tx,line.OrderItemId,ct):null;
         if(IsSampleService(order.Category) && (IsOccasionSupplementLine(line.Kind) || handoff is not {ConfirmedAt:not null,WorkKey:not null}))
             throw OccasionConflict("请先完成该件确认交接和作业，追加项目随原明细一同交付。");
+        if(order.Category=="S20" && await DelegationDeadlineAsync(db,tx,order,ct) is not null
+            && (!Guid.TryParse(receipt,out var receiptKey) || !await HasDelegationFileAsync(db,tx,order.Id,"receipt",receiptKey,ct)))
+            throw OccasionConflict("递交完成须关联本单已上传的受理回执文件。");
         if(order.Category is "S21" or "S24" && now.UtcDateTime<handoff!.HandoffAt+(line.EndsAt-line.StartsAt))
             throw OccasionConflict("到访时长未达到成交约定。");
         var incident=order.Category=="S21" && !string.IsNullOrWhiteSpace(input.IncidentNote)

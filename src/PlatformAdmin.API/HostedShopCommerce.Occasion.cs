@@ -142,10 +142,10 @@ public sealed partial class HostedShopCommerce
         var title=CleaningText(input.Title,160);
         var location=CleaningText(input.Location,240);
         var added=await db.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO dbo.OccasionQuote(QuoteKey,Category,Buyer,Title,Location,DueAt,PublishedBy,DraftKey,DraftRevision,ParentItemId,IncludedWaitMinutes,WaitUnitPrice)
-            VALUES(@QuoteKey,@Category,@Buyer,@title,@location,@due,@actor,@DraftKey,@revision,@parentItem,@included,@waitPrice) ON CONFLICT DO NOTHING
+            INSERT INTO dbo.OccasionQuote(QuoteKey,Category,Buyer,Title,Location,DueAt,PublishedBy,DraftKey,DraftRevision,ParentItemId,IncludedWaitMinutes,WaitUnitPrice,AuthorizationUntil)
+            VALUES(@QuoteKey,@Category,@Buyer,@title,@location,@due,@actor,@DraftKey,@revision,@parentItem,@included,@waitPrice,@authorizationUntil) ON CONFLICT DO NOTHING
             """,new{input.QuoteKey,input.Category,input.Buyer,title,location,due=input.DueAt.UtcDateTime,actor,input.DraftKey,revision,parentItem,
-                included=waitTerms?.IncludedWaitMinutes,waitPrice=waitTerms?.WaitUnitPrice},tx,cancellationToken:ct));
+                included=waitTerms?.IncludedWaitMinutes,waitPrice=waitTerms?.WaitUnitPrice,authorizationUntil=input.Category=="S20"?input.AuthorizationUntil?.UtcDateTime:null},tx,cancellationToken:ct));
         if(added!=1) throw OccasionConflict("报价编号已经使用。");
         if(carePlan is {} access)
             await db.ExecuteAsync(new CommandDefinition("""
