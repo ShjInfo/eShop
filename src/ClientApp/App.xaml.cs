@@ -20,7 +20,9 @@ public partial class App : Application
     private readonly ISettingsService _settingsService;
     private readonly ITheme _theme;
     private readonly IUserFeedbackService _feedback;
+#if !ESHOP_LISTING_ACCEPTANCE
     private bool _reportStarted;
+#endif
 #if ANDROID
     private readonly TaskCompletionSource _mainPageReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
 #endif
@@ -48,6 +50,10 @@ public partial class App : Application
 
         InitializeComponent();
 
+#if ESHOP_LISTING_ACCEPTANCE
+        Current.UserAppTheme = AppTheme.Light;
+        return;
+#else
 #if DEBUG && ANDROID && ESHOP_PERSONAL_LEDGER_PREVIEW
         if (Views.Development.PersonalLedgerPreview.Enabled) { Current.UserAppTheme = AppTheme.Light; return; }
 #endif
@@ -58,10 +64,16 @@ public partial class App : Application
 
 
         Current.UserAppTheme = AppTheme.Light;
+#endif
     }
 
     protected override Window CreateWindow(IActivationState activationState)
     {
+#if ESHOP_LISTING_ACCEPTANCE
+        if (Views.Development.NativeListingAcceptance.Enabled)
+            return Views.Development.NativeListingAcceptance.Create();
+        throw new InvalidOperationException("缺少隔离商品预览验收配置。");
+#else
 #if DEBUG && ANDROID && ESHOP_PERSONAL_LEDGER_PREVIEW
         if (Views.Development.PersonalLedgerPreview.Enabled)
             return new Window(Views.Development.PersonalLedgerPreview.Create());
@@ -156,6 +168,7 @@ public partial class App : Application
         };
 #endif
         return window;
+#endif
     }
 
 #if ANDROID
@@ -213,6 +226,7 @@ public partial class App : Application
         _appEnvironmentService.UpdateDependencies(_settingsService.UseMocks);
     }
 
+#if !ESHOP_LISTING_ACCEPTANCE
     protected override async void OnStart()
     {
 #if DEBUG && ANDROID && ESHOP_PERSONAL_LEDGER_PREVIEW
@@ -236,6 +250,7 @@ public partial class App : Application
 
         OnResume();
     }
+#endif
 
 #if ANDROID
     private async Task LoadAndroidStartupAsync()

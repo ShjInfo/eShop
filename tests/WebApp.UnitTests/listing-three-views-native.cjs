@@ -1,0 +1,116 @@
+const assert = require('node:assert/strict');
+const { spawn, spawnSync } = require('node:child_process');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+const artifacts = process.env.ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS;
+const adb = process.env.ESHOP_TEST_LISTING_ADB;
+const device = process.env.ESHOP_TEST_LISTING_DEVICE;
+const packageId = 'cn.jieshanghui.app.listingacceptance';
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function adbCommand(args, options) {
+    return spawnSync(adb, ['-s', device, ...args], { encoding: 'utf8', windowsHide: true, timeout: 60000, ...options });
+}
+
+function runAdb(args, options) {
+    const result = adbCommand(args, options);
+    assert.equal(result.status, 0, result.stderr || result.error?.message);
+    return result.stdout.trim();
+}
+
+async function waitFor(result, time, platform) {
+    const end = Date.now() + time;
+    while (Date.now() < end) {
+        const state = await result();
+        if (state === 'PASS') return;
+        if (state) throw new Error(`${platform}: ${state}`);
+        await delay(900);
+    }
+    throw new Error(`${platform} acceptance did not produce a final receipt`);
+}
+
+async function run() {
+    const cases = JSON.parse(await fs.readFile(path.join(artifacts, 'web-receipts.json'), 'utf8'));
+    const endpoint = new URL(process.env.LISTING_FIXTURE_API);
+    assert.equal(endpoint.hostname, '127.0.0.1');
+    const data = [endpoint.href, process.env.LISTING_FIXTURE_TOKEN, ...cases.map(item => `${item.code}|${item.draftKey}`)].join('\n');
+    const config = path.join(await fs.mkdtemp(path.join(process.env.TEMP, 'eshop-listing-')), 'fixture.txt');
+    await fs.writeFile(config, data);
+    try {
+        const windows = path.join(artifacts, 'windows');
+        await fs.mkdir(windows, { recursive: true });
+        const exe = process.env.ESHOP_TEST_LISTING_WINDOWS_EXE;
+        const app = spawn(exe, [], { cwd: path.dirname(exe), windowsHide: false, stdio: 'ignore',
+            env: { ...process.env, ESHOP_LISTING_NATIVE_CONFIG: config, ESHOP_LISTING_NATIVE_OUTPUT: windows } });
+        try {
+            await waitFor(async () => {
+                for (const file of ['error.txt', 'done.txt']) {
+                    const content = await fs.readFile(path.join(windows, file), 'utf8').catch(() => '');
+                    if (content) return content.trim();
+                }
+                if (app.exitCode !== null) return `application exited (${app.exitCode})`;
+                return '';
+            }, 480000, 'Windows');
+        } finally { app.kill(); }
+
+        const android = path.join(artifacts, 'android');
+        await fs.mkdir(android, { recursive: true });
+        const port = 'tcp:' + endpoint.port;
+        runAdb(['install', '-r', process.env.ESHOP_TEST_LISTING_ANDROID_APK]);
+        runAdb(['shell', 'pm', 'clear', packageId]);
+        runAdb(['reverse', port, port]);
+        try {
+            runAdb(['shell', `run-as ${packageId} sh -c 'mkdir -p files && cat > files/listing-fixture.txt'`], { input: data });
+            const activity = runAdb(['shell', 'cmd', 'package', 'resolve-activity', '--brief',
+                '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', packageId]).split(/\r?\n/).at(-1);
+            assert.ok(activity.startsWith(packageId + '/'));
+            runAdb(['shell', 'am', 'start', '-W', '-n', activity]);
+            const androidStarted = Date.now();
+            await waitFor(async () => {
+                for (const file of ['error.txt', 'done.txt']) {
+                    const remoteFile = 'files/listing-evidence/' + file;
+                    if (adbCommand(['shell', 'run-as', packageId, 'test', '-f', remoteFile]).status === 0) {
+                        const content = runAdb(['exec-out', 'run-as', packageId, 'cat', remoteFile]);
+                        if (content) return content;
+                    }
+                }
+                if (Date.now() - androidStarted > 16000 &&
+                    !adbCommand(['shell', 'pidof', packageId]).stdout?.trim()) {
+                    const log = runAdb(['logcat', '-d', '-t', '300', '-s', 'AndroidRuntime']);
+                    await fs.writeFile(path.join(android, 'startup.log'), log);
+                    return '验收应用提前退出，详见 startup.log';
+                }
+                return '';
+            }, 480000, 'Android');
+        } finally {
+            if (adbCommand(['shell', 'run-as', packageId, 'test', '-d', 'files/listing-evidence']).status === 0) {
+                const archive = adbCommand(['exec-out', 'run-as', packageId, 'tar', '-C', 'files/listing-evidence', '-cf', '-', '.'],
+                    { encoding: null, maxBuffer: 250 * 1024 * 1024 });
+                assert.equal(archive.status, 0, archive.stderr?.toString());
+                const extracted = spawnSync('tar', ['-xf', '-', '-C', android], { input: archive.stdout, windowsHide: true });
+                assert.equal(extracted.status, 0, extracted.stderr?.toString());
+            }
+            runAdb(['reverse', '--remove', port]);
+            runAdb(['shell', 'am', 'force-stop', packageId]);
+            runAdb(['shell', 'pm', 'clear', packageId]);
+        }
+        for (const [platform, folder] of [['Windows', windows], ['Android', android]]) {
+            const rows = (await fs.readFile(path.join(folder, 'receipts.tsv'), 'utf8')).trim().split(/\r?\n/);
+            assert.deepEqual(rows.map(row => row.split('\t')[0]), cases.map(item => item.code));
+            for (const item of cases) {
+                for (const shot of ['01-editor.png', '02-square-card.png', '03-detail.png']) {
+                    const image = await fs.readFile(path.join(folder, item.code, shot));
+                    assert.equal(image.subarray(1, 4).toString(), 'PNG');
+                    assert.ok(image.length > 5000, `${platform} ${item.code} ${shot}`);
+                }
+            }
+            console.log(platform, 'PASS', rows.length);
+        }
+    } finally {
+        await fs.unlink(config);
+        await fs.rmdir(path.dirname(config));
+    }
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; });

@@ -12,6 +12,7 @@ internal sealed class ShopListingTemplatesPage : ContentPageBase
     private readonly Entry title=new(){MaxLength=120,FontSize=BusinessPageTypography.BodySize};
     private readonly Label status=BusinessPageTypography.Body("");
     private readonly VerticalStackLayout editor=new(){Spacing=8};
+    private readonly VerticalStackLayout editorCover=new(){Spacing=4};
     private readonly VerticalStackLayout drafts=new(){Spacing=6};
     private readonly VerticalStackLayout actions=new(){Spacing=12,Padding=16,MaximumWidthRequest=750};
     private readonly Dictionary<string,Func<string>> inputs=new(StringComparer.Ordinal);
@@ -32,6 +33,9 @@ internal sealed class ShopListingTemplatesPage : ContentPageBase
         Title="类目上架模板";
         BusinessPageTypography.ApplyPageTitle(this);
         PageContextHeader.SetOperationsShop(this,shopId);
+#if ESHOP_LISTING_ACCEPTANCE
+        PageContextHeader.SetCustom(this);
+#endif
         SemanticProperties.SetDescription(categoryPicker,"商品类目");
         actions.Children.Add(status);
         actions.Children.Add(BusinessPageTypography.Section("商品类目"));
@@ -56,6 +60,7 @@ internal sealed class ShopListingTemplatesPage : ContentPageBase
             await LoadDraftsAsync(1,ct);
             loaded=true;
         });
+        else if(revision>0)await RunAsync(RefreshEditorCoverAsync);
     }
 
     protected override void OnDisappearing()
@@ -82,7 +87,14 @@ internal sealed class ShopListingTemplatesPage : ContentPageBase
         var template=templates.Single(t=>t.Code==draft.TemplateCode);
         categoryPicker.SelectedIndex=Array.IndexOf(templates,template);
         ShowEditor(template,draft);
+        await RefreshEditorCoverAsync(ct);
     }
+
+#if ESHOP_LISTING_ACCEPTANCE
+    protected override bool RefreshCurrencyOnAppearing => false;
+    internal bool AcceptanceReady=>loaded&&!busy;
+    internal Task OpenAcceptanceDraftAsync(Guid key)=>RunAsync(ct=>OpenDraftAsync(key,ct));
+#endif
 
     private Task<bool> MayReplaceAsync()
     {
@@ -103,6 +115,8 @@ internal sealed class ShopListingTemplatesPage : ContentPageBase
         inputs.Clear();
         editor.Children.Clear();
         editor.Children.Add(BusinessPageTypography.Section(template.Name));
+        editorCover.Children.Clear();
+        if(draft is not null)editor.Children.Add(editorCover);
         if(template.DraftOnly)
             editor.Children.Add(BusinessPageTypography.Body(template.Agreement is null
                 ? "仅供准备商品草稿，暂未开放线上下单。"
@@ -179,6 +193,7 @@ internal sealed class ShopListingTemplatesPage : ContentPageBase
         var result=await shop.SaveListingDraftAsync(shopId,draftId,new(current.Code,current.Version,title.Text??"",values,revision),ct);
         ct.ThrowIfCancellationRequested();
         ShowEditor(current,result);
+        await RefreshEditorCoverAsync(ct);
         status.Text=result.MissingFields.Length>0?"草稿已保存，待补 "+string.Join("、",result.MissingFields):"本店草稿已保存。";
         await LoadDraftsAsync(1,ct);
     }
@@ -196,6 +211,38 @@ internal sealed class ShopListingTemplatesPage : ContentPageBase
         }
         if(result.Page>1)drafts.Children.Add(Action("上一页",token=>LoadDraftsAsync(result.Page-1,token)));
         if(result.HasMore)drafts.Children.Add(Action("下一页",token=>LoadDraftsAsync(result.Page+1,token)));
+    }
+
+    private async Task RefreshEditorCoverAsync(CancellationToken ct)
+    {
+        var id=draftId.ToString("D");
+        editorCover.Children.Clear();
+        try
+        {
+            var gallery=await shop.GetListingGalleryAsync(shopId,"draft",id,ct);
+            ct.ThrowIfCancellationRequested();
+            var primary=gallery.Images.SingleOrDefault(image=>image.IsPrimary);
+            if(primary is null)
+            {
+                editorCover.Children.Add(BusinessPageTypography.Body("主图待设置"));
+                return;
+            }
+            var bytes=await shop.GetListingImageAsync(shopId,"draft",id,primary.ImageKey,false,ct);
+            ct.ThrowIfCancellationRequested();
+            var image=new Image
+            {
+                Source=ImageSource.FromStream(()=>new MemoryStream(bytes,writable:false)),
+                WidthRequest=108, HeightRequest=108, Aspect=Aspect.AspectFill, HorizontalOptions=LayoutOptions.Start,
+                AutomationId="listing-draft-primary"
+            };
+            SemanticProperties.SetDescription(image,"草稿主图");
+            editorCover.Children.Add(image);
+        }
+        catch(Exception e)when(!ct.IsCancellationRequested &&
+            e is InvalidOperationException or HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            editorCover.Children.Add(BusinessPageTypography.Body("暂时无法读取草稿主图"));
+        }
     }
 
     private Button Action(string text,Func<CancellationToken,Task> run)

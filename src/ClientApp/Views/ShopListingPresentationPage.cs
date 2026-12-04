@@ -30,11 +30,18 @@ internal sealed class ShopListingPresentationPage : ContentPageBase
         Title = draft is null ? "编辑图集" : "上架草稿预览";
         BusinessPageTypography.ApplyPageTitle(this);
         PageContextHeader.SetOperationsShop(this, shopId);
+#if ESHOP_LISTING_ACCEPTANCE
+        PageContextHeader.SetCustom(this);
+#endif
         Content = new ScrollView
         {
             Content = new VerticalStackLayout { Padding = 16, Spacing = 12, MaximumWidthRequest = 650, Children = { status, panel } }
         };
     }
+
+#if ESHOP_LISTING_ACCEPTANCE
+    protected override bool RefreshCurrencyOnAppearing => false;
+#endif
 
     protected override async void OnAppearing()
     {
@@ -149,7 +156,8 @@ internal sealed class ShopListingPresentationPage : ContentPageBase
         container.Children.Add(new Image
         {
             Source = ImageSource.FromStream(() => new MemoryStream(bytes, writable: false)),
-            WidthRequest = size, HeightRequest = size, Aspect = Aspect.AspectFill, HorizontalOptions = LayoutOptions.Start
+            WidthRequest = size, HeightRequest = size, Aspect = Aspect.AspectFill, HorizontalOptions = LayoutOptions.Start,
+            AutomationId = container == panel ? "listing-draft-primary" : null
         });
     }
 

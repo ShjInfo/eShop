@@ -72,6 +72,7 @@ public sealed class ListingTemplatePageTests
         using var card=await browser.GetAsync(cardPath);
         var cardHtml=WebUtility.HtmlDecode(await card.Content.ReadAsStringAsync());
         var imagePath=$"/operations/listing-photos/draft/{draftId()}/{WorkspaceBackend.ListingSampleKey:D}";
+        Assert.Contains($"class=\"listing-editor-cover\" src=\"{imagePath}\"",reopenedHtml);
         Assert.Contains(imagePath,cardHtml);
         Assert.Contains("基础引荐费 · ¥100",cardHtml);
         Assert.DoesNotContain("成交佣金 · ¥900",cardHtml);

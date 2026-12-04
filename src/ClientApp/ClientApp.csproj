@@ -104,6 +104,12 @@
   <PropertyGroup Condition="'$(Configuration)' == 'Debug' and '$(EshopAuthInputPreview)' == 'true'">
     <DefineConstants>$(DefineConstants);ESHOP_AUTH_INPUT_PREVIEW</DefineConstants>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug' and '$(EshopListingAcceptance)' == 'true'">
+    <DefineConstants>$(DefineConstants);ESHOP_LISTING_ACCEPTANCE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Debug' and '$(EshopListingAcceptance)' == 'true'">
+    <Compile Include="../../tests/Shop.FunctionalTests/NativeListingAcceptance.cs" Link="Views/Development/NativeListingAcceptance.cs" />
+  </ItemGroup>
 
   <ItemGroup Condition="'$(Configuration)' == 'Debug' and $(TargetFramework.Contains('-windows')) and '$(EshopPosFocusPreview)' == 'true'">
     <RuntimeHostConfigurationOption Include="eShop.PosFocusPreview" Value="true" />

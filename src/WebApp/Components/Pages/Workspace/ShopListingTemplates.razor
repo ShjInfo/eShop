@@ -38,6 +38,16 @@
         {
             <section class="workspace-panel listing-template-editor">
                 <h2>@selected.Name @if(DraftKey is not null){<span class="workspace-muted"> · 草稿</span>}</h2>
+                @if(DraftKey is {} coverDraft)
+                {
+                    @if(primaryCover is not null)
+                    {
+                        <a href="@ExtrasUrl("gallery")" aria-label="编辑草稿主图">
+                            <img class="listing-editor-cover" src="@primaryCover" alt="草稿主图" />
+                        </a>
+                    }
+                    else if(coverRead){<p class="workspace-muted">主图待设置</p>}
+                }
                 @if(selected.DraftOnly)
                 {
                     <p class="listing-draft-status">@(selected.Agreement is null?"仅供准备商品草稿，暂未开放线上下单。":"仅供准备服务约定，暂未开放线上办理。")</p>
@@ -161,6 +171,8 @@
     private long revision;
     private Dictionary<string,string> fields=new(StringComparer.Ordinal);
     private string[] missing=[];
+    private string? primaryCover;
+    private bool coverRead;
 
     private RenderFragment AgreementFields(string label,string[] keys)=>@<fieldset class="listing-agreement-section">
         <legend>@label</legend>
@@ -219,6 +231,17 @@
                 revision=draft.Revision;
                 fields=draft.Fields;
                 missing=draft.MissingFields;
+                try
+                {
+                    var gallery=await Store.ListingGalleryAsync(shop.Id,"draft",key.ToString("D"));
+                    if(gallery.Images.SingleOrDefault(image=>image.IsPrimary) is {} cover)
+                        primaryCover=WebListingExtras.ImageUrl("draft",key.ToString("D"),cover.ImageKey);
+                    coverRead=true;
+                }
+                catch(Exception e)when(e is WebWorkspaceException or HttpRequestException or TaskCanceledException)
+                {
+                    coverRead=false;
+                }
             }
             else if(TemplateCode is not null)
             {
