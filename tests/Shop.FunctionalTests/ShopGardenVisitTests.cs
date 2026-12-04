@@ -17,9 +17,12 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     public Task S24ListingTrialChecksOutAndRefundsLockedSharesOnThreePlatforms()=>VerifyTradeAsync("S24",0,listingTrial:true);
 
+    [TestMethod]
+    public Task GardenVisitsS24DisputeHoldsUnusedSharesPastExpiryAndRefundsOnce() => VerifyTradeAsync("S24",0,gardenDispute:true);
+
     private async Task VerifyGardenVisitsAsync(HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial,bool gardenDispute)
     {
         const string root="/api/hosted-shops/1";
         const string listing=root+"/api/listing-templates";
@@ -96,7 +99,7 @@ public sealed partial class ShopOperationsRouteTests
             if(!string.IsNullOrWhiteSpace(artifacts))
             {
                 Directory.CreateDirectory(artifacts);
-                var name=listingTrial?platform+"-processing.json":"S24-transaction.json";
+                var name=gardenDispute?"S24-dispute.json":listingTrial?platform+"-processing.json":"S24-transaction.json";
                 await SaveAsync(Path.Combine(artifacts,name),receipt);
             }
         }
@@ -200,8 +203,53 @@ public sealed partial class ShopOperationsRouteTests
                 WHERE o.ShopOrderKey=@orderKey AND p.Status='Applied'
                 """,new{orderKey});
             await VerifyGatewayRefundAsync(gateway,paymentKey,orderKey,0m);
-            clock.Set(due.AddSeconds(1));
-            var results=await Task.WhenAll(Read(HttpMethod.Post,orderPath+"/settle",buyer),Read(HttpMethod.Post,orderPath+"/settle",buyer));
+            var settlePath=orderPath+"/settle";
+            var settlementActor=buyer;
+            object? decision=null;
+            object? disputeReceipt=null;
+            if(gardenDispute)
+            {
+                var reviewer=actors["reviewer"].Person;
+                Assert.AreEqual(3,new[]{buyer,Owner,reviewer}.Distinct().Count());
+                var disputePath=$"{root}/commerce/orders/{orderKey:D}/dispute";
+                var openAt=clock.GetUtcNow();
+                Assert.IsTrue(openAt<due);
+                var dispute=await Read(HttpMethod.Post,disputePath,buyer,new{reason="只完成并验收两次园艺养护，申请退回其余两次。"});
+                Assert.AreEqual("open",dispute.GetProperty("state").GetString());
+                var beforeExpiry=await ReadFrozenBalanceAsync();
+
+                clock.Set(due.AddSeconds(1));
+                await Expect(HttpMethod.Post,settlePath,buyer,HttpStatusCode.Conflict);
+                var pending=await Read(HttpMethod.Get,disputePath,buyer);
+                Assert.AreEqual(dispute.GetProperty("id").GetGuid(),pending.GetProperty("id").GetGuid());
+                Assert.AreEqual("open",pending.GetProperty("state").GetString());
+                var afterExpiry=await ReadFrozenBalanceAsync();
+
+                var reviewPath=$"{root}/api/occasion-review/{orderKey:D}/resolve";
+                var review=new{retain=new[]{lines[0].LineKey,changed.LineKey},reason="保留已验收两次，其余按成交分摊原路退款。"};
+                var buyerEvidence=new{requestId=Guid.NewGuid(),statement="只完成并验收原第 1、3 次，原第 2、4 次均未到访。"};
+                var merchantEvidence=new{requestId=Guid.NewGuid(),statement="核对档期与作业记录，原第 2、4 次没有到访或报告。"};
+                await Read(HttpMethod.Post,disputePath+"/evidence",buyer,buyerEvidence);
+                await Expect(HttpMethod.Post,reviewPath,reviewer,HttpStatusCode.Conflict,review);
+                await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey:D}/evidence",Owner,merchantEvidence);
+                var submitted=await Read(HttpMethod.Get,disputePath,buyer);
+                CollectionAssert.AreEquivalent(new[]{"buyer","merchant"},submitted.GetProperty("evidence").EnumerateArray()
+                    .Select(evidence=>evidence.GetProperty("party").GetString()).ToArray());
+                await Expect(HttpMethod.Post,reviewPath,buyer,HttpStatusCode.Forbidden,review);
+                await Expect(HttpMethod.Post,reviewPath,Owner,HttpStatusCode.Forbidden,review);
+                await Expect(HttpMethod.Post,reviewPath,reviewer,HttpStatusCode.Conflict,
+                    review with{retain=[..review.retain,lines[3].LineKey]});
+                await Expect(HttpMethod.Post,reviewPath,reviewer,HttpStatusCode.Conflict,review with{retain=[lines[0].LineKey]});
+                settlePath=reviewPath;
+                settlementActor=reviewer;
+                decision=review;
+                disputeReceipt=new{dispute,openAt,beforeExpiry,afterExpiry,expirySettlementStatus=(int)HttpStatusCode.Conflict,
+                    buyerEvidence,merchantEvidence,submitted,review,actors=new{buyer,merchant=Owner,reviewer}};
+            }
+            else
+                clock.Set(due.AddSeconds(1));
+
+            var results=await Task.WhenAll(SubmitSettlementAsync(),SubmitSettlementAsync());
             var refundKey=results[0].GetProperty("refundKey").GetGuid();
             foreach(var result in results)
             {
@@ -210,7 +258,23 @@ public sealed partial class ShopOperationsRouteTests
                 Assert.AreEqual(refundable,result.GetProperty("approvedRefund").GetDecimal());
             }
             await wait(async()=>await db.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM dbo.OccasionRefund WHERE RefundKey=@refundKey AND AppliedAt IS NOT NULL)",new{refundKey}));
-            Assert.AreEqual(refundKey,(await Read(HttpMethod.Post,orderPath+"/settle",buyer)).GetProperty("refundKey").GetGuid());
+            var retried=await SubmitSettlementAsync();
+            Assert.AreEqual(refundKey,retried.GetProperty("refundKey").GetGuid());
+            JsonElement[]? refundConfirmations=null;
+            if(gardenDispute)
+            {
+                var confirmPath=$"{root}/api/order-dispute-review/{orderKey:D}/refund";
+                refundConfirmations=
+                [
+                    await Read(HttpMethod.Post,confirmPath,settlementActor,new{refundKey}),
+                    await Read(HttpMethod.Post,confirmPath,settlementActor,new{refundKey})
+                ];
+                foreach(var confirmation in refundConfirmations)
+                {
+                    Assert.AreEqual("closed",confirmation.GetProperty("state").GetString());
+                    Assert.AreEqual(refundKey,confirmation.GetProperty("refundKey").GetGuid());
+                }
+            }
             var funds=await db.QuerySingleAsync<ServiceTestPayment>("""
                 SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
                     coalesce((SELECT sum(Amount) FROM dbo.AccountsReceivable WHERE ShopOrderId=o.Id),0) AS Earned,
@@ -228,7 +292,22 @@ public sealed partial class ShopOperationsRouteTests
                 """,new{orderKey});
             Assert.AreEqual(1,refundCount);
             return new{category="S24",draftKey,quoteKey,orderKey,originalSchedule=lines,allocations,change=decided,accepted=new[]{first,third},
-                unused,deadline=due,funds,refundCount};
+                unused,deadline=due,disputeReceipt,settlementAttempts=results.Append(retried),refundConfirmations,funds,refundCount};
+
+            Task<JsonElement> SubmitSettlementAsync() => Read(HttpMethod.Post,settlePath,settlementActor,decision);
+
+            async Task<object> ReadFrozenBalanceAsync()
+            {
+                var balance=await db.QuerySingleAsync<GardenHeldFunds>("""
+                    SELECT o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Held,o.RefundedAmount AS Refunded,
+                        (SELECT coalesce(sum(Amount),0) FROM dbo.AccountsReceivable WHERE ShopOrderId=o.Id) AS Recognized,
+                        (SELECT count(*)::int FROM dbo.OccasionRefund WHERE OrderId=o.Id) AS RefundRequests
+                    FROM dbo.ShopOrder o WHERE o.ShopOrderKey=@orderKey
+                    """,new{orderKey});
+                Assert.AreEqual(new GardenHeldFunds(total,refundable,0m,earned,0),balance);
+                await VerifyGatewayRefundAsync(gateway,paymentKey,orderKey,0m);
+                return new{asOf=clock.GetUtcNow(),balance,channelRefunded=0m};
+            }
 
             async Task<object> CompleteVisit(Guid lineKey,DateTimeOffset slot)
             {
@@ -279,4 +358,5 @@ public sealed partial class ShopOperationsRouteTests
     private sealed record GardenPlan(Guid QuoteKey,GardenSlot[] Slots,DateTimeOffset RescheduledStart);
     private sealed record GardenOrder(GardenPlan Plan,Guid OrderKey);
     private sealed record GardenAllocation(Guid LineKey,decimal Amount);
+    private sealed record GardenHeldFunds(decimal Paid,decimal Held,decimal Refunded,decimal Recognized,int RefundRequests);
 }
