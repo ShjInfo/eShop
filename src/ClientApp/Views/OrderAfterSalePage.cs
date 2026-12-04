@@ -71,6 +71,9 @@ public sealed class OrderAfterSalePage : ContentPage
         panel.Add(BusinessPageTypography.Section(view.Status,"after-sale-status"));
         var paymentLabel=view.Category=="S26"?"月度基础费实付":"实付";
         panel.Add(BusinessPageTypography.Body($"{paymentLabel} ¥{view.Paid:F2} · 冻结金额 ¥{view.Frozen:F2}","after-sale-funds"));
+        if(view.CleaningSupplementPaid>0m)
+            panel.Add(BusinessPageTypography.Body($"基础清洗实付 ¥{view.Paid-view.CleaningSupplementPaid:F2} · 加项另付 ¥{view.CleaningSupplementPaid:F2}",
+                "after-sale-cleaning-payments"));
         if (view.ExpiredGardenDispute)
             panel.Add(BusinessPageTypography.Body("套餐已到期，争议款仍冻结，等待独立复核。","after-sale-expired-hold"));
         if (view.DelegationReceiptStatus is { } receiptStatus)
@@ -88,12 +91,16 @@ public sealed class OrderAfterSalePage : ContentPage
         if (view.Decision is not null) panel.Add(BusinessPageTypography.Body($"复核结论 {view.Decision}"));
         if (view.FoodHandoff is { } handoff)
         {
-            panel.Add(BusinessPageTypography.Section("汤面包装与拒收"));
+            panel.Add(BusinessPageTypography.Section(handoff.Heading));
             panel.Add(BusinessPageTypography.Body(handoff.PackagingRecord,"after-sale-packaging"));
+            if (handoff.PiecesRecord is { } pieces) panel.Add(BusinessPageTypography.Body(pieces,"after-sale-pieces"));
             if (handoff.RefusalRecord is { } refusal) panel.Add(BusinessPageTypography.Body(refusal,"after-sale-refused"));
             if (handoff.RefusalKey.HasValue && role==OrderAfterSaleRole.Buyer)
                 panel.Add(ActionButton(view.CaseId.HasValue?"确认拒收":"拒收并发起争议","after-sale-refuse",
                     ct=>ApplyAsync(OrderAfterSaleAction.Refuse,null,Guid.Empty,ct)));
+            if (handoff.ShortPickupKey.HasValue && role==OrderAfterSaleRole.Buyer)
+                panel.Add(ActionButton(handoff.ShortPickupLabel,"after-sale-short-pickup",
+                    ct=>ApplyAsync(OrderAfterSaleAction.ConfirmShortPickup,null,Guid.Empty,ct)));
         }
         if (view.CanOpen)
         {
@@ -124,11 +131,12 @@ public sealed class OrderAfterSalePage : ContentPage
             }
         }
         if (role==OrderAfterSaleRole.Reviewer) AddReview(view);
-        else if (view.Category is "G08" or "G09" or "S19" or "S22" or "S24" or "S26")
+        else if (view.Category is "G08" or "G09" or "G11" or "S19" or "S22" or "S24" or "S26")
         {
             panel.Add(BusinessPageTypography.Section(view.Category switch
             {
-                "G08"=>"逐盘自取与成交分摊", "G09"=>"套餐各项自取与成交分摊", "S19"=>"清洗计量与成交分摊", "S22"=>"分批转写与成交分摊",
+                "G08"=>"逐盘自取与成交分摊", "G09"=>"套餐各项自取与成交分摊", "G11"=>"逐件自取与成交分摊",
+                "S19"=>"清洗计量与成交分摊", "S22"=>"分批转写与成交分摊",
                 "S26"=>"巡检记录与基础费分摊", _=>"四次养护与成交分摊"
             }));
             foreach (var line in view.Lines)
@@ -209,8 +217,10 @@ public sealed class OrderAfterSalePage : ContentPage
     private async Task ApplyAsync(OrderAfterSaleAction action,string? text,Guid request,CancellationToken ct,
         Guid? attachment=null,Guid[]? retain=null,Guid[]? checkedPhotos=null,Guid? refund=null)
     {
+        var handoff=Current?.FoodHandoff;
+        var key=action==OrderAfterSaleAction.ConfirmShortPickup?handoff?.ShortPickupKey:handoff?.RefusalKey;
         var command=OrderAfterSale.Command(shop,order,role,action,text,request,attachment,retain,checkedPhotos,refund,Current?.Category,
-            Current?.FoodHandoff?.RefusalKey);
+            key,handoff?.OfferedPieces);
         await send(command.Path,command.Body,ct);
         await RefreshAsync(ct);
     }

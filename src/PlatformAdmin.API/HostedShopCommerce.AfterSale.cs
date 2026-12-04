@@ -34,6 +34,7 @@ public sealed partial class HostedShopCommerce
             """, new { order.Id, order.QuoteKey }, tx, cancellationToken: ct));
         if (funds.IsSupplement) throw OccasionMissing();
         var cleaning=order.Category=="S19";
+        var cleaningSupplementPaid=0m;
         bool? delegationReceipt = order.Category=="S20" ? await HasDelegationSettlementReceiptAsync(db,tx,order,ct) : null;
         if (delegationReceipt.HasValue || cleaning)
         {
@@ -44,6 +45,7 @@ public sealed partial class HostedShopCommerce
                 WHERE l.OrderId=@Id
                 """,new{order.Id},tx,cancellationToken:ct));
             funds=funds with { Paid=funds.Paid+extras.Paid,Prepaid=funds.Prepaid+extras.Prepaid };
+            if(cleaning) cleaningSupplementPaid=extras.Paid;
         }
         var refunds = dispute?.ApprovedRefund is >0
             ? (await db.QueryAsync<AfterSaleRefundRow>(new CommandDefinition("""
@@ -63,13 +65,15 @@ public sealed partial class HostedShopCommerce
         if (custody is { HasIntakePhoto: true, IntakeKey: { } intake }) photos.Add(new(intake, "接管原状照片"));
         if (custody is { HasReturnPhoto: true, ReturnKey: { } returned }) photos.Add(new(returned, "归还照片"));
         var lines = Array.Empty<AfterSaleLine>();
-        var pickup=order.Category is "G08" or "G09";
-        var noodle=order.Category=="G10" ? await ReadHotDishCoreAsync(db,tx,order.Id,ct) : null;
+        var pickup=order.Category is "G08" or "G09" or "G10" or "G11";
+        var dumpling=order.Category=="G11";
+        var handoff=order.Category is "G10" or "G11" ? await ReadHotDishCoreAsync(db,tx,order.Id,ct) : null;
         var inspection=order.Category=="S23";
         var garden=order.Category=="S24";
         var scheduledVisits=garden || order.Category=="S26";
         AfterSaleFoodHandoff? foodHandoff=null;
-        if (role == OrderAfterSaleRole.Reviewer || scheduledVisits || cleaning || pickup || noodle is not null)
+        var verifiedFoodDispute=false;
+        if (role == OrderAfterSaleRole.Reviewer || scheduledVisits || cleaning || pickup)
         {
             if (inspection) photos.AddRange(await ReadInspectionReviewPhotosAsync(db,tx,order.Id,ct));
             var posted = boarding ? await ReadPostedBoardingItemsAsync(db, tx, order.Id, ct) : [];
@@ -81,15 +85,27 @@ public sealed partial class HostedShopCommerce
                 """,new{order.QuoteKey},tx,cancellationToken:ct))).ToArray() : [];
             var originalLines=await ReadOccasionOrderLinesAsync(db,tx,order.Id,ct);
             IEnumerable<OccasionOrderLine> orderLines=originalLines;
-            if(noodle is { OrderedPackaging:{ } ordered })
+            var ordered=dumpling?handoff?.OrderedServing:handoff?.OrderedPackaging;
+            var actual=dumpling?handoff?.ActualServing:handoff?.ActualPackaging;
+            if(handoff is not null && ordered is not null)
             {
-                var canRefuse=role==OrderAfterSaleRole.Buyer && order.State=="Open" && funds.Paid>0 &&
-                    (dispute is null or {Decision:null}) && now.UtcDateTime>=originalLines[0].StartsAt &&
-                    noodle is { RefusedAt:null,PickedUpAt:null,ActualPackaging:{ } actual } && actual!=ordered;
-                foodHandoff=new(ordered,noodle.ActualPackaging,noodle.RefusedAt,canRefuse?noodle.ReadyKey:null);
+                var canConfirm=role==OrderAfterSaleRole.Buyer && order.State=="Open" && funds.Paid>0 &&
+                    (dispute is null or {Decision:null}) && originalLines.Length>0 && now.UtcDateTime>=originalLines[0].StartsAt &&
+                    handoff is { RefusedAt:null,PickedUpAt:null } && actual is not null;
+                var canRefuse=canConfirm && actual!=ordered;
+                var canConfirmShort=canConfirm && dispute is null && actual==ordered && now.UtcDateTime<order.DueAt &&
+                    handoff.OfferedPieces is >0 && handoff.OfferedPieces<handoff.DumplingPieces;
+                foodHandoff=new(ordered,actual,handoff.RefusedAt,canRefuse?handoff.ReadyKey:null,
+                    handoff.DumplingPieces,handoff.OfferedPieces,dumpling?handoff.PickedUpQuantity:null,canConfirmShort?handoff.ReadyKey:null);
+                verifiedFoodDispute=dumpling
+                    ? originalLines.Any(line=>line.Kind=="DumplingTail") && (handoff.RefusedAt.HasValue ||
+                        handoff.PickedUpAt.HasValue && handoff.OfferedPieces<handoff.DumplingPieces)
+                    : handoff.RefusedAt.HasValue;
             }
             if(order.Category=="G09")
                 orderLines=orderLines.OrderBy(line=>line.Kind switch { "RiceMain"=>0,"RiceStaple"=>1,"RiceSide"=>2,_=>3 });
+            if(dumpling)
+                orderLines=orderLines.OrderBy(line=>line.Kind=="DumplingTail");
             lines = orderLines.Select(line => new AfterSaleLine(line.LineKey,
                 scheduledVisits ? $"第 {Array.IndexOf(originalVisits,line.LineKey)+1} 次{(garden ? "养护" : "巡检")}" :
                     line.Kind=="RiceMeal" ? "整套米饭套餐" : line.CurrentTerms.Split('\n',2)[0],
@@ -98,7 +114,9 @@ public sealed partial class HostedShopCommerce
                 boarding ? posted.Contains(line.OrderItemId) : line.AcceptedAt.HasValue,
                 inspection || scheduledVisits || cleaning || pickup ? line.AcceptedAt : null,
                 inspection || scheduledVisits || cleaning || pickup ? line.ProofKey : null,
-                scheduledVisits ? line.StartsAt : null,Measurement:cleaning ? CleaningMeasurement(line) : null,IsPickup:pickup||noodle is not null)).ToArray();
+                scheduledVisits ? line.StartsAt : null,Measurement:cleaning ? CleaningMeasurement(line) :
+                    dumpling && line.Kind is ("DumplingPieces" or "DumplingTail") ? new(line.Units,line.UnitsDelivered??0,"个") : null,
+                IsPickup:pickup)).ToArray();
             if (scheduledVisits)
             {
                 var byKey=lines.ToDictionary(line=>line.Key);
@@ -108,19 +126,20 @@ public sealed partial class HostedShopCommerce
                 lines=lines.OrderBy(line=>line.Label.Length).ThenBy(line=>line.Label,StringComparer.Ordinal).ToArray();
         }
         await tx.CommitAsync(ct);
-        DateTimeOffset? reviewNotBefore = !boarding && foodHandoff?.RefusedAt is null && role==OrderAfterSaleRole.Reviewer && dispute is { Decision: null }
+        DateTimeOffset? reviewNotBefore = !boarding && !verifiedFoodDispute && role==OrderAfterSaleRole.Reviewer && dispute is { Decision: null }
             && funds.Prepaid>0 && now.UtcDateTime<order.DueAt ? order.DueAt : null;
         var canReview = role == OrderAfterSaleRole.Reviewer && dispute is { Decision: null }
             && (!boarding || custody?.ReturnConfirmedAt is not null) && reviewNotBefore is null
             && dispute.Evidence.Any(item => item.Party == "buyer") && dispute.Evidence.Any(item => item.Party == "merchant");
         return new(key, order.Category, funds.OrderNumber, funds.Paid, dispute is null or { State: "closed" } ? 0 : funds.Prepaid,
             dispute?.Id, dispute?.Reason, dispute?.Decision, dispute?.ApprovedRefund, refundKey, refundedAt,
-            dispute?.State == "closed", role == OrderAfterSaleRole.Buyer && dispute is null && funds.Paid > 0 && order.State == "Open" && foodHandoff?.RefusalKey is null,
+            dispute?.State == "closed", role == OrderAfterSaleRole.Buyer && dispute is null && funds.Paid > 0 && order.State == "Open" &&
+                foodHandoff is null or {RefusalKey:null,ShortPickupKey:null},
             canReview, role == OrderAfterSaleRole.Reviewer && refundedAt.HasValue && dispute?.State == "awaiting-refund",
             boarding && funds.BoardingPhotoRequired || inspection && photos.Count>0, dispute?.Evidence.Select(item => new AfterSaleEvidence(item.Party, item.Statement,
                 item.CreatedOnUtc, item.PhotoTransferKey)).ToArray() ?? [], photos.ToArray(), lines, reviewNotBefore, delegationReceipt,
             refunds.Select(row=>new AfterSaleRefundReceipt(row.RefundKey,row.Amount,row.AppliedAt)).ToArray(),
-            garden && dispute is { Decision: null } && funds.Prepaid>0 && now.UtcDateTime>=order.DueAt,foodHandoff);
+            garden && dispute is { Decision: null } && funds.Prepaid>0 && now.UtcDateTime>=order.DueAt,foodHandoff,cleaningSupplementPaid);
     }
 
     private static AfterSaleMeasurement CleaningMeasurement(OccasionOrderLine line)

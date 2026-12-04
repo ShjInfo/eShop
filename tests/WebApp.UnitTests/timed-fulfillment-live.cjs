@@ -12,8 +12,8 @@ async function run() {
     await fs.mkdir(folder, { recursive: true });
     try {
         const buyer = await session('customer');
-        const worker = await session(['G08','G09','G10','S19','S27','S22','S23','S24','S26'].includes(order.code) ? 'merchant' : 'careworker');
-        if (['G08','G09','G10','S19','S20','S22','S23','S24','S26'].includes(order.code)) {
+        const worker = await session(['G08','G09','G10','G11','S19','S27','S22','S23','S24','S26'].includes(order.code) ? 'merchant' : 'careworker');
+        if (['G08','G09','G10','G11','S19','S20','S22','S23','S24','S26'].includes(order.code)) {
             await walkAfterSale();
             return;
         }
@@ -108,8 +108,12 @@ async function run() {
         async function walkAfterSale() {
             const foodPickup=['G08','G09'].includes(order.code);
             const noodle=order.code==='G10';
+            const dumpling=order.code==='G11';
+            const shortDumplings=dumpling&&timed.shortDumplings;
+            const counterHandoff=noodle||dumpling;
             const cleaning=order.code==='S19';
             const squareMeters=cleaning&&timed.unit==='平方米';
+            const perUnit=cleaning&&timed.unit==='台';
             const care=order.code==='S21';
             const delegation=order.code==='S20';
             const transcript=order.code==='S22';
@@ -117,8 +121,8 @@ async function run() {
             const garden=order.code==='S24';
             const maintenance=order.code==='S26';
             const showLines=garden||maintenance||transcript||cleaning||foodPickup;
-            const timedReview=care||delegation||inspection||showLines||noodle;
-            const amount=cleaning?timed.amount.toFixed(2):
+            const timedReview=care||delegation||inspection||showLines||counterHandoff;
+            const amount=dumpling?(shortDumplings?'5.05':'19.99'):cleaning?timed.amount.toFixed(2):
                 {G08:'18.00',G09:'4.00',G10:'26.00',S20:'100.00',S21:'45.00',S22:'25.00',S23:'60.00',S24:'200.01',S26:'90.00',S27:'160.02'}[order.code];
             let expiredFreeze;
             let expiredSettlementStatus;
@@ -127,6 +131,7 @@ async function run() {
             let repeatedRefusalCase;
             let blockedSettlementDuringDispute;
             let blockedDecisionBeforeBothEvidence;
+            let blockedUnearnedDecision;
             if(timedReview){
                 if(care) await setTime(timed.missedAt);
                 const orderUrl=new URL(`/user/orders/1/${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href;
@@ -175,23 +180,25 @@ async function run() {
             }
             const opening={G08:'两盘番茄炒蛋只自取了第一盘，申请退回第二盘的实付。',
                 G09:'套餐只收到卤鸡和米饭，少一份配菜，申请退回配菜的实付。',
-                S19:squareMeters?'成交 8 平方米，只验收 6 平方米，申请退回未清洗的 2 平方米。':'厨房和储物间已验收，走廊未清洗，申请退回该区域费用。',
+                S19:perUnit?'厨房 A 已验收，厨房 B 未清洗，申请退回该台费用。':squareMeters?'成交 8 平方米，只验收 6 平方米，申请退回未清洗的 2 平方米。':'厨房和储物间已验收，走廊未清洗，申请退回该区域费用。',
                 S20:'本单材料已交接，未完成递交，也没有受理回执。',S21:'首次到访已验收，第二次预约未到访。',
                 S22:'第一批转写已经验收，第二批两分钟未交付。',
                 S23:'入口灯箱已验收，收银展示架漏检。',S24:'只完成并验收第 1、3 次养护，申请退回第 2、4 次。',
                 S26:'月度首检已验收，第二次未巡检，申请退回该次基础费。',S27:'寄养两天已接回，请核对未使用两天的款项。'};
-            if(noodle){
-                await assertPackaging(buyer,false);
+            if(counterHandoff){
+                await assertCounterHandoff(buyer,false);
                 await shot(buyer,'04-missing.png');
-                await submit(buyer,'Refuse');
-                await assertPackaging(buyer,true);
+                await submit(buyer,shortDumplings?'ConfirmShortPickup':'Refuse');
+                await assertCounterHandoff(buyer,true);
                 refusalFreeze=Number((await buyer.locator('#after-sale-frozen').innerText()).slice(1));
                 const orderPath=`/api/hosted-shops/1/commerce/occasion-orders/${order.normal}`;
-                const repeated=await fixturePost(`${orderPath}/hot-dish/refuse`,timed.buyerToken,{key:timed.ready});
-                assert.equal(repeated.status,200);
-                repeatedRefusalCase=(await repeated.json()).id;
-                blockedPickupDuringDispute=(await fixturePost(`${orderPath}/hot-dish/pickup`,timed.buyerToken,
-                    {key:timed.ready,lineKey:timed.line})).status;
+                if(!shortDumplings){
+                    const repeated=await fixturePost(`${orderPath}/hot-dish/refuse`,timed.buyerToken,{key:timed.ready});
+                    assert.equal(repeated.status,200);
+                    repeatedRefusalCase=(await repeated.json()).id;
+                }
+                const pickup=dumpling?{key:timed.ready,pieces:shortDumplings?9:12}:{key:timed.ready,lineKey:timed.line};
+                blockedPickupDuringDispute=(await fixturePost(`${orderPath}/hot-dish/pickup`,timed.buyerToken,pickup)).status;
                 blockedSettlementDuringDispute=(await fixturePost(`${orderPath}/settle`,timed.buyerToken)).status;
                 assert.equal(blockedPickupDuringDispute,409);
                 assert.equal(blockedSettlementDuringDispute,409);
@@ -214,7 +221,8 @@ async function run() {
             const buyerEvidence={G08:'核对本单自取凭据，只收到第一盘番茄炒蛋。',
                 G09:'自取时核对包装，只收到卤鸡和米饭，没有配菜。',
                 G10:'订单约定汤面分装，柜台给的是汤面同装，我没有接收。',
-                S19:squareMeters?'核对验收记录，实际完成 6 平方米，另 2 平方米未做。':'已验收厨房和储物间，走廊没有交付凭据。',
+                G11:shortDumplings?'柜台点数实取九个，缺三个。':'订单约定热食，柜台提供冷食，我没有接收。',
+                S19:perUnit?'客户已验收厨房 A 的清洗及另付加项，厨房 B 漏洗。':squareMeters?'核对验收记录，实际完成 6 平方米，另 2 平方米未做。':'已验收厨房和储物间，走廊没有交付凭据。',
                 S20:'客户已确认材料交接，未收到递交回执。',S21:'客户提交首次验收记录，第二次没有签到或履约回执。',
                 S22:'客户确认首批第 2 版，第二批没有收到书面转写。',
                 S23:'已核对入口灯箱照片和报告，收银展示架没有巡检记录。',S24:'第 1、3 次已经验收，第 2、4 次均未到访。',
@@ -223,15 +231,15 @@ async function run() {
             await shot(buyer,'06-buyer-evidence.png');
             const reviewer=await session('reviewer');
             const reviewUrl=new URL(`/user/after-sales/find/reviewer?shop=1&order=${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href;
-            if(noodle){
+            if(counterHandoff){
                 assert.equal((await reviewer.goto(reviewUrl)).status(),200);
-                await assertPackaging(reviewer,true);
+                await assertCounterHandoff(reviewer,true);
                 assert.equal(await reviewer.locator('#after-sale-frozen').innerText(),`¥${amount}`);
                 assert.equal(await reviewer.locator('[data-evidence-party]').count(),1);
                 assert.equal(await reviewer.locator('button[value="Resolve"]').count(),0);
                 blockedDecisionBeforeBothEvidence=(await fixturePost(
                     `/api/hosted-shops/1/api/occasion-review/${order.normal}/resolve`,timed.reviewerToken,
-                    {retain:[],reason:'验证仅客户举证时不能裁定',checkedTransfers:[]})).status;
+                    {retain:shortDumplings?[timed.line]:[],reason:'验证仅客户举证时不能裁定',checkedTransfers:[]})).status;
                 assert.equal(blockedDecisionBeforeBothEvidence,409);
                 await shot(reviewer,'08-reviewer-held.png');
             }
@@ -244,7 +252,8 @@ async function run() {
             const merchantEvidence={G08:'核对柜台交接，第二盘没有客户自取凭据。',
                 G09:'核对本单柜台交接，配菜未交付，也没有自取凭据。',
                 G10:'柜台记录实际为汤面同装，客户已拒收。',
-                S19:squareMeters?'核对作业报告，2 平方米未清洗。':'核对作业报告，走廊未清洗。',
+                G11:shortDumplings?'交接记录登记热食九个。':'现场实际登记冷食，客户已拒收。',
+                S19:perUnit?'商家核对作业记录，厨房 B 未清洗。':squareMeters?'核对作业报告，2 平方米未清洗。':'核对作业报告，走廊未清洗。',
                 S20:'核对委托交接后确认未完成递交，未上传受理回执。',S21:'商家核对到访记录，确认第二次未派员到访。',
                 S22:'商家核对版本记录，第二批尚未提交。',
                 S23:'入口灯箱已巡检并验收，收银展示架未上传报告和点位照片。',S24:'核对档期及作业记录，第 2、4 次没有到访或报告。',
@@ -258,11 +267,19 @@ async function run() {
             const photos=reviewer.locator('img[data-after-sale-photo]');
             assert.equal(await photos.count(),inspection?1:timedReview?0:2);
             assert.equal(await reviewer.locator('#after-sale-frozen').innerText(),`¥${amount}`);
-            if(noodle){
-                await assertPackaging(reviewer,true);
+            if(counterHandoff){
+                await assertCounterHandoff(reviewer,true);
                 assert.equal(await reviewer.locator('[data-evidence-party]').count(),2);
                 assert.equal(await reviewer.locator('button[value="Resolve"]').count(),1);
-                assert.equal(await reviewer.locator('input[name="retain"][type="hidden"],input[name="retain"][type="checkbox"]:enabled').count(),0);
+                assert.equal(await reviewer.locator('input[name="retain"][type="checkbox"]:enabled').count(),0);
+                const retained=await reviewer.locator('input[name="retain"][type="hidden"]').evaluateAll(inputs=>inputs.map(input=>input.value));
+                assert.deepEqual(retained,shortDumplings?[timed.line]:[]);
+                if(shortDumplings){
+                    blockedUnearnedDecision=(await fixturePost(
+                        `/api/hosted-shops/1/api/occasion-review/${order.normal}/resolve`,timed.reviewerToken,
+                        {retain:[timed.line,timed.tail],reason:'验证禁止结算未交付的尾件',checkedTransfers:[]})).status;
+                    assert.equal(blockedUnearnedDecision,409);
+                }
                 await shot(reviewer,'08b-reviewer-eligible.png');
             } else if(timedReview){
                 assert.equal(await reviewer.locator('button[value="Resolve"]').count(),0);
@@ -345,7 +362,8 @@ async function run() {
             const advice={G08:'保留已自取的第一盘，未交付的第二盘按成交分摊原路退 18 元。',
                 G09:'保留已自取的卤鸡和米饭，未交付的配菜按成交分摊原路退 4 元。',
                 G10:'核对分装约定、同装记录和客户拒收，原路退 26 元。',
-                S19:squareMeters?'核对清洗计量及验收凭据，未完成的 2 平方米按原成交分摊退 37 元。':'保留已验收的厨房和储物间，走廊按成交明细原路退 90 元。',
+                G11:shortDumplings?'实取九个，缺三个按原成交分摊及尾差原路退 5.05 元。':'核对热食约定、冷食记录和客户拒收，原路退 19.99 元。',
+                S19:perUnit?'保留厨房 A 及已验收的加项，漏洗厨房 B 按基础费原路退 160 元。':squareMeters?'核对清洗计量及验收凭据，未完成的 2 平方米按原成交分摊退 37 元。':'保留已验收的厨房和储物间，走廊按成交明细原路退 90 元。',
                 S20:'核对双方举证，本单未递交且缺回执，原路退回100元。',S21:'核对双方凭据与本单到访，首次已验收，第二次按成交分摊原路退45元。',
                 S22:'保留已验收的第一批，漏转两分钟按原成交分摊原路退 25 元。',
                 S23:'已核对入口灯箱照片及客户验收，保留该点位，漏检点位按成交分摊原路退60元。',
@@ -375,11 +393,11 @@ async function run() {
                     ...(delegation?{missingReceipt:true,workerAccessDuringDispute:404}: {}),
                     ...(inspection?{reviewedPhoto:timed.photoKey,reviewedAcceptance:timed.proofKey}: {}),
                     ...(showLines?{expiredFreeze,expiredSettlementStatus}: {}),
-                    ...(foodPickup||noodle?{blockedPickupDuringDispute}: {}),
-                    ...(noodle?{refusalFreeze,repeatedRefusalCase,blockedSettlementDuringDispute,blockedDecisionBeforeBothEvidence}: {})
+                    ...(foodPickup||counterHandoff?{blockedPickupDuringDispute}: {}),
+                    ...(counterHandoff?{refusalFreeze,repeatedRefusalCase,blockedSettlementDuringDispute,blockedDecisionBeforeBothEvidence,blockedUnearnedDecision}: {})
                 },null,2));
             }
-            if(noodle) await assertPackaging(buyer,true);
+            if(counterHandoff) await assertCounterHandoff(buyer,true);
             await shot(buyer,'09-buyer-refunded.png');
 
             async function fixturePost(route,token,data){
@@ -388,10 +406,22 @@ async function run() {
                     body:data===undefined?undefined:JSON.stringify(data)});
             }
 
-            async function assertPackaging(page,refused){
-                assert.match(await page.locator('#after-sale-packaging').innerText(),/成交约定 汤面分装.*柜台登记 汤面同装/);
-                assert.equal(await page.locator('#after-sale-refused').count(),refused?1:0);
-                assert.equal(await page.locator('button[value="Refuse"]').count(),refused?0:1);
+            async function assertCounterHandoff(page,confirmed){
+                const packaging=await page.locator('#after-sale-packaging').innerText();
+                assert.equal(packaging,noodle?'成交约定 汤面分装 · 柜台登记 汤面同装':
+                    `成交约定 热食 · 柜台登记 ${shortDumplings?'热食':'冷食'}`);
+                assert.equal(await page.locator('#after-sale-refused').count(),confirmed&&!shortDumplings?1:0);
+                assert.equal(await page.locator('button[value="Refuse"]').count(),!confirmed&&!shortDumplings?1:0);
+                if(!dumpling) return;
+                assert.equal(await page.locator('#after-sale-pieces').innerText(),
+                    `成交 12 个 · 柜台登记 ${shortDumplings?9:12} 个 · 已自取 ${confirmed&&shortDumplings?9:0} 个`);
+                assert.equal(await page.locator('button[value="ConfirmShortPickup"]').count(),!confirmed&&shortDumplings?1:0);
+                if(confirmed&&shortDumplings){
+                    const measured=page.locator(`[data-after-sale-measurement="${timed.line}"]`);
+                    assert.match(await measured.innerText(),/已自取 9 个 · 未自取 2 个（¥3.32）/);
+                    assert.match(await page.locator(`[data-after-sale-measurement="${timed.tail}"]`).innerText(),/未自取 1 个（¥1.73）/);
+                    assert.match(await page.locator(`[data-after-sale-acceptance="${timed.line}"]`).innerText(),/自取凭据/);
+                }
             }
 
             async function assertFoodPickup(page){
@@ -405,6 +435,10 @@ async function run() {
             }
 
             async function assertMeasurements(page){
+                if(perUnit){
+                    assert.equal(await page.locator('#after-sale-cleaning-base').innerText(),'¥320.00');
+                    assert.equal(await page.locator('#after-sale-cleaning-supplement').innerText(),'¥40.00');
+                }
                 for(const visit of timed.visits){
                     const measure=await page.locator(`[data-after-sale-measurement="${visit.key}"]`).innerText();
                     assert.ok(measure.includes(`成交 ${visit.ordered} ${visit.unit} · 已验收 ${visit.completed} ${visit.unit}`));
@@ -425,7 +459,7 @@ async function run() {
                     assert.equal(await page.locator('audio,[data-after-sale-photo]').count(),0);
                     return;
                 }
-                if(inspection||showLines||noodle) return;
+                if(inspection||showLines||counterHandoff) return;
                 const text=await page.locator('body').innerText();
                 if(delegation){
                     assert.ok(!text.includes(timed.marker));

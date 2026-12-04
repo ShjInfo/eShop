@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace eShop.StoreCommerce;
 
 public enum OrderAfterSaleRole { Buyer, Merchant, Reviewer }
-public enum OrderAfterSaleAction { Open, Evidence, Resolve, Close, Refuse }
+public enum OrderAfterSaleAction { Open, Evidence, Resolve, Close, Refuse, ConfirmShortPickup }
 public sealed record AfterSaleEvidence(string Party, string Statement, DateTimeOffset CreatedOnUtc, Guid? PhotoTransferKey);
 public sealed record AfterSalePhoto(Guid TransferKey, string Label, Guid? LineKey = null);
 public sealed record AfterSaleMeasurement(int Ordered, int Reported, string Unit);
@@ -19,13 +19,13 @@ public sealed record AfterSaleLine(Guid Key, string Label, decimal Allocation, b
             var accepted = Accepted ? quantity.Reported : 0;
             var outstanding = quantity.Ordered - accepted;
             var retained = decimal.Round(Allocation * accepted / quantity.Ordered, 2, MidpointRounding.AwayFromZero);
-            var record = $"成交 {quantity.Ordered} {quantity.Unit} · 已验收 {accepted} {quantity.Unit}";
+            var record = $"成交 {quantity.Ordered} {quantity.Unit} · {(IsPickup ? "已自取" : "已验收")} {accepted} {quantity.Unit}";
             if (!Accepted && quantity.Reported > 0) record += $" · 已提交 {quantity.Reported} {quantity.Unit}待验收";
-            if (outstanding > 0) record += $" · 未验收 {outstanding} {quantity.Unit}（¥{Allocation - retained:F2}）";
+            if (outstanding > 0) record += $" · {(IsPickup ? "未自取" : "未验收")} {outstanding} {quantity.Unit}（¥{Allocation - retained:F2}）";
             return record;
         }
     }
-    public string DeliveryStatus => IsPickup ? Accepted ? "已自取" : "未自取"
+    public string DeliveryStatus => IsPickup ? Accepted ? Measurement is { } pickup && pickup.Reported < pickup.Ordered ? "部分已自取" : "已自取" : "未自取"
         : Accepted ? Measurement is { } quantity && quantity.Reported < quantity.Ordered ? "部分已验收" : "已验收"
         : RevisionRequested ? "待返工" : CanRetain || DeliveryVersion.HasValue ? "待验收" : "未履约";
     public string? AcceptanceRecord => AcceptedAt is { } time && ProofKey is { } proof
@@ -35,9 +35,14 @@ public sealed record AfterSaleLine(Guid Key, string Label, decimal Allocation, b
         ? $"预约 {time.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间）" : null;
 }
 public sealed record AfterSaleRefundReceipt(Guid RefundKey, decimal Amount, DateTimeOffset? AppliedAt);
-public sealed record AfterSaleFoodHandoff(string OrderedPackaging, string? ActualPackaging, DateTimeOffset? RefusedAt, Guid? RefusalKey)
+public sealed record AfterSaleFoodHandoff(string OrderedPackaging, string? ActualPackaging, DateTimeOffset? RefusedAt, Guid? RefusalKey,
+    int? OrderedPieces = null, int? OfferedPieces = null, int? PickedUpPieces = null, Guid? ShortPickupKey = null)
 {
+    public string Heading => OrderedPieces.HasValue ? "出餐方式、件数与交接" : "汤面包装与拒收";
     public string PackagingRecord => $"成交约定 {OrderedPackaging} · 柜台登记 {ActualPackaging ?? "尚未登记"}";
+    public string? PiecesRecord => OrderedPieces is { } ordered
+        ? $"成交 {ordered} 个 · 柜台登记 {(OfferedPieces is { } offered ? $"{offered} 个" : "尚未登记")} · 已自取 {PickedUpPieces ?? 0} 个" : null;
+    public string ShortPickupLabel => $"确认实取 {OfferedPieces} 个并发起争议";
     public string? RefusalRecord => RefusedAt is { } time
         ? $"客户已拒收 · {time.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间）" : null;
 }
@@ -47,7 +52,7 @@ public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string O
     bool Closed, bool CanOpen, bool CanResolve, bool CanClose, bool RequiresPhotoReview,
     AfterSaleEvidence[] Evidence, AfterSalePhoto[] Photos, AfterSaleLine[] Lines, DateTimeOffset? ReviewNotBefore = null,
     bool? HasVerifiedDelegationReceipt = null, AfterSaleRefundReceipt[]? RefundReceipts = null,
-    bool ExpiredGardenDispute = false, AfterSaleFoodHandoff? FoodHandoff = null)
+    bool ExpiredGardenDispute = false, AfterSaleFoodHandoff? FoodHandoff = null, decimal CleaningSupplementPaid = 0m)
 {
     public string? DelegationReceiptStatus => HasVerifiedDelegationReceipt switch
     {
@@ -63,7 +68,7 @@ public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string O
 
 public static class OrderAfterSale
 {
-    public static bool Supports(string? category) => category is "G08" or "G09" or "G10" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27";
+    public static bool Supports(string? category) => category is "G08" or "G09" or "G10" or "G11" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27";
     public static string RolePath(OrderAfterSaleRole role) => role.ToString().ToLowerInvariant();
 
     private static string OrderPath(int shop, Guid order, OrderAfterSaleRole role) => role switch
@@ -86,7 +91,8 @@ public static class OrderAfterSale
 
     public static (string Path, JsonObject Body) Command(int shop, Guid order, OrderAfterSaleRole role,
         OrderAfterSaleAction action, string? text, Guid requestId, Guid? photo = null,
-        Guid[]? retain = null, Guid[]? checkedTransfers = null, Guid? refundKey = null, string? category = null, Guid? handoffKey = null)
+        Guid[]? retain = null, Guid[]? checkedTransfers = null, Guid? refundKey = null, string? category = null, Guid? handoffKey = null,
+        int? pieces = null)
     {
         var path = OrderPath(shop, order, role);
         return action switch
@@ -94,6 +100,9 @@ public static class OrderAfterSale
             OrderAfterSaleAction.Open when role == OrderAfterSaleRole.Buyer => (path, new() { ["reason"] = text }),
             OrderAfterSaleAction.Refuse when role == OrderAfterSaleRole.Buyer && handoffKey is { } handoff =>
                 ($"api/hosted-shops/{shop}/commerce/occasion-orders/{order:D}/hot-dish/refuse", new() { ["key"] = handoff.ToString("D") }),
+            OrderAfterSaleAction.ConfirmShortPickup when role == OrderAfterSaleRole.Buyer && handoffKey is { } pickup && pieces is > 0 =>
+                ($"api/hosted-shops/{shop}/commerce/occasion-orders/{order:D}/hot-dish/pickup",
+                    new() { ["key"] = pickup.ToString("D"), ["pieces"] = pieces.Value }),
             OrderAfterSaleAction.Evidence when role != OrderAfterSaleRole.Reviewer => ($"{path}/evidence",
                 new() { ["requestId"] = requestId, ["statement"] = text, ["photoTransferKey"] = photo?.ToString("D") }),
             OrderAfterSaleAction.Resolve when role == OrderAfterSaleRole.Reviewer && category == "S22" =>

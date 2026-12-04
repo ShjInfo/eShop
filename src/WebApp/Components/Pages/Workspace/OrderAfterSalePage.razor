@@ -20,6 +20,11 @@
             <p id="after-sale-status" role="status">@item.Status</p>
             <dl class="store-review">
                 <dt>@(item.Category == "S26" ? "月度基础费实付" : "实付")</dt><dd>¥@item.Paid.ToString("F2")</dd>
+                @if (item.CleaningSupplementPaid > 0m)
+                {
+                    <dt>基础清洗实付</dt><dd id="after-sale-cleaning-base">¥@((item.Paid - item.CleaningSupplementPaid).ToString("F2"))</dd>
+                    <dt>加项另付</dt><dd id="after-sale-cleaning-supplement">¥@item.CleaningSupplementPaid.ToString("F2")</dd>
+                }
                 <dt>冻结金额</dt><dd id="after-sale-frozen">¥@item.Frozen.ToString("F2")</dd>
                 @if (item.ApprovedRefund is { } amount && amount > 0)
                 {
@@ -43,8 +48,9 @@
         @if (item.FoodHandoff is { } handoff)
         {
             <section class="workspace-panel">
-                <h2>汤面包装与拒收</h2>
+                <h2>@handoff.Heading</h2>
                 <p id="after-sale-packaging">@handoff.PackagingRecord</p>
+                @if (handoff.PiecesRecord is { } piecesRecord) { <p id="after-sale-pieces">@piecesRecord</p> }
                 @if (handoff.RefusalRecord is { } refusal) { <p id="after-sale-refused">@refusal</p> }
                 @if (handoff.RefusalKey is { } key && side == OrderAfterSaleRole.Buyer)
                 {
@@ -53,6 +59,16 @@
                         <input type="hidden" name="request" value="@Guid.NewGuid()" />
                         <input type="hidden" name="handoff" value="@key" />
                         <button class="workspace-button primary" name="action" value="Refuse" type="submit">@(item.CaseId.HasValue ? "确认拒收" : "拒收并发起争议")</button>
+                    </form>
+                }
+                @if (handoff.ShortPickupKey is { } pickup && side == OrderAfterSaleRole.Buyer)
+                {
+                    <form method="post" action="@ActionUrl">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="request" value="@Guid.NewGuid()" />
+                        <input type="hidden" name="handoff" value="@pickup" />
+                        <input type="hidden" name="pieces" value="@handoff.OfferedPieces" />
+                        <button class="workspace-button primary" name="action" value="ConfirmShortPickup" type="submit">@handoff.ShortPickupLabel</button>
                     </form>
                 }
             </section>
@@ -100,10 +116,10 @@
                 }
             </section>
         }
-        @if (item.Category is ("G08" or "G09" or "S19" or "S22" or "S24" or "S26") && side != OrderAfterSaleRole.Reviewer)
+        @if (item.Category is ("G08" or "G09" or "G11" or "S19" or "S22" or "S24" or "S26") && side != OrderAfterSaleRole.Reviewer)
         {
             <section class="workspace-panel">
-                <h2>@(item.Category switch { "G08" => "逐盘自取与成交分摊", "G09" => "套餐各项自取与成交分摊", "S19" => "清洗计量与成交分摊", "S22" => "分批转写与成交分摊", "S26" => "巡检记录与基础费分摊", _ => "四次养护与成交分摊" })</h2>
+                <h2>@(item.Category switch { "G08" => "逐盘自取与成交分摊", "G09" => "套餐各项自取与成交分摊", "G11" => "逐件自取与成交分摊", "S19" => "清洗计量与成交分摊", "S22" => "分批转写与成交分摊", "S26" => "巡检记录与基础费分摊", _ => "四次养护与成交分摊" })</h2>
                 @foreach (var line in item.Lines)
                 {
                     <div data-after-sale-visit="@line.Key">

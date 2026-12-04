@@ -188,16 +188,20 @@ internal static class NativeListingAcceptance
         {
             var foodPickup=code is "G08" or "G09";
             var noodle=code=="G10";
+            var dumpling=code=="G11";
+            var shortDumplings=dumpling && caseData["shortDumplings"]!.GetValue<bool>();
+            var counterHandoff=noodle||dumpling;
             var cleaning=code=="S19";
             var squareMeters=cleaning && caseData["unit"]!.GetValue<string>()=="平方米";
+            var perUnit=cleaning && caseData["unit"]!.GetValue<string>()=="台";
             var care=code=="S21";
             var transcript=code=="S22";
             var inspection=code=="S23";
             var garden=code=="S24";
             var maintenance=code=="S26";
             var showLines=garden||maintenance||transcript||cleaning||foodPickup;
-            var timedReview=care||document||inspection||showLines||noodle;
-            var refund=code switch { "G08"=>18m,"G09"=>4m,"G10"=>26m,"S19"=>caseData["amount"]!.GetValue<decimal>(),"S20"=>100m,"S21"=>45m,"S22"=>25m,"S23"=>60m,"S24"=>200.01m,"S26"=>90m,_=>160.02m };
+            var timedReview=care||document||inspection||showLines||counterHandoff;
+            var refund=code switch { "G08"=>18m,"G09"=>4m,"G10"=>26m,"G11"=>shortDumplings?5.05m:19.99m,"S19"=>caseData["amount"]!.GetValue<decimal>(),"S20"=>100m,"S21"=>45m,"S22"=>25m,"S23"=>60m,"S24"=>200.01m,"S26"=>90m,_=>160.02m };
             using var reviewer = new HttpClient(new FixtureTransport(endpoint, caseData["reviewerToken"]!.GetValue<string>(),
                 fulfillment:true)) { BaseAddress = endpoint };
             using var merchantAccess = new HttpClient(new FixtureTransport(endpoint, workerToken, fulfillment:true)) { BaseAddress=endpoint };
@@ -208,6 +212,7 @@ internal static class NativeListingAcceptance
             int? blockedPickupDuringDispute=null;
             int? blockedSettlementDuringDispute=null;
             int? blockedDecisionBeforeBothEvidence=null;
+            int? blockedUnearnedDecision=null;
             Guid? repeatedRefusalCase=null;
             decimal? refusalFreeze=null;
             if(care) await AdvanceAsync(caseData,caseData["missedAt"]!);
@@ -255,20 +260,25 @@ internal static class NativeListingAcceptance
                     throw new InvalidOperationException("巡检基础费与另付维修费未区分。");
                 await SaveScreenAsync(Path.Combine(folder,"04-missing.png"),500);
             }
-            if(noodle)
+            if(counterHandoff)
             {
-                AssertPackaging(customer,false);
+                AssertCounterHandoff(customer,false);
                 await SaveScreenAsync(Path.Combine(folder,"04-missing.png"),500);
-                await PressAsync(customer,"after-sale-refuse");
-                AssertPackaging(customer,true);
+                await PressAsync(customer,shortDumplings?"after-sale-short-pickup":"after-sale-refuse");
+                AssertCounterHandoff(customer,true);
                 refusalFreeze=customer.Current!.Frozen;
                 var orderPath=$"/api/hosted-shops/1/commerce/occasion-orders/{normal:D}";
                 var key=caseData["ready"]!.GetValue<Guid>();
-                using var repeated=await buyer.PostAsJsonAsync($"{orderPath}/hot-dish/refuse",new{key});
-                repeated.EnsureSuccessStatusCode();
-                repeatedRefusalCase=(await repeated.Content.ReadFromJsonAsync<JsonNode>())!["id"]!.GetValue<Guid>();
-                using var pickup=await buyer.PostAsJsonAsync($"{orderPath}/hot-dish/pickup",
-                    new{key,lineKey=caseData["line"]!.GetValue<Guid>()});
+                if(!shortDumplings)
+                {
+                    using var repeated=await buyer.PostAsJsonAsync($"{orderPath}/hot-dish/refuse",new{key});
+                    repeated.EnsureSuccessStatusCode();
+                    repeatedRefusalCase=(await repeated.Content.ReadFromJsonAsync<JsonNode>())!["id"]!.GetValue<Guid>();
+                }
+                var request=new JsonObject{["key"]=key};
+                if(dumpling) request["pieces"]=shortDumplings?9:12;
+                else request["lineKey"]=caseData["line"]!.GetValue<Guid>();
+                using var pickup=await buyer.PostAsJsonAsync($"{orderPath}/hot-dish/pickup",request);
                 using var settle=await buyer.PostAsync($"{orderPath}/settle",null);
                 blockedPickupDuringDispute=(int)pickup.StatusCode;
                 blockedSettlementDuringDispute=(int)settle.StatusCode;
@@ -281,6 +291,7 @@ internal static class NativeListingAcceptance
                 reason.Text=code switch {
                     "G08"=>"两盘番茄炒蛋只自取了第一盘，申请退回第二盘的实付。",
                     "G09"=>"套餐只收到卤鸡和米饭，少一份配菜，申请退回配菜的实付。",
+                    "S19" when perUnit=>"厨房 A 已验收，厨房 B 未清洗，申请退回该台费用。",
                     "S19" when squareMeters=>"成交 8 平方米，只验收 6 平方米，申请退回未清洗的 2 平方米。",
                     "S19"=>"厨房和储物间已验收，走廊未清洗，申请退回该区域费用。",
                     "S20"=>"本单材料已交接，未完成递交，也没有受理回执。",
@@ -310,6 +321,8 @@ internal static class NativeListingAcceptance
                 "G08"=>"核对本单自取凭据，只收到第一盘番茄炒蛋。",
                 "G09"=>"自取时核对包装，只收到卤鸡和米饭，没有配菜。",
                 "G10"=>"订单约定汤面分装，柜台给的是汤面同装，我没有接收。",
+                "G11"=>shortDumplings?"柜台点数实取九个，缺三个。":"订单约定热食，柜台提供冷食，我没有接收。",
+                "S19" when perUnit=>"客户已验收厨房 A 的清洗及另付加项，厨房 B 漏洗。",
                 "S19" when squareMeters=>"核对验收记录，实际完成 6 平方米，另 2 平方米未做。",
                 "S19"=>"已验收厨房和储物间，走廊没有交付凭据。",
                 "S20"=>"客户已确认材料交接，未收到递交回执。",
@@ -323,15 +336,15 @@ internal static class NativeListingAcceptance
             await navigation.PopAsync();
             if(timedReview) await navigation.PopAsync();
 
-            if(noodle)
+            if(counterHandoff)
             {
                 var held=await OpenAfterSaleAsync(reviewer,OrderAfterSaleRole.Reviewer);
                 AssertFrozen(held);
-                AssertPackaging(held,true);
+                AssertCounterHandoff(held,true);
                 if(held.Current is not {CanResolve:false,ReviewNotBefore:null} || held.Current.Evidence.Length!=1)
                     throw new InvalidOperationException("应等双方举证后才可裁定。");
                 var command=OrderAfterSale.Command(1,normal,OrderAfterSaleRole.Reviewer,OrderAfterSaleAction.Resolve,
-                    "验证仅客户举证时不能裁定",Guid.Empty,retain:[],category:code);
+                    "验证仅客户举证时不能裁定",Guid.Empty,retain:shortDumplings?[caseData["line"]!.GetValue<Guid>()]:[],category:code);
                 using var blocked=await reviewer.PostAsJsonAsync(command.Path,command.Body);
                 blockedDecisionBeforeBothEvidence=(int)blocked.StatusCode;
                 if(blockedDecisionBeforeBothEvidence!=409) throw new InvalidOperationException("后台允许仅凭一方举证裁定。");
@@ -344,6 +357,8 @@ internal static class NativeListingAcceptance
                 "G08"=>"核对柜台交接，第二盘没有客户自取凭据。",
                 "G09"=>"核对本单柜台交接，配菜未交付，也没有自取凭据。",
                 "G10"=>"柜台记录实际为汤面同装，客户已拒收。",
+                "G11"=>shortDumplings?"交接记录登记热食九个。":"现场实际登记冷食，客户已拒收。",
+                "S19" when perUnit=>"商家核对作业记录，厨房 B 未清洗。",
                 "S19" when squareMeters=>"核对作业报告，2 平方米未清洗。",
                 "S19"=>"核对作业报告，走廊未清洗。",
                 "S20"=>"核对委托交接后确认未完成递交，未上传受理回执。",
@@ -366,6 +381,8 @@ internal static class NativeListingAcceptance
                 "G08"=>"保留已自取的第一盘，未交付的第二盘按成交分摊原路退 18 元。",
                 "G09"=>"保留已自取的卤鸡和米饭，未交付的配菜按成交分摊原路退 4 元。",
                 "G10"=>"核对分装约定、同装记录和客户拒收，原路退 26 元。",
+                "G11"=>shortDumplings?"实取九个，缺三个按原成交分摊及尾差原路退 5.05 元。":"核对热食约定、冷食记录和客户拒收，原路退 19.99 元。",
+                "S19" when perUnit=>"保留厨房 A 及已验收的加项，漏洗厨房 B 按基础费原路退 160 元。",
                 "S19" when squareMeters=>"核对清洗计量及验收凭据，未完成的 2 平方米按原成交分摊退 37 元。",
                 "S19"=>"保留已验收的厨房和储物间，走廊按成交明细原路退 90 元。",
                 "S20"=>"核对双方举证，本单未递交且缺回执，原路退回100元。",
@@ -376,12 +393,21 @@ internal static class NativeListingAcceptance
                 "S26"=>"核对首检报告及客户验收，漏检的一次按原成交分摊退回基础费 90 元。",
                 _=>"核对接管与归还照片和两天照护记录，原路退还未使用两天的款项。" };
             var uncheckedCommand=OrderAfterSale.Command(1,normal,OrderAfterSaleRole.Reviewer,OrderAfterSaleAction.Resolve,advice,Guid.Empty,retain:retain,category:code);
-            if(noodle)
+            if(counterHandoff)
             {
-                AssertPackaging(review,true);
-                if(reviewState is not {CanResolve:true,ReviewNotBefore:null} || retain.Length!=0 ||
-                    reviewState.Lines.Any(item=>item.CanRetain) || reviewState.Evidence.Length!=2)
-                    throw new InvalidOperationException("拒收复核须有双方证据且无可结算明细。");
+                AssertCounterHandoff(review,true);
+                Guid[] expected=shortDumplings?[caseData["line"]!.GetValue<Guid>()]:[];
+                if(reviewState is not {CanResolve:true,ReviewNotBefore:null} || !retain.SequenceEqual(expected) ||
+                    !reviewState.Lines.Where(item=>item.CanRetain).Select(item=>item.Key).SequenceEqual(expected) || reviewState.Evidence.Length!=2)
+                    throw new InvalidOperationException("复核须有双方证据，且只可结算已确认自取的件数。");
+                if(shortDumplings)
+                {
+                    var unearned=OrderAfterSale.Command(1,normal,OrderAfterSaleRole.Reviewer,OrderAfterSaleAction.Resolve,
+                        "验证禁止结算未交付的尾件",Guid.Empty,retain:[expected[0],caseData["tail"]!.GetValue<Guid>()],category:code);
+                    using var blocked=await reviewer.PostAsJsonAsync(unearned.Path,unearned.Body);
+                    blockedUnearnedDecision=(int)blocked.StatusCode;
+                    if(blockedUnearnedDecision!=409) throw new InvalidOperationException("后台允许结算未交付尾件。");
+                }
                 await SaveScreenAsync(Path.Combine(folder,"08b-reviewer-eligible.png"),500);
             }
             else if(timedReview)
@@ -506,10 +532,10 @@ internal static class NativeListingAcceptance
                     missingReceipt=document?true:(bool?)null,workerAccessDuringDispute=document?404:(int?)null,
                     reviewedPhoto=inspection?caseData["photoKey"]:null,reviewedAcceptance=inspection?caseData["proofKey"]:null,
                     expiredFreeze,expiredSettlementStatus,blockedPickupDuringDispute,
-                    blockedSettlementDuringDispute,blockedDecisionBeforeBothEvidence,refusalFreeze,repeatedRefusalCase
+                    blockedSettlementDuringDispute,blockedDecisionBeforeBothEvidence,blockedUnearnedDecision,refusalFreeze,repeatedRefusalCase
                 }));
             }
-            if(noodle) AssertPackaging(customer,true);
+            if(counterHandoff) AssertCounterHandoff(customer,true);
             await SaveScreenAsync(Path.Combine(folder,"09-buyer-refunded.png"),500);
             await navigation.PopAsync();
             if(timedReview) await navigation.PopAsync();
@@ -575,7 +601,7 @@ internal static class NativeListingAcceptance
 
             void AssertFrozen(OrderAfterSalePage page)
             {
-                var paid=code switch { "G08"=>36m,"G09"=>30m,"G10"=>26m,"S19"=>caseData["total"]!.GetValue<decimal>(),"S20"=>100m,"S21"=>90m,"S22"=>37.50m,"S23"=>120m,"S24"=>399.99m,"S26"=>180m,_=>320.04m };
+                var paid=code switch { "G08"=>36m,"G09"=>30m,"G10"=>26m,"G11"=>19.99m,"S19"=>caseData["total"]!.GetValue<decimal>(),"S20"=>100m,"S21"=>90m,"S22"=>37.50m,"S23"=>120m,"S24"=>399.99m,"S26"=>180m,_=>320.04m };
                 if (page.Current is not { RefundedAt:null } current || current.Paid!=paid || current.Frozen!=refund ||
                     !Elements(page).OfType<Label>().Single(item=>item.AutomationId=="after-sale-funds").Text.Contains($"冻结金额 ¥{refund:F2}"))
                     throw new InvalidOperationException("复核前冻结金额显示错误。");
@@ -602,6 +628,9 @@ internal static class NativeListingAcceptance
             }
             void AssertMeasured(OrderAfterSalePage page)
             {
+                if(perUnit && Elements(page).OfType<Label>().Single(item=>item.AutomationId=="after-sale-cleaning-payments").Text
+                    !="基础清洗实付 ¥320.00 · 加项另付 ¥40.00")
+                    throw new InvalidOperationException("按台清洗基础费与加项未区分。");
                 foreach(var visit in caseData["visits"]!.AsArray())
                 {
                     var key=visit!["key"]!.GetValue<Guid>();
@@ -620,13 +649,29 @@ internal static class NativeListingAcceptance
                         throw new InvalidOperationException("清洗复核页缺少已验收明细的履约凭据。");
                 }
             }
-            void AssertPackaging(OrderAfterSalePage page,bool refused)
+            void AssertCounterHandoff(OrderAfterSalePage page,bool confirmed)
             {
-                var packaging=Elements(page).OfType<Label>().Single(item=>item.AutomationId=="after-sale-packaging");
-                if(!packaging.Text.Contains("成交约定 汤面分装") || !packaging.Text.Contains("柜台登记 汤面同装") ||
-                    Elements(page).OfType<Label>().Any(item=>item.AutomationId=="after-sale-refused")!=refused ||
-                    Elements(page).OfType<Button>().Any(item=>item.AutomationId=="after-sale-refuse")==refused)
-                    throw new InvalidOperationException("售后页未准确显示成交包装、错交或拒收状态。");
+                var labels=Elements(page).OfType<Label>().ToArray();
+                var buttons=Elements(page).OfType<Button>().ToArray();
+                var packaging=labels.Single(item=>item.AutomationId=="after-sale-packaging");
+                var expected=noodle?"成交约定 汤面分装 · 柜台登记 汤面同装":
+                    $"成交约定 热食 · 柜台登记 {(shortDumplings?"热食":"冷食")}";
+                if(packaging.Text!=expected ||
+                    labels.Any(item=>item.AutomationId=="after-sale-refused")!=(confirmed&&!shortDumplings) ||
+                    buttons.Any(item=>item.AutomationId=="after-sale-refuse")!=(!confirmed&&!shortDumplings))
+                    throw new InvalidOperationException("售后页未准确显示成交出餐方式或拒收状态。");
+                if(!dumpling) return;
+                var count=$"成交 12 个 · 柜台登记 {(shortDumplings?9:12)} 个 · 已自取 {(confirmed&&shortDumplings?9:0)} 个";
+                if(labels.Single(item=>item.AutomationId=="after-sale-pieces").Text!=count ||
+                    buttons.Any(item=>item.AutomationId=="after-sale-short-pickup")!=(!confirmed&&shortDumplings))
+                    throw new InvalidOperationException("售后页的成交、交接或自取件数有误。");
+                if(!confirmed || !shortDumplings) return;
+                var line=caseData["line"]!.GetValue<Guid>();
+                var tail=caseData["tail"]!.GetValue<Guid>();
+                if(!labels.Single(item=>item.AutomationId==$"after-sale-measurement-{line:D}").Text.Contains("已自取 9 个 · 未自取 2 个（¥3.32）") ||
+                    !labels.Single(item=>item.AutomationId==$"after-sale-measurement-{tail:D}").Text.Contains("未自取 1 个（¥1.73）") ||
+                    !labels.Single(item=>item.AutomationId==$"after-sale-acceptance-{line:D}").Text.Contains("自取凭据"))
+                    throw new InvalidOperationException("售后页缺少自取、未交付分摊或尾差凭据。");
             }
 
             void AssertPrivateFieldsHidden(OrderAfterSalePage page)
@@ -639,7 +684,7 @@ internal static class NativeListingAcceptance
                         throw new InvalidOperationException("售后页包含原录音引用。");
                     return;
                 }
-                if(inspection||showLines||noodle) return;
+                if(inspection||showLines||counterHandoff) return;
                 if(document)
                 {
                     if(page.Current?.HasVerifiedDelegationReceipt!=false || !visible.Contains("缺少有效递交回执",StringComparison.Ordinal) ||
