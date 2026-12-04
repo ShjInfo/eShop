@@ -18,6 +18,10 @@ public sealed partial class ShopOperationsRouteTests
     public Task G08ListingTrialRefundsOneOfTwoPlates()=>VerifyTradeAsync("G08",1,listingTrial:true,shortPickup:true);
 
     [TestMethod]
+    public Task G08MissingPlateAfterSaleOnThreePlatforms()=>
+        VerifyTradeAsync("G08",1,listingTrial:true,shortPickup:true,fulfillmentUi:true,afterSaleScreens:true);
+
+    [TestMethod]
     public Task G09ListingTrialConfirmsMealComponentOnThreePlatforms()=>VerifyTradeAsync("G09",1,listingTrial:true);
 
     [TestMethod]
@@ -141,7 +145,8 @@ public sealed partial class ShopOperationsRouteTests
         settings[$"LocalCommerce:SampleServiceDrafts:{category}"]=draftKey.ToString("D");
         var artifacts=Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS")!;
         var platforms=(Environment.GetEnvironmentVariable("ESHOP_TEST_LISTING_TRIAL_PLATFORMS")
-            ?? (shortPickup || wrongHandoff?"web":"web,windows,android")).Split(',');
+            ?? (afterSaleClockKey is null && (shortPickup || wrongHandoff)?"web":"web,windows,android")).Split(',');
+        if(afterSaleClockKey is not null) CollectionAssert.AreEquivalent(new[]{"web","windows","android"},platforms);
         var quantity=shortPickup && category=="G08"?2:1;
         if(food) settings["LocalCommerce:HotDishCapacity"]=Math.Max(3,platforms.Length*quantity).ToString();
         TestContext.WriteLine($"Listing trial clients: {string.Join(", ",platforms)}");
@@ -173,9 +178,8 @@ public sealed partial class ShopOperationsRouteTests
                 quotes.Add(platforms[index],(quote,lines,due,terms));
             }
         var total=category switch{"G08"=>shortPickup?36m:18m,"G09"=>30m,"G10"=>26m,"G11"=>19.99m,_=>cleaning.Price*cleaning.Units};
-        if(afterSaleClockKey is not null)
+        if(afterSaleClockKey is not null && !food)
         {
-            CollectionAssert.AreEquivalent(new[]{"web","windows","android"},platforms);
             foreach(var platform in platforms)
             {
                 clock.Set(start);
@@ -265,7 +269,8 @@ public sealed partial class ShopOperationsRouteTests
                 var items=serviceOrder.GetProperty("lines").EnumerateArray().ToArray();
                 Assert.HasCount(meal?3:2,items);
                 var lines=items.Select(line=>line.GetProperty("lineKey").GetGuid()).ToArray();
-                var missing=meal?items.Single(item=>item.GetProperty("kind").GetString()=="RiceSide"):items[1];
+                var missing=meal?items.Single(item=>item.GetProperty("kind").GetString()=="RiceSide"):
+                    items.Single(item=>item.GetProperty("currentTerms").GetString()!.StartsWith("第 2 盘\n",StringComparison.Ordinal));
                 var missingKey=missing.GetProperty("lineKey").GetGuid();
                 var expectedRefund=meal?4m:18m;
                 var received=lines.Where(line=>line!=missingKey).ToArray();
@@ -281,6 +286,68 @@ public sealed partial class ShopOperationsRouteTests
                 Assert.AreEqual(received.Length,pickupRecord.GetProperty("pickedUpQuantity").GetInt32());
                 Assert.AreEqual(lines.Length,pickupRecord.GetProperty("orderedQuantity").GetInt32());
                 await Expect(HttpMethod.Post,orderPath+"/hot-dish/pickup",buyer,HttpStatusCode.Conflict,new{key=ready,lineKey=received[0]});
+                if(afterSaleClockKey is not null)
+                {
+                    var receivedKey=received.Single();
+                    var proof=await Read(HttpMethod.Get,$"{orderPath}/lines/{receivedKey:D}/proof",buyer);
+                    var proofKey=proof.GetProperty("proofKey").GetGuid();
+                    Assert.AreEqual(1,proof.GetProperty("unitsDelivered").GetInt32());
+                    Assert.Contains("第 1 盘",proof.GetProperty("evidence").GetString()!);
+                    await Expect(HttpMethod.Get,$"{orderPath}/lines/{missingKey:D}/proof",buyer,HttpStatusCode.NotFound);
+                    await Expect(HttpMethod.Post,orderPath+"/hot-dish/pickup",Owner,HttpStatusCode.NotFound,new{key=ready,lineKey=missingKey});
+                    await VerifyGatewayRefundAsync(gateway,paid,orderKey,0m);
+                    var due=serviceOrder.GetProperty("dueAt").GetDateTimeOffset();
+                    var output=Path.Combine(artifacts,platform,"after-sale");
+                    await RunTimedFulfillmentScreensAsync(api,actors,category,platform,orderKey,output,new
+                    {
+                        afterSale=true,clockKey=afterSaleClockKey,due,afterDue=due.AddSeconds(1),line=receivedKey,missing=missingKey,
+                        ready,proofKey,buyerToken=platform=="web"?actors["customer"].Token:null,
+                        reviewerToken=platform=="web"?null:actors["reviewer"].Token
+                    });
+                    var salePath=$"{commerce}/orders/{orderKey:D}/dispute/workspace";
+                    var reviewPath=$"{root}/api/order-dispute-review/{orderKey:D}/workspace";
+                    var options=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+                    var final=(await Read(HttpMethod.Get,salePath,buyer)).Deserialize<OrderAfterSaleView>(options)!;
+                    var reviewed=(await Read(HttpMethod.Get,reviewPath,Admin)).Deserialize<OrderAfterSaleView>(options)!;
+                    Assert.IsTrue(final.Closed && final.RefundedAt.HasValue);
+                    Assert.AreEqual(total,final.Paid);
+                    Assert.AreEqual(expectedRefund,final.ApprovedRefund);
+                    Assert.AreEqual(0m,final.Frozen);
+                    CollectionAssert.AreEquivalent(new[]{"buyer","merchant"},final.Evidence.Select(item=>item.Party).ToArray());
+                    CollectionAssert.AreEqual(new[]{receivedKey,missingKey},reviewed.Lines.Select(line=>line.Key).ToArray());
+                    CollectionAssert.AreEqual(new[]{18m,18m},reviewed.Lines.Select(line=>line.Allocation).ToArray());
+                    Assert.AreEqual(proofKey,reviewed.Lines.Single(line=>line.MustRetain).ProofKey);
+                    Assert.IsFalse(reviewed.Lines.Single(line=>line.Key==missingKey).CanRetain);
+                    await Expect(HttpMethod.Get,salePath,other,HttpStatusCode.NotFound);
+                    await Expect(HttpMethod.Get,reviewPath,Owner,HttpStatusCode.Forbidden);
+                    var checks=JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(Path.Combine(output,
+                        platform=="web"?category:Path.Combine(platform,category),"after-sale-checks.json"),Ct));
+                    Assert.AreEqual(expectedRefund,checks.GetProperty("expiredFreeze").GetDecimal());
+                    Assert.AreEqual(409,checks.GetProperty("expiredSettlementStatus").GetInt32());
+                    Assert.AreEqual(409,checks.GetProperty("blockedPickupDuringDispute").GetInt32());
+                    Assert.AreEqual(final.RefundKey,checks.GetProperty("refundKey").GetGuid());
+                    var funds=await db.QuerySingleAsync<ServiceTestPayment>("""
+                        SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
+                            coalesce((SELECT sum(Amount) FROM dbo.AccountsReceivable WHERE ShopOrderId=o.Id),0) AS Earned,
+                            r.RefundKey,r.Amount,r.FundTransactionId
+                        FROM dbo.ShopOrder o JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
+                        JOIN dbo.ShopRefund r ON r.ShopOrderId=o.Id WHERE o.ShopOrderKey=@orderKey
+                        """,new{orderKey});
+                    Assert.AreEqual(paid,funds.PaymentKey);
+                    Assert.AreEqual(total,funds.Paid);
+                    Assert.AreEqual(total-expectedRefund,funds.Earned);
+                    Assert.AreEqual(expectedRefund,funds.Amount);
+                    Assert.AreEqual(0m,funds.Residual);
+                    Assert.AreEqual(final.RefundKey,funds.RefundKey);
+                    var refundCount=await db.ExecuteScalarAsync<int>("""
+                        SELECT count(*) FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@orderKey
+                        """,new{orderKey});
+                    Assert.AreEqual(1,refundCount);
+                    await VerifyGatewayRefundAsync(gateway,paid,orderKey,expectedRefund);
+                    await Save(platform,new{category,draftKey,cover,orderKey,pickupRecord,proof,undelivered=missingKey,
+                        final,review=reviewed,uiChecks=checks,funds,refundCount});
+                    continue;
+                }
                 var disputePath=$"{commerce}/orders/{orderKey}/dispute";
                 var dispute=await Read(HttpMethod.Post,disputePath,buyer,new{reason=meal?"自取只交卤鸡和米饭，缺配菜":"自取时只交付一盘番茄炒蛋"});
                 await Expect(HttpMethod.Post,orderPath+"/hot-dish/pickup",buyer,HttpStatusCode.Conflict,new{key=ready,lineKey=missingKey});

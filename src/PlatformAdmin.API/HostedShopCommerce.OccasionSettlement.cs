@@ -62,7 +62,7 @@ public sealed partial class HostedShopCommerce
                 if(!postedBoardingItems.IsSubsetOf(retain.Select(line=>line.OrderItemId)))
                     throw OccasionConflict("已验收且已入账的寄养日须保留。");
             }
-            var earned=order.Category is "S19" or "S21" or "S23" or "S24" or "S26" or "S27" || order.Category=="G09" && individual || dumplingAllocation
+            var earned=order.Category is "G08" or "S19" or "S21" or "S23" or "S24" or "S26" or "S27" || order.Category=="G09" && individual || dumplingAllocation
                 ?await db.ExecuteScalarAsync<decimal>(new CommandDefinition("""
                     SELECT coalesce(sum(round(i.NetPaidAllocation*l.UnitsDelivered/i.Quantity,2)),0)
                     FROM dbo.ShopOrderItem i JOIN dbo.OccasionOrderLine l ON l.OrderItemId=i.Id WHERE i.ShopOrderId=@Id AND i.Id=ANY(@kept)

@@ -83,10 +83,10 @@
                 }
             </section>
         }
-        @if (item.Category is ("S19" or "S22" or "S24" or "S26") && side != OrderAfterSaleRole.Reviewer)
+        @if (item.Category is ("G08" or "S19" or "S22" or "S24" or "S26") && side != OrderAfterSaleRole.Reviewer)
         {
             <section class="workspace-panel">
-                <h2>@(item.Category switch { "S19" => "清洗计量与成交分摊", "S22" => "分批转写与成交分摊", "S26" => "巡检记录与基础费分摊", _ => "四次养护与成交分摊" })</h2>
+                <h2>@(item.Category switch { "G08" => "逐盘自取与成交分摊", "S19" => "清洗计量与成交分摊", "S22" => "分批转写与成交分摊", "S26" => "巡检记录与基础费分摊", _ => "四次养护与成交分摊" })</h2>
                 @foreach (var line in item.Lines)
                 {
                     <div data-after-sale-visit="@line.Key">
@@ -121,7 +121,7 @@
                         <p><label>
                             <input type="checkbox" name="retain" value="@line.Key" checked="@line.Accepted"
                                 disabled="@(!item.CanResolve || !line.CanRetain || line.MustRetain)" />
-                            @line.Label · ¥@line.Allocation.ToString("F2") · @(line.Accepted ? line.DeliveryStatus : line.CanRetain ? "待核对" : "无可结算凭据")
+                            @line.Label · ¥@line.Allocation.ToString("F2") · @(line.Accepted || line.IsPickup ? line.DeliveryStatus : line.CanRetain ? "待核对" : "无可结算凭据")
                         </label></p>
                         @if (line.MeasurementRecord is { } measurement) { <p data-after-sale-measurement="@line.Key">@measurement</p> }
                         @if (line.AppointmentRecord is { } appointment) { <p>@appointment</p> }

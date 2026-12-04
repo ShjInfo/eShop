@@ -9,7 +9,7 @@ public sealed record AfterSalePhoto(Guid TransferKey, string Label, Guid? LineKe
 public sealed record AfterSaleMeasurement(int Ordered, int Reported, string Unit);
 public sealed record AfterSaleLine(Guid Key, string Label, decimal Allocation, bool Accepted, bool CanRetain, bool MustRetain,
     DateTimeOffset? AcceptedAt = null, Guid? ProofKey = null, DateTimeOffset? AppointmentAt = null, int? DeliveryVersion = null,
-    bool RevisionRequested = false, AfterSaleMeasurement? Measurement = null)
+    bool RevisionRequested = false, AfterSaleMeasurement? Measurement = null, bool IsPickup = false)
 {
     public string? MeasurementRecord
     {
@@ -25,10 +25,11 @@ public sealed record AfterSaleLine(Guid Key, string Label, decimal Allocation, b
             return record;
         }
     }
-    public string DeliveryStatus => Accepted ? Measurement is { } quantity && quantity.Reported < quantity.Ordered ? "部分已验收" : "已验收"
+    public string DeliveryStatus => IsPickup ? Accepted ? "已自取" : "未自取"
+        : Accepted ? Measurement is { } quantity && quantity.Reported < quantity.Ordered ? "部分已验收" : "已验收"
         : RevisionRequested ? "待返工" : CanRetain || DeliveryVersion.HasValue ? "待验收" : "未履约";
     public string? AcceptanceRecord => AcceptedAt is { } time && ProofKey is { } proof
-        ? $"客户验收于 {time.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间）{(DeliveryVersion is { } version ? $" · 第 {version} 版" : "")} · 履约凭据 {proof:D}"
+        ? $"客户{(IsPickup ? "自取" : "验收")}于 {time.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间）{(DeliveryVersion is { } version ? $" · 第 {version} 版" : "")} · {(IsPickup ? "自取" : "履约")}凭据 {proof:D}"
         : null;
     public string? AppointmentRecord => AppointmentAt is { } time
         ? $"预约 {time.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间）" : null;
@@ -56,7 +57,7 @@ public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string O
 
 public static class OrderAfterSale
 {
-    public static bool Supports(string? category) => category is "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27";
+    public static bool Supports(string? category) => category is "G08" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27";
     public static string RolePath(OrderAfterSaleRole role) => role.ToString().ToLowerInvariant();
 
     private static string OrderPath(int shop, Guid order, OrderAfterSaleRole role) => role switch

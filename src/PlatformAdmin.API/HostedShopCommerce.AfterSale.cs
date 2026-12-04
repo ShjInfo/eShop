@@ -63,10 +63,11 @@ public sealed partial class HostedShopCommerce
         if (custody is { HasIntakePhoto: true, IntakeKey: { } intake }) photos.Add(new(intake, "接管原状照片"));
         if (custody is { HasReturnPhoto: true, ReturnKey: { } returned }) photos.Add(new(returned, "归还照片"));
         var lines = Array.Empty<AfterSaleLine>();
+        var hotDish=order.Category=="G08";
         var inspection=order.Category=="S23";
         var garden=order.Category=="S24";
         var scheduledVisits=garden || order.Category=="S26";
-        if (role == OrderAfterSaleRole.Reviewer || scheduledVisits || cleaning)
+        if (role == OrderAfterSaleRole.Reviewer || scheduledVisits || cleaning || hotDish)
         {
             if (inspection) photos.AddRange(await ReadInspectionReviewPhotosAsync(db,tx,order.Id,ct));
             var posted = boarding ? await ReadPostedBoardingItemsAsync(db, tx, order.Id, ct) : [];
@@ -81,14 +82,16 @@ public sealed partial class HostedShopCommerce
                 allocations[line.OrderItemId], line.AcceptedAt.HasValue,
                 line.ProofKey.HasValue && delegationReceipt != false && (!boarding || custody?.ReturnOfferedAt is { } returnedAt && line.EndsAt <= returnedAt),
                 boarding ? posted.Contains(line.OrderItemId) : line.AcceptedAt.HasValue,
-                inspection || scheduledVisits || cleaning ? line.AcceptedAt : null,
-                inspection || scheduledVisits || cleaning ? line.ProofKey : null,
-                scheduledVisits ? line.StartsAt : null,Measurement:cleaning ? CleaningMeasurement(line) : null)).ToArray();
+                inspection || scheduledVisits || cleaning || hotDish ? line.AcceptedAt : null,
+                inspection || scheduledVisits || cleaning || hotDish ? line.ProofKey : null,
+                scheduledVisits ? line.StartsAt : null,Measurement:cleaning ? CleaningMeasurement(line) : null,IsPickup:hotDish)).ToArray();
             if (scheduledVisits)
             {
                 var byKey=lines.ToDictionary(line=>line.Key);
                 lines=originalVisits.Select(visit=>byKey[visit]).ToArray();
             }
+            if(hotDish)
+                lines=lines.OrderBy(line=>line.Label.Length).ThenBy(line=>line.Label,StringComparer.Ordinal).ToArray();
         }
         await tx.CommitAsync(ct);
         DateTimeOffset? reviewNotBefore = !boarding && role==OrderAfterSaleRole.Reviewer && dispute is { Decision: null }
