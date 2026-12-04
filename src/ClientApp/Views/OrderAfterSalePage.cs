@@ -70,6 +70,8 @@ public sealed class OrderAfterSalePage : ContentPage
         panel.Add(BusinessPageTypography.Body($"订单 {view.OrderNumber} · {roleName}"));
         panel.Add(BusinessPageTypography.Section(view.Status,"after-sale-status"));
         panel.Add(BusinessPageTypography.Body($"实付 ¥{view.Paid:F2} · 冻结金额 ¥{view.Frozen:F2}","after-sale-funds"));
+        if (view.ExpiredGardenDispute)
+            panel.Add(BusinessPageTypography.Body("套餐已到期，争议款仍冻结，等待独立复核。","after-sale-expired-hold"));
         if (view.DelegationReceiptStatus is { } receiptStatus)
             panel.Add(BusinessPageTypography.Body(receiptStatus,"after-sale-receipt-status"));
         if (view.ApprovedRefund is >0)
@@ -112,6 +114,16 @@ public sealed class OrderAfterSalePage : ContentPage
             }
         }
         if (role==OrderAfterSaleRole.Reviewer) AddReview(view);
+        else if (view.Category=="S24")
+        {
+            panel.Add(BusinessPageTypography.Section("四次养护与成交分摊"));
+            foreach (var line in view.Lines)
+            {
+                panel.Add(BusinessPageTypography.Body($"{line.Label} · ¥{line.Allocation:F2} · {(line.Accepted?"已验收":line.CanRetain?"待验收":"未履约")}",
+                    $"after-sale-visit-{line.Key:D}"));
+                AddVisitDetails(line);
+            }
+        }
     }
 
     private void AddReview(OrderAfterSaleView view)
@@ -128,8 +140,7 @@ public sealed class OrderAfterSalePage : ContentPage
             var label=BusinessPageTypography.Body($"{line.Label} · ¥{line.Allocation:F2} · {(line.Accepted?"已验收":line.CanRetain?"待核对":"无可结算凭据")}");
             var row=new HorizontalStackLayout { Spacing=8, Children={check,label} };
             panel.Add(row);
-            if (line.InspectionAcceptance is { } confirmation)
-                panel.Add(BusinessPageTypography.Body(confirmation,$"after-sale-acceptance-{line.Key:D}"));
+            AddVisitDetails(line);
         }
         if (view.CanResolve)
         {
@@ -148,6 +159,13 @@ public sealed class OrderAfterSalePage : ContentPage
         }
         if (view.CanClose)
             panel.Add(ActionButton("确认到账并结案","after-sale-close",ct=>ApplyAsync(OrderAfterSaleAction.Close,null,Guid.Empty,ct,refund:view.RefundKey)));
+    }
+
+    private void AddVisitDetails(AfterSaleLine line)
+    {
+        if (line.AppointmentRecord is { } appointment) panel.Add(BusinessPageTypography.Body(appointment));
+        if (line.AcceptanceRecord is { } confirmation)
+            panel.Add(BusinessPageTypography.Body(confirmation,$"after-sale-acceptance-{line.Key:D}"));
     }
 
     private void AddPhoto(AfterSalePhoto attachment,string automation)

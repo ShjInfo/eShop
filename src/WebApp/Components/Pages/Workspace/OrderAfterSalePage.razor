@@ -27,6 +27,7 @@
                     <dd id="after-sale-refund">¥@amount.ToString("F2")</dd>
                 }
             </dl>
+            @if (item.ExpiredGardenDispute) { <p id="after-sale-expired-hold">套餐已到期，争议款仍冻结，等待独立复核。</p> }
             @if (item.DelegationReceiptStatus is { } receiptStatus) { <p id="after-sale-receipt-status">@receiptStatus</p> }
             @if (item.CaseId is { } number) { <p>争议编号 @number</p> }
             @if (item.Reason is { } reason) { <p>争议原因 · @reason</p> }
@@ -82,6 +83,20 @@
                 }
             </section>
         }
+        @if (item.Category == "S24" && side != OrderAfterSaleRole.Reviewer)
+        {
+            <section class="workspace-panel">
+                <h2>四次养护与成交分摊</h2>
+                @foreach (var line in item.Lines)
+                {
+                    <div data-after-sale-visit="@line.Key">
+                        <p>@line.Label · ¥@line.Allocation.ToString("F2") · @(line.Accepted ? "已验收" : line.CanRetain ? "待验收" : "未履约")</p>
+                        <p>@line.AppointmentRecord</p>
+                        @if (line.AcceptanceRecord is { } acceptance) { <p data-after-sale-acceptance="@line.Key">@acceptance</p> }
+                    </div>
+                }
+            </section>
+        }
         @if (side == OrderAfterSaleRole.Reviewer)
         {
             <section class="workspace-panel">
@@ -107,7 +122,8 @@
                                 disabled="@(!item.CanResolve || !line.CanRetain || line.MustRetain)" />
                             @line.Label · ¥@line.Allocation.ToString("F2") · @(line.Accepted ? "已验收" : line.CanRetain ? "待核对" : "无可结算凭据")
                         </label></p>
-                        @if (line.InspectionAcceptance is { } acceptance) { <p data-after-sale-acceptance="@line.Key">@acceptance</p> }
+                        @if (line.AppointmentRecord is { } appointment) { <p>@appointment</p> }
+                        @if (line.AcceptanceRecord is { } acceptance) { <p data-after-sale-acceptance="@line.Key">@acceptance</p> }
                         @if (line.MustRetain) { <input type="hidden" name="retain" value="@line.Key" /> }
                     }
                     @if (item.CanResolve)

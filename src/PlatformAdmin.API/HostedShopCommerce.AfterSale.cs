@@ -57,18 +57,29 @@ public sealed partial class HostedShopCommerce
         if (custody is { HasReturnPhoto: true, ReturnKey: { } returned }) photos.Add(new(returned, "归还照片"));
         var lines = Array.Empty<AfterSaleLine>();
         var inspection=order.Category=="S23";
-        if (role == OrderAfterSaleRole.Reviewer)
+        var garden=order.Category=="S24";
+        if (role == OrderAfterSaleRole.Reviewer || garden)
         {
             if (inspection) photos.AddRange(await ReadInspectionReviewPhotosAsync(db,tx,order.Id,ct));
             var posted = boarding ? await ReadPostedBoardingItemsAsync(db, tx, order.Id, ct) : [];
             var allocations = (await db.QueryAsync<(long Id, decimal Amount)>(new CommandDefinition("""
                 SELECT Id,NetPaidAllocation FROM dbo.ShopOrderItem WHERE ShopOrderId=@Id
                 """, new { order.Id }, tx, cancellationToken: ct))).ToDictionary(row => row.Id, row => row.Amount);
+            var originalVisits = garden ? (await db.QueryAsync<Guid>(new CommandDefinition("""
+                SELECT LineKey FROM dbo.OccasionQuoteLine WHERE QuoteKey=@QuoteKey ORDER BY StartsAt,LineKey
+                """,new{order.QuoteKey},tx,cancellationToken:ct))).ToArray() : [];
             lines = (await ReadOccasionOrderLinesAsync(db, tx, order.Id, ct)).Select(line => new AfterSaleLine(line.LineKey,
-                line.CurrentTerms.Split('\n', 2)[0], allocations[line.OrderItemId], line.AcceptedAt.HasValue,
+                garden ? $"第 {Array.IndexOf(originalVisits,line.LineKey)+1} 次养护" : line.CurrentTerms.Split('\n',2)[0],
+                allocations[line.OrderItemId], line.AcceptedAt.HasValue,
                 line.ProofKey.HasValue && delegationReceipt != false && (!boarding || custody?.ReturnOfferedAt is { } returnedAt && line.EndsAt <= returnedAt),
                 boarding ? posted.Contains(line.OrderItemId) : line.AcceptedAt.HasValue,
-                inspection ? line.AcceptedAt : null, inspection ? line.ProofKey : null)).ToArray();
+                inspection || garden ? line.AcceptedAt : null, inspection || garden ? line.ProofKey : null,
+                garden ? line.StartsAt : null)).ToArray();
+            if (garden)
+            {
+                var byKey=lines.ToDictionary(line=>line.Key);
+                lines=originalVisits.Select(visit=>byKey[visit]).ToArray();
+            }
         }
         await tx.CommitAsync(ct);
         DateTimeOffset? reviewNotBefore = !boarding && role==OrderAfterSaleRole.Reviewer && dispute is { Decision: null }
@@ -82,7 +93,8 @@ public sealed partial class HostedShopCommerce
             canReview, role == OrderAfterSaleRole.Reviewer && refundedAt.HasValue && dispute?.State == "awaiting-refund",
             boarding && funds.BoardingPhotoRequired || inspection && photos.Count>0, dispute?.Evidence.Select(item => new AfterSaleEvidence(item.Party, item.Statement,
                 item.CreatedOnUtc, item.PhotoTransferKey)).ToArray() ?? [], photos.ToArray(), lines, reviewNotBefore, delegationReceipt,
-            refunds.Select(row=>new AfterSaleRefundReceipt(row.RefundKey,row.Amount,row.AppliedAt)).ToArray());
+            refunds.Select(row=>new AfterSaleRefundReceipt(row.RefundKey,row.Amount,row.AppliedAt)).ToArray(),
+            garden && dispute is { Decision: null } && funds.Prepaid>0 && now.UtcDateTime>=order.DueAt);
     }
 
     private static async Task RequireBoardingReviewPhotosAsync(NpgsqlConnection db, NpgsqlTransaction tx, OccasionOrderCore order,

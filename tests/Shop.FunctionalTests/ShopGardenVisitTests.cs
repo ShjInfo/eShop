@@ -20,9 +20,12 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     public Task GardenVisitsS24DisputeHoldsUnusedSharesPastExpiryAndRefundsOnce() => VerifyTradeAsync("S24",0,gardenDispute:true);
 
+    [TestMethod]
+    public Task GardenVisitsS24AfterSaleOnThreePlatforms() => VerifyTradeAsync("S24",0,fulfillmentUi:true,afterSaleScreens:true);
+
     private async Task VerifyGardenVisitsAsync(HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial,bool gardenDispute)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial,bool gardenDispute,string? afterSaleClockKey)
     {
         const string root="/api/hosted-shops/1";
         const string listing=root+"/api/listing-templates";
@@ -81,13 +84,18 @@ public sealed partial class ShopOperationsRouteTests
         }
         else
         {
-            var plan=await OfferAsync(now,checkQuote:true);
-            var orderKey=Guid.NewGuid();
-            var checkout=new{requestId=orderKey,expectedTotal=total};
-            await Expect(HttpMethod.Post,Quote(plan.QuoteKey)+"/checkout",buyer,HttpStatusCode.Conflict,checkout);
-            await Read(HttpMethod.Post,Quote(plan.QuoteKey)+"/approve",buyer,new{expectedTotal=total});
-            await pay(await Read(HttpMethod.Post,Quote(plan.QuoteKey)+"/checkout",buyer,checkout),orderKey);
-            orders.Add("backend",new(plan,orderKey));
+            var platforms=afterSaleClockKey is null ? new[]{"backend"} : new[]{"web","windows","android"};
+            if(afterSaleClockKey is not null) Assert.IsFalse(string.IsNullOrWhiteSpace(artifacts));
+            foreach(var platform in platforms)
+            {
+                var plan=await OfferAsync(now.AddHours(2*orders.Count),checkQuote:orders.Count==0);
+                var orderKey=Guid.NewGuid();
+                var checkout=new{requestId=orderKey,expectedTotal=total};
+                await Expect(HttpMethod.Post,Quote(plan.QuoteKey)+"/checkout",buyer,HttpStatusCode.Conflict,checkout);
+                await Read(HttpMethod.Post,Quote(plan.QuoteKey)+"/approve",buyer,new{expectedTotal=total});
+                await pay(await Read(HttpMethod.Post,Quote(plan.QuoteKey)+"/checkout",buyer,checkout),orderKey);
+                orders.Add(platform,new(plan,orderKey));
+            }
         }
 
         fields["package_fee"]="888.00";
@@ -95,11 +103,11 @@ public sealed partial class ShopOperationsRouteTests
         foreach(var (platform,order) in orders)
         {
             clock.Set(now);
-            var receipt=await FinishAsync(order);
+            var receipt=await FinishAsync(platform,order);
             if(!string.IsNullOrWhiteSpace(artifacts))
             {
                 Directory.CreateDirectory(artifacts);
-                var name=gardenDispute?"S24-dispute.json":listingTrial?platform+"-processing.json":"S24-transaction.json";
+                var name=gardenDispute?"S24-dispute.json":listingTrial||afterSaleClockKey is not null?platform+"-processing.json":"S24-transaction.json";
                 await SaveAsync(Path.Combine(artifacts,name),receipt);
             }
         }
@@ -147,7 +155,7 @@ public sealed partial class ShopOperationsRouteTests
             await RunSampleNativeAsync(api,actors["merchant"].Token,actors["customer"].Token,"windows,android");
         }
 
-        async Task<object> FinishAsync(GardenOrder order)
+        async Task<object> FinishAsync(string platform,GardenOrder order)
         {
             var (plan,orderKey)=order;
             var (quoteKey,lines,newStart)=plan;
@@ -203,6 +211,15 @@ public sealed partial class ShopOperationsRouteTests
                 WHERE o.ShopOrderKey=@orderKey AND p.Status='Applied'
                 """,new{orderKey});
             await VerifyGatewayRefundAsync(gateway,paymentKey,orderKey,0m);
+            if(afterSaleClockKey is not null)
+            {
+                Assert.IsTrue(clock.GetUtcNow()<due);
+                var (final,recorded,checks)=await WalkAfterSaleAsync();
+                var (finalFunds,postedCount)=await VerifyFinalFundsAsync();
+                Assert.AreEqual(finalFunds.RefundKey,final.RefundKey);
+                return new{category="S24",platform,draftKey,quoteKey,orderKey,originalSchedule=lines,allocations,change=decided,
+                    accepted=new[]{first,third},unused,deadline=due,final,review=recorded,uiChecks=checks,funds=finalFunds,refundCount=postedCount};
+            }
             var settlePath=orderPath+"/settle";
             var settlementActor=buyer;
             object? decision=null;
@@ -275,26 +292,66 @@ public sealed partial class ShopOperationsRouteTests
                     Assert.AreEqual(refundKey,confirmation.GetProperty("refundKey").GetGuid());
                 }
             }
-            var funds=await db.QuerySingleAsync<ServiceTestPayment>("""
-                SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
-                    coalesce((SELECT sum(Amount) FROM dbo.AccountsReceivable WHERE ShopOrderId=o.Id),0) AS Earned,
-                    r.RefundKey,r.Amount,r.FundTransactionId FROM dbo.ShopOrder o JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
-                    JOIN dbo.ShopRefund r ON r.ShopOrderId=o.Id WHERE o.ShopOrderKey=@orderKey
-                """,new{orderKey});
-            Assert.AreEqual(total,funds.Paid);
-            Assert.AreEqual(earned,funds.Earned);
-            Assert.AreEqual(expectedRefund,funds.Amount);
-            Assert.AreEqual(0m,funds.Residual);
-            Assert.AreEqual(paymentKey,funds.PaymentKey);
-            await VerifyGatewayRefundAsync(gateway,funds.PaymentKey,orderKey,refundable);
-            var refundCount=await db.ExecuteScalarAsync<int>("""
-                SELECT count(*) FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@orderKey
-                """,new{orderKey});
-            Assert.AreEqual(1,refundCount);
+            var (funds,refundCount)=await VerifyFinalFundsAsync();
             return new{category="S24",draftKey,quoteKey,orderKey,originalSchedule=lines,allocations,change=decided,accepted=new[]{first,third},
                 unused,deadline=due,disputeReceipt,settlementAttempts=results.Append(retried),refundConfirmations,funds,refundCount};
 
             Task<JsonElement> SubmitSettlementAsync() => Read(HttpMethod.Post,settlePath,settlementActor,decision);
+
+            async Task<(OrderAfterSaleView Final, OrderAfterSaleView Review, JsonElement Checks)> WalkAfterSaleAsync()
+            {
+                var retained=new[]{lines[0].LineKey,changed.LineKey};
+                var visits=lines.Select(line=>new{key=line.LineKey,share=allocations[line.LineKey],accepted=retained.Contains(line.LineKey)}).ToArray();
+                var output=Path.Combine(artifacts!,platform,"after-sale");
+                var caseData=new{afterSale=true,clockKey=afterSaleClockKey,due,afterDue=due.AddSeconds(1),visits,retained,
+                    buyerToken=platform=="web"?actors["customer"].Token:null,
+                    reviewerToken=platform=="web"?null:actors["reviewer"].Token};
+                await RunTimedFulfillmentScreensAsync(api,actors,"S24",platform,orderKey,output,caseData);
+                var options=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+                var sale=$"{root}/commerce/orders/{orderKey:D}/dispute/workspace";
+                var reviewPath=$"{root}/api/order-dispute-review/{orderKey:D}/workspace";
+                var final=(await Read(HttpMethod.Get,sale,buyer)).Deserialize<OrderAfterSaleView>(options)!;
+                var recorded=(await Read(HttpMethod.Get,reviewPath,Admin)).Deserialize<OrderAfterSaleView>(options)!;
+                Assert.IsTrue(final.Closed && final.RefundedAt.HasValue);
+                Assert.AreEqual(total,final.Paid);
+                Assert.AreEqual(0m,final.Frozen);
+                Assert.AreEqual(refundable,final.ApprovedRefund);
+                CollectionAssert.AreEquivalent(new[]{"buyer","merchant"},final.Evidence.Select(e=>e.Party).ToArray());
+                CollectionAssert.AreEqual(lines.Select(line=>line.LineKey).ToArray(),recorded.Lines.Select(line=>line.Key).ToArray());
+                CollectionAssert.AreEqual(visits.Select(visit=>visit.share).ToArray(),recorded.Lines.Select(line=>line.Allocation).ToArray());
+                CollectionAssert.AreEqual(retained,recorded.Lines.Where(line=>line.MustRetain).Select(line=>line.Key).ToArray());
+                Assert.IsTrue(recorded.Lines.Where(line=>line.MustRetain).All(line=>line.AcceptedAt.HasValue && line.ProofKey.HasValue));
+                Assert.AreEqual(newStart,recorded.Lines.Single(line=>line.Key==changed.LineKey).AppointmentAt);
+                await Expect(HttpMethod.Get,sale,outsider,HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get,reviewPath,Owner,HttpStatusCode.Forbidden);
+                var checks=JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(
+                    Path.Combine(output,platform=="web"?"S24":Path.Combine(platform,"S24"),"after-sale-checks.json"),Ct));
+                Assert.AreEqual(refundable,checks.GetProperty("expiredFreeze").GetDecimal());
+                Assert.AreEqual(final.RefundKey,checks.GetProperty("refundKey").GetGuid());
+                Assert.AreEqual(409,checks.GetProperty("expiredSettlementStatus").GetInt32());
+                return (final,recorded,checks);
+            }
+
+            async Task<(ServiceTestPayment Funds,int Count)> VerifyFinalFundsAsync()
+            {
+                var funds=await db.QuerySingleAsync<ServiceTestPayment>("""
+                    SELECT o.ShopOrderKey AS OrderKey,p.PaymentKey,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Residual,
+                        coalesce((SELECT sum(Amount) FROM dbo.AccountsReceivable WHERE ShopOrderId=o.Id),0) AS Earned,
+                        r.RefundKey,r.Amount,r.FundTransactionId FROM dbo.ShopOrder o JOIN dbo.OnlineStockPayment p ON p.ShopOrderId=o.Id AND p.Status='Applied'
+                        JOIN dbo.ShopRefund r ON r.ShopOrderId=o.Id WHERE o.ShopOrderKey=@orderKey
+                    """,new{orderKey});
+                Assert.AreEqual(total,funds.Paid);
+                Assert.AreEqual(earned,funds.Earned);
+                Assert.AreEqual(expectedRefund,funds.Amount);
+                Assert.AreEqual(0m,funds.Residual);
+                Assert.AreEqual(paymentKey,funds.PaymentKey);
+                await VerifyGatewayRefundAsync(gateway,funds.PaymentKey,orderKey,refundable);
+                var refundCount=await db.ExecuteScalarAsync<int>("""
+                    SELECT count(*) FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@orderKey
+                    """,new{orderKey});
+                Assert.AreEqual(1,refundCount);
+                return (funds,refundCount);
+            }
 
             async Task<object> ReadFrozenBalanceAsync()
             {
