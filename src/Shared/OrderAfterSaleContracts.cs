@@ -11,7 +11,7 @@ public sealed record AfterSaleLine(Guid Key, string Label, decimal Allocation, b
 public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string OrderNumber, decimal Paid, decimal Frozen,
     Guid? CaseId, string? Reason, string? Decision, decimal? ApprovedRefund, Guid? RefundKey, DateTimeOffset? RefundedAt,
     bool Closed, bool CanOpen, bool CanResolve, bool CanClose, bool RequiresPhotoReview,
-    AfterSaleEvidence[] Evidence, AfterSalePhoto[] Photos, AfterSaleLine[] Lines)
+    AfterSaleEvidence[] Evidence, AfterSalePhoto[] Photos, AfterSaleLine[] Lines, DateTimeOffset? ReviewNotBefore = null)
 {
     public bool CanGiveEvidence => CaseId.HasValue && Decision is null;
     public string Status => Closed ? "已结案" : RefundedAt.HasValue ? "原路退款已确认，待结案"
@@ -20,6 +20,7 @@ public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string O
 
 public static class OrderAfterSale
 {
+    public static bool Supports(string? category) => category is "S21" or "S27";
     public static string RolePath(OrderAfterSaleRole role) => role.ToString().ToLowerInvariant();
 
     private static string OrderPath(int shop, Guid order, OrderAfterSaleRole role) => role switch

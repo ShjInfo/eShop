@@ -6,13 +6,15 @@ namespace eShop.PlatformAdmin.API;
 
 public sealed partial class HostedShopCommerce
 {
-    internal async Task<OrderAfterSaleView> ReadOccasionAfterSaleAsync(Guid key, Guid actor, OrderAfterSaleRole role, CancellationToken ct)
+    internal async Task<OrderAfterSaleView> ReadOccasionAfterSaleAsync(Guid key, Guid actor, OrderAfterSaleRole role,
+        DateTimeOffset now, CancellationToken ct)
     {
         await using var db = await OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         var order = await ReadOccasionOrderCoreAsync(db, tx, key, ct);
-        if (order.Category != "S27" || role == OrderAfterSaleRole.Buyer && order.Buyer != actor)
+        if (!OrderAfterSale.Supports(order.Category) || role == OrderAfterSaleRole.Buyer && order.Buyer != actor)
             throw OccasionMissing();
+        var boarding=order.Category=="S27";
         var dispute = await ReadDisputeViewAsync(db, tx, key, null, ct);
         if (role != OrderAfterSaleRole.Buyer && dispute is null) throw OccasionMissing();
         if (role == OrderAfterSaleRole.Reviewer)
@@ -25,7 +27,7 @@ public sealed partial class HostedShopCommerce
             LEFT JOIN dbo.OccasionRefund r ON r.OrderId=o.Id AND r.DisputeId=@caseId
             WHERE o.Id=@Id
             """, new { order.Id, order.QuoteKey, caseId = dispute?.Id }, tx, cancellationToken: ct));
-        var custody = await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+        var custody = boarding && await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS(SELECT 1 FROM dbo.OccasionBoardingCustody WHERE OrderId=@Id)
             """, new { order.Id }, tx, cancellationToken: ct))
             ? await ReadBoardingCustodyCoreAsync(db, tx, order.Id, ct) : null;
@@ -37,24 +39,27 @@ public sealed partial class HostedShopCommerce
         var lines = Array.Empty<AfterSaleLine>();
         if (role == OrderAfterSaleRole.Reviewer)
         {
-            var posted = await ReadPostedBoardingItemsAsync(db, tx, order.Id, ct);
+            var posted = boarding ? await ReadPostedBoardingItemsAsync(db, tx, order.Id, ct) : [];
             var allocations = (await db.QueryAsync<(long Id, decimal Amount)>(new CommandDefinition("""
                 SELECT Id,NetPaidAllocation FROM dbo.ShopOrderItem WHERE ShopOrderId=@Id
                 """, new { order.Id }, tx, cancellationToken: ct))).ToDictionary(row => row.Id, row => row.Amount);
             lines = (await ReadOccasionOrderLinesAsync(db, tx, order.Id, ct)).Select(line => new AfterSaleLine(line.LineKey,
                 line.CurrentTerms.Split('\n', 2)[0], allocations[line.OrderItemId], line.AcceptedAt.HasValue,
-                line.ProofKey.HasValue && custody?.ReturnOfferedAt is { } returnedAt && line.EndsAt <= returnedAt,
-                posted.Contains(line.OrderItemId))).ToArray();
+                line.ProofKey.HasValue && (!boarding || custody?.ReturnOfferedAt is { } returnedAt && line.EndsAt <= returnedAt),
+                boarding ? posted.Contains(line.OrderItemId) : line.AcceptedAt.HasValue)).ToArray();
         }
         await tx.CommitAsync(ct);
-        var canReview = role == OrderAfterSaleRole.Reviewer && dispute is { Decision: null } && custody?.ReturnConfirmedAt is not null
+        DateTimeOffset? reviewNotBefore = !boarding && role==OrderAfterSaleRole.Reviewer && dispute is { Decision: null }
+            && funds.Prepaid>0 && now.UtcDateTime<order.DueAt ? order.DueAt : null;
+        var canReview = role == OrderAfterSaleRole.Reviewer && dispute is { Decision: null }
+            && (!boarding || custody?.ReturnConfirmedAt is not null) && reviewNotBefore is null
             && dispute.Evidence.Any(item => item.Party == "buyer") && dispute.Evidence.Any(item => item.Party == "merchant");
         return new(key, order.Category, funds.OrderNumber, funds.Paid, dispute is null or { State: "closed" } ? 0 : funds.Prepaid,
             dispute?.Id, dispute?.Reason, dispute?.Decision, dispute?.ApprovedRefund, funds.RefundKey, funds.AppliedAt,
             dispute?.State == "closed", role == OrderAfterSaleRole.Buyer && dispute is null && funds.Paid > 0 && order.State == "Open",
             canReview, role == OrderAfterSaleRole.Reviewer && funds.AppliedAt.HasValue && dispute?.State == "awaiting-refund",
-            funds.BoardingPhotoRequired, dispute?.Evidence.Select(item => new AfterSaleEvidence(item.Party, item.Statement,
-                item.CreatedOnUtc, item.PhotoTransferKey)).ToArray() ?? [], photos.ToArray(), lines);
+            boarding && funds.BoardingPhotoRequired, dispute?.Evidence.Select(item => new AfterSaleEvidence(item.Party, item.Statement,
+                item.CreatedOnUtc, item.PhotoTransferKey)).ToArray() ?? [], photos.ToArray(), lines, reviewNotBefore);
     }
 
     private static async Task RequireBoardingReviewPhotosAsync(NpgsqlConnection db, NpgsqlTransaction tx, OccasionOrderCore order,

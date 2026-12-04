@@ -97,6 +97,7 @@ internal static class HostedOrderDisputeEndpoints
     private static async Task<IResult> WorkspaceAsync(HttpContext c, Guid order, OrderAfterSaleRole role, CancellationToken ct)
     {
         c.Response.Headers.CacheControl = "private, no-store";
-        return Person(c) is { } actor ? Results.Ok(await Store(c).ReadOccasionAfterSaleAsync(order,actor,role,ct)) : Results.Forbid();
+        var now=(c.RequestServices.GetService<TimeProvider>()??TimeProvider.System).GetUtcNow();
+        return Person(c) is { } actor ? Results.Ok(await Store(c).ReadOccasionAfterSaleAsync(order,actor,role,now,ct)) : Results.Forbid();
     }
 }

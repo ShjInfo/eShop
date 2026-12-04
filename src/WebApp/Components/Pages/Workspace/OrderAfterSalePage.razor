@@ -62,12 +62,15 @@
                         <AntiforgeryToken />
                         <input type="hidden" name="request" value="@Guid.NewGuid()" />
                         <label>凭据说明 <textarea name="text" maxlength="2000" required></textarea></label>
-                        <label>关联本单交接照片
+                        @if (item.Photos.Length>0)
+                        {
+                          <label>关联本单交接照片
                             <select name="photo">
                                 <option value="">仅提交说明</option>
                                 @foreach (var photo in item.Photos) { <option value="@photo.TransferKey">@photo.Label</option> }
                             </select>
-                        </label>
+                          </label>
+                        }
                         <button class="workspace-button primary" name="action" value="Evidence" type="submit">提交凭据</button>
                     </form>
                 }
@@ -77,6 +80,8 @@
         {
             <section class="workspace-panel">
                 <h2>复核交接与成交明细</h2>
+                @if (item.ReviewNotBefore is { } opens)
+                { <p>未履约款仍冻结，可于 @opens.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm")（北京时间）后裁定。</p> }
                 <div style="display:flex;flex-wrap:wrap;gap:1rem">
                     @foreach (var photo in item.Photos)
                     {

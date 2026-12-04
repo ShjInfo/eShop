@@ -191,9 +191,17 @@ public sealed partial class ShopOperationsRouteTests
             var lateCheckIn=new{key=Guid.NewGuid(),label=$"S21-{orderKey:N}-02",note="超时登记"};
             await Expect(HttpMethod.Post,secondRoute+"/visit-check-in",worker,HttpStatusCode.Conflict,lateCheckIn);
             var disputePath=$"{root}/commerce/orders/{orderKey:D}/dispute";
+            var workspacePath=$"{disputePath}/workspace";
+            var available=await Read(HttpMethod.Get,workspacePath,buyer);
+            Assert.IsTrue(available.GetProperty("canOpen").GetBoolean());
+            PrivateFieldsOmitted(available,keyReference);
             var dispute=await Read(HttpMethod.Post,disputePath,buyer,new{reason="第二次未到访"});
             var frozen=await db.QuerySingleAsync<decimal>("SELECT PrepaidAmount FROM dbo.ShopOrder WHERE ShopOrderKey=@orderKey",new{orderKey});
             Assert.AreEqual(allocations[second.Key],frozen);
+            var buyerFrozen=await Read(HttpMethod.Get,workspacePath,buyer);
+            Assert.AreEqual(frozen,buyerFrozen.GetProperty("frozen").GetDecimal());
+            Assert.AreEqual(JsonValueKind.Null,buyerFrozen.GetProperty("refundedAt").ValueKind);
+            await Expect(HttpMethod.Get,workspacePath,outsider,HttpStatusCode.NotFound);
             await Expect(HttpMethod.Post,orderRoute+"/settle",buyer,HttpStatusCode.Conflict);
             var paymentKey=await PaymentKeyAsync(orderKey);
             await VerifyGatewayRefundAsync(gateway,paymentKey,orderKey,0m);
@@ -202,10 +210,25 @@ public sealed partial class ShopOperationsRouteTests
             await Read(HttpMethod.Post,disputePath+"/evidence",buyer,new{requestId=buyerEvidence,statement="验收首次，第二次超时未到访"});
             await Read(HttpMethod.Post,$"{root}/api/order-disputes/{orderKey:D}/evidence",Owner,
                 new{requestId=merchantEvidence,statement="核对到访记录，第二次未履约"});
+            var merchantWorkspace=await Read(HttpMethod.Get,$"{root}/api/order-disputes/{orderKey:D}/workspace",Owner);
+            Assert.AreEqual(2,merchantWorkspace.GetProperty("evidence").GetArrayLength());
+            PrivateFieldsOmitted(merchantWorkspace,keyReference);
             var review=$"{root}/api/occasion-review/{orderKey:D}/resolve";
+            var reviewWorkspace=$"{root}/api/order-dispute-review/{orderKey:D}/workspace";
+            var heldReview=await Read(HttpMethod.Get,reviewWorkspace,Admin);
+            Assert.IsFalse(heldReview.GetProperty("canResolve").GetBoolean());
+            Assert.AreEqual(due,heldReview.GetProperty("reviewNotBefore").GetDateTimeOffset());
+            PrivateFieldsOmitted(heldReview,keyReference);
             var decision=new{retain=new[]{first.Key},reason="首次已验收，漏访一次按实付原路退款"};
             await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,decision);
             clock.Set(due.AddSeconds(1));
+            var eligible=await Read(HttpMethod.Get,reviewWorkspace,Admin);
+            Assert.IsTrue(eligible.GetProperty("canResolve").GetBoolean());
+            Assert.IsFalse(eligible.GetProperty("requiresPhotoReview").GetBoolean());
+            Assert.AreEqual(0,eligible.GetProperty("photos").GetArrayLength());
+            var lines=eligible.GetProperty("lines").EnumerateArray().ToArray();
+            Assert.IsTrue(lines.Single(item=>item.GetProperty("key").GetGuid()==first.Key).GetProperty("mustRetain").GetBoolean());
+            Assert.IsFalse(lines.Single(item=>item.GetProperty("key").GetGuid()==second.Key).GetProperty("canRetain").GetBoolean());
             await Expect(HttpMethod.Post,review,Owner,HttpStatusCode.Forbidden,decision);
             await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,decision with{retain=new[]{first.Key,second.Key}});
             var resolved=await Read(HttpMethod.Post,review,Admin,decision);
@@ -228,9 +251,16 @@ public sealed partial class ShopOperationsRouteTests
             var closed=await Read(HttpMethod.Post,closePath,Admin,new{refundKey});
             Assert.AreEqual("closed",closed.GetProperty("state").GetString());
             Assert.AreEqual("closed",(await Read(HttpMethod.Post,closePath,Admin,new{refundKey})).GetProperty("state").GetString());
+            var buyerClosed=await Read(HttpMethod.Get,workspacePath,buyer);
+            Assert.IsTrue(buyerClosed.GetProperty("closed").GetBoolean());
+            Assert.AreEqual(0m,buyerClosed.GetProperty("frozen").GetDecimal());
+            Assert.AreEqual(visitPrice,buyerClosed.GetProperty("approvedRefund").GetDecimal());
+            Assert.AreEqual(refundKey,buyerClosed.GetProperty("refundKey").GetGuid());
+            Assert.AreEqual(JsonValueKind.String,buyerClosed.GetProperty("refundedAt").ValueKind);
+            PrivateFieldsOmitted(buyerClosed,keyReference);
             return new{quoteKey,orderKey,paymentKey,paid=2*visitPrice,allocations,firstVisit,missedVisit=second,
                 disputeId=dispute.GetProperty("id").GetGuid(),buyerEvidence,merchantEvidence,frozen,refundKey,refundCount,accountingRefund,
-                retained=allocations[first.Key],refunded=allocations[second.Key]};
+                retained=allocations[first.Key],refunded=allocations[second.Key],afterSale=new{available,buyerFrozen,merchantWorkspace,heldReview,eligible,buyerClosed}};
 
             async Task<object> CompleteOnScreenAsync()
             {

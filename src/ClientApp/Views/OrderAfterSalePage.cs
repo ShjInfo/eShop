@@ -96,7 +96,7 @@ public sealed class OrderAfterSalePage : ContentPage
                 var input=TextInput("凭据说明","after-sale-evidence-text");
                 var selection=new Picker { Title="关联本单交接照片", AutomationId="after-sale-evidence-photo", FontSize=14,
                     ItemsSource=new[] {"仅提交说明"}.Concat(view.Photos.Select(item=>item.Label)).ToArray(), SelectedIndex=0 };
-                panel.Add(selection);
+                if (view.Photos.Length>0) panel.Add(selection);
                 var request=Guid.NewGuid();
                 input.TextChanged+=(_,_)=>request=Guid.NewGuid();
                 selection.SelectedIndexChanged+=(_,_)=>request=Guid.NewGuid();
@@ -110,6 +110,8 @@ public sealed class OrderAfterSalePage : ContentPage
     private void AddReview(OrderAfterSaleView view)
     {
         panel.Add(BusinessPageTypography.Section("复核交接与成交明细"));
+        if (view.ReviewNotBefore is { } opens)
+            panel.Add(BusinessPageTypography.Body($"未履约款仍冻结，可于 {opens.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间）后裁定。"));
         foreach (var attachment in view.Photos) AddPhoto(attachment,$"after-sale-photo-{attachment.TransferKey:D}");
         var selected=new Dictionary<Guid,CheckBox>();
         foreach (var line in view.Lines)
