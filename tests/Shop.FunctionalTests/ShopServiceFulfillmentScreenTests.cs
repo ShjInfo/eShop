@@ -46,12 +46,16 @@ public sealed partial class ShopOperationsRouteTests
         VerifyTradeAsync("S20", 0, fulfillmentUi: true);
 
     [TestMethod]
+    public Task DelegationS20AfterSaleOnThreePlatforms() =>
+        VerifyTradeAsync("S20", 0, fulfillmentUi: true, afterSaleScreens: true);
+
+    [TestMethod]
     public Task InspectionS23FulfillmentScreensUsePointPhotosAndRefundMissedPoints() =>
         VerifyTradeAsync("S23", 0, fulfillmentUi: true);
 
     private async Task VerifyFulfillmentScreensAsync(string category, HttpClient api, NpgsqlConnection db, Uri gateway,
         Dictionary<string, RepairBrowserActor> actors, IConfiguration settings, CleaningTestClock clock,
-        Func<JsonElement, Guid, Task> pay, Func<Func<Task<bool>>, Task> wait)
+        Func<JsonElement, Guid, Task> pay, Func<Func<Task<bool>>, Task> wait, string? afterSaleClockKey)
     {
         const string root = "/api/hosted-shops/1";
         const string listing = root + "/api/listing-templates";
@@ -91,6 +95,11 @@ public sealed partial class ShopOperationsRouteTests
         Assert.AreEqual(0, draft.GetProperty("missingFields").GetArrayLength());
         settings["LocalCommerce:SampleServiceShopId"] = "1";
         settings[$"LocalCommerce:SampleServiceDrafts:{category}"] = draftKey.ToString("D");
+        if (afterSaleClockKey is not null)
+        {
+            await VerifyDelegationAfterSaleAsync();
+            return;
+        }
         var photo = "";
         if (!delegation)
         {
@@ -211,13 +220,107 @@ public sealed partial class ShopOperationsRouteTests
         }
         finally { Environment.SetEnvironmentVariable(artifactVariable, directory); }
 
-        async Task<FulfillmentTestOrder> BookAsync(DateTimeOffset startsAt, DateTimeOffset due)
+        async Task VerifyDelegationAfterSaleAsync()
+        {
+            var assigned=actors["careworker"].Person;
+            await db.ExecuteAsync("INSERT INTO dbo.ShopStaff(GlobalPersonId,Role) VALUES(@assigned,'Viewer')",new{assigned});
+            Guid? previousMaterial=null;
+            foreach (var platform in new[]{"web","windows","android"})
+            {
+                var starts=DateTimeOffset.FromUnixTimeMilliseconds(clock.GetUtcNow().ToUnixTimeMilliseconds()).AddHours(1);
+                var due=starts.AddHours(2);
+                var order=await BookAsync(starts,due,assigned);
+                clock.Set(starts.AddMinutes(30));
+                var customerPath=$"commerce/occasion-orders/{order.OrderKey:D}";
+                var workerPath=$"api/delegation-assigned/{order.OrderKey:D}";
+                var review=$"api/occasion-review/{order.OrderKey:D}";
+                var state=await ViewAsync(order.OrderKey);
+                var line=state.Lines.Single().LineKey;
+                var material=Guid.NewGuid();
+                var marker=$"模拟委托材料 {material:N}";
+                var content=Encoding.UTF8.GetBytes(marker);
+                var input=new{fileKey=material,mediaType="text/plain",content,authorizeWorker=false};
+                var buyerRead=$"{customerPath}/delegation-files/{material:D}";
+                var workerRead=$"{workerPath}/delegation-files/{material:D}";
+                await Expect(HttpMethod.Post,$"{customerPath}/delegation-files/material",buyer,HttpStatusCode.Conflict,input);
+                await Read(HttpMethod.Post,$"{root}/{customerPath}/delegation-files/material",buyer,input with{authorizeWorker=true});
+                var handoff=Guid.NewGuid();
+                await Read(HttpMethod.Post,$"{root}/{workerPath}/lines/{line:D}/handoff",assigned,
+                    new{key=handoff,label=$"隔离授权材料交接 {order.OrderKey:N}",note="仅交接文件，尚未实际递交"});
+                await Expect(HttpMethod.Get,workerRead,assigned,HttpStatusCode.NotFound);
+                var confirmation=await Read(HttpMethod.Post,$"{root}/{customerPath}/lines/{line:D}/handoff/{handoff:D}/confirm",buyer);
+                await VerifyMaterialAsync(buyerRead,buyer,content);
+                await VerifyMaterialAsync(workerRead,assigned,content);
+                await Expect(HttpMethod.Get,buyerRead,outsider,HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get,workerRead,Owner,HttpStatusCode.NotFound);
+                await db.ExecuteAsync("UPDATE dbo.ShopStaff SET IsActive=false WHERE GlobalPersonId=@assigned",new{assigned});
+                await Expect(HttpMethod.Get,workerRead,assigned,HttpStatusCode.Forbidden);
+                await db.ExecuteAsync("UPDATE dbo.ShopStaff SET IsActive=true WHERE GlobalPersonId=@assigned",new{assigned});
+                if(previousMaterial is { } foreign)
+                    await Expect(HttpMethod.Get,$"{customerPath}/delegation-files/{foreign:D}",buyer,HttpStatusCode.NotFound);
+                previousMaterial=material;
+                var stored=await db.ExecuteScalarAsync<byte[]>("SELECT ProtectedContent FROM dbo.OccasionDelegationFile WHERE FileKey=@material",new{material});
+                Assert.IsFalse(content.AsSpan().SequenceEqual(stored));
+                await Expect(HttpMethod.Post,$"{customerPath}/lines/{line:D}/proof",assigned,HttpStatusCode.Conflict,
+                    new{proofKey=Guid.NewGuid(),unitsDelivered=1,evidence="无递交回执的模拟交付"});
+                await Expect(HttpMethod.Post,$"{customerPath}/settle",buyer,HttpStatusCode.Conflict);
+                await VerifyGatewayRefundAsync(gateway,order.PaymentKey,order.OrderKey,0m);
+                var timed=new{afterSale=true,clockKey=afterSaleClockKey,due,line,material,marker,
+                    reviewerToken=platform=="web"?null:actors["reviewer"].Token,
+                    workerToken=platform=="web"?null:actors["careworker"].Token};
+                var output=Path.Combine(directory!,platform);
+                await RunTimedFulfillmentScreensAsync(api,actors,"S20",platform,order.OrderKey,output,timed);
+
+                var dispute=$"commerce/orders/{order.OrderKey:D}/dispute/workspace";
+                var snapshot=(await Read(HttpMethod.Get,$"{root}/{dispute}",buyer)).Deserialize<OrderAfterSaleView>(options)!;
+                Assert.IsTrue(snapshot.Closed);
+                Assert.AreEqual(false,snapshot.HasVerifiedDelegationReceipt);
+                Assert.AreEqual(0m,snapshot.Frozen);
+                Assert.AreEqual(total,snapshot.ApprovedRefund);
+                Assert.IsNotNull(snapshot.RefundedAt);
+                CollectionAssert.AreEquivalent(new[]{"buyer","merchant"},snapshot.Evidence.Select(e=>e.Party).ToArray());
+                await Expect(HttpMethod.Get,dispute,outsider,HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get,$"api/order-dispute-review/{order.OrderKey:D}/workspace",Owner,HttpStatusCode.Forbidden);
+                await Expect(HttpMethod.Get,$"{review}/delegation-files/{material:D}",Admin,HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get,workerRead,assigned,HttpStatusCode.NotFound);
+                await VerifyMaterialAsync(buyerRead,buyer,content);
+                var final=await ViewAsync(order.OrderKey);
+                Assert.IsNull(final.ReceiptKey);
+                Assert.IsNull(final.Lines.Single().ProofKey);
+                var ledger=(await db.QueryAsync<decimal>("""
+                    SELECT r.Amount FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId
+                     WHERE o.ShopOrderKey=@OrderKey
+                    """,order)).ToArray();
+                CollectionAssert.AreEqual(new[]{total},ledger);
+                await VerifyGatewayRefundAsync(gateway,order.PaymentKey,order.OrderKey,total);
+                var checks=Path.Combine(output,platform=="web"?"S20":Path.Combine(platform,"S20"),"after-sale-checks.json");
+                var uiChecks=JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(checks,Ct));
+                Assert.AreEqual(snapshot.RefundKey,uiChecks.GetProperty("refundKey").GetGuid());
+                await File.WriteAllTextAsync(Path.Combine(output,"processing.json"),JsonSerializer.Serialize(new
+                {
+                    platform,order,material,materialSha256=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content)),
+                    handoff,confirmation,receiptKey=final.ReceiptKey,proofKey=final.Lines.Single().ProofKey,frozen=total,
+                    refundCount=ledger.Length,refunded=ledger.Single(),snapshot,uiChecks,
+                    access=new{buyer=200,assignedAfterHandoff=200,assignedBeforeHandoff=404,revokedWorker=403,unassignedMerchant=404,outsider=404,reviewer=404}
+                },options),Ct);
+            }
+        }
+
+        async Task VerifyMaterialAsync(string path,Guid actor,byte[] expected)
+        {
+            using var answer=await SendAsync(api,HttpMethod.Get,$"{root}/{path}",actor);
+            Assert.AreEqual(HttpStatusCode.OK,answer.StatusCode);
+            Assert.IsTrue(answer.Headers.CacheControl?.NoStore == true);
+            CollectionAssert.AreEqual(expected,await answer.Content.ReadAsByteArrayAsync(Ct));
+        }
+
+        async Task<FulfillmentTestOrder> BookAsync(DateTimeOffset startsAt, DateTimeOffset due, Guid? assigned = null)
         {
             var quoteKey = Guid.NewGuid();
             var lines = (delegation ? new[] { "模拟受理窗口" } : new[] { "A01 入口灯箱", "A02 收银展示架" })
                 .Select((terms, index) => new
                 {
-                    lineKey = Guid.NewGuid(), kind = delegation ? "DelegationReceipt" : "InspectionPoint", terms, worker = Owner,
+                    lineKey = Guid.NewGuid(), kind = delegation ? "DelegationReceipt" : "InspectionPoint", terms, worker = assigned ?? Owner,
                     startsAt = startsAt.AddMinutes(index * 30), endsAt = startsAt.AddMinutes(index * 30 + 20), units = 1,
                     unitPrice = delegation ? 100m : 60m
                 }).ToArray();

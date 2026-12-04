@@ -89,8 +89,9 @@ public sealed partial class ShopOperationsRouteTests
         var samples=scenario is "S19" or "S20" or "S21" or "S23" or "S24" or "S26" or "S27" or "S29" or "S30" or "S31" or "S32";
         var serviceClock = samples || listingTrial || scenario is "S02" or "S05" or "S06" or "S07" or "S08" or "S09" or "S10" or "S11" or "S12" or "S13" or "S14" or "S15" or "S16" or "S17" or "S18" or "S22" ? new CleaningTestClock(DateTimeOffset.UtcNow) : null;
         var actors = repairBrowser || housingBrowser || inspectionBrowser || samples || listingTrial ? NewRepairBrowserActors() : null;
-        var fulfillmentClockKey = fulfillmentUi && scenario is ("S21" or "S27") ? Guid.NewGuid().ToString("N") : null;
-        if (fulfillmentClockKey is not null && scenario == "S21")
+        var fulfillmentClockKey = fulfillmentUi && (scenario is "S21" or "S27" || scenario=="S20" && afterSaleScreens)
+            ? Guid.NewGuid().ToString("N") : null;
+        if (fulfillmentClockKey is not null && scenario is ("S20" or "S21"))
             actors!["careworker"] = new(Guid.NewGuid(), Guid.NewGuid().ToString("N"));
         if (fulfillmentClockKey is not null && scenario == "S27")
             actors!["pickup"] = new(OtherOwner, Guid.NewGuid().ToString("N"));
@@ -157,7 +158,7 @@ public sealed partial class ShopOperationsRouteTests
 
             if (actors is not null)
             {
-                if(fulfillmentUi && scenario is not ("S21" or "S27")) await VerifyFulfillmentScreensAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync);
+                if(fulfillmentUi && scenario is not ("S21" or "S27")) await VerifyFulfillmentScreensAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,afterSaleScreens ? fulfillmentClockKey : null);
                 else if(scenario=="S20") await VerifyDelegationOrdersAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
                 else if(scenario=="S21") await VerifyCareVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,fulfillmentClockKey,afterSaleScreens);
                 else if(scenario=="S22" && listingTrial) await VerifyDocumentServiceOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync,actors);

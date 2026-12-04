@@ -71,7 +71,8 @@ public sealed partial class HostedShopCommerce
             && now.UtcDateTime <= order.DueAt && details.Any(line => line.Confirmed);
         return new(key, order.Category, paid, order.State, disputed, order.DueAt, authorization,
             material.HasValue, !worker || workerCanReadMaterial ? material : null, files.GetValueOrDefault("receipt"), details.ToArray(), approved,
-            boardingView, boarding && now.UtcDateTime <= lines[0].StartsAt, boarding && BoardingIntakeWindow(lines[0], now));
+            boardingView, boarding && now.UtcDateTime <= lines[0].StartsAt, boarding && BoardingIntakeWindow(lines[0], now),
+            lines.Any(line=>IsOccasionSupplementLine(line.Kind)));
     }
 
     private sealed record ServiceFileKey(string Kind, Guid FileKey);

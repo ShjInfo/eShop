@@ -70,10 +70,17 @@ public sealed class OrderAfterSalePage : ContentPage
         panel.Add(BusinessPageTypography.Body($"订单 {view.OrderNumber} · {roleName}"));
         panel.Add(BusinessPageTypography.Section(view.Status,"after-sale-status"));
         panel.Add(BusinessPageTypography.Body($"实付 ¥{view.Paid:F2} · 冻结金额 ¥{view.Frozen:F2}","after-sale-funds"));
+        if (view.DelegationReceiptStatus is { } receiptStatus)
+            panel.Add(BusinessPageTypography.Body(receiptStatus,"after-sale-receipt-status"));
         if (view.ApprovedRefund is >0)
-            panel.Add(BusinessPageTypography.Body(view.RefundedAt.HasValue
-                ? $"已原路退回 ¥{view.ApprovedRefund:F2}\n退款凭据 {view.RefundKey:D}"
-                : $"待原路退款 ¥{view.ApprovedRefund:F2}", "after-sale-refund"));
+        {
+            var status=view.RefundedAt.HasValue ? "已原路退回" : "待原路退款";
+            var detail=view.RefundedAt.HasValue && view.RefundReceipts is not { Length: > 1 } ? $"\n退款凭据 {view.RefundKey:D}" : "";
+            panel.Add(BusinessPageTypography.Body($"{status} ¥{view.ApprovedRefund:F2}{detail}","after-sale-refund"));
+        }
+        if (view.RefundReceipts is { Length: > 1 } receipts)
+            foreach (var refund in receipts)
+                panel.Add(BusinessPageTypography.Body($"{(refund.AppliedAt.HasValue ? "已原路退回" : "待原路退款")} ¥{refund.Amount:F2}\n退款凭据 {refund.RefundKey:D}"));
         if (view.CaseId.HasValue) panel.Add(BusinessPageTypography.Body($"争议编号 {view.CaseId:D}\n争议原因 {view.Reason}"));
         if (view.Decision is not null) panel.Add(BusinessPageTypography.Body($"复核结论 {view.Decision}"));
         if (view.CanOpen)

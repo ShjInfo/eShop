@@ -194,7 +194,7 @@ public sealed partial class HostedShopCommerce
     private sealed record SampleParentRow(long OrderId,long OrderItemId,Guid ShopOrderKey);
 
     internal async Task<SampleServiceHandoff> RecordSampleHandoffAsync(Guid key,Guid lineKey,Guid actor,
-        SampleServiceHandoffInput input,DateTimeOffset now,CancellationToken ct,bool careVisitOnly=false)
+        SampleServiceHandoffInput input,DateTimeOffset now,CancellationToken ct,string? requiredCategory=null)
     {
         if(input.Key==Guid.Empty) throw new ShopRegistrationException("交接凭据编号无效。",400);
         var label=CleaningText(input.Label,100);
@@ -203,12 +203,12 @@ public sealed partial class HostedShopCommerce
         await using var tx=await db.BeginTransactionAsync(ct);
         await RequireCrewWritesAsync(db,tx,ct);
         var (order,line)=await LockSampleLineAsync(db,tx,key,lineKey,actor,seller:true,ct);
-        if(careVisitOnly && order.Category!="S21") throw OccasionMissing();
+        if(requiredCategory is not null && order.Category!=requiredCategory) throw OccasionMissing();
         if(now.UtcDateTime>order.DueAt || order.Category is "S20" or "S32" && now.UtcDateTime<line.StartsAt)
             throw OccasionConflict("当前时间与约定交接档期不符。");
         if(order.Category is "S21" or "S24" or "S26" && (now.UtcDateTime<line.StartsAt || now.UtcDateTime>=line.EndsAt))
             throw OccasionConflict("到访签到须在本次预约时段内登记。");
-        if(order.Category is "S21" or "S24" or "S26")
+        if(order.Category is "S20" or "S21" or "S24" or "S26")
             await RequireCrewWorkerAsync(db,tx,actor,await CrewOwnerAsync(db,tx,ct),ct);
         var count=await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO dbo.OccasionServiceHandoff(OrderItemId,HandoffKey,Label,ConditionNote,HandoffAt)
@@ -259,7 +259,7 @@ public sealed partial class HostedShopCommerce
     }
 
     internal async Task<Guid> RecordSampleWorkAsync(Guid key,Guid lineKey,Guid actor,SampleServiceWorkInput input,DateTimeOffset now,
-        CancellationToken ct,bool careVisitOnly=false)
+        CancellationToken ct,string? requiredCategory=null)
     {
         if(input.Key==Guid.Empty) throw new ShopRegistrationException("作业凭据编号无效。",400);
         var note=CleaningText(input.Note,1000);
@@ -267,12 +267,12 @@ public sealed partial class HostedShopCommerce
         await using var tx=await db.BeginTransactionAsync(ct);
         await RequireCrewWritesAsync(db,tx,ct);
         var (order,line)=await LockSampleLineAsync(db,tx,key,lineKey,actor,seller:true,ct);
-        if(careVisitOnly && order.Category!="S21") throw OccasionMissing();
+        if(requiredCategory is not null && order.Category!=requiredCategory) throw OccasionMissing();
         if(order.Category=="S20" && now.UtcDateTime>order.DueAt)
             throw OccasionConflict("本单委托履约期限已过。");
         if(order.Category is "S21" or "S24" or "S26" && now.UtcDateTime>=line.EndsAt)
             throw OccasionConflict("本次到访已超过约定时段。");
-        if(order.Category is "S21" or "S24" or "S26")
+        if(order.Category is "S20" or "S21" or "S24" or "S26")
             await RequireCrewWorkerAsync(db,tx,actor,await CrewOwnerAsync(db,tx,ct),ct);
         var supplement=await ReadSampleSupplementAsync(db,tx,line.OrderItemId,ct);
         if(supplement is not null && (supplement.Paid!=supplement.Total || supplement.Total is null || supplement.Refunded!=0))

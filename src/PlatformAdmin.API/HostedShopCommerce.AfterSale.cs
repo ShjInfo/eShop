@@ -22,11 +22,30 @@ public sealed partial class HostedShopCommerce
 
         var funds = await db.QuerySingleAsync<AfterSaleFunds>(new CommandDefinition("""
             SELECT o.OrderNumber,o.ConfirmedPaidAmount AS Paid,o.PrepaidAmount AS Prepaid,
-                r.RefundKey,r.AppliedAt,q.BoardingPhotoRequired
+                q.BoardingPhotoRequired,q.ParentItemId IS NOT NULL AS IsSupplement
             FROM dbo.ShopOrder o JOIN dbo.OccasionQuote q ON q.QuoteKey=@QuoteKey
-            LEFT JOIN dbo.OccasionRefund r ON r.OrderId=o.Id AND r.DisputeId=@caseId
             WHERE o.Id=@Id
-            """, new { order.Id, order.QuoteKey, caseId = dispute?.Id }, tx, cancellationToken: ct));
+            """, new { order.Id, order.QuoteKey }, tx, cancellationToken: ct));
+        if (funds.IsSupplement) throw OccasionMissing();
+        bool? delegationReceipt = order.Category=="S20" ? await HasDelegationSettlementReceiptAsync(db,tx,order,ct) : null;
+        if (delegationReceipt.HasValue)
+        {
+            var extras = await db.QuerySingleAsync<(decimal Paid, decimal Prepaid)>(new CommandDefinition("""
+                SELECT coalesce(sum(o.ConfirmedPaidAmount),0),coalesce(sum(o.PrepaidAmount),0)
+                FROM dbo.OccasionOrderLine l JOIN dbo.OccasionQuote q ON q.ParentItemId=l.OrderItemId
+                JOIN dbo.OccasionOrder e ON e.QuoteKey=q.QuoteKey JOIN dbo.ShopOrder o ON o.Id=e.OrderId
+                WHERE l.OrderId=@Id
+                """,new{order.Id},tx,cancellationToken:ct));
+            funds=funds with { Paid=funds.Paid+extras.Paid,Prepaid=funds.Prepaid+extras.Prepaid };
+        }
+        var refunds = dispute?.ApprovedRefund is >0
+            ? (await db.QueryAsync<AfterSaleRefundRow>(new CommandDefinition("""
+                SELECT RefundKey,Amount,AppliedAt FROM dbo.OccasionRefund WHERE DisputeId=@Id
+                ORDER BY (OrderId<>@orderId),OrderId
+                """,new{dispute.Id,orderId=order.Id},tx,cancellationToken:ct))).ToArray() : [];
+        var refundKey=dispute?.RefundKey ?? refunds.FirstOrDefault()?.RefundKey;
+        DateTimeOffset? refundedAt=refunds.Length>0 && refunds.All(row=>row.AppliedAt.HasValue)
+            && refunds.Sum(row=>row.Amount)==dispute?.ApprovedRefund ? refunds.Max(row=>row.AppliedAt) : null;
         var custody = boarding && await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS(SELECT 1 FROM dbo.OccasionBoardingCustody WHERE OrderId=@Id)
             """, new { order.Id }, tx, cancellationToken: ct))
@@ -45,7 +64,7 @@ public sealed partial class HostedShopCommerce
                 """, new { order.Id }, tx, cancellationToken: ct))).ToDictionary(row => row.Id, row => row.Amount);
             lines = (await ReadOccasionOrderLinesAsync(db, tx, order.Id, ct)).Select(line => new AfterSaleLine(line.LineKey,
                 line.CurrentTerms.Split('\n', 2)[0], allocations[line.OrderItemId], line.AcceptedAt.HasValue,
-                line.ProofKey.HasValue && (!boarding || custody?.ReturnOfferedAt is { } returnedAt && line.EndsAt <= returnedAt),
+                line.ProofKey.HasValue && delegationReceipt != false && (!boarding || custody?.ReturnOfferedAt is { } returnedAt && line.EndsAt <= returnedAt),
                 boarding ? posted.Contains(line.OrderItemId) : line.AcceptedAt.HasValue)).ToArray();
         }
         await tx.CommitAsync(ct);
@@ -55,11 +74,12 @@ public sealed partial class HostedShopCommerce
             && (!boarding || custody?.ReturnConfirmedAt is not null) && reviewNotBefore is null
             && dispute.Evidence.Any(item => item.Party == "buyer") && dispute.Evidence.Any(item => item.Party == "merchant");
         return new(key, order.Category, funds.OrderNumber, funds.Paid, dispute is null or { State: "closed" } ? 0 : funds.Prepaid,
-            dispute?.Id, dispute?.Reason, dispute?.Decision, dispute?.ApprovedRefund, funds.RefundKey, funds.AppliedAt,
+            dispute?.Id, dispute?.Reason, dispute?.Decision, dispute?.ApprovedRefund, refundKey, refundedAt,
             dispute?.State == "closed", role == OrderAfterSaleRole.Buyer && dispute is null && funds.Paid > 0 && order.State == "Open",
-            canReview, role == OrderAfterSaleRole.Reviewer && funds.AppliedAt.HasValue && dispute?.State == "awaiting-refund",
+            canReview, role == OrderAfterSaleRole.Reviewer && refundedAt.HasValue && dispute?.State == "awaiting-refund",
             boarding && funds.BoardingPhotoRequired, dispute?.Evidence.Select(item => new AfterSaleEvidence(item.Party, item.Statement,
-                item.CreatedOnUtc, item.PhotoTransferKey)).ToArray() ?? [], photos.ToArray(), lines, reviewNotBefore);
+                item.CreatedOnUtc, item.PhotoTransferKey)).ToArray() ?? [], photos.ToArray(), lines, reviewNotBefore, delegationReceipt,
+            refunds.Select(row=>new AfterSaleRefundReceipt(row.RefundKey,row.Amount,row.AppliedAt)).ToArray());
     }
 
     private static async Task RequireBoardingReviewPhotosAsync(NpgsqlConnection db, NpgsqlTransaction tx, OccasionOrderCore order,
@@ -76,5 +96,6 @@ public sealed partial class HostedShopCommerce
             throw OccasionConflict("请先核对本单接管及归还照片，再提交裁定。");
     }
 
-    private sealed record AfterSaleFunds(string OrderNumber, decimal Paid, decimal Prepaid, Guid? RefundKey, DateTime? AppliedAt, bool BoardingPhotoRequired);
+    private sealed record AfterSaleFunds(string OrderNumber, decimal Paid, decimal Prepaid, bool BoardingPhotoRequired, bool IsSupplement);
+    private sealed record AfterSaleRefundRow(Guid RefundKey,decimal Amount,DateTime? AppliedAt);
 }

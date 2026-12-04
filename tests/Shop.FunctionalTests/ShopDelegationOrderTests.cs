@@ -71,7 +71,7 @@ public sealed partial class ShopOperationsRouteTests
         else
         {
             evidence["completed"]=await CompleteAsync(await BookAsync(await OfferAsync(clock.GetUtcNow().AddHours(1),checkQuote:true)));
-            evidence["unperformed"]=await RefundAsync(await BookAsync(await OfferAsync(clock.GetUtcNow().AddHours(1),checkQuote:false)));
+            evidence["unperformed"]=await RefundAsync(await BookAsync(await OfferAsync(clock.GetUtcNow().AddHours(1),checkQuote:false)),withWaitingFee:true);
         }
         if(!string.IsNullOrWhiteSpace(artifacts))
         {
@@ -100,7 +100,8 @@ public sealed partial class ShopOperationsRouteTests
             var extra=await Read(HttpMethod.Post,Quote(extraQuote)+"/checkout",buyer,extraRequest);
             await Expect(HttpMethod.Post,Seller(normal)+"/work",Owner,HttpStatusCode.Conflict,work);
             await pay(extra,extraOrderKey);
-            await Read(HttpMethod.Post,Seller(normal)+"/work",Owner,work);
+            var worker=$"/{ServiceFulfillment.DelegationAssignedPath(1,normal.OrderKey)}";
+            await Read(HttpMethod.Post,$"{worker}/lines/{normal.LineKey:D}/work",Owner,work);
             var proof=new{proofKey=Guid.NewGuid(),unitsDelivered=1,evidence="窗口签收，已向客户交回回执"};
             await Expect(HttpMethod.Post,Customer(normal)+"/proof",Owner,HttpStatusCode.Conflict,proof);
             await Expect(HttpMethod.Post,Order(normal.OrderKey)+"/settle",buyer,HttpStatusCode.Conflict);
@@ -108,7 +109,7 @@ public sealed partial class ShopOperationsRouteTests
                 new{proof.proofKey,proof.unitsDelivered,proof.evidence,receiptReference=Guid.NewGuid().ToString("D")});
             var receiptKey=Guid.NewGuid();
             var receiptBytes=Encoding.UTF8.GetBytes($"模拟受理回执。受理窗口：隔离验证。订单：{normal.OrderKey:D}。无真实个人资料。");
-            await Read(HttpMethod.Post,MerchantFiles(normal)+"/receipt",Owner,new{fileKey=receiptKey,mediaType="text/plain",content=receiptBytes});
+            await Read(HttpMethod.Post,worker+"/delegation-files/receipt",Owner,new{fileKey=receiptKey,mediaType="text/plain",content=receiptBytes});
             var receipt=receiptKey.ToString("D");
             await Read(HttpMethod.Post,Customer(normal)+"/proof",Owner,new{proof.proofKey,proof.unitsDelivered,proof.evidence,receiptReference=receipt});
             await Expect(HttpMethod.Get,Customer(normal)+"/proof",outsider,HttpStatusCode.NotFound);
@@ -116,6 +117,8 @@ public sealed partial class ShopOperationsRouteTests
             await CheckFileAsync(BuyerFiles(normal)+"/"+receipt,buyer,receiptBytes);
             await Expect(HttpMethod.Get,BuyerFiles(normal)+"/"+receipt,outsider,HttpStatusCode.NotFound);
             await Read(HttpMethod.Post,Customer(normal)+"/accept",buyer,new{proof.proofKey});
+            var ready=await Read(HttpMethod.Get,$"{root}/commerce/orders/{normal.OrderKey:D}/dispute/workspace",buyer);
+            Assert.IsTrue(ready.GetProperty("hasVerifiedDelegationReceipt").GetBoolean());
             var settled=await Read(HttpMethod.Post,Order(normal.OrderKey)+"/settle",buyer);
             Assert.AreEqual(basis,settled.GetProperty("recognizedAmount").GetDecimal());
             Assert.AreEqual(0m,settled.GetProperty("approvedRefund").GetDecimal());
@@ -129,15 +132,34 @@ public sealed partial class ShopOperationsRouteTests
             return new{normal,material=firstHandoff,receiptKey,receiptSha256=Digest(receiptBytes),proof=proof.proofKey,normalFunds,extraQuote,extraOrderKey,extraFunds};
         }
 
-        async Task<object> RefundAsync(DelegationSample missing)
+        async Task<object> RefundAsync(DelegationSample missing,bool withWaitingFee=false)
         {
             clock.Set(missing.StartsAt.AddMinutes(1));
             var secondHandoff=await HandoffAsync(missing);
+            Guid? extraOrder=null;
+            if(withWaitingFee)
+            {
+                clock.Set(missing.StartsAt.AddMinutes(16));
+                var quote=Guid.NewGuid();
+                await Read(HttpMethod.Post,Seller(missing)+"/supplement",Owner,
+                    new{quoteKey=quote,amount=waitingFee,waitMinutes=5,terms="受理窗口超时但递交未完成"});
+                await Read(HttpMethod.Post,Quote(quote)+"/approve",buyer,new{expectedTotal=waitingFee});
+                extraOrder=Guid.NewGuid();
+                var extra=await Read(HttpMethod.Post,Quote(quote)+"/checkout",buyer,new{requestId=extraOrder,expectedTotal=waitingFee});
+                await pay(extra,extraOrder.Value);
+                Assert.IsFalse((await Read(HttpMethod.Get,$"{root}/commerce/orders",buyer)).EnumerateArray()
+                    .Single(item=>item.GetProperty("requestId").GetGuid()==extraOrder).GetProperty("hasAfterSale").GetBoolean());
+                await Expect(HttpMethod.Get,$"{root}/commerce/orders/{extraOrder:D}/dispute/workspace",buyer,HttpStatusCode.NotFound);
+            }
             clock.Set(missing.DueAt.AddSeconds(1));
             await Expect(HttpMethod.Get,MerchantFiles(missing)+"/"+secondHandoff.MaterialKey,Owner,HttpStatusCode.NotFound);
             await Expect(HttpMethod.Post,Seller(missing)+"/work",Owner,HttpStatusCode.Conflict,new{key=Guid.NewGuid(),note="授权到期后不能补记递交"});
             var disputePath=$"{root}/commerce/orders/{missing.OrderKey:D}/dispute";
             var dispute=await Read(HttpMethod.Post,disputePath,buyer,new{reason="授权期限内未完成递交，也无受理回执"});
+            var total=basis+(withWaitingFee?waitingFee:0);
+            var held=await Read(HttpMethod.Get,disputePath+"/workspace",buyer);
+            Assert.AreEqual(total,held.GetProperty("paid").GetDecimal());
+            Assert.AreEqual(total,held.GetProperty("frozen").GetDecimal());
             Assert.AreEqual(basis,(await Funds(missing.OrderKey)).Prepaid);
             var reviewFiles=$"{root}/api/occasion-review/{missing.OrderKey:D}/delegation-files";
             await Expect(HttpMethod.Get,reviewFiles+"/"+secondHandoff.MaterialKey,Admin,HttpStatusCode.NotFound);
@@ -150,7 +172,7 @@ public sealed partial class ShopOperationsRouteTests
                 new{retain=new[]{missing.LineKey},reason="无回执的明细不能计入履约"});
             var decision=new{retain=Array.Empty<Guid>(),reason="未完成递交，按实际付款原路退清"};
             var resolution=await Read(HttpMethod.Post,review+"/resolve",Admin,decision);
-            Assert.AreEqual(basis,resolution.GetProperty("approvedRefund").GetDecimal());
+            Assert.AreEqual(total,resolution.GetProperty("approvedRefund").GetDecimal());
             var refundKey=resolution.GetProperty("refundKey").GetGuid();
             await wait(async()=>await db.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM dbo.OccasionRefund WHERE RefundKey=@refundKey AND AppliedAt IS NOT NULL)",new{refundKey}));
             Assert.AreEqual(refundKey,(await Read(HttpMethod.Post,review+"/resolve",Admin,decision)).GetProperty("refundKey").GetGuid());
@@ -158,13 +180,29 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(0m,refunded.Earned);
             Assert.AreEqual(0m,refunded.Prepaid);
             await VerifyGatewayRefundAsync(gateway,refunded.PaymentKey,missing.OrderKey,basis);
+            if(extraOrder is { } add)
+            {
+                await wait(async()=>await db.ExecuteScalarAsync<bool>("""
+                    SELECT EXISTS(SELECT 1 FROM dbo.OccasionRefund r JOIN dbo.ShopOrder o ON o.Id=r.OrderId
+                        WHERE o.ShopOrderKey=@add AND r.AppliedAt IS NOT NULL)
+                    """,new{add}));
+                var extraFunds=await Funds(add);
+                Assert.AreEqual(0m,extraFunds.Earned);
+                Assert.AreEqual(0m,extraFunds.Prepaid);
+                await VerifyGatewayRefundAsync(gateway,extraFunds.PaymentKey,add,waitingFee);
+            }
             var closed=await Read(HttpMethod.Post,$"{root}/api/order-dispute-review/{missing.OrderKey:D}/refund",Admin,new{refundKey});
             Assert.AreEqual("closed",closed.GetProperty("state").GetString());
+            var final=await Read(HttpMethod.Get,disputePath+"/workspace",buyer);
+            Assert.AreEqual(0m,final.GetProperty("frozen").GetDecimal());
+            Assert.AreEqual(JsonValueKind.String,final.GetProperty("refundedAt").ValueKind);
+            var receipts=final.GetProperty("refundReceipts").EnumerateArray().Select(item=>item.GetProperty("amount").GetDecimal()).ToArray();
+            CollectionAssert.AreEquivalent(withWaitingFee?new[]{basis,waitingFee}:new[]{basis},receipts);
             var refundCount=await db.ExecuteScalarAsync<int>("""
                 SELECT count(*)::int FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId WHERE o.ShopOrderKey=@key
                 """,new{key=missing.OrderKey});
             Assert.AreEqual(1,refundCount);
-            return new{missing,material=secondHandoff,disputeId=dispute.GetProperty("id").GetGuid(),refundKey,refunded,frozen=basis,amount=basis,refundCount,disputeState="closed"};
+            return new{missing,material=secondHandoff,disputeId=dispute.GetProperty("id").GetGuid(),refundKey,refunded,frozen=total,amount=total,refundCount,extraOrder,final,disputeState="closed"};
         }
 
         async Task<DelegationSample> OfferAsync(DateTimeOffset startsAt,bool checkQuote)

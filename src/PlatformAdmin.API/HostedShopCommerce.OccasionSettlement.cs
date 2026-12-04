@@ -18,6 +18,9 @@ public sealed partial class HostedShopCommerce
             var order=await ReadOccasionOrderCoreAsync(db,tx,key,ct);
             if(paid.ConfirmedPaidAmount<=0) throw OccasionConflict("尚无已确认的实际付款。");
             var lines=await ReadOccasionOrderLinesAsync(db,tx,order.Id,ct);
+            if(order.Category=="S20" && order.State=="Open" && (review is null || review.Retain is {Length:>0})
+                && !await HasDelegationSettlementReceiptAsync(db,tx,order,ct))
+                throw OccasionConflict("缺少本单递交回执，代递明细无法结算。");
             if(lines.Any(line=>IsOccasionSupplementLine(line.Kind))) throw OccasionConflict("请在原服务订单办理加价结算。");
             if(order.Category=="S26" && now.UtcDateTime<order.DueAt) throw OccasionConflict("请在本服务月结束后办理月度结算或复核。");
             var boardingReturn=order.Category=="S27"?await RequireBoardingReturnAsync(db,tx,order.Id,ct):(DateTime?)null;

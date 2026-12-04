@@ -38,6 +38,7 @@ public sealed partial class HostedShopCommerce
             throw OccasionConflict("委托已超期或进入争议，不能补写交付材料。");
         if(receipt)
         {
+            await RequireCrewWorkerAsync(db,tx,actor,await CrewOwnerAsync(db,tx,ct),ct);
             if(await ReadSampleHandoffAsync(db,tx,line.OrderItemId,ct) is not {WorkKey:not null})
                 throw OccasionConflict("请先完成材料交接并登记递交作业。");
         }
@@ -69,6 +70,7 @@ public sealed partial class HostedShopCommerce
             if(line.CurrentWorker!=actor || order.State!="Open" || now.UtcDateTime>deadline || now.UtcDateTime>order.DueAt
                 || await EventDisputedAsync(db,tx,order.Id,ct) || await ReadSampleHandoffAsync(db,tx,line.OrderItemId,ct) is not {ConfirmedAt:not null})
                 throw OccasionMissing();
+            await RequireCrewWorkerAsync(db,tx,actor,await CrewOwnerAsync(db,tx,ct),ct);
         }
         else await RequireOccasionReadAsync(db,tx,key,order.Buyer,actor,review,ct);
 
@@ -92,4 +94,19 @@ public sealed partial class HostedShopCommerce
             SELECT EXISTS(SELECT 1 FROM dbo.OccasionDelegationFile WHERE OrderId=@orderId AND Kind=@kind
                 AND (@fileKey::uuid IS NULL OR FileKey=@fileKey))
             """,new{orderId,kind,fileKey},tx,cancellationToken:ct));
+
+    private static async Task<bool> HasDelegationSettlementReceiptAsync(NpgsqlConnection db,NpgsqlTransaction tx,
+        OccasionOrderCore order,CancellationToken ct)
+    {
+        var receipt = await db.QuerySingleOrDefaultAsync<DelegationSettlementReceipt>(new CommandDefinition("""
+            SELECT l.ReceiptReference AS Reference,q.AuthorizationUntil IS NOT NULL AS RequiresFile
+            FROM dbo.OccasionOrderLine l JOIN dbo.OccasionQuote q ON q.QuoteKey=@QuoteKey
+            WHERE l.OrderId=@Id AND l.ProofKey IS NOT NULL
+            """,new{order.Id,order.QuoteKey},tx,cancellationToken:ct));
+        if (receipt is null || string.IsNullOrWhiteSpace(receipt.Reference)) return false;
+        return !receipt.RequiresFile || Guid.TryParse(receipt.Reference,out var file)
+            && await HasDelegationFileAsync(db,tx,order.Id,"receipt",file,ct);
+    }
+
+    private sealed record DelegationSettlementReceipt(string? Reference,bool RequiresFile);
 }

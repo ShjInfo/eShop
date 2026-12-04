@@ -27,10 +27,16 @@
                     <dd id="after-sale-refund">¥@amount.ToString("F2")</dd>
                 }
             </dl>
+            @if (item.DelegationReceiptStatus is { } receiptStatus) { <p id="after-sale-receipt-status">@receiptStatus</p> }
             @if (item.CaseId is { } number) { <p>争议编号 @number</p> }
             @if (item.Reason is { } reason) { <p>争议原因 · @reason</p> }
             @if (item.Decision is { } decision) { <p>复核结论 · @decision</p> }
-            @if (item.RefundedAt.HasValue) { <p>退款凭据 @item.RefundKey</p> }
+            @if (item.RefundReceipts is { Length: > 1 } receipts)
+            {
+                @foreach (var refund in receipts)
+                { <p>@(refund.AppliedAt.HasValue ? "已原路退回" : "待原路退款") ¥@refund.Amount.ToString("F2") · 退款凭据 @refund.RefundKey</p> }
+            }
+            else if (item.RefundedAt.HasValue) { <p>退款凭据 @item.RefundKey</p> }
             <a class="workspace-button" href="@PageUrl">刷新办理进度</a>
         </section>
         @if (item.CanOpen)

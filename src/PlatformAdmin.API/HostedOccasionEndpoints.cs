@@ -40,6 +40,19 @@ internal static class HostedOccasionEndpoints
         seller.MapGet("/orders/{orderKey:guid}/fulfillment", (Guid orderKey, HttpContext c, CancellationToken ct) =>
             ServiceFulfillmentViewAsync(orderKey, c, true, ct));
 
+        var delegation = Group(routes,"/api/delegation-assigned/{orderKey:guid}");
+        delegation.MapPost("/lines/{lineKey:guid}/handoff",
+            async(Guid orderKey,Guid lineKey,SampleServiceHandoffInput input,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} actor?Results.Ok(await Shop(c).RecordSampleHandoffAsync(orderKey,lineKey,actor,input,Now(c),ct,requiredCategory:"S20")):Results.Forbid());
+        delegation.MapPost("/lines/{lineKey:guid}/work",
+            async(Guid orderKey,Guid lineKey,SampleServiceWorkInput input,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} actor?Results.Ok(await Shop(c).RecordSampleWorkAsync(orderKey,lineKey,actor,input,Now(c),ct,requiredCategory:"S20")):Results.Forbid());
+        delegation.MapPost("/delegation-files/receipt",async(Guid orderKey,DelegationFileInput input,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} actor?Results.Ok(await Shop(c).SaveDelegationFileAsync(orderKey,actor,input,true,Now(c),Custody(c),ct)):Results.Forbid())
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2*HostedShopCommerce.DelegationFileLimit));
+        delegation.MapGet("/delegation-files/{fileKey:guid}",async(Guid orderKey,Guid fileKey,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} actor?CustodyDownload(c,await Shop(c).ReadDelegationFileAsync(orderKey,actor,fileKey,Now(c),Custody(c),ct,worker:true)):Results.Forbid());
+
         var quotes=Group(routes,"/commerce/occasion-quotes/{quoteKey:guid}");
         quotes.MapPost("/decline",async(Guid quoteKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).DeclineSampleSupplementAsync(quoteKey,buyer,ct)):Results.Forbid());
@@ -116,10 +129,10 @@ internal static class HostedOccasionEndpoints
         });
         orders.MapPost("/lines/{lineKey:guid}/visit-check-in",
             async(Guid orderKey,Guid lineKey,SampleServiceHandoffInput input,HttpContext c,CancellationToken ct)=>
-                Person(c) is {} worker?Results.Ok(await Shop(c).RecordSampleHandoffAsync(orderKey,lineKey,worker,input,Now(c),ct,careVisitOnly:true)):Results.Forbid());
+                Person(c) is {} worker?Results.Ok(await Shop(c).RecordSampleHandoffAsync(orderKey,lineKey,worker,input,Now(c),ct,requiredCategory:"S21")):Results.Forbid());
         orders.MapPost("/lines/{lineKey:guid}/visit-work",
             async(Guid orderKey,Guid lineKey,SampleServiceWorkInput input,HttpContext c,CancellationToken ct)=>
-                Person(c) is {} worker?Results.Ok(await Shop(c).RecordSampleWorkAsync(orderKey,lineKey,worker,input,Now(c),ct,careVisitOnly:true)):Results.Forbid());
+                Person(c) is {} worker?Results.Ok(await Shop(c).RecordSampleWorkAsync(orderKey,lineKey,worker,input,Now(c),ct,requiredCategory:"S21")):Results.Forbid());
         orders.MapGet("/lines/{lineKey:guid}/handoff",async(Guid orderKey,Guid lineKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).ReadSampleHandoffAsync(orderKey,lineKey,buyer,false,ct)):Results.Forbid());
         orders.MapPost("/lines/{lineKey:guid}/handoff/{handoffKey:guid}/confirm",

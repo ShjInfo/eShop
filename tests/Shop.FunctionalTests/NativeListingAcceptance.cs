@@ -82,7 +82,7 @@ internal static class NativeListingAcceptance
         else
         {
             if (code == "S21") await WalkCareAsync(timed);
-            else await WalkBoardingAsync(timed);
+            else if (code == "S27") await WalkBoardingAsync(timed);
             if (timed["afterSale"]?.GetValue<bool>() == true) await WalkAfterSaleAsync(timed);
         }
         await File.WriteAllTextAsync(Path.Combine(evidence, "receipts.tsv"), $"{code}\t{normal:D}\t{missing:D}\n");
@@ -187,28 +187,43 @@ internal static class NativeListingAcceptance
         async Task WalkAfterSaleAsync(JsonNode caseData)
         {
             var care=code=="S21";
-            var refund=care?45m:160.02m;
+            var timedReview=care||document;
+            var refund=document?100m:care?45m:160.02m;
             using var reviewer = new HttpClient(new FixtureTransport(endpoint, caseData["reviewerToken"]!.GetValue<string>(),
                 fulfillment:true)) { BaseAddress = endpoint };
             using var merchantAccess = new HttpClient(new FixtureTransport(endpoint, workerToken, fulfillment:true)) { BaseAddress=endpoint };
             (string Path, JsonObject Body)? decisionRequest = null;
             (string Path, JsonObject Body)? closureRequest = null;
             if(care) await AdvanceAsync(caseData,caseData["missedAt"]!);
-            var customer = care ? await OpenCustomerOrderAsync() : await OpenAfterSaleAsync(buyer,OrderAfterSaleRole.Buyer);
+            if(document)
+            {
+                var delivery=await OpenAsync(normal,false);
+                if(delivery.Current?.ReceiptKey is not null || ServiceFulfillment.Steps(delivery.Current!,false).Any(step=>step.Action==FulfillmentAction.Settle))
+                    throw new InvalidOperationException("缺回执的订单出现了结算入口。");
+                await ClickAsync(delivery,"fulfillment-material");
+                await SaveScreenAsync(Path.Combine(folder,"04-missing.png"),500);
+                await navigation.PopAsync();
+            }
+            var customer = timedReview ? await OpenCustomerOrderAsync() : await OpenAfterSaleAsync(buyer,OrderAfterSaleRole.Buyer);
             var reason=Elements(customer).OfType<Editor>().Single(item=>item.AutomationId=="after-sale-reason");
-            reason.Text=care?"首次到访已验收，第二次预约未到访。":"寄养两天已接回，请核对未使用两天的款项。";
+            reason.Text=document?"本单材料已交接，未完成递交，也没有受理回执。":care?"首次到访已验收，第二次预约未到访。":"寄养两天已接回，请核对未使用两天的款项。";
             await PressAsync(customer,"after-sale-open");
             AssertFrozen(customer);
+            if(document)
+            {
+                using var denied=await seller.GetAsync(ServiceFulfillment.FilePath(1,normal,true,caseData["material"]!.GetValue<Guid>(),null));
+                if((int)denied.StatusCode!=404) throw new InvalidOperationException("争议期间承办人仍可下载材料。");
+            }
             await SaveScreenAsync(Path.Combine(folder,"05-frozen.png"),500);
-            await SubmitEvidenceAsync(customer,care?"客户提交首次验收记录，第二次没有签到或履约回执。":"客户已经接回宠物，提交本单归还照片。",care?0:2);
+            await SubmitEvidenceAsync(customer,document?"客户已确认材料交接，未收到递交回执。":care?"客户提交首次验收记录，第二次没有签到或履约回执。":"客户已经接回宠物，提交本单归还照片。",timedReview?0:2);
             await SaveScreenAsync(Path.Combine(folder,"06-buyer-evidence.png"),500);
             await navigation.PopAsync();
-            if(care) await navigation.PopAsync();
+            if(timedReview) await navigation.PopAsync();
 
-            var merchant = await OpenAfterSaleAsync(care?merchantAccess:seller,OrderAfterSaleRole.Merchant);
-            await SubmitEvidenceAsync(merchant,care?"商家核对到访记录，确认第二次未派员到访。":"商家核对接管原状和前两天照护，提交接管照片。",care?0:1);
+            var merchant = await OpenAfterSaleAsync(timedReview?merchantAccess:seller,OrderAfterSaleRole.Merchant);
+            await SubmitEvidenceAsync(merchant,document?"核对委托交接后确认未完成递交，未上传受理回执。":care?"商家核对到访记录，确认第二次未派员到访。":"商家核对接管原状和前两天照护，提交接管照片。",timedReview?0:1);
             if (merchant.Current!.Evidence.Length!=2) throw new InvalidOperationException("双方凭据未分别保存。");
-            if(care) AssertPrivateFieldsHidden(merchant);
+            if(timedReview) AssertPrivateFieldsHidden(merchant);
             await SaveScreenAsync(Path.Combine(folder,"07-merchant-evidence.png"),500);
             await navigation.PopAsync();
 
@@ -216,9 +231,9 @@ internal static class NativeListingAcceptance
             AssertFrozen(review);
             var reviewState = review.Current!;
             var retain=reviewState.Lines.Where(item=>item.MustRetain).Select(item=>item.Key).ToArray();
-            var advice=care?"核对双方凭据与本单到访，首次已验收，第二次按成交分摊原路退45元。":"核对接管与归还照片和两天照护记录，原路退还未使用两天的款项。";
+            var advice=document?"核对双方举证，本单未递交且缺回执，原路退回100元。":care?"核对双方凭据与本单到访，首次已验收，第二次按成交分摊原路退45元。":"核对接管与归还照片和两天照护记录，原路退还未使用两天的款项。";
             var uncheckedCommand=OrderAfterSale.Command(1,normal,OrderAfterSaleRole.Reviewer,OrderAfterSaleAction.Resolve,advice,Guid.Empty,retain:retain);
-            if(care)
+            if(timedReview)
             {
                 var due=caseData["due"]!.GetValue<DateTimeOffset>();
                 if(reviewState.CanResolve || reviewState.ReviewNotBefore!=due ||
@@ -229,9 +244,18 @@ internal static class NativeListingAcceptance
                 await SaveScreenAsync(Path.Combine(folder,"08-reviewer-held.png"),500);
                 await AdvanceAsync(caseData,caseData["due"]!);
                 await PressAsync(review,"after-sale-refresh");
+                var line=caseData["line"]!.GetValue<Guid>();
                 if(review.Current is not {CanResolve:true,RequiresPhotoReview:false} || review.Current.Photos.Length!=0 ||
-                    retain.Length!=1 || retain[0]!=caseData["line"]!.GetValue<Guid>() || review.Current.Lines.Count(item=>item.CanRetain)!=1)
-                    throw new InvalidOperationException("到期后的裁定入口或漏访分摊有误。");
+                    review.Current.Lines.Count(item=>item.CanRetain)!=(document?0:1) ||
+                    !retain.SequenceEqual(document?Array.Empty<Guid>():new[]{line}))
+                    throw new InvalidOperationException("到期后的裁定入口或可结算明细有误。");
+                if(document)
+                {
+                    var forcePay=OrderAfterSale.Command(1,normal,OrderAfterSaleRole.Reviewer,OrderAfterSaleAction.Resolve,advice,Guid.Empty,retain:new[]{line});
+                    using var rejected=await reviewer.PostAsJsonAsync(forcePay.Path,forcePay.Body);
+                    if((int)rejected.StatusCode!=409)
+                        throw new InvalidOperationException("后台未拦截强制结算缺回执明细。");
+                }
                 AssertPrivateFieldsHidden(review);
                 await SaveScreenAsync(Path.Combine(folder,"08b-reviewer-eligible.png"),500);
             }
@@ -270,24 +294,25 @@ internal static class NativeListingAcceptance
             await WriteAsync(reviewer,closureRequest.Value.Path,closureRequest.Value.Body,default);
             await navigation.PopAsync();
 
-            customer=care?await OpenCustomerOrderAsync():await OpenAfterSaleAsync(buyer,OrderAfterSaleRole.Buyer);
+            customer=timedReview?await OpenCustomerOrderAsync():await OpenAfterSaleAsync(buyer,OrderAfterSaleRole.Buyer);
             var final=customer.Current!;
             if (!final.Closed || final.Frozen!=0m || final.RefundedAt is null || final.RefundKey!=firstKey ||
                 Elements(customer).OfType<Label>().Single(item=>item.AutomationId=="after-sale-refund").Text is not { } receipt ||
                 !receipt.Contains($"已原路退回 ¥{refund:F2}",StringComparison.Ordinal))
                 throw new InvalidOperationException("客户端未显示实际原路退款结果。");
-            if(care)
+            if(timedReview)
             {
                 AssertPrivateFieldsHidden(customer);
                 await File.WriteAllTextAsync(Path.Combine(folder,"after-sale-checks.json"),JsonSerializer.Serialize(new
                 {
                     orderEntry=true,earlyDecision=409,eligibleAt=caseData["due"],privateFieldsHidden=true,
-                    replayed=new[]{"resolve","close"},refundKey=firstKey
+                    replayed=new[]{"resolve","close"},refundKey=firstKey,
+                    missingReceipt=document?true:(bool?)null,workerAccessDuringDispute=document?404:(int?)null
                 }));
             }
             await SaveScreenAsync(Path.Combine(folder,"09-buyer-refunded.png"),500);
             await navigation.PopAsync();
-            if(care) await navigation.PopAsync();
+            if(timedReview) await navigation.PopAsync();
 
             async Task<OrderAfterSalePage> OpenCustomerOrderAsync()
             {
@@ -344,14 +369,21 @@ internal static class NativeListingAcceptance
 
             void AssertFrozen(OrderAfterSalePage page)
             {
-                if (page.Current is not { RefundedAt:null } current || current.Paid!=(care?90m:320.04m) || current.Frozen!=refund ||
+                if (page.Current is not { RefundedAt:null } current || current.Paid!=(document?100m:care?90m:320.04m) || current.Frozen!=refund ||
                     !Elements(page).OfType<Label>().Single(item=>item.AutomationId=="after-sale-funds").Text.Contains($"冻结金额 ¥{refund:F2}"))
                     throw new InvalidOperationException("复核前冻结金额显示错误。");
-                if(care) AssertPrivateFieldsHidden(page);
+                if(timedReview) AssertPrivateFieldsHidden(page);
             }
             void AssertPrivateFieldsHidden(OrderAfterSalePage page)
             {
                 var visible=string.Join('\n',Elements(page).OfType<Label>().Where(item=>item.IsVisible).Select(item=>item.Text));
+                if(document)
+                {
+                    if(page.Current?.HasVerifiedDelegationReceipt!=false || !visible.Contains("缺少有效递交回执",StringComparison.Ordinal) ||
+                        visible.Contains(caseData["marker"]!.GetValue<string>(),StringComparison.Ordinal))
+                        throw new InvalidOperationException("售后页未显示缺回执状态，或带出了原材料。");
+                    return;
+                }
                 if(visible.Contains(caseData["address"]!.GetValue<string>(),StringComparison.Ordinal) ||
                     visible.Contains(caseData["keyReference"]!.GetValue<string>(),StringComparison.OrdinalIgnoreCase) ||
                     visible.Contains("钥匙",StringComparison.Ordinal) || visible.Contains("查看地址",StringComparison.Ordinal))
@@ -880,6 +912,7 @@ internal static class NativeListingAcceptance
                     || path.StartsWith(root+"occasion-orders/",StringComparison.Ordinal)
                     || path.StartsWith(root+"orders/",StringComparison.Ordinal) && path.Contains("/dispute",StringComparison.Ordinal)
                     || path.StartsWith("/api/hosted-shops/1/api/occasion/orders/",StringComparison.Ordinal)
+                    || path.StartsWith("/api/hosted-shops/1/api/delegation-assigned/",StringComparison.Ordinal)
                     || path.StartsWith("/api/hosted-shops/1/api/occasion-review/",StringComparison.Ordinal)
                     || path.StartsWith("/api/hosted-shops/1/api/order-dispute",StringComparison.Ordinal)
                     || path.StartsWith("/fixture/fulfillment-clock?at=", StringComparison.Ordinal)

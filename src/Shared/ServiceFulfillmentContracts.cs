@@ -5,7 +5,7 @@ namespace eShop.StoreCommerce;
 public sealed record ServiceFulfillmentOrder(Guid OrderKey, string Category, decimal Paid, string State, bool Disputed,
     DateTimeOffset DueAt, DateTimeOffset? AuthorizationUntil, bool HasMaterial, Guid? MaterialKey, Guid? ReceiptKey, ServiceFulfillmentLine[] Lines,
     DateTimeOffset? AuthorizationConfirmedAt = null, ServiceBoardingView? Boarding = null,
-    bool BoardingAuthorizationOpen = false, bool BoardingIntakeOpen = false)
+    bool BoardingAuthorizationOpen = false, bool BoardingIntakeOpen = false, bool IsSupplement = false)
 {
     public string Title => Category switch { "S20" => "代递材料", "S21" => "上门照护", "S27" => "宠物寄养", _ => "门店巡检" };
     public bool Active => Paid > 0 && State == "Open" && !Disputed;
@@ -57,6 +57,8 @@ public static class ServiceFulfillment
 
     public static string ViewPath(int shop, Guid order, bool worker) =>
         $"{Root(shop, order, false)}/fulfillment?assigned={worker.ToString().ToLowerInvariant()}";
+
+    public static string DelegationAssignedPath(int shop, Guid order) => $"api/hosted-shops/{shop}/api/delegation-assigned/{order:D}";
 
     public static string VisitAccessPath(int shop, Guid order, Guid line) =>
         $"{Root(shop, order, false)}/lines/{line:D}/visit-access";
@@ -119,7 +121,7 @@ public static class ServiceFulfillment
 
     public static string FilePath(int shop, Guid order, bool worker, Guid key, Guid? line) => line is {} point
         ? $"{Root(shop, order, false)}/lines/{point:D}/inspection-photo/{key:D}"
-        : $"{Root(shop, order, worker)}/delegation-files/{key:D}";
+        : $"{(worker ? DelegationAssignedPath(shop, order) : Root(shop, order, false))}/delegation-files/{key:D}";
 
     public static (string Path, JsonObject Payload) Command(int shop, ServiceFulfillmentOrder order, bool worker,
         FulfillmentAction action, Guid? lineKey, Guid request, string? note, byte[]? bytes, string? filename, bool authorized,
@@ -127,7 +129,7 @@ public static class ServiceFulfillment
     {
         var step = Steps(order, worker).FirstOrDefault(item => item.Action == action && item.Line == lineKey)
             ?? throw new InvalidOperationException("本单状态已变，请刷新后核对可办理事项。");
-        var path = Root(shop, order.OrderKey, worker);
+        var path = worker && order.Category == "S20" ? DelegationAssignedPath(shop, order.OrderKey) : Root(shop, order.OrderKey, worker);
         var customerPath = Root(shop, order.OrderKey, false);
         if (order.Category == "S27" && action is not (FulfillmentAction.Accept or FulfillmentAction.Settle))
             return BoardingCommand($"{customerPath}/boarding", order, action, lineKey, request, values, bytes, filename);
