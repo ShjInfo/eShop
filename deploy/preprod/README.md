@@ -31,19 +31,20 @@ Docker Compose 只在 Hyper-V 来宾 `eshop-preprod-wk19` 上运行。交换机�
 
 ## WK20 测试模板送审与导入
 
-在本机来宾的独立数据库 `wk20_formal_promotion` 建立模板库结构和 `template-promotion.sql` 中的审批、导入台账。测试侧用平台后台接口把番茄炒蛋送审并冻结版本。将 `template-promotion.py` 和 `import-reviewed-template.sql` 与 `sync-release.py` 放在来宾部署目录。
+在本机来宾的独立数据库 `wk20_formal_promotion` 建立模板库结构和 `template-promotion.sql` 中的审批、导入台账。测试侧用平台后台接口把番茄炒蛋（G08）或音响租用（S25）送审并冻结版本。将 `template-promotion.py` 和 `import-reviewed-template.sql` 与 `sync-release.py` 放在来宾部署目录。
 
 ```bash
 python3 template-promotion.py export 2 g08-reviewed.json
 python3 template-promotion.py approve g08-reviewed.json --reason '同意导入为待发布版本'
 python3 template-promotion.py import g08-reviewed.json
+python3 template-promotion.py export 3 s25-reviewed.json --code S25
 ```
 
 包只装入模板定义、有序示例图及送审审计引用。模拟审批单独登记审批人、说明、包摘要和目标库当前版本。导入在事务内再次校验审批与目标版本，把模板保存为 `Draft`。重复提交同一包返回原导入记录，另一审批包占用同一前置版本时返回冲突。来宾运维账号承担本轮模拟审批，正式审核身份、审批接入和发布流程待联验。
 
 ## WK20 指定店铺回同步和停用
 
-把 `return-scoped-template.py` 和 `return-scoped-template.sql` 放在来宾部署目录。工具只处理模拟正式库已审批导入的 G08 v22，并核对 WK19 测试店的稳定实例标识。`publish` 将模拟正式版本开放给 1 号测试店并写出发布包。`apply` 遇到预发布同编号版本即报冲突，显式传入 `--map-next` 后为来源版本分配新的预发布编号并登记映射。重复应用同一版本保留映射。`retire` 写出停用包，再用 `apply` 将映射版本停用，原待审版本和草稿引用各自保留。
+把 `return-scoped-template.py` 和 `return-scoped-template.sql` 放在来宾部署目录。工具处理模拟正式库已审批导入的 G08 和 S25，并核对 WK19 测试店的稳定实例标识。默认来源为 G08 v22，演练 S25 时每一步传入 `--code S25 --version 3`。`publish` 将模拟正式版本开放给 1 号测试店并写出发布包。`apply` 遇到预发布同编号版本即报冲突，显式传入 `--map-next` 后为来源版本分配新的预发布编号并登记映射。重复应用同一版本保留映射。`retire` 写出停用包，再用 `apply` 将映射版本停用，原待审版本和草稿引用各自保留。S25 回同步包含结构化协议字段及对应图集，历史草稿和已签协议分别按原引用和原订单快照读取。
 
 ```bash
 python3 return-scoped-template.py publish g08-v22-open.json

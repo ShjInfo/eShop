@@ -65,15 +65,24 @@ internal static class NativeListingAcceptance
             await editor.OpenAcceptanceDraftAsync(key);
             var gallery = await service.GetListingGalleryAsync(1, kind, id, default);
             var initial = gallery.Images.Single(image => image.IsPrimary).ImageKey;
-            if (fields.Length == 4)
+            if (fields.Length is 4 or 5)
             {
                 var draft = await service.GetListingDraftAsync(1, key, default);
                 var expectedVersion = int.Parse(fields[2], System.Globalization.CultureInfo.InvariantCulture);
                 if (draft.TemplateVersion != expectedVersion || draft.Template?.Version != expectedVersion || initial != Guid.Parse(fields[3]))
                     throw new InvalidOperationException($"{code} 历史模板版本或已保存主图不一致");
                 await CheckScreensAsync(initial, "");
+                if (fields.Length == 5)
+                {
+                    var agreementField = Elements(editor).OfType<Label>().FirstOrDefault(label => label.Text == fields[4]);
+                    if (draft.Template?.Agreement is null || agreementField is null)
+                        throw new InvalidOperationException($"{code} 服务约定字段未按固定版本呈现");
+                    var scroll = Elements(editor).OfType<ScrollView>().First();
+                    await scroll.ScrollToAsync(agreementField, ScrollToPosition.Center, false);
+                    await SaveScreenAsync(Path.Combine(evidence, code, "04-agreement.png"));
+                }
                 await File.AppendAllTextAsync(Path.Combine(evidence, "receipts.tsv"),
-                    $"{code}\t{id}\t{expectedVersion}\t{initial:D}\t{gallery.Revision}\n");
+                    $"{code}\t{id}\t{expectedVersion}\t{initial:D}\t{gallery.Revision}\t{fields.ElementAtOrDefault(4)}\n");
                 continue;
             }
             var target = gallery.Images.Single(image => !image.IsPrimary).ImageKey;

@@ -35,7 +35,7 @@ async function run() {
     const endpoint = new URL(process.env.LISTING_FIXTURE_API);
     assert.equal(endpoint.hostname, '127.0.0.1');
     const drafts = cases.map(item => Number.isInteger(item.templateVersion)
-        ? `${item.code}|${item.draftKey}|${item.templateVersion}|${item.second}`
+        ? [item.code, item.draftKey, item.templateVersion, item.second, ...(item.agreementLabel ? [item.agreementLabel] : [])].join('|')
         : `${item.code}|${item.draftKey}`);
     const data = [endpoint.href, process.env.LISTING_FIXTURE_TOKEN, ...drafts].join('\n');
     const config = path.join(await fs.mkdtemp(path.join(process.env.TEMP, 'eshop-listing-')), 'fixture.txt');
@@ -105,8 +105,11 @@ async function run() {
                 if (Number.isInteger(item.templateVersion)) {
                     const saved = rows.find(row => row.startsWith(`${item.code}\t`)).split('\t');
                     assert.deepEqual(saved.slice(1, 4), [item.draftKey, String(item.templateVersion), item.second]);
+                    if (item.agreementLabel) assert.equal(saved[5], item.agreementLabel);
                 }
-                for (const shot of ['01-editor.png', '02-square-card.png', '03-detail.png']) {
+                const shots = ['01-editor.png', '02-square-card.png', '03-detail.png'];
+                if (item.agreementLabel) shots.push('04-agreement.png');
+                for (const shot of shots) {
                     const image = await fs.readFile(path.join(folder, item.code, shot));
                     assert.equal(image.subarray(1, 4).toString(), 'PNG');
                     assert.ok(image.length > 5000, `${platform} ${item.code} ${shot}`);

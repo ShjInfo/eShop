@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rehearse the scoped G08 v22 return from the simulated formal catalogue."""
+"""Rehearse an approved scoped template return from the simulated formal catalogue."""
 
 import argparse
 import hashlib
@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 SYNC = run_path(str(HERE / "sync-release.py"))
 run, sql = SYNC["run"], SYNC["sql"]
 SOURCE = "wk20_formal_promotion"
+TEMPLATES = ("G08", "S25")
 
 
 def test_shop():
@@ -27,7 +28,7 @@ def test_shop():
     return str(uuid.UUID(result))
 
 
-def change_source(action, actor, operator):
+def change_source(code, version, action, actor, operator):
     transitions = [("Draft", "Review", "submit"), ("Review", "Published", "publish")] if action == "publish" else [
         ("Published", "Retired", "retire")
     ]
@@ -39,7 +40,7 @@ def change_source(action, actor, operator):
           BEGIN
             WITH changed AS (
               UPDATE dbo.ListingLibraryVersion v SET Status = '{target}', Revision = Revision + 1 {scope}
-              WHERE v.Code = 'G08' AND v.Version = 22 AND v.Status = '{previous}'
+              WHERE v.Code = '{code}' AND v.Version = {version} AND v.Status = '{previous}'
                 AND EXISTS (SELECT FROM dbo.Wk20TemplateImport i WHERE i.Code = v.Code
                     AND i.TargetVersion = v.Version AND i.TemplateDigest = v.Digest)
               RETURNING v.*)
@@ -51,7 +52,7 @@ def change_source(action, actor, operator):
     sql(SOURCE, "\n".join(statements))
 
 
-def source_package(shop_key):
+def source_package(code, version, shop_key):
     data = sql(SOURCE, f"""
         SELECT jsonb_build_object('definition', v.Definition, 'status', v.Status, 'revision', v.Revision,
             'digest', trim(v.Digest), 'shopIds', v.ShopIds, 'shopKey', '{shop_key}'::uuid,
@@ -60,10 +61,10 @@ def source_package(shop_key):
               FROM dbo.ListingLibraryVersionImage a JOIN dbo.ListingLibraryImage i USING (ImageKey)
               WHERE a.Code = v.Code AND a.Version = v.Version), '[]'))
         FROM dbo.ListingLibraryVersion v JOIN dbo.Wk20TemplateImport i ON i.Code = v.Code AND i.TargetVersion = v.Version
-        WHERE v.Code = 'G08' AND v.Version = 22 AND v.Digest = i.TemplateDigest
+        WHERE v.Code = '{code}' AND v.Version = {version} AND v.Digest = i.TemplateDigest
           AND v.Status IN ('Published', 'Retired') AND v.ShopIds = ARRAY[1];""")
     if not data.strip():
-        raise ValueError("No approved G08 v22 with the designated simulated opening scope")
+        raise ValueError("No approved template with the designated simulated opening scope")
     return (json.dumps(json.loads(data), ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
 
 
@@ -71,6 +72,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("publish", "export", "apply", "retire"))
     parser.add_argument("package", type=Path)
+    parser.add_argument("--code", choices=TEMPLATES, default="G08")
+    parser.add_argument("--version", type=int, default=22)
     parser.add_argument("--map-next", action="store_true")
     args = parser.parse_args()
     path = args.package.resolve()
@@ -80,12 +83,14 @@ def main():
     actor = uuid.uuid5(uuid.NAMESPACE_URL, f"https://wk20.invalid/simulated-operator/{operator}")
     if socket.gethostname() != "eshop-preprod-wk19" or run("docker", "info", "--format", "{{.Name}}").decode().strip() != "eshop-preprod-wk19":
         sys.exit("Only the dedicated preproduction guest can run this rehearsal")
+    if not 1 <= args.version <= 2**31 - 1:
+        raise ValueError("Invalid source template version")
     if args.action != "apply" and path.exists():
         raise ValueError("The package output path already exists")
     shop_key = test_shop()
     if args.action in ("publish", "retire"):
-        change_source(args.action, actor, operator)
-    approved = source_package(shop_key)
+        change_source(args.code, args.version, args.action, actor, operator)
+    approved = source_package(args.code, args.version, shop_key)
     if args.action != "apply":
         with path.open("xb") as handle:
             handle.write(approved)

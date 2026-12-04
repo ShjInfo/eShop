@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rehearse G08 review, approval and draft import on the local preproduction guest."""
+"""Rehearse template review, approval and draft import on the local preproduction guest."""
 
 import argparse
 import hashlib
@@ -14,15 +14,16 @@ import subprocess
 import sys
 
 TARGET = "wk20_formal_promotion"
+TEMPLATES = ("G08", "S25")
 LIMIT = 16 * 1024 * 1024
 HERE = Path(__file__).resolve().parent
 SYNC = run_path(str(HERE / "sync-release.py"))
 run, sql = SYNC["run"], SYNC["sql"]
 
 
-def reviewed_source(version):
-    if type(version) is not int or not 1 <= version <= 2**31 - 1:
-        raise ValueError("Invalid source review version")
+def reviewed_source(code, version):
+    if code not in TEMPLATES or type(version) is not int or not 1 <= version <= 2**31 - 1:
+        raise ValueError("Invalid source template or review version")
     result = sql("platformdb", f"""
         SELECT jsonb_build_object('format', 1, 'source', jsonb_build_object(
             'code', v.Code, 'version', v.Version, 'revision', v.Revision, 'digest', trim(v.Digest),
@@ -34,7 +35,7 @@ def reviewed_source(version):
                 WHERE m.Code = v.Code AND m.Version = v.Version), '[]'))
         FROM dbo.ListingLibraryVersion v JOIN dbo.ListingLibraryAudit a
           ON a.Code = v.Code AND a.Version = v.Version AND a.Revision = v.Revision AND a.Digest = v.Digest
-        WHERE v.Code = 'G08' AND v.Version = {version} AND v.Status = 'Review' AND a.Action = 'submit';
+        WHERE v.Code = '{code}' AND v.Version = {version} AND v.Status = 'Review' AND a.Action = 'submit';
     """)
     if not result.strip():
         raise ValueError("Source must be the exact submitted template revision")
@@ -59,14 +60,17 @@ def read_package(path):
         raise ValueError("Invalid source review reference")
     if not isinstance(definition, dict) or set(definition) != {"Code", "Version", "Name", "Group", "Mode", "Example", "Rule", "Fields", "Agreement", "ServiceFamily", "DraftOnly"}:
         raise ValueError("Invalid template definition format")
-    if (source["code"] != "G08" or definition["Code"] != source["code"] or definition["Version"] != source["version"]
-            or not re.fullmatch(r"[0-9A-F]{64}", source["digest"]) or definition["Agreement"] is not None):
-        raise ValueError("Package is not the G08 rehearsal template")
+    if (source["code"] not in TEMPLATES or definition["Code"] != source["code"] or definition["Version"] != source["version"]
+            or not re.fullmatch(r"[0-9A-F]{64}", source["digest"])):
+        raise ValueError("Package is not a supported rehearsal template")
+    if (source["code"] == "G08" and definition["Agreement"] is not None
+            or source["code"] == "S25" and not isinstance(definition["Agreement"], dict)):
+        raise ValueError("Package has incompatible agreement content")
     if not isinstance(images, list) or not 1 <= len(images) <= 20 or any(
         not isinstance(image, dict) or set(image) != {"id", "name", "mime", "digest", "content"} for image in images
     ):
         raise ValueError("Invalid template gallery format")
-    if package != reviewed_source(source["version"]) or raw != encode(package):
+    if package != reviewed_source(source["code"], source["version"]) or raw != encode(package):
         raise ValueError("Package differs from the frozen reviewed source")
     return package, hashlib.sha256(raw).hexdigest()
 
@@ -101,6 +105,7 @@ def main():
     export = commands.add_parser("export")
     export.add_argument("version", type=int)
     export.add_argument("package", type=Path)
+    export.add_argument("--code", choices=TEMPLATES, default="G08")
     approval = commands.add_parser("approve")
     approval.add_argument("package", type=Path)
     approval.add_argument("--reason", required=True)
@@ -113,7 +118,7 @@ def main():
     if socket.gethostname() != "eshop-preprod-wk19" or run("docker", "info", "--format", "{{.Name}}").decode().strip() != "eshop-preprod-wk19":
         sys.exit("Only the dedicated preproduction guest can run the WK20 promotion rehearsal")
     if args.command == "export":
-        data = encode(reviewed_source(args.version))
+        data = encode(reviewed_source(args.code, args.version))
         if len(data) > LIMIT:
             raise ValueError("Package is too large")
         with args.package.open("xb") as out:
