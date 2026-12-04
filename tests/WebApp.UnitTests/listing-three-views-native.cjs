@@ -34,7 +34,10 @@ async function run() {
     const cases = JSON.parse(await fs.readFile(path.join(artifacts, 'web-receipts.json'), 'utf8'));
     const endpoint = new URL(process.env.LISTING_FIXTURE_API);
     assert.equal(endpoint.hostname, '127.0.0.1');
-    const data = [endpoint.href, process.env.LISTING_FIXTURE_TOKEN, ...cases.map(item => `${item.code}|${item.draftKey}`)].join('\n');
+    const drafts = cases.map(item => Number.isInteger(item.templateVersion)
+        ? `${item.code}|${item.draftKey}|${item.templateVersion}|${item.second}`
+        : `${item.code}|${item.draftKey}`);
+    const data = [endpoint.href, process.env.LISTING_FIXTURE_TOKEN, ...drafts].join('\n');
     const config = path.join(await fs.mkdtemp(path.join(process.env.TEMP, 'eshop-listing-')), 'fixture.txt');
     await fs.writeFile(config, data);
     try {
@@ -99,6 +102,10 @@ async function run() {
             const rows = (await fs.readFile(path.join(folder, 'receipts.tsv'), 'utf8')).trim().split(/\r?\n/);
             assert.deepEqual(rows.map(row => row.split('\t')[0]), cases.map(item => item.code));
             for (const item of cases) {
+                if (Number.isInteger(item.templateVersion)) {
+                    const saved = rows.find(row => row.startsWith(`${item.code}\t`)).split('\t');
+                    assert.deepEqual(saved.slice(1, 4), [item.draftKey, String(item.templateVersion), item.second]);
+                }
                 for (const shot of ['01-editor.png', '02-square-card.png', '03-detail.png']) {
                     const image = await fs.readFile(path.join(folder, item.code, shot));
                     assert.equal(image.subarray(1, 4).toString(), 'PNG');

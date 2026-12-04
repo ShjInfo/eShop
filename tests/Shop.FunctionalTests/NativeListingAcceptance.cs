@@ -65,6 +65,17 @@ internal static class NativeListingAcceptance
             await editor.OpenAcceptanceDraftAsync(key);
             var gallery = await service.GetListingGalleryAsync(1, kind, id, default);
             var initial = gallery.Images.Single(image => image.IsPrimary).ImageKey;
+            if (fields.Length == 4)
+            {
+                var draft = await service.GetListingDraftAsync(1, key, default);
+                var expectedVersion = int.Parse(fields[2], System.Globalization.CultureInfo.InvariantCulture);
+                if (draft.TemplateVersion != expectedVersion || draft.Template?.Version != expectedVersion || initial != Guid.Parse(fields[3]))
+                    throw new InvalidOperationException($"{code} 历史模板版本或已保存主图不一致");
+                await CheckScreensAsync(initial, "");
+                await File.AppendAllTextAsync(Path.Combine(evidence, "receipts.tsv"),
+                    $"{code}\t{id}\t{expectedVersion}\t{initial:D}\t{gallery.Revision}\n");
+                continue;
+            }
             var target = gallery.Images.Single(image => !image.IsPrimary).ImageKey;
             var important = code is "G08" or "S25";
             if (important) await CheckScreensAsync(initial, "before-");

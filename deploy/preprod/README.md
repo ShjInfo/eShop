@@ -40,3 +40,15 @@ python3 template-promotion.py import g08-reviewed.json
 ```
 
 包只装入模板定义、有序示例图及送审审计引用。模拟审批单独登记审批人、说明、包摘要和目标库当前版本。导入在事务内再次校验审批与目标版本，把模板保存为 `Draft`。重复提交同一包返回原导入记录，另一审批包占用同一前置版本时返回冲突。来宾运维账号承担本轮模拟审批，正式审核身份、审批接入和发布流程待联验。
+
+## WK20 指定店铺回同步和停用
+
+把 `return-scoped-template.py` 和 `return-scoped-template.sql` 放在来宾部署目录。工具只处理模拟正式库已审批导入的 G08 v22，并核对 WK19 测试店的稳定实例标识。`publish` 将模拟正式版本开放给 1 号测试店并写出发布包。`apply` 遇到预发布同编号版本即报冲突，显式传入 `--map-next` 后为来源版本分配新的预发布编号并登记映射。重复应用同一版本保留映射。`retire` 写出停用包，再用 `apply` 将映射版本停用，原待审版本和草稿引用各自保留。
+
+```bash
+python3 return-scoped-template.py publish g08-v22-open.json
+python3 return-scoped-template.py apply g08-v22-open.json
+python3 return-scoped-template.py apply g08-v22-open.json --map-next
+python3 return-scoped-template.py retire g08-v22-retired.json
+python3 return-scoped-template.py apply g08-v22-retired.json
+```
