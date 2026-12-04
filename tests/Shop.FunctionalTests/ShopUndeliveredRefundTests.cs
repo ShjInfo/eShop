@@ -77,14 +77,14 @@ public sealed partial class ShopOperationsRouteTests
     public Task OccasionTradeChecksScheduleSubstitutionsAndOriginalRefund(string category)=>VerifyTradeAsync(category,0);
 
     private Task VerifyTradeAsync(string scenario,int unitsPerPackage,bool applianceRepair=false,bool repairBrowser=false,
-        bool housingBrowser=false,bool inspectionBrowser=false,bool sampleRefundSupplement=false) => WithShopsAsync(async fixture =>
+        bool housingBrowser=false,bool inspectionBrowser=false,bool sampleRefundSupplement=false,string? cleaningUnit=null) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
         var hotDish = scenario == "G08";
         var random = CommerceRandom(scenario);
         var executable = Environment.GetEnvironmentVariable("ESHOP_TEST_MOCKPAY_DLL");
         if (string.IsNullOrWhiteSpace(executable)) Assert.Inconclusive("Set ESHOP_TEST_MOCKPAY_DLL.");
-        var samples=scenario is "S19" or "S29" or "S30" or "S31" or "S32";
+        var samples=scenario is "S19" or "S20" or "S29" or "S30" or "S31" or "S32";
         var serviceClock = samples || scenario is "S02" or "S05" or "S06" or "S07" or "S08" or "S09" or "S10" or "S11" or "S12" or "S13" or "S14" or "S15" or "S16" or "S17" or "S18" ? new CleaningTestClock(DateTimeOffset.UtcNow) : null;
         var actors = repairBrowser || housingBrowser || inspectionBrowser || samples ? NewRepairBrowserActors() : null;
         var referralClock = housingBrowser ? new HousingBrowserClock() : null;
@@ -150,7 +150,8 @@ public sealed partial class ShopOperationsRouteTests
 
             if (actors is not null)
             {
-                if(samples) await VerifySampleServiceAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,sampleRefundSupplement);
+                if(scenario=="S20") await VerifyDelegationOrdersAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync);
+                else if(samples) await VerifySampleServiceAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,sampleRefundSupplement,cleaningUnit);
                 else if (referralClock is not null) await VerifyHousingFromBrowserAsync(api, db, gateway, actors, referralClock);
                 else if(inspectionBrowser) await VerifyInspectionFromBrowserAsync(api,db,gateway,actors,settings);
                 else await VerifyRepairFromBrowserAsync(api, db, gateway, actors);
@@ -502,7 +503,7 @@ public sealed partial class ShopOperationsRouteTests
                 await Task.Delay(100, Ct);
             }
         }
-    },reuseConnections:inspectionBrowser || scenario is "G08" or "G09" or "G10" or "G11" or "S15" or "S16" or "S17" or "S18" or "S19" or "S29" or "S30" or "S31" or "S32");
+    },reuseConnections:inspectionBrowser || scenario is "G08" or "G09" or "G10" or "G11" or "S15" or "S16" or "S17" or "S18" or "S19" or "S20" or "S29" or "S30" or "S31" or "S32");
 
     private static decimal Money(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
 

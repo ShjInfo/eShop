@@ -13,6 +13,8 @@ namespace Shop.FunctionalTests;
 public sealed partial class ShopOperationsRouteTests
 {
     [TestMethod] public Task SpecialtyCleaningS19LocksPerUnitPricingAndRefundsUnperformedWork()=>VerifyTradeAsync("S19",0);
+    [TestMethod] public Task SpecialtyCleaningS19RefundsMissingSquareMeters()=>VerifyTradeAsync("S19",0,cleaningUnit:"平方米");
+    [TestMethod] public Task SpecialtyCleaningS19RefundsTheMissingArea()=>VerifyTradeAsync("S19",0,cleaningUnit:"区域");
     [TestMethod] public Task LaundryS29KeepsItemHandoffsAndRefundsTheMissingItem()=>VerifyTradeAsync("S29",0);
     [TestMethod] public Task LaundryS29RefundsPaidSupplementForTheMissingItem()=>VerifyTradeAsync("S29",0,sampleRefundSupplement:true);
     [TestMethod] public Task DesignS30RefundsUndeliveredSourceFiles()=>VerifyTradeAsync("S30",0);
@@ -21,7 +23,7 @@ public sealed partial class ShopOperationsRouteTests
 
     private async Task VerifySampleServiceAsync(string category,HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool sampleRefundSupplement)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool sampleRefundSupplement,string? cleaningUnit)
     {
         const string root="/api/hosted-shops/1";
         const string listing=root+"/api/listing-templates";
@@ -61,8 +63,13 @@ public sealed partial class ShopOperationsRouteTests
             });
             if(category=="S19")
             {
-                fields["scope"]="两台油烟机\n清洗外壳和滤网";
-                fields["acceptance"]="逐台记录滤网及外壳的清洁结果";
+                fields["billing"]=cleaningUnit??"台";
+                (fields["quantity"],fields["unit_fee"],fields["scope"],fields["acceptance"])=cleaningUnit switch
+                {
+                    "平方米"=>("8","18.50","厨房地砖 8 平方米","按完成面积核对去油污结果"),
+                    "区域"=>("3","90","厨房、储物间、走廊三个区域","逐区域验收"),
+                    _=>("2","160","两台油烟机\n清洗外壳和滤网","逐台记录滤网及外壳的清洁结果")
+                };
             }
             var saved=await Read(HttpMethod.Put,$"{listing}/drafts/{draftKey:D}",Owner,
                 new SaveListingEditDraft(category,template.Version,template.Example,fields,0));
@@ -113,6 +120,9 @@ public sealed partial class ShopOperationsRouteTests
             quoteKey=Guid.NewGuid();
             var lines=category switch
             {
+                "S19" when cleaningUnit=="平方米"=>new[]{QuoteLine("CleaningTask","厨房地砖",8,18.50m,start)},
+                "S19" when cleaningUnit=="区域"=>new[]{QuoteLine("CleaningTask","厨房",1,90,start),
+                    QuoteLine("CleaningTask","储物间",1,90,start.AddMinutes(25)),QuoteLine("CleaningTask","走廊",1,90,start.AddMinutes(50))},
                 "S19"=>new[]{QuoteLine("CleaningTask","厨房 A 油烟机",1,160,start),
                     QuoteLine("CleaningTask","厨房 B 油烟机",1,160,start.AddMinutes(25))},
                 "S30"=>new[]{QuoteLine("Design","菜单初稿 v1，检查尺寸和版数",1,80,start),
@@ -126,18 +136,22 @@ public sealed partial class ShopOperationsRouteTests
             if(category=="S19")
             {
                 await Expect(HttpMethod.Post,quotePath,Owner,HttpStatusCode.NotFound,quoteInput with{draftKey=Guid.NewGuid()});
+                if(cleaningUnit!="平方米")
+                    await Expect(HttpMethod.Post,quotePath,Owner,HttpStatusCode.Conflict,
+                        quoteInput with{lines=new[]{lines[0] with{Units=lines.Length}}});
                 await Expect(HttpMethod.Post,quotePath,Owner,HttpStatusCode.Conflict,
-                    quoteInput with{lines=new[]{lines[0] with{Units=2}}});
-                await Expect(HttpMethod.Post,quotePath,Owner,HttpStatusCode.Conflict,
-                    quoteInput with{lines=new[]{lines[0] with{UnitPrice=161},lines[1]}});
+                    quoteInput with{lines=lines.Select((line,index)=>index==0?line with{UnitPrice=line.UnitPrice+1}:line).ToArray()});
             }
             var quoted=await Read(HttpMethod.Post,quotePath,Owner,quoteInput);
             if(category=="S19")
             {
                 var terms=quoted.GetProperty("lines")[0].GetProperty("terms").GetString() ?? "";
-                Assert.Contains("1 台",terms);
-                Assert.Contains("两台油烟机\n清洗外壳和滤网",terms);
-                Assert.Contains("逐台记录滤网及外壳的清洁结果",terms);
+                Assert.Contains(cleaningUnit??"台",terms);
+                if(cleaningUnit is null)
+                {
+                    Assert.Contains("两台油烟机\n清洗外壳和滤网",terms);
+                    Assert.Contains("逐台记录滤网及外壳的清洁结果",terms);
+                }
             }
             var request=new{requestId=orderKey,expectedTotal=total};
             await Expect(HttpMethod.Post,Quote(quoteKey.Value)+"/checkout",buyer,HttpStatusCode.Conflict,request);
@@ -161,6 +175,8 @@ public sealed partial class ShopOperationsRouteTests
         var supplementPrice=category switch{"S19"=>40m,"S29"=>6.50m,_=>12m};
         var firstNote=category switch
         {
+            "S19" when cleaningUnit=="平方米"=>"客户与商家核对清洗面积为 8 平方米",
+            "S19" when cleaningUnit=="区域"=>"客户与商家确认厨房区域清洗范围",
             "S19"=>"客户核对厨房 A 油烟机、现状和外壳滤网清洗范围",
             "S29"=>"白棉衬衫，右袖有旧墨点，衣领已有轻微磨痕",
             "S30"=>"客户授权的原稿及字号、版面规格已接收",
@@ -170,7 +186,7 @@ public sealed partial class ShopOperationsRouteTests
         var first=await Handoff(keys[0],1,firstNote);
         if(keys.Length>1)
         {
-            var secondNote=category switch{"S19"=>"客户确认厨房 B 油烟机的入场记录","S29"=>"蓝衬衫，左侧下摆旧划痕，按原件挂牌","S30"=>"交付清单含源文件和商用使用范围",
+            var secondNote=category switch{"S19" when cleaningUnit=="区域"=>"客户确认储物间清洗范围","S19"=>"客户确认厨房 B 油烟机的入场记录","S29"=>"蓝衬衫，左侧下摆旧划痕，按原件挂牌","S30"=>"交付清单含源文件和商用使用范围",
                 _=>"第二批餐点拟送 14 份，分批核对"};
             await Expect(HttpMethod.Post,Seller(keys[1])+"/handoff",Owner,HttpStatusCode.Conflict,new
             {
@@ -178,7 +194,7 @@ public sealed partial class ShopOperationsRouteTests
             });
             await Handoff(keys[1],2,secondNote);
         }
-        if(category is "S19" or "S29" or "S32")
+        if(category=="S19" && cleaningUnit is null || category is "S29" or "S32")
         {
             var added=Guid.NewGuid();
             supplementQuote=added;
@@ -208,14 +224,22 @@ public sealed partial class ShopOperationsRouteTests
         clock.Set(start.AddMinutes(20));
         if(category!="S32")
         {
-            await Deliver(keys[0],category=="S31"?16:1,category switch
+            var deliveredUnits=category switch{"S19" when cleaningUnit=="平方米"=>6,"S31"=>16,_=>1};
+            await Deliver(keys[0],deliveredUnits,category switch
             {
+                "S19" when cleaningUnit=="平方米"=>"清洗并验收 6 平方米，另外 2 平方米未做",
+                "S19" when cleaningUnit=="区域"=>"客户验收厨房区域",
                 "S19"=>"厨房 A 外壳与滤网完成清洗，已另付的油盒除垢一并验收",
                 "S29"=>sampleRefundSupplement?"按本件吊牌完成干洗并交还白衬衫":"按本件吊牌完成干洗、去渍，交还白衬衫",
                 "S30"=>"按版面要求交付菜单初稿 v1，确认一轮校样",
                 _=>"首批 16 份签收，按原菜单交货"
             });
             if(category=="S31") await Deliver(keys[1],12,"第二批实际签收 12 份，两份未送达");
+            if(category=="S19" && cleaningUnit=="区域")
+            {
+                clock.Set(start.AddMinutes(45));
+                await Deliver(keys[1],1,"客户验收储物间，走廊未做");
+            }
             if(category=="S29")
             {
                 var missedWork=Guid.NewGuid();
@@ -223,7 +247,8 @@ public sealed partial class ShopOperationsRouteTests
                 handoffs.Add(new{line=keys[1],work=missedWork});
             }
         }
-        var expected=category switch{"S19"=>160m,"S29"=>28.50m,"S30"=>120m,"S31"=>48m,_=>68m};
+        var expected=category switch{"S19" when cleaningUnit=="平方米"=>37m,"S19" when cleaningUnit=="区域"=>90m,
+            "S19"=>160m,"S29"=>28.50m,"S30"=>120m,"S31"=>48m,_=>68m};
         var disputePath=$"{root}/commerce/orders/{orderKey:D}/dispute";
         var reviewPath=$"{root}/api/occasion-review/{orderKey:D}";
         var reviewHandoff=$"{reviewPath}/lines/{keys[0]:D}/handoff";
@@ -273,14 +298,19 @@ public sealed partial class ShopOperationsRouteTests
             await VerifyGatewayRefundAsync(gateway,supplementFunds.PaymentKey,extraKey,supplementHeld);
         }
         var completedPetOrder=category=="S32"?await CompletePetVisitAsync():null;
-        var evidence=JsonSerializer.Serialize(new{category,draftKey,quoteKey,orderKey,handOffs=handoffs,retained,
+        var evidence=JsonSerializer.Serialize(new{category,cleaningUnit,draftKey,quoteKey,orderKey,handOffs=handoffs,retained,
             frozen=held,supplementFrozen=supplementHeld,disputeId=dispute.GetProperty("id").GetGuid(),disputeState=closed.GetProperty("state").GetString(),
             funds,supplementQuote,supplementFunds,completedPetOrder,
             first=first.GetProperty("handoffKey").GetGuid()},new JsonSerializerOptions{WriteIndented=true});
         if(!string.IsNullOrWhiteSpace(artifacts))
         {
             Directory.CreateDirectory(artifacts);
-            var file=sampleRefundSupplement?$"{category}-missing-supplement-transaction.json":$"{category}-transaction.json";
+            var file=sampleRefundSupplement?$"{category}-missing-supplement-transaction.json":cleaningUnit switch
+            {
+                "平方米"=>"S19-square-meters-transaction.json",
+                "区域"=>"S19-areas-transaction.json",
+                _=>$"{category}-transaction.json"
+            };
             await File.WriteAllTextAsync(Path.Combine(artifacts,file),evidence,Ct);
         }
         TestContext.WriteLine(evidence);

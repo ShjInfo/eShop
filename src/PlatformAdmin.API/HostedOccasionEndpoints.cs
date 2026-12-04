@@ -21,7 +21,7 @@ internal static class HostedOccasionEndpoints
             Person(c) is {} actor?Results.Ok(await Shop(c).ReadSampleHandoffAsync(orderKey,lineKey,actor,true,ct)):Results.Forbid());
         seller.MapPost("/orders/{orderKey:guid}/lines/{lineKey:guid}/work",
             async(Guid orderKey,Guid lineKey,SampleServiceWorkInput input,HttpContext c,CancellationToken ct)=>
-                Person(c) is {} actor?Results.Ok(await Shop(c).RecordSampleWorkAsync(orderKey,lineKey,actor,input,ct)):Results.Forbid());
+                Person(c) is {} actor?Results.Ok(await Shop(c).RecordSampleWorkAsync(orderKey,lineKey,actor,input,Now(c),ct)):Results.Forbid());
         seller.MapPost("/orders/{orderKey:guid}/lines/{lineKey:guid}/supplement",
             async(Guid orderKey,Guid lineKey,SampleServiceSupplementInput input,HttpContext c,CancellationToken ct)=>
                 Person(c) is {} actor?Results.Ok(await Shop(c).ProposeSampleSupplementAsync(orderKey,lineKey,actor,input,Now(c),ct)):Results.Forbid());
@@ -51,7 +51,7 @@ internal static class HostedOccasionEndpoints
             Person(c) is {} buyer?Results.Ok(await Shop(c).ReadSampleHandoffAsync(orderKey,lineKey,buyer,false,ct)):Results.Forbid());
         orders.MapPost("/lines/{lineKey:guid}/handoff/{handoffKey:guid}/confirm",
             async(Guid orderKey,Guid lineKey,Guid handoffKey,HttpContext c,CancellationToken ct)=>
-                Person(c) is {} buyer?Results.Ok(await Shop(c).ConfirmSampleHandoffAsync(orderKey,lineKey,buyer,handoffKey,ct)):Results.Forbid());
+                Person(c) is {} buyer?Results.Ok(await Shop(c).ConfirmSampleHandoffAsync(orderKey,lineKey,buyer,handoffKey,Now(c),ct)):Results.Forbid());
         orders.MapGet("",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).ReadOccasionOrderAsync(orderKey,buyer,ct)):Results.Forbid());
         orders.MapGet("/changes/{changeKey:guid}",async(Guid orderKey,Guid changeKey,HttpContext c,CancellationToken ct)=>

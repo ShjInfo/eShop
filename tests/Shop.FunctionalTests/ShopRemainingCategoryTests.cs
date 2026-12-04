@@ -15,7 +15,7 @@ public sealed partial class ShopOperationsRouteTests
     {
         const string root = "/api/hosted-shops/1";
         const string listing = root + "/api/listing-templates";
-        string[] codes = ["G08", "G09", "G10", "G11", "S20", "S21", "S22", "S23", "S24", "S26", "S27"];
+        string[] codes = ["G08", "G09", "G10", "G11", "S21", "S22", "S23", "S24", "S26", "S27"];
         var now = DateTimeOffset.UtcNow;
         var buyer = Guid.NewGuid();
         await using var host = await OpenHostedAsync(fixture, timeProvider: new CleaningTestClock(now));

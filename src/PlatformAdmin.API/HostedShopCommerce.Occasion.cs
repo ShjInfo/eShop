@@ -8,7 +8,7 @@ using Npgsql;
 namespace eShop.PlatformAdmin.API;
 
 internal sealed record OccasionQuoteInput(Guid QuoteKey,string Category,Guid Buyer,string Title,string Location,DateTimeOffset DueAt,OccasionLineInput[] Lines,
-    Guid? DraftKey=null);
+    Guid? DraftKey=null,DateTimeOffset? AuthorizationUntil=null);
 internal sealed record OccasionLineInput(Guid LineKey,string Kind,string Terms,Guid Worker,DateTimeOffset StartsAt,DateTimeOffset EndsAt,
     int Units,decimal UnitPrice,string? MaterialDisposition);
 internal sealed record OccasionQuoteView(Guid QuoteKey,string Category,Guid Buyer,string Title,string Location,DateTime DueAt,DateTime? ApprovedAt)
@@ -17,6 +17,7 @@ internal sealed record OccasionQuoteView(Guid QuoteKey,string Category,Guid Buye
     public decimal Total=>Lines.Sum(x=>x.Units*x.UnitPrice);
 }
 internal sealed record OccasionLine(Guid LineKey,string Kind,string Terms,Guid Worker,DateTime StartsAt,DateTime EndsAt,int Units,decimal UnitPrice,string? MaterialDisposition);
+internal sealed record DelegationWaitTerms(int IncludedWaitMinutes,decimal WaitUnitPrice);
 internal sealed record OccasionApproval(decimal ExpectedTotal);
 internal sealed record OccasionCheckout(Guid RequestId,decimal ExpectedTotal);
 
@@ -39,6 +40,7 @@ public sealed partial class HostedShopCommerce
             "S18"=>kinds.SetEquals(["Setup","Teardown","Material"])
                 && lines.Where(line=>line.Kind=="Setup").Max(line=>line.EndsAt)<=lines.Where(line=>line.Kind=="Teardown").Min(line=>line.StartsAt),
             "S19"=>kinds.SetEquals(["CleaningTask"]),
+            "S20"=>lines.Length==1 && lines[0].Kind=="DelegationReceipt" && lines[0].Units==1,
             "S30"=>kinds.SetEquals(["Design"]) && lines.All(line=>line.Units==1),
             "S31"=>kinds.SetEquals(["MealBatch"]),
             _=>false
@@ -53,16 +55,29 @@ public sealed partial class HostedShopCommerce
         var draft=sample && input.DraftKey is {} draftKey ? await ReadSampleServiceDraftAsync(db,tx,draftKey,input.Category,ct) : null;
         if(sample && draft is null || !sample && input.DraftKey.HasValue)
             throw new ShopRegistrationException("报价须关联本类可用样例草稿。",400);
+        DelegationWaitTerms? waitTerms=null;
         if(input.Category=="S19")
         {
-            var unitPrice=SamplePrice(draft!,"unit_fee");
-            if(lines.Sum(line=>line.Units)!=SampleCount(draft!,"quantity") || lines.Any(line=>line.UnitPrice!=unitPrice)
-                || draft!.Fields["billing"]=="台" && lines.Any(line=>line.Units!=1))
-                throw new ShopRegistrationException("请按草稿计价单位、数量及单价报价。按台的设备须逐台登记。",409);
             var unit=draft!.Fields["billing"];
+            var unitPrice=SamplePrice(draft,"unit_fee");
+            if(lines.Sum(line=>line.Units)!=SampleCount(draft,"quantity") || lines.Any(line=>line.UnitPrice!=unitPrice)
+                || unit is "台" or "区域" && (lines.Any(line=>line.Units!=1) || lines.Select(line=>line.Terms).Distinct().Count()!=lines.Length))
+                throw new ShopRegistrationException("请按草稿计价单位、数量及单价报价。设备和区域须分别登记。",409);
             var scope=draft.Fields["scope"];
             var acceptance=draft.Fields["acceptance"];
             lines=lines.Select(line=>line with{Terms=$"{line.Terms} / {line.Units} {unit}\n{scope}\n验收：{acceptance}"}).ToArray();
+        }
+        if(input.Category=="S20")
+        {
+            var plan=draft!;
+            if(plan.Fields["delivery"]!="递交并取得回执" || lines[0].UnitPrice!=SamplePrice(plan,"base_fee")
+                || input.AuthorizationUntil is not {} until || until<input.DueAt)
+                throw OccasionConflict("请核对基础费、递交回执和覆盖履约期限的授权。");
+            waitTerms=new(SampleCount(plan,"wait_minutes"),SamplePrice(plan,"wait_fee"));
+            var terms=$"{lines[0].Terms}\n范围：{plan.Fields["scope"]}\n授权：{plan.Fields["authorization"]}\n"
+                +$"授权截止：{until.ToUniversalTime():O}\n交付：递交并取得回执\n"
+                +$"含等候 {waitTerms.IncludedWaitMinutes} 分钟，超时每分钟 {waitTerms.WaitUnitPrice:F2} 元";
+            lines[0]=lines[0] with{Terms=terms};
         }
         if(input.Category=="S31" && (lines.Sum(line=>line.Units)<SampleCount(draft!,"minimum") ||
             lines.Sum(line=>line.Units)!=SampleCount(draft!,"quantity")))
@@ -72,20 +87,21 @@ public sealed partial class HostedShopCommerce
         var owner=await CrewOwnerAsync(db,tx,ct);
         foreach(var worker in lines.Select(x=>x.Worker).Distinct())
             await RequireCrewWorkerAsync(db,tx,worker,owner,ct);
-        var result=await SaveOccasionQuoteAsync(db,tx,input,lines,actor,draft?.Revision,null,ct);
+        var result=await SaveOccasionQuoteAsync(db,tx,input,lines,actor,draft?.Revision,null,ct,waitTerms);
         await tx.CommitAsync(ct);
         return result;
     }
 
     private static async Task<OccasionQuoteView> SaveOccasionQuoteAsync(NpgsqlConnection db,NpgsqlTransaction tx,
-        OccasionQuoteInput input,OccasionLine[] lines,Guid actor,long? revision,long? parentItem,CancellationToken ct)
+        OccasionQuoteInput input,OccasionLine[] lines,Guid actor,long? revision,long? parentItem,CancellationToken ct,DelegationWaitTerms? waitTerms=null)
     {
         var title=CleaningText(input.Title,160);
         var location=CleaningText(input.Location,240);
         var added=await db.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO dbo.OccasionQuote(QuoteKey,Category,Buyer,Title,Location,DueAt,PublishedBy,DraftKey,DraftRevision,ParentItemId)
-            VALUES(@QuoteKey,@Category,@Buyer,@title,@location,@due,@actor,@DraftKey,@revision,@parentItem) ON CONFLICT DO NOTHING
-            """,new{input.QuoteKey,input.Category,input.Buyer,title,location,due=input.DueAt.UtcDateTime,actor,input.DraftKey,revision,parentItem},tx,cancellationToken:ct));
+            INSERT INTO dbo.OccasionQuote(QuoteKey,Category,Buyer,Title,Location,DueAt,PublishedBy,DraftKey,DraftRevision,ParentItemId,IncludedWaitMinutes,WaitUnitPrice)
+            VALUES(@QuoteKey,@Category,@Buyer,@title,@location,@due,@actor,@DraftKey,@revision,@parentItem,@included,@waitPrice) ON CONFLICT DO NOTHING
+            """,new{input.QuoteKey,input.Category,input.Buyer,title,location,due=input.DueAt.UtcDateTime,actor,input.DraftKey,revision,parentItem,
+                included=waitTerms?.IncludedWaitMinutes,waitPrice=waitTerms?.WaitUnitPrice},tx,cancellationToken:ct));
         if(added!=1) throw OccasionConflict("报价编号已经使用。");
         if(await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS(SELECT 1 FROM dbo.OccasionQuoteLine WHERE LineKey=ANY(@keys))
@@ -166,7 +182,7 @@ public sealed partial class HostedShopCommerce
             foreach(var line in quote.Lines.OrderBy(x=>x.Worker).ThenBy(x=>x.StartsAt))
             {
                 await RequireCrewWorkerAsync(db,tx,line.Worker,owner,ct);
-                if(!IsSampleService(quote.Category) || line.Kind is "PetCare" or "CleaningTask")
+                if(!IsSampleService(quote.Category) || line.Kind is "PetCare" or "CleaningTask" or "DelegationReceipt")
                     await RequireWorkerSlotAsync(db,tx,line.Worker,line.StartsAt,line.EndsAt,null,ct);
             }
             if(quote.Category=="S18") await RequireOccasionVenueAsync(db,tx,quote,ct);
@@ -213,7 +229,7 @@ public sealed partial class HostedShopCommerce
     {
         if(line.LineKey==Guid.Empty || line.Worker==Guid.Empty || line.Worker==buyer || line.StartsAt<=now.AddMinutes(15)
             || line.EndsAt<=line.StartsAt || line.EndsAt>due || line.Units is <1 or >5000 || !ReferralPrice(line.UnitPrice)
-            || line.Kind is not ("Reception" or "Hosting" or "Performance" or "Coverage" or "Photo" or "Setup" or "Teardown" or "Material" or "Design" or "MealBatch" or "CleaningTask")
+            || line.Kind is not ("Reception" or "Hosting" or "Performance" or "Coverage" or "Photo" or "Setup" or "Teardown" or "Material" or "Design" or "MealBatch" or "CleaningTask" or "DelegationReceipt")
             || line.Kind=="Coverage" && line.EndsAt-line.StartsAt!=TimeSpan.FromMinutes(line.Units)
             || line.Kind is "Reception" or "Hosting" or "Performance" or "Setup" or "Teardown" && line.Units!=1
             || (line.Kind=="Material"?line.MaterialDisposition is not ("Transfer" or "Rental"):line.MaterialDisposition is not null))
@@ -250,6 +266,7 @@ public sealed partial class HostedShopCommerce
         "Setup"=>"布置",
         "Teardown"=>"撤场",
         "CleaningTask"=>"专项清洗",
+        "DelegationReceipt"=>"代递材料及回执",
         "Material"=>"材料",
         "Garment"=>"按件洗护",
         "Design"=>"设计交付",
