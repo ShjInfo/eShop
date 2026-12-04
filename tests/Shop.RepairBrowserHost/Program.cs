@@ -40,14 +40,18 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     if (!listingWorkspace) return;
     options.Events.OnValidatePrincipal = context =>
     {
-        if (context.Principal?.FindFirst("sub")?.Value == "merchant")
-            context.HttpContext.Items[WebSessionEvents.AccountKey] = new WebAccount("merchant", Guid.Parse("9a559aee-014d-44e4-bc4d-2d063ec672aa"),
-                ["Registered"], ["shops"], true);
+        if (context.Principal?.FindFirst("sub")?.Value is { } role &&
+            Guid.TryParse(Environment.GetEnvironmentVariable("REPAIR_FIXTURE_PERSON_" + role), out var person))
+            context.HttpContext.Items[WebSessionEvents.AccountKey] = new WebAccount(role, person, ["Registered"],
+                role == "merchant" ? ["shops"] : [], true);
         return Task.CompletedTask;
     };
 });
 if (listingWorkspace)
+{
     builder.Services.AddHttpClient("WebPlatform").ConfigurePrimaryHttpMessageHandler(() => new ListingFixtureDirectory());
+    builder.Services.AddHttpClient("WebCommerce").AddHttpMessageHandler(() => new ListingFixtureOrderDirectory());
+}
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
@@ -86,10 +90,7 @@ internal sealed class ListingFixtureDirectory : HttpMessageHandler
         var path = request.RequestUri!.AbsolutePath;
         var reply = path switch
         {
-            "/api/shops/directory" => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
-            {
-                Content = System.Net.Http.Json.JsonContent.Create(new[] { new WebShop(1, "隔离成人技能店", "教培", "隔离场地", true, Role: "Owner") })
-            },
+            "/api/shops/directory" => DirectoryResponse(true),
             "/api/community-captains/access" => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             {
                 Content = System.Net.Http.Json.JsonContent.Create(new WebMaintenanceAccess(false, false))
@@ -98,4 +99,21 @@ internal sealed class ListingFixtureDirectory : HttpMessageHandler
         };
         return Task.FromResult(reply);
     }
+
+    internal static HttpResponseMessage DirectoryResponse(bool merchant) => new(System.Net.HttpStatusCode.OK)
+    {
+        Content = System.Net.Http.Json.JsonContent.Create(new[]
+        {
+            new WebShop(1, merchant ? "隔离成人技能店" : "隔离验收店铺", merchant ? "教培" : "服务", "隔离场地", merchant,
+                Role: merchant ? "Owner" : null)
+        })
+    };
+}
+
+internal sealed class ListingFixtureOrderDirectory : DelegatingHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+        request.Method == HttpMethod.Get && request.RequestUri?.PathAndQuery == "/api/shops/directory?history=true"
+            ? Task.FromResult(ListingFixtureDirectory.DirectoryResponse(false))
+            : base.SendAsync(request, ct);
 }

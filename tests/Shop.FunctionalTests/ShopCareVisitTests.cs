@@ -21,9 +21,13 @@ public sealed partial class ShopOperationsRouteTests
     public Task CareS21FulfillmentScreensEnforceAccessAndRefundOnThreePlatforms() =>
         VerifyTradeAsync("S21", 0, listingTrial: true, fulfillmentUi: true);
 
+    [TestMethod]
+    public Task CareS21AfterSaleOnThreePlatforms() =>
+        VerifyTradeAsync("S21", 0, listingTrial: true, fulfillmentUi: true, afterSaleScreens: true);
+
     private async Task VerifyCareVisitsAsync(HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial,string? fulfillmentClockKey)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial,string? fulfillmentClockKey,bool afterSaleScreens)
     {
         const string root="/api/hosted-shops/1";
         const string listing=root+"/api/listing-templates";
@@ -174,6 +178,35 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(address,(await Read(HttpMethod.Get,firstRoute+"/visit-access",buyer)).GetProperty("visitAddress").GetString());
 
             var firstVisit=fulfillmentClockKey is null ? await CompleteVisitAsync(first,firstRoute,1) : await CompleteOnScreenAsync();
+            if (afterSaleScreens)
+            {
+                var disputeRoot=$"{root}/commerce/orders/{orderKey:D}/dispute";
+                var workspace=$"{disputeRoot}/workspace";
+                var snapshot=await Read(HttpMethod.Get,workspace,buyer);
+                PrivateFieldsOmitted(snapshot,keyReference);
+                Assert.IsTrue(snapshot.GetProperty("closed").GetBoolean());
+                Assert.AreEqual(0m,snapshot.GetProperty("frozen").GetDecimal());
+                Assert.AreEqual(visitPrice,snapshot.GetProperty("approvedRefund").GetDecimal());
+                Assert.AreEqual(JsonValueKind.String,snapshot.GetProperty("refundedAt").ValueKind);
+                CollectionAssert.AreEquivalent(new[]{"buyer","merchant"},snapshot.GetProperty("evidence").EnumerateArray()
+                    .Select(item=>item.GetProperty("party").GetString()).ToArray());
+                await Expect(HttpMethod.Get,workspace,outsider,HttpStatusCode.NotFound);
+                await Expect(HttpMethod.Get,$"{root}/api/order-dispute-review/{orderKey:D}/workspace",Owner,HttpStatusCode.Forbidden);
+                var originalPayment=await PaymentKeyAsync(orderKey);
+                var postedRefund=snapshot.GetProperty("refundKey").GetGuid();
+                await VerifyGatewayRefundAsync(gateway,originalPayment,orderKey,visitPrice);
+                var postedAmounts=(await db.QueryAsync<decimal>("""
+                    SELECT r.Amount FROM dbo.ShopRefund r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId
+                    WHERE o.ShopOrderKey=@orderKey
+                    """,new{orderKey})).ToArray();
+                CollectionAssert.AreEqual(new[]{visitPrice},postedAmounts);
+                var uiChecks=JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(
+                    Path.Combine(artifacts!,platform,"fulfillment",platform=="web"?"S21":Path.Combine(platform,"S21"),"after-sale-checks.json"),Ct));
+                Assert.AreEqual(postedRefund,uiChecks.GetProperty("refundKey").GetGuid());
+                return new{quoteKey,orderKey,paymentKey=originalPayment,paid=2*visitPrice,allocations,firstVisit,
+                    missedVisit=second,reviewDue=due,frozen=visitPrice,refundKey=postedRefund,refundCount=postedAmounts.Length,
+                    retained=visitPrice,refunded=visitPrice,snapshot,uiChecks};
+            }
             if(fulfillmentClockKey is null && platform is ("web" or "windows"))
             {
                 await Expect(HttpMethod.Post,orderRoute+"/settle",buyer,HttpStatusCode.Conflict);
@@ -281,7 +314,9 @@ public sealed partial class ShopOperationsRouteTests
                 Assert.AreEqual(2000, expiring.GetProperty("availableMilliseconds").GetInt32());
                 clock.Set(before);
                 var timed = new { clockKey = fulfillmentClockKey, first.StartsAt, first.EndsAt, line = first.Key,
-                    address, keyReference, workerToken = platform == "web" ? null : actors["careworker"].Token };
+                    address, keyReference, workerToken = platform == "web" ? null : actors["careworker"].Token,
+                    afterSale=afterSaleScreens, missedAt=second.EndsAt.AddMinutes(1), due,
+                    reviewerToken=afterSaleScreens && platform!="web" ? actors["reviewer"].Token : null };
                 await RunTimedFulfillmentScreensAsync(api, actors, "S21", platform, orderKey, directory, timed);
                 var assigned = $"{orderRoute}/fulfillment?assigned=true";
                 await Expect(HttpMethod.Get, assigned, outsider, HttpStatusCode.NotFound);
@@ -350,6 +385,7 @@ public sealed partial class ShopOperationsRouteTests
         {
             var body=payload.GetRawText();
             Assert.IsFalse(body.Contains(keyReference.ToString("D"),StringComparison.OrdinalIgnoreCase));
+            Assert.IsFalse(payload.ToString().Contains(address,StringComparison.Ordinal));
             Assert.IsFalse(body.Contains("\"visitAddress\"",StringComparison.OrdinalIgnoreCase));
             Assert.IsFalse(payload.TryGetProperty("careAccess",out _));
         }

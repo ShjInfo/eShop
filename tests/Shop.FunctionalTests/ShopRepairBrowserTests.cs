@@ -224,7 +224,11 @@ public sealed partial class ShopOperationsRouteTests
         if(inputs.TryGetValue("REPAIR_FIXTURE_INSPECTION_DRAFT",out var draft))
             webStart.Environment["REPAIR_FIXTURE_INSPECTION_DRAFT"]=draft;
         if (listingWorkspace) webStart.Environment["LISTING_FIXTURE_WORKSPACE"] = "1";
-        foreach (var actor in actors) webStart.Environment["REPAIR_FIXTURE_TOKEN_" + actor.Key] = actor.Value.Token;
+        foreach (var actor in actors)
+        {
+            webStart.Environment["REPAIR_FIXTURE_TOKEN_" + actor.Key] = actor.Value.Token;
+            webStart.Environment["REPAIR_FIXTURE_PERSON_" + actor.Key] = actor.Value.Person.ToString("D");
+        }
         using var webProcess = Process.Start(webStart)!;
         try
         {
