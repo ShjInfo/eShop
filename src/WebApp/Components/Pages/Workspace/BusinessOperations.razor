@@ -16,6 +16,14 @@
     @if(error is not null){<p role="alert" class="workspace-alert">@error</p>}
     @if(page is not null){
         @if(Module=="catalog"&&page.Scope.Role=="Owner"){<a class="workspace-button" href="/operations/listing-templates">按类目模板建草稿</a>}
+        @if(Module=="orders")
+        {
+            <form method="get" action="/operations/service-fulfillment" class="operation-filters">
+                <input type="hidden" name="shop" value="@(page.Scope.Store.ShopId)" />
+                <label>承办订单编号<input name="order" type="text" required /></label>
+                <button class="workspace-button" type="submit">进入服务履约</button>
+            </form>
+        }
         <p class="workspace-muted">@(page.Scope.Store.ShopName) @if(page.Module.TenantStateRequired){<span> · @Mode</span>}</p>
         @if(Module=="opening"&&page.Scope.Role=="Owner"){<OperationAiGuidance Scope="page.Scope" Scene="@(page.View.Key=="bridge"?"bridge":"review")" />}
         @if(Module=="vouchers"&&Guid.TryParse(page.Id,out var aiVoucher)&&page.Scope.Role is "Owner" or "Accountant"){<OperationAiGuidance Scope="page.Scope" Scene="voucher-correction" Voucher="aiVoucher" />}

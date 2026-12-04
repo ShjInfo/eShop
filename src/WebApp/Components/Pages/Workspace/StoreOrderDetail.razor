@@ -26,7 +26,10 @@
                 @if (WebStoreCommands.PaymentLink(order) is { } payUrl)
                 { <p>订单状态以后台核对结果为准，打开收银台不表示付款完成。</p><a class="workspace-button primary" href="@payUrl" target="_blank" rel="noopener noreferrer">前往本单收银台</a> }
                 @if (order.PaymentStatus == 0 && !order.CanResumePayment) { <p class="workspace-muted">当前未提供可继续付款的在线收银台，请与店铺核对付款安排。</p> }
-                <div class="workspace-actions"><a class="workspace-button" href="@WebStoreDisplay.OrderUrl(ShopId, RequestId)">刷新订单状态</a></div>
+                <div class="workspace-actions">
+                    @if (order.HasFulfillment) { <a class="workspace-button" href="@WebServiceFulfillment.Url(ShopId, RequestId)">进入履约</a> }
+                    <a class="workspace-button" href="@WebStoreDisplay.OrderUrl(ShopId, RequestId)">刷新订单状态</a>
+                </div>
             </section>
             @if (order.CanResumePayment || order.CanCancel || order.CanCancelPickup)
             {

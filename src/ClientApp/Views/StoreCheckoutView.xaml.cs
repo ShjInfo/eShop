@@ -59,6 +59,26 @@ public partial class StoreCheckoutView:ContentPageBase
         if(BindingContext is StoreCheckoutViewModel {CurrentShop: {CanManage:true} shop})
             await Navigation.PushModalAsync(new TaskCouponManagementPage(_shops,shop.Id));
     }
+
+    private async void OnOpenFulfillment(object sender, EventArgs e)
+    {
+        if (_model.CurrentShop is { } shop && sender is Button { BindingContext: eShop.StoreCommerce.StoreOrder order } && order.HasFulfillment)
+            await Navigation.PushAsync(new ServiceFulfillmentPage(_shops, shop.Id, order.RequestId));
+    }
+
+    private async void OnOpenAssignedFulfillment(object sender, EventArgs e)
+    {
+        if (_model.CurrentShop is not { CanManage: true } shop) return;
+        var identifier = await DisplayPromptAsync("查找承办订单", "输入本店订单的交易编号。");
+        if (identifier is null) return;
+        if (!Guid.TryParse(identifier, out var key))
+        {
+            await DisplayAlertAsync("订单编号有误", "请核对订单的交易编号后重试。", "知道了");
+            return;
+        }
+        if (_model.CurrentShop?.Id == shop.Id)
+            await Navigation.PushAsync(new ServiceFulfillmentPage(_shops, shop.Id, key, worker: true));
+    }
     private async void OnAddBundleClicked(object sender, EventArgs e)
     {
         if (BindingContext is StoreCheckoutViewModel vm && sender is Button { BindingContext: eShop.StoreCommerce.StoreBundleOption bundle })

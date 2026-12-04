@@ -1,0 +1,85 @@
+@page "/user/service-orders/{Shop:int}/{Order:guid}/{Role}"
+@attribute [Authorize]
+@layout Layout.ServiceAgreementPreviewLayout
+@inject WebStoreClient Store
+@inject IHttpContextAccessor Http
+
+<PageTitle>@(current?.Title ?? "服务履约")</PageTitle>
+<main class="workspace-page store-body">
+    @if (current is { } view)
+    {
+        <header><h1>@view.Title</h1><p>订单 @view.OrderKey · @(Worker ? "承办人" : "客户")</p></header>
+        <p role="status" id="fulfillment-status">@Status(view)</p>
+        @if (Notice is not null) { <p role="alert">@Notice</p> }
+        @if (view.AuthorizationUntil is { } expiry)
+        {
+            <section class="workspace-panel">
+                <h2>委托与材料</h2>
+                <p>授权期限至 @expiry.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm")（北京时间）</p>
+                @if (view.MaterialKey is { } material) { <a href="@FileUrl(material)" data-custody="material">下载已授权材料</a> }
+                @if (view.ReceiptKey is { } receipt && !Worker) { <p><a href="@FileUrl(receipt)" data-custody="receipt">领取递交回执</a></p> }
+                else if (!Worker) { <p>尚未收到递交回执，缺回执时无法结算。</p> }
+                @foreach (var step in Steps.Where(item => item.Action == FulfillmentAction.Material)) { @ActionForm(step) }
+            </section>
+        }
+        @foreach (var line in view.Lines)
+        {
+            <section class="workspace-panel" data-fulfillment-line="@line.LineKey">
+                <p style="white-space:pre-line">@line.Terms</p>
+                <p>@(line.Accepted ? "已验收" : line.ProofKey.HasValue ? "待验收" : line.Worked ? "作业已登记" : line.Confirmed ? "交接已确认" : "待交接")</p>
+                @if (line.Evidence is { } evidence) { <p>@evidence</p> }
+                @if (line.PhotoKey is { } photo) { <p><a href="@FileUrl(photo, line.LineKey)" data-custody="photo">查看点位照片</a></p> }
+                @foreach (var step in Steps.Where(item => item.Line == line.LineKey)) { @ActionForm(step) }
+            </section>
+        }
+        @foreach (var step in Steps.Where(item => item.Action == FulfillmentAction.Settle)) { @ActionForm(step) }
+        <p><a href="@WebServiceFulfillment.Url(Shop, Order, Worker)">刷新本单进度</a></p>
+    }
+    else { <p role="alert">本单不可查看或当前账号无权办理。</p> }
+</main>
+
+@code {
+    [Parameter] public int Shop { get; set; }
+    [Parameter] public Guid Order { get; set; }
+    [Parameter] public string Role { get; set; } = "";
+    [SupplyParameterFromQuery] public string? Notice { get; set; }
+    private ServiceFulfillmentOrder? current;
+    private bool Worker => Role == "worker";
+    private IEnumerable<FulfillmentStep> Steps => current is {} order ? ServiceFulfillment.Steps(order, Worker) : [];
+    private string FileUrl(Guid key, Guid? line = null) =>
+        $"{WebServiceFulfillment.Url(Shop, Order, Worker)}/files/{key:D}" + (line is {} point ? $"?line={point:D}" : "");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        current = null;
+        if (Http.HttpContext is { Response.HasStarted: false } http) http.Response.Headers.CacheControl = "private, no-store";
+        if (Role is not ("worker" or "customer")) return;
+        try { current = await Store.ServiceFulfillmentAsync(Shop, Order, Worker); }
+        catch (WebWorkspaceException) { }
+        catch (HttpRequestException) { }
+    }
+
+    private static string Status(ServiceFulfillmentOrder view) => view.Disputed ? "本单正在复核，暂停履约和结算。"
+        : view.Paid <= 0 ? "待付款，付款到账后可办理。"
+        : view.State == "Complete" ? "本单已结算。" : view.State == "Open" ? "本单履约中。" : "请核对本单结算进度。";
+
+    private RenderFragment ActionForm(FulfillmentStep step) => @<form method="post" enctype="multipart/form-data"
+        class="workspace-actions" action="@(WebServiceFulfillment.Url(Shop, Order, Worker) + "/action")">
+        <AntiforgeryToken />
+        <input type="hidden" name="request" value="@Guid.NewGuid()" />
+        <input type="hidden" name="line" value="@step.Line" />
+        @if (step.Action == FulfillmentAction.Material)
+        {
+            <label><input type="checkbox" name="authorized" value="yes" required /> 我授权本单承办人在约定范围和期限内查看材料</label>
+        }
+        @if (step.FileTypes is { } formats)
+        {
+            <label>@step.Label <input type="file" name="file" accept="@formats" required /></label>
+        }
+        @if (step.NeedsReport)
+        {
+            <label>履约结果 <textarea name="note" maxlength="500" required></textarea></label>
+        }
+        <button class="workspace-button primary" type="submit" name="action" value="@step.Action">@step.Label</button>
+    </form>;
+}

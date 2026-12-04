@@ -141,6 +141,7 @@
                 <VerticalStackLayout Spacing="10" IsVisible="False" x:Name="OwnerTools">
                   <Button Text="更换入口码并显示二维码" IsVisible="{Binding CurrentShop.CanManage}" Clicked="OnRotatePickupEntry" Style="{StaticResource Action}" />
                   <Button Text="管理任务与券模板" Style="{StaticResource Action}" IsVisible="{Binding CurrentShop.CanManage}" Clicked="OnManageTasksClicked" />
+                  <Button Text="查找承办订单" Style="{StaticResource Action}" IsVisible="{Binding CurrentShop.CanManage}" Clicked="OnOpenAssignedFulfillment" />
                 </VerticalStackLayout>
               </VerticalStackLayout>
             </Border>
@@ -218,6 +219,7 @@
                         </BindableLayout.ItemTemplate>
                       </VerticalStackLayout>
                       <FlexLayout Wrap="Wrap">
+                        <Button Text="进入履约" Style="{StaticResource Action}" IsVisible="{Binding HasFulfillment}" Clicked="OnOpenFulfillment" />
                         <Button Text="继续付款" Style="{StaticResource Action}" IsVisible="{Binding CanResumePayment}" Command="{Binding ResumePaymentCommand,Source={RelativeSource AncestorType={x:Type vm:StoreCheckoutViewModel}}, x:DataType=vm:StoreCheckoutViewModel}" CommandParameter="{Binding .}" />
                         <Button Text="出示提货码" Style="{StaticResource Action}" IsVisible="{Binding HasPickupCode}" Clicked="OnShowPickupCode" />
                         <Button Text="取消自提并退款" Style="{StaticResource Action}" IsVisible="{Binding CanCancelPickup}" Command="{Binding CancelPaidPickupCommand,Source={RelativeSource AncestorType={x:Type vm:StoreCheckoutViewModel}}, x:DataType=vm:StoreCheckoutViewModel}" CommandParameter="{Binding .}" />

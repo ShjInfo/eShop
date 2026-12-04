@@ -19,6 +19,7 @@ public static class WebListingExtras
 
     public static void MapListingExtras(this WebApplication app)
     {
+        app.MapServiceFulfillment();
         app.MapGet("/demo/listing-trial/{category}/{draft:guid}/cover",async(string category,Guid draft,HttpContext http,
             IWebHostEnvironment environment,IConfiguration config,WebStoreClient store)=>
         {

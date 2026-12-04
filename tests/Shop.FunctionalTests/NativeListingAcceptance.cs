@@ -1,6 +1,9 @@
 #if ESHOP_LISTING_ACCEPTANCE
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services.Settings;
 using eShop.ClientApp.Services.Shops;
@@ -47,10 +50,134 @@ internal static class NativeListingAcceptance
             if (started) return;
             started = true;
             Directory.CreateDirectory(evidence);
-            try { await RunAsync(navigation, editor, service, endpoint, configuration.Skip(2), evidence); }
+            try
+            {
+                if (configuration[2].StartsWith("fulfillment|", StringComparison.Ordinal))
+                    await RunFulfillmentAsync(navigation, endpoint, configuration[1], configuration[2].Split('|'), evidence);
+                else
+                    await RunAsync(navigation, editor, service, endpoint, configuration.Skip(2), evidence);
+            }
             catch (Exception e) { await File.WriteAllTextAsync(Path.Combine(evidence, "error.txt"), e.ToString()); }
         };
         return window;
+    }
+
+    private static async Task RunFulfillmentAsync(NavigationPage navigation, Uri endpoint, string workerToken, string[] input, string evidence)
+    {
+        var (code, normal, missing) = (input[1], Guid.Parse(input[2]), Guid.Parse(input[3]));
+        var document = code == "S20";
+        var photo = Convert.FromBase64String(input[5]);
+        using var seller = new HttpClient(new FixtureTransport(endpoint, workerToken, fulfillment:true)) { BaseAddress = endpoint };
+        using var buyer = new HttpClient(new FixtureTransport(endpoint, input[4], fulfillment:true)) { BaseAddress = endpoint };
+        var folder = Path.Combine(evidence, code);
+        Directory.CreateDirectory(folder);
+        await WalkAsync(normal, false);
+        await WalkAsync(missing, true);
+        await File.WriteAllTextAsync(Path.Combine(evidence, "receipts.tsv"), $"{code}\t{normal:D}\t{missing:D}\n");
+        await File.WriteAllTextAsync(Path.Combine(evidence, "done.txt"), "PASS");
+
+        async Task WalkAsync(Guid order, bool incomplete)
+        {
+            var customer = await OpenAsync(order, false);
+            var lines = customer.Current!.Lines.Select(line => line.LineKey).ToArray();
+            if (document)
+            {
+                Elements(customer).OfType<CheckBox>().Single(box => box.AutomationId == "fulfillment-authorize").IsChecked = true;
+                await ActAsync(customer, FulfillmentAction.Material);
+                if (!incomplete) await SaveScreenAsync(Path.Combine(folder, "01-customer.png"), 500);
+            }
+            await navigation.PopAsync();
+            foreach (var line in incomplete && !document ? lines[..^1] : lines)
+            {
+                var worker = await OpenAsync(order, true);
+                await ActAsync(worker, FulfillmentAction.Handoff, line);
+                await navigation.PopAsync();
+                customer = await OpenAsync(order, false);
+                await ActAsync(customer, FulfillmentAction.Confirm, line);
+                await navigation.PopAsync();
+
+                worker = await OpenAsync(order, true);
+                if (document) await ClickAsync(worker, "fulfillment-material");
+                await ActAsync(worker, FulfillmentAction.Work, line);
+                if (document && incomplete)
+                {
+                    await navigation.PopAsync();
+                    break;
+                }
+                await ActAsync(worker, document ? FulfillmentAction.Receipt : FulfillmentAction.Photo, line);
+                if (!incomplete) await SaveScreenAsync(Path.Combine(folder, "02-worker.png"), 500);
+                Elements(worker).OfType<Editor>().Single(item => item.AutomationId == $"fulfillment-report-{line:D}").Text = "模拟履约已完成，附上本单凭据";
+                await ActAsync(worker, FulfillmentAction.Report, line);
+                await navigation.PopAsync();
+
+                customer = await OpenAsync(order, false);
+                await ClickAsync(customer, document ? "fulfillment-receipt" : $"fulfillment-photo-{line:D}");
+                if (!incomplete && !document) await SaveScreenAsync(Path.Combine(folder, "01-customer.png"), 500);
+                if (!incomplete) await SaveScreenAsync(Path.Combine(folder, "03-accept.png"), 500);
+                await ActAsync(customer, FulfillmentAction.Accept, line);
+                await navigation.PopAsync();
+            }
+            customer = await OpenAsync(order, false);
+            if (incomplete)
+            {
+                if (ServiceFulfillment.Steps(customer.Current!, false).Any(step => step.Action == FulfillmentAction.Settle))
+                    throw new InvalidOperationException("未履约订单出现结算按钮。");
+                await SaveScreenAsync(Path.Combine(folder, "04-missing.png"), 500);
+            }
+            else
+            {
+                await ActAsync(customer, FulfillmentAction.Settle);
+                await SaveScreenAsync(Path.Combine(folder, "05-settled.png"), 500);
+            }
+            await navigation.PopAsync();
+        }
+
+        async Task<ServiceFulfillmentPage> OpenAsync(Guid order, bool worker)
+        {
+            var http = worker ? seller : buyer;
+            var root = ServiceFulfillment.Root(1, order, worker);
+            var page = new ServiceFulfillmentPage(1, order, worker,
+                async ct => await http.GetFromJsonAsync<ServiceFulfillmentOrder>($"{root}/fulfillment", ct)
+                    ?? throw new InvalidOperationException("订单履约未加载。"),
+                async (path, payload, ct) =>
+                {
+                    using var reply = await http.PostAsJsonAsync(path, payload, ct);
+                    if (!reply.IsSuccessStatusCode) throw new InvalidOperationException($"{path} {(int)reply.StatusCode} {await reply.Content.ReadAsStringAsync(ct)}");
+                },
+                async (path, ct) =>
+                {
+                    using var reply = await http.GetAsync(path, ct);
+                    reply.EnsureSuccessStatusCode();
+                    return (reply.Content.Headers.ContentDisposition?.FileNameStar ?? "模拟凭据",
+                        await reply.Content.ReadAsByteArrayAsync(ct));
+                })
+            {
+                FixtureFilePicker = (action, _) => Task.FromResult<(string, byte[])?>(action == FulfillmentAction.Photo
+                    ? ("inspection.png", photo)
+                    : ("fixture.txt", Encoding.UTF8.GetBytes(action == FulfillmentAction.Material ? "模拟委托材料" : "模拟受理回执"))),
+                FixtureFileSaver = (_, bytes, _) =>
+                {
+                    if (document ? !Encoding.UTF8.GetString(bytes).StartsWith("模拟", StringComparison.Ordinal) : !bytes.SequenceEqual(photo))
+                        throw new InvalidOperationException("领取的文件与本单模拟文件不同。");
+                    return Task.CompletedTask;
+                }
+            };
+            await navigation.PushAsync(page);
+            await WaitAsync(() => page.Failure is not null || page.Current is not null && !page.Busy, "订单履约页未加载。");
+            if (page.Failure is { } error) throw new InvalidOperationException(error);
+            return page;
+        }
+
+        Task ActAsync(ServiceFulfillmentPage page, FulfillmentAction action, Guid? line = null) =>
+            ClickAsync(page, $"fulfillment-{action}-{line:D}");
+
+        async Task ClickAsync(ServiceFulfillmentPage page, string id)
+        {
+            await WaitAsync(() => Elements(page).OfType<Button>().Any(item => item.AutomationId == id), $"缺少履约入口 {id}");
+            ((IButton)Elements(page).OfType<Button>().Single(item => item.AutomationId == id)).Clicked();
+            await WaitAsync(() => !page.Busy, $"履约操作未完成 {id}");
+            if (page.Failure is { } error) throw new InvalidOperationException(error);
+        }
     }
 
     private static async Task RunAsync(NavigationPage navigation, ShopListingTemplatesPage editor,
@@ -292,13 +419,16 @@ internal static class NativeListingAcceptance
             yield return element;
     }
 
-    private sealed class FixtureTransport(Uri endpoint, string token,bool commerce=false) : DelegatingHandler(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })
+    private sealed class FixtureTransport(Uri endpoint, string token,bool commerce=false,bool fulfillment=false) : DelegatingHandler(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri.PathAndQuery;
             const string root="/api/hosted-shops/1/commerce/";
-            var allowed=commerce
+            var allowed=fulfillment
+                ? path.StartsWith(root+"occasion-orders/",StringComparison.Ordinal)
+                    || path.StartsWith("/api/hosted-shops/1/api/occasion/orders/",StringComparison.Ordinal)
+                : commerce
                 ? path.StartsWith(root+"listing-trials/",StringComparison.Ordinal)
                     || path.StartsWith(root+"sample-services/",StringComparison.Ordinal)
                     || path.StartsWith(root+"occasion-quotes/",StringComparison.Ordinal)

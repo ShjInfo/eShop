@@ -36,7 +36,9 @@ async function run() {
     const endpoint = new URL(process.env.LISTING_FIXTURE_API);
     assert.equal(endpoint.hostname, '127.0.0.1');
     function fixtureData(platform) {
-        const drafts = cases.map(item => item.trial
+        const drafts = cases.map(item => item.fulfillment
+            ? ['fulfillment',item.code,item.fulfillment.normal,item.fulfillment.missing,process.env.LISTING_FIXTURE_CUSTOMER,item.fulfillment.photo].join('|')
+            : item.trial
             ? [item.code,item.draftKey,item.templateVersion,item.second,'trial',item.trial[platform] || '',process.env.LISTING_FIXTURE_CUSTOMER,item.quantity ?? 1].join('|')
             : Number.isInteger(item.templateVersion)
                 ? [item.code, item.draftKey, item.templateVersion, item.second, ...(item.agreementLabel ? [item.agreementLabel] : [])].join('|')
@@ -124,7 +126,13 @@ async function run() {
                     assert.deepEqual(saved.slice(1, 4), [item.draftKey, String(item.templateVersion), item.second]);
                     if (item.agreementLabel) assert.equal(saved[5], item.agreementLabel);
                 }
-                const shots = ['01-editor.png', '02-square-card.png', '03-detail.png'];
+                if (item.fulfillment) {
+                    const saved = rows.find(row => row.startsWith(`${item.code}\t`)).split('\t');
+                    assert.deepEqual(saved.slice(1), [item.fulfillment.normal, item.fulfillment.missing]);
+                }
+                const shots = item.fulfillment
+                    ? ['01-customer.png','02-worker.png','03-accept.png','04-missing.png','05-settled.png']
+                    : ['01-editor.png', '02-square-card.png', '03-detail.png'];
                 if (item.trial) shots.push('04-order.png');
                 if (item.agreementLabel) shots.push('04-agreement.png');
                 for (const shot of shots) {

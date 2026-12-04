@@ -67,6 +67,7 @@ namespace eShop.ClientApp.Services;
 [JsonSerializable(typeof(decimal))]
 [JsonSerializable(typeof(Guid))]
 [JsonSerializable(typeof(eShop.StoreCommerce.StoreOrder))]
+[JsonSerializable(typeof(eShop.StoreCommerce.ServiceFulfillmentOrder))]
 [JsonSerializable(typeof(eShop.StoreCommerce.StorePickupEntry))]
 [JsonSerializable(typeof(eShop.StoreCommerce.StorePickupBarcode))]
 [JsonSerializable(typeof(eShop.StoreCommerce.StorePickupProduct))]

@@ -264,14 +264,16 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
                 EXISTS(SELECT 1 FROM dbo.DocumentServiceOrder b WHERE b.OrderId=o.Id) AS IsDocumentService,
                 EXISTS(SELECT 1 FROM dbo.ReferralPayment b WHERE b.OrderId=o.Id) AS IsReferral,
                 EXISTS(SELECT 1 FROM dbo.EventRegistration b WHERE b.OrderId=o.Id) AS IsEventRegistration,
-                EXISTS(SELECT 1 FROM dbo.OccasionOrder b WHERE b.OrderId=o.Id) AS IsOccasion
+                EXISTS(SELECT 1 FROM dbo.OccasionOrder b WHERE b.OrderId=o.Id) AS IsOccasion,
+                (SELECT q.Category FROM dbo.OccasionOrder b JOIN dbo.OccasionQuote q ON q.QuoteKey=b.QuoteKey
+                 WHERE b.OrderId=o.Id AND q.Category IN ('S20','S23')) AS FulfillmentCategory
             FROM dbo.HostedCheckoutRequest r JOIN dbo.ShopOrder o ON o.Id=r.ShopOrderId
             LEFT JOIN dbo.OnlinePointRedemption p ON p.ShopOrderId=o.Id
             LEFT JOIN dbo.DownloadOrder d ON d.OrderId=o.Id
             LEFT JOIN dbo.CourierServiceOrder c ON c.OrderId=o.Id
             WHERE r.Subject=@subject AND r.RequestId=@id
             """,new{subject,id},tx,cancellationToken:ct));
-        order=order with{Items=items,CouponCode=details.CouponCode,CouponDiscount=details.DiscountAmount,StockPaymentDeadline=details.StockPaymentDeadline,PointsRedeemed=details.PointsRedeemed,IsDownload=details.IsDownload,CourierState=details.CourierState,IsCleaning=details.IsCleaning,IsMoving=details.IsMoving,IsRepair=details.IsRepair,IsCrew=details.IsCrew,IsDocumentService=details.IsDocumentService,IsReferral=details.IsReferral,IsEventRegistration=details.IsEventRegistration,IsOccasion=details.IsOccasion};
+        order=order with{Items=items,CouponCode=details.CouponCode,CouponDiscount=details.DiscountAmount,StockPaymentDeadline=details.StockPaymentDeadline,PointsRedeemed=details.PointsRedeemed,IsDownload=details.IsDownload,CourierState=details.CourierState,IsCleaning=details.IsCleaning,IsMoving=details.IsMoving,IsRepair=details.IsRepair,IsCrew=details.IsCrew,IsDocumentService=details.IsDocumentService,IsReferral=details.IsReferral,IsEventRegistration=details.IsEventRegistration,IsOccasion=details.IsOccasion,FulfillmentCategory=details.FulfillmentCategory};
         return await ReadPickupAsync(db,tx,order,id,ct);
     }
     public async Task<List<StoreOrder>> OrdersAsync(string subject,CancellationToken ct)
@@ -346,7 +348,7 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
     private sealed record OrderItem(int ProductId,string ProductName,decimal UnitPrice,int Quantity,decimal Total,
         string? AttributeSnapshotJson,long OrderItemId,string? LocalTermsJson);
     private sealed record PriorRequest(string Subject,byte[] RequestHash,long ShopOrderId);
-    private sealed record OrderCoupon(string? CouponCode,decimal DiscountAmount,DateTime? StockPaymentDeadline,long PointsRedeemed,bool IsDownload,string? CourierState,bool IsCleaning,bool IsMoving,bool IsRepair,bool IsCrew,bool IsDocumentService,bool IsReferral,bool IsEventRegistration,bool IsOccasion);
+    private sealed record OrderCoupon(string? CouponCode,decimal DiscountAmount,DateTime? StockPaymentDeadline,long PointsRedeemed,bool IsDownload,string? CourierState,bool IsCleaning,bool IsMoving,bool IsRepair,bool IsCrew,bool IsDocumentService,bool IsReferral,bool IsEventRegistration,bool IsOccasion,string? FulfillmentCategory);
     private sealed record CartShop(string DefaultCurrencyCode,bool InventoryEnabled);
     private sealed record CancelOrder(long Id,Guid ShopOrderKey,Guid? GlobalPersonId,int OrderStatus,int PaymentStatus);
 }

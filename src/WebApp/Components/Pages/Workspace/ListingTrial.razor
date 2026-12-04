@@ -39,6 +39,10 @@
                     <p>已购 @Input!.Quantity 盘</p>
                 }
                 <p>本单应付 ¥@placed.Total.ToString("F2")</p>
+                @if (Category is "S20" or "S23")
+                {
+                    <a class="workspace-button" href="@WebServiceFulfillment.Url(shop, placed.RequestId)">进入履约</a>
+                }
                 @if (WebStoreCommands.PaymentLink(placed) is { } link)
                 {
                     <a class="workspace-button primary" href="@link" rel="noopener">打开模拟收银台</a>

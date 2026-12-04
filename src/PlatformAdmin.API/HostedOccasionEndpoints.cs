@@ -37,6 +37,8 @@ internal static class HostedOccasionEndpoints
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2*HostedShopCommerce.DelegationFileLimit));
         seller.MapGet("/orders/{orderKey:guid}/delegation-files/{fileKey:guid}",async(Guid orderKey,Guid fileKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} actor?CustodyDownload(c,await Shop(c).ReadDelegationFileAsync(orderKey,actor,fileKey,Now(c),Custody(c),ct,worker:true)):Results.Forbid());
+        seller.MapGet("/orders/{orderKey:guid}/fulfillment", (Guid orderKey, HttpContext c, CancellationToken ct) =>
+            ServiceFulfillmentViewAsync(orderKey, c, true, ct));
 
         var quotes=Group(routes,"/commerce/occasion-quotes/{quoteKey:guid}");
         quotes.MapPost("/decline",async(Guid quoteKey,HttpContext c,CancellationToken ct)=>
@@ -56,6 +58,8 @@ internal static class HostedOccasionEndpoints
         });
 
         var orders=Group(routes,"/commerce/occasion-orders/{orderKey:guid}",true);
+        orders.MapGet("/fulfillment", (Guid orderKey, HttpContext c, CancellationToken ct) =>
+            ServiceFulfillmentViewAsync(orderKey, c, false, ct));
         orders.MapPost("/delegation-files/material",async(Guid orderKey,DelegationFileInput input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).SaveDelegationFileAsync(orderKey,buyer,input,false,Now(c),Custody(c),ct)):Results.Forbid())
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2*HostedShopCommerce.DelegationFileLimit));
@@ -215,6 +219,13 @@ internal static class HostedOccasionEndpoints
             var order=await shop.CheckoutSampleServiceAsync(draftKey,category,buyer,subject,input,Now(c),SamplePetSlot(c),ct);
             return Results.Ok(await HostedCheckoutPayment.StartAsync(shop,shopId,order,gateway,logger,ct));
         });
+    }
+
+    private static async Task<IResult> ServiceFulfillmentViewAsync(Guid order, HttpContext context, bool worker, CancellationToken ct)
+    {
+        if (Person(context) is not {} actor) return Results.Forbid();
+        context.Response.Headers.CacheControl = "private, no-store";
+        return Results.Ok(await Shop(context).ReadServiceFulfillmentAsync(order, actor, worker, Now(context), ct));
     }
 
     internal static bool SampleAllowed(HttpContext c,string category,Guid draftKey)
