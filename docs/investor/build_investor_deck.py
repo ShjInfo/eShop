@@ -214,9 +214,10 @@ def add_header(slide, section, title, subtitle=None):
 
 def add_footer(slide, page, dark=False):
     c = RGBColor(0xD1, 0xD5, 0xDB) if dark else MID_GRAY
+    label = f"{page:02d}" if isinstance(page, int) else str(page)
     add_line(slide, ML, 7.08, SW - ML, 7.08, c, 0.6)
     add_text(slide, ML, 7.15, 7.0, 0.2, "街商汇 · 投资人沟通稿 · 2026.11", 8, c)
-    add_text(slide, SW - ML - 0.7, 7.13, 0.7, 0.2, f"{page:02d}", 9, c, True, PP_ALIGN.RIGHT)
+    add_text(slide, SW - ML - 0.7, 7.13, 0.7, 0.2, label, 9, c, True, PP_ALIGN.RIGHT)
 
 
 def add_source(slide, text, y=6.55, width=CW):
@@ -233,6 +234,120 @@ def metric_card(slide, x, y, w, h, label, value, note="", accent=GREEN):
     add_text(slide, x + 0.22, y + 0.45, w - 0.44, 0.5, value, 26, accent, True)
     if note:
         add_text(slide, x + 0.22, y + h - 0.42, w - 0.44, 0.3, note, 9.5, GRAY)
+
+
+def add_appendix_58(prs):
+    """附录：58 同城模式实证与街商汇验证线（备用页，不计入路演时长）。"""
+    # ------------------------------------------------------------ A1 58 退潮
+    s = add_slide(prs)
+    add_header(s, "附 01 / 竞争实证", "58 同城：信息黄页的退潮")
+    add_text(s, 0.65, 1.22, 12.0, 0.3,
+             "二十年把“信息差”做成生意，也在信息不再稀缺时失去定价权。", 12.5, GRAY)
+
+    add_text(s, 0.65, 1.6, 4.7, 0.28, "营收（亿元，媒体口径）", 10, GRAY, True)
+    for year, value, label, color in (("2019", 155.8, "155.8", GREEN),
+                                       ("2024", 65.0, "65", TERRA)):
+        y = 1.95 if year == "2019" else 2.45
+        w = 3.55 * value / 155.8
+        add_text(s, 0.65, y + 0.02, 0.75, 0.25, year, 10, GRAY, True)
+        add_rect(s, 1.45, y, w, 0.28, color)
+        add_text(s, 1.5 + w, y + 0.02, 0.9, 0.25, label, 10.5, color, True)
+
+    stats = [("−15%", "2025 年一季度营收同比"),
+             ("1.6 万 → 6 千", "销售团队规模（2026 年报道）"),
+             ("32.3 万", "2019 年付费商户峰值")]
+    for i, (big, note) in enumerate(stats):
+        y = 3.0 + i * 0.58
+        add_text(s, 0.65, y, 2.3, 0.35, big, 16, TERRA, True)
+        add_text(s, 3.0, y + 0.06, 3.1, 0.28, note, 9.5, GRAY)
+    add_text(s, 0.65, 4.9, 4.7, 0.55,
+             "58 于 2020 年私有化退市，此后没有审计财报；以上为公开报道口径。",
+             8.5, GRAY, False, line=1.25)
+
+    ills = [
+        ("01", "收入与效果脱钩",
+         "端口费是刚性成本：房产全网通 3000–5000 元/季；2024 年 8 月取消单网后，青岛 41 家中介公开抵制涨价。"),
+        ("02", "只做信息，不做交易",
+         "招聘、房产、二手、本地生活被垂直平台与内容平台切走；抖音本地生活 2025 年支付 GMV 已超 8500 亿元。"),
+        ("03", "信任赤字",
+         "虚假招聘与房源反复出现；平台回应“只能审核入驻资质，无法监管私域沟通”。"),
+    ]
+    for i, (num, title, body) in enumerate(ills):
+        y = 1.6 + i * 1.42
+        add_card(s, 5.6, y, 7.08, 1.3, WHITE)
+        add_text(s, 5.85, y + 0.14, 0.5, 0.25, num, 9.5, TERRA, True)
+        add_text(s, 6.35, y + 0.11, 6.1, 0.3, title, 14.5, GREEN, True)
+        add_text(s, 5.85, y + 0.52, 6.55, 0.7, body, 10, INK, False, line=1.28)
+
+    add_rect(s, 0.65, 5.98, 12.03, 0.62, GREEN_TINT)
+    add_text(s, 0.9, 6.12, 11.5, 0.3,
+             "58 的教训不是流量不够，而是只卖曝光、不碰交易，最终把定价权交给了别人。",
+             13.5, GREEN, True)
+    add_source(s, "来源：网经社、新浪财经、证券时报、重庆日报等公开报道（2024–2026）及公开端口报价整理；均为媒体口径，未经审计。", 6.72)
+    add_footer(s, "A1")
+    add_notes(s, "备用页。若投资人问“58 不就是服务本地商家的吗”，用这一页回答：58 卖的是曝光，不是交易；"
+                 "它的衰退不是流量问题，是收入结构问题。数据均为公开报道口径，不当作审计结论。")
+
+    # ------------------------------------------------------------ A2 对照与验证
+    s = add_slide(prs)
+    add_header(s, "附 02 / 竞争实证", "对照与验证：不做“街区版 58”")
+    add_text(s, 0.65, 1.22, 12.0, 0.3,
+             "和 58 拉开差距的不是功能清单，而是交易、归属与治理。", 12.5, GRAY)
+
+    rows = [
+        ["维度", "58 同城", "街商汇"],
+        ["收入", "端口费 + 竞价广告", "工具 + 1% 成交 + 集采"],
+        ["交易", "无，线下成交", "下单 / POS / 库存 / 财务"],
+        ["客户", "归平台", "台账归店，可带走"],
+        ["治理", "平台单方定价", "街商会 + 费率封顶"],
+        ["扩张", "全国扫城", "单街密度复制"],
+        ["老化风险", "信息差消失、被切割", "密度不够、治理空转"],
+    ]
+    table_shape = s.shapes.add_table(len(rows), 3, Inches(0.65), Inches(1.55), Inches(7.2), Inches(3.64))
+    table = table_shape.table
+    for i, w in enumerate((1.3, 2.85, 3.05)):
+        table.columns[i].width = Inches(w)
+    for r, row in enumerate(rows):
+        table.rows[r].height = Inches(0.52)
+        for c, value in enumerate(row):
+            cell = table.cell(r, c)
+            cell.margin_left = Inches(0.12)
+            cell.margin_right = Inches(0.08)
+            cell.margin_top = Inches(0.04)
+            cell.margin_bottom = Inches(0.04)
+            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+            p = cell.text_frame.paragraphs[0]
+            p.alignment = PP_ALIGN.LEFT if c == 0 else PP_ALIGN.CENTER
+            run = p.add_run()
+            run.text = value
+            if r == 0:
+                set_font(run, 9.8, WHITE, True)
+                cell.fill.solid()
+                cell.fill.fore_color.rgb = GREEN if c == 2 else GREEN_DARK
+            else:
+                set_font(run, 9.3, INK, c == 2)
+                cell.fill.solid()
+                cell.fill.fore_color.rgb = GREEN_TINT if c == 2 else (WHITE if r % 2 else RGBColor(0xFA, 0xFA, 0xF8))
+
+    add_text(s, 8.15, 1.55, 4.5, 0.3, "我们的五条验证线", 12, GREEN, True)
+    checks = ["90 天内 20 家付费店", "月流失 ≤ 3%", "平台订单占店 GMV ≥ 30%",
+              "商家净成本 ≤ GMV 0.6%", "12 个月续费率 ≥ 70%"]
+    for i, item in enumerate(checks):
+        y = 1.95 + i * 0.52
+        add_text(s, 8.15, y, 0.45, 0.25, f"0{i+1}", 9, TERRA, True)
+        add_text(s, 8.65, y - 0.02, 4.0, 0.28, item, 10.8, INK, True)
+    add_text(s, 8.15, 4.62, 4.45, 0.7,
+             "五条同时成立才按街复制；否则退回工具定位，不扩街。",
+             9.5, GRAY, False, line=1.3)
+
+    add_rect(s, 0.65, 5.35, 12.03, 0.66, GREEN)
+    add_text(s, 0.9, 5.5, 11.5, 0.35,
+             "58 证明了信息黄页的黄昏；机会在它没做的那一半——交易、账本、治理。",
+             13.5, WHITE, True)
+    add_source(s, "注：五条验证线为项目测算口径，尚无真实试点数据；58 数据同附 01，均为公开报道口径。", 6.25)
+    add_footer(s, "A2")
+    add_notes(s, "备用页，用于回答“你们和 58 有什么不同”和“怎么判断跑通了”。"
+                 "左边是模式差异，右边是验证门槛；不要把五条说成已实现。")
 
 
 def build():
@@ -524,7 +639,7 @@ def build():
                 cell.fill.solid()
                 cell.fill.fore_color.rgb = GREEN_TINT if c == 4 else (WHITE if r % 2 else RGBColor(0xFA, 0xFA, 0xF8))
     add_text(s, 0.65, 6.2, 12.0, 0.3,
-             "空位：既给窗口，又给交易，还给治理。本地小程序只是单店工具，仍是孤岛。", 10.5, GRAY)
+             "空位：既给窗口，又给交易，还给治理。本地小程序只是单店工具，仍是孤岛；58 同城实证见附 01–02。", 10.5, GRAY)
     add_footer(s, 10)
     add_notes(s, "不要和淘宝比商品丰富度，不要和美团比投流效率；比的是谁更懂一条街，谁把治理写进制度。")
 
@@ -732,6 +847,9 @@ def build():
     add_text(s, 0.7, 6.55, 6.0, 0.3, "街商汇  ·  2026", 10, RGBColor(0xB8, 0xD8, 0xC5))
     add_text(s, 8.0, 6.55, 4.6, 0.3, "联系人 / 电话 / 邮箱：【待填】", 9, RGBColor(0xB8, 0xD8, 0xC5), False, PP_ALIGN.RIGHT)
     add_notes(s, "收尾回到一句话：本地商业的数字街道。留下联系方式，下一步约单街模型深聊。")
+
+    # ---------------------------------------------------------------- 附录
+    add_appendix_58(prs)
 
     prs.core_properties.title = "街商汇 · 投资人路演"
     prs.core_properties.subject = "本地商业的数字街道"

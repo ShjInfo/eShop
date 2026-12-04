@@ -21,6 +21,7 @@ from build_investor_deck import (
     add_slide, add_text, add_paragraphs, add_bullets, add_card, add_rect,
     add_pill, add_circle, add_line, add_logo, add_header, add_footer,
     add_source, add_notes, metric_card, set_font, MARK, LOGO_DARK, LOGO_LIGHT,
+    add_appendix_58,
 )
 
 OUT = HERE / "街商汇-投资人路演-10分钟-v1.0.pptx"
@@ -249,7 +250,7 @@ def build():
         add_text(s, 8.75, y + 0.14, 1.4, 0.3, title, 11.5, GREEN, True)
         add_text(s, 10.15, y + 0.16, 2.35, 0.7, body, 8.8, GRAY, False, line=1.3)
     add_text(s, 0.65, 5.8, 12.0, 0.3,
-             "本地小程序只是单店工具，仍是孤岛；全国平台做不出街道级颗粒度。", 9.8, GRAY)
+             "本地小程序只是单店工具，仍是孤岛；全国平台做不出街道级颗粒度；58 同城实证见附 01–02。", 9.8, GRAY)
     add_footer(s, 8)
     add_notes(s, "7:30–8:30。不和全国货架比丰富度；比谁更懂一条街，谁把治理写进制度。")
 
@@ -332,6 +333,9 @@ def build():
     add_text(s, 0.7, 6.55, 6.0, 0.3, "街商汇  ·  2026", 10, RGBColor(0xB8, 0xD8, 0xC5))
     add_text(s, 8.0, 6.55, 4.6, 0.3, "联系人 / 电话 / 邮箱：【待填】", 9, RGBColor(0xB8, 0xD8, 0xC5), False, PP_ALIGN.RIGHT)
     add_notes(s, "10:00–10:30。收尾一句话，留下联系方式，约单街模型深聊。")
+
+    # 附录（备用页，不计入 10 分钟）
+    add_appendix_58(prs)
 
     prs.core_properties.title = "街商汇 · 投资人路演（10 分钟精简版）"
     prs.core_properties.subject = "本地商业的数字街道"
