@@ -72,6 +72,36 @@ internal static class ListingTemplateCatalog
         Info("I06","回收供需","手机回收信息",C("role","发布人身份","物主","回收方"),T("item","回收物品和状况"),T("authorization","回收方授权凭据索引",false))
     });
 
+    // Version 1 definitions come from the original 35-category rollout; shop drafts pin these versions.
+    internal static IReadOnlyList<ListingEditTemplate> HistoricalTemplates { get; } = Array.AsReadOnly(new ListingEditTemplate[]
+    {
+        LegacyService("S01","标准跑腿","同城送文件","取送范围、签收与退件按约定记录", T("region","取送范围"),M("fee","基础跑腿费"),N("distance","基础距离（米）"),T("handover","交接要求")),
+        LegacyService("S02","标准保洁","两小时上门","校验档期，超时加项经客户确认", N("minutes","套餐分钟数"),M("fee","套餐价格"),T("scope","保洁清单"),M("extra_fee","超时加项单价")),
+        LegacyService("S03","搬运搬家","小型搬家","件数、楼层与路程锁价，现场加价须确认", M("piece_fee","每件费"),M("floor_fee","每层费"),M("distance_fee","每公里费"),T("scope","搬运范围")),
+        LegacyService("S04","上门维修安装","灯具安装","上门、人工和配件分列", M("visit_fee","上门费"),M("labor_fee","每小时人工费"),T("parts","配件及分项计价"),T("scope","上门服务范围")),
+        LegacyService("S05","临时装卸","两人仓库卸货","逐人占档、确认工时，超额须客户确认", N("workers","安排人数"),N("max_hours","预付人工时上限"),M("hour_fee","每人工时单价"),T("scope","作业内容及地点")),
+        LegacyService("S06","短时作业协作","临时分拣","排班与工时逐人记录，缺员按实结算", T("shift","班次安排"),N("workers","安排人数"),M("hour_fee","每人工时单价"),T("scope","岗位及地点")),
+        LegacyService("S07","标准预约咨询","三十分钟咨询","核对人员准入及档期，按确认时段计算退款", T("qualification","准入资料编号"),N("minutes","预约分钟数"),M("fee","预约费"),T("cancel","取消约定")),
+        LegacyService("S08","文书与审阅","合同审阅","原材料限权，书面成果逐项验收", M("risk_fee","风险清单费"),M("opinion_fee","书面意见费"),T("delivery","交付时限及标准"),T("access","材料授权范围")),
+        LegacyService("S09","翻译与设计","文件翻译","锁定报价、字数或包价及修改次数", T("languages","源语言与目标语言"),C("billing","计价方式","按字数","固定包价"),M("fee","所选方式单价"),N("revisions","含修改次数",0),T("delivery","交付时限及标准")),
+        LegacyService("S10","经营事务支持","资料整理","目录与摘要独立验收，限制原材料访问", M("index_fee","归档目录费"),M("summary_fee","整理摘要费"),T("access","材料授权范围"),T("delivery","交付时限及标准")),
+        LegacyService("S11","房源与场地引荐","仓库引荐","授权和正式租赁合同经复核后方可发起佣金支付。意向书不触发收费", M("base_fee","基础引荐费",0.01m),M("result_fee","成交佣金",0.01m),T("scope","引荐标的及服务范围"),T("authorization","引荐授权凭据索引"),T("deadline","基础服务及成交核验期限"),T("proof","正式签约证据要求")),
+        LegacyService("S12","商务供需撮合","供应对接","按经复核的正式采购合同触发结果费，同一成交不得重复收费", M("base_fee","基础服务费",0.01m),M("result_fee","成交结果费",0.01m),T("scope","供需标的及对接范围"),T("authorization","双方授权凭据索引"),T("proof","正式成交证据要求"),T("deadline","服务及结果核验期限")),
+        LegacyEvent("S13","体验与课程场次","烘焙课","按席位付费、逐席核销和退款",false),
+        LegacyEvent("S14","讲座与公开活动","社区讲座","支持零元登记。场次取消时免费撤销，实收票款原路退",true),
+        LegacyService("S15","礼仪接待","开业迎宾","人员替换须客户确认，未履约项目按成交明细退款", T("staff","岗位及人数"),T("schedule","人员及上岗时段"),M("fee","分项报价"),T("acceptance","派工验收要求")),
+        LegacyService("S16","主持与演出","庆典主持和演出","主持和节目分别报价，未经确认的替演不计费", T("program","主持流程和节目"),T("schedule","人员及档期"),M("host_fee","主持费"),M("show_fee","演出费")),
+        LegacyService("S17","摄影摄像","婚礼跟拍","按拍摄分钟和作品份数分列计价与退款", N("minutes","拍摄分钟数"),M("minute_fee","每分钟费用"),N("pieces","交付作品份数"),M("piece_fee","每份作品费"),T("delivery","交付期限、格式及使用范围")),
+        LegacyService("S18","花艺与庆典布置","开业花艺布置","分别确认布场、撤场与材料归属，缺项按成交明细退款", T("venue","场地及授权凭据索引"),T("schedule","布场与撤场时段"),M("setup_fee","布场费"),M("removal_fee","撤场费"),M("material_fee","材料费"),T("materials","材料清单及租赁、买断归属")),
+    });
+
+    private static ListingEditTemplate LegacyService(string code,string name,string example,string rule,params ListingEditField[] fields)=>
+        New(code,name,"服务商品",code is "S01" or "S02" or "S07"?"选服务或档期":"先核对需求及报价",example,rule,fields);
+
+    private static ListingEditTemplate LegacyEvent(string code,string name,string example,string rule,bool freeAllowed)=>
+        New(code,name,"场次报名","按场次报名",example,rule,
+            [D("date","活动日期"),T("hours","开始及结束时间"),T("venue","地址"),N("capacity","名额"),M("seat_price","每席票价",freeAllowed?0:0.01m),T("cancel","取消说明")]);
+
     public static object MaintenanceView(ListingEditTemplate template,bool details=false)=>new
     {
         template.Code,template.Name,ListingVersion=template.Version,ListingGroup=template.Group,
@@ -79,9 +109,6 @@ internal static class ListingTemplateCatalog
         ListingServiceFamily=template.ServiceFamily,ListingAvailability=template.DraftOnly?"仅提案及草稿":"可用模板",
         ListingFields=details?template.Fields:null, ListingAgreement=details?template.Agreement:null
     };
-
-    public static ListingEditTemplate Get(string code) =>
-        Templates.SingleOrDefault(t=>t.Code==code) ?? throw new ShopRegistrationException("找不到该类目模板。",404);
 
     public static Dictionary<string,string> Normalize(ListingEditTemplate template, Dictionary<string,string>? values)
     {

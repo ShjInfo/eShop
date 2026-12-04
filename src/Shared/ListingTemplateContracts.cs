@@ -14,7 +14,10 @@ public sealed record ListingEditTemplate(string Code,int Version,string Name,str
     public bool DraftOnly { get; init; }
 }
 public sealed record SaveListingEditDraft(string TemplateCode,int TemplateVersion,string Title,Dictionary<string,string> Fields,long Revision);
-public sealed record ListingEditDraft(Guid DraftKey,string TemplateCode,int TemplateVersion,string Title,Dictionary<string,string> Fields,long Revision,DateTime UpdatedAt,string[] MissingFields);
+public sealed record ListingEditDraft(Guid DraftKey,string TemplateCode,int TemplateVersion,string Title,Dictionary<string,string> Fields,long Revision,DateTime UpdatedAt,string[] MissingFields)
+{
+    public ListingEditTemplate? Template { get; init; }
+}
 public sealed record ListingEditDraftSummary(Guid DraftKey,string TemplateCode,string Title,long Revision,DateTime UpdatedAt);
 public sealed record ListingEditDraftPage(ListingEditDraftSummary[] Items,int Page,bool HasMore);
 
@@ -27,6 +30,13 @@ public sealed record ListingGallery(long Revision,ListingGalleryImage[] Images)
     public ListingGallerySample[] Samples { get; init; } = [];
 }
 public sealed record SaveListingGallery(long Revision,Guid[] ImageKeys,Guid? PrimaryImageKey);
+
+public sealed record ListingLibraryCopy(string SourceCode, int SourceVersion, string? NewCode);
+public sealed record ListingLibraryEdit(long Revision, string Name, string Example, ListingEditField[] Fields);
+public sealed record ListingLibraryChange(long Revision, string Action, string? Reason, int[]? ShopIds);
+public sealed record ListingLibraryMedia(Guid ImageKey, string Name);
+public sealed record ListingLibraryVersion(ListingEditTemplate Template, string Status, long Revision, int[] ShopIds,
+    string ContentDigest, ListingLibraryMedia[] Samples);
 
 public static class ListingDraftPreview
 {

@@ -575,6 +575,7 @@ public sealed partial class ShopOperationsRouteTests
         });
         builder.Services.AddSingleton(assembly.GetType("eShop.PlatformAdmin.API.PlatformAdminRepository")!);
         builder.Services.AddSingleton(assembly.GetType("eShop.PlatformAdmin.API.HostedShopRuntime")!);
+        builder.Services.AddSingleton(assembly.GetType("eShop.PlatformAdmin.API.ListingTemplateLibrary")!);
         builder.Services.AddSingleton<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider,
             Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider>();
         if(timeProvider is not null) builder.Services.AddSingleton<TimeProvider>(timeProvider);
@@ -608,6 +609,8 @@ public sealed partial class ShopOperationsRouteTests
             app.UseAuthentication();
             app.UseAuthorization();
             assembly.GetType("eShop.PlatformAdmin.API.HostedShopEndpoints")!.GetMethod("MapHostedShops")!.Invoke(null, [app]);
+            assembly.GetType("eShop.PlatformAdmin.API.ListingLibraryEndpoints")!
+                .GetMethod("MapListingLibrary", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [app]);
             await app.StartAsync(Ct);
             return app;
         }
@@ -673,6 +676,8 @@ public sealed partial class ShopOperationsRouteTests
                 await platform.ExecuteAsync(ReadResource("PlatformAdmin.API", "PlatformAdmin.API.Schema.sql"));
                 await platform.ExecuteAsync(ReadResource("PlatformAdmin.API", "PlatformAdmin.API.ShopBusinessHours.Schema.sql"));
                 await platform.ExecuteAsync(ReadResource("PlatformAdmin.API", "PlatformAdmin.API.CommunityCaptains.Schema.sql"));
+                await platform.OpenAsync(Ct);
+                await SeedListingLibraryAsync(platform);
                 await platform.ExecuteAsync("""
                     INSERT INTO dbo.Person(PersonGuid,Username,PasswordFormatId,IsTaxExempt,Active,Deleted,
                         Star,IsSystemAccount,CreatedOnUtc,LastActivityDateUtc)
@@ -744,6 +749,16 @@ public sealed partial class ShopOperationsRouteTests
                 TestContext.WriteLine(error.ToString());
             }
         }
+    }
+
+    private async Task SeedListingLibraryAsync(NpgsqlConnection platform)
+    {
+        var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(HostPath("PlatformAdmin.API"));
+        var initializer = assembly.GetType("eShop.PlatformAdmin.API.ListingTemplateLibrary")!
+            .GetMethod("InitializeAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+        await using var transaction = await platform.BeginTransactionAsync(Ct);
+        await (Task)initializer.Invoke(null, [platform, transaction, Ct])!;
+        await transaction.CommitAsync(Ct);
     }
 
     private async Task SeedShopAsync(string connection, int shop, Guid key, Guid owner, bool viewer)

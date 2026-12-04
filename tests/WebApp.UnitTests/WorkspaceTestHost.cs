@@ -111,7 +111,9 @@ public sealed class WorkspaceTestHost : IAsyncDisposable
         {
             if (backend.WorkspaceLoadDelay > TimeSpan.Zero && request.RequestUri!.AbsolutePath == "/api/shops/directory")
                 await Task.Delay(backend.WorkspaceLoadDelay, cancellationToken);
-            if(request.RequestUri!.AbsolutePath.StartsWith("/api/hosted-shops/10/api/listing-templates",StringComparison.Ordinal))return backend.Respond(request);
+            var path=request.RequestUri!.AbsolutePath;
+            if(path.StartsWith("/api/hosted-shops/10/api/listing-templates",StringComparison.Ordinal) ||
+                path.StartsWith("/api/platform/listing-library",StringComparison.Ordinal))return backend.Respond(request);
             return await backend.Commerce.RespondAsync(request) ?? backend.Respond(request);
         }
     }
@@ -185,6 +187,13 @@ public sealed class WorkspaceBackend
         }
         if (PlatformUnavailable) return new(HttpStatusCode.ServiceUnavailable);
         if (path == "/api/community-captains/access") return Json(new WebMaintenanceAccess(subject == "admin", subject == "captain", subject == "finance"));
+        if (path == "/api/platform/listing-library/G08/2")
+            return subject == "admin"
+                ? Json(new eShop.StoreCommerce.ListingLibraryVersion(
+                    new("G08",2,"单点热菜新版","餐饮菜品","按盘","番茄炒蛋","餐饮草稿",
+                        [new("dish_portion","每盘净份量","text",true)]) { DraftOnly=true },
+                    "Draft", 2, [], new string('A',64), [new(ListingSampleKey,"新版示例主图")]))
+                : new(HttpStatusCode.Forbidden);
         WebShop[] shops = [new(10, "春风便利店", "便利店", "示例街 10 号", subject != "bob", Role: "Owner"),
             new(20, "邻里生鲜", "生鲜店", "示例街 20 号", subject == "bob", IsStaff: subject == "bob", Role: "Cashier")];
         if (ShopResting) shops = shops.Select(shop=>shop with { IsOpen=false, BusinessHoursMessage="本店休息中，仍可下单，营业后处理。" }).ToArray();

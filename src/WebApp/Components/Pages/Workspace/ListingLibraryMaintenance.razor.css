@@ -1,0 +1,10 @@
+.listing-library { font-size: .875rem; }
+.listing-library h1 { font-size: 1rem; font-weight: 400; }
+.listing-library h2 { font-size: .875rem; }
+.listing-library small { font-size: .75rem; }
+.listing-library details { margin-block: .5rem; }
+.listing-library summary { cursor: pointer; padding-block: .3rem; }
+.library-samples { display: flex; flex-wrap: wrap; gap: 1rem; }
+.library-samples figure { margin: 0; }
+.library-samples img { width: 9rem; max-width: 100%; aspect-ratio: 1; object-fit: cover; }
+.library-digest { overflow-wrap: anywhere; }

@@ -23,6 +23,7 @@ public static class PlatformDatabase
         await using var stream = typeof(PlatformDatabase).Assembly.GetManifestResourceStream("PlatformAdmin.API.Schema.sql")!;
         using var reader = new StreamReader(stream);
         await connection.ExecuteAsync(new CommandDefinition(await reader.ReadToEndAsync(ct), transaction: transaction, cancellationToken: ct));
+        await ListingTemplateLibrary.InitializeAsync(connection, transaction, ct);
         await using var feeAccountingSchema = typeof(PlatformDatabase).Assembly.GetManifestResourceStream("PlatformAdmin.API.PlatformFeeAccounting.Schema.sql")!;
         using var feeAccountingReader = new StreamReader(feeAccountingSchema);
         await connection.ExecuteAsync(new CommandDefinition(await feeAccountingReader.ReadToEndAsync(ct), transaction: transaction, cancellationToken: ct));

@@ -52,6 +52,7 @@
   <ItemGroup><InternalsVisibleTo Include="PlatformAdmin.UnitTests" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="HostedCommerce.Schema.sql" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="LocalListings.Schema.sql" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="ListingLibrary.Schema.sql" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="StoreCommerceContracts.cs" /><Compile Include="../Shared/ListingTemplateContracts.cs" Link="ListingTemplateContracts.cs" /></ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../WebApp/wwwroot/images/demo-appliance-inspection.png;../WebApp/wwwroot/images/demo-temporary-loading.png;../WebApp/wwwroot/images/demo-consultation-online.png;../WebApp/wwwroot/images/demo-housing-referral.png;../WebApp/wwwroot/images/demo-adult-photography-course.png;../WebApp/wwwroot/images/demo-wedding-photography.png;../WebApp/wwwroot/images/demo-rental-audio-kit.jpg;../WebApp/wwwroot/images/demo-food-*.jpg" LogicalName="ListingSamples.%(Filename)%(Extension)" />

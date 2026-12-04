@@ -12,7 +12,8 @@ internal static class HostedListingTemplateEndpoints
     public static void MapHostedListingTemplates(this RouteGroupBuilder routes)
     {
         var group=routes.MapGroup("/api/listing-templates").WithMetadata(new HostedManagementOperation());
-        group.MapGet("",()=>Results.Ok(ListingTemplateCatalog.Templates));
+        group.MapGet("",async (int shopId, ListingTemplateLibrary library, CancellationToken ct) =>
+            Results.Ok(await library.ActiveAsync(shopId,ct)));
         group.MapListingGalleryRoutes();
         group.MapListingServiceAgreementRoutes();
         group.MapGet("/drafts",async(HttpContext context,int? page,CancellationToken ct)=>
@@ -25,10 +26,14 @@ internal static class HostedListingTemplateEndpoints
     }
 
     private static ShopListingDraftRepository Repository(HttpContext context)=>
-        new(((ShopCatalogRepository)context.Items[typeof(ShopCatalogRepository)]!).ConnectionString);
+        new(((ShopCatalogRepository)context.Items[typeof(ShopCatalogRepository)]!).ConnectionString,
+            context.RequestServices.GetRequiredService<ListingTemplateLibrary>(), ShopId(context));
+
+    internal static int ShopId(HttpContext context)=>
+        int.Parse(context.Request.RouteValues["shopId"]!.ToString()!, System.Globalization.CultureInfo.InvariantCulture);
 }
 
-internal sealed class ShopListingDraftRepository(string connectionString)
+internal sealed class ShopListingDraftRepository(string connectionString, ListingTemplateLibrary library, int shopId)
 {
     private const int PageSize=30;
     private const string Summary="DraftKey,TemplateCode,Title,Revision,UpdatedAt";
@@ -51,21 +56,29 @@ internal sealed class ShopListingDraftRepository(string connectionString)
         var row=await db.QuerySingleOrDefaultAsync<DraftRow>(new CommandDefinition($"""
             SELECT {Details} FROM dbo.ShopListingDraft WHERE DraftKey=@key
             """,new{key},cancellationToken:ct));
-        return row is null?null:View(row);
+        return row is null ? null : View(row,await library.ReadPinnedAsync(row.TemplateCode,row.TemplateVersion,ct));
     }
 
     public async Task<ListingEditDraft> SaveAsync(Guid key,Guid actor,SaveListingEditDraft input,CancellationToken ct)
     {
-        var template=ListingTemplateCatalog.Get(input.TemplateCode);
-        if(input.TemplateVersion!=template.Version)throw Conflict("模板已更新，请重新打开后核对字段。");
         var title=input.Title?.Trim()??"";
         if(key==Guid.Empty||input.Revision is <0 or long.MaxValue||title.Length is 0 or >120||title.Any(char.IsControl))
             throw new ShopRegistrationException("请填写有效的草稿编号和上架名称。",400);
-        var values=ListingTemplateCatalog.Normalize(template,input.Fields);
-        var json=JsonSerializer.Serialize(values);
         await using var db=await OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
         await ShopOperationGate.EnsureWritableAsync(db,tx,ct);
+        var existing=await db.QuerySingleOrDefaultAsync<DraftRow>(new CommandDefinition($"""
+            SELECT {Details} FROM dbo.ShopListingDraft WHERE DraftKey=@key
+            """,new{key},tx,cancellationToken:ct));
+        if(existing is not null&&(existing.TemplateCode!=input.TemplateCode||existing.TemplateVersion!=input.TemplateVersion))
+            throw Conflict("草稿已被更新或模板与原草稿不一致。请打开本店最新草稿。");
+        var template=existing is null
+            ? await library.FindActiveAsync(input.TemplateCode,shopId,ct)
+            : await library.ReadPinnedAsync(existing.TemplateCode,existing.TemplateVersion,ct);
+        if(template is null||template.Version!=input.TemplateVersion)
+            throw Conflict("模板已更新或暂停选用，请重新打开后核对字段。");
+        var values=ListingTemplateCatalog.Normalize(template,input.Fields);
+        var json=JsonSerializer.Serialize(values);
         var args=new{key,template.Code,template.Version,title,json,input.Revision};
         var saved=input.Revision==0
             ?await db.QuerySingleOrDefaultAsync<DraftRow>(new CommandDefinition($"""
@@ -97,7 +110,7 @@ internal sealed class ShopListingDraftRepository(string connectionString)
                 """,args,tx,cancellationToken:ct))
                 ??throw Conflict("草稿已被更新或模板与原草稿不一致。请打开本店最新草稿。");
         await tx.CommitAsync(ct);
-        return View(saved);
+        return View(saved,template);
     }
 
     private async Task<NpgsqlConnection> OpenAsync(CancellationToken ct)
@@ -107,12 +120,11 @@ internal sealed class ShopListingDraftRepository(string connectionString)
         catch{await db.DisposeAsync();throw;}
     }
 
-    private static ListingEditDraft View(DraftRow row)
+    private static ListingEditDraft View(DraftRow row,ListingEditTemplate template)
     {
-        var template=ListingTemplateCatalog.Get(row.TemplateCode);
         var fields=JsonSerializer.Deserialize<Dictionary<string,string>>(row.ValuesJson)!;
-        return new(row.DraftKey,row.TemplateCode,row.TemplateVersion,row.Title,fields,row.Revision,row.UpdatedAt,
-            ListingTemplateCatalog.Missing(template,fields));
+        return new ListingEditDraft(row.DraftKey,row.TemplateCode,row.TemplateVersion,row.Title,fields,row.Revision,row.UpdatedAt,
+            ListingTemplateCatalog.Missing(template,fields)) { Template=template };
     }
 
     private static ShopRegistrationException Conflict(string message)=>new(message,409);

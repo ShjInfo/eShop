@@ -78,7 +78,8 @@
                 return;
             }
             var saved = await Store.ListingDraftAsync(shop.Id, DraftKey);
-            var selected = (await Store.ListingTemplatesAsync(shop.Id)).Single(t => t.Code == saved.TemplateCode);
+            var selected = saved.Template ?? (await Store.ListingTemplatesAsync(shop.Id)).SingleOrDefault(t => t.Code == saved.TemplateCode)
+                ?? throw new WebWorkspaceException(System.Net.HttpStatusCode.NotFound, "找不到草稿使用的模板版本。");
             var gallery = await Store.ListingGalleryAsync(shop.Id, "draft", DraftKey.ToString("D"));
             var primary = gallery.Images.SingleOrDefault(image => image.IsPrimary);
             cover = primary is null ? gallery.Samples.FirstOrDefault()?.PreviewUrl

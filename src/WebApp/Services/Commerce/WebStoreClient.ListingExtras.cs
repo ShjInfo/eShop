@@ -11,6 +11,9 @@ public sealed partial class WebStoreClient
     public Task<(byte[] Bytes,string Mime)> ListingPhotoAsync(int shop,string kind,string id,Guid key)=>
         ReadMediaAsync($"{ListingExtrasPath(shop,"galleries",kind,id)}/{key:D}",allowBmp:true);
 
+    public Task<(byte[] Bytes,string Mime)> ListingSamplePhotoAsync(int shop,string kind,string id,Guid key)=>
+        ReadMediaAsync($"{ListingExtrasPath(shop,"galleries",kind,id)}/samples/{key:D}");
+
     public Task<ListingGallery> SaveListingGalleryAsync(int shop,string kind,string id,SaveListingGallery input)=>
         WriteAsync<ListingGallery>(HttpMethod.Put,ListingExtrasPath(shop,"galleries",kind,id),input);
 

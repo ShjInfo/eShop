@@ -20,10 +20,6 @@ internal static class ListingGallerySampleCatalog
         ["S25"] = [new(new Guid("08f0e769-000c-4afa-aca2-35e45509db25"), "活动音响租用", "demo-rental-audio-kit.jpg")]
     };
 
-    private static readonly HashSet<Guid> ReservedKeys = Samples.Values.SelectMany(images => images).Select(image => image.Key).ToHashSet();
-
-    internal static bool IsReserved(Guid key) => ReservedKeys.Contains(key);
-
     internal static ListingGallerySample[] Describe(string code) => Samples.TryGetValue(code, out var images)
         ? images.Select(image => new ListingGallerySample(image.Key, image.Name, "/images/" + image.File)).ToArray() : [];
 

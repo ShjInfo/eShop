@@ -11,6 +11,7 @@ public static class WebStoreEndpoints
         app.MapShopDesignForms();
         app.MapShopMedia();
         app.MapListingExtras();
+        eShop.WebApp.Services.Maintenance.WebListingLibraryEndpoints.MapWebListingLibrary(app);
         app.MapRentalParticipantSimulation();
         eShop.WebApp.Services.Operations.WebOperationEndpoints.MapWebOperations(app);
         eShop.WebApp.Services.Maintenance.WebMaintenanceEndpoints.MapWebMaintenance(app);

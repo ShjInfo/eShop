@@ -9,6 +9,27 @@ namespace eShop.WebApp.UnitTests;
 public sealed class ListingTemplatePageTests
 {
     [TestMethod]
+    public async Task ListingLibraryEditorShowsDraftControlsOnlyToPlatformAdministrators()
+    {
+        await using var host=await WorkspaceTestHost.StartAsync();
+        using var admin=host.Browser();
+        using var adminLogin=await admin.GetAsync("/__test/signin/admin");
+        const string path="/maintenance/listing-library/G08/2";
+        using var page=await admin.GetAsync(path);
+        var html=WebUtility.HtmlDecode(await page.Content.ReadAsStringAsync());
+        Assert.AreEqual(HttpStatusCode.OK,page.StatusCode);
+        Assert.Contains("每盘净份量",html);
+        Assert.Contains("保存模板字段",html);
+        Assert.Contains("添加示例图",html);
+        Assert.Contains("提交审核",html);
+        Assert.DoesNotContain("审核并开放模板",html);
+        using var owner=host.Browser();
+        using var ownerLogin=await owner.GetAsync("/__test/signin/alice");
+        using var denied=await owner.GetAsync(path);
+        Assert.DoesNotContain("每盘净份量",WebUtility.HtmlDecode(await denied.Content.ReadAsStringAsync()));
+    }
+
+    [TestMethod]
     public async Task OwnerSelectsTemplateSavesAndReopensTheSameDraft()
     {
         await using var host=await WorkspaceTestHost.StartAsync();

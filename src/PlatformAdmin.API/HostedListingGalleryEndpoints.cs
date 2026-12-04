@@ -45,20 +45,21 @@ internal static class HostedListingGalleryEndpoints
     }
 
     private static ShopListingGalleryRepository Repo(HttpContext context)=>
-        new(((ShopCatalogRepository)context.Items[typeof(ShopCatalogRepository)]!).ConnectionString);
+        new(((ShopCatalogRepository)context.Items[typeof(ShopCatalogRepository)]!).ConnectionString,
+            context.RequestServices.GetRequiredService<ListingTemplateLibrary>(), HostedListingTemplateEndpoints.ShopId(context));
 
     private static Guid Actor(HttpContext context)=>
         Guid.TryParse(context.User.FindFirst("global_person_id")?.Value,out var key)?key:Guid.Empty;
 }
 
-internal sealed class ShopListingGalleryRepository(string connectionString)
+internal sealed class ShopListingGalleryRepository(string connectionString, ListingTemplateLibrary library, int shopId)
 {
     public async Task<ListingGallery> ReadAsync(string kind,string id,CancellationToken ct)
     {
         await using var db=await OpenAsync(ct);
-        var (scope,code)=await ResolveAsync(db,null,kind,id,ct);
+        var (scope,template)=await ResolveAsync(db,null,kind,id,ct);
         var gallery=await ReadAsync(db,null,scope,ct);
-        return gallery with { Samples=ListingGallerySampleCatalog.Describe(code) };
+        return gallery with { Samples=await library.SamplesAsync(template,$"/operations/listing-samples/{kind}/{Uri.EscapeDataString(id)}",ct) };
     }
 
     public async Task<GalleryAsset?> ReadImageAsync(string kind,string id,Guid key,CancellationToken ct)
@@ -75,21 +76,21 @@ internal sealed class ShopListingGalleryRepository(string connectionString)
     public async Task<GalleryAsset?> ReadSampleAsync(string kind, string id, Guid key, CancellationToken ct)
     {
         await using var db = await OpenAsync(ct);
-        var (_, code) = await ResolveAsync(db, null, kind, id, ct);
-        return await ListingGallerySampleCatalog.ReadAsync(code, key, ct);
+        var (_, template) = await ResolveAsync(db, null, kind, id, ct);
+        return await library.ImageAsync(template.Code,template.Version,key,ct);
     }
 
-    public Task<ListingGallery> UploadAsync(string kind,string id,Guid key,long revision,Guid actor,byte[] content,CancellationToken ct)
+    public async Task<ListingGallery> UploadAsync(string kind,string id,Guid key,long revision,Guid actor,byte[] content,CancellationToken ct)
     {
         if(key==Guid.Empty||content.Length==0||content.Length>ListingGallery.ImageByteLimit)
             throw Invalid("请选择不超过 10 MB 的有效图片。");
-        if(ListingGallerySampleCatalog.IsReserved(key))throw Invalid("请通过模板示例图添加该图片。");
+        if(await library.IsSampleAsync(key,ct))throw Invalid("请通过模板示例图添加该图片。");
         var mime=ShopCatalogRepository.DetectExtension(content) switch
         {
             "jpg"=>"image/jpeg","png"=>"image/png","webp"=>"image/webp","gif"=>"image/gif","bmp"=>"image/bmp",
             _=>throw Invalid("支持 JPG、PNG、WebP、GIF 和 BMP 图片。")
         };
-        return AddAsync(kind,id,key,revision,actor,new(mime,content),ct);
+        return await AddAsync(kind,id,key,revision,actor,new(mime,content),ct);
     }
 
     public Task<ListingGallery> AddSampleAsync(string kind,string id,Guid key,long revision,Guid actor,CancellationToken ct)=>
@@ -101,8 +102,8 @@ internal sealed class ShopListingGalleryRepository(string connectionString)
         await using var tx=await db.BeginTransactionAsync(ct);
         await ShopOperationGate.EnsureWritableAsync(db,tx,ct);
         await LockAsync(db,tx,ct);
-        var (scope,code)=await ResolveAsync(db,tx,kind,id,ct);
-        var asset=upload??await ListingGallerySampleCatalog.ReadAsync(code,key,ct)
+        var (scope,template)=await ResolveAsync(db,tx,kind,id,ct);
+        var asset=upload??await library.ImageAsync(template.Code,template.Version,key,ct)
             ??throw new ShopRegistrationException("当前类目没有该示例图。",404);
         var current=await ReadAsync(db,tx,scope,ct);
         var existing=await db.QuerySingleOrDefaultAsync<bool?>(new CommandDefinition("""
@@ -186,17 +187,18 @@ internal sealed class ShopListingGalleryRepository(string connectionString)
         catch{await db.DisposeAsync();throw;}
     }
 
-    private static async Task<(string Scope,string TemplateCode)> ResolveAsync(NpgsqlConnection db,NpgsqlTransaction? tx,string kind,string id,CancellationToken ct)
+    private async Task<(string Scope,ListingEditTemplate Template)> ResolveAsync(NpgsqlConnection db,NpgsqlTransaction? tx,string kind,string id,CancellationToken ct)
     {
         if(kind=="template")
         {
-            var code=ListingTemplateCatalog.Get(id).Code;
-            return (Scope(kind,code),code);
+            if(await library.FindActiveAsync(id,shopId,ct) is {} active)
+                return (Scope(kind,active.Code),active);
         }
         if(kind=="draft"&&Guid.TryParseExact(id,"D",out var key)
-            &&await db.ExecuteScalarAsync<string?>(new CommandDefinition("""
-                SELECT TemplateCode FROM dbo.ShopListingDraft WHERE DraftKey=@key
-                """,new{key},tx,cancellationToken:ct)) is { } templateCode)return (Scope(kind,key.ToString("D")),templateCode);
+            &&await db.QuerySingleOrDefaultAsync<StoredTemplate>(new CommandDefinition("""
+                SELECT TemplateCode,TemplateVersion FROM dbo.ShopListingDraft WHERE DraftKey=@key
+                """,new{key},tx,cancellationToken:ct)) is {} stored)
+            return (Scope(kind,key.ToString("D")),await library.ReadPinnedAsync(stored.TemplateCode,stored.TemplateVersion,ct));
         throw new ShopRegistrationException("找不到该图集对应的本店模板或草稿。",404);
     }
 
@@ -223,5 +225,6 @@ internal sealed class ShopListingGalleryRepository(string connectionString)
     private static ShopRegistrationException Invalid(string message)=>new(message,400);
     private static ShopRegistrationException Conflict()=>new("图集已变化，请重新打开后整理。",409);
     internal sealed record GalleryAsset(string MimeType,byte[] Content);
+    private sealed record StoredTemplate(string TemplateCode,int TemplateVersion);
     private sealed record GalleryRow(long Revision,Guid? ImageKey,bool IsPrimary,int DisplayOrder);
 }

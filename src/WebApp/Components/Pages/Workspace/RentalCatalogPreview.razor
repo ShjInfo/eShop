@@ -160,7 +160,7 @@
                 return;
             }
             var draft=await Store.ListingDraftAsync(shop.Id,sampleKey);
-            var template=(await Store.ListingTemplatesAsync(shop.Id)).SingleOrDefault(t=>t.Code==draft.TemplateCode);
+            var template=draft.Template??(await Store.ListingTemplatesAsync(shop.Id)).SingleOrDefault(t=>t.Code==draft.TemplateCode);
             if(template is not {Code:"S25",Agreement:not null})
             {
                 Fail(404,"未找到租赁商品样例。");

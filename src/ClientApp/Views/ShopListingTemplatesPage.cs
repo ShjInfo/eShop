@@ -84,8 +84,9 @@ internal sealed class ShopListingTemplatesPage : ContentPageBase
         if(!await MayReplaceAsync())return;
         var draft=await shop.GetListingDraftAsync(shopId,key,ct);
         ct.ThrowIfCancellationRequested();
-        var template=templates.Single(t=>t.Code==draft.TemplateCode);
-        categoryPicker.SelectedIndex=Array.IndexOf(templates,template);
+        var index=Array.FindIndex(templates,t=>t.Code==draft.TemplateCode);
+        var template=draft.Template??(index>=0?templates[index]:throw new InvalidOperationException("找不到草稿使用的模板版本。"));
+        categoryPicker.SelectedIndex=index;
         ShowEditor(template,draft);
         await RefreshEditorCoverAsync(ct);
     }

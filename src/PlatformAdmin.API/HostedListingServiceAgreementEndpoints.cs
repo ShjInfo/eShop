@@ -18,10 +18,11 @@ internal static class HostedListingServiceAgreementEndpoints
     }
 
     private static ShopListingServiceAgreementRepository Repo(HttpContext context)=>
-        new(((ShopCatalogRepository)context.Items[typeof(ShopCatalogRepository)]!).ConnectionString);
+        new(((ShopCatalogRepository)context.Items[typeof(ShopCatalogRepository)]!).ConnectionString,
+            context.RequestServices.GetRequiredService<ListingTemplateLibrary>(),HostedListingTemplateEndpoints.ShopId(context));
 }
 
-internal sealed class ShopListingServiceAgreementRepository(string connectionString)
+internal sealed class ShopListingServiceAgreementRepository(string connectionString, ListingTemplateLibrary library, int shopId)
 {
     public async Task<ListingServiceAgreement> ReadAsync(string kind,string id,CancellationToken ct)
     {
@@ -75,18 +76,18 @@ internal sealed class ShopListingServiceAgreementRepository(string connectionStr
             """,new{scope="draft:"+draft.ToString("D"),agreement.Title,agreement.Body},tx,cancellationToken:ct));
     }
 
-    private static async Task<(string Scope,ListingEditTemplate Template)> ResolveAsync(NpgsqlConnection db,NpgsqlTransaction? tx,string kind,string id,CancellationToken ct)
+    private async Task<(string Scope,ListingEditTemplate Template)> ResolveAsync(NpgsqlConnection db,NpgsqlTransaction? tx,string kind,string id,CancellationToken ct)
     {
-        string? code=kind=="template"?id:null;
+        var template=kind=="template" ? await library.FindActiveAsync(id,shopId,ct) : null;
         if(kind=="draft"&&Guid.TryParseExact(id,"D",out var key))
         {
-            code=await db.QuerySingleOrDefaultAsync<string>(new CommandDefinition("""
-                SELECT TemplateCode FROM dbo.ShopListingDraft WHERE DraftKey=@key
+            var saved=await db.QuerySingleOrDefaultAsync<StoredTemplate>(new CommandDefinition("""
+                SELECT TemplateCode,TemplateVersion FROM dbo.ShopListingDraft WHERE DraftKey=@key
                 """,new{key},tx,cancellationToken:ct));
+            if(saved is not null)template=await library.ReadPinnedAsync(saved.TemplateCode,saved.TemplateVersion,ct);
             id=key.ToString("D");
         }
-        if(code is null)throw new ShopRegistrationException("找不到该协议对应的本店模板或草稿。",404);
-        var template=ListingTemplateCatalog.Get(code);
+        if(template is null)throw new ShopRegistrationException("找不到该协议对应的本店模板或草稿。",404);
         if(!IsService(template))throw new ShopRegistrationException("该类目没有服务协议。",404);
         return (kind+":"+id,template);
     }
@@ -96,7 +97,9 @@ internal sealed class ShopListingServiceAgreementRepository(string connectionStr
             SELECT Title,Body,Revision FROM dbo.ShopListingServiceAgreement WHERE ScopeKey=@scope
             """,new{scope},tx,cancellationToken:ct));
 
-    private static bool IsService(ListingEditTemplate template)=>template.Agreement is not null;
+    private static bool IsService(ListingEditTemplate template)=>template.Agreement is not null
+        ||template.Group is "服务商品" or "场次报名";
+    private sealed record StoredTemplate(string TemplateCode,int TemplateVersion);
     private static Task LockAsync(NpgsqlConnection db,NpgsqlTransaction tx,CancellationToken ct)=>
         db.ExecuteAsync(new CommandDefinition("SELECT pg_advisory_xact_lock(751028973)",transaction:tx,cancellationToken:ct));
 

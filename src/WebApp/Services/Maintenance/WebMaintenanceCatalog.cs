@@ -14,6 +14,7 @@ public static partial class WebMaintenanceCatalog
         "weather-settings" => "/maintenance/weather",
         "festival-calendar" => "/maintenance/festivals" + (id is null ? "" : "?id=" + Uri.EscapeDataString(id)),
         "life-tips" => "/maintenance/life-tips",
+        "listing-templates" when view is null && id is null => "/maintenance/listing-library",
         _ => "/maintenance/work/" + module + "?view=" + Uri.EscapeDataString(view ?? Module(module).Views[0].Key)
              + (id is null ? "" : "&id=" + Uri.EscapeDataString(id))
     };

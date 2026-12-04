@@ -192,8 +192,7 @@
                 return;
             }
             var draft=await Store.ListingDraftAsync(shop.Id,DraftKey);
-            var templates=await Store.ListingTemplatesAsync(shop.Id);
-            template=templates.SingleOrDefault(item=>item.Code==draft.TemplateCode);
+            template=draft.Template??(await Store.ListingTemplatesAsync(shop.Id)).SingleOrDefault(item=>item.Code==draft.TemplateCode);
             if(template?.Agreement is null)
             {
                 ShowError("这份草稿没有服务约定。",404);

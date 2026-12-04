@@ -1,0 +1,173 @@
+@page "/maintenance/listing-library"
+@page "/maintenance/listing-library/{Code}/{Version:int}"
+@attribute [Authorize]
+@layout Layout.MaintenanceLayout
+@using eShop.StoreCommerce
+@using eShop.WebApp.Services.Maintenance
+@inject WebMaintenanceService Maintenance
+@inject WebStoreClient Store
+
+<PageTitle>商品模板库 | 街商汇</PageTitle>
+<article class="operations-business listing-library">
+    <header class="workspace-page-heading"><h1>商品模板库</h1></header>
+    @if (error is not null) { <p role="alert" class="workspace-alert">@error</p> }
+    @if (Saved && error is null) { <p role="status">模板操作已保存。</p> }
+    @if (entry is {} item)
+    {
+        var template = item.Template;
+        <a href="@WebListingLibraryEndpoints.Root">返回模板库</a>
+        <section class="workspace-panel">
+            <h2>@template.Name</h2>
+            <p>@template.Code · v@template.Version · @Status(item.Status)</p>
+            <p>@template.Group · @template.Mode</p>
+            @if (item.Status == "Published")
+            {
+                <p>开放范围 @(item.ShopIds.Length==0 ? "全部店铺" : string.Join("、",item.ShopIds))</p>
+            }
+            <p>内容校验值 <code class="library-digest">@item.ContentDigest</code></p>
+        </section>
+        @if (item.Status=="Draft")
+        {
+            <section class="workspace-panel">
+                <h2>编辑字段</h2>
+                <form method="post" action="@(Address+"/edit")" class="operation-form">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="Revision" value="@item.Revision" />
+                    <label>模板名称<input name="Name" value="@template.Name" maxlength="120" required /></label>
+                    <label>商品示例<input name="Example" value="@template.Example" maxlength="120" required /></label>
+                    @foreach (var field in template.Fields)
+                    {
+                        <label>@field.Label <small>@field.Key</small><input name="@($"Field.{field.Key}")" value="@field.Label" maxlength="120" required /></label>
+                    }
+                    <label>新增选填文字的编号<input name="AdditionalKey" maxlength="48" pattern="[a-z][a-z0-9_]*" /></label>
+                    <label>新增选填文字的名称<input name="AdditionalLabel" maxlength="120" /></label>
+                    <button type="submit" class="workspace-button">保存模板字段</button>
+                </form>
+            </section>
+        }
+        else
+        {
+            <section class="workspace-panel">
+                <h2>模板字段</h2>
+                <ul>@foreach (var field in template.Fields) { <li>@field.Label @(field.Required ? " · 必填" : "")</li> }</ul>
+            </section>
+        }
+        <section class="workspace-panel">
+            <h2>示例图集与预览</h2>
+            @if (item.Samples.Length==0) {<p>尚未配置示例图。</p>}
+            <div class="library-samples">
+                @foreach(var sample in item.Samples)
+                {
+                    <figure>
+                        <img src="@($"{Address}/images/{sample.ImageKey:D}")" alt="@sample.Name" />
+                        <figcaption>@sample.Name @(sample.ImageKey==item.Samples[0].ImageKey ? " · 示例主图" : "")</figcaption>
+                        @if(item.Status=="Draft")
+                        {
+                            <form method="post" action="@(Address+"/remove")">
+                                <AntiforgeryToken />
+                                <input type="hidden" name="Revision" value="@item.Revision" />
+                                <input type="hidden" name="ImageKey" value="@sample.ImageKey" />
+                                <button type="submit" class="workspace-button">从本版移除</button>
+                                @if(sample.ImageKey!=item.Samples[0].ImageKey)
+                                {
+                                    <button type="submit" formaction="@(Address+"/cover")" class="workspace-button">设为示例主图</button>
+                                }
+                            </form>
+                        }
+                    </figure>
+                }
+            </div>
+            <p>示例方卡 · @template.Example · @template.Name</p>
+            <p>示例详情 · @template.Rule</p>
+            @if (item.Status=="Draft")
+            {
+                <form method="post" action="@(Address+"/upload")" enctype="multipart/form-data" class="operation-form">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="Revision" value="@item.Revision" />
+                    <label>图片名称<input name="ImageName" maxlength="120" required /></label>
+                    <label>选择示例图<input type="file" name="Image" accept="image/jpeg,image/png,image/webp" required /></label>
+                    <button type="submit" class="workspace-button">添加示例图</button>
+                </form>
+            }
+        </section>
+        @if(item.Status!="Retired")
+        {
+            <section class="workspace-panel">
+                <h2>复制与审核</h2>
+                <form method="post" action="@(Address+"/copy")" class="operation-form">
+                    <AntiforgeryToken />
+                    <label>新类目编号（留空则复制为本类目的新版）<input name="NewCode" maxlength="24" /></label>
+                    <button type="submit" class="workspace-button">复制为草稿</button>
+                </form>
+                <form method="post" action="@(Address+"/state")" class="operation-form">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="Revision" value="@item.Revision" />
+                    <label>办理说明<input name="Reason" maxlength="500" required /></label>
+                    @if(item.Status=="Draft")
+                    {
+                        <button type="submit" name="Action" value="submit" class="workspace-button">提交审核</button>
+                    }
+                    else if(item.Status=="Review")
+                    {
+                        <label>开放店铺编号（用逗号分隔，留空则开放给全部店铺）<input name="ShopIds" maxlength="4000" /></label>
+                        <button type="submit" name="Action" value="publish" class="workspace-button">审核并开放模板</button>
+                        <button type="submit" name="Action" value="return" class="workspace-button">退回编辑</button>
+                    }
+                    else
+                    {
+                        <button type="submit" name="Action" value="retire" class="workspace-button">停用该版本</button>
+                    }
+                </form>
+            </section>
+        }
+    }
+    else if (entries.Length>0)
+    {
+        <section class="workspace-panel">
+            <h2>类目及版本</h2>
+            <p>选择已有模板复制为同类新版，或填写新类目编号创建新模板。</p>
+            @foreach (var group in entries.GroupBy(row=>row.Template.Code))
+            {
+                var first=group.First();
+                <details>
+                    <summary>@first.Template.Code · @first.Template.Name</summary>
+                    @foreach (var row in group)
+                    {
+                        <a class="workspace-row" href="@WebListingLibraryEndpoints.Page(row.Template.Code,row.Template.Version)">
+                            <span>v@row.Template.Version · @row.Template.Example</span>
+                            <span>@Status(row.Status)</span>
+                        </a>
+                    }
+                </details>
+            }
+        </section>
+    }
+</article>
+
+@code {
+    [Parameter] public string? Code { get; set; }
+    [Parameter] public int Version { get; set; }
+    [SupplyParameterFromQuery] public bool Saved { get; set; }
+    private ListingLibraryVersion[] entries=[];
+    private ListingLibraryVersion? entry;
+    private string? error;
+    private string Address => WebListingLibraryEndpoints.Page(Code!,Version);
+    private static string Status(string status) => status switch
+    {
+        "Draft" => "草稿", "Review" => "待审核", "Published" => "已开放", "Retired" => "历史版本", _ => status
+    };
+    protected override async Task OnParametersSetAsync()
+    {
+        entry=null;
+        entries=[];
+        error=null;
+        try
+        {
+            await Maintenance.Scope("listing-templates");
+            if (Code is null) entries=await Store.ListingLibraryAsync();
+            else entry=await Store.ListingLibraryVersionAsync(Code,Version);
+        }
+        catch(WebWorkspaceException e){error=e.Message;}
+        catch(Exception e)when(e is HttpRequestException or TaskCanceledException){error="暂时无法读取模板库。";}
+    }
+}

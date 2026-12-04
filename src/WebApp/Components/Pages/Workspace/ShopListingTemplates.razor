@@ -13,7 +13,7 @@
 <div class="workspace-page listing-templates">
     <header class="workspace-page-heading"><h1>类目上架模板</h1><a href="/operations/work/catalog">返回商品列表</a></header>
     @if(error is not null){<p class="workspace-alert" role="alert">@error</p>}
-    @if(scope is not null && templates.Length>0)
+    @if(scope is not null)
     {
         @if(DraftKey is null)
         {
@@ -225,7 +225,8 @@
             if(DraftKey is {} key)
             {
                 var draft=await Store.ListingDraftAsync(shop.Id,key);
-                selected=templates.Single(t=>t.Code==draft.TemplateCode);
+                selected=draft.Template??templates.SingleOrDefault(t=>t.Code==draft.TemplateCode)
+                    ??throw new WebWorkspaceException(System.Net.HttpStatusCode.NotFound,"找不到草稿使用的模板版本。");
                 draftId=key;
                 title=draft.Title;
                 revision=draft.Revision;

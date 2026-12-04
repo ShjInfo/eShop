@@ -34,6 +34,21 @@ public static class WebListingExtras
             catch(HttpRequestException){return Results.StatusCode(503);}
         }).RequireAuthorization();
 
+        app.MapGet("/operations/listing-samples/{kind}/{id}/{key:guid}",
+            async(string kind,string id,Guid key,HttpContext http,WebWorkspaceContext workspace,WebStoreContext context,WebStoreClient store)=>
+        {
+            http.Response.Headers.CacheControl="private, no-store";
+            http.Response.Headers.XContentTypeOptions="nosniff";
+            try
+            {
+                var shop=await OwnerAsync(workspace,context);
+                var photo=await store.ListingSamplePhotoAsync(shop.ShopId,kind,id,key);
+                return Results.Bytes(photo.Bytes,photo.Mime);
+            }
+            catch(WebWorkspaceException e){return Results.StatusCode((int)e.Status);}
+            catch(HttpRequestException){return Results.StatusCode(503);}
+        }).RequireAuthorization();
+
         app.MapPost("/operations/listing-extras/{kind}/{id}/save/{action}",
             async(string kind,string id,string action,HttpContext http,IAntiforgery anti,WebWorkspaceContext workspace,
                 WebStoreContext context,WebStoreForms forms,WebStoreClient store)=>

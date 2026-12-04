@@ -130,9 +130,8 @@
                 return;
             }
             scope=new(Context.Account().Subject,shop.Id,shop.Name);
-            var templates=await Store.ListingTemplatesAsync(shop.Id);
             var draft=Kind=="draft"?await Store.ListingDraftAsync(shop.Id,Guid.Parse(Id)):null;
-            template=templates.SingleOrDefault(t=>t.Code==(draft?.TemplateCode??Id));
+            template=draft?.Template??(await Store.ListingTemplatesAsync(shop.Id)).SingleOrDefault(t=>t.Code==(draft?.TemplateCode??Id));
             if(template is null)
             {
                 error="找不到对应类目模板。";
