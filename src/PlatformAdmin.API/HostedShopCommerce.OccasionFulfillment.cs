@@ -106,6 +106,9 @@ public sealed partial class HostedShopCommerce
         var order=await LockOccasionOrderAsync(db,tx,key,null,ct);
         var line=await RequiredOccasionLineAsync(db,tx,order.Id,lineKey,ct);
         if(worker!=line.CurrentWorker) throw OccasionMissing();
+        if(IsSampleService(order.Category) && (line.Kind=="Supplement" ||
+            await ReadSampleHandoffAsync(db,tx,line.OrderItemId,ct) is not {ConfirmedAt:not null,WorkKey:not null}))
+            throw OccasionConflict("请先完成该件确认交接和作业，追加项目随原明细一同交付。");
         await RequireCrewWorkerAsync(db,tx,worker,await CrewOwnerAsync(db,tx,ct),ct);
         var elapsed=(now.UtcDateTime-line.StartsAt).TotalMinutes;
         if(now.UtcDateTime<line.StartsAt || now.UtcDateTime>order.DueAt || input.UnitsDelivered>line.Units
@@ -155,6 +158,7 @@ public sealed partial class HostedShopCommerce
                 """,new{line.OrderItemId},tx,cancellationToken:ct));
             await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",key,"AcceptOccasionProof",buyer,null,
                 new{lineKey,input.ProofKey,line.UnitsDelivered},ct);
+            if(IndividualSample(order.Category)) await PostSampleLineAsync(db,tx,order,key,line,buyer,ct);
         }
         await tx.CommitAsync(ct);
         return input.ProofKey;

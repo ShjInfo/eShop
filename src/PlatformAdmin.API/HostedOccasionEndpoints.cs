@@ -8,12 +8,30 @@ internal static class HostedOccasionEndpoints
     {
         var seller=Group(routes,"/api/occasion").WithMetadata(new HostedManagementOperation());
         seller.MapPost("/quotes",async(OccasionQuoteInput input,HttpContext c,CancellationToken ct)=>
-            Person(c) is {} actor?Results.Ok(await Shop(c).PublishOccasionAsync(actor,input,Now(c),ct)):Results.Forbid());
+        {
+            if(Person(c) is not {} actor) return Results.Forbid();
+            if(HostedShopCommerce.IsSampleService(input.Category) &&
+                (input.DraftKey is not {} draftKey || !SampleAllowed(c,input.Category,draftKey))) return Results.NotFound();
+            return Results.Ok(await Shop(c).PublishOccasionAsync(actor,input,Now(c),ct));
+        });
+        seller.MapPost("/orders/{orderKey:guid}/lines/{lineKey:guid}/handoff",
+            async(Guid orderKey,Guid lineKey,SampleServiceHandoffInput input,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} actor?Results.Ok(await Shop(c).RecordSampleHandoffAsync(orderKey,lineKey,actor,input,Now(c),ct)):Results.Forbid());
+        seller.MapGet("/orders/{orderKey:guid}/lines/{lineKey:guid}/handoff",async(Guid orderKey,Guid lineKey,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} actor?Results.Ok(await Shop(c).ReadSampleHandoffAsync(orderKey,lineKey,actor,true,ct)):Results.Forbid());
+        seller.MapPost("/orders/{orderKey:guid}/lines/{lineKey:guid}/work",
+            async(Guid orderKey,Guid lineKey,SampleServiceWorkInput input,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} actor?Results.Ok(await Shop(c).RecordSampleWorkAsync(orderKey,lineKey,actor,input,ct)):Results.Forbid());
+        seller.MapPost("/orders/{orderKey:guid}/lines/{lineKey:guid}/supplement",
+            async(Guid orderKey,Guid lineKey,SampleServiceSupplementInput input,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} actor?Results.Ok(await Shop(c).ProposeSampleSupplementAsync(orderKey,lineKey,actor,input,Now(c),ct)):Results.Forbid());
         seller.MapPost("/orders/{orderKey:guid}/lines/{lineKey:guid}/substitute",
             async(Guid orderKey,Guid lineKey,OccasionSubstitutionInput input,HttpContext c,CancellationToken ct)=>
                 Person(c) is {} actor?Results.Ok(await Shop(c).ProposeOccasionSubstituteAsync(orderKey,lineKey,actor,input,Now(c),ct)):Results.Forbid());
 
         var quotes=Group(routes,"/commerce/occasion-quotes/{quoteKey:guid}");
+        quotes.MapPost("/decline",async(Guid quoteKey,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} buyer?Results.Ok(await Shop(c).DeclineSampleSupplementAsync(quoteKey,buyer,ct)):Results.Forbid());
         quotes.MapGet("",async(Guid quoteKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).ReadOccasionQuoteAsync(quoteKey,buyer,ct)):Results.Forbid());
         quotes.MapPost("/approve",async(Guid quoteKey,OccasionApproval input,HttpContext c,CancellationToken ct)=>
@@ -29,6 +47,11 @@ internal static class HostedOccasionEndpoints
         });
 
         var orders=Group(routes,"/commerce/occasion-orders/{orderKey:guid}",true);
+        orders.MapGet("/lines/{lineKey:guid}/handoff",async(Guid orderKey,Guid lineKey,HttpContext c,CancellationToken ct)=>
+            Person(c) is {} buyer?Results.Ok(await Shop(c).ReadSampleHandoffAsync(orderKey,lineKey,buyer,false,ct)):Results.Forbid());
+        orders.MapPost("/lines/{lineKey:guid}/handoff/{handoffKey:guid}/confirm",
+            async(Guid orderKey,Guid lineKey,Guid handoffKey,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} buyer?Results.Ok(await Shop(c).ConfirmSampleHandoffAsync(orderKey,lineKey,buyer,handoffKey,ct)):Results.Forbid());
         orders.MapGet("",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).ReadOccasionOrderAsync(orderKey,buyer,ct)):Results.Forbid());
         orders.MapGet("/changes/{changeKey:guid}",async(Guid orderKey,Guid changeKey,HttpContext c,CancellationToken ct)=>
@@ -58,10 +81,47 @@ internal static class HostedOccasionEndpoints
             c.Response.Headers.CacheControl="no-store";
             return Results.Ok(await Shop(c).ReadOccasionProofAsync(orderKey,lineKey,actor,ct,review:true));
         });
+        review.MapGet("/lines/{lineKey:guid}/handoff",async(Guid orderKey,Guid lineKey,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
+        {
+            if(Person(c) is not {} actor || !await repo.IsPlatformAdminAsync(actor,ct)) return Results.Forbid();
+            c.Response.Headers.CacheControl="no-store";
+            return Results.Ok(await Shop(c).ReadSampleHandoffAsync(orderKey,lineKey,actor,false,ct,review:true));
+        });
         review.MapPost("/resolve",async(Guid orderKey,OccasionReview input,HttpContext c,PlatformAdminRepository repo,CancellationToken ct)=>
             Person(c) is {} actor && await repo.IsPlatformAdminAsync(actor,ct)
                 ?Results.Ok(await Shop(c).CompleteOccasionAsync(orderKey,actor,input,Now(c),Gateway(c),ct)):Results.Forbid());
+        var sample=Group(routes,"/commerce/sample-services/{category}/{draftKey:guid}");
+        sample.MapGet("",async(string category,Guid draftKey,HttpContext c,CancellationToken ct)=>
+            SampleAllowed(c,category,draftKey) && Person(c) is not null
+                ?Results.Ok(await Shop(c).ReadSampleServiceOfferAsync(draftKey,category,SamplePetSlot(c),ct)):Results.NotFound());
+        sample.MapGet("/cover",async(string category,Guid draftKey,HttpContext c,CancellationToken ct)=>
+            SampleAllowed(c,category,draftKey) && Person(c) is not null &&
+            await Shop(c).ReadSampleServiceCoverAsync(draftKey,category,ct) is {} asset
+                ?Results.Bytes(asset.Content,asset.MimeType):Results.NotFound());
+        sample.MapPost("/checkout",async(string category,Guid draftKey,int shopId,SampleServiceCheckout input,
+            HttpContext c,ILogger<HostedShopCommerce> logger,CancellationToken ct)=>
+        {
+            if(!SampleAllowed(c,category,draftKey)) return Results.NotFound();
+            if(Person(c) is not {} buyer || Subject(c) is not {} subject) return Results.Forbid();
+            var shop=Shop(c);
+            var gateway=Gateway(c);
+            var order=await shop.CheckoutSampleServiceAsync(draftKey,category,buyer,subject,input,Now(c),SamplePetSlot(c),ct);
+            return Results.Ok(await HostedCheckoutPayment.StartAsync(shop,shopId,order,gateway,logger,ct));
+        });
     }
+
+    private static bool SampleAllowed(HttpContext c,string category,Guid draftKey)
+    {
+        if(!HostedShopCommerce.IsSampleService(category) || draftKey==Guid.Empty ||
+            !c.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment() ||
+            c.Connection.RemoteIpAddress is not {} address || !System.Net.IPAddress.IsLoopback(address)) return false;
+        var settings=c.RequestServices.GetRequiredService<IConfiguration>();
+        return HostedListingTemplateEndpoints.ShopId(c)==settings.GetValue<int>("LocalCommerce:SampleServiceShopId")
+            && draftKey==settings.GetValue<Guid>($"LocalCommerce:SampleServiceDrafts:{category}");
+    }
+
+    private static DateTimeOffset? SamplePetSlot(HttpContext c)=>
+        c.RequestServices.GetRequiredService<IConfiguration>().GetValue<DateTimeOffset?>("LocalCommerce:SampleServicePetSlot");
 
     private static RouteGroupBuilder Group(RouteGroupBuilder parent,string path,bool history=false)=>parent.MapGroup(path)
         .WithMetadata(new HostedCustomerOperation(history)).AddEndpointFilter((call,next)=>

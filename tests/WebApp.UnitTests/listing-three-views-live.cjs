@@ -48,7 +48,9 @@ async function verifyTemplate(page, { code, example }) {
     })));
     const values = code === 'G08'
         ? { price: '18', dish_portion: '每盘 300 克', ingredients: '番茄、鸡蛋', allergens: '含鸡蛋', availability: '11:00–20:00' }
-        : code === 'S25' ? { rental_days: '2', rental_fee: '240', deposit: '500', acceptance: '归还时双方确认配件和功能' } : {};
+        : code === 'S25' ? { rental_days: '2', rental_fee: '240', deposit: '500', acceptance: '归还时双方确认配件和功能' }
+        : code === 'S29' ? { quantity:'2',unit_fee:'28.50',scope:'棉质衬衫，按原件干洗',
+            handover:'逐件挂牌、登记原状瑕疵、双方确认',delivery:'逐件洗护，按原编号交还验收' } : {};
     for (const field of fields) {
         const input = page.locator(`[name="${field.name}"]`);
         if (field.choice) await input.selectOption(field.choice);
@@ -126,6 +128,7 @@ async function verifyTemplate(page, { code, example }) {
         await screenshot(prefix + '02-square-card');
         await page.getByRole('link', { name: code.startsWith('I') ? '信息详情' : '商品详情', exact: true }).click();
         await checkImage('.draft-preview-detail img', cover);
+        if (code === 'S29') assert.match(await page.locator('.draft-preview-detail').innerText(), /每件费用[^\r\n]*28\.50/);
         assert.equal(await page.getByRole('heading', { name: title, exact: true }).count(), 1);
         assert.equal(await page.locator('.draft-preview-detail').getByRole('button', { name: /下单|付款/ }).count(), 0);
         await screenshot(prefix + '03-detail');

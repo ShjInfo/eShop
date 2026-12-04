@@ -1,0 +1,89 @@
+@page "/demo/piece-laundry/{DraftKey:guid}"
+@attribute [Authorize]
+@layout Layout.ServiceAgreementPreviewLayout
+@inject IWebHostEnvironment Environment
+@inject IConfiguration Configuration
+@inject IHttpContextAccessor Http
+@inject WebStoreClient Store
+
+<PageTitle>按件洗护</PageTitle>
+<main class="laundry-preview">
+    @if (message is not null) { <p role="alert">@message</p> }
+    @if (offer is { } current)
+    {
+        <h1>@current.Title</h1>
+        <img src="@($"/demo/piece-laundry/{DraftKey:D}/cover")" alt="按件洗护商品主图" />
+        <p><strong>¥@current.Price.ToString("0.00")／件</strong></p>
+        <p>每件单独登记衣物编号和原有瑕疵，确认后按原件交还。需追加洗护项目时，先核对费用，再另行确认付款。</p>
+        @if (order is { } placed)
+        {
+            <p>订单号 <output id="laundry-order">@placed.RequestId</output></p>
+            <p>本单应付 <strong>¥@placed.Total.ToString("0.00")</strong></p>
+            @if (WebStoreCommands.PaymentLink(placed) is { } payLink)
+            {
+                <a class="workspace-button primary" href="@payLink" rel="noopener">打开模拟收银台</a>
+            }
+        }
+        else
+        {
+            <EditForm Model="Input!" FormName="piece-laundry-checkout" OnSubmit="CheckoutAsync">
+                <input type="hidden" name="Input.RequestId" value="@Input!.RequestId" />
+                <input type="hidden" name="Input.Revision" value="@Input.Revision" />
+                <input type="hidden" name="Input.UnitPrice" value="@Input.UnitPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                <label>洗护件数 <InputNumber @bind-Value="Input.Units" min="1" max="@current.MaxUnits" required /></label>
+                <label>交接地点 <InputText @bind-Value="Input.Location" maxlength="240" required /></label>
+                <button class="workspace-button primary" type="submit">确认按件下单</button>
+            </EditForm>
+        }
+    }
+</main>
+
+@code {
+    [Parameter] public Guid DraftKey { get; set; }
+    [SupplyParameterFromForm] private CheckoutForm? Input { get; set; }
+    private int shop;
+    private WebLaundryOffer? offer;
+    private StoreOrder? order;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        shop=Configuration.GetValue<int>("ServiceAgreementPreview:SampleServiceShopId");
+        if(!Environment.IsDevelopment() || shop<=0 || DraftKey==Guid.Empty)
+        {
+            if(Http.HttpContext?.Response is { HasStarted:false } response) response.StatusCode=404;
+            message="未开放按件洗护演练。";
+            return;
+        }
+        try
+        {
+            offer=await Store.LaundryOfferAsync(shop,DraftKey);
+            Input??=new() { Revision=offer.Revision,UnitPrice=offer.Price };
+        }
+        catch(WebWorkspaceException error) { message=error.Message; }
+        catch(HttpRequestException) { message="暂无法读取洗护服务。"; }
+    }
+
+    private async Task CheckoutAsync()
+    {
+        if(offer is null || Input is not {} input || input.RequestId==Guid.Empty) return;
+        try
+        {
+            order=await Store.CheckoutLaundryAsync(shop,DraftKey,new
+            {
+                input.RequestId,input.Units,input.Location,ExpectedRevision=input.Revision,ExpectedTotal=input.UnitPrice*input.Units
+            });
+        }
+        catch(WebWorkspaceException error) { message=error.Message; }
+        catch(HttpRequestException) { message="暂无法下单，请稍后重试。"; }
+    }
+
+    public sealed class CheckoutForm
+    {
+        public Guid RequestId { get; set; }=Guid.NewGuid();
+        public int Units { get; set; }=1;
+        public long Revision { get; set; }
+        public decimal UnitPrice { get; set; }
+        public string Location { get; set; }="";
+    }
+}

@@ -198,8 +198,12 @@ public sealed partial class HostedShopCommerce
                     AND (e.OrderStatus IN (2,6) OR (e.OrderStatus=1 AND e.StockPaymentDeadline>clock_timestamp()))
                     THEN b.ExtraMinutes ELSE 0 END)>@start)
             OR EXISTS(SELECT 1 FROM dbo.OccasionOrderLine a JOIN dbo.ShopOrder o ON o.Id=a.OrderId
+                JOIN dbo.OccasionQuoteLine l ON l.LineKey=a.LineKey
                 WHERE a.CurrentWorker=@worker AND (@excludedOccasionLine::bigint IS NULL OR a.OrderItemId<>@excludedOccasionLine)
-                AND a.StartsAt<@end AND a.EndsAt>@start AND o.OrderStatus IN (1,2,6))
+                AND l.Kind NOT IN ('Garment','Design','MealBatch','Supplement')
+                AND a.StartsAt<@end AND a.EndsAt>@start
+                AND o.OrderStatus IN (1,2,6)
+                AND (l.Kind<>'PetCare' OR o.OrderStatus<>1 OR o.StockPaymentDeadline>clock_timestamp()))
             """,new{worker,start,end,excluded,excludedCrew,excludedOccasionLine},tx,cancellationToken:ct)))
             throw new ShopRegistrationException("服务人员在该时段已有预约，请另选档期。",409);
     }

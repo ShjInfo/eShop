@@ -155,13 +155,14 @@ public static class ShopSales
     }
 
     internal static async Task PostStocklessItemsAsync(NpgsqlConnection db,NpgsqlTransaction tx,long orderId,Guid orderKey,
-        ShopSalesDeliveryRequestLine[] items,string receipt,bool complete,Guid actor,CancellationToken ct)
+        ShopSalesDeliveryRequestLine[] items,string receipt,bool complete,Guid actor,CancellationToken ct,Guid? confirmedLine=null)
     {
         var warehouse = await db.ExecuteScalarAsync<long?>(new CommandDefinition("""
             SELECT Id FROM dbo.Warehouse WHERE IsDefault AND IsActive
             """,transaction:tx,cancellationToken:ct)) ?? throw InvalidState("缺少本店履约入账所需的默认仓。");
         var request = new ShopSalesDeliveryRequest(warehouse,receipt,null,items);
-        await DeliverCoreAsync(db,tx,new(orderId,orderKey,2,0,false,false),$"Service:{orderKey:N}",request,
+        var idempotencyKey=confirmedLine is {} line?$"Service:{orderKey:N}:{line:N}":$"Service:{orderKey:N}";
+        await DeliverCoreAsync(db,tx,new(orderId,orderKey,2,0,false,false),idempotencyKey,request,
             items.Select(item=>new QuantityLine(item.OrderItemId,item.Quantity)).ToArray(),actor,ct,stocklessService:true);
         if(complete)
             await db.ExecuteAsync(new CommandDefinition("""

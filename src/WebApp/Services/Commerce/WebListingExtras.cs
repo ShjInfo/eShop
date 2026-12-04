@@ -19,6 +19,22 @@ public static class WebListingExtras
 
     public static void MapListingExtras(this WebApplication app)
     {
+        app.MapGet("/demo/piece-laundry/{draft:guid}/cover",async(Guid draft,HttpContext http,IWebHostEnvironment environment,
+            IConfiguration config,WebStoreClient store)=>
+        {
+            http.Response.Headers.CacheControl="private, no-store";
+            http.Response.Headers.XContentTypeOptions="nosniff";
+            var shop=config.GetValue<int>("ServiceAgreementPreview:SampleServiceShopId");
+            if(!environment.IsDevelopment() || shop<=0 || draft==Guid.Empty) return Results.NotFound();
+            try
+            {
+                var photo=await store.LaundryCoverAsync(shop,draft);
+                return Results.Bytes(photo.Bytes,photo.Mime);
+            }
+            catch(WebWorkspaceException e){return Results.StatusCode((int)e.Status);}
+            catch(HttpRequestException){return Results.StatusCode(503);}
+        }).RequireAuthorization();
+
         app.MapGet("/demo/appliance-inspection/cover",async(HttpContext http,IWebHostEnvironment environment,
             IConfiguration config,WebStoreClient store)=>
         {

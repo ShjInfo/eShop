@@ -41,6 +41,8 @@ public sealed partial class HostedShopCommerce
                 OR EXISTS(SELECT 1 FROM dbo.MovingBooking WHERE ChangeOrderId=@Id)
                 OR EXISTS(SELECT 1 FROM dbo.RepairOrder WHERE ChangeOrderId=@Id)
                 OR EXISTS(SELECT 1 FROM dbo.CrewOrder WHERE ExtraOrderId=@Id)
+                OR EXISTS(SELECT 1 FROM dbo.OccasionOrder a JOIN dbo.OccasionQuote q ON q.QuoteKey=a.QuoteKey
+                    WHERE a.OrderId=@Id AND q.ParentItemId IS NOT NULL)
             """,new{order.Id},tx,cancellationToken:ct)))
             throw new ShopRegistrationException("请在关联的服务主订单发起争议。",409);
 
