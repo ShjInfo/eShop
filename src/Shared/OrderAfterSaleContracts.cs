@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace eShop.StoreCommerce;
 
 public enum OrderAfterSaleRole { Buyer, Merchant, Reviewer }
-public enum OrderAfterSaleAction { Open, Evidence, Resolve, Close }
+public enum OrderAfterSaleAction { Open, Evidence, Resolve, Close, Refuse }
 public sealed record AfterSaleEvidence(string Party, string Statement, DateTimeOffset CreatedOnUtc, Guid? PhotoTransferKey);
 public sealed record AfterSalePhoto(Guid TransferKey, string Label, Guid? LineKey = null);
 public sealed record AfterSaleMeasurement(int Ordered, int Reported, string Unit);
@@ -35,13 +35,19 @@ public sealed record AfterSaleLine(Guid Key, string Label, decimal Allocation, b
         ? $"预约 {time.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间）" : null;
 }
 public sealed record AfterSaleRefundReceipt(Guid RefundKey, decimal Amount, DateTimeOffset? AppliedAt);
+public sealed record AfterSaleFoodHandoff(string OrderedPackaging, string? ActualPackaging, DateTimeOffset? RefusedAt, Guid? RefusalKey)
+{
+    public string PackagingRecord => $"成交约定 {OrderedPackaging} · 柜台登记 {ActualPackaging ?? "尚未登记"}";
+    public string? RefusalRecord => RefusedAt is { } time
+        ? $"客户已拒收 · {time.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间）" : null;
+}
 
 public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string OrderNumber, decimal Paid, decimal Frozen,
     Guid? CaseId, string? Reason, string? Decision, decimal? ApprovedRefund, Guid? RefundKey, DateTimeOffset? RefundedAt,
     bool Closed, bool CanOpen, bool CanResolve, bool CanClose, bool RequiresPhotoReview,
     AfterSaleEvidence[] Evidence, AfterSalePhoto[] Photos, AfterSaleLine[] Lines, DateTimeOffset? ReviewNotBefore = null,
     bool? HasVerifiedDelegationReceipt = null, AfterSaleRefundReceipt[]? RefundReceipts = null,
-    bool ExpiredGardenDispute = false)
+    bool ExpiredGardenDispute = false, AfterSaleFoodHandoff? FoodHandoff = null)
 {
     public string? DelegationReceiptStatus => HasVerifiedDelegationReceipt switch
     {
@@ -57,7 +63,7 @@ public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string O
 
 public static class OrderAfterSale
 {
-    public static bool Supports(string? category) => category is "G08" or "G09" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27";
+    public static bool Supports(string? category) => category is "G08" or "G09" or "G10" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27";
     public static string RolePath(OrderAfterSaleRole role) => role.ToString().ToLowerInvariant();
 
     private static string OrderPath(int shop, Guid order, OrderAfterSaleRole role) => role switch
@@ -80,12 +86,14 @@ public static class OrderAfterSale
 
     public static (string Path, JsonObject Body) Command(int shop, Guid order, OrderAfterSaleRole role,
         OrderAfterSaleAction action, string? text, Guid requestId, Guid? photo = null,
-        Guid[]? retain = null, Guid[]? checkedTransfers = null, Guid? refundKey = null, string? category = null)
+        Guid[]? retain = null, Guid[]? checkedTransfers = null, Guid? refundKey = null, string? category = null, Guid? handoffKey = null)
     {
         var path = OrderPath(shop, order, role);
         return action switch
         {
             OrderAfterSaleAction.Open when role == OrderAfterSaleRole.Buyer => (path, new() { ["reason"] = text }),
+            OrderAfterSaleAction.Refuse when role == OrderAfterSaleRole.Buyer && handoffKey is { } handoff =>
+                ($"api/hosted-shops/{shop}/commerce/occasion-orders/{order:D}/hot-dish/refuse", new() { ["key"] = handoff.ToString("D") }),
             OrderAfterSaleAction.Evidence when role != OrderAfterSaleRole.Reviewer => ($"{path}/evidence",
                 new() { ["requestId"] = requestId, ["statement"] = text, ["photoTransferKey"] = photo?.ToString("D") }),
             OrderAfterSaleAction.Resolve when role == OrderAfterSaleRole.Reviewer && category == "S22" =>

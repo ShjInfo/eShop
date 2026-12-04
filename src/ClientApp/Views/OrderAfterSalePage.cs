@@ -86,6 +86,15 @@ public sealed class OrderAfterSalePage : ContentPage
                 panel.Add(BusinessPageTypography.Body($"{(refund.AppliedAt.HasValue ? "已原路退回" : "待原路退款")} ¥{refund.Amount:F2}\n退款凭据 {refund.RefundKey:D}"));
         if (view.CaseId.HasValue) panel.Add(BusinessPageTypography.Body($"争议编号 {view.CaseId:D}\n争议原因 {view.Reason}"));
         if (view.Decision is not null) panel.Add(BusinessPageTypography.Body($"复核结论 {view.Decision}"));
+        if (view.FoodHandoff is { } handoff)
+        {
+            panel.Add(BusinessPageTypography.Section("汤面包装与拒收"));
+            panel.Add(BusinessPageTypography.Body(handoff.PackagingRecord,"after-sale-packaging"));
+            if (handoff.RefusalRecord is { } refusal) panel.Add(BusinessPageTypography.Body(refusal,"after-sale-refused"));
+            if (handoff.RefusalKey.HasValue && role==OrderAfterSaleRole.Buyer)
+                panel.Add(ActionButton(view.CaseId.HasValue?"确认拒收":"拒收并发起争议","after-sale-refuse",
+                    ct=>ApplyAsync(OrderAfterSaleAction.Refuse,null,Guid.Empty,ct)));
+        }
         if (view.CanOpen)
         {
             var input=TextInput("争议原因","after-sale-reason");
@@ -200,7 +209,8 @@ public sealed class OrderAfterSalePage : ContentPage
     private async Task ApplyAsync(OrderAfterSaleAction action,string? text,Guid request,CancellationToken ct,
         Guid? attachment=null,Guid[]? retain=null,Guid[]? checkedPhotos=null,Guid? refund=null)
     {
-        var command=OrderAfterSale.Command(shop,order,role,action,text,request,attachment,retain,checkedPhotos,refund,Current?.Category);
+        var command=OrderAfterSale.Command(shop,order,role,action,text,request,attachment,retain,checkedPhotos,refund,Current?.Category,
+            Current?.FoodHandoff?.RefusalKey);
         await send(command.Path,command.Body,ct);
         await RefreshAsync(ct);
     }

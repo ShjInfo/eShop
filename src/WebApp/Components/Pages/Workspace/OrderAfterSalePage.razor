@@ -40,6 +40,23 @@
             else if (item.RefundedAt.HasValue) { <p>退款凭据 @item.RefundKey</p> }
             <a class="workspace-button" href="@PageUrl">刷新办理进度</a>
         </section>
+        @if (item.FoodHandoff is { } handoff)
+        {
+            <section class="workspace-panel">
+                <h2>汤面包装与拒收</h2>
+                <p id="after-sale-packaging">@handoff.PackagingRecord</p>
+                @if (handoff.RefusalRecord is { } refusal) { <p id="after-sale-refused">@refusal</p> }
+                @if (handoff.RefusalKey is { } key && side == OrderAfterSaleRole.Buyer)
+                {
+                    <form method="post" action="@ActionUrl">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="request" value="@Guid.NewGuid()" />
+                        <input type="hidden" name="handoff" value="@key" />
+                        <button class="workspace-button primary" name="action" value="Refuse" type="submit">@(item.CaseId.HasValue ? "确认拒收" : "拒收并发起争议")</button>
+                    </form>
+                }
+            </section>
+        }
         @if (item.CanOpen)
         {
             <section class="workspace-panel">

@@ -38,7 +38,7 @@ public static class WebOrderAfterSale
                 var category=action==OrderAfterSaleAction.Resolve && parsed==OrderAfterSaleRole.Reviewer
                     ? (await store.ReadAfterSaleAsync(shop,order,parsed)).Category : null;
                 var command = OrderAfterSale.Command(shop, order, parsed, action, fields["text"], request, Key("photo"),
-                    Keys("retain"), fields["checkedPhotos"] == "yes" ? Keys("checkedTransfer") : [], Key("refund"), category);
+                    Keys("retain"), fields["checkedPhotos"] == "yes" ? Keys("checkedTransfer") : [], Key("refund"), category, Key("handoff"));
                 await store.WriteAfterSaleAsync(command);
                 return Results.Redirect(page);
             }

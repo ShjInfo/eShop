@@ -12,8 +12,8 @@ async function run() {
     await fs.mkdir(folder, { recursive: true });
     try {
         const buyer = await session('customer');
-        const worker = await session(['G08','G09','S19','S27','S22','S23','S24','S26'].includes(order.code) ? 'merchant' : 'careworker');
-        if (['G08','G09','S19','S20','S22','S23','S24','S26'].includes(order.code)) {
+        const worker = await session(['G08','G09','G10','S19','S27','S22','S23','S24','S26'].includes(order.code) ? 'merchant' : 'careworker');
+        if (['G08','G09','G10','S19','S20','S22','S23','S24','S26'].includes(order.code)) {
             await walkAfterSale();
             return;
         }
@@ -107,6 +107,7 @@ async function run() {
         async function act(page, action) { await apply(page, action, timed.line); }
         async function walkAfterSale() {
             const foodPickup=['G08','G09'].includes(order.code);
+            const noodle=order.code==='G10';
             const cleaning=order.code==='S19';
             const squareMeters=cleaning&&timed.unit==='平方米';
             const care=order.code==='S21';
@@ -116,12 +117,16 @@ async function run() {
             const garden=order.code==='S24';
             const maintenance=order.code==='S26';
             const showLines=garden||maintenance||transcript||cleaning||foodPickup;
-            const timedReview=care||delegation||inspection||showLines;
+            const timedReview=care||delegation||inspection||showLines||noodle;
             const amount=cleaning?timed.amount.toFixed(2):
-                {G08:'18.00',G09:'4.00',S20:'100.00',S21:'45.00',S22:'25.00',S23:'60.00',S24:'200.01',S26:'90.00',S27:'160.02'}[order.code];
+                {G08:'18.00',G09:'4.00',G10:'26.00',S20:'100.00',S21:'45.00',S22:'25.00',S23:'60.00',S24:'200.01',S26:'90.00',S27:'160.02'}[order.code];
             let expiredFreeze;
             let expiredSettlementStatus;
             let blockedPickupDuringDispute;
+            let refusalFreeze;
+            let repeatedRefusalCase;
+            let blockedSettlementDuringDispute;
+            let blockedDecisionBeforeBothEvidence;
             if(timedReview){
                 if(care) await setTime(timed.missedAt);
                 const orderUrl=new URL(`/user/orders/1/${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href;
@@ -175,7 +180,22 @@ async function run() {
                 S22:'第一批转写已经验收，第二批两分钟未交付。',
                 S23:'入口灯箱已验收，收银展示架漏检。',S24:'只完成并验收第 1、3 次养护，申请退回第 2、4 次。',
                 S26:'月度首检已验收，第二次未巡检，申请退回该次基础费。',S27:'寄养两天已接回，请核对未使用两天的款项。'};
-            await submit(buyer,'Open',opening[order.code]);
+            if(noodle){
+                await assertPackaging(buyer,false);
+                await shot(buyer,'04-missing.png');
+                await submit(buyer,'Refuse');
+                await assertPackaging(buyer,true);
+                refusalFreeze=Number((await buyer.locator('#after-sale-frozen').innerText()).slice(1));
+                const orderPath=`/api/hosted-shops/1/commerce/occasion-orders/${order.normal}`;
+                const repeated=await fixturePost(`${orderPath}/hot-dish/refuse`,timed.buyerToken,{key:timed.ready});
+                assert.equal(repeated.status,200);
+                repeatedRefusalCase=(await repeated.json()).id;
+                blockedPickupDuringDispute=(await fixturePost(`${orderPath}/hot-dish/pickup`,timed.buyerToken,
+                    {key:timed.ready,lineKey:timed.line})).status;
+                blockedSettlementDuringDispute=(await fixturePost(`${orderPath}/settle`,timed.buyerToken)).status;
+                assert.equal(blockedPickupDuringDispute,409);
+                assert.equal(blockedSettlementDuringDispute,409);
+            } else await submit(buyer,'Open',opening[order.code]);
             assert.equal(await buyer.locator('#after-sale-frozen').innerText(),`¥${amount}`);
             assert.equal(await buyer.locator('#after-sale-refund').count(),0);
             if(foodPickup){
@@ -193,6 +213,7 @@ async function run() {
             await shot(buyer,'05-frozen.png');
             const buyerEvidence={G08:'核对本单自取凭据，只收到第一盘番茄炒蛋。',
                 G09:'自取时核对包装，只收到卤鸡和米饭，没有配菜。',
+                G10:'订单约定汤面分装，柜台给的是汤面同装，我没有接收。',
                 S19:squareMeters?'核对验收记录，实际完成 6 平方米，另 2 平方米未做。':'已验收厨房和储物间，走廊没有交付凭据。',
                 S20:'客户已确认材料交接，未收到递交回执。',S21:'客户提交首次验收记录，第二次没有签到或履约回执。',
                 S22:'客户确认首批第 2 版，第二批没有收到书面转写。',
@@ -200,6 +221,20 @@ async function run() {
                 S26:'首检及维修已验收，第二次没有收到巡检报告。',S27:'客户已经接回宠物，提交本单归还照片。'};
             await submit(buyer,'Evidence',buyerEvidence[order.code],timedReview?null:2);
             await shot(buyer,'06-buyer-evidence.png');
+            const reviewer=await session('reviewer');
+            const reviewUrl=new URL(`/user/after-sales/find/reviewer?shop=1&order=${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href;
+            if(noodle){
+                assert.equal((await reviewer.goto(reviewUrl)).status(),200);
+                await assertPackaging(reviewer,true);
+                assert.equal(await reviewer.locator('#after-sale-frozen').innerText(),`¥${amount}`);
+                assert.equal(await reviewer.locator('[data-evidence-party]').count(),1);
+                assert.equal(await reviewer.locator('button[value="Resolve"]').count(),0);
+                blockedDecisionBeforeBothEvidence=(await fixturePost(
+                    `/api/hosted-shops/1/api/occasion-review/${order.normal}/resolve`,timed.reviewerToken,
+                    {retain:[],reason:'验证仅客户举证时不能裁定',checkedTransfers:[]})).status;
+                assert.equal(blockedDecisionBeforeBothEvidence,409);
+                await shot(reviewer,'08-reviewer-held.png');
+            }
             const merchant=timedReview?await session('merchant'):worker;
             if(timedReview) await merchant.goto(new URL(`/user/after-sales/find/merchant?shop=1&order=${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href);
             else {
@@ -208,6 +243,7 @@ async function run() {
             }
             const merchantEvidence={G08:'核对柜台交接，第二盘没有客户自取凭据。',
                 G09:'核对本单柜台交接，配菜未交付，也没有自取凭据。',
+                G10:'柜台记录实际为汤面同装，客户已拒收。',
                 S19:squareMeters?'核对作业报告，2 平方米未清洗。':'核对作业报告，走廊未清洗。',
                 S20:'核对委托交接后确认未完成递交，未上传受理回执。',S21:'商家核对到访记录，确认第二次未派员到访。',
                 S22:'商家核对版本记录，第二批尚未提交。',
@@ -217,14 +253,18 @@ async function run() {
             assert.equal(await merchant.locator('[data-evidence-party]').count(),2);
             if(timedReview) await fieldsHidden(merchant);
             await shot(merchant,'07-merchant-evidence.png');
-            const reviewer=await session('reviewer');
-            const reviewUrl=new URL(`/user/after-sales/find/reviewer?shop=1&order=${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href;
             const response=await reviewer.goto(reviewUrl);
             assert.equal(response.status(),200);
             const photos=reviewer.locator('img[data-after-sale-photo]');
             assert.equal(await photos.count(),inspection?1:timedReview?0:2);
             assert.equal(await reviewer.locator('#after-sale-frozen').innerText(),`¥${amount}`);
-            if(timedReview){
+            if(noodle){
+                await assertPackaging(reviewer,true);
+                assert.equal(await reviewer.locator('[data-evidence-party]').count(),2);
+                assert.equal(await reviewer.locator('button[value="Resolve"]').count(),1);
+                assert.equal(await reviewer.locator('input[name="retain"][type="hidden"],input[name="retain"][type="checkbox"]:enabled').count(),0);
+                await shot(reviewer,'08b-reviewer-eligible.png');
+            } else if(timedReview){
                 assert.equal(await reviewer.locator('button[value="Resolve"]').count(),0);
                 await reviewer.getByText(/未履约款仍冻结/).waitFor();
                 await fieldsHidden(reviewer);
@@ -304,6 +344,7 @@ async function run() {
             }
             const advice={G08:'保留已自取的第一盘，未交付的第二盘按成交分摊原路退 18 元。',
                 G09:'保留已自取的卤鸡和米饭，未交付的配菜按成交分摊原路退 4 元。',
+                G10:'核对分装约定、同装记录和客户拒收，原路退 26 元。',
                 S19:squareMeters?'核对清洗计量及验收凭据，未完成的 2 平方米按原成交分摊退 37 元。':'保留已验收的厨房和储物间，走廊按成交明细原路退 90 元。',
                 S20:'核对双方举证，本单未递交且缺回执，原路退回100元。',S21:'核对双方凭据与本单到访，首次已验收，第二次按成交分摊原路退45元。',
                 S22:'保留已验收的第一批，漏转两分钟按原成交分摊原路退 25 元。',
@@ -334,10 +375,24 @@ async function run() {
                     ...(delegation?{missingReceipt:true,workerAccessDuringDispute:404}: {}),
                     ...(inspection?{reviewedPhoto:timed.photoKey,reviewedAcceptance:timed.proofKey}: {}),
                     ...(showLines?{expiredFreeze,expiredSettlementStatus}: {}),
-                    ...(foodPickup?{blockedPickupDuringDispute}: {})
+                    ...(foodPickup||noodle?{blockedPickupDuringDispute}: {}),
+                    ...(noodle?{refusalFreeze,repeatedRefusalCase,blockedSettlementDuringDispute,blockedDecisionBeforeBothEvidence}: {})
                 },null,2));
             }
+            if(noodle) await assertPackaging(buyer,true);
             await shot(buyer,'09-buyer-refunded.png');
+
+            async function fixturePost(route,token,data){
+                return fetch(new URL(route,process.env.REPAIR_FIXTURE_API),{method:'POST',
+                    headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},
+                    body:data===undefined?undefined:JSON.stringify(data)});
+            }
+
+            async function assertPackaging(page,refused){
+                assert.match(await page.locator('#after-sale-packaging').innerText(),/成交约定 汤面分装.*柜台登记 汤面同装/);
+                assert.equal(await page.locator('#after-sale-refused').count(),refused?1:0);
+                assert.equal(await page.locator('button[value="Refuse"]').count(),refused?0:1);
+            }
 
             async function assertFoodPickup(page){
                 for(const item of timed.pickupLines){
@@ -370,7 +425,7 @@ async function run() {
                     assert.equal(await page.locator('audio,[data-after-sale-photo]').count(),0);
                     return;
                 }
-                if(inspection||showLines) return;
+                if(inspection||showLines||noodle) return;
                 const text=await page.locator('body').innerText();
                 if(delegation){
                     assert.ok(!text.includes(timed.marker));
