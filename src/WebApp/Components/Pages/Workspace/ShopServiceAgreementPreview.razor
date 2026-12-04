@@ -191,14 +191,16 @@
                 ShowError("仅本店店主可预览这份服务约定。",403);
                 return;
             }
-            var draft=await Store.ListingDraftAsync(shop.Id,DraftKey);
+            var snapshot=demoCustomer&&simulation is not null
+                ?await simulation.ReadSampleAsync(shop.Id,DraftKey,subject,response?.HttpContext.RequestAborted??default):null;
+            var draft=snapshot?.Draft??await Store.ListingDraftAsync(shop.Id,DraftKey);
             template=draft.Template??(await Store.ListingTemplatesAsync(shop.Id)).SingleOrDefault(item=>item.Code==draft.TemplateCode);
             if(template?.Agreement is null)
             {
                 ShowError("这份草稿没有服务约定。",404);
                 return;
             }
-            var supplement=await Store.ListingAgreementAsync(shop.Id,"draft",DraftKey.ToString("D"));
+            var supplement=snapshot?.Agreement??await Store.ListingAgreementAsync(shop.Id,"draft",DraftKey.ToString("D"));
             shopName=shop.Name;
             preview=WebListingAgreementText.Create(template,draft,supplement,shop.Name,ShowSigningSimulation);
             if(FromRentalPreview&&simulation is not null&&(!splitRoles||demoCustomer)

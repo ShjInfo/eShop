@@ -1,0 +1,184 @@
+name: eshop-wk19-preprod
+
+x-app: &app
+  restart: unless-stopped
+  pull_policy: never
+
+services:
+  ingress:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    ports: ["${PREPROD_IP:?}:443:443"]
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./tls:/etc/nginx/tls:ro
+    depends_on: [web, gateway]
+
+  web:
+    <<: *app
+    image: eshop-wk19-web:${RELEASE:?}
+    command: [dotnet, WebApp.dll]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: 'true'
+      IdentityUrl: https://${PREPROD_IP:?}/identity
+      SSL_CERT_FILE: /wk19-https/server.crt
+      CallBackUrl: https://${PREPROD_IP:?}
+      PlatformApiUrl: http://platform:8080
+      CatalogUrl: http://catalog:8080
+      ConnectionStrings__EventBus: amqp://wk19:${BUS_PASSWORD:?}@eventbus:5672/
+      ServiceAgreementPreview__RentalSandbox__ConnectionString: Host=127.0.0.1;Database=eshop_rental_wk19;Username=wk19;Password=${DB_PASSWORD:?}
+      ServiceAgreementPreview__RentalSandbox__ShopKey: ${RENTAL_SHOP_KEY:?}
+      ServiceAgreementPreview__RentalSandbox__Gateway: http://127.0.0.1:5680
+      ServiceAgreementPreview__RentalSandbox__CallbackSecret: ${PAYMENT_SECRET:?}
+      ServiceAgreementPreview__RentalSandbox__KeyDirectory: /rental/keys
+      ServiceAgreementPreview__RentalSandbox__KeyBackupDirectory: /rental/key-backup
+      ServiceAgreementPreview__RentalSandbox__CertificateThumbprint: ${ATTACHMENT_CERT:?}
+      ServiceAgreementPreview__RentalReceiptDirectory: /rental/receipts
+      ServiceAgreementPreview__SigningSimulationDraft: ${RENTAL_DRAFT:-}
+      ServiceAgreementPreview__RentalAccounts__ShopId: ${RENTAL_SHOP_ID:-}
+      ServiceAgreementPreview__RentalAccounts__Customer: ${RENTAL_CUSTOMER:-}
+      ServiceAgreementPreview__RentalAccounts__Merchant: ${RENTAL_MERCHANT:-}
+      ServiceAgreementPreview__RentalAccounts__Reviewer: ${RENTAL_REVIEWER:-}
+      ServiceAgreementPreview__RentalSandbox__TestReplyProfile: ${RENTAL_TEST_PROFILE:-}
+      ServiceAgreementPreview__RentalSampleSnapshotPath: ${RENTAL_SAMPLE_PATH:-}
+    volumes:
+      - rental:/rental
+      - web_session:/root/.aspnet/DataProtection-Keys
+      - ./attachment-store:/root/.dotnet/corefx/cryptography/x509stores/my:ro
+      - ./tls/server.crt:/wk19-https/server.crt:ro
+      - ./rental-sample:/wk19-sample:ro
+    depends_on:
+      eventbus:
+        condition: service_healthy
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    # The rental sandbox permits only a loopback database endpoint.
+    network_mode: service:web
+    environment:
+      POSTGRES_USER: wk19
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+      POSTGRES_DB: platformdb
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/01-wk19.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U wk19 -d eshop_rental_wk19']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  eventbus:
+    image: rabbitmq:4.3
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: wk19
+      RABBITMQ_DEFAULT_PASS: ${BUS_PASSWORD:?}
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, check_running]
+      interval: 5s
+      timeout: 5s
+      retries: 25
+
+  identity:
+    <<: *app
+    image: eshop-wk19-identity:${RELEASE:?}
+    command: [dotnet, Identity.API.dll]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      DevelopmentAuthentication__Enabled: 'false'
+      ConnectionStrings__identitydb: Host=web;Database=identitydb;Username=wk19;Password=${DB_PASSWORD:?}
+      Identity__PublicUrl: https://${PREPROD_IP:?}/identity
+      Identity__Url: http://identity:8080
+      Identity__IntrospectionSecret: ${IDENTITY_SECRET:?}
+      WebAppClient: https://${PREPROD_IP:?}
+      ShopOwnerBindings__Wk19__Enabled: 'true'
+      ShopOwnerBindings__Wk19__UserName: alice
+      ShopOwnerBindings__Wk19__InitialPassword: ${MERCHANT_SEED_PASSWORD:?}
+      ShopOwnerBindings__Wk19__GlobalPersonId: ${MERCHANT_PERSON_ID:?}
+    volumes:
+      - identity_session:/root/.aspnet/DataProtection-Keys
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  platform:
+    <<: *app
+    image: eshop-wk19-platform:${RELEASE:?}
+    command: [dotnet, PlatformAdmin.API.dll]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      DevelopmentAuthentication__Enabled: 'false'
+      ConnectionStrings__platformdb: Host=web;Database=platformdb;Username=wk19;Password=${DB_PASSWORD:?}
+      Identity__Url: http://identity:8080
+      Identity__IntrospectionSecret: ${IDENTITY_SECRET:?}
+      ContactInvites__PublicBaseUrl: https://${PREPROD_IP:?}
+      ShopProvisioning__StorageRoot: /shop-assets
+      ShopProvisioning__DatabasePrefix: wk19_shop
+      ShopProvisioning__PlatformBaseUrl: http://platform:8080
+      WitnessStorage__KeyDirectory: /witness/keys
+      WitnessStorage__KeyBackupDirectory: /witness/key-backup
+      WitnessStorage__CertificateThumbprint: ${ATTACHMENT_CERT:?}
+    volumes:
+      - shop_assets:/shop-assets
+      - platform_session:/root/.aspnet/DataProtection-Keys
+      - witness:/witness
+      - ./attachment-store:/root/.dotnet/corefx/cryptography/x509stores/my:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  catalog:
+    <<: *app
+    image: eshop-wk19-catalog:${RELEASE:?}
+    command: [dotnet, Catalog.API.dll]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__catalogdb: Host=web;Database=catalogdb;Username=wk19;Password=${DB_PASSWORD:?}
+      ConnectionStrings__eventbus: amqp://wk19:${BUS_PASSWORD:?}@eventbus:5672/
+      ShopStatus__PlatformBaseUrl: http://platform:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  gateway:
+    <<: *app
+    image: eshop-wk19-gateway:${RELEASE:?}
+    command: [dotnet, PlatformGateway.dll]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Urls: http://+:8080
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: 'true'
+      AllowedHosts: ${PREPROD_IP:?}
+      Gateway__PublicUrl: https://${PREPROD_IP:?}
+      Gateway__PlatformUpstream: http://platform:8080
+      Gateway__IdentityUpstream: http://identity:8080
+    depends_on: [identity, platform]
+
+  mockpay:
+    <<: *app
+    image: eshop-wk19-mockpay:${RELEASE:?}
+    command: [dotnet, MockPay.dll]
+    # MockPay's loopback-only request and callback checks remain active.
+    network_mode: service:web
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      MockPay__BaseUrl: http://127.0.0.1:5680
+      MockPay__CallbackOrigin: http://127.0.0.1:8080
+      MockPay__Secret: ${PAYMENT_SECRET:?}
+      MockPay__RequireSignedRefunds: 'true'
+
+volumes:
+  postgres:
+  rental:
+  shop_assets:
+  web_session:
+  identity_session:
+  platform_session:
+  witness:

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using eShop.StoreCommerce;
 using eShop.WebApp.Services.Workspace;
 
 namespace eShop.WebApp.Services.Commerce;
@@ -26,6 +27,7 @@ internal enum RentalSimulationAction {Pay,Deliver,ReturnNormally,ReturnWithIssue
 
 internal sealed record RentalSimulationAgreement(Guid DraftKey,string Title,string Version,string Text,int RentCents,int DepositCents);
 internal sealed record RentalSimulationSignature(string NoticeVersion,string NoticeRead,string? SeparateConsent,string Method,string Verified,string Signed);
+internal sealed record RentalPreviewSnapshot(int ShopId, ListingEditDraft Draft, ListingServiceAgreement Agreement);
 internal sealed record RentalSimulationReceipt(string Number,string Type,DateTimeOffset RecordedAt,string Detail,
     int? AmountCents=null,string? RelatedReceipt=null,DateTimeOffset? BusinessTime=null,string? Actor=null,Guid? ChecklistId=null);
 internal sealed record RentalSimulationOrder(Guid Key,int ShopId,string Owner,RentalSimulationAgreement Agreement,
@@ -47,10 +49,11 @@ internal sealed partial class RentalSimulationStore
     private static readonly SemaphoreSlim Gate=new(1,1);
     private static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){WriteIndented=true,Converters={new JsonStringEnumConverter()}};
     private readonly string root;
+    private readonly string? samplePath;
     public Guid DraftKey {get;}
 
-    private RentalSimulationStore(string root,Guid draftKey,RentalParticipants? accounts,RentalSandboxOptions? sandbox)
-    {this.root=root;DraftKey=draftKey;Accounts=accounts;Sandbox=sandbox;}
+    private RentalSimulationStore(string root,Guid draftKey,RentalParticipants? accounts,RentalSandboxOptions? sandbox,string? samplePath)
+    {this.root=root;DraftKey=draftKey;Accounts=accounts;Sandbox=sandbox;this.samplePath=samplePath;}
 
     public static RentalSimulationStore? Open(IConfiguration configuration,IWebHostEnvironment environment)
     {
@@ -63,7 +66,35 @@ internal sealed partial class RentalSimulationStore
         var sandboxConfig=configuration.GetSection("ServiceAgreementPreview:RentalSandbox");
         var sandbox=sandboxConfig.Exists()?RentalSandboxOptions.Load(sandboxConfig,environment):null;
         if(sandboxConfig.Exists()&&(accounts is null||sandbox is null))return null;
-        return new(Path.GetFullPath(location),draftKey,accounts,sandbox);
+        var samplePath=configuration["ServiceAgreementPreview:RentalSampleSnapshotPath"];
+        if(string.IsNullOrWhiteSpace(samplePath))samplePath=null;
+        if(samplePath is not null&&(accounts is null||!Path.IsPathFullyQualified(samplePath)))return null;
+        return new(Path.GetFullPath(location),draftKey,accounts,sandbox,samplePath);
+    }
+
+    public async Task<RentalPreviewSnapshot?> ReadSampleAsync(int shopId, Guid draftKey, string subject, CancellationToken ct)
+    {
+        if (samplePath is null || Accounts is not { } accounts || accounts.Customer != subject)
+            return null;
+        if (shopId != accounts.ShopId || draftKey != DraftKey)
+            throw new WebWorkspaceException(HttpStatusCode.NotFound, "未找到租赁商品样例。");
+
+        try
+        {
+            await using var file = File.OpenRead(samplePath);
+            if (file.Length > 256 * 1024)
+                throw new JsonException("Rental sample exceeds the configured size limit.");
+            var snapshot = await JsonSerializer.DeserializeAsync<RentalPreviewSnapshot>(file, Json, ct);
+            if (snapshot is not { Draft.Template: { Code: "S25", Agreement: not null }, Agreement: not null }
+                || snapshot.ShopId != shopId || snapshot.Draft.DraftKey != draftKey
+                || snapshot.Draft.TemplateCode != "S25" || snapshot.Draft.TemplateVersion != snapshot.Draft.Template.Version)
+                throw new JsonException("Rental sample does not match the configured listing.");
+            return snapshot;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            throw new WebWorkspaceException(HttpStatusCode.ServiceUnavailable, "暂时无法读取隔离租赁样例。");
+        }
     }
 
     public async Task<RentalSimulationOrder> CreateAsync(Guid key,int shopId,string owner,RentalSimulationAgreement agreement,

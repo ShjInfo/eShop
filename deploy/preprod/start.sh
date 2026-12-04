@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+if [[ $(hostname) != eshop-preprod-wk19 ]]; then
+    echo 'WK19 can only run on the dedicated preproduction guest.' >&2
+    exit 1
+fi
+if [[ $(docker info --format '{{.Name}}') != eshop-preprod-wk19 ]]; then
+    echo 'Docker is connected to a different engine.' >&2
+    exit 1
+fi
+
+release=${1:?Usage: bash start.sh RELEASE GUEST_IP}
+guest_ip=${2:?Usage: bash start.sh RELEASE GUEST_IP}
+if [[ ! $release =~ ^[a-z0-9][a-z0-9._-]{0,62}$ || ! $guest_ip =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo 'Invalid release label or guest IP.' >&2
+    exit 1
+fi
+ip -o -4 addr show scope global | awk '{split($4, addr, "/"); print addr[1]}' | grep -Fxq "$guest_ip"
+
+umask 077
+if [[ ! -s .env ]]; then
+    {
+        printf 'DB_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+        printf 'BUS_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+        printf 'IDENTITY_SECRET=%s\n' "$(openssl rand -hex 32)"
+        printf 'PAYMENT_SECRET=%s\n' "$(openssl rand -hex 32)"
+        printf 'RENTAL_SHOP_KEY=%s\n' "$(cat /proc/sys/kernel/random/uuid)"
+        printf 'MERCHANT_PERSON_ID=%s\n' "$(cat /proc/sys/kernel/random/uuid)"
+        printf 'MERCHANT_SEED_PASSWORD=%s\n' "Aa1-$(openssl rand -hex 18)"
+    } > .env
+fi
+
+mkdir -p tls rental-sample
+if [[ ! -s tls/server.crt ]] || ! openssl x509 -in tls/server.crt -noout -checkip "$guest_ip" >/dev/null; then
+    openssl req -x509 -newkey rsa:3072 -nodes -days 45 \
+        -subj '/CN=eShop WK19 preproduction' -addext "subjectAltName=IP:$guest_ip" \
+        -keyout tls/server.key -out tls/server.crt
+fi
+
+export RELEASE=$release PREPROD_IP=$guest_ip
+mkdir -p attachment-store
+if [[ ! -s attachment-store/thumbprint ]]; then
+    temporary=$(mktemp -d)
+    trap 'rm -f -- "$temporary/cert.pem" "$temporary/key.pem"; rmdir -- "$temporary"' EXIT
+    openssl req -x509 -newkey rsa:3072 -nodes -days 365 \
+        -subj '/CN=eShop WK19 test attachment storage' \
+        -keyout "$temporary/key.pem" -out "$temporary/cert.pem"
+    thumbprint=$(openssl x509 -in "$temporary/cert.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d :)
+    openssl pkcs12 -export -in "$temporary/cert.pem" -inkey "$temporary/key.pem" \
+        -out "attachment-store/$thumbprint.pfx" -passout pass:
+    printf '%s\n' "$thumbprint" > attachment-store/thumbprint
+fi
+export ATTACHMENT_CERT
+ATTACHMENT_CERT=$(cat attachment-store/thumbprint)
+
+for app in platform identity gateway web mockpay catalog; do
+    image=eshop-wk19-$app:$release
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+        docker build --tag "$image" --file "$PWD/Dockerfile" "$PWD/publish/$app"
+    fi
+    docker image inspect --format '{{index .RepoTags 0}} {{.Id}}' "$image"
+done
+
+docker compose config --quiet
+docker compose up -d --wait --wait-timeout 180
+printf 'RELEASE=%s\nPREPROD_IP=%s\nATTACHMENT_CERT=%s\n' \
+    "$RELEASE" "$PREPROD_IP" "$ATTACHMENT_CERT" > release.env
+docker compose ps
