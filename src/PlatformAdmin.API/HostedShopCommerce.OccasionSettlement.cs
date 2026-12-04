@@ -18,7 +18,8 @@ public sealed partial class HostedShopCommerce
             var order=await ReadOccasionOrderCoreAsync(db,tx,key,ct);
             if(paid.ConfirmedPaidAmount<=0) throw OccasionConflict("尚无已确认的实际付款。");
             var lines=await ReadOccasionOrderLinesAsync(db,tx,order.Id,ct);
-            if(lines.Any(line=>line.Kind=="Supplement")) throw OccasionConflict("请在原服务订单办理加价结算。");
+            if(lines.Any(line=>IsOccasionSupplementLine(line.Kind))) throw OccasionConflict("请在原服务订单办理加价结算。");
+            if(order.Category=="S26" && now.UtcDateTime<order.DueAt) throw OccasionConflict("请在本服务月结束后办理月度结算或复核。");
             var individual=SettlesSampleLines(order.Category);
             HostedDisputeView? dispute=null;
             string? reason=null;
@@ -63,7 +64,7 @@ public sealed partial class HostedShopCommerce
             {
                 if(individual)
                 {
-                    foreach(var line in retain.Where(line=>line.AcceptedAt is null))
+                    foreach(var line in retain.Where(line=>order.Category=="S26" || line.AcceptedAt is null))
                         await PostSampleLineAsync(db,tx,order,key,line,actor,ct);
                     refund+=await ResolveSampleSupplementsAsync(db,tx,lines,retain.Select(l=>l.LineKey).ToHashSet(),dispute?.Id,actor,ct);
                     if(refund==0)

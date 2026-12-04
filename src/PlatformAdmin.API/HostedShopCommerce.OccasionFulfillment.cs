@@ -112,7 +112,7 @@ public sealed partial class HostedShopCommerce
         if(order.Category=="S20" && receipt is null)
             throw OccasionConflict("递交完成须提供本单的受理回执。");
         var handoff=IsSampleService(order.Category)?await ReadSampleHandoffAsync(db,tx,line.OrderItemId,ct):null;
-        if(IsSampleService(order.Category) && (line.Kind=="Supplement" || handoff is not {ConfirmedAt:not null,WorkKey:not null}))
+        if(IsSampleService(order.Category) && (IsOccasionSupplementLine(line.Kind) || handoff is not {ConfirmedAt:not null,WorkKey:not null}))
             throw OccasionConflict("请先完成该件确认交接和作业，追加项目随原明细一同交付。");
         if(order.Category is "S21" or "S24" && now.UtcDateTime<handoff!.HandoffAt+(line.EndsAt-line.StartsAt))
             throw OccasionConflict("到访时长未达到成交约定。");
@@ -168,7 +168,7 @@ public sealed partial class HostedShopCommerce
                 """,new{line.OrderItemId},tx,cancellationToken:ct));
             await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",key,"AcceptOccasionProof",buyer,null,
                 new{lineKey,input.ProofKey,line.UnitsDelivered},ct);
-            if(SettlesSampleLines(order.Category)) await PostSampleLineAsync(db,tx,order,key,line,buyer,ct);
+            if(order.Category!="S26" && SettlesSampleLines(order.Category)) await PostSampleLineAsync(db,tx,order,key,line,buyer,ct);
         }
         await tx.CommitAsync(ct);
         return input.ProofKey;

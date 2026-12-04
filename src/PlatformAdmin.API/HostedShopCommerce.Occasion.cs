@@ -9,7 +9,7 @@ using Npgsql;
 namespace eShop.PlatformAdmin.API;
 
 internal sealed record OccasionQuoteInput(Guid QuoteKey,string Category,Guid Buyer,string Title,string Location,DateTimeOffset DueAt,OccasionLineInput[] Lines,
-    Guid? DraftKey=null,DateTimeOffset? AuthorizationUntil=null,OccasionCareAccess? CareAccess=null);
+    Guid? DraftKey=null,DateTimeOffset? AuthorizationUntil=null,OccasionCareAccess? CareAccess=null,DateTimeOffset? MaintenancePeriodStart=null);
 internal sealed record OccasionLineInput(Guid LineKey,string Kind,string Terms,Guid Worker,DateTimeOffset StartsAt,DateTimeOffset EndsAt,
     int Units,decimal UnitPrice,string? MaterialDisposition);
 internal sealed record OccasionQuoteView(Guid QuoteKey,string Category,Guid Buyer,string Title,string Location,DateTime DueAt,DateTime? ApprovedAt)
@@ -45,12 +45,13 @@ public sealed partial class HostedShopCommerce
             "S21"=>kinds.SetEquals(["HomeCareVisit"]) && lines.All(line=>line.Units==1),
             "S23"=>kinds.SetEquals(["InspectionPoint"]) && lines.All(line=>line.Units==1),
             "S24"=>kinds.SetEquals(["GardenVisit"]) && lines.All(line=>line.Units==1),
+            "S26"=>kinds.SetEquals(["MaintenanceVisit"]) && lines.All(line=>line.Units==1),
             "S30"=>kinds.SetEquals(["Design"]) && lines.All(line=>line.Units==1),
             "S31"=>kinds.SetEquals(["MealBatch"]),
             _=>false
         };
         if(!complete || lines.Select(line=>line.LineKey).Distinct().Count()!=lines.Length
-            || (!sample || input.Category is "S19" or "S21" or "S23" or "S24") && lines.Any(line=>lines.Any(other=>other.LineKey!=line.LineKey && (other.Worker==line.Worker || input.Category is "S21" or "S24")
+            || (!sample || input.Category is "S19" or "S21" or "S23" or "S24" or "S26") && lines.Any(line=>lines.Any(other=>other.LineKey!=line.LineKey && (other.Worker==line.Worker || input.Category is "S21" or "S24")
                 && line.StartsAt<other.EndsAt && line.EndsAt>other.StartsAt)))
             throw new ShopRegistrationException("服务明细不齐、编号重复、人员时段重叠或布撤场次序不符。",400);
         await using var db=await OpenAsync(ct);
@@ -117,6 +118,8 @@ public sealed partial class HostedShopCommerce
             }).ToArray();
         }
         if(input.Category=="S24") lines=ValidateGardenPackage(draft!,input.DueAt,now,lines);
+        if(input.Category=="S26") lines=ValidateMaintenancePeriod(draft!,input,lines);
+        else if(input.MaintenancePeriodStart.HasValue) throw OccasionConflict("服务月仅用于月度巡检。");
         if(input.Category=="S31" && (lines.Sum(line=>line.Units)<SampleCount(draft!,"minimum") ||
             lines.Sum(line=>line.Units)!=SampleCount(draft!,"quantity")))
             throw new ShopRegistrationException("请按已约定预订份数与最低起订量拆分批次。",400);
@@ -184,6 +187,8 @@ public sealed partial class HostedShopCommerce
         ConfirmOccasionPrice(quote,input.ExpectedTotal,now);
         if(quote.ApprovedAt is null)
         {
+            if(quote.Category=="S26" && quote.Lines.Any(line=>IsOccasionSupplementLine(line.Kind)))
+                await RequireSampleSupplementCheckoutAsync(db,tx,quote,ct);
             await db.ExecuteAsync(new CommandDefinition("""
                 UPDATE dbo.OccasionQuote SET ApprovedAt=clock_timestamp() WHERE QuoteKey=@key
                 """,new{key},tx,cancellationToken:ct));
@@ -226,7 +231,7 @@ public sealed partial class HostedShopCommerce
             foreach(var line in quote.Lines.OrderBy(x=>x.Worker).ThenBy(x=>x.StartsAt))
             {
                 await RequireCrewWorkerAsync(db,tx,line.Worker,owner,ct);
-                if(!IsSampleService(quote.Category) || line.Kind is "PetCare" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit" or "InspectionPoint" or "GardenVisit")
+                if(!IsSampleService(quote.Category) || line.Kind is "PetCare" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit" or "InspectionPoint" or "GardenVisit" or "MaintenanceVisit")
                     await RequireWorkerSlotAsync(db,tx,line.Worker,line.StartsAt,line.EndsAt,null,ct);
             }
             if(quote.Category=="S18") await RequireOccasionVenueAsync(db,tx,quote,ct);
@@ -273,7 +278,7 @@ public sealed partial class HostedShopCommerce
     {
         if(line.LineKey==Guid.Empty || line.Worker==Guid.Empty || line.Worker==buyer || line.StartsAt<=now.AddMinutes(15)
             || line.EndsAt<=line.StartsAt || line.EndsAt>due || line.Units is <1 or >5000 || !ReferralPrice(line.UnitPrice)
-            || line.Kind is not ("Reception" or "Hosting" or "Performance" or "Coverage" or "Photo" or "Setup" or "Teardown" or "Material" or "Design" or "MealBatch" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit" or "InspectionPoint" or "GardenVisit")
+            || line.Kind is not ("Reception" or "Hosting" or "Performance" or "Coverage" or "Photo" or "Setup" or "Teardown" or "Material" or "Design" or "MealBatch" or "CleaningTask" or "DelegationReceipt" or "HomeCareVisit" or "InspectionPoint" or "GardenVisit" or "MaintenanceVisit")
             || line.Kind=="Coverage" && line.EndsAt-line.StartsAt!=TimeSpan.FromMinutes(line.Units)
             || line.Kind is "Reception" or "Hosting" or "Performance" or "Setup" or "Teardown" && line.Units!=1
             || (line.Kind=="Material"?line.MaterialDisposition is not ("Transfer" or "Rental"):line.MaterialDisposition is not null))
@@ -314,6 +319,9 @@ public sealed partial class HostedShopCommerce
         "HomeCareVisit"=>"上门照护",
         "InspectionPoint"=>"门店巡检点位",
         "GardenVisit"=>"上门园艺养护",
+        "MaintenanceVisit"=>"例行设备巡检",
+        "MaintenanceLabor"=>"维修人工（工时）",
+        "MaintenancePart"=>"维修配件（件）",
         "Material"=>"材料",
         "Garment"=>"按件洗护",
         "Design"=>"设计交付",
