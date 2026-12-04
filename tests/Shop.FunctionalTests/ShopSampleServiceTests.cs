@@ -12,6 +12,7 @@ namespace Shop.FunctionalTests;
 
 public sealed partial class ShopOperationsRouteTests
 {
+    [TestMethod] public Task SpecialtyCleaningS19LocksPerUnitPricingAndRefundsUnperformedWork()=>VerifyTradeAsync("S19",0);
     [TestMethod] public Task LaundryS29KeepsItemHandoffsAndRefundsTheMissingItem()=>VerifyTradeAsync("S29",0);
     [TestMethod] public Task LaundryS29RefundsPaidSupplementForTheMissingItem()=>VerifyTradeAsync("S29",0,sampleRefundSupplement:true);
     [TestMethod] public Task DesignS30RefundsUndeliveredSourceFiles()=>VerifyTradeAsync("S30",0);
@@ -54,10 +55,15 @@ public sealed partial class ShopOperationsRouteTests
         {
             var fields=template.Fields.ToDictionary(f=>f.Key,f=>f.Options is {Length:>0}?f.Options[0]:f.Kind switch
             {
-                "integer"=>f.Key switch{"quantity"=>category=="S29"?"2":"30","minimum"=>"20",_=>"2"},
-                "money"=>f.Key switch{"fee"=>category=="S30"?"200":"68","unit_fee"=>category=="S29"?"28.50":"24",_=>"0"},
+                "integer"=>f.Key switch{"quantity"=>category=="S31"?"30":"2","minimum"=>"20",_=>"2"},
+                "money"=>f.Key switch{"fee"=>category=="S30"?"200":"68","unit_fee"=>category switch{"S19"=>"160","S29"=>"28.50",_=>"24"},_=>"0"},
                 _=>$"隔离协议：{f.Label}"
             });
+            if(category=="S19")
+            {
+                fields["scope"]="两台油烟机\n清洗外壳和滤网";
+                fields["acceptance"]="逐台记录滤网及外壳的清洁结果";
+            }
             var saved=await Read(HttpMethod.Put,$"{listing}/drafts/{draftKey:D}",Owner,
                 new SaveListingEditDraft(category,template.Version,template.Example,fields,0));
             Assert.AreEqual(0,saved.GetProperty("missingFields").GetArrayLength());
@@ -105,14 +111,34 @@ public sealed partial class ShopOperationsRouteTests
         else
         {
             quoteKey=Guid.NewGuid();
-            var lines=category=="S30"
-                ? new[]{QuoteLine("Design","菜单初稿 v1，检查尺寸和版数",1,80,start),
-                    QuoteLine("Design","可编辑源文件与商用授权，最终交付",1,120,start.AddMinutes(5))}
-                : new[]{QuoteLine("MealBatch","第一批 16 份鸡腿饭，午间签收",16,24,start),
-                    QuoteLine("MealBatch","第二批 14 份鸡腿饭，分批签收",14,24,start.AddMinutes(5))};
+            var lines=category switch
+            {
+                "S19"=>new[]{QuoteLine("CleaningTask","厨房 A 油烟机",1,160,start),
+                    QuoteLine("CleaningTask","厨房 B 油烟机",1,160,start.AddMinutes(25))},
+                "S30"=>new[]{QuoteLine("Design","菜单初稿 v1，检查尺寸和版数",1,80,start),
+                    QuoteLine("Design","可编辑源文件与商用授权，最终交付",1,120,start.AddMinutes(5))},
+                _=>new[]{QuoteLine("MealBatch","第一批 16 份鸡腿饭，午间签收",16,24,start),
+                    QuoteLine("MealBatch","第二批 14 份鸡腿饭，分批签收",14,24,start.AddMinutes(5))}
+            };
             total=lines.Sum(l=>l.Units*l.UnitPrice);
-            await Read(HttpMethod.Post,$"{root}/api/occasion/quotes",Owner,new{quoteKey,category,buyer,
-                title=template.Example,location=requestLocation,dueAt=due,lines,draftKey});
+            var quoteInput=new{quoteKey,category,buyer,title=template.Example,location=requestLocation,dueAt=due,lines,draftKey};
+            var quotePath=$"{root}/api/occasion/quotes";
+            if(category=="S19")
+            {
+                await Expect(HttpMethod.Post,quotePath,Owner,HttpStatusCode.NotFound,quoteInput with{draftKey=Guid.NewGuid()});
+                await Expect(HttpMethod.Post,quotePath,Owner,HttpStatusCode.Conflict,
+                    quoteInput with{lines=new[]{lines[0] with{Units=2}}});
+                await Expect(HttpMethod.Post,quotePath,Owner,HttpStatusCode.Conflict,
+                    quoteInput with{lines=new[]{lines[0] with{UnitPrice=161},lines[1]}});
+            }
+            var quoted=await Read(HttpMethod.Post,quotePath,Owner,quoteInput);
+            if(category=="S19")
+            {
+                var terms=quoted.GetProperty("lines")[0].GetProperty("terms").GetString() ?? "";
+                Assert.Contains("1 台",terms);
+                Assert.Contains("两台油烟机\n清洗外壳和滤网",terms);
+                Assert.Contains("逐台记录滤网及外壳的清洁结果",terms);
+            }
             var request=new{requestId=orderKey,expectedTotal=total};
             await Expect(HttpMethod.Post,Quote(quoteKey.Value)+"/checkout",buyer,HttpStatusCode.Conflict,request);
             await Expect(HttpMethod.Post,Quote(quoteKey.Value)+"/approve",other,HttpStatusCode.NotFound,new{expectedTotal=total});
@@ -132,8 +158,10 @@ public sealed partial class ShopOperationsRouteTests
         var retained=new List<Guid>();
         Guid? supplementOrder=null;
         Guid? supplementQuote=null;
+        var supplementPrice=category switch{"S19"=>40m,"S29"=>6.50m,_=>12m};
         var firstNote=category switch
         {
+            "S19"=>"客户核对厨房 A 油烟机、现状和外壳滤网清洗范围",
             "S29"=>"白棉衬衫，右袖有旧墨点，衣领已有轻微磨痕",
             "S30"=>"客户授权的原稿及字号、版面规格已接收",
             "S31"=>"与客户核对菜单、过敏原、配送时段及第一批餐数",
@@ -142,7 +170,7 @@ public sealed partial class ShopOperationsRouteTests
         var first=await Handoff(keys[0],1,firstNote);
         if(keys.Length>1)
         {
-            var secondNote=category switch{"S29"=>"蓝衬衫，左侧下摆旧划痕，按原件挂牌","S30"=>"交付清单含源文件和商用使用范围",
+            var secondNote=category switch{"S19"=>"客户确认厨房 B 油烟机的入场记录","S29"=>"蓝衬衫，左侧下摆旧划痕，按原件挂牌","S30"=>"交付清单含源文件和商用使用范围",
                 _=>"第二批餐点拟送 14 份，分批核对"};
             await Expect(HttpMethod.Post,Seller(keys[1])+"/handoff",Owner,HttpStatusCode.Conflict,new
             {
@@ -150,18 +178,18 @@ public sealed partial class ShopOperationsRouteTests
             });
             await Handoff(keys[1],2,secondNote);
         }
-        if(category is "S29" or "S32")
+        if(category is "S19" or "S29" or "S32")
         {
             var added=Guid.NewGuid();
             supplementQuote=added;
             var surchargeLine=sampleRefundSupplement?keys[1]:keys[0];
-            var amount=category=="S29"?6.50m:12m;
+            var amount=supplementPrice;
             await Read(HttpMethod.Post,Seller(surchargeLine)+"/supplement",Owner,new{quoteKey=added,amount,
-                terms=category=="S29"?"顽渍专项处理，另付 6.50 元":"除结附加项目"});
+                terms=category switch{"S19"=>"厨房 A 油烟机油盒专项除垢","S29"=>"顽渍专项处理，另付 6.50 元",_=>"除结附加项目"}});
             var addRequest=new{requestId=Guid.NewGuid(),expectedTotal=amount};
             await Expect(HttpMethod.Post,Seller(surchargeLine)+"/work",Owner,HttpStatusCode.Conflict,new{key=Guid.NewGuid(),note="未确认加价"});
             await Expect(HttpMethod.Post,Quote(added)+"/checkout",buyer,HttpStatusCode.Conflict,addRequest);
-            if(category=="S29")
+            if(category is "S19" or "S29")
             {
                 await Expect(HttpMethod.Post,Quote(added)+"/approve",other,HttpStatusCode.NotFound,new{expectedTotal=amount});
                 await Expect(HttpMethod.Post,Quote(added)+"/approve",buyer,HttpStatusCode.Conflict,new{expectedTotal=amount+1});
@@ -182,6 +210,7 @@ public sealed partial class ShopOperationsRouteTests
         {
             await Deliver(keys[0],category=="S31"?16:1,category switch
             {
+                "S19"=>"厨房 A 外壳与滤网完成清洗，已另付的油盒除垢一并验收",
                 "S29"=>sampleRefundSupplement?"按本件吊牌完成干洗并交还白衬衫":"按本件吊牌完成干洗、去渍，交还白衬衫",
                 "S30"=>"按版面要求交付菜单初稿 v1，确认一轮校样",
                 _=>"首批 16 份签收，按原菜单交货"
@@ -194,7 +223,7 @@ public sealed partial class ShopOperationsRouteTests
                 handoffs.Add(new{line=keys[1],work=missedWork});
             }
         }
-        var expected=category switch{"S29"=>28.50m,"S30"=>120m,"S31"=>48m,_=>68m};
+        var expected=category switch{"S19"=>160m,"S29"=>28.50m,"S30"=>120m,"S31"=>48m,_=>68m};
         var disputePath=$"{root}/commerce/orders/{orderKey:D}/dispute";
         var reviewPath=$"{root}/api/occasion-review/{orderKey:D}";
         var reviewHandoff=$"{reviewPath}/lines/{keys[0]:D}/handoff";
@@ -204,7 +233,7 @@ public sealed partial class ShopOperationsRouteTests
             (await Read(HttpMethod.Get,reviewHandoff,Admin)).GetProperty("handoffKey").GetGuid());
         await Expect(HttpMethod.Post,Order(orderKey)+"/settle",buyer,HttpStatusCode.Conflict);
         var held=await db.ExecuteScalarAsync<decimal>("SELECT PrepaidAmount FROM dbo.ShopOrder WHERE ShopOrderKey=@orderKey",new{orderKey});
-        Assert.AreEqual(category=="S29"?expected:total,held);
+        Assert.AreEqual(category is "S19" or "S29"?expected:total,held);
         var supplementHeld=supplementOrder is {} heldKey?await db.ExecuteScalarAsync<decimal>(
             "SELECT PrepaidAmount FROM dbo.ShopOrder WHERE ShopOrderKey=@heldKey",new{heldKey}):0m;
         Assert.AreEqual(sampleRefundSupplement?6.50m:0m,supplementHeld);
@@ -237,8 +266,8 @@ public sealed partial class ShopOperationsRouteTests
         if(supplementOrder is {} extraKey)
         {
             supplementFunds=await PaymentAsync(extraKey);
-            Assert.AreEqual(6.50m,supplementFunds.Paid);
-            Assert.AreEqual(6.50m-supplementHeld,supplementFunds.Earned);
+            Assert.AreEqual(supplementPrice,supplementFunds.Paid);
+            Assert.AreEqual(supplementPrice-supplementHeld,supplementFunds.Earned);
             Assert.AreEqual(supplementHeld,supplementFunds.Amount??0m);
             Assert.AreEqual(0m,supplementFunds.Residual);
             await VerifyGatewayRefundAsync(gateway,supplementFunds.PaymentKey,extraKey,supplementHeld);

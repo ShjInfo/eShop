@@ -19,7 +19,7 @@ public sealed partial class HostedShopCommerce
             if(paid.ConfirmedPaidAmount<=0) throw OccasionConflict("尚无已确认的实际付款。");
             var lines=await ReadOccasionOrderLinesAsync(db,tx,order.Id,ct);
             if(lines.Any(line=>line.Kind=="Supplement")) throw OccasionConflict("请在原服务订单办理加价结算。");
-            var individual=IndividualSample(order.Category);
+            var individual=SettlesSampleLines(order.Category);
             HostedDisputeView? dispute=null;
             string? reason=null;
             var accepted=lines.Where(x=>x.AcceptedAt.HasValue).ToArray();

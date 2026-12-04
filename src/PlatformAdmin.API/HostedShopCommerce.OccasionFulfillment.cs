@@ -158,7 +158,7 @@ public sealed partial class HostedShopCommerce
                 """,new{line.OrderItemId},tx,cancellationToken:ct));
             await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",key,"AcceptOccasionProof",buyer,null,
                 new{lineKey,input.ProofKey,line.UnitsDelivered},ct);
-            if(IndividualSample(order.Category)) await PostSampleLineAsync(db,tx,order,key,line,buyer,ct);
+            if(SettlesSampleLines(order.Category)) await PostSampleLineAsync(db,tx,order,key,line,buyer,ct);
         }
         await tx.CommitAsync(ct);
         return input.ProofKey;

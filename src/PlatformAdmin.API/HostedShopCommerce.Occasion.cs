@@ -38,12 +38,13 @@ public sealed partial class HostedShopCommerce
             "S17"=>kinds.SetEquals(["Coverage","Photo"]),
             "S18"=>kinds.SetEquals(["Setup","Teardown","Material"])
                 && lines.Where(line=>line.Kind=="Setup").Max(line=>line.EndsAt)<=lines.Where(line=>line.Kind=="Teardown").Min(line=>line.StartsAt),
+            "S19"=>kinds.SetEquals(["CleaningTask"]),
             "S30"=>kinds.SetEquals(["Design"]) && lines.All(line=>line.Units==1),
             "S31"=>kinds.SetEquals(["MealBatch"]),
             _=>false
         };
         if(!complete || lines.Select(line=>line.LineKey).Distinct().Count()!=lines.Length
-            || !sample && lines.Any(line=>lines.Any(other=>other.LineKey!=line.LineKey && other.Worker==line.Worker
+            || (!sample || input.Category=="S19") && lines.Any(line=>lines.Any(other=>other.LineKey!=line.LineKey && other.Worker==line.Worker
                 && line.StartsAt<other.EndsAt && line.EndsAt>other.StartsAt)))
             throw new ShopRegistrationException("服务明细不齐、编号重复、人员时段重叠或布撤场次序不符。",400);
         await using var db=await OpenAsync(ct);
@@ -52,6 +53,17 @@ public sealed partial class HostedShopCommerce
         var draft=sample && input.DraftKey is {} draftKey ? await ReadSampleServiceDraftAsync(db,tx,draftKey,input.Category,ct) : null;
         if(sample && draft is null || !sample && input.DraftKey.HasValue)
             throw new ShopRegistrationException("报价须关联本类可用样例草稿。",400);
+        if(input.Category=="S19")
+        {
+            var unitPrice=SamplePrice(draft!,"unit_fee");
+            if(lines.Sum(line=>line.Units)!=SampleCount(draft!,"quantity") || lines.Any(line=>line.UnitPrice!=unitPrice)
+                || draft!.Fields["billing"]=="台" && lines.Any(line=>line.Units!=1))
+                throw new ShopRegistrationException("请按草稿计价单位、数量及单价报价。按台的设备须逐台登记。",409);
+            var unit=draft!.Fields["billing"];
+            var scope=draft.Fields["scope"];
+            var acceptance=draft.Fields["acceptance"];
+            lines=lines.Select(line=>line with{Terms=$"{line.Terms} / {line.Units} {unit}\n{scope}\n验收：{acceptance}"}).ToArray();
+        }
         if(input.Category=="S31" && (lines.Sum(line=>line.Units)<SampleCount(draft!,"minimum") ||
             lines.Sum(line=>line.Units)!=SampleCount(draft!,"quantity")))
             throw new ShopRegistrationException("请按已约定预订份数与最低起订量拆分批次。",400);
@@ -154,7 +166,7 @@ public sealed partial class HostedShopCommerce
             foreach(var line in quote.Lines.OrderBy(x=>x.Worker).ThenBy(x=>x.StartsAt))
             {
                 await RequireCrewWorkerAsync(db,tx,line.Worker,owner,ct);
-                if(!IsSampleService(quote.Category) || quote.Category=="S32" && line.Kind=="PetCare")
+                if(!IsSampleService(quote.Category) || line.Kind is "PetCare" or "CleaningTask")
                     await RequireWorkerSlotAsync(db,tx,line.Worker,line.StartsAt,line.EndsAt,null,ct);
             }
             if(quote.Category=="S18") await RequireOccasionVenueAsync(db,tx,quote,ct);
@@ -201,7 +213,7 @@ public sealed partial class HostedShopCommerce
     {
         if(line.LineKey==Guid.Empty || line.Worker==Guid.Empty || line.Worker==buyer || line.StartsAt<=now.AddMinutes(15)
             || line.EndsAt<=line.StartsAt || line.EndsAt>due || line.Units is <1 or >5000 || !ReferralPrice(line.UnitPrice)
-            || line.Kind is not ("Reception" or "Hosting" or "Performance" or "Coverage" or "Photo" or "Setup" or "Teardown" or "Material" or "Design" or "MealBatch")
+            || line.Kind is not ("Reception" or "Hosting" or "Performance" or "Coverage" or "Photo" or "Setup" or "Teardown" or "Material" or "Design" or "MealBatch" or "CleaningTask")
             || line.Kind=="Coverage" && line.EndsAt-line.StartsAt!=TimeSpan.FromMinutes(line.Units)
             || line.Kind is "Reception" or "Hosting" or "Performance" or "Setup" or "Teardown" && line.Units!=1
             || (line.Kind=="Material"?line.MaterialDisposition is not ("Transfer" or "Rental"):line.MaterialDisposition is not null))
@@ -237,6 +249,7 @@ public sealed partial class HostedShopCommerce
         "Photo"=>"交付作品（份）",
         "Setup"=>"布置",
         "Teardown"=>"撤场",
+        "CleaningTask"=>"专项清洗",
         "Material"=>"材料",
         "Garment"=>"按件洗护",
         "Design"=>"设计交付",

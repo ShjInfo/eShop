@@ -18,8 +18,9 @@ internal sealed record SampleServiceSupplementInput(Guid QuoteKey,decimal Amount
 
 public sealed partial class HostedShopCommerce
 {
-    internal static bool IsSampleService(string category)=>category is "S29" or "S30" or "S31" or "S32";
-    private static bool IndividualSample(string category)=>category is "S29" or "S32";
+    internal static bool IsSampleService(string category)=>category is "S19" or "S29" or "S30" or "S31" or "S32";
+    private static bool DirectSample(string category)=>category is "S29" or "S32";
+    private static bool SettlesSampleLines(string category)=>category=="S19" || DirectSample(category);
 
     private sealed record SampleDraftRow(string Title,long Revision,string FieldsJson);
     private sealed record SampleDraft(string Title,long Revision,Dictionary<string,string> Fields);
@@ -48,7 +49,7 @@ public sealed partial class HostedShopCommerce
 
     internal async Task<SampleServiceOffer> ReadSampleServiceOfferAsync(Guid draftKey,string category,DateTimeOffset? petSlot,CancellationToken ct)
     {
-        if(!IndividualSample(category)) throw OccasionMissing();
+        if(!DirectSample(category)) throw OccasionMissing();
         await using var db=await OpenAsync(ct);
         return SampleOffer(await ReadSampleServiceDraftAsync(db,null,draftKey,category,ct),category,petSlot);
     }
@@ -68,7 +69,7 @@ public sealed partial class HostedShopCommerce
     internal async Task<StoreOrder> CheckoutSampleServiceAsync(Guid draftKey,string category,Guid buyer,string subject,
         SampleServiceCheckout input,DateTimeOffset now,DateTimeOffset? petSlot,CancellationToken ct)
     {
-        if(!IndividualSample(category) || input.RequestId==Guid.Empty) throw OccasionMissing();
+        if(!DirectSample(category) || input.RequestId==Guid.Empty) throw OccasionMissing();
         var hash=SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new{operation="SampleServiceCheckout",draftKey,category,input}));
         await using var db=await OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
@@ -114,7 +115,7 @@ public sealed partial class HostedShopCommerce
         var order=await LockOccasionOrderAsync(db,tx,key,null,ct);
         var line=await RequiredOccasionLineAsync(db,tx,order.Id,lineKey,ct);
         var handoff=await ReadSampleHandoffAsync(db,tx,line.OrderItemId,ct);
-        if(!IndividualSample(order.Category) || line.Kind=="Supplement" || line.CurrentWorker!=actor || actor==order.Buyer ||
+        if(!SettlesSampleLines(order.Category) || line.Kind=="Supplement" || line.CurrentWorker!=actor || actor==order.Buyer ||
             handoff is not {ConfirmedAt:not null,WorkKey:null} || now.UtcDateTime.AddMinutes(20)>=order.DueAt ||
             await EventDisputedAsync(db,tx,order.Id,ct))
             throw OccasionConflict("只有已确认交接且尚未作业的本单明细可以加价。");
@@ -130,7 +131,7 @@ public sealed partial class HostedShopCommerce
     private static async Task RequireSampleSupplementCheckoutAsync(NpgsqlConnection db,NpgsqlTransaction tx,
         OccasionQuoteView quote,CancellationToken ct)
     {
-        if(!IndividualSample(quote.Category)) return;
+        if(!DirectSample(quote.Category) && !(quote.Category=="S19" && quote.Lines.Any(line=>line.Kind=="Supplement"))) return;
         var parent=await db.QuerySingleOrDefaultAsync<SampleParentRow>(new CommandDefinition("""
             SELECT b.OrderId,b.OrderItemId,o.ShopOrderKey FROM dbo.OccasionQuote q JOIN dbo.OccasionOrderLine b ON b.OrderItemId=q.ParentItemId
             JOIN dbo.ShopOrder o ON o.Id=b.OrderId WHERE q.QuoteKey=@QuoteKey FOR UPDATE OF o
