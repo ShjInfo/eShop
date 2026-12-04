@@ -27,4 +27,16 @@ Docker Compose 只在 Hyper-V 来宾 `eshop-preprod-wk19` 上运行。交换机�
 
 在同一来宾内准备经核对的模拟发布包。包包含 `release`、`previous`、`migration`、六个服务各自的 `images` 镜像 ID，以及 `templates` 中的定义、审核状态和有序图集。图片包含稳定 UUID、名称、MIME 类型、Base64 内容和 SHA-256。包校验值单独保管。测试更新镜像的 HTTPS `/wk20-release.json` 返回当前模拟发布标识。
 
-将 `sync-release.py` 和 `apply-release.sql` 放在来宾部署目录。使用 `python3 sync-release.py PACK SHA256` 应用已经核对的包。工具核对前置版本、镜像和应用入口，备份平台库，在一个事务内应用本轮支持的增量迁移和模板图集。测试侧草稿、图集、订单和租赁附件指纹在切换前后分别记录。相同发布包可重跑，冲突或 `--inject-failure` 用于验证事务回滚和上一版应用恢复。演练仅覆盖模板定义和素材的模拟正式发布增量。正式源接入、发布审批、模板送审和生成正式版本另行实施。
+将 `sync-release.py` 和 `apply-release.sql` 放在来宾部署目录。使用 `python3 sync-release.py PACK SHA256` 应用已经核对的包。工具核对前置版本、镜像和应用入口，备份平台库，在一个事务内应用本轮支持的增量迁移和模板图集。测试侧草稿、图集、订单和租赁附件指纹在切换前后分别记录。相同发布包可重跑，冲突或 `--inject-failure` 用于验证事务回滚和上一版应用恢复。演练覆盖模板定义和素材的模拟正式发布增量，正式发布源接入待联验。
+
+## WK20 测试模板送审与导入
+
+在本机来宾的独立数据库 `wk20_formal_promotion` 建立模板库结构和 `template-promotion.sql` 中的审批、导入台账。测试侧用平台后台接口把番茄炒蛋送审并冻结版本。将 `template-promotion.py` 和 `import-reviewed-template.sql` 与 `sync-release.py` 放在来宾部署目录。
+
+```bash
+python3 template-promotion.py export 2 g08-reviewed.json
+python3 template-promotion.py approve g08-reviewed.json --reason '同意导入为待发布版本'
+python3 template-promotion.py import g08-reviewed.json
+```
+
+包只装入模板定义、有序示例图及送审审计引用。模拟审批单独登记审批人、说明、包摘要和目标库当前版本。导入在事务内再次校验审批与目标版本，把模板保存为 `Draft`。重复提交同一包返回原导入记录，另一审批包占用同一前置版本时返回冲突。来宾运维账号承担本轮模拟审批，正式审核身份、审批接入和发布流程待联验。
