@@ -1,0 +1,794 @@
+﻿scope,hex,refs,family,hue,light,sat,suggested_token,action,note,files
+client,#155E63,37,teal,184,24,65,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\ViewModels\CatalogItemViewModel.cs; src\ClientApp\ViewModels\CatalogViewModel.Details.cs; src\ClientApp\ViewModels\CatalogViewModel.cs; src\ClientApp\Views\AdminNavigationHost.xaml
+web,#14532D,21,green,144,20,61,primary / primary-hover,map,,src\WebApp\wwwroot\css\app.css; src\WebApp\wwwroot\css\service-cards.css; src\WebApp\wwwroot\css\store.css; src\WebApp\wwwroot\css\street-map-discovery.css
+web,#FFFFFF,19,neutral,0,100,0,surface,map,灰,src\WebApp\wwwroot\css\app.css; src\WebApp\wwwroot\css\card-templates.css; src\WebApp\wwwroot\css\street-map-discovery.css
+client,#34513E,17,green,141,26,22,primary-soft / success,map,,src\ClientApp\Views\FestivalPopup.cs; src\ClientApp\Views\MapDiscoveryControls.cs; src\ClientApp\Views\MapShopDirectory.cs; src\ClientApp\Views\MapShopPreview.xaml
+client,#176C59,16,green,167,26,65,primary-soft / success,map,,src\ClientApp\Views\BasketView.xaml; src\ClientApp\Views\PosMemberCheckoutPage.cs; src\ClientApp\Views\ShopOpeningManagementView.cs; src\ClientApp\Views\ShopPosView.Layout.cs
+web,#1672DF,15,blue,213,48,82,info / focus-ring,review,,src\WebApp\wwwroot\css\card-templates.css; src\WebApp\wwwroot\css\mall-navigation.css; src\WebApp\wwwroot\css\operations-navigation.css; src\WebApp\wwwroot\css\operations.css
+client,#FFFFFF,15,neutral,0,100,0,surface,map,灰,src\ClientApp\Resources\Styles\Colors.xaml; src\ClientApp\ViewModels\SettingsViewModel.cs; src\ClientApp\Views\Development\DetailScopeAcceptance.cs; src\ClientApp\Views\ShopBackupView.cs
+client,#245B50,13,green,168,25,43,primary-soft / success,map,,src\ClientApp\Views\LedgerPhotoCropPage.cs; src\ClientApp\Views\LedgerStatisticsPage.Charts.cs; src\ClientApp\Views\LedgerStatisticsPage.cs; src\ClientApp\Views\PersonalLedgerPage.Layout.cs
+client,#176C5F,12,green,171,26,65,primary-soft / success,map,,src\ClientApp\Views\LedgerChartView.cs; src\ClientApp\Views\LedgerPhotoCropPage.cs; src\ClientApp\Views\LedgerPrivacyGate.cs; src\ClientApp\Views\PersonalLedgerPage.Ai.cs
+web,#243A2E,12,green,147,18,23,primary / primary-hover,map,,src\WebApp\wwwroot\css\card-templates.css; src\WebApp\wwwroot\css\shop-design.css; src\WebApp\wwwroot\css\street-map.css; src\WebApp\wwwroot\css\workspace.css
+client,#6B7280,12,neutral,220,46,9,muted,map,灰,src\ClientApp\Resources\Styles\Colors.xaml; src\ClientApp\Views\CatalogItemView.xaml; src\ClientApp\Views\Development\CatalogPreviewPage.cs; src\ClientApp\Views\MessagePreviewPage.cs
+client,#EDF4F1,12,green,154,94,24,primary-tint / success-tint,map,,src\ClientApp\Views\LedgerPhotoCropPage.cs; src\ClientApp\Views\LedgerStatisticsPage.Charts.cs; src\ClientApp\Views\LedgerStatisticsPage.cs; src\ClientApp\Views\PersonalLedgerPage.Ai.cs
+web,#155E63,11,teal,184,24,65,primary（旧青绿，退休）,retire,旧青绿,src\WebApp\wwwroot\css\product-detail.css; src\WebApp\wwwroot\css\shop-design.css; src\WebApp\wwwroot\css\workspace.css
+client,#CBD5E1,11,neutral,213,84,27,line-strong·冷,map,冷灰(slate),src\ClientApp\Views\AiQuestionComposer.cs; src\ClientApp\Views\ShopAccountingPage.cs; src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs; src\ClientApp\Views\ShopInventoryOpeningView.Finance.cs
+client,#26332B,10,green,143,17,15,primary / primary-hover,map,,src\ClientApp\Views\BasketView.xaml; src\ClientApp\Views\MyOrdersView.xaml; src\ClientApp\Views\ShopPosView.Pickup.cs; src\ClientApp\Views\ShopPosView.cs
+client,#26834A,9,green,143,33,55,primary-soft / success,map,,src\ClientApp\Views\MyOrdersView.xaml; src\ClientApp\Views\ShopWorkspaceView.xaml; src\ClientApp\Views\StoreCheckoutView.xaml; src\ClientApp\Views\TaskCouponManagementPage.cs
+web,#DCE6DF,9,green,138,88,17,primary-tint / success-tint,map,,src\WebApp\Components\Pages\Workspace\BusinessMaintenance.razor; src\WebApp\wwwroot\css\contact-manager.css; src\WebApp\wwwroot\css\operations-navigation.css; src\WebApp\wwwroot\css\operations.css
+web,#DFE7E3,9,green,150,89,14,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\card-templates.css; src\WebApp\wwwroot\css\street-map-discovery.css; src\WebApp\wwwroot\css\street-map.css; src\WebApp\wwwroot\css\workspace.css
+web,#EDF3EF,9,green,140,94,20,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\operations-navigation.css; src\WebApp\wwwroot\css\shop-design.css; src\WebApp\wwwroot\css\street-map.css
+client,#334155,8,neutral,215,27,25,ink-2·冷,map,冷灰(slate),src\ClientApp\Views\ShopAccountingPage.cs; src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs; src\ClientApp\Views\ShopOpeningManagementView.cs; src\ClientApp\Views\ShopPosView.Layout.cs
+client,#64748B,8,neutral,215,47,16,muted·冷,map,冷灰(slate),src\ClientApp\Views\ShopAccountingPage.cs; src\ClientApp\Views\ShopFinanceVouchersView.Corrections.cs; src\ClientApp\Views\ShopInventoryOpeningView.Ai.cs; src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs
+web,#B9CDC0,8,green,141,76,17,line-soft,review,,src\WebApp\wwwroot\css\operations.css; src\WebApp\wwwroot\css\voucher-entry.css
+client,#E2E8F0,8,neutral,214,91,32,line·冷,map,冷灰(slate),src\ClientApp\Views\AiGuidancePresentation.cs; src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs; src\ClientApp\Views\ShopInventoryOpeningView.Scan.cs; src\ClientApp\Views\ShopInventoryOpeningView.Wizard.cs
+client,#1E293B,7,neutral,217,17,33,ink·冷,map,冷灰(slate),src\ClientApp\Views\AiQuestionComposer.cs; src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs; src\ClientApp\Views\ShopOpeningManagementView.cs; src\ClientApp\Views\ShopPosView.Layout.cs
+client,#475569,7,neutral,215,35,19,ink-2·冷,map,冷灰(slate),src\ClientApp\Views\AccountDevicesView.cs; src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs; src\ClientApp\Views\ShopInventoryOpeningView.Finance.cs; src\ClientApp\Views\ShopOpeningManagementView.cs
+client,#CCCCCC,7,neutral,0,80,0,line-strong,map,灰,src\ClientApp\AppShell.xaml; src\ClientApp\Resources\Styles\Colors.xaml; src\ClientApp\Views\CatalogView.xaml; src\ClientApp\Views\FiltersView.xaml
+client,#00857D,6,teal,176,26,100,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Resources\Styles\Colors.xaml; src\ClientApp\Views\ShopAgreementSignatureView.cs; src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+client,#0E6B5C,6,green,170,24,77,primary / primary-hover,map,,src\ClientApp\Views\MessagePreviewPage.cs; src\ClientApp\Views\PrivateContactPage.cs
+client,#14532D,6,green,144,20,61,primary / primary-hover,map,,src\ClientApp\App.xaml.cs; src\ClientApp\Views\CatalogView.WindowsShop.cs; src\ClientApp\Views\MapDiscoveryControls.cs; src\ClientApp\Views\MapShopPreview.xaml
+web,#34513E,6,green,141,26,22,primary-soft / success,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+client,#92D7D4,6,teal,177,71,46,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Views\CatalogView.xaml
+web,#C7D8CE,6,green,145,81,18,line-soft,review,,src\WebApp\wwwroot\css\operations.css; src\WebApp\wwwroot\css\voucher-entry.css
+client,#E1251B,6,red,3,49,79,accent（朱砂）,review,,src\ClientApp\Views\CatalogItemView.xaml; src\ClientApp\Views\Templates\ProductTemplate.xaml; src\ClientApp\Views\Templates\ProductTemplate.xaml.cs
+web,#EFF6F2,6,green,146,95,28,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\platform-finance.css
+client,#F8FAFC,6,neutral,210,98,40,surface-2·冷,map,冷灰(slate),src\ClientApp\Views\ShopAccountingPage.cs; src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs; src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs; src\ClientApp\Views\ShopInventoryOpeningView.Wizard.cs
+web,#FAFBF1,6,lime,66,96,56,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#0E6B5C,5,green,170,24,77,primary / primary-hover,map,,src\WebApp\wwwroot\css\workspace.css
+client,#15563C,5,green,156,21,61,primary / primary-hover,map,,src\ClientApp\Views\ContactDirectoryPage.cs; src\ClientApp\Views\MessagePreviewPage.cs; src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+client,#26332C,5,green,148,17,15,primary / primary-hover,map,,src\ClientApp\Views\AdminNavigationHost.xaml; src\ClientApp\Views\ProfileConsumptionCalendarView.cs; src\ClientApp\Views\ProfileLifeTipsView.cs; src\ClientApp\Views\ProfileNavigationHost.cs
+client,#660000,5,red,0,20,100,danger,map,,src\ClientApp\Resources\Styles\Colors.xaml; src\ClientApp\Views\FiltersView.xaml; src\ClientApp\Views\Help\HelpSheet.cs; src\ClientApp\Views\ShopPosView.Layout.cs
+web,#DCE8E0,5,green,140,89,21,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\workspace.css
+client,#DFE7E2,5,green,142,89,14,primary-tint / success-tint,map,,src\ClientApp\Views\BasketView.xaml; src\ClientApp\Views\PosMemberCheckoutPage.cs; src\ClientApp\Views\StoreCheckoutView.xaml
+web,#F8FAF9,5,green,150,98,17,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\operations-navigation.css
+web,#183B25,4,green,142,16,42,primary / primary-hover,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+client,#183D28,4,green,146,17,44,primary / primary-hover,map,,src\ClientApp\Views\MyOrdersView.xaml; src\ClientApp\Views\ShopWorkspaceView.xaml; src\ClientApp\Views\StoreCheckoutView.xaml; src\ClientApp\Views\TaskCouponManagementPage.cs
+web,#183F2B,4,green,149,17,45,primary / primary-hover,map,,src\WebApp\wwwroot\css\mall-navigation.css; src\WebApp\wwwroot\css\street-map-discovery.css
+client,#222222,4,neutral,0,13,0,ink,map,灰,src\ClientApp\Resources\Styles\Colors.xaml
+client,#22272B,4,neutral,207,15,12,ink,map,灰,src\ClientApp\Views\MessagePreviewPage.cs
+web,#22272B,4,neutral,207,15,12,ink,map,灰,src\WebApp\wwwroot\css\workspace.css
+web,#243B32,4,green,157,19,24,primary / primary-hover,map,,src\WebApp\wwwroot\css\operations.css; src\WebApp\wwwroot\css\voucher-entry.css
+web,#253D31,4,green,150,19,24,primary / primary-hover,map,,src\WebApp\wwwroot\css\operations-navigation.css
+web,#253D36,4,green,162,19,24,primary / primary-hover,map,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#26523B,4,green,149,24,37,primary / primary-hover,map,,src\WebApp\wwwroot\css\operations-navigation.css
+client,#314D3D,4,green,146,25,22,primary-soft / success,map,,src\ClientApp\Views\AdminNavigationHost.xaml; src\ClientApp\Views\ProfileConsumptionCalendarView.cs; src\ClientApp\Views\ProfileNavigationHost.cs
+web,#5F7267,4,neutral,145,41,9,ink-2,map,灰,src\WebApp\wwwroot\css\voucher-entry.css
+web,#607269,4,neutral,150,41,9,ink-2,map,灰,src\WebApp\wwwroot\css\product-detail.css; src\WebApp\wwwroot\css\store.css
+client,#687C6E,4,neutral,138,45,9,muted,map,灰,src\ClientApp\Views\StreetMapPopups.cs
+client,#697A70,4,neutral,145,45,7,muted,map,灰,src\ClientApp\Views\CatalogView.WindowsShop.cs; src\ClientApp\Views\MapShopDirectory.cs
+web,#748279,4,neutral,141,48,6,muted,map,灰,src\WebApp\wwwroot\css\letter-compose.css
+client,#770000,4,red,0,23,100,danger,map,,src\ClientApp\Views\OpeningAiDialog.cs; src\ClientApp\Views\ShopInventoryOpeningView.Documents.cs; src\ClientApp\Views\ShopPosView.Pickup.cs; src\ClientApp\Views\VoucherCorrectionAiDialog.cs
+web,#7B8A80,4,neutral,140,51,6,muted,map,灰,src\WebApp\wwwroot\css\voucher-entry.css
+client,#A0B4A7,4,neutral,141,67,12,muted,map,灰,src\ClientApp\Views\AdminNavigationHost.xaml; src\ClientApp\Views\ProfileNavigationHost.cs
+web,#A8BDB0,4,green,143,70,14,line-soft,review,,src\WebApp\wwwroot\css\shop-design.css; src\WebApp\wwwroot\css\street-map.css
+client,#B45309,4,amber,26,37,90,warning,map,,src\ClientApp\Resources\Styles\Colors.xaml; src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs; src\ClientApp\Views\ShopInventoryOpeningView.Finance.cs; src\ClientApp\Views\ShopInventoryOpeningView.Wizard.cs
+client,#B52536,4,red,353,43,66,danger,map,,src\ClientApp\Views\CatalogItemView.xaml; src\ClientApp\Views\Development\PromotionDemoPage.cs
+client,#BBC8C0,4,neutral,143,76,11,line-strong,map,灰,src\ClientApp\Views\Templates\ProductTemplate.xaml
+client,#D1D5DB,4,neutral,216,84,12,line-strong·冷,map,冷灰(slate),src\ClientApp\Resources\Styles\Colors.xaml; src\ClientApp\Views\CatalogItemView.xaml; src\ClientApp\Views\ShopApplicationResultView.xaml; src\ClientApp\Views\Templates\ProductTemplate.xaml
+web,#D9E6DF,4,green,148,88,21,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\shop-chat.css
+web,#DBE4E0,4,green,153,88,14,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\platform-finance.css
+client,#DCE9E2,4,green,148,89,23,primary-tint / success-tint,map,,src\ClientApp\Views\AdminNavigationHost.xaml; src\ClientApp\Views\ProfileConsumptionCalendarView.cs; src\ClientApp\Views\ProfileNavigationHost.cs
+client,#E0E8E3,4,green,142,89,15,primary-tint / success-tint,map,,src\ClientApp\Views\ShopBackupView.cs
+web,#E1E8E3,4,green,137,90,13,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\letter-compose.css; src\WebApp\wwwroot\css\product-detail.css
+client,#E5E7EB,4,neutral,220,91,13,line·冷,map,冷灰(slate),src\ClientApp\Views\CatalogItemView.xaml; src\ClientApp\Views\Development\PromotionDemoPage.cs; src\ClientApp\Views\ShopApplicationResultView.xaml
+client,#EFF6FF,4,blue,214,97,100,info-tint,review,,src\ClientApp\Views\AiGuidancePresentation.cs; src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs; src\ClientApp\Views\ShopInventoryOpeningView.Finance.cs; src\ClientApp\Views\ShopInventoryOpeningView.Wizard.cs
+web,#F0F7F2,4,green,137,95,30,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\contact-manager.css; src\WebApp\wwwroot\css\pos-workspace.css; src\WebApp\wwwroot\css\weather-settings.css
+client,#F2F2F2,4,neutral,0,95,0,surface-2,map,灰,src\ClientApp\Views\CatalogView.xaml
+web,#F6F9F7,4,green,140,97,20,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\pos-workspace.css; src\WebApp\wwwroot\css\voucher-entry.css; src\WebApp\wwwroot\css\workspace.css
+web,#145B3C,3,green,154,22,64,primary / primary-hover,map,,src\WebApp\wwwroot\css\operations-navigation.css
+client,#166048,3,green,161,23,63,primary / primary-hover,map,,src\ClientApp\Views\AdminNavigationHost.xaml; src\ClientApp\Views\ProfileNavigationHost.cs
+client,#172B3A,3,neutral,206,16,43,ink·冷,map,冷灰(slate),src\ClientApp\Views\ShopAdminHeaderView.cs; src\ClientApp\Views\ShopBrandView.cs; src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs
+client,#176447,3,green,157,24,63,primary-soft / success,map,,src\ClientApp\Views\AdminNavigationHost.xaml; src\ClientApp\Views\ProfileNavigationHost.cs
+client,#17664D,3,green,161,25,63,primary-soft / success,map,,src\ClientApp\Views\ShopBackupView.cs
+web,#1F2D25,3,green,146,15,18,primary / primary-hover,map,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#202020,3,neutral,0,13,0,ink,map,灰,src\ClientApp\Views\FiltersView.xaml; src\ClientApp\Views\RegionPickerPage.xaml; src\ClientApp\Views\ShopPosView.cs
+web,#234B3C,3,green,158,22,36,primary / primary-hover,map,,src\WebApp\wwwroot\css\operations.css; src\WebApp\wwwroot\css\voucher-entry.css
+web,#244936,3,green,149,21,34,primary / primary-hover,map,,src\WebApp\wwwroot\css\workspace.css
+web,#245940,3,green,152,25,42,primary-soft / success,map,,src\WebApp\wwwroot\css\voucher-entry.css
+web,#24754C,3,green,150,30,53,primary-soft / success,map,,src\WebApp\wwwroot\css\store.css; src\WebApp\wwwroot\css\street-map-discovery.css; src\WebApp\wwwroot\css\weather-settings.css
+client,#344840,3,green,156,24,16,primary-soft / success,map,,src\ClientApp\Views\AdminNavigationHost.xaml; src\ClientApp\Views\ProfileNavigationHost.cs
+client,#438B68,3,green,151,40,35,success / muted,review,,src\ClientApp\Views\ShopBackupView.cs
+client,#486052,3,green,145,33,14,primary-soft / success,map,,src\ClientApp\Views\BasketView.xaml; src\ClientApp\Views\StoreCheckoutView.xaml
+client,#4B5563,3,neutral,215,34,14,ink-2·冷,map,冷灰(slate),src\ClientApp\Views\CatalogItemView.xaml; src\ClientApp\Views\ShopApplicationResultView.xaml
+client,#506359,3,neutral,148,35,11,ink-2,map,灰,src\ClientApp\Views\MapDiscoveryControls.cs
+web,#526458,3,neutral,140,36,10,ink-2,map,灰,src\WebApp\wwwroot\css\card-templates.css; src\WebApp\wwwroot\css\shop-design.css; src\WebApp\wwwroot\css\street-map-discovery.css
+web,#52665C,3,neutral,150,36,11,ink-2,map,灰,src\WebApp\wwwroot\css\workspace.css
+web,#56616C,3,neutral,210,38,11,ink-2,map,灰,src\WebApp\wwwroot\css\service-cards.css; src\WebApp\wwwroot\css\street-map.css
+web,#586660,3,neutral,154,37,7,ink-2,map,灰,src\WebApp\wwwroot\css\workspace.css
+client,#65726B,3,neutral,148,42,6,muted,map,灰,src\ClientApp\Views\PosMemberCheckoutPage.cs
+web,#65756C,3,neutral,146,43,7,muted,map,灰,src\WebApp\wwwroot\css\workspace.css
+web,#6A7E74,3,neutral,150,45,9,muted,map,灰,src\WebApp\wwwroot\css\pos-workspace.css
+web,#6B7280,3,neutral,220,46,9,muted,map,灰,src\WebApp\wwwroot\css\product-detail.css; src\WebApp\wwwroot\css\workspace.css
+client,#75877D,3,neutral,147,49,7,muted,map,灰,src\ClientApp\Views\AdminNavigationHost.xaml; src\ClientApp\Views\ProfileNavigationHost.cs
+client,#839188,3,neutral,141,54,6,muted,map,灰,src\ClientApp\Views\AdminNavigationHost.xaml; src\ClientApp\Views\ProfileNavigationHost.cs
+client,#888888,3,neutral,0,53,0,muted,map,灰,src\ClientApp\Views\CatalogItemView.xaml; src\ClientApp\Views\Templates\ProductTemplate.xaml
+client,#8BA695,3,green,142,60,13,success / muted,review,,src\ClientApp\Views\ShopWorkspaceView.xaml; src\ClientApp\Views\StoreCheckoutView.xaml
+client,#91D3AB,3,green,144,70,43,line-soft,review,,src\ClientApp\Views\ContactDirectoryPage.cs; src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+web,#A1281C,3,red,5,37,70,danger,map,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#ABE0BA,3,green,137,77,46,line-soft,review,,src\ClientApp\Views\AdminNavigationHost.xaml; src\ClientApp\Views\ProfileNavigationHost.cs
+client,#B3261E,3,red,3,41,71,danger,map,,src\ClientApp\Resources\Styles\Colors.xaml; src\ClientApp\Views\CatalogView.xaml; src\ClientApp\Views\ShopApplicationReviewView.xaml
+client,#B42318,3,red,4,40,76,danger,map,,src\ClientApp\Views\ProductEditorView.xaml; src\ClientApp\Views\ProductManagementView.xaml; src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+web,#BDCFC4,3,green,143,78,16,line-soft,review,,src\WebApp\wwwroot\css\shop-design.css; src\WebApp\wwwroot\css\street-map-discovery.css
+web,#C5D7CB,3,green,140,81,18,line-soft,review,,src\WebApp\wwwroot\css\operations-navigation.css
+client,#C9C3B4,3,amber,43,75,16,warning-tint,map,,src\ClientApp\Views\MessagePreviewPage.cs
+web,#C9C3B4,3,amber,43,75,16,warning-tint,map,,src\WebApp\wwwroot\css\workspace.css
+web,#CBDACF,3,green,136,83,17,line-soft,review,,src\WebApp\wwwroot\css\platform-finance.css
+web,#CCD9D0,3,green,138,83,15,line-soft,review,,src\WebApp\wwwroot\css\street-map-discovery.css
+client,#CDD9D2,3,green,145,83,14,line-soft,review,,src\ClientApp\Views\MapShopDirectory.cs; src\ClientApp\Views\MapShopPreview.xaml
+web,#D7E3DB,3,green,140,87,18,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css; src\WebApp\wwwroot\css\voucher-entry.css
+client,#DCE5E1,3,green,153,88,15,primary-tint / success-tint,map,,src\ClientApp\Views\ShopFinanceVouchersView.QueryLayout.cs; src\ClientApp\Views\ShopFinancialServicesView.cs
+client,#DCE5E4,3,green,173,88,15,primary-tint / success-tint,map,,src\ClientApp\Views\AccountDevicesView.cs; src\ClientApp\Views\ShopOpeningManagementView.cs
+client,#DCE8E0,3,green,140,89,21,primary-tint / success-tint,map,,src\ClientApp\Views\ProfileConsumptionCalendarView.cs; src\ClientApp\Views\ProfileLifeTipsView.cs
+client,#DCE8E3,3,green,155,89,21,primary-tint / success-tint,map,,src\ClientApp\Views\LedgerStatisticsPage.cs; src\ClientApp\Views\PersonalLedgerPage.Layout.cs; src\ClientApp\Views\ShopInventoryOpeningView.Scan.cs
+web,#E0E8E3,3,green,142,89,15,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\operations-navigation.css; src\WebApp\wwwroot\css\store.css
+client,#E3DFD4,3,amber,44,86,21,warning-tint,map,,src\ClientApp\Views\MessagePreviewPage.cs
+web,#E3DFD4,3,amber,44,86,21,warning-tint,map,,src\WebApp\wwwroot\css\workspace.css
+client,#E7E7E7,3,neutral,0,91,0,line,map,灰,src\ClientApp\AppShell.xaml; src\ClientApp\Resources\Styles\Colors.xaml
+web,#EAF4EE,3,green,144,94,31,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\workspace.css
+client,#EEE1C6,3,amber,40,85,54,warning-tint,map,,src\ClientApp\Views\ShopInventoryOpeningView.Bridge.cs; src\ClientApp\Views\ShopInventoryOpeningView.Scan.cs
+web,#EEF5F1,3,green,146,95,26,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\voucher-entry.css
+web,#F3F6F4,3,green,140,96,14,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\store.css
+client,#F3F8F4,3,green,132,96,26,primary-tint / success-tint,map,,src\ClientApp\Views\MapShopPreview.xaml; src\ClientApp\Views\ProfileConsumptionCalendarView.cs; src\ClientApp\Views\ProfileLifeTipsView.cs
+client,#F4F7F5,3,green,140,96,16,primary-tint / success-tint,map,,src\ClientApp\Views\CustomerCartView.cs; src\ClientApp\Views\ShopBackupView.cs; src\ClientApp\Views\ShopPosView.Mobile.cs
+web,#F4F7F5,3,green,140,96,16,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\pos-workspace.css; src\WebApp\wwwroot\css\store.css
+client,#F4F7F6,3,green,160,96,16,primary-tint / success-tint,map,,src\ClientApp\Views\BasketView.xaml; src\ClientApp\Views\PosMemberCheckoutPage.cs; src\ClientApp\Views\StoreCheckoutView.xaml
+client,#F59E0B,3,amber,38,50,92,warning,map,,src\ClientApp\Views\ShopAccountingPage.cs; src\ClientApp\Views\ShopFinanceVouchersView.Corrections.cs; src\ClientApp\Views\ShopInventoryOpeningView.Finance.cs
+client,#FF9EAB,3,red,352,81,100,danger-tint,map,,src\ClientApp\Views\Templates\ProductTemplate.xaml
+client,#FFFBEB,3,amber,48,96,100,warning-tint,map,,src\ClientApp\Views\ShopAccountingPage.cs; src\ClientApp\Views\ShopFinanceVouchersView.Corrections.cs; src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+client,#FFFCF5,3,amber,42,98,100,warning-tint,map,,src\ClientApp\Views\ShopInventoryOpeningView.Bridge.cs; src\ClientApp\Views\ShopInventoryOpeningView.Scan.cs
+web,#075943,2,green,164,19,85,primary / primary-hover,map,,src\WebApp\wwwroot\css\about.css; src\WebApp\wwwroot\css\workspace.css
+client,#111827,2,neutral,221,11,39,ink·冷,keep (print),冷灰(slate),src\ClientApp\Views\InventoryPrintPanel.cs; src\ClientApp\Views\PosReceiptPreviewView.cs
+web,#112B25,2,green,166,12,43,primary / primary-hover,map,,src\WebApp\wwwroot\css\about.css
+client,#133725,2,green,150,15,49,primary / primary-hover,map,,src\ClientApp\Views\ContactDirectoryPage.cs; src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+web,#14653E,2,green,151,24,67,primary / primary-hover,map,,src\WebApp\wwwroot\css\mall-navigation.css
+client,#15803D,2,green,142,29,72,primary-soft / success,map,,src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs; src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs
+web,#163D29,2,green,149,16,47,primary / primary-hover,map,,src\WebApp\wwwroot\css\shop-design.css; src\WebApp\wwwroot\css\street-map.css
+client,#167451,2,green,158,27,68,primary-soft / success,map,,src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs; src\ClientApp\Views\ShopInventoryOpeningView.Wizard.cs
+web,#16834F,2,green,151,30,71,primary-soft / success,map,,src\WebApp\wwwroot\css\operations-navigation.css
+client,#17202A,2,neutral,212,13,29,ink·冷,map,冷灰(slate),src\ClientApp\Views\CatalogItemView.xaml
+client,#17212E,2,neutral,214,14,33,ink·冷,map,冷灰(slate),src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs
+web,#172922,2,green,157,13,28,primary / primary-hover,keep (print),,src\WebApp\wwwroot\css\inventory-print.css
+client,#172D4D,2,blue,216,20,54,info / focus-ring,review,,src\ClientApp\Views\AiGuidancePresentation.cs; src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs
+web,#173824,2,green,144,15,42,primary / primary-hover,map,,src\WebApp\wwwroot\css\card-templates.css; src\WebApp\wwwroot\css\street-map-discovery.css
+web,#176344,2,green,156,24,62,primary / primary-hover,map,,src\WebApp\wwwroot\css\letter-compose.css
+client,#176549,2,green,158,24,63,primary-soft / success,map,,src\ClientApp\Views\CatalogView.WindowsShop.cs; src\ClientApp\Views\CatalogView.xaml
+web,#176C59,2,green,167,26,65,primary-soft / success,map,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#18221E,2,green,156,11,17,primary / primary-hover,map,,src\ClientApp\Views\BasketView.xaml; src\ClientApp\Views\StoreCheckoutView.xaml
+web,#183D2C,2,green,152,17,44,primary / primary-hover,map,,src\WebApp\wwwroot\css\mall-navigation.css
+client,#19332C,2,green,164,15,34,primary / primary-hover,map,,src\ClientApp\Views\PersonalLedgerPage.Layout.cs; src\ClientApp\Views\PersonalLedgerPage.cs
+client,#1D2922,2,green,145,14,17,primary / primary-hover,map,,src\ClientApp\Views\MapShopPreview.xaml
+web,#1E4032,2,green,155,18,36,primary / primary-hover,map,,src\WebApp\wwwroot\css\workspace.css
+client,#202825,2,neutral,158,14,11,ink,map,灰,src\ClientApp\Views\AdminNavigationHost.xaml; src\ClientApp\Views\ProfileNavigationHost.cs
+web,#203C2C,2,green,146,18,30,primary / primary-hover,map,,src\WebApp\wwwroot\css\mall-navigation.css; src\WebApp\wwwroot\css\street-map-discovery.css
+client,#204737,2,green,155,20,38,primary / primary-hover,map,,src\ClientApp\Views\ContactDirectoryPage.cs; src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+web,#22352B,2,green,148,17,22,primary / primary-hover,map,,src\WebApp\wwwroot\css\store.css
+client,#233D32,2,green,155,19,27,primary / primary-hover,map,,src\ClientApp\Views\ShopBackupView.cs
+client,#23405A,2,neutral,208,25,44,ink-2·冷,map,冷灰(slate),src\ClientApp\Views\ShopProductMetadataView.xaml; src\ClientApp\Views\ShopWorkspaceView.xaml
+web,#243E30,2,green,148,19,27,primary / primary-hover,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+client,#245848,2,green,162,24,42,primary-soft / success,map,,src\ClientApp\Views\ShopPosView.Layout.cs; src\ClientApp\Views\ShopPosView.Mobile.cs
+client,#253141,2,neutral,214,20,27,ink-2·冷,map,冷灰(slate),src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs
+web,#276746,2,green,149,28,45,primary-soft / success,map,,src\WebApp\wwwroot\css\mall-navigation.css; src\WebApp\wwwroot\css\store.css
+client,#293A32,2,green,152,19,17,primary / primary-hover,map,,src\ClientApp\Views\ContactDirectoryPage.cs; src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+client,#29965A,2,green,147,37,57,success / muted,review,,src\ClientApp\Views\CatalogItemView.xaml; src\ClientApp\Views\Templates\ProductTemplate.xaml
+client,#29978A,2,green,173,38,57,success / muted,review,,src\ClientApp\Views\AiQuestionComposer.cs
+web,#345443,2,green,148,27,24,primary-soft / success,map,,src\WebApp\wwwroot\css\operations-navigation.css
+web,#405348,2,green,145,29,13,primary-soft / success,map,,src\WebApp\wwwroot\css\card-templates.css; src\WebApp\wwwroot\css\shop-design.css
+client,#40544A,2,green,150,29,14,primary-soft / success,map,,src\ClientApp\Views\ProfileConsumptionCalendarView.cs; src\ClientApp\Views\ProfileLifeTipsView.cs
+web,#425448,2,neutral,140,29,12,ink-2,map,灰,src\WebApp\wwwroot\css\street-map.css
+web,#4338CA,2,blue,245,51,58,info / focus-ring,review,,src\WebApp\wwwroot\css\street-map.css
+web,#4B5F54,2,neutral,147,33,12,ink-2,map,灰,src\WebApp\wwwroot\css\voucher-entry.css
+web,#52685B,2,neutral,145,36,12,ink-2,map,灰,src\WebApp\wwwroot\css\operations-navigation.css
+web,#52685E,2,neutral,153,36,12,ink-2,map,灰,src\WebApp\wwwroot\css\voucher-entry.css
+client,#53706A,2,green,168,38,15,success / muted,review,,src\ClientApp\Views\CatalogItemView.xaml; src\ClientApp\Views\Development\PromotionDemoPage.cs
+client,#54675D,2,neutral,148,37,10,ink-2,map,灰,src\ClientApp\Views\AdminNavigationHost.xaml
+web,#548167,2,green,145,42,21,success / muted,review,,src\WebApp\wwwroot\css\workspace.css
+client,#566860,2,neutral,153,37,9,ink-2,map,灰,src\ClientApp\Views\MapShopPreview.xaml
+client,#567264,2,green,150,39,14,success / muted,review,,src\ClientApp\Views\ContactDirectoryPage.cs; src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+web,#596C60,2,neutral,142,39,10,ink-2,map,灰,src\WebApp\wwwroot\css\service-cards.css
+client,#607269,2,neutral,150,41,9,ink-2,map,灰,src\ClientApp\Views\CustomerCartView.cs
+client,#647269,2,neutral,141,42,7,ink-2,map,灰,src\ClientApp\Views\PrivateContactPage.cs
+web,#65756A,2,neutral,139,43,7,muted,map,灰,src\WebApp\wwwroot\css\shop-chat.css
+client,#667D6F,2,neutral,143,45,10,muted,map,灰,src\ClientApp\Views\ProfileConsumptionCalendarView.cs
+web,#737C84,2,neutral,208,48,7,muted,map,灰,src\WebApp\wwwroot\css\workspace.css
+client,#748279,2,neutral,141,48,6,muted,map,灰,src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+web,#75867C,2,neutral,145,49,7,muted,map,灰,src\WebApp\wwwroot\css\operations-navigation.css
+client,#777777,2,neutral,0,47,0,muted,map,灰,src\ClientApp\Views\Templates\ProductTemplate.xaml
+client,#946018,2,amber,35,34,72,warning,map,,src\ClientApp\Views\ShopBackupView.cs
+client,#94A3B8,2,neutral,215,65,20,muted·冷,map,冷灰(slate),src\ClientApp\Views\ShopAccountingPage.cs; src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs
+client,#9AA1A8,2,neutral,210,63,7,muted,map,灰,src\ClientApp\Views\MessagePreviewPage.cs
+client,#9CA3AF,2,neutral,218,65,11,muted,map,灰,src\ClientApp\Resources\Styles\Colors.xaml; src\ClientApp\Views\CatalogItemView.xaml
+web,#9F2D37,2,red,355,40,56,danger,map,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#A3CBB0,2,green,140,72,28,line-soft,review,,src\ClientApp\Views\Templates\ProductTemplate.xaml; src\ClientApp\Views\Templates\ProductTemplate.xaml.cs
+client,#B1DBBF,2,green,140,78,37,line-soft,review,,src\ClientApp\Views\AdminNavigationHost.xaml
+web,#B9C9C0,2,green,146,76,13,line-soft,review,,src\WebApp\wwwroot\css\store.css; src\WebApp\wwwroot\css\street-map.css
+web,#BD3C21,2,red,10,44,70,danger,map,,src\WebApp\wwwroot\css\street-map.css
+client,#BFDBFE,2,blue,213,87,97,info-tint,review,,src\ClientApp\Views\ShopInventoryOpeningView.Finance.cs; src\ClientApp\Views\ShopInventoryOpeningView.Wizard.cs
+client,#C1D1C7,2,green,143,79,15,line-soft,review,,src\ClientApp\Views\AdminNavigationHost.xaml
+web,#C1D8CA,2,green,143,80,23,line-soft,review,,src\WebApp\wwwroot\css\operations.css; src\WebApp\wwwroot\css\pos-workspace.css
+web,#C7D9CE,2,green,143,82,19,line-soft,review,,src\WebApp\wwwroot\css\contact-manager.css
+client,#CCD9D0,2,green,138,83,15,line-soft,review,,src\ClientApp\Views\MapDiscoveryControls.cs
+client,#CCDCD3,2,green,146,83,19,line-soft,review,,src\ClientApp\Views\ContactDirectoryPage.cs; src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+client,#CCFFFF,2,teal,180,90,100,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Views\MapShopPreview.xaml
+web,#D7E4DC,2,green,143,87,19,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\shop-design.css
+client,#D99A1A,2,amber,40,48,79,warning,map,,src\ClientApp\Views\CatalogItemView.xaml; src\ClientApp\Views\Templates\ProductTemplate.xaml
+web,#D9E4DC,2,green,136,87,17,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#DAE5DE,2,green,142,88,17,primary-tint / success-tint,map,,src\ClientApp\Views\CustomerCartView.cs
+web,#DAE6DD,2,green,135,88,19,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#DFEEE5,2,green,144,90,31,primary-tint / success-tint,map,,src\ClientApp\Views\AdminNavigationHost.xaml; src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+web,#E0EEE6,2,green,146,91,29,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\operations-navigation.css
+web,#E2E9E5,2,green,146,90,14,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\operations-navigation.css
+client,#E2F2EC,2,green,158,92,38,primary-tint / success-tint,map,,src\ClientApp\Views\MessagePreviewPage.cs; src\ClientApp\Views\PrivateContactPage.cs
+web,#E2F2EC,2,green,158,92,38,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\workspace.css
+web,#E3ECE5,2,green,133,91,19,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\product-detail.css; src\WebApp\wwwroot\css\street-map-discovery.css
+client,#E3F0E9,2,green,148,92,30,primary-tint / success-tint,map,,src\ClientApp\Views\AdminNavigationHost.xaml; src\ClientApp\Views\ProfileNavigationHost.cs
+client,#E3F3EA,2,green,146,92,40,primary-tint / success-tint,map,,src\ClientApp\Views\ContactDirectoryPage.cs; src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+client,#E4EAE8,2,green,160,91,12,primary-tint / success-tint,map,,src\ClientApp\Views\AdminNavigationHost.xaml; src\ClientApp\Views\ProfileNavigationHost.cs
+client,#E4F5EB,2,green,145,93,46,primary-tint / success-tint,map,,src\ClientApp\Views\CatalogView.WindowsShop.cs; src\ClientApp\Views\CatalogView.xaml
+web,#E5E7EB,2,neutral,220,91,13,line·冷,map,冷灰(slate),src\WebApp\wwwroot\css\product-detail.css
+web,#E5ECE7,2,green,137,91,16,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\pos-workspace.css; src\WebApp\wwwroot\css\store.css
+web,#E8ECEB,2,neutral,165,92,10,line,map,灰,src\WebApp\wwwroot\css\product-detail.css
+web,#E8EDE9,2,green,132,92,12,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\service-cards.css
+client,#E8F2FF,2,blue,214,95,100,info-tint,review,,src\ClientApp\Views\ShopProductMetadataView.xaml; src\ClientApp\Views\ShopWorkspaceView.xaml
+client,#E8F5EC,2,green,138,94,39,primary-tint / success-tint,map,,src\ClientApp\Views\Templates\ProductTemplate.xaml; src\ClientApp\Views\Templates\ProductTemplate.xaml.cs
+web,#ECD5AE,2,amber,38,80,62,warning-tint,map,,src\WebApp\wwwroot\css\voucher-entry.css; src\WebApp\wwwroot\css\workspace.css
+web,#EDF0EE,2,neutral,140,94,9,line,map,灰,src\WebApp\wwwroot\css\shop-design.css
+web,#EDF1EF,2,green,150,94,12,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\workspace.css
+web,#EDF4EB,2,green,107,94,29,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\about.css
+web,#EDF4EF,2,green,137,94,24,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\store.css; src\WebApp\wwwroot\css\workspace.css
+web,#EDF5EF,2,green,135,95,29,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\product-detail.css; src\WebApp\wwwroot\css\street-map-discovery.css
+client,#EEEEEE,2,neutral,0,93,0,line,map,灰,src\ClientApp\Resources\Styles\Colors.xaml; src\ClientApp\Views\CatalogView.xaml
+client,#EEF1EF,2,neutral,140,94,10,line,map,灰,src\ClientApp\Views\PrivateContactPage.cs
+web,#EEF2EF,2,green,135,94,13,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\store.css
+client,#EEF5F3,2,green,163,95,26,primary-tint / success-tint,map,,src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs; src\ClientApp\Views\ShopFinanceVouchersView.QueryLayout.cs
+web,#EEF6F1,2,green,142,95,31,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\operations.css; src\WebApp\wwwroot\css\shop-chat.css
+client,#F0F5F1,2,green,132,95,20,primary-tint / success-tint,map,,src\ClientApp\Views\CustomerCartView.cs
+client,#F0F7F6,2,green,171,95,30,primary-tint / success-tint,map,,src\ClientApp\Views\NotificationsView.xaml
+client,#F2FFFF,2,teal,180,97,100,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Views\FeedbackOverlayView.cs; src\ClientApp\Views\MapDiscoveryControls.cs
+client,#F3F4F6,2,neutral,220,96,14,surface-2·冷,map,冷灰(slate),src\ClientApp\ViewModels\SettingsViewModel.cs; src\ClientApp\Views\ProductEditorView.xaml
+web,#F3F7F4,2,green,135,96,20,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\letter-compose.css; src\WebApp\wwwroot\css\operations.css
+client,#F4F6F4,2,neutral,120,96,10,surface-2,keep (print),灰,src\ClientApp\Views\InventoryPrintPanel.cs; src\ClientApp\Views\PosReceiptPreviewView.cs
+client,#F4F8F5,2,green,135,96,22,primary-tint / success-tint,map,,src\ClientApp\Views\ContactDirectoryPage.cs; src\ClientApp\Views\ShopPromotionsView.xaml
+web,#F4F8F5,2,green,135,96,22,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\card-templates.css; src\WebApp\wwwroot\css\contact-manager.css
+client,#F5F6F7,2,neutral,210,96,11,surface-2,map,灰,src\ClientApp\Views\Development\CatalogPreviewPage.cs; src\ClientApp\Views\Development\PromotionDemoPage.cs
+client,#F5F6F8,2,neutral,220,97,18,surface-2·冷,map,冷灰(slate),src\ClientApp\Views\CatalogItemView.xaml
+web,#F6F9F6,2,green,120,97,20,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css; src\WebApp\wwwroot\css\workspace.css
+web,#F7FAF7,2,green,120,97,23,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\about.css; src\WebApp\wwwroot\css\service-cards.css
+web,#F7FAF8,2,green,140,97,23,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#F8FAF9,2,green,150,98,17,primary-tint / success-tint,map,,src\ClientApp\Views\AdminNavigationHost.xaml; src\ClientApp\Views\ProfileNavigationHost.cs
+web,#F8FBF9,2,green,140,98,27,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#FBFAF6,2,amber,48,97,38,warning-tint,map,,src\ClientApp\Views\MessagePreviewPage.cs
+web,#FBFAF6,2,amber,48,97,38,warning-tint,map,,src\WebApp\wwwroot\css\workspace.css
+web,#FDECEA,2,red,6,95,83,danger-tint,map,,src\WebApp\wwwroot\css\app.css; src\WebApp\wwwroot\css\voucher-entry.css
+web,#FFF8ED,2,amber,37,96,100,warning-tint,keep (print),,src\WebApp\wwwroot\css\inventory-print.css; src\WebApp\wwwroot\css\street-map.css
+client,#000000,1,neutral,0,0,0,ink,map,灰,src\ClientApp\Resources\Styles\Colors.xaml
+client,#005B55,1,teal,176,18,100,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Views\Help\HelpButton.cs
+web,#00735B,1,green,167,23,100,primary / primary-hover,map,,src\WebApp\wwwroot\css\about.css
+client,#007AFF,1,blue,211,50,100,info / focus-ring,review,,src\ClientApp\Resources\Styles\Colors.xaml
+client,#00A69C,1,teal,176,33,100,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Resources\Styles\Colors.xaml
+web,#064A38,1,green,164,16,85,primary / primary-hover,map,,src\WebApp\wwwroot\css\about.css
+web,#0E4122,1,green,144,15,65,primary / primary-hover,map,,src\WebApp\wwwroot\css\workspace.css
+client,#0F1720,1,neutral,212,9,36,ink·冷,map,冷灰(slate),src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+web,#0F3D22,1,green,145,15,61,primary / primary-hover,map,,src\WebApp\wwwroot\css\app.css
+client,#0F766E,1,teal,175,26,77,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+web,#101B15,1,green,147,8,26,primary / primary-hover,keep (print),,src\WebApp\wwwroot\css\inventory-print.css
+client,#10241B,1,green,153,10,38,primary / primary-hover,map,,src\ClientApp\Views\Templates\LedCountdownView.cs
+web,#102819,1,green,142,11,43,primary / primary-hover,map,,src\WebApp\wwwroot\css\shop-design.css
+client,#102B28,1,green,173,12,46,primary / primary-hover,map,,src\ClientApp\Views\Help\HelpButton.cs
+web,#115643,1,green,163,20,67,primary / primary-hover,map,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#141414,1,neutral,0,8,0,ink,map,灰,src\WebApp\wwwroot\css\app.css
+client,#141D29,1,neutral,214,12,34,ink·冷,map,冷灰(slate),src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+web,#14251D,1,green,152,11,30,primary / primary-hover,map,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#142B22,1,green,157,12,37,primary / primary-hover,map,,src\WebApp\wwwroot\css\voucher-entry.css
+web,#142E24,1,green,157,13,39,primary / primary-hover,map,,src\WebApp\wwwroot\css\operations-navigation.css
+web,#143C22,1,green,141,16,50,primary / primary-hover,map,,src\WebApp\wwwroot\css\service-cards.css
+web,#14563D,1,green,157,21,62,primary / primary-hover,map,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#14634F,1,green,165,23,66,primary / primary-hover,map,,src\ClientApp\Views\ShopOpeningManagementView.cs
+web,#15321F,1,green,141,14,41,primary / primary-hover,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#155A3D,1,green,155,22,62,primary / primary-hover,map,,src\WebApp\wwwroot\css\letter-compose.css
+client,#155E43,1,green,158,23,63,primary / primary-hover,map,,src\ClientApp\Views\CustomerCartView.cs
+client,#163A38,1,teal,177,16,45,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Views\PosFocusController.cs
+web,#164D35,1,green,154,19,56,primary / primary-hover,map,,src\WebApp\wwwroot\css\product-detail.css
+web,#166534,1,green,143,24,64,primary-soft / success,map,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#16685F,1,green,173,25,65,primary-soft / success,map,,src\ClientApp\Views\AiQuestionComposer.cs
+web,#167B4F,1,green,154,28,70,primary-soft / success,map,,src\WebApp\wwwroot\css\operations-navigation.css
+client,#17372C,1,green,159,15,41,primary / primary-hover,map,,src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs
+client,#17382A,1,green,155,15,42,primary / primary-hover,map,,src\ClientApp\Views\CatalogView.xaml
+client,#173B2C,1,green,155,16,44,primary / primary-hover,map,,src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+client,#17452E,1,green,150,18,50,primary / primary-hover,map,,src\ClientApp\Views\ShopApplicationResultView.xaml
+web,#175B3B,1,green,152,22,60,primary / primary-hover,map,,src\WebApp\wwwroot\css\mall-navigation.css
+client,#182128,1,neutral,206,13,25,ink·冷,map,冷灰(slate),src\ClientApp\Views\PosFocusController.cs
+client,#18222F,1,neutral,214,14,32,ink·冷,map,冷灰(slate),src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+web,#18332A,1,green,160,15,36,primary / primary-hover,map,,src\WebApp\wwwroot\css\about.css
+web,#18332B,1,green,162,15,36,primary / primary-hover,map,,src\WebApp\wwwroot\css\voucher-entry.css
+web,#183428,1,green,154,15,37,primary / primary-hover,map,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#183B2B,1,green,153,16,42,primary / primary-hover,map,,src\WebApp\wwwroot\css\contact-manager.css
+web,#192A22,1,green,152,13,25,primary / primary-hover,map,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#194C35,1,green,153,20,50,primary / primary-hover,map,,src\ClientApp\Views\MapDiscoveryControls.cs
+web,#194C35,1,green,153,20,50,primary / primary-hover,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+client,#194D40,1,green,165,20,51,primary / primary-hover,map,,src\ClientApp\Views\ShopOpeningManagementView.cs
+web,#195339,1,green,153,21,54,primary / primary-hover,map,,src\WebApp\wwwroot\css\contact-manager.css
+client,#1A00A6,1,blue,249,33,100,info / focus-ring,review,,src\ClientApp\Resources\Styles\Colors.xaml
+client,#1B3929,1,green,148,16,36,primary / primary-hover,map,,src\ClientApp\Views\ShopApplicationResultView.xaml
+web,#1B6441,1,green,151,25,57,primary-soft / success,keep (print),,src\WebApp\wwwroot\css\inventory-print.css
+web,#1B6448,1,green,157,25,57,primary-soft / success,map,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#1D2938,1,neutral,213,17,32,ink·冷,map,冷灰(slate),src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+client,#1E3A3A,1,teal,180,17,32,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Views\ShopInventoryOpeningView.Wizard.cs
+client,#1E3A8A,1,blue,224,33,64,info / focus-ring,review,,src\ClientApp\Views\ShopStorefrontEditor.cs
+client,#1F1F1F,1,neutral,0,12,0,ink,map,灰,src\ClientApp\Views\ProductEditorView.xaml
+web,#1F3026,1,green,145,15,22,primary / primary-hover,map,,src\WebApp\wwwroot\css\service-cards.css
+web,#1F3D2F,1,green,152,18,33,primary / primary-hover,map,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#1F4036,1,green,162,19,35,primary / primary-hover,map,,src\ClientApp\Views\ShopPosView.Layout.cs
+client,#1FAECE,1,teal,191,46,74,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Resources\Styles\Colors.xaml
+client,#202520,1,neutral,120,14,7,ink,map,灰,src\ClientApp\Views\Templates\ProductTemplate.xaml
+client,#202C26,1,green,150,15,16,primary / primary-hover,map,,src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+client,#203C3C,1,teal,180,18,30,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Views\CatalogView.xaml
+client,#203D2D,1,green,147,18,31,primary / primary-hover,map,,src\ClientApp\Views\Templates\LedCountdownView.cs
+client,#203D2F,1,green,151,18,31,primary / primary-hover,map,,src\ClientApp\Views\CatalogItemView.xaml
+web,#203D2F,1,green,151,18,31,primary / primary-hover,map,,src\WebApp\wwwroot\css\product-detail.css
+web,#203E2E,1,green,148,18,32,primary / primary-hover,map,,src\WebApp\wwwroot\css\workspace.css
+client,#212121,1,neutral,0,13,0,ink,map,灰,src\ClientApp\Views\Help\HelpSheet.cs
+client,#21313C,1,neutral,204,18,29,ink·冷,map,冷灰(slate),src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+client,#213A34,1,green,166,18,27,primary / primary-hover,map,,src\ClientApp\Views\ShopPosView.Layout.cs
+web,#214C3A,1,green,155,21,39,primary / primary-hover,map,,src\WebApp\wwwroot\css\platform-finance.css
+web,#216F50,1,green,156,28,54,primary-soft / success,map,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#2178C4,1,blue,208,45,71,info / focus-ring,review,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#220000,1,red,0,7,100,danger,map,,src\ClientApp\Views\FestivalPopup.cs
+client,#22163B,1,blue,259,16,46,info / focus-ring,review,,src\ClientApp\Views\StreetMapPopups.cs
+client,#225C48,1,green,159,25,46,primary-soft / success,map,,src\ClientApp\Views\MapDiscoveryControls.cs
+web,#233B30,1,green,152,18,26,primary / primary-hover,map,,src\WebApp\wwwroot\css\mall-navigation.css
+web,#233D2E,1,green,145,19,27,primary / primary-hover,map,,src\WebApp\wwwroot\css\store.css
+web,#234431,1,green,145,20,32,primary / primary-hover,map,,src\WebApp\wwwroot\css\contact-manager.css
+web,#234C35,1,green,146,22,37,primary / primary-hover,map,,src\WebApp\wwwroot\css\workspace.css
+client,#234E40,1,green,160,22,38,primary / primary-hover,map,,src\ClientApp\Views\CatalogItemView.xaml
+web,#234E40,1,green,160,22,38,primary / primary-hover,map,,src\WebApp\wwwroot\css\product-detail.css
+client,#23543D,1,green,152,23,41,primary / primary-hover,map,,src\ClientApp\Views\CatalogItemView.xaml
+web,#23543D,1,green,152,23,41,primary / primary-hover,map,,src\WebApp\wwwroot\css\product-detail.css
+web,#236B50,1,green,158,28,51,primary-soft / success,map,,src\WebApp\wwwroot\css\operations.css
+web,#237850,1,green,152,30,55,primary-soft / success,map,,src\WebApp\wwwroot\css\operations-navigation.css
+web,#238353,1,green,150,33,58,primary-soft / success,map,,src\WebApp\wwwroot\css\contact-manager.css
+client,#238851,1,green,147,34,59,primary-soft / success,map,,src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+client,#243244,1,neutral,214,20,31,ink-2·冷,map,冷灰(slate),src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+client,#24364B,1,neutral,212,22,35,ink-2·冷,map,冷灰(slate),src\ClientApp\Views\AiGuidancePresentation.cs
+web,#243C30,1,green,150,19,25,primary / primary-hover,map,,src\WebApp\wwwroot\css\mall-navigation.css
+client,#243E30,1,green,148,19,27,primary / primary-hover,map,,src\ClientApp\Views\CatalogView.WindowsShop.cs
+web,#244236,1,green,156,20,29,primary / primary-hover,map,,src\WebApp\wwwroot\css\letter-compose.css
+client,#244734,1,green,147,21,33,primary / primary-hover,map,,src\ClientApp\Views\CatalogItemView.xaml
+web,#244734,1,green,147,21,33,primary / primary-hover,map,,src\WebApp\wwwroot\css\product-detail.css
+client,#244936,1,green,149,21,34,primary / primary-hover,map,,src\ClientApp\Views\ProfileConsumptionCalendarView.cs
+web,#244B36,1,green,148,22,35,primary / primary-hover,map,,src\WebApp\wwwroot\css\card-templates.css
+web,#245848,1,green,162,24,42,primary-soft / success,map,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#245A43,1,green,154,25,43,primary-soft / success,map,,src\WebApp\wwwroot\css\store.css
+client,#245B46,1,green,157,25,43,primary-soft / success,map,,src\ClientApp\Views\ShopBackupView.cs
+web,#245C37,1,green,140,25,44,primary-soft / success,map,,src\WebApp\wwwroot\css\store.css
+client,#247047,1,green,148,29,51,primary-soft / success,map,,src\ClientApp\Views\PlatformFeeReportView.cs
+client,#247847,1,green,145,31,54,primary-soft / success,map,,src\ClientApp\Views\Development\CatalogPreviewPage.cs
+web,#247C51,1,green,151,31,55,primary-soft / success,map,,src\WebApp\wwwroot\css\contact-manager.css
+client,#253346,1,neutral,215,21,31,ink-2·冷,map,冷灰(slate),src\ClientApp\Views\ShopOpeningManagementView.cs
+client,#25352A,1,green,139,18,18,primary / primary-hover,map,,src\ClientApp\Views\MapShopPreview.xaml
+web,#254B34,1,green,144,22,34,primary / primary-hover,map,,src\WebApp\wwwroot\css\store.css
+client,#2556CB,1,blue,222,47,69,info / focus-ring,review,,src\ClientApp\Resources\Styles\Colors.xaml
+client,#2563EB,1,blue,221,53,83,info / focus-ring,review,,src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs
+client,#263A35,1,green,165,19,21,primary / primary-hover,map,,src\ClientApp\Views\ShopFinanceVouchersView.QueryLayout.cs
+web,#263C30,1,green,147,19,22,primary / primary-hover,map,,src\WebApp\wwwroot\css\card-templates.css
+web,#264B38,1,green,149,22,33,primary / primary-hover,map,,src\WebApp\wwwroot\css\operations-navigation.css
+web,#265F44,1,green,152,26,43,primary-soft / success,map,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#267E4A,1,green,145,32,54,primary-soft / success,map,,src\ClientApp\Views\Templates\LedCountdownView.cs
+client,#273B34,1,green,159,19,20,primary / primary-hover,map,,src\ClientApp\Views\PlatformFeeReportView.cs
+web,#27563C,1,green,147,25,38,primary-soft / success,map,,src\WebApp\wwwroot\css\workspace.css
+web,#284B36,1,green,144,23,30,primary / primary-hover,map,,src\WebApp\wwwroot\css\card-templates.css
+client,#285B81,1,blue,206,33,53,info / focus-ring,review,,src\ClientApp\Views\MapDiscoveryControls.cs
+web,#285C45,1,green,153,26,39,primary-soft / success,map,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#286342,1,green,146,27,42,primary-soft / success,map,,src\WebApp\wwwroot\css\store.css
+client,#287054,1,green,157,30,47,primary-soft / success,map,,src\ClientApp\Views\ShopInventoryOpeningView.Scan.cs
+web,#294B35,1,green,141,23,29,primary / primary-hover,map,,src\WebApp\wwwroot\css\product-detail.css
+web,#294C30,1,green,132,23,30,primary / primary-hover,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#2A493A,1,green,151,23,27,primary / primary-hover,map,,src\WebApp\wwwroot\css\product-detail.css
+client,#2A7951,1,green,150,32,48,primary-soft / success,map,,src\ClientApp\Views\MyOrdersView.xaml
+client,#2C2C2C,1,neutral,0,17,0,ink,map,灰,src\ClientApp\Resources\Styles\Colors.xaml
+client,#2C6844,1,green,144,29,41,primary-soft / success,map,,src\ClientApp\Views\StreetMapPopups.cs
+web,#2F7D5A,1,green,153,34,45,primary-soft / success,map,,src\WebApp\wwwroot\css\voucher-entry.css
+web,#312E81,1,blue,242,34,47,info / focus-ring,review,,src\WebApp\wwwroot\css\street-map.css
+web,#315541,1,green,147,26,27,primary-soft / success,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+client,#32513F,1,green,145,26,24,primary-soft / success,map,,src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+client,#3300A6,1,blue,258,33,100,info / focus-ring,review,,src\ClientApp\Resources\Styles\Colors.xaml
+web,#334E3E,1,green,144,25,21,primary-soft / success,map,,src\WebApp\wwwroot\css\operations-navigation.css
+client,#33FFFF,1,teal,180,60,100,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Resources\Styles\Colors.xaml
+web,#347258,1,green,155,33,37,primary-soft / success,map,,src\WebApp\wwwroot\css\platform-finance.css
+client,#35433E,1,neutral,159,24,12,ink-2,map,灰,src\ClientApp\Views\AdminNavigationHost.xaml
+web,#365A48,1,green,150,28,25,primary-soft / success,map,,src\WebApp\wwwroot\css\voucher-entry.css
+web,#365B45,1,green,144,28,26,primary-soft / success,map,,src\WebApp\wwwroot\css\card-templates.css
+client,#36755B,1,green,155,34,37,primary-soft / success,map,,src\ClientApp\Views\ProfileNavigationHost.cs
+client,#367653,1,green,147,34,37,primary-soft / success,map,,src\ClientApp\Views\ShopBackupView.cs
+client,#367B54,1,green,146,35,39,primary-soft / success,map,,src\ClientApp\Views\CatalogItemView.xaml
+web,#367B54,1,green,146,35,39,primary-soft / success,map,,src\WebApp\wwwroot\css\product-detail.css
+client,#38413B,1,neutral,140,24,7,ink-2,map,灰,src\ClientApp\Views\Templates\ProductTemplate.xaml
+web,#385342,1,green,142,27,19,primary-soft / success,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+client,#3A3A3A,1,neutral,0,23,0,ink-2,map,灰,src\ClientApp\Views\ShopApplicationResultView.xaml
+client,#3B2021,1,red,358,18,30,danger,map,,src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+web,#3D3D3D,1,neutral,0,24,0,ink-2,map,灰,src\WebApp\wwwroot\css\app.css
+client,#40232C,1,red,341,19,29,danger,map,,src\ClientApp\Views\Templates\ProductTemplate.xaml
+web,#41554A,1,green,147,29,13,primary-soft / success,map,,src\WebApp\wwwroot\css\workspace.css
+web,#425B4C,1,green,144,31,16,primary-soft / success,map,,src\WebApp\wwwroot\css\operations-navigation.css
+client,#426C55,1,green,147,34,24,primary-soft / success,map,,src\ClientApp\Views\MyOrdersView.xaml
+client,#444B52,1,neutral,210,29,9,ink-2,map,灰,src\ClientApp\Views\MessagePreviewPage.cs
+client,#445A4D,1,green,145,31,14,primary-soft / success,map,,src\ClientApp\Views\AdminNavigationHost.xaml
+web,#455E54,1,green,156,32,15,primary-soft / success,map,,src\WebApp\wwwroot\css\about.css
+client,#46617B,1,neutral,209,38,27,ink-2·冷,map,冷灰(slate),src\ClientApp\Views\ShopInventoryOpeningView.Scan.cs
+client,#467AB8,1,neutral,213,50,45,muted·冷,map,冷灰(slate),src\ClientApp\Views\LedgerChartView.cs
+web,#485868,1,neutral,210,35,18,ink-2·冷,map,冷灰(slate),src\WebApp\wwwroot\css\service-cards.css
+client,#4A795E,1,green,146,38,24,success / muted,review,,src\ClientApp\Views\ProfileConsumptionCalendarView.cs
+web,#4A795E,1,green,146,38,24,success / muted,review,,src\WebApp\wwwroot\css\workspace.css
+web,#4B5563,1,neutral,215,34,14,ink-2·冷,map,冷灰(slate),src\WebApp\wwwroot\css\product-detail.css
+web,#4C6657,1,green,145,35,15,primary-soft / success,map,,src\WebApp\wwwroot\css\store.css
+client,#500000,1,red,0,16,100,danger,map,,src\ClientApp\Views\PersonalLedgerPage.Layout.cs
+client,#50FFFF,1,teal,180,66,100,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Views\MapDiscoveryControls.cs
+client,#51685B,1,green,146,36,12,success / muted,review,,src\ClientApp\Views\ShopBackupView.cs
+web,#51685C,1,green,149,36,12,success / muted,review,,src\WebApp\wwwroot\css\mall-navigation.css
+web,#526159,1,neutral,148,35,8,ink-2,map,灰,src\WebApp\wwwroot\css\workspace.css
+client,#527363,1,green,151,39,17,success / muted,review,,src\ClientApp\Views\PrivateContactPage.cs
+web,#53665D,1,neutral,152,36,10,ink-2,keep (print),灰,src\WebApp\wwwroot\css\inventory-print.css
+web,#53675A,1,neutral,141,36,11,ink-2,map,灰,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#53675B,1,neutral,144,36,11,ink-2,map,灰,src\WebApp\wwwroot\css\product-detail.css
+web,#53695C,1,neutral,145,37,12,ink-2,map,灰,src\WebApp\wwwroot\css\weather-settings.css
+web,#53706A,1,green,168,38,15,success / muted,review,,src\WebApp\wwwroot\css\product-detail.css
+client,#550000,1,red,0,17,100,danger,map,,src\ClientApp\Views\MessagePreviewPage.cs
+web,#5546A3,1,neutral,250,46,40,muted·冷,map,冷灰(slate),src\WebApp\wwwroot\css\service-cards.css
+web,#557565,1,green,150,40,16,success / muted,review,,src\WebApp\wwwroot\css\letter-compose.css
+web,#558263,1,green,139,42,21,success / muted,review,,src\WebApp\wwwroot\css\workspace.css
+web,#56856C,1,green,148,43,21,success / muted,review,,src\WebApp\wwwroot\css\voucher-entry.css
+web,#586D61,1,neutral,146,39,11,ink-2,map,灰,src\WebApp\wwwroot\css\pos-workspace.css
+client,#593D79,1,purple,268,36,33,review,review,,src\ClientApp\Views\ShopStorefrontEditor.cs
+web,#596C62,1,neutral,148,39,10,ink-2,map,灰,src\WebApp\wwwroot\css\shop-chat.css
+client,#596C63,1,neutral,152,39,10,ink-2,map,灰,src\ClientApp\Views\LedgerChartView.cs
+web,#596D61,1,neutral,144,39,10,ink-2,map,灰,src\WebApp\wwwroot\css\street-map-discovery.css
+client,#5A9E9E,1,teal,180,49,27,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Views\LedgerChartView.cs
+web,#5B6D61,1,neutral,140,39,9,ink-2,map,灰,src\WebApp\wwwroot\css\weather-settings.css
+client,#5C6B62,1,neutral,144,39,8,ink-2,map,灰,src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+web,#5C7061,1,neutral,135,40,10,ink-2,map,灰,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#5D4B1E,1,amber,43,24,51,warning,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#5D6E63,1,neutral,141,40,8,ink-2,map,灰,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#5D7065,1,neutral,145,40,9,ink-2,map,灰,src\WebApp\wwwroot\css\store.css
+web,#61736A,1,neutral,150,42,8,ink-2,map,灰,src\WebApp\wwwroot\css\store.css
+web,#61766A,1,neutral,146,42,10,muted,map,灰,src\WebApp\wwwroot\css\operations-navigation.css
+web,#63756A,1,neutral,143,42,8,muted,map,灰,src\WebApp\wwwroot\css\letter-compose.css
+web,#63776B,1,neutral,144,43,9,muted,map,灰,src\WebApp\wwwroot\css\contact-manager.css
+web,#64746A,1,neutral,143,42,7,muted,map,灰,src\WebApp\wwwroot\css\weather-settings.css
+web,#64786C,1,neutral,144,43,9,muted,map,灰,src\WebApp\wwwroot\css\mall-navigation.css
+web,#657168,1,neutral,135,42,6,ink-2,map,灰,src\WebApp\wwwroot\css\product-detail.css
+client,#65736B,1,neutral,146,42,6,muted,map,灰,src\ClientApp\Views\Templates\ProductTemplate.xaml
+web,#65736B,1,neutral,146,42,6,muted,map,灰,src\WebApp\wwwroot\css\service-cards.css
+client,#65756C,1,neutral,146,43,7,muted,map,灰,src\ClientApp\Views\CatalogView.WindowsShop.cs
+client,#657574,1,neutral,176,43,7,muted,map,灰,src\ClientApp\Views\CatalogView.xaml
+web,#65766D,1,neutral,148,43,8,muted,map,灰,src\WebApp\wwwroot\css\workspace.css
+client,#65796C,1,neutral,141,44,9,muted,map,灰,src\ClientApp\Views\NotificationsView.xaml
+web,#65796C,1,neutral,141,44,9,muted,map,灰,src\WebApp\wwwroot\css\contact-manager.css
+client,#65FFA5,1,green,145,70,100,line-soft,review,,src\ClientApp\Views\Templates\LedCountdownView.cs
+client,#66756D,1,neutral,148,43,7,muted,map,灰,src\ClientApp\Views\ShopBackupView.cs
+client,#66756F,1,neutral,156,43,7,muted,map,灰,src\ClientApp\Views\PersonalLedgerPage.Layout.cs
+web,#66776D,1,neutral,145,43,8,muted,map,灰,src\WebApp\wwwroot\css\operations.css
+web,#667C72,1,neutral,153,44,10,muted,map,灰,src\WebApp\wwwroot\css\pos-workspace.css
+web,#68766B,1,neutral,133,44,6,muted,map,灰,src\WebApp\wwwroot\css\store.css
+web,#6AAB86,1,green,146,54,28,success / muted,review,,src\WebApp\wwwroot\css\mall-navigation.css
+web,#6B6B6B,1,neutral,0,42,0,ink-2,map,灰,src\WebApp\wwwroot\css\app.css
+client,#6B7872,1,neutral,152,45,6,muted,map,灰,src\ClientApp\Views\PosMemberCheckoutPage.cs
+web,#6B7A72,1,neutral,148,45,7,muted,map,灰,src\WebApp\wwwroot\css\voucher-entry.css
+client,#6B7A8C,1,neutral,213,48,13,muted·冷,map,冷灰(slate),src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+web,#6B8376,1,neutral,148,47,10,muted,map,灰,src\WebApp\wwwroot\css\operations-navigation.css
+web,#6C5826,1,amber,43,29,48,warning,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#6D7F76,1,neutral,150,46,8,muted,map,灰,src\WebApp\wwwroot\css\pos-workspace.css
+web,#6E7D73,1,neutral,140,46,6,muted,map,灰,src\WebApp\wwwroot\css\letter-compose.css
+client,#6FBFA6,1,green,161,59,38,success / muted,review,,src\ClientApp\Views\ShopOpeningManagementView.cs
+web,#718077,1,neutral,144,47,6,muted,map,灰,src\WebApp\wwwroot\css\pos-workspace.css
+web,#727F77,1,neutral,143,47,5,muted,map,灰,src\WebApp\wwwroot\css\store.css
+web,#728077,1,neutral,141,47,6,muted,map,灰,src\WebApp\wwwroot\css\operations-navigation.css
+client,#72D0A2,1,green,151,63,50,line-soft,review,,src\ClientApp\Views\CatalogView.xaml
+web,#738177,1,neutral,137,48,6,muted,map,灰,src\WebApp\wwwroot\css\letter-compose.css
+web,#747D78,1,neutral,147,47,4,muted,map,灰,src\WebApp\wwwroot\css\card-templates.css
+web,#748078,1,neutral,140,48,5,muted,map,灰,src\WebApp\wwwroot\css\shop-design.css
+client,#749484,1,green,150,52,13,success / muted,review,,src\ClientApp\Views\ProfileConsumptionCalendarView.cs
+web,#755218,1,amber,37,28,66,warning,map,,src\WebApp\wwwroot\css\workspace.css
+web,#758378,1,neutral,133,49,6,muted,map,灰,src\WebApp\wwwroot\css\letter-compose.css
+web,#75847C,1,neutral,148,49,6,muted,map,灰,src\WebApp\wwwroot\css\pos-workspace.css
+web,#768278,1,neutral,130,49,5,muted,map,灰,src\WebApp\wwwroot\css\contact-manager.css
+web,#77818C,1,neutral,211,51,8,muted,map,灰,src\WebApp\wwwroot\css\street-map.css
+web,#77867F,1,neutral,152,50,6,muted,map,灰,src\WebApp\wwwroot\css\pos-workspace.css
+web,#788980,1,neutral,148,50,7,muted,map,灰,src\WebApp\wwwroot\css\pos-workspace.css
+client,#789E86,1,green,142,55,16,success / muted,review,,src\ClientApp\Views\CatalogItemView.xaml
+web,#789E86,1,green,142,55,16,success / muted,review,,src\WebApp\wwwroot\css\product-detail.css
+client,#79FFAD,1,green,143,74,100,line-soft,review,,src\ClientApp\Views\Templates\LedCountdownView.cs
+client,#7A8780,1,neutral,148,50,5,muted,map,灰,src\ClientApp\Views\PrivateContactPage.cs
+web,#7B8580,1,neutral,150,50,4,muted,map,灰,src\WebApp\wwwroot\css\operations.css
+client,#7C2D12,1,red,15,28,75,danger,map,,src\ClientApp\Views\ShopStorefrontEditor.cs
+client,#800000,1,red,0,25,100,danger,map,,src\ClientApp\Views\ShopPosView.cs
+web,#80301A,1,red,13,30,66,danger,map,,src\WebApp\wwwroot\css\street-map.css
+web,#80AC95,1,green,149,59,21,success / muted,review,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#813F26,1,red,16,33,54,danger,map,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#81511D,1,amber,31,31,63,warning,map,,src\ClientApp\Views\MapDiscoveryControls.cs
+web,#819087,1,neutral,144,54,6,muted,map,灰,src\WebApp\wwwroot\css\letter-compose.css
+client,#81958A,1,neutral,147,55,9,muted,map,灰,src\ClientApp\Views\LedgerChartView.cs
+client,#839D3E,1,lime,76,43,43,success / muted,review,,src\ClientApp\Views\LedgerChartView.cs
+client,#83D01B,1,lime,86,46,77,success / muted,review,,src\ClientApp\Resources\Styles\Colors.xaml
+client,#86B7AF,1,green,170,62,25,line-soft,review,,src\ClientApp\Views\PosFocusController.cs
+client,#86C9A6,1,green,149,66,38,line-soft,review,,src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+web,#86C9A6,1,green,149,66,38,line-soft,review,,src\WebApp\wwwroot\css\voucher-entry.css
+web,#8A5A12,1,amber,36,31,77,warning,map,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#8A9790,1,neutral,148,57,6,muted,map,灰,src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+client,#8B8276,1,neutral,34,50,8,muted,map,灰,src\ClientApp\Views\LedgerChartView.cs
+web,#8B9D92,1,neutral,143,58,8,muted,map,灰,src\WebApp\wwwroot\css\operations-navigation.css
+client,#92523D,1,red,15,41,41,danger,map,,src\ClientApp\Views\StreetMapPopups.cs
+client,#936BA6,1,purple,281,54,25,review,review,,src\ClientApp\Views\LedgerChartView.cs
+web,#936E28,1,amber,39,37,57,warning,map,,src\WebApp\wwwroot\css\letter-compose.css
+web,#93BCA6,1,green,148,66,23,line-soft,review,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#956211,1,amber,37,33,80,warning,map,,src\ClientApp\Views\ShopPosView.Layout.cs
+client,#95FFFF,1,teal,180,79,100,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\AppShell.xaml
+client,#966014,1,amber,35,33,76,warning,map,,src\ClientApp\Views\PrivateContactPage.cs
+client,#966600,1,amber,41,29,100,warning,map,,src\ClientApp\Views\CatalogItemView.xaml
+web,#973E28,1,red,12,37,58,danger,map,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#979797,1,neutral,0,59,0,muted,map,灰,src\ClientApp\Resources\Styles\Colors.xaml
+client,#982B32,1,red,356,38,56,danger,map,,src\ClientApp\Views\MapDiscoveryControls.cs
+web,#98A69D,1,neutral,141,62,7,muted,map,灰,src\WebApp\wwwroot\css\mall-navigation.css
+client,#990000,1,red,0,30,100,danger,map,,src\ClientApp\Views\ShopPosView.cs
+client,#99662A,1,amber,32,38,57,warning,map,,src\ClientApp\Views\NotificationsView.xaml
+client,#9A5B13,1,amber,32,34,78,warning,map,,src\ClientApp\Views\ShopInventoryOpeningView.Scan.cs
+client,#9A6700,1,amber,40,30,100,warning,map,,src\ClientApp\Views\CatalogItemView.xaml
+client,#9AA7B5,1,neutral,211,66,15,muted·冷,map,冷灰(slate),src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+web,#9AA8A0,1,neutral,146,63,7,muted,map,灰,src\WebApp\wwwroot\css\voucher-entry.css
+web,#9B3333,1,red,0,40,50,danger,map,,src\WebApp\wwwroot\css\store.css
+client,#9B3636,1,red,0,41,48,danger,map,,src\ClientApp\Views\PersonalLedgerPage.Layout.cs
+web,#9B3C27,1,red,11,38,60,danger,map,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#A00000,1,red,0,31,100,danger,map,,src\ClientApp\Views\ShopWorkspaceView.xaml
+web,#A33B32,1,red,5,42,53,danger,map,,src\WebApp\wwwroot\css\letter-compose.css
+client,#A61B1B,1,red,0,38,72,danger,map,,src\ClientApp\Views\Help\HelpErrorCard.cs
+client,#A7BCAE,1,green,140,70,14,line-soft,review,,src\ClientApp\Views\CatalogItemView.xaml
+web,#A7BCAE,1,green,140,70,14,line-soft,review,,src\WebApp\wwwroot\css\product-detail.css
+client,#A9B8C7,1,neutral,210,72,21,muted·冷,map,冷灰(slate),src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+client,#AA0000,1,red,0,33,100,danger,map,,src\ClientApp\Views\CatalogItemView.xaml
+client,#AB5638,1,red,16,45,51,danger,map,,src\ClientApp\Views\StreetMapPopups.cs
+web,#ABCDB7,1,green,141,74,25,line-soft,review,,src\WebApp\wwwroot\css\store.css
+client,#AD3528,1,red,6,42,62,danger,map,,src\ClientApp\Views\CatalogView.xaml
+web,#ADC5B6,1,green,142,73,17,line-soft,review,,src\WebApp\wwwroot\css\shop-design.css
+client,#B00020,1,red,349,35,100,danger,map,,src\ClientApp\Views\MapView.Amap.xaml.cs
+client,#B0B0B0,1,neutral,0,69,0,muted,map,灰,src\ClientApp\Resources\Styles\Colors.xaml
+web,#B1CBBD,1,green,148,75,20,line-soft,review,,src\WebApp\wwwroot\css\letter-compose.css
+web,#B32121,1,red,0,42,69,danger,map,,src\WebApp\wwwroot\css\app.css
+web,#B33737,1,red,0,46,53,accent（朱砂）,review,,src\WebApp\wwwroot\css\operations-navigation.css
+client,#B4E5DD,1,green,170,80,49,line-soft,review,,src\ClientApp\Views\Help\HelpButton.cs
+client,#B4FFFF,1,teal,180,85,100,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\AppShell.xaml
+web,#B52536,1,red,353,43,66,danger,map,,src\WebApp\wwwroot\css\product-detail.css
+client,#B55170,1,red,341,51,40,accent（朱砂）,review,,src\ClientApp\Views\LedgerChartView.cs
+web,#B5C7BC,1,green,143,75,14,line-soft,review,,src\WebApp\wwwroot\css\product-detail.css
+web,#B6CABC,1,green,138,75,16,line-soft,review,,src\WebApp\wwwroot\css\shop-design.css
+web,#B6D6C4,1,green,146,78,28,line-soft,review,,src\WebApp\wwwroot\css\shop-design.css
+web,#B83D48,1,red,355,48,50,accent（朱砂）,review,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#B86D37,1,amber,25,47,54,warning,map,,src\ClientApp\Views\LedgerChartView.cs
+client,#B8CBC9,1,green,174,76,15,line-soft,review,,src\ClientApp\Views\CatalogView.xaml
+web,#B8CFC1,1,green,143,77,19,line-soft,keep (print),,src\WebApp\wwwroot\css\inventory-print.css
+client,#B9C9C0,1,green,146,76,13,line-soft,review,,src\ClientApp\Views\CatalogView.WindowsShop.cs
+client,#BACBC1,1,green,145,76,14,line-soft,review,,src\ClientApp\Views\ShopBusinessHoursView.cs
+web,#BACDC2,1,green,145,77,16,line-soft,keep (print),,src\WebApp\wwwroot\css\inventory-print.css
+client,#BBDFC9,1,green,143,80,36,line-soft,review,,src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs
+client,#BCDED2,1,green,159,80,34,line-soft,review,,src\ClientApp\Views\MessagePreviewPage.cs
+web,#BCDED2,1,green,159,80,34,line-soft,review,,src\WebApp\wwwroot\css\workspace.css
+web,#BDCEC3,1,green,141,77,15,line-soft,review,,src\WebApp\wwwroot\css\operations-navigation.css
+web,#BDCFC3,1,green,140,78,16,line-soft,review,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#BDD2C7,1,green,149,78,19,line-soft,review,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#BEDACA,1,green,146,80,27,line-soft,review,,src\WebApp\wwwroot\css\store.css
+web,#BFCFC5,1,green,143,78,14,line-soft,review,,src\WebApp\wwwroot\css\weather-settings.css
+web,#BFD5C7,1,green,142,79,21,line-soft,keep (print),,src\WebApp\wwwroot\css\inventory-print.css
+web,#C0341D,1,red,8,43,74,danger,map,,src\WebApp\wwwroot\css\app.css
+web,#C1CEC5,1,neutral,138,78,12,line-strong,map,灰,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#C2D9D0,1,green,157,81,23,line-soft,review,,src\WebApp\wwwroot\css\operations.css
+web,#C3D7CC,1,green,147,80,20,line-soft,review,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#C3D9CA,1,green,139,81,22,line-soft,review,,src\WebApp\wwwroot\css\weather-settings.css
+web,#C3D9CC,1,green,145,81,22,line-soft,review,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#C4D6CE,1,green,153,80,18,line-soft,review,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#C5D5CA,1,green,139,80,16,line-soft,review,,src\WebApp\wwwroot\css\street-map-discovery.css
+client,#C5D7CD,1,green,147,81,18,line-soft,review,,src\ClientApp\Views\MapDiscoveryControls.cs
+web,#C7D2FE,1,blue,228,89,96,info-tint,review,,src\WebApp\wwwroot\css\street-map.css
+web,#C7D5CC,1,green,141,81,14,line-soft,review,,src\WebApp\wwwroot\css\workspace.css
+web,#C7D6CB,1,green,136,81,15,line-soft,review,,src\WebApp\wwwroot\css\product-detail.css
+web,#C7DBCE,1,green,141,82,22,line-soft,review,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#C8D9CB,1,green,131,82,18,line-soft,review,,src\WebApp\wwwroot\css\street-map-discovery.css
+client,#C8D9CE,1,green,141,82,18,line-soft,review,,src\ClientApp\Views\StreetMapPopups.cs
+web,#C9C8C3,1,neutral,50,78,5,line-strong,map,灰,src\WebApp\wwwroot\css\app.css
+client,#C9C9C9,1,neutral,0,79,0,line-strong,map,灰,src\ClientApp\Resources\Styles\Colors.xaml
+client,#C9DDED,1,blue,207,86,50,info-tint,review,,src\ClientApp\Views\AiGuidancePresentation.cs
+client,#CBD6D0,1,neutral,147,82,12,line-strong,map,灰,src\ClientApp\Views\CatalogItemView.xaml
+web,#CBD6D0,1,neutral,147,82,12,line-strong,map,灰,src\WebApp\wwwroot\css\product-detail.css
+web,#CBD7CF,1,green,140,82,13,line-soft,review,,src\WebApp\wwwroot\css\workspace.css
+web,#CBD8CF,1,green,138,82,14,line-soft,review,,src\WebApp\wwwroot\css\street-map.css
+web,#CBDCD2,1,green,145,83,20,line-soft,keep (print),,src\WebApp\wwwroot\css\inventory-print.css
+client,#CBDCD4,1,green,152,83,20,line-soft,review,,src\ClientApp\Views\ShopPosView.Pickup.cs
+client,#CEDBD2,1,green,138,83,15,line-soft,review,,src\ClientApp\Views\CommunityCaptainWorkspaceView.cs
+web,#CEDFD3,1,green,138,84,21,line-soft,review,,src\WebApp\wwwroot\css\workspace.css
+web,#CEE4D6,1,green,142,85,29,line-soft,review,,src\WebApp\wwwroot\css\contact-manager.css
+web,#CFDBD3,1,green,140,84,14,line-soft,review,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#CFDDD4,1,green,141,84,17,line-soft,review,,src\WebApp\wwwroot\css\contact-manager.css
+client,#D3E2D8,1,green,140,86,21,line-soft,review,,src\ClientApp\Views\ContactDirectoryPage.cs
+web,#D3E3D9,1,green,143,86,22,line-soft,review,,src\WebApp\wwwroot\css\contact-manager.css
+web,#D4DFD7,1,green,136,85,15,line-soft,review,,src\WebApp\wwwroot\css\operations-navigation.css
+web,#D5DFD8,1,green,138,85,14,line-soft,review,,src\WebApp\wwwroot\css\product-detail.css
+web,#D5E1D9,1,green,140,86,17,line-soft,review,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#D5E2D9,1,green,138,86,18,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#D5E2DA,1,green,143,86,18,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\weather-settings.css
+client,#D5E2DB,1,green,148,86,18,primary-tint / success-tint,map,,src\ClientApp\Views\AdminNavigationHost.xaml
+web,#D5E4DA,1,green,140,86,22,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\contact-manager.css
+client,#D6DDD9,1,neutral,146,85,9,line-strong,keep (print),灰,src\ClientApp\Views\PosReceiptPreviewView.cs
+web,#D6DED8,1,neutral,135,85,11,line-strong,map,灰,src\WebApp\wwwroot\css\service-cards.css
+client,#D6E2DA,1,green,140,86,17,primary-tint / success-tint,map,,src\ClientApp\Views\StreetMapPopups.cs
+web,#D7C79E,1,amber,43,73,42,warning-tint,map,,src\WebApp\wwwroot\css\weather-settings.css
+web,#D7E1DA,1,green,138,86,14,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#D7E2D9,1,green,131,86,16,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\about.css
+web,#D7E4DB,1,green,138,87,19,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\operations-navigation.css
+web,#D8E4DD,1,green,145,87,18,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\operations-navigation.css
+client,#D8E5DC,1,green,138,87,20,primary-tint / success-tint,map,,src\ClientApp\Views\ShopPromotionsView.xaml
+web,#D8E5DD,1,green,143,87,20,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#D8E5DE,1,green,148,87,20,primary-tint / success-tint,map,,src\ClientApp\Views\PosMemberCheckoutPage.cs
+client,#D92B43,1,red,352,51,70,accent（朱砂）,review,,src\ClientApp\Views\Templates\ProductTemplate.xaml
+web,#D9E1DC,1,neutral,143,87,12,line-strong,map,灰,src\WebApp\wwwroot\css\service-cards.css
+client,#D9E6DC,1,green,134,88,21,primary-tint / success-tint,map,,src\ClientApp\Views\CatalogItemView.xaml
+web,#D9E6DC,1,green,134,88,21,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\product-detail.css
+web,#D9E6DE,1,green,143,88,21,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#D9F3E3,1,green,143,90,52,primary-tint / success-tint,map,,src\ClientApp\Resources\Styles\Colors.xaml
+web,#DAE5DE,1,green,142,88,17,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\store.css
+web,#DBE6DF,1,green,142,88,18,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\letter-compose.css
+web,#DCC8A7,1,amber,37,76,43,warning-tint,keep (print),,src\WebApp\wwwroot\css\inventory-print.css
+client,#DCE3EB,1,neutral,212,89,27,line·冷,map,冷灰(slate),src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs
+web,#DCE4DF,1,green,142,88,13,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#DCE5DF,1,green,140,88,15,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\store.css
+web,#DCE5E0,1,green,147,88,15,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\store.css
+client,#DCE6E0,1,green,144,88,17,primary-tint / success-tint,map,,src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+client,#DCE6E1,1,green,150,88,17,primary-tint / success-tint,map,,src\ClientApp\Views\ShopPosView.Layout.cs
+client,#DCE7E0,1,green,142,88,19,primary-tint / success-tint,map,,src\ClientApp\Views\ShopChatPage.cs
+web,#DCE7E0,1,green,142,88,19,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#DCE8E2,1,green,150,89,21,primary-tint / success-tint,map,,src\ClientApp\Views\LedgerRecognitionRulesPage.cs
+web,#DDE5D7,1,lime,94,87,21,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#DDE6E0,1,green,140,88,15,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\shop-chat.css
+client,#DDFFFF,1,teal,180,93,100,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Views\MapShopPreview.xaml
+web,#DFE7E2,1,green,142,89,14,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\store.css
+web,#DFE8E2,1,green,140,89,16,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\operations.css
+client,#DFE8E3,1,green,147,89,16,primary-tint / success-tint,map,,src\ClientApp\Views\CatalogItemView.xaml
+client,#DFE8E5,1,green,160,89,16,primary-tint / success-tint,map,,src\ClientApp\Views\ShopOpeningManagementView.cs
+web,#DFEFE5,1,green,143,91,33,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\contact-manager.css
+client,#DFFFFF,1,teal,180,94,100,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Views\MapDiscoveryControls.cs
+client,#E0E7E2,1,green,137,89,13,primary-tint / success-tint,map,,src\ClientApp\Views\CatalogItemView.xaml
+web,#E0E7E2,1,green,137,89,13,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\product-detail.css
+client,#E0EEE7,1,green,150,91,29,primary-tint / success-tint,map,,src\ClientApp\Views\ShopPosView.Mobile.cs
+web,#E0EEE7,1,green,150,91,29,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#E1EAE5,1,green,147,90,18,primary-tint / success-tint,map,,src\ClientApp\Views\LedgerChartView.cs
+client,#E2E2E2,1,neutral,0,89,0,line,map,灰,src\ClientApp\Resources\Styles\Colors.xaml
+web,#E2EBE5,1,green,140,90,18,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+client,#E2F0E7,1,green,141,91,32,primary-tint / success-tint,map,,src\ClientApp\Views\ProfileConsumptionCalendarView.cs
+client,#E3ECE5,1,green,133,91,19,primary-tint / success-tint,map,,src\ClientApp\Views\CatalogItemView.xaml
+client,#E3F2E7,1,green,136,92,37,primary-tint / success-tint,map,,src\ClientApp\Views\ShopChatPage.cs
+web,#E4ECE7,1,green,142,91,17,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#E4F1E7,1,green,134,92,32,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\about.css
+client,#E5E9E7,1,neutral,150,91,8,line,map,灰,src\ClientApp\Views\CatalogView.WindowsShop.cs
+web,#E5E9E7,1,neutral,150,91,8,line,map,灰,src\WebApp\wwwroot\css\mall-navigation.css
+client,#E5ECE8,1,green,146,91,16,primary-tint / success-tint,map,,src\ClientApp\Views\PersonalLedgerPage.Layout.cs
+web,#E5ECE8,1,green,146,91,16,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\contact-manager.css
+client,#E5F1E9,1,green,140,92,30,primary-tint / success-tint,map,,src\ClientApp\Views\CatalogView.WindowsShop.cs
+web,#E5F3E9,1,green,137,93,37,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\shop-chat.css
+web,#E6BC9B,1,amber,26,75,60,warning-tint,map,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#E6E5E1,1,neutral,48,89,9,line,map,灰,src\WebApp\wwwroot\css\app.css
+client,#E6ECE8,1,green,140,91,14,primary-tint / success-tint,map,,src\ClientApp\Views\ShopPosView.Layout.cs
+web,#E6F2EA,1,green,140,93,32,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\workspace.css
+client,#E6FFFF,1,teal,180,95,100,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Views\FeedbackOverlayView.cs
+web,#E7ECE8,1,neutral,132,92,12,line,map,灰,src\WebApp\wwwroot\css\mall-navigation.css
+web,#E7EDE9,1,green,140,92,14,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#E7F3EB,1,green,140,93,33,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\letter-compose.css
+client,#E7F3ED,1,green,150,93,33,primary-tint / success-tint,map,,src\ClientApp\Views\ShopBackupView.cs
+client,#E8A6A0,1,red,5,77,61,danger-tint,map,,src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+web,#E8A6A0,1,red,5,77,61,danger-tint,map,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#E8E8E8,1,neutral,0,91,0,line,map,灰,src\ClientApp\Views\CatalogItemView.xaml
+client,#E8ECEB,1,neutral,165,92,10,line,map,灰,src\ClientApp\Views\CatalogItemView.xaml
+web,#E8EFE9,1,green,129,92,18,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\mall-navigation.css
+web,#E8F3EC,1,green,142,93,31,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\app.css
+client,#E8F3EF,1,green,158,93,31,primary-tint / success-tint,map,,src\ClientApp\Views\ShopOpeningManagementView.cs
+web,#E8F5ED,1,green,143,94,39,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\service-cards.css
+client,#E8F5EE,1,green,148,94,39,primary-tint / success-tint,map,,src\ClientApp\Views\ShopApplicationResultView.xaml
+web,#E9F2EB,1,green,133,93,26,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\product-detail.css
+client,#E9F3EC,1,green,138,93,29,primary-tint / success-tint,map,,src\ClientApp\Views\StreetMapPopups.cs
+web,#E9F3ED,1,green,144,93,29,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\operations.css
+web,#EAD5BF,1,amber,31,83,51,warning-tint,map,,src\WebApp\wwwroot\css\service-cards.css
+web,#EADFBE,1,amber,45,83,51,warning-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#EAF3ED,1,green,140,94,27,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\operations-navigation.css
+client,#EAF4EE,1,green,144,94,31,primary-tint / success-tint,map,,src\ClientApp\Views\MessagePreviewPage.cs
+client,#EAF4FF,1,blue,211,96,100,info-tint,review,,src\ClientApp\ViewModels\SettingsViewModel.cs
+client,#EAF6F0,1,green,150,94,40,primary-tint / success-tint,map,,src\ClientApp\Views\ShopInventoryOpeningView.Scan.cs
+client,#EAF8F0,1,green,146,95,50,primary-tint / success-tint,map,,src\ClientApp\ViewModels\SettingsViewModel.cs
+client,#EBFFFF,1,teal,180,96,100,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Views\MapDiscoveryControls.cs
+client,#ECECEC,1,neutral,0,93,0,line,map,灰,src\ClientApp\Views\Templates\ProductTemplate.xaml
+client,#ECF7F3,1,green,158,95,41,primary-tint / success-tint,map,,src\ClientApp\Views\PosFocusController.cs
+client,#ECFDF3,1,green,145,96,81,primary-tint / success-tint,map,,src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+web,#ECFDF3,1,green,145,96,81,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#ED361A,1,red,8,52,85,accent（朱砂）,review,,src\ClientApp\Resources\Styles\Colors.xaml
+web,#EDCFB9,1,amber,25,83,59,warning-tint,map,,src\WebApp\wwwroot\css\street-map.css
+web,#EDEDEA,1,neutral,60,92,8,line,map,灰,src\WebApp\wwwroot\css\app.css
+web,#EDF0F4,1,neutral,214,94,24,surface-2·冷,map,冷灰(slate),src\WebApp\wwwroot\css\service-cards.css
+client,#EDF2EE,1,green,132,94,16,primary-tint / success-tint,map,,src\ClientApp\Views\CatalogItemView.xaml
+web,#EDF2EE,1,green,132,94,16,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\product-detail.css
+web,#EDF2EF,1,green,144,94,16,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\shop-design.css
+client,#EDF3FA,1,blue,212,95,57,info-tint,review,,src\ClientApp\Views\ShopInventoryOpeningView.Scan.cs
+client,#EDF4F0,1,green,146,94,24,primary-tint / success-tint,map,,src\ClientApp\Views\ShopBackupView.cs
+client,#EDF5F4,1,green,173,95,29,primary-tint / success-tint,map,,src\ClientApp\Views\CatalogView.xaml
+web,#EDF6EF,1,green,133,95,33,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\voucher-entry.css
+web,#EDF6F0,1,green,140,95,33,primary-tint / success-tint,keep (print),,src\WebApp\wwwroot\css\inventory-print.css
+web,#EDF7EF,1,green,132,95,38,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#EDF8EF,1,green,131,95,44,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\store.css
+web,#EDF8F1,1,green,142,95,44,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\shop-design.css
+web,#EEE2C3,1,amber,43,85,56,warning-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+client,#EEEAE0,1,amber,43,91,29,warning-tint,map,,src\ClientApp\Views\MessagePreviewPage.cs
+web,#EEEAE0,1,amber,43,91,29,warning-tint,map,,src\WebApp\wwwroot\css\workspace.css
+web,#EEF3EF,1,green,132,94,17,primary-tint / success-tint,keep (print),,src\WebApp\wwwroot\css\inventory-print.css
+client,#EEFFFF,1,teal,180,97,100,primary（旧青绿，退休）,retire,旧青绿,src\ClientApp\Views\ShopAccountingPage.cs
+client,#EFF4F1,1,green,144,95,19,primary-tint / success-tint,map,,src\ClientApp\Views\ShopPosView.Layout.cs
+web,#EFF6F1,1,green,137,95,28,primary-tint / success-tint,keep (print),,src\WebApp\wwwroot\css\inventory-print.css
+client,#EFF6F2,1,green,146,95,28,primary-tint / success-tint,map,,src\ClientApp\Views\PlatformFeeReportView.cs
+client,#F0AD4E,1,amber,35,62,84,warning-tint,map,,src\ClientApp\Views\Templates\BasketItemTemplate.xaml
+web,#F0F5F1,1,green,132,95,20,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\store.css
+client,#F0F6F3,1,green,150,95,25,primary-tint / success-tint,map,,src\ClientApp\Views\ShopPosView.Layout.cs
+client,#F0F7F2,1,green,137,95,30,primary-tint / success-tint,map,,src\ClientApp\Views\ContactDirectoryPage.cs
+client,#F0F7F5,1,green,163,95,30,primary-tint / success-tint,map,,src\ClientApp\Views\PersonalLedgerPage.Layout.cs
+client,#F0FAF4,1,green,144,96,50,primary-tint / success-tint,map,,src\ClientApp\Views\ShopApplicationResultView.xaml
+client,#F0FDF4,1,green,138,97,76,primary-tint / success-tint,map,,src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs
+client,#F1F5F3,1,green,150,95,17,primary-tint / success-tint,map,,src\ClientApp\Views\AdminNavigationHost.xaml
+client,#F1F5F9,1,neutral,210,96,40,surface-2·冷,map,冷灰(slate),src\ClientApp\Views\ShopInventoryOpeningView.Appearance.cs
+web,#F1F6F3,1,green,144,95,22,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\letter-compose.css
+web,#F1F7F4,1,green,150,96,27,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#F1F8F3,1,green,137,96,33,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#F21111,1,red,0,51,90,accent（朱砂）,review,,src\ClientApp\Views\ShopWorkspaceView.xaml
+client,#F2D59B,1,amber,40,78,77,warning-tint,map,,src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+client,#F2F7F4,1,green,144,96,24,primary-tint / success-tint,map,,src\ClientApp\Views\CatalogItemView.xaml
+client,#F2F8F3,1,green,130,96,30,primary-tint / success-tint,map,,src\ClientApp\Views\MapShopPreview.xaml
+web,#F2F8F4,1,green,140,96,30,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\workspace.css
+client,#F3F7F3,1,green,120,96,20,primary-tint / success-tint,map,,src\ClientApp\Views\CatalogItemView.xaml
+web,#F3F7F3,1,green,120,96,20,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\product-detail.css
+web,#F3F8F4,1,green,132,96,26,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\workspace.css
+web,#F4F3FF,1,blue,245,98,100,info-tint,review,,src\WebApp\wwwroot\css\service-cards.css
+web,#F4F5E9,1,lime,65,94,38,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+client,#F4F6F7,1,neutral,200,96,16,surface-2·冷,map,冷灰(slate),src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+web,#F4F7F4,1,green,120,96,16,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#F4F7F6,1,green,160,96,16,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\store.css
+web,#F5F5FF,1,blue,240,98,100,info-tint,review,,src\WebApp\wwwroot\css\street-map.css
+web,#F5F6F8,1,neutral,220,97,18,surface-2·冷,map,冷灰(slate),src\WebApp\wwwroot\css\product-detail.css
+web,#F5F8F5,1,green,120,97,18,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#F5F9F6,1,green,135,97,25,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#F5F9F8,1,green,165,97,25,primary-tint / success-tint,map,,src\ClientApp\Views\ShopInventoryOpeningView.Scan.cs
+web,#F6F6F4,1,neutral,60,96,10,surface-2,map,灰,src\WebApp\wwwroot\css\app.css
+client,#F6F6F6,1,neutral,0,96,0,surface-2,map,灰,src\ClientApp\Views\Templates\ProductTemplate.xaml
+client,#F6F8F7,1,green,150,97,12,primary-tint / success-tint,map,,src\ClientApp\Views\ShopChatPage.cs
+client,#F6F9F7,1,green,140,97,20,primary-tint / success-tint,map,,src\ClientApp\Views\ShopChatWorkspace.Directory.cs
+client,#F7F8F7,1,neutral,120,97,7,surface-2,map,灰,src\ClientApp\Views\CatalogView.WindowsShop.cs
+web,#F7F8F7,1,neutral,120,97,7,surface-2,map,灰,src\WebApp\wwwroot\css\mall-navigation.css
+client,#F7F8FA,1,neutral,220,97,23,surface-2·冷,map,冷灰(slate),src\ClientApp\Resources\Styles\Colors.xaml
+web,#F7F9F7,1,green,120,97,14,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\mall-navigation.css
+web,#F7F9F8,1,green,150,97,14,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\shop-chat.css
+client,#F7FAF8,1,green,140,97,23,primary-tint / success-tint,map,,src\ClientApp\Views\ProfileConsumptionCalendarView.cs
+client,#F7FAF9,1,green,160,97,23,primary-tint / success-tint,map,,src\ClientApp\Views\CatalogItemView.xaml
+web,#F7FAF9,1,green,160,97,23,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\product-detail.css
+web,#F7FBF8,1,green,135,98,33,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\workspace.css
+web,#FAF4E5,1,amber,43,94,68,warning-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+client,#FAFAFA,1,neutral,0,98,0,surface-2,map,灰,src\ClientApp\Views\CatalogItemView.xaml
+client,#FBBF24,1,amber,43,56,96,warning-tint,map,,src\ClientApp\Views\ShopInventoryOpeningView.Finance.cs
+web,#FBFDFC,1,green,150,99,33,primary-tint / success-tint,map,,src\WebApp\wwwroot\css\pos-workspace.css
+client,#FEF3F2,1,red,5,97,86,danger-tint,map,,src\ClientApp\Views\ShopFinanceVouchersView.Entry.cs
+web,#FEF3F2,1,red,5,97,86,danger-tint,map,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#FF5252,1,red,0,66,100,accent（朱砂）,review,,src\ClientApp\Resources\Styles\Colors.xaml
+client,#FF9999,1,red,0,80,100,danger-tint,map,,src\ClientApp\Views\Help\HelpErrorCard.cs
+client,#FFAAA0,1,red,6,81,100,danger-tint,map,,src\ClientApp\Views\CatalogView.xaml
+client,#FFB4AB,1,red,6,84,100,danger-tint,map,,src\ClientApp\Resources\Styles\Colors.xaml
+client,#FFB4C2,1,red,349,85,100,danger-tint,map,,src\ClientApp\Views\Templates\ProductTemplate.xaml
+client,#FFF0F2,1,red,352,97,100,danger-tint,map,,src\ClientApp\Views\Templates\ProductTemplate.xaml
+client,#FFF1DA,1,amber,37,93,100,warning-tint,map,,src\ClientApp\Views\PrivateContactPage.cs
+client,#FFF4DF,1,amber,39,94,100,warning-tint,map,,src\ClientApp\Views\ShopInventoryOpeningView.Scan.cs
+client,#FFF5D6,1,amber,45,92,100,warning-tint,map,,src\ClientApp\Views\Development\DetailScopeAcceptance.cs
+web,#FFF5E8,1,amber,34,95,100,warning-tint,map,,src\WebApp\wwwroot\css\workspace.css
+web,#FFF5EE,1,amber,25,97,100,warning-tint,map,,src\WebApp\wwwroot\css\pos-workspace.css
+web,#FFF8EA,1,amber,40,96,100,warning-tint,map,,src\WebApp\wwwroot\css\voucher-entry.css
+client,#FFF8ED,1,amber,37,96,100,warning-tint,map,,src\ClientApp\App.xaml.cs
+web,#FFF9E9,1,amber,44,96,100,warning-tint,map,,src\WebApp\wwwroot\css\street-map-discovery.css
+web,#FFF9ED,1,amber,40,96,100,warning-tint,map,,src\WebApp\wwwroot\css\weather-settings.css
+web,#FFF9EF,1,amber,37,97,100,warning-tint,map,,src\WebApp\wwwroot\css\service-cards.css
+web,#FFFBEA,1,amber,49,96,100,warning-tint,map,,src\WebApp\wwwroot\css\street-map.css
