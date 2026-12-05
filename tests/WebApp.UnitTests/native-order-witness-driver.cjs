@@ -96,7 +96,15 @@ async function startNativeOrderWitness(client) {
     async function screenshot(output) {
         const file=path.basename(output);
         await command('screenshot',{name:file});
-        const data=await readDevice(file);
+        let data;
+        if(windows) data=await readDevice(file);
+        else {
+            const focused=adb(['shell','dumpsys','window']).split(/\r?\n/).find(line=>line.includes('mCurrentFocus='));
+            assert.ok(focused?.includes(packageId),'Keep the isolated Android acceptance app in the foreground for evidence');
+            const capture=adbRaw(['exec-out','screencap','-p'],{timeout:12000,maxBuffer:24*1024*1024});
+            assert.equal(capture.status,0,'Android display capture failed');
+            data=capture.stdout;
+        }
         assert.equal(data.subarray(1,4).toString(),'PNG');
         await fs.writeFile(output,data);
     }
