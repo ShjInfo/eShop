@@ -31,6 +31,8 @@ internal sealed class LocalListingsPage(ILocalListingService service, CustomerCo
         {
             Title = "便民信息";
             BusinessPageTypography.ApplyPageTitle(this);
+            if (OperatingSystem.IsAndroid() && Parent is NavigationPage && NavigationPage.GetTitleView(this) is Label title)
+                title.TextColor = Colors.White;
             Content = new ScrollView { Content = _body };
             ShowList([]);
         }
@@ -221,7 +223,16 @@ internal sealed class LocalListingsPage(ILocalListingService service, CustomerCo
 
     private Button Action(string text, string id, Func<CancellationToken, Task> execute)
     {
-        var button = new Button { Text = text, AutomationId = $"listing-{id}", FontSize = BusinessPageTypography.BodySize };
+        var primary = id is "search" or "publish" or "contact" or "open-chat";
+        var button = new Button
+        {
+            Text = text, AutomationId = $"listing-{id}", FontSize = BusinessPageTypography.BodySize,
+            CornerRadius = 8, MinimumHeightRequest = 44
+        };
+        button.SetAppThemeColor(BackgroundColorProperty, Color.FromArgb(primary ? "#15563C" : "#EDF4EF"),
+            Color.FromArgb(primary ? "#91D3AB" : "#293A32"));
+        button.SetAppThemeColor(Button.TextColorProperty, primary ? Colors.White : Color.FromArgb("#204737"),
+            Color.FromArgb(primary ? "#133725" : "#E3F3EA"));
         button.Clicked += async (_, _) =>
         {
             if (_busy || _lifetime is not { } lifetime) return;

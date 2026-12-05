@@ -78,7 +78,8 @@ async function run() {
         const port = 'tcp:' + endpoint.port;
         const cashierOrigin=cases.find(item=>item.fulfillment?.timed?.transcriptPurchase)?.fulfillment.timed.gateway;
         const cashierPort=cashierOrigin ? 'tcp:'+new URL(cashierOrigin).port : null;
-        runAdb(['install', '-r', process.env.ESHOP_TEST_LISTING_ANDROID_APK]);
+        const installOptions = process.env.LISTING_FIXTURE_INFORMATION_NATIVE ? ['--no-streaming', '-r'] : ['-r'];
+        runAdb(['install', ...installOptions, process.env.ESHOP_TEST_LISTING_ANDROID_APK], { timeout: 240000 });
         runAdb(['shell', 'pm', 'clear', packageId]);
         runAdb(['reverse', port, port]);
         let cashierForwarded=false;
