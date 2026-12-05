@@ -6,7 +6,8 @@ using NpgsqlTypes;
 
 namespace eShop.WebApp.Services.Commerce;
 
-internal sealed class RentalSandboxPersistence(string connectionString,DurableAttachmentProtection protection,bool ledgerEnabled=false)
+internal sealed class RentalSandboxPersistence(string connectionString,DurableAttachmentProtection protection,
+    bool ledgerEnabled=false,bool accountingEnabled=false)
 {
     public async Task<RentalSimulationOrder?> ReadAsync(Guid key,JsonSerializerOptions json,CancellationToken ct)
     {
@@ -42,6 +43,7 @@ internal sealed class RentalSandboxPersistence(string connectionString,DurableAt
             await insert.ExecuteNonQueryAsync(ct);
         }
         if(ledgerEnabled)await RentalLedger.AppendAsync(db,tx,order,json,ct);
+        if(accountingEnabled)await RentalAccounting.PostAsync(db,tx,order,ct);
         await tx.CommitAsync(ct);
         return true;
     }

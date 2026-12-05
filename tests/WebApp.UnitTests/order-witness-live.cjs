@@ -11,6 +11,7 @@ const contact = env.OW_CONTACT;
 const bootstrap = env.REPAIR_FIXTURE_BOOTSTRAP;
 const realDevices = env.ESHOP_ORDER_WITNESS_REAL_DEVICES==='1';
 const ledgerGateway = env.REPAIR_FIXTURE_RENTAL_GATEWAY;
+const accounting = env.REPAIR_FIXTURE_RENTAL_ACCOUNTING==='1';
 const headers = { 'X-Rental-Fixture': bootstrap };
 const tokens = {customer:env.OW_CUSTOMER_TOKEN,merchant:env.OW_MERCHANT_TOKEN,other:env.OW_OTHER_TOKEN};
 const sha = data => crypto.createHash('sha256').update(data).digest('hex').toUpperCase();
@@ -159,6 +160,8 @@ async function journey(page, client, output, native, rentalCase) {
         const seed=await fixture('/fixture/rental-orders','POST');
         const orderPath=realDevices?`/user/orders/1/${seed.key}/rental`:'/demo/rental-orders/'+seed.key;
         const read=()=>fixture('/fixture/rental-orders/'+seed.key);
+        const readVouchers=()=>fixture('/fixture/rental-vouchers/'+seed.key);
+        let receiptVouchers;
         if(realDevices) {
             await open('customer','/user/orders');
             const search=page.locator('form[action="/user/orders/find-rental"]');
@@ -172,6 +175,11 @@ async function journey(page, client, output, native, rentalCase) {
         if(ledgerGateway) {
             const {completeRentalPayment}=require('./rental-ledger-gateway.cjs');
             funding=await completeRentalPayment(page.request,ledgerGateway,seed.key,read);
+            if(accounting) {
+                receiptVouchers=await readVouchers();
+                assert.deepEqual(receiptVouchers.map(row=>row.source),['RentalReceipt']);
+                await fs.writeFile(path.join(out,'vouchers-paid.json'),JSON.stringify(receiptVouchers,null,2));
+            }
             await open('customer',orderPath);
         }
         await open('merchant',orderPath);
@@ -208,6 +216,11 @@ async function journey(page, client, output, native, rentalCase) {
             const payment=await page.request.get(new URL('/api/payments/'+funding.paymentId,ledgerGateway).href);
             assert.equal((await payment.json()).refundedAmount,0);
             await fs.writeFile(path.join(out,'ledger-frozen.json'),JSON.stringify(frozen,null,2));
+            if(accounting) {
+                const vouchers=await readVouchers();
+                assert.deepEqual(vouchers,receiptVouchers);
+                await fs.writeFile(path.join(out,'vouchers-frozen.json'),JSON.stringify(vouchers,null,2));
+            }
         }
         await open('reviewer',orderPath);
         const preflight=await page.request.get(new URL('/fixture/order-witness-token',origin).href,{headers});
@@ -227,6 +240,7 @@ async function journey(page, client, output, native, rentalCase) {
             const pendingLedger=await fixture('/fixture/rental-ledger/'+seed.key);
             assert.deepEqual(pendingLedger.entries.map(row=>row.kind).sort(),['deposit_frozen','deposit_received','rent_received','witness_confirmed']);
             await fs.writeFile(path.join(out,'ledger-witnessed.json'),JSON.stringify(pendingLedger,null,2));
+            if(accounting)assert.deepEqual(await readVouchers(),receiptVouchers);
         }
         await shot('02-both-witnessed.png',page.getByText('归还争议退款补充协议').first());
         await open('reviewer',orderPath);
@@ -250,11 +264,37 @@ async function journey(page, client, output, native, rentalCase) {
         async function completeLedgerRental(cents) {
             const {reconcileRentalLedger}=require('./rental-ledger-gateway.cjs');
             const evidence=await reconcileRentalLedger(page.request,ledgerGateway,seed.key,read,
-                ()=>fixture('/fixture/rental-ledger/'+seed.key),funding,cents,rentalCase==='disputed');
+                ()=>fixture('/fixture/rental-ledger/'+seed.key),funding,cents,rentalCase==='disputed',accounting?readVouchers:null);
             await open('customer',orderPath);
             await shot('03-original-refund.png',page.getByText('押金已原路退回').first());
             await fs.writeFile(path.join(out,'receipt.json'),JSON.stringify(evidence.order,null,2));
             await fs.writeFile(path.join(out,'reconciliation.json'),JSON.stringify(evidence,null,2));
+            if(accounting) {
+                const prefix=root+'/api/shop/accounting';
+                const vouchers=evidence.vouchers;
+                await fs.writeFile(path.join(out,'vouchers.json'),JSON.stringify(vouchers,null,2));
+                for(const voucher of vouchers) {
+                    const voucherPath=`${prefix}/vouchers/${voucher.key}`;
+                    const official=await api('merchant',voucherPath);
+                    assert.equal(official.header.voucherNumber,voucher.number);
+                    assert.equal(official.header.sourceId,voucher.sourceId);
+                    assert.equal(official.header.totalDebit,voucher.debit);
+                    assert.deepEqual(official.lines.map(line=>[line.accountCode,line.debit,line.credit,line.summary]),
+                        voucher.lines.map(line=>[line.account,line.debit,line.credit,line.summary]));
+                    await fs.writeFile(path.join(out,voucher.source+'.json'),JSON.stringify(official,null,2));
+                    const print=await fetch(new URL(voucherPath+'/print.pdf',platform),{headers:{Authorization:'Bearer '+tokens.merchant}});
+                    assert.ok(print.ok,`凭证打印返回 HTTP ${print.status}`);
+                    const pdf=Buffer.from(await print.arrayBuffer());
+                    assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
+                    await fs.writeFile(path.join(out,voucher.source+'.pdf'),pdf);
+                }
+                const query=new URLSearchParams({from:vouchers[0].date,to:vouchers.at(-1).date,auxiliary:`rental:${seed.key}`});
+                const book=await api('merchant',`${prefix}/ledger?${query}`);
+                assert.equal(book.total,vouchers.reduce((count,voucher)=>count+voucher.lines.length,0));
+                assert.equal(book.debit,book.credit);
+                assert.equal(book.closing,0);
+                await fs.writeFile(path.join(out,'general-ledger.json'),JSON.stringify(book,null,2));
+            }
             console.log('S25',rentalCase,seed.number,evidence.order.sandboxRefund.refundId);
         }
     }

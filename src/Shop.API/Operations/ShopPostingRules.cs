@@ -12,7 +12,8 @@ internal static class ShopPostingRules
     }
     // Positive amounts are debits. A mapped account uses Event:D, Event:C or Event:T.
     internal sealed record Leg(string Account, decimal Amount, long? SupplierId = null, long? CustomerId = null,
-        long? ProductId = null, long? WarehouseId = null, string? AuxiliaryKey = null);
+        long? ProductId = null, long? WarehouseId = null, string? AuxiliaryKey = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Summary = null);
 
     internal static async Task<ShopVoucherLineInput[]> ResolveAsync(NpgsqlConnection db, NpgsqlTransaction tx,
         long periodId, Leg[] legs, CancellationToken ct)
@@ -37,7 +38,7 @@ internal static class ShopPostingRules
                     ?? throw new ShopOperationException("该业务缺少税费科目映射。", 409, "account_mapping_required");
             }
             return new ShopVoucherLineInput(code, Math.Max(leg.Amount, 0), Math.Max(-leg.Amount, 0),
-                leg.SupplierId, leg.CustomerId, leg.ProductId, leg.WarehouseId, leg.AuxiliaryKey);
+                leg.SupplierId, leg.CustomerId, leg.ProductId, leg.WarehouseId, leg.AuxiliaryKey, leg.Summary);
         }).ToArray();
     }
 

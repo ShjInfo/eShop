@@ -66,6 +66,7 @@ internal sealed partial class RentalSimulationStore
         var sandboxConfig=configuration.GetSection("ServiceAgreementPreview:RentalSandbox");
         var sandbox=sandboxConfig.Exists()?RentalSandboxOptions.Load(sandboxConfig,environment):null;
         if(sandboxConfig.Exists()&&(accounts is null||sandbox is null))return null;
+        if(sandbox?.AccountingEnabled==true&&accounts?.PlatformWitnessRequired!=true)return null;
         var samplePath=configuration["ServiceAgreementPreview:RentalSampleSnapshotPath"];
         if(string.IsNullOrWhiteSpace(samplePath))samplePath=null;
         if(samplePath is not null&&(accounts is null||!Path.IsPathFullyQualified(samplePath)))return null;
@@ -184,7 +185,7 @@ internal sealed partial class RentalSimulationStore
             var original=order.SandboxPayment.PaymentId??throw Rejected("缺少沙箱原付款凭据。");
             var checklist=order.ReturnChecklist?.Id??throw Rejected("缺少归还清单。");
             if(amount<=0)throw Rejected("此演示只办理存在可退余额的押金订单。");
-            order=order with {SandboxRefund=new(Guid.NewGuid(),original,checklist,amount,null,null)};
+            order=order with {SandboxRefund=new(Guid.NewGuid(),original,checklist,amount,null,null,LateFeeCents:late,RepairFeeCents:damage)};
         }
         var channel=order.SandboxPayment is null?"模拟渠道":order.SandboxPayment.AlipayTest?"支付宝协议测试查询":"沙箱渠道";
         return Move(order,RentalSimulationStage.RefundPending,Receipt(order,"原路退款申请",

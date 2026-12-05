@@ -12,12 +12,13 @@ namespace eShop.WebApp.Services.Commerce;
 internal sealed record RentalSandboxPayment(Guid? PaymentId,DateTimeOffset ExpiresAt,string? PayUrl,
     DateTimeOffset? PaidAt,Guid? EventId,string? EventDigest,bool AlipayTest=false,string? TestReply=null);
 internal sealed record RentalSandboxRefund(Guid RefundId,Guid PaymentId,Guid ReturnKey,int AmountCents,
-    Guid? EventId,string? EventDigest,string? TestReply=null);
+    Guid? EventId,string? EventDigest,string? TestReply=null,int? LateFeeCents=null,int? RepairFeeCents=null);
 internal sealed record RentalSandboxCharge(Guid PaymentKey,Guid ShopKey,Guid OrderKey,string CurrencyCode,
     decimal Amount,DateTimeOffset PaidAt,string Outcome);
 internal sealed record RentalSandboxSession(Guid PaymentId,Uri PayUrl);
 
-internal sealed record RentalSandboxOptions(Uri? Gateway,Guid ShopKey,string? CallbackSecret,RentalSandboxPersistence Persistence,bool AlipayTest)
+internal sealed record RentalSandboxOptions(Uri? Gateway,Guid ShopKey,string? CallbackSecret,RentalSandboxPersistence Persistence,
+    bool AlipayTest,bool AccountingEnabled=false)
 {
     public static RentalSandboxOptions? Load(IConfiguration config,IHostEnvironment environment)
     {
@@ -39,7 +40,10 @@ internal sealed record RentalSandboxOptions(Uri? Gateway,Guid ShopKey,string? Ca
         if(pg.Host!="127.0.0.1"||pg.Database?.StartsWith("eshop_rental_",StringComparison.Ordinal)!=true)return null;
         var protection=new DurableAttachmentProtection("eShop.RentalEvidence.v1",config["KeyDirectory"],
             config["KeyBackupDirectory"],config["CertificateThumbprint"],environment,config["PreviousCertificateThumbprints"]);
-        return new(gateway,shopKey,secret,new(pg.ConnectionString,protection,config.GetValue<bool>("LedgerEnabled")),alipayTest);
+        var ledger=config.GetValue<bool>("LedgerEnabled");
+        var accounting=config.GetValue<bool>("AccountingEnabled");
+        if(accounting&&(!ledger||alipayTest))return null;
+        return new(gateway,shopKey,secret,new(pg.ConnectionString,protection,ledger,accounting),alipayTest,accounting);
     }
 }
 

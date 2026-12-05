@@ -13,6 +13,7 @@ internal static class RentalWitnessFixture
     private static readonly Guid Captain = Guid.NewGuid();
     private static bool OrderWitness => Environment.GetEnvironmentVariable("REPAIR_FIXTURE_ORDER_WITNESS")=="1";
     private static string? LedgerGateway => Environment.GetEnvironmentVariable("REPAIR_FIXTURE_RENTAL_GATEWAY");
+    private static bool Accounting => Environment.GetEnvironmentVariable("REPAIR_FIXTURE_RENTAL_ACCOUNTING")=="1";
     private static string Subject(string role) => OrderWitness
         ?Environment.GetEnvironmentVariable("REPAIR_FIXTURE_PERSON_"+role)!:role;
     private static string AccessToken(string role) => OrderWitness
@@ -36,6 +37,7 @@ internal static class RentalWitnessFixture
             ["ServiceAgreementPreview:RentalSandbox:Gateway"] = LedgerGateway,
             ["ServiceAgreementPreview:RentalSandbox:CallbackSecret"] = Environment.GetEnvironmentVariable("REPAIR_FIXTURE_RENTAL_KEY"),
             ["ServiceAgreementPreview:RentalSandbox:LedgerEnabled"] = LedgerGateway is null?"false":"true",
+            ["ServiceAgreementPreview:RentalSandbox:AccountingEnabled"] = Accounting?"true":"false",
             ["ServiceAgreementPreview:RentalSandbox:ConnectionString"] = Environment.GetEnvironmentVariable("REPAIR_FIXTURE_RENTAL_DB"),
             ["ServiceAgreementPreview:RentalSandbox:KeyDirectory"] = Path.Combine(root, "keys"),
             ["ServiceAgreementPreview:RentalSandbox:KeyBackupDirectory"] = Path.Combine(root, "backup")
@@ -76,6 +78,25 @@ internal static class RentalWitnessFixture
                 query.Parameters.AddWithValue(id);
                 return await query.ExecuteScalarAsync(http.RequestAborted) is string document
                     ? Results.Content(document,"application/json"):Results.NotFound();
+            });
+        if(Accounting)
+            app.MapGet("/fixture/rental-vouchers/{id:guid}",async (Guid id,HttpContext http)=>
+            {
+                if(!Authorized(http))return Results.NotFound();
+                await using var db=new NpgsqlConnection(Environment.GetEnvironmentVariable("REPAIR_FIXTURE_RENTAL_DB"));
+                await db.OpenAsync(http.RequestAborted);
+                await using var query=new NpgsqlCommand("""
+                    SELECT coalesce(jsonb_agg(jsonb_build_object('key',v.voucherkey,'number',v.vouchernumber,
+                        'source',v.sourcetype,'sourceId',v.sourceid,'status',v.status,'debit',v.totaldebit,'credit',v.totalcredit,
+                        'date',v.voucherdate,'memo',v.memo,'lines',(
+                            SELECT jsonb_agg(jsonb_build_object('account',a.accountcode,'debit',e.debit,'credit',e.credit,
+                                'source',e.auxiliarykey,'summary',e.summary) ORDER BY e.lineno)
+                            FROM dbo.VoucherEntry e JOIN dbo.Account a ON a.id=e.accountid WHERE e.voucherid=v.id
+                        )) ORDER BY v.id),'[]'::jsonb)::text
+                    FROM dbo.Voucher v WHERE EXISTS(SELECT 1 FROM dbo.VoucherEntry e WHERE e.voucherid=v.id AND e.auxiliarykey=$1)
+                    """,db);
+                query.Parameters.AddWithValue($"rental:{id:D}");
+                return Results.Content((string)(await query.ExecuteScalarAsync(http.RequestAborted))!,"application/json");
             });
         if(OrderWitness)
             app.MapGet("/fixture/order-witness-token",(HttpContext http,IAntiforgery antiforgery)=>

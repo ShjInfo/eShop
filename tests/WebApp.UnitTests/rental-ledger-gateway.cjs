@@ -56,7 +56,7 @@ async function completeRentalPayment(request,gateway,key,read) {
     return payment;
 }
 
-async function reconcileRentalLedger(request,gateway,key,read,readLedger,funding,cents,disputed) {
+async function reconcileRentalLedger(request,gateway,key,read,readLedger,funding,cents,disputed,readVouchers) {
     const order=await wait(read,value=>Boolean(value.sandboxRefund?.eventId),'The rental refund callback was not applied');
     const ledger=await readLedger();
     const callback=order.sandboxRefund;
@@ -96,6 +96,26 @@ async function reconcileRentalLedger(request,gateway,key,read,readLedger,funding
         assert.equal(kinds.captain_reviewed.amount_cents,15000);
         assert.equal(kinds.refund_received.agreement_id,agreement);
     }
+    const vouchers=readVouchers?await readVouchers():undefined;
+    if(vouchers) {
+        assert.deepEqual(vouchers.map(row=>row.source),['RentalReceipt','RentalSettlement','RentalRefund']);
+        assert.deepEqual(vouchers.map(row=>row.sourceId),[funding.paymentId,key,callback.refundId]);
+        for(const row of vouchers) {
+            assert.equal(row.status,1);
+            assert.match(row.number,/^VC/);
+            assert.equal(row.debit,row.credit);
+            assert.ok(row.lines.every(line=>line.source===`rental:${key}`));
+        }
+        const lines=row=>row.lines.map(line=>[line.account,line.debit,line.credit]);
+        assert.deepEqual(lines(vouchers[0]),[['1012',300,0],['2203',0,300],['1012',500,0],['2241',0,500]]);
+        assert.deepEqual(lines(vouchers[1]),[['2203',300,0],['6051',0,300],...(disputed?
+            [['2241',30,0],['6051',0,30],['2241',120,0],['6301',0,120]]:[])]);
+        assert.deepEqual(lines(vouchers[2]),[['2241',cents/100,0],['1012',0,cents/100]]);
+        if(disputed)assert.deepEqual(vouchers[1].lines.filter(row=>row.credit>0).map(row=>row.summary),
+            ['结转租赁收入','复核确认的逾期费','复核确认的维修赔偿']);
+        const all=vouchers.flatMap(row=>row.lines);
+        for(const account of ['2241','2203'])assert.equal(all.filter(row=>row.account===account).reduce((sum,row)=>sum+row.debit-row.credit,0),0);
+    }
 
     async function attempts(eventId) {
         const admin=await request.get(new URL('/admin',gateway).href);
@@ -114,8 +134,9 @@ async function reconcileRentalLedger(request,gateway,key,read,readLedger,funding
     assert.ok(paymentAttempts.every(entry=>entry.endsWith('HTTP 200 Applied')));
     assert.deepEqual(await read(),order);
     assert.deepEqual(await readLedger(),ledger);
+    if(readVouchers)assert.deepEqual(await readVouchers(),vouchers);
     assert.deepEqual(await readPayment(request,gateway,funding.paymentId),gatewayPayment);
-    return {order,ledger,gatewayPayment,paymentAttempts,refundAttempts};
+    return {order,ledger,gatewayPayment,paymentAttempts,refundAttempts,vouchers};
 }
 
 module.exports={startRentalGateway,completeRentalPayment,reconcileRentalLedger};

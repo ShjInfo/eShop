@@ -24,6 +24,8 @@
     <ProjectReference Include="..\eShop.ServiceDefaults\eShop.ServiceDefaults.csproj" />
     <ProjectReference Include="..\EventBusRabbitMQ\EventBusRabbitMQ.csproj" />
     <ProjectReference Include="..\WebAppComponents\WebAppComponents.csproj" />
+    <ProjectReference Include="..\Shop.API\Shop.API.csproj" Aliases="RentalAccounting" PrivateAssets="compile" />
+    <ProjectReference Include="..\Shop.Backups\Shop.Backups.csproj" Aliases="RentalAccountingDependencies" PrivateAssets="compile" />
   </ItemGroup>
 
   <ItemGroup>

@@ -652,7 +652,8 @@ public sealed partial class ShopOperationsRouteTests
         var configured = Environment.GetEnvironmentVariable("ESHOP_TEST_SHOP_CONNECTION");
         if (string.IsNullOrWhiteSpace(configured))
             Assert.Inconclusive("Set ESHOP_TEST_SHOP_CONNECTION for isolated route tests.");
-        var prefix = "eshop_p006_" + Guid.NewGuid().ToString("N")[..12];
+        var prefix = (Environment.GetEnvironmentVariable("ESHOP_TEST_RENTAL_ACCOUNTING")=="1"?"eshop_rental_":"eshop_p006_")
+            + Guid.NewGuid().ToString("N")[..12];
         var platformName = prefix + "_platform";
         var first = prefix + "_0000000001";
         var second = prefix + "_0000000002";

@@ -52,6 +52,16 @@ public sealed partial class ShopOperationsRouteTests
             inputs["REPAIR_FIXTURE_RENTAL_GATEWAY"]=FreeLoopbackUri().AbsoluteUri;
             inputs["REPAIR_FIXTURE_RENTAL_KEY"]=Guid.NewGuid().ToString("N");
             inputs["ESHOP_ORDER_WITNESS_REAL_DEVICES"]="1";
+            var accounting=Environment.GetEnvironmentVariable("ESHOP_TEST_RENTAL_ACCOUNTING")=="1";
+            if(accounting)
+            {
+                var repo=Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_REPO")!;
+                foreach(var script in new[]{"rental-sandbox.sql","rental-ledger.sql"})
+                    await db.ExecuteAsync(new CommandDefinition(await File.ReadAllTextAsync(Path.Combine(repo,"docs","database",script),Ct),
+                        cancellationToken:Ct));
+                inputs["REPAIR_FIXTURE_RENTAL_DB"]=db.ConnectionString;
+                inputs["REPAIR_FIXTURE_RENTAL_ACCOUNTING"]="1";
+            }
             var ledgerArtifacts=await RunCommerceBrowserAsync(api,actors,"order-witness-live.cjs",inputs);
             foreach(var (name,cents) in new[]{("normal",50000),("disputed",35000)})
             {
