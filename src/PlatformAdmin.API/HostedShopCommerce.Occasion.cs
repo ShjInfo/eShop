@@ -9,12 +9,13 @@ using Npgsql;
 namespace eShop.PlatformAdmin.API;
 
 internal sealed record OccasionQuoteInput(Guid QuoteKey,string Category,Guid Buyer,string Title,string Location,DateTimeOffset DueAt,OccasionLineInput[] Lines,
-    Guid? DraftKey=null,DateTimeOffset? AuthorizationUntil=null,OccasionCareAccess? CareAccess=null,DateTimeOffset? MaintenancePeriodStart=null);
+    Guid? DraftKey=null,DateTimeOffset? AuthorizationUntil=null,OccasionCareAccess? CareAccess=null,DateTimeOffset? MaintenancePeriodStart=null,Guid? MaintenancePreviousOrderKey=null);
 internal sealed record OccasionLineInput(Guid LineKey,string Kind,string Terms,Guid Worker,DateTimeOffset StartsAt,DateTimeOffset EndsAt,
     int Units,decimal UnitPrice,string? MaterialDisposition);
 internal sealed record OccasionQuoteView(Guid QuoteKey,string Category,Guid Buyer,string Title,string Location,DateTime DueAt,DateTime? ApprovedAt)
 {
     public OccasionLine[] Lines { get; init; }=[];
+    public MaintenanceQuoteTerms? Maintenance { get; init; }
     public decimal Total=>Lines.Sum(x=>x.Units*x.UnitPrice);
 }
 internal sealed record OccasionLine(Guid LineKey,string Kind,string Terms,Guid Worker,DateTime StartsAt,DateTime EndsAt,int Units,decimal UnitPrice,string? MaterialDisposition);
@@ -121,7 +122,8 @@ public sealed partial class HostedShopCommerce
         if(input.Category=="S24") lines=ValidateGardenPackage(draft!,input.DueAt,now,lines);
         if(input.Category=="S27") lines=ValidateBoardingQuote(draft!,input.DueAt,lines);
         if(input.Category=="S26") lines=ValidateMaintenancePeriod(draft!,input,lines);
-        else if(input.MaintenancePeriodStart.HasValue) throw OccasionConflict("服务月仅用于月度巡检。");
+        else if(input.MaintenancePeriodStart.HasValue || input.MaintenancePreviousOrderKey.HasValue)
+            throw OccasionConflict("服务月及续单关联仅用于月度巡检。");
         if(input.Category=="S31" && (lines.Sum(line=>line.Units)<SampleCount(draft!,"minimum") ||
             lines.Sum(line=>line.Units)!=SampleCount(draft!,"quantity")))
             throw new ShopRegistrationException("请按已约定预订份数与最低起订量拆分批次。",400);
@@ -131,6 +133,8 @@ public sealed partial class HostedShopCommerce
         foreach(var worker in lines.Select(x=>x.Worker).Distinct())
             await RequireCrewWorkerAsync(db,tx,worker,owner,ct);
         var result=await SaveOccasionQuoteAsync(db,tx,input,lines,actor,draft?.Revision,null,ct,waitTerms,carePlan);
+        if(input.Category=="S26")
+            result=result with{Maintenance=await SaveMaintenanceQuoteTermsAsync(db,tx,input,draft!,ct)};
         await tx.CommitAsync(ct);
         return result;
     }
@@ -220,6 +224,8 @@ public sealed partial class HostedShopCommerce
                 """,new{key},tx,cancellationToken:ct)))
                 throw OccasionConflict("报价须经客户确认，已成交报价不能重复下单。");
             await RequireSampleSupplementCheckoutAsync(db,tx,quote,ct);
+            if(quote.Maintenance?.PreviousOrderKey is {} previous)
+                await RequireMaintenanceRenewalCheckoutAsync(db,tx,previous,buyer,ct);
             await BookOccasionAsync(db,tx,quote,buyer,subject,input.RequestId,hash,ct);
         }
         var order=await ReadOrderAsync(db,tx,subject,input.RequestId,ct);
@@ -305,7 +311,8 @@ public sealed partial class HostedShopCommerce
         var lines=await db.QueryAsync<OccasionLine>(new CommandDefinition($"""
             SELECT {OccasionLineColumns} FROM dbo.OccasionQuoteLine WHERE QuoteKey=@key ORDER BY StartsAt,LineKey
             """,new{key},tx,cancellationToken:ct));
-        return row with{Lines=lines.ToArray()};
+        var maintenance=row.Category=="S26"?await ReadMaintenanceQuoteTermsAsync(db,tx,key,ct):null;
+        return row with{Lines=lines.ToArray(),Maintenance=maintenance};
     }
 
     private static string OccasionLineName(string kind)=>kind switch

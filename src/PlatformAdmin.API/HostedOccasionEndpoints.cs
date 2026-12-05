@@ -15,6 +15,12 @@ internal static class HostedOccasionEndpoints
                 (input.DraftKey is not {} draftKey || !SampleAllowed(c,input.Category,draftKey))) return Results.NotFound();
             return Results.Ok(await Shop(c).PublishOccasionAsync(actor,input,Now(c),ct));
         });
+        seller.MapGet("/orders/{orderKey:guid}/maintenance-faults/{faultKey:guid}",
+            async(Guid orderKey,Guid faultKey,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} worker?Results.Ok(await Shop(c).ReadMaintenanceFaultAsync(orderKey,faultKey,worker,true,Now(c),ct)):Results.Forbid());
+        seller.MapPost("/orders/{orderKey:guid}/maintenance-faults/{faultKey:guid}/respond",
+            async(Guid orderKey,Guid faultKey,MaintenanceFaultResponse input,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} worker?Results.Ok(await Shop(c).RespondMaintenanceFaultAsync(orderKey,faultKey,worker,input,Now(c),ct)):Results.Forbid());
         seller.MapPost("/orders/{orderKey:guid}/lines/{lineKey:guid}/handoff",
             async(Guid orderKey,Guid lineKey,SampleServiceHandoffInput input,HttpContext c,CancellationToken ct)=>
                 Person(c) is {} actor?Results.Ok(await Shop(c).RecordSampleHandoffAsync(orderKey,lineKey,actor,input,Now(c),ct)):Results.Forbid());
@@ -77,6 +83,12 @@ internal static class HostedOccasionEndpoints
         });
 
         var orders=Group(routes,"/commerce/occasion-orders/{orderKey:guid}",true);
+        orders.MapPost("/maintenance-faults",
+            async(Guid orderKey,MaintenanceFaultInput input,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} buyer?Results.Ok(await Shop(c).ReportMaintenanceFaultAsync(orderKey,buyer,input,Now(c),ct)):Results.Forbid());
+        orders.MapGet("/maintenance-faults/{faultKey:guid}",
+            async(Guid orderKey,Guid faultKey,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} buyer?Results.Ok(await Shop(c).ReadMaintenanceFaultAsync(orderKey,faultKey,buyer,false,Now(c),ct)):Results.Forbid());
         orders.MapGet("/fulfillment", (Guid orderKey, bool? assigned, HttpContext c, CancellationToken ct) =>
             ServiceFulfillmentViewAsync(orderKey, c, assigned == true, ct));
         orders.MapPost("/delegation-files/material",async(Guid orderKey,DelegationFileInput input,HttpContext c,CancellationToken ct)=>

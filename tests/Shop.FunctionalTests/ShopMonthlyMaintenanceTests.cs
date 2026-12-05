@@ -20,9 +20,12 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     public Task MonthlyMaintenanceS26AfterSaleOnThreePlatforms()=>VerifyTradeAsync("S26",0,fulfillmentUi:true,afterSaleScreens:true);
 
+    [TestMethod]
+    public Task MonthlyMaintenanceS26RenewsSeparatelyAndPreservesResponseClock()=>VerifyTradeAsync("S26",0,maintenanceRenewal:true);
+
     private async Task VerifyMonthlyMaintenanceAsync(HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
-        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial,string? afterSaleClockKey)
+        Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial,string? afterSaleClockKey,bool maintenanceRenewal)
     {
         const string root="/api/hosted-shops/1";
         const string listing=root+"/api/listing-templates";
@@ -52,6 +55,15 @@ public sealed partial class ShopOperationsRouteTests
         var localOffset=TimeSpan.FromHours(8);
         var periodStart=new DateTimeOffset(now.ToOffset(localOffset).Date.AddHours(8),localOffset).ToUniversalTime();
         var artifacts=Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS");
+        if(maintenanceRenewal)
+        {
+            var local=now.ToOffset(localOffset);
+            var firstOfNextMonth=new DateTimeOffset(local.Year,local.Month,1,0,0,0,localOffset).AddMonths(1).ToUniversalTime();
+            var receipt=await VerifyRenewalAndFaultsAsync(firstOfNextMonth);
+            if(!string.IsNullOrWhiteSpace(artifacts))
+                await SaveAsync(Path.Combine(artifacts,"S26-renewal-and-response.json"),receipt);
+            return;
+        }
         if(afterSaleClockKey is not null)
         {
             Assert.IsFalse(string.IsNullOrWhiteSpace(artifacts));
@@ -94,25 +106,158 @@ public sealed partial class ShopOperationsRouteTests
             await BookAndVerifyAsync(periodStart.AddHours(4),disputed:true);
         }
 
-        async Task<MaintenancePlan> OfferAsync(DateTimeOffset period,bool checkPricing)
+        async Task<MaintenancePlan> OfferAsync(DateTimeOffset period,bool checkPricing,Guid? previous=null,int shiftHours=0)
         {
-            var due=period.AddMonths(1);
-            var slots=new[]{1,14}.Select(day=>new MaintenanceVisit(Guid.NewGuid(),period.AddDays(day))).ToArray();
+            var due=period.ToOffset(localOffset).AddMonths(1).ToUniversalTime();
+            var slots=new[]{1,14}.Select(day=>new MaintenanceVisit(Guid.NewGuid(),period.AddDays(day).AddHours(shiftHours))).ToArray();
             var visits=slots.Select(slot=>new{lineKey=slot.LineKey,kind="MaintenanceVisit",terms="冷藏柜巡检",
                 worker=Owner,startsAt=slot.StartsAt,endsAt=slot.StartsAt.AddHours(3),units=1,unitPrice=visitFee}).ToArray();
             var quoteKey=Guid.NewGuid();
             var offer=new{quoteKey,category="S26",buyer,title=template.Example,location="隔离门店",dueAt=due,draftKey,lines=visits,
-                maintenancePeriodStart=period};
+                maintenancePeriodStart=period,maintenancePreviousOrderKey=previous};
             if(checkPricing)
             {
                 await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.NotFound,offer with{draftKey=Guid.NewGuid()});
                 await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.Conflict,offer with{lines=visits[..1]});
                 await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.Conflict,offer with{lines=new[]{visits[0] with{unitPrice=visitFee+1},visits[1]}});
             }
-            Assert.AreEqual(baseFee,(await Read(HttpMethod.Post,sellerQuotes,Owner,offer)).GetProperty("total").GetDecimal());
+            var quote=await Read(HttpMethod.Post,sellerQuotes,Owner,offer);
+            Assert.AreEqual(baseFee,quote.GetProperty("total").GetDecimal());
+            if(previous.HasValue)
+            {
+                var terms=quote.GetProperty("maintenance");
+                Assert.AreEqual(previous.Value,terms.GetProperty("previousOrderKey").GetGuid());
+                Assert.AreEqual(period,terms.GetProperty("periodStart").GetDateTimeOffset());
+                Assert.AreEqual(4,terms.GetProperty("responseHours").GetInt32());
+                await Expect(HttpMethod.Post,sellerQuotes,Owner,HttpStatusCode.Conflict,
+                    offer with{quoteKey=Guid.NewGuid(),maintenancePeriodStart=period.AddDays(1)});
+            }
             await Expect(HttpMethod.Post,Quote(quoteKey)+"/approve",buyer,HttpStatusCode.Conflict,new{expectedTotal=baseFee-0.01m});
             await Expect(HttpMethod.Post,Quote(quoteKey)+"/approve",outsider,HttpStatusCode.NotFound,new{expectedTotal=baseFee});
             return new(quoteKey,period,due,slots);
+        }
+
+        async Task<object> VerifyRenewalAndFaultsAsync(DateTimeOffset firstMonth)
+        {
+            var first=await OfferAsync(firstMonth,checkPricing:true);
+            var order1=Guid.NewGuid();
+            var quote1=Quote(first.QuoteKey);
+            await Read(HttpMethod.Post,quote1+"/approve",buyer,new{expectedTotal=baseFee});
+            await pay(await Read(HttpMethod.Post,quote1+"/checkout",buyer,new{requestId=order1,expectedTotal=baseFee}),order1);
+
+            var prompt=new{faultKey=Guid.NewGuid(),equipment="冷藏柜 A01",description="温度显示异常，门店请求安排核查。"};
+            await Expect(HttpMethod.Post,BuyerFault(order1),buyer,HttpStatusCode.Conflict,prompt);
+            clock.Set(firstMonth);
+            var timelyOpened=await Read(HttpMethod.Post,BuyerFault(order1),buyer,prompt);
+            Assert.AreEqual(firstMonth,timelyOpened.GetProperty("openedAt").GetDateTimeOffset());
+            Assert.AreEqual(firstMonth.AddHours(4),timelyOpened.GetProperty("dueAt").GetDateTimeOffset());
+            await Expect(HttpMethod.Get,$"{BuyerFault(order1)}/{prompt.faultKey:D}",outsider,HttpStatusCode.NotFound);
+            clock.Set(firstMonth.AddMinutes(90));
+            var timelyPath=$"{WorkerFault(order1,prompt.faultKey)}/respond";
+            await Expect(HttpMethod.Post,timelyPath,Owner,HttpStatusCode.BadRequest,new{response="收到"});
+            await Expect(HttpMethod.Post,timelyPath,Owner,HttpStatusCode.BadRequest,
+                new{responseKind="Dispatch",response="尝试未提供预约时间的安排。"});
+            var timely=await Read(HttpMethod.Post,timelyPath,Owner,
+                new{responseKind="RemoteGuidance",response="电话指导门店核对温控设定并清理进风口。"});
+            Assert.AreEqual("RespondedOnTime",timely.GetProperty("status").GetString());
+            Assert.AreEqual(5400,timely.GetProperty("elapsedSeconds").GetInt32());
+            Assert.AreEqual(JsonValueKind.Null,timely.GetProperty("overdueRecordedAt").ValueKind);
+
+            var order2=Guid.NewGuid();
+            MaintenancePlan? renewed=null;
+            ServiceTestPayment? paidBeforePriorRefund=null;
+            JsonElement? renewalApproval=null,crossMonthOpened=null,lateOpened=null;
+            var carry=new{faultKey=Guid.NewGuid(),equipment="冷藏柜 A02",description="月末发现报警灯常亮，请安排排查。"};
+            var late=new{faultKey=Guid.NewGuid(),equipment="冷藏柜 A03",description="续单设备出现间歇报警。"};
+            var firstReceipt=await VerifyMonthlyOrder(first,order1,disputed:true,alreadyPaid:true,beforeDisputeRefund:async()=>
+            {
+                renewed=await OfferAsync(first.Due,checkPricing:false,previous:order1);
+                var duplicateQuote=await OfferAsync(first.Due,checkPricing:false,previous:order1,shiftHours:4);
+                var path=Quote(renewed.QuoteKey);
+                var expected=new{expectedTotal=baseFee};
+                var checkout=new{requestId=order2,expectedTotal=baseFee};
+                await Expect(HttpMethod.Post,path+"/checkout",buyer,HttpStatusCode.Conflict,checkout);
+                renewalApproval=await Read(HttpMethod.Post,path+"/approve",buyer,expected);
+                Assert.AreEqual(0,await db.ExecuteScalarAsync<int>("""
+                    SELECT count(*)::int FROM dbo.OccasionOrder WHERE QuoteKey=@q
+                    """,new{q=renewed.QuoteKey}));
+                await Read(HttpMethod.Post,Quote(duplicateQuote.QuoteKey)+"/approve",buyer,expected);
+                var newPayment=await Read(HttpMethod.Post,path+"/checkout",buyer,checkout);
+                Assert.AreEqual(0m,await db.ExecuteScalarAsync<decimal>(
+                    "SELECT ConfirmedPaidAmount FROM dbo.ShopOrder WHERE ShopOrderKey=@order2",new{order2}));
+                await Expect(HttpMethod.Post,Quote(duplicateQuote.QuoteKey)+"/checkout",buyer,HttpStatusCode.Conflict,
+                    new{requestId=Guid.NewGuid(),expectedTotal=baseFee});
+
+                clock.Set(first.Due.AddMinutes(-1));
+                crossMonthOpened=await Read(HttpMethod.Post,BuyerFault(order1),buyer,carry);
+                Assert.AreEqual(first.Due.AddHours(4).AddMinutes(-1),crossMonthOpened.Value.GetProperty("dueAt").GetDateTimeOffset());
+                clock.Set(first.Due);
+                await Expect(HttpMethod.Post,BuyerFault(order2),buyer,HttpStatusCode.Conflict,late);
+                await Expect(HttpMethod.Post,BuyerFault(order1),buyer,HttpStatusCode.Conflict,late);
+                await pay(newPayment,order2);
+                paidBeforePriorRefund=await Funds(order2);
+                Assert.AreEqual(baseFee,paidBeforePriorRefund.Paid);
+                Assert.AreEqual(baseFee,paidBeforePriorRefund.Residual);
+                lateOpened=await Read(HttpMethod.Post,BuyerFault(order2),buyer,late);
+                Assert.AreEqual(first.Due,lateOpened.Value.GetProperty("openedAt").GetDateTimeOffset());
+                Assert.AreEqual(first.Due.AddHours(4),lateOpened.Value.GetProperty("dueAt").GetDateTimeOffset());
+                await Expect(HttpMethod.Get,$"{BuyerFault(order1)}/{late.faultKey:D}",buyer,HttpStatusCode.NotFound);
+            });
+
+            var afterPriorRefund=await Funds(order2);
+            Assert.AreEqual(paidBeforePriorRefund,afterPriorRefund);
+            Assert.AreNotEqual((await Funds(order1)).PaymentKey,afterPriorRefund.PaymentKey);
+            await VerifyGatewayRefundAsync(gateway,afterPriorRefund.PaymentKey,order2,0m);
+
+            clock.Set(first.Due.AddMinutes(30));
+            var carried=await Read(HttpMethod.Post,$"{WorkerFault(order1,carry.faultKey)}/respond",Owner,
+                new{responseKind="Dispatch",response="与门店核对旧月报障，安排现场复查报警电路。",scheduledVisitAt=first.Due.AddHours(2)});
+            Assert.AreEqual("RespondedOnTime",carried.GetProperty("status").GetString());
+            Assert.AreEqual(1860,carried.GetProperty("elapsedSeconds").GetInt32());
+            Assert.AreEqual(first.Due.AddMinutes(30),carried.GetProperty("respondedAt").GetDateTimeOffset());
+
+            var deadline=first.Due.AddHours(4);
+            var latePath=$"{BuyerFault(order2)}/{late.faultKey:D}";
+            var type=AppDomain.CurrentDomain.GetAssemblies().Single(a=>a.GetName().Name=="PlatformAdmin.API")
+                .GetType("eShop.PlatformAdmin.API.HostedShopCommerce",throwOnError:true)!;
+            var mark=type.GetMethod("MarkOverdueMaintenanceFaultsAsync",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)!;
+            Task<int> Sweep()=>(Task<int>)mark.Invoke(null,[db,clock.GetUtcNow(),Ct])!;
+            clock.Set(deadline);
+            Assert.AreEqual(0,await Sweep());
+            var atDeadline=await Read(HttpMethod.Get,latePath,buyer);
+            Assert.AreEqual("AwaitingResponse",atDeadline.GetProperty("status").GetString());
+            clock.Set(deadline.AddSeconds(1));
+            Assert.AreEqual(1,await Sweep());
+            Assert.AreEqual(0,await Sweep());
+            var overdue=await Read(HttpMethod.Get,latePath,buyer);
+            Assert.AreEqual("Overdue",overdue.GetProperty("status").GetString());
+            Assert.AreEqual(deadline.AddSeconds(1),overdue.GetProperty("overdueRecordedAt").GetDateTimeOffset());
+            clock.Set(deadline.AddHours(1));
+            var response=new{responseKind="Dispatch",response="已通知门店切换备用柜，安排工程师核查报警记录。",scheduledVisitAt=deadline.AddHours(3)};
+            var respond=$"{WorkerFault(order2,late.faultKey)}/respond";
+            var replies=await Task.WhenAll(Read(HttpMethod.Post,respond,Owner,response),Read(HttpMethod.Post,respond,Owner,response));
+            Assert.AreEqual(replies[0].GetRawText(),replies[1].GetRawText());
+            var responded=replies[0];
+            Assert.AreEqual("RespondedLate",responded.GetProperty("status").GetString());
+            Assert.AreEqual(18000,responded.GetProperty("elapsedSeconds").GetInt32());
+            Assert.AreEqual(3600,responded.GetProperty("overdueSeconds").GetInt32());
+            Assert.AreEqual(deadline.AddHours(3),responded.GetProperty("scheduledVisitAt").GetDateTimeOffset());
+            Assert.AreEqual(deadline.AddSeconds(1),responded.GetProperty("overdueRecordedAt").GetDateTimeOffset());
+            clock.Set(deadline.AddHours(2));
+            await Expect(HttpMethod.Post,respond,Owner,HttpStatusCode.Conflict,response with{response="不能覆盖首次响应"});
+            var stopped=await Read(HttpMethod.Get,latePath,buyer);
+            Assert.AreEqual(responded.GetRawText(),stopped.GetRawText());
+            Assert.AreEqual(0,await Sweep());
+
+            var secondReceipt=await VerifyMonthlyOrder(renewed!,order2,disputed:false,alreadyPaid:true);
+            return new{category="S26",firstMonth=firstReceipt,secondMonth=secondReceipt,renewalApproval,paidBeforePriorRefund,afterPriorRefund,
+                timing=new{timelyOpened,timely,crossMonthOpened,carried,lateOpened,atDeadline,overdue,responded,stopped},
+                guards=new{requiresSeparateApproval=true,noOrderAtApproval=true,noPaymentAtCheckout=true,
+                    duplicateRenewalRejected=true,noReportBeforePayment=true,expiredMonthRejected=true,crossOrderTicketRejected=true,
+                    bareAcknowledgementRejected=true,dispatchWithoutScheduleRejected=true}};
+
+            static string BuyerFault(Guid key)=>$"/api/hosted-shops/1/commerce/occasion-orders/{key:D}/maintenance-faults";
+            static string WorkerFault(Guid key,Guid fault)=>$"/api/hosted-shops/1/api/occasion/orders/{key:D}/maintenance-faults/{fault:D}";
         }
 
         async Task BookAndVerifyAsync(DateTimeOffset period,bool disputed,string? afterSalePlatform=null)
@@ -155,16 +300,19 @@ public sealed partial class ShopOperationsRouteTests
             await RunSampleNativeAsync(api,actors["merchant"].Token,actors["customer"].Token,"windows,android");
         }
 
-        async Task<object> VerifyMonthlyOrder(MaintenancePlan plan,Guid order,bool disputed,string? afterSalePlatform=null)
+        async Task<object> VerifyMonthlyOrder(MaintenancePlan plan,Guid order,bool disputed,string? afterSalePlatform=null,bool alreadyPaid=false,Func<Task>? beforeDisputeRefund=null)
         {
             var (quoteKey,period,due,visits)=plan;
             var orderPath=$"{root}/commerce/occasion-orders/{order:D}";
             var first=visits[0].LineKey;
             var second=visits[1].LineKey;
-            await Expect(HttpMethod.Post,Seller(first)+"/handoff",Owner,HttpStatusCode.Conflict,
-                new{key=Guid.NewGuid(),label="未付款交接",note="基础费尚未到账"});
-            var pending=await Read(HttpMethod.Post,$"{root}/commerce/payment/{order:D}",buyer);
-            await pay(pending,order);
+            if(!alreadyPaid)
+            {
+                await Expect(HttpMethod.Post,Seller(first)+"/handoff",Owner,HttpStatusCode.Conflict,
+                    new{key=Guid.NewGuid(),label="未付款交接",note="基础费尚未到账"});
+                var pending=await Read(HttpMethod.Post,$"{root}/commerce/payment/{order:D}",buyer);
+                await pay(pending,order);
+            }
             Assert.AreEqual(quoteKey,(await Read(HttpMethod.Get,orderPath,buyer)).GetProperty("quoteKey").GetGuid());
             var allocations=(await db.QueryAsync<MaintenanceAllocation>("""
                 SELECT l.LineKey,i.NetPaidAllocation AS Amount FROM dbo.ShopOrder o JOIN dbo.OccasionOrderLine l ON l.OrderId=o.Id
@@ -280,6 +428,7 @@ public sealed partial class ShopOperationsRouteTests
                 var review=$"{root}/api/occasion-review/{order}/resolve";
                 var decision=new{retain=new[]{first},reason="首检及已付维修有验收凭据，漏检原路退款"};
                 await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,decision);
+                if(beforeDisputeRefund is not null) await beforeDisputeRefund();
                 clock.Set(due.AddSeconds(1));
                 await Expect(HttpMethod.Post,review,Owner,HttpStatusCode.Forbidden,decision);
                 await Expect(HttpMethod.Post,review,Admin,HttpStatusCode.Conflict,decision with{retain=new[]{first,second}});

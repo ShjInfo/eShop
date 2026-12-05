@@ -13,16 +13,21 @@ public sealed partial class HostedShopCommerce
             $"{line.Terms.Split('\n',2)[0]} · 基础费分摊 ¥{line.UnitPrice:F2}\n"
             +$"预约（北京时间）：{line.StartsAt.AddHours(8):yyyy-MM-dd HH:mm}–{line.EndsAt.AddHours(8):yyyy-MM-dd HH:mm}");
         var instructions=string.Join('\n',quote.Lines[0].Terms.Split('\n').Skip(2));
+        var renewal=quote.Maintenance?.PreviousOrderKey is not null?"续单须另行确认并付款，上月退款按原单独立处理。\n":"";
         return $"月度基础费 ¥{quote.Total:F2}\n"
             +$"服务月结束（北京时间）：{quote.DueAt.AddHours(8):yyyy-MM-dd HH:mm}\n\n"
-            +string.Join("\n\n",scheduled)+$"\n\n{instructions}\n每次巡检由客户验收。漏检按成交分摊退款。";
+            +string.Join("\n\n",scheduled)+$"\n\n{instructions}\n{renewal}每次巡检由客户验收。漏检按成交分摊退款。"
+            +"\n从客户有效报障起计连续时长，至本单获派人员首次给出处理安排停止。超时记录随报障保留。";
     }
+
+    private static readonly TimeSpan MaintenanceOffset=TimeSpan.FromHours(8);
 
     private static OccasionLine[] ValidateMaintenancePeriod(SampleDraft draft,OccasionQuoteInput input,OccasionLine[] lines)
     {
         if(input.MaintenancePeriodStart is not {} periodStart || periodStart.UtcDateTime.Year==9999 && periodStart.UtcDateTime.Month==12
-            || input.DueAt.UtcDateTime!=periodStart.UtcDateTime.AddMonths(1)
-            || SampleCount(draft,"months")!=1 || lines.Length!=SampleCount(draft,"visits")
+            || periodStart.ToOffset(MaintenanceOffset).Year==9999 && periodStart.ToOffset(MaintenanceOffset).Month==12
+            || input.DueAt.UtcDateTime!=periodStart.ToOffset(MaintenanceOffset).AddMonths(1).UtcDateTime
+            || SampleCount(draft,"months")!=1 || SampleCount(draft,"response_hours")<=0 || lines.Length!=SampleCount(draft,"visits")
             || lines.Any(line=>line.StartsAt<periodStart.UtcDateTime))
             throw OccasionConflict("请按草稿核对服务月、月内巡检档期与约定次数。");
         var scheduled=lines.OrderBy(line=>line.StartsAt).ThenBy(line=>line.LineKey).ToArray();
