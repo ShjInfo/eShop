@@ -79,7 +79,7 @@ public sealed partial class ShopOperationsRouteTests
     private Task VerifyTradeAsync(string scenario,int unitsPerPackage,bool applianceRepair=false,bool repairBrowser=false,
         bool housingBrowser=false,bool inspectionBrowser=false,bool sampleRefundSupplement=false,string? cleaningUnit=null,bool listingTrial=false,
         bool shortPickup=false,bool wrongHandoff=false,bool gardenDispute=false,bool fulfillmentUi=false,bool boardingNativePhotos=false,
-        bool afterSaleScreens=false) => WithShopsAsync(async fixture =>
+        bool afterSaleScreens=false,bool transcriptSpecialty=false) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
         var hotDish = scenario == "G08";
@@ -219,7 +219,7 @@ public sealed partial class ShopOperationsRouteTests
             }
             if(scenario is "S08" or "S09" or "S10" or "S22")
             {
-                await VerifyDocumentServiceOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync);
+                await VerifyDocumentServiceOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync,transcriptSpecialty:transcriptSpecialty);
                 return;
             }
             if(scenario is "S11" or "S12")
@@ -520,7 +520,7 @@ public sealed partial class ShopOperationsRouteTests
                 await Task.Delay(100, Ct);
             }
         }
-    },reuseConnections:inspectionBrowser || scenario is "G08" or "G09" or "G10" or "G11" or "S15" or "S16" or "S17" or "S18" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27" or "S29" or "S30" or "S31" or "S32");
+    },reuseConnections:inspectionBrowser || scenario is "S08" or "S09" or "S10" or "G08" or "G09" or "G10" or "G11" or "S15" or "S16" or "S17" or "S18" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27" or "S29" or "S30" or "S31" or "S32");
 
     private static decimal Money(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
 

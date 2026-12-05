@@ -9,7 +9,7 @@ namespace eShop.PlatformAdmin.API;
 internal sealed record DocumentDelivery(Guid DeliveryKey,Guid LineKey,int Version,string Digest);
 internal sealed record DocumentRevision(Guid DeliveryKey,string Note);
 internal sealed record DocumentLineView(Guid LineKey,string Kind,string Terms,decimal Amount,int RevisionLimit,
-    Guid? DeliveryKey,int? Version,string? Digest,bool RevisionRequested,Guid? AcceptedKey,DateTime? AcceptedAt,string? FinalDisposition,int Units);
+    Guid? DeliveryKey,int? Version,string? Digest,bool RevisionRequested,Guid? AcceptedKey,DateTime? AcceptedAt,string? FinalDisposition,int Units,string Pricing);
 internal sealed record DocumentOrderView(Guid OrderKey,Guid QuoteKey,string Category,string State,DateTime DueAt,bool Disputed,DocumentLineView[] Lines);
 internal sealed record DocumentResolution(Guid[] Retain,string Reason);
 internal sealed record DocumentSettlement(decimal EarnedAmount,decimal ApprovedRefund,Guid? RefundKey,DateTime? AppliedAt)
@@ -193,7 +193,7 @@ public sealed partial class HostedShopCommerce
     private static async Task<DocumentLineView[]> ReadDocumentLinesAsync(NpgsqlConnection db,NpgsqlTransaction tx,long id,CancellationToken ct)=>
         (await db.QueryAsync<DocumentLineView>(new CommandDefinition("""
             SELECT l.LineKey,l.Kind,l.Terms,l.Amount,l.RevisionLimit,s.CurrentKey AS DeliveryKey,d.Version,d.Digest,
-                s.RevisionRequested,s.AcceptedKey,s.AcceptedAt,s.FinalDisposition,l.Units
+                s.RevisionRequested,s.AcceptedKey,s.AcceptedAt,s.FinalDisposition,l.Units,l.Pricing
             FROM dbo.DocumentServiceLineState s JOIN dbo.DocumentServiceQuoteLine l ON l.LineKey=s.LineKey
             LEFT JOIN dbo.DocumentServiceDelivery d ON d.DeliveryKey=s.CurrentKey
             WHERE s.OrderId=@id ORDER BY l.Kind

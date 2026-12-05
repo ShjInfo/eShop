@@ -22,9 +22,13 @@ public sealed partial class ShopOperationsRouteTests
     [TestMethod]
     public Task TranscriptS22AfterSaleOnThreePlatforms()=>VerifyTradeAsync("S22",0,fulfillmentUi:true,afterSaleScreens:true);
 
+    [TestMethod]
+    public Task TranscriptS22MeasuresSecondsRefundsLockedShareAndPurgesExpiredSource()=>
+        VerifyTradeAsync("S22",0,transcriptSpecialty:true);
+
     private async Task VerifyDocumentServiceOrdersAsync(string category,HttpClient api,NpgsqlConnection db,IConfiguration settings,Uri gateway,
         Random random,CleaningTestClock clock,Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,
-        Dictionary<string,RepairBrowserActor>? actors=null,string? afterSaleClockKey=null)
+        Dictionary<string,RepairBrowserActor>? actors=null,string? afterSaleClockKey=null,bool transcriptSpecialty=false)
     {
         const string root="/api/hosted-shops/1";
         const string templates=root+"/api/listing-templates";
@@ -115,6 +119,11 @@ public sealed partial class ShopOperationsRouteTests
             await Expect(HttpMethod.Get,temporarySource,defaultWorker,HttpStatusCode.NotFound);
             await Read(HttpMethod.Get,temporarySource,buyer);
         }
+        if(transcriptSpecialty)
+        {
+            await Verify("seconds-expiry",partial:true,12.50m,21.87m);
+            return;
+        }
         await Verify(transcript?"audio-partial":"random",partial:true,primaryPrice:transcript?12.50m:translation?RandomPrice(random,67,221):RandomPrice(random,13500,26950),
             secondaryPrice:transcript?25m:RandomPrice(random,28200,48650));
         if(!legal) await Verify("full",partial:false,primaryPrice:transcript?12.50m:RandomPrice(random,3900,12000),
@@ -131,11 +140,11 @@ public sealed partial class ShopOperationsRouteTests
             var firstKey=Guid.NewGuid();
             var quoteKey=Guid.NewGuid();
             var orderKey=Guid.NewGuid();
-            var bodyText=transcript?SyntheticTranscriptAudio(3):translation?string.Join(" ",Enumerable.Repeat("Cedar invoice contains five entries.",random.Next(2,7)))
+            var bodyText=transcript?transcriptSpecialty?SyntheticTranscriptAudio(2,5):SyntheticTranscriptAudio(3):translation?string.Join(" ",Enumerable.Repeat("Cedar invoice contains five entries.",random.Next(2,7)))
                 : $"隔离原始资料私有标识 {Guid.NewGuid():N}";
             var byCharacter=translation && partial;
             var units=byCharacter?bodyText.Count(char.IsLetterOrDigit):1;
-            var earned=units*primaryPrice;
+            var earned=transcriptSpecialty?4.17m:units*primaryPrice;
             var total=earned+secondaryPrice;
             var request=new{requestKey,category,worker,scope=transcript?"按已确认时长分批转写合成录音":legal?"审阅模拟合同":translation?"翻译模拟交易说明":"整理模拟业务资料",accessUntil=deadline.AddMinutes(25),
                 draftKey,source=new{format=transcript?"audio/wav":"text/plain",text=bodyText}};
@@ -146,9 +155,41 @@ public sealed partial class ShopOperationsRouteTests
                 await Expect(HttpMethod.Post,root+"/commerce/document-requests",buyer,HttpStatusCode.BadRequest,request with{source=request.source with{text="not audio"}});
                 await Expect(HttpMethod.Post,root+"/commerce/document-requests",buyer,HttpStatusCode.Conflict,request with{source=request.source with{text=SyntheticTranscriptAudio(2)}});
             }
+            var blockedFormats=new Dictionary<string,int>();
+            Guid? fractionalRequest=null;
+            if(transcriptSpecialty)
+            {
+                foreach(var (format,signature) in new[]{("audio/mpeg","ID3"),("audio/mp4","ftypM4A"),("audio/flac","fLaC")})
+                {
+                    using var blocked=await SendAsync(api,HttpMethod.Post,root+"/commerce/document-requests",buyer,
+                        request with{source=new{format,text=Convert.ToBase64String(Encoding.ASCII.GetBytes(signature))}});
+                    Assert.AreEqual(HttpStatusCode.BadRequest,blocked.StatusCode);
+                    blockedFormats[format]=(int)blocked.StatusCode;
+                }
+                var incompatible=Convert.FromBase64String(bodyText);
+                incompatible[34]=16;
+                await Expect(HttpMethod.Post,root+"/commerce/document-requests",buyer,HttpStatusCode.BadRequest,
+                    request with{source=request.source with{text=Convert.ToBase64String(incompatible)}});
+                var empty=await db.ExecuteScalarAsync<bool>(
+                    "SELECT NOT EXISTS(SELECT 1 FROM dbo.DocumentServiceRequest WHERE RequestKey=@requestKey)",new{requestKey});
+                Assert.IsTrue(empty);
+                fractionalRequest=Guid.NewGuid();
+                var fractional=await Read(HttpMethod.Post,root+"/commerce/document-requests",buyer,request with
+                {
+                    requestKey=fractionalRequest.Value,accessUntil=request.accessUntil.AddMinutes(1),
+                    source=request.source with{text=SyntheticTranscriptAudio(2,5,trimSamples:4000)}
+                });
+                Assert.AreEqual(125,fractional.GetProperty("audioSeconds").GetInt32());
+                Assert.AreEqual(JsonValueKind.Null,fractional.GetProperty("audioMinutes").ValueKind);
+            }
             var source=await Read(HttpMethod.Post,root+"/commerce/document-requests",buyer,request);
             if(byCharacter) Assert.AreEqual(units,source.GetProperty("characterCount").GetInt32());
-            if(transcript) Assert.AreEqual(3,source.GetProperty("audioMinutes").GetInt32());
+            if(transcript)
+            {
+                Assert.AreEqual(transcriptSpecialty?125:180,source.GetProperty("audioSeconds").GetInt32());
+                if(transcriptSpecialty) Assert.AreEqual(JsonValueKind.Null,source.GetProperty("audioMinutes").ValueKind);
+                else Assert.AreEqual(3,source.GetProperty("audioMinutes").GetInt32());
+            }
             var sourceKey=source.GetProperty("sourceKey").GetGuid();
             var sourceDigest=source.GetProperty("sourceDigest").GetString();
             var materialPath=requestPath+"/source";
@@ -184,12 +225,12 @@ public sealed partial class ShopOperationsRouteTests
 
             var firstKind=transcript?"Transcript1":legal?"RiskChecklist":translation?"Translation":"MaterialIndex";
             var lastKind=transcript?"Transcript2":legal?"WrittenOpinion":translation?"Glossary":"OrganizationSummary";
-            var pricing=transcript?"ByMinute":byCharacter?"ByCharacter":"Fixed";
+            var pricing=transcript?(transcriptSpecialty?"BySecond":"ByMinute"):byCharacter?"ByCharacter":"Fixed";
             var lines=new[]{
-                new{kind=firstKind,terms=transcript?"第一批 00:00–01:00，提交带时间点的转写稿":legal?"逐条列出模拟合同风险":translation?"提交完整中文书面译稿":"提交带档案编号的归档目录",
-                    pricing,unitPrice=primaryPrice,revisionLimit=translation || transcript?1:0,units=transcript?(int?)1:null},
-                new{kind=lastKind,terms=transcript?"第二批 01:00–03:00，提交带时间点的转写稿":legal?"单独提交完整书面意见":translation?"单独提交对照术语表":"单独提交整理摘要",
-                    pricing=transcript?"ByMinute":"Fixed",unitPrice=transcript?primaryPrice:secondaryPrice,revisionLimit=0,units=transcript?(int?)2:null}};
+                new{kind=firstKind,terms=transcript?(transcriptSpecialty?"第一批 00:00–00:20，提交带时间点的转写稿":"第一批 00:00–01:00，提交带时间点的转写稿"):legal?"逐条列出模拟合同风险":translation?"提交完整中文书面译稿":"提交带档案编号的归档目录",
+                    pricing,unitPrice=primaryPrice,revisionLimit=translation || transcript?1:0,units=transcript?(transcriptSpecialty?20:(int?)1):null},
+                new{kind=lastKind,terms=transcript?(transcriptSpecialty?"第二批 00:20–02:05，提交带时间点的转写稿":"第二批 01:00–03:00，提交带时间点的转写稿"):legal?"单独提交完整书面意见":translation?"单独提交对照术语表":"单独提交整理摘要",
+                    pricing=transcript?pricing:"Fixed",unitPrice=transcript?primaryPrice:secondaryPrice,revisionLimit=0,units=transcript?(transcriptSpecialty?105:(int?)2):null}};
             var offer=new{quoteKey,dueAt=deadline,lines};
             if(transcript && partial)
             {
@@ -207,10 +248,25 @@ public sealed partial class ShopOperationsRouteTests
             var quotedLines=latest.GetProperty("lines").EnumerateArray().ToArray();
             var retained=quotedLines.Single(line=>line.GetProperty("kind").GetString()==firstKind);
             var missing=quotedLines.Single(line=>line.GetProperty("kind").GetString()==lastKind);
-            Assert.AreEqual(units,retained.GetProperty("units").GetInt32());
+            Assert.AreEqual(transcriptSpecialty?20:units,retained.GetProperty("units").GetInt32());
+            if(transcriptSpecialty)
+            {
+                Assert.AreEqual(4.17m,retained.GetProperty("amount").GetDecimal());
+                Assert.AreEqual(21.87m,missing.GetProperty("amount").GetDecimal());
+                var offerPath=$"{root}/commerce/listing-trials/S22/{draftKey:D}?quoteKey={quoteKey:D}";
+                var displayed=await Read(HttpMethod.Get,offerPath,buyer);
+                Assert.AreEqual(26.04m,displayed.GetProperty("total").GetDecimal());
+                var terms=displayed.GetProperty("terms").GetString()!;
+                Assert.Contains("00:20（20 秒）",terms);
+                Assert.Contains("01:45（105 秒）",terms);
+                Assert.Contains("¥21.87",terms);
+            }
             var keptKey=retained.GetProperty("lineKey").GetGuid();
             var otherKey=missing.GetProperty("lineKey").GetGuid();
             var quotePath=$"{root}/commerce/document-quotes/{quoteKey}";
+            if(transcriptSpecialty)
+                await Expect(HttpMethod.Post,requestPath+"/quotes",worker,HttpStatusCode.BadRequest,
+                    offer with{quoteKey=Guid.NewGuid(),lines=new[]{lines[0] with{pricing="ByMinute",units=1},lines[1] with{pricing="ByMinute",units=2}}});
             await Expect(HttpMethod.Get,quotePath,Owner,HttpStatusCode.NotFound);
             var checkout=new{requestId=orderKey,expectedTotal=total};
             await Expect(HttpMethod.Post,quotePath+"/checkout",buyer,HttpStatusCode.Conflict,checkout);
@@ -258,7 +314,7 @@ public sealed partial class ShopOperationsRouteTests
                 var orderPath=$"{root}/commerce/document-orders/{orderKey}";
                 var primary=$"{orderPath}/lines/{keptKey}";
                 var secondary=$"{orderPath}/lines/{otherKey}";
-                var firstDelivery=new{format="text/plain",text=transcript?"00:00–01:00 合成录音第一批转写第一版。":legal?"风险清单书面件：第一条，核对合同签署方的权限。":translation?"隔离测试译稿第一版。":"归档目录：A01 模拟入库单。"};
+                var firstDelivery=new{format="text/plain",text=transcript?(transcriptSpecialty?"00:00–00:20 合成录音第一批转写第一版。":"00:00–01:00 合成录音第一批转写第一版。"):legal?"风险清单书面件：第一条，核对合同签署方的权限。":translation?"隔离测试译稿第一版。":"归档目录：A01 模拟入库单。"};
                 await Expect(HttpMethod.Post,primary+"/deliver",worker,HttpStatusCode.Conflict,firstDelivery);
                 await pay(ordered,orderKey);
                 Assert.AreEqual(quoteKey,(await Read(HttpMethod.Get,orderPath,buyer)).GetProperty("quoteKey").GetGuid());
@@ -451,6 +507,60 @@ public sealed partial class ShopOperationsRouteTests
                         """,new{orderKey});
                     Assert.AreEqual(1,refunds);
                     await VerifyGatewayRefundAsync(gateway,receipt.PaymentKey,orderKey,allocations![otherKey]);
+                    if(transcriptSpecialty)
+                    {
+                        var expiry=request.accessUntil;
+                        clock.Set(expiry.AddMilliseconds(-1));
+                        await Read(HttpMethod.Get,materialPath,buyer);
+                        await Expect(HttpMethod.Get,materialPath,worker,HttpStatusCode.NotFound);
+                        var roles=new Dictionary<string,int>();
+                        clock.Set(expiry);
+                        foreach(var (role,actor) in new[]{("buyer",buyer),("worker",worker),("merchant",Owner),("reviewer",Admin),("outsider",outsider)})
+                        {
+                            using var blocked=await SendAsync(api,HttpMethod.Get,materialPath,actor);
+                            Assert.IsTrue(blocked.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,$"过期原件仍可访问：{role}");
+                            if(role is "buyer" or "worker")
+                            {
+                                Assert.AreEqual(HttpStatusCode.NotFound,blocked.StatusCode);
+                                Assert.IsTrue(blocked.Headers.CacheControl?.NoStore==true);
+                            }
+                            roles[role]=(int)blocked.StatusCode;
+                        }
+                        var type=AppDomain.CurrentDomain.GetAssemblies()
+                            .Single(a=>a.GetName().Name=="PlatformAdmin.API").GetType("eShop.PlatformAdmin.API.HostedShopCommerce",throwOnError:true)!;
+                        var purge=type.GetMethod("PurgeExpiredTranscriptSourcesAsync")!;
+                        Task<int> Sweep()=>(Task<int>)purge.Invoke(null,[db,clock.GetUtcNow(),Ct])!;
+                        clock.Set(expiry.AddMilliseconds(-1));
+                        Assert.AreEqual(0,await Sweep());
+                        clock.Set(expiry);
+                        Assert.AreEqual(1,await Sweep());
+                        Assert.AreEqual(0,await Sweep());
+                        Assert.IsTrue(await db.ExecuteScalarAsync<bool>("""
+                            SELECT SourceData IS NOT NULL FROM dbo.DocumentServiceRequest WHERE RequestKey=@fractionalRequest
+                            """,new{fractionalRequest}));
+                        var metadata=await db.QuerySingleAsync<(DateTime? PurgedAt,bool Removed,string Digest)>("""
+                            SELECT SourcePurgedAt,SourceData IS NULL,SourceDigest FROM dbo.DocumentServiceRequest WHERE RequestKey=@requestKey
+                            """,new{requestKey});
+                        Assert.IsTrue(metadata.Removed && metadata.PurgedAt==expiry.UtcDateTime);
+                        Assert.AreEqual(sourceDigest,metadata.Digest);
+                        clock.Set(expiry.AddMilliseconds(-1));
+                        await Expect(HttpMethod.Get,materialPath,buyer,HttpStatusCode.NotFound);
+                        clock.Set(expiry);
+                        await Read(HttpMethod.Get,deliveredPath,buyer);
+                        var afterSale=await Read(HttpMethod.Get,buyerCase+"/workspace",buyer);
+                        Assert.AreEqual(refundKey,afterSale.GetProperty("refundKey").GetGuid());
+                        Assert.AreEqual(21.87m,afterSale.GetProperty("approvedRefund").GetDecimal());
+                        await SaveTranscriptEvidence("S22-seconds-expiry",new
+                        {
+                            draftKey,requestKey,sourceKey,sourceDigest,format="audio/wav",audioSeconds=125,minuteRate=primaryPrice,
+                            quoteKey,orderKey,retainedSeconds=20,missingSeconds=105,allocations,frozen,refunds,receipt,caseId,
+                            acceptedVersion=deliveryKey,acceptedDigest,quote=latest,expiresAt=expiry,purgedAt=metadata.PurgedAt,
+                            onlineCiphertextRemoved=metadata.Removed,rolesAtExpiry=roles,blockedFormats,
+                            fractionalProbe=new{request=fractionalRequest,measuredSeconds=124.5m,billedSeconds=125,unexpiredPreserved=true},
+                            deliveredTextStillAccessible=true,originalPaymentRefunded=true
+                        });
+                        return;
+                    }
                     await SaveTranscriptEvidence(listingTrial?variant+"-processing":"S22-partial-refund",new{draftKey,requestKey,sourceKey,sourceDigest,quoteKey,orderKey,
                         allocations,firstLine=keptKey,secondLine=otherKey,firstVersion=revisedKey,acceptedVersion=deliveryKey,caseId,receipt,minuteRate=primaryPrice,
                         audioMinutes=3,acceptedMinutes=1,undeliveredMinutes=2,frozen,refunds});
@@ -496,9 +606,9 @@ public sealed partial class ShopOperationsRouteTests
         await File.WriteAllTextAsync(Path.Combine(directory,name+".json"),JsonSerializer.Serialize(evidence,new JsonSerializerOptions{WriteIndented=true}),Ct);
     }
 
-    private static string SyntheticTranscriptAudio(int minutes)
+    private static string SyntheticTranscriptAudio(int minutes,int seconds=0,int trimSamples=0)
     {
-        var data=new byte[minutes*480000];
+        var data=new byte[(minutes*60+seconds)*8000-trimSamples];
         Array.Fill(data,(byte)128);
         using var stream=new MemoryStream();
         using var writer=new BinaryWriter(stream);

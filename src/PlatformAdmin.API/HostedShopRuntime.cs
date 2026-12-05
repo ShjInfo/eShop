@@ -107,6 +107,7 @@ public sealed class HostedShopHealthWorker(IConfiguration configuration,Platform
                 await using var db = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(configuration.GetConnectionString("platformdb"))
                     { Database = shop.DatabaseName }.ConnectionString);
                 await db.OpenAsync(ct);
+                await HostedShopCommerce.PurgeExpiredTranscriptSourcesAsync(db,DateTimeOffset.UtcNow,ct);
                 await ShopOnlineStock.ExpireOrdersAsync(db, 32, ct);
                 if(environment is not null && HostedCheckoutPayment.ReadBaseUrl(configuration,environment) is { } gateway)
                 {

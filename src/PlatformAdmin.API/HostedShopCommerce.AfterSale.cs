@@ -189,7 +189,7 @@ public sealed partial class HostedShopCommerce
             SELECT ProductKey,NetPaidAllocation FROM dbo.ShopOrderItem WHERE ShopOrderId=@Id
             """,new{order.Id},tx,cancellationToken:ct))).ToDictionary(row=>row.Line,row=>row.Amount);
         var segments=(await ReadDocumentLinesAsync(db,tx,order.Id,ct)).Select((line,index)=>new AfterSaleLine(line.LineKey,
-            $"第 {index+1} 批转写（{line.Units} 分钟）",allocations[line.LineKey],line.AcceptedKey.HasValue,
+            $"第 {index+1} 批转写（{TranscriptDuration(line.Units,line.Pricing=="BySecond")}）",allocations[line.LineKey],line.AcceptedKey.HasValue,
             line.AcceptedKey.HasValue,line.FinalDisposition=="Retained",line.AcceptedAt,line.AcceptedKey,
             DeliveryVersion:line.Version,RevisionRequested:line.RevisionRequested)).ToArray();
         var refund=dispute?.ApprovedRefund is >0 ? await db.QuerySingleOrDefaultAsync<AfterSaleRefundRow>(new CommandDefinition("""
