@@ -218,6 +218,74 @@ internal static class NativeListingAcceptance
             int? blockedUnearnedDecision=null;
             Guid? repeatedRefusalCase=null;
             decimal? refusalFreeze=null;
+            if (caseData["gardenTermination"]?.GetValue<bool>()==true)
+            {
+                var customerPage=await OpenCustomerOrderAsync();
+                if (customerPage.Current?.GardenTermination is not null)
+                    throw new InvalidOperationException("客户确认入口早于商家发出提议。");
+                await navigation.PopAsync();
+                await navigation.PopAsync();
+
+                var merchantPage=await OpenAfterSaleAsync(merchantAccess,OrderAfterSaleRole.Merchant);
+                var proposal=merchantPage.Current?.GardenTermination;
+                if (proposal is not { CanPropose:true, RefundAmount:200.01m } ||
+                    proposal.Retained.Length!=2 || proposal.Released.Length!=2)
+                    throw new InvalidOperationException("商家未看到按成交分摊生成的两份保留和待取消档期。");
+                Elements(merchantPage).OfType<Editor>().Single(item=>item.AutomationId=="garden-termination-reason").Text=
+                    "双方约定保留两次已验收养护，取消剩余两次。";
+                await GardenClick(merchantPage,"garden-termination-propose");
+                if (merchantPage.Current?.GardenTermination?.Status!="Pending")
+                    throw new InvalidOperationException("没有生成待客户确认的解约凭据。");
+                await GardenShot(merchantPage,"01-merchant-proposal.png");
+                await navigation.PopAsync();
+
+                customerPage=await OpenCustomerOrderAsync();
+                var pending=customerPage.Current?.GardenTermination;
+                if (pending is not { CanDecide:true, RefundAmount:200.01m, AgreementKey:{ } key } ||
+                    pending.Retained.Length!=2 || pending.Released.Length!=2 ||
+                    !pending.Released.Select(slot=>slot.LineKey).ToHashSet().SetEquals(
+                        caseData["released"]!.AsArray().Select(line=>line!.GetValue<Guid>())))
+                    throw new InvalidOperationException("客户待确认页面上的解约档期或退款金额有误。");
+                using var outsider=new HttpClient(new FixtureTransport(endpoint,caseData["outsiderToken"]!.GetValue<string>(),commerce:true))
+                    {BaseAddress=endpoint};
+                var quote=caseData["repeatQuote"]!.GetValue<Guid>();
+                using var blocked=await outsider.PostAsJsonAsync($"api/hosted-shops/1/commerce/occasion-quotes/{quote:D}/checkout",
+                    new{requestId=caseData["repeatOrder"]!.GetValue<Guid>(),expectedTotal=888m});
+                if (blocked.StatusCode!=System.Net.HttpStatusCode.Conflict)
+                    throw new InvalidOperationException("客户尚未确认时已能抢占原档期。");
+                await GardenShot(customerPage,"02-customer-confirmation.png");
+                await GardenClick(customerPage,"garden-termination-accept");
+                var replay=OrderAfterSale.Command(1,normal,OrderAfterSaleRole.Buyer,OrderAfterSaleAction.AcceptGardenTermination,
+                    null,key,expectedRefund:200.01m);
+                await WriteAsync(buyer,replay.Path,replay.Body,CancellationToken.None);
+                for(var attempt=0;attempt<20 && customerPage.Current?.GardenTermination?.RefundedAt is null;attempt++)
+                {
+                    await Task.Delay(500);
+                    await GardenClick(customerPage,"after-sale-refresh");
+                }
+                var terminationResult=customerPage.Current?.GardenTermination;
+                if (terminationResult is not { Status:"Accepted", RefundedAt:not null, RefundKey:not null, CanDecide:false, RefundAmount:200.01m } ||
+                    terminationResult.AgreementKey!=key)
+                    throw new InvalidOperationException("重复确认后未显示原解约与原路退款记录。");
+                await GardenShot(customerPage,"03-refund.png");
+                await navigation.PopAsync();
+                await navigation.PopAsync();
+                return;
+
+                static async Task GardenClick(OrderAfterSalePage page,string id)
+                {
+                    ((IButton)Elements(page).OfType<Button>().Single(button=>button.AutomationId==id)).Clicked();
+                    await WaitAsync(()=>!page.Busy,"解约操作未完成。");
+                    if (page.Failure is { } error) throw new InvalidOperationException(error);
+                }
+
+                async Task GardenShot(OrderAfterSalePage page,string filename)
+                {
+                    var status=Elements(page).OfType<Label>().Single(label=>label.AutomationId=="garden-termination-status");
+                    await ((ScrollView)page.Content).ScrollToAsync(status,ScrollToPosition.Start,false);
+                    await SaveScreenAsync(Path.Combine(folder,filename),500);
+                }
+            }
             if(care) await AdvanceAsync(caseData,caseData["missedAt"]!);
             if(document||inspection)
             {

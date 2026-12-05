@@ -27,6 +27,10 @@ public sealed partial class ShopOperationsRouteTests
     public Task GardenVisitsS24MutualEarlyTerminationReleasesSlotsAndRefundsOnce()=>
         VerifyTradeAsync("S24",0,gardenTermination:true);
 
+    [TestMethod]
+    public Task GardenVisitsS24EarlyTerminationOnThreePlatforms() =>
+        VerifyTradeAsync("S24",0,fulfillmentUi:true,afterSaleScreens:true,gardenTermination:true);
+
     private async Task VerifyGardenVisitsAsync(HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,CleaningTestClock clock,
         Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,bool listingTrial,bool gardenDispute,string? afterSaleClockKey,bool gardenTermination)
@@ -115,7 +119,7 @@ public sealed partial class ShopOperationsRouteTests
             if(!string.IsNullOrWhiteSpace(artifacts))
             {
                 Directory.CreateDirectory(artifacts);
-                var name=gardenTermination?"S24-termination.json":gardenDispute?"S24-dispute.json":listingTrial||afterSaleClockKey is not null?platform+"-processing.json":"S24-transaction.json";
+                var name=gardenTermination?(afterSaleClockKey is null?"S24-termination.json":platform+"-termination.json"):gardenDispute?"S24-dispute.json":listingTrial||afterSaleClockKey is not null?platform+"-processing.json":"S24-transaction.json";
                 await SaveAsync(Path.Combine(artifacts,name),receipt);
             }
         }
@@ -208,7 +212,8 @@ public sealed partial class ShopOperationsRouteTests
             if(gardenTermination)
             {
                 var second=await CompleteVisit(lines[1].LineKey,lines[1].StartsAt);
-                return await VerifyTerminationAsync(first,second);
+                return afterSaleClockKey is null ? await VerifyTerminationAsync(first,second) :
+                    await VerifyTerminationScreensAsync(first,second);
             }
             clock.Set(changed.StartsAt);
             await Expect(HttpMethod.Post,Seller(changed.LineKey)+"/handoff",Owner,HttpStatusCode.Conflict,
@@ -310,6 +315,62 @@ public sealed partial class ShopOperationsRouteTests
             var (funds,refundCount)=await VerifyFinalFundsAsync(paymentKey,refundable);
             return new{category="S24",draftKey,quoteKey,orderKey,originalSchedule=lines,allocations,change=decided,accepted=new[]{first,third},
                 unused,deadline=due,disputeReceipt,settlementAttempts=results.Append(retried),refundConfirmations,funds,refundCount};
+
+            async Task<object> VerifyTerminationScreensAsync(object first,object second)
+            {
+                var payment=await db.QuerySingleAsync<Guid>("""
+                    SELECT p.PaymentKey FROM dbo.OnlineStockPayment p JOIN dbo.ShopOrder o ON o.Id=p.ShopOrderId
+                    WHERE o.ShopOrderKey=@orderKey AND p.Status='Applied'
+                    """,new{orderKey});
+                var competingQuote=Guid.NewGuid();
+                var competingStarts=new[]{newStart,lines[3].StartsAt,newStart.AddDays(1),
+                    newStart.AddDays(2)};
+                await Read(HttpMethod.Post,quotes,Owner,new{quoteKey=competingQuote,category="S24",buyer=outsider,
+                    title=template.Example,location="模拟相同时段复订",dueAt=due,draftKey,
+                    lines=competingStarts.Select(startsAt=>new{lineKey=Guid.NewGuid(),kind="GardenVisit",terms="复订相同工人",
+                        worker=Owner,startsAt,endsAt=startsAt.AddMinutes(45),units=1,unitPrice=222m}).ToArray()});
+                await Read(HttpMethod.Post,Quote(competingQuote)+"/approve",outsider,new{expectedTotal=888m});
+                var booking=new{requestId=Guid.NewGuid(),expectedTotal=888m};
+                var checkoutPath=Quote(competingQuote)+"/checkout";
+                await Expect(HttpMethod.Post,checkoutPath,outsider,HttpStatusCode.Conflict,booking);
+
+                var output=Path.Combine(artifacts!,platform,"early-termination");
+                await RunTimedFulfillmentScreensAsync(api,actors,"S24",platform,orderKey,output,new
+                {
+                    afterSale=true, gardenTermination=true, reviewerToken=platform=="web"?null:actors["reviewer"].Token,
+                    retained=new[]{lines[0].LineKey,lines[1].LineKey}, released=new[]{changed.LineKey,lines[3].LineKey},
+                    repeatQuote=competingQuote,repeatOrder=booking.requestId,outsiderToken=actors["other"].Token
+                });
+
+                var workspace=OrderAfterSale.ViewPath(1,orderKey,OrderAfterSaleRole.Buyer);
+                await Expect(HttpMethod.Get,workspace,outsider,HttpStatusCode.NotFound);
+                var options=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+                var buyerView=(await Read(HttpMethod.Get,workspace,buyer)).Deserialize<OrderAfterSaleView>(options)!;
+                var sellerView=(await Read(HttpMethod.Get,OrderAfterSale.ViewPath(1,orderKey,OrderAfterSaleRole.Merchant),Owner))
+                    .Deserialize<OrderAfterSaleView>(options)!;
+                Assert.AreEqual(total,buyerView.Paid);
+                var agreement=buyerView.GardenTermination!;
+                Assert.AreEqual("Accepted",agreement.Status);
+                Assert.IsTrue(agreement.RefundedAt.HasValue && !agreement.CanDecide && !sellerView.GardenTermination!.CanPropose);
+                Assert.AreEqual(agreement.AgreementKey,sellerView.GardenTermination!.AgreementKey);
+                Assert.AreEqual(agreement.RefundKey,sellerView.GardenTermination.RefundKey);
+                Assert.AreEqual(earned,agreement.Retained.Sum(slot=>slot.Allocation));
+                Assert.AreEqual(expectedRefund,agreement.RefundAmount);
+                var (funds,refundCount)=await VerifyFinalFundsAsync(payment,expectedRefund);
+                Assert.AreEqual(agreement.RefundKey,funds.RefundKey);
+
+                var rebooked=await Read(HttpMethod.Post,checkoutPath,outsider,booking);
+                Assert.AreEqual(booking.requestId,rebooked.GetProperty("requestId").GetGuid());
+                var released=(await db.QueryAsync<Guid>("""
+                    SELECT l.LineKey FROM dbo.OccasionOrderLine l JOIN dbo.ShopOrder o ON o.Id=l.OrderId
+                    WHERE o.ShopOrderKey=@orderKey AND l.GardenReleasedAt IS NOT NULL
+                    """,new{orderKey})).ToArray();
+                CollectionAssert.AreEquivalent(new[]{changed.LineKey,lines[3].LineKey},released);
+                var final=await Read(HttpMethod.Get,$"{orderPath}/garden-terminations/{agreement.AgreementKey:D}",buyer);
+                return new{category="S24",platform,draftKey,quoteKey,orderKey,originalSchedule=lines,allocations,change=decided,
+                    accepted=new[]{first,second},final,funds,refundCount,rebooking=new{orderKey=booking.requestId,released,
+                    slots=competingStarts.Take(2).ToArray(),blockedBeforeProposal=true,blockedBeforeConfirmation=true}};
+            }
 
             async Task<object> VerifyTerminationAsync(object first,object second)
             {

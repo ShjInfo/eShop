@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Dapper;
+using eShop.StoreCommerce;
 using eShop.Shop.API;
 using Npgsql;
 
@@ -147,6 +148,37 @@ public sealed partial class HostedShopCommerce
         return new(slots.Where(slot=>slot.Accepted).Select(ToSlot).ToArray(),unused.Select(ToSlot).ToArray());
 
         static GardenTerminationSlot ToSlot(GardenTerminationLine slot)=>new(slot.LineKey,slot.StartsAt,slot.EndsAt,slot.Allocation);
+    }
+
+    private static async Task<AfterSaleGardenTermination?> GardenTerminationWorkspaceAsync(NpgsqlConnection db,
+        NpgsqlTransaction tx,OccasionOrderCore order,Guid actor,OrderAfterSaleRole role,DateTimeOffset now,CancellationToken ct)
+    {
+        var latest=await db.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+            SELECT AgreementKey FROM dbo.OccasionGardenTermination WHERE OrderId=@Id AND Status<>'Superseded'
+            ORDER BY (Status IN ('Pending','Accepted')) DESC,ProposedAt DESC,DecidedAt DESC,AgreementKey LIMIT 1
+            """,new{order.Id},tx,cancellationToken:ct));
+        var agreement=latest is { } key ? await FindGardenTerminationAsync(db,tx,order.Id,key,ct) : null;
+        GardenTerminationPlan? current=null;
+        if (agreement?.Status!="Accepted" && (role==OrderAfterSaleRole.Merchant || agreement?.Status=="Pending"))
+        {
+            try { current=await CurrentGardenTerminationPlanAsync(db,tx,order,now,ct); }
+            catch (ShopRegistrationException error) when (error.StatusCode==409) { }
+        }
+
+        var canDecide=role==OrderAfterSaleRole.Buyer && agreement is { Status:"Pending" } && current is not null &&
+            agreement.ProposedBy==await CrewOwnerAsync(db,tx,ct) && current.Released.SequenceEqual(agreement.Plan.Released) &&
+            current.Retained.SequenceEqual(agreement.Plan.Retained);
+        var canPropose=role==OrderAfterSaleRole.Merchant && current is not null &&
+            (agreement?.Status!="Pending" || agreement.ProposedBy!=actor || !current.Released.SequenceEqual(agreement.Plan.Released) ||
+                !current.Retained.SequenceEqual(agreement.Plan.Retained));
+        var plan=canPropose ? current : agreement?.Plan;
+        return plan is null ? null : new(agreement?.AgreementKey,agreement?.Reason,agreement?.Status ?? "Draft",
+            plan.Released.Sum(slot=>slot.Allocation),plan.Retained.OrderBy(slot=>slot.StartsAt).Select(ToWorkspaceSlot).ToArray(),
+            plan.Released.OrderBy(slot=>slot.StartsAt).Select(ToWorkspaceSlot).ToArray(),agreement?.RefundKey,
+            agreement?.RefundedAt is { } applied ? new DateTimeOffset(applied,TimeSpan.Zero) : null,canPropose,canDecide);
+
+        static AfterSaleGardenSlot ToWorkspaceSlot(GardenTerminationSlot slot) =>
+            new(slot.LineKey,new DateTimeOffset(slot.StartsAt,TimeSpan.Zero),new DateTimeOffset(slot.EndsAt,TimeSpan.Zero),slot.Allocation);
     }
 
     private static async Task<GardenTerminationView?> FindGardenTerminationAsync(NpgsqlConnection db,NpgsqlTransaction tx,

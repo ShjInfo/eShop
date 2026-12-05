@@ -60,6 +60,40 @@
             else if (item.RefundedAt.HasValue) { <p>退款凭据 @item.RefundKey</p> }
             <a class="workspace-button" href="@PageUrl">刷新办理进度</a>
         </section>
+        @if (item.GardenTermination is { } termination)
+        {
+            <section class="workspace-panel" aria-labelledby="garden-termination-title">
+                <h2 id="garden-termination-title">协商提前解约</h2>
+                <p id="garden-termination-status">@termination.StatusLabel</p>
+                @if (termination.AgreementKey is { } agreement) { <p id="garden-termination-agreement">解约凭据 @agreement</p> }
+                @if (termination.Reason is { } proposalReason) { <p>解约说明 · @proposalReason</p> }
+                <h3>保留已验收档期</h3>
+                @foreach (var slot in termination.Retained) { <p data-garden-retained="@slot.LineKey">@slot.Record</p> }
+                <h3>@(termination.Status=="Accepted" ? "已释放档期" : "拟取消档期")</h3>
+                @foreach (var slot in termination.Released) { <p data-garden-released="@slot.LineKey">@slot.Record</p> }
+                <p id="garden-termination-amount">@(termination.RefundedAt.HasValue?"已原路退回":"原付款应退") ¥@termination.RefundAmount.ToString("F2")</p>
+                @if (termination.RefundKey is { } refund) { <p id="garden-termination-refund">退款凭据 @refund</p> }
+                @if (termination.CanPropose || termination.CanDecide)
+                {
+                    <form method="post" action="@ActionUrl">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="request" value="@(termination.CanPropose ? Guid.NewGuid() : termination.AgreementKey)" />
+                        <input type="hidden" name="expectedRefund" value="@termination.RefundAmount.ToString("F2",System.Globalization.CultureInfo.InvariantCulture)" />
+                        @if (termination.CanPropose)
+                        {
+                            <label>解约说明 <textarea name="text" maxlength="500" required></textarea></label>
+                            <button class="workspace-button primary" name="action" value="ProposeGardenTermination" type="submit">提出提前解约</button>
+                        }
+                        else
+                        {
+                            <p>确认后释放上列待取消档期，并按原付款退回对应金额。</p>
+                            <button class="workspace-button primary" name="action" value="AcceptGardenTermination" type="submit">确认提前解约</button>
+                            <button class="workspace-button" name="action" value="DeclineGardenTermination" type="submit">拒绝解约</button>
+                        }
+                    </form>
+                }
+            </section>
+        }
         @if (item.Inspection is { } diagnosis)
         {
             <section class="workspace-panel">
@@ -205,7 +239,7 @@
             </section>
         }
     }
-    else { <p role="alert">当前账号无法查看该订单售后，或该单尚无争议。</p> }
+    else { <p role="alert">该订单的售后记录暂不可查看。</p> }
 </section>
 
 @code {

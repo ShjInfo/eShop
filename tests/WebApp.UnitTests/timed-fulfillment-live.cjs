@@ -106,6 +106,47 @@ async function run() {
 
         async function act(page, action) { await apply(page, action, timed.line); }
         async function walkAfterSale() {
+            if(timed.gardenTermination) {
+                await buyer.goto(new URL(`/user/orders/1/${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href);
+                await buyer.getByRole('heading',{name:'订单详情'}).waitFor();
+                await shot(buyer,'00-order-entry.png');
+                await buyer.getByRole('link',{name:'订单售后'}).click();
+                assert.equal(await buyer.locator('#garden-termination-status').count(),0);
+                await worker.goto(new URL('/operations/work/orders',process.env.REPAIR_FIXTURE_WEB).href);
+                const merchantEntry=worker.locator('form[action="/user/after-sales/find/merchant"]');
+                await merchantEntry.locator('input[name="order"]').fill(order.normal);
+                await merchantEntry.getByRole('button',{name:'处理本店订单售后'}).click();
+                await submit(worker,'ProposeGardenTermination','双方约定保留两次已验收养护，取消剩余两次。');
+                assert.equal(await worker.locator('#garden-termination-status').innerText(),'待客户确认');
+                await shot(worker,'01-merchant-proposal.png');
+                await buyer.reload();
+                assert.equal(await buyer.locator('#garden-termination-status').innerText(),'待客户确认');
+                assert.equal(await buyer.locator('#garden-termination-amount').innerText(),'原付款应退 ¥200.01');
+                assert.equal(await buyer.locator('[data-garden-retained]').count(),2);
+                assert.equal(await buyer.locator('[data-garden-released]').count(),2);
+                for(const key of timed.released) assert.equal(await buyer.locator(`[data-garden-released="${key}"]`).count(),1);
+                const blocked=await fetch(new URL(`/api/hosted-shops/1/commerce/occasion-quotes/${timed.repeatQuote}/checkout`,
+                    process.env.REPAIR_FIXTURE_API),{method:'POST',headers:{Authorization:`Bearer ${timed.outsiderToken}`,
+                    'Content-Type':'application/json'},body:JSON.stringify({requestId:timed.repeatOrder,expectedTotal:888})});
+                assert.equal(blocked.status,409);
+                await shot(buyer,'02-customer-confirmation.png');
+                const confirmation=await submit(buyer,'AcceptGardenTermination');
+                await replay(buyer,confirmation);
+                const refundAmount=buyer.locator('#garden-termination-amount');
+                for(let attempt=0;attempt<20;attempt++){
+                    await buyer.reload();
+                    if((await refundAmount.innerText())==='已原路退回 ¥200.01') break;
+                    await new Promise(resolve=>setTimeout(resolve,500));
+                }
+                assert.equal(await refundAmount.innerText(),'已原路退回 ¥200.01');
+                assert.match(await buyer.locator('#garden-termination-status').innerText(),/剩余档期已释放/);
+                assert.equal(await buyer.locator('button[value="AcceptGardenTermination"]').count(),0);
+                await shot(buyer,'03-refund.png');
+                await worker.reload();
+                assert.equal(await worker.locator('#garden-termination-refund').innerText(),
+                    await buyer.locator('#garden-termination-refund').innerText());
+                return;
+            }
             const foodPickup=['G08','G09'].includes(order.code);
             const noodle=order.code==='G10';
             const dumpling=order.code==='G11';

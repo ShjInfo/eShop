@@ -191,7 +191,7 @@
           <VerticalStackLayout Spacing="10">
             <Label Text="我的本店订单（最近 50 笔）" FontSize="14" FontAttributes="Bold" />
             <Button Text="查找承办订单" Style="{StaticResource Action}" Clicked="OnOpenAssignedFulfillment" />
-            <Button Text="处理本店争议" Style="{StaticResource Action}" IsVisible="{Binding CurrentShop.CanManage}" Clicked="OnOpenMerchantAfterSale" />
+            <Button Text="处理本店订单售后" Style="{StaticResource Action}" IsVisible="{Binding CurrentShop.CanManage}" Clicked="OnOpenMerchantAfterSale" />
             <Button Text="寄养代接签收" Style="{StaticResource Action}" Clicked="OnOpenBoardingPickup" />
             <VerticalStackLayout BindableLayout.ItemsSource="{Binding Orders}" Spacing="10">
               <BindableLayout.EmptyView>

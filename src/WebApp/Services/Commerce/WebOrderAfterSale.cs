@@ -39,7 +39,9 @@ public static class WebOrderAfterSale
                     ? (await store.ReadAfterSaleAsync(shop,order,parsed)).Category : null;
                 var command = OrderAfterSale.Command(shop, order, parsed, action, fields["text"], request, Key("photo"),
                     Keys("retain"), fields["checkedPhotos"] == "yes" ? Keys("checkedTransfer") : [], Key("refund"), category, Key("handoff"),
-                    int.TryParse(fields["pieces"],out var pieces)?pieces:null);
+                    int.TryParse(fields["pieces"],out var pieces)?pieces:null,
+                    decimal.TryParse(fields["expectedRefund"],System.Globalization.NumberStyles.AllowDecimalPoint,
+                        System.Globalization.CultureInfo.InvariantCulture,out var amount)?amount:null);
                 await store.WriteAfterSaleAsync(command);
                 return Results.Redirect(page);
             }

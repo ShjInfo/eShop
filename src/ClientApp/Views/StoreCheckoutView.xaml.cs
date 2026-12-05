@@ -77,7 +77,7 @@ public partial class StoreCheckoutView:ContentPageBase
     private async void OnOpenMerchantAfterSale(object sender,EventArgs e)
     {
         if (_model.CurrentShop is not { CanManage: true } shop) return;
-        var code=await DisplayPromptAsync("处理本店争议","输入本店订单的交易编号。");
+        var code=await DisplayPromptAsync("处理本店订单售后","输入本店订单的交易编号。");
         if (code is null || _model.CurrentShop?.Id!=shop.Id) return;
         if (Guid.TryParse(code,out var order))
             await Navigation.PushAsync(new OrderAfterSalePage(_shops,shop.Id,order,OrderAfterSaleRole.Merchant));

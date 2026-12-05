@@ -90,6 +90,7 @@ public sealed class OrderAfterSalePage : ContentPage
         if(view.CleaningSupplementPaid>0m)
             panel.Add(BusinessPageTypography.Body($"基础清洗实付 ¥{view.Paid-view.CleaningSupplementPaid:F2} · 加项另付 ¥{view.CleaningSupplementPaid:F2}",
                 "after-sale-cleaning-payments"));
+        if (view.GardenTermination is { } termination) AddGardenTermination(termination);
         if (view.ExpiredGardenDispute)
             panel.Add(BusinessPageTypography.Body("套餐已到期，争议款仍冻结，等待独立复核。","after-sale-expired-hold"));
         if (view.DelegationReceiptStatus is { } receiptStatus)
@@ -163,6 +164,51 @@ public sealed class OrderAfterSalePage : ContentPage
                 AddVisitDetails(line);
             }
         }
+    }
+
+    private void AddGardenTermination(AfterSaleGardenTermination item)
+    {
+        panel.Add(BusinessPageTypography.Section("协商提前解约"));
+        AddText(item.StatusLabel,"garden-termination-status");
+        if (item.AgreementKey is { } agreement) AddText($"解约凭据 {agreement:D}","garden-termination-agreement");
+        if (item.Reason is { } reason) AddText($"解约说明 · {reason}");
+        panel.Add(BusinessPageTypography.Section("保留已验收档期"));
+        foreach (var slot in item.Retained) AddText(slot.Record,$"garden-retained-{slot.LineKey:D}");
+        panel.Add(BusinessPageTypography.Section(item.Status=="Accepted"?"已释放档期":"拟取消档期"));
+        foreach (var slot in item.Released) AddText(slot.Record,$"garden-released-{slot.LineKey:D}");
+        AddText($"{(item.RefundedAt.HasValue?"已原路退回":"原付款应退")} ¥{item.RefundAmount:F2}","garden-termination-amount");
+        if (item.RefundKey is { } refund) AddText($"退款凭据 {refund:D}","garden-termination-refund");
+        if (item.CanPropose)
+        {
+            panel.Add(BusinessPageTypography.Body("解约说明"));
+            var input=new Editor { AutomationId="garden-termination-reason",MaxLength=500,FontSize=14,AutoSize=EditorAutoSizeOption.TextChanges };
+            panel.Add(input);
+            var key=Guid.NewGuid();
+            panel.Add(ActionButton("提出提前解约","garden-termination-propose",
+                ct=>ApplyGardenTerminationAsync(OrderAfterSaleAction.ProposeGardenTermination,key,input.Text,item.RefundAmount,ct)));
+        }
+        if (item.CanDecide && item.AgreementKey is { } pending)
+        {
+            AddText("确认后释放上列待取消档期，并按原付款退回对应金额。");
+            panel.Add(ActionButton("确认提前解约","garden-termination-accept",
+                ct=>ApplyGardenTerminationAsync(OrderAfterSaleAction.AcceptGardenTermination,pending,null,item.RefundAmount,ct)));
+            panel.Add(ActionButton("拒绝解约","garden-termination-decline",
+                ct=>ApplyGardenTerminationAsync(OrderAfterSaleAction.DeclineGardenTermination,pending,null,item.RefundAmount,ct)));
+        }
+
+        void AddText(string value,string? id=null)
+        {
+            var label=BusinessPageTypography.Body(value);
+            if (id is not null) label.AutomationId=id;
+            panel.Add(label);
+        }
+    }
+
+    private async Task ApplyGardenTerminationAsync(OrderAfterSaleAction action,Guid key,string? reason,decimal amount,CancellationToken ct)
+    {
+        var command=OrderAfterSale.Command(shop,order,role,action,reason,key,expectedRefund:amount);
+        await send(command.Path,command.Body,ct);
+        await RefreshAsync(ct);
     }
 
     private void AddReview(OrderAfterSaleView view)

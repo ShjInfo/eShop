@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace eShop.StoreCommerce;
 
 public enum OrderAfterSaleRole { Buyer, Merchant, Reviewer }
-public enum OrderAfterSaleAction { Open, Evidence, Resolve, Close, Refuse, ConfirmShortPickup }
+public enum OrderAfterSaleAction { Open, Evidence, Resolve, Close, Refuse, ConfirmShortPickup, ProposeGardenTermination, AcceptGardenTermination, DeclineGardenTermination }
 public sealed record AfterSaleEvidence(string Party, string Statement, DateTimeOffset CreatedOnUtc, Guid? PhotoTransferKey);
 public sealed record AfterSalePhoto(Guid TransferKey, string Label, Guid? LineKey = null);
 public sealed record AfterSaleMeasurement(int Ordered, int Reported, string Unit);
@@ -53,13 +53,32 @@ public sealed record AfterSaleFoodHandoff(string OrderedPackaging, string? Actua
         ? $"客户已拒收 · {time.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm}（北京时间）" : null;
 }
 
+public sealed record AfterSaleGardenSlot(Guid LineKey, DateTimeOffset StartsAt, DateTimeOffset EndsAt, decimal Allocation)
+{
+    public string Record => $"{StartsAt.ToOffset(TimeSpan.FromHours(8)):MM-dd HH:mm}–{EndsAt.ToOffset(TimeSpan.FromHours(8)):HH:mm}（北京时间） · ¥{Allocation:F2}";
+}
+public sealed record AfterSaleGardenTermination(Guid? AgreementKey, string? Reason, string Status, decimal RefundAmount,
+    AfterSaleGardenSlot[] Retained, AfterSaleGardenSlot[] Released, Guid? RefundKey, DateTimeOffset? RefundedAt,
+    bool CanPropose, bool CanDecide)
+{
+    public string StatusLabel => Status switch
+    {
+        "Pending" => "待客户确认",
+        "Declined" => "客户已拒绝，原档期保留",
+        "Accepted" when RefundedAt.HasValue => "剩余档期已释放，原路退款已确认",
+        "Accepted" => "剩余档期已释放，等待原路退款",
+        _ => "待商家提出"
+    };
+}
+
 public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string OrderNumber, decimal Paid, decimal Frozen,
     Guid? CaseId, string? Reason, string? Decision, decimal? ApprovedRefund, Guid? RefundKey, DateTimeOffset? RefundedAt,
     bool Closed, bool CanOpen, bool CanResolve, bool CanClose, bool RequiresPhotoReview,
     AfterSaleEvidence[] Evidence, AfterSalePhoto[] Photos, AfterSaleLine[] Lines, DateTimeOffset? ReviewNotBefore = null,
     bool? HasVerifiedDelegationReceipt = null, AfterSaleRefundReceipt[]? RefundReceipts = null,
     bool ExpiredGardenDispute = false, AfterSaleFoodHandoff? FoodHandoff = null, decimal CleaningSupplementPaid = 0m,
-    decimal LaundrySupplementPaid = 0m, decimal LaundrySupplementFrozen = 0m, AfterSaleInspection? Inspection = null)
+    decimal LaundrySupplementPaid = 0m, decimal LaundrySupplementFrozen = 0m, AfterSaleInspection? Inspection = null,
+    AfterSaleGardenTermination? GardenTermination = null)
 {
     public string? DelegationReceiptStatus => HasVerifiedDelegationReceipt switch
     {
@@ -99,11 +118,18 @@ public static class OrderAfterSale
     public static (string Path, JsonObject Body) Command(int shop, Guid order, OrderAfterSaleRole role,
         OrderAfterSaleAction action, string? text, Guid requestId, Guid? photo = null,
         Guid[]? retain = null, Guid[]? checkedTransfers = null, Guid? refundKey = null, string? category = null, Guid? handoffKey = null,
-        int? pieces = null)
+        int? pieces = null, decimal? expectedRefund = null)
     {
         var path = OrderPath(shop, order, role);
         return action switch
         {
+            OrderAfterSaleAction.ProposeGardenTermination when role == OrderAfterSaleRole.Merchant && expectedRefund is > 0 =>
+                ($"api/hosted-shops/{shop}/api/occasion/orders/{order:D}/garden-terminations",
+                    new() { ["agreementKey"] = requestId, ["reason"] = text, ["expectedRefund"] = expectedRefund.Value }),
+            OrderAfterSaleAction.AcceptGardenTermination or OrderAfterSaleAction.DeclineGardenTermination
+                when role == OrderAfterSaleRole.Buyer && expectedRefund is > 0 =>
+                ($"api/hosted-shops/{shop}/commerce/occasion-orders/{order:D}/garden-terminations/{requestId:D}",
+                    new() { ["accepted"] = action == OrderAfterSaleAction.AcceptGardenTermination, ["expectedRefund"] = expectedRefund.Value }),
             OrderAfterSaleAction.Open when role == OrderAfterSaleRole.Buyer => (path, new() { ["reason"] = text }),
             OrderAfterSaleAction.Refuse when role == OrderAfterSaleRole.Buyer && handoffKey is { } handoff =>
                 ($"api/hosted-shops/{shop}/commerce/occasion-orders/{order:D}/hot-dish/refuse", new() { ["key"] = handoff.ToString("D") }),

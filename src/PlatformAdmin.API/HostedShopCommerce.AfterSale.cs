@@ -27,7 +27,14 @@ public sealed partial class HostedShopCommerce
             throw OccasionMissing();
         var boarding=order.Category=="S27";
         var dispute = await ReadDisputeViewAsync(db, tx, key, null, ct);
-        if (role != OrderAfterSaleRole.Buyer && dispute is null) throw OccasionMissing();
+        if (role != OrderAfterSaleRole.Buyer && dispute is null && !(order.Category=="S24" && role==OrderAfterSaleRole.Merchant))
+            throw OccasionMissing();
+        AfterSaleGardenTermination? termination = null;
+        if (order.Category=="S24" && role!=OrderAfterSaleRole.Reviewer)
+        {
+            if (role==OrderAfterSaleRole.Merchant && actor!=await CrewOwnerAsync(db,tx,ct)) throw OccasionMissing();
+            termination=await GardenTerminationWorkspaceAsync(db,tx,order,actor,role,now,ct);
+        }
         if (role == OrderAfterSaleRole.Reviewer)
             await RequireIndependentReviewerAsync(db, tx, await DisputeOrderAsync(db, tx, key, null, ct, lockRow:false), actor, ct);
 
@@ -163,7 +170,7 @@ public sealed partial class HostedShopCommerce
                 item.CreatedOnUtc, item.PhotoTransferKey)).ToArray() ?? [], photos.ToArray(), lines, reviewNotBefore, delegationReceipt,
             refunds.Select(row=>new AfterSaleRefundReceipt(row.RefundKey,row.Amount,row.AppliedAt,row.IsSupplement)).ToArray(),
             garden && dispute is { Decision: null } && funds.Prepaid>0 && now.UtcDateTime>=order.DueAt,foodHandoff,cleaningSupplementPaid,
-            laundrySupplementPaid,laundrySupplementFrozen);
+            laundrySupplementPaid,laundrySupplementFrozen,GardenTermination:termination);
     }
 
     private static AfterSaleMeasurement CleaningMeasurement(OccasionOrderLine line)
