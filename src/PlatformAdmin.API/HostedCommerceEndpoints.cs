@@ -141,6 +141,13 @@ public static class HostedCommerceEndpoints
             return Results.Ok((await Service(c).OrdersAsync(Subject(c),ct))
                 .Select(order=>HostedCheckoutPayment.MarkPayable(order,gateway) with {CanOpenRepairWitness=witness&&order.IsRepair}).ToList());
         });
+        orders.MapGet("/{id:guid}", async (Guid id, HttpContext c, CancellationToken ct) =>
+        {
+            var gateway = HostedCheckoutPayment.BaseUrl(c);
+            var witness = c.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("LocalCommerce:RepairOrderWitnessEnabled");
+            var order = await Service(c).ReadPendingPaymentOrderAsync(Subject(c), id, ct);
+            return Results.Ok(HostedCheckoutPayment.MarkPayable(order, gateway) with { CanOpenRepairWitness = witness && order.IsRepair });
+        });
         orders.MapPost("/{id:guid}/cancel",async(Guid id,HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).CancelAsync(Subject(c),id,ct)));
     }
 

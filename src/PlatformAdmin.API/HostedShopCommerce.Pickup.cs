@@ -98,7 +98,7 @@ public sealed partial class HostedShopCommerce
                 if(row.OrderStatus!=2||row.PaymentStatus!=2)
                     throw new ShopRegistrationException("只有未核销的已支付自提订单可取消。",409);
                 await db.ExecuteAsync(new CommandDefinition("""
-                    UPDATE dbo.StorePickup SET RefundKey=gen_random_uuid(),RefundReason='canceled',NextRefundAttempt=clock_timestamp()
+                    UPDATE dbo.StorePickup SET RefundKey=gen_random_uuid(),RefundReason='canceled',RefundRequestedAt=clock_timestamp(),NextRefundAttempt=clock_timestamp()
                     WHERE OrderId=@Id
                     """,row,tx,cancellationToken:ct));
             }
@@ -131,23 +131,24 @@ public sealed partial class HostedShopCommerce
                         ORDER BY p.NextRefundAttempt NULLS LAST,o.Id LIMIT 1 FOR UPDATE OF o SKIP LOCKED
                     )
                     UPDATE dbo.StorePickup p SET RefundKey=COALESCE(p.RefundKey,gen_random_uuid()),
-                        RefundReason=COALESCE(p.RefundReason,'expired'),NextRefundAttempt=clock_timestamp()+interval '1 minute'
+                        RefundReason=COALESCE(p.RefundReason,'expired'),RefundRequestedAt=CASE WHEN p.RefundKey IS NULL THEN clock_timestamp() ELSE p.RefundRequestedAt END,NextRefundAttempt=clock_timestamp()+interval '1 minute'
                     FROM candidate c WHERE p.OrderId=c.Id RETURNING p.RefundKey,c.PaymentKey,c.Amount
                     """,new{orderKey},tx,cancellationToken:ct));
                 await tx.CommitAsync(ct);
             }
             if(refund is null)return;
-            await SendHostedRefundAsync(gateway, refund, ct);
+            await SendHostedRefundAsync(db, gateway, refund, ct);
         }
     }
 
-    private static async Task SendHostedRefundAsync(Uri gateway, HostedRefundDispatch refund, CancellationToken ct)
+    private static async Task SendHostedRefundAsync(NpgsqlConnection db, Uri gateway, HostedRefundDispatch refund, CancellationToken ct)
     {
         try
         {
             using var response = await RefundClient.PostAsJsonAsync(new Uri(gateway, $"/api/payments/{refund.PaymentKey:D}/refunds"),
                 new { refundId = refund.RefundKey, refund.Amount, refund.ReturnKey }, ct);
             response.EnsureSuccessStatusCode();
+            await RecordHostedRefundSubmissionAsync(db, refund.RefundKey, ct);
         }
         catch (Exception error) when (!ct.IsCancellationRequested && error is HttpRequestException or OperationCanceledException)
         {

@@ -137,6 +137,10 @@ public sealed partial class WebStoreClient(IHttpClientFactory clients, IHttpCont
     public Task<decimal> GrantQuoteAsync(int shop, StoreTaskCouponQuote request) => WriteAsync<decimal>(HttpMethod.Post, $"{Root(shop)}/commerce/tasks/quote", request);
     public Task<StorePickupEntry> ValidatePickupAsync(int shop, StorePickupEntry request) => WriteAsync<StorePickupEntry>(HttpMethod.Post, $"{Root(shop)}/commerce/pickup/entry", request);
     public Task<StoreOrder> CheckoutAsync(int shop, StoreCheckoutRequest request) => WriteAsync<StoreOrder>(HttpMethod.Post, $"{Root(shop)}/commerce/checkout", request);
+    public Task<TradeReminderFeed> TradeRemindersAsync() =>
+        ReadAsync<TradeReminderFeed>("api/trade-reminders", "WebPlatform");
+    public Task<StoreOrder> OrderAsync(int shop, Guid request) =>
+        ReadAsync<StoreOrder>($"{Root(shop)}/commerce/orders/{request:D}");
     public Task<List<StoreOrder>> OrdersAsync(int shop) => ReadAsync<List<StoreOrder>>($"{Root(shop)}/commerce/orders");
     public Task<StoreOrder> CancelAsync(int shop, Guid id) => WriteAsync<StoreOrder>(HttpMethod.Post, $"{Root(shop)}/commerce/orders/{id:D}/cancel", null);
     public Task<StoreOrder> ResumeAsync(int shop, Guid id) => WriteAsync<StoreOrder>(HttpMethod.Post, $"{Root(shop)}/commerce/payment/{id:D}", null);

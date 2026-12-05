@@ -108,7 +108,7 @@ public sealed partial class HostedShopCommerce
                 await tx.CommitAsync(ct);
             }
             if (refund is null) return;
-            await SendHostedRefundAsync(gateway, new(refund.RefundKey, refund.PaymentKey, refund.Amount) { ReturnKey = refund.ReturnKey }, ct);
+            await SendHostedRefundAsync(db, gateway, new(refund.RefundKey, refund.PaymentKey, refund.Amount) { ReturnKey = refund.ReturnKey }, ct);
         }
     }
 

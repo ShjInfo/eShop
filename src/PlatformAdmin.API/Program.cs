@@ -178,6 +178,7 @@ app.MapShopAgreementSigning();
 app.MapPlatformMessages();
 app.MapPlatformChats();
 app.MapCommunityCaptains();
+app.MapTradeReminders();
 app.MapShopCategoryManagement();
 app.MapProductTags();
 app.MapCurrencyDisplay();

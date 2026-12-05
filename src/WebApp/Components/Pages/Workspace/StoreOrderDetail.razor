@@ -68,8 +68,7 @@
         await ReadAsync(async () =>
         {
             Scope = await StoreContext.ForOrderAsync(ShopId);
-            order = (await Store.OrdersAsync(ShopId)).SingleOrDefault(row => row.RequestId == RequestId)
-                ?? throw new WebWorkspaceException(System.Net.HttpStatusCode.NotFound, "本店订单不存在或不属于当前账号。");
+            order = await Store.OrderAsync(ShopId, RequestId);
             try { shipping = System.Text.Json.JsonSerializer.Deserialize<StoreShippingAddress>(order.ShippingAddressJson); }
             catch (System.Text.Json.JsonException) { shipping = null; }
             Input ??= new WebOrderInput { Token = Forms.Protect(Scope, "order", order: RequestId) };

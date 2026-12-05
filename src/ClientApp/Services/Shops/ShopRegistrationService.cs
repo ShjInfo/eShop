@@ -176,6 +176,12 @@ public sealed partial class ShopRegistrationService(
     public Task<eShop.StoreCommerce.StoreOrder> ResumeStorePaymentAsync(int shopId,Guid requestId,CancellationToken ct)
         =>SendAsync(HttpMethod.Post,$"/payment/{requestId}",null,EShopJsonSerializerContext.Default.StoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<eShop.StoreCommerce.StorePointsAccount> GetStorePointsAsync(int shopId,CancellationToken ct)=>SendAsync(HttpMethod.Get,"/points",null,EShopJsonSerializerContext.Default.StorePointsAccount,ct,$"api/hosted-shops/{shopId}/commerce");
+    internal Task<eShop.StoreCommerce.TradeReminderFeed> GetTradeRemindersAsync(CancellationToken ct)
+        => SendAsync(HttpMethod.Get, "", null, EShopJsonSerializerContext.Default.TradeReminderFeed, ct, "api/trade-reminders");
+
+    internal Task<eShop.StoreCommerce.StoreOrder> GetTradeReminderOrderAsync(int shop, Guid id, CancellationToken ct)
+        => SendAsync(HttpMethod.Get, $"/orders/{id:D}", null, EShopJsonSerializerContext.Default.StoreOrder, ct, $"api/hosted-shops/{shop}/commerce");
+
     public async Task<List<eShop.StoreCommerce.StoreOrder>> GetStoreOrdersAsync(int shopId,CancellationToken ct)
     {
         var orders = await SendAsync(HttpMethod.Get,"/orders",null,EShopJsonSerializerContext.Default.ListStoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");

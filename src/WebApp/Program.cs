@@ -1,4 +1,4 @@
-﻿using eShop.ServiceDefaults;
+using eShop.ServiceDefaults;
 using eShop.WebApp.Components;
 using eShop.WebApp.Services;
 using eShop.WebApp.Services.Commerce;
@@ -33,6 +33,7 @@ app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = staticContentTy
 app.UseWebWorkspaceSession();
 
 app.MapWebWorkspace();
+app.MapWebTradeReminders();
 app.MapWebStore();
 app.MapWebMessages();
 app.MapWebChats();

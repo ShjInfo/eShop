@@ -15,6 +15,85 @@ public sealed class HostedInventoryReservationTests
     private CancellationToken Ct => TestContext.CancellationToken;
 
     [TestMethod]
+    public Task TradeReminderProjectionUsesOwnedFactsAndOneRowPerRefundPhase() => WithShopAsync(true, async (service, db) =>
+    {
+        const string buyer = "trade-reminder-buyer";
+        var actor = Guid.NewGuid();
+        var item = await ProductAsync(db, track: false);
+        async Task<StoreOrder> MakeOrder(string subject)
+        {
+            var previous = await service.GetCartAsync(subject, Ct);
+            var cart = await service.ChangeAsync(subject, new(item, 1, previous.Revision), Ct);
+            return await service.CheckoutAsync(subject, actor, Checkout(cart), Ct);
+        }
+
+        var dish = await MakeOrder(buyer);
+        var visit = await MakeOrder(buyer);
+        var refund = Guid.NewGuid();
+        var ready = Guid.NewGuid();
+        var change = Guid.NewGuid();
+        var now = DateTime.UtcNow.AddMinutes(-3);
+        var cutoff = now.AddDays(-30);
+        await db.ExecuteAsync("""
+            INSERT INTO dbo.OccasionQuote(QuoteKey,Category,Buyer,Title,Location,DueAt,PublishedBy)
+            VALUES(@dish,'G08',@actor,'餐饮','门店',@now+interval '1 day',@actor),
+                  (@visit,'S24',@actor,'预约','门店',@now+interval '2 days',@actor);
+            INSERT INTO dbo.OccasionOrder(OrderId,QuoteKey)
+                SELECT ShopOrderId,RequestId FROM dbo.HostedCheckoutRequest WHERE RequestId IN (@dish,@visit);
+            INSERT INTO dbo.OccasionHotDish(OrderId,ReadyKey,ReadyAt)
+                SELECT ShopOrderId,@ready,@now FROM dbo.HostedCheckoutRequest WHERE RequestId=@dish;
+            INSERT INTO dbo.OccasionQuoteLine(LineKey,QuoteKey,Kind,Terms,Worker,StartsAt,EndsAt,Units,UnitPrice)
+            VALUES(@change,@visit,'GardenVisit','一次服务',@actor,@now+interval '1 day',@now+interval '25 hours',1,2);
+            INSERT INTO dbo.OccasionOrderLine(OrderItemId,OrderId,LineKey,CurrentWorker,CurrentTerms,StartsAt,EndsAt)
+                SELECT i.Id,r.ShopOrderId,@change,@actor,'一次服务',@now+interval '1 day',@now+interval '25 hours'
+                FROM dbo.HostedCheckoutRequest r JOIN dbo.ShopOrderItem i ON i.ShopOrderId=r.ShopOrderId WHERE r.RequestId=@visit;
+            INSERT INTO dbo.OccasionGardenReschedule(ChangeKey,OrderItemId,PreviousStartsAt,PreviousEndsAt,StartsAt,EndsAt,ProposedBy,ProposedAt)
+                SELECT @change,OrderItemId,StartsAt,EndsAt,StartsAt+interval '2 hours',EndsAt+interval '2 hours',@actor,@now
+                FROM dbo.OccasionOrderLine WHERE LineKey=@change;
+            INSERT INTO dbo.OccasionRefund(OrderId,RefundKey,Amount,RequestedAt)
+                SELECT ShopOrderId,@refund,1,@now FROM dbo.HostedCheckoutRequest WHERE RequestId=@dish;
+            """, new { dish = dish.RequestId, visit = visit.RequestId, actor, ready, change, refund, now });
+
+        var initial = await service.ReadTradeRemindersAsync(buyer, 1, cutoff, Ct);
+        CollectionAssert.AreEquivalent(new[] { "pickup-ready", "booking-proposed", "refund-requested" },
+            initial.Select(row => row.Kind).ToArray());
+        Assert.AreEqual(visit.RequestId, initial.Single(row => row.Kind == "booking-proposed").RequestId);
+        Assert.IsEmpty(await service.ReadTradeRemindersAsync("another-buyer", 1, cutoff, Ct));
+        var foreign = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(
+            () => service.ReadPendingPaymentOrderAsync("another-buyer", dish.RequestId, Ct));
+        Assert.AreEqual(404, foreign.StatusCode);
+
+        await HostedShopCommerce.RecordHostedRefundSubmissionAsync(db, refund, Ct);
+        await HostedShopCommerce.RecordHostedRefundSubmissionAsync(db, refund, Ct);
+        var submitted = await service.ReadTradeRemindersAsync(buyer, 1, cutoff, Ct);
+        Assert.AreEqual(1, submitted.Count(row => row.Kind == "refund-processing"));
+        Assert.IsFalse(submitted.Any(row => row.Kind == "refund-confirmed"));
+
+        await db.ExecuteAsync("""
+            UPDATE dbo.OccasionGardenReschedule SET Accepted=true,DecidedBy=@actor,DecidedAt=clock_timestamp() WHERE ChangeKey=@change;
+            INSERT INTO dbo.FundAccount(AccountKey,Name,Kind) VALUES(gen_random_uuid(),'隔离退款账户',0);
+            WITH fund AS (
+                INSERT INTO dbo.FundTransaction(TransactionKey,FundAccountId,Direction,Amount,SourceType,SourceId,OccurredOnUtc,IdempotencyKey,CreatedBy,BalanceAfter)
+                SELECT gen_random_uuid(),Id,2,1,'Refund',@refund,clock_timestamp(),@refund::text,@actor,0
+                FROM dbo.FundAccount WHERE Name='隔离退款账户' RETURNING Id
+            )
+            INSERT INTO dbo.ShopRefund(RefundKey,ShopOrderId,Amount,ReceivableAmount,PrepaidAmount,FundTransactionId,OccurredOnUtc)
+                SELECT @refund,r.ShopOrderId,1,0,1,fund.Id,clock_timestamp()
+                FROM dbo.HostedCheckoutRequest r CROSS JOIN fund WHERE r.RequestId=@dish;
+            """, new { actor, change, refund, dish = dish.RequestId });
+        Assert.IsFalse((await service.ReadTradeRemindersAsync(buyer, 1, cutoff, Ct)).Any(row => row.Kind == "refund-confirmed"));
+        await db.ExecuteAsync("""
+            INSERT INTO dbo.ShopOperationRequest(Operation,RequestKey,RequestHash,ResultJson)
+            VALUES('PlatformRefund',@refund::text,repeat('0',64),'{}'::jsonb);
+            """, new { refund });
+        var confirmed = await service.ReadTradeRemindersAsync(buyer, 1, cutoff, Ct);
+        Assert.AreEqual(1, confirmed.Count(row => row.Kind == "refund-confirmed"));
+        Assert.IsFalse(confirmed.Single(row => row.Kind == "refund-confirmed").Detail.Contains("退款到账", StringComparison.Ordinal));
+        Assert.AreEqual(1, confirmed.Count(row => row.Kind == "booking-confirmed"));
+        Assert.AreEqual(confirmed.Length, confirmed.DistinctBy(row => (row.ShopId, row.EventKey, row.Kind)).Count());
+    });
+
+    [TestMethod]
     public Task FiftyBuyersShareOneReservationAndCancelReleasesItOnce() => WithShopAsync(true, async (service, db) =>
     {
         var product = await ProductAsync(db, track: true);

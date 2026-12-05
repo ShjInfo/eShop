@@ -1,0 +1,62 @@
+@page "/profile/trade-reminders"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.ProfileLayout
+@using eShop.StoreCommerce
+
+<PageTitle>交易提醒 | 街商汇</PageTitle>
+
+<div class="workspace-page store-body">
+    <header class="workspace-page-heading">
+        <h1>交易提醒</h1>
+        <a href="/profile">返回我的</a>
+        <a href="/profile/trade-reminders">刷新</a>
+    </header>
+    @if (Error is not null)
+    {
+        <p class="workspace-alert" role="alert">@Error</p>
+    }
+    else if (!feed.Available)
+    {
+        <p class="workspace-muted">当前账号暂无可查看的试点交易提醒。</p>
+    }
+    else
+    {
+        <div class="workspace-actions" data-trade-notices="@subject">
+            <button type="button" class="workspace-button" data-notice-toggle>开启系统通知</button>
+            <span class="workspace-muted" data-notice-status role="status">浏览器获授权后，本页打开时可提示新提醒。</span>
+        </div>
+        @if (feed.Partial) { <p class="workspace-alert" role="status">部分店铺提醒暂不可用，请稍后刷新。</p> }
+        @if (feed.Items.Length == 0) { <p class="workspace-muted">暂无交易提醒。</p> }
+        @foreach (var item in feed.Items)
+        {
+            <section class="workspace-panel" data-trade-reminder-card>
+                <h2>@item.Title</h2>
+                <p>@item.Detail</p>
+                @if (item.StartsAtUtc is { } starts && item.EndsAtUtc is { } ends)
+                {
+                    <p>改期时段：@ChinaTime(starts, "MM-dd HH:mm")－@ChinaTime(ends, "MM-dd HH:mm")</p>
+                }
+                <p class="workspace-muted">@ChinaTime(item.OccurredOnUtc, "yyyy-MM-dd HH:mm")（北京时间）</p>
+                <a href="@($"/user/orders/{item.ShopId}/{item.RequestId:D}")">查看订单 @item.OrderNumber</a>
+            </section>
+        }
+    }
+</div>
+
+@code {
+    private string subject = "";
+    private TradeReminderFeed feed = new(false, false, []);
+    private static string ChinaTime(DateTime time, string format) => time.ToUniversalTime().AddHours(8).ToString(format);
+
+    protected override Task OnInitializedAsync()
+    {
+        if (HttpContext is { } http)
+            http.Response.Headers.CacheControl = "no-store";
+        return ReadAsync(async () =>
+        {
+            subject = StoreContext.Account().Subject;
+            feed = await Store.TradeRemindersAsync();
+        });
+    }
+}

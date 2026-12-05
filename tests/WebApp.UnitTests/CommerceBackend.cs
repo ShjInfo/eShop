@@ -195,6 +195,10 @@ public sealed partial class CommerceBackend
         if (route == "commerce/tasks/wallet") return Json(Array.Empty<StoreTaskCoupon>());
         if (route == "commerce/tasks/quote") return Json(3m);
         if (route == "commerce/pickup/entry") return Json(new StorePickupEntry("VALID-ENTRY"));
+        if (request.Method == HttpMethod.Get && route.StartsWith("commerce/orders/", StringComparison.Ordinal) &&
+            Guid.TryParse(route["commerce/orders/".Length..], out var orderRequest))
+            return Orders(subject, shop).SingleOrDefault(order => order.RequestId == orderRequest) is { } owned
+                ? Json(owned) : new(HttpStatusCode.NotFound);
         if (route == "commerce/orders") return Json(Orders(subject, shop));
         if (route == "commerce/cart")
         {

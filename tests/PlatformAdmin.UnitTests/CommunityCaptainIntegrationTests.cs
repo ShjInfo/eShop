@@ -58,6 +58,8 @@ public sealed partial class ShopApplicationTests
             """, new { outsider });
         var store = await Repository.RegisterShopAsync(Shop(outsider), ct);
         await Change(admin, district.Id, new() { Action = "shop", ShopId = store.Id, Text = "确认店铺归属" });
+        CollectionAssert.AreEqual(new[] { store.Id }, await service.TradeReminderShopsAsync(User(member), ct));
+        Assert.IsNull(await service.TradeReminderShopsAsync(User(outsider), ct));
         Assert.HasCount(1, (await service.ServiceRead(User(outsider), ct)).Districts);
         Assert.IsEmpty((await service.ServiceRead(User(outsider), ct, customerPilot: true)).Districts);
         var portal = (await service.ServiceRead(User(member), ct, customerPilot: true)).Districts.Single();

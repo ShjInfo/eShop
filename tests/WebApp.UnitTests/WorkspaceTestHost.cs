@@ -68,6 +68,7 @@ public sealed class WorkspaceTestHost : IAsyncDisposable
         if (preview) app.UseStaticFiles();
         app.UseWebWorkspaceSession();
         app.MapWebWorkspace();
+        app.MapWebTradeReminders();
         app.MapWebStore();
         app.MapWebMessages();
         app.MapWebChats();
@@ -139,12 +140,15 @@ public sealed class WorkspaceBackend
     public int WriteMode { get; set; }
     public List<string> Calls { get; } = [];
     public eShop.Community.CommunityServiceDistrict? CustomerCommunity { get; set; }
+    public eShop.StoreCommerce.TradeReminder[] TradeReminderItems { get; set; } = [];
     public eShop.Community.CommunityCommand? CommunitySubmission { get; private set; }
     public HttpResponseMessage Respond(HttpRequestMessage request)
     {
         var subject = request.Headers.Authorization?.Parameter ?? "";
         var path = request.RequestUri!.AbsolutePath;
         lock (Calls) Calls.Add(subject + ":" + request.RequestUri.PathAndQuery);
+        if (path == "/api/trade-reminders")
+            return Json(new eShop.StoreCommerce.TradeReminderFeed(subject == "alice", false, subject == "alice" ? TradeReminderItems : []));
         if (path == "/api/community-captains/customer-service")
             return Json(new eShop.Community.CommunityServiceSnapshot(subject == "alice" && CustomerCommunity is { } district ? [district] : []));
         if (CustomerCommunity is { } pilot && path == $"/api/community-captains/customer-service/{pilot.Id:D}" && request.Method == HttpMethod.Post)

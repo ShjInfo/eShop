@@ -250,6 +250,15 @@ internal sealed class CommunityCaptainService(IConfiguration configuration, IHtt
     }
     private static async Task<int[]> OwnedShops(Session s, CancellationToken ct) => (await s.Db.QueryAsync<int>(new CommandDefinition(
         "SELECT s.id FROM dbo.shop s JOIN dbo.person p ON p.id=s.ownerid WHERE p.personguid=@actor", new { actor = s.Actor.Id }, s.Tx, cancellationToken: ct))).ToArray();
+    internal async Task<int[]?> TradeReminderShopsAsync(ClaimsPrincipal user, CancellationToken ct)
+    {
+        if (!Guid.TryParse(configuration["CommunityService:PilotDistrictId"], out var pilot) || pilot == Guid.Empty)
+            return null;
+        await using var session = await Open(user, ct);
+        return session.Districts.SingleOrDefault(d =>
+            d.Id == pilot && d.Active && d.CaptainId.HasValue && d.Customers.Contains(session.Actor.Id))?.Shops.ToArray();
+    }
+
     private Guid CustomerPilotDistrict()
     {
         if (Guid.TryParse(configuration["CommunityService:PilotDistrictId"], out var district) && district != Guid.Empty)

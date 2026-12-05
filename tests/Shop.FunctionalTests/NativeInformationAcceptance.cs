@@ -13,6 +13,126 @@ namespace eShop.ClientApp.Views.Development;
 
 internal static partial class NativeListingAcceptance
 {
+    private static Window CreateTradeReminderProbe(string evidence)
+    {
+        Directory.CreateDirectory(evidence);
+        var settings = new SettingsService();
+        var buyer = new NativeWitnessIdentity(Guid.NewGuid().ToString(), "trade-isolated-buyer");
+        var other = new NativeWitnessIdentity(Guid.NewGuid().ToString(), "trade-isolated-other");
+        var customers = new CustomerContext(settings);
+        customers.TrySetIdentity(customers.Current.Scope, buyer.User);
+        var fixture = new TradeReminderFixture();
+        var service = new ShopRegistrationService(new HttpClient(fixture), settings, buyer);
+        var shops = new ShopContext(null, customers);
+        var profile = new CommunityProfileProbe(shops, customers, settings, service);
+        var shell = new Shell { FlyoutBehavior = FlyoutBehavior.Disabled };
+        shell.Items.Add(new ShellContent { Title = "我的", Route = "Profile", Content = profile });
+        Routing.RegisterRoute("TradeReminders", new TradeReminderProbeRoute(service, customers));
+
+        var started = false;
+        profile.Loaded += async (_, _) =>
+        {
+            if (started) return;
+            started = true;
+            try
+            {
+                var nav = Elements(profile).OfType<Button>().First(button => button.AutomationId == "ProfileNav_trade-reminders");
+                ((IButton)nav).Clicked();
+                await WaitAsync(() => FindButton(profile, "打开交易提醒") is not null, "缺少「我的」交易提醒入口。");
+                ((IButton)FindButton(profile, "打开交易提醒")!).Clicked();
+                await WaitAsync(() => shell.CurrentPage is TradeReminderPage page && FindLabel(page, "退款进度"), "交易提醒未显示。");
+                var reminders = shell.CurrentPage;
+                string[] titles = ["可自提", "预约有变", "退款进度"];
+                if (titles.Any(title => !FindLabel(reminders, title)) ||
+                    !FindLabel(reminders, "支付渠道已确认退款处理成功，到账情况请核对原付款账户。"))
+                    throw new InvalidOperationException("三类提醒或退款回执文案不完整。");
+                await SaveScreenAsync(Path.Combine(evidence, "01-feed.png"), 500);
+                ((IButton)FindButton(reminders, "查看订单 PILOT-51")!).Clicked();
+                await WaitAsync(() => shell.CurrentPage is TradeReminderOrderPage page && FindLabel(page, "PILOT-51"),
+                    "通知未打开本人对应订单。");
+                await SaveScreenAsync(Path.Combine(evidence, "02-order.png"), 500);
+                await shell.CurrentPage.Navigation.PopAsync();
+                await WaitAsync(() => shell.CurrentPage is TradeReminderPage page && FindLabel(page, "可自提"), "回到交易提醒失败。");
+                reminders = shell.CurrentPage;
+
+                var options = "设备系统通知未启用，站内仍可用";
+                ((IButton)FindButton(reminders, "开启系统通知")!).Clicked();
+                await WaitAsync(() => FindButton(reminders, "关闭系统通知") is not null ||
+                    FindLabel(reminders, "当前设备未授权或无法显示系统通知，仍可查看站内提醒。"),
+                    "设备通知能力没有明确反馈。");
+                if (FindButton(reminders, "关闭系统通知") is { } off)
+                {
+                    fixture.AddNewReminder = true;
+                    ((IButton)FindButton(reminders, "刷新")!).Clicked();
+                    await WaitAsync(() => FindLabel(reminders, "支付渠道已受理退款请求，正在处理。"),
+                        "开启设备通知时没有刷新新提醒。");
+                    ((IButton)off).Clicked();
+                    await WaitAsync(() => FindLabel(reminders, "系统通知已关闭，仍可刷新查看站内提醒。") &&
+                        FindLabel(reminders, "可自提"), "关闭系统通知导致站内提醒不可用。");
+                    options = "设备系统通知可开启和关闭，关闭后仍可查看站内提醒";
+                }
+                fixture.Delay = true;
+                ((IButton)FindButton(reminders, "刷新")!).Clicked();
+                await fixture.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(8));
+                customers.TrySetIdentity(customers.Current.Scope, other.User);
+                fixture.Resume.TrySetResult();
+                await WaitAsync(() => FindLabel(reminders, "账号或后端已切换，请重新打开交易提醒。") &&
+                    FindButton(reminders, "查看订单 PILOT-51") is null, "切换账号后旧提醒仍可查看。");
+                await SaveScreenAsync(Path.Combine(evidence, "03-account-switch.png"), 500);
+                await File.WriteAllTextAsync(Path.Combine(evidence, "trade-reminders-passed.txt"),
+                    $"三类提醒、本人订单、账号切换及迟到响应通过。{options}。");
+            }
+            catch (Exception error) { await File.WriteAllTextAsync(Path.Combine(evidence, "error.txt"), error.ToString()); }
+        };
+        return new Window(shell) { Title = "隔离验收 · 交易提醒" };
+    }
+
+    private sealed class TradeReminderProbeRoute(ShopRegistrationService service, CustomerContext customers) : RouteFactory
+    {
+        public override Element GetOrCreate() => new TradeReminderPage(service, customers);
+        public override Element GetOrCreate(IServiceProvider services) => GetOrCreate();
+    }
+
+    private sealed class TradeReminderFixture : HttpMessageHandler
+    {
+        private readonly Guid _order = Guid.NewGuid();
+        private readonly Guid _ready = Guid.NewGuid();
+        private readonly Guid _booking = Guid.NewGuid();
+        private readonly Guid _refund = Guid.NewGuid();
+        internal bool AddNewReminder { get; set; }
+        internal bool Delay { get; set; }
+        internal TaskCompletionSource ReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var now = DateTime.UtcNow;
+            if (path.EndsWith("/api/trade-reminders", StringComparison.Ordinal))
+            {
+                if (Delay)
+                {
+                    Delay = false;
+                    ReadStarted.TrySetResult();
+                    await Resume.Task;
+                }
+                List<eShop.StoreCommerce.TradeReminder> items =
+                [
+                    new("pickup-ready", _ready, 10, _order, "PILOT-51", now, null, null),
+                    new("booking-proposed", _booking, 10, _order, "PILOT-51", now, now.AddDays(1), now.AddDays(1).AddHours(1)),
+                    new("refund-confirmed", _refund, 10, _order, "PILOT-51", now, null, null)
+                ];
+                if (AddNewReminder) items.Insert(0, new("refund-processing", _refund, 10, _order, "PILOT-51", now, null, null));
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new eShop.StoreCommerce.TradeReminderFeed(true, false, items.ToArray())) };
+            }
+            if (path.EndsWith($"/api/hosted-shops/10/commerce/orders/{_order:D}", StringComparison.Ordinal))
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new eShop.StoreCommerce.StoreOrder(_order, "PILOT-51", 20, "CNY", 2, 2, now, "{}")) };
+            if (path.EndsWith("/api/community-captains/access", StringComparison.Ordinal))
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { admin = false, captain = false }) };
+            return new(HttpStatusCode.NotFound);
+        }
+    }
+
     private static Window CreateCustomerCommunityServiceProbe(string evidence)
     {
         Directory.CreateDirectory(evidence);
