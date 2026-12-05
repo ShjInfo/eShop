@@ -34,6 +34,47 @@ internal static partial class NativeListingAcceptance
         var endpoint = new Uri(configuration[0]);
         if (endpoint.Scheme != "http" || endpoint.Host != "127.0.0.1" || endpoint.Port < 1024)
             throw new InvalidOperationException("The acceptance build only connects to the private loopback fixture.");
+        if (configuration[2] == "rental-witness")
+        {
+#if ANDROID
+            Android.Webkit.WebView.SetWebContentsDebuggingEnabled(true);
+#endif
+            var rental = new WebView();
+            var start = new UrlWebViewSource { Url = new Uri(endpoint, "/fixture/ready").AbsoluteUri };
+#if WINDOWS
+            rental.Loaded += async (_, _) =>
+            {
+                try
+                {
+                    if (rental.Handler?.PlatformView is not Microsoft.UI.Xaml.Controls.WebView2 native)
+                        throw new InvalidOperationException("The Windows acceptance page requires WebView2.");
+                    if (!int.TryParse(Environment.GetEnvironmentVariable("ESHOP_RENTAL_WEBVIEW_DEBUG_PORT"), out var port))
+                        throw new InvalidOperationException("The Windows acceptance page requires its loopback debug port.");
+                    var options = new Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions
+                    {
+                        AdditionalBrowserArguments = $"--remote-debugging-port={port} --remote-debugging-address=127.0.0.1"
+                    };
+                    var environment = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateWithOptionsAsync(
+                        null, Path.Combine(evidence, "webview-data"), options);
+                    await native.EnsureCoreWebView2Async(environment);
+                    rental.Source = start;
+                }
+                catch (Exception error)
+                {
+                    await File.WriteAllTextAsync(Path.Combine(evidence, "webview-startup.txt"), error.ToString());
+                }
+            };
+#else
+            rental.Source = start;
+#endif
+            rental.Navigating += (_, args) =>
+            {
+                if (!Uri.TryCreate(args.Url, UriKind.Absolute, out var destination) || destination.Scheme != "http" ||
+                    destination.Host != endpoint.Host || destination.Port != endpoint.Port)
+                    args.Cancel = true;
+            };
+            return new Window(new ContentPage { Content = rental }) { Title = "街商汇 · 隔离音响租用验收" };
+        }
         var client = new HttpClient(new FixtureTransport(endpoint, configuration[1])) { Timeout = TimeSpan.FromSeconds(20) };
         var mock = new IdentityMockService();
         mock.SignInAsync().GetAwaiter().GetResult();

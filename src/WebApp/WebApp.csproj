@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="WebApp.UnitTests" />
+    <InternalsVisibleTo Include="Shop.RepairBrowserHost" />
     <Compile Include="../Shared/DurableAttachmentProtection.cs" Link="Storage/DurableAttachmentProtection.cs" />
     <Compile Include="../Shared/PaymentWebhookSignature.cs;../Shared/ShopFinanceCallbackSignatures.cs" Link="Contracts/%(Filename)%(Extension)" />
     <Compile Include="../Shared/ConsumptionCalendarContracts.cs" Link="Models/ConsumptionCalendarContracts.cs" />

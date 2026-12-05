@@ -14,6 +14,7 @@ var bootstrap = System.Environment.GetEnvironmentVariable("REPAIR_FIXTURE_BOOTST
     ?? throw new InvalidOperationException("The repair browser fixture requires a one-run login key.");
 var listingWorkspace = System.Environment.GetEnvironmentVariable("LISTING_FIXTURE_WORKSPACE") == "1";
 var information = Environment.GetEnvironmentVariable("LISTING_FIXTURE_INFORMATION") == "1";
+var rental = Environment.GetEnvironmentVariable("REPAIR_FIXTURE_RENTAL") == "1";
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
     ApplicationName = typeof(App).Assembly.GetName().Name,
@@ -38,15 +39,19 @@ builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
 });
 if (information) builder.Configuration["CatalogUrl"] = api.AbsoluteUri;
 builder.AddWebWorkspaceServices();
+if (rental) RentalWitnessFixture.Configure(builder);
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
 {
-    if (!listingWorkspace) return;
+    if (!listingWorkspace && !rental) return;
     options.Events.OnValidatePrincipal = context =>
     {
         if (context.Principal?.FindFirst("sub")?.Value is { } role &&
-            Guid.TryParse(Environment.GetEnvironmentVariable("REPAIR_FIXTURE_PERSON_" + role), out var person))
+            (rental || Guid.TryParse(Environment.GetEnvironmentVariable("REPAIR_FIXTURE_PERSON_" + role), out _)))
+        {
+            Guid.TryParse(Environment.GetEnvironmentVariable("REPAIR_FIXTURE_PERSON_" + role), out var person);
             context.HttpContext.Items[WebSessionEvents.AccountKey] = new WebAccount(role, person, ["Registered"],
                 role == "merchant" ? ["shops"] : [], true);
+        }
         return Task.CompletedTask;
     };
 });
@@ -65,6 +70,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 if (listingWorkspace) app.MapListingExtras();
+if (rental) RentalWitnessFixture.Map(app, bootstrap);
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 app.MapGet("/fixture/ready", () => Results.Ok());
 app.MapPost("/fixture/session", async (HttpContext http, FixtureLogin input) =>

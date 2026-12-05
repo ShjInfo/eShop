@@ -10,7 +10,8 @@ internal enum RentalParticipantAction
 {
     Pay,OpenHandover,OpenReturn,OpenIssueReturn,UploadEvidence,ConfirmChecklist,RaiseDispute,
     UploadRepairEvidence,ResolveReview,ResolveWithoutRepair,AcknowledgeRefund,RetrySandbox,
-    OpenCancellationWitness,ConfirmCancellationWitness,PrepareCancellationAgreement,ConfirmCancellationAgreement,DeclineCancellation
+    OpenCancellationWitness,ConfirmCancellationWitness,PrepareCancellationAgreement,ConfirmCancellationAgreement,DeclineCancellation,
+    ResolveWitnessedReturn
 }
 
 internal sealed record RentalParticipants(int ShopId,string Customer,string Merchant,string Reviewer,Guid? CaptainDistrictId=null)
@@ -154,7 +155,7 @@ internal sealed partial class RentalSimulationStore
         RentalParticipantAction.OpenHandover or RentalParticipantAction.OpenReturn
             or RentalParticipantAction.OpenIssueReturn or RentalParticipantAction.UploadRepairEvidence=>role==RentalRole.Merchant,
         RentalParticipantAction.ResolveReview or RentalParticipantAction.ResolveWithoutRepair
-            or RentalParticipantAction.AcknowledgeRefund=>role==RentalRole.Reviewer,
+            or RentalParticipantAction.AcknowledgeRefund or RentalParticipantAction.ResolveWitnessedReturn=>role==RentalRole.Reviewer,
         RentalParticipantAction.RetrySandbox=>true,
         RentalParticipantAction.UploadEvidence or RentalParticipantAction.ConfirmChecklist
             or RentalParticipantAction.RaiseDispute or RentalParticipantAction.OpenCancellationWitness
@@ -181,7 +182,7 @@ internal sealed partial class RentalSimulationStore
             RentalParticipantAction.OpenCancellationWitness or RentalParticipantAction.ConfirmCancellationWitness
                 or RentalParticipantAction.PrepareCancellationAgreement or RentalParticipantAction.ConfirmCancellationAgreement
                 or RentalParticipantAction.DeclineCancellation when CanNegotiate(order)
-                =>ApplyCancellation(order,subject,action,checklistId,evidence),
+                =>ApplyCancellation(order,subject,action,checklistId,evidence,reason),
             RentalParticipantAction.OpenReturn when order.Stage==RentalSimulationStage.Delivered=>OpenChecklist(order,subject,true,false),
             RentalParticipantAction.OpenIssueReturn when order.Stage==RentalSimulationStage.Delivered=>OpenChecklist(order,subject,true,true),
             RentalParticipantAction.UploadEvidence or RentalParticipantAction.UploadRepairEvidence
@@ -189,7 +190,10 @@ internal sealed partial class RentalSimulationStore
             RentalParticipantAction.ConfirmChecklist=>Confirm(order,subject,CurrentChecklist(order,checklistId)),
             RentalParticipantAction.RaiseDispute when order.Stage==RentalSimulationStage.Returned
                 =>RaiseDispute(order,subject,CurrentChecklist(order,checklistId),reason),
+            RentalParticipantAction.ResolveWitnessedReturn when order.Stage==RentalSimulationStage.InReview
+                =>ResolveWitnessedReturn(order,subject,checklistId,reason),
             RentalParticipantAction.ResolveReview or RentalParticipantAction.ResolveWithoutRepair when order.Stage==RentalSimulationStage.InReview
+                &&order.Cancellation is not {ReturnSettlement:true,Declined:false}
                 =>Decide(order,subject,CurrentChecklist(order,checklistId),reason,action==RentalParticipantAction.ResolveReview),
             RentalParticipantAction.AcknowledgeRefund when order.Stage==RentalSimulationStage.RefundPending&&order.SandboxPayment is null
                 =>AcknowledgeRefund(order,subject),

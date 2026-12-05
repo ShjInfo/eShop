@@ -19,13 +19,13 @@
         <h1>@(actor?.Role==RentalRole.Merchant?"与客户沟通":"和店主聊聊")</h1>
         <p><a href="@OrderUrl">返回 @conversation.Number</a> · @conversation.Agreement.Title</p>
         <section class="rental-sheet">
-            <h2>模拟私聊 · 设备故障无法交付</h2>
+            <h2>模拟私聊 · @(conversation.Cancellation?.ReturnSettlement==true||conversation.Stage==RentalSimulationStage.InReview?"归还争议协商":"设备故障无法交付")</h2>
             <p>双方分别核对以下合成消息。两人均确认后，平台保存所选片段。</p>
             @foreach(var message in RentalCancellation.Chat(conversation))
             {
                 <p>@message</p>
             }
-            @if(conversation.Stage==RentalSimulationStage.Paid&&conversation.HandoverChecklist is null)
+            @if(RentalSimulationStore.CanNegotiate(conversation))
             {
                 if(conversation.Cancellation is null)
                 {
@@ -34,12 +34,13 @@
                 else if(conversation.Cancellation is {Declined:false,Evidence:null} witness
                        &&!witness.WitnessConfirmedBy.Contains(actor!.Subject))
                 {
-                    @CancellationForm(conversation,RentalParticipantAction.ConfirmCancellationWitness,"确认片段并同意平台保存",witness.WitnessId)
+                    @CancellationForm(conversation,RentalParticipantAction.ConfirmCancellationWitness,"确认片段并同意平台保存",witness.WitnessId,witness.WitnessSha256)
                 }
             }
             @if(conversation.Cancellation is {} chat)
             {
                 <p>片段确认 @chat.WitnessConfirmedBy.Length / 2</p>
+                <p class="rental-muted">片段指纹 <code>@chat.WitnessSha256</code></p>
             }
         </section>
     }
@@ -160,7 +161,7 @@
                     @if(current.Stage==RentalSimulationStage.InReview&&account.Role==RentalRole.Reviewer)
                     {
                         <p>请核对双方提交的交付、归还凭据及维修附件，再选择处理结果。</p>
-                        @if(checklist.HasBothEvidence(parties))
+                        @if(checklist.HasBothEvidence(parties)&&current.Cancellation is not {ReturnSettlement:true,Declined:false})
                         {
                             @if(!checklist.HasBothConfirmations(parties))
                             {
@@ -217,7 +218,7 @@
             }
         </section>
         @if(actor is {} negotiator&&current.SandboxPayment?.AlipayTest==true
-            &&(current.Stage==RentalSimulationStage.Paid&&current.HandoverChecklist is null&&negotiator.Role!=RentalRole.Reviewer
+            &&(RentalSimulationStore.CanNegotiate(current)&&negotiator.Role!=RentalRole.Reviewer
                ||current.Cancellation is {AgreementId:not null}
                ||current.Cancellation is not null&&negotiator.Role!=RentalRole.Reviewer))
         {
@@ -235,15 +236,16 @@
                     }
                     @if(cancellation.AgreementId is {} version)
                     {
-                        <h3>取消与退款补充协议</h3>
+                        <h3>@(cancellation.ReturnSettlement?"归还争议退款补充协议":"取消与退款补充协议")</h3>
                         <p>@cancellation.AgreementText</p>
                         <p>版本 @version · 确认 @(cancellation.AgreementConfirmedBy!.Length) / 2</p>
+                        <p class="rental-muted">协议指纹 <code>@cancellation.AgreementSha256</code></p>
                     }
                     @if(cancellation.Declined)
                     {
-                        <p role="status">协商未达成，继续按原协议履约。</p>
+                        <p role="status">协商未达成，按原协议处理。</p>
                     }
-                    else if(current.Stage==RentalSimulationStage.Paid&&negotiator.Role!=RentalRole.Reviewer)
+                    else if(RentalSimulationStore.CanNegotiate(current)&&negotiator.Role!=RentalRole.Reviewer)
                     {
                         @if(cancellation is {Evidence:not null,AgreementId:null})
                         {
@@ -251,9 +253,27 @@
                         }
                         else if(cancellation is {AgreementId:{} proposal,AgreementConfirmedBy:{} signatures}&&!signatures.Contains(negotiator.Subject))
                         {
-                            @CancellationForm(current,RentalParticipantAction.ConfirmCancellationAgreement,"确认这份取消与退款协议",proposal)
+                            @CancellationForm(current,RentalParticipantAction.ConfirmCancellationAgreement,
+                                cancellation.ReturnSettlement?"确认这份归还退款协议":"确认这份取消与退款协议",proposal,cancellation.AgreementSha256)
                         }
-                        @CancellationForm(current,RentalParticipantAction.DeclineCancellation,"结束协商，按原协议履约",cancellation.AgreementId??cancellation.WitnessId)
+                        @if(cancellation.AgreementConfirmedBy?.Length!=2)
+                        {
+                            @CancellationForm(current,RentalParticipantAction.DeclineCancellation,"结束协商，按原协议处理",cancellation.AgreementId??cancellation.WitnessId)
+                        }
+                    }
+                    @if(current.Stage==RentalSimulationStage.InReview&&cancellation is {ReturnSettlement:true,Declined:false})
+                    {
+                        <p role="status">押金维持冻结，待本辖区团长独立复核。</p>
+                        @if(negotiator.Role==RentalRole.Reviewer&&cancellation is {AgreementConfirmedBy.Length:2,AgreementId:{} approvedVersion})
+                        {
+                            <form method="post" action="@ParticipantUrl" class="review-form">
+                                <AntiforgeryToken />
+                                <input type="hidden" name="Revision" value="@current.Receipts.Length" />
+                                <input type="hidden" name="Checklist" value="@approvedVersion" />
+                                <label>复核理由 <textarea name="Reason" required maxlength="500"></textarea></label>
+                                @ParticipantButton(RentalParticipantAction.ResolveWitnessedReturn,"通过独立复核并原路退还押金余额")
+                            </form>
+                        }
                     }
                 }
             </section>
@@ -323,10 +343,11 @@
     private string ParticipantUrl=>$"{OrderUrl}/actions";
     private string EvidenceUrl(RentalEvidence evidence)=>$"/demo/rental-orders/{Key:D}/evidence/{evidence.Id:D}";
 
-    private RenderFragment CancellationForm(RentalSimulationOrder current,RentalParticipantAction action,string label,Guid? target=null)=>@<form method="post" action="@ParticipantUrl">
+    private RenderFragment CancellationForm(RentalSimulationOrder current,RentalParticipantAction action,string label,Guid? target=null,string? hash=null)=>@<form method="post" action="@ParticipantUrl">
         <AntiforgeryToken />
         <input type="hidden" name="Revision" value="@current.Receipts.Length" />
         @if(target is {} id){<input type="hidden" name="Checklist" value="@id" />}
+        @if(hash is not null){<input type="hidden" name="Reason" value="@hash" />}
         @ParticipantButton(action,label)
     </form>;
 
