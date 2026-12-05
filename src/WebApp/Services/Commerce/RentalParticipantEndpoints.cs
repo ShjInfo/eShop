@@ -14,13 +14,37 @@ internal static class RentalParticipantEndpoints
 {
     public static void MapRentalParticipantSimulation(this WebApplication app)
     {
-        var group=app.MapGroup("/demo/rental-orders/{key:guid}").RequireAuthorization();
+        MapParticipantOrder(app.MapGroup("/demo/rental-orders/{key:guid}").RequireAuthorization());
+        MapParticipantOrder(app.MapGroup("/user/orders/{orderShop:int}/{key:guid}/rental").RequireAuthorization());
+        app.MapGet("/user/orders/find-rental",async(int shop,Guid order,HttpContext http,IConfiguration configuration,
+            IWebHostEnvironment environment,WebStoreContext context,WebWorkspaceContext workspace,WebStoreClient client)=>
+        {
+            var store=RentalSimulationStore.Open(configuration,environment);
+            if(store?.Accounts is not {PlatformWitnessRequired:true} accounts||shop!=accounts.ShopId)return Results.NotFound();
+            try
+            {
+                var actor=await RentalActor.ReadAsync(accounts,http,context,workspace,client);
+                await store.GetParticipantOrderAsync(order,actor,http.RequestAborted);
+                return Results.LocalRedirect(OrderWitnessRoutes.Rental(shop,order));
+            }
+            catch(WebWorkspaceException error){return Results.StatusCode((int)error.Status);}
+            catch(Exception error)when(Unavailable(error)){return Results.StatusCode(503);}
+        }).RequireAuthorization();
+        MapSandboxCallbacks(app);
+    }
+
+    private static bool ValidShop(HttpContext http,RentalParticipants accounts) =>
+        !http.Request.RouteValues.TryGetValue("orderShop",out var shop) ||
+        accounts.PlatformWitnessRequired&&int.TryParse(shop?.ToString(),out var id)&&id==accounts.ShopId;
+
+    private static void MapParticipantOrder(RouteGroupBuilder group)
+    {
         group.MapPost("/actions",async(Guid key,HttpContext http,IAntiforgery antiforgery,IConfiguration configuration,
             IWebHostEnvironment environment,WebStoreContext context,WebWorkspaceContext workspace,WebStoreClient client)=>
         {
             http.Response.Headers.CacheControl="no-store";
             var store=RentalSimulationStore.Open(configuration,environment);
-            if(store?.Accounts is not {} accounts)return Results.NotFound();
+            if(store?.Accounts is not {} accounts||!ValidShop(http,accounts))return Results.NotFound();
             if(!http.Request.HasFormContentType)return Results.BadRequest();
             try
             {
@@ -47,7 +71,8 @@ internal static class RentalParticipantEndpoints
                 }
                 var order=await store.ApplyParticipantAsync(key,actor,revision,action,checklist,evidence,form["Reason"].ToString(),http.RequestAborted,proof);
                 await store.DispatchSandboxAsync(order,http.RequestAborted);
-                return Results.LocalRedirect($"/demo/rental-orders/{key:D}");
+                return Results.LocalRedirect(http.Request.RouteValues.ContainsKey("orderShop")
+                    ? OrderWitnessRoutes.Rental(accounts.ShopId,key) : $"/demo/rental-orders/{key:D}");
             }
             catch(AntiforgeryValidationException){return Results.BadRequest("账号或会话已切换，请重新打开订单。");}
             catch(InvalidDataException){return Results.BadRequest("凭据表单无效或超过大小限制。");}
@@ -62,7 +87,7 @@ internal static class RentalParticipantEndpoints
             http.Response.Headers.CacheControl="no-store";
             http.Response.Headers.XContentTypeOptions="nosniff";
             var store=RentalSimulationStore.Open(configuration,environment);
-            if(store?.Accounts is not {} accounts)return Results.NotFound();
+            if(store?.Accounts is not {} accounts||!ValidShop(http,accounts))return Results.NotFound();
             try
             {
                 var actor=await RentalActor.ReadAsync(accounts,http,context,workspace,client);
@@ -76,7 +101,10 @@ internal static class RentalParticipantEndpoints
             catch(WebWorkspaceException e){return Results.StatusCode((int)e.Status);}
             catch(Exception e)when(Unavailable(e)){return Results.StatusCode(503);}
         });
+    }
 
+    private static void MapSandboxCallbacks(WebApplication app)
+    {
         app.MapPost("/api/hosted-shops/{shopId:int}/api/shop/stock-payments/callback",
             (int shopId,HttpContext http,IConfiguration configuration,IWebHostEnvironment environment)=>
                 SandboxCallbackAsync<RentalSandboxCharge>(http,configuration,environment,

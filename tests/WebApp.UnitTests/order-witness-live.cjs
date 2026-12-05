@@ -9,6 +9,7 @@ const origin = new URL(env.REPAIR_FIXTURE_WEB);
 const platform = new URL(env.OW_PLATFORM);
 const contact = env.OW_CONTACT;
 const bootstrap = env.REPAIR_FIXTURE_BOOTSTRAP;
+const realDevices = env.ESHOP_ORDER_WITNESS_REAL_DEVICES==='1';
 const headers = { 'X-Rental-Fixture': bootstrap };
 const tokens = {customer:env.OW_CUSTOMER_TOKEN,merchant:env.OW_MERCHANT_TOKEN,other:env.OW_OTHER_TOKEN};
 const sha = data => crypto.createHash('sha256').update(data).digest('hex').toUpperCase();
@@ -49,7 +50,7 @@ async function journey(page, client, output) {
             role=who;
         }
         url=route;
-        await page.goto(new URL(route,origin).href,{waitUntil:'domcontentloaded'});
+        await page.goto(new URL(route,origin).href,{waitUntil:client==='android'?'commit':'domcontentloaded'});
     }
     async function shot(name, selector) {
         if(selector)await selector.scrollIntoViewIfNeeded();
@@ -86,7 +87,7 @@ async function journey(page, client, output) {
             return;
         }
         await Promise.all([
-            page.waitForNavigation({waitUntil:'domcontentloaded'}),
+            page.waitForNavigation({waitUntil:client==='android'?'commit':'domcontentloaded'}),
             control.evaluate(button=>{document.activeElement?.blur();button.form.requestSubmit(button);})
         ]);
         url=new URL(page.url()).pathname+new URL(page.url()).search;
@@ -95,13 +96,21 @@ async function journey(page, client, output) {
         const panel=page.locator('[data-order-witness-panel]');
         const scope=JSON.parse(await panel.getAttribute('data-order-scope'));
         await panel.locator('[data-witness-contact]').selectOption(contact);
+        const links={};
         for(const [key,action] of [['chat','private'],['contract','witness']]) {
             const link=new URL(await panel.locator(`[data-witness-${key}]`).getAttribute('href'),origin);
             assert.equal(link.pathname,`/messages/contacts/${contact}/${action}`);
             assert.equal(link.searchParams.get('witnessOrder'),scope.orderId);
             assert.equal(link.searchParams.get('witnessVersion'),scope.version);
+            links[key]=link.href;
         }
         const template=await panel.locator('[data-witness-template]').inputValue();
+        if(realDevices) {
+            const {witnessOnDevices}=require('./order-witness-device.cjs');
+            const linked=await witnessOnDevices({page,out,origin,bootstrap,scope,contact,template,api,witnessPath,shot,...links});
+            await open('customer',destination);
+            return linked;
+        }
         const excerptId=uuid();
         const lines=[
             {id:uuid(),fromInitiator:true,text:'本单现场情况与处理方案已核对，请确认本单补充约定。'},
@@ -143,9 +152,16 @@ async function journey(page, client, output) {
     }
     if (scenario==='S25') {
         const seed=await fixture('/fixture/rental-orders','POST');
-        const orderPath='/demo/rental-orders/'+seed.key;
+        const orderPath=realDevices?`/user/orders/1/${seed.key}/rental`:'/demo/rental-orders/'+seed.key;
         const read=()=>fixture('/fixture/rental-orders/'+seed.key);
-        await open('customer',orderPath);
+        if(realDevices) {
+            await open('customer','/user/orders');
+            const search=page.locator('form[action="/user/orders/find-rental"]');
+            await search.locator('[name=order]').fill(seed.key);
+            await search.getByRole('button',{name:'租赁订单与见证'}).click();
+            await page.waitForURL(new URL(orderPath,origin).href);
+            url=orderPath;
+        } else await open('customer',orderPath);
         await submit('Pay');
         await open('merchant',orderPath);
         await submit('OpenHandover');
@@ -200,12 +216,12 @@ async function journey(page, client, output) {
     await open('customer',repair+'?quote='+quote);
     await submit('checkout');
     const key=(await page.locator('#repair-order-key').textContent()).trim();
-    const order=desk=>repair+'?order='+key+'&desk='+desk;
+    const order=desk=>realDevices?`/user/orders/1/${key}/repair/${desk}`:repair+'?order='+key+'&desk='+desk;
     const buyer=root+'/commerce/repair-orders/'+key;
     const seller=root+'/api/repair/orders/'+key;
     async function pay(action,expected) {
         await submit(action);
-        const href=await page.getByRole('link',{name:'打开模拟收银台'}).getAttribute('href');
+        const href=await page.getByRole('link',{name:realDevices?'打开收银台':'打开模拟收银台'}).getAttribute('href');
         assert.equal(new URL(href).origin,new URL(env.OW_GATEWAY).origin);
         const cashier=await page.request.get(href);
         const html=await cashier.text();
@@ -226,6 +242,12 @@ async function journey(page, client, output) {
             await pause(200);
         }
         assert.fail('MockPay callback did not reach the repair order');
+    }
+    if(realDevices) {
+        await open('customer',`/user/orders/1/${key}`);
+        await page.getByRole('link',{name:'维修订单与见证'}).click();
+        await page.waitForURL(new URL(order('customer'),origin).href);
+        url=order('customer');
     }
     const mainPayment=await pay('pay-main',state=>state.main.paid===200);
     await open('merchant',order('merchant'));

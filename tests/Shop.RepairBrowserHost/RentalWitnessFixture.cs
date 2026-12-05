@@ -92,6 +92,8 @@ internal static class RentalWitnessFixture
             {
                 "/api/shops/directory" when actor == AccessToken("merchant") =>
                     new[] { new WebShop(1, "隔离音响租用店", "租赁", "隔离小区", true, Role: "Owner") },
+                "/api/shops/directory" when OrderWitness && request.RequestUri.Query=="?history=true" =>
+                    new[] { new WebShop(1, "隔离验收店铺", "服务", "隔离场地", false) },
                 "/api/shops/directory" => Array.Empty<WebShop>(),
                 "/api/community-captains/access" => new WebMaintenanceAccess(false, actor == AccessToken("reviewer")),
                 "/api/community-captains" when actor == AccessToken("reviewer") => new
@@ -104,5 +106,6 @@ internal static class RentalWitnessFixture
             return Task.FromResult(data is null ? new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)
                 : new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = JsonContent.Create(data) });
         }
+
     }
 }

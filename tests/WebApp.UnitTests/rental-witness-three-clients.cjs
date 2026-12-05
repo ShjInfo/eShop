@@ -173,12 +173,21 @@ async function main(journey=run) {
     assert.equal(base.hostname, '127.0.0.1');
     await fs.mkdir(evidence, { recursive: true });
     if (client === 'web') {
+        if (process.env.ESHOP_ORDER_WITNESS_REAL_DEVICES==='1') {
+            const context=await chromium.launchPersistentContext(path.join(evidence,'paired-customer'),{
+                executablePath:process.env.ESHOP_TEST_REPAIR_CHROME,headless:true,viewport:{width:1120,height:900}
+            });
+            try { await journey(context.pages()[0],client,evidence); }
+            finally { await context.close(); }
+            return;
+        }
         const browser = await chromium.launch({ executablePath: process.env.ESHOP_TEST_REPAIR_CHROME, headless: true });
         try { await journey(await browser.newPage({ viewport: { width: 1120, height: 900 }, reducedMotion: 'reduce' }),client,evidence); }
         finally { await browser.close(); }
         return;
     }
     const port = client === 'windows' ? 42687 : 42688;
+    const androidBrowser = client==='android'&&process.env.ESHOP_ORDER_WITNESS_ANDROID_BROWSER==='1';
     const config = [base.href, 'rental-fixture', 'rental-witness'].join('\n');
     const packageId = 'cn.jieshanghui.app.listingacceptance';
     const adbRun = (args, extra) => spawnSync(process.env.ESHOP_TEST_LISTING_ADB,
@@ -198,6 +207,12 @@ async function main(journey=run) {
             app = spawn(exe, [], { cwd: path.dirname(exe), env: { ...process.env,
                 ESHOP_LISTING_NATIVE_CONFIG: configPath, ESHOP_LISTING_NATIVE_OUTPUT: evidence,
                 ESHOP_RENTAL_WEBVIEW_DEBUG_PORT: String(port) } });
+        } else if(androidBrowser) {
+            adb(['reverse','tcp:'+base.port,'tcp:'+base.port]);
+            adb(['shell','input','keyevent','KEYCODE_WAKEUP']);
+            adb(['shell','wm','dismiss-keyguard']);
+            adb(['shell','am','start','-a','android.intent.action.VIEW','-d',new URL('/fixture/ready',base).href,'com.android.chrome']);
+            adb(['forward','tcp:'+port,'localabstract:chrome_devtools_remote']);
         } else {
             const apk=process.env.ESHOP_TEST_LISTING_ANDROID_APK;
             const installed=adbRun(['shell','pm','path',packageId],{timeout:5000}).stdout?.trim().split(/\r?\n/)[0];
@@ -206,7 +221,8 @@ async function main(journey=run) {
                 : null;
             const expected=createHash('sha256').update(await fs.readFile(apk)).digest('hex');
             if(actual!==expected)adb(['install','--no-streaming','-r',apk]);
-            adb(['shell', 'pm', 'clear', packageId]);
+            if(process.env.ESHOP_ORDER_WITNESS_REAL_DEVICES!=='1' || process.env.OW_SCENARIO==='S25')
+                adb(['shell', 'pm', 'clear', packageId]);
             adb(['reverse', 'tcp:' + base.port, 'tcp:' + base.port]);
             adb(['shell', `run-as ${packageId} sh -c 'mkdir -p files && cat > files/listing-fixture.txt'`], { input: config });
             const activity = adb(['shell','cmd','package','resolve-activity','--brief','-a','android.intent.action.MAIN',
@@ -234,16 +250,29 @@ async function main(journey=run) {
         }
         assert.ok(browser, client + ' WebView did not start: ' +
             await fs.readFile(path.join(evidence, 'webview-startup.txt'), 'utf8').catch(() => ''));
-        const page = browser.contexts()[0].pages()[0];
+        const context=browser.contexts()[0];
+        let page=context.pages()[0];
+        if(androidBrowser) {
+            for(let attempt=0;attempt<50;attempt++) {
+                page=context.pages().find(item=>item.url().startsWith(base.origin));
+                if(page)break;
+                await wait(800);
+            }
+        }
         assert.ok(page);
+        if(client==='android')page.setDefaultTimeout(60000);
         await page.waitForURL(new URL('/fixture/ready', base).href, { waitUntil:'commit', timeout:45000 });
         await journey(page,client,evidence);
+        if(androidBrowser)await page.close();
         await browser.close();
     } finally {
         if (app) app.kill();
         if (client === 'android') {
-            for (const command of [['forward','--remove','tcp:' + port], ['reverse','--remove','tcp:' + base.port],
-                ['shell','am','force-stop',packageId], ['shell','pm','clear',packageId]]) {
+            const commands=[['forward','--remove','tcp:' + port], ['reverse','--remove','tcp:' + base.port]];
+            if(!androidBrowser)commands.push(['shell','am','force-stop',packageId]);
+            if(!androidBrowser&&(process.env.ESHOP_ORDER_WITNESS_REAL_DEVICES!=='1' || process.env.OW_SCENARIO==='S04'))
+                commands.push(['shell','pm','clear',packageId]);
+            for (const command of commands) {
                 try { adb(command); } catch { }
             }
         }

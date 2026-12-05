@@ -34,6 +34,8 @@ internal static partial class NativeListingAcceptance
         var endpoint = new Uri(configuration[0]);
         if (endpoint.Scheme != "http" || endpoint.Host != "127.0.0.1" || endpoint.Port < 1024)
             throw new InvalidOperationException("The acceptance build only connects to the private loopback fixture.");
+        if (configuration[2].StartsWith("order-witness-entry|",StringComparison.Ordinal))
+            return CreateOrderWitnessEntryProbe(configuration[2].Split('|'),evidence);
         if (configuration[2] == "rental-witness")
         {
 #if ANDROID
@@ -1555,6 +1557,53 @@ internal static partial class NativeListingAcceptance
         await using var stream = await source.Stream(default);
         if (!(await SHA256.HashDataAsync(stream)).SequenceEqual(expected))
             throw new InvalidOperationException($"{code} {view} displayed a different primary image");
+    }
+
+    private static Window CreateOrderWitnessEntryProbe(string[] parameters,string evidence)
+    {
+        if(parameters is not [_,var rentalText,var repairText]||!Guid.TryParse(rentalText,out var rental)||!Guid.TryParse(repairText,out var repair))
+            throw new InvalidOperationException("Both isolated order identifiers are required.");
+        Directory.CreateDirectory(evidence);
+        var model=new StoreCheckoutViewModel(null,null,null)
+        {
+            IsOrdersMode=true, CurrentShop=new ShopDirectoryEntry(1,"隔离验收店","服务","隔离场地",false)
+        };
+        model.Orders.Add(new StoreOrder(repair,"S04 隔离订单",200m,"CNY",1,0,DateTime.UtcNow,"{}")
+            {IsRepair=true,CanOpenRepairWitness=true});
+        var navigation=new List<string>();
+        var page=new NativeOrderEntryProbePage(model,uri=>
+        {
+            navigation.Add(uri.AbsolutePath);
+            return Task.FromResult(true);
+        },()=>Task.FromResult(rental.ToString("D")));
+        var started=false;
+        page.Loaded+=async (_,_)=>
+        {
+            if(started)return;
+            started=true;
+            try
+            {
+                Button? Entry(string id)=>Elements(page).OfType<Button>().SingleOrDefault(button=>button.AutomationId==id&&button.IsVisible);
+                await WaitAsync(()=>Entry("repair-order-witness") is not null&&Entry("rental-order-witness") is not null,"正式订单见证入口未显示。");
+                await SaveScreenAsync(Path.Combine(evidence,"native-order-entries.png"),500);
+                ((IButton)Entry("rental-order-witness")!).Clicked();
+                await WaitAsync(()=>navigation.Count==1,"租赁订单入口未打开。");
+                ((IButton)Entry("repair-order-witness")!).Clicked();
+                await WaitAsync(()=>navigation.Count==2,"维修订单入口未打开。");
+                if(!navigation.SequenceEqual(new[] {eShop.Chat.OrderWitnessRoutes.Rental(1,rental),eShop.Chat.OrderWitnessRoutes.Repair(1,repair)}))
+                    throw new InvalidOperationException("原生订单入口未传递正确的店铺或订单。");
+                await File.WriteAllTextAsync(Path.Combine(evidence,"native-order-entries.json"),JsonSerializer.Serialize(navigation));
+            }
+            catch(Exception error){await File.WriteAllTextAsync(Path.Combine(evidence,"error.txt"),error.ToString());}
+        };
+        return new Window(page){Title="街商汇 · 隔离订单入口验收"};
+    }
+
+    private sealed class NativeOrderEntryProbePage(StoreCheckoutViewModel model,Func<Uri,Task<bool>> open,Func<Task<string>> ask)
+        : StoreCheckoutView(model,null,open,ask)
+    {
+        protected override bool InitializeViewModelOnAppearing=>false;
+        protected override bool RefreshCurrencyOnAppearing=>false;
     }
 
     private static async Task SaveScreenAsync(string file,int settleMilliseconds=180)

@@ -1,5 +1,6 @@
 @page "/demo/rental-orders/{Key:guid}"
 @page "/demo/rental-orders/{Key:guid}/{View}"
+@page "/user/orders/{OrderShop:int}/{Key:guid}/rental"
 @attribute [Authorize]
 @layout Layout.ServiceAgreementPreviewLayout
 @inject WebWorkspaceContext Workspace
@@ -12,7 +13,7 @@
 
 <PageTitle>音响租赁模拟订单 | 街商汇</PageTitle>
 <main class="rental-preview">
-    <header class="rental-bar"><a href="@RentalCatalogPreview.DetailUrl">← 返回租赁详情</a><span>隔离环境 · 模拟订单</span></header>
+    <header class="rental-bar"><a href="@(OrderShop.HasValue ? "/user/orders" : RentalCatalogPreview.DetailUrl)">← @(OrderShop.HasValue ? "返回订单列表" : "返回租赁详情")</a><span>隔离环境 · 模拟订单</span></header>
     @if(error is not null){<p role="alert">@error</p>}
     @if(View=="chat"&&order is {} conversation)
     {
@@ -343,16 +344,17 @@
 @code {
     [Parameter] public Guid Key {get;set;}
     [Parameter] public string? View {get;set;}
+    [Parameter] public int? OrderShop {get;set;}
     private RentalSimulationStore? simulation;
     private RentalSimulationOrder? order;
     private string? error;
     private string owner="";
     private int shopId;
     private RentalActor? actor;
-    private string OrderUrl=>$"/demo/rental-orders/{Key:D}";
-    private string ChatUrl=>$"{OrderUrl}/chat";
+    private string OrderUrl=>OrderShop is { } shop?eShop.Chat.OrderWitnessRoutes.Rental(shop,Key):$"/demo/rental-orders/{Key:D}";
+    private string ChatUrl=>$"/demo/rental-orders/{Key:D}/chat";
     private string ParticipantUrl=>$"{OrderUrl}/actions";
-    private string EvidenceUrl(RentalEvidence evidence)=>$"/demo/rental-orders/{Key:D}/evidence/{evidence.Id:D}";
+    private string EvidenceUrl(RentalEvidence evidence)=>$"{OrderUrl}/evidence/{evidence.Id:D}";
 
     private RenderFragment CancellationForm(RentalSimulationOrder current,RentalParticipantAction action,string label,Guid? target=null,string? hash=null)=>@<form method="post" action="@ParticipantUrl">
         <AntiforgeryToken />
@@ -375,7 +377,8 @@
             return;
         }
         simulation=RentalSimulationStore.Open(Configuration,Environment);
-        if(simulation is null)
+        if(simulation is null || OrderShop is { } scopedShop &&
+            (simulation.Accounts is not {PlatformWitnessRequired:true} scopedAccounts||scopedAccounts.ShopId!=scopedShop))
         {
             Fail(404,"未开放模拟租赁订单。");
             return;

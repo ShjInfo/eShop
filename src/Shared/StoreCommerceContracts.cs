@@ -159,6 +159,8 @@ public sealed record StoreOrder(Guid RequestId,string OrderNumber,decimal Total,
     public bool IsCleaning { get; init; }
     public bool IsMoving { get; init; }
     public bool IsRepair { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CanOpenRepairWitness { get; init; }
     public bool IsCrew { get; init; }
     public bool IsDocumentService { get; init; }
     public bool IsReferral { get; init; }

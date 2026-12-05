@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inherits StorePageBase
 @layout Layout.ProfileLayout
+@inject IConfiguration Configuration
 
 <PageTitle>订单详情 | 街商汇</PageTitle>
 <div class="workspace-page store-body">
@@ -27,6 +28,8 @@
                 { <p>订单状态以后台核对结果为准，打开收银台不表示付款完成。</p><a class="workspace-button primary" href="@payUrl" target="_blank" rel="noopener noreferrer">前往本单收银台</a> }
                 @if (order.PaymentStatus == 0 && !order.CanResumePayment) { <p class="workspace-muted">当前未提供可继续付款的在线收银台，请与店铺核对付款安排。</p> }
                 <div class="workspace-actions">
+                    @if (order.IsRepair && Configuration.GetValue<bool>("LocalCommerce:RepairOrderWitnessEnabled"))
+                    { <a class="workspace-button" href="@eShop.Chat.OrderWitnessRoutes.Repair(ShopId,RequestId)">维修订单与见证</a> }
                     @if (order.HasFulfillment) { <a class="workspace-button" href="@WebServiceFulfillment.Url(ShopId, RequestId)">进入履约</a> }
                     @if (order.HasAfterSale) { <a class="workspace-button" href="@WebOrderAfterSale.Url(ShopId, RequestId, OrderAfterSaleRole.Buyer)">订单售后</a> }
                     <a class="workspace-button" href="@WebStoreDisplay.OrderUrl(ShopId, RequestId)">刷新订单状态</a>

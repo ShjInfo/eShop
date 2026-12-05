@@ -6,6 +6,7 @@
 @inject WebOperationService Service
 @inject WebOperationLookups LookupService
 @inject IHttpContextAccessor Http
+@inject IConfiguration Configuration
 
 <PageTitle>@(page?.Module.Title??"经营业务") | 街商汇</PageTitle>
 @if(Module=="pos"&&(View is null or "session")&&Action is null){
@@ -28,6 +29,14 @@
                 <label>订单交易编号<input name="order" type="text" required /></label>
                 <button class="workspace-button" type="submit">处理本店订单售后</button>
             </form>
+            @if(Configuration.GetValue<bool>("LocalCommerce:RepairOrderWitnessEnabled"))
+            {
+                <form method="get" action="/user/orders/find-repair/merchant" class="operation-filters">
+                    <input type="hidden" name="shop" value="@(page.Scope.Store.ShopId)" />
+                    <label>维修订单交易编号<input name="order" required /></label>
+                    <button class="workspace-button" type="submit">维修订单与见证</button>
+                </form>
+            }
         }
         <p class="workspace-muted">@(page.Scope.Store.ShopName) @if(page.Module.TenantStateRequired){<span> · @Mode</span>}</p>
         @if(Module=="opening"&&page.Scope.Role=="Owner"){<OperationAiGuidance Scope="page.Scope" Scene="@(page.View.Key=="bridge"?"bridge":"review")" />}

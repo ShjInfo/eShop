@@ -77,6 +77,15 @@ public sealed record OrderWitnessScope(string Purpose,int ShopId,Guid OrderId,Gu
 }
 
 public sealed record OrderWitnessReference(Guid ContactId,Guid ExcerptId,Guid ContractId);
+public static class OrderWitnessRoutes
+{
+    public static string Repair(int shop,Guid order,string desk="customer") =>
+        FormattableString.Invariant($"/user/orders/{shop}/{order:D}/repair/{desk}");
+
+    public static string Rental(int shop,Guid order) =>
+        FormattableString.Invariant($"/user/orders/{shop}/{order:D}/rental");
+}
+
 public sealed record OrderWitnessQuery(OrderWitnessScope Order,Guid ExcerptId,Guid? ContractId);
 public sealed record OrderWitnessProof(OrderWitnessScope Order,Guid ContactId,Guid ExcerptId,string ExcerptDigest,
     Guid? ContractId,string? ContractDigest,Guid FirstPerson,Guid SecondPerson,string FirstSubject,string SecondSubject)

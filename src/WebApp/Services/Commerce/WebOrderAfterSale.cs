@@ -16,6 +16,10 @@ public static class WebOrderAfterSale
 
     internal static void MapOrderAfterSale(this WebApplication app)
     {
+        app.MapGet("/user/orders/find-repair/{desk}",(int shop,Guid order,string desk,IConfiguration config)=>
+            config.GetValue<bool>("LocalCommerce:RepairOrderWitnessEnabled") && shop>0 && order!=Guid.Empty &&
+            desk is "merchant" or "reviewer" ? Results.LocalRedirect(eShop.Chat.OrderWitnessRoutes.Repair(shop,order,desk))
+                : Results.NotFound()).RequireAuthorization();
         app.MapGet("/user/after-sales/find/{role}", (int shop, Guid order, string role) =>
             TryRole(role, out var parsed) && parsed != OrderAfterSaleRole.Buyer && shop > 0 && order != Guid.Empty
                 ? Results.Redirect(Url(shop, order, parsed)) : Results.BadRequest()).RequireAuthorization();

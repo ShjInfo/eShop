@@ -1,18 +1,29 @@
 using eShop.StoreCommerce;
+using eShop.Chat;
+using eShop.ClientApp.Services.Settings;
 
 namespace eShop.ClientApp.Views;
 public partial class StoreCheckoutView:ContentPageBase
 {
     private readonly eShop.ClientApp.Services.Shops.ShopRegistrationService _shops;
     private readonly StoreCheckoutViewModel _model;
+    private readonly Func<Uri,Task<bool>> _openOrderPortal;
+    private readonly Func<Task<string>> _askRentalOrder;
     private BarcodeScannerView _pickupScanner;
     private Func<string,Task> _scanResult;
     public StoreCheckoutView(StoreCheckoutViewModel viewModel,eShop.ClientApp.Services.Shops.ShopRegistrationService shops)
+        : this(viewModel,shops,uri=>Browser.Default.OpenAsync(uri,BrowserLaunchMode.SystemPreferred),null) { }
+
+    internal StoreCheckoutView(StoreCheckoutViewModel viewModel,eShop.ClientApp.Services.Shops.ShopRegistrationService shops,
+        Func<Uri,Task<bool>> openOrderPortal,Func<Task<string>> askRentalOrder)
     {
         _shops=shops;
         _model=viewModel;
+        _openOrderPortal=openOrderPortal;
+        _askRentalOrder=askRentalOrder??(()=>DisplayPromptAsync("查找隔离租赁订单","输入本店租赁订单的交易编号。"));
         BindingContext=viewModel;
         InitializeComponent();
+        RentalOrderWitness.IsVisible=LocalBackendEndpoints.RentalOrderPortalEnabled;
         TaskPageNavigation.Attach(this,mayLeave:()=>
         {
             if (viewModel.IsWorking) throw new InvalidOperationException("结算操作正在处理，请核对处理结果后再返回。");
@@ -72,6 +83,32 @@ public partial class StoreCheckoutView:ContentPageBase
     {
         if (_model.CurrentShop is { } shop && sender is Button { BindingContext: StoreOrder { HasAfterSale: true } order })
             await Navigation.PushAsync(new OrderAfterSalePage(_shops,shop.Id,order.RequestId,OrderAfterSaleRole.Buyer));
+    }
+
+    private async void OnOpenRepairWitness(object sender,EventArgs e)
+    {
+        if (_model.CurrentShop is not { } shop || sender is not Button { BindingContext: StoreOrder {CanOpenRepairWitness:true} order }) return;
+        await OpenOrderPortalAsync(OrderWitnessRoutes.Repair(shop.Id,order.RequestId));
+    }
+
+    private async void OnOpenRentalWitness(object sender,EventArgs e)
+    {
+        if (!LocalBackendEndpoints.RentalOrderPortalEnabled || _model.CurrentShop is not { } shop) return;
+        var identifier=await _askRentalOrder();
+        if (identifier is null || _model.CurrentShop?.Id!=shop.Id) return;
+        if (Guid.TryParse(identifier,out var order) && order!=Guid.Empty)
+            await OpenOrderPortalAsync(OrderWitnessRoutes.Rental(shop.Id,order));
+        else await DisplayAlertAsync("订单编号有误","请核对交易编号。","知道了");
+    }
+
+    private async Task OpenOrderPortalAsync(string orderPath)
+    {
+        if (Uri.TryCreate(LocalBackendEndpoints.OrderPortal,UriKind.Absolute,out var site))
+        {
+            try { if(await _openOrderPortal(new Uri(site,orderPath)))return; }
+            catch (Exception error) when (error is FeatureNotSupportedException or InvalidOperationException) { }
+        }
+        await DisplayAlertAsync("暂时无法打开订单见证","请在商汇网页用同一会员账号查看本单。","知道了");
     }
 
     private async void OnOpenMerchantAfterSale(object sender,EventArgs e)

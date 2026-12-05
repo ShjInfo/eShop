@@ -1,4 +1,5 @@
 @page "/demo/appliance-repair/transaction"
+@page "/user/orders/{OrderShop:int}/{OrderKey:guid}/repair/{OrderDesk}"
 @using System.Text.Json
 @using Microsoft.AspNetCore.DataProtection
 @using eShop.Chat
@@ -13,7 +14,7 @@
 
 <PageTitle>空调上门检修订单</PageTitle>
 <div class="repair-transaction">
-    <a href="@(Inspection ? "/demo/appliance-inspection" : CatalogUrl)">返回商汇列表</a>
+    <a href="@BackUrl">@(FormalOrder ? "返回订单" : "返回商汇列表")</a>
     <h1>空调上门检修 · @DeskName</h1>
     @if (message is not null)
     {
@@ -28,7 +29,7 @@
                 <section class="workspace-panel">
                     <h2>付款清单</h2>
                     <p>本次应付 @Money(paymentAmount)。支付后返回本页核对到账状态。</p>
-                    <a class="workspace-button primary" href="@paymentLink" target="_blank" rel="noopener noreferrer">打开模拟收银台</a>
+                    <a class="workspace-button primary" href="@paymentLink" target="_blank" rel="noopener noreferrer">@(FormalOrder ? "打开收银台" : "打开模拟收银台")</a>
                     <a class="workspace-button" href="@CurrentUrl">刷新订单状态</a>
                 </section>
             }
@@ -213,7 +214,10 @@
     private const string PagePath = "/demo/appliance-repair/transaction";
     private const string ErrorCookie = "RepairOrderFeedback";
     [SupplyParameterFromQuery(Name = "quote")] public Guid? QuoteKey { get; set; }
-    [SupplyParameterFromQuery(Name = "order")] public Guid? OrderKey { get; set; }
+    [Parameter] public Guid? OrderKey { get; set; }
+    [Parameter] public int? OrderShop { get; set; }
+    [Parameter] public string? OrderDesk { get; set; }
+    [SupplyParameterFromQuery(Name = "order")] public Guid? PreviewOrderKey { get; set; }
     [SupplyParameterFromQuery(Name = "desk")] public string? RequestedDesk { get; set; }
     [SupplyParameterFromForm] private TransactionInput? Input { get; set; }
 
@@ -224,17 +228,24 @@
     private WebRepairOrder? order;
     private bool Inspection => order?.Quote.InspectionDraftKey is not null;
     private bool RequiresWitness => Configuration.GetValue<bool>("LocalCommerce:RepairOrderWitnessEnabled");
-    private string Desk => RequestedDesk is "merchant" or "reviewer" ? RequestedDesk : "customer";
+    private bool FormalOrder => OrderShop.HasValue;
+    private Guid? Key => FormalOrder ? OrderKey : PreviewOrderKey;
+    private string Desk => FormalOrder ? OrderDesk! : RequestedDesk is "merchant" or "reviewer" ? RequestedDesk : "customer";
     private string DeskName => Desk switch { "merchant" => "商家", "reviewer" => "平台复核员", _ => "客户" };
     private string CatalogUrl => "/demo/appliance-repair" + (QuoteKey is { } key ? $"?quote={key:D}" : "");
-    private string CurrentUrl => OrderKey is { } key ? $"{PagePath}?order={key:D}&desk={Desk}" : $"{PagePath}?quote={QuoteKey:D}";
+    private string CurrentUrl => FormalOrder && Key is { } formalKey ? OrderWitnessRoutes.Repair(shopId,formalKey,Desk)
+        : Key is { } key ? $"{PagePath}?order={key:D}&desk={Desk}" : $"{PagePath}?quote={QuoteKey:D}";
+    private string FeedbackPath => FormalOrder ? CurrentUrl : PagePath;
+    private string BackUrl => FormalOrder ? Desk=="customer" ? WebStoreDisplay.OrderUrl(shopId,Key!.Value) : "/user/orders"
+        : Inspection ? "/demo/appliance-inspection" : CatalogUrl;
 
     protected override async Task OnInitializedAsync()
     {
-        shopId = Configuration.GetValue<int>("ServiceAgreementPreview:ApplianceRepairShopId");
-        if (!Environment.IsDevelopment() || shopId <= 0 ||
+        shopId = OrderShop ?? Configuration.GetValue<int>("ServiceAgreementPreview:ApplianceRepairShopId");
+        if (shopId <= 0 || (FormalOrder ? !RequiresWitness || Key is null || Desk is not ("customer" or "merchant" or "reviewer")
+            : !Environment.IsDevelopment() ||
             !Configuration.GetValue<bool>("ServiceAgreementPreview:ApplianceRepairEnabled") ||
-            !Configuration.GetValue<bool>("ServiceAgreementPreview:ApplianceRepairOrdersEnabled"))
+            !Configuration.GetValue<bool>("ServiceAgreementPreview:ApplianceRepairOrdersEnabled")))
         {
             if (Http.HttpContext?.Response is { HasStarted: false } response) response.StatusCode = 404;
             message = "未开放空调检修交易。";
@@ -243,7 +254,7 @@
         try
         {
             ReadFeedback();
-            if (OrderKey is { } key) order = await Store.RepairOrderAsync(shopId, key, Desk);
+            if (Key is { } key) order = await Store.RepairOrderAsync(shopId, key, Desk);
             else if (QuoteKey is { } id && Desk == "customer") quote = await Store.RepairQuoteAsync(shopId, id);
             else message = "请从商品详情打开本单报价，或打开已有工单。";
             Input ??= new();
@@ -336,7 +347,7 @@
         var value = FeedbackProtector.Protect(FeedbackScope(http) + text, TimeSpan.FromMinutes(1));
         http.Response.Cookies.Append(ErrorCookie, value, new CookieOptions
         {
-            HttpOnly = true, Secure = http.Request.IsHttps, SameSite = SameSiteMode.Strict, Path = PagePath,
+            HttpOnly = true, Secure = http.Request.IsHttps, SameSite = SameSiteMode.Strict, Path = FeedbackPath,
             MaxAge = TimeSpan.FromMinutes(1), IsEssential = true
         });
         Navigation.NavigateTo(CurrentUrl);
@@ -346,7 +357,7 @@
     {
         var http = Http.HttpContext!;
         if (!HttpMethods.IsGet(http.Request.Method) || !http.Request.Cookies.TryGetValue(ErrorCookie, out var value)) return;
-        http.Response.Cookies.Delete(ErrorCookie, new CookieOptions { Path = PagePath });
+        http.Response.Cookies.Delete(ErrorCookie, new CookieOptions { Path = FeedbackPath });
         var prefix = FeedbackScope(http);
         try
         {

@@ -38,6 +38,7 @@
     <AssemblyMetadata Include="EshopApiBase" Value="$(EshopApiBase)" Condition="'$(EshopApiBase)' != ''" />
     <AssemblyMetadata Include="EshopIdentityBase" Value="$(EshopIdentityBase)" Condition="'$(EshopIdentityBase)' != ''" />
     <AssemblyMetadata Include="EshopBasketBase" Value="$(EshopBasketBase)" Condition="'$(EshopBasketBase)' != ''" />
+    <AssemblyMetadata Include="EshopOrderPortalBase" Value="$(EshopOrderPortalBase)" Condition="'$(EshopOrderPortalBase)' != ''" />
   </ItemGroup>
 
   <PropertyGroup>

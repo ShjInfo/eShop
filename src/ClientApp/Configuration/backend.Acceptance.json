@@ -1,6 +1,8 @@
 {
   "Identity": "https://{deviceHost}:5243",
   "Gateway": "http://{loopbackHost}:11636",
+  "OrderPortal": "https://{deviceHost}:7298",
+  "RentalOrderPortalEnabled": true,
   "Basket": "http://{deviceHost}:5221",
   "UseMocks": false
 }

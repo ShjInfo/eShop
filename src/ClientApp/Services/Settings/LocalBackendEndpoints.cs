@@ -10,6 +10,8 @@ internal static class LocalBackendEndpoints
     public static string Identity => Configuration.Identity;
     public static string Gateway => Configuration.Gateway;
     public static string Basket => Configuration.Basket;
+    public static string OrderPortal => Configuration.OrderPortal;
+    public static bool RentalOrderPortalEnabled => IsDeveloperBuild&&Configuration.RentalOrderPortalEnabled;
     public static bool UseMocks => Configuration.UseMocks;
     public static bool IsDeveloperBuild =>
 #if DEBUG
@@ -29,7 +31,8 @@ internal static class LocalBackendEndpoints
         emulator = DeviceInfo.Current.DeviceType == DeviceType.Virtual;
 #endif
         return configuration.Resolve(emulator,
-            !IsDeveloperBuild, ReadBuildEndpoint("EshopIdentityBase"), ReadBuildEndpoint("EshopApiBase"), ReadBuildEndpoint("EshopBasketBase"));
+            !IsDeveloperBuild, ReadBuildEndpoint("EshopIdentityBase"), ReadBuildEndpoint("EshopApiBase"), ReadBuildEndpoint("EshopBasketBase"),
+            ReadBuildEndpoint("EshopOrderPortalBase"));
     }
 
     private static string ReadBuildEndpoint(string key) => typeof(LocalBackendEndpoints).Assembly
@@ -41,10 +44,12 @@ internal sealed record BackendEndpointConfiguration
     public string Identity { get; init; }
     public string Gateway { get; init; }
     public string Basket { get; init; }
+    public string OrderPortal { get; init; }
+    public bool RentalOrderPortalEnabled { get; init; }
     public bool UseMocks { get; init; }
 
     internal BackendEndpointConfiguration Resolve(bool emulator, bool production,
-        string identityOverride = null, string gatewayOverride = null, string basketOverride = null)
+        string identityOverride = null, string gatewayOverride = null, string basketOverride = null,string orderPortalOverride = null)
     {
         string Endpoint(string configured, string buildOverride)
         {
@@ -61,7 +66,9 @@ internal sealed record BackendEndpointConfiguration
         return this with
         {
             Identity = Endpoint(Identity, identityOverride), Gateway = Endpoint(Gateway, gatewayOverride),
-            Basket = Endpoint(Basket, basketOverride)
+            Basket = Endpoint(Basket, basketOverride),
+            OrderPortal = string.IsNullOrWhiteSpace(OrderPortal)&&string.IsNullOrWhiteSpace(orderPortalOverride)
+                ? null : Endpoint(OrderPortal,orderPortalOverride)
         };
     }
 }

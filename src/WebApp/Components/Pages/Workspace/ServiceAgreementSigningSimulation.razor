@@ -78,7 +78,8 @@
             @if(order is not null)
             {
                 <p>模拟订单 @order.Number</p>
-                <a class="agreement-button" href="@($"/demo/rental-orders/{order.Key:D}")" data-enhance-nav="false">去模拟付款</a>
+                <a class="agreement-button" href="@(order.Participants is {PlatformWitnessRequired:true}
+                    ? eShop.Chat.OrderWitnessRoutes.Rental(order.ShopId,order.Key) : $"/demo/rental-orders/{order.Key:D}")" data-enhance-nav="false">去模拟付款</a>
             }
             else
             {

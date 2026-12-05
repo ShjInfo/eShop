@@ -20,6 +20,7 @@ public sealed partial class ShopOperationsRouteTests
         Uri gateway,Dictionary<string,RepairBrowserActor> actors,IConfiguration settings)
     {
         settings["LocalCommerce:RepairOrderWitnessEnabled"]="true";
+        var deviceTest=Environment.GetEnvironmentVariable("ESHOP_ORDER_WITNESS_REAL_DEVICES")=="1";
         var contact=Guid.NewGuid();
         var buyer=actors["customer"].Person;
         await using(var platform=new NpgsqlConnection(platformConnection))
@@ -29,9 +30,12 @@ public sealed partial class ShopOperationsRouteTests
                 INSERT INTO dbo.PlatformContactRequest
                     (Id,Sender,Recipient,SenderPerson,RecipientPerson,SenderName,RecipientName,State)
                 VALUES(@contact,@buyer::text,@owner::text,@buyer,@owner,'客户','商家','Accepted');
-                INSERT INTO dbo.PlatformContactOlmDevice(ContactId,Incoming,DeviceId,DeviceKeys,Verified)
-                VALUES(@contact,false,'ORDER_BUYER','{}',true),(@contact,true,'ORDER_MERCHANT','{}',true);
                 """,new{contact,buyer,owner=Owner});
+            if(!deviceTest)
+                await platform.ExecuteAsync("""
+                    INSERT INTO dbo.PlatformContactOlmDevice(ContactId,Incoming,DeviceId,DeviceKeys,Verified)
+                    VALUES(@contact,false,'ORDER_BUYER','{}',true),(@contact,true,'ORDER_MERCHANT','{}',true);
+                    """,new{contact});
         }
         var inputs=new Dictionary<string,string>
         {
@@ -41,6 +45,11 @@ public sealed partial class ShopOperationsRouteTests
             ["OW_MERCHANT_TOKEN"]=actors["merchant"].Token,["OW_OTHER_TOKEN"]=actors["other"].Token
         };
         var clients=(Environment.GetEnvironmentVariable("ESHOP_ORDER_WITNESS_CLIENTS")??"web,windows,android").Split(',');
+        if(deviceTest)
+        {
+            Assert.HasCount(1,clients,"Each paired-device run needs its own contact and client profile.");
+            inputs["ESHOP_ORDER_WITNESS_REAL_DEVICES"]="1";
+        }
         foreach(var client in clients)
         {
             var quoteId=Guid.NewGuid();
