@@ -296,8 +296,8 @@ internal static class ShopOpenItems
             SELECT f.Id,f.Amount-COALESCE(a.Used,0) Available
             FROM dbo.FundTransaction f JOIN dbo.ShopOrder o ON o.ShopOrderKey=f.SourceId
             LEFT JOIN LATERAL (SELECT sum(x.Amount) Used FROM dbo.PaymentAllocation x WHERE x.FundTransactionId=f.Id) a ON true
-            JOIN dbo.Voucher v ON v.SourceType='ManualReceipt' AND v.SourceId=f.TransactionKey AND v.Status=1 AND NOT v.IsReversal
-            WHERE o.Id=@orderId AND f.SourceType='ManualReceipt' AND f.OccurredOnUtc<=@occurred
+            JOIN dbo.Voucher v ON v.SourceType=f.SourceType AND v.SourceId=f.TransactionKey AND v.Status=1 AND NOT v.IsReversal
+            WHERE o.Id=@orderId AND f.SourceType IN ('ManualReceipt','RepairReceipt') AND f.OccurredOnUtc<=@occurred
                 AND NOT EXISTS (SELECT 1 FROM dbo.FundTransaction r WHERE r.ReversesTransactionId=f.Id)
             ORDER BY f.OccurredOnUtc,f.Id
             """, new { orderId, occurred }, tx, ct));

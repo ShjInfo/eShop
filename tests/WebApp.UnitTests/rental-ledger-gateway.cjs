@@ -139,4 +139,4 @@ async function reconcileRentalLedger(request,gateway,key,read,readLedger,funding
     return {order,ledger,gatewayPayment,paymentAttempts,refundAttempts,vouchers};
 }
 
-module.exports={startRentalGateway,completeRentalPayment,reconcileRentalLedger};
+module.exports={startRentalGateway,completeRentalPayment,reconcileRentalLedger,gatewayForm};

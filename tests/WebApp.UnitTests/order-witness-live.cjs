@@ -12,8 +12,9 @@ const bootstrap = env.REPAIR_FIXTURE_BOOTSTRAP;
 const realDevices = env.ESHOP_ORDER_WITNESS_REAL_DEVICES==='1';
 const ledgerGateway = env.REPAIR_FIXTURE_RENTAL_GATEWAY;
 const accounting = env.REPAIR_FIXTURE_RENTAL_ACCOUNTING==='1';
+const repairAccounting = env.ESHOP_TEST_REPAIR_ACCOUNTING==='1';
 const headers = { 'X-Rental-Fixture': bootstrap };
-const tokens = {customer:env.OW_CUSTOMER_TOKEN,merchant:env.OW_MERCHANT_TOKEN,other:env.OW_OTHER_TOKEN};
+const tokens = {customer:env.OW_CUSTOMER_TOKEN,merchant:env.OW_MERCHANT_TOKEN,other:env.OW_OTHER_TOKEN,reviewer:env.OW_REVIEWER_TOKEN};
 const sha = data => crypto.createHash('sha256').update(data).digest('hex').toUpperCase();
 const uuid = () => crypto.randomUUID();
 const b64 = text => Buffer.from(text).toString('base64');
@@ -73,7 +74,8 @@ async function journey(page, client, output, native, rentalCase) {
         await control.waitFor();
         for(const [name,val] of Object.entries(fields))
             await form.locator(`[name="${name}"]`).evaluate((field,text)=>{
-                field.value=text;
+                if(field.type==='checkbox')field.checked=text==='true';
+                else field.value=text;
                 field.dispatchEvent(new Event('change',{bubbles:true}));
             },String(val));
         if(rentalUpload) {
@@ -298,23 +300,24 @@ async function journey(page, client, output, native, rentalCase) {
             console.log('S25',rentalCase,seed.number,evidence.order.sandboxRefund.refundId);
         }
     }
-    const quote=env['OW_QUOTE_'+client.toUpperCase()];
+    const quote=env['OW_QUOTE_'+(repairAccounting?rentalCase:client).toUpperCase()];
     const repair='/demo/appliance-repair/transaction';
     await open('customer',repair+'?quote='+quote);
     await submit('checkout');
     const key=(await page.locator('#repair-order-key').textContent()).trim();
-    const order=desk=>realDevices?`/user/orders/1/${key}/repair/${desk}`:repair+'?order='+key+'&desk='+desk;
+    const formalRepair=realDevices||repairAccounting;
+    const order=desk=>formalRepair?`/user/orders/1/${key}/repair/${desk}`:repair+'?order='+key+'&desk='+desk;
     const buyer=root+'/commerce/repair-orders/'+key;
     const seller=root+'/api/repair/orders/'+key;
     async function pay(action,expected) {
         await submit(action);
-        const href=await page.getByRole('link',{name:realDevices?'打开收银台':'打开模拟收银台'}).getAttribute('href');
+        const href=await page.getByRole('link',{name:formalRepair?'打开收银台':'打开模拟收银台'}).getAttribute('href');
         assert.equal(new URL(href).origin,new URL(env.OW_GATEWAY).origin);
         const cashier=await page.request.get(href);
         const html=await cashier.text();
         const csrf=html.match(/name="__RequestVerificationToken"[^>]*value="([^"]+)"/)?.[1];
         assert.ok(csrf);
-        const outcome=await page.request.post(href+'/confirm',{form:{outcome:'success',delay:'0',copies:'1',fault:'',__RequestVerificationToken:csrf}});
+        const outcome=await page.request.post(href+'/confirm',{form:{outcome:'success',delay:'0',copies:repairAccounting?'2':'1',fault:'',__RequestVerificationToken:csrf}});
         assert.ok(outcome.ok(),await outcome.text());
         for(let i=0;i<40;i++){
             const state=await api('customer',buyer);
@@ -330,7 +333,9 @@ async function journey(page, client, output, native, rentalCase) {
         }
         assert.fail('MockPay callback did not reach the repair order');
     }
-    if(realDevices) {
+    if(repairAccounting) {
+        await open('customer',order('customer'));
+    } else if(realDevices) {
         await open('customer',`/user/orders/1/${key}`);
         await page.getByRole('link',{name:'维修订单与见证'}).click();
         await page.waitForURL(new URL(order('customer'),origin).href);
@@ -344,9 +349,11 @@ async function journey(page, client, output, native, rentalCase) {
     const offered=await api('customer',buyer);
     await api('customer',buyer+'/change-checkout',{requestId:uuid(),changeId:offered.change.changeId,
         expectedTotal:offered.change.total},409);
-    const rental=JSON.parse(await fs.readFile(path.join(env.ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS,'S25',client,'witness.json'),'utf8')).proof;
-    await api('customer',buyer+'/change-checkout',{requestId:uuid(),changeId:offered.change.changeId,
-        expectedTotal:offered.change.total,witness:{contactId:rental.contactId,excerptId:rental.excerptId,contractId:rental.contractId}},409);
+    if(!repairAccounting) {
+        const rental=JSON.parse(await fs.readFile(path.join(env.ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS,'S25',client,'witness.json'),'utf8')).proof;
+        await api('customer',buyer+'/change-checkout',{requestId:uuid(),changeId:offered.change.changeId,
+            expectedTotal:offered.change.total,witness:{contactId:rental.contactId,excerptId:rental.excerptId,contractId:rental.contractId}},409);
+    }
     await open('customer',order('customer'));
     await shot('01-before-witness.png',page.locator('[data-order-witness-panel]'));
     const linked=await officialWitness(order('customer'));
@@ -364,11 +371,89 @@ async function journey(page, client, output, native, rentalCase) {
     await shot('03-paid-work.png',page.getByText('维修已登记开工。').first());
     assert.equal(mainPayment.orderKey,key);
     assert.equal(extraPayment.orderKey,started.extra.orderKey);
+    if(repairAccounting) {
+        const {readBook,checkReceipt,checkFinalBook,verifyRefundReplay,exportBook}=require('./repair-accounting.cjs');
+        const extra=started.extra.orderKey;
+        const books=()=>Promise.all([readBook(api,key,mainPayment),readBook(api,extra,extraPayment)]);
+        const paidBooks=await books();
+        checkReceipt(paidBooks[0],mainPayment,200);
+        checkReceipt(paidBooks[1],extraPayment,80);
+        assert.ok(paidBooks.every(book=>book.total===2),'Service income requires acceptance or review');
+        const quantities={'Input.VisitDone':true,'Input.LaborMinutes':30,'Input.PartsUsed':1,'Input.ExtraPartsUsed':1};
+        await submit('report',{...quantities,'Input.Statement':'主单检修与试机完成，申报加项配件一件。'});
+        await open('customer',order('customer'));
+        let replay;
+        const disputed=rentalCase==='disputed';
+        if(!disputed)await submit('accept');
+        else {
+            await submit('dispute',{'Input.Statement':'主单全部验收，加项配件没有交付，要求退回加项实付。'});
+            await shot('06-frozen.png',page.getByText('结算冻结 ¥280.00',{exact:true}));
+            assert.deepEqual(await books(),paidBooks);
+            await fs.writeFile(path.join(out,'frozen-vouchers.json'),JSON.stringify(paidBooks,null,2));
+            await submit('evidence',{'Input.Statement':'确认原报价的上门、人工和原有配件，额外配件未收到。'});
+            await open('merchant',order('merchant'));
+            await submit('evidence',{'Input.Statement':'核对领用记录，额外配件未交付，主单交付完成。'});
+            await open('reviewer',order('reviewer'));
+            await submit('review',{...quantities,'Input.ExtraPartsUsed':0,'Input.Statement':'核对双方凭据，主单全部验收，额外配件未交付。'});
+            for(let i=0;i<50&&(await api('customer',buyer)).extra.refunded!==80;i++)await pause(200);
+            const refunded=await api('customer',buyer);
+            assert.equal(refunded.main.refunded,0);
+            assert.equal(refunded.extra.refunded,80);
+            await open('reviewer',order('reviewer'));
+            await submit('close');
+            const stable=await api('customer',buyer);
+            const posted=await books();
+            replay=await verifyRefundReplay(page.request,env.OW_GATEWAY,extra);
+            assert.deepEqual(await api('customer',buyer),stable);
+            assert.deepEqual(await books(),posted);
+        }
+        const final=await api('customer',buyer);
+        assert.equal(final.state,disputed?'Refunded':'Finished');
+        if(disputed)assert.equal(final.dispute.state,'closed');
+        assert.equal(final.main.refunded,0);
+        assert.equal(final.extra.refunded,disputed?80:0);
+        const [mainBook,extraBook]=await books();
+        checkFinalBook(mainBook,mainPayment,200,0);
+        checkFinalBook(extraBook,extraPayment,80,disputed?80:0,final.extra.refundKey);
+        const funds=await api('merchant',root+'/api/shop/funds/transactions?sourceType=RepairReceipt&channel=Platform');
+        const orderReceipts=[mainPayment,extraPayment].map(payment=>funds.items.find(row=>row.transactionKey===payment.paymentId));
+        assert.deepEqual(orderReceipts.map(row=>[row.sourceId,row.direction,row.amount]),[[key,1,200],[extra,1,80]]);
+        const gatewayPayments=[];
+        for(const [payment,expected] of [[mainPayment,0],[extraPayment,disputed?80:0]]) {
+            const response=await fetch(new URL('/api/payments/'+payment.paymentId,env.OW_GATEWAY));
+            assert.ok(response.ok);
+            const value=await response.json();
+            assert.equal(value.refundedAmount,expected);
+            assert.equal(value.orderKey,payment.orderKey);
+            gatewayPayments.push(value);
+        }
+        await open('customer',order('customer'));
+        await shot('07-accounting-outcome.png');
+        await exportBook(api,platform,tokens.merchant,out,'main',mainBook);
+        await exportBook(api,platform,tokens.merchant,out,'extra',extraBook);
+        await fs.writeFile(path.join(out,'receipt.json'),JSON.stringify({main:key,extra,mainPayment,extraPayment,linked,
+            started,final,replay,gatewayPayments,orderReceipts},null,2));
+        return;
+    }
     await fs.writeFile(path.join(out,'receipt.json'),JSON.stringify({main:key,extra:started.extra.orderKey,mainPayment,extraPayment,linked,started},null,2));
     console.log(scenario,client,key,started.extra.orderKey);
 }
 
 async function run() {
+    if(repairAccounting) {
+        const {chromium}=require(env.ESHOP_TEST_REPAIR_PLAYWRIGHT);
+        const browser=await chromium.launch({executablePath:env.ESHOP_TEST_REPAIR_CHROME,headless:true});
+        try {
+            const context=await browser.newContext({viewport:{width:1120,height:900}});
+            env.OW_SCENARIO='S04';
+            for(const repairCase of ['normal','disputed']) {
+                const page=await context.newPage();
+                try { await journey(page,'web',null,null,repairCase); }
+                finally { await page.close(); }
+            }
+        } finally { await browser.close(); }
+        return;
+    }
     if(ledgerGateway) {
         const {chromium}=require(env.ESHOP_TEST_REPAIR_PLAYWRIGHT);
         const {startRentalGateway}=require('./rental-ledger-gateway.cjs');

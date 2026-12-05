@@ -36,6 +36,11 @@ internal static class ShopSettlement
             SELECT Id FROM dbo.ShopOrder WHERE PlatformShopOrderKey=@PlatformShopOrderKey
                 AND PlatformOrderGroupKey=@PlatformOrderGroupKey AND CurrencyCode=@CurrencyCode FOR UPDATE
             """, push, tx, ct)) ?? throw Conflict("结算订单、订单组或币种不匹配。", "settlement_order_mismatch");
+        if(push.SettledOnUtc is not null && await db.ExecuteScalarAsync<bool>(Cmd("""
+            SELECT EXISTS(SELECT 1 FROM dbo.FundTransaction f JOIN dbo.ShopOrder o ON o.ShopOrderKey=f.SourceId
+                WHERE o.Id=@orderId AND f.SourceType='RepairReceipt')
+            """,new{orderId},tx,ct)))
+            throw Conflict("维修模拟付款已直接入平台钱包，不能再登记结算到账。","repair_mock_receipt_already_funded");
 
         var key = push.SettlementKey;
         await db.ExecuteAsync(Cmd("SELECT pg_advisory_xact_lock(hashtextextended(@lockKey,0))",
