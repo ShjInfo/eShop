@@ -224,7 +224,14 @@ public static class ShopSales
                 throw NotFound("发货明细不属于此订单。");
             RequireUnitNumber(line, unitNumbers.GetValueOrDefault(line.Id));
             if (localTerms.TryGetValue(line.Id, out var terms))
+            {
+                if (terms.Category == "G06Install" && await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                    SELECT EXISTS(SELECT 1 FROM dbo.HostedOrderDispute WHERE OrderId=@orderId
+                        AND (Decision IS NULL OR (ApprovedRefund>0 AND RefundKey IS NULL)))
+                    """, new { orderId }, tx, cancellationToken: ct)))
+                    throw InvalidState("安装争议尚未处理完成，不能登记交付或结转安装费用。");
                 RequireLocalDelivery(line, item.Quantity, terms);
+            }
             else if (line.Specification is not null || line.WeightGrams.HasValue || line.ConsentId.HasValue)
                 throw InvalidState("履约规格不属于本订单明细。");
             if (line.Quantity > item.Quantity - item.Delivered - (excluded.GetValueOrDefault(item.Id)?.Quantity ?? 0))

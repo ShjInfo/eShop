@@ -24,7 +24,7 @@ public sealed partial class ShopOperationsRouteTests
         const string root="/api/hosted-shops/1";
         const string seller=root+"/api/cleaning";
         var accounting=TestContext.TestName==nameof(CleaningS02PostsPackageAndExtraAndRefundsEachPayment);
-        var evidence=accounting?new CleaningAccountingEvidence(this,api,db,gateway,wait):null;
+        var evidence=accounting?new MockOrderAccountingEvidence(this,api,db,gateway,wait):null;
         if(accounting) settings["LocalCommerce:CleaningMockAccountingEnabled"]="true";
         var buyerA=Guid.NewGuid();
         var buyerB=Guid.NewGuid();

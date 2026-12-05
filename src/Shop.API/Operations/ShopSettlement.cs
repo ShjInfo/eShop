@@ -40,12 +40,14 @@ internal static class ShopSettlement
         {
             var mockReceipt=await db.ExecuteScalarAsync<string?>(Cmd("""
                 SELECT f.SourceType FROM dbo.FundTransaction f JOIN dbo.ShopOrder o ON o.ShopOrderKey=f.SourceId
-                WHERE o.Id=@orderId AND f.SourceType IN ('RepairReceipt','CleaningReceipt') LIMIT 1
+                WHERE o.Id=@orderId AND f.SourceType IN ('RepairReceipt','CleaningReceipt','FilterInstallationReceipt') LIMIT 1
                 """,new{orderId},tx,ct));
             if(mockReceipt=="RepairReceipt")
                 throw Conflict("维修模拟付款已直接入平台钱包，不能再登记结算到账。","repair_mock_receipt_already_funded");
             if(mockReceipt=="CleaningReceipt")
                 throw Conflict("保洁模拟付款已直接入平台钱包，不能再登记结算到账。","cleaning_mock_receipt_already_funded");
+            if(mockReceipt=="FilterInstallationReceipt")
+                throw Conflict("滤网安装模拟付款已直接入平台钱包，不能再登记结算到账。","filter_installation_mock_receipt_already_funded");
         }
 
         var key = push.SettlementKey;

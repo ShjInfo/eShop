@@ -247,6 +247,12 @@ public sealed partial class ShopOperationsRouteTests
             }
             if (scenario is "G05" or "G06" or "G07")
             {
+                if(TestContext.TestName==nameof(FilterInstallationG06PostsDeliveryAndRefundsOnlyInstallation))
+                {
+                    settings["LocalCommerce:FilterInstallationMockAccountingEnabled"]="true";
+                    await VerifyFilterInstallationAccountingAsync(api,db,gateway,warehouseId,PayAsync,WaitAsync);
+                    return;
+                }
                 await VerifyLocalPhysicalOrderAsync(scenario,api,db,warehouseId,random,PayAsync,WaitAsync);
                 return;
             }

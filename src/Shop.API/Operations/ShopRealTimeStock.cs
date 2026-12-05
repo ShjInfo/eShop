@@ -105,7 +105,8 @@ internal static class ShopOnlineStock
                     && Uri.TryCreate(config["Payments:Gateway:BaseUrl"],UriKind.Absolute,out var gateway) && gateway.IsLoopback;
                 return Results.Ok(await ApplyAsync(db,input,ct,envelope,
                     isMockSandbox && config.GetValue<bool>("LocalCommerce:RepairMockAccountingEnabled"),
-                    isMockSandbox && config.GetValue<bool>("LocalCommerce:CleaningMockAccountingEnabled")));
+                    isMockSandbox && config.GetValue<bool>("LocalCommerce:CleaningMockAccountingEnabled"),
+                    isMockSandbox && config.GetValue<bool>("LocalCommerce:FilterInstallationMockAccountingEnabled")));
             }
             catch (ShopOperationException error)
             { return Results.Problem(error.Message, statusCode: error.StatusCode, type: error.Type); }
@@ -117,7 +118,8 @@ internal static class ShopOnlineStock
     }
 
     internal static async Task<OnlineStockPaymentResult> ApplyAsync(NpgsqlConnection db, OnlineStockPaymentInput input,
-        CancellationToken ct, PaymentWebhookEnvelope? envelope = null,bool postRepairReceipt=false,bool postCleaningReceipt=false)
+        CancellationToken ct, PaymentWebhookEnvelope? envelope = null,bool postRepairReceipt=false,bool postCleaningReceipt=false,
+        bool postFilterInstallationReceipt=false)
     {
         await using var tx = await db.BeginTransactionAsync(ct);
         ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db, tx, ct));
@@ -185,11 +187,18 @@ internal static class ShopOnlineStock
             if(postRepairReceipt && input.CurrencyCode=="CNY" && await db.ExecuteScalarAsync<bool>(Cmd("""
                 SELECT EXISTS(SELECT 1 FROM dbo.RepairOrder WHERE OrderId=@Id OR ChangeOrderId=@Id)
                 """,order,tx,ct)))
-                await PostMockServiceReceiptAsync(db,tx,input,order.Id,"RepairReceipt","维修",ct);
+                await PostMockOrderReceiptAsync(db,tx,input,order.Id,"RepairReceipt","维修",ct);
             if(postCleaningReceipt && input.CurrencyCode=="CNY" && await db.ExecuteScalarAsync<bool>(Cmd("""
                 SELECT EXISTS(SELECT 1 FROM dbo.CleaningBooking WHERE OrderId=@Id OR ExtraOrderId=@Id)
                 """,order,tx,ct)))
-                await PostMockServiceReceiptAsync(db,tx,input,order.Id,"CleaningReceipt","保洁",ct);
+                await PostMockOrderReceiptAsync(db,tx,input,order.Id,"CleaningReceipt","保洁",ct);
+            if(postFilterInstallationReceipt && input.CurrencyCode=="CNY" && await db.ExecuteScalarAsync<bool>(Cmd("""
+                SELECT EXISTS(SELECT 1 FROM dbo.ShopOrderItem service JOIN dbo.ShopOrderItem part ON part.ShopOrderId=service.ShopOrderId
+                    AND part.ProductId=(service.LocalTermsJson->>'PartProductId')::bigint
+                    WHERE service.ShopOrderId=@Id AND service.LocalTermsJson->>'Category'='G06Install'
+                    AND part.LocalTermsJson->>'Category'='G06Part' AND part.TrackInventorySnapshot AND NOT service.TrackInventorySnapshot)
+                """,order,tx,ct)))
+                await PostMockOrderReceiptAsync(db,tx,input,order.Id,"FilterInstallationReceipt","滤网及安装",ct);
             await ShopPos.EarnOnlinePointsAsync(db, tx, order.Id, input.PaymentKey, input.Amount, ct);
             await db.ExecuteAsync(Cmd("""
                 SELECT dbo.shop_task_payment(@Id,@at)
@@ -215,20 +224,20 @@ internal static class ShopOnlineStock
         }
     }
 
-    private static async Task PostMockServiceReceiptAsync(NpgsqlConnection db,NpgsqlTransaction tx,OnlineStockPaymentInput input,
-        long orderId,string source,string service,CancellationToken ct)
+    private static async Task PostMockOrderReceiptAsync(NpgsqlConnection db,NpgsqlTransaction tx,OnlineStockPaymentInput input,
+        long orderId,string source,string subject,CancellationToken ct)
     {
         var account=await db.ExecuteScalarAsync<long?>(Cmd("""
             SELECT Id FROM dbo.FundAccount WHERE Kind=2 AND IsDefault AND IsActive ORDER BY Id LIMIT 1
             """,null,tx,ct))??throw new ShopOperationException("缺少启用的默认平台钱包。",409,"repair_receipt_account_required");
         var actor=new Guid("c79063ac-458b-49ba-ac96-a624a6bc35fa");
         var occurred=NormalizePaidAt(input);
-        var summary=$"{service}模拟收款";
-        await ShopFunds.PostMockServiceReceiptAsync(db,tx,actor,input.PaymentKey,input.OrderKey,account,input.Amount,occurred,source,summary,ct);
+        var summary=$"{subject}模拟收款";
+        await ShopFunds.PostMockOrderReceiptAsync(db,tx,actor,input.PaymentKey,input.OrderKey,account,input.Amount,occurred,source,summary,ct);
         var auxiliary=FormattableString.Invariant($"order:{orderId}");
         await ShopVouchers.PostBusinessEventAsync(db,tx,actor,source,input.PaymentKey,DateOnly.FromDateTime(occurred),
-            [new("FundWallet:D",input.Amount,AuxiliaryKey:auxiliary,Summary:$"{service}订单模拟收款"),
-             new("CustomerAdvance:C",-input.Amount,AuxiliaryKey:auxiliary,Summary:$"{service}订单预收款")],
+            [new("FundWallet:D",input.Amount,AuxiliaryKey:auxiliary,Summary:$"{subject}订单模拟收款"),
+             new("CustomerAdvance:C",-input.Amount,AuxiliaryKey:auxiliary,Summary:$"{subject}订单预收款")],
             $"{summary} · 订单 {input.OrderKey:D}",ct);
     }
 

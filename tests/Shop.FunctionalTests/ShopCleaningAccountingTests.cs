@@ -10,8 +10,8 @@ namespace Shop.FunctionalTests;
 
 public sealed partial class ShopOperationsRouteTests
 {
-    private sealed class CleaningAccountingEvidence(ShopOperationsRouteTests test,HttpClient api,NpgsqlConnection db,
-        Uri gateway,Func<Func<Task<bool>>,Task> wait)
+    private sealed class MockOrderAccountingEvidence(ShopOperationsRouteTests test,HttpClient api,NpgsqlConnection db,
+        Uri gateway,Func<Func<Task<bool>>,Task> wait,string receiptSource="CleaningReceipt")
     {
         private const string Accounting="/api/hosted-shops/1/api/shop/accounting";
         private readonly string folder=Directory.CreateDirectory(Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS")!).FullName;
@@ -60,12 +60,18 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(refund,payment.GetProperty("refundedAmount").GetDecimal());
             await WriteAsync(label+"-ledger",book.Ledger);
             await WriteAsync(label+"-payment",new{payment,refundKey,replay});
-            foreach(var line in lines.DistinctBy(line=>line.VoucherKey))
+            await SaveVouchersAsync(label,book);
+        }
+
+        internal async Task SaveVouchersAsync(string label,Book book)
+        {
+            foreach(var line in ReadLines(book.Ledger.GetProperty("items")).DistinctBy(line=>line.VoucherKey))
             {
                 var route=$"{Accounting}/vouchers/{line.VoucherKey:D}";
                 var detail=await ReadAsync(route);
                 Assert.AreEqual(1,detail.GetProperty("header").GetProperty("status").GetInt32());
-                var name=$"{label}-{line.Source}";
+                var number=detail.GetProperty("header").GetProperty("voucherNumber").GetString();
+                var name=$"{label}-{line.Source}-{number}";
                 await WriteAsync(name,detail);
                 using var pdf=await test.SendAsync(api,HttpMethod.Get,route+"/print.pdf",Owner);
                 pdf.EnsureSuccessStatusCode();
@@ -86,13 +92,13 @@ public sealed partial class ShopOperationsRouteTests
         internal Task WriteAsync(string name,object data)=>
             File.WriteAllTextAsync(Path.Combine(folder,name+".json"),JsonSerializer.Serialize(data,jsonOptions),test.Ct);
 
-        private async Task<Book> ReadBookAsync(Guid order,decimal paid)
+        internal async Task<Book> ReadBookAsync(Guid order,decimal paid)
         {
             var payment=await db.QuerySingleAsync<Guid>("""
                 SELECT p.PaymentKey FROM dbo.OnlineStockPayment p JOIN dbo.ShopOrder o ON o.Id=p.ShopOrderId
                 WHERE o.ShopOrderKey=@order AND p.Status='Applied'
                 """,new{order});
-            var vouchers=await ReadAsync($"{Accounting}/vouchers?sourceType=CleaningReceipt&keyword={order:D}");
+            var vouchers=await ReadAsync($"{Accounting}/vouchers?sourceType={receiptSource}&keyword={order:D}");
             Assert.AreEqual(1,vouchers.GetProperty("total").GetInt32());
             var header=vouchers.GetProperty("items")[0];
             Assert.AreEqual(payment,header.GetProperty("sourceId").GetGuid());
@@ -102,9 +108,9 @@ public sealed partial class ShopOperationsRouteTests
             var from=header.GetProperty("voucherDate").GetString();
             var to=DateTime.UtcNow.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
             var ledger=await ReadAsync($"{Accounting}/ledger?auxiliary={Uri.EscapeDataString(auxiliary)}&from={from}&to={to}");
-            var receipt=ReadLines(ledger.GetProperty("items")).Where(line=>line.Source=="CleaningReceipt").ToArray();
-            CollectionAssert.AreEqual(new[]{new Entry(key,"CleaningReceipt",payment,"1012",paid,0m),
-                new Entry(key,"CleaningReceipt",payment,"2203",0m,paid)},receipt);
+            var receipt=ReadLines(ledger.GetProperty("items")).Where(line=>line.Source==receiptSource).ToArray();
+            CollectionAssert.AreEqual(new[]{new Entry(key,receiptSource,payment,"1012",paid,0m),
+                new Entry(key,receiptSource,payment,"2203",0m,paid)},receipt);
             return new(payment,ledger);
         }
 
@@ -115,7 +121,9 @@ public sealed partial class ShopOperationsRouteTests
             return await response.Content.ReadFromJsonAsync<JsonElement>(test.Ct);
         }
 
-        private async Task<object> ReplayRefundAsync(Guid order)
+        internal Task<JsonElement> ReadVoucherAsync(Guid key)=>ReadAsync($"{Accounting}/vouchers/{key:D}");
+
+        internal async Task<object> ReplayRefundAsync(Guid order)
         {
             using var channel=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){BaseAddress=gateway};
             var page=await channel.GetStringAsync("/admin",test.Ct);
@@ -142,11 +150,11 @@ public sealed partial class ShopOperationsRouteTests
         private static string FindRefund(string page,Guid order)=>Regex.Matches(page,"<tr>.*?</tr>",RegexOptions.Singleline)
             .Select(row=>row.Value).Single(row=>row.Contains("refund.succeeded") && row.Contains($">{order:D}</a>"));
 
-        private static Entry[] ReadLines(JsonElement rows)=>rows.EnumerateArray().Select(row=>new Entry(
+        internal static Entry[] ReadLines(JsonElement rows)=>rows.EnumerateArray().Select(row=>new Entry(
             row.GetProperty("voucherKey").GetGuid(),row.GetProperty("sourceType").GetString()!,row.GetProperty("sourceId").GetGuid(),
             row.GetProperty("accountCode").GetString()!,row.GetProperty("debit").GetDecimal(),row.GetProperty("credit").GetDecimal())).ToArray();
 
-        private sealed record Book(Guid Payment,JsonElement Ledger);
-        private sealed record Entry(Guid VoucherKey,string Source,Guid SourceId,string Account,decimal Debit,decimal Credit);
+        internal sealed record Book(Guid Payment,JsonElement Ledger);
+        internal sealed record Entry(Guid VoucherKey,string Source,Guid SourceId,string Account,decimal Debit,decimal Credit);
     }
 }

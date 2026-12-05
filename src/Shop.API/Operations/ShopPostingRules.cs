@@ -127,7 +127,13 @@ internal static class ShopPostingRules
                 : new(funding.Account, revenue.Amount, AuxiliaryKey: funding.Auxiliary));
             legs.Add(new("CustomerAdvance:D", appliedAdvance, CustomerId: header.CustomerId, AuxiliaryKey: auxiliary));
         }
-        foreach (var move in await MovesAsync(db, tx, key, [source], ct))
+        var moves = returns ? await MovesAsync(db, tx, key, [source], ct) :
+            await db.QueryAsync<Move>(ShopVouchers.Cmd("""
+                SELECT l.ProductId,d.WarehouseId,-l.CostAmount AS Amount
+                FROM dbo.SalesDeliveryLine l JOIN dbo.SalesDelivery d ON d.Id=l.SalesDeliveryId
+                WHERE d.DeliveryKey=@key AND l.CostAmount<>0 ORDER BY l.Id
+                """, new { key }, tx, ct));
+        foreach (var move in moves)
         {
             var costEvent = source + "Cost";
             legs.Add(new(costEvent + (returns ? ":D" : ":C"), move.Amount, ProductId: move.ProductId, WarehouseId: move.WarehouseId));
