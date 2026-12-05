@@ -81,6 +81,7 @@ async function witnessOnDevices({page, out, origin, bootstrap, scope, contact, t
         const document=template.replace('{EXCERPT-ID}',excerpt.id).replace('{EXCERPT-HASH}',excerpt.digest);
         const file={name:'订单补充协议.txt',mimeType:'text/plain',buffer:Buffer.from(document)};
         await Promise.all([page.goto(contract,{waitUntil:'commit'}),merchant.goto(contract,{waitUntil:'commit'})]);
+        await Promise.all([page,merchant].map(device=>device.locator('[data-witness][data-ready=true]').waitFor()));
         await page.locator('[data-witness-main]').setInputFiles(file);
         const created=await response(page,'/start',()=>action(page,'发起并同意见证').click());
         await proof(scope,excerpt.id,created.id,409);

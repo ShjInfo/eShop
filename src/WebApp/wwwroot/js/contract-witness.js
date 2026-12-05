@@ -127,10 +127,15 @@
     async function run(callback) {
         if (busy) return;
         busy = true;
+        find("start").disabled = find("refresh").disabled = true;
         status.textContent = "";
         try { await callback(); }
         catch (error) { status.textContent = error.message; }
-        finally { busy = false; }
+        finally {
+            busy = false;
+            find("start").disabled = find("refresh").disabled = false;
+            root.dataset.ready = "true";
+        }
     }
 
     find("start").addEventListener("click", () => void run(async () => {

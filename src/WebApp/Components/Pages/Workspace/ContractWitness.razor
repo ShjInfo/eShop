@@ -17,16 +17,16 @@
             <p class="workspace-muted">发起时只提交文件指纹。请先与对方交换并阅读原文件，确认时双方应选择相同的文件名和附件顺序。</p>
             <label>合约正文 <input type="file" data-witness-main /></label>
             <label>附件（最多四份，含正文合计不超过 4 MB） <input type="file" data-witness-files multiple /></label>
-            <button type="button" class="workspace-button" data-witness-start>发起并同意见证</button>
+            <button type="button" class="workspace-button" disabled data-witness-start>发起并同意见证</button>
             <p data-witness-status role="status"></p>
             <h2>见证记录</h2>
-            <button type="button" class="workspace-button" data-witness-refresh>刷新</button>
+            <button type="button" class="workspace-button" disabled data-witness-refresh>刷新</button>
             <div data-witness-list></div>
             <div data-witness-receipt></div>
         </section>
     }
 </div>
-<script src="/js/contract-witness.js?v=2" defer></script>
+<script src="/js/contract-witness.js?v=3" defer></script>
 
 @code {
     [Parameter] public Guid Id { get; set; }
