@@ -10,11 +10,22 @@ namespace Shop.FunctionalTests;
 
 public sealed partial class ShopOperationsRouteTests
 {
+    [TestMethod]
+    public Task CleaningS02PostsPackageAndExtraAndRefundsEachPayment()
+    {
+        if(Environment.GetEnvironmentVariable("ESHOP_TEST_CLEANING_ACCOUNTING")!="1")
+            Assert.Inconclusive("Enable the isolated S02 accounting acceptance fixture.");
+        return VerifyTradeAsync("S02",0);
+    }
+
     private async Task VerifyCleaningOrdersAsync(HttpClient api,NpgsqlConnection db,IConfiguration settings,Uri gateway,
         Random random,CleaningTestClock clock,Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait)
     {
         const string root="/api/hosted-shops/1";
         const string seller=root+"/api/cleaning";
+        var accounting=TestContext.TestName==nameof(CleaningS02PostsPackageAndExtraAndRefundsEachPayment);
+        var evidence=accounting?new CleaningAccountingEvidence(this,api,db,gateway,wait):null;
+        if(accounting) settings["LocalCommerce:CleaningMockAccountingEnabled"]="true";
         var buyerA=Guid.NewGuid();
         var buyerB=Guid.NewGuid();
         var worker=Guid.NewGuid();
@@ -23,6 +34,7 @@ public sealed partial class ShopOperationsRouteTests
         var startsAt=DateTimeOffset.FromUnixTimeSeconds(clock.GetUtcNow().AddMinutes(random.Next(20,61)).ToUnixTimeSeconds());
         var offer=new{offerId=Guid.NewGuid(),name="两小时上门保洁",workScope="厨房、卫生间和客厅清洁",
             addressPrefix="验收市清洁区",worker,startsAt,price=RandomPrice(random,8500,16999),extraPrice=RandomPrice(random,2011,5909)};
+        if(accounting) offer=offer with {price=120.01m,extraPrice=38.50m};
         var address=offer.addressPrefix+$" {random.Next(10,81)} 号";
         var input=new{requestId=Guid.NewGuid(),address,expectedTotal=offer.price};
         settings["LocalCommerce:CleaningEnabled"]="false";
@@ -90,6 +102,8 @@ public sealed partial class ShopOperationsRouteTests
         var report=await Read(HttpMethod.Post,work+"/report",worker,reportInput);
         var reportKey=report.GetProperty("reportKey").GetGuid();
         Assert.AreEqual(150,report.GetProperty("reportedMinutes").GetInt32());
+        if(evidence is not null)
+            await evidence.CheckAdvanceAsync("normal",orderKey,offer.price,confirmedExtra.requestId,offer.extraPrice);
         await Expect(HttpMethod.Post,$"{work}/reports/{reportKey}/accept",outsider,HttpStatusCode.NotFound);
         Assert.AreEqual(150,(await Read(HttpMethod.Post,$"{work}/reports/{reportKey}/accept",buyer)).GetProperty("acceptedMinutes").GetInt32());
         var earned=await db.QuerySingleAsync<CleaningEarned>("""
@@ -102,6 +116,16 @@ public sealed partial class ShopOperationsRouteTests
             """,new{orderKey,extraOrderKey=confirmedExtra.requestId});
         Assert.AreEqual(new CleaningEarned(2,0m,offer.price+offer.extraPrice,0),earned);
         TestContext.WriteLine($"CLEANING_COMPLETE\t{offer.offerId}\t{orderKey}\t{extraKey}\t{confirmedExtra.requestId}\t{reportKey}\t{offer.price:F2}\t{offer.extraPrice:F2}\t150");
+
+        if(evidence is not null)
+        {
+            await evidence.SaveFinalAsync("normal-package",orderKey,offer.price,offer.price);
+            await evidence.SaveFinalAsync("normal-addon",confirmedExtra.requestId,offer.extraPrice,offer.extraPrice);
+            await evidence.WriteAsync("normal-orders",new{order,extraOrder,report,acceptedMinutes=150});
+            await VerifySplitRefund(startsAt.AddMinutes(240));
+            await evidence.VerifyCountsAsync();
+            return;
+        }
 
         var shortOffer=offer with {offerId=Guid.NewGuid(),startsAt=startsAt.AddMinutes(240),price=RandomPrice(random,7501,14991)};
         await Read(HttpMethod.Post,seller,Owner,shortOffer);
@@ -150,11 +174,11 @@ public sealed partial class ShopOperationsRouteTests
             """,new{refundKey});
         Assert.AreEqual(new CleaningRefundLedger(shortOffer.price,remainder,remainder,0m,earnings,ledger.FundTransactionId,6),ledger);
         TestContext.WriteLine($"CLEANING_SHORT\t{shortOffer.offerId}\t{shortKey}\t{shortReportKey}\t{dispute.GetProperty("id").GetGuid()}\t{refundKey}\t{ledger.FundTransactionId}\t{reported}\t{acceptedMinutes}\t{ledger.Paid:F2}\t{earnings:F2}\t{remainder:F2}");
-        await VerifySplitRefund();
+        await VerifySplitRefund(shortOffer.startsAt.AddMinutes(240));
 
-        async Task VerifySplitRefund()
+        async Task VerifySplitRefund(DateTimeOffset splitStart)
         {
-            var split=offer with {offerId=Guid.NewGuid(),startsAt=shortOffer.startsAt.AddMinutes(240)};
+            var split=offer with {offerId=Guid.NewGuid(),startsAt=splitStart};
             await Read(HttpMethod.Post,seller,Owner,split);
             var packageKey=Guid.NewGuid();
             var splitOrder=await Read(HttpMethod.Post,$"{root}/commerce/cleaning/{split.offerId}/checkout",buyer,input with{requestId=packageKey});
@@ -168,7 +192,7 @@ public sealed partial class ShopOperationsRouteTests
             var addon=await Read(HttpMethod.Post,splitWork+"/extra-checkout",buyer,
                 new{requestId=addonKey,extraKey=quoteKey,expectedTotal=split.extraPrice});
             await pay(addon,addonKey);
-            var actual=random.Next(84,114);
+            var actual=accounting?95:random.Next(84,114);
             clock.Set(split.startsAt.AddMinutes(actual));
             var recorded=await Read(HttpMethod.Post,splitWork+"/report",worker,new{note="套餐未完成，另购三十分钟未履行"});
             var recordedKey=recorded.GetProperty("reportKey").GetGuid();
@@ -177,10 +201,17 @@ public sealed partial class ShopOperationsRouteTests
             var adminCase=$"{root}/api/order-dispute-review/{packageKey}";
             var settlement=$"{root}/api/cleaning-refunds/{packageKey}";
             var opened=await Read(HttpMethod.Post,buyerCase,buyer,new{reason="套餐缩水，且已付的加项未执行"});
+            var verdict=new{acceptedMinutes=actual,reason="套餐按实结算，已付加项全部退回"};
+            if(evidence is not null)
+            {
+                await Expect(HttpMethod.Post,settlement,Owner,HttpStatusCode.Forbidden,verdict);
+                await Expect(HttpMethod.Post,settlement,Admin,HttpStatusCode.Conflict,verdict);
+                await Expect(HttpMethod.Post,$"{splitWork}/reports/{recordedKey}/accept",buyer,HttpStatusCode.Conflict);
+                await evidence.CheckAdvanceAsync("disputed",packageKey,split.price,addonKey,split.extraPrice);
+            }
             await Read(HttpMethod.Post,buyerCase+"/evidence",buyer,new{requestId=Guid.NewGuid(),statement=$"实际仅完成 {actual} 分钟"});
             await Read(HttpMethod.Post,$"{root}/api/order-disputes/{packageKey}/evidence",Owner,
                 new{requestId=Guid.NewGuid(),statement="只确认该套餐实作，加项未开始"});
-            var verdict=new{acceptedMinutes=actual,reason="套餐按实结算，已付加项全部退回"};
             settings["Payments:Gateway:BaseUrl"]=FreeLoopbackUri().AbsoluteUri;
             var combined=await Read(HttpMethod.Post,settlement,Admin,verdict);
             var refunds=combined.GetProperty("refunds").EnumerateArray().ToArray();
@@ -233,6 +264,12 @@ public sealed partial class ShopOperationsRouteTests
             {
                 await VerifyGatewayRefundAsync(gateway,row.PaymentKey,row.OrderKey,row.Amount);
                 TestContext.WriteLine($"CLEANING_SPLIT\t{packageKey}\t{recordedKey}\t{opened.GetProperty("id").GetGuid()}\t{row.OrderKey}\t{row.PaymentKey}\t{row.RefundKey}\t{row.FundTransactionId}\t{actual}\t{row.Paid:F2}\t{row.Earned:F2}\t{row.Amount:F2}");
+            }
+            if(evidence is not null)
+            {
+                await evidence.SaveFinalAsync("disputed-package",packageKey,packageRow.Paid,packageRow.Earned,packageRow.RefundKey);
+                await evidence.SaveFinalAsync("disputed-addon",addonKey,addonRow.Paid,addonRow.Earned,addonRow.RefundKey);
+                await evidence.WriteAsync("disputed-orders",new{splitOrder,addon,recorded,opened,verdict,combined,packageRow,addonRow});
             }
         }
 

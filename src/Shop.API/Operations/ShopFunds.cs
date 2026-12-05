@@ -15,7 +15,7 @@ internal static class ShopFunds
         (t.Direction=2 AND t.BalanceAfter<0) Overdrawn,t.ReversesTransactionId
         """;
     private static readonly string[] Sources =
-        ["ManualReceipt", "ManualPayment", "PurchasePayment", "Refund", "Settlement", "PosSale", "PosRefund", "Opening", "Adjustment", "RepairReceipt"];
+        ["ManualReceipt", "ManualPayment", "PurchasePayment", "Refund", "Settlement", "PosSale", "PosRefund", "Opening", "Adjustment", "RepairReceipt", "CleaningReceipt"];
 
     internal static Task<IEnumerable<ShopFundAccount>> AccountsAsync(NpgsqlConnection db, CancellationToken ct) =>
         db.QueryAsync<ShopFundAccount>(Command("SELECT " + AccountColumns + " FROM dbo.FundAccount ORDER BY Id", null, null, ct));
@@ -89,7 +89,8 @@ internal static class ShopFunds
                AND (@channel IS NULL OR CASE COALESCE(
                    (SELECT original.SourceType FROM dbo.FundTransaction original WHERE original.Id=t.ReversesTransactionId),t.SourceType)
                    WHEN 'PosSale' THEN 'InStore' WHEN 'PosRefund' THEN 'InStore'
-                   WHEN 'Settlement' THEN 'Platform' WHEN 'Refund' THEN 'Platform' WHEN 'RepairReceipt' THEN 'Platform' END=@channel)
+                   WHEN 'Settlement' THEN 'Platform' WHEN 'Refund' THEN 'Platform' WHEN 'RepairReceipt' THEN 'Platform'
+                   WHEN 'CleaningReceipt' THEN 'Platform' END=@channel)
             """;
         var args = new { accountId, from, to, sourceType, channel, pageSize, offset = (long)pageIndex * pageSize };
         var count = await db.ExecuteScalarAsync<long>(Command("SELECT count(*)" + filter, args, tx, ct));
@@ -195,9 +196,9 @@ internal static class ShopFunds
         PostAsync(db, tx, actor, null,
             new Posting(refundKey, accountId, 2, amount, "Refund", refundKey, occurredOnUtc, null, null), ct);
 
-    internal static Task<ShopFundTransaction> PostRepairReceiptAsync(NpgsqlConnection db,NpgsqlTransaction tx,
-        Guid actor,Guid payment,Guid order,long accountId,decimal amount,DateTime occurred,CancellationToken ct) =>
-        PostAsync(db,tx,actor,null,new Posting(payment,accountId,1,amount,"RepairReceipt",order,occurred,"维修模拟收款",null),ct);
+    internal static Task<ShopFundTransaction> PostMockServiceReceiptAsync(NpgsqlConnection db,NpgsqlTransaction tx,
+        Guid actor,Guid payment,Guid order,long accountId,decimal amount,DateTime occurred,string source,string summary,CancellationToken ct) =>
+        PostAsync(db,tx,actor,null,new Posting(payment,accountId,1,amount,source,order,occurred,summary,null),ct);
 
     internal static Task<ShopFundTransaction> PostPosAsync(NpgsqlConnection db, NpgsqlTransaction tx,
         Guid actor, Guid key, long accountId, decimal amount, bool refund, CancellationToken ct,bool simulated=false) =>
