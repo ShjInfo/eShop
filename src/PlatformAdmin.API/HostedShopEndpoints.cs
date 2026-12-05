@@ -23,7 +23,10 @@ public static class HostedShopEndpoints
         {
             var runtime=context.RequestServices.GetRequiredService<HostedShopRuntime>();
             var catalog=await runtime.OpenAsync(id,ct);
-            await using var db=await new ShopOperationsRepository(catalog.ConnectionString).OpenAsync(ct);
+            // Discovering a role must not start schema migrations on an authenticated page load.
+            await using var db = new NpgsqlConnection(catalog.ConnectionString);
+            await db.OpenAsync(ct);
+            if (await ShopStaffAuthorization.IsOwnerAsync(db, actor, ct)) return "Owner";
             return await ShopStaffAuthorization.GetRoleAsync(db,actor,ct,exposeCashier:true);
         }
         catch(Exception error) when(error is NpgsqlException or InvalidDataException or ShopRegistrationException)
