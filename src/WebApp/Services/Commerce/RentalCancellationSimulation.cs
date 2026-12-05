@@ -41,7 +41,7 @@ internal sealed partial class RentalSimulationStore
 
     internal static OrderWitnessScope? OrderWitnessScopeFor(RentalSimulationOrder order)=>
         order is {Stage:RentalSimulationStage.InReview,ReturnedWithIssue:true,
-            SandboxPayment:{AlipayTest:true,PaidAt:not null},ReturnChecklist:{} checklist,
+            SandboxPayment:{PaymentId:not null,PaidAt:not null},ReturnChecklist:{} checklist,
             Participants:{PlatformWitnessRequired:true,CaptainDistrictId:not null}}
             &&order.Agreement.DepositCents>15000
                 ?new("rental-return",order.ShopId,order.Key,checklist.Id):null;

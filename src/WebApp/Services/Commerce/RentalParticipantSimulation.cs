@@ -270,7 +270,7 @@ internal sealed partial class RentalSimulationStore
     {
         RequireReason(reason);
         return Move(order,RentalSimulationStage.InReview,Receipt(order,"争议受理并冻结押金",reason,
-            actor:actor,checklist:checklist.Id));
+            order.Agreement.DepositCents,actor:actor,checklist:checklist.Id));
     }
 
     private static RentalSimulationOrder Decide(RentalSimulationOrder order,string actor,RentalChecklist checklist,string reason,bool approveRepair)

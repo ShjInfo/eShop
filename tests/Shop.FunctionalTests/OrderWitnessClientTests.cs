@@ -20,7 +20,8 @@ public sealed partial class ShopOperationsRouteTests
         Uri gateway,Dictionary<string,RepairBrowserActor> actors,IConfiguration settings)
     {
         settings["LocalCommerce:RepairOrderWitnessEnabled"]="true";
-        var deviceTest=Environment.GetEnvironmentVariable("ESHOP_ORDER_WITNESS_REAL_DEVICES")=="1";
+        var ledger=Environment.GetEnvironmentVariable("ESHOP_TEST_RENTAL_LEDGER")=="1";
+        var deviceTest=ledger||Environment.GetEnvironmentVariable("ESHOP_ORDER_WITNESS_REAL_DEVICES")=="1";
         var contact=Guid.NewGuid();
         var buyer=actors["customer"].Person;
         await using(var platform=new NpgsqlConnection(platformConnection))
@@ -46,6 +47,19 @@ public sealed partial class ShopOperationsRouteTests
             ["OW_MERCHANT_TOKEN"]=actors["merchant"].Token,["OW_MERCHANT_PERSON"]=actors["merchant"].Person.ToString("D"),
             ["OW_OTHER_TOKEN"]=actors["other"].Token
         };
+        if(ledger)
+        {
+            inputs["REPAIR_FIXTURE_RENTAL_GATEWAY"]=FreeLoopbackUri().AbsoluteUri;
+            inputs["REPAIR_FIXTURE_RENTAL_KEY"]=Guid.NewGuid().ToString("N");
+            inputs["ESHOP_ORDER_WITNESS_REAL_DEVICES"]="1";
+            var ledgerArtifacts=await RunCommerceBrowserAsync(api,actors,"order-witness-live.cjs",inputs);
+            foreach(var (name,cents) in new[]{("normal",50000),("disputed",35000)})
+            {
+                using var receipt=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(ledgerArtifacts,"S25","web",name,"receipt.json"),Ct));
+                Assert.AreEqual(cents,receipt.RootElement.GetProperty("sandboxRefund").GetProperty("amountCents").GetInt32());
+            }
+            return;
+        }
         var clients=(Environment.GetEnvironmentVariable("ESHOP_ORDER_WITNESS_CLIENTS")??"web,windows,android").Split(',');
         if(deviceTest)
         {

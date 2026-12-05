@@ -229,7 +229,7 @@
                 @ParticipantButton(RentalParticipantAction.UseOrderWitness,"关联本单双方见证")
             </form>
         }
-        @if(actor is {} negotiator&&current.SandboxPayment?.AlipayTest==true
+        @if(actor is {} negotiator&&(current.SandboxPayment?.AlipayTest==true||current.Cancellation?.PlatformProof is not null)
             &&(RentalSimulationStore.CanNegotiate(current)&&negotiator.Role!=RentalRole.Reviewer
                ||current.Cancellation is {AgreementId:not null}
                ||current.Cancellation is not null&&negotiator.Role!=RentalRole.Reviewer))

@@ -4,6 +4,7 @@ using eShop.WebApp.Services.Workspace;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Antiforgery;
+using Npgsql;
 
 internal static class RentalWitnessFixture
 {
@@ -11,6 +12,7 @@ internal static class RentalWitnessFixture
     private static readonly Guid District = Guid.NewGuid();
     private static readonly Guid Captain = Guid.NewGuid();
     private static bool OrderWitness => Environment.GetEnvironmentVariable("REPAIR_FIXTURE_ORDER_WITNESS")=="1";
+    private static string? LedgerGateway => Environment.GetEnvironmentVariable("REPAIR_FIXTURE_RENTAL_GATEWAY");
     private static string Subject(string role) => OrderWitness
         ?Environment.GetEnvironmentVariable("REPAIR_FIXTURE_PERSON_"+role)!:role;
     private static string AccessToken(string role) => OrderWitness
@@ -30,7 +32,10 @@ internal static class RentalWitnessFixture
             ["ServiceAgreementPreview:RentalAccounts:CaptainDistrictId"] = District.ToString("D"),
             ["ServiceAgreementPreview:RentalAccounts:PlatformWitnessRequired"] = OrderWitness ? "true" : "false",
             ["ServiceAgreementPreview:RentalSandbox:ShopKey"] = Guid.NewGuid().ToString("D"),
-            ["ServiceAgreementPreview:RentalSandbox:TestReplyProfile"] = "AlipayBalance",
+            ["ServiceAgreementPreview:RentalSandbox:TestReplyProfile"] = LedgerGateway is null?"AlipayBalance":null,
+            ["ServiceAgreementPreview:RentalSandbox:Gateway"] = LedgerGateway,
+            ["ServiceAgreementPreview:RentalSandbox:CallbackSecret"] = Environment.GetEnvironmentVariable("REPAIR_FIXTURE_RENTAL_KEY"),
+            ["ServiceAgreementPreview:RentalSandbox:LedgerEnabled"] = LedgerGateway is null?"false":"true",
             ["ServiceAgreementPreview:RentalSandbox:ConnectionString"] = Environment.GetEnvironmentVariable("REPAIR_FIXTURE_RENTAL_DB"),
             ["ServiceAgreementPreview:RentalSandbox:KeyDirectory"] = Path.Combine(root, "keys"),
             ["ServiceAgreementPreview:RentalSandbox:KeyBackupDirectory"] = Path.Combine(root, "backup")
@@ -57,6 +62,21 @@ internal static class RentalWitnessFixture
         app.MapGet("/fixture/rental-orders/{id:guid}", async (Guid id, HttpContext http) =>
             Authorized(http) ? Results.Json(await store.GetParticipantOrderAsync(id, new(Subject("customer"), RentalRole.Customer),
                 http.RequestAborted)) : Results.NotFound());
+        if(LedgerGateway is not null)
+            app.MapGet("/fixture/rental-ledger/{id:guid}",async (Guid id,HttpContext http)=>
+            {
+                if(!Authorized(http))return Results.NotFound();
+                await using var db=new NpgsqlConnection(Environment.GetEnvironmentVariable("REPAIR_FIXTURE_RENTAL_DB"));
+                await db.OpenAsync(http.RequestAborted);
+                await using var query=new NpgsqlCommand("""
+                    SELECT jsonb_build_object('version',o.version,'entries',coalesce((
+                        SELECT jsonb_agg(to_jsonb(l) ORDER BY l.recorded_at,l.kind) FROM rental_order_ledger l WHERE l.order_id=o.id
+                    ),'[]'::jsonb))::text FROM rental_sandbox_order o WHERE o.id=$1
+                    """,db);
+                query.Parameters.AddWithValue(id);
+                return await query.ExecuteScalarAsync(http.RequestAborted) is string document
+                    ? Results.Content(document,"application/json"):Results.NotFound();
+            });
         if(OrderWitness)
             app.MapGet("/fixture/order-witness-token",(HttpContext http,IAntiforgery antiforgery)=>
                 Authorized(http)?Results.Ok(new{token=antiforgery.GetAndStoreTokens(http).RequestToken}):Results.NotFound())

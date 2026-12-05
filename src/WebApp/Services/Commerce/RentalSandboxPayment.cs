@@ -39,7 +39,7 @@ internal sealed record RentalSandboxOptions(Uri? Gateway,Guid ShopKey,string? Ca
         if(pg.Host!="127.0.0.1"||pg.Database?.StartsWith("eshop_rental_",StringComparison.Ordinal)!=true)return null;
         var protection=new DurableAttachmentProtection("eShop.RentalEvidence.v1",config["KeyDirectory"],
             config["KeyBackupDirectory"],config["CertificateThumbprint"],environment,config["PreviousCertificateThumbprints"]);
-        return new(gateway,shopKey,secret,new(pg.ConnectionString,protection),alipayTest);
+        return new(gateway,shopKey,secret,new(pg.ConnectionString,protection,config.GetValue<bool>("LedgerEnabled")),alipayTest);
     }
 }
 

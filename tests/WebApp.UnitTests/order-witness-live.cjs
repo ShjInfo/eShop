@@ -10,6 +10,7 @@ const platform = new URL(env.OW_PLATFORM);
 const contact = env.OW_CONTACT;
 const bootstrap = env.REPAIR_FIXTURE_BOOTSTRAP;
 const realDevices = env.ESHOP_ORDER_WITNESS_REAL_DEVICES==='1';
+const ledgerGateway = env.REPAIR_FIXTURE_RENTAL_GATEWAY;
 const headers = { 'X-Rental-Fixture': bootstrap };
 const tokens = {customer:env.OW_CUSTOMER_TOKEN,merchant:env.OW_MERCHANT_TOKEN,other:env.OW_OTHER_TOKEN};
 const sha = data => crypto.createHash('sha256').update(data).digest('hex').toUpperCase();
@@ -37,10 +38,10 @@ async function fixture(url, method = 'GET') {
     return response.json();
 }
 
-async function journey(page, client, output, native) {
+async function journey(page, client, output, native, rentalCase) {
     page.on('dialog', dialog=>dialog.accept());
     const scenario=env.OW_SCENARIO;
-    const out=path.join(env.ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS,scenario,client);
+    const out=path.join(env.ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS,scenario,client,rentalCase||'');
     await fs.mkdir(out,{recursive:true});
     let role, url;
     async function open(who,route) {
@@ -167,6 +168,12 @@ async function journey(page, client, output, native) {
             url=orderPath;
         } else await open('customer',orderPath);
         await submit('Pay');
+        let funding;
+        if(ledgerGateway) {
+            const {completeRentalPayment}=require('./rental-ledger-gateway.cjs');
+            funding=await completeRentalPayment(page.request,ledgerGateway,seed.key,read);
+            await open('customer',orderPath);
+        }
         await open('merchant',orderPath);
         await submit('OpenHandover');
         await submit('UploadEvidence',{},'商家交接');
@@ -175,10 +182,18 @@ async function journey(page, client, output, native) {
         await submit('ConfirmChecklist');
         await open('merchant',orderPath);
         await submit('ConfirmChecklist');
-        await submit('OpenIssueReturn');
+        await submit(rentalCase==='normal'?'OpenReturn':'OpenIssueReturn');
         await submit('UploadEvidence',{},'商家归还');
         await open('customer',orderPath);
         await submit('UploadEvidence',{},'客户归还');
+        if(rentalCase==='normal') {
+            await submit('ConfirmChecklist');
+            assert.equal((await read()).sandboxRefund,null);
+            await open('merchant',orderPath);
+            await submit('ConfirmChecklist');
+            await completeLedgerRental(50000);
+            return;
+        }
         await submit('RaiseDispute',{Reason:'对押金扣减有异议，申请团长复核。'});
         await open('merchant',orderPath);
         await submit('UploadRepairEvidence',{},'维修费120元');
@@ -186,6 +201,14 @@ async function journey(page, client, output, native) {
         const held=await read();
         assert.equal(held.stage,4);
         assert.equal(held.sandboxRefund,null);
+        if(ledgerGateway) {
+            const frozen=await fixture('/fixture/rental-ledger/'+seed.key);
+            assert.deepEqual(frozen.entries.map(row=>row.kind).sort(),['deposit_frozen','deposit_received','rent_received']);
+            assert.equal(frozen.entries.find(row=>row.kind==='deposit_frozen').amount_cents,50000);
+            const payment=await page.request.get(new URL('/api/payments/'+funding.paymentId,ledgerGateway).href);
+            assert.equal((await payment.json()).refundedAmount,0);
+            await fs.writeFile(path.join(out,'ledger-frozen.json'),JSON.stringify(frozen,null,2));
+        }
         await open('reviewer',orderPath);
         const preflight=await page.request.get(new URL('/fixture/order-witness-token',origin).href,{headers});
         const {token}=await preflight.json();
@@ -200,9 +223,18 @@ async function journey(page, client, output, native) {
         const pending=await read();
         assert.equal(pending.stage,4);
         assert.equal(pending.sandboxRefund,null);
+        if(ledgerGateway) {
+            const pendingLedger=await fixture('/fixture/rental-ledger/'+seed.key);
+            assert.deepEqual(pendingLedger.entries.map(row=>row.kind).sort(),['deposit_frozen','deposit_received','rent_received','witness_confirmed']);
+            await fs.writeFile(path.join(out,'ledger-witnessed.json'),JSON.stringify(pendingLedger,null,2));
+        }
         await shot('02-both-witnessed.png',page.getByText('归还争议退款补充协议').first());
         await open('reviewer',orderPath);
         await submit('ResolveWitnessedReturn',{Reason:'本辖区团长核对归还凭据、见证及双方签署版本，确认按约退回。'});
+        if(ledgerGateway) {
+            await completeLedgerRental(35000);
+            return;
+        }
         await submit('RetrySandbox');
         await submit('RetrySandbox');
         await open('customer',orderPath);
@@ -214,6 +246,17 @@ async function journey(page, client, output, native) {
         await fs.writeFile(path.join(out,'receipt.json'),JSON.stringify(settled,null,2));
         console.log(scenario,client,seed.number,settled.sandboxRefund.refundId);
         return;
+
+        async function completeLedgerRental(cents) {
+            const {reconcileRentalLedger}=require('./rental-ledger-gateway.cjs');
+            const evidence=await reconcileRentalLedger(page.request,ledgerGateway,seed.key,read,
+                ()=>fixture('/fixture/rental-ledger/'+seed.key),funding,cents,rentalCase==='disputed');
+            await open('customer',orderPath);
+            await shot('03-original-refund.png',page.getByText('押金已原路退回').first());
+            await fs.writeFile(path.join(out,'receipt.json'),JSON.stringify(evidence.order,null,2));
+            await fs.writeFile(path.join(out,'reconciliation.json'),JSON.stringify(evidence,null,2));
+            console.log('S25',rentalCase,seed.number,evidence.order.sandboxRefund.refundId);
+        }
     }
     const quote=env['OW_QUOTE_'+client.toUpperCase()];
     const repair='/demo/appliance-repair/transaction';
@@ -286,6 +329,25 @@ async function journey(page, client, output, native) {
 }
 
 async function run() {
+    if(ledgerGateway) {
+        const {chromium}=require(env.ESHOP_TEST_REPAIR_PLAYWRIGHT);
+        const {startRentalGateway}=require('./rental-ledger-gateway.cjs');
+        const stop=await startRentalGateway(ledgerGateway,origin);
+        let browser;
+        try {
+            browser=await chromium.launch({executablePath:env.ESHOP_TEST_REPAIR_CHROME,headless:true});
+            env.OW_SCENARIO='S25';
+            for(const rentalCase of ['normal','disputed']) {
+                const page=await browser.newPage({viewport:{width:1120,height:900}});
+                try { await journey(page,'web',null,null,rentalCase); }
+                finally { await page.close(); }
+            }
+        } finally {
+            if(browser)await browser.close();
+            stop();
+        }
+        return;
+    }
     if(env.ESHOP_ORDER_WITNESS_NATIVE==='1') {
         const client=env.ESHOP_ORDER_WITNESS_CLIENTS;
         assert.ok(['windows','android'].includes(client));
