@@ -1,0 +1,99 @@
+@page "/demo/listing-trial/S22/{Draft:guid}/recording"
+@attribute [Authorize]
+@layout Layout.ServiceAgreementPreviewLayout
+@inject IWebHostEnvironment Environment
+@inject IConfiguration Configuration
+@inject WebStoreClient Store
+@inject IHttpContextAccessor Http
+
+<PageTitle>录音转写</PageTitle>
+<main class="workspace-page store-body" style="max-width:56rem;margin:0 auto;padding:1rem">
+    <h1>@(plan?.Title ?? "录音转写")</h1>
+    @if ((problem ?? Notice) is { } notice) { <p role="alert">@notice</p> }
+    @if (plan is not null && problem is null)
+    {
+        <p><a href="@($"/demo/listing-trial/S22/{Draft:D}?detail=true")">返回商品详情</a></p>
+        @if (state is not { } current)
+        {
+            <section class="workspace-panel">
+                <h2>上传录音</h2>
+                <p>@TranscriptIntake.FormatHint</p>
+                <p>¥@plan.MinuteRate.ToString("F2")／分钟，约定分 @plan.Batches 批交付。上传并授权后核对本单实际报价。</p>
+                <form method="post" enctype="multipart/form-data" action="@Action("upload")">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="request" value="@Guid.NewGuid()" />
+                    <p><label>WAV 文件 <input type="file" name="recording" accept=".wav,audio/wav" required /></label></p>
+                    <p><label>转写要求 <textarea name="scope" maxlength="500" required></textarea></label></p>
+                    <p><label>授权有效期 <select name="hours"><option value="24">24 小时</option><option value="72">3 天</option><option value="168">7 天</option></select></label></p>
+                    <p><label><input type="checkbox" name="consent" value="yes" required /> @TranscriptIntake.ConsentLabel</label></p>
+                    <button class="workspace-button primary" type="submit">上传录音并授权</button>
+                </form>
+            </section>
+        }
+        else
+        {
+            <section class="workspace-panel">
+                <h2>本单报价</h2>
+                <p>录音时长 <output id="transcript-intake-seconds">@current.AudioSeconds</output> 秒</p>
+                <p>授权截止 @current.AccessUntil.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm")（北京时间）</p>
+                <p>需求编号 <output id="transcript-intake-request">@current.RequestKey</output></p>
+                @if (current.OrderKey is { } placed)
+                {
+                    <a class="workspace-button primary" href="@WebStoreDisplay.OrderUrl(shop,placed)">查看订单和付款</a>
+                }
+                else if (current.Expired) { <p>原录音授权已到期。请重新提交录音需求。</p> }
+                else if(current.QuoteKey is { } quote)
+                {
+                    @foreach(var batch in current.Batches)
+                    {
+                        <p>@batch.Terms · @batch.Seconds 秒 · ¥@batch.Amount.ToString("F2")</p>
+                    }
+                    <p id="transcript-intake-total">应付 ¥@current.Total?.ToString("F2")</p>
+                    @if (current.Approved) { <p>报价已确认，创建订单后另行付款。</p> }
+                    <form method="post" action="@Action(current.Approved?"checkout":"approve")">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="request" value="@current.RequestKey" />
+                        <input type="hidden" name="quote" value="@quote" />
+                        <input type="hidden" name="order" value="@Guid.NewGuid()" />
+                        <input type="hidden" name="total" value="@current.Total?.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                        <button class="workspace-button primary" type="submit">@(current.Approved?"创建待付款订单":"确认本单报价")</button>
+                    </form>
+                }
+                else
+                {
+                    <p>录音已授权，等待本店转写人员出具分批报价。</p>
+                    <a class="workspace-button" href="@WebTranscriptIntake.Url(Draft,current.RequestKey)">刷新报价</a>
+                }
+            </section>
+        }
+    }
+</main>
+
+@code {
+    [Parameter] public Guid Draft { get; set; }
+    [SupplyParameterFromQuery] public Guid? Request { get; set; }
+    [SupplyParameterFromQuery] public string? Notice { get; set; }
+    private int shop;
+    private TranscriptIntakePlan? plan;
+    private TranscriptIntakeState? state;
+    private string? problem;
+    private string Action(string name)=>$"{WebTranscriptIntake.Url(Draft)}/{name}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        shop=Configuration.GetValue<int>("ServiceAgreementPreview:SampleServiceShopId");
+        if(Http.HttpContext is { Response.HasStarted:false } http) http.Response.Headers.CacheControl="private, no-store";
+        if(!Environment.IsDevelopment() || shop<=0)
+        {
+            problem="当前环境未开放录音试单。";
+            return;
+        }
+        try
+        {
+            plan=await Store.TranscriptPlanAsync(shop,Draft);
+            state=Request is { } key?await Store.TranscriptIntakeAsync(shop,Draft,key):null;
+        }
+        catch(WebWorkspaceException error){problem=error.Message;}
+        catch(HttpRequestException){problem="暂时无法读取录音需求。";}
+    }
+}

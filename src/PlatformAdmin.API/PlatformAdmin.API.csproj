@@ -172,4 +172,5 @@
   <ItemGroup><Compile Include="../Shared/ChatContracts.cs" Link="Contracts/ChatContracts.cs" /><EmbeddedResource Include="Chat.Schema.sql" /><PackageReference Include="Tesseract" /></ItemGroup>
   <ItemGroup><Content Include="OcrData/*.traineddata;OcrData/LICENSE;OcrData/README.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /><EmbeddedResource Include="AiRules/chat-address.rules.json" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="PlatformAdmin.UnitTests" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/TranscriptIntakeContracts.cs" Link="TranscriptIntakeContracts.cs" /></ItemGroup>
 </Project>

@@ -18,4 +18,5 @@
     <EmbeddedResource Include="../../src/WebApp/wwwroot/images/demo-pet-grooming.jpg" LogicalName="BoardingFixtures.Return.jpg" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
+  <ItemGroup><Compile Include="../../src/Shared/TranscriptIntakeContracts.cs" Link="TranscriptIntakeContracts.cs" /></ItemGroup>
 </Project>

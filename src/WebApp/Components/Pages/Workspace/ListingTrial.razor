@@ -35,7 +35,11 @@
                 <p>预约到店 · @appointment.ToOffset(TimeSpan.FromHours(8)).ToString("MM-dd HH:mm")</p>
             }
             <p class="trial-terms">@item.Terms</p>
-            @if (order is { } placed)
+            @if (Category=="S22" && item.QuoteKey is null)
+            {
+                <a class="workspace-button primary" href="@WebTranscriptIntake.Url(DraftKey)">提交录音并获取报价</a>
+            }
+            else if (order is { } placed)
             {
                 <p>订单号 <output id="trial-order">@placed.RequestId</output></p>
                 @if (HasQuantity)
@@ -91,7 +95,7 @@
     private string QuoteApprovalLabel => Category == "S21" ? "确认报价并授权照护" : "确认本单报价";
     private string DirectCheckoutLabel => Category switch { "S29"=>"确认洗护下单","S32"=>"确认档期并下单",_=>"确认自取下单" };
     private string? message;
-    private string PriceUnit=>Category switch{"G08"=>"／盘","G09"=>"／套","G10"=>"／碗","G11"=>"／份","S29"=>"／件","S32"=>"／次基础洗护",_=>"本单报价"};
+    private string PriceUnit=>Category switch{"G08"=>"／盘","G09"=>"／套","G10"=>"／碗","G11"=>"／份","S22" when Quote is null=>"／分钟","S29"=>"／件","S32"=>"／次基础洗护",_=>"本单报价"};
     private bool HasQuantity=>Category is "G08" or "S29";
     private string QuantityUnit=>Category=="S29"?"件":"盘";
     private int MaxQuantity=>Category=="S29"?offer?.MaxQuantity??1:20;

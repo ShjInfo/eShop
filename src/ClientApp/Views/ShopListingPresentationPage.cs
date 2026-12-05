@@ -91,6 +91,10 @@ internal sealed class ShopListingPresentationPage : ContentPageBase
         var prices = ListingDraftPreview.Prices(template, saved);
         foreach (var price in detail ? prices : prices.Take(1))
             panel.Children.Add(BusinessPageTypography.Body(ListingDraftPreview.FieldText(price, saved)));
+#if DEBUG
+        if(detail && template.Code=="S22")
+            panel.Children.Add(Action("提交录音并获取报价",_=>Navigation.PushAsync(new TranscriptIntakePage(shop,shopId,saved.DraftKey))));
+#endif
         if (detail)
             foreach (var field in ListingDraftPreview.Details(template, saved))
                 panel.Children.Add(BusinessPageTypography.Body(ListingDraftPreview.FieldText(field, saved)));

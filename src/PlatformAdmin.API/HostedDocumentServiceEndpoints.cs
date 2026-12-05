@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using eShop.StoreCommerce;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace eShop.PlatformAdmin.API;
@@ -7,6 +8,23 @@ internal static class HostedDocumentServiceEndpoints
 {
     internal static void MapHostedDocumentServices(this RouteGroupBuilder routes,RouteGroupBuilder hosted)
     {
+        var intake=Group(routes,"/commerce/listing-trials/S22/{draftKey:guid}/recording");
+        intake.MapGet("",async(Guid draftKey,HttpContext c,CancellationToken ct)=>
+            HostedOccasionEndpoints.SampleAllowed(c,"S22",draftKey) && Person(c) is not null
+                ? Results.Ok(await Shop(c).ReadTranscriptIntakePlanAsync(draftKey,ct)):Results.NotFound());
+        intake.MapGet("/{requestKey:guid}",async(Guid draftKey,Guid requestKey,HttpContext c,CancellationToken ct)=>
+        {
+            c.Response.Headers.CacheControl="private, no-store";
+            return HostedOccasionEndpoints.SampleAllowed(c,"S22",draftKey) && Person(c) is { } buyer
+                ? Results.Ok(await Shop(c).ReadTranscriptIntakeAsync(draftKey,requestKey,buyer,Now(c),ct)):Results.NotFound();
+        });
+        intake.MapPost("",async(Guid draftKey,TranscriptUpload input,HttpContext c,IDataProtectionProvider protection,CancellationToken ct)=>
+        {
+            if(!HostedOccasionEndpoints.SampleAllowed(c,"S22",draftKey) || Person(c) is not { } buyer) return Results.NotFound();
+            var worker=c.RequestServices.GetRequiredService<IConfiguration>().GetValue<Guid?>("LocalCommerce:TranscriptAssignee");
+            return Results.Ok(await Shop(c).UploadTranscriptAsync(draftKey,buyer,worker,input,Now(c),protection,ct));
+        }).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(4_000_000));
+
         var requests=Group(routes,"/commerce/document-requests");
         requests.MapPost("",async(DocumentRequestInput input,HttpContext c,IDataProtectionProvider protection,CancellationToken ct)=>
         {

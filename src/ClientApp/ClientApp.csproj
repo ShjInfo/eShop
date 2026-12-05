@@ -543,4 +543,5 @@
   </ItemGroup>
   <ItemGroup><Compile Include="../Shared/NearbyRadius.cs" Link="NearbyRadius.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/ChatContracts.cs" Link="Models/ChatContracts.cs" /><Compile Include="../Shared/ContactDiscoveryContracts.cs" Link="Models/ContactDiscoveryContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/TranscriptIntakeContracts.cs" Link="TranscriptIntakeContracts.cs" /></ItemGroup>
 </Project>

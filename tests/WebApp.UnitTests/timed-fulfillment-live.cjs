@@ -106,6 +106,75 @@ async function run() {
 
         async function act(page, action) { await apply(page, action, timed.line); }
         async function walkAfterSale() {
+            if(timed.transcriptPurchase) {
+                const trial=new URL(`/demo/listing-trial/S22/${timed.draftKey}?detail=true`,process.env.REPAIR_FIXTURE_WEB).href;
+                await buyer.goto(trial);
+                await buyer.getByRole('link',{name:'提交录音并获取报价'}).click();
+                const upload=buyer.getByRole('button',{name:'上传录音并授权'});
+                const submitAudio=async buffer=>{
+                    await buyer.locator('input[name="recording"]').setInputFiles({name:'synthetic.wav',mimeType:'audio/wav',buffer});
+                    await buyer.locator('textarea[name="scope"]').fill(timed.scope);
+                    await buyer.locator('input[name="consent"]').check();
+                    await Promise.all([buyer.waitForNavigation(),upload.click()]);
+                };
+                const wave=Buffer.alloc(1000044,128);
+                wave.write('RIFF',0); wave.writeUInt32LE(wave.length-8,4); wave.write('WAVEfmt ',8);
+                wave.writeUInt32LE(16,16); wave.writeUInt16LE(1,20); wave.writeUInt16LE(1,22);
+                wave.writeUInt32LE(8000,24); wave.writeUInt32LE(8000,28);
+                wave.writeUInt16LE(1,32); wave.writeUInt16LE(8,34); wave.write('data',36); wave.writeUInt32LE(1000000,40);
+                const bad=Buffer.from(wave); bad.writeUInt16LE(16,34);
+                await submitAudio(bad);
+                await buyer.getByRole('alert').filter({hasText:'8 kHz'}).waitFor();
+                await shot(buyer,'01-format-rejected.png');
+                await submitAudio(wave);
+                assert.equal(await buyer.locator('#transcript-intake-seconds').innerText(),'125');
+                await repeat(async()=>await buyer.getByRole('button',{name:'确认本单报价'}).count()>0);
+                assert.equal(await buyer.locator('#transcript-intake-total').innerText(),'应付 ¥26.04');
+                await shot(buyer,'02-quote.png');
+                const approve=buyer.getByRole('button',{name:'确认本单报价'});
+                await Promise.all([buyer.waitForNavigation(),approve.click()]);
+                await shot(buyer,'03-approved.png');
+                const checkout=buyer.getByRole('button',{name:'创建待付款订单'});
+                await Promise.all([buyer.waitForNavigation(),checkout.click()]);
+                assert.match(await buyer.locator('.store-order-heading').innerText(),/待付款/);
+                const orderUrl=buyer.url();
+                await shot(buyer,'04-awaiting-payment.png');
+                let cashier=buyer.getByRole('link',{name:'前往本单收银台'});
+                if(!await cashier.count()){
+                    const resume=buyer.getByRole('button',{name:'重新获取收银台'});
+                    await Promise.all([buyer.waitForNavigation(),resume.click()]);
+                    cashier=buyer.getByRole('link',{name:'前往本单收银台'});
+                }
+                const [popup]=await Promise.all([buyer.waitForEvent('popup'),cashier.click()]);
+                await popup.waitForLoadState();
+                assert.equal(new URL(popup.url()).origin,new URL(timed.gateway).origin);
+                await popup.getByRole('button',{name:'Success'}).waitFor();
+                await shot(popup,'05-mock-cashier.png');
+                await popup.close();
+                await setTime(timed.paidSignal);
+                await buyer.goto(orderUrl);
+                await buyer.getByRole('link',{name:'订单售后'}).click();
+                await repeat(async()=>await buyer.locator('#transcript-source-status').count() &&
+                    (await buyer.locator('#transcript-source-status').innerText()).includes('在线副本已清理') &&
+                    await buyer.locator('#after-sale-refund').count()>0);
+                assert.equal(await buyer.locator('#after-sale-refund').innerText(),'¥21.87');
+                assert.equal(await buyer.locator('#transcript-source-duration').innerText(),'成交时长 125 秒');
+                await shot(buyer,'06-refund-and-expiry.png');
+                const [delivery]=await Promise.all([buyer.waitForEvent('popup'),
+                    buyer.getByRole('link',{name:'查看已验收转写稿'}).click()]);
+                assert.match(await delivery.locator('body').innerText(),/00:00–00:20/);
+                await shot(delivery,'07-retained-transcript.png');
+                return;
+
+                async function repeat(check) {
+                    for(let attempt=0;attempt<100;attempt++){
+                        await buyer.reload();
+                        if(await check()) return;
+                        await new Promise(resolve=>setTimeout(resolve,500));
+                    }
+                    throw new Error('录音报价或退款状态未更新');
+                }
+            }
             if(timed.transcriptExpiryView) {
                 await buyer.goto(new URL(`/user/orders/1/${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href);
                 await buyer.getByRole('link',{name:'订单售后'}).click();
@@ -667,7 +736,7 @@ async function run() {
             await page.locator('#fulfillment-status').waitFor();
         }
         async function session(role) {
-            const context = await browser.newContext({ viewport: { width: 1080, height: 900 }, reducedMotion: timed.maintenanceMonths || timed.transcriptExpiryView ? 'reduce' : 'no-preference' });
+            const context = await browser.newContext({ viewport: { width: 1080, height: 900 }, reducedMotion: timed.maintenanceMonths || timed.transcriptExpiryView || timed.transcriptPurchase ? 'reduce' : 'no-preference' });
             const response = await context.request.post(new URL('/fixture/session', process.env.REPAIR_FIXTURE_WEB).href,
                 { data: { role, key: process.env.REPAIR_FIXTURE_BOOTSTRAP } });
             assert.equal(response.status(), 204);

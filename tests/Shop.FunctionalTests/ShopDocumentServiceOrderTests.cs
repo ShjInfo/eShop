@@ -26,9 +26,13 @@ public sealed partial class ShopOperationsRouteTests
     public Task TranscriptS22MeasuresSecondsRefundsLockedShareAndPurgesExpiredSource()=>
         VerifyTradeAsync("S22",0,transcriptSpecialty:true);
 
+    [TestMethod]
+    public Task TranscriptS22UploadAndPayOnThreePlatforms() =>
+        VerifyTradeAsync("S22",0,fulfillmentUi:true,afterSaleScreens:true,transcriptSpecialty:true,transcriptClients:true);
+
     private async Task VerifyDocumentServiceOrdersAsync(string category,HttpClient api,NpgsqlConnection db,IConfiguration settings,Uri gateway,
         Random random,CleaningTestClock clock,Func<JsonElement,Guid,Task> pay,Func<Func<Task<bool>>,Task> wait,
-        Dictionary<string,RepairBrowserActor>? actors=null,string? afterSaleClockKey=null,bool transcriptSpecialty=false)
+        Dictionary<string,RepairBrowserActor>? actors=null,string? afterSaleClockKey=null,bool transcriptSpecialty=false,bool transcriptClients=false)
     {
         const string root="/api/hosted-shops/1";
         const string templates=root+"/api/listing-templates";
@@ -63,10 +67,11 @@ public sealed partial class ShopOperationsRouteTests
         {
             Assert.IsFalse(string.IsNullOrWhiteSpace(artifacts));
             var now=clock.GetUtcNow();
-            foreach(var platform in new[]{"web","windows","android"})
+            var chosen=Environment.GetEnvironmentVariable("ESHOP_TEST_S22_ACCEPTANCE_PLATFORM");
+            foreach(var platform in new[]{"web","windows","android"}.Where(platform=>chosen is null || !transcriptClients || platform==chosen))
             {
                 clock.Set(now);
-                await Verify(platform,partial:true,12.50m,25m);
+                await Verify(platform,partial:true,12.50m,transcriptClients?21.87m:25m);
             }
             return;
         }
@@ -177,13 +182,43 @@ public sealed partial class ShopOperationsRouteTests
                 fractionalRequest=Guid.NewGuid();
                 var fractional=await Read(HttpMethod.Post,root+"/commerce/document-requests",buyer,request with
                 {
-                    requestKey=fractionalRequest.Value,accessUntil=request.accessUntil.AddMinutes(1),
+                    requestKey=fractionalRequest.Value,accessUntil=transcriptClients?now.AddHours(25):request.accessUntil.AddMinutes(1),
                     source=request.source with{text=SyntheticTranscriptAudio(2,5,trimSamples:4000)}
                 });
                 Assert.AreEqual(125,fractional.GetProperty("audioSeconds").GetInt32());
                 Assert.AreEqual(JsonValueKind.Null,fractional.GetProperty("audioMinutes").ValueKind);
             }
-            var source=await Read(HttpMethod.Post,root+"/commerce/document-requests",buyer,request);
+            Task? clientFlow=null;
+            var paidSignal=now.AddSeconds(1);
+            var intakePath=TranscriptIntake.Path(1,draftKey.GetValueOrDefault());
+            JsonElement source;
+            if(transcriptClients)
+            {
+                settings["LocalCommerce:TranscriptAssignee"]=worker.ToString("D");
+                var marker=$"三端 S22 录音 {Guid.NewGuid():N}";
+                var output=Path.Combine(artifacts!,variant,"recording-and-refund");
+                clientFlow=RunTimedFulfillmentScreensAsync(api,actors!,category,variant,requestKey,output,new
+                {
+                    transcriptPurchase=true,clockKey=afterSaleClockKey,draftKey,scope=marker,paidSignal,gateway=gateway.AbsoluteUri
+                });
+                await WaitForClientAsync(async()=>
+                {
+                    requestKey=await db.ExecuteScalarAsync<Guid>("""
+                        SELECT RequestKey FROM dbo.DocumentServiceRequest WHERE Buyer=@buyer AND DraftKey=@draftKey
+                            AND starts_with(Scope,@marker)
+                        """,new{buyer,draftKey,marker});
+                    return requestKey!=Guid.Empty;
+                });
+                requestPath=$"{root}/commerce/document-requests/{requestKey:D}";
+                var intake=await Read(HttpMethod.Get,$"{intakePath}/{requestKey:D}",buyer);
+                request=request with{requestKey=requestKey,accessUntil=intake.GetProperty("accessUntil").GetDateTimeOffset()};
+                Assert.AreEqual(125,intake.GetProperty("audioSeconds").GetInt32());
+                await Expect(HttpMethod.Get,$"{intakePath}/{requestKey:D}",outsider,HttpStatusCode.NotFound);
+                var material=await Read(HttpMethod.Get,requestPath+"/source",buyer);
+                source=JsonSerializer.SerializeToElement(new{audioSeconds=125,sourceKey=material.GetProperty("key").GetGuid(),
+                    sourceDigest=material.GetProperty("digest").GetString(),audioMinutes=(int?)null});
+            }
+            else source=await Read(HttpMethod.Post,root+"/commerce/document-requests",buyer,request);
             if(byCharacter) Assert.AreEqual(units,source.GetProperty("characterCount").GetInt32());
             if(transcript)
             {
@@ -270,7 +305,7 @@ public sealed partial class ShopOperationsRouteTests
                     offer with{quoteKey=Guid.NewGuid(),lines=new[]{lines[0] with{pricing="ByMinute",units=1},lines[1] with{pricing="ByMinute",units=2}}});
             await Expect(HttpMethod.Get,quotePath,Owner,HttpStatusCode.NotFound);
             var checkout=new{requestId=orderKey,expectedTotal=total};
-            await Expect(HttpMethod.Post,quotePath+"/checkout",buyer,HttpStatusCode.Conflict,checkout);
+            if(!transcriptClients) await Expect(HttpMethod.Post,quotePath+"/checkout",buyer,HttpStatusCode.Conflict,checkout);
             if(partial && !transcript) await Expect(HttpMethod.Post,$"{root}/commerce/document-quotes/{firstKey}/approve",buyer,
                 HttpStatusCode.Conflict,new{expectedTotal=total+1});
             await Expect(HttpMethod.Post,quotePath+"/approve",worker,HttpStatusCode.NotFound,new{expectedTotal=total});
@@ -286,6 +321,17 @@ public sealed partial class ShopOperationsRouteTests
             }
             else await FulfillAsync();
 
+            async Task WaitForClientAsync(Func<Task<bool>> condition)
+            {
+                var until=DateTimeOffset.UtcNow.AddMinutes(4);
+                while(!await condition())
+                {
+                    if(clientFlow!.IsCompleted) await clientFlow;
+                    Assert.IsTrue(!clientFlow.IsCompleted && DateTimeOffset.UtcNow<until,"等待客户端上传、报价确认或打开收银台超时。");
+                    await Task.Delay(200,Ct);
+                }
+            }
+
             async Task FulfillAsync()
             {
                 JsonElement ordered;
@@ -297,6 +343,23 @@ public sealed partial class ShopOperationsRouteTests
                     Assert.AreEqual(draftKey,placed.GetProperty("draftKey").GetGuid());
                     Assert.AreEqual(total,placed.GetProperty("total").GetDecimal());
                     orderKey=placed.GetProperty("orderKey").GetGuid();
+                    checkout=new{requestId=orderKey,expectedTotal=total};
+                    approved=await Read(HttpMethod.Get,quotePath,buyer);
+                    ordered=await Read(HttpMethod.Post,$"{root}/commerce/payment/{orderKey:D}",buyer);
+                }
+                else if(transcriptClients)
+                {
+                    await WaitForClientAsync(async()=>
+                    {
+                        orderKey=await db.ExecuteScalarAsync<Guid>("""
+                            SELECT o.ShopOrderKey FROM dbo.DocumentServiceOrder d JOIN dbo.ShopOrder o ON o.Id=d.OrderId
+                            WHERE d.QuoteKey=@quoteKey
+                            """,new{quoteKey});
+                        return orderKey!=Guid.Empty;
+                    });
+                    Assert.AreEqual(0m,await db.ExecuteScalarAsync<decimal>(
+                        "SELECT ConfirmedPaidAmount FROM dbo.ShopOrder WHERE ShopOrderKey=@orderKey",new{orderKey}));
+                    await WaitForClientAsync(()=>Task.FromResult(clock.GetUtcNow()>=paidSignal));
                     checkout=new{requestId=orderKey,expectedTotal=total};
                     approved=await Read(HttpMethod.Get,quotePath,buyer);
                     ordered=await Read(HttpMethod.Post,$"{root}/commerce/payment/{orderKey:D}",buyer);
@@ -339,7 +402,7 @@ public sealed partial class ShopOperationsRouteTests
                         new{deliveryKey});
                     Assert.IsFalse(Encoding.UTF8.GetString(encryptedNote).Contains(revision.note,StringComparison.Ordinal));
                     await Expect(HttpMethod.Post,$"{primary}/deliveries/{deliveryKey}/accept",buyer,HttpStatusCode.Conflict);
-                    var revised=await Read(HttpMethod.Post,primary+"/deliver",worker,firstDelivery with{text=transcript?"00:00–01:00 第二版，已补齐时间点。":"隔离测试译稿第二版，已补全第一节。"});
+                    var revised=await Read(HttpMethod.Post,primary+"/deliver",worker,firstDelivery with{text=transcriptSpecialty?"00:00–00:20 第二版，已补齐时间点。":transcript?"00:00–01:00 第二版，已补齐时间点。":"隔离测试译稿第二版，已补全第一节。"});
                     var oldKey=deliveryKey;
                     deliveryKey=revised.GetProperty("deliveryKey").GetGuid();
                     acceptedDigest=revised.GetProperty("digest").GetString();
@@ -389,7 +452,7 @@ public sealed partial class ShopOperationsRouteTests
 
                 await Expect(HttpMethod.Post,orderPath+"/settle",buyer,HttpStatusCode.Conflict);
                 await Expect(HttpMethod.Post,secondary+"/deliver",worker,HttpStatusCode.BadRequest,new{format="oral",text="电话口头说明已完成"});
-                if(afterSaleClockKey is not null)
+                if(afterSaleClockKey is not null && !transcriptClients)
                 {
                     var originalPayment=await db.QuerySingleAsync<Guid>("""
                         SELECT p.PaymentKey FROM dbo.OnlineStockPayment p JOIN dbo.ShopOrder o ON o.Id=p.ShopOrderId
@@ -561,10 +624,11 @@ public sealed partial class ShopOperationsRouteTests
                         var afterCleanup=afterSale.GetProperty("transcriptSource");
                         Assert.AreEqual(expiry,afterCleanup.GetProperty("purgedAt").GetDateTimeOffset());
                         Assert.AreEqual(JsonValueKind.Null,(await Read(HttpMethod.Get,adminCase+"/workspace",Admin)).GetProperty("transcriptSource").ValueKind);
-                        if(actors is not null && artifacts is not null)
+                        if(clientFlow is not null) await clientFlow;
+                        else if(actors is not null && artifacts is not null)
                             await RunTimedFulfillmentScreensAsync(api,actors,"S22","web",orderKey,Path.Combine(artifacts,"web"),
                                 new{transcriptExpiryView=true});
-                        await SaveTranscriptEvidence("S22-seconds-expiry",new
+                        await SaveTranscriptEvidence(transcriptClients?variant+"-seconds-expiry":"S22-seconds-expiry",new
                         {
                             draftKey,requestKey,sourceKey,sourceDigest,format="audio/wav",audioSeconds=125,minuteRate=primaryPrice,
                             quoteKey,orderKey,retainedSeconds=20,missingSeconds=105,allocations,frozen,refunds,receipt,caseId,

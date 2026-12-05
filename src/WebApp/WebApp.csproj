@@ -73,4 +73,5 @@
     <Compile Include="../ClientApp/Services/Shops/InventoryOpeningGuide.cs" Link="Help/InventoryOpeningGuide.cs" />
   </ItemGroup>
   <ItemGroup><Compile Include="../Shared/ChatContracts.cs" Link="Contracts/ChatContracts.cs" /><Compile Include="../Shared/ContactInvitationPage.cs" Link="Contracts/ContactInvitationPage.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/TranscriptIntakeContracts.cs" Link="TranscriptIntakeContracts.cs" /></ItemGroup>
 </Project>

@@ -198,6 +198,8 @@
                         @if (line.AppointmentRecord is { } appointment) { <p>@appointment</p> }
                         @if (line.LaundryHandoff is { } intake) { <p data-after-sale-laundry-handoff="@line.Key" style="white-space:pre-line">@intake.Record</p> }
                         @if (line.AcceptanceRecord is { } acceptance) { <p data-after-sale-acceptance="@line.Key">@acceptance</p> }
+                        @if (item.Category=="S22" && side==OrderAfterSaleRole.Buyer && line.Accepted && line.ProofKey is { } version)
+                        { <a href="@($"/user/transcripts/{Shop}/{Order:D}/{line.Key:D}/{version:D}")" target="_blank" rel="noopener">查看已验收转写稿</a> }
                     </div>
                 }
             </section>

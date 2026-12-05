@@ -79,7 +79,7 @@ public sealed partial class ShopOperationsRouteTests
     private Task VerifyTradeAsync(string scenario,int unitsPerPackage,bool applianceRepair=false,bool repairBrowser=false,
         bool housingBrowser=false,bool inspectionBrowser=false,bool sampleRefundSupplement=false,string? cleaningUnit=null,bool listingTrial=false,
         bool shortPickup=false,bool wrongHandoff=false,bool gardenDispute=false,bool fulfillmentUi=false,bool boardingNativePhotos=false,
-        bool afterSaleScreens=false,bool transcriptSpecialty=false,bool gardenTermination=false,bool maintenanceRenewal=false) => WithShopsAsync(async fixture =>
+        bool afterSaleScreens=false,bool transcriptSpecialty=false,bool gardenTermination=false,bool maintenanceRenewal=false,bool transcriptClients=false) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
         var hotDish = scenario == "G08";
@@ -163,7 +163,7 @@ public sealed partial class ShopOperationsRouteTests
                 if(fulfillmentUi && scenario is not ("G08" or "G09" or "G10" or "G11" or "S19" or "S21" or "S22" or "S24" or "S26" or "S27" or "S29" or "S30" or "S31" or "S32")) await VerifyFulfillmentScreensAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,afterSaleScreens ? fulfillmentClockKey : null);
                 else if(scenario=="S20") await VerifyDelegationOrdersAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
                 else if(scenario=="S21") await VerifyCareVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,fulfillmentClockKey,afterSaleScreens);
-                else if(scenario=="S22") await VerifyDocumentServiceOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync,actors,fulfillmentClockKey,transcriptSpecialty);
+                else if(scenario=="S22") await VerifyDocumentServiceOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync,actors,fulfillmentClockKey,transcriptSpecialty,transcriptClients);
                 else if(scenario=="S23") await VerifyStoreInspectionAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
                 else if(scenario=="S24") await VerifyGardenVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,gardenDispute,fulfillmentClockKey,gardenTermination);
                 else if(scenario=="S26") await VerifyMonthlyMaintenanceAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,fulfillmentClockKey,maintenanceRenewal);

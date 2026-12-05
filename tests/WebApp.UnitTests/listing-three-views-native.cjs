@@ -71,10 +71,17 @@ async function run() {
         if (selected.has('android')) {
         await fs.mkdir(android, { recursive: true });
         const port = 'tcp:' + endpoint.port;
+        const cashierOrigin=cases.find(item=>item.fulfillment?.timed?.transcriptPurchase)?.fulfillment.timed.gateway;
+        const cashierPort=cashierOrigin ? 'tcp:'+new URL(cashierOrigin).port : null;
         runAdb(['install', '-r', process.env.ESHOP_TEST_LISTING_ANDROID_APK]);
         runAdb(['shell', 'pm', 'clear', packageId]);
         runAdb(['reverse', port, port]);
+        let cashierForwarded=false;
         try {
+            if(cashierPort){
+                runAdb(['reverse',cashierPort,cashierPort]);
+                cashierForwarded=true;
+            }
             runAdb(['shell', `run-as ${packageId} sh -c 'mkdir -p files && cat > files/listing-fixture.txt'`], { input: fixtureData('android') });
             const activity = runAdb(['shell', 'cmd', 'package', 'resolve-activity', '--brief',
                 '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', packageId]).split(/\r?\n/).at(-1);
@@ -113,6 +120,7 @@ async function run() {
                 assert.equal(extracted.status, 0, extracted.stderr?.toString());
             }
             runAdb(['reverse', '--remove', port]);
+            if(cashierForwarded) runAdb(['reverse','--remove',cashierPort]);
             runAdb(['shell', 'am', 'force-stop', packageId]);
             runAdb(['shell', 'pm', 'clear', packageId]);
         }
@@ -133,7 +141,9 @@ async function run() {
                 }
                 const termination = item.fulfillment?.timed?.gardenTermination === true;
                 const maintenance = item.fulfillment?.timed?.maintenanceMonths === true;
-                const shots = maintenance ? ['00-order-entry.png','01-prior-fault.png','02-renewal-approved.png','03-renewal-unpaid.png',
+                const purchase = item.fulfillment?.timed?.transcriptPurchase === true;
+                const shots = purchase ? ['01-format-rejected.png','02-quote.png','03-approved.png','04-awaiting-payment.png',
+                    '05-mock-cashier.png','06-refund-and-expiry.png','07-retained-transcript.png'] : maintenance ? ['00-order-entry.png','01-prior-fault.png','02-renewal-approved.png','03-renewal-unpaid.png',
                     '04-prior-refund.png','05-merchant-response.png','06-response-and-overdue.png'] : termination ? ['00-order-entry.png','01-merchant-proposal.png','02-customer-confirmation.png','03-refund.png']
                     : item.fulfillment?.timed?.afterSale && ['G08','G09','G10','G11','S19','S20','S22','S23','S24','S26','S28','S29','S30','S31','S32'].includes(item.code) ? ['04-missing.png'] : item.fulfillment
                     ? (item.fulfillment.timed ? ['01-customer.png','02-worker.png','03-accept.png','04-missing.png']

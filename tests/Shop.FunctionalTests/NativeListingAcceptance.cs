@@ -81,12 +81,109 @@ internal static class NativeListingAcceptance
         }
         else
         {
-            if (code == "S21") await WalkCareAsync(timed);
+            if (timed["transcriptPurchase"]?.GetValue<bool>()==true) await WalkTranscriptPurchaseAsync(timed);
+            else if (code == "S21") await WalkCareAsync(timed);
             else if (code == "S27") await WalkBoardingAsync(timed);
             if (timed["afterSale"]?.GetValue<bool>() == true) await WalkAfterSaleAsync(timed);
         }
         await File.WriteAllTextAsync(Path.Combine(evidence, "receipts.tsv"), $"{code}\t{normal:D}\t{missing:D}\n");
         await File.WriteAllTextAsync(Path.Combine(evidence, "done.txt"), "PASS");
+
+        async Task WalkTranscriptPurchaseAsync(JsonNode caseData)
+        {
+            var draft=caseData["draftKey"]!.GetValue<Guid>();
+            var identity=new IdentityMockService();
+            await identity.SignInAsync();
+            var shop=new ShopRegistrationService(buyer,new SettingsService(),identity);
+            var intake=new TranscriptIntakePage(shop,1,draft);
+            var wav=TestWave();
+            var invalid=(byte[])wav.Clone();
+            invalid[34]=16;
+            var selection=invalid;
+            intake.FixtureFilePicker=_=>Task.FromResult<(string Name,byte[] Bytes)?>(("synthetic.wav",selection));
+            intake.FixtureCashier=async uri=>
+            {
+                var expected=new Uri(caseData["gateway"]!.GetValue<string>());
+                if(!uri.IsLoopback || uri.Authority!=expected.Authority || !uri.AbsolutePath.StartsWith("/pay/",StringComparison.Ordinal))
+                    throw new InvalidOperationException("收银台链接未指向本次隔离支付。");
+                using var testCashier=new HttpClient(new SocketsHttpHandler {UseProxy=false});
+                var html=await testCashier.GetStringAsync(uri);
+                if(!html.Contains("value=\"success\"",StringComparison.Ordinal))
+                    throw new InvalidOperationException("模拟收银台未等待客户确认付款。");
+                await AdvanceAsync(caseData,caseData["paidSignal"]!);
+                return true;
+            };
+            await navigation.PushAsync(intake);
+            await WaitAsync(()=>!intake.Busy && Elements(intake).OfType<Button>().Any(item=>item.AutomationId=="transcript-pick"),"上传入口未加载。");
+            await Click(intake,"transcript-pick");
+            Elements(intake).OfType<Editor>().Single(item=>item.AutomationId=="transcript-scope").Text=caseData["scope"]!.GetValue<string>();
+            Elements(intake).OfType<CheckBox>().Single(item=>item.AutomationId=="transcript-consent").IsChecked=true;
+            await Click(intake,"transcript-upload",expectError:true);
+            if(intake.Failure?.Contains("8 kHz",StringComparison.Ordinal)!=true)
+                throw new InvalidOperationException("伪装为 WAV 的不支持编码未显示后端拦截。");
+            await SaveScreenAsync(Path.Combine(folder,"01-format-rejected.png"),500);
+            selection=wav;
+            await Click(intake,"transcript-pick");
+            await Click(intake,"transcript-upload");
+            if(intake.Current?.AudioSeconds!=125) throw new InvalidOperationException("测量时长应为 125 秒。");
+            for(var i=0;i<100 && intake.Current?.QuoteKey is null;i++)
+            {
+                await Task.Delay(500);
+                await Click(intake,"transcript-refresh");
+            }
+            if(intake.Current is not { Total:26.04m, Approved:false })
+                throw new InvalidOperationException("分批报价未显示 26.04 元。");
+            await SaveScreenAsync(Path.Combine(folder,"02-quote.png"),500);
+            await Click(intake,"transcript-approve");
+            if(intake.Current is not { Approved:true, OrderKey:null }) throw new InvalidOperationException("确认报价不应发起付款。");
+            await SaveScreenAsync(Path.Combine(folder,"03-approved.png"),500);
+            await Click(intake,"transcript-checkout");
+            if(intake.Current?.OrderKey is null) throw new InvalidOperationException("未创建待付款订单。");
+            await SaveScreenAsync(Path.Combine(folder,"04-awaiting-payment.png"),500);
+            await Click(intake,"transcript-cashier");
+            await SaveScreenAsync(Path.Combine(folder,"05-mock-cashier.png"),500);
+            ((IButton)Elements(intake).OfType<Button>().Single(item=>item.AutomationId=="transcript-after-sale")).Clicked();
+            await WaitAsync(()=>navigation.CurrentPage is OrderAfterSalePage page && !page.Busy && page.Current is not null,"订单售后未加载。");
+            var result=(OrderAfterSalePage)navigation.CurrentPage;
+            for(var i=0;i<100 && (result.Current?.RefundedAt is null || result.Current?.TranscriptSource?.PurgedAt is null);i++)
+            {
+                await Task.Delay(500);
+                await Click(result,"after-sale-refresh");
+            }
+            if(result.Current is not { Paid:26.04m,ApprovedRefund:21.87m,RefundedAt:not null,TranscriptSource:{ Seconds:125,PurgedAt:not null } })
+                throw new InvalidOperationException("原录音已清理与原路退款未同时显示。");
+            var status=Elements(result).OfType<Label>().Single(item=>item.AutomationId=="transcript-source-status");
+            await ((ScrollView)result.Content).ScrollToAsync(status,ScrollToPosition.Center,false);
+            await SaveScreenAsync(Path.Combine(folder,"06-refund-and-expiry.png"),500);
+            var retained=result.Current.Lines.Single(line=>line.Accepted);
+            ((IButton)Elements(result).OfType<Button>().Single(item=>item.AutomationId==$"transcript-delivery-{retained.Key:D}")).Clicked();
+            await WaitAsync(()=>navigation.CurrentPage?.Title=="已验收转写稿" || result.Failure is not null,"转写稿未加载。");
+            if (result.Failure is { } error) throw new InvalidOperationException(error);
+            var text=Elements(navigation.CurrentPage).OfType<Label>().Single(item=>item.AutomationId=="transcript-delivery-text").Text;
+            if(!text.Contains("00:00–00:20",StringComparison.Ordinal)) throw new InvalidOperationException("已验收首批转写稿未读取。");
+            await SaveScreenAsync(Path.Combine(folder,"07-retained-transcript.png"),500);
+
+            static async Task Click(ContentPage page,string id,bool expectError=false)
+            {
+                ((IButton)Elements(page).OfType<Button>().Single(item=>item.AutomationId==id)).Clicked();
+                await WaitAsync(()=>page is TranscriptIntakePage inputPage ? !inputPage.Busy : !((OrderAfterSalePage)page).Busy,"录音操作未完成。");
+                var problem=page is TranscriptIntakePage upload ? upload.Failure : ((OrderAfterSalePage)page).Failure;
+                if(problem is not null && !expectError) throw new InvalidOperationException(problem);
+            }
+
+            static byte[] TestWave()
+            {
+                using var stream=new MemoryStream();
+                using var writer=new BinaryWriter(stream);
+                writer.Write("RIFF"u8); writer.Write(1000036); writer.Write("WAVEfmt "u8); writer.Write(16);
+                writer.Write((short)1); writer.Write((short)1); writer.Write(8000); writer.Write(8000);
+                writer.Write((short)1); writer.Write((short)8); writer.Write("data"u8); writer.Write(1000000);
+                var samples=new byte[1000000];
+                Array.Fill(samples,(byte)128);
+                writer.Write(samples);
+                return stream.ToArray();
+            }
+        }
 
         async Task WalkCareAsync(JsonNode caseData)
         {
@@ -1467,6 +1564,10 @@ internal static class NativeListingAcceptance
                     || documentSettlement
                     || path.StartsWith(root+"occasion-orders/",StringComparison.Ordinal)
                     || path.StartsWith(root+"occasion-quotes/",StringComparison.Ordinal)
+                    || path.StartsWith(root+"document-quotes/",StringComparison.Ordinal)
+                    || path.StartsWith(root+"document-orders/",StringComparison.Ordinal) && path.Contains("/deliveries/",StringComparison.Ordinal)
+                    || path.StartsWith(root+"listing-trials/S22/",StringComparison.Ordinal) && path.Contains("/recording",StringComparison.Ordinal)
+                    || path.StartsWith(root+"payment/",StringComparison.Ordinal)
                     || path.StartsWith(root+"orders/",StringComparison.Ordinal) && path.Contains("/dispute",StringComparison.Ordinal)
                     || path.StartsWith("/api/hosted-shops/1/api/occasion/orders/",StringComparison.Ordinal)
                     || path.StartsWith("/api/hosted-shops/1/api/repair-refunds/",StringComparison.Ordinal)

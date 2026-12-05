@@ -14,6 +14,7 @@ public sealed class OrderAfterSalePage : ContentPage
     private readonly Func<string, CancellationToken, Task<byte[]>> photo;
     private readonly Func<Guid,CancellationToken,Task>? resumePayment;
     private readonly Func<Guid,Task>? openRelatedOrder;
+    private readonly Func<Guid,Guid,CancellationToken,Task<TranscriptAsset>>? readTranscript;
     private readonly VerticalStackLayout panel = new() { Spacing = 12 };
     private readonly Label message = BusinessPageTypography.Body("", "after-sale-message");
     private readonly HashSet<Guid> viewedPhotos = [];
@@ -24,6 +25,7 @@ public sealed class OrderAfterSalePage : ContentPage
             (path, body, ct) => shops.SendServiceFulfillmentAsync(HttpMethod.Post,path,body,ct),
             async (path,ct) => (await shops.DownloadServiceFulfillmentAsync(path,ct)).Bytes)
     {
+        readTranscript=(line,version,ct)=>shops.ReadTranscriptAssetAsync(shop,order,line,version,ct);
         openRelatedOrder=key=>Navigation.PushAsync(new OrderAfterSalePage(shops,shop,key,role));
         resumePayment=async (key,ct)=>
         {
@@ -357,6 +359,19 @@ public sealed class OrderAfterSalePage : ContentPage
             panel.Add(BusinessPageTypography.Body(intake.Record,$"after-sale-laundry-handoff-{line.Key:D}"));
         if (line.AcceptanceRecord is { } confirmation)
             panel.Add(BusinessPageTypography.Body(confirmation,$"after-sale-acceptance-{line.Key:D}"));
+        if (Current?.Category=="S22" && role==OrderAfterSaleRole.Buyer && line.Accepted &&
+            line.ProofKey is { } version && readTranscript is { } readDelivery)
+            panel.Add(ActionButton("查看已验收转写稿",$"transcript-delivery-{line.Key:D}",async ct=>
+            {
+                var asset=await readDelivery(line.Key,version,ct);
+                if(asset.Format!="text/plain") throw new InvalidOperationException("本单暂无法显示书面转写稿。");
+                var document=new ContentPage
+                {
+                    Title="已验收转写稿",
+                    Content=new ScrollView { Padding=16,Content=BusinessPageTypography.Body(asset.Text,"transcript-delivery-text") }
+                };
+                await Navigation.PushAsync(document);
+            }));
     }
 
     private void AddPhoto(AfterSalePhoto attachment,string automation)
