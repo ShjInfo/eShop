@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const { main } = require('./rental-witness-three-clients.cjs');
 const env = process.env;
 const origin = new URL(env.REPAIR_FIXTURE_WEB);
@@ -53,7 +53,16 @@ async function journey(page, client, output) {
     }
     async function shot(name, selector) {
         if(selector)await selector.scrollIntoViewIfNeeded();
-        await page.screenshot({path:path.join(out,name),fullPage:client==='web',animations:'disabled'});
+        const target=path.join(out,name);
+        if(client==='android') {
+            await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+            const image=execFileSync(env.ESHOP_TEST_LISTING_ADB,['-s',env.ESHOP_TEST_LISTING_DEVICE,'exec-out','screencap','-p'],
+                {windowsHide:true,timeout:20000,maxBuffer:24*1024*1024});
+            assert.equal(image.subarray(1,4).toString(),'PNG');
+            await fs.writeFile(target,image);
+        } else {
+            await page.screenshot({path:target,fullPage:client==='web',animations:'disabled'});
+        }
     }
     async function submit(value,fields={},rentalUpload=null) {
         const control=page.locator(`button[value="${value}"]`);
