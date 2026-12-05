@@ -8,6 +8,7 @@ using eShop.ClientApp.Services.Identity;
 using eShop.ClientApp.Services.Settings;
 using eShop.ClientApp.Services.Shops;
 using eShop.LocalCommerce;
+using eShop.StoreCommerce;
 
 namespace eShop.ClientApp.Views.Development;
 
@@ -99,10 +100,10 @@ internal static partial class NativeListingAcceptance
         public override Element GetOrCreate(IServiceProvider services) => GetOrCreate();
     }
 
-    private sealed class RepeatCheckoutProbeRoute(ShopRegistrationService service, NativeWitnessIdentity identity, CustomerContext customers) : RouteFactory
+    private sealed class RepeatCheckoutProbeRoute(ShopRegistrationService service, NativeWitnessIdentity identity, CustomerContext customers, eShop.ClientApp.Services.IDialogService? dialogs = null) : RouteFactory
     {
         public override Element GetOrCreate() => new RepeatOrderEntryProbe(
-            new ViewModels.StoreCheckoutViewModel(service, null, null, identity, customers: customers), service, initialize: true);
+            new ViewModels.StoreCheckoutViewModel(service, dialogs, null, identity, customers: customers), service, initialize: true);
         public override Element GetOrCreate(IServiceProvider services) => GetOrCreate();
     }
 
@@ -549,5 +550,181 @@ internal static partial class NativeListingAcceptance
 
     private static string Text(Page page, string id) => Control<Label>(page, id)?.Text ?? "";
     private static void Click(Page page, string id) => ((IButton)Control<Button>(page, id)).Clicked();
+    private static Window CreateRetentionJourneyProbe(string evidence)
+    {
+        Directory.CreateDirectory(evidence);
+        var settings = new SettingsService();
+        var identity = new NativeWitnessIdentity(Guid.NewGuid().ToString(), "retention-isolated");
+        var customers = new CustomerContext(settings);
+        customers.TrySetIdentity(customers.Current.Scope, identity.User);
+        var shops = new ShopContext(null, customers);
+        var fixture = new RetentionJourneyFixture();
+        var service = new ShopRegistrationService(new HttpClient(fixture), settings, identity);
+        var profile = new CommunityProfileProbe(shops, customers, settings, service);
+        var dialogs = new RetentionCheckoutDialog();
+        var shell = new Shell { FlyoutBehavior = FlyoutBehavior.Disabled };
+        shell.Items.Add(new ShellContent { Title = "我的", Route = "Profile", Content = profile });
+        Routing.RegisterRoute("CommunityService", new CommunityServiceRoute(service, customers));
+        Routing.RegisterRoute("TradeReminders", new TradeReminderProbeRoute(service, customers));
+        Routing.RegisterRoute("RepeatPurchase", new RepeatPurchaseProbeRoute(service, customers, shops));
+        Routing.RegisterRoute("StoreCheckout", new RepeatCheckoutProbeRoute(service, identity, customers, dialogs));
+        var started = false;
+        profile.Loaded += async (_, _) =>
+        {
+            if (started) return;
+            started = true;
+            try
+            {
+                Click(Elements(profile).OfType<Button>().Single(button => button.AutomationId == "ProfileNav_community"));
+                await WaitAsync(() => FindButton(profile, "打开本小区服务") is not null, "没有本小区服务入口。");
+                Click(FindButton(profile, "打开本小区服务"));
+                await WaitAsync(() => shell.CurrentPage is CommunityServiceView page && FindButton(page, "提交给本小区团长") is not null, "没有小区服务表单。");
+                var community = shell.CurrentPage;
+                Elements(community).OfType<Entry>().Single().Text = "隔离测试事项";
+                Elements(community).OfType<Editor>().Single().Text = "隔离测试说明";
+                Click(FindButton(community, "提交给本小区团长"));
+                await WaitAsync(() => FindLabel(community, "咨询 · 隔离测试事项 · 待受理"), "事项未进入待受理。");
+                fixture.Community.Accept();
+                Click(FindButton(community, "刷新"));
+                await WaitAsync(() => FindLabel(community, "咨询 · 隔离测试事项 · 办理中"), "团长受理未对顾客显示。");
+                await SaveScreenAsync(Path.Combine(evidence, "01-community.png"), 1000);
+
+                await shell.GoToAsync("..");
+                Click(Elements(profile).OfType<Button>().Single(button => button.AutomationId == "ProfileNav_trade-reminders"));
+                await WaitAsync(() => FindButton(profile, "打开交易提醒") is not null, "没有交易提醒入口。");
+                Click(FindButton(profile, "打开交易提醒"));
+                await WaitAsync(() => shell.CurrentPage is TradeReminderPage page && FindLabel(page, "可自提")
+                    && FindButton(page, "查看订单 " + fixture.FirstNumber) is not null, "首单没有可自提提醒。");
+                var reminders = shell.CurrentPage;
+                await SaveScreenAsync(Path.Combine(evidence, "02-reminders.png"), 1000);
+                Click(FindButton(reminders, "查看订单 " + fixture.FirstNumber));
+                await WaitAsync(() => shell.CurrentPage is TradeReminderOrderPage page && FindLabel(page, fixture.FirstNumber), "提醒打开了错误的订单。");
+                if (FindButton(shell.CurrentPage, "按上次清单选购") is not null)
+                    throw new InvalidOperationException("仍待自提的首单不应开放复购。");
+
+                fixture.CompletePickup();
+                await shell.CurrentPage.Navigation.PopAsync();
+                await WaitAsync(() => shell.CurrentPage == reminders && FindButton(reminders, "查看订单 " + fixture.FirstNumber) is not null, "无法返回交易提醒。");
+                Click(FindButton(reminders, "查看订单 " + fixture.FirstNumber));
+                await WaitAsync(() => shell.CurrentPage is TradeReminderOrderPage page
+                    && FindButton(page, "按上次清单选购") is not null, "已履约首单无法打开复购。");
+                Click(FindButton(shell.CurrentPage, "按上次清单选购"));
+                await WaitAsync(() => shell.CurrentPage is RepeatPurchasePage page && FindLabel(page, "下架商品 × 1")
+                    && FindButton(page, "确认将可购项加入本店购物车") is { IsEnabled: true }, "清单未显示可购及失效项目。");
+                await SaveScreenAsync(Path.Combine(evidence, "03-review.png"), 1000);
+                Click(FindButton(shell.CurrentPage, "确认将可购项加入本店购物车"));
+                await WaitAsync(() => shell.CurrentPage is StoreCheckoutView page
+                    && page.BindingContext is ViewModels.StoreCheckoutViewModel checkout
+                    && checkout.CurrentShop?.Id == 10 && checkout.Cart?.Items.Count == 1, "未进入同店普通购物车。");
+                if (fixture.Created is not null) throw new InvalidOperationException("确认清单时创建了订单。");
+                var cart = (ViewModels.StoreCheckoutViewModel)shell.CurrentPage.BindingContext;
+                cart.Recipient = "隔离顾客";
+                cart.Phone = "1234567";
+                cart.Address = "隔离地址";
+                await cart.SubmitCommand.ExecuteAsync(null);
+                if (fixture.Created is not null || dialogs.Reviews != 1) throw new InvalidOperationException("返回修改时提交了订单。");
+                dialogs.Approved = true;
+                await cart.SubmitCommand.ExecuteAsync(null);
+                await WaitAsync(() => cart.Orders.Any(order => order.RequestId == fixture.Created?.RequestId)
+                    && cart.Receipt.Contains("待付款", StringComparison.Ordinal), "普通结算没有显示第二单待付款。");
+                await SaveScreenAsync(Path.Combine(evidence, "04-repurchase-order.png"), 1000);
+
+                await shell.GoToAsync("..");
+                await WaitAsync(() => shell.CurrentPage is RepeatPurchasePage page && FindLabel(page, "下架商品 × 1"), "无法返回已复核清单。");
+                var previous = shell.CurrentPage;
+                var other = new NativeWitnessIdentity(Guid.NewGuid().ToString(), "retention-isolated-other");
+                customers.TrySetIdentity(customers.Current.Scope, other.User);
+                await WaitAsync(() => FindLabel(previous, "账号或店铺已切换，请从当前订单重新打开清单。")
+                    && !FindLabel(previous, "下架商品 × 1"), "换号后仍显示旧清单。");
+                await SaveScreenAsync(Path.Combine(evidence, "05-account-switch.png"), 1000);
+                await File.WriteAllTextAsync(Path.Combine(evidence, "journey-passed.txt"),
+                    $"事项待受理到办理中。首单 {fixture.FirstNumber} 可自提，核销后可复购。次单 {fixture.Created?.OrderNumber} 待付款。商品失效和切换账号已核对。");
+            }
+            catch (Exception error) { await File.WriteAllTextAsync(Path.Combine(evidence, "error.txt"), error.ToString()); }
+        };
+        return new Window(shell) { Title = "隔离验收 · 首轮串联走单" };
+
+        static void Click(Button? button) => ((IButton)(button ?? throw new InvalidOperationException("没有操作按钮。"))).Clicked();
+    }
+
+    private sealed class RetentionCheckoutDialog : eShop.ClientApp.Services.IDialogService
+    {
+        internal bool Approved { get; set; }
+        internal int Reviews { get; private set; }
+        public Task ShowAlertAsync(string message, string title, string buttonLabel) => Task.CompletedTask;
+        public Task<bool> ShowConfirmationAsync(string message, string title, string accept, string cancel)
+        {
+            if (title != "确认下单" || !message.Contains("隔离试点店", StringComparison.Ordinal))
+                throw new InvalidOperationException("普通结算未显示本店确认信息。");
+            Reviews++;
+            return Task.FromResult(Approved);
+        }
+    }
+
+    private sealed class RetentionJourneyFixture : HttpMessageHandler
+    {
+        private readonly Guid _first = Guid.NewGuid();
+        private readonly DateTime _started = DateTime.UtcNow;
+        private readonly HttpMessageInvoker _community;
+        private bool _completed;
+        private bool _merged;
+        internal CommunityServiceFixture Community { get; } = new();
+        internal StoreOrder? Created { get; private set; }
+        internal string FirstNumber { get; } = OperatingSystem.IsAndroid() ? "WK53-A-FIRST" : "WK53-W-FIRST";
+        private static readonly ShopDirectoryEntry Shop = new(10, "隔离试点店", "日用品", "试点街", false);
+        private const string Quote = "isolated-current-quote";
+        private const string Confirmation = "isolated-repeat-confirmation";
+
+        internal RetentionJourneyFixture() => _community = new(Community);
+
+        internal void CompletePickup() => _completed = true;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.Contains("/api/community-captains/", StringComparison.Ordinal))
+                return await _community.SendAsync(request, ct);
+            if (path.EndsWith("/api/shops/directory")) return Json(new[] { Shop });
+            if (path.EndsWith("/api/public/mall/shops/10/bundles")) return Json(Array.Empty<StoreBundleOption>());
+            if (path.EndsWith("/api/trade-reminders"))
+                return Json(new TradeReminderFeed(true, false, [new("pickup-ready", _first, Shop.Id, _first, FirstNumber, _started, null, null)]));
+            var root = $"/api/hosted-shops/{Shop.Id}/commerce";
+            var order = new StoreOrder(_first, FirstNumber, 25, "CNY", _completed ? 6 : 2, 2, _started, "{}")
+            {
+                CanRepeatPurchase = _completed,
+                PickupStatus = _completed ? "completed" : "ready",
+                Items = [new(9, "试点纸巾", 20, 1, 20), new(12, "下架商品", 5, 1, 5)]
+            };
+            if (path.EndsWith(root + "/orders/" + _first.ToString("D"), StringComparison.Ordinal)) return Json(order);
+            if (path.EndsWith(root + "/orders", StringComparison.Ordinal)) return Json(Created is { } second ? new[] { second, order } : [order]);
+            if (path.EndsWith(root + "/cart", StringComparison.Ordinal))
+                return Json(new StoreCart(_merged ? 1 : 0, "CNY",
+                    _merged && Created is null ? [new(9, Guid.Empty, "试点纸巾", 24, 1, 6, true, false, true)] : []) { Quote = Quote });
+            if (path.EndsWith(root + "/orders/" + _first.ToString("D") + "/repeat-purchase", StringComparison.Ordinal) && _completed)
+            {
+                if (request.Method == HttpMethod.Get)
+                    return Json(new RepeatPurchasePreview(_first, FirstNumber, Shop.Id, Shop.Name, "CNY", "CNY", "营业中",
+                        "营业时段 09:00–17:00", "配送", Confirmation,
+                        [new(9, "试点纸巾", 1, 20, 24, 6, "常规规格", "常规规格", null, null, null),
+                         new(12, "下架商品", 1, 5, null, null, "常规规格", "", null, null, "商品已下架。")]));
+                var input = await request.Content!.ReadFromJsonAsync<RepeatPurchaseConfirmation>(ct);
+                if (_merged || input?.Confirmation != Confirmation) return new(HttpStatusCode.Conflict);
+                _merged = true;
+                return Json(true);
+            }
+            if (path.EndsWith(root + "/checkout", StringComparison.Ordinal) && _merged && Created is null)
+            {
+                var input = await request.Content!.ReadFromJsonAsync<StoreCheckoutRequest>(ct);
+                if (input is null || input.Revision != 1 || input.ExpectedQuote != Quote || input.ExpectedTotal != 24 || input.Pickup)
+                    return new(HttpStatusCode.Conflict);
+                Created = new(input.RequestId, FirstNumber.Replace("FIRST", "SECOND"), 24, "CNY", 1, 0, DateTime.UtcNow, "{}");
+                return Json(Created);
+            }
+            return new(HttpStatusCode.NotFound);
+        }
+
+        private static HttpResponseMessage Json<T>(T value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
+    }
+
 }
 #endif

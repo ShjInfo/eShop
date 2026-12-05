@@ -44,6 +44,35 @@ public sealed partial class ShopOperationsRouteTests
         var (product,warehouse)=await SeedRealTimeProductAsync(db,10);
         var cashier=Guid.NewGuid();
         var buyer=Guid.NewGuid();
+
+        await platform.ExecuteAsync("""
+            INSERT INTO dbo.Person(PersonGuid,Username,PasswordFormatId,IsTaxExempt,Active,Deleted,
+                Star,IsSystemAccount,CreatedOnUtc,LastActivityDateUtc)
+            VALUES(@buyer,@buyer::text,1,false,true,false,0,false,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+            """, new { buyer });
+        const string community = "/api/community-captains";
+        const string customerService = community + "/customer-service";
+        const string reminderFeed = "/api/trade-reminders";
+        var createdDistrict = await Read(HttpMethod.Post, community + "/districts", Admin,
+            new { name = "首轮隔离试点", text = "合成验收" });
+        var district = createdDistrict.GetProperty("id").GetGuid();
+        var version = createdDistrict.GetProperty("version").GetInt64();
+        await DistrictCommand(Admin, "appoint", new { personId = Owner });
+        await DistrictCommand(Admin, "customer", new { personId = buyer });
+        await DistrictCommand(Admin, "shop", new { shopId = 1 });
+        settings["CommunityService:PilotDistrictId"] = district.ToString("D");
+        settings["TradeReminders:Enabled"] = "true";
+        settings["RepeatPurchase:Enabled"] = "true";
+        settings["RepeatPurchase:Shops:1:ProductIds"] = product.ToString();
+        await Read(HttpMethod.Post, customerService + "/" + district, buyer,
+            new { action = "service-work", kind = "咨询", name = "首轮隔离事项", text = "合成咨询" });
+        var work = await Work();
+        var workId = work.GetProperty("id").GetGuid();
+        Assert.AreEqual("待受理", work.GetProperty("state").GetString());
+        version++;
+        await DistrictCommand(Owner, "work", new { itemId = workId, state = "办理中" });
+        Assert.AreEqual("办理中", (await Work()).GetProperty("state").GetString());
+
         // This scenario explicitly includes local member points; platform checkout alone no longer enrolls buyers.
         await db.ExecuteAsync("INSERT INTO dbo.MemberPointAccount(MemberCode,PersonId) VALUES('PICKUP-OPTED-IN',@buyer)",new{buyer});
         const string barcode="6901234567892";
@@ -91,6 +120,11 @@ public sealed partial class ShopOperationsRouteTests
             Assert.IsFalse(first.TryGetProperty("pickupCode",out var codeBefore)&&codeBefore.ValueKind==JsonValueKind.String);
             await Pay(first);
             var ready=await Order(first);
+            Assert.IsFalse(ready.TryGetProperty("canRepeatPurchase", out var canRepeatBeforePickup) && canRepeatBeforePickup.GetBoolean());
+            var readyEvents = await Feed();
+            Assert.AreEqual(1, readyEvents.Count(row => row.GetProperty("kind").GetString() == "pickup-ready"
+                && row.GetProperty("requestId").GetGuid() == Id(first)));
+            Assert.IsFalse((await Read(HttpMethod.Get, reminderFeed, OtherOwner)).GetProperty("available").GetBoolean());
             Assert.AreEqual("ready",ready.GetProperty("pickupStatus").GetString());
             var code=ready.GetProperty("pickupCode").GetString()!;
             var previewRequest=new PosPickupInput(code,terminal);
@@ -178,6 +212,39 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual(new StockBalance(7,0,7,21),await StockAsync(db,product));
             Assert.AreEqual(2,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.ShopRefund"));
             Assert.AreEqual(2,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.InventoryLedger WHERE SourceType='SalesReturn'"));
+
+            var fullRefundAlerts = (await Feed()).Where(row => row.GetProperty("requestId").GetGuid() == Id(canceled)
+                && row.GetProperty("kind").GetString() == "refund-confirmed").ToArray();
+            Assert.HasCount(1, fullRefundAlerts);
+            Assert.AreEqual(refundKey, fullRefundAlerts.Single().GetProperty("eventKey").GetGuid());
+
+            var orderDetail = commerce + $"/orders/{Id(first):D}";
+            Assert.IsTrue((await Read(HttpMethod.Get, orderDetail, buyer)).GetProperty("canRepeatPurchase").GetBoolean());
+            var repeat = orderDetail + "/repeat-purchase";
+            var beforeRepeat = await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.ShopOrder");
+            var current = await Read(HttpMethod.Get, repeat, buyer);
+            Assert.AreEqual(Id(first), current.GetProperty("orderId").GetGuid());
+            Assert.AreEqual(3, current.GetProperty("lines")[0].GetProperty("quantity").GetInt32());
+            Assert.AreEqual(beforeRepeat, await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.ShopOrder"));
+            await Read(HttpMethod.Post, repeat, buyer, new { confirmation = current.GetProperty("confirmation").GetString() });
+            Assert.AreEqual(beforeRepeat, await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.ShopOrder"));
+            var restored = await Read(HttpMethod.Get, commerce + "/cart", buyer);
+            var second = await Read(HttpMethod.Post, commerce + "/checkout", buyer, new
+            {
+                requestId = Guid.NewGuid(), revision = restored.GetProperty("revision").GetInt64(),
+                expectedTotal = restored.GetProperty("total").GetDecimal(),
+                expectedQuote = restored.GetProperty("quote").GetString(),
+                pickup = true, pickupEntryCode = secondEntry
+            });
+            Assert.AreNotEqual(Id(first), Id(second));
+            Assert.AreEqual(beforeRepeat + 1, await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.ShopOrder"));
+            Assert.AreEqual(0, second.GetProperty("paymentStatus").GetInt32());
+            await Pay(second);
+            var repeatedCode = (await Order(second)).GetProperty("pickupCode").GetString()!;
+            await Read(HttpMethod.Post, pos + "/pickup/redeem", cashier, new PosPickupInput(repeatedCode, terminal));
+            Assert.AreEqual("completed", (await Order(second)).GetProperty("pickupStatus").GetString());
+            TestContext.WriteLine($"RETENTION_MAIN\t{workId}\t{Id(first)}\t{Id(second)}\t30.00\t30.00\tcompleted");
+
             Console.WriteLine("Pickup: initial 10, reserved 3, paid 7 on hand, redeem 7, cancel and expiry each restored 1, final 7/0/7.");
             Console.WriteLine("Electronic receipt: paid pickup CNY 30.00, single delivery, two refunds and two stock-return ledger entries.");
 
@@ -225,6 +292,23 @@ public sealed partial class ShopOperationsRouteTests
             Console.WriteLine(await stderr);
         }
 
+
+        async Task<JsonElement> Work() => (await Read(HttpMethod.Get, customerService, buyer))
+            .GetProperty("districts")[0].GetProperty("work")[0];
+
+        async Task<JsonElement[]> Feed() => (await Read(HttpMethod.Get, reminderFeed, buyer))
+            .GetProperty("items").EnumerateArray().ToArray();
+
+        async Task DistrictCommand(Guid actor, string action, object values)
+        {
+            var fields = JsonSerializer.SerializeToElement(values).EnumerateObject()
+                .ToDictionary(field => field.Name, field => (object?)field.Value);
+            fields["action"] = action;
+            fields["version"] = version;
+            fields["text"] = "隔离验收";
+            var result = await Read(HttpMethod.Post, community + $"/districts/{district:D}/commands", actor, fields);
+            version = result.GetProperty("version").GetInt64();
+        }
         async Task<JsonElement> Read(HttpMethod method,string route,Guid actor,object? input=null,string? requestKey=null)
         {
             using var response=await SendAsync(api,method,route,actor,input,requestKey);

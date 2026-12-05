@@ -582,6 +582,7 @@ public sealed partial class ShopOperationsRouteTests
             return constructor.Invoke([services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),null,null]);
         });
         builder.Services.AddSingleton(assembly.GetType("eShop.PlatformAdmin.API.HostedShopRuntime")!);
+        builder.Services.AddSingleton(assembly.GetType("eShop.PlatformAdmin.API.CommunityCaptainService")!);
         builder.Services.AddSingleton(assembly.GetType("eShop.PlatformAdmin.API.ChatImageReader")!);
         builder.Services.AddSingleton(assembly.GetType("eShop.PlatformAdmin.API.ListingTemplateLibrary")!);
         builder.Services.AddSingleton<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider,
@@ -619,6 +620,10 @@ public sealed partial class ShopOperationsRouteTests
             assembly.GetType("eShop.PlatformAdmin.API.HostedShopEndpoints")!.GetMethod("MapHostedShops")!.Invoke(null, [app]);
             assembly.GetType("eShop.PlatformAdmin.API.ListingLibraryEndpoints")!
                 .GetMethod("MapListingLibrary", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [app]);
+            assembly.GetType("eShop.PlatformAdmin.API.CommunityCaptainEndpoints")!
+                .GetMethod("MapCommunityCaptains", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [app]);
+            assembly.GetType("eShop.PlatformAdmin.API.TradeReminders")!
+                .GetMethod("MapTradeReminders", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [app]);
             if(Environment.GetEnvironmentVariable("ESHOP_TEST_ORDER_WITNESS")=="1")
                 assembly.GetType("eShop.PlatformAdmin.API.PlatformChatEndpoints")!.GetMethod("MapPlatformChats")!.Invoke(null,[app]);
             if (loopback && timeProvider is CleaningTestClock clock && fulfillmentClockKey is not null)
