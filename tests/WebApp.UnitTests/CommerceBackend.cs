@@ -32,6 +32,7 @@ public sealed partial class CommerceBackend
     public List<StoreCartChange> Changes { get; } = [];
     public List<StoreCheckoutRequest> Checkouts { get; } = [];
     public RepeatPurchasePreview? RepeatFixture { get; set; }
+    public (Guid Order, PickupSchedule Schedule)? MerchantPickupFixture { get; set; }
     public int RepeatMerges { get; private set; }
     public List<(string Subject, JsonElement Value)> Profiles { get; } = [];
     public List<JsonElement> BusinessGuidanceQuestions {get;}=[];
@@ -213,6 +214,38 @@ public sealed partial class CommerceBackend
             void CurrentRepeatCart(StoreCart before) => SetCart(subject, shop, new StoreCart(before.Revision + 1, before.CurrencyCode,
                 [.. before.Items, new(9, Guid.NewGuid(), "试点纸巾", 15, 1, 12, true, false, true)])
                 { HasPaymentCashier = before.HasPaymentCashier });
+        }
+        if (MerchantPickupFixture is { } merchantPickup && route == $"api/pickup-reschedules/{merchantPickup.Order:D}")
+        {
+            if (subject != "alice" || shop != 10) return new(HttpStatusCode.NotFound);
+            if (request.Method == HttpMethod.Get) return Json(merchantPickup.Schedule);
+            var proposal = (await request.Content!.ReadFromJsonAsync<PickupRescheduleProposal>())!;
+            var saved = merchantPickup.Schedule with
+            {
+                CanPropose = false, Changes = [new(proposal.ChangeKey, merchantPickup.Schedule.StartsAt,
+                    merchantPickup.Schedule.EndsAt, proposal.StartsAt.UtcDateTime, proposal.EndsAt.UtcDateTime, null)]
+            };
+            MerchantPickupFixture = (merchantPickup.Order, saved);
+            return Json(saved);
+        }
+        if (route.StartsWith("commerce/orders/", StringComparison.Ordinal) &&
+            route.EndsWith("/pickup-reschedule", StringComparison.Ordinal) &&
+            Guid.TryParse(route.Split('/')[2], out var pickupOrder))
+        {
+            var list = Orders(subject, shop);
+            var index = list.FindIndex(order => order.RequestId == pickupOrder);
+            if (index < 0 || list[index].PickupSchedule is not { } schedule) return new(HttpStatusCode.NotFound);
+            var input = await request.Content!.ReadFromJsonAsync<PickupRescheduleDecision>();
+            var pending = schedule.Changes.SingleOrDefault(change => change.ChangeKey == input?.ChangeKey && change.Accepted is null);
+            if (pending is null || input?.Accepted is not { } accepted) return new(HttpStatusCode.Conflict);
+            schedule = schedule with
+            {
+                StartsAt = accepted ? pending.StartsAt : schedule.StartsAt,
+                EndsAt = accepted ? pending.EndsAt : schedule.EndsAt,
+                CanDecide = false, Changes = [pending with { Accepted = accepted }]
+            };
+            list[index] = list[index] with { PickupSchedule = schedule };
+            return Json(schedule);
         }
         if (request.Method == HttpMethod.Get && route.StartsWith("commerce/orders/", StringComparison.Ordinal) &&
             Guid.TryParse(route["commerce/orders/".Length..], out var orderRequest))

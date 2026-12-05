@@ -37,6 +37,22 @@
                     <a class="workspace-button" href="@WebStoreDisplay.OrderUrl(ShopId, RequestId)">刷新订单状态</a>
                 </div>
             </section>
+            @if (order.PickupSchedule is { } schedule)
+            {
+                <section class="workspace-panel">
+                    <PickupScheduleSummary Schedule="schedule" />
+                    @if (schedule.CanDecide && schedule.Changes.FirstOrDefault(change => change.Accepted is null) is { } pending)
+                    {
+                        <form method="post" @formname="store-pickup-reschedule" @onsubmit="DecidePickupAsync" class="workspace-actions">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="pickupToken" value="@Forms.Protect(Scope!, "store-pickup-reschedule", order: RequestId)" />
+                            <input type="hidden" name="pickupChange" value="@pending.ChangeKey" />
+                            <button class="workspace-button primary" name="pickupDecision" value="accept" type="submit">确认新自提时段</button>
+                            <button class="workspace-button" name="pickupDecision" value="decline" type="submit">保留原时段</button>
+                        </form>
+                    }
+                </section>
+            }
             @if (order.CanResumePayment || order.CanCancel || order.CanCancelPickup)
             {
                 <section class="workspace-panel"><h2>订单操作</h2>
@@ -62,6 +78,9 @@
     [Parameter] public int ShopId { get; set; }
     [Parameter] public Guid RequestId { get; set; }
     [SupplyParameterFromForm] public WebOrderInput? Input { get; set; }
+    [SupplyParameterFromForm(FormName = "store-pickup-reschedule")] private string? pickupToken { get; set; }
+    [SupplyParameterFromForm(FormName = "store-pickup-reschedule")] private Guid pickupChange { get; set; }
+    [SupplyParameterFromForm(FormName = "store-pickup-reschedule")] private string? pickupDecision { get; set; }
     private StoreOrder? order;
     private StoreShippingAddress? shipping;
     protected override async Task OnInitializedAsync()
@@ -80,5 +99,19 @@
     {
         if (Input is not null && await ChangeAsync(async () => order = await Commands.OrderActionAsync(Input,ShopId)))
         { Message = Input.Action == "payment" ? "已按后台当前状态核对收银台，请查看本单付款入口。" : "已收到后台处理结果，请核对本单最新状态。"; Input.ConfirmCancel = false; }
+    }
+
+    private async Task DecidePickupAsync()
+    {
+        if (Scope is null || order?.PickupSchedule is null) return;
+        if (await ChangeAsync(async () =>
+        {
+            var intent = Forms.Read(pickupToken, Scope, "store-pickup-reschedule");
+            if (intent.OrderId != RequestId || pickupChange == Guid.Empty || pickupDecision is not ("accept" or "decline"))
+                throw new WebWorkspaceException(System.Net.HttpStatusCode.Conflict, "请重新打开本人订单核对自提时段。");
+            var schedule = await Store.DecidePickupScheduleAsync(ShopId, RequestId, new(pickupChange, pickupDecision == "accept"));
+            order = order with { PickupSchedule = schedule };
+        }))
+            Message = pickupDecision == "accept" ? "已确认新自提时段。" : "已保留原自提时段。";
     }
 }

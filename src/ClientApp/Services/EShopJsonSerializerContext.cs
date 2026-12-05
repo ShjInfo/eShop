@@ -69,6 +69,8 @@ namespace eShop.ClientApp.Services;
 [JsonSerializable(typeof(eShop.StoreCommerce.RepeatPurchasePreview))]
 [JsonSerializable(typeof(eShop.StoreCommerce.RepeatPurchaseConfirmation))]
 [JsonSerializable(typeof(eShop.StoreCommerce.TradeReminderFeed))]
+[JsonSerializable(typeof(eShop.StoreCommerce.PickupSchedule))]
+[JsonSerializable(typeof(eShop.StoreCommerce.PickupRescheduleDecision))]
 [JsonSerializable(typeof(eShop.StoreCommerce.StoreOrder))]
 [JsonSerializable(typeof(eShop.StoreCommerce.ServiceFulfillmentOrder))]
 [JsonSerializable(typeof(eShop.StoreCommerce.ServiceVisitAccess))]

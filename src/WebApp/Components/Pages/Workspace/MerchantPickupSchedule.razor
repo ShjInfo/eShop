@@ -1,0 +1,86 @@
+@page "/operations/pickup-reschedule"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.OperationsLayout
+@using System.Globalization
+@inject IConfiguration Configuration
+
+<PageTitle>办理自提改期 | 街商汇</PageTitle>
+<div class="workspace-page store-body">
+    <header class="workspace-page-heading"><h1>办理自提改期</h1><a href="/operations/work/orders">返回店铺订单</a></header>
+    @if (Error is not null) { <p class="workspace-alert" role="alert">@Error</p> }
+    @if (Message is not null) { <p class="workspace-alert" role="alert">@Message</p> }
+    @if (schedule is { } current)
+    {
+        <section class="workspace-panel">
+            <p>@current.OrderNumber · @(current.PreparedFood ? "餐饮自提" : "普通自提")</p>
+            <PickupScheduleSummary Schedule="current" />
+            @if (current.CanPropose)
+            {
+                <form method="post" @formname="merchant-pickup-reschedule" @onsubmit="ProposeAsync">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="token" value="@token" />
+                    <input type="hidden" name="changeKey" value="@changeKey" />
+                    <p>请按店铺时区填写。顾客确认后，新时段才生效。</p>
+                    <label>开始时间<input type="datetime-local" name="starts" value="@starts" required /></label>
+                    <label>结束时间<input type="datetime-local" name="ends" value="@ends" required /></label>
+                    <button class="workspace-button primary" type="submit">提交给顾客确认</button>
+                </form>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "shop")] public int ShopId { get; set; }
+    [SupplyParameterFromQuery(Name = "order")] public string? OrderNumber { get; set; }
+    [SupplyParameterFromForm] private string? token { get; set; }
+    [SupplyParameterFromForm] private Guid changeKey { get; set; }
+    [SupplyParameterFromForm] private string? starts { get; set; }
+    [SupplyParameterFromForm] private string? ends { get; set; }
+    private Guid order;
+    private PickupSchedule? schedule;
+
+    protected override Task OnInitializedAsync()
+    {
+        if (HttpContext is { } http) http.Response.Headers.CacheControl = "no-store";
+        return ReadAsync(async () =>
+        {
+            if (!Configuration.GetValue<bool>("PickupReschedule:Enabled"))
+                throw new WebWorkspaceException(System.Net.HttpStatusCode.NotFound, "自提改期暂未开放。");
+            State = await Workspace.GetAsync();
+            if (State.OperationShop is not { } shop || shop.Id != ShopId)
+                throw new WebWorkspaceException(System.Net.HttpStatusCode.Conflict, "当前经营店铺已切换，请从本店订单重新进入。");
+            var number = OrderNumber?.Trim() ?? "";
+            if (!Guid.TryParse(number, out order) && !(number is { Length: 33 } && number[0] is 'C' or 'c' or 'S' or 's'
+                && Guid.TryParseExact(number[1..], "N", out order)))
+                throw new WebWorkspaceException(System.Net.HttpStatusCode.BadRequest, "请填写本店自提订单交易编号。");
+            Scope = StoreContext.Account() with { ShopId = shop.Id, ShopName = shop.Name };
+            schedule = await Store.MerchantPickupScheduleAsync(ShopId, order);
+            token ??= Forms.Protect(Scope, "merchant-pickup-reschedule", order: order);
+            if (changeKey == Guid.Empty) changeKey = Guid.NewGuid();
+        });
+    }
+
+    private async Task ProposeAsync()
+    {
+        if (Scope is null || schedule is null) return;
+        if (await ChangeAsync(async () =>
+        {
+            var intent = Forms.Read(token, Scope, "merchant-pickup-reschedule");
+            if (intent.OrderId != order || changeKey == Guid.Empty)
+                throw new WebWorkspaceException(System.Net.HttpStatusCode.Conflict, "请重新打开本店订单后再提交改期。");
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(schedule.TimeZoneId);
+            schedule = await Store.ProposePickupScheduleAsync(ShopId, order, new(changeKey, ParseTime(starts, zone), ParseTime(ends, zone)));
+        }))
+            Message = "已提交给顾客确认，当前自提安排仍有效。";
+    }
+
+    private static DateTimeOffset ParseTime(string? value, TimeZoneInfo zone)
+    {
+        if (!DateTime.TryParseExact(value, "yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
+            || zone.IsAmbiguousTime(time) || zone.IsInvalidTime(time))
+            throw new WebWorkspaceException(System.Net.HttpStatusCode.BadRequest, "请填写明确有效的店铺当地时间。");
+        return new DateTimeOffset(time, zone.GetUtcOffset(time));
+    }
+}

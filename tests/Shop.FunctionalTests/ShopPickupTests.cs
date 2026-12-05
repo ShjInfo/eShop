@@ -245,6 +245,38 @@ public sealed partial class ShopOperationsRouteTests
             Assert.AreEqual("completed", (await Order(second)).GetProperty("pickupStatus").GetString());
             TestContext.WriteLine($"RETENTION_MAIN\t{workId}\t{Id(first)}\t{Id(second)}\t30.00\t30.00\tcompleted");
 
+            var moved = await Checkout(1);
+            await Pay(moved);
+            var movedId = Id(moved);
+            var movedCode = (await Order(moved)).GetProperty("pickupCode").GetString()!;
+            var merchantPickup = root + $"/api/pickup-reschedules/{movedId:D}";
+            var customerOrder = commerce + $"/orders/{movedId:D}";
+            settings["PickupReschedule:Enabled"] = "true";
+            var original = await Read(HttpMethod.Get, merchantPickup, Owner);
+            var clock = DateTimeOffset.UtcNow;
+            var startsAt = DateTimeOffset.FromUnixTimeSeconds(clock.ToUnixTimeSeconds() / 60 * 60).AddHours(1);
+            var endsAt = startsAt.AddHours(1);
+            var changeKey = Guid.NewGuid();
+            var proposal = new { changeKey, startsAt, endsAt };
+            await Expect(HttpMethod.Post, merchantPickup, buyer, HttpStatusCode.Forbidden, proposal);
+            var pending = await Read(HttpMethod.Post, merchantPickup, Owner, proposal);
+            Assert.AreEqual(original.GetProperty("startsAt").GetDateTime(), pending.GetProperty("startsAt").GetDateTime());
+            await Read(HttpMethod.Post, pos + "/pickup/preview", cashier, new PosPickupInput(movedCode, terminal));
+            var decisionRoute = customerOrder + "/pickup-reschedule";
+            await Expect(HttpMethod.Post, decisionRoute, OtherOwner, HttpStatusCode.NotFound, new { changeKey, accepted = true });
+            await Read(HttpMethod.Post, decisionRoute, buyer, new { changeKey, accepted = true });
+            await Read(HttpMethod.Post, decisionRoute, buyer, new { changeKey, accepted = true });
+            var customerSchedule = (await Read(HttpMethod.Get, customerOrder, buyer)).GetProperty("pickupSchedule");
+            Assert.AreEqual(startsAt.UtcDateTime, customerSchedule.GetProperty("startsAt").GetDateTime());
+            Assert.AreEqual(endsAt.UtcDateTime, customerSchedule.GetProperty("endsAt").GetDateTime());
+            Assert.AreEqual(original.GetProperty("endsAt").GetDateTime(),
+                customerSchedule.GetProperty("changes")[0].GetProperty("previousEndsAt").GetDateTime());
+            await Expect(HttpMethod.Post, pos + "/pickup/preview", cashier, HttpStatusCode.Conflict, new PosPickupInput(movedCode, terminal));
+            await Expect(HttpMethod.Post, pos + "/pickup/redeem", cashier, HttpStatusCode.Conflict, new PosPickupInput(movedCode, terminal));
+            Assert.AreEqual(1, (await Feed()).Count(row => row.GetProperty("kind").GetString() == "pickup-reschedule-confirmed" &&
+                row.GetProperty("requestId").GetGuid() == movedId));
+            TestContext.WriteLine($"PICKUP_POS\t{movedId}\t{changeKey}\t{original.GetProperty("endsAt").GetDateTime():O}\t{startsAt:O}\t{endsAt:O}\tearly-blocked");
+
             Console.WriteLine("Pickup: initial 10, reserved 3, paid 7 on hand, redeem 7, cancel and expiry each restored 1, final 7/0/7.");
             Console.WriteLine("Electronic receipt: paid pickup CNY 30.00, single delivery, two refunds and two stock-return ledger entries.");
 

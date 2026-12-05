@@ -35,6 +35,12 @@ public sealed partial class WebStoreClient(IHttpClientFactory clients, IHttpCont
     public Task<ListingEditDraft> SaveListingDraftAsync(int shop,Guid key,SaveListingEditDraft input)=>
         WriteAsync<ListingEditDraft>(HttpMethod.Put,$"{Root(shop)}/api/listing-templates/drafts/{key:D}",input);
     private static string Root(int shop) => $"api/hosted-shops/{shop}";
+    public Task<PickupSchedule> MerchantPickupScheduleAsync(int shop, Guid order) =>
+        ReadAsync<PickupSchedule>($"{Root(shop)}/api/pickup-reschedules/{order:D}");
+    public Task<PickupSchedule> ProposePickupScheduleAsync(int shop, Guid order, PickupRescheduleProposal proposal) =>
+        WriteAsync<PickupSchedule>(HttpMethod.Post, $"{Root(shop)}/api/pickup-reschedules/{order:D}", proposal);
+    public Task<PickupSchedule> DecidePickupScheduleAsync(int shop, Guid order, PickupRescheduleDecision decision) =>
+        WriteAsync<PickupSchedule>(HttpMethod.Post, $"{Root(shop)}/commerce/orders/{order:D}/pickup-reschedule", decision);
     internal async Task<System.Text.Json.Nodes.JsonNode?> MaintenanceAsync(string path,HttpMethod? method=null,System.Text.Json.Nodes.JsonNode? body=null,string? key=null){
         var catalog=path.StartsWith("catalog:",StringComparison.Ordinal);var relative=catalog?path[8..]:path;
         if(!relative.StartsWith("api/",StringComparison.Ordinal)||relative.Contains("..",StringComparison.Ordinal)||relative.Contains('\\'))throw new InvalidOperationException("维护接口配置无效。");

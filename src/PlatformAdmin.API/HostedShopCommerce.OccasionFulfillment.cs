@@ -204,7 +204,7 @@ public sealed partial class HostedShopCommerce
 
     private static async Task<OccasionOrderCore> ReadOccasionOrderCoreAsync(NpgsqlConnection db,NpgsqlTransaction tx,Guid key,CancellationToken ct)=>
         await db.QuerySingleOrDefaultAsync<OccasionOrderCore>(new CommandDefinition("""
-            SELECT o.Id,r.QuoteKey,q.Category,q.Buyer,q.DueAt,r.State
+            SELECT o.Id,r.QuoteKey,q.Category,q.Buyer,coalesce(r.PickupDueAt,q.DueAt) AS DueAt,r.State
             FROM dbo.ShopOrder o JOIN dbo.OccasionOrder r ON r.OrderId=o.Id JOIN dbo.OccasionQuote q ON q.QuoteKey=r.QuoteKey
             WHERE o.ShopOrderKey=@key
             """,new{key},tx,cancellationToken:ct)) ?? throw OccasionMissing();

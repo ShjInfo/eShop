@@ -185,6 +185,12 @@ public sealed partial class ShopRegistrationService(
             JsonContent.Create(input, EShopJsonSerializerContext.Default.RepeatPurchaseConfirmation),
             EShopJsonSerializerContext.Default.Boolean, ct, $"api/hosted-shops/{shop}/commerce", shopOperation: true);
 
+    internal Task<eShop.StoreCommerce.PickupSchedule> DecidePickupScheduleAsync(int shop, Guid id,
+        eShop.StoreCommerce.PickupRescheduleDecision input, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, $"/orders/{id:D}/pickup-reschedule",
+            JsonContent.Create(input, EShopJsonSerializerContext.Default.PickupRescheduleDecision),
+            EShopJsonSerializerContext.Default.PickupSchedule, ct, $"api/hosted-shops/{shop}/commerce", shopOperation: true);
+
     internal Task<eShop.StoreCommerce.TradeReminderFeed> GetTradeRemindersAsync(CancellationToken ct)
         => SendAsync(HttpMethod.Get, "", null, EShopJsonSerializerContext.Default.TradeReminderFeed, ct, "api/trade-reminders");
 

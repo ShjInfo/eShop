@@ -1,0 +1,14 @@
+<h2>自提时段</h2>
+<p>当前安排 @Schedule.FormatWindow(Schedule.StartsAt, Schedule.EndsAt)</p>
+@foreach (var change in Schedule.Changes)
+{
+    <dl class="store-review">
+        <dt>原时段</dt><dd>@Schedule.FormatWindow(change.PreviousStartsAt, change.PreviousEndsAt)</dd>
+        <dt>新时段</dt><dd>@Schedule.FormatWindow(change.StartsAt, change.EndsAt)</dd>
+        <dt>处理结果</dt><dd>@(change.Accepted switch { true => "已确认改期", false => "已拒绝改期", _ => "待顾客确认，当前安排仍有效" })</dd>
+    </dl>
+}
+
+@code {
+    [Parameter, EditorRequired] public PickupSchedule Schedule { get; set; } = null!;
+}

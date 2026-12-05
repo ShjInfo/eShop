@@ -145,8 +145,27 @@ public sealed record StoreOrderLine(int ProductId,string ProductName,decimal Uni
     public string AttributeText => string.Join("、", Attributes.Select(item => $"{item.Attribute}：{item.Value}"));
     public string Contents => string.Join("、", Components.Select(item => $"{item.Name} × {item.Quantity}"));
 }
+public sealed record PickupRescheduleProposal(Guid ChangeKey, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
+public sealed record PickupRescheduleDecision(Guid ChangeKey, bool? Accepted);
+public sealed record PickupRescheduleChange(Guid ChangeKey, DateTime PreviousStartsAt, DateTime PreviousEndsAt,
+    DateTime StartsAt, DateTime EndsAt, bool? Accepted);
+public sealed record PickupSchedule(string OrderNumber, bool PreparedFood, DateTime StartsAt, DateTime EndsAt,
+    string TimeZoneId, bool CanPropose, bool CanDecide, PickupRescheduleChange[] Changes)
+{
+    public string FormatWindow(DateTime start, DateTime end)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);
+        return $"{TimeZoneInfo.ConvertTimeFromUtc(start, zone):yyyy-MM-dd HH:mm} – {TimeZoneInfo.ConvertTimeFromUtc(end, zone):yyyy-MM-dd HH:mm}";
+    }
+}
+
 public sealed record StoreOrder(Guid RequestId,string OrderNumber,decimal Total,string CurrencyCode,int OrderStatus,int PaymentStatus,DateTime CreatedOnUtc,string ShippingAddressJson)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PickupSchedule? PickupSchedule { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CanViewPickupSchedule { get; init; }
+    public bool IsPickupOrder => PickupStatus is not null || FulfillmentCategory is "G08" or "G09" or "G10" or "G11";
     public List<StoreOrderLine> Items {get;init;}=[];
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool CanRepeatPurchase { get; init; }

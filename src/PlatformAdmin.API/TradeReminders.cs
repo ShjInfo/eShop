@@ -84,6 +84,11 @@ public sealed partial class HostedShopCommerce
                     g.ChangeKey,g.DecidedAt,g.StartsAt,g.EndsAt
                 FROM dbo.OccasionGardenReschedule g JOIN dbo.OccasionOrderLine l ON l.OrderItemId=g.OrderItemId
                 JOIN own o ON o.Id=l.OrderId WHERE g.DecidedAt IS NOT NULL
+                UNION ALL SELECT o.Id,'pickup-reschedule-proposed',p.ChangeKey,p.ProposedAt,p.StartsAt,p.EndsAt
+                FROM dbo.PickupReschedule p JOIN own o ON o.Id=p.OrderId
+                UNION ALL SELECT o.Id,CASE WHEN p.Accepted THEN 'pickup-reschedule-confirmed' ELSE 'pickup-reschedule-declined' END,
+                    p.ChangeKey,p.DecidedAt,p.StartsAt,p.EndsAt
+                FROM dbo.PickupReschedule p JOIN own o ON o.Id=p.OrderId WHERE p.DecidedAt IS NOT NULL
                 UNION ALL SELECT OrderId,'refund-requested',RefundKey,At,NULL,NULL FROM requests
                 UNION ALL SELECT r.OrderId,'refund-processing',r.RefundKey,s.AcceptedAt,NULL,NULL
                 FROM requests r JOIN dbo.HostedRefundSubmission s ON s.RefundKey=r.RefundKey

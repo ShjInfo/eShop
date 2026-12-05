@@ -19,6 +19,14 @@
         @if(Module=="catalog"&&page.Scope.Role=="Owner"){<a class="workspace-button" href="/operations/listing-templates">按类目模板建草稿</a>}
         @if(Module=="orders")
         {
+            @if (page.Scope.Role == "Owner" && Configuration.GetValue<bool>("PickupReschedule:Enabled"))
+            {
+                <form method="get" action="/operations/pickup-reschedule" class="operation-filters">
+                    <input type="hidden" name="shop" value="@(page.Scope.Store.ShopId)" />
+                    <label>自提订单交易编号<input name="order" required /></label>
+                    <button class="workspace-button" type="submit">办理自提改期</button>
+                </form>
+            }
             <form method="get" action="/operations/service-fulfillment" class="operation-filters">
                 <input type="hidden" name="shop" value="@(page.Scope.Store.ShopId)" />
                 <label>承办订单编号<input name="order" type="text" required /></label>

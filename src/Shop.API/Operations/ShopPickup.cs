@@ -39,7 +39,8 @@ internal static class ShopPickup
 
         var order = await db.QuerySingleOrDefaultAsync<PickupOrder>(Command("""
             SELECT o.Id,o.ShopOrderKey,o.OrderNumber,o.OrderStatus::int,o.PaymentStatus::int,
-                   p.CompletedAt,p.RefundKey,(p.ExpiresAt>clock_timestamp()) AS IsCurrent
+                   p.CompletedAt,p.RefundKey,(p.ExpiresAt>clock_timestamp() AND
+                       (p.ScheduledStartsAt IS NULL OR p.ScheduledStartsAt<=clock_timestamp())) AS IsCurrent
             FROM dbo.StorePickup p JOIN dbo.ShopOrder o ON o.Id=p.OrderId
             WHERE p.Token=@token FOR UPDATE OF o
             """, new { token }));
@@ -91,6 +92,7 @@ internal static class ShopPickup
             FROM dbo.StorePickup p JOIN dbo.ShopOrder o ON o.Id=p.OrderId
             WHERE p.Token=@token AND o.OrderStatus=2 AND o.PaymentStatus=2 AND p.CompletedAt IS NULL
                 AND p.RefundKey IS NULL AND p.ExpiresAt>clock_timestamp()
+                AND (p.ScheduledStartsAt IS NULL OR p.ScheduledStartsAt<=clock_timestamp())
             """,new{token},cancellationToken:ct));
         if(order is null)throw new ShopOperationException("提货码已使用、已过期或尚未付款，请核对订单。",409,"pickup_rejected");
         var lines=(await db.QueryAsync<PosPickupLine>(new CommandDefinition("""

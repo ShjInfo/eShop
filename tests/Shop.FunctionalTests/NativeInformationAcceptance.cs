@@ -550,6 +550,99 @@ internal static partial class NativeListingAcceptance
 
     private static string Text(Page page, string id) => Control<Label>(page, id)?.Text ?? "";
     private static void Click(Page page, string id) => ((IButton)Control<Button>(page, id)).Clicked();
+    private static Window CreatePickupRescheduleProbe(string evidence)
+    {
+        Directory.CreateDirectory(evidence);
+        var settings = new SettingsService();
+        var identity = new NativeWitnessIdentity(Guid.NewGuid().ToString(), "pickup-reschedule-isolated");
+        var customers = new CustomerContext(settings);
+        customers.TrySetIdentity(customers.Current.Scope, identity.User);
+        var fixture = new PickupRescheduleNativeFixture();
+        var service = new ShopRegistrationService(new HttpClient(fixture), settings, identity);
+        var feed = new TradeReminderPage(service, customers);
+        var shell = new Shell { FlyoutBehavior = FlyoutBehavior.Disabled };
+        shell.Items.Add(new ShellContent { Title = "交易提醒", Route = "TradeReminderProbe", Content = feed });
+        var started = false;
+        feed.Loaded += async (_, _) =>
+        {
+            if (started) return;
+            started = true;
+            try
+            {
+                foreach (var (code, prefix) in new[] { ("WK54-STORE", "ordinary"), ("WK54-FOOD", "restaurant") })
+                {
+                    await WaitAsync(() => FindButton(feed, "查看订单 " + code) is not null, $"未收到 {code} 自提改期提醒。");
+                    ((IButton)FindButton(feed, "查看订单 " + code)!).Clicked();
+                    await WaitAsync(() => shell.CurrentPage is TradeReminderOrderPage order
+                        && FindButton(order, "确认新自提时段") is not null, "未显示待确认和新旧自提时段。");
+                    var page = shell.CurrentPage;
+                    bool Starts(string text) => Elements(page).OfType<Label>().Any(label => label.Text?.StartsWith(text, StringComparison.Ordinal) == true);
+                    if (!Starts("当前安排 2026-12-07") || !Starts("原时段 2026-12-07") || !Starts("新时段 2026-12-08"))
+                        throw new InvalidOperationException("确认前的当前安排或新旧时段有误。");
+                    await SaveScreenAsync(Path.Combine(evidence, prefix + "-pending.png"), OperatingSystem.IsAndroid() ? 3900 : 700);
+                    ((IButton)FindButton(page, "确认新自提时段")!).Clicked();
+                    await WaitAsync(() => FindLabel(page, "已确认改期") && Starts("当前安排 2026-12-08")
+                        && FindButton(page, "确认新自提时段") is null, "顾客确认后没有使用新安排。");
+                    await SaveScreenAsync(Path.Combine(evidence, prefix + "-confirmed.png"), OperatingSystem.IsAndroid() ? 3900 : 700);
+                    await page.Navigation.PopAsync();
+                    await WaitAsync(() => shell.CurrentPage == feed, "没有回到交易提醒。");
+                    ((IButton)FindButton(feed, "刷新")!).Clicked();
+                    await WaitAsync(() => FindLabel(feed, "自提改期已确认，请按订单的新时段办理。"), "缺少确认后的交易提醒。");
+                }
+                if (fixture.Confirmed != 2) throw new InvalidOperationException("两笔样单必须各确认一次。");
+                await SaveScreenAsync(Path.Combine(evidence, "reminders.png"), OperatingSystem.IsAndroid() ? 3900 : 700);
+                customers.TrySetIdentity(customers.Current.Scope, new NativeWitnessIdentity(Guid.NewGuid().ToString(), "pickup-switch").User);
+                await WaitAsync(() => FindButton(feed, "查看订单 WK54-STORE") is null && FindButton(feed, "查看订单 WK54-FOOD") is null,
+                    "切换账号后显示了旧订单。");
+                await File.WriteAllTextAsync(Path.Combine(evidence, "pickup-reschedule-passed.txt"),
+                    "普通自提 WK54-STORE、餐饮自提 WK54-FOOD 独立样单。原时段 12-07，新时段 12-08。确认前原单未变，确认后更新安排并回查提醒。换号隔离通过。");
+            }
+            catch (Exception error) { await File.WriteAllTextAsync(Path.Combine(evidence, "error.txt"), error.ToString()); }
+        };
+        return new Window(shell) { Title = "隔离验收 · 自提改期" };
+    }
+
+    private sealed class PickupRescheduleNativeFixture : HttpMessageHandler
+    {
+        private readonly (Guid Order, Guid Change, string Number, bool Food)[] _orders =
+            [(Guid.NewGuid(), Guid.NewGuid(), "WK54-STORE", false), (Guid.NewGuid(), Guid.NewGuid(), "WK54-FOOD", true)];
+        private readonly HashSet<Guid> _accepted = [];
+        private static readonly DateTime Original = new(2026, 12, 7, 1, 0, 0, DateTimeKind.Utc);
+        private static readonly DateTime New = Original.AddDays(1);
+        internal int Confirmed => _accepted.Count;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/api/trade-reminders", StringComparison.Ordinal))
+                return Json(new TradeReminderFeed(true, false, _orders.Select(row => new TradeReminder(
+                    _accepted.Contains(row.Change) ? "pickup-reschedule-confirmed" : "pickup-reschedule-proposed", row.Change,
+                    10, row.Order, row.Number, DateTime.UtcNow, New, New.AddHours(1))).ToArray()));
+            foreach (var row in _orders)
+            {
+                var confirmed = _accepted.Contains(row.Change);
+                var root = $"/api/hosted-shops/10/commerce/orders/{row.Order:D}";
+                if (path.EndsWith(root + "/pickup-reschedule", StringComparison.Ordinal))
+                {
+                    var input = await request.Content!.ReadFromJsonAsync<PickupRescheduleDecision>(ct);
+                    if (input?.ChangeKey != row.Change || input.Accepted != true || !_accepted.Add(row.Change))
+                        return new(HttpStatusCode.Conflict);
+                    return Json(Schedule(true));
+                }
+                if (path.EndsWith(root, StringComparison.Ordinal))
+                    return Json(new StoreOrder(row.Order, row.Number, 30, "CNY", 2, 2, DateTime.UtcNow, "{}")
+                    { IsOccasion = row.Food, PickupStatus = row.Food ? null : "ready", PickupSchedule = Schedule(confirmed) });
+
+                PickupSchedule Schedule(bool accepted) => new(row.Number, row.Food, accepted ? New : Original,
+                    (accepted ? New : Original).AddHours(1), "Asia/Shanghai", false, !accepted,
+                    [new(row.Change, Original, Original.AddHours(1), New, New.AddHours(1), accepted ? true : null)]);
+            }
+            return new(HttpStatusCode.NotFound);
+        }
+
+        private static HttpResponseMessage Json<T>(T value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
+    }
+
     private static Window CreateRetentionJourneyProbe(string evidence)
     {
         Directory.CreateDirectory(evidence);

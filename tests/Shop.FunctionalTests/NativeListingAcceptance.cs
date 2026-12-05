@@ -34,6 +34,7 @@ internal static partial class NativeListingAcceptance
         var endpoint = new Uri(configuration[0]);
         if (endpoint.Scheme != "http" || endpoint.Host != "127.0.0.1" || endpoint.Port < 1024)
             throw new InvalidOperationException("The acceptance build only connects to the private loopback fixture.");
+        if (configuration[2] == "pickup-reschedule") return CreatePickupRescheduleProbe(evidence);
         if (configuration[2] == "retention-journey") return CreateRetentionJourneyProbe(evidence);
         if (configuration[2] == "repeat-purchase") return CreateRepeatPurchaseProbe(evidence);
         if (configuration[2] == "trade-reminders") return CreateTradeReminderProbe(evidence);

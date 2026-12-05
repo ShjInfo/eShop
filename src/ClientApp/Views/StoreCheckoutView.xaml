@@ -228,6 +228,7 @@
                         <Button Text="订单售后" Style="{StaticResource Action}" IsVisible="{Binding HasAfterSale}" Clicked="OnOpenBuyerAfterSale" />
                         <Button Text="维修订单与见证" AutomationId="repair-order-witness" Style="{StaticResource Action}" IsVisible="{Binding CanOpenRepairWitness}" Clicked="OnOpenRepairWitness" />
                         <Button Text="继续付款" Style="{StaticResource Action}" IsVisible="{Binding CanResumePayment}" Command="{Binding ResumePaymentCommand,Source={RelativeSource AncestorType={x:Type vm:StoreCheckoutViewModel}}, x:DataType=vm:StoreCheckoutViewModel}" CommandParameter="{Binding .}" />
+                        <Button Text="查看自提时段" Style="{StaticResource Action}" IsVisible="{Binding CanViewPickupSchedule}" Clicked="OnOpenPickupSchedule" />
                         <Button Text="出示提货码" Style="{StaticResource Action}" IsVisible="{Binding HasPickupCode}" Clicked="OnShowPickupCode" />
                         <Button Text="取消自提并退款" Style="{StaticResource Action}" IsVisible="{Binding CanCancelPickup}" Command="{Binding CancelPaidPickupCommand,Source={RelativeSource AncestorType={x:Type vm:StoreCheckoutViewModel}}, x:DataType=vm:StoreCheckoutViewModel}" CommandParameter="{Binding .}" />
                         <Button Text="查看电子小票" Style="{StaticResource Action}" IsVisible="{Binding HasElectronicReceipt}" Clicked="OnShowPickupReceipt" />

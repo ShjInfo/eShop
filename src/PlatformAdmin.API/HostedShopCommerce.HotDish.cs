@@ -138,16 +138,7 @@ public sealed partial class HostedShopCommerce
             var due=start.AddHours(1);
             if(buyer==owner || input.ExpectedRevision!=offer.Revision || input.ExpectedTotal!=offer.Total*input.Quantity || now.UtcDateTime>=start)
                 throw OccasionConflict("请重新核对自取时段、菜品版本及售价。");
-            await db.ExecuteAsync(new CommandDefinition("SELECT pg_advisory_xact_lock(hashtextextended(CAST(@draftKey AS text),8728091))",
-                new{draftKey},tx,cancellationToken:ct));
-            var reserved=await db.ExecuteScalarAsync<int>(new CommandDefinition("""
-                SELECT CASE WHEN @category IN ('G09','G11') THEN count(DISTINCT a.OrderId)::int ELSE count(*)::int END
-                FROM dbo.OccasionQuote q JOIN dbo.OccasionQuoteLine l ON l.QuoteKey=q.QuoteKey
-                JOIN dbo.OccasionOrder a ON a.QuoteKey=q.QuoteKey
-                JOIN dbo.ShopOrder o ON o.Id=a.OrderId WHERE q.DraftKey=@draftKey AND q.Category=@category AND q.DueAt=@due
-                AND (o.OrderStatus IN (2,6) OR (o.OrderStatus=1 AND o.StockPaymentDeadline>clock_timestamp()))
-                """,new{draftKey,category,due},tx,cancellationToken:ct));
-            if(reserved+input.Quantity>capacity) throw OccasionConflict("该时段剩余可售数量不足。");
+            await RequireFoodPickupCapacityAsync(db,tx,draftKey,category,start,due,capacity,input.Quantity,null,ct);
             var lines=category switch
             {
                 "G09"=>MealParts(draft).Select(part=>new OccasionLine(Guid.NewGuid(),part.Kind,

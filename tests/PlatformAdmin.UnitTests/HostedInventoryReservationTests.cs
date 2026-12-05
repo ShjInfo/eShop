@@ -102,6 +102,132 @@ public sealed class HostedInventoryReservationTests
     });
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public Task PickupRescheduleKeepsOriginalUntilOwnerAndBuyerCompleteTheChange(bool food) => WithShopAsync(true, async (service, db) =>
+    {
+        const string buyer = "pickup-wk54-buyer";
+        var actor = Guid.NewGuid();
+        var merchant = await db.ExecuteScalarAsync<Guid>("SELECT OwnerGlobalPersonId FROM dbo.ShopInstance");
+        Guid[] members = [actor];
+        var minutes = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMinute;
+        var now = new DateTime(minutes * TimeSpan.TicksPerMinute, DateTimeKind.Utc);
+        var original = food ? now.AddHours(2) : now.AddMinutes(-10);
+        var oldEnd = food ? original.AddHours(1) : now.AddHours(8);
+        var newStart = now.AddDays(1);
+        var newEnd = newStart.AddHours(1);
+        var product = await ProductAsync(db, track: false);
+        var draft = Guid.NewGuid();
+        if (food)
+            await db.ExecuteAsync("""
+                INSERT INTO dbo.ShopListingDraft(DraftKey,TemplateCode,TemplateVersion,Title,FieldValues)
+                VALUES(@draft,'G08',1,'试点餐饮','{}')
+                """, new { draft });
+        var hours = ShopBusinessHours.Default;
+        var order = await Seed(original, oldEnd);
+
+        var request = new PickupRescheduleProposal(Guid.NewGuid(), newStart, newEnd);
+        Assert.IsNull(await service.ReadPickupScheduleAsync(order, buyer, Guid.NewGuid(), members, hours, now, Ct));
+        Assert.IsNull(await service.ReadPickupScheduleAsync(order, buyer, actor, [], hours, now, Ct));
+        var denied = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(() =>
+            service.ProposePickupRescheduleAsync(order, actor, members, request, hours, 1, now, Ct));
+        Assert.AreEqual(404, denied.StatusCode);
+        var closed = hours with { Enabled = true };
+        var outsideHours = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(() =>
+            service.ProposePickupRescheduleAsync(order, merchant, members, request, closed, 1, now, Ct));
+        Assert.AreEqual(409, outsideHours.StatusCode);
+
+        var pending = await service.ProposePickupRescheduleAsync(order, merchant, members, request, hours, 1, now, Ct);
+        Assert.AreEqual(original, pending.StartsAt);
+        Assert.AreEqual(oldEnd, pending.EndsAt);
+        Assert.IsNull(pending.Changes.Single().Accepted);
+        Assert.AreEqual(request.ChangeKey, (await service.ProposePickupRescheduleAsync(order, merchant, members, request, hours, 1, now, Ct)).Changes.Single().ChangeKey);
+        var twoPending = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(() =>
+            service.ProposePickupRescheduleAsync(order, merchant, members, request with { ChangeKey = Guid.NewGuid() }, hours, 1, now, Ct));
+        Assert.AreEqual(409, twoPending.StatusCode);
+        Assert.IsEmpty(await service.ReadTradeRemindersAsync("foreign", 1, now.AddDays(-1), Ct));
+        Assert.AreEqual(1, (await service.ReadTradeRemindersAsync(buyer, 1, now.AddDays(-1), Ct))
+            .Count(row => row.Kind == "pickup-reschedule-proposed" && row.EventKey == request.ChangeKey));
+        var missingDecision = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(() =>
+            service.DecidePickupRescheduleAsync(order, buyer, actor, members, new(request.ChangeKey, null), hours, 1, now, Ct));
+        Assert.AreEqual(400, missingDecision.StatusCode);
+
+        if (food)
+        {
+            var competing = await Seed(newStart, newEnd);
+            var capacity = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(() =>
+                service.DecidePickupRescheduleAsync(order, buyer, actor, members, new(request.ChangeKey, true), hours, 1, now, Ct));
+            Assert.AreEqual(409, capacity.StatusCode);
+            Assert.AreEqual(original, (await service.ReadPickupScheduleAsync(order, buyer, actor, members, hours, now, Ct))!.StartsAt);
+            await db.ExecuteAsync("UPDATE dbo.ShopOrder SET OrderStatus=4 WHERE ShopOrderKey=@competing", new { competing });
+        }
+        var accepted = await service.DecidePickupRescheduleAsync(order, buyer, actor, members, new(request.ChangeKey, true), hours, 1, now, Ct);
+        Assert.AreEqual(newStart, accepted.StartsAt);
+        Assert.AreEqual(newEnd, accepted.EndsAt);
+        Assert.AreEqual(original, accepted.Changes.Single().PreviousStartsAt);
+        Assert.AreEqual(oldEnd, accepted.Changes.Single().PreviousEndsAt);
+        Assert.IsTrue(accepted.Changes.Single().Accepted);
+        await service.DecidePickupRescheduleAsync(order, buyer, actor, members, new(request.ChangeKey, true), hours, 1, now, Ct);
+        var reminders = await service.ReadTradeRemindersAsync(buyer, 1, now.AddDays(-1), Ct);
+        var confirmed = reminders.Single(row => row.Kind == "pickup-reschedule-confirmed");
+        Assert.AreEqual(request.ChangeKey, confirmed.EventKey);
+        Assert.AreEqual(order, confirmed.RequestId);
+        Assert.AreEqual(newStart, confirmed.StartsAtUtc);
+        Assert.AreEqual(newEnd, confirmed.EndsAtUtc);
+        Assert.AreEqual(2m, await db.ExecuteScalarAsync<decimal>("SELECT ConfirmedPaidAmount FROM dbo.ShopOrder WHERE ShopOrderKey=@order", new { order }));
+        Assert.AreEqual(newEnd, await db.ExecuteScalarAsync<DateTime>(food
+            ? "SELECT a.PickupDueAt FROM dbo.OccasionOrder a JOIN dbo.ShopOrder o ON o.Id=a.OrderId WHERE o.ShopOrderKey=@order"
+            : "SELECT p.ExpiresAt FROM dbo.StorePickup p JOIN dbo.ShopOrder o ON o.Id=p.OrderId WHERE o.ShopOrderKey=@order", new { order }));
+
+        var next = new PickupRescheduleProposal(Guid.NewGuid(), newStart.AddDays(1), newEnd.AddDays(1));
+        await service.ProposePickupRescheduleAsync(order, merchant, members, next, hours, 1, now, Ct);
+        var declined = await service.DecidePickupRescheduleAsync(order, buyer, actor, members, new(next.ChangeKey, false), hours, 1, now, Ct);
+        Assert.AreEqual(newStart, declined.StartsAt);
+        Assert.IsFalse(declined.Changes.Single(row => row.ChangeKey == next.ChangeKey).Accepted);
+        if (food)
+        {
+            var ready = new HotDishAction(Guid.NewGuid());
+            var early = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(() =>
+                service.RecordHotDishAsync(order, "ready", merchant, ready, original, Ct));
+            Assert.AreEqual(409, early.StatusCode);
+            Assert.AreEqual(ready.Key, (await service.RecordHotDishAsync(order, "ready", merchant, ready, newStart, Ct)).ReadyKey);
+            Assert.IsNotNull((await service.RecordHotDishAsync(order, "pickup", actor, ready, newStart, Ct)).PickedUpAt);
+        }
+        TestContext.WriteLine($"PICKUP_RESCHEDULE {(food ? "G08" : "STORE")} {order:D} {request.ChangeKey:D} {original:O} {oldEnd:O} {newStart:O} {newEnd:O}");
+
+        async Task<Guid> Seed(DateTime start, DateTime end)
+        {
+            var cart = await service.GetCartAsync(buyer, Ct);
+            cart = await service.ChangeAsync(buyer, new(product, 1, cart.Revision), Ct);
+            var result = await service.CheckoutAsync(buyer, actor, Checkout(cart), Ct);
+            var key = result.RequestId;
+            var line = Guid.NewGuid();
+            await db.ExecuteAsync("""
+                UPDATE dbo.ShopOrder SET OrderStatus=2,PaymentStatus=2,PaidOnUtc=@start,ConfirmedPaidAmount=PayableAmount
+                WHERE ShopOrderKey=@key
+                """, new { key, start });
+            if (food)
+                await db.ExecuteAsync("""
+                    INSERT INTO dbo.OccasionQuote(QuoteKey,Category,Buyer,Title,Location,DueAt,PublishedBy,DraftKey,DraftRevision)
+                    VALUES(@key,'G08',@actor,'试点餐饮','门店',@end,@merchant,@draft,1);
+                    INSERT INTO dbo.OccasionQuoteLine(LineKey,QuoteKey,Kind,Terms,Worker,StartsAt,EndsAt,Units,UnitPrice)
+                    VALUES(@line,@key,'HotDish','一份餐食',@merchant,@start,@end,1,2);
+                    INSERT INTO dbo.OccasionOrder(OrderId,QuoteKey) SELECT ShopOrderId,@key FROM dbo.HostedCheckoutRequest WHERE RequestId=@key;
+                    INSERT INTO dbo.OccasionHotDish(OrderId) SELECT ShopOrderId FROM dbo.HostedCheckoutRequest WHERE RequestId=@key;
+                    INSERT INTO dbo.OccasionOrderLine(OrderItemId,OrderId,LineKey,CurrentWorker,CurrentTerms,StartsAt,EndsAt)
+                    SELECT i.Id,r.ShopOrderId,@line,@merchant,'一份餐食',@start,@end
+                    FROM dbo.HostedCheckoutRequest r JOIN dbo.ShopOrderItem i ON i.ShopOrderId=r.ShopOrderId WHERE r.RequestId=@key;
+                    """, new { key, actor, merchant, line, start, end, draft });
+            else
+                await db.ExecuteAsync("""
+                    INSERT INTO dbo.StorePickup(OrderId,Token,ExpiresAt)
+                    SELECT ShopOrderId,@token,@end FROM dbo.HostedCheckoutRequest WHERE RequestId=@key
+                    """, new { key, token = Guid.NewGuid().ToString("N"), end });
+            return key;
+        }
+    });
+
+    [TestMethod]
     public Task TradeReminderProjectionUsesOwnedFactsAndOneRowPerRefundPhase() => WithShopAsync(true, async (service, db) =>
     {
         const string buyer = "trade-reminder-buyer";

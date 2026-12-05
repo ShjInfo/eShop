@@ -23,6 +23,7 @@ public static class HostedCommerceEndpoints
             await Service(c).DeleteAttributeDefinitionAsync(id,ct) ? Results.NoContent() : Results.NotFound());
         var cart=routes.MapGroup("/commerce").WithMetadata(new HostedCustomerOperation());
         MapLocalProducts(routes);
+        routes.MapPickupReschedule();
         RepeatPurchaseEndpoints.MapRepeatPurchase(cart);
         var uniqueGoods = routes.MapGroup("/api/unique-goods")
             .WithMetadata(new HostedCustomerOperation(), new HostedManagementOperation())
@@ -140,9 +141,10 @@ public static class HostedCommerceEndpoints
             var gateway=HostedCheckoutPayment.BaseUrl(c);
             var witness=c.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("LocalCommerce:RepairOrderWitnessEnabled");
             var products = await RepeatPurchaseEndpoints.PilotProductsAsync(c, shopId, ct);
+            var pickupEnabled = await PickupRescheduleEndpoints.CanReadCustomerScheduleAsync(c, shopId, ct);
             return Results.Ok((await Service(c).OrdersAsync(Subject(c),ct))
                 .Select(order => RepeatPurchaseEndpoints.MarkAvailable(HostedCheckoutPayment.MarkPayable(order,gateway), products)
-                    with {CanOpenRepairWitness=witness&&order.IsRepair}).ToList());
+                    with {CanOpenRepairWitness=witness&&order.IsRepair, CanViewPickupSchedule=pickupEnabled&&order.IsPickupOrder&&order.PaymentStatus!=0}).ToList());
         });
         orders.MapGet("/{id:guid}", async (int shopId, Guid id, HttpContext c, CancellationToken ct) =>
         {
@@ -150,8 +152,10 @@ public static class HostedCommerceEndpoints
             var witness = c.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("LocalCommerce:RepairOrderWitnessEnabled");
             var order = await Service(c).ReadPendingPaymentOrderAsync(Subject(c), id, ct);
             var products = await RepeatPurchaseEndpoints.PilotProductsAsync(c, shopId, ct);
+            var pickup = order.PickupStatus is not null || order.IsOccasion
+                ? await PickupRescheduleEndpoints.CustomerOrMerchantScheduleAsync(c, shopId, id, merchant: false, ct) : null;
             return Results.Ok(RepeatPurchaseEndpoints.MarkAvailable(HostedCheckoutPayment.MarkPayable(order, gateway), products)
-                with { CanOpenRepairWitness = witness && order.IsRepair });
+                with { CanOpenRepairWitness = witness && order.IsRepair, PickupSchedule = pickup, CanViewPickupSchedule = pickup is not null });
         });
         orders.MapPost("/{id:guid}/cancel",async(Guid id,HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).CancelAsync(Subject(c),id,ct)));
     }

@@ -179,7 +179,7 @@ public sealed class TradeReminderPage(ShopRegistrationService service, CustomerC
             var order = await service.GetTradeReminderOrderAsync(item.ShopId, item.RequestId, ct);
             if (ct.IsCancellationRequested || !customers.IsCurrent(_account)) return;
             var scope = _account;
-            await Navigation.PushAsync(new TradeReminderOrderPage(order, item.ShopId, customers, scope));
+            await Navigation.PushAsync(new TradeReminderOrderPage(order, item.ShopId, customers, scope, service));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception)
@@ -194,9 +194,12 @@ internal sealed class TradeReminderOrderPage : ContentPageBase
 {
     private readonly CustomerContext _customers;
     private readonly CustomerContext.Scope _scope;
+    private readonly VerticalStackLayout _pickup = new() { Spacing = 8 };
+    private CancellationTokenSource? _lifetime;
+    private bool _deciding;
     protected override bool RefreshCurrencyOnAppearing => false;
 
-    internal TradeReminderOrderPage(StoreOrder order, int shop, CustomerContext customers, CustomerContext.Scope scope)
+    internal TradeReminderOrderPage(StoreOrder order, int shop, CustomerContext customers, CustomerContext.Scope scope, ShopRegistrationService service)
     {
         _customers = customers;
         _scope = scope;
@@ -204,6 +207,11 @@ internal sealed class TradeReminderOrderPage : ContentPageBase
         var body = new VerticalStackLayout { Padding = 16, Spacing = 12 };
         body.Add(BusinessPageTypography.Section(order.OrderNumber));
         body.Add(BusinessPageTypography.Body(order.StatusText));
+        if (order.PickupSchedule is { } schedule)
+        {
+            body.Add(_pickup);
+            DisplaySchedule(schedule);
+        }
         if (order.HasPickupCode) body.Add(BusinessPageTypography.Body($"本单提货码：{order.PickupCode}"));
         foreach (var line in order.Items)
             body.Add(BusinessPageTypography.Body($"{line.ProductName} × {line.Quantity}"));
@@ -226,11 +234,52 @@ internal sealed class TradeReminderOrderPage : ContentPageBase
         body.Add(more);
         Content = new ScrollView { Content = body };
         TaskPageNavigation.Attach(this);
+
+        void DisplaySchedule(PickupSchedule current, string? message = null)
+        {
+            _pickup.Clear();
+            _pickup.Add(BusinessPageTypography.Section("自提时段"));
+            _pickup.Add(BusinessPageTypography.Body($"当前安排 {current.FormatWindow(current.StartsAt, current.EndsAt)}"));
+            if (message is not null) _pickup.Add(BusinessPageTypography.Body(message));
+            foreach (var change in current.Changes)
+            {
+                _pickup.Add(BusinessPageTypography.Body($"原时段 {current.FormatWindow(change.PreviousStartsAt, change.PreviousEndsAt)}"));
+                _pickup.Add(BusinessPageTypography.Body($"新时段 {current.FormatWindow(change.StartsAt, change.EndsAt)}"));
+                _pickup.Add(BusinessPageTypography.Body(change.Accepted switch { true => "已确认改期", false => "已拒绝改期", _ => "待您确认，当前安排仍有效" }));
+                if (change.Accepted is not null || !current.CanDecide) continue;
+                var confirm = TradeReminderPage.ActionButton("确认新自提时段");
+                var decline = TradeReminderPage.ActionButton("保留原时段");
+                confirm.Clicked += async (_, _) => await DecideAsync(change.ChangeKey, true);
+                decline.Clicked += async (_, _) => await DecideAsync(change.ChangeKey, false);
+                _pickup.Add(confirm);
+                _pickup.Add(decline);
+            }
+
+            async Task DecideAsync(Guid key, bool accepted)
+            {
+                if (_deciding || !_customers.IsCurrent(_scope) || _lifetime is not { } lifetime) return;
+                var ct = lifetime.Token;
+                _deciding = true;
+                try
+                {
+                    var updated = await service.DecidePickupScheduleAsync(shop, order.RequestId, new(key, accepted), ct);
+                    if (!ct.IsCancellationRequested && _customers.IsCurrent(_scope)) DisplaySchedule(updated);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+                catch (Exception error)
+                {
+                    if (!ct.IsCancellationRequested && _customers.IsCurrent(_scope))
+                        DisplaySchedule(current, error is InvalidOperationException ? error.Message : "暂时无法处理改期，请重新核对订单。");
+                }
+                finally { _deciding = false; }
+            }
+        }
     }
 
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        _lifetime = new();
         _customers.Changed += CheckAccount;
         CheckAccount();
     }
@@ -238,12 +287,19 @@ internal sealed class TradeReminderOrderPage : ContentPageBase
     protected override void OnDisappearing()
     {
         _customers.Changed -= CheckAccount;
+        _lifetime?.Cancel();
+        _lifetime?.Dispose();
+        _lifetime = null;
         base.OnDisappearing();
     }
 
     private void CheckAccount()
     {
         if (_customers.IsCurrent(_scope)) return;
-        Dispatcher.Dispatch(() => Content = BusinessPageTypography.Body("账号或后端已切换，请返回交易提醒。"));
+        Dispatcher.Dispatch(() =>
+        {
+            _lifetime?.Cancel();
+            Content = BusinessPageTypography.Body("账号或后端已切换，请返回当前账号的订单。");
+        });
     }
 }

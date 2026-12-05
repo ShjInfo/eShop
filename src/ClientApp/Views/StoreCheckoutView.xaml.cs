@@ -15,8 +15,8 @@ public partial class StoreCheckoutView:ContentPageBase
     private readonly CustomerContext _witnessCustomers;
     private BarcodeScannerView _pickupScanner;
     private Func<string,Task> _scanResult;
-    public StoreCheckoutView(StoreCheckoutViewModel viewModel,eShop.ClientApp.Services.Shops.ShopRegistrationService shops)
-        : this(viewModel,shops,uri=>Browser.Default.OpenAsync(uri,BrowserLaunchMode.SystemPreferred),null) { }
+    public StoreCheckoutView(StoreCheckoutViewModel viewModel,eShop.ClientApp.Services.Shops.ShopRegistrationService shops, CustomerContext customers = null)
+        : this(viewModel,shops,uri=>Browser.Default.OpenAsync(uri,BrowserLaunchMode.SystemPreferred),null,customers) { }
 
     internal StoreCheckoutView(StoreCheckoutViewModel viewModel,eShop.ClientApp.Services.Shops.ShopRegistrationService shops,
         Func<Uri,Task<bool>> openOrderPortal,Func<Task<string>> askRentalOrder,CustomerContext witnessCustomers=null,
@@ -87,6 +87,24 @@ public partial class StoreCheckoutView:ContentPageBase
     {
         if (_model.CurrentShop is { } shop && sender is Button { BindingContext: StoreOrder { CanRepeatPurchase: true } order })
             await OpenRepeatPurchaseAsync(shop.Id, order.RequestId);
+    }
+
+    private async void OnOpenPickupSchedule(object sender, EventArgs e)
+    {
+        if (_witnessCustomers is not { } customers || _model.CurrentShop is not { } shop ||
+            sender is not Button { BindingContext: StoreOrder { CanViewPickupSchedule: true } order }) return;
+        var scope = customers.Current.Scope;
+        try
+        {
+            var current = await _shops.GetTradeReminderOrderAsync(shop.Id, order.RequestId, CancellationToken.None);
+            if (customers.IsCurrent(scope) && _model.CurrentShop?.Id == shop.Id)
+                await Navigation.PushAsync(new TradeReminderOrderPage(current, shop.Id, customers, scope, _shops));
+        }
+        catch (Exception)
+        {
+            if (customers.IsCurrent(scope) && _model.CurrentShop?.Id == shop.Id)
+                await DisplayAlertAsync("自提时段", "暂时无法读取本单自提时段，请刷新订单后重试。", "确定");
+        }
     }
 
     private async void OnOpenFulfillment(object sender, EventArgs e)

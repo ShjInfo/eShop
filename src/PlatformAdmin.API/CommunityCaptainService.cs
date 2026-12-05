@@ -259,6 +259,21 @@ internal sealed class CommunityCaptainService(IConfiguration configuration, IHtt
             d.Id == pilot && d.Active && d.CaptainId.HasValue && d.Customers.Contains(session.Actor.Id))?.Shops.ToArray();
     }
 
+
+    internal async Task<Guid[]> PickupPilotMembersAsync(int shopId, CancellationToken ct)
+    {
+        if (!Guid.TryParse(configuration["CommunityService:PilotDistrictId"], out var pilot) || pilot == Guid.Empty)
+            return [];
+        await using var db = new NpgsqlConnection(configuration.GetConnectionString("platformdb"));
+        var document = await db.ExecuteScalarAsync<string>(new CommandDefinition(
+            "SELECT document::text FROM community.district WHERE id=@pilot", new { pilot }, cancellationToken: ct));
+        if (document is null || JsonSerializer.Deserialize<CommunityDistrict>(document, Json) is not
+            { Active: true, CaptainId: not null } district || !district.Shops.Contains(shopId)) return [];
+        return (await db.QueryAsync<Guid>(new CommandDefinition("""
+            SELECT personguid FROM dbo.person WHERE personguid=ANY(@customers) AND active AND NOT deleted
+            """, new { customers = district.Customers.ToArray() }, cancellationToken: ct))).ToArray();
+    }
+
     private Guid CustomerPilotDistrict()
     {
         if (Guid.TryParse(configuration["CommunityService:PilotDistrictId"], out var district) && district != Guid.Empty)
