@@ -10,15 +10,21 @@
 - [x] 普通自提及固定时段餐饮自提已完成同单改期的三端隔离验收。顾客确认后更新时段并提醒，已核对提前核销拦截和餐饮容量复核。[自提改期](WK-20261205-54-pickup-reschedule.md)
 - [x] 支付通道有 MockPay 与支付宝协议测试应答的隔离基线。WK-20261203-35 记录的支付宝测试应答由服务端生成，机构验签、通知、退款查询和渠道对账仍待联验。[支付联验工作记录](rental-third-party-payment-sandbox-wk35.md)
 
-首轮 G01 后续隔离回归的纳入、排除及验收范围见[隔离验证任务书](WK-20261206-04-retention-isolated-rehearsal.md)。
+### 首轮 G01 隔离验收收尾（WK-20261206-06）
 
-### G01 原生端隔离回归（WK-20261206-05）
+2026-12-06（北京时间），复核既有测试回执、截图和用例断言，**三端均通过，任务书范围内无待验项。** 正式环境核对仍为**待补凭据**，任务书排除项未执行。[隔离验证任务书](WK-20261206-04-retention-isolated-rehearsal.md) · [正式环境待补凭据](#正式环境只读核对wk-20261206-03)
 
-- [x] 缺货拦截。Windows、Android 模拟器均通过，全部缺货时不能加购，混合清单仅加购有货项。
-- [x] 复购前重新确认。两端均拦截旧价格，顾客按新价再次确认后才加购一次。
-- [x] 账号隔离。两端换号后均清除旧清单，旧页重新核对无复购读写请求。
+| 客户端 | 通过项 | 本机凭据 |
+| --- | --- | --- |
+| Windows | G01 抽纸合成订单走实际 MAUI 页面。全缺货时不能加购，部分缺货时只加购有货项。旧价格确认被拦截，按新价再次确认后加购一次。换号清除旧清单，旧页重试无复购读写请求。 | [通过回执](../../artifacts/acceptance/WK-20261206-05/windows/repeat-purchase-passed.txt) · [6 张截图所在目录](../../artifacts/acceptance/WK-20261206-05/windows/) |
+| Android | API 36 x86_64 独立模拟器用另一笔 G01 样单，完成与 Windows 相同的缺货、重新确认及换号隔离检查。两端补验均止于购物车。 | [通过回执](../../artifacts/acceptance/WK-20261206-05/android-emulator/repeat-purchase-passed.txt) · [6 张截图所在目录](../../artifacts/acceptance/WK-20261206-05/android-emulator/) |
+| WebApp | 实际 SSR 页面及表单走独立测试宿主，两项通过。预览只读，展示涨价、缺货和下架，旧确认被拒绝，重新确认仅合并可购项。串联查看小区事项进度、从首单可自提提醒进入本人订单、恢复清单、主动提交第二笔待付款单。换号后无法读取原账号事项、提醒或订单。 | [WebApp 测试回执](../../artifacts/wk-20261206-04-retention-rehearsal/wk04-web.trx) |
 
-2026-12-06 两端使用独立 G01 合成样单及进程内测试接口。正式环境核对仍待补凭据。[逐项验收与截图](WK-20261206-04-retention-isolated-rehearsal.md#原生端补验wk-20261206-05) · [Windows 回执](../../artifacts/acceptance/WK-20261206-05/windows/repeat-purchase-passed.txt) · [Android 回执](../../artifacts/acceptance/WK-20261206-05/android-emulator/repeat-purchase-passed.txt)
+| 任务书范围 | 覆盖核对 | 本机凭据 |
+| --- | --- | --- |
+| G01 交易及库存 | 通过。50 位合成买家并发争抢一件库存，只有一单预占成功，重复取消仅释放一次。标准下单提交时库存失效，订单、明细和预占均无残留。 | [PostgreSQL 回执 · 并发及失效两项](../../artifacts/wk-20261206-04-retention-rehearsal/wk04-platform.trx) |
+| 按上次清单选购 | 通过。平台用例验过本人历史订单、涨价、缺货、下架、规格变化和营业状态切换。旧确认被拒绝，重新审核后只合并可购项，再走正常下单。原生及 WebApp 补齐各自的页面与会话验收。 | [PostgreSQL 回执 · 复购用例](../../artifacts/wk-20261206-04-retention-rehearsal/wk04-platform.trx) · [原生端逐项截图](WK-20261206-04-retention-isolated-rehearsal.md#原生端补验wk-20261206-05) |
+| WebApp 串联 | 通过。合成纸巾样单串起小区服务进度、首单可自提提醒、历史清单恢复和主动提交第二单，另验跨账号隔离。 | [WebApp 回执 · 串联用例](../../artifacts/wk-20261206-04-retention-rehearsal/wk04-web.trx) |
 
 ## 正式试点名单
 
