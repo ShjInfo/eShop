@@ -31,6 +31,14 @@ public sealed partial class ShopOperationsRouteTests
     public Task FixedInspectionS28AfterSaleOnThreePlatforms()=>
         VerifyTradeAsync("S28",0,inspectionBrowser:true,afterSaleScreens:true);
 
+    [TestMethod]
+    public Task FixedInspectionS28PostsAndRefundsItsOwnPayment()
+    {
+        if(Environment.GetEnvironmentVariable("ESHOP_TEST_INSPECTION_ACCOUNTING")!="1")
+            Assert.Inconclusive("Enable the isolated S28 accounting acceptance fixture.");
+        return VerifyTradeAsync("S28",0,inspectionBrowser:true);
+    }
+
     private async Task VerifyInspectionFromBrowserAsync(HttpClient api,NpgsqlConnection db,Uri gateway,
         Dictionary<string,RepairBrowserActor> actors,IConfiguration settings,Func<JsonElement,Guid,Task> pay,bool threePlatforms)
     {
@@ -84,10 +92,19 @@ public sealed partial class ShopOperationsRouteTests
             await VerifyFixedInspectionThreePlatformsAsync(api,db,gateway,actors,pay,draftKey,saved.TemplateVersion,sample.ImageKey);
             return;
         }
-        var artifacts=await RunCommerceBrowserAsync(api,actors,"appliance-inspection-live.cjs",new()
+        var accounting=TestContext.TestName==nameof(FixedInspectionS28PostsAndRefundsItsOwnPayment);
+        var inputs=new Dictionary<string,string>
         {
             ["REPAIR_FIXTURE_INSPECTION_DRAFT"]=draftKey.ToString("D")
-        },listingWorkspace:true);
+        };
+        if(accounting)
+        {
+            settings["LocalCommerce:RepairMockAccountingEnabled"]="true";
+            inputs["INSPECTION_ACCOUNTING_API"]=api.BaseAddress!.AbsoluteUri;
+            inputs["INSPECTION_ACCOUNTING_GATEWAY"]=gateway.AbsoluteUri;
+            inputs["INSPECTION_ACCOUNTING_MERCHANT"]=actors["merchant"].Token;
+        }
+        var artifacts=await RunCommerceBrowserAsync(api,actors,"appliance-inspection-live.cjs",inputs,listingWorkspace:true);
         using var document=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(artifacts,"browser-orders.json"),Ct));
         var main=document.RootElement.GetProperty("main").GetGuid();
         var extra=document.RootElement.GetProperty("extra").GetGuid();
@@ -127,6 +144,12 @@ public sealed partial class ShopOperationsRouteTests
         Assert.AreEqual(document.RootElement.GetProperty("refund").GetGuid(),refunded.RefundKey);
         Assert.AreEqual(document.RootElement.GetProperty("dispute").GetGuid(),refunded.DisputeId);
         await VerifyGatewayRefundAsync(gateway,refunded.PaymentKey,disputed,60m);
+        if(accounting)
+        {
+            Assert.AreEqual(3,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.FundTransaction WHERE SourceType='RepairReceipt'"));
+            Assert.AreEqual(1,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.FundTransaction WHERE SourceType='Refund'"));
+            Assert.AreEqual(6,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.Voucher WHERE Status=1"));
+        }
         await File.WriteAllTextAsync(Path.Combine(artifacts,"payment-receipts.json"),
             JsonSerializer.Serialize(new{draftKey,state,main=rows[main],extra=rows[extra],refunded,disabled=404,wrongDraft=404,changedPrice=409},
                 new JsonSerializerOptions{WriteIndented=true}),Ct);

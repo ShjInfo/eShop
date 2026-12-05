@@ -7,6 +7,10 @@ const { chromium } = require(process.env.ESHOP_TEST_REPAIR_PLAYWRIGHT || 'playwr
 const web = process.env.REPAIR_FIXTURE_WEB;
 const folder = process.env.ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS;
 const draft = process.env.REPAIR_FIXTURE_INSPECTION_DRAFT;
+const platform = process.env.INSPECTION_ACCOUNTING_API;
+const gateway = process.env.INSPECTION_ACCOUNTING_GATEWAY;
+const token = process.env.INSPECTION_ACCOUNTING_MERCHANT;
+const {readBook,checkReceipt,checkFinalBook,verifyRefundReplay,exportBook}=require('./repair-accounting.cjs');
 
 async function run() {
     const browser = await chromium.launch({ executablePath: process.env.ESHOP_TEST_REPAIR_CHROME || undefined });
@@ -46,7 +50,8 @@ async function run() {
         await other.goto(customer.url());
         await other.getByRole('alert').waitFor();
         assert.equal(await other.locator('#repair-order-key').count(), 0);
-        await pay(customer, '支付原单', /原单实付 ¥60\.00/);
+        const diagnosisPayment=await pay(customer, '支付原单', /原单实付 ¥60\.00/);
+        const diagnosisAdvance=platform&&await advance(main,diagnosisPayment,60);
         await capture(customer, '04-diagnosis-paid');
 
         await merchant.goto(merchantUrl);
@@ -66,7 +71,8 @@ async function run() {
         const extra = await customer.locator('#repair-extra-key').innerText();
         await merchant.reload();
         await blocked('06-confirmed-unpaid');
-        await pay(customer, '支付加项', /加项实付 ¥140\.00/);
+        const repairPayment=await pay(customer, '支付加项', /加项实付 ¥140\.00/);
+        const repairAdvance=platform&&await advance(extra,repairPayment,140);
         await merchant.reload();
         await report();
         await merchant.getByRole('alert').getByText(/超过已付款确认的明细/).waitFor();
@@ -75,6 +81,10 @@ async function run() {
         await capture(merchant, '07-paid-repair-started');
         await report();
         const trial = await merchant.getByText('试机凭据', {exact:false}).locator('output').innerText();
+        if(platform) {
+            assert.deepEqual(await readBook(api,main,diagnosisPayment),diagnosisAdvance);
+            assert.deepEqual(await readBook(api,extra,repairPayment),repairAdvance);
+        }
         await customer.reload();
         await press(customer, '确认试机验收');
         await customer.getByText('已验收并结算', {exact:true}).waitFor();
@@ -83,7 +93,8 @@ async function run() {
         await customer.getByLabel('上门地址').fill('隔离测试地址，城北片区 11 号');
         await press(customer,'仅下单上门检测');
         const disputed = await customer.locator('#repair-order-key').innerText();
-        await pay(customer,'支付原单',/原单实付 ¥60\.00/);
+        const disputedPayment=await pay(customer,'支付原单',/原单实付 ¥60\.00/);
+        const disputedAdvance=platform&&await advance(disputed,disputedPayment,60);
         const transaction = '/demo/appliance-repair/transaction?order='+disputed;
         await merchant.goto(new URL(transaction+'&desk=merchant',web).href);
         await press(merchant,'确认到场并开始检测');
@@ -93,6 +104,13 @@ async function run() {
         await customer.getByText('结算冻结 ¥60.00',{exact:true}).waitFor();
         const dispute=await customer.getByText('争议编号',{exact:false}).locator('output').innerText();
         await capture(customer,'09-dispute-frozen');
+        if(platform) {
+            const frozen=await readBook(api,disputed,disputedPayment);
+            assert.deepEqual(frozen,disputedAdvance);
+            const payment=await paymentStatus(disputedPayment.paymentId);
+            assert.equal(payment.refundedAmount,0);
+            await fs.writeFile(path.join(folder,'frozen-accounting.json'),JSON.stringify({disputed,dispute,frozen,payment},null,2));
+        }
         await customer.getByLabel('本方凭据').fill('双方约定要提交检测报告，本单只有到场记录。');
         await press(customer,'提交本方凭据');
         await merchant.reload();
@@ -107,6 +125,22 @@ async function run() {
         await press(reviewer,'核对退款到账并关闭争议');
         await reviewer.getByText('争议已关闭',{exact:true}).waitFor();
         await capture(reviewer,'10-dispute-refunded');
+        if(platform) {
+            const disputedBook=await readBook(api,disputed,disputedPayment);
+            const replay=await verifyRefundReplay(reviewer.request,gateway,disputed);
+            assert.deepEqual(await readBook(api,disputed,disputedPayment),disputedBook);
+            for(const [label,key,payment,amount,refunded,refundKey] of [
+                ['inspection',main,diagnosisPayment,60,0],['repair',extra,repairPayment,140,0],
+                ['missing-report',disputed,disputedPayment,60,60,refund]
+            ]) {
+                const book=await readBook(api,key,payment);
+                checkFinalBook(book,payment,amount,refunded,refundKey);
+                assert.equal((await paymentStatus(payment.paymentId)).refundedAmount,refunded);
+                await exportBook(api,platform,token,folder,label,book);
+            }
+            await fs.writeFile(path.join(folder,'gateway-receipts.json'),JSON.stringify({main:await paymentStatus(diagnosisPayment.paymentId),
+                repair:await paymentStatus(repairPayment.paymentId),disputed:await paymentStatus(disputedPayment.paymentId),refund,replay},null,2));
+        }
         await fs.writeFile(path.join(folder,'browser-orders.json'),JSON.stringify({draft,main,extra,trial,primary,
             firstPayment:60,additionPayment:140,unauthorizedReadRejected:true,unconfirmedStartRejected:true,
             unpaidStartRejected:true,reportBeforeRepairStartRejected:true,disputed,dispute,refund},null,2));
@@ -146,10 +180,31 @@ async function run() {
             const popup=page.waitForEvent('popup');
             await page.getByRole('link',{name:'打开模拟收银台'}).click();
             const cashier=await popup;
+            const paymentId=new URL(cashier.url()).pathname.split('/').at(-1);
             await cashier.getByRole('button',{name:'Success',exact:true}).click();
             await cashier.waitForLoadState();
             await cashier.close();
             await refreshFor(page,expected);
+            if(platform)return paymentStatus(paymentId);
+        }
+        async function api(role,route) {
+            assert.equal(role,'merchant');
+            const response=await fetch(new URL(route,platform),{headers:{Authorization:`Bearer ${token}`}});
+            assert.ok(response.ok,`${route}: HTTP ${response.status}`);
+            return response.json();
+        }
+        async function paymentStatus(paymentId) {
+            const response=await fetch(new URL('/api/payments/'+paymentId,gateway));
+            assert.ok(response.ok,`MockPay payment HTTP ${response.status}`);
+            return response.json();
+        }
+        async function advance(order,payment,amount) {
+            assert.equal(payment.orderKey,order);
+            assert.equal(payment.status,'paid');
+            const book=await readBook(api,order,payment);
+            checkReceipt(book,payment,amount);
+            assert.equal(book.total,2);
+            return book;
         }
         async function refreshFor(page,expected) {
             for(let attempt=0;attempt<35;attempt++){
