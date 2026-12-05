@@ -109,6 +109,7 @@ async function run() {
             if(timed.transcriptExpiryView) {
                 await buyer.goto(new URL(`/user/orders/1/${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href);
                 await buyer.getByRole('link',{name:'订单售后'}).click();
+                await buyer.reload({waitUntil:'networkidle'});
                 assert.equal(await buyer.locator('#transcript-source-duration').innerText(),'成交时长 125 秒');
                 assert.equal(await buyer.locator('#transcript-source-status').innerText(),'原录音已到期，在线副本已清理');
                 assert.equal(await buyer.locator('#after-sale-refund').innerText(),'¥21.87');
@@ -666,7 +667,7 @@ async function run() {
             await page.locator('#fulfillment-status').waitFor();
         }
         async function session(role) {
-            const context = await browser.newContext({ viewport: { width: 1080, height: 900 } });
+            const context = await browser.newContext({ viewport: { width: 1080, height: 900 }, reducedMotion: timed.maintenanceMonths || timed.transcriptExpiryView ? 'reduce' : 'no-preference' });
             const response = await context.request.post(new URL('/fixture/session', process.env.REPAIR_FIXTURE_WEB).href,
                 { data: { role, key: process.env.REPAIR_FIXTURE_BOOTSTRAP } });
             assert.equal(response.status(), 204);
