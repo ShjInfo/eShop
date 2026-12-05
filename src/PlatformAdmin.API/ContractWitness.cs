@@ -6,12 +6,13 @@ namespace eShop.PlatformAdmin.API;
 
 public sealed partial class PlatformAdminRepository
 {
-    private sealed record WitnessRow(Guid Id, string Initiator, string Digest, string State, DateTime RequestedOnUtc, DateTime? CompletedOnUtc);
-    private const string WitnessColumns = "Id,Initiator,Digest,State,RequestedOnUtc,CompletedOnUtc";
+    private sealed record WitnessRow(Guid Id, string Initiator, string Digest, string State, DateTime RequestedOnUtc, DateTime? CompletedOnUtc,
+        string? OrderScope);
+    private const string WitnessColumns = "Id,Initiator,Digest,State,RequestedOnUtc,CompletedOnUtc,OrderScope::text AS OrderScope";
     private static bool Expired(WitnessRow row) => row.RequestedOnUtc <= DateTime.UtcNow.AddDays(-7);
     private static WitnessCase WitnessView(WitnessRow row, string actor) =>
         new(row.Id, row.Digest, row.Initiator == actor, row.State == "Pending" && Expired(row) ? "Expired" : row.State,
-            row.RequestedOnUtc, row.CompletedOnUtc);
+            row.RequestedOnUtc, row.CompletedOnUtc) { Order=ReadOrderWitnessScope(row.OrderScope) };
 
     public async Task<WitnessCase[]> WitnessCasesAsync(Guid contact, string actor, Guid person, CancellationToken ct)
     {
@@ -29,6 +30,7 @@ public sealed partial class PlatformAdminRepository
         var digest = input.Digest?.ToUpperInvariant();
         if (digest is not {Length: 64} || !digest.All(char.IsAsciiHexDigit))
             throw new ShopRegistrationException("合约指纹格式无效。", 400);
+        var orderScope=WriteOrderWitnessScope(input.Order);
         await using var db = new NpgsqlConnection(_connectionString);
         await db.OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(ct);
@@ -39,13 +41,13 @@ public sealed partial class PlatformAdminRepository
             WHERE ContactId=@contact AND Initiator=@actor AND State='Pending'
             AND RequestedOnUtc>clock_timestamp()-interval '7 days'
             """, new {contact, actor}, tx, cancellationToken: ct))).ToArray();
-        var row = pending.FirstOrDefault(x => x.Digest == digest);
+        var row = pending.FirstOrDefault(x => x.Digest == digest&&ReadOrderWitnessScope(x.OrderScope)==input.Order);
         if (row is not null) return WitnessView(row, actor);
         if (pending.Length >= 5) throw new ShopRegistrationException("待确认的合约较多，请先处理已有申请。", 429);
         row = await db.QuerySingleAsync<WitnessRow>(new CommandDefinition($"""
-            INSERT INTO dbo.PlatformContractWitness(Id,ContactId,Initiator,Digest)
-            VALUES(@id,@contact,@actor,@digest) RETURNING {WitnessColumns}
-            """, new {id = Guid.NewGuid(), contact, actor, digest}, tx, cancellationToken: ct));
+            INSERT INTO dbo.PlatformContractWitness(Id,ContactId,Initiator,Digest,OrderScope)
+            VALUES(@id,@contact,@actor,@digest,CAST(@orderScope AS jsonb)) RETURNING {WitnessColumns}
+            """, new {id = Guid.NewGuid(), contact, actor, digest, orderScope}, tx, cancellationToken: ct));
         await tx.CommitAsync(ct);
         return WitnessView(row, actor);
     }

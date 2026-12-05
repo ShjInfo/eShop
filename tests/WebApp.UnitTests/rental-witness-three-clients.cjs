@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
@@ -168,22 +169,24 @@ async function run(page) {
     console.log(client, seeded.number, witness, version, refund.refundId);
 }
 
-async function main() {
+async function main(journey=run) {
     assert.equal(base.hostname, '127.0.0.1');
     await fs.mkdir(evidence, { recursive: true });
     if (client === 'web') {
         const browser = await chromium.launch({ executablePath: process.env.ESHOP_TEST_REPAIR_CHROME, headless: true });
-        try { await run(await browser.newPage({ viewport: { width: 1120, height: 900 }, reducedMotion: 'reduce' })); }
+        try { await journey(await browser.newPage({ viewport: { width: 1120, height: 900 }, reducedMotion: 'reduce' }),client,evidence); }
         finally { await browser.close(); }
         return;
     }
     const port = client === 'windows' ? 42687 : 42688;
     const config = [base.href, 'rental-fixture', 'rental-witness'].join('\n');
     const packageId = 'cn.jieshanghui.app.listingacceptance';
+    const adbRun = (args, extra) => spawnSync(process.env.ESHOP_TEST_LISTING_ADB,
+        ['-s', process.env.ESHOP_TEST_LISTING_DEVICE, ...args],
+        { encoding: 'utf8', windowsHide: true, timeout: 240000, ...extra });
     const adb = (args, extra) => {
-        const res = spawnSync(process.env.ESHOP_TEST_LISTING_ADB, ['-s', process.env.ESHOP_TEST_LISTING_DEVICE, ...args],
-            { encoding: 'utf8', windowsHide: true, timeout: 240000, ...extra });
-        assert.equal(res.status, 0, res.stderr || res.error?.message);
+        const res = adbRun(args, extra);
+        assert.equal(res.status, 0, res.stderr || res.error?.message || res.stdout || args.join(' '));
         return res.stdout.trim();
     };
     let app;
@@ -196,27 +199,45 @@ async function main() {
                 ESHOP_LISTING_NATIVE_CONFIG: configPath, ESHOP_LISTING_NATIVE_OUTPUT: evidence,
                 ESHOP_RENTAL_WEBVIEW_DEBUG_PORT: String(port) } });
         } else {
-            adb(['install', '--no-streaming', '-r', process.env.ESHOP_TEST_LISTING_ANDROID_APK]);
+            const apk=process.env.ESHOP_TEST_LISTING_ANDROID_APK;
+            const installed=adbRun(['shell','pm','path',packageId],{timeout:5000}).stdout?.trim().split(/\r?\n/)[0];
+            const actual=installed?.startsWith('package:')
+                ? adbRun(['shell','sha256sum',installed.slice(8)],{timeout:15000}).stdout?.trim().split(' ')[0]
+                : null;
+            const expected=createHash('sha256').update(await fs.readFile(apk)).digest('hex');
+            if(actual!==expected)adb(['install','--no-streaming','-r',apk]);
             adb(['shell', 'pm', 'clear', packageId]);
             adb(['reverse', 'tcp:' + base.port, 'tcp:' + base.port]);
             adb(['shell', `run-as ${packageId} sh -c 'mkdir -p files && cat > files/listing-fixture.txt'`], { input: config });
             const activity = adb(['shell','cmd','package','resolve-activity','--brief','-a','android.intent.action.MAIN',
                 '-c','android.intent.category.LAUNCHER',packageId]).split(/\r?\n/).at(-1);
-            adb(['shell', 'am', 'start', '-W', '-n', activity]);
-            const pid = adb(['shell', 'pidof', packageId]).split(' ')[0];
+            adb(['shell', 'input', 'keyevent', 'KEYCODE_WAKEUP']);
+            adb(['shell', 'wm', 'dismiss-keyguard']);
+            let pid;
+            for(let attempt=0;attempt<90;attempt++) {
+                pid=adbRun(['shell','pidof',packageId],{timeout:4000}).stdout?.trim().split(' ')[0];
+                if(pid) {
+                    const sockets=adbRun(['shell','cat','/proc/net/unix'],{timeout:4000}).stdout ?? '';
+                    if(sockets.includes('webview_devtools_remote_'+pid))break;
+                }
+                else if(attempt%20===0)adb(['shell','am','start','-n',activity]);
+                await wait(800);
+            }
+            pid ??= '';
             assert.match(pid, /^\d+$/);
             adb(['forward', 'tcp:' + port, 'localabstract:webview_devtools_remote_' + pid]);
         }
         let browser;
-        for (let attempt = 0; attempt < 60 && !browser; attempt++) {
-            try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 1000 }); }
+        for (let attempt = 0; attempt < 12 && !browser; attempt++) {
+            try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 5000 }); }
             catch { await wait(700); }
         }
         assert.ok(browser, client + ' WebView did not start: ' +
             await fs.readFile(path.join(evidence, 'webview-startup.txt'), 'utf8').catch(() => ''));
         const page = browser.contexts()[0].pages()[0];
         assert.ok(page);
-        await run(page);
+        await page.waitForURL(new URL('/fixture/ready', base).href, { waitUntil:'commit', timeout:45000 });
+        await journey(page,client,evidence);
         await browser.close();
     } finally {
         if (app) app.kill();
@@ -228,4 +249,5 @@ async function main() {
         }
     }
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+if(require.main===module)main().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { main };

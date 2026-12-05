@@ -3,6 +3,7 @@
     if (!root) return;
     const find = name => root.querySelector("[data-witness-" + name + "]");
     const status = find("status"), result = find("receipt");
+    const order = root.dataset.orderWitness ? JSON.parse(root.dataset.orderWitness) : null;
     const utf8 = new TextEncoder();
     const toHex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
     const sha = async bytes => toHex(await crypto.subtle.digest("SHA-256", bytes));
@@ -74,7 +75,8 @@
         if (decision === "confirm") {
             const prepared = await prepare();
             if (prepared.digest !== row.digest) throw new Error("文件内容、文件名或附件顺序和对方确认的版本不一致。");
-            if (!consent(prepared, "我已阅读这些文件，并自愿同意由平台保存这份合约和附件。")) return;
+            const scope = row.order ? "\n订单 " + row.order.orderId + " · 版本 " + row.order.version : "";
+            if (!consent(prepared, "我已阅读这些文件，并自愿同意由平台保存这份合约和附件。" + scope)) return;
             files = prepared.files.map(file => ({ name: file.name, content: b64(file.bytes) }));
         }
         await rpc("decision", { id: row.id, action: decision, files });
@@ -111,6 +113,7 @@
                 (row.state === "Pending" && !row.initiatedByMe ? "待我确认" : labels[row.state]) + " · " +
                 new Date(row.requestedOnUtc).toLocaleString());
             paragraph(item, "文件指纹 " + row.digest).style.overflowWrap = "anywhere";
+            if (row.order) paragraph(item, "订单 " + row.order.orderId + " · 版本 " + row.order.version + " · 见证编号 " + row.id);
             if (row.state === "Pending" && row.initiatedByMe) action(item, "撤回", () => decide(row, "withdraw"));
             if (row.state === "Pending" && !row.initiatedByMe) {
                 action(item, "核对文件并同意见证", () => decide(row, "confirm"));
@@ -133,7 +136,7 @@
     find("start").addEventListener("click", () => void run(async () => {
         const prepared = await prepare();
         if (!consent(prepared, "我已阅读这些文件，并同意对方确认后由平台保存这份合约和附件。")) return;
-        await rpc("start", { digest: prepared.digest });
+        await rpc("start", { digest: prepared.digest, order });
         await refresh();
     }));
     find("refresh").addEventListener("click", () => void run(refresh));

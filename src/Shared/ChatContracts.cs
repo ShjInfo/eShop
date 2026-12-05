@@ -53,16 +53,59 @@ public sealed record ShopContactRequest(Guid OwnerPerson);
 public sealed record MessageDirectoryEntry(Guid? ContactId, Guid? ThreadId, string Name, string? Preview,
     DateTime? MessageTimeUtc, DateTime? LastSeenUtc, bool HasPresence, bool Unread);
 public sealed record WitnessFile(string Name,byte[] Content);
-public sealed record WitnessStart(string Digest);
+public sealed record WitnessStart(string Digest,OrderWitnessScope? Order=null);
 public sealed record WitnessDecision(Guid Id,string Action,WitnessFile[]? Files=null);
-public sealed record WitnessCase(Guid Id,string Digest,bool InitiatedByMe,string State,DateTime RequestedOnUtc,DateTime? CompletedOnUtc);
+public sealed record WitnessCase(Guid Id,string Digest,bool InitiatedByMe,string State,DateTime RequestedOnUtc,DateTime? CompletedOnUtc)
+{
+    public OrderWitnessScope? Order { get; init; }
+}
 public sealed record WitnessReceipt(WitnessCase Case,WitnessFile[] Files);
 public sealed record ChatExcerptLine(Guid Id, bool FromInitiator, string Text);
-public sealed record ChatExcerptStart(Guid Id, string Digest, int Count);
+public sealed record ChatExcerptStart(Guid Id, string Digest, int Count,OrderWitnessScope? Order=null);
 public sealed record ChatExcerptDecision(Guid Id, ChatExcerptLine[]? Lines = null);
 public sealed record ChatExcerptCase(Guid Id, string Digest, int Count, bool InitiatedByMe,
-    string State, DateTime RequestedOnUtc, DateTime? ConfirmedOnUtc);
+    string State, DateTime RequestedOnUtc, DateTime? ConfirmedOnUtc)
+{
+    public OrderWitnessScope? Order { get; init; }
+}
 public sealed record ChatExcerptReceipt(ChatExcerptCase Case, ChatExcerptLine[] Lines);
+
+public sealed record OrderWitnessScope(string Purpose,int ShopId,Guid OrderId,Guid Version)
+{
+    public bool IsValid() => ShopId>0 && OrderId!=Guid.Empty && Version!=Guid.Empty
+        && Purpose is {Length:>0 and <=40} && Purpose.All(ch=>char.IsAsciiLetterLower(ch)||ch=='-');
+}
+
+public sealed record OrderWitnessReference(Guid ContactId,Guid ExcerptId,Guid ContractId);
+public sealed record OrderWitnessQuery(OrderWitnessScope Order,Guid ExcerptId,Guid? ContractId);
+public sealed record OrderWitnessProof(OrderWitnessScope Order,Guid ContactId,Guid ExcerptId,string ExcerptDigest,
+    Guid? ContractId,string? ContractDigest,Guid FirstPerson,Guid SecondPerson,string FirstSubject,string SecondSubject)
+{
+    public bool MatchesPeople(Guid first,Guid second) =>
+        FirstPerson==first&&SecondPerson==second||FirstPerson==second&&SecondPerson==first;
+    public bool MatchesSubjects(string first,string second) =>
+        FirstSubject==first&&SecondSubject==second||FirstSubject==second&&SecondSubject==first;
+}
+
+public static class OrderWitnessDocument
+{
+    public static WitnessFile Create(OrderWitnessScope scope,Guid excerptId,string excerptDigest,string terms)
+    {
+        if(!scope.IsValid()||excerptId==Guid.Empty||excerptDigest is not {Length:64}||
+            !excerptDigest.All(char.IsAsciiHexDigit)||string.IsNullOrWhiteSpace(terms))
+            throw new ArgumentException("订单、片段或协议内容不完整。");
+        var text=Text(scope,excerptId.ToString("D"),excerptDigest,terms);
+        return new("订单补充协议.txt",System.Text.Encoding.UTF8.GetBytes(text));
+    }
+
+    public static string Text(OrderWitnessScope scope,string excerptId,string excerptDigest,string terms) =>
+        FormattableString.Invariant(
+            $"订单补充协议\n用途 {scope.Purpose}\n店铺 {scope.ShopId}\n订单 {scope.OrderId:D}\n版本 {scope.Version:D}\n私聊见证 {excerptId}\n片段指纹 {excerptDigest}\n\n{terms}");
+
+    public static string RepairTerms(string note,int laborMinutes,decimal laborRate,string partName,int partCount,decimal partPrice,decimal total) =>
+        FormattableString.Invariant(
+            $"现场加项 {note}\n人工 {laborMinutes} 分钟 × ¥{laborRate:0.00}\n配件 {partName} {partCount} 件 × ¥{partPrice:0.00}\n合计 ¥{total:0.00}\n客户另行确认付款后方可施工。");
+}
 
 public static class ChatExcerptWitness
 {

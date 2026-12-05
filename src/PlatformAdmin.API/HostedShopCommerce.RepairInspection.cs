@@ -93,12 +93,12 @@ public sealed partial class HostedShopCommerce
             new{quote.QuoteId,quote.Total,quote.InspectionDraftKey},ct);
     }
 
-    internal async Task<Guid> StartRepairWorkAsync(Guid orderId,Guid actor,CancellationToken ct)
+    internal async Task<Guid> StartRepairWorkAsync(Guid orderId,Guid actor,CancellationToken ct,bool allowExtraWork=false)
     {
         await using var db=await OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
         var order=await LockRepairAsync(db,tx,orderId,ct);
-        if(!order.InspectionDraftKey.HasValue || order.State!="Working" || order.Disputed ||
+        if((!order.InspectionDraftKey.HasValue&&!allowExtraWork) || order.State!="Working" || order.Disputed ||
             !await RepairExtraPaidAsync(db,tx,order,ct))
             throw RepairState("维修和配件须经客户确认及付款后才能施工。");
         if(!order.RepairStarted)

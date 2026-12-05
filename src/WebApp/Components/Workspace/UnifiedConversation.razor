@@ -10,7 +10,8 @@
     {
         <section class="private-chat-window" aria-label="统一会话" data-private-chat
                  data-contact="@contact?.Id" data-token="@token" data-scope="@scopeKey" data-name="@name"
-                 data-focus-thread="@ThreadId" data-consultation="@ConsultationName" data-readonly="@(contact is null ? "true" : null)">
+                 data-focus-thread="@ThreadId" data-consultation="@ConsultationName" data-readonly="@(contact is null ? "true" : null)"
+                 data-order-witness="@WebOrderWitness.Json(OrderScope)">
             <header class="private-chat-header">
                 <a class="private-chat-back" href="@(CloseUrl ?? "/messages/chats")">@(CloseUrl is null ? "‹ 会话" : "‹ " + CloseLabel)</a>
                 <div class="private-chat-heading">
@@ -20,7 +21,7 @@
                         <p>新消息使用双方已核对的加密设备。根据双方投递设置，自动即时发送、限期加密离线投递或本机待发。历史信件按原权限查看，投递不等于同意见证。</p>
                     </details>
                 </div>
-                @if (contact is not null) { <details class="message-actions-menu"><summary aria-label="会话更多操作">⋯</summary><nav aria-label="会话操作"><a href="/messages/compose?contact=@contact.Id">写成正式信件</a><a href="/messages/contacts/@contact.Id/witness">合约见证</a></nav></details> }
+                @if (contact is not null) { <details class="message-actions-menu"><summary aria-label="会话更多操作">⋯</summary><nav aria-label="会话操作"><a href="/messages/compose?contact=@contact.Id">写成正式信件</a><a href="@WebOrderWitness.Link($"/messages/contacts/{contact.Id:D}/witness",OrderScope)">合约见证</a></nav></details> }
                 else if (!system) { <a class="private-chat-back" href="/messages/contacts">添加联系人</a> }
             </header>
             @if (contact is null)
@@ -47,7 +48,7 @@
             </div>
             <AntiforgeryToken />
         </section>
-        <script type="module" src="/private-chat/chat.mjs?v=21"></script>
+        <script type="module" src="/private-chat/chat.mjs?v=22"></script>
     }
 </div>
 @code {
@@ -60,6 +61,7 @@
     private ContactEntry? contact;
     private string? token, scopeKey, name;
     private bool loaded, system;
+    private OrderWitnessScope? OrderScope => WebOrderWitness.Read(Navigation.Uri);
     protected override Task OnInitializedAsync() => ReadAsync(async () =>
     {
         var account = StoreContext.Account();

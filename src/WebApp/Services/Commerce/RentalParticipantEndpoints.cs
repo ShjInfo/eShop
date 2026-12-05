@@ -6,6 +6,7 @@ using eShop.WebApp.Services.Workspace;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Npgsql;
+using eShop.Chat;
 
 namespace eShop.WebApp.Services.Commerce;
 
@@ -33,7 +34,18 @@ internal static class RentalParticipantEndpoints
                 var evidence=action is RentalParticipantAction.UploadEvidence or RentalParticipantAction.UploadRepairEvidence
                     ?await RentalEvidence.ReadAsync(form.Files.GetFile("Evidence"),actor.Subject,
                         action==RentalParticipantAction.UploadRepairEvidence,http.RequestAborted):null;
-                var order=await store.ApplyParticipantAsync(key,actor,revision,action,checklist,evidence,form["Reason"].ToString(),http.RequestAborted);
+                OrderWitnessProof? proof=null;
+                if(action==RentalParticipantAction.UseOrderWitness)
+                {
+                    if(actor.Role is not (RentalRole.Customer or RentalRole.Merchant))return Results.Forbid();
+                    var current=await store.GetParticipantOrderAsync(key,actor,http.RequestAborted);
+                    if(RentalSimulationStore.OrderWitnessScopeFor(current) is not {} scope||
+                        !Guid.TryParse(form["WitnessContact"],out var contact)||!Guid.TryParse(form["WitnessExcerpt"],out var excerpt)
+                        ||!Guid.TryParse(form["WitnessContract"],out var contract))
+                        return Results.Problem("请填写本单双方已确认的见证编号。",statusCode:409);
+                    proof=await client.OrderWitnessAsync(contact,new(scope,excerpt,contract));
+                }
+                var order=await store.ApplyParticipantAsync(key,actor,revision,action,checklist,evidence,form["Reason"].ToString(),http.RequestAborted,proof);
                 await store.DispatchSandboxAsync(order,http.RequestAborted);
                 return Results.LocalRedirect($"/demo/rental-orders/{key:D}");
             }

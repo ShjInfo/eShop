@@ -1,11 +1,12 @@
 using System.Security.Cryptography;
 using System.Text;
+using eShop.Chat;
 
 namespace eShop.WebApp.Services.Commerce;
 
 internal sealed record RentalCancellation(Guid WitnessId,string[] WitnessConfirmedBy,string WitnessSha256="",RentalEvidence? Evidence=null,
     Guid? AgreementId=null,string? AgreementText=null,string[]? AgreementConfirmedBy=null,bool Declined=false,
-    bool ReturnSettlement=false,string? AgreementSha256=null)
+    bool ReturnSettlement=false,string? AgreementSha256=null,OrderWitnessProof? PlatformProof=null)
 {
     public static string[] Chat(RentalSimulationOrder order)=>
         order.Cancellation?.ReturnSettlement==true||order.Stage==RentalSimulationStage.InReview
@@ -33,9 +34,40 @@ internal sealed partial class RentalSimulationStore
 {
     internal static bool CanNegotiate(RentalSimulationOrder order)=>
         order.SandboxPayment is {AlipayTest:true,PaidAt:not null}&&order.Cancellation?.Declined!=true
+        &&order.Participants?.PlatformWitnessRequired!=true
         &&(order is {Stage:RentalSimulationStage.Paid,HandoverChecklist:null}
             || order is {Stage:RentalSimulationStage.InReview,ReturnedWithIssue:true,ReturnChecklist:not null,
                 Participants.CaptainDistrictId:not null}&&order.Agreement.DepositCents>15000);
+
+    internal static OrderWitnessScope? OrderWitnessScopeFor(RentalSimulationOrder order)=>
+        order is {Stage:RentalSimulationStage.InReview,ReturnedWithIssue:true,
+            SandboxPayment:{AlipayTest:true,PaidAt:not null},ReturnChecklist:{} checklist,
+            Participants:{PlatformWitnessRequired:true,CaptainDistrictId:not null}}
+            &&order.Agreement.DepositCents>15000
+                ?new("rental-return",order.ShopId,order.Key,checklist.Id):null;
+
+    internal static string WitnessedReturnTerms(RentalSimulationOrder order)=>
+        FormattableString.Invariant($"原协议 {order.Agreement.Version}。归还清单 {order.ReturnChecklist!.Id:D}。租金保留，押金 ¥{order.Agreement.DepositCents/100m:0.00} 冻结。双方同意扣除逾期费 ¥30.00 和维修费 ¥120.00，余额 ¥{(order.Agreement.DepositCents-15000)/100m:0.00} 由本辖区团长独立复核通过后原路退回。");
+
+    private static RentalSimulationOrder UseOrderWitness(RentalSimulationOrder order,string actor,OrderWitnessProof proof)
+    {
+        var parties=order.Participants!;
+        var scope=OrderWitnessScopeFor(order);
+        var terms=WitnessedReturnTerms(order);
+        if(scope!=proof.Order||proof.ContractId is not {} agreement||!proof.MatchesSubjects(parties.Customer,parties.Merchant)
+            ||proof.ContractDigest!=WitnessDocument.Digest([OrderWitnessDocument.Create(scope!,proof.ExcerptId,proof.ExcerptDigest,terms)]))
+            throw Rejected("双方见证或签署正文与本单归还约定不一致。");
+        if(order.Cancellation is {} prior)
+        {
+            if(prior.PlatformProof==proof)return order;
+            throw Rejected("该次冻结已关联双方确认的补充协议。");
+        }
+        var cancellation=new RentalCancellation(proof.ExcerptId,[parties.Customer,parties.Merchant],proof.ExcerptDigest,
+            AgreementId:agreement,AgreementText:terms,AgreementConfirmedBy:[parties.Customer,parties.Merchant],
+            ReturnSettlement:true,AgreementSha256:proof.ContractDigest,PlatformProof:proof);
+        return Move(order with {Cancellation=cancellation},order.Stage,
+            Receipt(order,"订单见证关联",$"片段 {proof.ExcerptId:D} · 补充协议 {agreement:D}。押金仍冻结，等待独立复核。",actor:actor));
+    }
 
     private static RentalSimulationOrder ApplyCancellation(RentalSimulationOrder order,string actor,
         RentalParticipantAction action,Guid? target,RentalEvidence? evidence,string presentedHash)
@@ -134,18 +166,26 @@ internal sealed partial class RentalSimulationStore
         RequireReason(reason);
         if(order.Participants is not {CaptainDistrictId:not null} parties
             ||order.Cancellation is not {ReturnSettlement:true,Declined:false,AgreementId:{} id,AgreementText:{} terms,
-                Evidence:{} witness,AgreementConfirmedBy:{} signers} cancellation||version!=id
+                AgreementConfirmedBy:{} signers} cancellation||version!=id
             ||signers.Length!=2||!signers.Contains(parties.Customer)||!signers.Contains(parties.Merchant)
-            ||!cancellation.WitnessConfirmedBy.Contains(parties.Customer)||!cancellation.WitnessConfirmedBy.Contains(parties.Merchant)
-            ||witness.Sha256!=cancellation.WitnessSha256||cancellation.CreateEvidence(order).Sha256!=witness.Sha256
-            ||AgreementDigest(order,id,terms,witness.Sha256)!=cancellation.AgreementSha256)
+            ||!cancellation.WitnessConfirmedBy.Contains(parties.Customer)||!cancellation.WitnessConfirmedBy.Contains(parties.Merchant))
             throw Rejected("请先核对双方确认的私聊见证和同一份补充协议。");
+        var verified=cancellation.PlatformProof is {} proof
+            ?OrderWitnessScopeFor(order)==proof.Order&&proof.ExcerptId==cancellation.WitnessId&&proof.ContractId==id
+                &&proof.MatchesSubjects(parties.Customer,parties.Merchant)&&proof.ExcerptDigest==cancellation.WitnessSha256
+                &&proof.ContractDigest==cancellation.AgreementSha256
+                &&proof.ContractDigest==WitnessDocument.Digest([OrderWitnessDocument.Create(proof.Order,proof.ExcerptId,proof.ExcerptDigest,terms)])
+                &&terms==WitnessedReturnTerms(order)
+            :!parties.PlatformWitnessRequired&&cancellation.Evidence is {} witness&&witness.Sha256==cancellation.WitnessSha256
+                &&cancellation.CreateEvidence(order).Sha256==witness.Sha256
+                &&AgreementDigest(order,id,terms,witness.Sha256)==cancellation.AgreementSha256;
+        if(!verified)throw Rejected("见证与补充协议无法核对。");
         var checklist=order.ReturnChecklist!;
         if(!checklist.HasBothEvidence(parties)||!checklist.Evidence.Any(e=>e.Repair)
             ||RentalSimulationTerms.CalculateLateFee(checklist.BusinessTime)!=3000)
             throw Rejected("归还及维修凭据不齐全，或逾期金额与协议不符。");
         var reviewed=Receipt(order,"团长独立复核通过",
-            $"{reason} · 归还清单 {checklist.Id:D} · 见证 {witness.Id:D} · 补充协议 {id:D}。",15000,
+            $"{reason} · 归还清单 {checklist.Id:D} · 见证 {cancellation.WitnessId:D} · 补充协议 {id:D}。",15000,
             actor:actor,checklist:checklist.Id);
         return RequestRefund(Move(order,order.Stage,reviewed),3000,RentalSimulationTerms.DemonstratedRepairCents,"system");
     }

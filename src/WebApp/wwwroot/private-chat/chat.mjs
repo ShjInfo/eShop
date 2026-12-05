@@ -1,6 +1,6 @@
 import {openPrivateChat,OlmRemoteError} from "./session.mjs?v=9";
 import {mountDeliverySettings} from "./delivery-settings.mjs?v=2";
-import {mountExcerpt} from "./excerpt.mjs?v=7";
+import {mountExcerpt} from "./excerpt.mjs?v=8";
 import {forwardingOutboxes,mountForwarding} from "./forward.mjs?v=4";
 import {conversationEntries} from "./conversation-order.mjs";
 import {mountWindowsComposer} from "./windows-composer.mjs?v=16";
@@ -82,7 +82,8 @@ function mount(root) {
         history.tabIndex = 0;
     }
     const excerpt = mountExcerpt(conversation,() => contactId,add,button,() => view,
-        () => renderRows(view?.rows ?? []),abort.signal,native ? (action,input) => nativeRequest(action,input) : null,enhanced);
+        () => renderRows(view?.rows ?? []),abort.signal,native ? (action,input) => nativeRequest(action,input) : null,enhanced,
+        root.dataset.orderWitness ? JSON.parse(root.dataset.orderWitness) : null);
     const witnessTools = conversation.querySelector(".chat-excerpt-tools");
     witnessTools.hidden = true;
     const form = add(conversation,"form","","private-chat-send");

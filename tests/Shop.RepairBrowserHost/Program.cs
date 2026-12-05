@@ -15,6 +15,7 @@ var bootstrap = System.Environment.GetEnvironmentVariable("REPAIR_FIXTURE_BOOTST
 var listingWorkspace = System.Environment.GetEnvironmentVariable("LISTING_FIXTURE_WORKSPACE") == "1";
 var information = Environment.GetEnvironmentVariable("LISTING_FIXTURE_INFORMATION") == "1";
 var rental = Environment.GetEnvironmentVariable("REPAIR_FIXTURE_RENTAL") == "1";
+var orderWitness = Environment.GetEnvironmentVariable("REPAIR_FIXTURE_ORDER_WITNESS") == "1";
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
     ApplicationName = typeof(App).Assembly.GetName().Name,
@@ -38,6 +39,7 @@ builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
     ["ServiceAgreementPreview:HousingReferralShopId"] = "1"
 });
 if (information) builder.Configuration["CatalogUrl"] = api.AbsoluteUri;
+if (orderWitness) builder.Configuration["LocalCommerce:RepairOrderWitnessEnabled"]="true";
 builder.AddWebWorkspaceServices();
 if (rental) RentalWitnessFixture.Configure(builder);
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
@@ -49,7 +51,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             (rental || Guid.TryParse(Environment.GetEnvironmentVariable("REPAIR_FIXTURE_PERSON_" + role), out _)))
         {
             Guid.TryParse(Environment.GetEnvironmentVariable("REPAIR_FIXTURE_PERSON_" + role), out var person);
-            context.HttpContext.Items[WebSessionEvents.AccountKey] = new WebAccount(role, person, ["Registered"],
+            context.HttpContext.Items[WebSessionEvents.AccountKey] = new WebAccount(
+                orderWitness && person!=Guid.Empty ? person.ToString("D") : role, person, ["Registered"],
                 role == "merchant" ? ["shops"] : [], true);
         }
         return Task.CompletedTask;
@@ -69,7 +72,11 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
-if (listingWorkspace) app.MapListingExtras();
+if (listingWorkspace||orderWitness) app.MapListingExtras();
+if (orderWitness)
+{
+    app.MapWebChats();
+}
 if (rental) RentalWitnessFixture.Map(app, bootstrap);
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 app.MapGet("/fixture/ready", () => Results.Ok());

@@ -144,7 +144,7 @@ public sealed partial class ShopApplicationTests
         var excerpt=Guid.NewGuid();ChatExcerptLine[] lines=[new(Guid.NewGuid(),true,"原始报价"),new(Guid.NewGuid(),false,"双方确认内容")];
         await r.StartChatExcerptAsync(f.Id,f.AActor,new(excerpt,ChatExcerptWitness.Digest(f.Id,excerpt,lines),lines.Length),ct);
         await using var db=new NpgsqlConnection(ConnectionString);
-        await db.ExecuteAsync("UPDATE dbo.PlatformContractWitness SET State='Witnessed',CompletedOnUtc=clock_timestamp() WHERE Id=@Id",contract);
+        await db.ExecuteAsync("UPDATE dbo.PlatformContractWitness SET State='Witnessed',CompletedOnUtc=clock_timestamp() WHERE Id=@Id",new{contract.Id});
         for(var i=0;i<files.Length;i++)await db.ExecuteAsync("INSERT INTO dbo.PlatformContractWitnessFile(WitnessId,Position,Name,Content) VALUES(@id,@i,@Name,@Content)",new{id=contract.Id,i,files[i].Name,files[i].Content});
         await db.ExecuteAsync("UPDATE dbo.PlatformChatExcerptWitness SET State='Witnessed',ConfirmedOnUtc=clock_timestamp(),ConfirmedBy=@b,Excerpt=CAST(@json AS jsonb) WHERE Id=@excerpt",new{b=f.BActor,json=JsonSerializer.Serialize(lines),excerpt});
         return new(f.Id,contract.Id,excerpt,f.AActor,f.BActor,f.APerson,f.BPerson,files,lines);
@@ -156,10 +156,10 @@ public sealed partial class ShopApplicationTests
         var f=await MailboxFixtureAsync();var r=Repository;var ct=CancellationToken.None;await using var db=new NpgsqlConnection(ConnectionString);
         WitnessFile[] files=[new("private-file-name.txt",Encoding.UTF8.GetBytes("PRIVATE-ORIGINAL-BYTES-123456789")),new("binary.bin",[0,255,6])];
         var start=await r.StartWitnessAsync(f.Id,new(WitnessDocument.Digest(files)),f.AActor,f.APerson,ct);
-        Assert.AreEqual(0,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.PlatformContractWitnessFile WHERE WitnessId=@Id",start));
+        Assert.AreEqual(0,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.PlatformContractWitnessFile WHERE WitnessId=@Id",new{start.Id}));
         await r.DecideWitnessAsync(f.Id,new(start.Id,"confirm",files),f.BActor,f.BPerson,ct);
-        Assert.AreEqual(2,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.PlatformContractWitnessFile WHERE WitnessId=@Id AND StorageVersion=1 AND Name='[encrypted]'",start));
-        var raw=(await db.QueryAsync<byte[]>("SELECT Content FROM dbo.PlatformContractWitnessFile WHERE WitnessId=@Id ORDER BY Position",start)).ToArray();
+        Assert.AreEqual(2,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.PlatformContractWitnessFile WHERE WitnessId=@Id AND StorageVersion=1 AND Name='[encrypted]'",new{start.Id}));
+        var raw=(await db.QueryAsync<byte[]>("SELECT Content FROM dbo.PlatformContractWitnessFile WHERE WitnessId=@Id ORDER BY Position",new{start.Id})).ToArray();
         Assert.IsFalse(raw[0].AsSpan().IndexOf(files[0].Content)>=0);
         foreach(var (actor,person) in new[]{(f.AActor,f.APerson),(f.BActor,f.BPerson)})
         {

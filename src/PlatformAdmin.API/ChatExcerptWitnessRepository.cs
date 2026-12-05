@@ -8,12 +8,12 @@ namespace eShop.PlatformAdmin.API;
 public sealed partial class PlatformAdminRepository
 {
     private sealed record ExcerptRow(Guid Id, string Initiator, string Digest, int Count, string State,
-        DateTime RequestedOnUtc, DateTime? ConfirmedOnUtc);
-    private const string ExcerptColumns = "Id,Initiator,Digest,Count,State,RequestedOnUtc,ConfirmedOnUtc";
+        DateTime RequestedOnUtc, DateTime? ConfirmedOnUtc,string? OrderScope);
+    private const string ExcerptColumns = "Id,Initiator,Digest,Count,State,RequestedOnUtc,ConfirmedOnUtc,OrderScope::text AS OrderScope";
     private static bool ExcerptExpired(ExcerptRow row) => row.RequestedOnUtc <= DateTime.UtcNow.AddDays(-7);
     private static ChatExcerptCase ExcerptView(ExcerptRow row, string actor) => new(row.Id, row.Digest, row.Count,
         row.Initiator == actor, row.State == "Pending" && ExcerptExpired(row) ? "Expired" : row.State,
-        row.RequestedOnUtc, row.ConfirmedOnUtc);
+        row.RequestedOnUtc, row.ConfirmedOnUtc) { Order=ReadOrderWitnessScope(row.OrderScope) };
 
     // The endpoint additionally verifies paired devices. Repository callers must also be participants.
     private static async Task RequireExcerptContactAsync(NpgsqlConnection db,NpgsqlTransaction? tx,Guid contact,string actor,CancellationToken ct)
@@ -42,6 +42,7 @@ public sealed partial class PlatformAdminRepository
         if (input.Id == Guid.Empty || digest is not { Length: 64 } || !digest.All(char.IsAsciiHexDigit) ||
             input.Count is < 1 or > ChatExcerptWitness.MaxLines)
             throw new ShopRegistrationException("片段指纹或消息条数无效。", 400);
+        var orderScope=WriteOrderWitnessScope(input.Order);
         await using var db = new NpgsqlConnection(_connectionString);
         await db.OpenAsync(ct);
         await using var tx = await db.BeginTransactionAsync(ct);
@@ -52,7 +53,8 @@ public sealed partial class PlatformAdminRepository
             """, new { contact, input.Id }, tx, cancellationToken: ct));
         if (existing is not null)
         {
-            if (existing.Initiator != actor || existing.Digest != digest || existing.Count != input.Count)
+            if (existing.Initiator != actor || existing.Digest != digest || existing.Count != input.Count
+                ||ReadOrderWitnessScope(existing.OrderScope)!=input.Order)
                 throw new ShopRegistrationException("此见证编号已使用，请重新发起。", 409);
             return ExcerptView(existing, actor);
         }
@@ -62,9 +64,9 @@ public sealed partial class PlatformAdminRepository
             """, new { contact, actor }, tx, cancellationToken: ct));
         if (pending >= 5) throw new ShopRegistrationException("已有 5 条待确认的片段，请先处理已有申请。", 429);
         var row = await db.QuerySingleOrDefaultAsync<ExcerptRow>(new CommandDefinition($"""
-            INSERT INTO dbo.PlatformChatExcerptWitness(Id,ContactId,Initiator,Digest,Count)
-            VALUES(@Id,@contact,@actor,@digest,@Count) ON CONFLICT(Id) DO NOTHING RETURNING {ExcerptColumns}
-            """, new { input.Id, contact, actor, digest, input.Count }, tx, cancellationToken: ct))
+            INSERT INTO dbo.PlatformChatExcerptWitness(Id,ContactId,Initiator,Digest,Count,OrderScope)
+            VALUES(@Id,@contact,@actor,@digest,@Count,CAST(@orderScope AS jsonb)) ON CONFLICT(Id) DO NOTHING RETURNING {ExcerptColumns}
+            """, new { input.Id, contact, actor, digest, input.Count,orderScope }, tx, cancellationToken: ct))
             ?? throw new ShopRegistrationException("此见证编号已使用，请重新发起。", 409);
         await tx.CommitAsync(ct);
         return ExcerptView(row, actor);

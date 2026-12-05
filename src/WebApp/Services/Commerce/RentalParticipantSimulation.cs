@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using eShop.WebApp.Services.Workspace;
+using eShop.Chat;
 
 namespace eShop.WebApp.Services.Commerce;
 
@@ -11,10 +12,11 @@ internal enum RentalParticipantAction
     Pay,OpenHandover,OpenReturn,OpenIssueReturn,UploadEvidence,ConfirmChecklist,RaiseDispute,
     UploadRepairEvidence,ResolveReview,ResolveWithoutRepair,AcknowledgeRefund,RetrySandbox,
     OpenCancellationWitness,ConfirmCancellationWitness,PrepareCancellationAgreement,ConfirmCancellationAgreement,DeclineCancellation,
-    ResolveWitnessedReturn
+    ResolveWitnessedReturn,UseOrderWitness
 }
 
-internal sealed record RentalParticipants(int ShopId,string Customer,string Merchant,string Reviewer,Guid? CaptainDistrictId=null)
+internal sealed record RentalParticipants(int ShopId,string Customer,string Merchant,string Reviewer,Guid? CaptainDistrictId=null,
+    bool PlatformWitnessRequired=false)
 {
     public static RentalParticipants? Load(IConfiguration section)
     {
@@ -23,7 +25,8 @@ internal sealed record RentalParticipants(int ShopId,string Customer,string Merc
             ||subjects.Distinct(StringComparer.Ordinal).Count()!=subjects.Length)return null;
         var district=section["CaptainDistrictId"];
         if(district is null)return new(shopId,subjects[0]!,subjects[1]!,subjects[2]!);
-        return Guid.TryParse(district,out var id)&&id!=Guid.Empty?new(shopId,subjects[0]!,subjects[1]!,subjects[2]!,id):null;
+        return Guid.TryParse(district,out var id)&&id!=Guid.Empty
+            ?new(shopId,subjects[0]!,subjects[1]!,subjects[2]!,id,section.GetValue<bool>("PlatformWitnessRequired")):null;
     }
 
     public RentalRole? Role(string subject)=>subject==Customer?RentalRole.Customer:
@@ -114,7 +117,8 @@ internal sealed partial class RentalSimulationStore
     }
 
     public async Task<RentalSimulationOrder> ApplyParticipantAsync(Guid key,RentalActor actor,int revision,
-        RentalParticipantAction action,Guid? checklistId,RentalEvidence? evidence,string reason,CancellationToken ct)
+        RentalParticipantAction action,Guid? checklistId,RentalEvidence? evidence,string reason,CancellationToken ct,
+        OrderWitnessProof? proof=null)
     {
         await Gate.WaitAsync(ct);
         try
@@ -135,7 +139,7 @@ internal sealed partial class RentalSimulationStore
                     evidence=cancellation.CreateEvidence(order);
                     storedEvidence=evidence with {Bytes=[]};
                 }
-                updated=ApplyParticipant(order,actor,action,checklistId,storedEvidence,reason.Trim());
+                updated=ApplyParticipant(order,actor,action,checklistId,storedEvidence,reason.Trim(),proof);
             }
             catch(WebWorkspaceException e)
             {
@@ -161,12 +165,13 @@ internal sealed partial class RentalSimulationStore
             or RentalParticipantAction.RaiseDispute or RentalParticipantAction.OpenCancellationWitness
             or RentalParticipantAction.ConfirmCancellationWitness or RentalParticipantAction.PrepareCancellationAgreement
             or RentalParticipantAction.ConfirmCancellationAgreement or RentalParticipantAction.DeclineCancellation
+            or RentalParticipantAction.UseOrderWitness
                 =>role is RentalRole.Customer or RentalRole.Merchant,
         _=>false
     };
 
     private static RentalSimulationOrder ApplyParticipant(RentalSimulationOrder order,RentalActor actor,
-        RentalParticipantAction action,Guid? checklistId,RentalEvidence? evidence,string reason)
+        RentalParticipantAction action,Guid? checklistId,RentalEvidence? evidence,string reason,OrderWitnessProof? proof)
     {
         var subject=actor.Subject;
         return action switch
@@ -192,8 +197,10 @@ internal sealed partial class RentalSimulationStore
                 =>RaiseDispute(order,subject,CurrentChecklist(order,checklistId),reason),
             RentalParticipantAction.ResolveWitnessedReturn when order.Stage==RentalSimulationStage.InReview
                 =>ResolveWitnessedReturn(order,subject,checklistId,reason),
+            RentalParticipantAction.UseOrderWitness when OrderWitnessScopeFor(order) is not null && proof is not null
+                =>UseOrderWitness(order,subject,proof),
             RentalParticipantAction.ResolveReview or RentalParticipantAction.ResolveWithoutRepair when order.Stage==RentalSimulationStage.InReview
-                &&order.Cancellation is not {ReturnSettlement:true,Declined:false}
+                &&OrderWitnessScopeFor(order) is null &&order.Cancellation is not {ReturnSettlement:true,Declined:false}
                 =>Decide(order,subject,CurrentChecklist(order,checklistId),reason,action==RentalParticipantAction.ResolveReview),
             RentalParticipantAction.AcknowledgeRefund when order.Stage==RentalSimulationStage.RefundPending&&order.SandboxPayment is null
                 =>AcknowledgeRefund(order,subject),

@@ -367,6 +367,8 @@ public sealed partial class ShopOperationsRouteTests
         webStart.Environment["REPAIR_FIXTURE_API"] = api.BaseAddress!.AbsoluteUri;
         webStart.Environment["REPAIR_FIXTURE_WEB"] = web.AbsoluteUri;
         webStart.Environment["REPAIR_FIXTURE_BOOTSTRAP"] = bootstrap;
+        foreach(var (name,value) in inputs.Where(input=>input.Key.StartsWith("REPAIR_FIXTURE_",StringComparison.Ordinal)))
+            webStart.Environment[name]=value;
         if(inputs.TryGetValue("REPAIR_FIXTURE_INSPECTION_DRAFT",out var draft))
             webStart.Environment["REPAIR_FIXTURE_INSPECTION_DRAFT"]=draft;
         if (listingWorkspace) webStart.Environment["LISTING_FIXTURE_WORKSPACE"] = "1";

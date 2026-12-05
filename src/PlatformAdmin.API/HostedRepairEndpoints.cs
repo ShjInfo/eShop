@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using eShop.Chat;
 
 namespace eShop.PlatformAdmin.API;
 
@@ -14,11 +15,11 @@ internal static class HostedRepairEndpoints
         seller.MapPost("/orders/{orderKey:guid}/start",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} actor ? Results.Ok(await Shop(c).StartRepairAsync(orderKey,actor,ct)) : Results.Forbid());
         seller.MapPost("/orders/{orderKey:guid}/start-repair",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
-            Person(c) is {} actor ? Results.Ok(await Shop(c).StartRepairWorkAsync(orderKey,actor,ct)) : Results.Forbid());
+            Person(c) is {} actor ? Results.Ok(await Shop(c).StartRepairWorkAsync(orderKey,actor,ct,RequireOrderWitness(c))) : Results.Forbid());
         seller.MapPost("/orders/{orderKey:guid}/change",async(Guid orderKey,RepairChangeInput input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} actor ? Results.Ok(await Shop(c).ProposeRepairChangeAsync(orderKey,actor,input,ct)) : Results.Forbid());
         seller.MapPost("/orders/{orderKey:guid}/report",async(Guid orderKey,RepairReportInput input,HttpContext c,CancellationToken ct)=>
-            Person(c) is {} actor ? Results.Ok(await Shop(c).ReportRepairAsync(orderKey,actor,input,ct)) : Results.Forbid());
+            Person(c) is {} actor ? Results.Ok(await Shop(c).ReportRepairAsync(orderKey,actor,input,ct,RequireOrderWitness(c))) : Results.Forbid());
 
         var inspection=Group(routes,"/commerce/repair-inspection/{draftKey:guid}");
         inspection.MapGet("",async(int shopId,Guid draftKey,HttpContext c,CancellationToken ct)=>
@@ -60,12 +61,30 @@ internal static class HostedRepairEndpoints
             Person(c) is {} buyer && await Shop(c).ReadRepairChangeAsync(orderKey,buyer,ct) is {} change
                 ? Results.Ok(change) : Results.NotFound());
         orders.MapPost("/change-checkout",async(int shopId,Guid orderKey,RepairChangeCheckout input,HttpContext c,
-            ILogger<HostedShopCommerce> logger,CancellationToken ct)=>
+            ILogger<HostedShopCommerce> logger,PlatformAdminRepository repo,CancellationToken ct)=>
         {
             if(Person(c) is not {} buyer || Subject(c) is not {} subject) return Results.Forbid();
             var gateway=RequireGateway(c);
             var shop=Shop(c);
-            var order=await shop.CheckoutRepairChangeAsync(orderKey,buyer,subject,input,ct);
+            if(RequireOrderWitness(c)&&input.Witness is null)
+                throw new ShopRegistrationException("请先完成本单加项的私聊及合约见证。",409);
+            OrderWitnessProof? proof=null;
+            if(input.Witness is {} reference)
+            {
+                var change=await shop.ReadRepairChangeAsync(orderKey,buyer,ct);
+                if(change is null||change.ChangeId!=input.ChangeId||change.Total!=input.ExpectedTotal)
+                    throw new ShopRegistrationException("请重新核对本单加项版本和金额。",409);
+                var scope=new OrderWitnessScope("repair-change",shopId,orderKey,change.ChangeId);
+                proof=await repo.VerifyOrderWitnessAsync(reference.ContactId,subject,buyer,
+                    new(scope,reference.ExcerptId,reference.ContractId),ct);
+                var owner=await repo.ReadOrderWitnessMerchantAsync(shopId,ct);
+                var terms=OrderWitnessDocument.RepairTerms(change.Note,change.LaborMinutes,change.LaborRate,
+                    change.PartName,change.PartCount,change.PartPrice,change.Total);
+                if(buyer==owner||!proof.MatchesPeople(buyer,owner)||
+                    proof.ContractDigest!=WitnessDocument.Digest([OrderWitnessDocument.Create(scope,proof.ExcerptId,proof.ExcerptDigest,terms)]))
+                    throw new ShopRegistrationException("见证双方或合约正文与本单加项不一致。",409);
+            }
+            var order=await shop.CheckoutRepairChangeAsync(orderKey,buyer,subject,input,ct,proof);
             return Results.Ok(await HostedCheckoutPayment.StartAsync(shop,shopId,order,gateway,logger,ct));
         });
         orders.MapGet("/report",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
@@ -115,4 +134,6 @@ internal static class HostedRepairEndpoints
     private static Uri RequireGateway(HttpContext c) => HostedCheckoutPayment.BaseUrl(c)
         ?? throw new ShopRegistrationException("本店线上收付款暂不可用。",503);
     private static HostedShopCommerce Shop(HttpContext c) => (HostedShopCommerce)c.Items[typeof(HostedShopCommerce)]!;
+    private static bool RequireOrderWitness(HttpContext c) =>
+        c.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("LocalCommerce:RepairOrderWitnessEnabled");
 }

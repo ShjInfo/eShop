@@ -79,7 +79,8 @@ public sealed partial class ShopOperationsRouteTests
     private Task VerifyTradeAsync(string scenario,int unitsPerPackage,bool applianceRepair=false,bool repairBrowser=false,
         bool housingBrowser=false,bool inspectionBrowser=false,bool sampleRefundSupplement=false,string? cleaningUnit=null,bool listingTrial=false,
         bool shortPickup=false,bool wrongHandoff=false,bool gardenDispute=false,bool fulfillmentUi=false,bool boardingNativePhotos=false,
-        bool afterSaleScreens=false,bool transcriptSpecialty=false,bool gardenTermination=false,bool maintenanceRenewal=false,bool transcriptClients=false) => WithShopsAsync(async fixture =>
+        bool afterSaleScreens=false,bool transcriptSpecialty=false,bool gardenTermination=false,bool maintenanceRenewal=false,bool transcriptClients=false,
+        bool orderWitness=false) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
         var hotDish = scenario == "G08";
@@ -89,7 +90,7 @@ public sealed partial class ShopOperationsRouteTests
         var samples=scenario is "S19" or "S20" or "S21" or "S23" or "S24" or "S26" or "S27" or "S29" or "S30" or "S31" or "S32";
         var serviceClock = samples || listingTrial || scenario is "S02" or "S05" or "S06" or "S07" or "S08" or "S09" or "S10" or "S11" or "S12" or "S13" or "S14" or "S15" or "S16" or "S17" or "S18" or "S22" ? new CleaningTestClock(DateTimeOffset.UtcNow) : null;
         var transcriptExpiryBrowser=transcriptSpecialty && Environment.GetEnvironmentVariable("ESHOP_TEST_S22_EXPIRY_WEB")=="1";
-        var actors = repairBrowser || housingBrowser || inspectionBrowser || samples || listingTrial || scenario=="S22" && (afterSaleScreens || transcriptExpiryBrowser)
+        var actors = orderWitness || repairBrowser || housingBrowser || inspectionBrowser || samples || listingTrial || scenario=="S22" && (afterSaleScreens || transcriptExpiryBrowser)
             ? NewRepairBrowserActors() : null;
         var fulfillmentClockKey = fulfillmentUi && (scenario is "S21" or "S27" || scenario is ("G08" or "G09" or "G10" or "G11" or "S19" or "S20" or "S22" or "S23" or "S24" or "S26" or "S29" or "S30" or "S31" or "S32") && afterSaleScreens)
             ? Guid.NewGuid().ToString("N") : null;
@@ -160,7 +161,8 @@ public sealed partial class ShopOperationsRouteTests
 
             if (actors is not null)
             {
-                if(fulfillmentUi && scenario is not ("G08" or "G09" or "G10" or "G11" or "S19" or "S21" or "S22" or "S24" or "S26" or "S27" or "S29" or "S30" or "S31" or "S32")) await VerifyFulfillmentScreensAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,afterSaleScreens ? fulfillmentClockKey : null);
+                if(orderWitness) await VerifyOrderWitnessClientsAsync(api,fixture.Platform,db,gateway,actors,settings);
+                else if(fulfillmentUi && scenario is not ("G08" or "G09" or "G10" or "G11" or "S19" or "S21" or "S22" or "S24" or "S26" or "S27" or "S29" or "S30" or "S31" or "S32")) await VerifyFulfillmentScreensAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,afterSaleScreens ? fulfillmentClockKey : null);
                 else if(scenario=="S20") await VerifyDelegationOrdersAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
                 else if(scenario=="S21") await VerifyCareVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,fulfillmentClockKey,afterSaleScreens);
                 else if(scenario=="S22") await VerifyDocumentServiceOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync,actors,fulfillmentClockKey,transcriptSpecialty,transcriptClients);

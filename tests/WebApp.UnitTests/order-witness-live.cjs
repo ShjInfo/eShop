@@ -1,0 +1,266 @@
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { main } = require('./rental-witness-three-clients.cjs');
+const env = process.env;
+const origin = new URL(env.REPAIR_FIXTURE_WEB);
+const platform = new URL(env.OW_PLATFORM);
+const contact = env.OW_CONTACT;
+const bootstrap = env.REPAIR_FIXTURE_BOOTSTRAP;
+const headers = { 'X-Rental-Fixture': bootstrap };
+const tokens = {customer:env.OW_CUSTOMER_TOKEN,merchant:env.OW_MERCHANT_TOKEN,other:env.OW_OTHER_TOKEN};
+const sha = data => crypto.createHash('sha256').update(data).digest('hex').toUpperCase();
+const uuid = () => crypto.randomUUID();
+const b64 = text => Buffer.from(text).toString('base64');
+const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
+const root = '/api/hosted-shops/1';
+const identities = {customer:'ORDER_BUYER',merchant:'ORDER_MERCHANT'};
+const witnessPath = '/api/messages/chats/contacts/' + contact;
+
+async function api(role, url, input, status = 200) {
+    const response = await fetch(new URL(url, platform), {
+        method: input === undefined ? 'GET' : 'POST',
+        headers: { Authorization:'Bearer '+tokens[role], 'Content-Type':'application/json' },
+        body: input === undefined ? undefined : JSON.stringify(input)
+    });
+    const body = await response.text();
+    assert.equal(response.status,status,`${url}: ${body}`);
+    return body ? JSON.parse(body) : null;
+}
+
+async function fixture(url, method = 'GET') {
+    const response = await fetch(new URL(url,origin),{method,headers});
+    assert.equal(response.status,200,await response.clone().text());
+    return response.json();
+}
+
+async function journey(page, client, output) {
+    page.on('dialog', dialog=>dialog.accept());
+    const scenario=env.OW_SCENARIO;
+    const out=path.join(env.ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS,scenario,client);
+    await fs.mkdir(out,{recursive:true});
+    let role, url;
+    async function open(who,route) {
+        if (role!==who) {
+            const session=await page.request.post(new URL('/fixture/session',origin).href,{data:{Key:bootstrap,Role:who}});
+            assert.equal(session.status(),204);
+            role=who;
+        }
+        url=route;
+        await page.goto(new URL(route,origin).href,{waitUntil:'domcontentloaded'});
+    }
+    async function shot(name, selector) {
+        if(selector)await selector.scrollIntoViewIfNeeded();
+        await page.screenshot({path:path.join(out,name),fullPage:client==='web',animations:'disabled'});
+    }
+    async function submit(value,fields={},rentalUpload=null) {
+        const control=page.locator(`button[value="${value}"]`);
+        const form=control.locator('xpath=ancestor::form[1]');
+        await control.waitFor();
+        for(const [name,val] of Object.entries(fields))
+            await form.locator(`[name="${name}"]`).evaluate((field,text)=>{
+                field.value=text;
+                field.dispatchEvent(new Event('change',{bubbles:true}));
+            },String(val));
+        if(rentalUpload) {
+            const response=await control.evaluate(async (button,name)=>{
+                const formData=new FormData(button.form);
+                formData.set(button.name,button.value);
+                formData.set('Evidence',new File(['隔离归还凭据 '+name],name+'.txt',{type:'text/plain'}));
+                const result=await fetch(button.form.action,{method:'POST',body:formData});
+                return result.redirected&&result.ok;
+            },rentalUpload);
+            assert.ok(response);
+            await open(role,url);
+            return;
+        }
+        await Promise.all([
+            page.waitForNavigation({waitUntil:'domcontentloaded'}),
+            control.evaluate(button=>{document.activeElement?.blur();button.form.requestSubmit(button);})
+        ]);
+        url=new URL(page.url()).pathname+new URL(page.url()).search;
+    }
+    async function officialWitness(destination) {
+        const panel=page.locator('[data-order-witness-panel]');
+        const scope=JSON.parse(await panel.getAttribute('data-order-scope'));
+        await panel.locator('[data-witness-contact]').selectOption(contact);
+        for(const [key,action] of [['chat','private'],['contract','witness']]) {
+            const link=new URL(await panel.locator(`[data-witness-${key}]`).getAttribute('href'),origin);
+            assert.equal(link.pathname,`/messages/contacts/${contact}/${action}`);
+            assert.equal(link.searchParams.get('witnessOrder'),scope.orderId);
+            assert.equal(link.searchParams.get('witnessVersion'),scope.version);
+        }
+        const template=await panel.locator('[data-witness-template]').inputValue();
+        const excerptId=uuid();
+        const lines=[
+            {id:uuid(),fromInitiator:true,text:'本单现场情况与处理方案已核对，请确认本单补充约定。'},
+            {id:uuid(),fromInitiator:false,text:'我已核对，同意按本单补充约定办理。'}
+        ];
+        const digest=sha('jsh-chat-excerpt-v1\n'+contact+'\n'+excerptId+'\n'+lines.map(line=>
+            `${line.id}:${line.fromInitiator?1:0}:${b64(line.text)}\n`).join(''));
+        const olm=(actor,action,input,status=200)=>api(actor,witnessPath+'/olm/excerpt-'+action,
+            {device:identities[actor],peer:identities[actor==='customer'?'merchant':'customer'],...input},status);
+        const proof=(actor,order,contractId,status=200)=>api(actor,witnessPath+'/witness/order-proof',
+            {order,excerptId,contractId},status);
+        let created=await olm('merchant','start',{id:excerptId,digest,count:lines.length,order:scope});
+        assert.equal(created.state,'Pending');
+        assert.deepEqual(created.order,scope);
+        await proof('customer',scope,null,409);
+        await olm('customer','confirm',{id:excerptId,lines:[{...lines[0],text:'不同版本'},lines[1]]},409);
+        await olm('customer','confirm',{id:excerptId,lines});
+        await proof('customer',{...scope,orderId:uuid()},null,409);
+        await proof('customer',{...scope,version:uuid()},null,409);
+        const doc=template.replace('{EXCERPT-ID}',excerptId).replace('{EXCERPT-HASH}',digest);
+        const documentDigest=sha('jsh-witness-v1\n'+b64('订单补充协议.txt')+':'+sha(doc)+'\n');
+        created=await api('merchant',witnessPath+'/witness/start',{digest:documentDigest,order:scope});
+        assert.equal(created.state,'Pending');
+        await proof('customer',scope,created.id,409);
+        const contract=created.id;
+        await api('customer',witnessPath+'/witness/decision',{id:contract,action:'confirm',
+            files:[{name:'订单补充协议.txt',content:b64(doc+'改动')}]},409);
+        await api('customer',witnessPath+'/witness/decision',{id:contract,action:'confirm',
+            files:[{name:'订单补充协议.txt',content:b64(doc)}]});
+        await proof('other',scope,contract,404);
+        const result=await proof('customer',scope,contract);
+        assert.equal(result.contractDigest,documentDigest);
+        assert.equal(result.excerptDigest,digest);
+        const actual=await olm('customer','receipt',{id:excerptId});
+        assert.deepEqual(actual.lines,lines);
+        await fs.writeFile(path.join(out,'witness.json'),JSON.stringify({proof:result,excerpt:actual,document:doc},null,2));
+        await open('customer',destination);
+        return {contactId:contact,excerptId,contractId:contract};
+    }
+    if (scenario==='S25') {
+        const seed=await fixture('/fixture/rental-orders','POST');
+        const orderPath='/demo/rental-orders/'+seed.key;
+        const read=()=>fixture('/fixture/rental-orders/'+seed.key);
+        await open('customer',orderPath);
+        await submit('Pay');
+        await open('merchant',orderPath);
+        await submit('OpenHandover');
+        await submit('UploadEvidence',{},'商家交接');
+        await open('customer',orderPath);
+        await submit('UploadEvidence',{},'客户交接');
+        await submit('ConfirmChecklist');
+        await open('merchant',orderPath);
+        await submit('ConfirmChecklist');
+        await submit('OpenIssueReturn');
+        await submit('UploadEvidence',{},'商家归还');
+        await open('customer',orderPath);
+        await submit('UploadEvidence',{},'客户归还');
+        await submit('RaiseDispute',{Reason:'对押金扣减有异议，申请团长复核。'});
+        await open('merchant',orderPath);
+        await submit('UploadRepairEvidence',{},'维修费120元');
+        await shot('01-frozen.png',page.getByText('押金已冻结',{exact:false}).first());
+        const held=await read();
+        assert.equal(held.stage,4);
+        assert.equal(held.sandboxRefund,null);
+        await open('reviewer',orderPath);
+        const preflight=await page.request.get(new URL('/fixture/order-witness-token',origin).href,{headers});
+        const {token}=await preflight.json();
+        const bypass=await page.request.post(new URL(orderPath+'/actions',origin).href,{maxRedirects:0,form:{
+            Action:'ResolveReview',Checklist:held.returnChecklist.id,Revision:String(held.receipts.length),
+            Reason:'尝试绕过正式见证',__RequestVerificationToken:token
+        }});
+        assert.equal(bypass.status(),409);
+        await open('customer',orderPath);
+        const linked=await officialWitness(orderPath);
+        await submit('UseOrderWitness',{WitnessContact:linked.contactId,WitnessExcerpt:linked.excerptId,WitnessContract:linked.contractId});
+        const pending=await read();
+        assert.equal(pending.stage,4);
+        assert.equal(pending.sandboxRefund,null);
+        await shot('02-both-witnessed.png',page.getByText('归还争议退款补充协议').first());
+        await open('reviewer',orderPath);
+        await submit('ResolveWitnessedReturn',{Reason:'本辖区团长核对归还凭据、见证及双方签署版本，确认按约退回。'});
+        await submit('RetrySandbox');
+        await submit('RetrySandbox');
+        await open('customer',orderPath);
+        const settled=await read();
+        assert.equal(settled.sandboxRefund.amountCents,35000);
+        assert.equal(settled.sandboxRefund.paymentId,settled.sandboxPayment.paymentId);
+        assert.equal(settled.receipts.filter(row=>row.type==='原路退款到账').length,1);
+        await shot('03-original-refund.png',page.getByText('押金已原路退回').first());
+        await fs.writeFile(path.join(out,'receipt.json'),JSON.stringify(settled,null,2));
+        console.log(scenario,client,seed.number,settled.sandboxRefund.refundId);
+        return;
+    }
+    const quote=env['OW_QUOTE_'+client.toUpperCase()];
+    const repair='/demo/appliance-repair/transaction';
+    await open('customer',repair+'?quote='+quote);
+    await submit('checkout');
+    const key=(await page.locator('#repair-order-key').textContent()).trim();
+    const order=desk=>repair+'?order='+key+'&desk='+desk;
+    const buyer=root+'/commerce/repair-orders/'+key;
+    const seller=root+'/api/repair/orders/'+key;
+    async function pay(action,expected) {
+        await submit(action);
+        const href=await page.getByRole('link',{name:'打开模拟收银台'}).getAttribute('href');
+        assert.equal(new URL(href).origin,new URL(env.OW_GATEWAY).origin);
+        const cashier=await page.request.get(href);
+        const html=await cashier.text();
+        const csrf=html.match(/name="__RequestVerificationToken"[^>]*value="([^"]+)"/)?.[1];
+        assert.ok(csrf);
+        const outcome=await page.request.post(href+'/confirm',{form:{outcome:'success',delay:'0',copies:'1',fault:'',__RequestVerificationToken:csrf}});
+        assert.ok(outcome.ok(),await outcome.text());
+        for(let i=0;i<40;i++){
+            const state=await api('customer',buyer);
+            if(expected(state)) {
+                const paymentUrl=new URL('/api/payments/'+new URL(href).pathname.split('/').at(-1),env.OW_GATEWAY);
+                const payment=await fetch(paymentUrl);
+                assert.equal(payment.status,200);
+                const receipt=await payment.json();
+                assert.equal(receipt.status,'paid');
+                return receipt;
+            }
+            await pause(200);
+        }
+        assert.fail('MockPay callback did not reach the repair order');
+    }
+    const mainPayment=await pay('pay-main',state=>state.main.paid===200);
+    await open('merchant',order('merchant'));
+    await submit('start');
+    await submit('propose',{'Input.AddedParts':1,'Input.ChangeNote':'现场增加一件同规格配件'});
+    await api('merchant',seller+'/start-repair',{},409);
+    const offered=await api('customer',buyer);
+    await api('customer',buyer+'/change-checkout',{requestId:uuid(),changeId:offered.change.changeId,
+        expectedTotal:offered.change.total},409);
+    const rental=JSON.parse(await fs.readFile(path.join(env.ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS,'S25',client,'witness.json'),'utf8')).proof;
+    await api('customer',buyer+'/change-checkout',{requestId:uuid(),changeId:offered.change.changeId,
+        expectedTotal:offered.change.total,witness:{contactId:rental.contactId,excerptId:rental.excerptId,contractId:rental.contractId}},409);
+    await open('customer',order('customer'));
+    await shot('01-before-witness.png',page.locator('[data-order-witness-panel]'));
+    const linked=await officialWitness(order('customer'));
+    await submit('confirm-extra',{'Input.WitnessContact':linked.contactId,'Input.WitnessExcerpt':linked.excerptId,
+        'Input.WitnessContract':linked.contractId});
+    const pending=await api('customer',buyer);
+    assert.equal(pending.extra.paid,0);
+    await api('merchant',seller+'/start-repair',{},409);
+    await shot('02-confirmed-unpaid.png',page.getByText('客户已确认，待付款。',{exact:false}).first());
+    const extraPayment=await pay('pay-extra',state=>state.extra.paid===80);
+    await open('merchant',order('merchant'));
+    await submit('start-repair');
+    const started=await api('customer',buyer);
+    assert.equal(started.repairStarted,true);
+    await shot('03-paid-work.png',page.getByText('维修已登记开工。').first());
+    assert.equal(mainPayment.orderKey,key);
+    assert.equal(extraPayment.orderKey,started.extra.orderKey);
+    await fs.writeFile(path.join(out,'receipt.json'),JSON.stringify({main:key,extra:started.extra.orderKey,mainPayment,extraPayment,linked,started},null,2));
+    console.log(scenario,client,key,started.extra.orderKey);
+}
+
+async function run() {
+    if(env.OW_SCENARIO) return main(journey);
+    for(const scenario of ['S25','S04']) {
+        for(const client of (env.ESHOP_ORDER_WITNESS_CLIENTS||'web,windows,android').split(',')) {
+            const processResult=await new Promise((resolve,reject)=>{
+                const child=spawn(process.execPath,[__filename,client],{stdio:'inherit',env:{...env,OW_SCENARIO:scenario}});
+                child.on('error',reject);
+                child.on('exit',resolve);
+            });
+            assert.equal(processResult,0,`${scenario} ${client}`);
+        }
+    }
+}
+run().catch(error=>{console.error(error);process.exitCode=1;});

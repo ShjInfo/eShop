@@ -161,7 +161,8 @@
                     @if(current.Stage==RentalSimulationStage.InReview&&account.Role==RentalRole.Reviewer)
                     {
                         <p>请核对双方提交的交付、归还凭据及维修附件，再选择处理结果。</p>
-                        @if(checklist.HasBothEvidence(parties)&&current.Cancellation is not {ReturnSettlement:true,Declined:false})
+                        @if(checklist.HasBothEvidence(parties)&&current.Cancellation is not {ReturnSettlement:true,Declined:false}
+                            &&RentalSimulationStore.OrderWitnessScopeFor(current) is null)
                         {
                             @if(!checklist.HasBothConfirmations(parties))
                             {
@@ -217,6 +218,16 @@
                 </form>
             }
         </section>
+        @if(actor is {Role:RentalRole.Customer or RentalRole.Merchant}&&current.Cancellation is null
+             &&RentalSimulationStore.OrderWitnessScopeFor(current) is {} orderScope)
+        {
+            <form method="post" action="@ParticipantUrl">
+                <AntiforgeryToken />
+                <input type="hidden" name="Revision" value="@current.Receipts.Length" />
+                <OrderWitnessPanel Scope="orderScope" Terms="@RentalSimulationStore.WitnessedReturnTerms(current)" />
+                @ParticipantButton(RentalParticipantAction.UseOrderWitness,"关联本单双方见证")
+            </form>
+        }
         @if(actor is {} negotiator&&current.SandboxPayment?.AlipayTest==true
             &&(RentalSimulationStore.CanNegotiate(current)&&negotiator.Role!=RentalRole.Reviewer
                ||current.Cancellation is {AgreementId:not null}
@@ -224,7 +235,7 @@
         {
             <section class="rental-sheet">
                 <h2>沟通与协商退款</h2>
-                @if(negotiator.Role!=RentalRole.Reviewer)
+                @if(negotiator.Role!=RentalRole.Reviewer&&current.Cancellation?.PlatformProof is null)
                 {
                     <p><a href="@ChatUrl">@(negotiator.Role==RentalRole.Merchant?"与客户沟通（模拟私聊）":"和店主聊聊（模拟私聊）")</a></p>
                 }

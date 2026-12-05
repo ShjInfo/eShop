@@ -1,6 +1,7 @@
 @page "/demo/appliance-repair/transaction"
 @using System.Text.Json
 @using Microsoft.AspNetCore.DataProtection
+@using eShop.Chat
 @attribute [Authorize]
 @layout Layout.ServiceAgreementPreviewLayout
 @inject IConfiguration Configuration
@@ -99,11 +100,11 @@
                                 <p>客户已确认，待付款。付款前不可施工或计费。</p>
                                 @if (Desk == "customer") { @Action("pay-extra", "支付加项") }
                             }
-                            @if (Inspection && current.RepairStarted)
+                            @if ((Inspection||RequiresWitness) && current.RepairStarted)
                             {
                                 <p>维修已登记开工。</p>
                             }
-                            else if (Inspection && Desk == "merchant" && extra.Paid > 0 && current.State == "Working" && current.Dispute is null)
+                            else if ((Inspection||RequiresWitness) && Desk == "merchant" && extra.Paid > 0 && current.State == "Working" && current.Dispute is null)
                             {
                                 @Action("start-repair", "确认开始维修施工")
                             }
@@ -111,6 +112,12 @@
                         else
                         {
                             <p>待客户确认和付款。付款前不可施工或计费。</p>
+                            @if (RequiresWitness && Desk != "reviewer" && current.State == "Working" && current.Dispute is null)
+                            {
+                                <OrderWitnessPanel Scope="@(new OrderWitnessScope("repair-change",shopId,current.Main.OrderKey,change.ChangeId))"
+                                    Terms="@OrderWitnessDocument.RepairTerms(change.Note,change.LaborMinutes,change.LaborRate,change.PartName,change.PartCount,change.PartPrice,change.Total)"
+                                    Prefix="Input." />
+                            }
                             @if (Desk == "customer" && current.State == "Working" && current.Dispute is null)
                             {
                                 <input type="hidden" name="Input.ExpectedTotal" value="@Invariant(change.Total)" />
@@ -216,6 +223,7 @@
     private WebRepairQuote? quote;
     private WebRepairOrder? order;
     private bool Inspection => order?.Quote.InspectionDraftKey is not null;
+    private bool RequiresWitness => Configuration.GetValue<bool>("LocalCommerce:RepairOrderWitnessEnabled");
     private string Desk => RequestedDesk is "merchant" or "reviewer" ? RequestedDesk : "customer";
     private string DeskName => Desk switch { "merchant" => "商家", "reviewer" => "平台复核员", _ => "客户" };
     private string CatalogUrl => "/demo/appliance-repair" + (QuoteKey is { } key ? $"?quote={key:D}" : "");
@@ -275,7 +283,8 @@
                     await OpenPaymentAsync(extra.OrderKey);
                     return;
                 case ("customer", "confirm-extra") when current.Change is { } change:
-                    await PostAsync(customerPath + "/change-checkout", new { input.RequestId, change.ChangeId, input.ExpectedTotal });
+                    await PostAsync(customerPath + "/change-checkout", new { input.RequestId, change.ChangeId, input.ExpectedTotal,
+                        witness=RequiresWitness?new OrderWitnessReference(input.WitnessContact,input.WitnessExcerpt,input.WitnessContract):null });
                     break;
                 case ("customer", "accept") when current.Report is { } report:
                     await PostAsync($"{customerPath}/reports/{report.ReportId:D}/accept");
@@ -289,7 +298,7 @@
                 case ("merchant", "start"):
                     await PostAsync(merchantPath + "/start");
                     break;
-                case ("merchant", "start-repair") when Inspection:
+                case ("merchant", "start-repair") when Inspection||RequiresWitness:
                     await PostAsync(merchantPath + "/start-repair");
                     break;
                 case ("merchant", "propose"):
@@ -391,6 +400,9 @@
     public sealed class TransactionInput
     {
         public Guid RequestId { get; set; } = Guid.NewGuid();
+        public Guid WitnessContact { get; set; }
+        public Guid WitnessExcerpt { get; set; }
+        public Guid WitnessContract { get; set; }
         public string? Action { get; set; }
         public decimal ExpectedTotal { get; set; }
         public int AddedParts { get; set; } = 1;

@@ -1,0 +1,42 @@
+@using eShop.Chat
+@inject WebStoreClient Store
+
+<section class="workspace-panel" data-order-witness-panel data-order-scope="@WebOrderWitness.Json(Scope)">
+    <h3>订单见证</h3>
+    <p>订单 @Scope.OrderId · 版本 @Scope.Version</p>
+    <p>先在双方已核对设备的私聊中发起本单片段见证。填入片段编号及指纹，下载本单补充协议，双方在合约见证中核对同一份文件。</p>
+    <label>本单联系人
+        <select name="@Field("Contact")" data-witness-contact>
+            <option value="">请选择</option>
+            @foreach(var contact in contacts)
+            {
+                <option value="@contact.Id">@contact.Name</option>
+            }
+        </select>
+    </label>
+    <a data-witness-chat data-query="@WebOrderWitness.Link("",Scope)">打开私聊见证</a>
+    <a data-witness-contract>打开合约见证</a>
+    <label>片段见证编号 <input name="@Field("Excerpt")" maxlength="36" data-witness-excerpt /></label>
+    <label>片段指纹 <input maxlength="64" data-witness-hash /></label>
+    <textarea hidden aria-hidden="true" data-witness-template>@OrderWitnessDocument.Text(Scope,"{EXCERPT-ID}","{EXCERPT-HASH}",Terms)</textarea>
+    <button type="button" class="workspace-button" data-witness-download>下载本单补充协议</button>
+    <label>合约见证编号 <input name="@Field("Contract")" maxlength="36" data-witness-contract-id /></label>
+    <p data-witness-feedback role="status">@message</p>
+</section>
+<script src="/js/order-witness.js" defer></script>
+
+@code {
+    [Parameter,EditorRequired] public OrderWitnessScope Scope {get;set;}=default!;
+    [Parameter,EditorRequired] public string Terms {get;set;}="";
+    [Parameter] public string Prefix {get;set;}="";
+    private ContactEntry[] contacts=[];
+    private string? message;
+    private string Field(string name)=>Prefix+"Witness"+name;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { contacts=(await Store.ContactsAsync()).Where(contact=>contact.State=="Accepted").ToArray(); }
+        catch(Exception error) when(error is WebWorkspaceException or HttpRequestException)
+        { message="联系人暂不可用，请刷新订单后重试。"; }
+    }
+}

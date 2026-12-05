@@ -86,6 +86,9 @@ public static class PlatformChatEndpoints
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(6 * 1024 * 1024));
         witness.MapGet("/receipt/{receipt:guid}", async (Guid id, Guid receipt, HttpContext c, PlatformAdminRepository r, CancellationToken ct) =>
             Results.Ok(await r.WitnessReceiptAsync(id, receipt, Actor(c), Person(c), ct)));
+        witness.MapPost("/order-proof",async(Guid id,OrderWitnessQuery input,HttpContext c,PlatformAdminRepository r,CancellationToken ct)=>
+            Results.Ok(await r.VerifyOrderWitnessAsync(id,Actor(c),Person(c),input,ct)))
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(4096));
     }
 
     private static void MapPrivateOlm(RouteGroupBuilder group)

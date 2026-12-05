@@ -14,7 +14,7 @@ internal sealed record RepairQuote(Guid QuoteId,string Address,string WorkScope,
 internal sealed record RepairChangeInput(int PartCount,string Note,int LaborMinutes=0,decimal LaborRate=0,string? PartName=null,decimal PartPrice=0);
 internal sealed record RepairChange(Guid ChangeId,int PartCount,string Note,decimal Total,int LaborMinutes,decimal LaborRate,string PartName,decimal PartPrice);
 internal sealed record RepairCheckout(Guid RequestId,decimal ExpectedTotal);
-internal sealed record RepairChangeCheckout(Guid RequestId,Guid ChangeId,decimal ExpectedTotal);
+internal sealed record RepairChangeCheckout(Guid RequestId,Guid ChangeId,decimal ExpectedTotal,eShop.Chat.OrderWitnessReference? Witness=null);
 internal sealed record RepairQuantities(bool VisitDone,int LaborMinutes,int PartsUsed,int ExtraPartsUsed,int ExtraLaborMinutes=0);
 internal sealed record RepairReportInput(RepairQuantities Quantities,string Note);
 internal sealed record RepairReport(Guid ReportId,RepairQuantities Quantities,string Note);
@@ -179,9 +179,12 @@ public sealed partial class HostedShopCommerce
             """,new{orderId,buyer},cancellationToken:ct));
     }
 
-    internal async Task<StoreOrder> CheckoutRepairChangeAsync(Guid orderId,Guid buyer,string subject,RepairChangeCheckout input,CancellationToken ct)
+    internal async Task<StoreOrder> CheckoutRepairChangeAsync(Guid orderId,Guid buyer,string subject,RepairChangeCheckout input,CancellationToken ct,
+        eShop.Chat.OrderWitnessProof? proof=null)
     {
-        var hash=SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new{orderId,input}));
+        var hash=SHA256.HashData(input.Witness is null
+            ?JsonSerializer.SerializeToUtf8Bytes(new{orderId,input=new{input.RequestId,input.ChangeId,input.ExpectedTotal}})
+            :JsonSerializer.SerializeToUtf8Bytes(new{orderId,input}));
         await using var db=await OpenAsync(ct);
         await using var tx=await db.BeginTransactionAsync(ct);
         ShopOperationGate.EnsureInventoryEnabled(await ShopOperationGate.EnsureWritableAsync(db,tx,ct));
@@ -191,6 +194,10 @@ public sealed partial class HostedShopCommerce
             if(order.Buyer!=buyer) throw RepairMissing();
             if(order.State!="Working" || order.Disputed || order.ChangeOrderId.HasValue || order.ChangeId!=input.ChangeId
                 || input.ExpectedTotal!=order.ChangeTotal) throw RepairState("请核对客户确认的配件和加项金额。");
+            if(input.Witness is not null&&(proof is null||proof.Order.OrderId!=orderId||proof.Order.Version!=input.ChangeId
+                ||proof.ContactId!=input.Witness.ContactId||proof.ExcerptId!=input.Witness.ExcerptId
+                ||proof.ContractId!=input.Witness.ContractId))
+                throw RepairState("本单加项缺少有效的双方见证。");
             var id=await InsertStocklessOrderHeaderAsync(db,tx,input.RequestId,subject,buyer,input.ExpectedTotal,hash,ct);
             if(order.ChangeLaborMinutes>0)
                 await InsertRepairItemAsync(db,tx,id,order.LaborItemKey,"维修人工（分钟）",order.ChangeLaborMinutes,order.ChangeLaborRate,ct);
@@ -199,14 +206,15 @@ public sealed partial class HostedShopCommerce
             await db.ExecuteAsync(new CommandDefinition("UPDATE dbo.RepairOrder SET ChangeOrderId=@id WHERE OrderId=@baseId",
                 new{id,baseId=order.Id},tx,cancellationToken:ct));
             await ShopAuditWriter.WriteAsync(db,tx,"ShopOrder",input.RequestId,"RepairChangeCheckout",buyer,null,
-                new{orderId,input.ChangeId,input.ExpectedTotal},ct);
+                new{orderId,input.ChangeId,input.ExpectedTotal,Witness=proof},ct);
         }
         var result=await ReadOrderAsync(db,tx,subject,input.RequestId,ct);
         await tx.CommitAsync(ct);
         return result!;
     }
 
-    internal async Task<RepairReport> ReportRepairAsync(Guid orderId,Guid actor,RepairReportInput input,CancellationToken ct)
+    internal async Task<RepairReport> ReportRepairAsync(Guid orderId,Guid actor,RepairReportInput input,CancellationToken ct,
+        bool requireWitnessedStart=false)
     {
         var note=CleaningText(input.Note,1000);
         await using var db=await OpenAsync(ct);
@@ -219,7 +227,7 @@ public sealed partial class HostedShopCommerce
                 WHERE Id=@child AND OrderStatus=1 AND PaymentStatus=0
                 """,new{child},tx,cancellationToken:ct));
         var paid=await RepairExtraPaidAsync(db,tx,order,ct);
-        var canReportExtra=paid && (!order.InspectionDraftKey.HasValue || order.RepairStarted);
+        var canReportExtra=paid && (!order.InspectionDraftKey.HasValue&&!requireWitnessedStart || order.RepairStarted);
         var purchased=new RepairQuantities(true,order.LaborMinutes,order.PartCount,canReportExtra?order.ChangeParts:0,
             canReportExtra?order.ChangeLaborMinutes:0);
         RequireRepairQuantities(input.Quantities,purchased,order.InspectionDraftKey.HasValue);

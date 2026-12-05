@@ -77,6 +77,8 @@ CREATE TABLE IF NOT EXISTS dbo.PlatformContractWitnessFile(
 );
 ALTER TABLE dbo.PlatformChatExcerptWitness ADD COLUMN IF NOT EXISTS StorageVersion smallint NOT NULL DEFAULT 0 CHECK(StorageVersion IN(0,1));
 ALTER TABLE dbo.PlatformContractWitnessFile ADD COLUMN IF NOT EXISTS StorageVersion smallint NOT NULL DEFAULT 0 CHECK(StorageVersion IN(0,1));
+ALTER TABLE dbo.PlatformChatExcerptWitness ADD COLUMN IF NOT EXISTS OrderScope jsonb;
+ALTER TABLE dbo.PlatformContractWitness ADD COLUMN IF NOT EXISTS OrderScope jsonb;
 CREATE TABLE IF NOT EXISTS dbo.PlatformWitnessStorageKeyring(
  Id smallint PRIMARY KEY CHECK(Id=1), Probe bytea NOT NULL, CreatedOnUtc timestamptz NOT NULL DEFAULT clock_timestamp()
 );
