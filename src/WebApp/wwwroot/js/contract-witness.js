@@ -66,8 +66,20 @@
     }
 
     function consent(prepared, text) {
-        return confirm(text + "\n\n" + prepared.files.map((file, index) =>
-            (index === 0 ? "正文 " : "附件 ") + file.name).join("\n"));
+        const dialog = find("consent");
+        find("consent-text").textContent = text;
+        const files = find("consent-files");
+        files.replaceChildren();
+        for (const [index, file] of prepared.files.entries()) {
+            const item = document.createElement("li");
+            item.textContent = (index === 0 ? "正文 " : "附件 ") + file.name;
+            files.append(item);
+        }
+        return new Promise(resolve => {
+            dialog.returnValue = "cancel";
+            dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true });
+            dialog.showModal();
+        });
     }
 
     async function decide(row, decision) {
@@ -76,7 +88,7 @@
             const prepared = await prepare();
             if (prepared.digest !== row.digest) throw new Error("文件内容、文件名或附件顺序和对方确认的版本不一致。");
             const scope = row.order ? "\n订单 " + row.order.orderId + " · 版本 " + row.order.version : "";
-            if (!consent(prepared, "我已阅读这些文件，并自愿同意由平台保存这份合约和附件。" + scope)) return;
+            if (!await consent(prepared, "我已阅读这些文件，并自愿同意由平台保存这份合约和附件。" + scope)) return;
             files = prepared.files.map(file => ({ name: file.name, content: b64(file.bytes) }));
         }
         await rpc("decision", { id: row.id, action: decision, files });
@@ -140,7 +152,7 @@
 
     find("start").addEventListener("click", () => void run(async () => {
         const prepared = await prepare();
-        if (!consent(prepared, "我已阅读这些文件，并同意对方确认后由平台保存这份合约和附件。")) return;
+        if (!await consent(prepared, "我已阅读这些文件，并同意对方确认后由平台保存这份合约和附件。")) return;
         await rpc("start", { digest: prepared.digest, order });
         await refresh();
     }));

@@ -83,7 +83,13 @@ async function witnessOnDevices({page, out, origin, bootstrap, scope, contact, t
         await Promise.all([page.goto(contract,{waitUntil:'commit'}),merchant.goto(contract,{waitUntil:'commit'})]);
         await Promise.all([page,merchant].map(device=>device.locator('[data-witness][data-ready=true]').waitFor()));
         await page.locator('[data-witness-main]').setInputFiles(file);
-        const created=await response(page,'/start',()=>action(page,'发起并同意见证').click());
+        const consentDialog=page.locator('[data-witness-consent]');
+        await action(page,'发起并同意见证').click();
+        await consentDialog.getByRole('button',{name:'取消'}).click();
+        await consentDialog.waitFor({state:'hidden'});
+        assert.equal(await page.locator('[data-witness-list] section').filter({hasText:scope.version}).count(),0);
+        await action(page,'发起并同意见证').click();
+        const created=await response(page,'/start',()=>action(page,'同意并继续').click());
         await proof(scope,excerpt.id,created.id,409);
         await merchant.locator('[data-witness-refresh]').click();
         const row=merchant.locator('[data-witness-list] section').filter({hasText:created.id});
@@ -91,7 +97,8 @@ async function witnessOnDevices({page, out, origin, bootstrap, scope, contact, t
         await row.getByRole('button',{name:'核对文件并同意见证'}).click();
         await merchant.locator('[data-witness-status]').filter({hasText:'不一致'}).waitFor();
         await merchant.locator('[data-witness-main]').setInputFiles(file);
-        await response(merchant,'/decision',()=>row.getByRole('button',{name:'核对文件并同意见证'}).click());
+        await row.getByRole('button',{name:'核对文件并同意见证'}).click();
+        await response(merchant,'/decision',()=>action(merchant,'同意并继续').click());
         await page.locator('[data-witness-refresh]').click();
         await page.locator('[data-witness-list] section').filter({hasText:created.id}).getByText('已见证',{exact:false}).waitFor();
         await shot('05-agreement-confirmed.png');
