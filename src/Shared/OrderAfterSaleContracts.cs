@@ -106,6 +106,14 @@ public sealed record AfterSaleMaintenance(DateTimeOffset PeriodStart,DateTimeOff
     public static string Time(DateTimeOffset at) => at.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm:ss") + "（北京时间）";
 }
 
+public sealed record AfterSaleTranscriptSource(int? Seconds,int? Minutes,DateTimeOffset AccessUntil,DateTimeOffset? PurgedAt,
+    bool Expired,bool WorkerAccessRevoked)
+{
+    public string Duration => Seconds is { } seconds ? $"{seconds} 秒" : Minutes is { } minutes ? $"{minutes} 分钟" : "见成交明细";
+    public string Status => PurgedAt.HasValue ? "原录音已到期，在线副本已清理" : Expired ? "原录音已到期，访问已停止" :
+        WorkerAccessRevoked ? "商家访问授权已撤销" : "原录音授权有效";
+}
+
 public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string OrderNumber, decimal Paid, decimal Frozen,
     Guid? CaseId, string? Reason, string? Decision, decimal? ApprovedRefund, Guid? RefundKey, DateTimeOffset? RefundedAt,
     bool Closed, bool CanOpen, bool CanResolve, bool CanClose, bool RequiresPhotoReview,
@@ -113,7 +121,7 @@ public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string O
     bool? HasVerifiedDelegationReceipt = null, AfterSaleRefundReceipt[]? RefundReceipts = null,
     bool ExpiredGardenDispute = false, AfterSaleFoodHandoff? FoodHandoff = null, decimal CleaningSupplementPaid = 0m,
     decimal LaundrySupplementPaid = 0m, decimal LaundrySupplementFrozen = 0m, AfterSaleInspection? Inspection = null,
-    AfterSaleGardenTermination? GardenTermination = null, AfterSaleMaintenance? Maintenance = null)
+    AfterSaleGardenTermination? GardenTermination = null, AfterSaleMaintenance? Maintenance = null, AfterSaleTranscriptSource? TranscriptSource = null)
 {
     public string? DelegationReceiptStatus => HasVerifiedDelegationReceipt switch
     {

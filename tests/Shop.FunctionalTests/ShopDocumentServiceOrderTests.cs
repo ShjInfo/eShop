@@ -42,7 +42,7 @@ public sealed partial class ShopOperationsRouteTests
         int templateVersion=0;
         long revision=0;
         var artifacts=Environment.GetEnvironmentVariable("ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS");
-        var listingTrial=actors is not null && afterSaleClockKey is null;
+        var listingTrial=actors is not null && afterSaleClockKey is null && !transcriptSpecialty;
         var plans=new Dictionary<string,(Guid Quote,Func<Task> Finish)>();
         var assignedSources=new List<(Guid Worker,string Path)>();
         if(transcript)
@@ -71,9 +71,10 @@ public sealed partial class ShopOperationsRouteTests
             return;
         }
         await db.ExecuteAsync("INSERT INTO dbo.ShopStaff(GlobalPersonId,Role) VALUES(@defaultWorker,'Viewer')",new{defaultWorker});
-        if(actors is not null)
+        if(listingTrial)
         {
             Assert.IsFalse(string.IsNullOrWhiteSpace(artifacts));
+            Assert.IsNotNull(actors);
             await Verify("web",partial:false,12.50m,25m);
             await Verify("windows",partial:false,12.50m,25m);
             await Verify("android",partial:true,12.50m,25m);
@@ -513,8 +514,15 @@ public sealed partial class ShopOperationsRouteTests
                         clock.Set(expiry.AddMilliseconds(-1));
                         await Read(HttpMethod.Get,materialPath,buyer);
                         await Expect(HttpMethod.Get,materialPath,worker,HttpStatusCode.NotFound);
+                        var beforeExpiry=(await Read(HttpMethod.Get,buyerCase+"/workspace",buyer)).GetProperty("transcriptSource");
+                        Assert.AreEqual(125,beforeExpiry.GetProperty("seconds").GetInt32());
+                        Assert.IsFalse(beforeExpiry.GetProperty("expired").GetBoolean());
+                        Assert.IsTrue(beforeExpiry.GetProperty("workerAccessRevoked").GetBoolean());
                         var roles=new Dictionary<string,int>();
                         clock.Set(expiry);
+                        var atExpiry=(await Read(HttpMethod.Get,buyerCase+"/workspace",buyer)).GetProperty("transcriptSource");
+                        Assert.IsTrue(atExpiry.GetProperty("expired").GetBoolean());
+                        Assert.AreEqual(JsonValueKind.Null,atExpiry.GetProperty("purgedAt").ValueKind);
                         foreach(var (role,actor) in new[]{("buyer",buyer),("worker",worker),("merchant",Owner),("reviewer",Admin),("outsider",outsider)})
                         {
                             using var blocked=await SendAsync(api,HttpMethod.Get,materialPath,actor);
@@ -550,12 +558,18 @@ public sealed partial class ShopOperationsRouteTests
                         var afterSale=await Read(HttpMethod.Get,buyerCase+"/workspace",buyer);
                         Assert.AreEqual(refundKey,afterSale.GetProperty("refundKey").GetGuid());
                         Assert.AreEqual(21.87m,afterSale.GetProperty("approvedRefund").GetDecimal());
+                        var afterCleanup=afterSale.GetProperty("transcriptSource");
+                        Assert.AreEqual(expiry,afterCleanup.GetProperty("purgedAt").GetDateTimeOffset());
+                        Assert.AreEqual(JsonValueKind.Null,(await Read(HttpMethod.Get,adminCase+"/workspace",Admin)).GetProperty("transcriptSource").ValueKind);
+                        if(actors is not null && artifacts is not null)
+                            await RunTimedFulfillmentScreensAsync(api,actors,"S22","web",orderKey,Path.Combine(artifacts,"web"),
+                                new{transcriptExpiryView=true});
                         await SaveTranscriptEvidence("S22-seconds-expiry",new
                         {
                             draftKey,requestKey,sourceKey,sourceDigest,format="audio/wav",audioSeconds=125,minuteRate=primaryPrice,
                             quoteKey,orderKey,retainedSeconds=20,missingSeconds=105,allocations,frozen,refunds,receipt,caseId,
                             acceptedVersion=deliveryKey,acceptedDigest,quote=latest,expiresAt=expiry,purgedAt=metadata.PurgedAt,
-                            onlineCiphertextRemoved=metadata.Removed,rolesAtExpiry=roles,blockedFormats,
+                            onlineCiphertextRemoved=metadata.Removed,rolesAtExpiry=roles,blockedFormats,orderSourceStatus=new{beforeExpiry,atExpiry,afterCleanup},
                             fractionalProbe=new{request=fractionalRequest,measuredSeconds=124.5m,billedSeconds=125,unexpiredPreserved=true},
                             deliveredTextStillAccessible=true,originalPaymentRefunded=true
                         });

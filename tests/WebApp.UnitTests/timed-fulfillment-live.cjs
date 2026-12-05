@@ -106,6 +106,16 @@ async function run() {
 
         async function act(page, action) { await apply(page, action, timed.line); }
         async function walkAfterSale() {
+            if(timed.transcriptExpiryView) {
+                await buyer.goto(new URL(`/user/orders/1/${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href);
+                await buyer.getByRole('link',{name:'订单售后'}).click();
+                assert.equal(await buyer.locator('#transcript-source-duration').innerText(),'成交时长 125 秒');
+                assert.equal(await buyer.locator('#transcript-source-status').innerText(),'原录音已到期，在线副本已清理');
+                assert.equal(await buyer.locator('#after-sale-refund').innerText(),'¥21.87');
+                assert.equal(await buyer.locator('audio').count(),0);
+                await shot(buyer,'01-expired-recording-and-refund.png');
+                return;
+            }
             if(timed.maintenanceMonths) {
                 const workspace=key=>new URL(`/user/after-sales/1/${key}/buyer`,process.env.REPAIR_FIXTURE_WEB).href;
                 const merchantOrder=async key=>{

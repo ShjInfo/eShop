@@ -102,6 +102,14 @@ public sealed class OrderAfterSalePage : ContentPage
         if(view.CleaningSupplementPaid>0m)
             panel.Add(BusinessPageTypography.Body($"基础清洗实付 ¥{view.Paid-view.CleaningSupplementPaid:F2} · 加项另付 ¥{view.CleaningSupplementPaid:F2}",
                 "after-sale-cleaning-payments"));
+        if (view.TranscriptSource is { } source)
+        {
+            panel.Add(BusinessPageTypography.Section("录音与计价"));
+            panel.Add(BusinessPageTypography.Body($"成交时长 {source.Duration}","transcript-source-duration"));
+            panel.Add(BusinessPageTypography.Body(
+                $"原录音授权截止 {source.AccessUntil.ToOffset(TimeSpan.FromHours(8)):yyyy-MM-dd HH:mm:ss}（北京时间）"));
+            panel.Add(BusinessPageTypography.Body(source.Status,"transcript-source-status"));
+        }
         if (view.Maintenance is { } monthly) AddMaintenance(monthly);
         if (view.GardenTermination is { } termination) AddGardenTermination(termination);
         if (view.ExpiredGardenDispute)

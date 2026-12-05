@@ -201,6 +201,16 @@ public sealed partial class HostedShopCommerce
             $"第 {index+1} 批转写（{TranscriptDuration(line.Units,line.Pricing=="BySecond")}）",allocations[line.LineKey],line.AcceptedKey.HasValue,
             line.AcceptedKey.HasValue,line.FinalDisposition=="Retained",line.AcceptedAt,line.AcceptedKey,
             DeliveryVersion:line.Version,RevisionRequested:line.RevisionRequested)).ToArray();
+        AfterSaleTranscriptSource? source=null;
+        if(role==OrderAfterSaleRole.Buyer)
+        {
+            var stored=await db.QuerySingleAsync<TranscriptSourceRow>(new CommandDefinition("""
+                SELECT AudioSeconds,AudioMinutes,AccessUntil,SourcePurgedAt,RevokedAt IS NOT NULL AS WorkerAccessRevoked
+                FROM dbo.DocumentServiceRequest WHERE RequestKey=@RequestKey
+                """,new{order.RequestKey},tx,cancellationToken:ct));
+            source=new(stored.AudioSeconds,stored.AudioMinutes,stored.AccessUntil,stored.SourcePurgedAt,
+                now.UtcDateTime>=stored.AccessUntil,stored.WorkerAccessRevoked);
+        }
         var refund=dispute?.ApprovedRefund is >0 ? await db.QuerySingleOrDefaultAsync<AfterSaleRefundRow>(new CommandDefinition("""
             SELECT RefundKey,Amount,AppliedAt,false AS IsSupplement FROM dbo.DocumentServiceRefund WHERE OrderId=@Id AND DisputeId=@disputeId
             """,new{order.Id,disputeId=dispute.Id},tx,cancellationToken:ct)) : null;
@@ -213,7 +223,7 @@ public sealed partial class HostedShopCommerce
             dispute?.State=="closed",role==OrderAfterSaleRole.Buyer && dispute is null && order.Paid && order.State=="InProgress",
             canReview,role==OrderAfterSaleRole.Reviewer && refund?.AppliedAt is not null && dispute?.State=="awaiting-refund",false,
             dispute?.Evidence.Select(item=>new AfterSaleEvidence(item.Party,item.Statement,item.CreatedOnUtc,null)).ToArray()??[],[],
-            segments,reviewNotBefore,RefundReceipts:refund is null?[]:[new(refund.RefundKey,refund.Amount,refund.AppliedAt)]);
+            segments,reviewNotBefore,RefundReceipts:refund is null?[]:[new(refund.RefundKey,refund.Amount,refund.AppliedAt)],TranscriptSource:source);
     }
 
     private static async Task RequireBoardingReviewPhotosAsync(NpgsqlConnection db, NpgsqlTransaction tx, OccasionOrderCore order,
@@ -230,6 +240,7 @@ public sealed partial class HostedShopCommerce
             throw OccasionConflict("请先核对本单接管及归还照片，再提交裁定。");
     }
 
+    private sealed record TranscriptSourceRow(int? AudioSeconds,int? AudioMinutes,DateTime AccessUntil,DateTime? SourcePurgedAt,bool WorkerAccessRevoked);
     private sealed record AfterSaleFunds(string OrderNumber, decimal Paid, decimal Prepaid, bool BoardingPhotoRequired, bool IsSupplement);
     private sealed record AfterSaleRefundRow(Guid RefundKey,decimal Amount,DateTime? AppliedAt,bool IsSupplement);
     private sealed record LaundryHandoffRow(long OrderItemId,Guid HandoffKey,string Label,string ConditionNote,bool Confirmed);

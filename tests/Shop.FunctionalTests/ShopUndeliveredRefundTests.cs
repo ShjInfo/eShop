@@ -88,7 +88,8 @@ public sealed partial class ShopOperationsRouteTests
         if (string.IsNullOrWhiteSpace(executable)) Assert.Inconclusive("Set ESHOP_TEST_MOCKPAY_DLL.");
         var samples=scenario is "S19" or "S20" or "S21" or "S23" or "S24" or "S26" or "S27" or "S29" or "S30" or "S31" or "S32";
         var serviceClock = samples || listingTrial || scenario is "S02" or "S05" or "S06" or "S07" or "S08" or "S09" or "S10" or "S11" or "S12" or "S13" or "S14" or "S15" or "S16" or "S17" or "S18" or "S22" ? new CleaningTestClock(DateTimeOffset.UtcNow) : null;
-        var actors = repairBrowser || housingBrowser || inspectionBrowser || samples || listingTrial || scenario=="S22" && afterSaleScreens
+        var transcriptExpiryBrowser=transcriptSpecialty && Environment.GetEnvironmentVariable("ESHOP_TEST_S22_EXPIRY_WEB")=="1";
+        var actors = repairBrowser || housingBrowser || inspectionBrowser || samples || listingTrial || scenario=="S22" && (afterSaleScreens || transcriptExpiryBrowser)
             ? NewRepairBrowserActors() : null;
         var fulfillmentClockKey = fulfillmentUi && (scenario is "S21" or "S27" || scenario is ("G08" or "G09" or "G10" or "G11" or "S19" or "S20" or "S22" or "S23" or "S24" or "S26" or "S29" or "S30" or "S31" or "S32") && afterSaleScreens)
             ? Guid.NewGuid().ToString("N") : null;
@@ -162,7 +163,7 @@ public sealed partial class ShopOperationsRouteTests
                 if(fulfillmentUi && scenario is not ("G08" or "G09" or "G10" or "G11" or "S19" or "S21" or "S22" or "S24" or "S26" or "S27" or "S29" or "S30" or "S31" or "S32")) await VerifyFulfillmentScreensAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,afterSaleScreens ? fulfillmentClockKey : null);
                 else if(scenario=="S20") await VerifyDelegationOrdersAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
                 else if(scenario=="S21") await VerifyCareVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,fulfillmentClockKey,afterSaleScreens);
-                else if(scenario=="S22") await VerifyDocumentServiceOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync,actors,fulfillmentClockKey);
+                else if(scenario=="S22") await VerifyDocumentServiceOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync,actors,fulfillmentClockKey,transcriptSpecialty);
                 else if(scenario=="S23") await VerifyStoreInspectionAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
                 else if(scenario=="S24") await VerifyGardenVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,gardenDispute,fulfillmentClockKey,gardenTermination);
                 else if(scenario=="S26") await VerifyMonthlyMaintenanceAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,fulfillmentClockKey,maintenanceRenewal);

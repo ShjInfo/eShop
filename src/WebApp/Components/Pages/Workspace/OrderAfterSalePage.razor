@@ -60,6 +60,15 @@
             else if (item.RefundedAt.HasValue) { <p>退款凭据 @item.RefundKey</p> }
             <a class="workspace-button" href="@PageUrl">刷新办理进度</a>
         </section>
+        @if (item.TranscriptSource is { } source)
+        {
+            <section class="workspace-panel">
+                <h2>录音与计价</h2>
+                <p id="transcript-source-duration">成交时长 @source.Duration</p>
+                <p>原录音授权截止 @source.AccessUntil.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm:ss")（北京时间）</p>
+                <p id="transcript-source-status">@source.Status</p>
+            </section>
+        }
         @if (item.Maintenance is { } monthly)
         {
             <MaintenanceAfterSale Order="monthly" Shop="Shop" ActionUrl="@ActionUrl" Buyer="@(side==OrderAfterSaleRole.Buyer)" />
