@@ -15,6 +15,42 @@ public sealed class HostedInventoryReservationTests
     private CancellationToken Ct => TestContext.CancellationToken;
 
     [TestMethod]
+    public Task FixedPricePaperOrdersKeepDeliveryAddressAndStorePickupSeparate() => WithShopAsync(true, async (_, db) =>
+    {
+        var service = new HostedShopCommerce(db.ConnectionString, cashierConfigured: true);
+        var product = await ProductAsync(db, track: true);
+        await db.ExecuteAsync("UPDATE dbo.Product SET Name='G01 抽纸一提', Price=9.90 WHERE Id=@product", new { product });
+        await PostStockAsync(db, product, 2);
+
+        var owner = await db.ExecuteScalarAsync<Guid>("SELECT OwnerGlobalPersonId FROM dbo.ShopInstance WHERE Id=1");
+        var denied = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(() => service.RotatePickupEntryAsync(Guid.NewGuid(), Ct));
+        Assert.AreEqual(403, denied.StatusCode);
+        var entry = await service.RotatePickupEntryAsync(owner, Ct);
+
+        const string deliveryBuyer = "g01-delivery-buyer";
+        var deliveryCart = await service.ChangeAsync(deliveryBuyer, new(product, 1, 0), Ct);
+        var address = new StoreShippingAddress("隔离收件人", "1234567", "隔离收件地址");
+        var delivery = await service.CheckoutAsync(deliveryBuyer, Guid.NewGuid(), Checkout(deliveryCart) with { Shipping = address }, Ct);
+        Assert.AreEqual(9.90m, delivery.Total);
+        Assert.AreEqual(address, JsonSerializer.Deserialize<StoreShippingAddress>(delivery.ShippingAddressJson));
+
+        const string pickupBuyer = "g01-pickup-buyer";
+        var pickupCart = await service.ChangeAsync(pickupBuyer, new(product, 1, 0), Ct);
+        Assert.IsTrue(pickupCart.HasPaymentCashier);
+        var pickup = await service.CheckoutAsync(pickupBuyer, Guid.NewGuid(), Checkout(pickupCart) with
+        {
+            Pickup = true,
+            PickupEntryCode = entry.Code
+        }, Ct);
+        Assert.AreEqual(9.90m, pickup.Total);
+        Assert.AreEqual("{}", pickup.ShippingAddressJson);
+        Assert.AreEqual("pending", pickup.PickupStatus);
+        Assert.AreEqual(1, await CountAsync(db, "SELECT count(*) FROM dbo.StorePickup"));
+        Assert.AreEqual(0, delivery.PaymentStatus);
+        Assert.AreEqual(0, pickup.PaymentStatus);
+    });
+
+    [TestMethod]
     public Task RepeatPurchaseChecksCurrentFactsAndMergesOnlyAfterExactConfirmation() => WithShopAsync(true, async (service, db) =>
     {
         const string buyer = "repeat-pilot-customer";

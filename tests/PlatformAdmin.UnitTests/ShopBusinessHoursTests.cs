@@ -32,6 +32,10 @@ public sealed partial class ShopApplicationTests
         Assert.AreEqual(HttpStatusCode.Forbidden,(await customer.GetAsync(path+"/settings")).StatusCode);
         var initial=(await manager.GetFromJsonAsync<ShopBusinessHours>(path+"/settings"))!;
         Assert.AreEqual(0L,initial.Revision);
+        Assert.IsFalse(initial.Enabled);
+        foreach (var time in new[] { "2026-12-06T00:00:00+08:00", "2026-12-06T12:00:00+08:00", "2026-12-06T23:59:00+08:00" })
+            Assert.IsTrue(ShopBusinessClock.Evaluate(id, true, false, initial, DateTimeOffset.Parse(time)).IsOpen);
+        Assert.IsTrue(await Repository.PickupIsOpenAsync(id,CancellationToken.None));
         var closed=initial with { Enabled=true,Weekly=[] };
         Assert.AreEqual(HttpStatusCode.Forbidden,(await customer.PutAsJsonAsync(path+"/settings",closed)).StatusCode);
         Assert.AreEqual(HttpStatusCode.BadRequest,(await manager.PutAsJsonAsync(path+"/settings",closed with {TimeZoneId="bad"})).StatusCode);
