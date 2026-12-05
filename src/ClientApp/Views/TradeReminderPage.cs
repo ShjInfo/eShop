@@ -213,6 +213,16 @@ internal sealed class TradeReminderOrderPage : ContentPageBase
             if (_customers.IsCurrent(_scope))
                 await Shell.Current.GoToAsync($"StoreCheckout?shopId={shop}&lockShop=true&section=orders");
         };
+        if (order.CanRepeatPurchase)
+        {
+            var repeat = TradeReminderPage.ActionButton("按上次清单选购");
+            repeat.Clicked += async (_, _) =>
+            {
+                if (_customers.IsCurrent(_scope))
+                    await Shell.Current.GoToAsync($"RepeatPurchase?shopId={shop}&orderId={order.RequestId:D}");
+            };
+            body.Add(repeat);
+        }
         body.Add(more);
         Content = new ScrollView { Content = body };
         TaskPageNavigation.Attach(this);

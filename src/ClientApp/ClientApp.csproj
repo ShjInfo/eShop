@@ -532,6 +532,7 @@
   </ItemGroup>
   <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="Models/StoreCommerceContracts.cs" /><Compile Include="../Shared/ListingTemplateContracts.cs" Link="Models/ListingTemplateContracts.cs" /><Compile Include="../Shared/LocalDiscoveryMerchantGuidance.cs" Link="Models/LocalDiscoveryMerchantGuidance.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/TradeReminderContracts.cs" Link="Models/TradeReminderContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/RepeatPurchaseContracts.cs" Link="Models/RepeatPurchaseContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/ServiceFulfillmentContracts.cs" Link="Models/ServiceFulfillmentContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/OrderAfterSaleContracts.cs" Link="Models/OrderAfterSaleContracts.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shared/CurrencyDisplayContracts.cs" Link="CurrencyDisplayContracts.cs" /></ItemGroup>

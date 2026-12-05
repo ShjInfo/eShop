@@ -13,6 +13,149 @@ namespace eShop.ClientApp.Views.Development;
 
 internal static partial class NativeListingAcceptance
 {
+    private static Window CreateRepeatPurchaseProbe(string evidence)
+    {
+        Directory.CreateDirectory(evidence);
+        var settings = new SettingsService();
+        var identity = new NativeWitnessIdentity(Guid.NewGuid().ToString(), "repeat-purchase-isolated");
+        var customers = new CustomerContext(settings);
+        customers.TrySetIdentity(customers.Current.Scope, identity.User);
+        var shops = new ShopContext(null, customers);
+        var fixture = new RepeatPurchaseFixture();
+        var service = new ShopRegistrationService(new HttpClient(fixture), settings, identity);
+        var opened = new ViewModels.StoreCheckoutViewModel(service, null, null)
+        {
+            IsOrdersMode = true, CurrentShop = fixture.Shop
+        };
+        opened.Orders.Add(fixture.History);
+        var history = new RepeatOrderEntryProbe(opened, service, initialize: false);
+        var shell = new Shell { FlyoutBehavior = FlyoutBehavior.Disabled };
+        shell.Items.Add(new ShellContent { Title = "店铺订单", Route = "History", Content = history });
+        Routing.RegisterRoute("RepeatPurchase", new RepeatPurchaseProbeRoute(service, customers, shops));
+        Routing.RegisterRoute("StoreCheckout", new RepeatCheckoutProbeRoute(service, identity, customers));
+
+        var started = false;
+        history.Loaded += async (_, _) =>
+        {
+            if (started) return;
+            started = true;
+            try
+            {
+                await WaitAsync(() => Elements(history).OfType<Button>().Any(item =>
+                    item.AutomationId == "repeat-purchase-order" && item.IsVisible), "订单没有按上次清单选购入口。");
+                await SaveScreenAsync(Path.Combine(evidence, "01-history.png"), 650);
+                var entry = Elements(history).OfType<Button>().Single(item => item.AutomationId == "repeat-purchase-order");
+                ((IButton)entry).Clicked();
+                await WaitAsync(() => shell.CurrentPage is RepeatPurchasePage page && FindLabel(page, "缺货商品 × 2")
+                    && FindButton(page, "确认将可购项加入本店购物车") is { IsVisible: true, IsEnabled: true }, "未看到逐项复核及确认入口。");
+                var review = shell.CurrentPage;
+                bool Has(string text) => Elements(review).OfType<Label>().Any(label => label.Text?.Contains(text, StringComparison.Ordinal) == true);
+                if (new[] { "价格已变", "商品已下架", "库存不足", "09:00–17:00", "现有规格与原单不同" }.Any(text => !Has(text))
+                    || fixture.Merges != 0 || fixture.Checkouts != 0)
+                    throw new InvalidOperationException("预览项目不完整，或查看已写入购物车或下单。");
+                await SaveScreenAsync(Path.Combine(evidence, "02-review.png"), 650);
+                fixture.Changed = true;
+                ((IButton)FindButton(review, "确认将可购项加入本店购物车")!).Clicked();
+                await WaitAsync(() => Has("请重新核对清单"), "未拦截清单预览后的价格变化。");
+                if (fixture.Merges != 0 || fixture.Checkouts != 0)
+                    throw new InvalidOperationException("过期预览不应写入购物车或下单。");
+                ((IButton)FindButton(review, "重新核对清单")!).Clicked();
+                await WaitAsync(() => FindButton(review, "确认将可购项加入本店购物车") is { IsVisible: true, IsEnabled: true }, "检查最新清单失败。");
+                ((IButton)FindButton(review, "确认将可购项加入本店购物车")!).Clicked();
+                await WaitAsync(() => shell.CurrentPage is StoreCheckoutView page &&
+                    page.BindingContext is ViewModels.StoreCheckoutViewModel vm &&
+                    vm.CurrentShop?.Id == 10 && vm.Cart?.Items.Any(item => item.Name == "试点纸巾") == true,
+                    "确认后没有打开正确店铺的结算页。");
+                if (fixture.Merges != 1 || fixture.Checkouts != 0)
+                    throw new InvalidOperationException("确认仅应合并本店购物车一次。");
+                await SaveScreenAsync(Path.Combine(evidence, "03-cart.png"), 650);
+                await shell.GoToAsync("..");
+                await WaitAsync(() => shell.CurrentPage is RepeatPurchasePage page && FindLabel(page, "缺货商品 × 2"),
+                    "未恢复清单页面。");
+                var previous = shell.CurrentPage;
+                var other = new NativeWitnessIdentity(Guid.NewGuid().ToString(), "repeat-purchase-foreign");
+                customers.TrySetIdentity(customers.Current.Scope, other.User);
+                await WaitAsync(() => FindLabel(previous, "账号或店铺已切换，请从当前订单重新打开清单。")
+                    && !FindLabel(previous, "缺货商品 × 2"), "切换账号未清除旧清单。");
+                await SaveScreenAsync(Path.Combine(evidence, "04-account-switch.png"), 500);
+                await File.WriteAllTextAsync(Path.Combine(evidence, "repeat-purchase-passed.txt"),
+                    "原订单入口、逐项预览、变价拦截、确认后仅合并本店购物车、账号切换全部通过。");
+            }
+            catch (Exception error) { await File.WriteAllTextAsync(Path.Combine(evidence, "error.txt"), error.ToString()); }
+        };
+        return new Window(shell) { Title = "隔离验收 · 按上次清单选购" };
+    }
+
+    private sealed class RepeatOrderEntryProbe(ViewModels.StoreCheckoutViewModel model, ShopRegistrationService service, bool initialize)
+        : StoreCheckoutView(model, service, _ => Task.FromResult(true), null)
+    {
+        protected override bool InitializeViewModelOnAppearing => initialize;
+        protected override bool RefreshCurrencyOnAppearing => false;
+    }
+
+    private sealed class RepeatPurchaseProbeRoute(ShopRegistrationService service, CustomerContext customers, ShopContext shops) : RouteFactory
+    {
+        public override Element GetOrCreate() => new RepeatPurchasePage(service, customers, shops);
+        public override Element GetOrCreate(IServiceProvider services) => GetOrCreate();
+    }
+
+    private sealed class RepeatCheckoutProbeRoute(ShopRegistrationService service, NativeWitnessIdentity identity, CustomerContext customers) : RouteFactory
+    {
+        public override Element GetOrCreate() => new RepeatOrderEntryProbe(
+            new ViewModels.StoreCheckoutViewModel(service, null, null, identity, customers: customers), service, initialize: true);
+        public override Element GetOrCreate(IServiceProvider services) => GetOrCreate();
+    }
+
+    private sealed class RepeatPurchaseFixture : HttpMessageHandler
+    {
+        private readonly Guid _order = Guid.NewGuid();
+        internal int Merges { get; private set; }
+        internal int Checkouts { get; private set; }
+        internal bool Changed { get; set; }
+        internal ShopDirectoryEntry Shop { get; } = new(10, "隔离试点店", "日用品", "试点街", false);
+        internal eShop.StoreCommerce.StoreOrder History => new(_order, "ISOLATED-52", 20, "CNY", 6, 2, DateTime.UtcNow, "{}")
+        { CanRepeatPurchase = true };
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/api/shops/directory", StringComparison.Ordinal))
+                return Json(new[] { Shop });
+            if (path.EndsWith("/api/public/mall/shops/10/bundles", StringComparison.Ordinal))
+                return Json(Array.Empty<eShop.StoreCommerce.StoreBundleOption>());
+            if (path.EndsWith($"/api/hosted-shops/10/commerce/orders/{_order:D}/repeat-purchase", StringComparison.Ordinal))
+            {
+                var token = Changed ? "new-review" : "old-review";
+                if (request.Method == HttpMethod.Post)
+                {
+                    var input = await request.Content!.ReadFromJsonAsync<eShop.StoreCommerce.RepeatPurchaseConfirmation>(ct);
+                    if (input?.Confirmation != token || Merges > 0)
+                        return new(HttpStatusCode.Conflict) { Content = JsonContent.Create(new { detail = "商品或购物车已变化，请重新核对清单。" }) };
+                    Merges++;
+                    return Json(true);
+                }
+                return Json(new eShop.StoreCommerce.RepeatPurchasePreview(_order, "ISOLATED-52", 10, Shop.Name,
+                    "CNY", "CNY", "营业中", "营业时段 09:00–17:00", "配送", token,
+                    [
+                        new(1, "试点纸巾", 1, 10, Changed ? 16 : 15, 12, "小包", "小包", null, null, null),
+                        new(2, "缺货商品", 2, 3, 4, 0, "常规规格", "常规规格", null, null, "库存不足。"),
+                        new(3, "下架商品", 1, 2, null, null, "常规规格", "", null, null, "商品已下架。"),
+                        new(4, "规格变化商品", 1, 5, 5, 3, "小包", "家庭包", null, null, "现有规格与原单不同，请重新选择。")
+                    ]));
+            }
+            if (path.EndsWith("/api/hosted-shops/10/commerce/cart", StringComparison.Ordinal))
+                return Json(new eShop.StoreCommerce.StoreCart(Merges, "CNY", Merges == 0 ? [] :
+                    [new(0, Guid.Empty, "试点纸巾", 16, 1, 12, true, false, true)]));
+            if (path.EndsWith("/api/hosted-shops/10/commerce/orders", StringComparison.Ordinal))
+                return Json(new[] { History });
+            if (path.EndsWith("/api/hosted-shops/10/commerce/checkout", StringComparison.Ordinal))
+                Checkouts++;
+            return new(HttpStatusCode.NotFound);
+        }
+
+        private static HttpResponseMessage Json<T>(T value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
+    }
+
     private static Window CreateTradeReminderProbe(string evidence)
     {
         Directory.CreateDirectory(evidence);

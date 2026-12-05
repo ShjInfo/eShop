@@ -15,6 +15,93 @@ public sealed class HostedInventoryReservationTests
     private CancellationToken Ct => TestContext.CancellationToken;
 
     [TestMethod]
+    public Task RepeatPurchaseChecksCurrentFactsAndMergesOnlyAfterExactConfirmation() => WithShopAsync(true, async (service, db) =>
+    {
+        const string buyer = "repeat-pilot-customer";
+        var person = Guid.NewGuid();
+        var valid = await ProductAsync(db, track: true);
+        var soldOut = await ProductAsync(db, track: true);
+        var unpublished = await ProductAsync(db, track: true);
+        var changedVariant = await ProductAsync(db, track: true);
+        var otherCart = await ProductAsync(db, track: true);
+        foreach (var product in new[] { valid, soldOut, unpublished, changedVariant, otherCart })
+            await PostStockAsync(db, product, 2);
+        var option = new ShopVariantValue(Guid.NewGuid(), "规格", "小包", 0);
+        Task SetVariant(ShopVariantValue value) => db.ExecuteAsync("""
+            UPDATE dbo.Product SET VariantConfiguration=CAST(@json AS jsonb) WHERE Id=@changedVariant
+            """, new { changedVariant, json = JsonSerializer.Serialize(new ShopVariantConfiguration([value], [])) });
+        await SetVariant(option);
+        var cart = await service.GetCartAsync(buyer, Ct);
+        foreach (var product in new[] { valid, soldOut, unpublished, changedVariant })
+        {
+            cart = await service.ChangeAsync(buyer, new(product, product == soldOut ? 2 : 1, cart.Revision)
+            { AttributeValueIds = product == changedVariant ? [option.Id] : [] }, Ct);
+        }
+        var first = await service.CheckoutAsync(buyer, person, Checkout(cart), Ct);
+        await db.ExecuteAsync("""
+            UPDATE dbo.ShopOrder SET OrderStatus=6,PaymentStatus=2,PaidOnUtc=clock_timestamp(),
+                CompletedOnUtc=clock_timestamp(),ConfirmedPaidAmount=PayableAmount WHERE ShopOrderKey=@request;
+            UPDATE dbo.HostedCheckoutRequest SET CouponCode='HISTORICAL' WHERE RequestId=@request;
+            UPDATE dbo.Product SET Price=3 WHERE Id=@valid;
+            UPDATE dbo.Product SET Published=false WHERE Id=@unpublished;
+            """, new { request = first.RequestId, valid, unpublished });
+        await SetVariant(option with { Value = "家庭包" });
+        cart = await service.GetCartAsync(buyer, Ct);
+        cart = await service.ChangeAsync(buyer, new(otherCart, 1, cart.Revision), Ct);
+        var baseline = cart.Revision;
+
+        var open = new ShopBusinessStatus(1, true, true, "营业中", DateTimeOffset.UtcNow, ShopBusinessHours.Default);
+        var scope = new RepeatPurchaseScope(1, "隔离试点店", [valid, soldOut, unpublished, changedVariant], open, true);
+        var quote = await service.RepeatPurchaseAsync(buyer, person, first.RequestId, scope, null, Ct);
+        Assert.HasCount(4, quote.Lines);
+        var eligible = quote.Lines.Single(line => line.Selectable);
+        Assert.AreEqual(2m, eligible.PreviousPrice);
+        Assert.AreEqual(3m, eligible.CurrentPrice);
+        CollectionAssert.AreEquivalent(
+            new[] { "商品或套餐共用库存不足，请调整数量。", "商品已下架或删除。", "现有规格与原单不同或商品名称已更新，请从商品页重新选择。" },
+            quote.Lines.Where(line => !line.Selectable).Select(line => line.Problem).ToArray());
+        Assert.HasCount(1, (await service.GetCartAsync(buyer, Ct)).Items);
+        Assert.AreEqual(1, await CountAsync(db, "SELECT count(*) FROM dbo.ShopOrder"));
+        Assert.IsNotNull(quote.Confirmation);
+
+        var denied = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(
+            () => service.RepeatPurchaseAsync("foreign", Guid.NewGuid(), first.RequestId, scope, quote.Confirmation, Ct));
+        Assert.AreEqual(404, denied.StatusCode);
+        var closed = scope with { Business = open with { IsOpen = false, Message = ShopBusinessClock.RestMessage } };
+        var staleHours = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(
+            () => service.RepeatPurchaseAsync(buyer, person, first.RequestId, closed, quote.Confirmation, Ct));
+        Assert.AreEqual(409, staleHours.StatusCode);
+        await db.ExecuteAsync("UPDATE dbo.Product SET Price=4 WHERE Id=@valid", new { valid });
+        var stalePrice = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(
+            () => service.RepeatPurchaseAsync(buyer, person, first.RequestId, scope, quote.Confirmation, Ct));
+        Assert.AreEqual(409, stalePrice.StatusCode);
+        Assert.AreEqual(baseline, (await service.GetCartAsync(buyer, Ct)).Revision);
+
+        var beforeRestock = await service.RepeatPurchaseAsync(buyer, person, first.RequestId, closed, null, Ct);
+        await PostStockAsync(db, valid, 2);
+        var staleStock = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(
+            () => service.RepeatPurchaseAsync(buyer, person, first.RequestId, closed, beforeRestock.Confirmation, Ct));
+        Assert.AreEqual(409, staleStock.StatusCode);
+        var withExisting = await service.ChangeAsync(buyer, new(valid, 1, baseline), Ct);
+        var withExistingRevision = withExisting.Revision;
+        var latest = await service.RepeatPurchaseAsync(buyer, person, first.RequestId, closed, null, Ct);
+        Assert.AreEqual(4m, latest.Lines.Single(line => line.Selectable).CurrentPrice);
+        await service.RepeatPurchaseAsync(buyer, person, first.RequestId, closed, latest.Confirmation!, Ct);
+        var replay = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(
+            () => service.RepeatPurchaseAsync(buyer, person, first.RequestId, closed, latest.Confirmation, Ct));
+        Assert.AreEqual(409, replay.StatusCode);
+        var merged = await service.GetCartAsync(buyer, Ct);
+        Assert.AreEqual(withExistingRevision + 1, merged.Revision);
+        Assert.IsNull(merged.CouponCode);
+        CollectionAssert.AreEquivalent(new[] { valid, otherCart }, merged.Items.Select(line => line.ProductId).ToArray());
+        Assert.AreEqual(2, merged.Items.Single(line => line.ProductId == valid).Quantity);
+        Assert.AreEqual(1, await CountAsync(db, "SELECT count(*) FROM dbo.ShopOrder"));
+        var second = await service.CheckoutAsync(buyer, person, Checkout(merged), Ct);
+        Assert.AreNotEqual(first.RequestId, second.RequestId);
+        Assert.AreEqual(10m, second.Total);
+    });
+
+    [TestMethod]
     public Task TradeReminderProjectionUsesOwnedFactsAndOneRowPerRefundPhase() => WithShopAsync(true, async (service, db) =>
     {
         const string buyer = "trade-reminder-buyer";

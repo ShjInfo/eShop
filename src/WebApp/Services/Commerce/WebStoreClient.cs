@@ -137,6 +137,10 @@ public sealed partial class WebStoreClient(IHttpClientFactory clients, IHttpCont
     public Task<decimal> GrantQuoteAsync(int shop, StoreTaskCouponQuote request) => WriteAsync<decimal>(HttpMethod.Post, $"{Root(shop)}/commerce/tasks/quote", request);
     public Task<StorePickupEntry> ValidatePickupAsync(int shop, StorePickupEntry request) => WriteAsync<StorePickupEntry>(HttpMethod.Post, $"{Root(shop)}/commerce/pickup/entry", request);
     public Task<StoreOrder> CheckoutAsync(int shop, StoreCheckoutRequest request) => WriteAsync<StoreOrder>(HttpMethod.Post, $"{Root(shop)}/commerce/checkout", request);
+    public Task<RepeatPurchasePreview> RepeatPurchaseAsync(int shop, Guid order) =>
+        ReadAsync<RepeatPurchasePreview>($"{Root(shop)}/commerce/orders/{order:D}/repeat-purchase");
+    public Task<bool> AddRepeatPurchaseAsync(int shop, Guid order, RepeatPurchaseConfirmation input) =>
+        WriteAsync<bool>(HttpMethod.Post, $"{Root(shop)}/commerce/orders/{order:D}/repeat-purchase", input);
     public Task<TradeReminderFeed> TradeRemindersAsync() =>
         ReadAsync<TradeReminderFeed>("api/trade-reminders", "WebPlatform");
     public Task<StoreOrder> OrderAsync(int shop, Guid request) =>

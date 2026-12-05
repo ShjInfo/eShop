@@ -80,6 +80,15 @@ public partial class StoreCheckoutView:ContentPageBase
             await Navigation.PushModalAsync(new TaskCouponManagementPage(_shops,shop.Id));
     }
 
+    protected virtual Task OpenRepeatPurchaseAsync(int shopId, Guid orderId) =>
+        Shell.Current.GoToAsync($"RepeatPurchase?shopId={shopId}&orderId={orderId:D}");
+
+    private async void OnRepeatPurchase(object sender, EventArgs e)
+    {
+        if (_model.CurrentShop is { } shop && sender is Button { BindingContext: StoreOrder { CanRepeatPurchase: true } order })
+            await OpenRepeatPurchaseAsync(shop.Id, order.RequestId);
+    }
+
     private async void OnOpenFulfillment(object sender, EventArgs e)
     {
         if (_model.CurrentShop is { } shop && sender is Button { BindingContext: eShop.StoreCommerce.StoreOrder order } && order.HasFulfillment)

@@ -50,6 +50,7 @@
     <Compile Include="../Shared/WeatherConfigurationContracts.cs" Link="Contracts/WeatherConfigurationContracts.cs" />
     <Compile Include="..\Shared\StoreCommerceContracts.cs" Link="Contracts\StoreCommerceContracts.cs" />
     <Compile Include="..\Shared\TradeReminderContracts.cs" Link="Contracts\TradeReminderContracts.cs" />
+    <Compile Include="..\Shared\RepeatPurchaseContracts.cs" Link="Contracts\RepeatPurchaseContracts.cs" />
     <Compile Include="..\Shared\ListingTemplateContracts.cs" Link="Contracts\ListingTemplateContracts.cs" />
     <Compile Include="..\Shared\ServiceFulfillmentContracts.cs" Link="Contracts\ServiceFulfillmentContracts.cs" />
     <Compile Include="..\Shared\OrderAfterSaleContracts.cs" Link="Contracts\OrderAfterSaleContracts.cs" />

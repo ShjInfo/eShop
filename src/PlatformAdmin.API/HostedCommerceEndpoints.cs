@@ -23,6 +23,7 @@ public static class HostedCommerceEndpoints
             await Service(c).DeleteAttributeDefinitionAsync(id,ct) ? Results.NoContent() : Results.NotFound());
         var cart=routes.MapGroup("/commerce").WithMetadata(new HostedCustomerOperation());
         MapLocalProducts(routes);
+        RepeatPurchaseEndpoints.MapRepeatPurchase(cart);
         var uniqueGoods = routes.MapGroup("/api/unique-goods")
             .WithMetadata(new HostedCustomerOperation(), new HostedManagementOperation())
             .AddEndpointFilter((call, next) => call.HttpContext.RequestServices.GetRequiredService<IConfiguration>()
@@ -134,19 +135,23 @@ public static class HostedCommerceEndpoints
             return Results.Ok(await HostedCheckoutPayment.StartAsync(shop,shopId,order,HostedCheckoutPayment.BaseUrl(c),logger,ct));
         });
         var orders=routes.MapGroup("/commerce/orders").WithMetadata(new HostedCustomerOperation(true));
-        orders.MapGet("",async(HttpContext c,CancellationToken ct)=>
+        orders.MapGet("",async(int shopId,HttpContext c,CancellationToken ct)=>
         {
             var gateway=HostedCheckoutPayment.BaseUrl(c);
             var witness=c.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("LocalCommerce:RepairOrderWitnessEnabled");
+            var products = await RepeatPurchaseEndpoints.PilotProductsAsync(c, shopId, ct);
             return Results.Ok((await Service(c).OrdersAsync(Subject(c),ct))
-                .Select(order=>HostedCheckoutPayment.MarkPayable(order,gateway) with {CanOpenRepairWitness=witness&&order.IsRepair}).ToList());
+                .Select(order => RepeatPurchaseEndpoints.MarkAvailable(HostedCheckoutPayment.MarkPayable(order,gateway), products)
+                    with {CanOpenRepairWitness=witness&&order.IsRepair}).ToList());
         });
-        orders.MapGet("/{id:guid}", async (Guid id, HttpContext c, CancellationToken ct) =>
+        orders.MapGet("/{id:guid}", async (int shopId, Guid id, HttpContext c, CancellationToken ct) =>
         {
             var gateway = HostedCheckoutPayment.BaseUrl(c);
             var witness = c.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("LocalCommerce:RepairOrderWitnessEnabled");
             var order = await Service(c).ReadPendingPaymentOrderAsync(Subject(c), id, ct);
-            return Results.Ok(HostedCheckoutPayment.MarkPayable(order, gateway) with { CanOpenRepairWitness = witness && order.IsRepair });
+            var products = await RepeatPurchaseEndpoints.PilotProductsAsync(c, shopId, ct);
+            return Results.Ok(RepeatPurchaseEndpoints.MarkAvailable(HostedCheckoutPayment.MarkPayable(order, gateway), products)
+                with { CanOpenRepairWitness = witness && order.IsRepair });
         });
         orders.MapPost("/{id:guid}/cancel",async(Guid id,HttpContext c,CancellationToken ct)=>Results.Ok(await Service(c).CancelAsync(Subject(c),id,ct)));
     }

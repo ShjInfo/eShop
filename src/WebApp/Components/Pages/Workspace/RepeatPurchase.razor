@@ -1,0 +1,112 @@
+@page "/user/orders/{ShopId:int}/{OrderId:guid}/repeat-purchase"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.ProfileLayout
+
+<PageTitle>按上次清单选购 | 街商汇</PageTitle>
+
+<div class="workspace-page store-body">
+    <header class="workspace-page-heading">
+        <h1>按上次清单选购</h1>
+        <a href="@($"/user/orders/{ShopId}/{OrderId:D}")">返回原订单</a>
+    </header>
+    @if (Error is not null) { <p class="workspace-alert" role="alert">@Error</p> }
+    @if (Message is not null)
+    {
+        <p class="workspace-alert" role="alert">@Message</p>
+        <a href="@CurrentUrl">重新核对清单</a>
+    }
+    @if (review is { } preview)
+    {
+        <section class="workspace-panel">
+            <h2>@preview.ShopName</h2>
+            <p>原订单 @preview.OrderNumber</p>
+            <p>@preview.BusinessStatus</p>
+            <p>@preview.BusinessHours</p>
+            <p>当前交付方式 @preview.Delivery</p>
+        </section>
+        <section class="workspace-panel">
+            <h2>商品核对</h2>
+            <div style="overflow-x:auto">
+                <table class="workspace-table">
+                    <thead><tr><th>商品及数量</th><th>原规格与单价</th><th>当前规格与单价</th><th>当前库存与交付日</th><th>加购结果</th></tr></thead>
+                    <tbody>
+                        @foreach (var line in preview.Lines)
+                        {
+                            <tr>
+                                <td>@line.Name × @line.Quantity
+                                    @if (line.CurrentName is { } currentName) { <span> · 当前名称 @currentName</span> }
+                                </td>
+                                <td>@line.PreviousSpecification · @WebStoreDisplay.Money(line.PreviousPrice, preview.PreviousCurrency)</td>
+                                <td>
+                                    @if (line.CurrentPrice is { } price)
+                                    {
+                                        <span>@line.CurrentSpecification · @WebStoreDisplay.Money(price, preview.Currency)</span>
+                                        @if (price != line.PreviousPrice || preview.Currency != preview.PreviousCurrency) { <span class="workspace-tag">价格已变</span> }
+                                    }
+                                    else { <span>@(string.IsNullOrEmpty(line.CurrentSpecification) ? "待核实" : line.CurrentSpecification)</span> }
+                                </td>
+                                <td>
+                                    @(line.AvailableStock is { } stock ? $"{stock} 件" : line.Selectable ? "按当前商品规则供应" : "待核实")
+                                    @if (line.CurrentDeliveryDate is { } delivery)
+                                    {
+                                        <span> · @delivery.ToString("yyyy-MM-dd")</span>
+                                        @if (delivery != line.PreviousDeliveryDate) { <span class="workspace-tag">交付日已变</span> }
+                                    }
+                                </td>
+                                <td>@(line.Problem ?? (line.CartQuantityAfter is { } total ? $"加入后共 {total} 件同规格商品" : "可加入本店购物车"))</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        @if (preview.CartSubtotalAfter is { } subtotal)
+        {
+            <p>加入后本店购物车商品小计 @WebStoreDisplay.Money(subtotal, preview.Currency)</p>
+        }
+        @if (preview.CanAdd && Message is null)
+        {
+            <form class="workspace-actions" method="post" @formname="repeat-purchase" @onsubmit="AddAsync">
+                <AntiforgeryToken />
+                <input type="hidden" name="formToken" value="@formToken" />
+                <input type="hidden" name="confirmation" value="@preview.Confirmation" />
+                <button class="workspace-button primary" type="submit">确认将可购项加入本店购物车</button>
+            </form>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public int ShopId { get; set; }
+    [Parameter] public Guid OrderId { get; set; }
+    [SupplyParameterFromForm] private string? formToken { get; set; }
+    [SupplyParameterFromForm] private string? confirmation { get; set; }
+    private RepeatPurchasePreview? review;
+    private string CurrentUrl => $"/user/orders/{ShopId}/{OrderId:D}/repeat-purchase";
+
+    protected override Task OnInitializedAsync()
+    {
+        if (HttpContext is { } http) http.Response.Headers.CacheControl = "no-store";
+        return ReadAsync(async () =>
+        {
+            Scope = await StoreContext.ForProductAsync(ShopId);
+            review = await Store.RepeatPurchaseAsync(ShopId, OrderId);
+            formToken ??= Forms.Protect(Scope, "repeat-purchase", order: OrderId);
+        });
+    }
+
+    private async Task AddAsync()
+    {
+        if (Scope is null || review is null) return;
+        if (await ChangeAsync(async () =>
+        {
+            var intent = Forms.Read(formToken, Scope, "repeat-purchase");
+            if (intent.OrderId != OrderId || string.IsNullOrEmpty(confirmation))
+                throw new WebWorkspaceException(System.Net.HttpStatusCode.Conflict, "订单或清单已变化，请重新核对。");
+            if (!await Store.AddRepeatPurchaseAsync(ShopId, OrderId, new(confirmation)))
+                throw new WebWorkspaceException(System.Net.HttpStatusCode.Conflict, "尚未确认加购结果，请先核对本店购物车。");
+        }))
+            Navigation.NavigateTo($"/store/{ShopId}/cart?notice=added");
+    }
+}

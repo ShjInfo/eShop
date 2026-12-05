@@ -265,6 +265,7 @@ public static class MauiProgram
         mauiAppBuilder.Services.AddTransient<MaintenanceView>();
         mauiAppBuilder.Services.AddTransient<PlatformExpensesView>();
         mauiAppBuilder.Services.AddTransient<CommunityExpensesView>();
+        mauiAppBuilder.Services.AddTransient<RepeatPurchasePage>();
         mauiAppBuilder.Services.AddTransient<TradeReminderPage>();
         mauiAppBuilder.Services.AddTransient<CommunityServiceView>();
         mauiAppBuilder.Services.AddTransient<FinancialAdvisorDirectoryView>();

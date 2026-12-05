@@ -148,6 +148,8 @@ public sealed record StoreOrderLine(int ProductId,string ProductName,decimal Uni
 public sealed record StoreOrder(Guid RequestId,string OrderNumber,decimal Total,string CurrencyCode,int OrderStatus,int PaymentStatus,DateTime CreatedOnUtc,string ShippingAddressJson)
 {
     public List<StoreOrderLine> Items {get;init;}=[];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CanRepeatPurchase { get; init; }
     public string? CouponCode { get; init; }
     public decimal CouponDiscount { get; init; }
     public DateTime? StockPaymentDeadline { get; init; }

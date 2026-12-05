@@ -176,6 +176,15 @@ public sealed partial class ShopRegistrationService(
     public Task<eShop.StoreCommerce.StoreOrder> ResumeStorePaymentAsync(int shopId,Guid requestId,CancellationToken ct)
         =>SendAsync(HttpMethod.Post,$"/payment/{requestId}",null,EShopJsonSerializerContext.Default.StoreOrder,ct,$"api/hosted-shops/{shopId}/commerce");
     public Task<eShop.StoreCommerce.StorePointsAccount> GetStorePointsAsync(int shopId,CancellationToken ct)=>SendAsync(HttpMethod.Get,"/points",null,EShopJsonSerializerContext.Default.StorePointsAccount,ct,$"api/hosted-shops/{shopId}/commerce");
+    internal Task<eShop.StoreCommerce.RepeatPurchasePreview> ReadRepeatPurchaseAsync(int shop, Guid order, CancellationToken ct)
+        => SendAsync(HttpMethod.Get, $"/orders/{order:D}/repeat-purchase", null,
+            EShopJsonSerializerContext.Default.RepeatPurchasePreview, ct, $"api/hosted-shops/{shop}/commerce", shopOperation: true);
+
+    internal Task<bool> AddRepeatPurchaseAsync(int shop, Guid order, eShop.StoreCommerce.RepeatPurchaseConfirmation input, CancellationToken ct)
+        => SendAsync(HttpMethod.Post, $"/orders/{order:D}/repeat-purchase",
+            JsonContent.Create(input, EShopJsonSerializerContext.Default.RepeatPurchaseConfirmation),
+            EShopJsonSerializerContext.Default.Boolean, ct, $"api/hosted-shops/{shop}/commerce", shopOperation: true);
+
     internal Task<eShop.StoreCommerce.TradeReminderFeed> GetTradeRemindersAsync(CancellationToken ct)
         => SendAsync(HttpMethod.Get, "", null, EShopJsonSerializerContext.Default.TradeReminderFeed, ct, "api/trade-reminders");
 

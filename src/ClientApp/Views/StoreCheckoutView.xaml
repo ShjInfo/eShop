@@ -223,6 +223,7 @@
                         </BindableLayout.ItemTemplate>
                       </VerticalStackLayout>
                       <FlexLayout Wrap="Wrap">
+                        <Button Text="按上次清单选购" AutomationId="repeat-purchase-order" IsVisible="{Binding CanRepeatPurchase}" Style="{StaticResource Action}" Clicked="OnRepeatPurchase" />
                         <Button Text="进入履约" Style="{StaticResource Action}" IsVisible="{Binding HasFulfillment}" Clicked="OnOpenFulfillment" />
                         <Button Text="订单售后" Style="{StaticResource Action}" IsVisible="{Binding HasAfterSale}" Clicked="OnOpenBuyerAfterSale" />
                         <Button Text="维修订单与见证" AutomationId="repair-order-witness" Style="{StaticResource Action}" IsVisible="{Binding CanOpenRepairWitness}" Clicked="OnOpenRepairWitness" />

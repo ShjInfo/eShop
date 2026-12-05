@@ -163,6 +163,7 @@ public partial class AppShell : Shell
         Routing.RegisterRoute("ShopFinancePeriodClose", typeof(ShopFinancePeriodCloseView));
         Routing.RegisterRoute(Views.Help.HelpCenterPage.Route, typeof(Views.Help.HelpCenterPage));
         Routing.RegisterRoute("ShopProductMetadata",typeof(ShopProductMetadataView));
+        Routing.RegisterRoute("RepeatPurchase", typeof(RepeatPurchasePage));
         Routing.RegisterRoute("StoreCheckout", typeof(StoreCheckoutView));
         Routing.RegisterRoute(Services.Basket.CustomerCartNavigation.Route, typeof(CustomerCartPage));
         Routing.RegisterRoute("ShopApplicationReview", typeof(ShopApplicationReviewView));

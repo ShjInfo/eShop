@@ -31,6 +31,8 @@ public sealed partial class CommerceBackend
     public List<(string Subject, int Shop, string Method, string Path)> Calls { get; } = [];
     public List<StoreCartChange> Changes { get; } = [];
     public List<StoreCheckoutRequest> Checkouts { get; } = [];
+    public RepeatPurchasePreview? RepeatFixture { get; set; }
+    public int RepeatMerges { get; private set; }
     public List<(string Subject, JsonElement Value)> Profiles { get; } = [];
     public List<JsonElement> BusinessGuidanceQuestions {get;}=[];
     public bool ConflictNext { get; set; }
@@ -195,6 +197,23 @@ public sealed partial class CommerceBackend
         if (route == "commerce/tasks/wallet") return Json(Array.Empty<StoreTaskCoupon>());
         if (route == "commerce/tasks/quote") return Json(3m);
         if (route == "commerce/pickup/entry") return Json(new StorePickupEntry("VALID-ENTRY"));
+        if(RepeatFixture is { } repeat && shop == repeat.ShopId &&
+            route == $"commerce/orders/{repeat.OrderId:D}/repeat-purchase")
+        {
+            if (subject != "alice") return new(HttpStatusCode.NotFound);
+            if (request.Method == HttpMethod.Get) return Json(repeat);
+            var input = await request.Content!.ReadFromJsonAsync<RepeatPurchaseConfirmation>();
+            if (input?.Confirmation != repeat.Confirmation) return new(HttpStatusCode.Conflict);
+            var current = Cart(subject, shop);
+            CurrentRepeatCart(current);
+            RepeatFixture = repeat with { Confirmation = null };
+            RepeatMerges++;
+            return Json(true);
+
+            void CurrentRepeatCart(StoreCart before) => SetCart(subject, shop, new StoreCart(before.Revision + 1, before.CurrencyCode,
+                [.. before.Items, new(9, Guid.NewGuid(), "试点纸巾", 15, 1, 12, true, false, true)])
+                { HasPaymentCashier = before.HasPaymentCashier });
+        }
         if (request.Method == HttpMethod.Get && route.StartsWith("commerce/orders/", StringComparison.Ordinal) &&
             Guid.TryParse(route["commerce/orders/".Length..], out var orderRequest))
             return Orders(subject, shop).SingleOrDefault(order => order.RequestId == orderRequest) is { } owned
