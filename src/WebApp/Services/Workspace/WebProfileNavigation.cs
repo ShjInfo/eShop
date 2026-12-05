@@ -4,6 +4,7 @@ public static class WebProfileNavigation
 {
     public static readonly (string Title,(string Path,string Title,string Icon)[] Links)[] Groups=[
         ("账号与资料",[("/profile/details","个人资料","person"),("/profile/addresses","收货地址","小区街图")]),
+        ("小区服务",[("/profile/community-service","本小区服务","小区街图")]),
         ("我的消费",[("/user/orders","我的订单","applications"),("/profile/points","我的积分","coupon"),("/profile/coupons","券包","coupon"),("/discover","浏览店铺","shops")])
     ];
     public static bool IsCurrent(string path,string target)=>path==target

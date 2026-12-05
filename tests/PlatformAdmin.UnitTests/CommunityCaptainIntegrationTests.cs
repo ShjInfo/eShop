@@ -12,6 +12,86 @@ namespace PlatformAdmin.UnitTests;
 public sealed partial class ShopApplicationTests
 {
     [TestMethod]
+    public async Task CustomerCommunityPilotRequiresAssignedCustomerAndShowsOnlyOwnProgress()
+    {
+        var ct = CancellationToken.None;
+        var admin = await OwnerAsync();
+        var captain = await OwnerAsync();
+        var member = await OwnerAsync();
+        var neighbor = await OwnerAsync();
+        var outsider = await OwnerAsync();
+        await using var db = new NpgsqlConnection(ConnectionString);
+        await db.ExecuteAsync("""
+            INSERT INTO dbo.personroles(person_id, customerrole_id)
+            SELECT p.id, r.id FROM dbo.person p CROSS JOIN dbo.customerrole r
+            WHERE p.personguid = @admin AND r.systemname = 'PlatformAdministrators'
+            ON CONFLICT DO NOTHING
+            """, new { admin });
+        ClaimsPrincipal User(Guid id) => new(new ClaimsIdentity(
+            new[] { new Claim("global_person_id", id.ToString()), new Claim(ClaimTypes.Role, "Registered") }
+                .Concat(id == admin ? [new Claim(ClaimTypes.Role, "PlatformAdministrators")] : Array.Empty<Claim>()), "test"));
+
+        var settings = Configuration;
+        var service = new CommunityCaptainService(settings, new CommunityUnusedHttpClients());
+        var district = await service.Create(User(admin), new() { Name = "试点甲", Text = "隔离验收" }, ct);
+        var elsewhere = await service.Create(User(admin), new() { Name = "试点外乙", Text = "隔离验收" }, ct);
+        async Task Change(Guid actor, Guid id, CommunityCommand command)
+        {
+            var current = (await service.Read(User(admin), ct)).Districts.Single(d => d.Id == id);
+            await service.Command(User(actor), id, command with { Version = current.Version }, ct);
+        }
+
+        var closed = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(() => service.ServiceRead(User(member), ct, customerPilot: true));
+        Assert.AreEqual(404, closed.StatusCode);
+        settings["CommunityService:PilotDistrictId"] = district.Id.ToString();
+        await Change(admin, district.Id, new() { Action = "appoint", PersonId = captain, Text = "正式任命" });
+        await Change(admin, district.Id, new() { Action = "customer", PersonId = member, Text = "确认归属" });
+        await Change(admin, district.Id, new() { Action = "customer", PersonId = neighbor, Text = "确认归属" });
+        await Change(captain, district.Id, new() { Action = "office", Office = new("试点办公室", "09:00—17:00", "隔离电话"), Text = "配置办公室" });
+
+        Assert.IsEmpty((await service.ServiceRead(User(outsider), ct, customerPilot: true)).Districts);
+        await db.ExecuteAsync("""
+            INSERT INTO dbo.personroles(person_id, customerrole_id)
+            SELECT p.id, r.id FROM dbo.person p CROSS JOIN dbo.customerrole r
+            WHERE p.personguid = @outsider AND r.systemname = 'ShopAdministrators'
+            ON CONFLICT DO NOTHING
+            """, new { outsider });
+        var store = await Repository.RegisterShopAsync(Shop(outsider), ct);
+        await Change(admin, district.Id, new() { Action = "shop", ShopId = store.Id, Text = "确认店铺归属" });
+        Assert.HasCount(1, (await service.ServiceRead(User(outsider), ct)).Districts);
+        Assert.IsEmpty((await service.ServiceRead(User(outsider), ct, customerPilot: true)).Districts);
+        var portal = (await service.ServiceRead(User(member), ct, customerPilot: true)).Districts.Single();
+        Assert.AreEqual(district.Id, portal.Id);
+        Assert.AreEqual("试点办公室", portal.Office.Address);
+        await Change(captain, district.Id, new() { Action = "notice", Kind = "活动", Name = "隔离活动", Text = "旧服务入口仍可查看" });
+        Assert.IsEmpty((await service.ServiceRead(User(member), ct, customerPilot: true)).Districts.Single().Notices);
+        Assert.HasCount(1, (await service.ServiceRead(User(member), ct)).Districts.Single().Notices);
+        var outsideScope = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(() => service.ServiceCommand(
+            User(member), district.Id, new() { Action = "service-work", Kind = "需求", Name = "超出试点", Text = "验收拦截" }, ct, customerPilot: true));
+        Assert.AreEqual(400, outsideScope.StatusCode);
+        var submit = new CommunityCommand { Action = "service-work", Kind = "投诉", Name = "试点事项", Text = "隔离业务验收" };
+        foreach (var (actor, id) in new[] { (member, elsewhere.Id), (outsider, district.Id) })
+        {
+            var denied = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(
+                () => service.ServiceCommand(User(actor), id, submit, ct, customerPilot: true));
+            Assert.AreEqual(403, denied.StatusCode);
+        }
+        await service.ServiceCommand(User(member), district.Id, submit, ct, customerPilot: true);
+        var work = (await service.ServiceRead(User(member), ct, customerPilot: true)).Districts.Single().Work.Single();
+        Assert.AreEqual("待受理", work.State);
+        Assert.IsEmpty((await service.ServiceRead(User(neighbor), ct, customerPilot: true)).Districts.Single().Work);
+        await Change(captain, district.Id, new() { Action = "work", ItemId = work.Id, State = "办理中", Text = "团长已受理" });
+        Assert.AreEqual("办理中", (await service.ServiceRead(User(member), ct, customerPilot: true)).Districts.Single().Work.Single().State);
+        await Change(captain, district.Id, new() { Action = "work", ItemId = work.Id, State = "已办结", Text = "事项办结后交接" });
+        await Change(admin, district.Id, new() { Action = "customer", PersonId = member, Active = false, Text = "取消原归属" });
+        Assert.IsEmpty((await service.ServiceRead(User(member), ct, customerPilot: true)).Districts);
+        await Change(admin, elsewhere.Id, new() { Action = "customer", PersonId = member, Text = "确认归属" });
+        var revoked = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(() => service.ServiceCommand(User(member), district.Id, submit, ct, customerPilot: true));
+        Assert.AreEqual(403, revoked.StatusCode);
+        await Change(admin, district.Id, new() { Action = "revoke-captain", Text = "隔离验收结束" });
+    }
+
+    [TestMethod]
     public async Task CommunityCaptainDatabaseScopeConsensusFilingExecutionAndRevocation()
     {
         var ct = CancellationToken.None;

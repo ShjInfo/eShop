@@ -138,11 +138,22 @@ public sealed class WorkspaceBackend
     public bool ShopResting { get; set; }
     public int WriteMode { get; set; }
     public List<string> Calls { get; } = [];
+    public eShop.Community.CommunityServiceDistrict? CustomerCommunity { get; set; }
+    public eShop.Community.CommunityCommand? CommunitySubmission { get; private set; }
     public HttpResponseMessage Respond(HttpRequestMessage request)
     {
         var subject = request.Headers.Authorization?.Parameter ?? "";
         var path = request.RequestUri!.AbsolutePath;
         lock (Calls) Calls.Add(subject + ":" + request.RequestUri.PathAndQuery);
+        if (path == "/api/community-captains/customer-service")
+            return Json(new eShop.Community.CommunityServiceSnapshot(subject == "alice" && CustomerCommunity is { } district ? [district] : []));
+        if (CustomerCommunity is { } pilot && path == $"/api/community-captains/customer-service/{pilot.Id:D}" && request.Method == HttpMethod.Post)
+        {
+            if (subject != "alice") return new(HttpStatusCode.Forbidden);
+            CommunitySubmission = request.Content!.ReadFromJsonAsync<eShop.Community.CommunityCommand>().GetAwaiter().GetResult()!;
+            CustomerCommunity = pilot with { Work = [new(Guid.NewGuid(), CommunitySubmission.Kind, CommunitySubmission.Name, "待受理")] };
+            return Json(new eShop.Community.CommunityDistrict { Id = pilot.Id, Name = pilot.Name });
+        }
         if (path == "/map-config") return MapUnavailable ? new(HttpStatusCode.NotFound) : Json(new WebMapSettings("synthetic-browser-map-key"));
         if (path == "/api/festivals/public")
             return Json(eShop.Festivals.PlatformFestivalRules.Display([], DateTimeOffset.UtcNow));

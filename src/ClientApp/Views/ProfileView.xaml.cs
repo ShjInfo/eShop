@@ -51,6 +51,7 @@ public partial class ProfileView
             new("security","账户与安全","\uf023",Section(password,
                 ActionCard("查看当前账号的有效登录会话，可退出其他设备。","登录设备",new Command(async()=>await Shell.Current.GoToAsync("AccountDevices")))),ProfilePasswordAccordion),
             new("orders","订单与服务","\uf03a",Section(ProfileOrdersEntry,ProfileApplyShopEntry)),
+            new("community","本小区服务","\uf0c0",ActionCard("查看团长办公信息、提交服务事项并跟进进度。","打开本小区服务",new Command(async()=>await Shell.Current.GoToAsync("CommunityService")))),
             new("ledger","小账本","\uf02d",ActionCard("汇总个人收支，导入微信、支付宝账单并核对平台消费。","打开小账本",new Command(async()=>await OpenLedgerAsync())),Collapsible:false),
             new("settings","设置与用量","\uf013",Section(ActionCard("管理应用偏好与显示设置。","打开设置",viewModel.OpenSettingsCommand),ProfileMapUsage))
         ]);

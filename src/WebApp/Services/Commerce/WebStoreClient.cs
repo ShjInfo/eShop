@@ -159,6 +159,12 @@ public sealed partial class WebStoreClient(IHttpClientFactory clients, IHttpCont
     public Task<WebUnreadMessages> ReadMessagesAsync(Guid thread) => WriteAsync<WebUnreadMessages>(HttpMethod.Put, $"api/messages/threads/{thread:D}/read", null);
     public Task<WebUnreadMessages> UnreadMessagesAsync() => ReadAsync<WebUnreadMessages>("api/messages/unread-count");
 
+    public Task<eShop.Community.CommunityServiceSnapshot> CustomerCommunityServiceAsync() =>
+        ReadAsync<eShop.Community.CommunityServiceSnapshot>("api/community-captains/customer-service", "WebPlatform");
+
+    public Task<eShop.Community.CommunityDistrict> SubmitCustomerCommunityServiceAsync(Guid district, eShop.Community.CommunityCommand command) =>
+        WriteAsync<eShop.Community.CommunityDistrict>(HttpMethod.Post, $"api/community-captains/customer-service/{district:D}", command, "WebPlatform");
+
     private Task<T> ReadAsync<T>(string path, string client = "WebCommerce") => SendAsync<T>(HttpMethod.Get, path, null, client);
     private Task<T> WriteAsync<T>(HttpMethod method, string path, object? value, string client = "WebCommerce") => SendAsync<T>(method, path, value, client);
 

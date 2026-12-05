@@ -250,20 +250,40 @@ internal sealed class CommunityCaptainService(IConfiguration configuration, IHtt
     }
     private static async Task<int[]> OwnedShops(Session s, CancellationToken ct) => (await s.Db.QueryAsync<int>(new CommandDefinition(
         "SELECT s.id FROM dbo.shop s JOIN dbo.person p ON p.id=s.ownerid WHERE p.personguid=@actor", new { actor = s.Actor.Id }, s.Tx, cancellationToken: ct))).ToArray();
-    internal async Task<CommunityServiceSnapshot> ServiceRead(ClaimsPrincipal user, CancellationToken ct)
+    private Guid CustomerPilotDistrict()
     {
-        await using var s = await Open(user, ct); var shops = await OwnedShops(s, ct);
-        return new(s.Districts.Where(d => d.Active && (d.Customers.Contains(s.Actor.Id) || d.Shops.Intersect(shops).Any()))
+        if (Guid.TryParse(configuration["CommunityService:PilotDistrictId"], out var district) && district != Guid.Empty)
+            return district;
+        throw new ShopRegistrationException("本小区服务暂未开放。", 404);
+    }
+
+    internal async Task<CommunityServiceSnapshot> ServiceRead(ClaimsPrincipal user, CancellationToken ct, bool customerPilot = false)
+    {
+        await using var s = await Open(user, ct);
+        var pilotDistrict = customerPilot ? CustomerPilotDistrict() : (Guid?)null;
+        var shops = customerPilot ? [] : await OwnedShops(s, ct);
+        return new(s.Districts.Where(d => d.Active && (customerPilot
+                ? d.Id == pilotDistrict && d.CaptainId.HasValue && d.Customers.Contains(s.Actor.Id)
+                : d.Customers.Contains(s.Actor.Id) || d.Shops.Intersect(shops).Any()))
             .Select(d => new CommunityServiceDistrict(d.Id, d.Name, d.CaptainName, d.Office,
-                d.Notices.Where(n => !n.Withdrawn).Select(n => new CommunityServiceNotice(n.Id,n.Kind,n.Title,n.Text,n.ReadBy.Contains(s.Actor.Id),n.Participants.Contains(s.Actor.Id))).ToArray(),
+                customerPilot ? [] : d.Notices.Where(n => !n.Withdrawn).Select(n => new CommunityServiceNotice(n.Id,n.Kind,n.Title,n.Text,n.ReadBy.Contains(s.Actor.Id),n.Participants.Contains(s.Actor.Id))).ToArray(),
                 d.Work.Where(w => w.CustomerId == s.Actor.Id || w.ShopId.HasValue && shops.Contains(w.ShopId.Value))
                     .Select(w => new CommunityServiceWork(w.Id,w.Kind,w.Title,w.State)).ToArray())).ToArray());
     }
-    internal async Task<CommunityDistrict> ServiceCommand(ClaimsPrincipal user, Guid id, CommunityCommand c, CancellationToken ct)
+    internal async Task<CommunityDistrict> ServiceCommand(ClaimsPrincipal user, Guid id, CommunityCommand c, CancellationToken ct, bool customerPilot = false)
     {
-        await using var s = await Open(user, ct); var shops = await OwnedShops(s, ct);
+        await using var s = await Open(user, ct);
+        if (customerPilot)
+        {
+            CommunityCaptainRules.Require(id == CustomerPilotDistrict() && !c.ShopId.HasValue, "无权办理该小区的服务事项。", 403);
+            CommunityCaptainRules.Require(c.Action == "service-work" && c.Kind is "咨询" or "投诉", "试点仅受理咨询和投诉。", 400);
+        }
+        var shops = customerPilot ? [] : await OwnedShops(s, ct);
         var d = s.Districts.SingleOrDefault(x => x.Id == id && x.Active) ?? throw new ShopRegistrationException("小区不存在或已暂停。",404);
-        CommunityCaptainRules.Require(d.Customers.Contains(s.Actor.Id) || d.Shops.Intersect(shops).Any(), "尚未确认与本小区的服务关系。",403);
+        var allowed = customerPilot
+            ? d.CaptainId.HasValue && d.Customers.Contains(s.Actor.Id)
+            : d.Customers.Contains(s.Actor.Id) || d.Shops.Intersect(shops).Any();
+        CommunityCaptainRules.Require(allowed, "尚未确认与本小区的服务关系。",403);
         var text = c.Text ?? "";
         if(c.Action == "service-work")
         {

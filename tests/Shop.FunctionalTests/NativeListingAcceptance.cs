@@ -34,6 +34,7 @@ internal static partial class NativeListingAcceptance
         var endpoint = new Uri(configuration[0]);
         if (endpoint.Scheme != "http" || endpoint.Host != "127.0.0.1" || endpoint.Port < 1024)
             throw new InvalidOperationException("The acceptance build only connects to the private loopback fixture.");
+        if (configuration[2] == "customer-community-service") return CreateCustomerCommunityServiceProbe(evidence);
         if(configuration[2]=="native-order-witness")return CreateNativeOrderWitnessDriver(endpoint,configuration,evidence);
         if (configuration[2].StartsWith("order-witness-entry|",StringComparison.Ordinal))
             return CreateOrderWitnessEntryProbe(configuration[2].Split('|'),evidence);

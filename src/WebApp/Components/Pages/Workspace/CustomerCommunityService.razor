@@ -1,0 +1,89 @@
+@page "/profile/community-service"
+@attribute [Authorize]
+@inherits StorePageBase
+@layout Layout.ProfileLayout
+@using eShop.Community
+
+<PageTitle>本小区服务 | 街商汇</PageTitle>
+
+<div class="workspace-page store-body">
+    <header class="workspace-page-heading"><h1>本小区服务</h1><a href="/profile">返回我的</a></header>
+    @if (Error is not null)
+    {
+        <p class="workspace-alert" role="alert">@Error</p>
+    }
+    else if (district is null)
+    {
+        <p class="workspace-muted">尚未确认您在试点小区的服务关系，请联系平台或本小区团长核实。</p>
+    }
+    else
+    {
+        <section class="workspace-panel">
+            <h2>@district.Name</h2>
+            <p>团长：@district.CaptainName</p>
+            @if (!string.IsNullOrWhiteSpace(district.Office.Address)) { <p>办公地点：@district.Office.Address</p> }
+            @if (!string.IsNullOrWhiteSpace(district.Office.Hours)) { <p>服务时间：@district.Office.Hours</p> }
+            @if (!string.IsNullOrWhiteSpace(district.Office.Contact)) { <p>联系方式：@district.Office.Contact</p> }
+        </section>
+        <section class="workspace-panel">
+            <h2>提交服务事项</h2>
+            @if (Message is not null) { <p class="workspace-alert" role="alert">@Message</p> }
+            <form method="post" @formname="customer-community-service" @onsubmit="SubmitAsync" class="store-form">
+                <AntiforgeryToken />
+                <input type="hidden" name="accountSubject" value="@currentSubject" />
+                <input type="hidden" name="districtId" value="@district.Id" />
+                <label>服务类型
+                    <select name="kind">
+                        <option selected="@(kind != "投诉")">咨询</option>
+                        <option selected="@(kind == "投诉")">投诉</option>
+                    </select>
+                </label>
+                <label>事项名称 <input name="title" value="@title" maxlength="200" required /></label>
+                <label>具体情况 <textarea name="detail" maxlength="4000" required>@detail</textarea></label>
+                <button class="workspace-button" type="submit">提交给本小区团长</button>
+            </form>
+        </section>
+        <section class="workspace-panel">
+            <h2>我的服务事项</h2>
+            @if (district.Work.Length == 0) { <p class="workspace-muted">暂无服务事项。</p> }
+            @foreach (var item in district.Work)
+            {
+                <p>@item.Kind · @item.Title · @item.State</p>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromForm] private string? accountSubject { get; set; }
+    private string? currentSubject;
+    [SupplyParameterFromForm] private Guid districtId { get; set; }
+    [SupplyParameterFromForm] private string? kind { get; set; }
+    [SupplyParameterFromForm] private string? title { get; set; }
+    [SupplyParameterFromForm] private string? detail { get; set; }
+    private CommunityServiceDistrict? district;
+
+    protected override Task OnInitializedAsync()
+    {
+        if (HttpContext is { } http)
+            http.Response.Headers.CacheControl = "no-store";
+        return ReadAsync(async () =>
+        {
+            currentSubject = StoreContext.Account().Subject;
+            district = (await Store.CustomerCommunityServiceAsync()).Districts.SingleOrDefault();
+        });
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (district is null || district.Id != districtId || currentSubject != accountSubject)
+        {
+            Message = "小区服务范围已变更，请刷新后重试。";
+            return;
+        }
+
+        if (await ChangeAsync(() => Store.SubmitCustomerCommunityServiceAsync(districtId, new CommunityCommand
+            { Action = "service-work", Kind = kind ?? "", Name = title ?? "", Text = detail ?? "" })))
+            Navigation.NavigateTo("/profile/community-service");
+    }
+}

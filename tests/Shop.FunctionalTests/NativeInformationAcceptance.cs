@@ -13,6 +13,126 @@ namespace eShop.ClientApp.Views.Development;
 
 internal static partial class NativeListingAcceptance
 {
+    private static Window CreateCustomerCommunityServiceProbe(string evidence)
+    {
+        Directory.CreateDirectory(evidence);
+        var settings = new SettingsService();
+        var identity = new NativeWitnessIdentity(Guid.NewGuid().ToString(), "community-isolated-member");
+        var stranger = new NativeWitnessIdentity(Guid.NewGuid().ToString(), "community-isolated-stranger");
+        var customers = new CustomerContext(settings);
+        customers.TrySetIdentity(customers.Current.Scope, identity.User);
+        var fixture = new CommunityServiceFixture();
+        var service = new ShopRegistrationService(new HttpClient(fixture), settings, identity);
+        var shops = new ShopContext(null, customers);
+        var profile = new CommunityProfileProbe(shops, customers, settings, service);
+        var shell = new Shell { FlyoutBehavior = FlyoutBehavior.Disabled };
+        shell.Items.Add(new ShellContent { Title = "我的", Route = "Profile", Content = profile });
+        Routing.RegisterRoute("CommunityService", new CommunityServiceRoute(service, customers));
+
+        var started = false;
+        profile.Loaded += async (_, _) =>
+        {
+            if (started) return;
+            started = true;
+            try
+            {
+                var nav = Elements(profile).OfType<Button>().First(button => button.AutomationId == "ProfileNav_community");
+                ((IButton)nav).Clicked();
+                await WaitAsync(() => FindButton(profile, "打开本小区服务") is not null, "缺少「我的」小区服务入口。");
+                await SaveScreenAsync(Path.Combine(evidence, "01-profile.png"));
+                ((IButton)FindButton(profile, "打开本小区服务")!).Clicked();
+                await WaitAsync(() => shell.CurrentPage is CommunityServiceView page && FindButton(page, "提交给本小区团长") is not null,
+                    "小区服务路由未显示团长和表单。");
+                var page = shell.CurrentPage;
+                if (!Elements(page).OfType<Label>().Any(label => label.Text?.Contains("09:00—17:00") == true))
+                    throw new InvalidOperationException("缺少团长办公时间。");
+                await SaveScreenAsync(Path.Combine(evidence, "02-office.png"));
+
+                Elements(page).OfType<Entry>().Single().Text = "隔离测试事项";
+                Elements(page).OfType<Editor>().Single().Text = "隔离测试说明";
+                ((IButton)FindButton(page, "提交给本小区团长")!).Clicked();
+                await WaitAsync(() => FindLabel(page, "咨询 · 隔离测试事项 · 待受理"), "提交后未显示待受理事项。");
+                fixture.Accept();
+                ((IButton)FindButton(page, "刷新")!).Clicked();
+                await WaitAsync(() => FindLabel(page, "咨询 · 隔离测试事项 · 办理中"), "刷新后未读取团长办理进度。");
+                await SaveScreenAsync(Path.Combine(evidence, "03-progress.png"));
+
+                fixture.DelayNextRead = true;
+                ((IButton)FindButton(page, "刷新")!).Clicked();
+                await fixture.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                customers.TrySetIdentity(customers.Current.Scope, stranger.User);
+                fixture.ResumeRead.TrySetResult();
+                await WaitAsync(() => FindLabel(page, "账号或后端已切换，请重新打开小区服务。"), "切换账号后没有清除原页面。");
+                if (FindLabel(page, "咨询 · 隔离测试事项 · 办理中"))
+                    throw new InvalidOperationException("切换账号后仍显示旧事项。");
+                await SaveScreenAsync(Path.Combine(evidence, "04-account-changed.png"));
+                await shell.GoToAsync("..");
+                fixture.Unassigned = true;
+                await shell.GoToAsync("CommunityService");
+                await WaitAsync(() => FindLabel(shell.CurrentPage, "尚未确认您在试点小区的服务关系，请联系平台或本小区团长核实。"),
+                    "无归属顾客没有看到核实途径。");
+                await SaveScreenAsync(Path.Combine(evidence, "05-unassigned.png"));
+                await File.WriteAllTextAsync(Path.Combine(evidence, "community-passed.txt"), "入口、团长、提交、进度、账号切换、迟到结果、无归属");
+            }
+            catch (Exception error) { await File.WriteAllTextAsync(Path.Combine(evidence, "error.txt"), error.ToString()); }
+        };
+        return new Window(shell) { Title = "隔离验收 · 本小区服务" };
+    }
+
+    private sealed class CommunityProfileProbe(ShopContext shops, CustomerContext customers, SettingsService settings, ShopRegistrationService service)
+        : ProfileView(new ViewModels.ProfileViewModel(null, null, settings, null, null, null, new ViewModels.ShopApplicationStatusViewModel(null, null, null)),
+            shops, new ViewModels.ShopCustomerViewModel(customers, shops, null), null, null, customers, null, service)
+    {
+        protected override bool InitializeViewModelOnAppearing => false;
+        protected override bool RefreshCurrencyOnAppearing => false;
+    }
+
+    private sealed class CommunityServiceRoute(ShopRegistrationService service, CustomerContext customers) : RouteFactory
+    {
+        public override Element GetOrCreate() => new CommunityServiceView(service, customers);
+        public override Element GetOrCreate(IServiceProvider services) => GetOrCreate();
+    }
+
+    private sealed class CommunityServiceFixture : HttpMessageHandler
+    {
+        private readonly Guid district = Guid.NewGuid();
+        private eShop.Community.CommunityServiceWork[] work = [];
+        internal bool DelayNextRead { get; set; }
+        internal bool Unassigned { get; set; }
+        internal TaskCompletionSource ReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource ResumeRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal void Accept() => work = [work.Single() with { State = "办理中" }];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            const string endpoint = "/api/community-captains/customer-service";
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/api/community-captains/access", StringComparison.Ordinal))
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { admin = false, captain = false }) };
+            if (request.Method == HttpMethod.Get && path.EndsWith(endpoint, StringComparison.Ordinal))
+            {
+                var state = new eShop.Community.CommunityServiceSnapshot(Unassigned ? [] :
+                    [new(district, "隔离小区", "隔离团长", new("团长办公室", "09:00—17:00", "隔离电话"), [], work)]);
+                if (DelayNextRead)
+                {
+                    DelayNextRead = false;
+                    ReadStarted.TrySetResult();
+                    await ResumeRead.Task;
+                }
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(state) };
+            }
+            if (request.Method == HttpMethod.Post && path.EndsWith($"{endpoint}/{district:D}", StringComparison.Ordinal))
+            {
+                var command = await request.Content!.ReadFromJsonAsync<eShop.Community.CommunityCommand>(cancellationToken);
+                if (command is not { Action: "service-work", Kind: "咨询", Name: "隔离测试事项", Text: "隔离测试说明" })
+                    return new(HttpStatusCode.BadRequest);
+                work = [new(Guid.NewGuid(), command.Kind, command.Name, "待受理")];
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new eShop.Community.CommunityDistrict { Id = district }) };
+            }
+            return new(HttpStatusCode.NotFound);
+        }
+    }
+
     private static async Task RunInformationAsync(NavigationPage nav, Uri endpoint, string publisher, string[] args, string evidence)
     {
         var visitor = args[1];

@@ -30,6 +30,8 @@ internal static class CommunityCaptainEndpoints
             catch(ShopRegistrationException error){return Results.Problem(error.Message,statusCode:error.StatusCode);}
         });
         root.MapPost("/candidates/resolve",(CommunityCommand input,HttpContext c,CommunityCaptainService service)=>Run(c,()=>service.ResolveCandidate(c,input,c.RequestAborted)));
+        root.MapGet("/customer-service", (HttpContext c, CommunityCaptainService service) => Run(c, () => service.ServiceRead(c.User, c.RequestAborted, customerPilot: true)));
+        root.MapPost("/customer-service/{id:guid}", (Guid id, CommunityCommand input, HttpContext c, CommunityCaptainService service) => Run(c, () => service.ServiceCommand(c.User, id, input, c.RequestAborted, customerPilot: true)));
         root.MapGet("/service", (HttpContext c, CommunityCaptainService service) => Run(c, () => service.ServiceRead(c.User, c.RequestAborted)));
         root.MapPost("/service/{id:guid}", (Guid id, CommunityCommand input, HttpContext c, CommunityCaptainService service) => Run(c, () => service.ServiceCommand(c.User, id, input, c.RequestAborted)));
         root.MapGet("/districts/{id:guid}/files/{file:guid}", (Guid id, Guid file, HttpContext c, CommunityCaptainService service) => Run(c, () => service.File(c.User,id,file,c.RequestAborted)));
