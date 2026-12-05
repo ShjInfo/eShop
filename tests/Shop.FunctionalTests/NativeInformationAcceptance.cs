@@ -627,7 +627,7 @@ internal static partial class NativeListingAcceptance
                 await cart.SubmitCommand.ExecuteAsync(null);
                 await WaitAsync(() => cart.Orders.Any(order => order.RequestId == fixture.Created?.RequestId)
                     && cart.Receipt.Contains("待付款", StringComparison.Ordinal), "普通结算没有显示第二单待付款。");
-                await SaveScreenAsync(Path.Combine(evidence, "04-repurchase-order.png"), 1000);
+                await SaveScreenAsync(Path.Combine(evidence, "04-repurchase-order.png"), OperatingSystem.IsAndroid() ? 6000 : 1000);
 
                 await shell.GoToAsync("..");
                 await WaitAsync(() => shell.CurrentPage is RepeatPurchasePage page && FindLabel(page, "下架商品 × 1"), "无法返回已复核清单。");
