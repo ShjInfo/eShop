@@ -59,6 +59,14 @@ public sealed partial class HostedShopCommerce
             """,new{quoteId,buyer},cancellationToken:ct));
     }
 
+    internal async Task<Guid?> ReadRepairBuyerAsync(Guid key,CancellationToken ct)
+    {
+        await using var db=await OpenAsync(ct);
+        return await db.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition("""
+            SELECT o.GlobalPersonId FROM dbo.RepairOrder r JOIN dbo.ShopOrder o ON o.Id=r.OrderId WHERE o.ShopOrderKey=@key
+            """,new{key},cancellationToken:ct));
+    }
+
     internal async Task<RepairOrderView?> ReadRepairOrderAsync(Guid orderKey, Guid? buyer, CancellationToken ct)
     {
         await using var db = await OpenAsync(ct);

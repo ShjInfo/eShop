@@ -38,6 +38,13 @@ public static class PlatformChatEndpoints
         group.MapGet("/live",LiveAsync);
         group.MapGet("/contacts", async (HttpContext c, PlatformAdminRepository r, CancellationToken ct) =>
             Results.Ok(await r.ContactsAsync(Actor(c), ct)));
+        group.MapPost("/contacts/order-parties",async(OrderWitnessContactQuery parties,HttpContext c,PlatformAdminRepository r,CancellationToken ct)=>
+        {
+            var actor=Actor(c);
+            var peer=actor==parties.Customer?parties.Merchant:actor==parties.Merchant?parties.Customer:null;
+            return string.IsNullOrEmpty(peer)||peer==actor ? Results.NotFound() : Results.Ok(new OrderWitnessContact(actor,
+                await r.OrderWitnessContactAsync(actor,Person(c),ct,peerSubject:peer)));
+        }).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(2048));
         group.MapGet("/contacts/shop/{shop:int}",async(int shop,HttpContext c,PlatformAdminRepository r,CancellationToken ct)=>
             Results.Ok(await r.ShopContactTargetAsync(shop,Actor(c),Person(c),ct)));
         group.MapPost("/contacts/shop/{shop:int}",async(int shop,ShopContactRequest input,HttpContext c,PlatformAdminRepository r,CancellationToken ct)=>
@@ -89,6 +96,9 @@ public static class PlatformChatEndpoints
         witness.MapPost("/order-proof",async(Guid id,OrderWitnessQuery input,HttpContext c,PlatformAdminRepository r,CancellationToken ct)=>
             Results.Ok(await r.VerifyOrderWitnessAsync(id,Actor(c),Person(c),input,ct)))
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(4096));
+        witness.MapPost("/order-excerpts",async(Guid id,OrderWitnessScope input,HttpContext c,PlatformAdminRepository r,CancellationToken ct)=>
+            Results.Ok(await r.OrderWitnessExcerptsAsync(id,Actor(c),Person(c),input,ct)))
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(1024));
     }
 
     private static void MapPrivateOlm(RouteGroupBuilder group)

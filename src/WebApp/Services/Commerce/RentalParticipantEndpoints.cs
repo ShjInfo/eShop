@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
 using eShop.Shop.API;
@@ -16,6 +17,7 @@ internal static class RentalParticipantEndpoints
     {
         MapParticipantOrder(app.MapGroup("/demo/rental-orders/{key:guid}").RequireAuthorization());
         MapParticipantOrder(app.MapGroup("/user/orders/{orderShop:int}/{key:guid}/rental").RequireAuthorization());
+        app.MapGet("/api/isolated-rental/{shop:int}/{key:guid}/witness-context",ReadNativeWitnessContextAsync).AllowAnonymous();
         app.MapGet("/user/orders/find-rental",async(int shop,Guid order,HttpContext http,IConfiguration configuration,
             IWebHostEnvironment environment,WebStoreContext context,WebWorkspaceContext workspace,WebStoreClient client)=>
         {
@@ -31,6 +33,36 @@ internal static class RentalParticipantEndpoints
             catch(Exception error)when(Unavailable(error)){return Results.StatusCode(503);}
         }).RequireAuthorization();
         MapSandboxCallbacks(app);
+    }
+
+    private static async Task<IResult> ReadNativeWitnessContextAsync(int shop,Guid key,HttpContext http,
+        IConfiguration configuration,IWebHostEnvironment environment,IHttpClientFactory clients)
+    {
+        http.Response.Headers.CacheControl="no-store";
+        var store=RentalSimulationStore.Open(configuration,environment);
+        if(store?.Accounts is not {PlatformWitnessRequired:true} accounts||shop!=accounts.ShopId)return Results.NotFound();
+        if(!AuthenticationHeaderValue.TryParse(http.Request.Headers.Authorization,out var header)||
+            !header.Scheme.Equals("Bearer",StringComparison.OrdinalIgnoreCase)||string.IsNullOrWhiteSpace(header.Parameter))
+            return Results.Unauthorized();
+        try
+        {
+            // The platform validates the access token and resolves only an accepted counterpart of its authenticated subject.
+            using var request=new HttpRequestMessage(HttpMethod.Post,"api/messages/chats/contacts/order-parties")
+            {
+                Content=JsonContent.Create(new OrderWitnessContactQuery(accounts.Customer,accounts.Merchant))
+            };
+            request.Headers.Authorization=header;
+            using var reply=await clients.CreateClient("WebCommerce").SendAsync(request,http.RequestAborted);
+            if(!reply.IsSuccessStatusCode)return Results.StatusCode(reply.StatusCode is HttpStatusCode.Unauthorized or
+                HttpStatusCode.Forbidden or HttpStatusCode.NotFound ? (int)reply.StatusCode : 503);
+            var contact=await reply.Content.ReadFromJsonAsync<OrderWitnessContact>(cancellationToken:http.RequestAborted);
+            if(contact is null||accounts.Role(contact.Subject) is not (RentalRole.Customer or RentalRole.Merchant))return Results.NotFound();
+            var order=await store.GetParticipantOrderAsync(key,new(contact.Subject,accounts.Role(contact.Subject)!.Value),http.RequestAborted);
+            return RentalSimulationStore.OrderWitnessScopeFor(order) is { } scope
+                ? Results.Ok(new OrderWitnessContext(scope,contact.Contact,RentalSimulationStore.WitnessedReturnTerms(order))) : Results.NotFound();
+        }
+        catch(WebWorkspaceException error){return Results.StatusCode((int)error.Status);}
+        catch(Exception error)when(Unavailable(error)){return Results.StatusCode(503);}
     }
 
     private static bool ValidShop(HttpContext http,RentalParticipants accounts) =>

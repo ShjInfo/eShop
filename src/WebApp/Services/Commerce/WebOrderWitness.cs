@@ -16,10 +16,10 @@ internal static class WebOrderWitness
     internal static OrderWitnessScope? Read(string uri)
     {
         var query=QueryHelpers.ParseQuery(new Uri(uri).Query);
-        if(!int.TryParse(query["witnessShop"],NumberStyles.None,CultureInfo.InvariantCulture,out var shop) ||
-           !Guid.TryParse(query["witnessOrder"],out var order)||!Guid.TryParse(query["witnessVersion"],out var version))
+        if(!int.TryParse(query.GetValueOrDefault("witnessShop"),NumberStyles.None,CultureInfo.InvariantCulture,out var shop) ||
+           !Guid.TryParse(query.GetValueOrDefault("witnessOrder"),out var order)||!Guid.TryParse(query.GetValueOrDefault("witnessVersion"),out var version))
             return null;
-        var scope=new OrderWitnessScope(query["witnessPurpose"].ToString(),shop,order,version);
+        var scope=new OrderWitnessScope(query.GetValueOrDefault("witnessPurpose").ToString(),shop,order,version);
         return scope.IsValid()?scope:null;
     }
 

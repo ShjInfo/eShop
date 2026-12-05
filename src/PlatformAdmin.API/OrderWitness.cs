@@ -19,6 +19,40 @@ public sealed partial class PlatformAdminRepository
     private static OrderWitnessScope? ReadOrderWitnessScope(string? storage) =>
         storage is null?null:JsonSerializer.Deserialize<OrderWitnessScope>(storage);
 
+    internal async Task<ContactEntry> OrderWitnessContactAsync(string actor,Guid person,CancellationToken ct,
+        Guid? peerPerson=null,string? peerSubject=null)
+    {
+        await using var db=new NpgsqlConnection(_connectionString);
+        return await db.QuerySingleOrDefaultAsync<ContactEntry>(new CommandDefinition("""
+            SELECT Id, CASE WHEN Sender=@actor THEN RecipientName ELSE SenderName END AS Name,
+                Recipient=@actor AS Incoming,State
+            FROM dbo.PlatformContactRequest WHERE State='Accepted' AND
+              ((Sender=@actor AND SenderPerson=@person AND (@peerPerson::uuid IS NULL OR RecipientPerson=@peerPerson)
+                  AND (@peerSubject::text IS NULL OR Recipient=@peerSubject)) OR
+               (Recipient=@actor AND RecipientPerson=@person AND (@peerPerson::uuid IS NULL OR SenderPerson=@peerPerson)
+                  AND (@peerSubject::text IS NULL OR Sender=@peerSubject)))
+            ORDER BY UpdatedOnUtc DESC LIMIT 1
+            """,new{actor,person,peerPerson,peerSubject},cancellationToken:ct))
+            ??throw new ShopRegistrationException("本单双方尚未建立可用的私信联系人关系。",404);
+    }
+
+    internal async Task<ChatExcerptCase[]> OrderWitnessExcerptsAsync(Guid contact,string actor,Guid person,
+        OrderWitnessScope scope,CancellationToken ct)
+    {
+        var stored=WriteOrderWitnessScope(scope);
+        if(stored is null)throw new ShopRegistrationException("订单见证范围无效。",400);
+        await using var db=new NpgsqlConnection(_connectionString);
+        await db.OpenAsync(ct);
+        await using var tx=await db.BeginTransactionAsync(ct);
+        await RequireAcceptedContactAsync(db,tx,contact,actor,person,ct);
+        var rows=await db.QueryAsync<ExcerptRow>(new CommandDefinition($"""
+            SELECT {ExcerptColumns} FROM dbo.PlatformChatExcerptWitness WHERE ContactId=@contact AND
+                State='Witnessed' AND OrderScope=CAST(@stored AS jsonb) ORDER BY ConfirmedOnUtc DESC LIMIT 30
+            """,new{contact,stored},tx,cancellationToken:ct));
+        await tx.CommitAsync(ct);
+        return rows.Select(row=>ExcerptView(row,actor)).ToArray();
+    }
+
     internal async Task<Guid> ReadOrderWitnessMerchantAsync(int shopId,CancellationToken ct)
     {
         await using var db=new NpgsqlConnection(_connectionString);

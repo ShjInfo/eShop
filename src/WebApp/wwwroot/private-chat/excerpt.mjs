@@ -11,7 +11,7 @@ export async function excerptDigest(contact, id, lines) {
     return Array.from(new Uint8Array(hash),byte => byte.toString(16).padStart(2,"0")).join("").toUpperCase();
 }
 
-export function mountExcerpt(conversation, contact, add, button, current, renderRows, signal, localAction, compact = false, order = null) {
+export function mountExcerpt(conversation, contact, add, button, current, renderRows, signal, localAction, compact = false, orderContext = () => null) {
     const tools = add(conversation,"div","","chat-excerpt-tools");
     function toggleSelection() {
         selecting = !selecting;
@@ -49,6 +49,10 @@ export function mountExcerpt(conversation, contact, add, button, current, render
 
     const rows = () => current()?.rows ?? [];
     const call = (action,input) => current().excerpt(action,input);
+    const belongsToOrder = row => {
+        const order = orderContext();
+        return !order || row.order && ["purpose","shopId","orderId","version"].every(key => row.order[key] === order[key]);
+    };
     const selected = () => {
         if (!selecting || !first) return [];
         const items = rows();
@@ -102,6 +106,7 @@ export function mountExcerpt(conversation, contact, add, button, current, render
         lastSelection = selection;
         const id = request;
         prepare("核对见证片段");
+        const order = orderContext();
         if (order) add(body,"p",`本次见证仅用于订单 ${order.orderId} · 版本 ${order.version}`);
         showLines(lines,true);
         add(body,"p","发起时只提交片段指纹。对方在本机核对并同意后，平台才保存以上消息和确认记录。平台可读取这份双方确认的见证内容，普通私聊的端到端加密保护不适用于这份托管记录。");
@@ -123,10 +128,12 @@ export function mountExcerpt(conversation, contact, add, button, current, render
         prepare("聊天片段见证");
         button(body,"刷新记录",openCases);
         const list = add(body,"div");
-        const records = await call("list",{});
+        const records = (await call("list",{})).filter(belongsToOrder);
         if (!records.length) add(list,"p","暂无聊天片段见证。");
         for (const row of records) {
             const card = add(list,"section","","chat-excerpt-case");
+            card.dataset.witnessId = row.id;
+            card.dataset.witnessDigest = row.digest;
             add(card,"strong",`${status(row)} · ${row.count} 条消息`);
             add(card,"div",format(row.requestedOnUtc));
             if (row.order) add(card,"p",`订单 ${row.order.orderId} · 版本 ${row.order.version} · 见证编号 ${row.id} · 片段指纹 ${row.digest}`);
@@ -215,7 +222,7 @@ export function mountExcerpt(conversation, contact, add, button, current, render
     }
 
     function showPending(records) {
-        const count = records.filter(row => row.state === "Pending" && !row.initiatedByMe).length;
+        const count = records.filter(row => belongsToOrder(row) && row.state === "Pending" && !row.initiatedByMe).length;
         open.textContent = count ? `聊天片段见证 · ${count} 条待确认` : "聊天片段见证";
         if (menuLabel) {
             const label=count ? `见证 · ${count} 条待确认` : "见证";

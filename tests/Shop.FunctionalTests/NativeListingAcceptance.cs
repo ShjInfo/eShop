@@ -34,6 +34,7 @@ internal static partial class NativeListingAcceptance
         var endpoint = new Uri(configuration[0]);
         if (endpoint.Scheme != "http" || endpoint.Host != "127.0.0.1" || endpoint.Port < 1024)
             throw new InvalidOperationException("The acceptance build only connects to the private loopback fixture.");
+        if(configuration[2]=="native-order-witness")return CreateNativeOrderWitnessDriver(endpoint,configuration,evidence);
         if (configuration[2].StartsWith("order-witness-entry|",StringComparison.Ordinal))
             return CreateOrderWitnessEntryProbe(configuration[2].Split('|'),evidence);
         if (configuration[2] == "rental-witness")
@@ -1559,6 +1560,132 @@ internal static partial class NativeListingAcceptance
             throw new InvalidOperationException($"{code} {view} displayed a different primary image");
     }
 
+    private static Window CreateNativeOrderWitnessDriver(Uri web,string[] config,string evidence)
+    {
+        var platform=new Uri(config[1]);
+        if(!platform.IsLoopback||platform.Scheme!="http"||platform.Port<1024)throw new InvalidOperationException("Invalid isolated witness API.");
+#if ANDROID
+        Android.Webkit.WebView.SetWebContentsDebuggingEnabled(true);
+#endif
+        var contactId=Guid.Parse(config[5]);
+        var identity=new NativeWitnessIdentity(config[3],config[4]);
+        var settings=new SettingsService();
+        var customers=new CustomerContext(settings);
+        customers.TrySetIdentity(customers.Current.Scope,identity.User);
+        var service=new ShopRegistrationService(new HttpClient(new NativeWitnessTransport(web,platform)),settings,identity);
+        Directory.CreateDirectory(evidence);
+        var control=Path.Combine(evidence,"native-witness-command.json");
+        var result=Path.Combine(evidence,"native-witness-result.json");
+        var root=new ContentPage{Content=new Label{Text="隔离订单见证"}};
+        var stack=new NavigationPage(root);
+        string? portal=null;
+        var started=false;
+        root.Loaded+=async (_,_)=>
+        {
+            if(started)return;
+            started=true;
+            var sequence=0;
+            while(true)
+            {
+                await Task.Delay(170);
+                JsonObject? input;
+                try {input=JsonNode.Parse(await File.ReadAllTextAsync(control))?.AsObject();}
+                catch(Exception error) when(error is IOException or JsonException){continue;}
+                var next=input?["seq"]?.GetValue<int>()??0;
+                if(next<=sequence)continue;
+                sequence=next;
+                try
+                {
+                    var modal=stack.Navigation.ModalStack.LastOrDefault();
+                    switch(input!["action"]!.GetValue<string>())
+                    {
+                        case "baseline":
+                            var contact=(await service.ContactsAsync(default)).Single(row=>row.Id==contactId&&row.State=="Accepted");
+                            await stack.Navigation.PushModalAsync(new PrivateContactPage(service,customers,customers.Current.Scope,contact));
+                            break;
+                        case "close":
+                            await stack.Navigation.PopModalAsync();
+                            break;
+                        case "order":
+                            await stack.PopToRootAsync(false);
+                            var key=Guid.Parse(input["order"]!.GetValue<string>());
+                            var rental=input["rental"]!.GetValue<bool>();
+                            var model=new StoreCheckoutViewModel(null,null,null){IsOrdersMode=true,CurrentShop=new ShopDirectoryEntry(1,"隔离验收店","服务","隔离场地",false)};
+                            model.Orders.Add(new StoreOrder(key,"隔离订单",200m,"CNY",1,0,DateTime.UtcNow,"{}") {IsRepair=!rental,CanOpenRepairWitness=!rental});
+                            var orderPage=new NativeOrderEntryProbePage(model,uri=>{portal=uri.PathAndQuery;return Task.FromResult(true);},
+                                ()=>Task.FromResult(key.ToString("D")),service,customers);
+                            await stack.PushAsync(orderPage,false);
+                            await ClickAsync(orderPage,rental?"rental-order-witness":"repair-order-witness");
+                            await WaitAsync(()=>stack.CurrentPage is NativeOrderWitnessPage,"原生订单见证未打开。");
+                            break;
+                        case "chat":
+                            await ClickAsync(stack.CurrentPage,"order-witness-private");
+                            await WaitAsync(()=>stack.Navigation.ModalStack.LastOrDefault() is PrivateContactPage,"原生私聊未打开。");
+                            break;
+                        case "contract":
+                            await ClickAsync(stack.CurrentPage,"order-witness-contract");
+                            await WaitAsync(()=>stack.Navigation.ModalStack.LastOrDefault() is ContractWitnessPage,"原生补充协议未打开。");
+                            break;
+                        case "sign":
+                            Elements(modal!).OfType<CheckBox>().Single(box=>box.AutomationId=="order-contract-consent").IsChecked=true;
+                            await ClickAsync(modal!,"发起并同意见证");
+                            await WaitAsync(()=>Elements(modal!).OfType<Label>().Any(label=>label.Text?.StartsWith("待对方确认",StringComparison.Ordinal)==true),"原生协议未发起。");
+                            break;
+                        case "attach":
+                            portal=null;
+                            await ClickAsync(stack.CurrentPage,"order-witness-apply");
+                            await WaitAsync(()=>portal is not null,"原生见证未带入订单。");
+                            break;
+                        case "screenshot":
+                            var name=Path.GetFileName(input["name"]!.GetValue<string>());
+                            await SaveScreenAsync(Path.Combine(evidence,name),850);
+                            break;
+                    }
+                    await File.WriteAllTextAsync(result,JsonSerializer.Serialize(new{seq=sequence,portal}));
+                }
+                catch(Exception error)
+                {await File.WriteAllTextAsync(result,JsonSerializer.Serialize(new{seq=sequence,error=error.Message}));}
+            }
+        };
+        return new Window(stack){Title="街商汇 · 原生订单见证验收"};
+
+        static async Task ClickAsync(Page page,string identifier)
+        {
+            Button? Find()=>Elements(page).OfType<Button>().FirstOrDefault(button=>button.IsEnabled&&button.IsVisible&&
+                (button.AutomationId==identifier||button.Text==identifier));
+            await WaitAsync(()=>Find() is not null,"找不到可用操作 "+identifier);
+            ((IButton)Find()!).Clicked();
+        }
+    }
+
+    private sealed class NativeWitnessTransport(Uri web,Uri platform) : DelegatingHandler(new SocketsHttpHandler{UseProxy=false,AllowAutoRedirect=false})
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+        {
+            var path=request.RequestUri!.PathAndQuery;
+            if(path.StartsWith("/platform-admin-api/",StringComparison.Ordinal))path=path["/platform-admin-api".Length..];
+            if(path.StartsWith("/api/isolated-rental/1/",StringComparison.Ordinal))request.RequestUri=new Uri(web,path);
+            else if(path.StartsWith("/api/messages/chats/",StringComparison.Ordinal)||
+                path.StartsWith("/api/hosted-shops/1/commerce/repair-orders/",StringComparison.Ordinal))request.RequestUri=new Uri(platform,path);
+            else throw new InvalidOperationException("Native witness acceptance request is outside its fixture.");
+            return base.SendAsync(request,ct);
+        }
+    }
+
+    private sealed class NativeWitnessIdentity(string subject,string token) : IIdentityService
+    {
+        internal eShop.ClientApp.Models.User.UserInfo User {get;}=new(){UserId=subject,PreferredUsername="隔离设备",Roles=["Registered"]};
+        public bool HasRegisteredAccountForMachine=>true;
+        public void MarkRegisteredAccountForMachine() { }
+        public Task<bool> SignInAsync()=>Task.FromResult(true);
+        public Task<bool> SignInAsync(string userName,string password)=>SignInAsync();
+        public Task<bool> SignOutAsync()=>Task.FromResult(true);
+        public Task<string> GetAuthTokenAsync()=>Task.FromResult(token);
+        public Task<eShop.ClientApp.Models.User.UserInfo> GetUserInfoAsync()=>Task.FromResult(User);
+        public Task RefreshSessionAsync()=>Task.CompletedTask;
+        public Task<bool> SendHeartbeatAsync(string errorReport=null,CancellationToken cancellationToken=default)=>Task.FromResult(true);
+    }
+
     private static Window CreateOrderWitnessEntryProbe(string[] parameters,string evidence)
     {
         if(parameters is not [_,var rentalText,var repairText]||!Guid.TryParse(rentalText,out var rental)||!Guid.TryParse(repairText,out var repair))
@@ -1599,8 +1726,9 @@ internal static partial class NativeListingAcceptance
         return new Window(page){Title="街商汇 · 隔离订单入口验收"};
     }
 
-    private sealed class NativeOrderEntryProbePage(StoreCheckoutViewModel model,Func<Uri,Task<bool>> open,Func<Task<string>> ask)
-        : StoreCheckoutView(model,null,open,ask)
+    private sealed class NativeOrderEntryProbePage(StoreCheckoutViewModel model,Func<Uri,Task<bool>> open,Func<Task<string>> ask,
+        ShopRegistrationService? service=null,CustomerContext? customers=null)
+        : StoreCheckoutView(model,service,open,ask,customers)
     {
         protected override bool InitializeViewModelOnAppearing=>false;
         protected override bool RefreshCurrencyOnAppearing=>false;

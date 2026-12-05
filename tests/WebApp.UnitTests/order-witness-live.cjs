@@ -37,7 +37,7 @@ async function fixture(url, method = 'GET') {
     return response.json();
 }
 
-async function journey(page, client, output) {
+async function journey(page, client, output, native) {
     page.on('dialog', dialog=>dialog.accept());
     const scenario=env.OW_SCENARIO;
     const out=path.join(env.ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS,scenario,client);
@@ -55,7 +55,7 @@ async function journey(page, client, output) {
     async function shot(name, selector) {
         if(selector)await selector.scrollIntoViewIfNeeded();
         const target=path.join(out,name);
-        if(client==='android') {
+        if(client==='android'&&!native) {
             await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
             const image=execFileSync(env.ESHOP_TEST_LISTING_ADB,['-s',env.ESHOP_TEST_LISTING_DEVICE,'exec-out','screencap','-p'],
                 {windowsHide:true,timeout:20000,maxBuffer:24*1024*1024});
@@ -107,8 +107,10 @@ async function journey(page, client, output) {
         const template=await panel.locator('[data-witness-template]').inputValue();
         if(realDevices) {
             const {witnessOnDevices}=require('./order-witness-device.cjs');
-            const linked=await witnessOnDevices({page,out,origin,bootstrap,scope,contact,template,api,witnessPath,shot,...links});
-            await open('customer',destination);
+            const linked=await witnessOnDevices({page,out,origin,bootstrap,scope,contact,template,api,witnessPath,shot,native,...links});
+            await open('customer',linked.portal||destination);
+            if(native)for(const [field,key] of [['contact','contactId'],['excerpt','excerptId'],['contract-id','contractId']])
+                assert.equal(await panel.locator(`[data-witness-${field}]`).inputValue(),linked[key]);
             return linked;
         }
         const excerptId=uuid();
@@ -282,6 +284,23 @@ async function journey(page, client, output) {
 }
 
 async function run() {
+    if(env.ESHOP_ORDER_WITNESS_NATIVE==='1') {
+        const client=env.ESHOP_ORDER_WITNESS_CLIENTS;
+        assert.ok(['windows','android'].includes(client));
+        const {chromium}=require(env.ESHOP_TEST_REPAIR_PLAYWRIGHT);
+        const {startNativeOrderWitness}=require('./native-order-witness-driver.cjs');
+        const native=await startNativeOrderWitness(client);
+        const browser=await chromium.launch({executablePath:env.ESHOP_TEST_REPAIR_CHROME,headless:true});
+        try {
+            for(const scenario of ['S25','S04']) {
+                env.OW_SCENARIO=scenario;
+                const page=await browser.newPage({viewport:{width:1120,height:900}});
+                try { await journey(page,client,null,native); }
+                finally { await page.close(); }
+            }
+        } finally { await browser.close(); await native.close(); }
+        return;
+    }
     if(env.OW_SCENARIO) return main(journey);
     for(const scenario of ['S25','S04']) {
         for(const client of (env.ESHOP_ORDER_WITNESS_CLIENTS||'web,windows,android').split(',')) {

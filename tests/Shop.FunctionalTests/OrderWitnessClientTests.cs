@@ -42,6 +42,7 @@ public sealed partial class ShopOperationsRouteTests
             ["REPAIR_FIXTURE_RENTAL"]="1",["REPAIR_FIXTURE_ORDER_WITNESS"]="1",
             ["OW_CONTACT"]=contact.ToString("D"),["OW_PLATFORM"]=api.BaseAddress!.AbsoluteUri,
             ["OW_GATEWAY"]=gateway.AbsoluteUri,["OW_CUSTOMER_TOKEN"]=actors["customer"].Token,
+            ["OW_CUSTOMER_PERSON"]=buyer.ToString("D"),
             ["OW_MERCHANT_TOKEN"]=actors["merchant"].Token,["OW_OTHER_TOKEN"]=actors["other"].Token
         };
         var clients=(Environment.GetEnvironmentVariable("ESHOP_ORDER_WITNESS_CLIENTS")??"web,windows,android").Split(',');

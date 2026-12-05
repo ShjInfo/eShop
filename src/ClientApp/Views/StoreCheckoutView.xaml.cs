@@ -1,6 +1,8 @@
 using eShop.StoreCommerce;
 using eShop.Chat;
 using eShop.ClientApp.Services.Settings;
+using eShop.ClientApp.Services.Identity;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace eShop.ClientApp.Views;
 public partial class StoreCheckoutView:ContentPageBase
@@ -9,18 +11,20 @@ public partial class StoreCheckoutView:ContentPageBase
     private readonly StoreCheckoutViewModel _model;
     private readonly Func<Uri,Task<bool>> _openOrderPortal;
     private readonly Func<Task<string>> _askRentalOrder;
+    private readonly CustomerContext _witnessCustomers;
     private BarcodeScannerView _pickupScanner;
     private Func<string,Task> _scanResult;
     public StoreCheckoutView(StoreCheckoutViewModel viewModel,eShop.ClientApp.Services.Shops.ShopRegistrationService shops)
         : this(viewModel,shops,uri=>Browser.Default.OpenAsync(uri,BrowserLaunchMode.SystemPreferred),null) { }
 
     internal StoreCheckoutView(StoreCheckoutViewModel viewModel,eShop.ClientApp.Services.Shops.ShopRegistrationService shops,
-        Func<Uri,Task<bool>> openOrderPortal,Func<Task<string>> askRentalOrder)
+        Func<Uri,Task<bool>> openOrderPortal,Func<Task<string>> askRentalOrder,CustomerContext witnessCustomers=null)
     {
         _shops=shops;
         _model=viewModel;
         _openOrderPortal=openOrderPortal;
         _askRentalOrder=askRentalOrder??(()=>DisplayPromptAsync("查找隔离租赁订单","输入本店租赁订单的交易编号。"));
+        _witnessCustomers=witnessCustomers;
         BindingContext=viewModel;
         InitializeComponent();
         RentalOrderWitness.IsVisible=LocalBackendEndpoints.RentalOrderPortalEnabled;
@@ -88,7 +92,7 @@ public partial class StoreCheckoutView:ContentPageBase
     private async void OnOpenRepairWitness(object sender,EventArgs e)
     {
         if (_model.CurrentShop is not { } shop || sender is not Button { BindingContext: StoreOrder {CanOpenRepairWitness:true} order }) return;
-        await OpenOrderPortalAsync(OrderWitnessRoutes.Repair(shop.Id,order.RequestId));
+        await OpenNativeWitnessAsync(shop.Id,order.RequestId,false,false);
     }
 
     private async void OnOpenRentalWitness(object sender,EventArgs e)
@@ -97,8 +101,28 @@ public partial class StoreCheckoutView:ContentPageBase
         var identifier=await _askRentalOrder();
         if (identifier is null || _model.CurrentShop?.Id!=shop.Id) return;
         if (Guid.TryParse(identifier,out var order) && order!=Guid.Empty)
-            await OpenOrderPortalAsync(OrderWitnessRoutes.Rental(shop.Id,order));
+            await OpenNativeWitnessAsync(shop.Id,order,true,false);
         else await DisplayAlertAsync("订单编号有误","请核对交易编号。","知道了");
+    }
+
+    private async void OnOpenMerchantWitness(object sender,EventArgs e)
+    {
+        if(_model.CurrentShop is not {CanManage:true} shop)return;
+        var key=await DisplayPromptAsync("维修订单与见证","请输入本店维修订单的交易编号。");
+        if(key is null||_model.CurrentShop?.Id!=shop.Id)return;
+        if(Guid.TryParse(key,out var order)&&order!=Guid.Empty)await OpenNativeWitnessAsync(shop.Id,order,false,true);
+        else await DisplayAlertAsync("订单编号有误","请核对交易编号。","知道了");
+    }
+
+    private Task OpenNativeWitnessAsync(int shop,Guid order,bool rental,bool merchant)
+    {
+        var path=rental?OrderWitnessRoutes.Rental(shop,order):OrderWitnessRoutes.Repair(shop,order,merchant?"merchant":"customer");
+        var customers=_witnessCustomers??Handler?.MauiContext?.Services.GetService<CustomerContext>();
+        if(_shops is null||customers is null)return OpenOrderPortalAsync(path);
+        return Navigation.PushAsync(new NativeOrderWitnessPage(_shops,customers,shop,order,rental?"rental-return":"repair-change",
+            ct=>rental?_shops.RentalWitnessContextAsync(shop,order,ct):_shops.RepairWitnessContextAsync(shop,order,merchant,ct),
+            (scope,reference)=>OpenOrderPortalAsync(reference is null?path:
+                $"{path}?nativeVersion={scope.Version:D}&nativeContact={reference.ContactId:D}&nativeExcerpt={reference.ExcerptId:D}&nativeContract={reference.ContractId:D}")));
     }
 
     private async Task OpenOrderPortalAsync(string orderPath)

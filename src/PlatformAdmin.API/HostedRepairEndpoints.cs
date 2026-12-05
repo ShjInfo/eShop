@@ -12,6 +12,8 @@ internal static class HostedRepairEndpoints
             Person(c) is {} actor ? Results.Ok(await Shop(c).PublishRepairQuoteAsync(input,actor,ct)) : Results.Forbid());
         seller.MapGet("/orders/{orderKey:guid}",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
             OrderView(await Shop(c).ReadRepairOrderAsync(orderKey,null,ct)));
+        seller.MapGet("/orders/{orderKey:guid}/witness-context",(int shopId,Guid orderKey,HttpContext c,
+            PlatformAdminRepository r,CancellationToken ct)=>ReadWitnessContextAsync(shopId,orderKey,c,r,true,ct));
         seller.MapPost("/orders/{orderKey:guid}/start",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} actor ? Results.Ok(await Shop(c).StartRepairAsync(orderKey,actor,ct)) : Results.Forbid());
         seller.MapPost("/orders/{orderKey:guid}/start-repair",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
@@ -57,6 +59,8 @@ internal static class HostedRepairEndpoints
         var orders=Group(routes,"/commerce/repair-orders/{orderKey:guid}",true);
         orders.MapGet("",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer ? OrderView(await Shop(c).ReadRepairOrderAsync(orderKey,buyer,ct)) : Results.Forbid());
+        orders.MapGet("/witness-context",(int shopId,Guid orderKey,HttpContext c,
+            PlatformAdminRepository r,CancellationToken ct)=>ReadWitnessContextAsync(shopId,orderKey,c,r,false,ct));
         orders.MapGet("/change",async(Guid orderKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer && await Shop(c).ReadRepairChangeAsync(orderKey,buyer,ct) is {} change
                 ? Results.Ok(change) : Results.NotFound());
@@ -111,6 +115,22 @@ internal static class HostedRepairEndpoints
 
     private static IResult OrderView(RepairOrderView? order, bool requireDispute = false) =>
         order is null || (requireDispute && order.Dispute is null) ? Results.NotFound() : Results.Ok(order);
+
+    private static async Task<IResult> ReadWitnessContextAsync(int shopId,Guid key,HttpContext c,
+        PlatformAdminRepository repository,bool merchant,CancellationToken ct)
+    {
+        if(!RequireOrderWitness(c)||Person(c) is not {} actor||Subject(c) is not {} subject)return Results.NotFound();
+        var owner=await repository.ReadOrderWitnessMerchantAsync(shopId,ct);
+        if(merchant!=(actor==owner))return Results.NotFound();
+        var commerce=Shop(c);
+        var buyer=merchant?await commerce.ReadRepairBuyerAsync(key,ct):actor;
+        if(buyer is null||buyer==owner || await commerce.ReadRepairOrderAsync(key,buyer,ct)
+            is not {State:"Working",Change:{} change,Dispute:null,Extra:null})return Results.NotFound();
+        var contact=await repository.OrderWitnessContactAsync(subject,actor,ct,peerPerson:merchant?buyer:owner);
+        var terms=OrderWitnessDocument.RepairTerms(change.Note,change.LaborMinutes,change.LaborRate,
+            change.PartName,change.PartCount,change.PartPrice,change.Total);
+        return Results.Ok(new OrderWitnessContext(new("repair-change",shopId,key,change.ChangeId),contact,terms));
+    }
 
     private static RouteGroupBuilder Group(RouteGroupBuilder parent,string prefix,bool history=false) => parent.MapGroup(prefix)
         .WithMetadata(new HostedCustomerOperation(history)).AddEndpointFilter((call,next)=>

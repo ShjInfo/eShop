@@ -77,6 +77,9 @@ public sealed record OrderWitnessScope(string Purpose,int ShopId,Guid OrderId,Gu
 }
 
 public sealed record OrderWitnessReference(Guid ContactId,Guid ExcerptId,Guid ContractId);
+public sealed record OrderWitnessContext(OrderWitnessScope Order,ContactEntry Contact,string Terms);
+public sealed record OrderWitnessContactQuery(string Customer,string Merchant);
+public sealed record OrderWitnessContact(string Subject,ContactEntry Contact);
 public static class OrderWitnessRoutes
 {
     public static string Repair(int shop,Guid order,string desk="customer") =>

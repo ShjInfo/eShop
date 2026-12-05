@@ -8,12 +8,13 @@ internal sealed class ContractWitnessPage : ContentPage
 {
     private readonly ContractWitnessView _witness;
 
-    public ContractWitnessPage(ShopRegistrationService service, CustomerContext customers, CustomerContext.Scope scope, ContactEntry contact)
+    public ContractWitnessPage(ShopRegistrationService service, CustomerContext customers, CustomerContext.Scope scope, ContactEntry contact,
+        OrderWitnessScope order = null,WitnessFile orderDocument = null)
     {
         Title = "合约见证";
         var close = new Button { Text = "关闭" };
         close.Clicked += async (_, _) => await Navigation.PopModalAsync();
-        _witness = new ContractWitnessView(service, customers, scope, contact, this, close);
+        _witness = new ContractWitnessView(service, customers, scope, contact, this, close,order,orderDocument);
         Content = _witness;
     }
 
@@ -37,9 +38,12 @@ internal sealed class ContractWitnessView : ContentView
     private readonly CustomerContext.Scope _scope;
     private readonly ContactEntry _contact;
     private readonly Page _owner;
+    private readonly OrderWitnessScope _order;
+    private readonly WitnessFile _orderDocument;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Label _status = new() {FontSize = 12};
     private readonly Label _selection = new() {FontSize = 13};
+    private readonly CheckBox _consent = new() {AutomationId="order-contract-consent"};
     private readonly VerticalStackLayout _list = new() {Spacing = 8};
     private readonly VerticalStackLayout _receipt = new() {Spacing = 8};
     private FileResult _contract;
@@ -47,24 +51,42 @@ internal sealed class ContractWitnessView : ContentView
     private bool _busy, _started;
 
     public ContractWitnessView(ShopRegistrationService service, CustomerContext customers, CustomerContext.Scope scope,
-        ContactEntry contact, Page owner, Button close = null)
+        ContactEntry contact, Page owner, Button close = null,OrderWitnessScope order = null,WitnessFile orderDocument = null)
     {
         _service = service;
         _customers = customers;
         _scope = scope;
         _contact = contact;
         _owner = owner;
+        _order = order;
+        _orderDocument = orderDocument;
         var heading = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto)] };
         heading.Add(new Label { Text = $"合约见证 · {contact.Name}", FontSize = 16, VerticalOptions = LayoutOptions.Center });
         if (close is not null) heading.Add(close, 1);
-        Content = new ScrollView {Content = new VerticalStackLayout {Padding = 16, Spacing = 8, Children = {
+        var body = new VerticalStackLayout {Padding = 16, Spacing = 8, Children = {
             heading,
-            new Label {Text = "请先与对方交换并阅读原文件。发起时只提交文件指纹，双方同意后平台才保存和读取正文及附件。这份托管记录不属于普通私聊的端到端加密范围。"},
-            Action("选择合约正文", () => PickAsync(true)), Action("依次添加附件（最多四份）", () => PickAsync(false)),
-            Action("清空已选文件", () => { _contract = null; _extras.Clear(); Selection(); return Task.CompletedTask; }),
-            _selection, Action("发起并同意见证", StartWitnessAsync), _status,
-            Action("刷新见证记录", LoadAsync), _list, _receipt
-        }}};
+            new Label {Text = "发起时只提交文件指纹，双方同意后平台才保存和读取正文及附件。这份托管记录不属于普通私聊的端到端加密范围。"}
+        }};
+        if(orderDocument is null)
+        {
+            body.Add(Action("选择合约正文", () => PickAsync(true)));
+            body.Add(Action("依次添加附件（最多四份）", () => PickAsync(false)));
+            body.Add(Action("清空已选文件", () => { _contract = null; _extras.Clear(); Selection(); return Task.CompletedTask; }));
+        }
+        else
+        {
+            body.Add(new Label {Text=System.Text.Encoding.UTF8.GetString(orderDocument.Content),FontSize=14,LineBreakMode=LineBreakMode.CharacterWrap});
+            _selection.Text=orderDocument.Name;
+            body.Add(new HorizontalStackLayout {Spacing=8,Children={_consent,
+                new Label {Text="我已核对同一版协议，同意双方确认后由平台保存。",VerticalOptions=LayoutOptions.Center,FontSize=13}}});
+        }
+        body.Add(_selection);
+        body.Add(Action("发起并同意见证",StartWitnessAsync));
+        body.Add(_status);
+        body.Add(Action("刷新见证记录",LoadAsync));
+        body.Add(_list);
+        body.Add(_receipt);
+        Content=new ScrollView {Content=body};
     }
 
     internal void Start()
@@ -138,6 +160,7 @@ internal sealed class ContractWitnessView : ContentView
 
     private async Task<WitnessFile[]> PrepareAsync()
     {
+        if (_orderDocument is not null) return [_orderDocument];
         if (_contract is null) throw new InvalidOperationException("请选择合约正文。");
         var files = new List<WitnessFile>();
         var buffer = new byte[32768];
@@ -161,8 +184,8 @@ internal sealed class ContractWitnessView : ContentView
     private async Task StartWitnessAsync()
     {
         var digest = WitnessDocument.Digest(await PrepareAsync());
-        if (!await _owner.DisplayAlertAsync("合约见证", "我已阅读以下文件，并同意对方确认后由平台保存。\n\n" + _selection.Text, "同意发起", "取消")) return;
-        await _service.StartWitnessAsync(_contact.Id, new(digest), Token());
+        if (!await ConfirmAgreementAsync("我已阅读以下文件，并同意对方确认后由平台保存。", "同意发起")) return;
+        await _service.StartWitnessAsync(_contact.Id, new(digest,_order), Token());
         await LoadAsync();
     }
 
@@ -174,16 +197,29 @@ internal sealed class ContractWitnessView : ContentView
             files = await PrepareAsync();
             if (WitnessDocument.Digest(files) != row.Digest)
                 throw new InvalidOperationException("文件内容、文件名或附件顺序和对方确认的版本不一致。");
-            if (!await _owner.DisplayAlertAsync("合约见证", "我已阅读以下文件，并自愿同意由平台保存。\n\n" + _selection.Text, "同意保存", "取消")) return;
+            if (!await ConfirmAgreementAsync("我已阅读以下文件，并自愿同意由平台保存。", "同意保存")) return;
         }
         await _service.DecideWitnessAsync(_contact.Id, new(row.Id, action, files), Token());
         await LoadAsync();
+    }
+
+    private Task<bool> ConfirmAgreementAsync(string message,string accept)
+    {
+        if(_orderDocument is null)return _owner.DisplayAlertAsync("合约见证",message+"\n\n"+_selection.Text,accept,"取消");
+        if(!_consent.IsChecked)throw new InvalidOperationException("请先阅读本单补充协议并确认同意保存。");
+        _consent.IsChecked=false;
+        return Task.FromResult(true);
     }
 
     private async Task LoadAsync()
     {
         var rows = await _service.WitnessCasesAsync(_contact.Id, Token());
         Token();
+        if(_orderDocument is not null)
+        {
+            var digest=WitnessDocument.Digest([_orderDocument]);
+            rows=rows.Where(row=>row.Order==_order&&row.Digest==digest).ToArray();
+        }
         _list.Clear();
         _receipt.Clear();
         if (rows.Length == 0) _list.Add(new Label {Text = "暂无见证记录。"});

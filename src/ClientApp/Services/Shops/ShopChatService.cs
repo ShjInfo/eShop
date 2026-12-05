@@ -1,7 +1,9 @@
 using System.Net.Http.Json;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using eShop.Chat;
+using eShop.ClientApp.Services.Settings;
 namespace eShop.ClientApp.Services.Shops;
 
 public sealed partial class ShopRegistrationService
@@ -49,6 +51,30 @@ public sealed partial class ShopRegistrationService
             JsonContent.Create(input,EShopJsonSerializerContext.Default.WitnessDecision),EShopJsonSerializerContext.Default.WitnessCase,ct,ChatsRoot);
     public Task<WitnessReceipt> WitnessReceiptAsync(Guid id,Guid receipt,CancellationToken ct) =>
         SendAsync(HttpMethod.Get,$"/contacts/{id:D}/witness/receipt/{receipt:D}",null,EShopJsonSerializerContext.Default.WitnessReceipt,ct,ChatsRoot);
+    internal Task<ChatExcerptCase[]> OrderWitnessExcerptsAsync(OrderWitnessContext order,CancellationToken ct) =>
+        SendAsync(HttpMethod.Post,$"/contacts/{order.Contact.Id:D}/witness/order-excerpts",
+            JsonContent.Create(order.Order,EShopJsonSerializerContext.Default.OrderWitnessScope),
+            EShopJsonSerializerContext.Default.ChatExcerptCaseArray,ct,ChatsRoot);
+    internal Task<OrderWitnessProof> ReadOrderWitnessProofAsync(Guid contact,OrderWitnessQuery query,CancellationToken ct) =>
+        SendAsync(HttpMethod.Post,$"/contacts/{contact:D}/witness/order-proof",
+            JsonContent.Create(query,EShopJsonSerializerContext.Default.OrderWitnessQuery),EShopJsonSerializerContext.Default.OrderWitnessProof,ct,ChatsRoot);
+    internal Task<OrderWitnessContext> RepairWitnessContextAsync(int shop,Guid order,bool merchant,CancellationToken ct) =>
+        SendAsync(HttpMethod.Get,$"/{order:D}/witness-context",null,EShopJsonSerializerContext.Default.OrderWitnessContext,ct,
+            $"api/hosted-shops/{shop}/{(merchant?"api/repair/orders":"commerce/repair-orders")}",shopOperation:true);
+    internal async Task<OrderWitnessContext> RentalWitnessContextAsync(int shop,Guid order,CancellationToken ct)
+    {
+        if(!LocalBackendEndpoints.RentalOrderPortalEnabled||!Uri.TryCreate(LocalBackendEndpoints.OrderPortal,UriKind.Absolute,out var portal))
+            throw new InvalidOperationException("当前环境未配置隔离租赁订单。");
+        var token=await identity.GetAuthTokenAsync();
+        ct.ThrowIfCancellationRequested();
+        if(string.IsNullOrWhiteSpace(token))throw new InvalidOperationException("请先用本单账号登录。");
+        using var request=new HttpRequestMessage(HttpMethod.Get,new Uri(portal,$"/api/isolated-rental/{shop}/{order:D}/witness-context"));
+        request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
+        using var response=await client.SendAsync(request,ct);
+        if(!response.IsSuccessStatusCode)throw new InvalidOperationException("当前账号或本单状态无法打开归还见证。");
+        return await response.Content.ReadFromJsonAsync(EShopJsonSerializerContext.Default.OrderWitnessContext,ct)
+            ??throw new InvalidOperationException("未找到本单归还见证。");
+    }
     public Task<ChatConversation[]> ChatsAsync(CancellationToken ct)=>SendAsync(HttpMethod.Get,"",null,EShopJsonSerializerContext.Default.ChatConversationArray,ct,ChatsRoot);
     public Task<Guid> OpenChatAsync(int shop,CancellationToken ct)=>SendAsync(HttpMethod.Post,$"/shops/{shop}",null,EShopJsonSerializerContext.Default.Guid,ct,ChatsRoot);
     public Task<ChatSnapshot> ChatAsync(Guid id,long? before,CancellationToken ct)=>SendAsync(HttpMethod.Get,$"/{id:D}"+(before.HasValue?$"?before={before}":""),null,EShopJsonSerializerContext.Default.ChatSnapshot,ct,ChatsRoot);

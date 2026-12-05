@@ -1,5 +1,6 @@
 @using eShop.Chat
 @inject WebStoreClient Store
+@inject NavigationManager Navigation
 
 <section class="workspace-panel" data-order-witness-panel data-order-scope="@WebOrderWitness.Json(Scope)">
     <h3>订单见证</h3>
@@ -10,17 +11,17 @@
             <option value="">请选择</option>
             @foreach(var contact in contacts)
             {
-                <option value="@contact.Id">@contact.Name</option>
+                <option value="@contact.Id" selected="@(contact.Id==proof?.ContactId)">@contact.Name</option>
             }
         </select>
     </label>
     <a data-witness-chat data-query="@WebOrderWitness.Link("",Scope)">打开私聊见证</a>
     <a data-witness-contract>打开合约见证</a>
-    <label>片段见证编号 <input name="@Field("Excerpt")" maxlength="36" data-witness-excerpt /></label>
-    <label>片段指纹 <input maxlength="64" data-witness-hash /></label>
+    <label>片段见证编号 <input name="@Field("Excerpt")" value="@proof?.ExcerptId" maxlength="36" data-witness-excerpt /></label>
+    <label>片段指纹 <input value="@proof?.ExcerptDigest" maxlength="64" data-witness-hash /></label>
     <textarea hidden aria-hidden="true" data-witness-template>@OrderWitnessDocument.Text(Scope,"{EXCERPT-ID}","{EXCERPT-HASH}",Terms)</textarea>
     <button type="button" class="workspace-button" data-witness-download>下载本单补充协议</button>
-    <label>合约见证编号 <input name="@Field("Contract")" maxlength="36" data-witness-contract-id /></label>
+    <label>合约见证编号 <input name="@Field("Contract")" value="@proof?.ContractId" maxlength="36" data-witness-contract-id /></label>
     <p data-witness-feedback role="status">@message</p>
 </section>
 <script src="/js/order-witness.js" defer></script>
@@ -30,6 +31,7 @@
     [Parameter,EditorRequired] public string Terms {get;set;}="";
     [Parameter] public string Prefix {get;set;}="";
     private ContactEntry[] contacts=[];
+    private OrderWitnessProof? proof;
     private string? message;
     private string Field(string name)=>Prefix+"Witness"+name;
 
@@ -37,6 +39,23 @@
     {
         try { contacts=(await Store.ContactsAsync()).Where(contact=>contact.State=="Accepted").ToArray(); }
         catch(Exception error) when(error is WebWorkspaceException or HttpRequestException)
-        { message="联系人暂不可用，请刷新订单后重试。"; }
+        { message="联系人暂不可用，请刷新订单后重试。";return; }
+        var query=Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
+        if(!query.ContainsKey("nativeVersion"))return;
+        try
+        {
+            if(Guid.TryParse(query.GetValueOrDefault("nativeVersion"),out var version)&&version==Scope.Version&&
+                Guid.TryParse(query.GetValueOrDefault("nativeContact"),out var contact)&&contacts.Any(row=>row.Id==contact)&&
+                Guid.TryParse(query.GetValueOrDefault("nativeExcerpt"),out var excerpt)&&Guid.TryParse(query.GetValueOrDefault("nativeContract"),out var contract))
+            {
+                var candidate=await Store.OrderWitnessAsync(contact,new(Scope,excerpt,contract));
+                if(candidate.Order==Scope&&candidate.ContractDigest==WitnessDocument.Digest([
+                    OrderWitnessDocument.Create(Scope,candidate.ExcerptId,candidate.ExcerptDigest,Terms)]))
+                    proof=candidate;
+            }
+            message=proof is null?"原生见证未能带入，请返回原订单核对当前版本。":"已带入本单双方确认的见证，请核对并继续办理。";
+        }
+        catch(Exception error) when(error is WebWorkspaceException or HttpRequestException)
+        { message="原生见证未能带入，请返回原订单核对当前版本。"; }
     }
 }

@@ -46,7 +46,12 @@ internal sealed class PrivateChatWindowsHandler() : ViewHandler<PrivateChatWindo
             // The virtual host and profile stay stable across application updates.
             var profile = Path.Combine(FileSystem.AppDataDirectory, "PrivateChatWebView");
             var assets = Path.Combine(AppContext.BaseDirectory, "privatechat");
-            var environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, profile, null);
+            CoreWebView2EnvironmentOptions? options=null;
+#if ESHOP_LISTING_ACCEPTANCE
+            if(int.TryParse(Environment.GetEnvironmentVariable("ESHOP_NATIVE_WITNESS_DEBUG_PORT"),out var port)&&port is >= 1024 and <= 65535)
+                options=new() {AdditionalBrowserArguments=$"--remote-debugging-port={port} --remote-debugging-address=127.0.0.1"};
+#endif
+            var environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, profile, options);
             if (_disconnected) return;
             await view.EnsureCoreWebView2Async(environment);
             if (_disconnected) return;

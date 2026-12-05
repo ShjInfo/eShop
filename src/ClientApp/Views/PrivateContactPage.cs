@@ -12,10 +12,11 @@ internal sealed class PrivateContactPage : ContentPage
 {
     private readonly PrivateContactView _chat;
 
-    public PrivateContactPage(ShopRegistrationService service, CustomerContext customers, CustomerContext.Scope scope, ContactEntry contact)
+    public PrivateContactPage(ShopRegistrationService service, CustomerContext customers, CustomerContext.Scope scope, ContactEntry contact,
+        OrderWitnessScope order = null)
     {
         Title = "私密聊天";
-        _chat = new PrivateContactView(service, customers, scope, contact, new Button { Text = "关闭" }, () => Navigation.PopModalAsync());
+        _chat = new PrivateContactView(service, customers, scope, contact, new Button { Text = "关闭" }, () => Navigation.PopModalAsync(),order:order);
         Content = _chat;
     }
 
@@ -48,11 +49,12 @@ internal sealed class PrivateContactView : ContentView
     [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, typeof(Bridge))]
     public PrivateContactView(ShopRegistrationService service, CustomerContext customers, CustomerContext.Scope scope,
         ContactEntry contact, Button close, Func<Task> closeChat, Guid? thread = null,
-        Action<string, DateTime> previewChanged = null, string consultationName = null, Action<bool> verificationChanged = null)
+        Action<string, DateTime> previewChanged = null, string consultationName = null, Action<bool> verificationChanged = null,
+        OrderWitnessScope order = null)
     {
         _customers = customers;
         _scope = scope;
-        var bridge = new Bridge(service, customers, scope, contact, _lifetime.Token, PrintReceipt, thread, consultationName,
+        var bridge = new Bridge(service, customers, scope, contact, _lifetime.Token, PrintReceipt, thread, consultationName,order,
             async (state, connection, preview, created, verified) => await MainThread.InvokeOnMainThreadAsync(() =>
             {
                 if (_closed || !customers.IsCurrent(scope)) return;
@@ -145,7 +147,7 @@ internal sealed class PrivateContactView : ContentView
     }
 
     private sealed class Bridge(ShopRegistrationService service,CustomerContext customers,CustomerContext.Scope scope,
-        ContactEntry contact,CancellationToken ct,Func<bool> printReceipt,Guid? thread,string consultationName,
+        ContactEntry contact,CancellationToken ct,Func<bool> printReceipt,Guid? thread,string consultationName,OrderWitnessScope order,
         Func<string, string, string, DateTime?, bool, Task> presentation)
     {
         private void CheckScope()
@@ -170,7 +172,8 @@ internal sealed class PrivateContactView : ContentView
 #endif
             if (body.Length > 64 * 1024) return "400";
             if (action == "consultation")
-                return "200\n" + new System.Text.Json.Nodes.JsonObject { ["name"] = consultationName }.ToJsonString();
+                return "200\n" + new System.Text.Json.Nodes.JsonObject { ["name"] = consultationName,
+                    ["order"] = OrderNode() }.ToJsonString();
             // Presentation stays inside this process; never forward local chat summaries to the service.
             if (action == "local-presentation")
             {
@@ -224,6 +227,12 @@ internal sealed class PrivateContactView : ContentView
                 return "400";
             try
             {
+                if(action=="excerpt-start"&&order is not null)
+                {
+                    var input=System.Text.Json.Nodes.JsonNode.Parse(body)?.AsObject() ?? throw new JsonException();
+                    input["order"]=OrderNode();
+                    body=input.ToJsonString();
+                }
                 var result = await service.PrivateOlmAsync(contact.Id,action,body,ct);
                 CheckScope();
                 return "200\n" + result;
@@ -232,6 +241,11 @@ internal sealed class PrivateContactView : ContentView
             catch (Exception error) when (error is IOException or HttpRequestException or JsonException)
             { return "503\n聊天连接暂不可用。"; }
         }
+
+        private System.Text.Json.Nodes.JsonObject? OrderNode()=>order is null?null:new()
+        {
+            ["purpose"]=order.Purpose,["shopId"]=order.ShopId,["orderId"]=order.OrderId.ToString("D"),["version"]=order.Version.ToString("D")
+        };
 
 #if WINDOWS || ANDROID
         private async Task<string> RunAttachmentActionAsync(string action,string body)

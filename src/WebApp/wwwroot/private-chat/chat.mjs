@@ -1,6 +1,6 @@
 import {openPrivateChat,OlmRemoteError} from "./session.mjs?v=9";
 import {mountDeliverySettings} from "./delivery-settings.mjs?v=2";
-import {mountExcerpt} from "./excerpt.mjs?v=8";
+import {mountExcerpt} from "./excerpt.mjs?v=9";
 import {forwardingOutboxes,mountForwarding} from "./forward.mjs?v=4";
 import {conversationEntries} from "./conversation-order.mjs";
 import {mountWindowsComposer} from "./windows-composer.mjs?v=16";
@@ -16,6 +16,7 @@ function mount(root) {
     const enhanced = root.dataset.readonly !== "true";
     root.classList.add("private-media-chat");
     let view, contactId, nativeRequest, busy = false, lastRows = "", focused = false, followOwnSend = false;
+    let orderWitness = root.dataset.orderWitness ? JSON.parse(root.dataset.orderWitness) : null;
     let lastPresentation = "";
     let composer, forwardManager;
     let initialPositioned = false, localReadKey, readThrough = 0, newMessagesBelow = false;
@@ -83,7 +84,7 @@ function mount(root) {
     }
     const excerpt = mountExcerpt(conversation,() => contactId,add,button,() => view,
         () => renderRows(view?.rows ?? []),abort.signal,native ? (action,input) => nativeRequest(action,input) : null,enhanced,
-        root.dataset.orderWitness ? JSON.parse(root.dataset.orderWitness) : null);
+        () => orderWitness);
     const witnessTools = conversation.querySelector(".chat-excerpt-tools");
     witnessTools.hidden = true;
     const form = add(conversation,"form","","private-chat-send");
@@ -350,6 +351,7 @@ function mount(root) {
                 };
                 nativeRequest = request;
                 const productContext=await request("consultation",{}).catch(()=>({}));
+                orderWitness=productContext.order ?? null;
                 if(productContext.name){root.dataset.consultation=productContext.name;consultation.textContent="咨询商品："+productContext.name;consultation.hidden=false;}
                 const legacy = await request("letters",{}).catch(failure => {
                     error.textContent = "历史信件暂不可读取。已配对设备仍可保存离线留言。";
