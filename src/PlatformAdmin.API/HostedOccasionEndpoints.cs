@@ -210,21 +210,22 @@ internal static class HostedOccasionEndpoints
         var sample=Group(routes,"/commerce/sample-services/{category}/{draftKey:guid}");
         var trials=Group(routes,"/commerce/listing-trials/{category}/{draftKey:guid}");
         trials.MapGet("",async(string category,Guid draftKey,Guid? quoteKey,HttpContext c,CancellationToken ct)=>
-            (HostedShopCommerce.IsPreparedFood(category) || category is "S19" or "S20" or "S21" or "S23" or "S24" or "S26" or "S27" or "S29"
+            (HostedShopCommerce.IsPreparedFood(category) || category is "S19" or "S20" or "S21" or "S23" or "S24" or "S26" or "S27" or "S29" or "S30" or "S31" or "S32"
                 || category=="S22" && c.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("LocalCommerce:DocumentServicesEnabled"))
                 && SampleAllowed(c,category,draftKey) && Person(c) is {} buyer
-                ?Results.Ok(await Shop(c).ReadListingTrialAsync(category,draftKey,quoteKey,buyer,HotDishSlot(c),ct)):Results.NotFound());
+                ?Results.Ok(await Shop(c).ReadListingTrialAsync(category,draftKey,quoteKey,buyer,category=="S32"?SamplePetSlot(c):HotDishSlot(c),ct)):Results.NotFound());
         trials.MapPost("/checkout",async(string category,Guid draftKey,int shopId,ListingTrialCheckout input,HttpContext c,
             ILogger<HostedShopCommerce> logger,CancellationToken ct)=>
         {
-            if(!(HostedShopCommerce.IsPreparedFood(category) || category=="S29") || !SampleAllowed(c,category,draftKey)) return Results.NotFound();
+            if(!(HostedShopCommerce.IsPreparedFood(category) || category is "S29" or "S32") || !SampleAllowed(c,category,draftKey)) return Results.NotFound();
             if(Person(c) is not {} buyer || Subject(c) is not {} subject) return Results.Forbid();
             var shop=Shop(c);
             var gateway=Gateway(c);
             var capacity=c.RequestServices.GetRequiredService<IConfiguration>().GetValue<int>("LocalCommerce:HotDishCapacity");
-            var order=category=="S29"
+            var order=category is "S29" or "S32"
                 ?await shop.CheckoutSampleServiceAsync(draftKey,category,buyer,subject,
-                    new(input.RequestId,input.ExpectedTotal,input.Quantity,input.ExpectedRevision,"本店洗护柜台"),Now(c),null,ct)
+                    new(input.RequestId,input.ExpectedTotal,input.Quantity,input.ExpectedRevision,category=="S32"?"本店宠物洗护柜台":"本店洗护柜台",input.ExpectedSlot),
+                    Now(c),category=="S32"?SamplePetSlot(c):null,ct)
                 :await shop.CheckoutHotDishAsync(category,draftKey,buyer,subject,input,Now(c),HotDishSlot(c),capacity,ct);
             return Results.Ok(await HostedCheckoutPayment.StartAsync(shop,shopId,order,gateway,logger,ct));
         });

@@ -30,6 +30,10 @@
             {
                 <p>本店柜台自取 · @pickup.ToOffset(TimeSpan.FromHours(8)).ToString("MM-dd HH:mm") 起</p>
             }
+            @if(item.AppointmentAt is { } appointment)
+            {
+                <p>预约到店 · @appointment.ToOffset(TimeSpan.FromHours(8)).ToString("MM-dd HH:mm")</p>
+            }
             <p class="trial-terms">@item.Terms</p>
             @if (order is { } placed)
             {
@@ -66,7 +70,8 @@
                     <input type="hidden" name="Input.Total" value="@Input.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
                     <input type="hidden" name="Input.Quantity" value="@Input.Quantity" />
                     <input type="hidden" name="Input.Confirmed" value="@Input.Confirmed.ToString()" />
-                    <button class="workspace-button primary" type="submit">@(item.QuoteKey.HasValue ? Input.Confirmed ? "按报价下单" : QuoteApprovalLabel : Category=="S29" ? "确认洗护下单" : "确认自取下单")</button>
+                    <input type="hidden" name="Input.ExpectedSlot" value="@Input.ExpectedSlot?.ToString("O")" />
+                    <button class="workspace-button primary" type="submit">@(item.QuoteKey.HasValue ? Input.Confirmed ? "按报价下单" : QuoteApprovalLabel : DirectCheckoutLabel)</button>
                 </EditForm>
             }
         }
@@ -84,8 +89,9 @@
     private ListingTrialOffer? offer;
     private StoreOrder? order;
     private string QuoteApprovalLabel => Category == "S21" ? "确认报价并授权照护" : "确认本单报价";
+    private string DirectCheckoutLabel => Category switch { "S29"=>"确认洗护下单","S32"=>"确认档期并下单",_=>"确认自取下单" };
     private string? message;
-    private string PriceUnit=>Category switch{"G08"=>"／盘","G09"=>"／套","G10"=>"／碗","G11"=>"／份","S29"=>"／件",_=>"本单报价"};
+    private string PriceUnit=>Category switch{"G08"=>"／盘","G09"=>"／套","G10"=>"／碗","G11"=>"／份","S29"=>"／件","S32"=>"／次基础洗护",_=>"本单报价"};
     private bool HasQuantity=>Category is "G08" or "S29";
     private string QuantityUnit=>Category=="S29"?"件":"盘";
     private int MaxQuantity=>Category=="S29"?offer?.MaxQuantity??1:20;
@@ -95,7 +101,7 @@
     protected override async Task OnInitializedAsync()
     {
         shop=Configuration.GetValue<int>("ServiceAgreementPreview:SampleServiceShopId");
-        if(!Environment.IsDevelopment() || shop<=0 || Category is not ("G08" or "G09" or "G10" or "G11" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27" or "S29"))
+        if(!Environment.IsDevelopment() || shop<=0 || Category is not ("G08" or "G09" or "G10" or "G11" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27" or "S29" or "S30" or "S31" or "S32"))
         {
             if(Http.HttpContext?.Response is { HasStarted:false } response) response.StatusCode=404;
             message="未开放隔离交易。";
@@ -105,7 +111,7 @@
         {
             offer=await Store.ListingTrialAsync(shop,Category,DraftKey,Quote);
             var quantity=HasQuantity?Math.Clamp(Quantity??1,1,MaxQuantity):1;
-            Input??=new(){Revision=offer.Revision,Total=offer.Total*quantity,Quantity=quantity};
+            Input??=new(){Revision=offer.Revision,Total=offer.Total*quantity,Quantity=quantity,ExpectedSlot=offer.AppointmentAt};
         }
         catch(WebWorkspaceException error){message=error.Message;}
         catch(HttpRequestException){message="暂无法读取隔离商品。";}
@@ -122,7 +128,7 @@
                 input.Confirmed=true;
             }
             else
-                order=await Store.CheckoutListingTrialAsync(shop,Category,DraftKey,offer.QuoteKey,new(input.RequestId,input.Revision,input.Total,input.Quantity));
+                order=await Store.CheckoutListingTrialAsync(shop,Category,DraftKey,offer.QuoteKey,new(input.RequestId,input.Revision,input.Total,input.Quantity,input.ExpectedSlot));
         }
         catch(WebWorkspaceException error){message=error.Message;}
         catch(HttpRequestException){message="暂无法提交订单。";}
@@ -134,6 +140,7 @@
         public long Revision { get; set; }
         public decimal Total { get; set; }
         public int Quantity { get; set; }=1;
+        public DateTimeOffset? ExpectedSlot { get; set; }
         public bool Confirmed { get; set; }
     }
 }

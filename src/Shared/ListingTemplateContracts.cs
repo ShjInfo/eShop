@@ -22,8 +22,8 @@ public sealed record ListingEditDraftSummary(Guid DraftKey,string TemplateCode,s
 public sealed record ListingEditDraftPage(ListingEditDraftSummary[] Items,int Page,bool HasMore);
 
 public sealed record ListingTrialOffer(Guid DraftKey,string Title,long Revision,decimal Total,string Terms,
-    DateTimeOffset? PickupAt,Guid? QuoteKey,int MaxQuantity=1);
-public sealed record ListingTrialCheckout(Guid RequestId,long ExpectedRevision,decimal ExpectedTotal,int Quantity=1);
+    DateTimeOffset? PickupAt,Guid? QuoteKey,int MaxQuantity=1,DateTimeOffset? AppointmentAt=null);
+public sealed record ListingTrialCheckout(Guid RequestId,long ExpectedRevision,decimal ExpectedTotal,int Quantity=1,DateTimeOffset? ExpectedSlot=null);
 public sealed record ListingTrialOrder(Guid RequestId,decimal Total);
 
 public sealed record ListingGalleryImage(Guid ImageKey,bool IsPrimary,int DisplayOrder);

@@ -75,7 +75,7 @@ public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string O
 
 public static class OrderAfterSale
 {
-    public static bool Supports(string? category) => category is "G08" or "G09" or "G10" or "G11" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27" or "S28" or "S29";
+    public static bool Supports(string? category) => category is "G08" or "G09" or "G10" or "G11" or "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27" or "S28" or "S29" or "S30" or "S31" or "S32";
     public static string RolePath(OrderAfterSaleRole role) => role.ToString().ToLowerInvariant();
 
     private static string OrderPath(int shop, Guid order, OrderAfterSaleRole role) => role switch

@@ -193,6 +193,7 @@ internal static class NativeListingAcceptance
             var counterHandoff=noodle||dumpling;
             var cleaning=code=="S19";
             var laundry=code=="S29";
+            var deliveryService=code is "S30" or "S31" or "S32";
             var fixedInspection=code=="S28";
             var squareMeters=cleaning && caseData["unit"]!.GetValue<string>()=="平方米";
             var perUnit=cleaning && caseData["unit"]!.GetValue<string>()=="台";
@@ -201,9 +202,9 @@ internal static class NativeListingAcceptance
             var inspection=code=="S23";
             var garden=code=="S24";
             var maintenance=code=="S26";
-            var showLines=garden||maintenance||transcript||cleaning||foodPickup||laundry;
+            var showLines=garden||maintenance||transcript||cleaning||foodPickup||laundry||deliveryService;
             var timedReview=care||document||inspection||showLines||counterHandoff||fixedInspection;
-            var refund=code switch { "G08"=>18m,"G09"=>4m,"G10"=>26m,"G11"=>shortDumplings?5.05m:19.99m,"S19" or "S29"=>caseData["amount"]!.GetValue<decimal>(),"S20"=>100m,"S21"=>45m,"S22"=>25m,"S23" or "S28"=>60m,"S24"=>200.01m,"S26"=>90m,_=>160.02m };
+            var refund=code switch { "G08"=>18m,"G09"=>4m,"G10"=>26m,"G11"=>shortDumplings?5.05m:19.99m,"S19" or "S29" or "S30" or "S31" or "S32"=>caseData["amount"]!.GetValue<decimal>(),"S20"=>100m,"S21"=>45m,"S22"=>25m,"S23" or "S28"=>60m,"S24"=>200.01m,"S26"=>90m,_=>160.02m };
             using var reviewer = new HttpClient(new FixtureTransport(endpoint, caseData["reviewerToken"]!.GetValue<string>(),
                 fulfillment:true)) { BaseAddress = endpoint };
             using var merchantAccess = new HttpClient(new FixtureTransport(endpoint, workerToken, fulfillment:true)) { BaseAddress=endpoint };
@@ -256,7 +257,7 @@ internal static class NativeListingAcceptance
                     var share=visit["share"]!.GetValue<decimal>();
                     var accepted=visit["accepted"]!.GetValue<bool>();
                     var label=Elements(customer).OfType<Label>().Single(item=>item.AutomationId==$"after-sale-visit-{key:D}");
-                    if(!label.Text.Contains($"¥{share:F2}") || !label.Text.Contains(accepted?"已验收":"未履约"))
+                    if(!label.Text.Contains($"¥{share:F2}") || !(label.Text.Contains(accepted?"已验收":"未履约") || code=="S31" && accepted && label.Text.Contains("部分已验收")))
                         throw new InvalidOperationException("售后页的原成交分摊或验收状态有误。");
                     if(transcript && !label.Text.Contains($"{visit["minutes"]!.GetValue<int>()} 分钟"))
                         throw new InvalidOperationException("售后页转写批次没有显示成交时长。");
@@ -307,7 +308,10 @@ internal static class NativeListingAcceptance
                     "S22"=>"第一批转写已经验收，第二批两分钟未交付。",
                     "S23"=>"入口灯箱已验收，收银展示架漏检。",
                     "S24"=>"只完成并验收第 1、3 次养护，申请退回第 2、4 次。",
-                    "S28"=>"仅付上门检测费，未收到约定报告，申请退款。",
+                    "S30"=>"菜单初稿已验收，未收到源文件和商用授权。",
+                "S31"=>"第二批只签收 12 份，少送两份。",
+                "S32"=>"已到店交接，基础洗护未实施。",
+                "S28"=>"仅付上门检测费，未收到约定报告，申请退款。",
                     "S29"=>"白衬衫已领回，蓝衬衫未交还，请按本件及已付加项处理。",
                     "S26"=>"月度首检已验收，第二次未巡检，申请退回该次基础费。",
                     _=>"寄养两天已接回，请核对未使用两天的款项。" };
@@ -340,6 +344,9 @@ internal static class NativeListingAcceptance
                 "S22"=>"客户确认首批第 2 版，第二批没有收到书面转写。",
                 "S23"=>"已核对入口灯箱照片和报告，收银展示架没有巡检记录。",
                 "S24"=>"第 1、3 次已经验收，第 2、4 次均未到访。",
+                "S30"=>"初稿版本 v1 已验收，源文件与商用授权都未收到。",
+                "S31"=>"第一批 16 份、第二批 12 份，已按实收签收。",
+                "S32"=>"接宠原状已确认，未验收洗护，除结报价已拒绝。",
                 "S28"=>"师傅已到场，但客户未收到检测报告。",
                 "S29"=>"核对两件收衣吊牌，白衬衫已验收，蓝衬衫未领回。",
                 "S26"=>"首检及维修已验收，第二次没有收到巡检报告。",
@@ -379,6 +386,9 @@ internal static class NativeListingAcceptance
                 "S22"=>"商家核对版本记录，第二批尚未提交。",
                 "S23"=>"入口灯箱已巡检并验收，收银展示架未上传报告和点位照片。",
                 "S24"=>"核对档期及作业记录，第 2、4 次没有到访或报告。",
+                "S30"=>"核对交付记录，初稿已送审，源文件与商用授权尚未交付。",
+                "S31"=>"按分批签收记录，第二批少送两份。",
+                "S32"=>"商家确认仅交接宠物，未洗护，也未收取加项。",
                 "S28"=>"商家确认没有交付约定检测报告，维修加项未付款、未施工。",
                 "S29"=>"按两件原吊牌核对，蓝衬衫尚无交还记录。",
                 "S26"=>"核对签到和作业记录，第二次未巡检，维修加项已另单支付。",
@@ -407,6 +417,9 @@ internal static class NativeListingAcceptance
                 "S24"=>"保留已验收的第 1、3 次，未履约的第 2、4 次按原成交分摊退回 200.01 元。",
                 "S28"=>"本单未交付检测报告，按检测费原付款退回 60 元。",
                 "S29"=>"核对两件收衣原状、吊牌和交还凭据，蓝衬衫及对应未履约加项按原付款退款。",
+                "S30"=>"核对初稿及验收记录，缺源文件和商用授权原路退款 120 元。",
+                "S31"=>"按第二批实收 12 份，缺少两份原路退款 48 元。",
+                "S32"=>"小型犬已交接，未实施基础洗护，原路退款 68 元。",
                 "S26"=>"核对首检报告及客户验收，漏检的一次按原成交分摊退回基础费 90 元。",
                 _=>"核对接管与归还照片和两天照护记录，原路退还未使用两天的款项。" };
             var uncheckedCommand=OrderAfterSale.Command(1,normal,OrderAfterSaleRole.Reviewer,OrderAfterSaleAction.Resolve,advice,Guid.Empty,retain:retain,category:code);
@@ -460,7 +473,7 @@ internal static class NativeListingAcceptance
                 }
                 else await PressAsync(review,"after-sale-refresh");
                 var line=caseData["line"]?.GetValue<Guid>()??Guid.Empty;
-                var expectedRetained=garden||cleaning||foodPickup||laundry ? caseData["retained"]!.AsArray().Select(value=>value!.GetValue<Guid>()).ToArray()
+                var expectedRetained=garden||cleaning||foodPickup||laundry||deliveryService ? caseData["retained"]!.AsArray().Select(value=>value!.GetValue<Guid>()).ToArray()
                     : document ? Array.Empty<Guid>() : new[]{line};
                 if(review.Current is not {CanResolve:true} || review.Current.RequiresPhotoReview!=inspection ||
                     review.Current.Photos.Length!=(inspection?1:0) ||
@@ -634,7 +647,7 @@ internal static class NativeListingAcceptance
 
             void AssertFrozen(OrderAfterSalePage page)
             {
-                var paid=code switch { "G08"=>36m,"G09"=>30m,"G10"=>26m,"G11"=>19.99m,"S19" or "S29"=>caseData["total"]!.GetValue<decimal>(),"S20"=>100m,"S21"=>90m,"S22"=>37.50m,"S23"=>120m,"S28"=>60m,"S24"=>399.99m,"S26"=>180m,_=>320.04m };
+                var paid=code switch { "G08"=>36m,"G09"=>30m,"G10"=>26m,"G11"=>19.99m,"S19" or "S29" or "S30" or "S31" or "S32"=>caseData["total"]!.GetValue<decimal>(),"S20"=>100m,"S21"=>90m,"S22"=>37.50m,"S23"=>120m,"S28"=>60m,"S24"=>399.99m,"S26"=>180m,_=>320.04m };
                 if (page.Current is not { RefundedAt:null } current || current.Paid!=paid || current.Frozen!=refund ||
                     !Elements(page).OfType<Label>().Single(item=>item.AutomationId=="after-sale-funds").Text.Contains($"冻结金额 ¥{refund:F2}"))
                     throw new InvalidOperationException("复核前冻结金额显示错误。");
@@ -1144,7 +1157,7 @@ internal static class NativeListingAcceptance
         var action=new Button{Text="查看商品详情"};
         var quantityUnit=code=="S29"?"件":"盘";
         var dishQuantity=code is "G08" or "S29"?new Stepper{Minimum=1,Maximum=code=="S29"?offer.MaxQuantity:20,Value=1,HorizontalOptions=LayoutOptions.Start}:null;
-        var unit=code switch{"G08"=>"／盘","G09"=>"／套","G10"=>"／碗","G11"=>"／份","S29"=>"／件","S28"=>"／次检测",_=>" · 本单报价"};
+        var unit=code switch{"S32"=>"／次基础洗护","G08"=>"／盘","G09"=>"／套","G10"=>"／碗","G11"=>"／份","S29"=>"／件","S28"=>"／次检测",_=>" · 本单报价"};
         var price=BusinessPageTypography.Body($"¥{offer.Total:F2}{unit}");
         var detail=false;
         var approved=false;
@@ -1168,6 +1181,8 @@ internal static class NativeListingAcceptance
                     panel.Children.Insert(3,BusinessPageTypography.Body(offer.Terms));
                     if(offer.PickupAt is {} pickup)
                         panel.Children.Insert(4,BusinessPageTypography.Body($"本店自取 · {pickup.ToOffset(TimeSpan.FromHours(8)):MM-dd HH:mm}"));
+                    if(offer.AppointmentAt is {} appointment)
+                        panel.Children.Insert(4,BusinessPageTypography.Body($"预约到店 · {appointment.ToOffset(TimeSpan.FromHours(8)):MM-dd HH:mm}"));
                     if(dishQuantity is not null)
                     {
                         var summary=BusinessPageTypography.Body($"购买 1 {quantityUnit} · 合计 ¥{offer.Total:F2}");
@@ -1175,7 +1190,7 @@ internal static class NativeListingAcceptance
                         panel.Children.Insert(panel.Children.Count-1,summary);
                         panel.Children.Insert(panel.Children.Count-1,dishQuantity);
                     }
-                    action.Text=quotePath is null?(code=="S29"?"确认洗护下单":fixedInspection?"仅下单上门检测":"确认自取下单"):code=="S21"?"确认报价并授权照护":"确认本单报价";
+                    action.Text=quotePath is null?(code=="S29"?"确认洗护下单":code=="S32"?"确认档期并下单":fixedInspection?"仅下单上门检测":"确认自取下单"):code=="S21"?"确认报价并授权照护":"确认本单报价";
                     return;
                 }
                 action.IsEnabled=false;
@@ -1189,7 +1204,7 @@ internal static class NativeListingAcceptance
                     return;
                 }
                 var selectedQuantity=(int)(dishQuantity?.Value??1);
-                var command=new ListingTrialCheckout(Guid.NewGuid(),offer.Revision,offer.Total*selectedQuantity,selectedQuantity);
+                var command=new ListingTrialCheckout(Guid.NewGuid(),offer.Revision,offer.Total*selectedQuantity,selectedQuantity,offer.AppointmentAt);
                 using var checkout=fixedInspection
                     ?await customer.PostAsJsonAsync(offerPath+"/checkout",new{command.RequestId,command.ExpectedRevision,command.ExpectedTotal,
                         address="隔离测试地址，城北片区 10 号"})

@@ -24,6 +24,8 @@ async function run() {
         const entry = new URL(`/demo/listing-trial/${trial.code}/${trial.draftKey}`,web);
         if(trial.quote) entry.searchParams.set('quote',trial.quote);
         await page.goto(entry.href);
+        const warning=await page.getByRole("alert").allTextContents();
+        assert.equal(warning.length,0,`${entry.pathname}${entry.search}: ${warning.join(" / ")}`);
         assert.equal(await digest(page,'.trial-card img'),saved);
         await page.screenshot({path:path.join(output,'02-square-card.png'),fullPage:true});
         await page.getByRole('link',{name:/查看商品详情/}).click();
@@ -77,7 +79,7 @@ async function run() {
         }
         await page.screenshot({path:path.join(output,'03-detail.png'),fullPage:true});
         if(trial.quote) await page.getByRole('button',{name:trial.code==='S21'?'确认报价并授权照护':'确认本单报价',exact:true}).click();
-        await page.getByRole('button',{name:trial.quote?'按报价下单':trial.code==='S29'?'确认洗护下单':'确认自取下单',exact:true}).click();
+        await page.getByRole('button',{name:trial.quote?'按报价下单':trial.code==='S29'?'确认洗护下单':trial.code==='S32'?'确认档期并下单':'确认自取下单',exact:true}).click();
         const orderKey=await page.locator('#trial-order').innerText({timeout:12000});
         assert.match(orderKey,/^[0-9a-f-]{36}$/);
         await page.getByRole('link',{name:'打开模拟收银台'}).waitFor();

@@ -33,9 +33,15 @@ public sealed partial class HostedShopCommerce
             var laundryTerms=$"{draft.Fields["scope"]}\n收衣：{draft.Fields["handover"]}\n交还验收：{draft.Fields["delivery"]}";
             return new(draftKey,offer.Title,offer.Revision,offer.Price,laundryTerms,null,null,offer.MaxUnits);
         }
+        if(category=="S32" && quoteKey is null && pickup is {} slot)
+        {
+            var offer=SampleOffer(draft,category,slot);
+            var careTerms=$"规格与项目：{draft.Fields["scope"]}\n交接原状：{draft.Fields["handover"]}\n交还验收：{draft.Fields["acceptance"]}\n加项须经客户另行确认并付款，拒绝的加项不得实施或收费。";
+            return new(draftKey,offer.Title,offer.Revision,offer.Price,careTerms,null,null,AppointmentAt:slot);
+        }
         if(category=="S22" && quoteKey is {} documentQuote)
             return await ReadTranscriptListingOfferAsync(db,tx,draftKey,draft.Title,documentQuote,buyer,ct);
-        if(category is not ("S19" or "S20" or "S21" or "S23" or "S24" or "S26" or "S27") || quoteKey is not {} key || !await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
+        if(category is not ("S19" or "S20" or "S21" or "S23" or "S24" or "S26" or "S27" or "S30" or "S31") || quoteKey is not {} key || !await db.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS(SELECT 1 FROM dbo.OccasionQuote WHERE QuoteKey=@key AND DraftKey=@draftKey AND Category=@category AND Buyer=@buyer
                 AND ParentItemId IS NULL)
             """,new{key,draftKey,category,buyer},tx,cancellationToken:ct))) throw OccasionMissing();

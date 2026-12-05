@@ -40,6 +40,7 @@ public sealed partial class HostedShopCommerce
         if (funds.IsSupplement) throw OccasionMissing();
         var cleaning=order.Category=="S19";
         var laundry=order.Category=="S29";
+        var handoffService=order.Category is "S30" or "S31" or "S32";
         var cleaningSupplementPaid=0m;
         var laundrySupplementPaid=0m;
         var laundrySupplementFrozen=0m;
@@ -86,7 +87,7 @@ public sealed partial class HostedShopCommerce
         var scheduledVisits=garden || order.Category=="S26";
         AfterSaleFoodHandoff? foodHandoff=null;
         var verifiedFoodDispute=false;
-        if (role == OrderAfterSaleRole.Reviewer || scheduledVisits || cleaning || laundry || pickup)
+        if (role == OrderAfterSaleRole.Reviewer || scheduledVisits || cleaning || laundry || pickup || handoffService)
         {
             if (inspection) photos.AddRange(await ReadInspectionReviewPhotosAsync(db,tx,order.Id,ct));
             var posted = boarding ? await ReadPostedBoardingItemsAsync(db, tx, order.Id, ct) : [];
@@ -133,10 +134,11 @@ public sealed partial class HostedShopCommerce
                 allocations[line.OrderItemId], line.AcceptedAt.HasValue,
                 line.ProofKey.HasValue && delegationReceipt != false && (!boarding || custody?.ReturnOfferedAt is { } returnedAt && line.EndsAt <= returnedAt),
                 boarding ? posted.Contains(line.OrderItemId) : line.AcceptedAt.HasValue,
-                inspection || scheduledVisits || cleaning || laundry || pickup ? line.AcceptedAt : null,
-                inspection || scheduledVisits || cleaning || laundry || pickup ? line.ProofKey : null,
+                inspection || scheduledVisits || cleaning || laundry || pickup || handoffService ? line.AcceptedAt : null,
+                inspection || scheduledVisits || cleaning || laundry || pickup || handoffService ? line.ProofKey : null,
                 scheduledVisits ? line.StartsAt : null,Measurement:cleaning ? CleaningMeasurement(line) :
-                    dumpling && line.Kind is ("DumplingPieces" or "DumplingTail") ? new(line.Units,line.UnitsDelivered??0,"个") : null,
+                    dumpling && line.Kind is ("DumplingPieces" or "DumplingTail") ? new(line.Units,line.UnitsDelivered??0,"个") :
+                    order.Category=="S31" ? new(line.Units,line.UnitsDelivered??0,"份") : null,
                 IsPickup:pickup,LaundryHandoff:laundryHandoffs?.GetValueOrDefault(line.OrderItemId))).ToArray();
             if (scheduledVisits)
             {

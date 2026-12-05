@@ -268,7 +268,7 @@ public sealed partial class HostedShopCommerce(string connectionString, bool cas
                 EXISTS(SELECT 1 FROM dbo.OccasionOrder b JOIN dbo.OccasionQuote q ON q.QuoteKey=b.QuoteKey
                     WHERE b.OrderId=o.Id AND q.ParentItemId IS NOT NULL) AS IsOccasionSupplement,
                 COALESCE((SELECT q.Category FROM dbo.OccasionOrder b JOIN dbo.OccasionQuote q ON q.QuoteKey=b.QuoteKey
-                 WHERE b.OrderId=o.Id AND q.Category IN ('G08','G09','G10','G11','S19','S20','S21','S23','S24','S26','S27','S29')),
+                 WHERE b.OrderId=o.Id AND q.Category IN ('G08','G09','G10','G11','S19','S20','S21','S23','S24','S26','S27','S29','S30','S31','S32')),
                 (SELECT d.Category FROM dbo.DocumentServiceOrder b JOIN dbo.DocumentServiceQuote q ON q.QuoteKey=b.QuoteKey
                  JOIN dbo.DocumentServiceRequest d ON d.RequestKey=q.RequestKey WHERE b.OrderId=o.Id AND d.Category='S22'),
                 (SELECT 'S28' FROM dbo.RepairOrder b JOIN dbo.RepairQuote q ON q.QuoteId=b.QuoteId

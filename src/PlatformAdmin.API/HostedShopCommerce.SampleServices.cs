@@ -26,7 +26,7 @@ public sealed partial class HostedShopCommerce
 {
     internal static bool IsSampleService(string category)=>IsPreparedFood(category) || category is "S19" or "S20" or "S21" or "S22" or "S23" or "S24" or "S26" or "S27" or "S29" or "S30" or "S31" or "S32";
     private static bool DirectSample(string category)=>category is "S29" or "S32";
-    private static bool SettlesSampleLines(string category)=>category is "S21" or "S23" or "S24" or "S27" || AllowsSampleSupplement(category);
+    private static bool SettlesSampleLines(string category)=>category is "S21" or "S23" or "S24" or "S27" or "S30" or "S31" || AllowsSampleSupplement(category);
     private static bool AllowsSampleSupplement(string category)=>category is "S19" or "S20" or "S26" || DirectSample(category);
     private static bool IsOccasionSupplementLine(string kind)=>kind is "Supplement" or "MaintenanceLabor" or "MaintenancePart";
 

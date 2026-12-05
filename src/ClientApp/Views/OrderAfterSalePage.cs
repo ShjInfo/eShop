@@ -148,13 +148,13 @@ public sealed class OrderAfterSalePage : ContentPage
             }
         }
         if (role==OrderAfterSaleRole.Reviewer) AddReview(view);
-        else if (view.Category is "G08" or "G09" or "G11" or "S19" or "S22" or "S24" or "S26" or "S29")
+        else if (view.Category is "G08" or "G09" or "G11" or "S19" or "S22" or "S24" or "S26" or "S29" or "S30" or "S31" or "S32")
         {
             panel.Add(BusinessPageTypography.Section(view.Category switch
             {
                 "G08"=>"逐盘自取与成交分摊", "G09"=>"套餐各项自取与成交分摊", "G11"=>"逐件自取与成交分摊",
                 "S19"=>"清洗计量与成交分摊", "S22"=>"分批转写与成交分摊",
-                "S26"=>"巡检记录与基础费分摊", "S29"=>"逐件收衣、交还与成交分摊", _=>"四次养护与成交分摊"
+                "S26"=>"巡检记录与基础费分摊", "S29"=>"逐件收衣、交还与成交分摊", "S30"=>"设计交付与成交分摊", "S31"=>"分批签收与成交分摊", "S32"=>"洗护交接与验收", _=>"四次养护与成交分摊"
             }));
             foreach (var line in view.Lines)
             {
