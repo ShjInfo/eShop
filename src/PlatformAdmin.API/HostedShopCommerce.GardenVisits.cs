@@ -26,7 +26,7 @@ public sealed partial class HostedShopCommerce
     {
         const int visits=4;
         const string allocation="按次均摊到分，尾差计入原第四次";
-        const string cancellation="到期未用按成交分摊原路退款";
+        const string cancellation="到期未用按成交分摊原路退款。有效期内可协商提前解约，双方确认后释放尚未开始的档期并按成交分摊原路退款；已验收部分照常结算。";
         var minutes=SampleCount(draft,"minutes");
         var total=SamplePrice(draft,"package_fee");
         var ordinaryShare=decimal.Truncate(total*100/visits)/100;

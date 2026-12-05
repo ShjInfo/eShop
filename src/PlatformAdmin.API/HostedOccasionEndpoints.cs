@@ -29,6 +29,12 @@ internal static class HostedOccasionEndpoints
         seller.MapPost("/orders/{orderKey:guid}/lines/{lineKey:guid}/substitute",
             async(Guid orderKey,Guid lineKey,OccasionSubstitutionInput input,HttpContext c,CancellationToken ct)=>
                 Person(c) is {} actor?Results.Ok(await Shop(c).ProposeOccasionSubstituteAsync(orderKey,lineKey,actor,input,Now(c),ct)):Results.Forbid());
+        seller.MapPost("/orders/{orderKey:guid}/garden-terminations",
+            async(Guid orderKey,GardenTerminationProposal input,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} owner?Results.Ok(await Shop(c).ProposeGardenTerminationAsync(orderKey,owner,input,Now(c),ct)):Results.Forbid());
+        seller.MapGet("/orders/{orderKey:guid}/garden-terminations/{agreementKey:guid}",
+            async(Guid orderKey,Guid agreementKey,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} owner?Results.Ok(await Shop(c).ReadGardenTerminationAsync(orderKey,agreementKey,owner,true,ct)):Results.Forbid());
         seller.MapPost("/orders/{orderKey:guid}/lines/{lineKey:guid}/garden-reschedule",
             async(Guid orderKey,Guid lineKey,GardenRescheduleInput input,HttpContext c,CancellationToken ct)=>
                 Person(c) is {} actor?Results.Ok(await Shop(c).ProposeGardenRescheduleAsync(orderKey,lineKey,actor,input,Now(c),ct)):Results.Forbid());
@@ -144,6 +150,12 @@ internal static class HostedOccasionEndpoints
             Person(c) is {} buyer?Results.Ok(await Shop(c).ReadOccasionSubstituteAsync(orderKey,changeKey,buyer,ct)):Results.Forbid());
         orders.MapPost("/changes/{changeKey:guid}",async(Guid orderKey,Guid changeKey,OccasionSubstitutionDecision input,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).DecideOccasionSubstituteAsync(orderKey,changeKey,buyer,input,Now(c),ct)):Results.Forbid());
+        orders.MapGet("/garden-terminations/{agreementKey:guid}",
+            async(Guid orderKey,Guid agreementKey,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} buyer?Results.Ok(await Shop(c).ReadGardenTerminationAsync(orderKey,agreementKey,buyer,false,ct)):Results.Forbid());
+        orders.MapPost("/garden-terminations/{agreementKey:guid}",
+            async(Guid orderKey,Guid agreementKey,GardenTerminationDecision input,HttpContext c,CancellationToken ct)=>
+                Person(c) is {} buyer?Results.Ok(await Shop(c).DecideGardenTerminationAsync(orderKey,agreementKey,buyer,input,Now(c),Gateway(c),ct)):Results.Forbid());
         orders.MapGet("/garden-reschedules/{changeKey:guid}",async(Guid orderKey,Guid changeKey,HttpContext c,CancellationToken ct)=>
             Person(c) is {} buyer?Results.Ok(await Shop(c).ReadGardenRescheduleAsync(orderKey,changeKey,buyer,ct)):Results.Forbid());
         orders.MapPost("/garden-reschedules/{changeKey:guid}",async(Guid orderKey,Guid changeKey,GardenRescheduleDecision input,HttpContext c,CancellationToken ct)=>

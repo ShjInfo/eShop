@@ -79,7 +79,7 @@ public sealed partial class ShopOperationsRouteTests
     private Task VerifyTradeAsync(string scenario,int unitsPerPackage,bool applianceRepair=false,bool repairBrowser=false,
         bool housingBrowser=false,bool inspectionBrowser=false,bool sampleRefundSupplement=false,string? cleaningUnit=null,bool listingTrial=false,
         bool shortPickup=false,bool wrongHandoff=false,bool gardenDispute=false,bool fulfillmentUi=false,bool boardingNativePhotos=false,
-        bool afterSaleScreens=false,bool transcriptSpecialty=false) => WithShopsAsync(async fixture =>
+        bool afterSaleScreens=false,bool transcriptSpecialty=false,bool gardenTermination=false) => WithShopsAsync(async fixture =>
     {
         var unique = scenario is "G02" or "G03";
         var hotDish = scenario == "G08";
@@ -164,7 +164,7 @@ public sealed partial class ShopOperationsRouteTests
                 else if(scenario=="S21") await VerifyCareVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,fulfillmentClockKey,afterSaleScreens);
                 else if(scenario=="S22") await VerifyDocumentServiceOrdersAsync(scenario,api,db,settings,gateway,random,serviceClock!,PayAsync,WaitAsync,actors,fulfillmentClockKey);
                 else if(scenario=="S23") await VerifyStoreInspectionAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial);
-                else if(scenario=="S24") await VerifyGardenVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,gardenDispute,fulfillmentClockKey);
+                else if(scenario=="S24") await VerifyGardenVisitsAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,gardenDispute,fulfillmentClockKey,gardenTermination);
                 else if(scenario=="S26") await VerifyMonthlyMaintenanceAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,fulfillmentClockKey);
                 else if(scenario=="S27") await VerifyBoardingAsync(api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,listingTrial,fulfillmentClockKey,boardingNativePhotos,afterSaleScreens);
                 else if(listingTrial) await VerifyListingTrialAsync(scenario,api,db,gateway,actors,settings,serviceClock!,PayAsync,WaitAsync,shortPickup,wrongHandoff,cleaningUnit,fulfillmentClockKey);

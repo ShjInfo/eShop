@@ -201,7 +201,7 @@ public sealed partial class HostedShopCommerce
                 JOIN dbo.OccasionQuoteLine l ON l.LineKey=a.LineKey
                 WHERE a.CurrentWorker=@worker AND (@excludedOccasionLine::bigint IS NULL OR a.OrderItemId<>@excludedOccasionLine)
                 AND l.Kind NOT IN ('Garment','Design','MealBatch','Supplement','MaintenanceLabor','MaintenancePart','HotDish','RiceMeal','RiceMain','RiceStaple','RiceSide','NoodleBowl','DumplingPortion','DumplingPieces','DumplingTail')
-                AND a.StartsAt<@end AND a.EndsAt>@start
+                AND a.StartsAt<@end AND a.EndsAt>@start AND a.GardenReleasedAt IS NULL
                 AND o.OrderStatus IN (1,2,6)
                 AND (l.Kind NOT IN ('PetCare','CleaningTask','DelegationReceipt','HomeCareVisit','InspectionPoint','GardenVisit','MaintenanceVisit','BoardingDay') OR o.OrderStatus<>1 OR o.StockPaymentDeadline>clock_timestamp())
                 AND NOT (l.Kind='BoardingDay' AND EXISTS(SELECT 1 FROM dbo.OccasionBoardingCustody c
