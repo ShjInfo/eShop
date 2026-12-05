@@ -12,6 +12,14 @@
 
 首轮 G01 后续隔离回归的纳入、排除及验收范围见[隔离验证任务书](WK-20261206-04-retention-isolated-rehearsal.md)。
 
+### G01 原生端隔离回归（WK-20261206-05）
+
+- [x] 缺货拦截。Windows、Android 模拟器均通过，全部缺货时不能加购，混合清单仅加购有货项。
+- [x] 复购前重新确认。两端均拦截旧价格，顾客按新价再次确认后才加购一次。
+- [x] 账号隔离。两端换号后均清除旧清单，旧页重新核对无复购读写请求。
+
+2026-12-06 两端使用独立 G01 合成样单及进程内测试接口。正式环境核对仍待补凭据。[逐项验收与截图](WK-20261206-04-retention-isolated-rehearsal.md#原生端补验wk-20261206-05) · [Windows 回执](../../artifacts/acceptance/WK-20261206-05/windows/repeat-purchase-passed.txt) · [Android 回执](../../artifacts/acceptance/WK-20261206-05/android-emulator/repeat-purchase-passed.txt)
+
 ## 正式试点名单
 
 ### 本机已核实

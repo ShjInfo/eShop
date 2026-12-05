@@ -18,6 +18,22 @@
 - WebApp 2 项通过。合成纸巾样单覆盖事项处理进度、站内可自提提醒、只读预览、下架商品过滤、确认后合并、明确提交第二单及换号隔离。
 - 本机证据保存在 `artifacts/wk-20261206-04-retention-rehearsal`。平台回执为 `wk04-platform.trx`，WebApp 回执为 `wk04-web.trx`。WK19 仅核对既有预发布环境标识，本轮回归在独立测试宿主执行。
 
+### 原生端补验（WK-20261206-05）
+
+2026-12-06（北京时间），Windows 和 Android 各用一笔独立 G01 样单，三项均通过。两端以主仓 Debug 隔离包运行实际 MAUI 订单、复购和购物车页面，账号、店铺、订单、价格和库存由进程内测试接口提供。Android 使用独立的 API 36 x86_64 模拟器和专用应用包。库存及确认结果以页面断言和测试接口请求计数共同核对。
+
+| 验收项 | Windows | Android x86_64 模拟器 |
+| --- | --- | --- |
+| 缺货拦截 | 通过 | 通过 |
+| 复购前重新确认 | 通过 | 通过 |
+| 账号隔离 | 通过 | 通过 |
+
+- 全部缺货时加购入口隐藏且禁用。混合清单仅将有货的常规装加入本店购物车。两端分别留存[Windows 全部缺货截图](../../artifacts/acceptance/WK-20261206-05/windows/03-all-sold-out.png)及[Android 全部缺货截图](../../artifacts/acceptance/WK-20261206-05/android-emulator/03-all-sold-out.png)。
+- 预览后单价从 ¥15 涨至 ¥16，首次确认被拦截，重新核对未加购。再次确认后购物车仅有一提 ¥16 的常规装。两端各记录两次确认请求、一次加购、零次下单。[Windows 重确认](../../artifacts/acceptance/WK-20261206-05/windows/04-reconfirmation-required.png) · [Windows 购物车](../../artifacts/acceptance/WK-20261206-05/windows/05-cart.png) · [Android 重确认](../../artifacts/acceptance/WK-20261206-05/android-emulator/04-reconfirmation-required.png) · [Android 购物车](../../artifacts/acceptance/WK-20261206-05/android-emulator/05-cart.png)
+- 换号后清除旧清单及加购入口，在旧页点击重新核对未发出复购读写请求。[Windows 换号](../../artifacts/acceptance/WK-20261206-05/windows/06-account-switch.png) · [Android 换号](../../artifacts/acceptance/WK-20261206-05/android-emulator/06-account-switch.png)
+
+本机凭据包括两端各六张截图、通过回执、构建日志和运行实例记录。Android 首次在既有模拟器启动未产出回执，最终凭据来自独立模拟器重新安装后的完整运行。[Windows 通过回执](../../artifacts/acceptance/WK-20261206-05/windows/repeat-purchase-passed.txt) · [Windows 构建](../../artifacts/acceptance/WK-20261206-05/windows-build.log) · [Android 通过回执](../../artifacts/acceptance/WK-20261206-05/android-emulator/repeat-purchase-passed.txt) · [Android 构建](../../artifacts/acceptance/WK-20261206-05/android-build.log)
+
 ## 排除范围
 
 - 正式环境访问与核对、正式名单和配置填报、任何运行环境的试点开关变更、部署及向真实顾客开放。

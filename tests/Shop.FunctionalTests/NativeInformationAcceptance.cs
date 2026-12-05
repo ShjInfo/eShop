@@ -47,7 +47,7 @@ internal static partial class NativeListingAcceptance
                 await SaveScreenAsync(Path.Combine(evidence, "01-history.png"), 650);
                 var entry = Elements(history).OfType<Button>().Single(item => item.AutomationId == "repeat-purchase-order");
                 ((IButton)entry).Clicked();
-                await WaitAsync(() => shell.CurrentPage is RepeatPurchasePage page && FindLabel(page, "缺货商品 × 2")
+                await WaitAsync(() => shell.CurrentPage is RepeatPurchasePage page && FindLabel(page, "G01 加量装抽纸 × 2")
                     && FindButton(page, "确认将可购项加入本店购物车") is { IsVisible: true, IsEnabled: true }, "未看到逐项复核及确认入口。");
                 var review = shell.CurrentPage;
                 bool Has(string text) => Elements(review).OfType<Label>().Any(label => label.Text?.Contains(text, StringComparison.Ordinal) == true);
@@ -55,32 +55,55 @@ internal static partial class NativeListingAcceptance
                     || fixture.Merges != 0 || fixture.Checkouts != 0)
                     throw new InvalidOperationException("预览项目不完整，或查看已写入购物车或下单。");
                 await SaveScreenAsync(Path.Combine(evidence, "02-review.png"), 650);
+                fixture.AllSoldOut = true;
+                ((IButton)FindButton(review, "重新核对清单")!).Clicked();
+                await WaitAsync(() => Has("G01 常规装已缺货") &&
+                    FindButton(review, "确认将可购项加入本店购物车") is { IsVisible: false, IsEnabled: false },
+                    "全部缺货时仍允许确认加购。");
+                if (fixture.Confirmations != 0 || fixture.Merges != 0 || fixture.Checkouts != 0)
+                    throw new InvalidOperationException("缺货预览发出了写入请求。");
+                await SaveScreenAsync(Path.Combine(evidence, "03-all-sold-out.png"), 650);
+                fixture.AllSoldOut = false;
+                ((IButton)FindButton(review, "重新核对清单")!).Clicked();
+                await WaitAsync(() => FindButton(review, "确认将可购项加入本店购物车") is { IsVisible: true, IsEnabled: true }, "恢复库存后没有更新清单。");
                 fixture.Changed = true;
                 ((IButton)FindButton(review, "确认将可购项加入本店购物车")!).Clicked();
                 await WaitAsync(() => Has("请重新核对清单"), "未拦截清单预览后的价格变化。");
-                if (fixture.Merges != 0 || fixture.Checkouts != 0)
+                if (fixture.Confirmations != 1 || fixture.Merges != 0 || fixture.Checkouts != 0)
                     throw new InvalidOperationException("过期预览不应写入购物车或下单。");
+                await SaveScreenAsync(Path.Combine(evidence, "04-reconfirmation-required.png"), 650);
                 ((IButton)FindButton(review, "重新核对清单")!).Clicked();
                 await WaitAsync(() => FindButton(review, "确认将可购项加入本店购物车") is { IsVisible: true, IsEnabled: true }, "检查最新清单失败。");
+                if (fixture.Confirmations != 1 || fixture.Merges != 0 || fixture.Checkouts != 0)
+                    throw new InvalidOperationException("刷新清单后未经再次确认便尝试加购。");
                 ((IButton)FindButton(review, "确认将可购项加入本店购物车")!).Clicked();
                 await WaitAsync(() => shell.CurrentPage is StoreCheckoutView page &&
                     page.BindingContext is ViewModels.StoreCheckoutViewModel vm &&
-                    vm.CurrentShop?.Id == 10 && vm.Cart?.Items.Any(item => item.Name == "试点纸巾") == true,
-                    "确认后没有打开正确店铺的结算页。");
-                if (fixture.Merges != 1 || fixture.Checkouts != 0)
-                    throw new InvalidOperationException("确认仅应合并本店购物车一次。");
-                await SaveScreenAsync(Path.Combine(evidence, "03-cart.png"), 650);
+                    vm.CurrentShop?.Id == 10 && vm.Cart is { Items.Count: 1 } cart &&
+                    cart.Items.Single() is { Name: "G01 常规装抽纸", UnitPrice: 16, Quantity: 1 },
+                    "确认后未仅以当前价格加购有货的 G01 抽纸，或打开了错误店铺。");
+                if (fixture.Confirmations != 2 || fixture.Merges != 1 || fixture.Checkouts != 0)
+                    throw new InvalidOperationException("再次确认仅应合并本店购物车一次。");
+                await SaveScreenAsync(Path.Combine(evidence, "05-cart.png"), 650);
                 await shell.GoToAsync("..");
-                await WaitAsync(() => shell.CurrentPage is RepeatPurchasePage page && FindLabel(page, "缺货商品 × 2"),
+                await WaitAsync(() => shell.CurrentPage is RepeatPurchasePage page && FindLabel(page, "G01 加量装抽纸 × 2"),
                     "未恢复清单页面。");
                 var previous = shell.CurrentPage;
+                var previews = fixture.Previews;
                 var other = new NativeWitnessIdentity(Guid.NewGuid().ToString(), "repeat-purchase-foreign");
                 customers.TrySetIdentity(customers.Current.Scope, other.User);
                 await WaitAsync(() => FindLabel(previous, "账号或店铺已切换，请从当前订单重新打开清单。")
-                    && !FindLabel(previous, "缺货商品 × 2"), "切换账号未清除旧清单。");
-                await SaveScreenAsync(Path.Combine(evidence, "04-account-switch.png"), 500);
-                await File.WriteAllTextAsync(Path.Combine(evidence, "repeat-purchase-passed.txt"),
-                    "原订单入口、逐项预览、变价拦截、确认后仅合并本店购物车、账号切换全部通过。");
+                    && !FindLabel(previous, "G01 加量装抽纸 × 2") && !FindLabel(previous, "G01 常规装抽纸 × 1")
+                    && FindButton(previous, "确认将可购项加入本店购物车") is { IsVisible: false }, "切换账号未清除旧清单。");
+                ((IButton)FindButton(previous, "重新核对清单")!).Clicked();
+                await SaveScreenAsync(Path.Combine(evidence, "06-account-switch.png"), 650);
+                if (fixture.Previews != previews || fixture.Confirmations != 2 || fixture.Merges != 1 || fixture.Checkouts != 0)
+                    throw new InvalidOperationException("换号后旧清单发出了读取或写入请求。");
+                await File.WriteAllLinesAsync(Path.Combine(evidence, "repeat-purchase-passed.txt"),
+                    ["G01 抽纸隔离原生验收通过。", "缺货：全部缺货时无加购入口；混合清单仅加购有货的常规装。",
+                     "重新确认：旧确认冲突，刷新不加购，重新确认后仅加购一次，当前单价 16。",
+                     "账号隔离：切换后移除旧数据；旧页重试未向夹具发出请求。",
+                     $"order={fixture.History.RequestId:D}; confirmations={fixture.Confirmations}; merges={fixture.Merges}; checkouts={fixture.Checkouts}"]);
             }
             catch (Exception error) { await File.WriteAllTextAsync(Path.Combine(evidence, "error.txt"), error.ToString()); }
         };
@@ -110,11 +133,15 @@ internal static partial class NativeListingAcceptance
     private sealed class RepeatPurchaseFixture : HttpMessageHandler
     {
         private readonly Guid _order = Guid.NewGuid();
+        private readonly Guid _paper = Guid.NewGuid();
+        internal int Previews { get; private set; }
+        internal int Confirmations { get; private set; }
         internal int Merges { get; private set; }
         internal int Checkouts { get; private set; }
         internal bool Changed { get; set; }
-        internal ShopDirectoryEntry Shop { get; } = new(10, "隔离试点店", "日用品", "试点街", false);
-        internal eShop.StoreCommerce.StoreOrder History => new(_order, "ISOLATED-52", 20, "CNY", 6, 2, DateTime.UtcNow, "{}")
+        internal bool AllSoldOut { get; set; }
+        internal ShopDirectoryEntry Shop { get; } = new(10, "隔离试点店", "G01 家清纸品", "试点街", false);
+        internal eShop.StoreCommerce.StoreOrder History => new(_order, "WK05-G01-HISTORY", 20, "CNY", 6, 2, DateTime.UtcNow, "{}")
         { CanRepeatPurchase = true };
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -129,24 +156,27 @@ internal static partial class NativeListingAcceptance
                 var token = Changed ? "new-review" : "old-review";
                 if (request.Method == HttpMethod.Post)
                 {
+                    Confirmations++;
                     var input = await request.Content!.ReadFromJsonAsync<eShop.StoreCommerce.RepeatPurchaseConfirmation>(ct);
-                    if (input?.Confirmation != token || Merges > 0)
+                    if (AllSoldOut || input?.Confirmation != token || Merges > 0)
                         return new(HttpStatusCode.Conflict) { Content = JsonContent.Create(new { detail = "商品或购物车已变化，请重新核对清单。" }) };
                     Merges++;
                     return Json(true);
                 }
-                return Json(new eShop.StoreCommerce.RepeatPurchasePreview(_order, "ISOLATED-52", 10, Shop.Name,
-                    "CNY", "CNY", "营业中", "营业时段 09:00–17:00", "配送", token,
+                Previews++;
+                return Json(new eShop.StoreCommerce.RepeatPurchasePreview(_order, "WK05-G01-HISTORY", 10, Shop.Name,
+                    "CNY", "CNY", "营业中", "营业时段 09:00–17:00", "配送", AllSoldOut ? null : token,
                     [
-                        new(1, "试点纸巾", 1, 10, Changed ? 16 : 15, 12, "小包", "小包", null, null, null),
-                        new(2, "缺货商品", 2, 3, 4, 0, "常规规格", "常规规格", null, null, "库存不足。"),
+                        new(1, "G01 常规装抽纸", 1, 10, Changed ? 16 : 15, AllSoldOut ? 0 : 12, "一提", "一提", null, null,
+                            AllSoldOut ? "G01 常规装已缺货。" : null),
+                        new(2, "G01 加量装抽纸", 2, 3, 4, 0, "一提", "一提", null, null, "库存不足。"),
                         new(3, "下架商品", 1, 2, null, null, "常规规格", "", null, null, "商品已下架。"),
                         new(4, "规格变化商品", 1, 5, 5, 3, "小包", "家庭包", null, null, "现有规格与原单不同，请重新选择。")
                     ]));
             }
             if (path.EndsWith("/api/hosted-shops/10/commerce/cart", StringComparison.Ordinal))
                 return Json(new eShop.StoreCommerce.StoreCart(Merges, "CNY", Merges == 0 ? [] :
-                    [new(0, Guid.Empty, "试点纸巾", 16, 1, 12, true, false, true)]));
+                    [new(1, _paper, "G01 常规装抽纸", 16, 1, 12, true, false, true)]));
             if (path.EndsWith("/api/hosted-shops/10/commerce/orders", StringComparison.Ordinal))
                 return Json(new[] { History });
             if (path.EndsWith("/api/hosted-shops/10/commerce/checkout", StringComparison.Ordinal))
