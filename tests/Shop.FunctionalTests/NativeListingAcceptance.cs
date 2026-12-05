@@ -12,7 +12,7 @@ using eShop.StoreCommerce;
 
 namespace eShop.ClientApp.Views.Development;
 
-internal static class NativeListingAcceptance
+internal static partial class NativeListingAcceptance
 {
     private static string ConfigPath => Path.Combine(FileSystem.AppDataDirectory, "listing-fixture.txt");
     internal static bool Enabled =>
@@ -53,7 +53,9 @@ internal static class NativeListingAcceptance
             Directory.CreateDirectory(evidence);
             try
             {
-                if (configuration[2].StartsWith("fulfillment|", StringComparison.Ordinal))
+                if (configuration[2].StartsWith("information|", StringComparison.Ordinal))
+                    await RunInformationAsync(navigation, endpoint, configuration[1], configuration[2].Split('|'), evidence);
+                else if (configuration[2].StartsWith("fulfillment|", StringComparison.Ordinal))
                     await RunFulfillmentAsync(navigation, endpoint, configuration[1], configuration[2].Split('|'), evidence);
                 else
                     await RunAsync(navigation, editor, service, endpoint, configuration.Skip(2), evidence);
@@ -1544,13 +1546,13 @@ internal static class NativeListingAcceptance
             yield return element;
     }
 
-    private sealed class FixtureTransport(Uri endpoint, string token,bool commerce=false,bool fulfillment=false) : DelegatingHandler(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })
+    private sealed class FixtureTransport(Uri endpoint, string token,bool commerce=false,bool fulfillment=false,bool information=false) : DelegatingHandler(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri.PathAndQuery;
             const string gatewayPrefix="/platform-admin-api";
-            if(fulfillment && path.StartsWith(gatewayPrefix+"/",StringComparison.Ordinal))
+            if((fulfillment || information) && path.StartsWith(gatewayPrefix+"/",StringComparison.Ordinal))
                 path=path[gatewayPrefix.Length..];
             if(fulfillment && path=="/api/shops/directory?history=true" && request.Method==HttpMethod.Get)
                 return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content=JsonContent.Create(new[]
@@ -1559,7 +1561,11 @@ internal static class NativeListingAcceptance
             var documentSettlement=request.Method==HttpMethod.Post &&
                 (path.StartsWith(root+"document-orders/",StringComparison.Ordinal) && path.EndsWith("/settle",StringComparison.Ordinal)
                  || path.StartsWith("/api/hosted-shops/1/api/document-review/",StringComparison.Ordinal) && path.EndsWith("/resolve",StringComparison.Ordinal));
-            var allowed=fulfillment
+            var allowed=information
+                ? path == "/api/local-listings" || path.StartsWith("/api/local-listings/", StringComparison.Ordinal)
+                    || path.StartsWith("/api/local-listings?", StringComparison.Ordinal)
+                    || path.StartsWith("/fixture/information/clock?", StringComparison.Ordinal)
+                : fulfillment
                 ? path==root+"orders" && request.Method==HttpMethod.Get
                     || documentSettlement
                     || path.StartsWith(root+"occasion-orders/",StringComparison.Ordinal)

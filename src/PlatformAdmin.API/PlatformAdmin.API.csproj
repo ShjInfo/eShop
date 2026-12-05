@@ -12,6 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup><Compile Include="../ShopHost.Agent/Contracts.cs" Link="SelfHostingContracts.cs" /><Compile Include="../Shared/ContactDiscoveryContracts.cs" Link="ContactDiscoveryContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/LocalListingContracts.cs" Link="LocalListingContracts.cs" /></ItemGroup>
   <ItemGroup>
     <PackageReference Include="lunar-csharp" />
     <PackageReference Include="BouncyCastle.Cryptography" />

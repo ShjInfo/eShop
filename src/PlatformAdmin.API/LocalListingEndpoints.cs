@@ -1,3 +1,6 @@
+using System.Security.Claims;
+using eShop.LocalCommerce;
+
 namespace eShop.PlatformAdmin.API;
 
 internal static class LocalListingEndpoints
@@ -18,6 +21,7 @@ internal static class LocalListingEndpoints
                 }
             });
 
+        listings.MapGet("/availability", () => Results.Ok(true)).AllowAnonymous().RequireRateLimiting("public-nearby");
         listings.MapGet("", async (string? region, string? category, int? page, LocalListings store, CancellationToken ct) =>
             Results.Ok(await store.ListAsync(null, region, category, page ?? 0, ct)))
             .AllowAnonymous().RequireRateLimiting("public-nearby");
@@ -31,10 +35,19 @@ internal static class LocalListingEndpoints
                 ? Results.Ok(await store.ListAsync(actor, null, null, page ?? 0, ct)) : Results.Forbid());
         publisher.MapPost("", async (LocalListingInput input, HttpContext context, LocalListings store, CancellationToken ct) =>
         {
-            if (Person(context) is not { } actor) return Results.Forbid();
-            var published = await store.PublishAsync(actor, input, ct);
+            if (Person(context) is not { } actor || Actor(context) is not { Length: > 0 } subject) return Results.Forbid();
+            var published = await store.PublishAsync(actor, subject, input, ct);
             return Results.Created($"/api/local-listings/{published.Id}", published);
         });
+        publisher.MapPost("/{id:guid}/contact", async (Guid id, HttpContext context, TimeProvider clock,
+            PlatformAdminRepository repo, CancellationToken ct) =>
+        {
+            if (Person(context) is not { } person || Actor(context) is not { Length: > 0 } actor)
+                return Results.Forbid();
+            if (await PlatformMessageAccess.CheckAsync(context) is { } denied) return denied;
+            return Results.Ok(await repo.RequestListingContactAsync(id, actor, person,
+                context.User.FindFirst("preferred_username")?.Value ?? "街商汇会员", clock.GetUtcNow(), context, ct));
+        }).RequireRateLimiting("public-nearby");
         publisher.MapPost("/{id:guid}/withdraw", async (Guid id, HttpContext context, LocalListings store, PlatformAdminRepository repo, CancellationToken ct) =>
         {
             if (Person(context) is not { } actor || !await repo.IsActivePersonAsync(actor, ct)) return Results.Forbid();
@@ -56,4 +69,6 @@ internal static class LocalListingEndpoints
 
     private static Guid? Person(HttpContext context) => Guid.TryParse(context.User.FindFirst("global_person_id")?.Value, out var id)
         && id != Guid.Empty ? id : null;
+    private static string? Actor(HttpContext context) =>
+        context.User.FindFirst("sub")?.Value ?? context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 }

@@ -13,6 +13,7 @@ if (!Uri.TryCreate(System.Environment.GetEnvironmentVariable("REPAIR_FIXTURE_WEB
 var bootstrap = System.Environment.GetEnvironmentVariable("REPAIR_FIXTURE_BOOTSTRAP")
     ?? throw new InvalidOperationException("The repair browser fixture requires a one-run login key.");
 var listingWorkspace = System.Environment.GetEnvironmentVariable("LISTING_FIXTURE_WORKSPACE") == "1";
+var information = Environment.GetEnvironmentVariable("LISTING_FIXTURE_INFORMATION") == "1";
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
     ApplicationName = typeof(App).Assembly.GetName().Name,
@@ -25,6 +26,7 @@ builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
 {
     ["IdentityUrl"] = web.AbsoluteUri,
     ["PlatformApiUrl"] = api.AbsoluteUri,
+    ["LocalCommerce:ListingsEnabled"] = information ? "true" : "false",
     ["ServiceAgreementPreview:ApplianceRepairEnabled"] = "true",
     ["ServiceAgreementPreview:ApplianceRepairOrdersEnabled"] = "true",
     ["ServiceAgreementPreview:ApplianceRepairShopId"] = "1",
@@ -34,6 +36,7 @@ builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
     ["ServiceAgreementPreview:HousingReferralOrdersEnabled"] = "true",
     ["ServiceAgreementPreview:HousingReferralShopId"] = "1"
 });
+if (information) builder.Configuration["CatalogUrl"] = api.AbsoluteUri;
 builder.AddWebWorkspaceServices();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
 {

@@ -2,9 +2,14 @@
 @page "/catalog"
 @layout Layout.WorkspaceLayout
 @inject IHttpClientFactory Clients
+@inject IConfiguration Configuration
 
 <PageTitle>商汇 | 街商汇</PageTitle>
 <div class="workspace-page store-body">
+    @if (Configuration.GetValue<bool>("LocalCommerce:ListingsEnabled"))
+    {
+        <a class="workspace-button" href="/local-listings">便民信息</a>
+    }
     <form action="/" method="get" class="store-search mall-search">
         @if(ShopId>0){<input type="hidden" name="shop" value="@ShopId" />}
         @if(!string.IsNullOrEmpty(Category)){<input type="hidden" name="category" value="@Category" />}

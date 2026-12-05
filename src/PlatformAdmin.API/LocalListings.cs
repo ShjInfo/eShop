@@ -1,30 +1,23 @@
 using System.Text.Json;
 using Dapper;
+using eShop.LocalCommerce;
 using Npgsql;
+using static eShop.LocalCommerce.LocalListingCategory;
 
 namespace eShop.PlatformAdmin.API;
 
-public sealed record LocalListingInput(Guid RequestId, string Category, string Region, string Title,
-    string Description, int Days, string Role, string? Subject, string? Location, string? Schedule,
-    decimal? AmountFrom, decimal? AmountTo, string? AmountUnit, Guid? AuthorizationId);
-
 internal sealed record LocalListingAuthorizationInput(Guid Person, string Category, string Subject,
     string EvidenceReference, DateTimeOffset ExpiresAt);
-
-internal sealed record LocalListingDetails(string Role, string? Subject, string? Location, string? Schedule,
-    decimal? AmountFrom, decimal? AmountTo, string? AmountUnit);
-
-internal sealed record LocalListing(Guid Id, string Category, string Region, string Title, string Description,
-    LocalListingDetails Details, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? WithdrawnAt);
 
 internal sealed class LocalListings(IConfiguration configuration, TimeProvider clock)
 {
     private const string Projection = """
         l.id, l.category, l.region, l.title, l.description, l.detail::text AS Detail,
-        l.created_at AS CreatedAt, l.expires_at AS ExpiresAt, l.withdrawn_at AS WithdrawnAt
+        l.created_at AS CreatedAt, l.expires_at AS ExpiresAt, l.withdrawn_at AS WithdrawnAt,
+        l.publisher_subject IS NOT NULL AS CanContact
         """;
 
-    private const string PublicConditions = """
+    internal const string PublicConditions = """
         l.withdrawn_at IS NULL AND l.expires_at > @now
         AND EXISTS (SELECT 1 FROM dbo.person p WHERE p.personguid=l.publisher AND p.active AND NOT p.deleted)
         AND (l.authorization_id IS NULL OR EXISTS (
@@ -32,8 +25,8 @@ internal sealed class LocalListings(IConfiguration configuration, TimeProvider c
             WHERE a.id=l.authorization_id AND a.revoked_at IS NULL AND a.expires_at > @now))
         """;
 
-    private static readonly HashSet<string> Categories =
-        ["housing-offer", "housing-wanted", "job-opening", "job-wanted", "used-goods", "recycling"];
+    private static readonly Dictionary<string, LocalListingCategory> Categories =
+        All.ToDictionary(category => category.Key);
 
     private readonly string connectionString = configuration.GetConnectionString("platformdb")!;
 
@@ -44,7 +37,7 @@ internal sealed class LocalListings(IConfiguration configuration, TimeProvider c
         await db.ExecuteAsync(new CommandDefinition(await reader.ReadToEndAsync(ct), transaction: tx, cancellationToken: ct));
     }
 
-    internal async Task<LocalListing> PublishAsync(Guid publisher, LocalListingInput input, CancellationToken ct)
+    internal async Task<LocalListing> PublishAsync(Guid publisher, string actor, LocalListingInput input, CancellationToken ct)
     {
         input = Normalize(input);
         var now = clock.GetUtcNow();
@@ -78,12 +71,12 @@ internal sealed class LocalListings(IConfiguration configuration, TimeProvider c
 
             await db.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO local_commerce.listing (id,publisher,request_id,category,region,title,description,
-                    detail,authorization_id,created_at,expires_at)
+                    detail,authorization_id,created_at,expires_at,publisher_subject)
                 VALUES (@id,@publisher,@RequestId,@Category,@Region,@Title,@Description,
-                    CAST(@payload AS jsonb),@AuthorizationId,@now,@expiration)
+                    CAST(@payload AS jsonb),@AuthorizationId,@now,@expiration,@actor)
                 ON CONFLICT (publisher,request_id) DO NOTHING
                 """, new { id, publisher, input.RequestId, input.Category, input.Region, input.Title, input.Description,
-                payload, input.AuthorizationId, now, expiration }, tx, cancellationToken: ct));
+                payload, input.AuthorizationId, now, expiration, actor }, tx, cancellationToken: ct));
             existing = await ReadPublicationAsync(db, tx, publisher, input.RequestId, ct)
                 ?? throw new InvalidOperationException("The listing could not be read after publication.");
         }
@@ -125,12 +118,15 @@ internal sealed class LocalListings(IConfiguration configuration, TimeProvider c
         int page, CancellationToken ct)
     {
         if (page is < 0 or > 100 || (publisher is null && !IsRegion(region))
-            || (category is not null && !Categories.Contains(category)))
+            || (category is not null && !Categories.ContainsKey(category)))
             throw new ShopRegistrationException("请选择有效地区、类目和页码。", 400);
         var conditions = publisher.HasValue ? "l.publisher=@publisher" : PublicConditions;
         await using var db = new NpgsqlConnection(connectionString);
         var rows = await db.QueryAsync<PublicationRow>(new CommandDefinition($"""
-            SELECT {Projection} FROM local_commerce.listing l WHERE {conditions}
+            SELECT {Projection}, CASE WHEN l.withdrawn_at IS NOT NULL THEN 'withdrawn'
+                WHEN l.expires_at <= @now THEN 'expired'
+                WHEN {PublicConditions} THEN 'active' ELSE 'unavailable' END AS Status
+            FROM local_commerce.listing l WHERE {conditions}
                 AND (@region::text IS NULL OR l.region=@region) AND (@category::text IS NULL OR l.category=@category)
             ORDER BY l.created_at DESC,l.id DESC LIMIT 24 OFFSET @offset
             """, new { publisher, region, category, offset = page * 24, now = clock.GetUtcNow() }, cancellationToken: ct));
@@ -171,19 +167,10 @@ internal sealed class LocalListings(IConfiguration configuration, TimeProvider c
     private static LocalListingInput Normalize(LocalListingInput input)
     {
         if (input.RequestId == Guid.Empty || !IsRegion(input.Region) || input.Days is < 1 or > 30
-            || !Categories.Contains(input.Category))
+            || input.Category is null || !Categories.TryGetValue(input.Category, out var category))
             throw new ShopRegistrationException("发布请求、地区、类目或有效天数无效。", 400);
 
-        var validRole = input.Category switch
-        {
-            "housing-offer" => input.Role is "owner" or "agent",
-            "housing-wanted" => input.Role is "seeker",
-            "job-opening" => input.Role is "employer" or "agent",
-            "job-wanted" => input.Role is "candidate",
-            "used-goods" => input.Role is "seller" or "buyer",
-            "recycling" => input.Role is "owner" or "collector",
-            _ => false
-        };
+        var validRole = category.Roles.Contains(input.Role);
         var requiresAuthorization = NeedsAuthorization(input.Category, input.Role);
         if (!validRole || input.AuthorizationId == Guid.Empty || requiresAuthorization != input.AuthorizationId.HasValue
             || (requiresAuthorization && string.IsNullOrWhiteSpace(input.Subject)))
@@ -193,10 +180,7 @@ internal sealed class LocalListings(IConfiguration configuration, TimeProvider c
             || input.AmountFrom is { } low && decimal.Round(low, 2) != low
             || input.AmountTo is { } high && decimal.Round(high, 2) != high)
             throw new ShopRegistrationException("信息金额区间无效。", 400);
-        if ((input.Category == "job-opening" && input.AmountUnit is not ("hour" or "day" or "month"))
-            || (input.Category == "job-wanted" && input.AmountUnit is not (null or "hour" or "day" or "month"))
-            || (input.Category is "housing-offer" or "housing-wanted" && input.AmountUnit is not (null or "month" or "total"))
-            || (input.Category is "used-goods" or "recycling" && input.AmountUnit is not (null or "item" or "total")))
+        if (input.AmountUnit is null ? input.Category == "job-opening" : !category.Units.Contains(input.AmountUnit))
             throw new ShopRegistrationException("信息金额单位不符合类目。", 400);
 
         return input with
@@ -208,9 +192,6 @@ internal sealed class LocalListings(IConfiguration configuration, TimeProvider c
             Schedule = Text(input.Schedule, 120, input.Category is "job-opening" or "job-wanted"),
         };
     }
-
-    private static bool NeedsAuthorization(string category, string role) =>
-        category is "housing-offer" or "job-opening" || (category == "recycling" && role == "collector");
 
     private static bool IsRegion(string? region) => region is { Length: 6 } && region.All(char.IsAsciiDigit);
 
@@ -235,8 +216,11 @@ internal sealed class LocalListings(IConfiguration configuration, TimeProvider c
         public DateTimeOffset CreatedAt { get; init; }
         public DateTimeOffset ExpiresAt { get; init; }
         public DateTimeOffset? WithdrawnAt { get; init; }
+        public bool CanContact { get; init; }
+        public string Status { get; init; } = "active";
 
         public LocalListing ToView() => new(Id, Category, Region, Title, Description,
-            JsonSerializer.Deserialize<LocalListingDetails>(Detail)!, CreatedAt, ExpiresAt, WithdrawnAt);
+            JsonSerializer.Deserialize<LocalListingDetails>(Detail)!, CreatedAt, ExpiresAt, WithdrawnAt,
+            CanContact, WithdrawnAt.HasValue ? "withdrawn" : Status);
     }
 }

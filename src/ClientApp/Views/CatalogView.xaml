@@ -51,7 +51,9 @@
         <Grid
             x:Name="SearchArea"
             Grid.Row="0"
-            RowDefinitions="50,Auto,Auto,Auto">
+            RowDefinitions="50,Auto,Auto,Auto,Auto">
+        <Button x:Name="LocalListingsLink" Grid.Row="4" Text="便民信息" IsVisible="False"
+                HorizontalOptions="Start" Margin="12,4" Clicked="OpenLocalListings" />
         <Border
             Grid.Row="0"
             BackgroundColor="#F2F2F2"

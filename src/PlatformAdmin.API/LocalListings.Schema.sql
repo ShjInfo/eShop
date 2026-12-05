@@ -35,3 +35,5 @@ CREATE INDEX IF NOT EXISTS ix_local_listing_public
 
 CREATE INDEX IF NOT EXISTS ix_local_listing_publisher
     ON local_commerce.listing (publisher, created_at DESC, id DESC);
+
+ALTER TABLE local_commerce.listing ADD COLUMN IF NOT EXISTS publisher_subject text;

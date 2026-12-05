@@ -36,6 +36,11 @@ async function run() {
     const endpoint = new URL(process.env.LISTING_FIXTURE_API);
     assert.equal(endpoint.hostname, '127.0.0.1');
     function fixtureData(platform) {
+        if (process.env.LISTING_FIXTURE_INFORMATION_NATIVE) {
+            const [visitor, key, grants] = process.env.LISTING_FIXTURE_INFORMATION_NATIVE.split('|');
+            const region = platform === 'windows' ? '440305' : '370202';
+            return [endpoint.href, process.env.LISTING_FIXTURE_TOKEN, ['information', visitor, key, region, grants].join('|')].join('\n');
+        }
         const drafts = cases.map(item => item.fulfillment
             ? ['fulfillment',item.code,item.fulfillment.normal,item.fulfillment.missing,process.env.LISTING_FIXTURE_CUSTOMER,item.fulfillment.photo,
                 item.fulfillment.timed ? Buffer.from(JSON.stringify(item.fulfillment.timed)).toString('base64') : ''].join('|')
@@ -127,6 +132,19 @@ async function run() {
         }
         for (const [platform, folder] of [['Windows', windows], ['Android', android]]) {
             if (!selected.has(platform.toLowerCase())) continue;
+            if (process.env.LISTING_FIXTURE_INFORMATION_NATIVE) {
+                for (const item of cases) {
+                    const evidence = path.join(folder, item.code);
+                    const receipt = JSON.parse(await fs.readFile(path.join(evidence, 'receipt.json'), 'utf8'));
+                    assert.equal(receipt.code, item.code);
+                    assert.equal(receipt.unauthorizedWithdraw, 404);
+                    assert.equal(receipt.checkout, 404);
+                    assert.equal(receipt.payment, 404);
+                    assert.equal(receipt.expiredContact, 404);
+                    assert.equal((await fs.readdir(evidence)).filter(file => file.endsWith('.png')).length, 7);
+                }
+                continue;
+            }
             const rows = (await fs.readFile(path.join(folder, 'receipts.tsv'), 'utf8')).trim().split(/\r?\n/);
             assert.deepEqual(rows.map(row => row.split('\t')[0]), cases.map(item => item.code));
             for (const item of cases) {

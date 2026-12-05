@@ -202,6 +202,7 @@ public sealed partial class ShopApplicationTests
         }));
         builder.Services.AddSingleton<ChatImageReader>();
         builder.Services.AddSingleton<HostedShopRuntime>();
+        builder.Services.AddSingleton<ListingTemplateLibrary>();
         if(financialServices)builder.AddFinancialServices();
         if (dataExports) builder.Services.AddShopDataExports();
         eShop.ServiceDefaults.OwnedResourceAuthorization.AddOwnedResourceAuthorization(builder.Services);

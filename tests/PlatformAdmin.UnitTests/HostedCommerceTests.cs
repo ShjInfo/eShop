@@ -484,10 +484,13 @@ public sealed partial class ShopApplicationTests
         {
             Guid? grant = requiresGrant ? await store.GrantAsync(reviewer,
                 new(publisher, category, "测试主体", "isolated-review", DateTimeOffset.UtcNow.AddDays(10)), CancellationToken.None) : null;
-            var listing = await store.PublishAsync(publisher, new(Guid.NewGuid(), category, "371083", "测试同城信息",
+            var listing = await store.PublishAsync(publisher, "isolated-listing-publisher", new(Guid.NewGuid(), category, "371083", "测试同城信息",
                 "信息价格不得成为应收", 7, role, grant.HasValue ? "测试主体" : null, "测试片区", "周六", 50, 60, unit, grant), CancellationToken.None);
             using var cart = await client.PutAsJsonAsync(root + "/cart", new { productId = listing.Id, quantity = 1, expectedRevision = 0 });
             Assert.AreEqual(HttpStatusCode.BadRequest, cart.StatusCode);
+            using var checkout = await client.PostAsJsonAsync(root + "/checkout",
+                new StoreCheckoutRequest(Guid.NewGuid(), 0, 50m, new("隔离测试收件人", "1234567", "测试地址")));
+            Assert.AreEqual(HttpStatusCode.Conflict, checkout.StatusCode, await checkout.Content.ReadAsStringAsync());
             using var payment = await client.PostAsync(root + $"/payment/{listing.Id}", null);
             Assert.AreEqual(HttpStatusCode.NotFound, payment.StatusCode, await payment.Content.ReadAsStringAsync());
         }

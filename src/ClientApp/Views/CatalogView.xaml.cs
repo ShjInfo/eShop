@@ -8,6 +8,31 @@ namespace eShop.ClientApp.Views;
 
 public partial class CatalogView
 {
+    private async void OpenLocalListings(object sender, EventArgs args)
+    {
+        if (_viewModel.IsShopMode || Handler?.MauiContext?.Services is not { } services) return;
+        var shops = services.GetRequiredService<Services.Shops.ShopRegistrationService>();
+        var customers = services.GetRequiredService<Services.Identity.CustomerContext>();
+        var scope = customers.Current.Scope;
+        await Navigation.PushAsync(new LocalListingsPage(shops, customers, scope,
+            contact => Navigation.PushModalAsync(new PrivateContactPage(shops, customers, scope, contact))));
+    }
+
+    private async Task RefreshLocalListingsLinkAsync(int appearance)
+    {
+        LocalListingsLink.IsVisible = false;
+        if (_viewModel.IsShopMode || Handler?.MauiContext?.Services is not { } services) return;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        try
+        {
+            var available = await services.GetRequiredService<Services.Shops.ShopRegistrationService>()
+                .LocalListingsAvailableAsync(timeout.Token);
+            if (appearance == _catalogAppearance && _catalogVisible && !_viewModel.IsShopMode)
+                LocalListingsLink.IsVisible = available;
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException) { }
+    }
+
     private async void OpenStorefrontEditor(object sender, EventArgs args)
     {
         if (!_viewModel.CanEditStorefront || _viewModel.StorefrontShop is not { } shop ||
@@ -157,6 +182,7 @@ public partial class CatalogView
         base.OnAppearing();
         var appearance = ++_catalogAppearance;
         _catalogVisible = true;
+        _ = RefreshLocalListingsLinkAsync(appearance);
         RefreshWindowsShopCatalog(null);
         _viewModel.PropertyChanged -= OnCatalogChanged;
         _viewModel.PropertyChanged += OnCatalogChanged;

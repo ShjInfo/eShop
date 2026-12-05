@@ -1,0 +1,265 @@
+@page "/local-listings"
+@page "/local-listings/{Id:guid}"
+@layout Layout.WorkspaceLayout
+@using eShop.LocalCommerce
+@using static eShop.LocalCommerce.LocalListingCategory
+@inject WebStoreClient Client
+@inject IConfiguration Configuration
+@inject IHttpContextAccessor Context
+@inject NavigationManager Navigation
+
+<PageTitle>便民信息 | 街商汇</PageTitle>
+<main class="workspace-page store-body">
+    <h1>@(Id.HasValue ? "信息详情" : "便民信息")</h1>
+    @if (!Enabled)
+    {
+        <p>便民信息暂未开放。</p>
+    }
+    else
+    {
+        <nav class="store-pagination" aria-label="便民信息">
+            <a href="/">商汇</a>
+            <a href="@Link()">信息列表</a>
+            @if (SignedIn)
+            {
+                <a href="@Link("mine")">我的发布</a>
+                <a href="@Link("publish")">发布信息</a>
+            }
+        </nav>
+        @if (notice is not null) { <p role="status">@notice</p> }
+        @if (error is not null) { <p role="alert">@error</p> }
+        @if (Id.HasValue)
+        {
+            @if (detail is not null)
+            {
+                <article class="workspace-panel">
+                    <h2>@detail.Title</h2>
+                    <p>@PriceLabel(detail.Details) · 仅供联系参考</p>
+                    <p>@detail.Description</p>
+                    <p>@RoleLabel(detail.Details.Role) · @detail.Region @detail.Details.Location @detail.Details.Schedule</p>
+                    <p>公开至 @detail.ExpiresAt.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm")</p>
+                    @if (detail.CanContact && SignedIn)
+                    {
+                        <EditForm Model="@command" FormName="listing-contact" OnSubmit="ContactAsync">
+                            <button class="workspace-button primary" type="submit">联系发布者</button>
+                        </EditForm>
+                    }
+                    else if (detail.CanContact)
+                    {
+                        <a href="@("/user/login?returnUrl=" + Uri.EscapeDataString($"/local-listings/{Id:D}"))">登录后联系发布者</a>
+                    }
+                </article>
+                @if (contact is not null)
+                {
+                    <p role="status">@(contact.State == "Accepted" ? "已是联系人，可去通讯录联系。" :
+                        contact.State == "Pending" ? "联系人申请待确认，对方同意并核对设备后可发起私聊。" : "联系人申请暂未通过。")</p>
+                    <a href="/messages/contacts">查看通讯录</a>
+                }
+            }
+        }
+        else if (Mode == "publish" && SignedIn)
+        {
+            <nav class="store-pagination" aria-label="发布类目">
+                @foreach (var category in All) { <a href="@Link("publish", category.Key)">@category.Name</a> }
+            </nav>
+            <EditForm Model="@Form" FormName="listing-publish" OnSubmit="PublishAsync" class="workspace-panel">
+                <h2>@Category.Name</h2>
+                <InputText type="hidden" @bind-Value="Form.RequestId" />
+                <p><label>标题 <InputText @bind-Value="Form.Title" required maxlength="80" /></label></p>
+                <p><label>地区行政编码 <InputText @bind-Value="Form.Region" required pattern="[0-9]{6}" maxlength="6" /></label></p>
+                <p><label>发布身份 <InputSelect @bind-Value="Form.Role">
+                    @foreach (var role in Category.Roles) { <option value="@role">@RoleLabel(role)</option> }
+                </InputSelect></label></p>
+                <p><label>片区或地点 <InputText @bind-Value="Form.Location" maxlength="160" /></label></p>
+                <p><label>可联系时段 <InputText @bind-Value="Form.Schedule" maxlength="120" /></label></p>
+                @if (Category.Roles.Any(role => NeedsAuthorization(Category.Key, role)))
+                {
+                    <p><label>授权主体 <InputText @bind-Value="Form.Subject" maxlength="160" /></label></p>
+                    <p><label>平台审核授权编号 <InputText @bind-Value="Form.Authorization" maxlength="36" /></label></p>
+                }
+                <p><label>说明 <InputTextArea @bind-Value="Form.Description" required maxlength="1500" /></label></p>
+                <p><label>参考价起 <InputNumber @bind-Value="Form.From" min="0" step=".01" /></label>
+                   <label>参考价止 <InputNumber @bind-Value="Form.To" min="0" step=".01" /></label>
+                   <label>单位 <InputSelect @bind-Value="Form.Unit"><option value="">请选择</option>
+                       @foreach (var unit in Category.Units) { <option value="@unit">@UnitLabel(unit)</option> }
+                   </InputSelect></label></p>
+                <p><label>有效天数 <InputNumber @bind-Value="Form.Days" min="1" max="30" required /></label></p>
+                <button class="workspace-button primary" type="submit">发布信息</button>
+            </EditForm>
+        }
+        else if (Mode == "mine" && SignedIn)
+        {
+            @if (items.Length == 0) { <p>暂无发布记录。</p> }
+            @foreach (var item in items)
+            {
+                <article class="workspace-panel">
+                    <h2>@item.Title</h2>
+                    <p>@StatusLabel(item.Status) · @PriceLabel(item.Details)</p>
+                    @if (item.Status == "active") { <a href="@DetailLink(item)">查看公开详情</a> }
+                    @if (item.Status != "withdrawn")
+                    {
+                        <EditForm Model="@item" FormName="@($"withdraw-{item.Id:D}")" OnSubmit="() => WithdrawAsync(item.Id)">
+                            <button class="workspace-button" type="submit">撤回信息</button>
+                        </EditForm>
+                    }
+                </article>
+            }
+            @Pagination("mine")
+        }
+        else
+        {
+            <form method="get" action="/local-listings" class="workspace-panel">
+                <label>地区行政编码 <input name="region" value="@Region" pattern="[0-9]{6}" maxlength="6" required /></label>
+                <label>类目 <select name="category">
+                    @foreach (var category in All) { <option value="@category.Key" selected="@(category == Category)">@category.Name</option> }
+                </select></label>
+                <button class="workspace-button" type="submit">查看信息</button>
+            </form>
+            @if (items.Length == 0) { <p>该地区暂无公开信息。</p> }
+            <div class="store-products">
+                @foreach (var item in items)
+                {
+                    <a class="workspace-panel" href="@DetailLink(item)">
+                        <strong>@item.Title</strong>
+                        <p>@PriceLabel(item.Details)</p>
+                        <span>信息发布 · @Category.Name</span>
+                    </a>
+                }
+            </div>
+            @Pagination(null)
+        }
+    }
+</main>
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+    [SupplyParameterFromQuery] public string? Mode { get; set; }
+    [SupplyParameterFromQuery(Name = "category")] public string? CategoryKey { get; set; }
+    [SupplyParameterFromQuery(Name = "region")] public string Region { get; set; } = "";
+    [SupplyParameterFromQuery(Name = "page")] public int PageNumber { get; set; }
+    [SupplyParameterFromForm(Name = nameof(Form), FormName = "listing-publish")] public PublicationForm? BoundForm { get; set; }
+    private PublicationForm Form => BoundForm ??= new();
+
+    private readonly object command = new();
+    private LocalListingCategory Category => All.FirstOrDefault(row => row.Key == CategoryKey) ?? All[0];
+    private HttpContext? Http => Context.HttpContext;
+    private CancellationToken Cancellation => Http?.RequestAborted ?? default;
+    private bool Enabled => Configuration.GetValue<bool>("LocalCommerce:ListingsEnabled");
+    private bool SignedIn => Http?.User.Identity?.IsAuthenticated == true && !Http.User.IsInRole("Guests");
+    private LocalListing[] items = [];
+    private LocalListing? detail;
+    private eShop.Chat.ContactEntry? contact;
+    private string? error;
+    private string? notice;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Http is { } http) http.Response.Headers.CacheControl = "no-store";
+        if (!Enabled) { Unavailable(); return; }
+        try
+        {
+            if (Id is { } id)
+            {
+                detail = await Client.PublicLocalListingAsync(id, Cancellation);
+                if (detail is null) Unavailable();
+            }
+            else if (Mode == "mine" && SignedIn) items = await Client.MyLocalListingsAsync(PageNumber);
+            else if (Mode == "publish" && SignedIn)
+            {
+                Form.Role ??= Category.Roles[0];
+                Form.Region ??= Region;
+                Form.RequestId ??= Guid.NewGuid().ToString("D");
+            }
+            else if (!string.IsNullOrWhiteSpace(Region))
+                items = await Client.LocalListingsAsync(Region, Category.Key, PageNumber, Cancellation) ?? [];
+        }
+        catch (WebWorkspaceException problem) when (problem.Status == System.Net.HttpStatusCode.NotFound) { Unavailable(); }
+        catch (Exception problem) when (IsExpected(problem)) { ShowError(problem); }
+    }
+
+    private async Task PublishAsync()
+    {
+        if (!Enabled || !SignedIn || Mode != "publish" || !Guid.TryParse(Form.RequestId, out var request)) return;
+        Guid? authorization = Guid.TryParse(Form.Authorization, out var parsed) ? parsed : null;
+        if (!string.IsNullOrWhiteSpace(Form.Authorization) && authorization is null)
+        {
+            error = "请填写有效的授权编号。";
+            return;
+        }
+        LocalListing result;
+        try
+        {
+            result = await Client.PublishLocalListingAsync(new(request, Category.Key, Form.Region ?? "", Form.Title ?? "",
+                Form.Description ?? "", Form.Days, Form.Role ?? "", Form.Subject, Form.Location, Form.Schedule,
+                Form.From, Form.To, string.IsNullOrWhiteSpace(Form.Unit) ? null : Form.Unit, authorization));
+        }
+        catch (Exception problem) when (IsExpected(problem)) { ShowError(problem); return; }
+        Navigation.NavigateTo(DetailLink(result));
+    }
+
+    private async Task WithdrawAsync(Guid id)
+    {
+        if (!Enabled || !SignedIn || Mode != "mine") return;
+        try
+        {
+            await Client.WithdrawLocalListingAsync(id);
+            items = await Client.MyLocalListingsAsync(PageNumber);
+            notice = "已撤回，公开列表和详情已停止显示。";
+        }
+        catch (Exception problem) when (IsExpected(problem)) { ShowError(problem); }
+    }
+
+    private async Task ContactAsync()
+    {
+        if (!Enabled || !SignedIn || Id is not { } id) return;
+        try { contact = await Client.ContactLocalListingAsync(id); }
+        catch (WebWorkspaceException problem) when (problem.Status == System.Net.HttpStatusCode.NotFound)
+        { detail = null; Unavailable(); }
+        catch (Exception problem) when (IsExpected(problem)) { ShowError(problem); }
+    }
+
+    private void Unavailable()
+    {
+        if (Http is { Response.HasStarted: false } http)
+        {
+            http.Response.Headers["X-Robots-Tag"] = "noindex";
+            if (!Enabled) http.Response.StatusCode = 404;
+        }
+        error = Enabled ? "该信息已停止公开，或不存在。" : null;
+    }
+
+    private static bool IsExpected(Exception exception) =>
+        exception is WebWorkspaceException or HttpRequestException or TaskCanceledException;
+
+    private void ShowError(Exception exception) =>
+        error = exception is WebWorkspaceException ? exception.Message : "便民信息服务暂不可用，请稍后重试。";
+
+    private string Link(string? mode = null, string? category = null, int page = 0) =>
+        $"/local-listings?category={Uri.EscapeDataString(category ?? Category.Key)}&region={Uri.EscapeDataString(Region ?? "")}&page={page}" +
+        (mode is null ? "" : $"&mode={mode}");
+
+    private static string DetailLink(LocalListing item) =>
+        $"/local-listings/{item.Id:D}?category={item.Category}&region={item.Region}";
+
+    private RenderFragment Pagination(string? mode) => @<nav class="store-pagination" aria-label="信息分页">
+        @if (PageNumber > 0) { <a href="@Link(mode, page: PageNumber - 1)">上一页</a> }
+        @if (items.Length == 24 && PageNumber < 100) { <a href="@Link(mode, page: PageNumber + 1)">下一页</a> }
+    </nav>;
+
+    public sealed class PublicationForm
+    {
+        public string? RequestId { get; set; }
+        public string? Region { get; set; }
+        public string? Title { get; set; }
+        public string? Description { get; set; }
+        public string? Role { get; set; }
+        public string? Subject { get; set; }
+        public string? Location { get; set; }
+        public string? Schedule { get; set; }
+        public string? Authorization { get; set; }
+        public decimal? From { get; set; }
+        public decimal? To { get; set; }
+        public string? Unit { get; set; }
+        public int Days { get; set; } = 7;
+    }
+}
