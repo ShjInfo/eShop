@@ -12,6 +12,8 @@ public sealed class OrderAfterSalePage : ContentPage
     private readonly Func<CancellationToken, Task<OrderAfterSaleView>> read;
     private readonly Func<string, JsonObject, CancellationToken, Task> send;
     private readonly Func<string, CancellationToken, Task<byte[]>> photo;
+    private readonly Func<Guid,CancellationToken,Task>? resumePayment;
+    private readonly Func<Guid,Task>? openRelatedOrder;
     private readonly VerticalStackLayout panel = new() { Spacing = 12 };
     private readonly Label message = BusinessPageTypography.Body("", "after-sale-message");
     private readonly HashSet<Guid> viewedPhotos = [];
@@ -20,7 +22,17 @@ public sealed class OrderAfterSalePage : ContentPage
     public OrderAfterSalePage(ShopRegistrationService shops, int shop, Guid order, OrderAfterSaleRole role)
         : this(shop,order,role,ct => shops.GetOrderAfterSaleAsync(shop,order,role,ct),
             (path, body, ct) => shops.SendServiceFulfillmentAsync(HttpMethod.Post,path,body,ct),
-            async (path,ct) => (await shops.DownloadServiceFulfillmentAsync(path,ct)).Bytes) { }
+            async (path,ct) => (await shops.DownloadServiceFulfillmentAsync(path,ct)).Bytes)
+    {
+        openRelatedOrder=key=>Navigation.PushAsync(new OrderAfterSalePage(shops,shop,key,role));
+        resumePayment=async (key,ct)=>
+        {
+            var payment=await shops.ResumeStorePaymentAsync(shop,key,ct);
+            if(!Uri.TryCreate(payment.PayUrl,UriKind.Absolute,out var uri) || uri.Scheme is not ("https" or "http") ||
+                !await Launcher.Default.OpenAsync(uri))
+                throw new InvalidOperationException("本单收银台暂不可用，请刷新订单或在我的订单中继续付款。");
+        };
+    }
 
     internal OrderAfterSalePage(int shop, Guid order, OrderAfterSaleRole role,
         Func<CancellationToken,Task<OrderAfterSaleView>> read, Func<string,JsonObject,CancellationToken,Task> send,
@@ -90,6 +102,7 @@ public sealed class OrderAfterSalePage : ContentPage
         if(view.CleaningSupplementPaid>0m)
             panel.Add(BusinessPageTypography.Body($"基础清洗实付 ¥{view.Paid-view.CleaningSupplementPaid:F2} · 加项另付 ¥{view.CleaningSupplementPaid:F2}",
                 "after-sale-cleaning-payments"));
+        if (view.Maintenance is { } monthly) AddMaintenance(monthly);
         if (view.GardenTermination is { } termination) AddGardenTermination(termination);
         if (view.ExpiredGardenDispute)
             panel.Add(BusinessPageTypography.Body("套餐已到期，争议款仍冻结，等待独立复核。","after-sale-expired-hold"));
@@ -164,6 +177,87 @@ public sealed class OrderAfterSalePage : ContentPage
                 AddVisitDetails(line);
             }
         }
+    }
+
+    private void AddMaintenance(AfterSaleMaintenance item)
+    {
+        panel.Add(BusinessPageTypography.Section("服务月与续单"));
+        panel.Add(BusinessPageTypography.Body($"服务期 {AfterSaleMaintenance.Time(item.PeriodStart)} 至 {AfterSaleMaintenance.Time(item.DueAt)}"));
+        if (role==OrderAfterSaleRole.Buyer && item.PreviousOrderKey is { } previous && openRelatedOrder is not null)
+            panel.Add(ActionButton("查看上月订单和退款","maintenance-prior",_=>openRelatedOrder(previous)));
+        if (item.Renewal is { } renewal)
+        {
+            panel.Add(BusinessPageTypography.Body(renewal.Status,"maintenance-renewal-status"));
+            panel.Add(BusinessPageTypography.Body($"下月基础费 ¥{renewal.Total:F2} · 约定 {renewal.ResponseHours} 小时内首次响应"));
+            foreach(var visit in renewal.Visits) panel.Add(BusinessPageTypography.Body(visit.Record));
+            if(role==OrderAfterSaleRole.Buyer)
+            {
+                if (renewal.OrderKey is { } next)
+                {
+                    if (openRelatedOrder is not null)
+                        panel.Add(ActionButton("查看下月订单","maintenance-next",_=>openRelatedOrder(next)));
+                    if (renewal.Paid==0 && resumePayment is not null)
+                        panel.Add(ActionButton("前往续单收银台","maintenance-pay",ct=>resumePayment(next,ct)));
+                }
+                else
+                {
+                    var approved=renewal.ApprovedAt.HasValue;
+                    var action=approved?OrderAfterSaleAction.CheckoutMaintenanceRenewal:OrderAfterSaleAction.ApproveMaintenanceRenewal;
+                    var request=Guid.NewGuid();
+                    panel.Add(ActionButton(approved?"创建待付款续单":"确认下月报价",approved?"maintenance-checkout":"maintenance-approve",
+                        ct=>RunMaintenanceAsync(action,request,renewal.QuoteKey,ct,total:renewal.Total)));
+                }
+            }
+        }
+        else panel.Add(BusinessPageTypography.Body("暂无下月报价"));
+
+        panel.Add(BusinessPageTypography.Section("故障报修"));
+        panel.Add(BusinessPageTypography.Body($"约定 {item.ResponseHours} 小时内首次响应。客户报修提交成功后开始，商家首次给出处置指引或上门安排时停止。"));
+        if(item.CanReport)
+        {
+            var equipment=new Entry { AutomationId="maintenance-equipment",Placeholder="设备名称或编号",MaxLength=200,FontSize=14 };
+            panel.Add(equipment);
+            var note=TextInput("故障说明","maintenance-description");
+            note.MaxLength=600;
+            var key=Guid.NewGuid();
+            panel.Add(ActionButton("提交报修","maintenance-report",ct=>RunMaintenanceAsync(
+                OrderAfterSaleAction.ReportMaintenanceFault,key,null,ct,note.Text,equipment.Text)));
+        }
+
+        foreach(var fault in item.Faults)
+        {
+            panel.Add(BusinessPageTypography.Section(fault.Equipment));
+            panel.Add(BusinessPageTypography.Body($"{fault.Description} · 报修凭据 {fault.FaultKey:D}"));
+            panel.Add(BusinessPageTypography.Body(fault.StatusLabel,$"maintenance-status-{fault.FaultKey:D}"));
+            panel.Add(BusinessPageTypography.Body(fault.Timing));
+            panel.Add(BusinessPageTypography.Body(fault.Elapsed,$"maintenance-elapsed-{fault.FaultKey:D}"));
+            if(fault.ResponseRecord is { } record) panel.Add(BusinessPageTypography.Body(record));
+            if(fault.OverdueRecord is { } overdue) panel.Add(BusinessPageTypography.Body(overdue,$"maintenance-overdue-{fault.FaultKey:D}"));
+            if(!item.CanRespond || fault.RespondedAt.HasValue) continue;
+            var kind=new Picker { Title="处理方式",ItemsSource=new[]{"远程处置","安排上门"},SelectedIndex=0,AutomationId=$"maintenance-kind-{fault.FaultKey:D}" };
+            var visit=new Entry { Placeholder="北京时间 yyyy-MM-ddTHH:mm",AutomationId=$"maintenance-visit-{fault.FaultKey:D}",IsVisible=false };
+            kind.SelectedIndexChanged+=(_,_)=>visit.IsVisible=kind.SelectedIndex==1;
+            panel.Add(kind);
+            panel.Add(visit);
+            var response=TextInput("首次响应说明",$"maintenance-response-{fault.FaultKey:D}");
+            response.MaxLength=600;
+            panel.Add(ActionButton("提交首次响应",$"maintenance-respond-{fault.FaultKey:D}",ct=>
+            {
+                var dispatch=kind.SelectedIndex==1;
+                var scheduled=dispatch ? OrderAfterSale.ParseMaintenanceVisit(visit.Text) ??
+                    throw new InvalidOperationException("请填写北京时间的上门时段。") : (DateTimeOffset?)null;
+                return RunMaintenanceAsync(OrderAfterSaleAction.RespondMaintenanceFault,Guid.NewGuid(),fault.FaultKey,ct,
+                    response.Text,dispatch?"Dispatch":"RemoteGuidance",scheduled);
+            }));
+        }
+    }
+
+    private async Task RunMaintenanceAsync(OrderAfterSaleAction action,Guid request,Guid? target,CancellationToken ct,
+        string? text=null,string? kind=null,DateTimeOffset? visit=null,decimal? total=null)
+    {
+        var command=OrderAfterSale.MaintenanceCommand(shop,order,role,action,request,target,text,kind,visit,total);
+        await send(command.Path,command.Body,ct);
+        await RefreshAsync(ct);
     }
 
     private void AddGardenTermination(AfterSaleGardenTermination item)

@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace eShop.StoreCommerce;
 
 public enum OrderAfterSaleRole { Buyer, Merchant, Reviewer }
-public enum OrderAfterSaleAction { Open, Evidence, Resolve, Close, Refuse, ConfirmShortPickup, ProposeGardenTermination, AcceptGardenTermination, DeclineGardenTermination }
+public enum OrderAfterSaleAction { Open, Evidence, Resolve, Close, Refuse, ConfirmShortPickup, ProposeGardenTermination, AcceptGardenTermination, DeclineGardenTermination, ReportMaintenanceFault, RespondMaintenanceFault, ApproveMaintenanceRenewal, CheckoutMaintenanceRenewal }
 public sealed record AfterSaleEvidence(string Party, string Statement, DateTimeOffset CreatedOnUtc, Guid? PhotoTransferKey);
 public sealed record AfterSalePhoto(Guid TransferKey, string Label, Guid? LineKey = null);
 public sealed record AfterSaleMeasurement(int Ordered, int Reported, string Unit);
@@ -71,6 +71,41 @@ public sealed record AfterSaleGardenTermination(Guid? AgreementKey, string? Reas
     };
 }
 
+public sealed record AfterSaleMaintenanceFault(Guid FaultKey,string Equipment,string Description,DateTimeOffset OpenedAt,
+    DateTimeOffset DueAt,DateTimeOffset? RespondedAt,string? Response,string? ResponseKind,DateTimeOffset? ScheduledVisitAt,
+    DateTimeOffset? OverdueRecordedAt,string Status,long ElapsedSeconds,long OverdueSeconds)
+{
+    public string StatusLabel => Status switch
+    {
+        "AwaitingResponse" => "待首次响应",
+        "Overdue" => "已超时，待首次响应",
+        "RespondedOnTime" => "已按时首次响应",
+        "RespondedLate" => "首次响应已超时",
+        _ => Status
+    };
+    public string Timing => $"报修 {AfterSaleMaintenance.Time(OpenedAt)} · 首响截止 {AfterSaleMaintenance.Time(DueAt)}";
+    public string Elapsed => $"首响用时 {Duration(ElapsedSeconds)}" + (OverdueSeconds>0 ? $" · 超时 {Duration(OverdueSeconds)}" : "");
+    public string? ResponseRecord => RespondedAt is { } responseAt
+        ? $"{(ResponseKind=="Dispatch"?"上门安排":"远程处置")} · {AfterSaleMaintenance.Time(responseAt)} · {Response}" +
+            (ScheduledVisitAt is { } visit ? $" · 预约 {AfterSaleMaintenance.Time(visit)}" : "") : null;
+    public string? OverdueRecord => OverdueRecordedAt is { } at ? $"超时留痕 {AfterSaleMaintenance.Time(at)}" : null;
+
+    private static string Duration(long seconds) => $"{seconds/3600} 小时 {seconds/60%60} 分 {seconds%60} 秒";
+}
+
+public sealed record AfterSaleMaintenanceRenewal(Guid QuoteKey,DateTimeOffset PeriodStart,DateTimeOffset DueAt,decimal Total,int ResponseHours,
+    DateTimeOffset? ApprovedAt,Guid? OrderKey,decimal Paid,AfterSaleGardenSlot[] Visits)
+{
+    public string Status => Paid>0 ? "下月订单已付款" : OrderKey.HasValue ? "下月订单待付款" :
+        ApprovedAt.HasValue ? "下月报价已确认，待创建续单" : "下月报价待确认";
+}
+
+public sealed record AfterSaleMaintenance(DateTimeOffset PeriodStart,DateTimeOffset DueAt,int ResponseHours,Guid? PreviousOrderKey,
+    bool CanReport,bool CanRespond,AfterSaleMaintenanceRenewal? Renewal,AfterSaleMaintenanceFault[] Faults)
+{
+    public static string Time(DateTimeOffset at) => at.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm:ss") + "（北京时间）";
+}
+
 public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string OrderNumber, decimal Paid, decimal Frozen,
     Guid? CaseId, string? Reason, string? Decision, decimal? ApprovedRefund, Guid? RefundKey, DateTimeOffset? RefundedAt,
     bool Closed, bool CanOpen, bool CanResolve, bool CanClose, bool RequiresPhotoReview,
@@ -78,7 +113,7 @@ public sealed record OrderAfterSaleView(Guid OrderKey, string Category, string O
     bool? HasVerifiedDelegationReceipt = null, AfterSaleRefundReceipt[]? RefundReceipts = null,
     bool ExpiredGardenDispute = false, AfterSaleFoodHandoff? FoodHandoff = null, decimal CleaningSupplementPaid = 0m,
     decimal LaundrySupplementPaid = 0m, decimal LaundrySupplementFrozen = 0m, AfterSaleInspection? Inspection = null,
-    AfterSaleGardenTermination? GardenTermination = null)
+    AfterSaleGardenTermination? GardenTermination = null, AfterSaleMaintenance? Maintenance = null)
 {
     public string? DelegationReceiptStatus => HasVerifiedDelegationReceipt switch
     {
@@ -149,6 +184,29 @@ public static class OrderAfterSale
             _ => throw new InvalidOperationException("当前角色无法执行此售后操作。")
         };
     }
+
+    public static (string Path, JsonObject Body) MaintenanceCommand(int shop,Guid order,OrderAfterSaleRole role,OrderAfterSaleAction action,
+        Guid request,Guid? target=null,string? text=null,string? kind=null,DateTimeOffset? visit=null,decimal? total=null)
+    {
+        var root=$"api/hosted-shops/{shop}";
+        return action switch
+        {
+            OrderAfterSaleAction.ReportMaintenanceFault when role==OrderAfterSaleRole.Buyer =>
+                ($"{root}/commerce/occasion-orders/{order:D}/maintenance-faults",new(){["faultKey"]=request,["equipment"]=kind,["description"]=text}),
+            OrderAfterSaleAction.RespondMaintenanceFault when role==OrderAfterSaleRole.Merchant && target is { } fault =>
+                ($"{root}/api/occasion/orders/{order:D}/maintenance-faults/{fault:D}/respond",
+                    new(){["responseKind"]=kind,["response"]=text,["scheduledVisitAt"]=visit?.ToString("O")}),
+            OrderAfterSaleAction.ApproveMaintenanceRenewal when role==OrderAfterSaleRole.Buyer && target is { } quote && total is >0 =>
+                ($"{root}/commerce/occasion-quotes/{quote:D}/approve",new(){["expectedTotal"]=total.Value}),
+            OrderAfterSaleAction.CheckoutMaintenanceRenewal when role==OrderAfterSaleRole.Buyer && target is { } quote && total is >0 =>
+                ($"{root}/commerce/occasion-quotes/{quote:D}/checkout",new(){["requestId"]=request,["expectedTotal"]=total.Value}),
+            _ => throw new InvalidOperationException("当前角色无法办理此月度巡检操作。")
+        };
+    }
+
+    public static DateTimeOffset? ParseMaintenanceVisit(string? input) =>
+        DateTime.TryParseExact(input,"yyyy-MM-ddTHH:mm",System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None,out var at) ? new DateTimeOffset(at,TimeSpan.FromHours(8)) : null;
 
     private static JsonArray Keys(Guid[]? keys) =>
         new((keys ?? []).Select(key => (JsonNode?)JsonValue.Create(key)).ToArray());

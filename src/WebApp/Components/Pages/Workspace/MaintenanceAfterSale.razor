@@ -1,0 +1,83 @@
+@using eShop.StoreCommerce
+
+<section class="workspace-panel" aria-labelledby="maintenance-renewal-heading">
+    <h2 id="maintenance-renewal-heading">服务月与续单</h2>
+    <p>服务期 @AfterSaleMaintenance.Time(Order.PeriodStart) 至 @AfterSaleMaintenance.Time(Order.DueAt)</p>
+    @if (Buyer && Order.PreviousOrderKey is { } prior)
+    {
+        <p><a href="@WebOrderAfterSale.Url(Shop,prior,OrderAfterSaleRole.Buyer)">查看上月订单和退款</a></p>
+    }
+    @if (Order.Renewal is { } renewal)
+    {
+        <p id="maintenance-renewal-status">@renewal.Status</p>
+        <p>下月基础费 ¥@renewal.Total.ToString("F2") · 约定 @renewal.ResponseHours 小时内首次响应</p>
+        @foreach (var slot in renewal.Visits) { <p>@slot.Record</p> }
+        @if (Buyer && renewal.OrderKey is { } next)
+        {
+            <a id="maintenance-renewal-order" class="workspace-button" href="@WebStoreDisplay.OrderUrl(Shop,next)">@(renewal.Paid>0?"查看下月订单":"查看待付款续单")</a>
+        }
+        else if (Buyer)
+        {
+            <form method="post" action="@ActionUrl">
+                <AntiforgeryToken />
+                <input type="hidden" name="request" value="@Guid.NewGuid()" />
+                <input type="hidden" name="target" value="@renewal.QuoteKey" />
+                @if (renewal.ApprovedAt.HasValue)
+                {
+                    <button class="workspace-button primary" name="action" value="CheckoutMaintenanceRenewal">创建待付款续单</button>
+                }
+                else
+                {
+                    <button class="workspace-button primary" name="action" value="ApproveMaintenanceRenewal">确认下月报价</button>
+                }
+            </form>
+        }
+    }
+    else { <p>暂无下月报价</p> }
+</section>
+
+<section class="workspace-panel" aria-labelledby="maintenance-fault-heading">
+    <h2 id="maintenance-fault-heading">故障报修</h2>
+    <p>约定 @Order.ResponseHours 小时内首次响应。客户报修提交成功后开始计时，商家首次给出处置指引或上门安排时停止。</p>
+    @if (Order.CanReport)
+    {
+        <form method="post" action="@ActionUrl">
+            <AntiforgeryToken />
+            <input type="hidden" name="request" value="@Guid.NewGuid()" />
+            <p><label>设备名称或编号 <input name="kind" maxlength="200" required /></label></p>
+            <p><label>故障说明 <textarea name="text" maxlength="600" required></textarea></label></p>
+            <button class="workspace-button primary" name="action" value="ReportMaintenanceFault">提交报修</button>
+        </form>
+    }
+    @foreach (var fault in Order.Faults)
+    {
+        <section data-maintenance-fault="@fault.FaultKey">
+            <h3>@fault.Equipment</h3>
+            <p>@fault.Description · 报修凭据 @fault.FaultKey</p>
+            <p data-maintenance-status>@fault.StatusLabel</p><p>@fault.Timing</p><p data-maintenance-elapsed>@fault.Elapsed</p>
+            @if (fault.ResponseRecord is { } response) { <p>@response</p> }
+            @if (fault.OverdueRecord is { } overdue) { <p data-maintenance-overdue>@overdue</p> }
+            @if (Order.CanRespond && !fault.RespondedAt.HasValue)
+            {
+                <form method="post" action="@ActionUrl">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="request" value="@Guid.NewGuid()" />
+                    <input type="hidden" name="target" value="@fault.FaultKey" />
+                    <p><label>处理方式
+                        <select name="kind"><option value="RemoteGuidance">远程处置</option><option value="Dispatch">安排上门</option></select>
+                    </label></p>
+                    <p><label>上门时间（北京时间，安排上门时填写） <input type="datetime-local" name="visit" /></label></p>
+                    <p><label>首次响应说明 <textarea name="text" maxlength="600" required></textarea></label></p>
+                    <button class="workspace-button primary" name="action" value="RespondMaintenanceFault">提交首次响应</button>
+                </form>
+            }
+        </section>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public AfterSaleMaintenance Order { get; set; } = default!;
+    [Parameter] public int Shop { get; set; }
+    [Parameter, EditorRequired] public string ActionUrl { get; set; } = "";
+    [Parameter] public bool Buyer { get; set; }
+}

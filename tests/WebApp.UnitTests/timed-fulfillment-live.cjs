@@ -106,6 +106,67 @@ async function run() {
 
         async function act(page, action) { await apply(page, action, timed.line); }
         async function walkAfterSale() {
+            if(timed.maintenanceMonths) {
+                const workspace=key=>new URL(`/user/after-sales/1/${key}/buyer`,process.env.REPAIR_FIXTURE_WEB).href;
+                const merchantOrder=async key=>{
+                    await worker.goto(new URL('/operations/work/orders',process.env.REPAIR_FIXTURE_WEB).href);
+                    const form=worker.locator('form[action="/user/after-sales/find/merchant"]');
+                    await form.locator('input[name="order"]').fill(key);
+                    await form.getByRole('button',{name:'处理本店订单售后'}).click();
+                };
+                await buyer.goto(new URL(`/user/orders/1/${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href);
+                await shot(buyer,'00-order-entry.png');
+                await buyer.getByRole('link',{name:'订单售后'}).click();
+                await report('冷藏柜旧月','上月最后一分钟发现报警。');
+                await shot(buyer,'01-prior-fault.png');
+                await submit(buyer,'ApproveMaintenanceRenewal');
+                assert.equal(await buyer.locator('#maintenance-renewal-status').innerText(),'下月报价已确认，待创建续单');
+                await shot(buyer,'02-renewal-approved.png');
+                await submit(buyer,'CheckoutMaintenanceRenewal');
+                await buyer.getByRole('heading',{name:'订单详情'}).waitFor();
+                const next=buyer.url().split('/').at(-1);
+                assert.match(await buyer.locator('.store-order-heading').innerText(),/待付款|未付款/);
+                await shot(buyer,'03-renewal-unpaid.png');
+                await setTime(timed.previousDue);
+                await buyer.goto(workspace(order.normal));
+                await refreshUntil(async()=>await buyer.locator('#after-sale-refund').count()>0 &&
+                    (await buyer.locator('#after-sale-refund').innerText())==='¥90.00' &&
+                    (await buyer.locator('#maintenance-renewal-status').innerText())==='下月订单已付款');
+                await shot(buyer,'04-prior-refund.png');
+                await setTime(timed.respondPreviousAt);
+                await merchantOrder(order.normal);
+                await submit(worker,'RespondMaintenanceFault','已联系门店，指导切换备用冷藏柜。');
+                assert.match(await worker.locator('[data-maintenance-elapsed]').innerText(),/31 分/);
+                const starts=new Date(new Date(timed.previousDue).getTime()+60000).toISOString();
+                await setTime(starts);
+                await buyer.goto(workspace(next));
+                await report('冷藏柜续单月','下月设备间歇报警。');
+                await setTime(timed.respondNextAt);
+                await merchantOrder(next);
+                assert.match(await worker.locator('[data-maintenance-status]').innerText(),/已超时/);
+                await submit(worker,'RespondMaintenanceFault','已通知门店先停用故障设备并检查供电。');
+                await shot(worker,'05-merchant-response.png');
+                await buyer.goto(workspace(next));
+                assert.match(await buyer.locator('[data-maintenance-status]').innerText(),/首次响应已超时/);
+                assert.match(await buyer.locator('[data-maintenance-elapsed]').innerText(),/5 小时 0 分 0 秒 · 超时 1 小时/);
+                assert.equal(await buyer.locator('[data-maintenance-overdue]').count(),1);
+                await shot(buyer,'06-response-and-overdue.png');
+                return;
+
+                async function report(equipment,description) {
+                    const button=buyer.locator('button[value="ReportMaintenanceFault"]');
+                    await button.locator('xpath=ancestor::form').locator('input[name="kind"]').fill(equipment);
+                    await submit(buyer,'ReportMaintenanceFault',description);
+                }
+                async function refreshUntil(predicate) {
+                    for(let attempt=0;attempt<60;attempt++){
+                        await buyer.reload();
+                        if(await predicate()) return;
+                        await new Promise(resolve=>setTimeout(resolve,500));
+                    }
+                    throw new Error('原单退款与下月付款状态未在隔离验收时限内更新');
+                }
+            }
             if(timed.gardenTermination) {
                 await buyer.goto(new URL(`/user/orders/1/${order.normal}`,process.env.REPAIR_FIXTURE_WEB).href);
                 await buyer.getByRole('heading',{name:'订单详情'}).waitFor();

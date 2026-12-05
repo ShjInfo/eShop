@@ -218,6 +218,91 @@ internal static class NativeListingAcceptance
             int? blockedUnearnedDecision=null;
             Guid? repeatedRefusalCase=null;
             decimal? refusalFreeze=null;
+            if (caseData["maintenanceMonths"]?.GetValue<bool>()==true)
+            {
+                var customerPage=await OpenCustomerOrderAsync();
+                await Report(customerPage,"冷藏柜旧月","上月最后一分钟发现报警。");
+                await Shot(customerPage,"maintenance-report","01-prior-fault.png");
+                await Click(customerPage,"maintenance-approve");
+                if(customerPage.Current?.Maintenance?.Renewal is not { ApprovedAt:not null, OrderKey:null, Paid:0m })
+                    throw new InvalidOperationException("确认报价后不得自动创建已付续单。");
+                await Shot(customerPage,"maintenance-renewal-status","02-renewal-approved.png");
+                await Click(customerPage,"maintenance-checkout");
+                if(customerPage.Current?.Maintenance?.Renewal is not { OrderKey:{ } nextOrder, Paid:0m })
+                    throw new InvalidOperationException("续单应单独等待付款。");
+                await Shot(customerPage,"maintenance-renewal-status","03-renewal-unpaid.png");
+                await AdvanceAsync(caseData,caseData["previousDue"]!);
+                for(var i=0;i<60 && (customerPage.Current?.RefundedAt is null ||
+                    customerPage.Current?.Maintenance?.Renewal?.Paid!=180m);i++)
+                {
+                    await Task.Delay(500);
+                    await Click(customerPage,"after-sale-refresh");
+                }
+                if(customerPage.Current is not { ApprovedRefund:90m, RefundedAt:not null } ||
+                    customerPage.Current.Maintenance?.Renewal?.Paid!=180m)
+                    throw new InvalidOperationException("上月退款或下月付款凭据未完成。");
+                await Shot(customerPage,"after-sale-funds","04-prior-refund.png");
+                await navigation.PopAsync();
+                await navigation.PopAsync();
+                await AdvanceAsync(caseData,caseData["respondPreviousAt"]!);
+                var oldMerchant=await OpenAfterSaleAsync(merchantAccess,OrderAfterSaleRole.Merchant);
+                await Respond(oldMerchant);
+                if(oldMerchant.Current?.Maintenance?.Faults.Single() is not { Status:"RespondedOnTime", ElapsedSeconds:1860 })
+                    throw new InvalidOperationException("跨月首响计时应停在 31 分钟。");
+                await navigation.PopAsync();
+
+                var month=DateTimeOffset.Parse(caseData["previousDue"]!.GetValue<string>(),System.Globalization.CultureInfo.InvariantCulture);
+                await AdvanceAsync(caseData,JsonValue.Create(month.AddMinutes(1).ToString("O"))!);
+                customerPage=await OpenCustomerOrderAsync(nextOrder);
+                await Report(customerPage,"冷藏柜续单月","下月设备间歇报警。");
+                await navigation.PopAsync();
+                await navigation.PopAsync();
+                await AdvanceAsync(caseData,caseData["respondNextAt"]!);
+                var nextMerchant=await OpenAfterSaleAsync(merchantAccess,OrderAfterSaleRole.Merchant,nextOrder);
+                if(nextMerchant.Current?.Maintenance?.Faults.Single().Status!="Overdue")
+                    throw new InvalidOperationException("截止后未响应的报修应显示已超时。");
+                var ticket=await Respond(nextMerchant);
+                await Shot(nextMerchant,$"maintenance-status-{ticket:D}","05-merchant-response.png");
+                await navigation.PopAsync();
+                customerPage=await OpenCustomerOrderAsync(nextOrder);
+                if(customerPage.Current?.Maintenance?.Faults.Single() is not
+                    { Status:"RespondedLate", ElapsedSeconds:18000, OverdueSeconds:3600, OverdueRecordedAt:not null })
+                    throw new InvalidOperationException("应显示 5 小时首响、超时 1 小时及留痕。");
+                await Shot(customerPage,$"maintenance-status-{ticket:D}","06-response-and-overdue.png");
+                await navigation.PopAsync();
+                await navigation.PopAsync();
+                return;
+
+                static async Task Report(OrderAfterSalePage page,string equipment,string description)
+                {
+                    Elements(page).OfType<Entry>().Single(item=>item.AutomationId=="maintenance-equipment").Text=equipment;
+                    Elements(page).OfType<Editor>().Single(item=>item.AutomationId=="maintenance-description").Text=description;
+                    await Click(page,"maintenance-report");
+                }
+
+                static async Task<Guid> Respond(OrderAfterSalePage page)
+                {
+                    var key=page.Current!.Maintenance!.Faults.Single().FaultKey;
+                    Elements(page).OfType<Editor>().Single(item=>item.AutomationId==$"maintenance-response-{key:D}").Text=
+                        "指导门店先停用设备，检查报警提示和供电。";
+                    await Click(page,$"maintenance-respond-{key:D}");
+                    return key;
+                }
+
+                static async Task Click(OrderAfterSalePage page,string id)
+                {
+                    ((IButton)Elements(page).OfType<Button>().Single(item=>item.AutomationId==id)).Clicked();
+                    await WaitAsync(()=>!page.Busy,"巡检操作未完成。");
+                    if(page.Failure is { } problem) throw new InvalidOperationException(problem);
+                }
+
+                async Task Shot(OrderAfterSalePage page,string id,string filename)
+                {
+                    var anchor=Elements(page).OfType<View>().Single(item=>item.AutomationId==id);
+                    await ((ScrollView)page.Content).ScrollToAsync(anchor,ScrollToPosition.Center,false);
+                    await SaveScreenAsync(Path.Combine(folder,filename),500);
+                }
+            }
             if (caseData["gardenTermination"]?.GetValue<bool>()==true)
             {
                 var customerPage=await OpenCustomerOrderAsync();
@@ -653,7 +738,7 @@ internal static class NativeListingAcceptance
             await navigation.PopAsync();
             if(timedReview) await navigation.PopAsync();
 
-            async Task<OrderAfterSalePage> OpenCustomerOrderAsync()
+            async Task<OrderAfterSalePage> OpenCustomerOrderAsync(Guid? key=null)
             {
                 var identity=new IdentityMockService();
                 await identity.SignInAsync();
@@ -663,7 +748,7 @@ internal static class NativeListingAcceptance
                 var orders=new StoreCheckoutView(model,shops);
                 await navigation.PushAsync(orders);
                 Button FindEntry()=>Elements(orders).OfType<Button>().SingleOrDefault(item=>item.Text=="订单售后" &&
-                    item.IsVisible && item.BindingContext is StoreOrder record && record.RequestId==normal);
+                    item.IsVisible && item.BindingContext is StoreOrder record && record.RequestId==(key??normal));
                 await WaitAsync(()=>FindEntry() is not null || model.Message.Length>0,"订单页售后入口未加载。");
                 var entry=FindEntry()??throw new InvalidOperationException(model.Message);
                 if(!File.Exists(Path.Combine(folder,"00-order-entry.png")))
@@ -677,10 +762,11 @@ internal static class NativeListingAcceptance
                 return page;
             }
 
-            async Task<OrderAfterSalePage> OpenAfterSaleAsync(HttpClient client,OrderAfterSaleRole role)
+            async Task<OrderAfterSalePage> OpenAfterSaleAsync(HttpClient client,OrderAfterSaleRole role,Guid? key=null)
             {
-                var page=new OrderAfterSalePage(1,normal,role,async ct=>
-                    (await client.GetFromJsonAsync<OrderAfterSaleView>(OrderAfterSale.ViewPath(1,normal,role),ct))!,
+                var id=key??normal;
+                var page=new OrderAfterSalePage(1,id,role,async ct=>
+                    (await client.GetFromJsonAsync<OrderAfterSaleView>(OrderAfterSale.ViewPath(1,id,role),ct))!,
                     (path, body, ct)=>WriteAsync(client,path,body,ct),
                     async (path,ct)=>
                     {
@@ -1380,6 +1466,7 @@ internal static class NativeListingAcceptance
                 ? path==root+"orders" && request.Method==HttpMethod.Get
                     || documentSettlement
                     || path.StartsWith(root+"occasion-orders/",StringComparison.Ordinal)
+                    || path.StartsWith(root+"occasion-quotes/",StringComparison.Ordinal)
                     || path.StartsWith(root+"orders/",StringComparison.Ordinal) && path.Contains("/dispute",StringComparison.Ordinal)
                     || path.StartsWith("/api/hosted-shops/1/api/occasion/orders/",StringComparison.Ordinal)
                     || path.StartsWith("/api/hosted-shops/1/api/repair-refunds/",StringComparison.Ordinal)

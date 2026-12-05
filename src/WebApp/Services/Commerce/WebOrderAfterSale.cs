@@ -35,6 +35,28 @@ public static class WebOrderAfterSale
                     return Results.BadRequest();
                 Guid[] Keys(string name) => fields[name].Select(x => Guid.TryParse(x, out var key) ? key : Guid.Empty).ToArray();
                 Guid? Key(string name) => Guid.TryParse(fields[name], out var key) ? key : null;
+                if (action is OrderAfterSaleAction.ReportMaintenanceFault or OrderAfterSaleAction.RespondMaintenanceFault or
+                    OrderAfterSaleAction.ApproveMaintenanceRenewal or OrderAfterSaleAction.CheckoutMaintenanceRenewal)
+                {
+                    var section=(await store.ReadAfterSaleAsync(shop,order,parsed)).Maintenance;
+                    if(section is null) return Results.NotFound();
+                    var target=Key("target");
+                    var kind=fields["kind"].ToString();
+                    DateTimeOffset? visit=null;
+                    if(action==OrderAfterSaleAction.RespondMaintenanceFault && kind=="Dispatch")
+                        visit=OrderAfterSale.ParseMaintenanceVisit(fields["visit"]) ??
+                            throw new InvalidOperationException("请选择北京时间的上门时段。");
+                    if(action is OrderAfterSaleAction.ApproveMaintenanceRenewal or OrderAfterSaleAction.CheckoutMaintenanceRenewal &&
+                        (section.Renewal is null || section.Renewal.QuoteKey!=target))
+                        return Results.NotFound();
+                    var maintenance=OrderAfterSale.MaintenanceCommand(shop,order,parsed,action,request,target,fields["text"],kind,
+                        visit,section.Renewal?.Total);
+                    var result=await store.WriteAfterSaleAsync(maintenance);
+                    if(action==OrderAfterSaleAction.CheckoutMaintenanceRenewal &&
+                        result.TryGetProperty("requestId",out var next) && next.TryGetGuid(out var nextOrder))
+                        return Results.Redirect(WebStoreDisplay.OrderUrl(shop,nextOrder));
+                    return Results.Redirect(page);
+                }
                 var category=action==OrderAfterSaleAction.Resolve && parsed==OrderAfterSaleRole.Reviewer
                     ? (await store.ReadAfterSaleAsync(shop,order,parsed)).Category : null;
                 var command = OrderAfterSale.Command(shop, order, parsed, action, fields["text"], request, Key("photo"),

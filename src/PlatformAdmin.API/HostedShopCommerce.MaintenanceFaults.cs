@@ -145,7 +145,11 @@ public sealed partial class HostedShopCommerce
             SELECT FaultKey,ReportedBy,Equipment,Description,OpenedAt,DueAt,RespondedBy,RespondedAt,Response,ResponseKind,ScheduledVisitAt,OverdueRecordedAt
             FROM dbo.OccasionMaintenanceFault WHERE OrderId=@orderId AND FaultKey=@faultKey
             """,new{orderId,faultKey},tx,cancellationToken:ct));
-        if(row is null) return null;
+        return row is null ? null : MaintenanceFaultAt(row,now);
+    }
+
+    private static MaintenanceFaultView MaintenanceFaultAt(MaintenanceFaultView row,DateTimeOffset now)
+    {
         var end=row.RespondedAt??now.UtcDateTime;
         var late=row.OverdueRecordedAt.HasValue || end>row.DueAt;
         var status=row.RespondedAt.HasValue

@@ -60,6 +60,10 @@
             else if (item.RefundedAt.HasValue) { <p>退款凭据 @item.RefundKey</p> }
             <a class="workspace-button" href="@PageUrl">刷新办理进度</a>
         </section>
+        @if (item.Maintenance is { } monthly)
+        {
+            <MaintenanceAfterSale Order="monthly" Shop="Shop" ActionUrl="@ActionUrl" Buyer="@(side==OrderAfterSaleRole.Buyer)" />
+        }
         @if (item.GardenTermination is { } termination)
         {
             <section class="workspace-panel" aria-labelledby="garden-termination-title">
