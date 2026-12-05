@@ -106,8 +106,10 @@ async function journey(page, client, output, native) {
         }
         const template=await panel.locator('[data-witness-template]').inputValue();
         if(realDevices) {
+            const {witnessOnTwoNativeDevices}=require('./dual-native-order-witness.cjs');
             const {witnessOnDevices}=require('./order-witness-device.cjs');
-            const linked=await witnessOnDevices({page,out,origin,bootstrap,scope,contact,template,api,witnessPath,shot,native,...links});
+            const witness=native?.devices?witnessOnTwoNativeDevices:witnessOnDevices;
+            const linked=await witness({page,out,origin,bootstrap,scope,contact,template,api,witnessPath,shot,native,...links});
             await open('customer',linked.portal||destination);
             if(native)for(const [field,key] of [['contact','contactId'],['excerpt','excerptId'],['contract-id','contractId']])
                 assert.equal(await panel.locator(`[data-witness-${field}]`).inputValue(),linked[key]);
@@ -289,16 +291,26 @@ async function run() {
         assert.ok(['windows','android'].includes(client));
         const {chromium}=require(env.ESHOP_TEST_REPAIR_PLAYWRIGHT);
         const {startNativeOrderWitness}=require('./native-order-witness-driver.cjs');
-        const native=await startNativeOrderWitness(client);
-        const browser=await chromium.launch({executablePath:env.ESHOP_TEST_REPAIR_CHROME,headless:true});
+        const participants=[];
+        let browser;
         try {
+            const dual=env.ESHOP_ORDER_WITNESS_DUAL_NATIVE==='1';
+            if(dual)assert.equal(client,'windows');
+            participants.push(await startNativeOrderWitness(client));
+            if(dual)participants.push(await startNativeOrderWitness('android','merchant'));
+            const native=dual?await require('./dual-native-order-witness.cjs').pairNativeOrderDevices(
+                participants,api,contact,env.ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS):participants[0];
+            browser=await chromium.launch({executablePath:env.ESHOP_TEST_REPAIR_CHROME,headless:true});
             for(const scenario of ['S25','S04']) {
                 env.OW_SCENARIO=scenario;
                 const page=await browser.newPage({viewport:{width:1120,height:900}});
                 try { await journey(page,client,null,native); }
                 finally { await page.close(); }
             }
-        } finally { await browser.close(); await native.close(); }
+        } finally {
+            if(browser)await browser.close();
+            await Promise.all(participants.map(device=>device.close()));
+        }
         return;
     }
     if(env.OW_SCENARIO) return main(journey);

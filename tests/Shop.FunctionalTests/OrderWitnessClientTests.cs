@@ -43,7 +43,8 @@ public sealed partial class ShopOperationsRouteTests
             ["OW_CONTACT"]=contact.ToString("D"),["OW_PLATFORM"]=api.BaseAddress!.AbsoluteUri,
             ["OW_GATEWAY"]=gateway.AbsoluteUri,["OW_CUSTOMER_TOKEN"]=actors["customer"].Token,
             ["OW_CUSTOMER_PERSON"]=buyer.ToString("D"),
-            ["OW_MERCHANT_TOKEN"]=actors["merchant"].Token,["OW_OTHER_TOKEN"]=actors["other"].Token
+            ["OW_MERCHANT_TOKEN"]=actors["merchant"].Token,["OW_MERCHANT_PERSON"]=actors["merchant"].Person.ToString("D"),
+            ["OW_OTHER_TOKEN"]=actors["other"].Token
         };
         var clients=(Environment.GetEnvironmentVariable("ESHOP_ORDER_WITNESS_CLIENTS")??"web,windows,android").Split(',');
         if(deviceTest)

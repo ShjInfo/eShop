@@ -6,18 +6,22 @@ const {spawn,spawnSync}=require('node:child_process');
 const {chromium}=require(process.env.ESHOP_TEST_REPAIR_PLAYWRIGHT);
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const env=process.env;
-const packageId='cn.jieshanghui.app.listingacceptance';
 
-async function startNativeOrderWitness(client) {
+async function startNativeOrderWitness(client,role='customer') {
     const windows=client==='windows';
+    const dual=env.ESHOP_ORDER_WITNESS_DUAL_NATIVE==='1';
+    const packageId=dual?'cn.jieshanghui.app.wk41acceptance':'cn.jieshanghui.app.listingacceptance';
+    const serial=env.ESHOP_TEST_LISTING_DEVICE;
+    if(dual&&!windows)assert.ok(serial&&!serial.startsWith('emulator-'),'Specify the isolated Android physical device');
     const web=new URL(env.REPAIR_FIXTURE_WEB), platform=new URL(env.OW_PLATFORM);
     assert.equal(web.hostname,'127.0.0.1');
     assert.equal(platform.hostname,'127.0.0.1');
-    const folder=path.join(env.ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS,'native-driver');
+    const folder=path.join(env.ESHOP_TEST_REPAIR_BROWSER_ARTIFACTS,'native-driver',role);
     const port=windows?42690:42691;
     const deviceDirectory='files/listing-evidence';
-    const config=[web.href,platform.href,'native-order-witness',env.OW_CUSTOMER_PERSON,env.OW_CUSTOMER_TOKEN,env.OW_CONTACT].join('\n');
-    const adbRaw=(args,options={})=>spawnSync(env.ESHOP_TEST_LISTING_ADB,['-s',env.ESHOP_TEST_LISTING_DEVICE,...args],{
+    const identity=role.toUpperCase();
+    const config=[web.href,platform.href,'native-order-witness',env[`OW_${identity}_PERSON`],env[`OW_${identity}_TOKEN`],env.OW_CONTACT,role].join('\n');
+    const adbRaw=(args,options={})=>spawnSync(env.ESHOP_TEST_LISTING_ADB,['-s',serial,...args],{
         windowsHide:true,timeout:220000,...options
     });
     function adb(args,options={}) {
@@ -35,12 +39,16 @@ async function startNativeOrderWitness(client) {
         app=spawn(exe,[],{cwd:path.dirname(exe),env:{...env,
             ESHOP_LISTING_NATIVE_CONFIG:configPath,ESHOP_LISTING_NATIVE_OUTPUT:folder,ESHOP_NATIVE_WITNESS_DEBUG_PORT:String(port)}});
     } else {
+        if(dual)assert.notEqual(adb(['shell','getprop','ro.kernel.qemu']),'1','The dual-client run requires an Android physical device');
         const apk=env.ESHOP_TEST_LISTING_ANDROID_APK;
         const installed=adbRaw(['shell','pm','path',packageId],{encoding:'utf8',timeout:5000}).stdout?.trim().split(/\r?\n/)[0];
         const hash=installed?.startsWith('package:')
             ? adbRaw(['shell','sha256sum',installed.slice(8)],{timeout:15000,encoding:'utf8'}).stdout?.trim().split(' ')[0] : null;
         if(hash!==crypto.createHash('sha256').update(await fs.readFile(apk)).digest('hex'))adb(['install','--no-streaming','-r',apk]);
-        adb(['shell','pm','clear',packageId]);
+        if(dual) {
+            adb(['shell','am','force-stop',packageId]);
+            runAs('rm -f files/listing-evidence/native-witness-command.json files/listing-evidence/native-witness-result.json');
+        } else adb(['shell','pm','clear',packageId]);
         for(const origin of [web,platform])adb(['reverse','tcp:'+origin.port,'tcp:'+origin.port]);
         runAs('mkdir -p files && cat > files/listing-fixture.txt',config);
         activity=adb(['shell','cmd','package','resolve-activity','--brief','-a','android.intent.action.MAIN',
@@ -111,8 +119,14 @@ async function startNativeOrderWitness(client) {
     async function close() {
         if(connection?.isConnected())await connection.close().catch(()=>{});
         if(app)app.kill();
-        if(!windows)for(const args of [['forward','--remove','tcp:'+port],...([web,platform].map(origin=>['reverse','--remove','tcp:'+origin.port])),
-            ['shell','am','force-stop',packageId],['shell','pm','clear',packageId]]) {try{adb(args);}catch{}}
+        if(!windows) {
+            for(const args of [['forward','--remove','tcp:'+port],...([web,platform].map(origin=>['reverse','--remove','tcp:'+origin.port])),
+                ['shell','am','force-stop',packageId]]) {try{adb(args);}catch{}}
+            try {
+                if(dual)runAs('rm -f files/listing-fixture.txt files/listing-evidence/native-witness-command.json files/listing-evidence/native-witness-result.json');
+                else adb(['shell','pm','clear',packageId]);
+            } catch { }
+        }
         await fs.unlink(path.join(folder,'fixture.txt')).catch(()=>{});
     }
     return {command,page,screenshot,close};

@@ -1568,6 +1568,7 @@ internal static partial class NativeListingAcceptance
         Android.Webkit.WebView.SetWebContentsDebuggingEnabled(true);
 #endif
         var contactId=Guid.Parse(config[5]);
+        var merchant=config.Length>6&&config[6]=="merchant";
         var identity=new NativeWitnessIdentity(config[3],config[4]);
         var settings=new SettingsService();
         var customers=new CustomerContext(settings);
@@ -1610,12 +1611,12 @@ internal static partial class NativeListingAcceptance
                             await stack.PopToRootAsync(false);
                             var key=Guid.Parse(input["order"]!.GetValue<string>());
                             var rental=input["rental"]!.GetValue<bool>();
-                            var model=new StoreCheckoutViewModel(null,null,null){IsOrdersMode=true,CurrentShop=new ShopDirectoryEntry(1,"隔离验收店","服务","隔离场地",false)};
+                            var model=new StoreCheckoutViewModel(null,null,null){IsOrdersMode=true,CurrentShop=new ShopDirectoryEntry(1,"隔离验收店","服务","隔离场地",merchant)};
                             model.Orders.Add(new StoreOrder(key,"隔离订单",200m,"CNY",1,0,DateTime.UtcNow,"{}") {IsRepair=!rental,CanOpenRepairWitness=!rental});
                             var orderPage=new NativeOrderEntryProbePage(model,uri=>{portal=uri.PathAndQuery;return Task.FromResult(true);},
                                 ()=>Task.FromResult(key.ToString("D")),service,customers);
                             await stack.PushAsync(orderPage,false);
-                            await ClickAsync(orderPage,rental?"rental-order-witness":"repair-order-witness");
+                            await ClickAsync(orderPage,rental?"rental-order-witness":merchant?"merchant-repair-order-witness":"repair-order-witness");
                             await WaitAsync(()=>stack.CurrentPage is NativeOrderWitnessPage,"原生订单见证未打开。");
                             break;
                         case "chat":
@@ -1630,6 +1631,11 @@ internal static partial class NativeListingAcceptance
                             Elements(modal!).OfType<CheckBox>().Single(box=>box.AutomationId=="order-contract-consent").IsChecked=true;
                             await ClickAsync(modal!,"发起并同意见证");
                             await WaitAsync(()=>Elements(modal!).OfType<Label>().Any(label=>label.Text?.StartsWith("待对方确认",StringComparison.Ordinal)==true),"原生协议未发起。");
+                            break;
+                        case "confirm-contract":
+                            Elements(modal!).OfType<CheckBox>().Single(box=>box.AutomationId=="order-contract-consent").IsChecked=true;
+                            await ClickAsync(modal!,"核对文件并同意见证");
+                            await WaitAsync(()=>Elements(modal!).OfType<Label>().Any(label=>label.Text?.StartsWith("已见证",StringComparison.Ordinal)==true),"原生对方协议未确认。");
                             break;
                         case "attach":
                             portal=null;
@@ -1666,7 +1672,8 @@ internal static partial class NativeListingAcceptance
             if(path.StartsWith("/platform-admin-api/",StringComparison.Ordinal))path=path["/platform-admin-api".Length..];
             if(path.StartsWith("/api/isolated-rental/1/",StringComparison.Ordinal))request.RequestUri=new Uri(web,path);
             else if(path.StartsWith("/api/messages/chats/",StringComparison.Ordinal)||
-                path.StartsWith("/api/hosted-shops/1/commerce/repair-orders/",StringComparison.Ordinal))request.RequestUri=new Uri(platform,path);
+                path.StartsWith("/api/hosted-shops/1/commerce/repair-orders/",StringComparison.Ordinal)||
+                path.StartsWith("/api/hosted-shops/1/api/repair/orders/",StringComparison.Ordinal))request.RequestUri=new Uri(platform,path);
             else throw new InvalidOperationException("Native witness acceptance request is outside its fixture.");
             return base.SendAsync(request,ct);
         }
@@ -1728,7 +1735,7 @@ internal static partial class NativeListingAcceptance
 
     private sealed class NativeOrderEntryProbePage(StoreCheckoutViewModel model,Func<Uri,Task<bool>> open,Func<Task<string>> ask,
         ShopRegistrationService? service=null,CustomerContext? customers=null)
-        : StoreCheckoutView(model,service,open,ask,customers)
+        : StoreCheckoutView(model,service,open,ask,customers,ask)
     {
         protected override bool InitializeViewModelOnAppearing=>false;
         protected override bool RefreshCurrencyOnAppearing=>false;

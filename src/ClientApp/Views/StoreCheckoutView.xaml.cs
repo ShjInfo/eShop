@@ -11,6 +11,7 @@ public partial class StoreCheckoutView:ContentPageBase
     private readonly StoreCheckoutViewModel _model;
     private readonly Func<Uri,Task<bool>> _openOrderPortal;
     private readonly Func<Task<string>> _askRentalOrder;
+    private readonly Func<Task<string>> _askMerchantRepairOrder;
     private readonly CustomerContext _witnessCustomers;
     private BarcodeScannerView _pickupScanner;
     private Func<string,Task> _scanResult;
@@ -18,12 +19,14 @@ public partial class StoreCheckoutView:ContentPageBase
         : this(viewModel,shops,uri=>Browser.Default.OpenAsync(uri,BrowserLaunchMode.SystemPreferred),null) { }
 
     internal StoreCheckoutView(StoreCheckoutViewModel viewModel,eShop.ClientApp.Services.Shops.ShopRegistrationService shops,
-        Func<Uri,Task<bool>> openOrderPortal,Func<Task<string>> askRentalOrder,CustomerContext witnessCustomers=null)
+        Func<Uri,Task<bool>> openOrderPortal,Func<Task<string>> askRentalOrder,CustomerContext witnessCustomers=null,
+        Func<Task<string>> askMerchantRepairOrder=null)
     {
         _shops=shops;
         _model=viewModel;
         _openOrderPortal=openOrderPortal;
         _askRentalOrder=askRentalOrder??(()=>DisplayPromptAsync("查找隔离租赁订单","输入本店租赁订单的交易编号。"));
+        _askMerchantRepairOrder=askMerchantRepairOrder??(()=>DisplayPromptAsync("维修订单与见证","请输入本店维修订单的交易编号。"));
         _witnessCustomers=witnessCustomers;
         BindingContext=viewModel;
         InitializeComponent();
@@ -108,7 +111,7 @@ public partial class StoreCheckoutView:ContentPageBase
     private async void OnOpenMerchantWitness(object sender,EventArgs e)
     {
         if(_model.CurrentShop is not {CanManage:true} shop)return;
-        var key=await DisplayPromptAsync("维修订单与见证","请输入本店维修订单的交易编号。");
+        var key=await _askMerchantRepairOrder();
         if(key is null||_model.CurrentShop?.Id!=shop.Id)return;
         if(Guid.TryParse(key,out var order)&&order!=Guid.Empty)await OpenNativeWitnessAsync(shop.Id,order,false,true);
         else await DisplayAlertAsync("订单编号有误","请核对交易编号。","知道了");
