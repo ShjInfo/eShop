@@ -37,3 +37,11 @@
 - 普通窗口登录页不再提示“登录页面已失效”；输入 `pilot01` 后登录成功，回到站点并完成授权，`/profile` 显示已登录和“退出登录”。
 - 结论：此前的失效提示是旧站点 Cookie/anti-forgery 残留，不是账号或身份服务故障；清理后普通窗口可用。旧 Cookie 备份已在复验后删除。
 - 首页商品区仍显示“暂无符合条件的商品”，与 Cookie 无关，待查商品展示/进店条件。
+
+## 首页商品为空与订单入口定位（2026-12-06 21:27）
+
+- 清理 Cookie 后普通窗口登录成功，确认登录问题已解决。
+- 订单入口实际路由是 `/user/orders`，不是 `/orders` 或 `/profile/orders`；页面正常打开。当前显示“尚未进入店铺”，这是未选定店铺时的正常提示，不是 404。
+- 首页商品为空的根因：店铺 1 在 `dbo.ShopApplication` 中没有记录。`PublicMallShopsAsync` 要求最新申请 `Status=2`、`HostingMode='platform'`，所以公开商汇直接把店铺 1 过滤掉；但 `/api/public/mall/shops/1/catalog` 和商品详情仍可读，导致“商品存在但首页不展示”。
+- 已为预发布店铺 1 补一条**合成**的已通过平台托管申请（`status=2, hostingmode=platform`），仅用于预发布；`/api/public/mall/products` 随后返回 G01，首页刷新可见“G01 抽纸一提（Pilot R1） ¥9.90”。
+- 这条数据不是正式店铺申请，不能复制到生产；后续应把该申请写入可重复的 pilot seed，并在正式环境走正常审批流程。
