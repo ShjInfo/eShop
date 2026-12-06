@@ -164,7 +164,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       Urls: http://+:8080
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: 'true'
-      AllowedHosts: ${PREPROD_IP:?}
+      AllowedHosts: ${PREPROD_IP:?};localhost;127.0.0.1
       Gateway__PublicUrl: https://${PREPROD_IP:?}
       Gateway__PlatformUpstream: http://platform:8080
       Gateway__IdentityUpstream: http://identity:8080

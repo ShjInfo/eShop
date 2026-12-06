@@ -1690,3 +1690,5 @@
 - Step 5：新增 `deploy/preprod/seed-pilot/`（账号/person/G01/合成 ShopApplication）与 `deploy/release-info.ps1`；生成 release manifest；reset、`/version`、CI 门禁待补。
 
 - WK-20261206-16 Step 5/6 追加：新增 `pilot-data.ps1`（seed/reset/checkpoint）、`ci-local.ps1`（构建门禁，0 错误）、`backup-production.ps1`（已成功备份 528MB 并注册每日 03:00 的 `eShop-DB-Backup` 任务）；预发布基线检查点 `Pilot-R1-Baseline-20261206`。剩余 `/version`、完整测试门禁、移动入口、自启/可观测。
+
+- WK-20261206-16 Step 6 追加：预发布 Compose 的 gateway `AllowedHosts` 加入 localhost/127.0.0.1，重启后 USB 入口健康检查 200；新增 `deploy/usb-preprod.ps1`（adb reverse + portproxy），手机浏览器可走 `https://localhost:8443`。Android App 仍缺 BFF/测试构建。每日备份任务已用 SYSTEM 试跑成功。

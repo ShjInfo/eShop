@@ -95,3 +95,16 @@
 
 - 生产数据库每日备份已落地（`D:\eShop-Data\backups`，保留 7 天）。
 - 待做：移动测试入口、生产开机自启、集中日志/告警、整机重启复验。
+
+## Step 6 追加（2026-12-06 23:18）
+
+- USB 浏览器测试入口已打通：
+  - 宿主 `127.0.0.1:8443` 端口转发到预发布 VM `443`；
+  - `adb reverse tcp:8443 tcp:8443`；
+  - 手机浏览器访问 `https://localhost:8443`；
+  - 预发布 `AllowedHosts` 增加 `localhost;127.0.0.1`（仅预发布 Compose）；
+  - 健康检查已从 400 修复到 200。
+- 入口脚本：`deploy/usb-preprod.ps1 -Start` / `-Stop`。
+- 限制：只解决手机浏览器页面；Android App 仍缺 mobile-bff/basket/ordering 和测试构建。
+- 每日备份：`eShop-DB-Backup` 任务已用 SYSTEM 试跑成功，备份在 `D:\eShop-Data\backups`，脚本稳定副本在 `D:\eShop-Data\ops\backup-production.ps1`。
+- 待做：生产开机自启、集中日志/告警、整机重启复验、`/version` 端点、完整测试门禁。
