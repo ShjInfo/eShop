@@ -94,8 +94,10 @@ Add-Result '购物车 gRPC :5221' $grpcListening $(if ($grpcListening) { '本机
 $frpc = Get-Process frpc -ErrorAction SilentlyContinue
 Add-Result 'frpc 隧道进程' ([bool]$frpc) $(if ($frpc) { "PID $($frpc.Id)" } else { '没在跑，外网会 502' })
 
-# 7. 计划任务
-foreach ($name in 'eShop-AppHost', 'eShopFrpc') {
+# 7. 计划任务：优先新的 AtStartup 任务，旧 AtLogOn 任务保留作回滚
+$startupTask = Get-ScheduledTask -TaskName 'eShop-AppHost-Startup' -ErrorAction SilentlyContinue
+$appTaskName = if ($startupTask -and ([string]$startupTask.State -in @('Ready', 'Running'))) { 'eShop-AppHost-Startup' } else { 'eShop-AppHost' }
+foreach ($name in $appTaskName, 'eShopFrpc') {
     $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
     $state = if ($task) { [string]$task.State } else { '(不存在)' }
     Add-Result "计划任务 $name" ($state -eq 'Ready' -or $state -eq 'Running') $state
@@ -108,8 +110,11 @@ foreach ($name in 'eShop-AppHost', 'eShopFrpc') {
     }
 }
 
-# 8. 最近的 AppHost 日志
-$logDir = Join-Path $repoRoot 'artifacts\logs'
+# 8. 最近的 AppHost 日志：优先当前任务的工作目录
+$logRoot = if ($startupTask -and $appTaskName -eq 'eShop-AppHost-Startup' -and $startupTask.Actions[0].WorkingDirectory) {
+    $startupTask.Actions[0].WorkingDirectory
+} else { $repoRoot }
+$logDir = Join-Path $logRoot 'artifacts\logs'
 $latestLog = if (Test-Path -LiteralPath $logDir) { Get-ChildItem -LiteralPath $logDir -Filter 'apphost-*.log' -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1 } else { $null }
 if ($latestLog) {
     $errors = @(Select-String -LiteralPath $latestLog.FullName -Pattern 'Unhandled exception|Hosting failed to start' -ErrorAction SilentlyContinue)

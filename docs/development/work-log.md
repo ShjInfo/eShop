@@ -1700,3 +1700,5 @@
 - WK-20261206-16 Step 6：创建 `eShop-AppHost-Startup`（AtStartup、S4U、Administrator、Highest、失败重启 3 次），手工启动后生产 health 200；原 AtLogOn 任务已禁用。新增 `deploy/install-startup-task.ps1` 供重复安装。整机重启复验待做。
 
 - WK-20261206-16：health-watch 增加 Windows 事件日志（9001）和可选 `ESHOP_ALERT_WEBHOOK`；当前未配置外部 webhook。明确自启边界：AtStartup 任务已启用，但 Docker Desktop 仍依赖 Administrator 登录，不能称完全无人值守。
+
+- WK-20261206-16：health-check 适配 AtStartup 任务 `eShop-AppHost-Startup`，并读取 release 工作目录日志；重新执行全部通过。

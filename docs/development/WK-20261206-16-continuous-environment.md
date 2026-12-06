@@ -158,3 +158,9 @@
 
 - `health-watch.ps1` 失败时写日志、写 Windows Application 事件（ID 9001），并可选 POST 到 `ESHOP_ALERT_WEBHOOK`。
 - 当前未配置 webhook，仍只有本机日志/事件，没有外部告警通道。
+
+## 2026-12-06 23:3x · 健康检查适配 AtStartup
+
+- `deploy/health-check.ps1` 现在优先检查 `eShop-AppHost-Startup`（Ready/Running），旧 `eShop-AppHost` 只作回滚保留。
+- 日志目录改为当前任务工作目录下的 `artifacts\logs`，不再误读开发工作区日志。
+- 重新执行：`eShop-AppHost-Startup` Running、入口存在、云端/本机全绿，`全部通过`。
