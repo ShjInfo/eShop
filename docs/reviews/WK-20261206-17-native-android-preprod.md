@@ -216,3 +216,19 @@ adb -s 913bb793 install -r -g "D:\netmaui\eShop\artifacts\bin\ClientApp\debug_ne
 或使用手机文件管理器打开 `Download/preprod-amap3.apk` 手动确认安装。
 
 只有安装后再看高德鉴权日志；当前不能宣称地图已正常渲染。
+
+## 2026-12-07 01:45 · 用户反馈“只有 Google”的原因
+
+- 手机上实际安装的 APK 为 88,361,595 字节，和旧 Google 包一致；logcat 出现
+  `GooglePlayServicesUtil: requires the Google Play Store`，
+  说明安装的是旧 Google 包，不是新 Amap 包。
+- 新 Amap 包为 115,232,006 字节，使用发布签名，证书 SHA1
+  `B6:C8:2B:A0:44:83:60:5F:3B:FA:6C:71:3B:BC:A4:4F:6B:83:39:4F`，
+  与 Amap Key 的历史发布签名一致。
+- 先因旧包签名不同报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`；卸载旧包后，
+  `adb install`/`pm install` 仍报 `INSTALL_FAILED_USER_RESTRICTED`。
+- 当前手机上 `cn.jieshanghui.app` 未安装；新 Amap APK 在：
+  `artifacts\bin\ClientApp\debug_net10.0-android_android-arm64\cn.jieshanghui.app-Signed.apk`
+  以及手机 `Download/preprod-amap-final.apk`。
+
+需要在手机上重新允许 USB 安装并确认安装新 Amap 包；仅安装旧 Google 包不会出现高德底图。

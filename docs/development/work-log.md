@@ -1719,3 +1719,5 @@
 - WK-20261206-17：原生支付跑通。MockPay 与 platform 共享网络，BaseUrl 改 `http://localhost:5680`，platform 配置支付/回调 secret；订单 S436...F3E3 从待付款 → MockPay 收银台 → 回调 Applied → 原生订单列表显示已支付。数据库 orderstatus=2、paymentstatus=2、confirmedpaidamount=9.90。MockPay 增加测试专用 BindAddress/AllowNonLoopback 开关。
 
 - WK-20261206-17 地图切高德：`MapProvider=Amap` 构建成功；普通 Debug 签名鉴权 `INVALID_USER_SCODE`，旧 Key `USER_KEY_RECYCLED`；改用正式发布签名重建。卸载旧包后手机报 `INSTALL_FAILED_USER_RESTRICTED`，当前 App 未安装，需重新允许 USB 安装；高德底图尚未实机验收。
+
+- WK-20261206-17 地图问题定位：手机实际安装的是旧 88MB Google 包（logcat GooglePlayServicesUtil），不是 115MB Amap 包；新 Amap 发布签名包因签名不匹配/手机 USB 安装限制未能安装，当前 App 未安装。高德底图仍未实机验收。
