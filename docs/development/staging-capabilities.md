@@ -164,3 +164,28 @@ release seed bob 登录                        200
 - 原生 APK 已指向 release lane 的 8444/5222，能启动并加载乳山高德地图；native 登录/购物车 UI 还待最终验收。
 
 结论：release lane 已能验证 release 代码、登录、目录、购物车和待付款订单；**支付收银台仍被 MockPay 端口暴露阻塞**。
+
+## 2026-12-07 03:45 · release lane 支付已通
+
+MockPay 5681 不通的原因：platform 重建后，`mockpay` 仍连接旧 platform 容器的网络命名空间（`container:<old-id>`），导致 5681 监听存在但后端不可达。
+
+修复：
+
+```bash
+docker compose --env-file .env up -d --force-recreate mockpay
+```
+
+之后宿主机 `http://localhost:5681/admin` 返回 200。
+
+release lane 实测：
+
+```text
+订单 S809C292762BC4D13A56609A071F26B8E
+购物车 1 件 G01，9.90
+MockPay payUrl = http://localhost:5681/pay/de3085dd...
+确认后 MockPay status=paid
+platformStatus=Applied
+订单 orderStatus=2 / paymentStatus=2
+```
+
+至此 release lane 已覆盖：登录、店铺、商品、购物车、checkout、MockPay、支付回调、已支付订单。原生 APK 指向 8444/5222，已安装并能加载高德乳山地图；原生 UI 登录/支付仍待最终点验。
