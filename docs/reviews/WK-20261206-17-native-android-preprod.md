@@ -129,3 +129,38 @@ adb shell pm install -r -g /data/local/tmp/preprod.apk
 - 预发布首页、注册、自动登录、个人中心已实测通过。
 - 地图不可用；购物车/订单/支付仍缺 Basket/Ordering，未测。
 - 普通 `adb install` 受手机限制；用 `pm install` 从 `/data/local/tmp` 可成功。
+
+## 2026-12-07 00:24 · 购物车/结算页打通
+
+预发布新增：
+
+- `redis:7-alpine`
+- `basket-api`（`eshop-wk19-basket:rc-android`，gRPC 8080，映射 `${PREPROD_IP}:5221`）
+- `ordering-api`（`eshop-wk19-ordering:rc-android`，`orderingdb`，RabbitMQ，catalog/identity）
+- Nginx `/api/orders` → Ordering.API
+
+关键修复：
+
+- `location ^~ /api/shop` 会同时吞掉 `/api/shops/...`，导致购物车目录接口 404；改为 `location = /api/shop` + `location ^~ /api/shop/`，让 `/api/shops` 和 `/api/hosted-shops` 回到 gateway/PlatformAdmin。
+- 预发布店铺 `databaseprovisioningstatus` 从 3 修正为 2（合成预发布数据；不是生产操作）。
+- 手机 USB：
+  - `adb reverse tcp:5221 tcp:5221`
+  - 宿主 `127.0.0.1:5221 → 172.25.66.160:5221`
+
+实测：
+
+- 原生目录页显示 G01 抽纸 ¥9.90；
+- 加入购物车后角标 1；
+- 购物车显示 `G01 抽纸一提`、`CNY 9.90`、数量 1、小计 9.90；
+- 点击“结算本店”进入“购物车结算”页，显示店铺/商品/数量/小计。
+
+截图：
+- [加入购物车](../../artifacts/android-native-add-cart.png)
+- [购物车](../../artifacts/android-native-cart-item2.png)
+- [结算页](../../artifacts/android-native-checkout.png)
+
+## 仍未完成
+
+- 结算页未继续到提交订单/支付；预发布 `HasPaymentCashier=false`，MockPay 仍未接入。
+- Ordering.API 已起，但订单创建/查询未实测。
+- 地图无 Google Play 服务；仍是构建/设备限制。

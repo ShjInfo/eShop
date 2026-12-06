@@ -1713,3 +1713,5 @@
 - WK-20261206-17 实测：手机允许 USB 安装后 `adb install` 仍受限，改用 `adb push /data/local/tmp` + `pm install -r -g` 成功；原生 App 启动到预发布“乳山银滩 Pilot R1”，App 内注册 `android01` 并自动登录，顶部显示账号/退出登录。Google Play 地图不可用（无 GMS），“我的”内容页未完成；Basket/Ordering 仍缺。
 
 - WK-20261206-17 继续实测：原生“我的”页加载出“我的概览/今日生活小贴士/查看平台消费/消费日历”，登录态正常；截图 `artifacts/android-native-search.png`。地图因无 GMS 不可用，购物车/订单仍缺。
+
+- WK-20261206-17：预发布新增 Redis、Basket.API、Ordering.API（镜像 rc-android），Nginx `/api/orders`，5221 USB 端口；修复 `/api/shop` 前缀吞 `/api/shops` 的 404，并把合成店铺 provisioning 状态修正为 2。原生 App 实测 G01 加入购物车、购物车 1 件 ¥9.90、结算页加载；支付/提交订单未做，MockPay 仍未接入。
