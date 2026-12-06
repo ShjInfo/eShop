@@ -1709,3 +1709,5 @@
 - 预发布证书改为 `CN=localhost`，SAN 含 `localhost` 与 `172.25.66.160`，供 Android Debug 证书回调使用。
 - 构建 arm64 Debug APK：`artifacts\bin\ClientApp\debug_net10.0-android_android-arm64\cn.jieshanghui.app-Signed.apk`，端点指向 `https://localhost:8443`，USB reverse 已配。
 - 手机安装失败：先 `INSTALL_FAILED_VERSION_DOWNGRADE`，卸载旧版后 `INSTALL_FAILED_USER_RESTRICTED`；模拟器 unauthorized。旧版已卸载，新包待允许 USB 安装。Basket/Ordering 未补，完整 App 链路仍缺。
+
+- WK-20261206-17 实测：手机允许 USB 安装后 `adb install` 仍受限，改用 `adb push /data/local/tmp` + `pm install -r -g` 成功；原生 App 启动到预发布“乳山银滩 Pilot R1”，App 内注册 `android01` 并自动登录，顶部显示账号/退出登录。Google Play 地图不可用（无 GMS），“我的”内容页未完成；Basket/Ordering 仍缺。

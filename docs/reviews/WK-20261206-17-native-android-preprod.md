@@ -82,3 +82,32 @@ adb install -r "D:\netmaui\eShop\artifacts\bin\ClientApp\debug_net10.0-android_a
 ```
 
 3. 若登录/首页可用，再补 Basket/Ordering 和测试 APK 的完整链路。
+
+## 2026-12-07 00:15 实测更新
+
+手机允许 USB 安装后，`adb install` 仍返回 `INSTALL_FAILED_USER_RESTRICTED`；改用系统可读路径成功：
+
+```powershell
+adb push cn.jieshanghui.app-Signed.apk /data/local/tmp/preprod.apk
+adb shell pm install -r -g /data/local/tmp/preprod.apk
+```
+
+结果：`Success`。
+
+## 原生登录实测
+
+- 启动后首页显示预发布店铺/小区：`乳山银滩 Pilot R1`，说明请求已到预发布。
+- 在 App 内注册合成账号 `android01`（密码不记录），注册成功并自动登录。
+- 顶部显示 `android01` 和“退出登录”，证明原生注册/登录链路通过。
+- 截图：
+  - [首页](../../artifacts/android-native-retry.png)
+  - [注册成功/自动登录](../../artifacts/android-native-register-result.png)
+  - [登录态](../../artifacts/android-native-profile3.png)
+
+## 仍存在的问题
+
+- App 使用 `MapProvider=Google` 构建，当前手机无 Google Play 服务，页面显示“您的设备不支持 Google Play 服务”，地图不可用。
+- “我的”Tab 底部已选中，但内容仍停在街图页，未完成个人中心页面实测。
+- 预发布仍缺 Basket.API/Ordering.API，购物车、订单、支付链路未测。
+- 手机安装走 `pm install` 绕过 Adb 安装限制；普通 `adb install` 仍可能失败。
+- 预发布证书为 `CN=localhost`，浏览器会提示自签证书。
