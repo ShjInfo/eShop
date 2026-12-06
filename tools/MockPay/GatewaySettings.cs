@@ -9,7 +9,9 @@ internal sealed record GatewaySettings(Uri BaseUrl, Uri CallbackOrigin, IPAddres
     {
         var baseUrl = ReadOrigin(config["MockPay:BaseUrl"] ?? "http://127.0.0.1:5680");
         var callbackOrigin = ReadOrigin(config["MockPay:CallbackOrigin"]);
-        var bindAddress = baseUrl.Host == "localhost" ? IPAddress.Loopback : IPAddress.Parse(baseUrl.Host);
+        var bindAddress = config["MockPay:BindAddress"] is { Length: > 0 } bind
+            ? IPAddress.Parse(bind)
+            : baseUrl.Host == "localhost" ? IPAddress.Loopback : IPAddress.Parse(baseUrl.Host);
         var retryCount = config.GetValue("MockPay:RetryCount", 3);
         var secrets = config.GetSection("MockPay:Shops").GetChildren().ToDictionary(
             shop => long.TryParse(shop.Key, out var id) && id > 0 ? id : throw new InvalidOperationException("Invalid shop ID."),

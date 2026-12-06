@@ -1715,3 +1715,5 @@
 - WK-20261206-17 继续实测：原生“我的”页加载出“我的概览/今日生活小贴士/查看平台消费/消费日历”，登录态正常；截图 `artifacts/android-native-search.png`。地图因无 GMS 不可用，购物车/订单仍缺。
 
 - WK-20261206-17：预发布新增 Redis、Basket.API、Ordering.API（镜像 rc-android），Nginx `/api/orders`，5221 USB 端口；修复 `/api/shop` 前缀吞 `/api/shops` 的 404，并把合成店铺 provisioning 状态修正为 2。原生 App 实测 G01 加入购物车、购物车 1 件 ¥9.90、结算页加载；支付/提交订单未做，MockPay 仍未接入。
+
+- WK-20261206-17：原生支付跑通。MockPay 与 platform 共享网络，BaseUrl 改 `http://localhost:5680`，platform 配置支付/回调 secret；订单 S436...F3E3 从待付款 → MockPay 收银台 → 回调 Applied → 原生订单列表显示已支付。数据库 orderstatus=2、paymentstatus=2、confirmedpaidamount=9.90。MockPay 增加测试专用 BindAddress/AllowNonLoopback 开关。

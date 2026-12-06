@@ -164,3 +164,35 @@ adb shell pm install -r -g /data/local/tmp/preprod.apk
 - 结算页未继续到提交订单/支付；预发布 `HasPaymentCashier=false`，MockPay 仍未接入。
 - Ordering.API 已起，但订单创建/查询未实测。
 - 地图无 Google Play 服务；仍是构建/设备限制。
+
+## 2026-12-07 00:35 · 原生支付链路跑通
+
+预发布支付调整：
+
+- `MockPay` 与 `platform` 共享网络命名空间；
+- MockPay `BaseUrl=http://localhost:5680`，绑定 `0.0.0.0`，测试专用 `AllowNonLoopback=true`；
+- platform 设置 `Payments:Gateway:BaseUrl=http://localhost:5680`；
+- 配置 `StockPayments:ShopSecret`、`Payments:RequireEventEnvelope`、`RefundCallbacks:ShopSecret`、`RefundCallbacks:RequireEventEnvelope`；
+- 宿主 `127.0.0.1:5680 → 172.25.66.160:5680`，手机 `adb reverse tcp:5680 tcp:5680`。
+
+实测：
+
+- 原生结算提交生成待付款订单 `S436B4AB...F3E3`，金额 ¥9.90；
+- 订单页“继续付款”打开 MockPay Cashier（`http://localhost:5680/pay/...`）；
+- MockPay 确认支付后回调 platform，`payment.succeeded` 返回 200，`platformStatus=Applied`；
+- 数据库：订单 `orderstatus=2`、`paymentstatus=2`、`confirmedpaidamount=9.90`；
+- 原生“店铺订单”刷新后显示 **已支付**。
+
+截图：
+- [待付款订单](../../artifacts/android-native-order-actions.png)
+- [MockPay 收银台](../../artifacts/android-native-pay-page2.png)
+- [已支付订单](../../artifacts/android-native-paid-order3.png)
+
+## 测试专用改动
+
+`tools/MockPay` 增加：
+
+- `MockPay:BindAddress`：允许测试容器绑定 `0.0.0.0`；
+- `MockPay:AllowNonLoopback`：仅预发布容器端口映射需要，默认关闭。
+
+MockPay 仍拒绝 Production 启动；这两个开关只用于预发布测试，不应用到生产。

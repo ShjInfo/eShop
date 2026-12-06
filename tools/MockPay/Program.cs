@@ -8,6 +8,7 @@ if (builder.Environment.IsProduction())
     throw new InvalidOperationException("MockPay is disabled in Production.");
 
 var settings = GatewaySettings.Read(builder.Configuration);
+var allowNonLoopback = builder.Configuration.GetValue<bool>("MockPay:AllowNonLoopback");
 builder.WebHost.ConfigureKestrel(server => server.Listen(settings.BindAddress, settings.BaseUrl.Port));
 builder.Services.AddAntiforgery();
 builder.Services.AddSingleton(settings);
@@ -21,7 +22,7 @@ var app = builder.Build();
 app.Use(async (context, next) =>
 {
     context.Response.Headers.CacheControl = "no-store";
-    if (context.Connection.RemoteIpAddress is not { } remote || !IPAddress.IsLoopback(remote) ||
+    if (context.Connection.RemoteIpAddress is not { } remote || (!allowNonLoopback && !IPAddress.IsLoopback(remote)) ||
         !string.Equals(context.Request.Host.Host, settings.BaseUrl.Host, StringComparison.OrdinalIgnoreCase))
     {
         context.Response.StatusCode = 400;

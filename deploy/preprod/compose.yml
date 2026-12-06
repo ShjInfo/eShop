@@ -133,6 +133,13 @@ services:
       PickupReschedule__Enabled: ${PICKUP_RESCHEDULE_ENABLED:-false}
       PlatformConsumption__Enabled: ${PLATFORM_CONSUMPTION_ENABLED:-false}
       PlatformConsumption__ShopIds: ${PLATFORM_CONSUMPTION_SHOPS:-}
+      Payments__Gateway__BaseUrl: http://localhost:5680
+      StockPayments__ShopSecret: ${PAYMENT_SECRET:?}
+      Payments__RequireEventEnvelope: 'true'
+      RefundCallbacks__ShopSecret: ${PAYMENT_SECRET:?}
+      RefundCallbacks__RequireEventEnvelope: 'true'
+    ports:
+      - "${PREPROD_IP:?}:5680:5680"
     volumes:
       - shop_assets:/shop-assets
       - platform_session:/root/.aspnet/DataProtection-Keys
@@ -246,14 +253,16 @@ services:
 
   mockpay:
     <<: *app
-    image: eshop-wk19-mockpay:${RELEASE:?}
+    image: eshop-wk19-mockpay:rc-android
     command: [dotnet, MockPay.dll]
     # MockPay's loopback-only request and callback checks remain active.
-    network_mode: service:web
+    network_mode: service:platform
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      MockPay__BaseUrl: http://127.0.0.1:5680
+      MockPay__BaseUrl: http://localhost:5680
       MockPay__CallbackOrigin: http://127.0.0.1:8080
+      MockPay__BindAddress: 0.0.0.0
+      MockPay__AllowNonLoopback: 'true'
       MockPay__Secret: ${PAYMENT_SECRET:?}
       MockPay__RequireSignedRefunds: 'true'
 
