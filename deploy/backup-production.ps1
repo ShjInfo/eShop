@@ -1,6 +1,6 @@
 param(
     [string]$Container = 'postgres-81660f69',
-    [string]$BackupRoot = 'D:\eShop-Data\backups',
+    [string]$BackupRoot = 'E:\eShop-Data\backups',
     [int]$KeepDays = 7
 )
 

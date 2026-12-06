@@ -16,7 +16,7 @@
 
 - 店铺存储：`D:\eShop-Data\hosted-shop-storage`（从 `src/PlatformAdmin.API/App_Data` 复制，12 个文件/2.4MB）
 - 机器环境变量：`ShopProvisioning__StorageRoot=D:\eShop-Data\hosted-shop-storage`
-- 生产数据库备份：`D:\eShop-Data\backups\prod-all-20261206-225802.sql`（528MB）
+- 生产数据库备份：`E:\eShop-Data\backups\prod-all-20261206-225802.sql`（528MB）
 
 ## Step 3 · 生产切到 release
 
@@ -93,7 +93,7 @@
 
 ## Step 6 已起步
 
-- 生产数据库每日备份已落地（`D:\eShop-Data\backups`，保留 7 天）。
+- 生产数据库每日备份已落地（`E:\eShop-Data\backups`，保留 7 天）。
 - 待做：移动测试入口、生产开机自启、集中日志/告警、整机重启复验。
 
 ## Step 6 追加（2026-12-06 23:18）
@@ -106,5 +106,5 @@
   - 健康检查已从 400 修复到 200。
 - 入口脚本：`deploy/usb-preprod.ps1 -Start` / `-Stop`。
 - 限制：只解决手机浏览器页面；Android App 仍缺 mobile-bff/basket/ordering 和测试构建。
-- 每日备份：`eShop-DB-Backup` 任务已用 SYSTEM 试跑成功，备份在 `D:\eShop-Data\backups`，脚本稳定副本在 `D:\eShop-Data\ops\backup-production.ps1`。
+- 每日备份：`eShop-DB-Backup` 任务已用 SYSTEM 试跑成功，备份在 `E:\eShop-Data\backups`，脚本稳定副本在 `D:\eShop-Data\ops\backup-production.ps1`。
 - 待做：生产开机自启、集中日志/告警、整机重启复验、`/version` 端点、完整测试门禁。

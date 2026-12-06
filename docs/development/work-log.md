@@ -1684,7 +1684,7 @@
 ## WK-20261206-16 · 持续化开发/测试环境六步推进
 
 - Step 1：打 `prod-2026.12.06` tag（`15af00da`），建 detached release worktree `D:\eShop-Releases\prod-2026.12.06`；release AppHost 构建通过。
-- Step 2：店铺存储复制到 `D:\eShop-Data\hosted-shop-storage`，设置机器环境 `ShopProvisioning__StorageRoot`；生产库备份 `D:\eShop-Data\backups\prod-all-20261206-225802.sql`。
+- Step 2：店铺存储复制到 `D:\eShop-Data\hosted-shop-storage`，设置机器环境 `ShopProvisioning__StorageRoot`；生产库备份 `E:\eShop-Data\backups\prod-all-20261206-225802.sql`。
 - Step 3：`eShop-AppHost` 任务切到 release worktree；首次因旧 DCP 残留失败并回滚，清理 DCP 后切换成功；health-check 全部通过，云端 200。
 - Step 4：开发/Release 双线分离；`D:\netmaui\eShop` 保留 WK-10/WP3，release 目录不再改代码。
 - Step 5：新增 `deploy/preprod/seed-pilot/`（账号/person/G01/合成 ShopApplication）与 `deploy/release-info.ps1`；生成 release manifest；reset、`/version`、CI 门禁待补。
