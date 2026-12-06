@@ -1,0 +1,103 @@
+# Staging 能力与边界
+
+- 环境：预发布 VM `172.25.66.160`
+- 入口：`https://172.25.66.160`（自签证书）
+- 最近检查：2026-12-07
+- 目的：明确当前 Staging 能验收什么、不能验收什么，避免把测试环境结果当成生产发布结论。
+
+## 当前服务
+
+```text
+nginx ingress
+web
+identity
+platform
+catalog
+shop-api
+basket-api
+ordering-api
+gateway
+mockpay
+postgres
+eventbus (RabbitMQ)
+redis
+```
+
+当前测试数据：
+
+```text
+店铺 1 家
+ShopApplication 1 条
+平台 person 23 个
+Identity 用户 27 个
+店铺商品 1 个
+店铺订单 1 笔
+在线支付 1 笔
+```
+
+## 可以测试
+
+| 能力 | 说明 |
+| --- | --- |
+| Web 登录/会话/Cookie | identity + web 实际链路 |
+| 顾客个人中心/小区/交易提醒/消费日历 | pilot 数据已铺 |
+| 商汇、店铺、商品、目录、搜索 | catalog + shop-api |
+| 购物车/结算/待付款订单 | platform hosted commerce |
+| MockPay 收银台/成功回调/已支付订单 | 已实测 |
+| 原生 Android 登录/购物车/结算/MockPay | 已实测 |
+| 高德底图/定位/店铺 Pin 基础显示 | 已实测底图 |
+| Basket gRPC/Ordering API/Redis/RabbitMQ | 已接入 |
+| seed/reset/VM checkpoint | 有脚本和基线 |
+| 数据库备份恢复演练 | 已有 `restore-drill.sh`，见下 |
+
+## 不能验收
+
+| 项 | 原因 |
+| --- | --- |
+| 生产 release 代码 | Staging 镜像仍是 `rc-wk11-20261206` / `rc-android`，不是 `prod-2026.12.06` |
+| 真实支付 | 只有 MockPay，没有支付宝/微信/银联、真实退款/对账/结算 |
+| 真实公网入口 | 只有内网 IP + 自签证书，没有正式域名/DNS/公网证书/frpc |
+| 真实短信/邮件/微信登录 | 未接第三方渠道 |
+| 应用商店/正式自更新 | 当前是 Debug APK；没有商店分发、正式签名升级通道 |
+| 推送通知 | 未接推送服务 |
+| 多租户/多店规模 | 1 店、1 商品、1 订单、27 用户 |
+| 并发/性能/容量 | 单 VM、单 PostgreSQL/Redis/RabbitMQ，无压测 |
+| 真实商家入驻审批 | ShopApplication 是合成数据 |
+| 生产备份异机恢复 | 无独立灾备机；当前只做同宿主临时容器恢复演练 |
+| WAF/云防火墙/外部告警/APM | 未接 |
+| 真实移动网络/弱网 | 手机测试依赖 USB reverse |
+
+## 2026-12-07 已补：恢复演练
+
+脚本：`deploy/preprod/restore-drill.sh`
+
+执行结果：
+
+```text
+backup=/tmp/preprod-restore-drill-20261206-180150.sql bytes=158609756
+shops=1
+persons=23
+shop_applications=1
+products=1
+orders=1
+payments=1
+identity_users=27
+RESTORE_DRILL_OK
+```
+
+备份副本已拉回宿主：
+
+```text
+E:\eShop-Data\staging-backups\preprod-restore-drill-20261206-180150.sql
+```
+
+该演练验证：`pg_dumpall` 能在临时 PostgreSQL 容器恢复平台库、店铺库、身份库，核心计数一致。  
+仍不覆盖：异机恢复、生产 DNS/证书切换、恢复后 Web/支付全链路冒烟。
+
+## 下一阶段优先级
+
+1. 从 `prod-2026.12.06` 构建独立 Staging 镜像组，不覆盖当前 pilot lane。
+2. 接真实支付沙箱：成功/失败/取消/超时/重复回调/部分退款/对账。
+3. 独立测试域名 + 正式证书 + 真实移动网络入口。
+4. 3–5 家店铺、跨店购物车、库存竞争、并发下单和压测。
+5. 异机恢复演练 + 外部告警/日志留存/接口耗时。

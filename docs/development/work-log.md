@@ -1723,3 +1723,10 @@
 - WK-20261206-17 地图问题定位：手机实际安装的是旧 88MB Google 包（logcat GooglePlayServicesUtil），不是 115MB Amap 包；新 Amap 发布签名包因签名不匹配/手机 USB 安装限制未能安装，当前 App 未安装。高德底图仍未实机验收。
 
 - WK-20261206-17 高德底图实机通过：安装 115MB Amap 发布签名包后启动无闪退，无 GooglePlayServices；双击放大地图后显示白沙滩镇、潮汐湖湿地公园、银滩滨海旅游度假区、G228/长江路等高德底图。结论：地图已是高德，之前是装错旧 Google 包。
+
+## WK-20261207-18 · Staging 能力补齐（第一轮）
+
+- 新增 `deploy/preprod/restore-drill.sh`：从预发布 `pg_dumpall` 导出（158,609,756 字节），恢复到临时 `pgvector/pgvector:pg17` 容器并核对核心计数，`RESTORE_DRILL_OK`。
+- 备份副本：`E:\eShop-Data\staging-backups\preprod-restore-drill-20261206-180150.sql`。
+- 记录 [Staging 能力与边界](staging-capabilities.md)：明确可测功能与不能验收的生产支付、公网域名、多店规模、灾备、商店发布等。
+- 未完成：从 `prod-2026.12.06` 构建独立 Staging 镜像组、真实支付沙箱、正式测试域名/证书、多店/压测、异机恢复和外部告警。
