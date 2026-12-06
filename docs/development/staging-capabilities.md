@@ -205,3 +205,37 @@ platformStatus=Applied
   - [release lane MockPay 已支付](../../artifacts/release-native-paid.png)
 
 release lane 的原生登录→商汇→购物车→结算→MockPay→已支付链路已完整验证。
+
+## 2026-12-07 04:35 · 多店和并发竞争
+
+通过 `deploy/staging-release/seed-multishop.sh` 在 release lane 增加：
+
+```text
+Release Staging Shop（店 1）
+Release Shop 2（店 2，owner pilot01）
+Release Shop 3（店 3，owner pilot02）
+G02 / G03 商品
+```
+
+验证：
+
+- `/api/shops/directory` 返回 3 家店；
+- 店 2/3 的 `/api/shop` 均 200。
+
+并发库存竞争：
+
+```text
+店 2 G02 库存设为 1
+pilot02、pilot03 各加购 1 件
+两个 checkout 并发
+结果：一个 200，一个 409
+订单：S073975EAF9BD48A4A6215CCEE9B9CCEA
+库存：0，未超卖
+```
+
+测试后库存已恢复 100。
+
+### release 代码缺少小区 schema
+
+release lane 的 `platformdb` 没有 community/district 表；不是配置漏填，而是 `prod-2026.12.06` 不包含当前 WK-10/WP3 的小区/留存代码。  
+所以 release lane 首页“平台小区未配置”无法仅靠环境变量修复；要测小区能力，必须把对应代码纳入新的 release。

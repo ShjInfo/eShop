@@ -1745,3 +1745,5 @@
 - WK-20261207-18 release lane 支付修复：MockPay 5681 实体不可达是 platform 重建后 mockpay 仍指向旧容器网络；`--force-recreate mockpay` 后 5681 200。新订单 S809C292... checkout 200、MockPay paid、platform Applied、orderStatus=2/paymentStatus=2。
 
 - WK-20261207-18 release lane 原生链路通过：pilot01 登录、Release Staging Shop/G01、加购、结算、MockPay 收银台 Success；订单 SB16BC179E32C4C64B9F5F664E7A5FBB2 orderStatus=2/paymentStatus=2；截图 release-native-paid.png。
+
+- WK-20261207-18 多店/并发：release lane 增加 Release Shop 2/3、G02/G03，directory 返回 3 店；店 2 库存 1 时两个并发 checkout 一个 200 一个 409，订单 S073...，未超卖；库存恢复 100。另确认 release tag 没有 community/district 表，小区配置无法在 release lane 修复。
