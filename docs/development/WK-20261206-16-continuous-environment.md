@@ -79,3 +79,19 @@
 - 生产 `PlatformConsumption__Enabled` 未在本轮打开；
 - `deploy/start-platform.ps1` 的证书环境变量仍只在开发工作区未提交，不属于 release；
 - 整机重启尚未复验。
+
+## Step 5 追加（2026-12-06 23:15）
+
+- `deploy/preprod/pilot-data.ps1`：
+  - `-Seed` 应用 `seed-pilot/*.sql`；
+  - `-Reset -Confirm` 回滚预发布 VM 到 `Pilot-R1-Baseline-20261206` 并恢复健康；
+  - `-Checkpoint` 创建新基线。
+- 基线检查点：`Pilot-R1-Baseline-20261206`（2026-12-06 23:12）。
+- `deploy/ci-local.ps1`：`-SkipTests` 已跑通，`eShop.Web.slnf` 构建 0 错误；完整测试待单独运行。
+- `deploy/backup-production.ps1`：已手工执行成功，生成 `prod-all-20261206-231323.sql`（528MB）；已注册计划任务 `eShop-DB-Backup`（每天 03:00，SYSTEM）。
+- 剩余：`/version` 端点、CI 接入代码托管、完整测试门禁。
+
+## Step 6 已起步
+
+- 生产数据库每日备份已落地（`D:\eShop-Data\backups`，保留 7 天）。
+- 待做：移动测试入口、生产开机自启、集中日志/告警、整机重启复验。

@@ -1688,3 +1688,5 @@
 - Step 3：`eShop-AppHost` 任务切到 release worktree；首次因旧 DCP 残留失败并回滚，清理 DCP 后切换成功；health-check 全部通过，云端 200。
 - Step 4：开发/Release 双线分离；`D:\netmaui\eShop` 保留 WK-10/WP3，release 目录不再改代码。
 - Step 5：新增 `deploy/preprod/seed-pilot/`（账号/person/G01/合成 ShopApplication）与 `deploy/release-info.ps1`；生成 release manifest；reset、`/version`、CI 门禁待补。
+
+- WK-20261206-16 Step 5/6 追加：新增 `pilot-data.ps1`（seed/reset/checkpoint）、`ci-local.ps1`（构建门禁，0 错误）、`backup-production.ps1`（已成功备份 528MB 并注册每日 03:00 的 `eShop-DB-Backup` 任务）；预发布基线检查点 `Pilot-R1-Baseline-20261206`。剩余 `/version`、完整测试门禁、移动入口、自启/可观测。
