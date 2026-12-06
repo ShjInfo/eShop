@@ -1800,7 +1800,7 @@
 ## WK-20261207-22 · 主题阶段 0：Token 定稿评审与三样板页
 
 - 主仓 `D:\netmaui\eShop`。用户确认启动阶段 0（WK-20261207-19 复审建议第六节第 1 项）。按既定顺序先出 Token 定稿评审表，评审通过后再做三样板页；本轮未改任何代码、样式、资源。
-- 产出 [Token 定稿评审表](../design/ui-theme-token-final-review.md)：28 个颜色 Token 三套色值（晨光/夜航/素纸）；非颜色 Token 沿用 38 号清单；Colors.xaml 实核 50 键逐键给出处置（语义迁移 30、青绿退休 5、保留不动 15，含 CurrencySymbol 非颜色键）；网页 app.css 变量对应与缺失键清单；三样板页范围（工作台/凭证走 WebApp、POS 走 MAUI Windows）；5 个决议点待拍板。
+- 产出 [Token 定稿评审表](../design/ui-theme-token-final-review.md)，提交 `ba78b5d0`：28 个颜色 Token 三套色值（晨光/夜航/素纸）；非颜色 Token 沿用 38 号清单；Colors.xaml 实核 50 键逐键给出处置（语义迁移 30、青绿退休 5、保留不动 15，含 CurrencySymbol 非颜色键）；网页 app.css 变量对应与缺失键清单；三样板页范围（工作台/凭证走 WebApp、POS 走 MAUI Windows）；5 个决议点待拍板。
 - 对比度复算：脚本 `tmp/wk22-contrast.py`（会话临时产物，不入库），WCAG 2.x 相对亮度公式，41 组色对＝37 组新 Token＋4 组旧键硬伤。37 组新 Token 全部 ≥4.5:1，0 项不达标；与 38 号旧表差异已标注（晨光 muted 6.1→6.78、accent 4.95→5.48、primary 8.2→9.11 等，均向好或持平）。旧键硬伤确认：#9CA3AF 白底 2.54、#B0B0B0 白底 2.17、#6B7280 灰面 4.47。
 - 环境备注：WindowsApps 的 python 别名不可用（退出码 1 无输出），改用本机自带运行时执行脚本成功。
 - 验证：评审表数值与脚本输出逐项一致；旧键处置与 Colors.xaml 逐键核对；未触碰工作区 WK-20261206-10/11 等未提交改动。
