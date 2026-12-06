@@ -196,3 +196,23 @@ adb shell pm install -r -g /data/local/tmp/preprod.apk
 - `MockPay:AllowNonLoopback`：仅预发布容器端口映射需要，默认关闭。
 
 MockPay 仍拒绝 Production 启动；这两个开关只用于预发布测试，不应用到生产。
+
+## 2026-12-07 00:55 · 地图切高德
+
+- 构建改为 `MapProvider=Amap`，使用本机 `AMAP_ANDROID_API_KEY`，arm64 Debug APK 已生成。
+- 首次使用普通 Debug 签名（SHA1 `2D:1F...`）时，高德鉴权返回 `INVALID_USER_SCODE`；历史 Key `4cfc...` 返回 `USER_KEY_RECYCLED`。
+- 使用正式发布签名（证书 SHA1 `B6:C8:2B...`）重新构建，APK：
+  `artifacts\bin\ClientApp\debug_net10.0-android_android-arm64\cn.jieshanghui.app-Signed.apk`
+- 该包与高德 Key 的登记 SHA1 更可能匹配；但卸载旧 Debug 包后安装被手机拦截：
+  `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`
+- 当前手机上没有安装 `cn.jieshanghui.app`；安装包已 push 到手机 `/data/local/tmp/preprod-amap3.apk` 和 `Download`。
+
+需要手机重新允许 USB 安装后执行：
+
+```powershell
+adb -s 913bb793 install -r -g "D:\netmaui\eShop\artifacts\bin\ClientApp\debug_net10.0-android_android-arm64\cn.jieshanghui.app-Signed.apk"
+```
+
+或使用手机文件管理器打开 `Download/preprod-amap3.apk` 手动确认安装。
+
+只有安装后再看高德鉴权日志；当前不能宣称地图已正常渲染。
