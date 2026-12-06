@@ -143,3 +143,18 @@
 - 原 `eShop-AppHost`（AtLogOn）已 Disabled，保留作回滚。
 - 仍未做整机重启；重启后需确认 `eShop-AppHost-Startup` 自动运行、frpc 在、移动 BFF/gRPC 监听。
 - 若重启失败，回滚：启用 `eShop-AppHost`，停止/禁用 `eShop-AppHost-Startup`。
+
+## 自启边界（重要）
+
+`eShop-AppHost-Startup` 已解决 AppHost 不依赖用户登录启动的问题，但 Docker Desktop 仍然在 Administrator 登录时由 HKCU Run 启动。整机重启后：
+
+- AtStartup 任务会启动并重试 AppHost；
+- Docker 引擎未就绪时，AppHost 会失败/重启；
+- 只有 Administrator 登录、Docker Desktop 启动后，AppHost 才能稳定恢复。
+
+因此不能把当前状态写成“完全无人值守”。要彻底解决，需要把 Docker 引擎改为开机服务，或把数据库/消息/缓存迁出 Docker Desktop。该边界已记录，等后续决定。
+
+## 告警
+
+- `health-watch.ps1` 失败时写日志、写 Windows Application 事件（ID 9001），并可选 POST 到 `ESHOP_ALERT_WEBHOOK`。
+- 当前未配置 webhook，仍只有本机日志/事件，没有外部告警通道。
