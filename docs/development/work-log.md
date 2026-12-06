@@ -1743,3 +1743,5 @@
 - WK-20261207-18 release lane API：开启 write mode/inventory 后购物车 hasPaymentCashier=true；加入 G01、checkout 创建待付款订单 SEC6...，orders 200。MockPay 5681 宿主机不可达，payUrl 为空，支付收银台未通；原生 APK 已指向 8444/5222 并可加载高德乳山。
 
 - WK-20261207-18 release lane 支付修复：MockPay 5681 实体不可达是 platform 重建后 mockpay 仍指向旧容器网络；`--force-recreate mockpay` 后 5681 200。新订单 S809C292... checkout 200、MockPay paid、platform Applied、orderStatus=2/paymentStatus=2。
+
+- WK-20261207-18 release lane 原生链路通过：pilot01 登录、Release Staging Shop/G01、加购、结算、MockPay 收银台 Success；订单 SB16BC179E32C4C64B9F5F664E7A5FBB2 orderStatus=2/paymentStatus=2；截图 release-native-paid.png。

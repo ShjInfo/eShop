@@ -189,3 +189,19 @@ platformStatus=Applied
 ```
 
 至此 release lane 已覆盖：登录、店铺、商品、购物车、checkout、MockPay、支付回调、已支付订单。原生 APK 指向 8444/5222，已安装并能加载高德乳山地图；原生 UI 登录/支付仍待最终点验。
+
+## 2026-12-07 03:46 · release lane 原生支付通过
+
+- release lane APK 使用 `pilot01` 在原生 App 登录成功。
+- 商汇显示 `Release Staging Shop` 和 G01 `¥9.90`。
+- 加入购物车、结算、填写收货信息、提交订单成功。
+- 原生收银台打开 `http://localhost:5681/pay/...`，点 Success 后：
+  - MockPay status=`paid`
+  - 订单 `SB16BC179E32C4C64B9F5F664E7A5FBB2`
+  - `orderStatus=2`、`paymentStatus=2`
+- 截图：
+  - [release lane 登录](../../artifacts/release-native-login4.png)
+  - [release lane 购物车](../../artifacts/release-native-cart2.png)
+  - [release lane MockPay 已支付](../../artifacts/release-native-paid.png)
+
+release lane 的原生登录→商汇→购物车→结算→MockPay→已支付链路已完整验证。
