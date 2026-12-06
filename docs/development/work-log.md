@@ -1754,6 +1754,6 @@
 - 复核客户端（只读探查＋脚本统计）：`App.xaml.cs:66` 强制 Light 仍在（54/58/61 为验收/预览条件分支）；`AppThemeBinding` 约 185 处/31 文件、代码 `SetAppTheme*` 约 104 处/33 文件，深色分支不可达；XAML `StaticResource` 约 1,100 处/46 文件、`DynamicResource` 仅 20 处/7 文件且多为文案，颜色仅 `CatalogBackgroundColor` 一键动态；`Colors.xaml` 50 键；`Theme.shared.cs` 为空壳，`CatalogAppearance`＋Preferences 已有切换/持久化雏形；POS 13 分部与留存新页（TradeReminderPage、ProfileConsumptionCalendarView）仍硬编码。本轮脚本口径：ClientApp 839 处六位 hex、372 个不同色值。
 - 复核网页端：`app.css:240–340` 已有 LAYER 1/2 变量结构，约 550 处 `var(--` 消费；无 data-theme/prefers-color-scheme；含 hex 行约 730（wwwroot 515、razor.css 213、razor 内联 4，按行计）；热点 chat.css 95、workspace.css 64、voucher-entry.css 52、operations-navigation.css 42、street-map-discovery.css 40；9 母版共用 WorkspaceLayout/HeaderBar；POS 独立 pos-workspace.css（--pos-green）；@media print 冻结点已存在。修正 38 号清单一处事实：店铺 ThemeColor 网页端仅透传不渲染，实际渲染只在 MAUI 客户端。
 - 结论：全局三组风格可行。网页端扩三组 `[data-theme]` 变量即可，风险低；客户端工程量在颜色消费迁 DynamicResource 与代码构建页面收敛，风险中。维持 12-04 已确认分配（默认晨光、夜航进 POS、素纸先经营/平台财务）。新增防漂移建议：新代码禁裸 hex、新页面走隐式样式；未提交的 WK-20261206-10/11 新页面收尾时宜按 Token 写。
-- 建议稿：[ui-style-feasibility-review.md](../design/ui-style-feasibility-review.md)。含复核事实、两端换肤机制、四阶段顺序微调、风险与三件待拍板事项。
+- 建议稿：[ui-style-feasibility-review.md](../design/ui-style-feasibility-review.md)，提交 `3e81ee8d`。含复核事实、两端换肤机制、四阶段顺序微调、风险与三件待拍板事项。
 - 验证：两端关键文件逐处只读核实；色值统计口径已在文中标注（客户端按出现次数、网页按行）；对比度硬伤引自 12-04 已复算结果，本轮未重算。未修改任何代码、样式、资源或截图。
 - 剩余：Token 定稿与三样板页评审、防漂移规矩是否入 AGENTS.md、留存新页面收敛时机，均待用户确认；实施需另行授权。工作区中 WK-20261206-10/11 等未提交改动未触碰、不混提。
