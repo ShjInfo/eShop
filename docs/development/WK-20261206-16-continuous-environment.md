@@ -1,0 +1,81 @@
+# WK-20261206-16 持续化开发/测试环境六步推进
+
+- 日期：2026-12-06
+- 目标：按六步把 release、开发、Staging 分开，先固化生产，再补数据、CI、移动入口和运维
+- 状态：Step 1–4 完成；Step 5 进行中；Step 6 待开始
+
+## Step 1 · 冻结 release
+
+- tag：`prod-2026.12.06`
+- commit：`15af00da4d8e290e641ecf6699c46eb7602cddd4`
+- release worktree：`D:\eShop-Releases\prod-2026.12.06`（detached）
+- 不包含：WK-20261206-10/WP3 未提交改动
+- release AppHost 已构建通过，`-CheckOnly` 通过
+
+## Step 2 · 外置数据目录
+
+- 店铺存储：`D:\eShop-Data\hosted-shop-storage`（从 `src/PlatformAdmin.API/App_Data` 复制，12 个文件/2.4MB）
+- 机器环境变量：`ShopProvisioning__StorageRoot=D:\eShop-Data\hosted-shop-storage`
+- 生产数据库备份：`D:\eShop-Data\backups\prod-all-20261206-225802.sql`（528MB）
+
+## Step 3 · 生产切到 release
+
+- `eShop-AppHost` 任务入口改为：
+  `D:\eShop-Releases\prod-2026.12.06\deploy\start-platform.ps1`
+- 运行进程：
+  `D:\eShop-Releases\prod-2026.12.06\artifacts\bin\eShop.AppHost\release\eShop.AppHost.dll`
+- 第一次切换因旧 DCP 进程残留失败，已回滚；清理 DCP 后重试成功
+- 复验：`deploy/health-check.ps1` 全部通过；云端 `/gateway/health` 200
+- 回滚记录：`D:\eShop-Data\release-switch-20261206-*.json`
+
+## Step 4 · 开发/Release 双线
+
+| 线 | 位置 | 用途 |
+| --- | --- | --- |
+| 开发 | `D:\netmaui\eShop` | WK-10/WP3 等未验收功能 |
+| Release | `D:\eShop-Releases\prod-2026.12.06` | 生产，只读，不再改代码 |
+| Staging | WK19 VM `172.25.66.160` | 后续只部署 release 候选 |
+
+规则：
+
+- 开发工作区不再直接启动生产；
+- release 目录不再改代码；升级=新 release 目录 + 切任务；
+- WK-10/WP3 留在开发线，补验收后再做新 release。
+
+## Step 5 · 数据与版本门禁（进行中）
+
+已完成：
+
+- `deploy/preprod/seed-pilot/`：pilot 账号、person、G01 商品、合成 ShopApplication 的 SQL；README 说明执行顺序和“生产必须走审批”
+- `deploy/release-info.ps1`：生成 `release.json`
+- 当前 release manifest：
+
+```json
+{
+  "tag": "prod-2026.12.06",
+  "commit": "15af00da4d8e290e641ecf6699c46eb7602cddd4",
+  "appHostDllSha256": "D916C926F9D9C1CCCB8283E58BAFBB9769FC534E443A7A1DF44BEA0D896D0B27",
+  "shopSchemaTarget": 100,
+  "storageRoot": "D:\\eShop-Data\\hosted-shop-storage"
+}
+```
+
+待补：
+
+- 一键 seed/reset 脚本（当前 reset 仍用 VM 检查点）；
+- `/version` 端点；
+- CI 构建/测试门禁（仓库已有上游 workflow，需要按本项目分支调整）。
+
+## Step 6 · 移动、自启、备份、可观测（待开始）
+
+- 预发布补 mobile-bff/basket/ordering 或建立手机可达测试域名；
+- 生产开机自启（服务化/AtStartup）并做整机重启复验；
+- 生产库离机备份 + 恢复演练；
+- 集中日志/告警。
+
+## 当前边界
+
+- 生产已运行 release；WK-10/WP3 不在 release；
+- 生产 `PlatformConsumption__Enabled` 未在本轮打开；
+- `deploy/start-platform.ps1` 的证书环境变量仍只在开发工作区未提交，不属于 release；
+- 整机重启尚未复验。
