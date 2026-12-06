@@ -1655,3 +1655,6 @@
 - 处理：`.aspire`、`cli\bch`、`dev-certs` 改为真实目录，其余大目录继续 junction；桌面信任证书并执行 `aspire certs trust`；`deploy/start-platform.ps1` 改为先 build、再直接运行 `artifacts\bin\eShop.AppHost\release\eShop.AppHost.dll`，绕开 Aspire CLI 交互，同时恢复 UTF-8 BOM 以兼容 Windows PowerShell 5.1。
 - 结果：`eShop-AppHost` 计划任务 Running；本机 8080/11632/5221 监听；`/gateway/health` 本机与云端 Host 请求均 200。
 - 未完成：移动 BFF 商品接口仍 503（YARP 转发 `aspire.dev.internal:5222` 超时）；整机重启后的自动启动未复验；生产仍运行工作区 HEAD `2190c100` + 未提交 WK-10/WP3，版本尚未固化。
+
+- 移动 BFF 503 修复：并非 YARP 转发地址或容器 DNS 问题；直接运行 AppHost DLL 时缺少 launch profile，`platform-admin-api` 只有 http 端点，但 `ShopProvisioning__PlatformBaseUrl` 按 https 解析，导致平台管理服务 FailedToStart，Catalog API 无法核实店铺销售状态返回 503。`start-platform.ps1` 增加 `ESHOP_USE_HTTP_ENDPOINTS=1` 后，platform-admin-api、catalog 商品接口、移动 BFF 均 200。
+- 生产任务已重启并复验：`health-check.ps1` 全部通过，云端 `/gateway/health` 200。整机重启未做，避免中断当前会话；待安排窗口复验开机自启。

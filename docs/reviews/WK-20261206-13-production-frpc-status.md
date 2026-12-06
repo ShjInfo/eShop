@@ -40,12 +40,14 @@
 | 购物车 gRPC | 5221 监听 |
 | 云端源站 | 固定 IP + `Host: jieshanghui.cn` 的 `/gateway/health` 200 |
 | 计划任务 | `eShop-AppHost` Running；`eShopFrpc` Running |
-| 移动 BFF | 11632 容器在，但商品接口 503；YARP 转发到 `aspire.dev.internal:5222` 超时，待修 |
+| 移动 BFF | 11632 商品接口 200；先前 503 的根因不是 BFF 转发地址，而是 `platform-admin-api` FailedToStart，Catalog API 无法核实店铺销售状态后返回 503 |
+| 全部健康检查 | `deploy/health-check.ps1` 全部通过 |
 | 公网域名直连 | 本机网络仍返回 000（本机代理/阻断）；云端 200 已确认源站恢复 |
 
 ## 注意
 
 - 当前生产运行的仍是工作区源码（HEAD `2190c100` + 未提交 WK-20261206-10/WP3/WK-11 改动）；可恢复不等于版本已固化，后续应整理提交/发布产物。
 - `start-platform.ps1` 现在每次启动会构建 AppHost；构建失败会退出，不会带旧进程硬启动。
-- 移动 BFF 的 503 是独立问题：容器代理目标 `aspire.dev.internal:5222` 在本机解析/连通失败，需单独修容器 DNS 或改为 AppHost 注入的可用地址。
-- 下次重启后应复验 `eShop-AppHost` 自动启动；本轮未做整机重启。
+- 移动 BFF 的 503 已修复：根因是直接运行 AppHost DLL 时没有 launch profile，`platform-admin-api` 只有 http 端点，但 `ShopProvisioning__PlatformBaseUrl` 按 https 解析，导致平台管理服务 FailedToStart；Catalog API 无法核实店铺销售状态，返回“店铺销售状态暂时无法核实”503。启动脚本设置 `ESHOP_USE_HTTP_ENDPOINTS=1` 后，platform-admin-api、catalog 商品接口和移动 BFF 均恢复 200。
+- 生产任务已重启并复验：本机 8080/11632/5221/50858/5222 监听，`health-check.ps1` 全部通过，云端 `/gateway/health` 200。
+- 整机重启后的自动启动尚未复验；本轮只重启了 `eShop-AppHost` 任务，没有重启主机。

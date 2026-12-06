@@ -113,6 +113,9 @@ Remove-Item Env:\AllowedHosts -ErrorAction SilentlyContinue
 # 直接运行 AppHost DLL，避免 `dotnet run` 进入 Aspire CLI 的证书交互提示。
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
 $env:DOTNET_ENVIRONMENT = 'Development'
+# 直接运行没有 launch profile；统一走 HTTP 端点，避免 platform-admin-api 只有 http
+# 而 platformAdminEndpoint 仍按 https 解析，导致平台管理服务 FailedToStart。
+$env:ESHOP_USE_HTTP_ENDPOINTS = '1'
 
 $dotnet = Get-Command dotnet -ErrorAction Stop
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
