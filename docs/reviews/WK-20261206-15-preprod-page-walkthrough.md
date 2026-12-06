@@ -45,3 +45,24 @@
 - 首页商品为空的根因：店铺 1 在 `dbo.ShopApplication` 中没有记录。`PublicMallShopsAsync` 要求最新申请 `Status=2`、`HostingMode='platform'`，所以公开商汇直接把店铺 1 过滤掉；但 `/api/public/mall/shops/1/catalog` 和商品详情仍可读，导致“商品存在但首页不展示”。
 - 已为预发布店铺 1 补一条**合成**的已通过平台托管申请（`status=2, hostingmode=platform`），仅用于预发布；`/api/public/mall/products` 随后返回 G01，首页刷新可见“G01 抽纸一提（Pilot R1） ¥9.90”。
 - 这条数据不是正式店铺申请，不能复制到生产；后续应把该申请写入可重复的 pilot seed，并在正式环境走正常审批流程。
+
+## 最终复验（进入店铺后）
+
+- 从首页 G01 进入商品详情，再点“进入商品所属店铺”，店铺上下文切换为“WK19 预发布测试店”。
+- `/user/orders` 显示“WK19 预发布测试店 · 线上订单”“仅显示当前账号在本店的线上订单”，当前“暂无线上订单”。这说明订单页路由和店铺上下文正常；此前“尚未进入店铺”只是未选店提示。
+- 首页商品可见后，商品详情、加购入口、店铺主页均可打开。
+
+预发布补的申请行（仅测试数据，生产必须走正常审批）：
+
+```sql
+INSERT INTO dbo.shopapplication
+  (id, applicantsubject, name, contactname, phone, description, status,
+   shopid, createdonutc, reviewedonutc, location, hostingmode, ownerglobalpersonid)
+VALUES
+  ('00000000-0000-0000-0000-000000000001',
+   'b6bb0c3a-ce34-4a04-98c6-2c85c7c5845f',
+   'WK19 预发布测试店', 'alice', 'Pilot R1', 'Pilot R1 预发布店铺', 2,
+   1, now(), now(), '', 'platform',
+   'b6bb0c3a-ce34-4a04-98c6-2c85c7c5845f')
+ON CONFLICT DO NOTHING;
+```
