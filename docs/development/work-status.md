@@ -225,4 +225,4 @@
 5. 如发现旧附件解密失败、备份不一致或权限错误，暂停开放写入。保留切换前后的密钥与证书，通过原配置和一致性备份恢复服务，再复验授权读取后决定发布。
 
 发布验收提交号、证书配置位置及验收凭据在实际执行后补记。[部署和恢复说明](../deployment/witness-storage.md#切换存储保护证书)
-| WK-20261206-17 | 原生 Android 预发布测试入口 | 部分完成；已安装并验证登录/个人中心/购物车/结算页 | [原生 Android 记录](../reviews/WK-20261206-17-native-android-preprod.md)。预发布补 Shop.API、Nginx `/catalog-api`/`/api/shop` 路由和 CN=localhost 证书；arm64 Debug APK 通过 `pm install` 安装成功；实测预发布首页、注册、自动登录、“我的概览”。地图因无 GMS 不可用；Basket/Ordering 已补并启动；购物车 1 件 G01 ¥9.90、结算页、MockPay 收银台和支付回调均已实测；原生订单显示已支付；地图已改高德构建，发布签名 APK 待手机重新允许 USB 安装后验收底图。 |
+| WK-20261206-17 | 原生 Android 预发布测试入口 | 部分完成；已安装并验证登录/个人中心/购物车/结算页 | [原生 Android 记录](../reviews/WK-20261206-17-native-android-preprod.md)。预发布补 Shop.API、Nginx `/catalog-api`/`/api/shop` 路由和 CN=localhost 证书；arm64 Debug APK 通过 `pm install` 安装成功；实测预发布首页、注册、自动登录、“我的概览”。地图因无 GMS 不可用；Basket/Ordering 已补并启动；购物车 1 件 G01 ¥9.90、结算页、MockPay 收银台和支付回调均已实测；原生订单显示已支付；高德底图已实机通过：安装 115MB Amap 发布签名包，双击后显示白沙滩镇、潮汐湖湿地公园等；不再出现 Google Play。 |
