@@ -60,8 +60,8 @@ identity login (release seed bob)           200
 
 ## 当前限制
 
-- 新 lane 没有 pilot 小区、店铺、商品、订单；`/api/shop` 返回 500 是空数据导致，不是服务启动失败。
-- 未初始化 `wk19_shop_0000000001` 的店铺 schema/`dbo.Shop`/`dbo.ShopApplication`。
+- 新 lane 已有 20 个 pilot 账号、`Release Staging Shop`、G01 商品和 1 笔已支付订单；没有小区配置，首页会显示“平台小区未配置”。
+- 店铺 schema 100、`ShopInstance`、`dbo.Shop`/`dbo.ShopApplication` 已初始化，inventory/write mode 已开启。
 - 未接入真实支付、真实域名/证书、短信/邮件/推送。
 - 未做宿主端口代理和手机 APK 接入；目前只做服务级 smoke。
 - 这只是 release 对齐 lane，不等于生产发布验收。
