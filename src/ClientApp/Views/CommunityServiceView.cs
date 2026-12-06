@@ -112,6 +112,22 @@ public sealed class CommunityServiceView : ContentPageBase
             _message.Text = "已提交给本小区团长。";
     }
 
+    private async Task Act(CommunityServiceDistrict district, string action, Guid itemId, CancellationToken ct)
+    {
+        await _service.CommunityAsync<CommunityDistrict>($"/customer-service/{district.Id:D}", ct,
+            new() { Action = action, ItemId = itemId });
+        ct.ThrowIfCancellationRequested();
+        await Load(ct);
+        if (!ct.IsCancellationRequested && _customers.IsCurrent(_account))
+            _message.Text = action switch
+            {
+                "read-notice" => "已标为已读。",
+                "join" => "已报名。",
+                "leave" => "已取消报名。",
+                _ => "已保存。"
+            };
+    }
+
     private async Task Load(CancellationToken ct)
     {
         _items.Clear();
@@ -131,6 +147,26 @@ public sealed class CommunityServiceView : ContentPageBase
             _items.Add(BusinessPageTypography.Body($"服务时间：{district.Office.Hours}"));
         if (!string.IsNullOrWhiteSpace(district.Office.Contact))
             _items.Add(BusinessPageTypography.Body($"联系方式：{district.Office.Contact}"));
+
+        _items.Add(BusinessPageTypography.Section("小区通知与活动"));
+        if (district.Notices.Length == 0)
+            _items.Add(BusinessPageTypography.Body("暂无通知或活动。"));
+        foreach (var notice in district.Notices)
+        {
+            var card = new VerticalStackLayout { Padding = 12, Spacing = 6 };
+            card.Add(BusinessPageTypography.Section($"{notice.Kind} · {notice.Title}"));
+            card.Add(BusinessPageTypography.Body(notice.Text));
+            card.Add(BusinessPageTypography.Body(notice.Read ? "已读" : "未读"));
+            if (!notice.Read)
+                card.Add(Action("标为已读", ct => Act(district, "read-notice", notice.Id, ct)));
+            if (notice.Kind == "活动")
+            {
+                card.Add(BusinessPageTypography.Body(notice.Joined ? "已报名" : "未报名"));
+                card.Add(Action(notice.Joined ? "取消报名" : "报名参加",
+                    ct => Act(district, notice.Joined ? "leave" : "join", notice.Id, ct)));
+            }
+            _items.Add(new Border { Content = card, Stroke = new SolidColorBrush(Color.FromArgb("#A0ADA9")), StrokeThickness = 1 });
+        }
 
         _items.Add(BusinessPageTypography.Section("我的服务事项"));
         if (district.Work.Length == 0)

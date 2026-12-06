@@ -1590,3 +1590,12 @@
 - 范围：WP1 交易提醒开关持久化与可达性记录；WP2 小区通知/活动顾客端；WP3 日历查询范围、Android、文案与规模测试；WP4 Pilot R1 受控演练；WP5 证据矩阵/R1 报告/转正式清单；WP6 状态口径。
 - 边界：不碰生产、真实支付/退款到账、正式推送、真实 30 天复购、收藏/地图图层/平台积分；WK-20261206-10 工作区未冻结前不改日历代码。
 - 状态：执行中；批准后登记，完成时按“受控试点完成，正式门待复验”记录。
+
+## WK-20261206-11 · WP1/WP2 实施进展
+
+- 任务书批准后先做 WP1/WP2，避免与 WK-20261206-10 未提交日历文件混提。WP3 只在日历文件中做了试点范围和文案调整，暂不单独提交。
+- WP1：新增账号+后端隔离的本机通知开关偏好；离开页面不重置、换号/退出清理；系统通知增加 Shown/Failed/Unknown 结果记录；文案明确“本页打开时、关闭后不可达”。Web 端用 localStorage 按账号记住开关，重开页面恢复轮询，关闭页面只停轮询不清偏好。
+- WP2：试点接口恢复小区通知/活动，允许顾客标已读、报名、取消报名；原生 `CommunityServiceView` 和 Web `CustomerCommunityService.razor` 增加通知/活动区块；仍只限试点小区、已确认归属顾客，不产生订单或支付。
+- WP3：平台消费日历改为只查 `PlatformConsumption__ShopIds` 或试点小区店铺，不再遍历全量有库店铺；页面加“仅试点店铺，平台级日历尚未成立”；“关闭平台消费”改为“返回概览”。Android 与 30–50 店规模测试未做。
+- 验证：Windows 客户端构建通过；`TradeReminderPreferencesTests` 2 项通过；平台 `CustomerCommunityPilotRequiresAssignedCustomerAndShowsOnlyOwnProgress` 通过（本地隔离 PostgreSQL）；Web `CustomerCommunityServiceTests` 2 项、`PlatformConsumptionTests` 1 项、`TradeReminderTests` 1 项通过；`trade-reminders.js` node 语法检查通过。
+- 剩余：WP3 Android/规模与 WK-10 提交；WP4 Pilot R1 环境与账号；WP5 证据矩阵/R1 报告/转正式清单；WP6 状态与评审。正式支付、推送、生产部署不在本轮。

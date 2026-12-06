@@ -24,7 +24,7 @@
     {
         <div class="workspace-actions" data-trade-notices="@subject">
             <button type="button" class="workspace-button" data-notice-toggle>开启系统通知</button>
-            <span class="workspace-muted" data-notice-status role="status">浏览器获授权后，本页打开时可提示新提醒。</span>
+            <span class="workspace-muted" data-notice-status role="status">浏览器获授权后，本页打开时可提示新提醒；关闭页面后无法收到。</span>
         </div>
         @if (feed.Partial) { <p class="workspace-alert" role="status">部分店铺提醒暂不可用，请稍后刷新。</p> }
         @if (feed.Items.Length == 0) { <p class="workspace-muted">暂无交易提醒。</p> }

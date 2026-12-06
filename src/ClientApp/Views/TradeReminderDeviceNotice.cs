@@ -1,5 +1,13 @@
 namespace eShop.ClientApp.Views;
 
+internal enum TradeReminderNoticeResult
+{
+    NotAttempted,
+    Shown,
+    Failed,
+    Unknown
+}
+
 internal static class TradeReminderDeviceNotice
 {
 #if WINDOWS
@@ -32,13 +40,14 @@ internal static class TradeReminderDeviceNotice
         catch (Exception) { return false; }
     }
 
-    internal static bool Show()
+    internal static TradeReminderNoticeResult Show()
     {
         try
         {
 #if ANDROID
             var manager = Manager;
-            if (manager?.AreNotificationsEnabled() != true) return false;
+            if (manager is null) return TradeReminderNoticeResult.Unknown;
+            if (!manager.AreNotificationsEnabled()) return TradeReminderNoticeResult.Failed;
             const string channel = "trade-reminders";
             var context = Android.App.Application.Context;
             if (OperatingSystem.IsAndroidVersionAtLeast(26))
@@ -47,18 +56,19 @@ internal static class TradeReminderDeviceNotice
                 .SetContentTitle("新的交易提醒").SetContentText("请打开街商汇查看。")
                 .SetSmallIcon(Android.Resource.Drawable.IcDialogInfo).SetAutoCancel(true).Build();
             manager.Notify(1051, notice);
-            return true;
+            return TradeReminderNoticeResult.Shown;
 #elif WINDOWS
             var manager = Microsoft.Windows.AppNotifications.AppNotificationManager.Default;
-            if (!_registered || manager.Setting != Microsoft.Windows.AppNotifications.AppNotificationSetting.Enabled) return false;
+            if (!_registered || manager.Setting != Microsoft.Windows.AppNotifications.AppNotificationSetting.Enabled)
+                return TradeReminderNoticeResult.Unknown;
             manager.Show(new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder()
                 .AddText("新的交易提醒").AddText("请打开街商汇查看。").BuildNotification());
-            return true;
+            return TradeReminderNoticeResult.Shown;
 #else
-            return false;
+            return TradeReminderNoticeResult.Unknown;
 #endif
         }
-        catch (Exception) { return false; }
+        catch (Exception) { return TradeReminderNoticeResult.Failed; }
     }
 
 #if ANDROID

@@ -10,6 +10,7 @@ public sealed class TradeReminderPage(ShopRegistrationService service, CustomerC
     private readonly VerticalStackLayout _items = new() { Spacing = 12 };
     private readonly Button _toggle = ActionButton("开启系统通知");
     private readonly HashSet<(int, Guid, string)> _seen = [];
+    private readonly ITradeReminderPreferences _preferences = new TradeReminderPreferences(Preferences.Default);
     private CancellationTokenSource? _request;
     private IDispatcherTimer? _timer;
     private CustomerContext.Scope? _account;
@@ -50,6 +51,7 @@ public sealed class TradeReminderPage(ShopRegistrationService service, CustomerC
         _loaded = false;
         _toggle.IsEnabled = false;
         customers.Changed += AccountChanged;
+        await RestoreNotificationAsync();
         await RefreshAsync();
     }
 
@@ -69,8 +71,40 @@ public sealed class TradeReminderPage(ShopRegistrationService service, CustomerC
         _items.Clear();
         _seen.Clear();
         _notify = false;
-        _toggle.Text = "开启系统通知";
+        UpdateToggle();
         _toggle.IsEnabled = false;
+    }
+
+    private async Task RestoreNotificationAsync()
+    {
+        if (_account?.IsAuthenticated != true) { UpdateToggle(); return; }
+        _notify = _preferences.Enabled(_account);
+        if (!_notify) { UpdateToggle(); return; }
+        var allowed = await TradeReminderDeviceNotice.TryEnableAsync();
+        if (!allowed)
+        {
+            _notify = false;
+            _preferences.SetEnabled(_account, false);
+            UpdateToggle();
+            _status.Text = "设备未授权系统通知，仍可刷新查看站内提醒。";
+            return;
+        }
+        UpdateToggle();
+        StartTimer();
+        _status.Text = "已恢复本页的系统通知；关闭页面或应用后无法收到新提醒。";
+    }
+
+    private void UpdateToggle() => _toggle.Text = _notify ? "关闭系统通知" : "开启系统通知";
+
+    private void StartTimer()
+    {
+        if (_timer is null)
+        {
+            _timer = Dispatcher.CreateTimer();
+            _timer.Interval = TimeSpan.FromSeconds(30);
+            _timer.Tick += async (_, _) => await RefreshAsync();
+        }
+        _timer.Start();
     }
 
     private void AccountChanged() => Dispatcher.Dispatch(() =>
@@ -86,7 +120,8 @@ public sealed class TradeReminderPage(ShopRegistrationService service, CustomerC
         {
             _notify = false;
             _timer?.Stop();
-            _toggle.Text = "开启系统通知";
+            if (_account is not null) _preferences.SetEnabled(_account, false);
+            UpdateToggle();
             _status.Text = "系统通知已关闭，仍可刷新查看站内提醒。";
             return;
         }
@@ -100,15 +135,10 @@ public sealed class TradeReminderPage(ShopRegistrationService service, CustomerC
             return;
         }
         _notify = true;
-        _toggle.Text = "关闭系统通知";
-        _status.Text = "本页保持打开时检查新提醒，关闭应用后请重新打开查看。";
-        if (_timer is null)
-        {
-            _timer = Dispatcher.CreateTimer();
-            _timer.Interval = TimeSpan.FromSeconds(30);
-            _timer.Tick += async (_, _) => await RefreshAsync();
-        }
-        _timer.Start();
+        _preferences.SetEnabled(_account, true);
+        UpdateToggle();
+        StartTimer();
+        _status.Text = "本页保持打开时检查新提醒；关闭页面或应用后无法收到新提醒。";
     }
 
     private async Task RefreshAsync()
@@ -143,14 +173,20 @@ public sealed class TradeReminderPage(ShopRegistrationService service, CustomerC
                 detail.Add(order);
                 _items.Add(new Border { Content = detail, Stroke = new SolidColorBrush(Color.FromArgb("#A0ADA9")), StrokeThickness = 1 });
             }
-            var deviceNoticeFailed = _loaded && _notify && hasNew && !TradeReminderDeviceNotice.Show();
+            var notice = _loaded && _notify && hasNew
+                ? TradeReminderDeviceNotice.Show()
+                : TradeReminderNoticeResult.NotAttempted;
+            if (notice is not TradeReminderNoticeResult.NotAttempted)
+                System.Diagnostics.Debug.WriteLine($"[TradeReminder] device notice: {notice}");
             _loaded = true;
             _status.Text = !feed.Available ? "当前账号暂无可查看的试点交易提醒。"
                 : feed.Partial ? "部分店铺提醒暂不可用，请稍后刷新。"
                 : feed.Items.Length == 0 ? "暂无交易提醒。"
-                : _notify ? "已开启本页的系统通知。" : "";
-            if (deviceNoticeFailed)
-                _status.Text = "当前设备无法显示系统通知，新提醒仍可在本页查看。";
+                : _notify ? "已开启本页的系统通知；关闭页面或应用后无法收到新提醒。" : "";
+            if (notice == TradeReminderNoticeResult.Failed)
+                _status.Text = "新提醒已生成，但当前设备无法显示系统通知；仍可在本页查看。";
+            else if (notice == TradeReminderNoticeResult.Unknown)
+                _status.Text = "新提醒已生成；关闭页面或应用后系统通知可达性未知。";
             if (!feed.Available && _notify) await ToggleAsync();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }

@@ -65,8 +65,20 @@ public sealed partial class ShopApplicationTests
         var portal = (await service.ServiceRead(User(member), ct, customerPilot: true)).Districts.Single();
         Assert.AreEqual(district.Id, portal.Id);
         Assert.AreEqual("试点办公室", portal.Office.Address);
-        await Change(captain, district.Id, new() { Action = "notice", Kind = "活动", Name = "隔离活动", Text = "旧服务入口仍可查看" });
-        Assert.IsEmpty((await service.ServiceRead(User(member), ct, customerPilot: true)).Districts.Single().Notices);
+        await Change(captain, district.Id, new() { Action = "notice", Kind = "活动", Name = "隔离活动", Text = "顾客可见并报名" });
+        var notice = (await service.ServiceRead(User(member), ct, customerPilot: true)).Districts.Single().Notices.Single();
+        Assert.AreEqual("隔离活动", notice.Title);
+        Assert.IsFalse(notice.Read);
+        Assert.IsFalse(notice.Joined);
+        await service.ServiceCommand(User(member), district.Id, new() { Action = "read-notice", ItemId = notice.Id }, ct, customerPilot: true);
+        notice = (await service.ServiceRead(User(member), ct, customerPilot: true)).Districts.Single().Notices.Single();
+        Assert.IsTrue(notice.Read);
+        await service.ServiceCommand(User(member), district.Id, new() { Action = "join", ItemId = notice.Id }, ct, customerPilot: true);
+        notice = (await service.ServiceRead(User(member), ct, customerPilot: true)).Districts.Single().Notices.Single();
+        Assert.IsTrue(notice.Joined);
+        await service.ServiceCommand(User(member), district.Id, new() { Action = "leave", ItemId = notice.Id }, ct, customerPilot: true);
+        notice = (await service.ServiceRead(User(member), ct, customerPilot: true)).Districts.Single().Notices.Single();
+        Assert.IsFalse(notice.Joined);
         Assert.HasCount(1, (await service.ServiceRead(User(member), ct)).Districts.Single().Notices);
         var outsideScope = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(() => service.ServiceCommand(
             User(member), district.Id, new() { Action = "service-work", Kind = "需求", Name = "超出试点", Text = "验收拦截" }, ct, customerPilot: true));

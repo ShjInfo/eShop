@@ -290,7 +290,7 @@ internal sealed class CommunityCaptainService(IConfiguration configuration, IHtt
                 ? d.Id == pilotDistrict && d.CaptainId.HasValue && d.Customers.Contains(s.Actor.Id)
                 : d.Customers.Contains(s.Actor.Id) || d.Shops.Intersect(shops).Any()))
             .Select(d => new CommunityServiceDistrict(d.Id, d.Name, d.CaptainName, d.Office,
-                customerPilot ? [] : d.Notices.Where(n => !n.Withdrawn).Select(n => new CommunityServiceNotice(n.Id,n.Kind,n.Title,n.Text,n.ReadBy.Contains(s.Actor.Id),n.Participants.Contains(s.Actor.Id))).ToArray(),
+                d.Notices.Where(n => !n.Withdrawn).Select(n => new CommunityServiceNotice(n.Id,n.Kind,n.Title,n.Text,n.ReadBy.Contains(s.Actor.Id),n.Participants.Contains(s.Actor.Id))).ToArray(),
                 d.Work.Where(w => w.CustomerId == s.Actor.Id || w.ShopId.HasValue && shops.Contains(w.ShopId.Value))
                     .Select(w => new CommunityServiceWork(w.Id,w.Kind,w.Title,w.State)).ToArray())).ToArray());
     }
@@ -300,7 +300,10 @@ internal sealed class CommunityCaptainService(IConfiguration configuration, IHtt
         if (customerPilot)
         {
             CommunityCaptainRules.Require(id == CustomerPilotDistrict() && !c.ShopId.HasValue, "无权办理该小区的服务事项。", 403);
-            CommunityCaptainRules.Require(c.Action == "service-work" && c.Kind is "咨询" or "投诉", "试点仅受理咨询和投诉。", 400);
+            CommunityCaptainRules.Require(
+                (c.Action is "read-notice" or "join" or "leave") ||
+                (c.Action == "service-work" && c.Kind is "咨询" or "投诉"),
+                "试点仅受理咨询、投诉、通知已读和活动报名。", 400);
         }
         var shops = customerPilot ? [] : await OwnedShops(s, ct);
         var d = s.Districts.SingleOrDefault(x => x.Id == id && x.Active) ?? throw new ShopRegistrationException("小区不存在或已暂停。",404);

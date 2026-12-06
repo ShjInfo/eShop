@@ -26,6 +26,43 @@
             @if (!string.IsNullOrWhiteSpace(district.Office.Contact)) { <p>联系方式：@district.Office.Contact</p> }
         </section>
         <section class="workspace-panel">
+            <h2>小区通知与活动</h2>
+            @if (district.Notices.Length == 0) { <p class="workspace-muted">暂无通知或活动。</p> }
+            @foreach (var notice in district.Notices)
+            {
+                <section class="workspace-panel">
+                    <h3>@notice.Kind · @notice.Title</h3>
+                    <p>@notice.Text</p>
+                    <p class="workspace-muted">
+                        @(notice.Read ? "已读" : "未读")
+                        @if (notice.Kind == "活动") { <text> · @(notice.Joined ? "已报名" : "未报名")</text> }
+                    </p>
+                    @if (!notice.Read)
+                    {
+                        <form method="post" @formname="@($"notice-read-{notice.Id}")" @onsubmit="ActAsync">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="accountSubject" value="@currentSubject" />
+                            <input type="hidden" name="districtId" value="@district.Id" />
+                            <input type="hidden" name="action" value="read-notice" />
+                            <input type="hidden" name="itemId" value="@notice.Id" />
+                            <button class="workspace-button" type="submit">标为已读</button>
+                        </form>
+                    }
+                    @if (notice.Kind == "活动")
+                    {
+                        <form method="post" @formname="@($"notice-join-{notice.Id}")" @onsubmit="ActAsync">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="accountSubject" value="@currentSubject" />
+                            <input type="hidden" name="districtId" value="@district.Id" />
+                            <input type="hidden" name="action" value="@(notice.Joined ? "leave" : "join")" />
+                            <input type="hidden" name="itemId" value="@notice.Id" />
+                            <button class="workspace-button" type="submit">@(notice.Joined ? "取消报名" : "报名参加")</button>
+                        </form>
+                    }
+                </section>
+            }
+        </section>
+        <section class="workspace-panel">
             <h2>提交服务事项</h2>
             @if (Message is not null) { <p class="workspace-alert" role="alert">@Message</p> }
             <form method="post" @formname="customer-community-service" @onsubmit="SubmitAsync" class="store-form">
@@ -61,6 +98,8 @@
     [SupplyParameterFromForm] private string? kind { get; set; }
     [SupplyParameterFromForm] private string? title { get; set; }
     [SupplyParameterFromForm] private string? detail { get; set; }
+    [SupplyParameterFromForm] private string? action { get; set; }
+    [SupplyParameterFromForm] private Guid itemId { get; set; }
     private CommunityServiceDistrict? district;
 
     protected override Task OnInitializedAsync()
@@ -72,6 +111,25 @@
             currentSubject = StoreContext.Account().Subject;
             district = (await Store.CustomerCommunityServiceAsync()).Districts.SingleOrDefault();
         });
+    }
+
+    private async Task ActAsync()
+    {
+        if (district is null || district.Id != districtId || currentSubject != accountSubject)
+        {
+            Message = "小区服务范围已变更，请刷新后重试。";
+            return;
+        }
+
+        if (action is not ("read-notice" or "join" or "leave"))
+        {
+            Message = "通知操作无效，请刷新后重试。";
+            return;
+        }
+
+        if (await ChangeAsync(() => Store.SubmitCustomerCommunityServiceAsync(districtId, new CommunityCommand
+            { Action = action, ItemId = itemId })))
+            Navigation.NavigateTo("/profile/community-service");
     }
 
     private async Task SubmitAsync()

@@ -67,4 +67,28 @@ public sealed class CustomerCommunityServiceTests
         Assert.IsFalse(switched.Contains("隔离事项"));
         Assert.IsFalse(switched.Contains("团长办公室"));
     }
+
+    [TestMethod]
+    public async Task NoticesAndActivitiesAreVisibleToAssignedCustomer()
+    {
+        var districtId = Guid.NewGuid();
+        var fixture = new WorkspaceBackend
+        {
+            CustomerCommunity = new(districtId, "隔离试点甲", "测试团长",
+                new("团长办公室", "09:00—17:00", "隔离电话"),
+                [new(Guid.NewGuid(), "活动", "隔离活动", "顾客可见并报名", false, false)], [])
+        };
+        await using var host = await WorkspaceTestHost.StartAsync(sharedBackend: fixture);
+        using var browser = host.Browser();
+        using var signIn = await browser.GetAsync("/__test/signin/alice");
+
+        using var page = await browser.GetAsync("/profile/community-service");
+        page.EnsureSuccessStatusCode();
+        var html = WebUtility.HtmlDecode(await page.Content.ReadAsStringAsync());
+        StringAssert.Contains(html, "小区通知与活动");
+        StringAssert.Contains(html, "隔离活动");
+        StringAssert.Contains(html, "顾客可见并报名");
+        StringAssert.Contains(html, "报名参加");
+        StringAssert.Contains(html, "标为已读");
+    }
 }
