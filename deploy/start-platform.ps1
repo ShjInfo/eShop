@@ -110,18 +110,28 @@ $env:PlatformGateway__PublicUrl = $PublicUrl
 Remove-Item Env:\MobileBff__PublicHost -ErrorAction SilentlyContinue
 # AppHost 启动时会再清一次；这里先清，避免从父进程继承后污染所有子项目。
 Remove-Item Env:\AllowedHosts -ErrorAction SilentlyContinue
+# 直接运行 AppHost DLL，避免 `dotnet run` 进入 Aspire CLI 的证书交互提示。
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:DOTNET_ENVIRONMENT = 'Development'
 
+$dotnet = Get-Command dotnet -ErrorAction Stop
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $logPath = Join-Path $logDir ("apphost-{0}.log" -f (Get-Date -Format 'yyyyMMdd'))
+$appHostDll = Join-Path $repoRoot ("artifacts\bin\eShop.AppHost\{0}\eShop.AppHost.dll" -f $Configuration.ToLowerInvariant())
+
+Add-Content -LiteralPath $logPath -Value "[$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))] 构建 AppHost $Configuration" -Encoding UTF8
+& $dotnet.Source build $project -c $Configuration --nologo 2>&1 | Tee-Object -FilePath $logPath -Append
+if ($LASTEXITCODE -ne 0) { throw "AppHost 构建失败，退出码 $LASTEXITCODE" }
+if (-not (Test-Path -LiteralPath $appHostDll)) { throw "找不到 AppHost 输出：$appHostDll" }
 
 while ($true) {
     $started = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
-    $banner = "[$started] 启动 AppHost  PublicUrl=$PublicUrl  Configuration=$Configuration"
+    $banner = "[$started] 启动 AppHost  PublicUrl=$PublicUrl  Configuration=$Configuration  Dll=$appHostDll"
     Add-Content -LiteralPath $logPath -Value $banner -Encoding UTF8
     Write-Host $banner
 
     Set-Location -LiteralPath $repoRoot
-    & dotnet run --project $project -c $Configuration 2>&1 | Tee-Object -FilePath $logPath -Append
+    & $dotnet.Source $appHostDll 2>&1 | Tee-Object -FilePath $logPath -Append
     $exitCode = $LASTEXITCODE
 
     $ended = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')

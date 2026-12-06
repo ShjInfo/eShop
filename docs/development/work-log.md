@@ -1648,3 +1648,10 @@
 - frpc 日志反复报 127.0.0.1:8080 refused/timeout；云端固定 IP + Host 请求 `/gateway/health` 返回 502。判断生产 AppHost 未运行，不是 frpc 断线。
 - 当前工作区有未提交的 WK-20261206-10/WP3/WK-11 改动；`start-platform.ps1` 从当前源码启动，不能直接用来恢复生产，需先用干净 worktree/已发布产物。
 - 本轮未启动/停止生产、未改配置/数据库；状态记为待授权恢复。详见[核查记录](../reviews/WK-20261206-13-production-frpc-status.md)。
+
+## WK-20261206-13 · 生产恢复
+
+- 根因：`C:\Users\Administrator\.aspire` 为指向 `I:\aspire` 的 junction，Aspire 拒绝 socket 目录经过符号链接；修复后又因计划任务隐藏会话无法点击“信任 localhost 证书”而挂起。
+- 处理：`.aspire`、`cli\bch`、`dev-certs` 改为真实目录，其余大目录继续 junction；桌面信任证书并执行 `aspire certs trust`；`deploy/start-platform.ps1` 改为先 build、再直接运行 `artifacts\bin\eShop.AppHost\release\eShop.AppHost.dll`，绕开 Aspire CLI 交互，同时恢复 UTF-8 BOM 以兼容 Windows PowerShell 5.1。
+- 结果：`eShop-AppHost` 计划任务 Running；本机 8080/11632/5221 监听；`/gateway/health` 本机与云端 Host 请求均 200。
+- 未完成：移动 BFF 商品接口仍 503（YARP 转发 `aspire.dev.internal:5222` 超时）；整机重启后的自动启动未复验；生产仍运行工作区 HEAD `2190c100` + 未提交 WK-10/WP3，版本尚未固化。

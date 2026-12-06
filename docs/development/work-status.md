@@ -201,7 +201,7 @@
 | WK-20261206-09 | 首轮 G01 运营准备第 2 项 · 山海经信息履约默认值 | 默认值已确认，隔离核对通过 | 清单与测试提交 `2443ce00`。全天营业、自提与配送、顾客地址和店主职责已记录。隔离测试 7 项通过。本机原店自提仍关闭，实际自提地点、配送地理范围及正式配置待确认。 |
 | WK-20261206-11 | 留存试点本周最小动作（WP1–WP6） | 执行中 | [任务书](WK-20261206-11-retention-week-minimum-actions.md)。已批准：小区通知/活动纳入；日历优先本人订单店铺，做不完限试点店铺并写明“平台级未建立”；接受关闭应用可达性未知。WP1/WP2 代码与定向测试完成；WP3 已改试点范围/文案，Android 与规模测试待验；WP4 预发布已部署 `rc-wk11-20261206`，店铺库补到 101，新端点 401；Pilot R1 已建 1 小区/20 顾客/G01 100 库存/配置已开，但无在线收银台，S1 订单流未跑；当前 Windows/Android 包待建。WP5–WP6 待办。[部署记录](../reviews/WK-20261206-11-preprod-deploy.md) · [试点数据](../reviews/WK-20261206-11-pilot-r1-seed.md) |
 | WK-20261206-12 | 常驻测试环境（Staging）改造 | 任务书待评审 | [任务书](WK-20261206-12-staging-environment.md)。沿用现有 Hyper-V VM + Compose + start.sh；宿主已确认 7×24 常开，生产也在同一物理机，需独立 VM/Compose/库/卷/端口并设资源上限。待确认生产拓扑、测试域名/访问方式、测试支付方案与预算。 |
-| WK-20261206-13 | 生产 frpc/AppHost 状态核查 | 待授权恢复 | [核查记录](../reviews/WK-20261206-13-production-frpc-status.md)。frpc 在运行，但本机 8080/11632/5221 无监听；`eShop-AppHost` 上次运行返回 1，无 AppHost 日志；云端固定 IP + Host 返回 502。当前工作区有未提交改动，不能直接用 `start-platform.ps1` 启动生产。 |
+| WK-20261206-13 | 生产 frpc/AppHost 状态核查与恢复 | 已恢复；移动 BFF 待修，重启待复验 | [核查与恢复记录](../reviews/WK-20261206-13-production-frpc-status.md)。frpc 正常；AppHost 因 `.aspire` junction 和 Aspire 证书交互未启动。已改为真实 `.aspire` 目录、信任证书、`start-platform.ps1` 直接运行 AppHost DLL；计划任务 Running，本机 8080/11632/5221 监听，云端 `/gateway/health` 200。移动 BFF 商品接口仍 503。 |
 
 ## WK-20261201-01
 
