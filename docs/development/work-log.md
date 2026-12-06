@@ -1730,3 +1730,10 @@
 - 备份副本：`E:\eShop-Data\staging-backups\preprod-restore-drill-20261206-180150.sql`。
 - 记录 [Staging 能力与边界](staging-capabilities.md)：明确可测功能与不能验收的生产支付、公网域名、多店规模、灾备、商店发布等。
 - 未完成：从 `prod-2026.12.06` 构建独立 Staging 镜像组、真实支付沙箱、正式测试域名/证书、多店/压测、异机恢复和外部告警。
+
+## WK-20261207-18 · release 对齐 Staging lane
+
+- 从 `prod-2026.12.06` 发布并构建 8 个 release 服务镜像，新增独立 Compose 项目 `eshop-release-staging`，端口 8444/5222/5681，不覆盖原 pilot lane。
+- 12 个容器健康；gateway/health、identity discovery、platform-admin-api/health 均 200；release seed 账号 `bob` 登录成功，`/api/shops/directory` 200 空列表。
+- 新增 `deploy/staging-release/{compose.yml,nginx.conf,init.sql,README.md}`。当前空店铺数据，下一步初始化店铺 schema/pilot 数据和独立 APK。
+- 未完成：真实支付沙箱、公网测试域名、正式证书、多店/压测、异机恢复、外部告警。

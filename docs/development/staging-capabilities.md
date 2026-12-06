@@ -101,3 +101,34 @@ E:\eShop-Data\staging-backups\preprod-restore-drill-20261206-180150.sql
 3. 独立测试域名 + 正式证书 + 真实移动网络入口。
 4. 3–5 家店铺、跨店购物车、库存竞争、并发下单和压测。
 5. 异机恢复演练 + 外部告警/日志留存/接口耗时。
+
+## 2026-12-07 追加：release 对齐 lane
+
+已在同一预发布 VM 建立独立项目 `eshop-release-staging`，不覆盖原 pilot lane：
+
+```text
+HTTPS 8444
+Basket 5222
+MockPay 5681
+```
+
+镜像全部从 `D:\eShop-Releases\prod-2026.12.06` 发布并构建：
+
+```text
+identity / platformadmin / catalog / webapp / platformgateway
+shop / basket / ordering
+```
+
+已通过：
+
+```text
+gateway/health                              200
+identity discovery                          200
+platform-admin-api/health                   200
+release seed bob 登录                        200
+/api/shops/directory 带 token                200，空列表
+```
+
+配置与启动说明见 `deploy/staging-release/README.md`。
+
+当前 lane 仍是空数据：没有 pilot 小区/店铺/商品/订单，`/api/shop` 500 是空数据导致。下一步是初始化店铺 schema + pilot 数据，再建独立 APK 指向 8444/5222/5681。
