@@ -202,6 +202,7 @@
 | WK-20261206-11 | 留存试点本周最小动作（WP1–WP6） | 执行中 | [任务书](WK-20261206-11-retention-week-minimum-actions.md)。已批准：小区通知/活动纳入；日历优先本人订单店铺，做不完限试点店铺并写明“平台级未建立”；接受关闭应用可达性未知。WP1/WP2 代码与定向测试完成；WP3 已改试点范围/文案，Android 与规模测试待验；WP4 预发布已部署 `rc-wk11-20261206`，店铺库补到 101，新端点 401；Pilot R1 已建 1 小区/20 顾客/G01 100 库存/配置已开，但无在线收银台，S1 订单流未跑；当前 Windows/Android 包待建。WP5–WP6 待办。[部署记录](../reviews/WK-20261206-11-preprod-deploy.md) · [试点数据](../reviews/WK-20261206-11-pilot-r1-seed.md) |
 | WK-20261206-12 | 常驻测试环境（Staging）改造 | 任务书待评审 | [任务书](WK-20261206-12-staging-environment.md)。沿用现有 Hyper-V VM + Compose + start.sh；宿主已确认 7×24 常开，生产也在同一物理机，需独立 VM/Compose/库/卷/端口并设资源上限。待确认生产拓扑、测试域名/访问方式、测试支付方案与预算。 |
 | WK-20261206-13 | 生产 frpc/AppHost 状态核查与恢复 | 已恢复；全部健康检查通过，整机重启待安排 | [核查与恢复记录](../reviews/WK-20261206-13-production-frpc-status.md)。frpc 正常；AppHost 因 `.aspire` junction 和 Aspire 证书交互未启动。已改为真实 `.aspire` 目录、信任证书、`start-platform.ps1` 直接运行 AppHost DLL，并设 `ESHOP_USE_HTTP_ENDPOINTS=1`；任务 Running，8080/11632/5221/50858/5222 监听，移动 BFF 与云端健康检查全部通过。 |
+| WK-20261206-14 | 生产 AppHost 服务化 | 代码与安装脚本已备；待管理员服务账户凭据 | [任务书](WK-20261206-14-apphost-service.md)。LocalSystem 运行在 Aspire DCP/证书阶段失败；服务改为 Administrator 账户运行，安装脚本会切换任务、健康失败自动回滚。当前生产仍用 `eShop-AppHost` 计划任务。 |
 
 ## WK-20261201-01
 

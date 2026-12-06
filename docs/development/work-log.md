@@ -1660,3 +1660,10 @@
 - 生产任务已重启并复验：`health-check.ps1` 全部通过，云端 `/gateway/health` 200。整机重启未做，避免中断当前会话；待安排窗口复验开机自启。
 
 - 生产任务触发器为 AtLogOn，系统未配置自动登录；整机重启后会等 Administrator 登录才启动，故未做整机重启，只重启了 `eShop-AppHost` 任务。整机重启前需先改开机启动/自动登录方案。
+
+## WK-20261206-14 · 生产 AppHost 服务化
+
+- 新增 `deploy/AppHostService` Windows 服务包装和 `deploy/install-apphost-service.ps1` 安装/回滚脚本；服务等待 Docker 命名管道，失败重启，停止时结束 AppHost 进程树。
+- 以 LocalSystem 启动验证：服务能拉起 `start-platform.ps1`，但 AppHost 在 Aspire DCP/证书阶段退出，日志 `No trusted Aspire development certificate was found`，DCP Kubernetes watch 超时。根因是 DCP/开发证书/Docker 依赖 Administrator 用户配置。
+- 已删除失败的 `eShopAppHost` 服务，重新启用并启动 `eShop-AppHost` 计划任务；生产健康检查全部通过，云端 200。
+- 服务改为 Administrator 账户运行，需要在本机 `install-apphost-service.ps1` 的 `Get-Credential` 提示中输入密码；脚本健康失败会自动回滚计划任务。当前状态：待凭据，生产未中断。
