@@ -1667,3 +1667,5 @@
 - 以 LocalSystem 启动验证：服务能拉起 `start-platform.ps1`，但 AppHost 在 Aspire DCP/证书阶段退出，日志 `No trusted Aspire development certificate was found`，DCP Kubernetes watch 超时。根因是 DCP/开发证书/Docker 依赖 Administrator 用户配置。
 - 已删除失败的 `eShopAppHost` 服务，重新启用并启动 `eShop-AppHost` 计划任务；生产健康检查全部通过，云端 200。
 - 服务改为 Administrator 账户运行，需要在本机 `install-apphost-service.ps1` 的 `Get-Credential` 提示中输入密码；脚本健康失败会自动回滚计划任务。当前状态：待凭据，生产未中断。
+
+- WK-20261206-14 首次安装尝试失败：服务创建后任务被禁用、服务未启动，生产短暂 502；已删除服务并恢复 `eShop-AppHost` 任务，健康检查全部通过。服务化待重新验证，安装脚本需在服务健康前保留任务可恢复路径。

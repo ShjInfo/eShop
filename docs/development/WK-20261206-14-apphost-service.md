@@ -64,3 +64,10 @@
 - 停止服务能停掉 AppHost 进程树；
 - 整机重启后按当前 Docker 登录依赖如实记录，不把“服务启动”写成“无人值守已成立”。
 
+
+## 2026-12-06 安装尝试与回滚
+
+- 安装窗口输入密码后，脚本创建了 `eShopAppHost` 服务并禁用了 `eShop-AppHost` 任务，但服务未启动成功，8080 无监听，云端短暂 502。
+- 已停止并删除 `eShopAppHost`，重新启用并启动 `eShop-AppHost`；`health-check.ps1` 全部通过，云端 `/gateway/health` 200。
+- 失败原因需看 `artifacts/logs/apphost-service.log` 和服务账户启动日志；在确认服务能健康启动前，不再自动切换任务。
+- 安装脚本需要改：服务健康前不要禁用任务，或增加独立 watchdog；当前状态保持计划任务，服务化待重新验证。
