@@ -72,3 +72,39 @@ identity login (release seed bob)           200
 2. 建独立 Android 测试包指向 `8444/5222/5681`。
 3. 跑登录/商汇/购物车/结算/MockPay/订单。
 4. 再做真实支付沙箱、公网测试域名、多店和异机恢复。
+
+## 测试受信任证书
+
+release lane 使用私有测试 CA，而不是把任意自签名证书加入系统信任：
+
+```text
+CA: CN=localhost, CA:TRUE
+服务器证书: CN=localhost
+SAN: DNS:localhost, IP:172.25.66.160
+```
+
+生成：`deploy/staging-release/make-test-ca.sh`  
+CA 公钥、服务器证书和私钥只放在 VM 的 `tls/`，不提交仓库。
+
+### Windows
+
+已把测试 CA 安装到当前用户 Root（公钥指纹见运行记录），可用：
+
+```powershell
+certutil -user -addstore Root .\eShop-Staging-Test-CA.crt
+curl.exe https://172.25.66.160:8444/gateway/health
+```
+
+### Android 手机
+
+1. 把 `eShop-Staging-Test-CA.crt` 放到手机 `Download`；
+2. 设置 → 安全 → 加密与凭据 → 安装证书 → CA 证书；
+3. 选择该文件并确认。
+
+Chrome 等系统浏览器会信任；应用 Debug 包本身通过测试证书回调访问，不依赖用户 CA。Release 版绝不加入 `user` CA 信任。
+
+## 安全边界
+
+- 测试 CA/私钥只用于 Staging；
+- 生产必须使用正式域名和公开 CA；
+- 不在 Release 的 `network_security_config.xml` 中加入 `<certificates src="user" />`。
