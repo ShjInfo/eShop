@@ -42,3 +42,4 @@ dotnet publish deploy\AppHostService\eShop.AppHostService.csproj -c Release -o d
 Docker Desktop 仍由 Administrator 登录时启动（HKCU Run），`com.docker.service` 是 Manual/Stopped。服务会等待 Docker 命名管道；如果整机重启后无人登录，Docker 不会就绪，服务只能等待，生产仍不可用。
 
 要做到真正无人值守，需要先解决 Docker 引擎的开机启动（Docker Desktop 服务化/自动登录/把容器依赖迁出 Docker），这不在本服务包装的范围内。
+

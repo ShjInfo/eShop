@@ -22,7 +22,7 @@
 [CmdletBinding()]
 param(
     [string]$ServiceName = 'eShopAppHost',
-    [string]$ExePath = (Join-Path $PSScriptRoot 'AppHostService\publish\eShop.AppHostService.exe'),
+    [string]$ExePath = '',
     [string]$Account = "$env:COMPUTERNAME\Administrator",
     [switch]$Rollback
 )
@@ -30,6 +30,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $taskName = 'eShop-AppHost'
+if ([string]::IsNullOrWhiteSpace($ExePath)) {
+    $ExePath = Join-Path $PSScriptRoot 'AppHostService\publish\eShop.AppHostService.exe'
+}
 
 function Assert-Admin {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -82,15 +85,17 @@ if (-not (Test-Path -LiteralPath $ExePath)) {
     throw "找不到服务程序：$ExePath。先执行 dotnet publish。"
 }
 
-$credential = Get-Credential -UserName $Account -Message "输入 $Account 的密码（仅用于注册服务，脚本不保存明文）"
-if ($null -eq $credential) { throw '未提供凭据，已取消。' }
-$plainPassword = $credential.GetNetworkCredential().Password
+$securePassword = Read-Host -AsSecureString "输入 $Account 的密码（仅用于注册服务，脚本不保存明文）"
+$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
+try { $plainPassword = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr) }
+finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+if ([string]::IsNullOrEmpty($plainPassword)) { throw '未输入密码，已取消。' }
 
 Stop-ServiceIfExists
 sc.exe create $ServiceName binPath= "`"$ExePath`"" start= auto DisplayName= "eShop AppHost" | Out-Null
 sc.exe description $ServiceName "Starts the eShop Aspire AppHost and waits for Docker Desktop." | Out-Null
 sc.exe failure $ServiceName reset= 86400 actions= restart/60000/restart/60000/restart/60000 | Out-Null
-sc.exe config $ServiceName obj= $credential.UserName password= $plainPassword | Out-Null
+sc.exe config $ServiceName obj= $Account password= $plainPassword | Out-Null
 
 Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
 Disable-ScheduledTask -TaskName $taskName | Out-Null

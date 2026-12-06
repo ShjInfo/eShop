@@ -26,7 +26,7 @@
 - DCP Kubernetes watch 超时，AppHost 退出；
 - 根因是 Aspire DCP / 开发证书 / Docker 配置绑定 Administrator 用户，SYSTEM 没有同一套 `.aspire`、证书和用户环境。
 
-因此服务不能以 LocalSystem 运行；必须用 `DESKTOP-MP3RLIK\Administrator`（或同权限管理员）账户。密码不能在会话里明文传递，需要在本机 `install-apphost-service.ps1` 的 `Get-Credential` 提示中输入。
+因此服务不能以 LocalSystem 运行；必须用 `DESKTOP-MP3RLIK\Administrator`（或同权限管理员）账户。密码不能在会话里明文传递，需要在本机 `install-apphost-service.ps1` 的 `Read-Host` 提示中输入。
 
 ## 当前状态
 
@@ -63,3 +63,4 @@
 - 计划任务已禁用，无双重启动；
 - 停止服务能停掉 AppHost 进程树；
 - 整机重启后按当前 Docker 登录依赖如实记录，不把“服务启动”写成“无人值守已成立”。
+
