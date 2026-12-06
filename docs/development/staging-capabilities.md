@@ -132,3 +132,23 @@ release seed bob 登录                        200
 配置与启动说明见 `deploy/staging-release/README.md`。
 
 当前 lane 仍是空数据：没有 pilot 小区/店铺/商品/订单，`/api/shop` 500 是空数据导致。下一步是初始化店铺 schema + pilot 数据，再建独立 APK 指向 8444/5222/5681。
+
+## 2026-12-07 02:25 · release lane 已铺 pilot 数据
+
+- 用 `ShopHost.Runtime --initialize` 初始化 `wk19_shop_0000000001`，schema version 100。
+- 铺入 20 个 pilot 账号、20 个平台 person、`Release Staging Shop`、G01 商品（9.90，库存 100）。
+- release lane API 验证：
+  - `/api/shop` 200
+  - `/api/shops/directory` 200，返回 1 家店
+  - `/api/hosted-shops/1/commerce/cart` 200，空车
+- 原生 APK 已改为指向 release lane：
+  - Identity/Api/OrderPortal `https://localhost:8444`
+  - Basket `http://localhost:5222`
+  - 已安装启动，日志显示高德地图中心为乳山 `36.849,121.739`，无 Google Play。
+- 当前购物车 `hasPaymentCashier=false`，因为 release lane 的店铺 write state/库存收银台尚未初始化；结算/支付链路未跑。
+
+## 仍在 release lane 待补
+
+1. 店铺写模式/在线收银台初始化，跑购物车→结算→MockPay。
+2. 独立 release lane APK 已完成；需要登录 `pilot01` 做原生 UI 验收。
+3. 真实支付、公网测试域名、正式证书仍不在此 lane。

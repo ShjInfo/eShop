@@ -1737,3 +1737,5 @@
 - 12 个容器健康；gateway/health、identity discovery、platform-admin-api/health 均 200；release seed 账号 `bob` 登录成功，`/api/shops/directory` 200 空列表。
 - 新增 `deploy/staging-release/{compose.yml,nginx.conf,init.sql,README.md}`。当前空店铺数据，下一步初始化店铺 schema/pilot 数据和独立 APK。
 - 未完成：真实支付沙箱、公网测试域名、正式证书、多店/压测、异机恢复、外部告警。
+
+- WK-20261207-18 release lane 数据：`ShopHost.Runtime --initialize` 初始化店铺 schema 100；seed 20 个 pilot/20 person/1 店铺/G01；`/api/shop`、`/api/shops/directory`、`/api/hosted-shops/1/commerce/cart` 均 200。原生 APK 指向 8444/5222，启动显示高德乳山中心，无 Google；购物车 hasPaymentCashier=false，结算/支付待补。
