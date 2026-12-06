@@ -146,6 +146,9 @@ services:
     <<: *app
     image: eshop-wk19-catalog:${RELEASE:?}
     command: [dotnet, Catalog.API.dll]
+    networks:
+      default:
+        aliases: [catalog-api]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
@@ -155,6 +158,27 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  shop-api:
+    <<: *app
+    image: eshop-wk19-shop:rc-android
+    command: [dotnet, Shop.API.dll]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__shopdb: Host=web;Database=wk19_shop_0000000001;Username=wk19;Password=${DB_PASSWORD:?}
+      Identity__Url: http://identity:8080
+      Identity__Audience: shops
+      Identity__IntrospectionSecret: ${IDENTITY_SECRET:?}
+      PlatformRegistry__Url: http://platform:8080
+      ShopStorage__Root: /shop-assets
+    volumes:
+      - shop_assets:/shop-assets
+    depends_on:
+      postgres:
+        condition: service_healthy
+      identity:
+        condition: service_started
 
   gateway:
     <<: *app

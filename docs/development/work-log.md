@@ -1702,3 +1702,10 @@
 - WK-20261206-16：health-watch 增加 Windows 事件日志（9001）和可选 `ESHOP_ALERT_WEBHOOK`；当前未配置外部 webhook。明确自启边界：AtStartup 任务已启用，但 Docker Desktop 仍依赖 Administrator 登录，不能称完全无人值守。
 
 - WK-20261206-16：health-check 适配 AtStartup 任务 `eShop-AppHost-Startup`，并读取 release 工作目录日志；重新执行全部通过。
+
+## WK-20261206-17 · 原生 Android 预发布测试入口
+
+- 预发布新增 Shop.API 镜像 `eshop-wk19-shop:rc-android` 与容器 `shop-api`，Nginx 增加 `/catalog-api` 和 `/api/shop` 等路由；`/api/shop`、catalog 路由均 200。
+- 预发布证书改为 `CN=localhost`，SAN 含 `localhost` 与 `172.25.66.160`，供 Android Debug 证书回调使用。
+- 构建 arm64 Debug APK：`artifacts\bin\ClientApp\debug_net10.0-android_android-arm64\cn.jieshanghui.app-Signed.apk`，端点指向 `https://localhost:8443`，USB reverse 已配。
+- 手机安装失败：先 `INSTALL_FAILED_VERSION_DOWNGRADE`，卸载旧版后 `INSTALL_FAILED_USER_RESTRICTED`；模拟器 unauthorized。旧版已卸载，新包待允许 USB 安装。Basket/Ordering 未补，完整 App 链路仍缺。
