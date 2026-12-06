@@ -132,3 +132,14 @@
 - USB 手机浏览器：`https://localhost:8443`（先运行 `deploy/usb-preprod.ps1 -Start`，需接受自签证书）；
 - 备份：`E:\eShop-Data\backups`，任务 `eShop-DB-Backup`；
 - 巡检：`E:\eShop-Data\logs\health-watch.log`，任务 `eShop-Health-Watch`。
+
+## Step 6 · 开机自启已切换（待整机重启复验）
+
+- 新增 `deploy/install-startup-task.ps1`：AtStartup + S4U + Highest，默认账户 `DESKTOP-MP3RLIK\Administrator`，失败重启 3 次。
+- 已创建并运行 `eShop-AppHost-Startup`：
+  - Trigger：AtStartup（BootTrigger）
+  - LogonType：S4U
+  - 任务 Running，生产 `/gateway/health` 200
+- 原 `eShop-AppHost`（AtLogOn）已 Disabled，保留作回滚。
+- 仍未做整机重启；重启后需确认 `eShop-AppHost-Startup` 自动运行、frpc 在、移动 BFF/gRPC 监听。
+- 若重启失败，回滚：启用 `eShop-AppHost`，停止/禁用 `eShop-AppHost-Startup`。
