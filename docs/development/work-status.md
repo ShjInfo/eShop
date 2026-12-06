@@ -204,7 +204,7 @@
 | WK-20261206-13 | 生产 frpc/AppHost 状态核查与恢复 | 已恢复；全部健康检查通过，整机重启待安排 | [核查与恢复记录](../reviews/WK-20261206-13-production-frpc-status.md)。frpc 正常；AppHost 因 `.aspire` junction 和 Aspire 证书交互未启动。已改为真实 `.aspire` 目录、信任证书、`start-platform.ps1` 直接运行 AppHost DLL，并设 `ESHOP_USE_HTTP_ENDPOINTS=1`；任务 Running，8080/11632/5221/50858/5222 监听，移动 BFF 与云端健康检查全部通过。 |
 | WK-20261206-14 | 生产 AppHost 服务化 | 代码与安装脚本已备；安装失败已回滚 | [任务书](WK-20261206-14-apphost-service.md)。LocalSystem 在 Aspire DCP/证书阶段失败；首次管理员安装又因服务未起、任务被禁用导致短暂 502，已删除服务并恢复计划任务。服务化待重新验证。 |
 | WK-20261206-15 | 预发布页面走查 | 页面主流程已走通；支付未走 | [走查记录](../reviews/WK-20261206-15-preprod-page-walkthrough.md)。清 Cookie 后普通窗口登录成功；我的、交易提醒、小区服务、平台消费、我的订单（`/user/orders`）均可打开；店铺 1 补合成已通过申请后公开商汇与首页显示 G01。支付、S1–S6 未走。 |
-| WK-20261206-16 | 持续化开发/测试环境六步推进 | 执行中；Step 1–4 完成，Step 5/6 部分完成 | [推进记录](WK-20261206-16-continuous-environment.md)。`prod-2026.12.06`（`15af00da`）已切生产；店铺存储外置；pilot seed/reset/CI 构建/每日 DB 备份已落地；USB 手机浏览器入口 200。待补 `/version`、完整测试门禁、Android BFF、生产开机自启、告警和整机重启复验。 |
+| WK-20261206-16 | 持续化开发/测试环境六步推进 | 执行中；Step 1–5 完成，Step 6 部分完成 | [推进记录](WK-20261206-16-continuous-environment.md)。`prod-2026.12.06`（`15af00da`）已切生产；店铺存储外置；pilot seed/reset、CI 构建门禁、`/version.json`、每日 DB 备份、健康巡检、USB 手机浏览器入口已落地；`eShop-AppHost-Startup`（AtStartup/S4U）已接替原 AtLogOn 任务。待补完整测试门禁、Android BFF/测试 APK、告警通道和整机重启复验。 |
 
 ## WK-20261201-01
 
