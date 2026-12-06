@@ -37,7 +37,7 @@ if [[ ! -s .env ]]; then
 fi
 
 mkdir -p tls rental-sample
-if [[ ! -s tls/server.crt ]] || ! openssl x509 -in tls/server.crt -noout -checkip "$guest_ip" >/dev/null; then
+if [[ ! -s tls/server.crt ]] || ! openssl x509 -in tls/server.crt -noout -ext subjectAltName 2>/dev/null | grep -Fq "IP Address:$guest_ip"; then
     openssl req -x509 -newkey rsa:3072 -nodes -days 45 \
         -subj '/CN=eShop WK19 preproduction' -addext "subjectAltName=IP:$guest_ip" \
         -keyout tls/server.key -out tls/server.crt

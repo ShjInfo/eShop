@@ -1608,3 +1608,13 @@
 - 数据：Identity 账号 4 个（admin、alice、bob、test-a）；平台 person 2 个；店铺 1 家（WK19 预发布测试店，所属库 `wk19_shop_0000000001`）；商品 0、订单 0、顾客 0、库存 0、community 小区 0；容器未设置试点/复购/提醒/平台消费配置键。
 - 网络与资源：Default Switch 172.25.64.0/20，宿主机可直连；外部设备和 Android 不能直接依赖该地址，WK19 使用本机代理。来宾剩余盘 35 GiB、可用内存约 2.8 GiB，资源可扩但无 VM 检查点，现有证据目录与 WK19/WK20 数据共用。
 - 结论：预发布“技术底座健康”，但不是 Pilot R1 可用环境；需用当前代码重建镜像、补 20–30 个合成账号/小区/团长/G01/库存/30 天样单、配置试点键，并解决客户端代理或端口转发。建议先做 VM 检查点或复制到独立 VM，避免污染 WK19/WK20 证据。Pilot R1 尚未开始。
+
+## WK-20261206-11 · 预发布重建部署
+
+- 按用户授权，用当前工作区（HEAD `d95024be` + 未提交 WK-20261206-10/WP3）发布六个 linux-x64 服务，构建预发布镜像 `rc-wk11-20261206`，只部署 WK19 预发布，不触生产。
+- 先停机创建离线标准检查点 `Before-WK11-20261206`；来宾重启后 IP 由 172.25.68.241 变为 172.25.66.160，按新 IP 重签证书并更新宿主机 `server.crt`、`guest-ip.txt`。
+- 镜像 ID：platform `4eff12f3b9c9`、identity `326538331fe2`、gateway `0e70da6ffe9d`、web `39446905de17`、mockpay `bdc6d5c43359`、catalog `26b347639873`。9 个 Compose 服务全部 Up，health 与 identity 均 200。
+- 修复三处部署问题：`start.sh` 证书判断改为检查 SAN 并重签；Nginx 增加 `/api/community-captains`、`/api/trade-reminders`、`/api/pos-orders` 到网关；店铺库用一次性 `ShopSchemaMigrator` 工具从 69 补到 101（含 `SourcePurgedAt`、`IsSimulated`）。
+- 验证：新端点未登录均 401；`bob` 登录后“我的”出现交易提醒、本小区服务；交易提醒空态 200；小区服务因 `bob` 无 `dbo.person` 返回 403，属试点数据缺口。平台健康日志不再报 `sourcepurgedat`，仍有外部备份未配置告警。
+- 回退：检查点 `Before-WK11-20261206`、旧发布目录 `publish-wk20-hotfix-r2`、旧镜像 `wk20-hotfix-r2`。
+- 未完成：Pilot R1 小区/团长/20–30 顾客/G01/库存/30 天样单、试点配置、当前 Windows/Android 客户端包与外部代理。详见[部署记录](../reviews/WK-20261206-11-preprod-deploy.md)。
