@@ -1739,3 +1739,5 @@
 - 未完成：真实支付沙箱、公网测试域名、正式证书、多店/压测、异机恢复、外部告警。
 
 - WK-20261207-18 release lane 数据：`ShopHost.Runtime --initialize` 初始化店铺 schema 100；seed 20 个 pilot/20 person/1 店铺/G01；`/api/shop`、`/api/shops/directory`、`/api/hosted-shops/1/commerce/cart` 均 200。原生 APK 指向 8444/5222，启动显示高德乳山中心，无 Google；购物车 hasPaymentCashier=false，结算/支付待补。
+
+- WK-20261207-18 release lane API：开启 write mode/inventory 后购物车 hasPaymentCashier=true；加入 G01、checkout 创建待付款订单 SEC6...，orders 200。MockPay 5681 宿主机不可达，payUrl 为空，支付收银台未通；原生 APK 已指向 8444/5222 并可加载高德乳山。

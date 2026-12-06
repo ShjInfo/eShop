@@ -152,3 +152,15 @@ release seed bob 登录                        200
 1. 店铺写模式/在线收银台初始化，跑购物车→结算→MockPay。
 2. 独立 release lane APK 已完成；需要登录 `pilot01` 做原生 UI 验收。
 3. 真实支付、公网测试域名、正式证书仍不在此 lane。
+
+## 2026-12-07 02:26 · release lane 进一步验证
+
+- 开启 `ShopInstance.writemode=0`、`inventoryenabled=true` 后，购物车接口返回 `hasPaymentCashier=true`。
+- 通过 API 把 G01 加入购物车，`PUT /api/hosted-shops/1/commerce/cart` 返回 200，金额 9.90。
+- `POST /api/hosted-shops/1/commerce/checkout` 返回 200，创建待付款订单：
+  `SEC6DA55A1B1D4BFFB7E2844991CDC7A7`，状态 1/0，金额 9.90。
+- `/api/hosted-shops/1/commerce/orders` 返回该待付款订单。
+- 但订单 `payUrl` 为空：platform 日志显示 `Payment gateway unavailable`。MockPay 在 release lane 的 5681 端口发布后宿主机不可达（guest 内监听 172.25.66.160:5681，宿主连接失败），所以 release lane 的 MockPay 收银台尚未接通。
+- 原生 APK 已指向 release lane 的 8444/5222，能启动并加载乳山高德地图；native 登录/购物车 UI 还待最终验收。
+
+结论：release lane 已能验证 release 代码、登录、目录、购物车和待付款订单；**支付收银台仍被 MockPay 端口暴露阻塞**。
