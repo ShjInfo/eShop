@@ -33,6 +33,8 @@ services:
       ServiceAgreementPreview__RentalSandbox__Gateway: http://127.0.0.1:5680
       ServiceAgreementPreview__RentalSandbox__CallbackSecret: ${PAYMENT_SECRET:?}
       ServiceAgreementPreview__RentalSandbox__KeyDirectory: /rental/keys
+      PickupReschedule__Enabled: ${PICKUP_RESCHEDULE_ENABLED:-false}
+      PlatformConsumption__Enabled: ${PLATFORM_CONSUMPTION_ENABLED:-false}
       ServiceAgreementPreview__RentalSandbox__KeyBackupDirectory: /rental/key-backup
       ServiceAgreementPreview__RentalSandbox__CertificateThumbprint: ${ATTACHMENT_CERT:?}
       ServiceAgreementPreview__RentalReceiptDirectory: /rental/receipts
@@ -124,6 +126,13 @@ services:
       WitnessStorage__KeyDirectory: /witness/keys
       WitnessStorage__KeyBackupDirectory: /witness/key-backup
       WitnessStorage__CertificateThumbprint: ${ATTACHMENT_CERT:?}
+      CommunityService__PilotDistrictId: ${PILOT_DISTRICT_ID:-}
+      TradeReminders__Enabled: ${TRADE_REMINDERS_ENABLED:-false}
+      RepeatPurchase__Enabled: ${REPEAT_PURCHASE_ENABLED:-false}
+      "RepeatPurchase__Shops__1__ProductIds": ${PILOT_PRODUCT_IDS:-}
+      PickupReschedule__Enabled: ${PICKUP_RESCHEDULE_ENABLED:-false}
+      PlatformConsumption__Enabled: ${PLATFORM_CONSUMPTION_ENABLED:-false}
+      PlatformConsumption__ShopIds: ${PLATFORM_CONSUMPTION_SHOPS:-}
     volumes:
       - shop_assets:/shop-assets
       - platform_session:/root/.aspnet/DataProtection-Keys

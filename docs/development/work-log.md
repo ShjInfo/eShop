@@ -1618,3 +1618,13 @@
 - 验证：新端点未登录均 401；`bob` 登录后“我的”出现交易提醒、本小区服务；交易提醒空态 200；小区服务因 `bob` 无 `dbo.person` 返回 403，属试点数据缺口。平台健康日志不再报 `sourcepurgedat`，仍有外部备份未配置告警。
 - 回退：检查点 `Before-WK11-20261206`、旧发布目录 `publish-wk20-hotfix-r2`、旧镜像 `wk20-hotfix-r2`。
 - 未完成：Pilot R1 小区/团长/20–30 顾客/G01/库存/30 天样单、试点配置、当前 Windows/Android 客户端包与外部代理。详见[部署记录](../reviews/WK-20261206-11-preprod-deploy.md)。
+
+## WK-20261206-11 · Pilot R1 数据与配置
+
+- 在预发布建立合成试点：小区 `乳山银滩 Pilot R1`（`8afb2a5e-b463-4f36-84f2-2ce43f48663d`），团长 alice，办公点，店铺 1；20 个账号 `pilot01`–`pilot20` 及对应平台 person，全部加入小区；`bob` 补平台 person。
+- 商品：G01 抽纸一提（Pilot R1），ID 1，SKU `PILOT-G01-001`，¥9.90，库存 100，已上架；公共目录返回 1 条。
+- 活动：`Pilot R1 首场活动`；`pilot01` 实测标已读、报名、取消报名均成功。
+- 配置：`CommunityService__PilotDistrictId`、`TradeReminders__Enabled`、`RepeatPurchase__Enabled`、`RepeatPurchase__Shops__1__ProductIds=1`、`PickupReschedule__Enabled`、`PlatformConsumption__Enabled`、`PlatformConsumption__ShopIds=1` 均已写入 `.env` 并重建 platform/web。
+- 验证：`pilot01` 登录后“我的”有交易提醒/小区服务/查看平台消费；社区页 200；交易提醒空态 200；平台消费 `available=true, entries=[]`；公共目录 200。
+- 阻塞：Web 结算提示“本店暂未配置在线收银台”，`Payments:Gateway:BaseUrl` 未配置，`HasPaymentCashier=false`；S1 的沙箱支付、可自提提醒、复购、部分退款、日历有单均未跑。需先决定 POS 手工收款/测试支付网关/改 MockPay 访问方式。
+- 下一步：定支付替代方案，跑 S1/S2，造 30 天回填样单，重建当前 Windows/Android 客户端包。详见[试点数据记录](../reviews/WK-20261206-11-pilot-r1-seed.md)。
