@@ -111,3 +111,21 @@ adb shell pm install -r -g /data/local/tmp/preprod.apk
 - 预发布仍缺 Basket.API/Ordering.API，购物车、订单、支付链路未测。
 - 手机安装走 `pm install` 绕过 Adb 安装限制；普通 `adb install` 仍可能失败。
 - 预发布证书为 `CN=localhost`，浏览器会提示自签证书。
+
+## 个人中心实测
+
+登录后再次点击“我的”，实际加载出原生“我的概览”页面：
+
+- 今日生活小贴士；
+- 查看平台消费；
+- 消费日历（2026 年 12 月，本月暂无支出或退款）。
+
+截图：[个人中心](../../artifacts/android-native-search.png)。
+
+说明：此前一次“我的”点击后内容仍停在街图页，属页面切换时序问题；再次点击后已正常加载。地图仍因无 Google Play 服务显示不可用，但不影响个人中心。
+
+## 当前原生 Android 结论
+
+- 预发布首页、注册、自动登录、个人中心已实测通过。
+- 地图不可用；购物车/订单/支付仍缺 Basket/Ordering，未测。
+- 普通 `adb install` 受手机限制；用 `pm install` 从 `/data/local/tmp` 可成功。

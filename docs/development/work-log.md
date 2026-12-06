@@ -1711,3 +1711,5 @@
 - 手机安装失败：先 `INSTALL_FAILED_VERSION_DOWNGRADE`，卸载旧版后 `INSTALL_FAILED_USER_RESTRICTED`；模拟器 unauthorized。旧版已卸载，新包待允许 USB 安装。Basket/Ordering 未补，完整 App 链路仍缺。
 
 - WK-20261206-17 实测：手机允许 USB 安装后 `adb install` 仍受限，改用 `adb push /data/local/tmp` + `pm install -r -g` 成功；原生 App 启动到预发布“乳山银滩 Pilot R1”，App 内注册 `android01` 并自动登录，顶部显示账号/退出登录。Google Play 地图不可用（无 GMS），“我的”内容页未完成；Basket/Ordering 仍缺。
+
+- WK-20261206-17 继续实测：原生“我的”页加载出“我的概览/今日生活小贴士/查看平台消费/消费日历”，登录态正常；截图 `artifacts/android-native-search.png`。地图因无 GMS 不可用，购物车/订单仍缺。
