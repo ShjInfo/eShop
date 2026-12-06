@@ -108,3 +108,10 @@
 - 限制：只解决手机浏览器页面；Android App 仍缺 mobile-bff/basket/ordering 和测试构建。
 - 每日备份：`eShop-DB-Backup` 任务已用 SYSTEM 试跑成功，备份在 `E:\eShop-Data\backups`，脚本稳定副本在 `D:\eShop-Data\ops\backup-production.ps1`。
 - 待做：生产开机自启、集中日志/告警、整机重启复验、`/version` 端点、完整测试门禁。
+
+## Step 6 追加 · 健康巡检
+
+- 新增 `deploy/health-watch.ps1`，稳定副本 `D:\eShop-Data\ops\health-watch.ps1`。
+- 计划任务 `eShop-Health-Watch`：每 5 分钟检查本机与云端 `/gateway/health`，结果写入 `E:\eShop-Data\logs\health-watch.log`，失败时写 ALERT 并以非 0 退出。
+- 已手工触发一次，`local=200 cloud=200`，任务返回 0。
+- 仍缺：真正的告警通道（邮件/IM）、生产开机自启、整机重启复验。
