@@ -337,6 +337,82 @@
     --text-xl: 1.5rem;
     --text-2xl: 2rem;
     --text-hero: clamp(2.25rem, 5vw, 3.5rem);
+
+    /* ======================================================================
+       LAYER 2b - Theme tokens, dawn (晨光) default.
+       WK-20261207-22 定稿表（docs/design/ui-theme-token-final-review.md）。
+       三套风格只在本层换值；组件一律引用变量，不写裸色。
+       ====================================================================== */
+    --canvas: #f7f3ea;
+    --surface: var(--neutral-0);
+    --surface-2: #f1ece1;
+    --surface-3: #edf4ef;
+    --scrim: rgba(20, 26, 22, .48);
+    --ink: #1c2a22;
+    --ink-2: #33443a;
+    --muted: #4f5f54;
+    --muted-2: #5b6b60;
+    --line: #e3dcce;
+    --line-strong: #cfc6b4;
+    --primary: var(--brand-green);
+    --primary-hover: var(--brand-green-strong);
+    --primary-tint: #e6f0e8;
+    --on-primary: var(--neutral-0);
+    /* 朱砂语义键用 --price-accent，避免覆盖既有 --accent（顾客商城单色墨交互色）。 */
+    --price-accent: #b4452f;
+    --price-accent-tint: #f7e7e1;
+    --on-price-accent: var(--neutral-0);
+    --success: #256b45;
+    --success-tint: #e4f0e8;
+    --warning: #8a5a00;
+    --warning-tint: #fbefd8;
+    --danger: #b3261e;
+    --danger-hover: #8c1d18;
+    --danger-tint: #fdebea;
+    --info: #2b5b7a;
+    --info-tint: #e8f0f6;
+    --focus: #2b5b7a;
+    --zebra: rgba(28, 42, 34, .02);
+    --state-hover: rgba(20, 83, 45, .06);
+    --state-pressed: rgba(20, 83, 45, .10);
+    /* 顾客商城交互色维持单色墨（2026-12-07 确认）：既有 --accent 不动；朱砂 --price-accent 只进经营/财务与价格场景。 */
+    color-scheme: light;
+}
+
+/* 夜航（深色）。样板页阶段仅经营工作台/凭证链路启用；全站跟随系统属阶段 2。 */
+[data-theme="night"] {
+    --canvas: #121614;
+    --surface: #1a211d;
+    --surface-2: #222b25;
+    --surface-3: #233a2c;
+    --scrim: rgba(0, 0, 0, .62);
+    --ink: #e9efe9;
+    --ink-2: #cbd5ce;
+    --muted: #a7b5aa;
+    --muted-2: #8a988f;
+    --line: #313c34;
+    --line-strong: #46544a;
+    --primary: #7cc79e;
+    --primary-hover: #93d5b0;
+    --primary-tint: #1b2f22;
+    --on-primary: #0c2417;
+    --price-accent: #e29479;
+    --price-accent-tint: #3a241d;
+    --on-price-accent: #2a130c;
+    --success: #7cc79e;
+    --success-tint: #17301f;
+    --warning: #e8c17a;
+    --warning-tint: #3a2e14;
+    --danger: #f2a7a0;
+    --danger-hover: #f6bdb7;
+    --danger-tint: #3b1e1c;
+    --info: #8fb8d6;
+    --info-tint: #1b2c38;
+    --focus: #8fb8d6;
+    --zebra: rgba(233, 239, 233, .03);
+    --state-hover: rgba(124, 199, 158, .08);
+    --state-pressed: rgba(124, 199, 158, .14);
+    color-scheme: dark;
 }
 
 body {

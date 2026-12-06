@@ -1,3 +1,54 @@
-.operations-shell{display:grid;grid-template-columns:180px minmax(0,1fr);gap:20px;max-width:1440px;margin:auto;padding:16px}.operations-business{min-width:0;font-size:14px;line-height:1.6}.operations-business h1{font-size:16px;font-weight:400}.operations-business h2,.operations-business h3,.operations-menu h2{font-size:14px}.operations-menu{font-size:13px}.operations-menu a{display:block;padding:6px 8px;border-radius:5px;color:#234b3c;text-decoration:none}.operations-menu a[aria-current=page],.operation-tabs a[aria-current=page]{background:#e9f3ed;font-weight:600}.operations-menu h2{margin:16px 8px 4px}.operations-menu summary{cursor:pointer;padding:8px}.operation-tabs,.operation-actions,.operation-paging{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}.operation-tabs a{padding:7px 10px;border-bottom:1px solid #c7d8ce}.operation-filters{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin:16px 0}.operation-filters label{display:flex;flex-direction:column;gap:4px;font-size:12px}.operation-filters input{max-width:160px;min-height:36px;border:1px solid #b9cdc0;border-radius:5px;padding:5px;font:inherit}.operation-table-wrap{overflow:auto;max-width:100%;margin:12px 0}.operation-table{border-collapse:collapse;width:100%;font-size:13px}.operation-table th,.operation-table td{padding:8px;text-align:left;border-bottom:1px solid #dfe8e2;white-space:nowrap}.operation-table th{font-weight:600;background:#f3f7f4}.operation-facts{display:grid;grid-template-columns:minmax(100px,180px) minmax(0,1fr);gap:4px 12px;font-size:13px}.operation-facts dt{color:#66776d}.operation-facts dd{margin:0;overflow-wrap:anywhere}.operation-detail{margin:12px 0}.operation-form{max-width:840px}.operation-field{display:flex;flex-direction:column;gap:4px;margin:10px 0;font-size:13px}.operation-field:has(input[type=checkbox]){flex-direction:row;align-items:center}.operation-field input,.operation-field textarea{border:1px solid #b9cdc0;border-radius:5px;min-height:36px;padding:7px;font:14px system-ui;box-sizing:border-box;width:100%}.operation-field input[type=checkbox]{min-height:20px;width:20px}.operation-field-group,.operation-lines{border:1px solid #dce6df;border-radius:7px;padding:12px;margin:12px 0}.operation-line{border-bottom:1px solid #dce6df;padding:8px 0 16px}.operation-result{font-weight:600;border:1px solid #c1d8ca;background:#eef6f1;padding:10px}.operation-paging{justify-content:center}.operations-business :focus-visible,.operations-menu :focus-visible{outline:2px solid #1672df;outline-offset:2px}@media(max-width:800px){.operations-shell{display:block;padding:12px}.operations-menu{border-bottom:1px solid #dce6df;margin-bottom:12px}.operations-menu details>div{max-height:50vh;overflow:auto}.operation-filters input{max-width:100%;width:100%}.operation-facts{grid-template-columns:110px minmax(0,1fr)}}
-.operation-field select{border:1px solid #b9cdc0;border-radius:5px;min-height:36px;padding:7px;font:14px system-ui;width:100%}.shop-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}.shop-gallery img{width:100%;height:130px;object-fit:contain}.shop-gallery fieldset{min-width:0;border:1px solid #dce6df}.shop-gallery label{display:block;margin:8px 0}.shop-gallery input[type=number]{width:65px}
-.operation-ai-dialog{width:min(600px,calc(100vw - 24px));max-height:85vh;overflow:auto;border:1px solid #c2d9d0;border-radius:12px;padding:18px;box-sizing:border-box;font:14px system-ui;color:#243b32}.operation-ai-dialog::backdrop{background:#0006}.operation-ai-dialog header{display:flex;justify-content:space-between;align-items:center}.operation-ai-dialog h2,.operation-ai-dialog h3{font-size:14px}.operation-ai-question{position:relative}.operation-ai-question textarea{width:100%;box-sizing:border-box;min-height:130px;padding:12px 58px 52px 12px;font:14px system-ui;border:1px solid #b9cdc0;border-radius:8px}.operation-ai-question button{position:absolute;right:8px;bottom:12px;width:44px;height:44px;border-radius:50%;border:0;background:#236b50;color:white;font-size:20px}.operation-ai-cost{font-size:11px;color:#7b8580;margin:14px 0 0}
+/* WK-20261207-22 样板页：颜色一律引用 app.css LAYER 2b 主题 Token，不写裸色。原压缩行已展开便于维护。 */
+.operations-shell{display:grid;grid-template-columns:180px minmax(0,1fr);gap:20px;max-width:1440px;margin:auto;padding:16px}
+.operations-business{min-width:0;font-size:14px;line-height:1.6}
+.operations-business h1{font-size:16px;font-weight:400}
+.operations-business h2,.operations-business h3,.operations-menu h2{font-size:14px}
+.operations-menu{font-size:13px}
+.operations-menu a{display:block;padding:6px 8px;border-radius:5px;color:var(--ink-2);text-decoration:none}
+.operations-menu a[aria-current=page],.operation-tabs a[aria-current=page]{background:var(--surface-3);font-weight:600}
+.operations-menu h2{margin:16px 8px 4px}
+.operations-menu summary{cursor:pointer;padding:8px}
+.operation-tabs,.operation-actions,.operation-paging{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+.operation-tabs a{padding:7px 10px;border-bottom:1px solid var(--line-strong)}
+.operation-filters{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin:16px 0}
+.operation-filters label{display:flex;flex-direction:column;gap:4px;font-size:12px}
+.operation-filters input{max-width:160px;min-height:36px;border:1px solid var(--line-strong);border-radius:5px;padding:5px;font:inherit}
+.operation-table-wrap{overflow:auto;max-width:100%;margin:12px 0}
+.operation-table{border-collapse:collapse;width:100%;font-size:13px}
+.operation-table th,.operation-table td{padding:8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+.operation-table th{font-weight:600;background:var(--surface-2)}
+.operation-facts{display:grid;grid-template-columns:minmax(100px,180px) minmax(0,1fr);gap:4px 12px;font-size:13px}
+.operation-facts dt{color:var(--muted)}
+.operation-facts dd{margin:0;overflow-wrap:anywhere}
+.operation-detail{margin:12px 0}
+.operation-form{max-width:840px}
+.operation-field{display:flex;flex-direction:column;gap:4px;margin:10px 0;font-size:13px}
+.operation-field:has(input[type=checkbox]){flex-direction:row;align-items:center}
+.operation-field input,.operation-field textarea{border:1px solid var(--line-strong);border-radius:5px;min-height:36px;padding:7px;font:14px system-ui;box-sizing:border-box;width:100%}
+.operation-field input[type=checkbox]{min-height:20px;width:20px}
+.operation-field-group,.operation-lines{border:1px solid var(--line);border-radius:7px;padding:12px;margin:12px 0}
+.operation-line{border-bottom:1px solid var(--line);padding:8px 0 16px}
+.operation-result{font-weight:600;border:1px solid var(--success);background:var(--success-tint);padding:10px}
+.operation-paging{justify-content:center}
+.operations-business :focus-visible,.operations-menu :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+@media(max-width:800px){
+    .operations-shell{display:block;padding:12px}
+    .operations-menu{border-bottom:1px solid var(--line);margin-bottom:12px}
+    .operations-menu details>div{max-height:50vh;overflow:auto}
+    .operation-filters input{max-width:100%;width:100%}
+    .operation-facts{grid-template-columns:110px minmax(0,1fr)}
+}
+.operation-field select{border:1px solid var(--line-strong);border-radius:5px;min-height:36px;padding:7px;font:14px system-ui;width:100%}
+.shop-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.shop-gallery img{width:100%;height:130px;object-fit:contain}
+.shop-gallery fieldset{min-width:0;border:1px solid var(--line)}
+.shop-gallery label{display:block;margin:8px 0}
+.shop-gallery input[type=number]{width:65px}
+.operation-ai-dialog{width:min(600px,calc(100vw - 24px));max-height:85vh;overflow:auto;border:1px solid var(--line-strong);border-radius:12px;padding:18px;box-sizing:border-box;font:14px system-ui;color:var(--ink)}
+.operation-ai-dialog::backdrop{background:var(--scrim)}
+.operation-ai-dialog header{display:flex;justify-content:space-between;align-items:center}
+.operation-ai-dialog h2,.operation-ai-dialog h3{font-size:14px}
+.operation-ai-question{position:relative}
+.operation-ai-question textarea{width:100%;box-sizing:border-box;min-height:130px;padding:12px 58px 52px 12px;font:14px system-ui;border:1px solid var(--line-strong);border-radius:8px}
+.operation-ai-question button{position:absolute;right:8px;bottom:12px;width:44px;height:44px;border-radius:50%;border:0;background:var(--primary);color:var(--on-primary);font-size:20px}
+.operation-ai-cost{font-size:11px;color:var(--muted-2);margin:14px 0 0}

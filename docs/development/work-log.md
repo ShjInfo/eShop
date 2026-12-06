@@ -1805,3 +1805,8 @@
 - 环境备注：WindowsApps 的 python 别名不可用（退出码 1 无输出），改用本机自带运行时执行脚本成功。
 - 验证：评审表数值与脚本输出逐项一致；旧键处置与 Colors.xaml 逐键核对；未触碰工作区 WK-20261206-10/11 等未提交改动。
 - 剩余：5 个决议点待用户拍板（28 键定稿、顾客端交互色维持单色、danger-hover 新增键、分隔线降深、样板页端别分配）；通过后实施三样板页并留前后截图对照，POS 需真机夜班走查。
+- 决议确认（同日）：用户四项均选推荐——28 键按表定稿、顾客商城维持单色墨、分隔线降深样板页实证、工作台/凭证走 WebApp＋POS 走 MAUI Windows；danger-hover 新增键（28→29）按建议采纳。评审表头部与第六节已标注定稿。进入三样板页实施。
+- 样板页实施（同日）：网页端 app.css 新增 LAYER 2b 晨光 Token 层（31 键）与 [data-theme="night"] 夜航整组覆盖，既有 LAYER 1/2 与顾客商城 --accent 单色墨不动，朱砂键命名 --price-accent 避免冲突；workspace/voucher-entry/operations/operations-navigation 四个 css 裸色全部改 var()（operations.css 压缩行展开、选择器不变），凭证合计行加 3px double 上边线；Operations.razor.css 未定义变量回退改 var(--line)；缓存参数 workspace v8、operations-navigation v6、voucher-entry v11（两处引用同步）。workspace.css 留存试点段落（生活小贴士/消费日历）按确认口径保留原样并注释标记。客户端 Colors.xaml 追加 31 个晨光 Token 键、旧键原值不动；POS 五分部（Layout/主/Mobile/Pickup/ViewMode）硬编码全部改 SetDynamicResource，新增 ApplyPosTabColors 辅助；PosPanel color 参数保留签名统一走 SurfaceColor（历史调用无传参已核对）；强制 Light 与夜航字典不动（阶段 2）。
+- 验证：WebApp 编译 0 警告 0 错误；ClientApp Windows 首轮 9 个 CS0103（动态资源属性需 Label./Button. 类型限定名），修正后 0 警告 0 错误；dotnet test 命名管道握手受本会话环境限制（与既有记录一致），直接执行测试程序集 191/191 通过，WK-20261207-20 记录的 5 项租赁临时目录失败本轮未复现；Grep 复核 POS 分部与四个样板 css 裸色清零（留存试点段落 15 处为有意保留）。
+- 未完成验收：浏览器实点与前后截图对照、POS Windows 实机与夜班灯光走查、Android 目标构建复核均未做；编译与单元测试通过不记为全部业务验收。实施记录见 [ui-theme-sample-pages-wk22.md](../design/ui-theme-sample-pages-wk22.md)。
+- 边界：工作区 WK-20261206-10/11 等未提交改动未触碰；本次提交仅含样板页相关文件与文档。

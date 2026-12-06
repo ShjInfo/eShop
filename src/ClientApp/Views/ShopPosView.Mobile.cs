@@ -27,7 +27,7 @@ public sealed partial class ShopPosView
         _total.FontSize=12;_total.MaxLines=2;
         var amount=new VerticalStackLayout {Spacing=0,VerticalOptions=LayoutOptions.Center,Children={new Label{Text="应收",FontSize=12},_posDue}};
         var primary=new Grid();primary.Add(_posPay);
-        if(_completeCustomerCheckout is not null){_completeCustomerCheckout.BackgroundColor=Color.FromArgb("#176C59");_completeCustomerCheckout.TextColor=Colors.White;_completeCustomerCheckout.MinimumHeightRequest=48;primary.Add(_completeCustomerCheckout);}
+        if(_completeCustomerCheckout is not null){_completeCustomerCheckout.SetDynamicResource(BackgroundColorProperty,"PrimaryColor");_completeCustomerCheckout.SetDynamicResource(Button.TextColorProperty,"OnPrimaryColor");_completeCustomerCheckout.MinimumHeightRequest=48;primary.Add(_completeCustomerCheckout);}
         _posPay.MinimumHeightRequest=48;
         var payment=new Grid {ColumnSpacing=10,ColumnDefinitions=[new(new GridLength(2,GridUnitType.Star)),new(new GridLength(3,GridUnitType.Star))]};payment.Add(amount);payment.Add(primary,1);
         _posPaymentState.MaxLines=2;_posPaymentState.LineBreakMode=LineBreakMode.TailTruncation;
@@ -43,7 +43,7 @@ public sealed partial class ShopPosView
         _mobileShowingCart=cart;if(_mobileCart is null)return;
         _mobileCart.IsVisible=cart;_mobileProducts.IsVisible=!cart;
         foreach(var (button,selected) in new[]{(_mobileProductTab,!cart),(_mobileCartTab,cart)})
-        {button.BackgroundColor=Color.FromArgb(selected?"#E0EEE7":"#F4F7F5");button.TextColor=Color.FromArgb("#245848");}
+        {button.SetDynamicResource(BackgroundColorProperty,selected?"PrimaryTintColor":"Surface2Color");button.SetDynamicResource(Button.TextColorProperty,"Ink2Color");}
     }
 
     private void RefreshMobileCheckout(decimal units)

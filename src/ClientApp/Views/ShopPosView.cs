@@ -999,8 +999,9 @@ public sealed partial class ShopPosView : ShopFinancePage
                 Field("商户到账参考号", reference), Field("实际到账金额", amount), error, Pair(confirm, cancel)
             } }
         };
-        panel.SetAppThemeColor(BackgroundColorProperty, Colors.White, Color.FromArgb("#202020"));
-        var overlay = new Grid { BackgroundColor = Color.FromArgb("#80000000"), Children = { panel } };
+        panel.SetDynamicResource(BackgroundColorProperty, "SurfaceColor");
+        var overlay = new Grid { Children = { panel } };
+        overlay.SetDynamicResource(BackgroundColorProperty, "ScrimTokenColor");
         reference.TextChanged += (_, _) => confirm.IsEnabled = !string.IsNullOrWhiteSpace(reference.Text);
         confirm.Clicked += (_, _) =>
         {
@@ -1083,8 +1084,9 @@ public sealed partial class ShopPosView : ShopFinancePage
             new Label{Text=caption,FontSize=13},new Label{Text="顾客可扫码查看小票与申请发票。",FontSize=12}}});
         layout.Add(new ScrollView{Content=ElectronicQr(url)},0,1);layout.Add(close,0,2);
         var panel=new Border {Padding=18,Margin=16,Content=layout};
-        panel.SetAppThemeColor(BackgroundColorProperty,Colors.White,Color.FromArgb("#26332B"));
-        _electronicReceiptOverlay=new Grid {BackgroundColor=Color.FromArgb("#99000000"),ZIndex=110,Children={panel}};
+        panel.SetDynamicResource(BackgroundColorProperty,"SurfaceColor");
+        _electronicReceiptOverlay=new Grid {ZIndex=110,Children={panel}};
+        _electronicReceiptOverlay.SetDynamicResource(BackgroundColorProperty,"ScrimTokenColor");
         PageSurface.Children.Add(_electronicReceiptOverlay);
     }
 

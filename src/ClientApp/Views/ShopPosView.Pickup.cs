@@ -58,9 +58,11 @@ public sealed partial class ShopPosView
             var panel=new Grid{RowSpacing=12,RowDefinitions=[new(GridLength.Auto),new(GridLength.Auto),new(GridLength.Star),new(GridLength.Auto)]};
             panel.Add(title);panel.Add(new Label{Text=$"{preview.ShopName}\n订单 {preview.OrderNumber}\n已付款 {preview.CurrencyCode} {preview.Amount:0.00} · {preview.Lines.Sum(x=>x.Quantity):0.####} 件",FontSize=13},0,1);
             panel.Add(new ScrollView{Content=lines},0,2);panel.Add(buttons,0,3);
-            var card=new Border{Padding=18,Margin=16,BackgroundColor=Colors.White,Stroke=Color.FromArgb("#CBDCD4"),Content=panel};
-            card.SetAppThemeColor(BackgroundColorProperty,Colors.White,Color.FromArgb("#26332B"));
-            _pickupPreviewOverlay=new Grid{BackgroundColor=Color.FromArgb("#77000000"),ZIndex=120,Children={card}};
+            var card=new Border{Padding=18,Margin=16,Content=panel};
+            card.SetDynamicResource(BackgroundColorProperty,"SurfaceColor");
+            card.SetDynamicResource(Border.StrokeProperty,"LineStrongColor");
+            _pickupPreviewOverlay=new Grid{ZIndex=120,Children={card}};
+            _pickupPreviewOverlay.SetDynamicResource(BackgroundColorProperty,"ScrimTokenColor");
             PageSurface.Children.Add(_pickupPreviewOverlay);
             _scanStatus.Text="请核对商品，点击确认交货；重复扫码不会自动交货。";
             _barcode.Focus();

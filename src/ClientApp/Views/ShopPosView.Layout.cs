@@ -45,7 +45,8 @@ public sealed partial class ShopPosView
         _shiftStatus.FontSize=BusinessPageTypography.CaptionSize;
         _shiftStatus.VerticalOptions=LayoutOptions.Center;
         top.Children.Add(terminalRow);
-        var syncNotice=new Label {FontSize=12,TextColor=Color.FromArgb("#64748B")};
+        var syncNotice=new Label {FontSize=12};
+        syncNotice.SetDynamicResource(Label.TextColorProperty,"Muted2Color");
         syncNotice.SetBinding(Label.TextProperty,new Binding(nameof(Label.Text),source:_syncStatus));
         if(IsMobilePos){syncNotice.MaxLines=2;syncNotice.LineBreakMode=LineBreakMode.TailTruncation;}
         top.Children.Add(syncNotice);
@@ -116,7 +117,7 @@ public sealed partial class ShopPosView
             DetachPosView(_barcode);search.Children.Clear();_barcode.Placeholder="商品名／条码";search.ColumnDefinitions.Clear();
             search.ColumnDefinitions.Add(new(GridLength.Star));search.ColumnDefinitions.Add(new(GridLength.Auto));search.ColumnDefinitions.Add(new(GridLength.Auto));search.Add(_barcode);
             var find=Action("查找","PosFindProduct",ct=>FindAsync(_barcode.Text,false,ct));find.Padding=new Thickness(8,4);find.MinimumWidthRequest=48;search.Add(find,1);
-            var camera=Action("相机扫码","PosCameraScan",OpenBarcodeCameraAsync);camera.Padding=new Thickness(10,6);camera.MinimumHeightRequest=44;camera.BackgroundColor=Color.FromArgb("#176C59");camera.TextColor=Colors.White;search.Add(camera,2);
+            var camera=Action("相机扫码","PosCameraScan",OpenBarcodeCameraAsync);camera.Padding=new Thickness(10,6);camera.MinimumHeightRequest=44;camera.SetDynamicResource(BackgroundColorProperty,"PrimaryColor");camera.SetDynamicResource(Button.TextColorProperty,"OnPrimaryColor");search.Add(camera,2);
         }
         var products=new Grid {RowSpacing=8,RowDefinitions=[new(GridLength.Auto),new(GridLength.Auto),new(GridLength.Auto),new(GridLength.Star),new(GridLength.Auto)]};
         products.Add(search);
@@ -128,7 +129,8 @@ public sealed partial class ShopPosView
         _scanStatus.FontSize=12;products.Add(_scanStatus,0,2);
         DetachPosView(_posProductTiles);_posMatchesScroll=new ScrollView {Content=_posProductTiles,AutomationId="PosProductScroll"};
         products.Add(_posMatchesScroll,0,3);
-        var stockNotice=new Label {FontSize=12,TextColor=Color.FromArgb("#956211")};
+        var stockNotice=new Label {FontSize=12};
+        stockNotice.SetDynamicResource(Label.TextColorProperty,"WarningTokenColor");
         stockNotice.SetBinding(Label.TextProperty,new Binding(nameof(Label.Text),source:_posStockStatus));
         stockNotice.SetBinding(IsVisibleProperty,new Binding(nameof(Label.IsVisible),source:_posStockStatus));
         products.Add(stockNotice,0,4);
@@ -178,7 +180,7 @@ public sealed partial class ShopPosView
         var amount=new Grid {ColumnDefinitions=[new(GridLength.Star),new(GridLength.Auto)]};
         amount.Add(BusinessPageTypography.Body("应收"));amount.Add(_posDue,1);footer.Children.Add(amount);
         _posPay=WriteAction("收款 ¥0.00","PosPay",PayAsync);_posPay.HorizontalOptions=LayoutOptions.Fill;
-        _posPay.MinimumHeightRequest=52;_posPay.BackgroundColor=Color.FromArgb("#176C59");_posPay.TextColor=Colors.White;
+        _posPay.MinimumHeightRequest=52;_posPay.SetDynamicResource(BackgroundColorProperty,"PrimaryColor");_posPay.SetDynamicResource(Button.TextColorProperty,"OnPrimaryColor");
         footer.Children.Add(_posPay);
         footer.Children.Add(BuildCustomerCheckoutPanel());
         _posPaymentState=BusinessPageTypography.Body("请先选择终端并开班。","PosCheckoutState");_posPaymentState.FontSize=12;footer.Children.Add(_posPaymentState);
@@ -207,23 +209,32 @@ public sealed partial class ShopPosView
         {
             _posSections[i].IsVisible=i==_posSection;
             if(_posWorkspaceBody is not null)((View)_posWorkspaceBody.Children[i]).IsVisible=i==_posSection;
-            _posTabs[i].BackgroundColor=i==_posSection?Color.FromArgb("#176C59"):Color.FromArgb("#EFF4F1");
-            _posTabs[i].TextColor=i==_posSection?Colors.White:Color.FromArgb("#334155");
+            ApplyPosTabColors(_posTabs[i],i==_posSection);
         }
     }
 
     private static Border PosPanel(View body,string color=null)
     {
-        var panel=new Border {Content=body,Padding=IsMobilePos?10:14,Stroke=Color.FromArgb("#DCE6E1"),
+        var panel=new Border {Content=body,Padding=IsMobilePos?10:14,
             StrokeShape=new Microsoft.Maui.Controls.Shapes.RoundRectangle {CornerRadius=12},VerticalOptions=LayoutOptions.Start};
-        panel.SetAppThemeColor(BackgroundColorProperty,Color.FromArgb(color??"#FFFFFF"),Color.FromArgb("#1E293B"));return panel;
+        panel.SetDynamicResource(Border.StrokeProperty,"LineColor");
+        // color 参数为历史调用保留；样板页阶段统一走表面 Token，夜航字典在阶段 2 建立。
+        panel.SetDynamicResource(BackgroundColorProperty,"SurfaceColor");return panel;
+    }
+
+    // 选项卡选中/未选中着色：切换时重设动态资源键，保证立即生效（WK-20261207-22 样板页）。
+    private static void ApplyPosTabColors(Button tab,bool selected)
+    {
+        tab.SetDynamicResource(BackgroundColorProperty,selected?"PrimaryColor":"Surface2Color");
+        tab.SetDynamicResource(Button.TextColorProperty,selected?"OnPrimaryColor":"Ink2Color");
     }
 
     private static View PosSection(string title,View body,bool expanded=true)
     {
         var layout=new VerticalStackLayout {Spacing=10};body.IsVisible=expanded;
         var toggle=new Button {Text=(expanded?"▾ ":"▸ ")+title,FontSize=14,FontAttributes=FontAttributes.Bold,MinimumHeightRequest=44,
-            Padding=new Thickness(4,4),BackgroundColor=Colors.Transparent,TextColor=Color.FromArgb("#245848"),HorizontalOptions=LayoutOptions.Fill};
+            Padding=new Thickness(4,4),BackgroundColor=Colors.Transparent,HorizontalOptions=LayoutOptions.Fill};
+        toggle.SetDynamicResource(Button.TextColorProperty,"Ink2Color");
         toggle.Clicked+=(_,_)=>{body.IsVisible=!body.IsVisible;toggle.Text=(body.IsVisible?"▾ ":"▸ ")+title;};
         layout.Children.Add(toggle);layout.Children.Add(body);return PosPanel(layout);
     }
@@ -256,8 +267,8 @@ public sealed partial class ShopPosView
             tile.FontSize=14;tile.WidthRequest=156;tile.HeightRequest=100;tile.Margin=new Thickness(0,0,8,8);
             tile.LineBreakMode=LineBreakMode.WordWrap;
             tile.Padding=10;tile.CornerRadius=10;tile.HorizontalOptions=LayoutOptions.Fill;
-            tile.SetAppThemeColor(Button.BackgroundColorProperty,Color.FromArgb("#F0F6F3"),Color.FromArgb("#213A34"));
-            tile.SetAppThemeColor(Button.TextColorProperty,Color.FromArgb("#1F4036"),Colors.White);
+            tile.SetDynamicResource(Button.BackgroundColorProperty,"Surface2Color");
+            tile.SetDynamicResource(Button.TextColorProperty,"InkColor");
             ToolTipProperties.SetText(tile,$"{item.Name} · {item.Sku??item.Barcode} · 点击添加一件");
             _posProductTiles.Children.Add(tile);
         }
@@ -275,11 +286,12 @@ public sealed partial class ShopPosView
     {
         ClosePosAssistance();
         DetachPosView(body);
-        var overlay=new Grid {BackgroundColor=Color.FromArgb("#66000000"),ZIndex=40};
+        var overlay=new Grid {ZIndex=40};
+        overlay.SetDynamicResource(BackgroundColorProperty,"ScrimTokenColor");
         var close=Action("完成","PosCloseMemberOptions",_=>{ClosePosAssistance();RefreshPosCheckout();return Task.CompletedTask;});
         var panel=new Grid {Padding=16,RowSpacing=10,RowDefinitions=[new(GridLength.Auto),new(GridLength.Star),new(GridLength.Auto)],
             WidthRequest=Math.Min(420,Math.Max(240,PageSurface.Width-32)),HeightRequest=Math.Min(550,Math.Max(200,PageSurface.Height-32)),HorizontalOptions=LayoutOptions.Center,VerticalOptions=LayoutOptions.Center};
-        panel.SetAppThemeColor(BackgroundColorProperty,Colors.White,Color.FromArgb("#1E293B"));
+        panel.SetDynamicResource(BackgroundColorProperty,"SurfaceColor");
         panel.Add(BusinessPageTypography.Section("会员与优惠"));panel.Add(new ScrollView {Content=body},0,1);panel.Add(close,0,2);
         overlay.Add(panel);_posAssistance=overlay;PageSurface.Children.Add(overlay);
     }
@@ -316,7 +328,9 @@ public sealed partial class ShopPosView
             minus.MinimumWidthRequest=44;plus.MinimumWidthRequest=44;
             row.Add(text);row.Add(new HorizontalStackLayout {Spacing=5,VerticalOptions=LayoutOptions.Center,Children={minus,
                 new Label {Text=item.Quantity.ToString(),FontSize=14,VerticalOptions=LayoutOptions.Center,MinimumWidthRequest=24,HorizontalTextAlignment=TextAlignment.Center},plus}},1);
-            _cartPanel.Children.Add(row);_cartPanel.Children.Add(new BoxView {HeightRequest=1,Color=Color.FromArgb("#E6ECE8")});
+            var divider=new BoxView {HeightRequest=1};
+            divider.SetDynamicResource(BoxView.ColorProperty,"LineColor");
+            _cartPanel.Children.Add(row);_cartPanel.Children.Add(divider);
         }
         RefreshPosCheckout();
     }

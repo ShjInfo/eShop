@@ -1,5 +1,5 @@
 .business-daily-table { overflow-x:auto; margin:16px 0; }
 .business-daily-table table { width:100%; border-collapse:collapse; font-size:13px; }
-.business-daily-table th,.business-daily-table td { padding:10px 12px; border-bottom:1px solid var(--workspace-border,#d8dce0); white-space:nowrap; text-align:right; }
+.business-daily-table th,.business-daily-table td { padding:10px 12px; border-bottom:1px solid var(--line); white-space:nowrap; text-align:right; }
 .business-daily-table th:first-child { text-align:left; }
 .operation-actions { display:flex; flex-wrap:wrap; gap:16px; margin-top:16px; }
