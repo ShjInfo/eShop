@@ -203,7 +203,7 @@
 | WK-20261206-12 | 常驻测试环境（Staging）改造 | 任务书待评审 | [任务书](WK-20261206-12-staging-environment.md)。沿用现有 Hyper-V VM + Compose + start.sh；宿主已确认 7×24 常开，生产也在同一物理机，需独立 VM/Compose/库/卷/端口并设资源上限。待确认生产拓扑、测试域名/访问方式、测试支付方案与预算。 |
 | WK-20261206-13 | 生产 frpc/AppHost 状态核查与恢复 | 已恢复；全部健康检查通过，整机重启待安排 | [核查与恢复记录](../reviews/WK-20261206-13-production-frpc-status.md)。frpc 正常；AppHost 因 `.aspire` junction 和 Aspire 证书交互未启动。已改为真实 `.aspire` 目录、信任证书、`start-platform.ps1` 直接运行 AppHost DLL，并设 `ESHOP_USE_HTTP_ENDPOINTS=1`；任务 Running，8080/11632/5221/50858/5222 监听，移动 BFF 与云端健康检查全部通过。 |
 | WK-20261206-14 | 生产 AppHost 服务化 | 代码与安装脚本已备；安装失败已回滚 | [任务书](WK-20261206-14-apphost-service.md)。LocalSystem 在 Aspire DCP/证书阶段失败；首次管理员安装又因服务未起、任务被禁用导致短暂 502，已删除服务并恢复计划任务。服务化待重新验证。 |
-| WK-20261206-15 | 预发布页面走查 | 进行中 | [走查记录](../reviews/WK-20261206-15-preprod-page-walkthrough.md)。`pilot01` 登录、我的、交易提醒、小区服务、平台消费日历可走；普通窗口登录表单失效、首页商品为空、我的订单路由未确认。 |
+| WK-20261206-15 | 预发布页面走查 | 页面主流程已走通；支付未走 | [走查记录](../reviews/WK-20261206-15-preprod-page-walkthrough.md)。清 Cookie 后普通窗口登录成功；我的、交易提醒、小区服务、平台消费、我的订单（`/user/orders`）均可打开；店铺 1 补合成已通过申请后公开商汇与首页显示 G01。支付、S1–S6 未走。 |
 
 ## WK-20261201-01
 
