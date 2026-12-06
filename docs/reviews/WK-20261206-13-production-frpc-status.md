@@ -51,3 +51,9 @@
 - 移动 BFF 的 503 已修复：根因是直接运行 AppHost DLL 时没有 launch profile，`platform-admin-api` 只有 http 端点，但 `ShopProvisioning__PlatformBaseUrl` 按 https 解析，导致平台管理服务 FailedToStart；Catalog API 无法核实店铺销售状态，返回“店铺销售状态暂时无法核实”503。启动脚本设置 `ESHOP_USE_HTTP_ENDPOINTS=1` 后，platform-admin-api、catalog 商品接口和移动 BFF 均恢复 200。
 - 生产任务已重启并复验：本机 8080/11632/5221/50858/5222 监听，`health-check.ps1` 全部通过，云端 `/gateway/health` 200。
 - 整机重启后的自动启动尚未复验；本轮只重启了 `eShop-AppHost` 任务，没有重启主机。
+
+## 整机重启说明
+
+`eShop-AppHost` 的触发器是 **AtLogOn**（用户 `DESKTOP-MP3RLIK\Administrator`），系统未配置自动登录。整机重启后会停在登录界面，AppHost 和 frpc 都要等 Administrator 登录后才启动，生产会一直不可用。
+
+因此本轮只重启了 `eShop-AppHost` 任务，没有重启主机。若要做整机重启复验，需先决定：改用开机启动（服务化/计划任务 AtStartup）或配置自动登录；否则不能在无人值守时重启。

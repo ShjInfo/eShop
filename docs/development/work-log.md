@@ -1658,3 +1658,5 @@
 
 - 移动 BFF 503 修复：并非 YARP 转发地址或容器 DNS 问题；直接运行 AppHost DLL 时缺少 launch profile，`platform-admin-api` 只有 http 端点，但 `ShopProvisioning__PlatformBaseUrl` 按 https 解析，导致平台管理服务 FailedToStart，Catalog API 无法核实店铺销售状态返回 503。`start-platform.ps1` 增加 `ESHOP_USE_HTTP_ENDPOINTS=1` 后，platform-admin-api、catalog 商品接口、移动 BFF 均 200。
 - 生产任务已重启并复验：`health-check.ps1` 全部通过，云端 `/gateway/health` 200。整机重启未做，避免中断当前会话；待安排窗口复验开机自启。
+
+- 生产任务触发器为 AtLogOn，系统未配置自动登录；整机重启后会等 Administrator 登录才启动，故未做整机重启，只重启了 `eShop-AppHost` 任务。整机重启前需先改开机启动/自动登录方案。
