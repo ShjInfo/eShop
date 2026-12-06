@@ -232,3 +232,16 @@ adb -s 913bb793 install -r -g "D:\netmaui\eShop\artifacts\bin\ClientApp\debug_ne
   以及手机 `Download/preprod-amap-final.apk`。
 
 需要在手机上重新允许 USB 安装并确认安装新 Amap 包；仅安装旧 Google 包不会出现高德底图。
+
+## 2026-12-07 01:58 · 高德底图实机通过
+
+- 已安装 `115,232,006` 字节的 Amap APK，启动无闪退，进程正常。
+- 日志中高德 SDK 正常加载，`GooglePlayServicesUtil` 不再出现，无 `INVALID_USER_SCODE`。
+- 初次进入地图停留在低缩放级别，海面/陆地区域无地名；双击地图后高德底图完整渲染：
+  - `白沙滩镇`
+  - `潮汐湖湿地公园`
+  - `银滩滨海旅游度假区`
+  - `G228`、`长江路`
+- 截图：[高德底图实机](../../artifacts/android-native-amap-doubletap.png)
+
+结论：地图已切为高德并可见底图；不是 Google 地图。之前“只有 Google”是装错旧包，后续“闪退”未在当前 Amap 包复现。
