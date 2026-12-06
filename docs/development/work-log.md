@@ -1757,3 +1757,33 @@
 - 建议稿：[ui-style-feasibility-review.md](../design/ui-style-feasibility-review.md)，提交 `3e81ee8d`。含复核事实、两端换肤机制、四阶段顺序微调、风险与三件待拍板事项。
 - 验证：两端关键文件逐处只读核实；色值统计口径已在文中标注（客户端按出现次数、网页按行）；对比度硬伤引自 12-04 已复算结果，本轮未重算。未修改任何代码、样式、资源或截图。
 - 剩余：Token 定稿与三样板页评审、防漂移规矩是否入 AGENTS.md、留存新页面收敛时机，均待用户确认；实施需另行授权。工作区中 WK-20261206-10/11 等未提交改动未触碰、不混提。
+
+## WK-20261207-20 · 后端门禁覆盖面、科目映射方向校验与死工程清理
+
+- 日期：2026-12-07。分支 `fix/clientapp-release-build`，开始基线 `46e9c60e`。
+- 用户要求：实施代码质量建议中的“第一步”——门禁覆盖后端工程、科目映射后缀收紧、删除死工程；不改业务行为。
+- 状态：已完成本机验证并提交 `1289fb76`；两项测试限制见剩余事项。
+
+实施记录：
+
+1. 新增 `eShop.Server.slnf`（38 个工程：25 个服务端 + 13 个测试）。原 `eShop.Web.slnf` 只含 26 个上游样例工程，`Shop.API`、`PlatformAdmin.API`、`ShopAdmin.API`、`ShopHost.Runtime` 从未被门禁编译。新过滤器是它的超集，只排除需要 MAUI 工作负载的 `ClientApp`、`Amap.Maui`、`HybridApp`。
+2. `deploy/ci-local.ps1` 构建目标改为 `eShop.Server.slnf`；默认测试集增加 `PlatformGateway.UnitTests`；`-Full` 同步改为跑该过滤器全部测试。补中文注释并加 UTF-8 BOM，与 `health-check.ps1`、`start-platform.ps1` 一致。
+3. `src/Shop.API/Operations/ShopPostingRules.cs`：方向后缀由“D/C，其余一律按税费”改为 D/C/T 显式匹配，其他后缀抛 409 `account_mapping_invalid`。全仓只有 `ShopPostingRules.cs:123` 使用 `:T`，19 种映射串只用 D/C，现有过账结果不变。
+4. 删除 `src/Nop.Core`（293 个文件、0.73 MB）。不在 `eShop.slnx`，全仓 0 处 `ProjectReference`、0 处路径引用；`ClientApp/Models` 下 27 处 `Nop.*` 是该应用自带副本，不受影响。
+
+验证：
+
+- 构建：`eShop.Server.slnf` Release 0 错误（949 条警告，均为 MSTest 分析器建议）。
+- `PlatformGateway.UnitTests` 3/3 通过（本次新纳入默认测试集）。
+- `PlatformAdmin.UnitTests` 315 项：92 通过、1 失败、222 跳过。失败为 `CommunityWeatherTests.cs:31` 的 `Path.GetTempFileName()` 被拒（`UnauthorizedAccessException`）；跳过项因未设 `ESHOP_TEST_PLATFORM_CONNECTION`、`ESHOP_TEST_SHOP_CONNECTION`。
+- `WebApp.UnitTests` 191 项：186 通过、5 失败，均为 `RentalSimulationTests` 清理临时目录时 `DirectoryNotFoundException`。
+- 上述 6 项失败都发生在测试宿主建/删临时文件，与本仓 WK-20261206-16 已记录的会话限制一致；本次改动只涉及构建过滤器和一个 switch，不触及临时文件路径。因此本轮未取得 `CI_LOCAL_OK`，不记为“测试全绿”。
+- 未运行 `Shop.FunctionalTests`；`Shop.Backups.Tests` 实测 18/19 失败（同为临时文件受限），故未纳入默认测试集；未构建 MAUI 客户端。
+
+剩余事项：
+
+- 完整门禁需在普通管理员终端、设置测试库后跑 `deploy/ci-local.ps1 -Full`。
+- 会话内测试宿主临时文件受限属环境问题；建议后续把依赖 `Path.GetTempFileName()` 的用例改为按用例建独立临时目录（`WebApp.UnitTests` 租赁模拟、`PlatformAdmin.UnitTests` 天气配置）。
+- 新错误码 `account_mapping_invalid` 尚未在 `ClientApp/Services/Help` 增加帮助条目，属客户端改动，需两端实点后补。
+- `ClientApp/Models` 的 `Nop.*` 命名空间改名未做，单独排期。
+- `work-status.md` 中 `WK-20261206-17`、`WK-20261207-18`、`WK-20261207-19` 三行位于小节之后，表格已被拆成两段；本轮未改动他人条目，待确认后统一归位。
