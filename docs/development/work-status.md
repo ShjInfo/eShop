@@ -225,4 +225,4 @@
 5. 如发现旧附件解密失败、备份不一致或权限错误，暂停开放写入。保留切换前后的密钥与证书，通过原配置和一致性备份恢复服务，再复验授权读取后决定发布。
 
 发布验收提交号、证书配置位置及验收凭据在实际执行后补记。[部署和恢复说明](../deployment/witness-storage.md#切换存储保护证书)
-| WK-20261206-17 | 原生 Android 预发布测试入口 | 进行中；APK 已建，手机安装受限 | [原生 Android 记录](../reviews/WK-20261206-17-native-android-preprod.md)。预发布补 Shop.API、Nginx `/catalog-api`/`/api/shop` 路由和 CN=localhost 证书；arm64 Debug APK 已构建。手机报 `INSTALL_FAILED_USER_RESTRICTED`，旧版已卸载、新包未装；Basket/Ordering 仍缺。 |
+| WK-20261206-17 | 原生 Android 预发布测试入口 | 部分完成；已安装并验证登录/个人中心 | [原生 Android 记录](../reviews/WK-20261206-17-native-android-preprod.md)。预发布补 Shop.API、Nginx `/catalog-api`/`/api/shop` 路由和 CN=localhost 证书；arm64 Debug APK 通过 `pm install` 安装成功；实测预发布首页、注册、自动登录、“我的概览”。地图因无 GMS 不可用；Basket/Ordering 仍缺。 |
