@@ -1599,3 +1599,12 @@
 - WP3：平台消费日历改为只查 `PlatformConsumption__ShopIds` 或试点小区店铺，不再遍历全量有库店铺；页面加“仅试点店铺，平台级日历尚未成立”；“关闭平台消费”改为“返回概览”。Android 与 30–50 店规模测试未做。
 - 验证：Windows 客户端构建通过；`TradeReminderPreferencesTests` 2 项通过；平台 `CustomerCommunityPilotRequiresAssignedCustomerAndShowsOnlyOwnProgress` 通过（本地隔离 PostgreSQL）；Web `CustomerCommunityServiceTests` 2 项、`PlatformConsumptionTests` 1 项、`TradeReminderTests` 1 项通过；`trade-reminders.js` node 语法检查通过。
 - 剩余：WP3 Android/规模与 WK-10 提交；WP4 Pilot R1 环境与账号；WP5 证据矩阵/R1 报告/转正式清单；WP6 状态与评审。正式支付、推送、生产部署不在本轮。
+
+## WK-20261206-11 · 预发布环境核查
+
+- 实测对象：Hyper-V `eShop-Preprod-WK19`，第 2 代，4 vCPU，动态内存约 4.5 GiB，系统盘 46 GiB（已用 11 GiB），运行 2 天；来宾 Ubuntu 24.04.5，Docker 九个 Compose 服务全部 Up，PostgreSQL 与 RabbitMQ healthy。
+- 入口：来宾 `172.25.68.241`，宿主机可访问；HTTPS 根路径 200、`/health` 200、身份发现 200、`/wk20-release.json` 返回 `wk20-hotfix-r2` 且 `simulated: true`。证书自签、SAN 为 172.25.68.241，有效期至 2027-01-18。
+- 版本：部署镜像为 12-04 的 `wk20-hotfix-r2`；`/api/community-captains/customer-service`、`/api/trade-reminders`、`/api/pos-orders/consumption-calendar` 均 404，说明未包含 12-05/06 的首轮留存与日历代码。
+- 数据：Identity 账号 4 个（admin、alice、bob、test-a）；平台 person 2 个；店铺 1 家（WK19 预发布测试店，所属库 `wk19_shop_0000000001`）；商品 0、订单 0、顾客 0、库存 0、community 小区 0；容器未设置试点/复购/提醒/平台消费配置键。
+- 网络与资源：Default Switch 172.25.64.0/20，宿主机可直连；外部设备和 Android 不能直接依赖该地址，WK19 使用本机代理。来宾剩余盘 35 GiB、可用内存约 2.8 GiB，资源可扩但无 VM 检查点，现有证据目录与 WK19/WK20 数据共用。
+- 结论：预发布“技术底座健康”，但不是 Pilot R1 可用环境；需用当前代码重建镜像、补 20–30 个合成账号/小区/团长/G01/库存/30 天样单、配置试点键，并解决客户端代理或端口转发。建议先做 VM 检查点或复制到独立 VM，避免污染 WK19/WK20 证据。Pilot R1 尚未开始。
