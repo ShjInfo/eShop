@@ -34,8 +34,14 @@ internal static class ShopPostingRules
             {
                 if (!mappings.TryGetValue(code[..separator], out var mapping) || !mapping.IsActive)
                     throw new ShopOperationException("该业务的会计科目映射未启用。", 409, "account_mapping_inactive");
-                code = (code[^1] switch { 'D' => mapping.DebitAccountCode, 'C' => mapping.CreditAccountCode, _ => mapping.TaxAccountCode })
-                    ?? throw new ShopOperationException("该业务缺少税费科目映射。", 409, "account_mapping_required");
+                // 方向后缀只允许 D/C/T。未知后缀不能静默落到税费科目，否则拼错的借贷方向会记成税额。
+                code = (code[^1] switch
+                {
+                    'D' => mapping.DebitAccountCode,
+                    'C' => mapping.CreditAccountCode,
+                    'T' => mapping.TaxAccountCode,
+                    _ => throw new ShopOperationException("会计科目映射的方向后缀须为 D、C 或 T。", 409, "account_mapping_invalid")
+                }) ?? throw new ShopOperationException("该业务缺少税费科目映射。", 409, "account_mapping_required");
             }
             return new ShopVoucherLineInput(code, Math.Max(leg.Amount, 0), Math.Max(-leg.Amount, 0),
                 leg.SupplierId, leg.CustomerId, leg.ProductId, leg.WarehouseId, leg.AuxiliaryKey, leg.Summary);
