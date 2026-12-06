@@ -1640,3 +1640,11 @@
 - 2026-12-06 用户确认方向后追问：现有 VM 已经配置，能否沿用。修订任务书为“沿用现有 Hyper-V VM + Compose + start.sh，升级为常驻 Staging”，不再另建平台；重点是常开/固定入口/数据隔离/release 包装/seed-reset，必要时只把同一台 VM 迁到常开主机。
 
 - 2026-12-06 用户补充：正式版也配置在这台机器上，现阶段可 7×24 常开。任务书 WP1 调整为“沿用现有 VM，但 Staging 必须与生产独立 VM/Compose/库/卷/端口，并设资源上限”；确认生产是同一主机上的 VM 还是宿主 Docker/Aspire 后再定隔离方式。
+
+## WK-20261206-13 · 生产 frpc/AppHost 状态核查
+
+- 用户告知生产服务器通过 frpc 挂接；只读核查。frpc 进程 PID 13508 自 2026-12-03 15:12 运行，三条代理配置指向 127.0.0.1:8080/11632/5221。
+- 本机 8080/11632/5221 均无监听，无 dotnet/AppHost 进程；主机 Docker 仅 postgres/eventbus。`eShop-AppHost` 计划任务上次运行 2026-12-03 15:12:12，LastTaskResult=1，无 `artifacts/logs/apphost-*.log`。
+- frpc 日志反复报 127.0.0.1:8080 refused/timeout；云端固定 IP + Host 请求 `/gateway/health` 返回 502。判断生产 AppHost 未运行，不是 frpc 断线。
+- 当前工作区有未提交的 WK-20261206-10/WP3/WK-11 改动；`start-platform.ps1` 从当前源码启动，不能直接用来恢复生产，需先用干净 worktree/已发布产物。
+- 本轮未启动/停止生产、未改配置/数据库；状态记为待授权恢复。详见[核查记录](../reviews/WK-20261206-13-production-frpc-status.md)。
