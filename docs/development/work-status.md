@@ -227,3 +227,4 @@
 发布验收提交号、证书配置位置及验收凭据在实际执行后补记。[部署和恢复说明](../deployment/witness-storage.md#切换存储保护证书)
 | WK-20261206-17 | 原生 Android 预发布测试入口 | 部分完成；已安装并验证登录/个人中心/购物车/结算页 | [原生 Android 记录](../reviews/WK-20261206-17-native-android-preprod.md)。预发布补 Shop.API、Nginx `/catalog-api`/`/api/shop` 路由和 CN=localhost 证书；arm64 Debug APK 通过 `pm install` 安装成功；实测预发布首页、注册、自动登录、“我的概览”。地图因无 GMS 不可用；Basket/Ordering 已补并启动；购物车 1 件 G01 ¥9.90、结算页、MockPay 收银台和支付回调均已实测；原生订单显示已支付；高德底图已实机通过：安装 115MB Amap 发布签名包，双击后显示白沙滩镇、潮汐湖湿地公园等；不再出现 Google Play。 |
 | WK-20261207-18 | Staging 能力补齐 | 执行中；恢复演练通过，release 对齐 lane 已启动，pilot 数据/真实支付/公网入口待做 | [能力边界](staging-capabilities.md)。新增 `deploy/preprod/restore-drill.sh`，用 `pg_dumpall` 恢复到临时 PostgreSQL，核心计数一致（1 店/23 person/1 商品/1 订单/1 支付/27 用户），备份已拉回 `E:\eShop-Data\staging-backups`。 |
+| WK-20261207-19 | 界面全面复审与全局多风格可行性建议 | 已完成（建议稿） | 复核两端样式基础设施：网页端已有两层变量可直接扩三组主题；客户端约 1,100 处 StaticResource 需迁动态绑定、强制浅色仍在。维持晨光/夜航/素纸三组与已确认分配；未改代码。[复审建议](../design/ui-style-feasibility-review.md) |
