@@ -115,3 +115,20 @@
 - 计划任务 `eShop-Health-Watch`：每 5 分钟检查本机与云端 `/gateway/health`，结果写入 `E:\eShop-Data\logs\health-watch.log`，失败时写 ALERT 并以非 0 退出。
 - 已手工触发一次，`local=200 cloud=200`，任务返回 0。
 - 仍缺：真正的告警通道（邮件/IM）、生产开机自启、整机重启复验。
+
+## Step 5 · 版本门禁已可见
+
+- release manifest 同时写入 `release.json` 和 `artifacts/bin/PlatformGateway/release/wwwroot/version.json`。
+- 已验证：
+  - `http://127.0.0.1:8080/version.json` 200；
+  - `https://jieshanghui.cn/version.json` 200，返回 tag/commit/构建时间/SHA256。
+- CI 构建门禁 `deploy/ci-local.ps1 -SkipTests` 已通过；完整测试在 DSH 会话内被测试宿主的临时文件权限挡住（1 项失败，203 项因未配置测试库跳过），需在普通管理员终端设置 `ESHOP_TEST_PLATFORM_CONNECTION`/`ESHOP_TEST_SHOP_CONNECTION` 后重跑，不能把当前结果写成“测试全绿”。
+
+## Step 6 · 当前可用入口
+
+- 生产：`https://jieshanghui.cn`，release `prod-2026.12.06`；
+- 版本：`https://jieshanghui.cn/version.json`；
+- 预发布：`https://172.25.66.160`；
+- USB 手机浏览器：`https://localhost:8443`（先运行 `deploy/usb-preprod.ps1 -Start`，需接受自签证书）；
+- 备份：`E:\eShop-Data\backups`，任务 `eShop-DB-Backup`；
+- 巡检：`E:\eShop-Data\logs\health-watch.log`，任务 `eShop-Health-Watch`。

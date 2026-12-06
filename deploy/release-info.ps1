@@ -23,4 +23,8 @@ $manifest = [ordered]@{
     host = $env:COMPUTERNAME
 }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'release.json') -Encoding utf8
+$gatewayWww = Join-Path $root 'artifacts\bin\PlatformGateway\release\wwwroot'
+if (Test-Path -LiteralPath $gatewayWww) {
+    Copy-Item -LiteralPath (Join-Path $root 'release.json') -Destination (Join-Path $gatewayWww 'version.json') -Force
+}
 $manifest | ConvertTo-Json -Depth 4

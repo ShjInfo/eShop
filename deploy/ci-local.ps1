@@ -5,6 +5,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$testTemp = 'C:\Users\Administrator\AppData\Local\Temp\eShopTests'
+New-Item -ItemType Directory -Force -Path $testTemp | Out-Null
+$env:TEMP = $testTemp
+$env:TMP = $testTemp
+$env:TMPDIR = $testTemp
 Push-Location $root
 try {
     dotnet build eShop.Web.slnf -c Release --nologo
@@ -17,7 +22,7 @@ try {
         )
         foreach ($project in $projects) {
             if (-not (Test-Path -LiteralPath $project)) { throw "missing test project: $project" }
-            dotnet test $project -c Release --no-build --nologo --no-restore
+            dotnet run --project $project -c Release --no-build
             if ($LASTEXITCODE -ne 0) { throw "tests failed: $project" }
         }
     }

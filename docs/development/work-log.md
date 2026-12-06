@@ -1694,3 +1694,5 @@
 - WK-20261206-16 Step 6 追加：预发布 Compose 的 gateway `AllowedHosts` 加入 localhost/127.0.0.1，重启后 USB 入口健康检查 200；新增 `deploy/usb-preprod.ps1`（adb reverse + portproxy），手机浏览器可走 `https://localhost:8443`。Android App 仍缺 BFF/测试构建。每日备份任务已用 SYSTEM 试跑成功。
 
 - WK-20261206-16 Step 6 追加：新增 `health-watch.ps1` 与 `eShop-Health-Watch` 计划任务（每 5 分钟，SYSTEM），日志 `E:\eShop-Data\logs\health-watch.log`；试跑 local=200 cloud=200。备份已移到 E 盘并重新试跑成功。
+
+- WK-20261206-16：release manifest 同时生成 gateway 静态 `/version.json`；本机与公网均返回 200。CI 构建门禁通过；完整测试因 DSH 会话临时文件权限失败（另有 203 项因无测试库跳过），待普通管理员终端配置测试连接后重跑，不记为全绿。
