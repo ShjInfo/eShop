@@ -1887,3 +1887,13 @@
 - 附带清理：诊断用的 `synchronous_commit=off`、`log_min_duration_statement` 已恢复默认，`wk26_probe` 审计行已删除。
 - 未完成：工作台主体仍报「服务暂时不可用，请稍后刷新重试。」（平台侧数据/状态调用失败，另查），因此工作台待办块与凭证页的真实截图尚未取得；POS 真机夜班仍待验。
 - 边界：未改业务逻辑与权限；本机 release 副本的 AppHost 已就地打补丁。
+
+## WK-20261207-28 · 经营工作台 503 根因修复与真实页面验收
+
+- 现象：延迟修复后经营布局可进入，但主体仍报「服务暂时不可用，请稍后刷新重试。」。
+- 定位：页面先调平台 `/api/hosted-shops/1/api/shop/capabilities`；该接口返回 503「店铺服务暂不可用」。用 `test-a`（Pass123$，appsettings.Development.json 的开发店主绑定）取令牌复现：目录 200、capabilities 503。中央错误日志（`identitydb."Log"`，由 `ConnectionStrings__systemlogs` 写入）给出真因：`ShopSchemaMigrator` 在 `0001_Base.sql` 上「failed name or checksum verification」，随后 `0006_ReceiptsPayables.sql` 同样失败。
+- 根因：`D:\eShop-Releases\prod-2026.12.06` 源码副本里 `src/Shared/ShopSchema/*.sql` 被转成了 CRLF 且部分内容与仓库漂移；迁移器对**原始字节**做 SHA256 校验，与数据库 `dbo.schemamigration` 记录的 LF 版本校验和对不上，店铺主机拒绝服务。逐版本比对确认：仓库 96 个脚本与数据库校验和 **0 处不一致**，是副本漂移。
+- 修复：用仓库脚本覆盖副本（先临时规范行尾仍报版本 6，说明部分文件内容也旧），删除副本里多出的 `0101_OnlineConsumptionProvenance.sql`（副本代码 `LatestVersion=100`，嵌入 0101 会被判超版本），触及文件后 `dotnet build Shop.API -c Release --no-incremental` 强制重嵌资源，重启平台。验证：`capabilities` 由 503 变为 403（无本店权限的 test-a），说明店铺主机恢复；工作台与凭证页正常渲染。
+- 真实页面验收（本机 `http://localhost:5045`，店主 shjinfo）：工作台（财务期初已开账、经营概览、日报表、本店待办与库存）与凭证录入（记账凭证表格、合计、附件区）均通过，配色为定稿主题（暖纸底、白卡、绿色主操作）。改造前后对照通过临时换回副本备份的旧 CSS 完成，截图为 `tmp/wk28-before-workbench.png`、`wk28-after-workbench.png`、`wk28-before-voucher.png`、`wk28-after-voucher.png`（会话临时产物，不入库），随后已恢复新 CSS 并复核。
+- 未完成：POS Windows 真机与夜班灯光走查；8444 release 通道 WebApp 登录的证书问题（WK-23 遗留）；预发布官方入口的实点仍属另一环境。
+- 边界：未改业务逻辑、权限与数据；release 副本为部署物，已就地更新（AppHost、Shop.API、Web 静态文件与 schema 脚本）。
