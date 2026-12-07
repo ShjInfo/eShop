@@ -1800,7 +1800,7 @@
 ## WK-20261207-22 · 主题阶段 0：Token 定稿评审与三样板页
 
 - 主仓 `D:\netmaui\eShop`。用户确认启动阶段 0（WK-20261207-19 复审建议第六节第 1 项）。按既定顺序先出 Token 定稿评审表，评审通过后再做三样板页；本轮未改任何代码、样式、资源。
-- 产出 [Token 定稿评审表](../design/ui-theme-token-final-review.md)，提交 `ba78b5d0`：28 个颜色 Token 三套色值（晨光/夜航/素纸）；非颜色 Token 沿用 38 号清单；Colors.xaml 实核 50 键逐键给出处置（语义迁移 30、青绿退休 5、保留不动 15，含 CurrencySymbol 非颜色键）；网页 app.css 变量对应与缺失键清单；三样板页范围（工作台/凭证走 WebApp、POS 走 MAUI Windows）；5 个决议点待拍板。
+- 产出 [Token 定稿评审表](../design/ui-theme-token-final-review.md)，提交 `ba78b5d0`：28 个颜色 Token 三套色值（晨光/夜航/素纸）；非颜色 Token 沿用 38 号清单；Colors.xaml 实核 50 键逐键给出处置（语义迁移 36、青绿退休 5、保留不动 9，含 CurrencySymbol 非颜色键——24 号复核更正，原记 30／5／15）；网页 app.css 变量对应与缺失键清单；三样板页范围（工作台/凭证走 WebApp、POS 走 MAUI Windows）；5 个决议点待拍板。
 - 对比度复算：脚本 `tmp/wk22-contrast.py`（会话临时产物，不入库），WCAG 2.x 相对亮度公式，41 组色对＝37 组新 Token＋4 组旧键硬伤。37 组新 Token 全部 ≥4.5:1，0 项不达标；与 38 号旧表差异已标注（晨光 muted 6.1→6.78、accent 4.95→5.48、primary 8.2→9.11 等，均向好或持平）。旧键硬伤确认：#9CA3AF 白底 2.54、#B0B0B0 白底 2.17、#6B7280 灰面 4.47。
 - 环境备注：WindowsApps 的 python 别名不可用（退出码 1 无输出），改用本机自带运行时执行脚本成功。
 - 验证：评审表数值与脚本输出逐项一致；旧键处置与 Colors.xaml 逐键核对；未触碰工作区 WK-20261206-10/11 等未提交改动。
@@ -1838,3 +1838,14 @@
 - `network_mode: service:web` 的结构性隐患建议在下一轮环境改造中解除（数据库独立网络，租赁沙箱单独实例）。
 
 详见 [staging-capabilities.md](staging-capabilities.md#wk-20261207-23-预发布登录-504-排查与修复)。
+
+## WK-20261207-24 · 主题阶段 0 复核：评审表修订与夜航／canvas 接线
+
+- 主仓 `D:\netmaui\eShop`。用户要求复核 WK-20261207-22 的 [Token 定稿评审表](../design/ui-theme-token-final-review.md)；复核后用户确认"按建议实施"。
+- 复核方法：独立脚本按 WCAG 2.x 重算 41 组色对（含最坏底色）、逐键比对 `Colors.xaml` 50 旧键与 31 新键、逐文件检查 `app.css` 与四个样板 css 的变量引用、比对提交 `162de719` 的 19 个文件。
+- 复核结论：色值与迁移表无错值、50 键覆盖无重无漏、四样板 css 裸色清零、缓存参数与 POS 动态资源落实；但发现 5 处文档口径不一致与 2 处实施缺口（详见评审表 1.1／5.1、[样板页实施记录第六节](../design/ui-theme-sample-pages-wk22.md)）。
+- 修订（文档）：① 键数统一为 29 键＋2 个交互叠加键（表补 danger-hover 行与三套值 `#8C1D18`／`#F6BDB7`／`#6E1712`）；② 对比度列改标"常用底色"并新增 1.1 最坏底色复核；③ 夜航 muted-2 `#8A988F`→`#94A09A`（原值在 surface-3 仅 4.07）；④ line-strong 明确不承担非文本 3:1（实测 1.53–2.28），改由 focus 承担；⑤ 数字勘误：38 号清单实列 18 键（非 16）、凭证热点 54 行（非 52）、旧键分表 36／5／9（非 30／5／15）、合计上边线、info 7.29 为微降；另统一旧键生命周期表述（保留一个版本作别名，收尾阶段删除）。
+- 修订（样式）：夜航块内重指 LAYER 2 语义键（`--color-surface/-2/-3`、`-ink/-2`、`-muted`、`-line/-strong`、`-success(-tint)`、`-danger(-strong/-tint)`、`--accent-contrast`），避免"白底深卡片"；`workspace.css` 加 `body:has(.operations-workspace) { background: var(--canvas) }`，让 canvas 只在经营壳落地，顾客商城与维护/消息/我的壳不变；晨光默认层不重指 LAYER 2；`App.razor` 缓存参数 workspace v8→v9。
+- 验证：修后复算 30 组最坏底色全部 ≥4.5（最低夜航 muted-2 4.53）；四样板 css 变量引用仍全部有定义、裸色仍为 0（留存试点 15 行保留）；`Colors.xaml` XML 可解析（注释改动）。样式级截图：无头 Chrome 加载真实 css 渲染工作台＋凭证综合样张，晨光为暖纸底＋白卡，夜航为深底＋深卡＋浅字、页头同步转深。截图与样张页在 `tmp/`，会话临时产物不入库。
+- 未完成：真实页面实点与改造前后截图、POS 真机夜班走查、POS 动态资源在 `Border.Stroke`／`FontImageSource.Color` 的运行时解析确认。
+- 边界：未改业务逻辑、字号与状态色语义；未重指晨光 LAYER 2；工作区 WK-20261206-10/11 改动未触碰、未混提。

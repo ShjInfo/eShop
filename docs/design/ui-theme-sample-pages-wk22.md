@@ -2,6 +2,8 @@
 
 2026-12-07，WK-20261207-22。承接 [Token 定稿评审表](ui-theme-token-final-review.md)（五项决议已全部确认）。本轮实施三样板页的颜色 Token 化，**只改颜色引用与合计行双线，不改业务逻辑、字号与状态语义**。
 
+**2026-12-07 复核修订（WK-20261207-24）**：接续复查时发现夜航只覆盖 LAYER 2b、页面主体仍是浅色，且 canvas 未落地。第一轮记录保留，改动处已就地注明，汇总见第六节（夜航接线、canvas 落到经营壳、夜航 muted-2 改值、样式级截图核验）。
+
 ## 一、实施范围
 
 ### 1.1 网页端（WebApp）
@@ -10,7 +12,7 @@
 | --- | --- |
 | `wwwroot/css/app.css` | :root 新增 LAYER 2b 主题 Token 层（晨光默认值 31 键，含 danger-hover、state-hover/pressed）；新增 `[data-theme="night"]` 夜航整组覆盖＋color-scheme。既有 LAYER 1/2 与顾客商城 `--accent`（单色墨）不动；朱砂语义键命名 `--price-accent` 避免覆盖 |
 | `wwwroot/css/workspace.css` | 工作台/共用壳全部裸色改 var()（约 50 处）；**留存试点段落（生活小贴士/消费日历，146–192 行）按确认口径保留原样**，加注释标记归 WK-20261206-10/11 收尾收敛 |
-| `wwwroot/css/voucher-entry.css` | 凭证/附件弹层全部裸色改 var()（约 54 处）；合计行 tfoot 增加上下双线语义（border-top: 3px double）；金额等宽右对齐原已具备，保留 |
+| `wwwroot/css/voucher-entry.css` | 凭证/附件弹层全部裸色改 var()（约 54 处）；合计行 tfoot 增加上边线双线（border-top: 3px double；下边线按 38 号清单 5.7 留阶段 1）；金额等宽右对齐原已具备，保留 |
 | `wwwroot/css/operations.css` | 经营表格/表单/筛选/AI 弹窗裸色改 var()；原 3 行压缩展开为可读格式，选择器与结构不变 |
 | `wwwroot/css/operations-navigation.css` | 经营/维护侧栏、面包屑、通讯录导航裸色改 var()（42 处） |
 | `Components/Pages/Workspace/Operations.razor.css` | 未定义变量 `--workspace-border` 回退改 `var(--line)` |
@@ -43,7 +45,7 @@ POS 各分部 `Color.FromArgb`／`SetAppThemeColor` 已清零（Grep 复核）�
 
 ## 三、未完成验收（如实保留）
 
-- **浏览器实点与截图对照**：工作台、凭证两页的改造前后截图、夜航切换实测未做。环境核实（2026-12-07）：本机 5045 端口由 Aspire run-controller 监听但 HTTP 请求超时；正在运行的 WebApp 是 `D:\eShop-Releases\prod-2026.12.06` 发布版（不含本次改动），不能用于验收。需另起开发实例（不动生产进程）＋浏览器登录经营账号后走查。
+- **浏览器实点与截图对照**：工作台、凭证两页的改造前后截图、夜航切换实测未做。环境核实（2026-12-07）：本机 5045 端口由 Aspire run-controller 监听但 HTTP 请求超时；正在运行的 WebApp 是 `D:\eShop-Releases\prod-2026.12.06` 发布版（不含本次改动），不能用于验收。需另起开发实例（不动生产进程）＋浏览器登录经营账号后走查。~~样式级夜航~~：24 号已用无头 Chrome 对真实 css 渲染晨光／夜航对照（见第六节），只证主题层与经营壳配色，不等于真实页面实点。
 - **POS 真机走查**：Windows 实机运行、夜班灯光下可读性、选项卡/弹层交互未实测；编译通过不等于业务验收。需启动含本次改动的客户端实例；真实收款/入账操作不在走查范围，只验观感与交互。
 - ~~Android 编译~~：已完成（见上表），POS 移动端分部改动双目标编译均通过。
 - 打印/导出/地图像素一致性：本轮未触碰相关样式，无需复验，但阶段 1 全量时需按清单执行。
@@ -59,3 +61,20 @@ POS 各分部 `Color.FromArgb`／`SetAppThemeColor` 已清零（Grep 复核）�
 1. 用户评审三样板页观感（建议先浏览器实点工作台/凭证，再 POS 实机）。
 2. 通过后按 38 号清单分面推广（阶段 1）；夜航字典与外观设置属阶段 2。
 3. 留存试点页面收敛仍归 WK-20261206-10/11 收尾。
+
+## 六、复核修订（WK-20261207-24）
+
+接续复查（含独立 WCAG 复算与逐文件核对）发现两处会让样板页验收不成立，已在本轮修掉：
+
+| 问题 | 原状 | 处理 |
+| --- | --- | --- |
+| 夜航只覆盖 LAYER 2b | `[data-theme="night"]` 只改 31 个新键，body／页头／输入框仍读 `--color-*`，切夜航得到"白底深卡片"的半暗页 | 夜航块内同时重指 `--color-surface/-2/-3`、`--color-ink/-2`、`--color-muted`、`--color-line/-strong`、`--color-success(-tint)`、`--color-danger(-strong/-tint)`（danger-strong→danger-hover）、`--accent-contrast`；晨光默认层不重指，顾客商城维持原样 |
+| canvas 未落地 | `--canvas` 全站只用在一处视频背景，页面底仍是 `--color-surface` 白色，三级表面不成立 | `workspace.css` 增加 `body:has(.operations-workspace) { background: var(--canvas) }`，只命中经营壳 |
+| 夜航 muted-2 不达标 | `#8A988F` 在 surface-3（选中行）仅 4.07:1 | 改 `#94A09A`，surface／surface-2／surface-3 为 6.06／5.38／4.53 |
+| danger-hover 无定稿值 | 实施自选 `#8C1D18`／`#F6BDB7` | 补入定稿表并补素纸值 `#6E1712`（9.11／10.07／11.70） |
+
+**样式级核验（24 号）**：用无头 Chrome 加载真实 `app.css`＋`workspace.css`＋`voucher-entry.css`＋`operations.css`＋`operations-navigation.css`，渲染工作台与凭证的综合样张，晨光／夜航各一张。结果：晨光为暖纸底＋白卡＋选中行浅绿；夜航为深底＋深卡＋浅字、主按钮浅绿底深字，页头与页面底同步转深，不再出现白底深卡。核验页 `tmp/wk24-theme-preview.html`、截图 `tmp/wk24-dawn.png`／`tmp/wk24-night.png` 均为会话临时产物，不入库。
+
+**仍未做的**：真实页面（Aspire 开发实例或含改动的发布版）实点与改造前后截图对照、POS Windows 真机与夜班灯光走查、POS 动态资源在 `Border.Stroke`（Brush）与 `FontImageSource.Color` 上的运行时解析确认。
+
+**边界**：仍不改字号、业务逻辑与状态色语义；顾客商城不重指 LAYER 2；工作区 WK-20261206-10/11 改动未触碰。

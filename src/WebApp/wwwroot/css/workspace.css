@@ -1,5 +1,8 @@
 /* Shared application chrome. Business sizes follow clientapp-business-form-guidelines.md. */
 /* WK-20261207-22 样板页：颜色一律引用 app.css LAYER 2b 主题 Token，不写裸色。 */
+/* WK-20261207-24：经营壳页面底走 canvas，卡片走 surface，三级表面才成立；仅命中经营布局，
+   顾客商城与维护/消息/我的壳不受影响。夜航下 canvas 同步转深。 */
+body:has(.operations-workspace) { background: var(--canvas); }
 .workspace-header *, .workspace-page *, .workspace-nav.mobile * { box-sizing: border-box; }
 .workspace-header { position: sticky; top: 0; z-index: 100; background: var(--surface); border-bottom: 1px solid var(--line); }
 .workspace-header-inner { max-width: 1280px; padding: 0 1.5rem; margin: auto; min-height: 4.25rem; display: flex; align-items: center; gap: 2rem; }

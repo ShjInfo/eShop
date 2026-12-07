@@ -389,7 +389,7 @@
     --ink: #e9efe9;
     --ink-2: #cbd5ce;
     --muted: #a7b5aa;
-    --muted-2: #8a988f;
+    --muted-2: #94a09a;
     --line: #313c34;
     --line-strong: #46544a;
     --primary: #7cc79e;
@@ -412,6 +412,23 @@
     --zebra: rgba(233, 239, 233, .03);
     --state-hover: rgba(124, 199, 158, .08);
     --state-pressed: rgba(124, 199, 158, .14);
+    /* LAYER 2 语义键随夜航一并重指：body/页头/输入框等仍读 --color-*，
+       不重指会得到"白底深卡片"的半暗页面。晨光默认值不重指，顾客商城维持原样。 */
+    --color-surface: var(--surface);
+    --color-surface-2: var(--surface-2);
+    --color-surface-3: var(--surface-3);
+    --color-ink: var(--ink);
+    --color-ink-2: var(--ink-2);
+    --color-muted: var(--muted);
+    --color-line: var(--line);
+    --color-line-strong: var(--line-strong);
+    --color-success: var(--success);
+    --color-success-tint: var(--success-tint);
+    --color-danger: var(--danger);
+    --color-danger-strong: var(--danger-hover);
+    --color-danger-tint: var(--danger-tint);
+    --accent-contrast: var(--canvas);
+    /* --accent/--accent-hover/--accent-tint/--ring 已引用上面的 --color-*，随重指自动跟随。 */
     color-scheme: dark;
 }
 
