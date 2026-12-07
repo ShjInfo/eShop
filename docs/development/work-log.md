@@ -1897,3 +1897,13 @@
 - 真实页面验收（本机 `http://localhost:5045`，店主 shjinfo）：工作台（财务期初已开账、经营概览、日报表、本店待办与库存）与凭证录入（记账凭证表格、合计、附件区）均通过，配色为定稿主题（暖纸底、白卡、绿色主操作）。改造前后对照通过临时换回副本备份的旧 CSS 完成，截图为 `tmp/wk28-before-workbench.png`、`wk28-after-workbench.png`、`wk28-before-voucher.png`、`wk28-after-voucher.png`（会话临时产物，不入库），随后已恢复新 CSS 并复核。
 - 未完成：POS Windows 真机与夜班灯光走查；8444 release 通道 WebApp 登录的证书问题（WK-23 遗留）；预发布官方入口的实点仍属另一环境。
 - 边界：未改业务逻辑、权限与数据；release 副本为部署物，已就地更新（AppHost、Shop.API、Web 静态文件与 schema 脚本）。
+
+## WK-20261207-29 · POS Windows 实机走查
+
+- 客户端：仓库 Debug 构建（`-p:EshopIdentityBase=http://localhost:5223` 指向本机身份服务，网关 `http://127.0.0.1:11632`），输出 `artifacts\bin\ClientApp\debug_net10.0-windows10.0.19041.0_win-x64`。
+- 登录：店主 `shjinfo` 由用户自行在客户端输入密码（未接触凭据），进入「经营 → 订单管理 → 门店 POS」。
+- 检查：POS 首页（店铺名、班次“营业中·班次 #1”、显示货币、四个分部选项卡）正常；加入“演示01 运动手表 ¥199.99”后小计/应收/收款同步、一屏主按钮仅“收款”一枚；班次与交接面板（当前班次、开班期初现金、查看班次 X/Z、关班交接与日结）正常；全视图收起顶栏、标签栏与侧栏，恢复视图图标（`FontImageSource` 动态资源）显示；选项卡选中态为主色底＋主按钮文字色，`ApplyPosTabColors` 生效；商品块/表格紧凑密度符合约定。
+- 未验证：夜班灯光下可读性（物理环境条件，需现场人工确认）；打印机、扫码枪、钱箱等 POS 硬件；Android POS 实机。
+- 边界：走查未做真实收款或入账结算，购物车中的演示商品未结算；未修改账号、权限或店铺数据。
+- 截图：`tmp/wk30-pos-main.png`、`wk30-pos-cart.png`、`wk30-pos-shift.png`、`wk30-pos-fullview.png`（会话临时产物，不入库）。
+- 结论：三样板页的 WebApp 工作台、凭证与 MAUI POS 均完成实点；仅剩夜班灯光与硬件两项物理/设备验收。
