@@ -1966,3 +1966,12 @@
   4. `PlatformOpeningRequiresAuthorityAndBalancesAndPreservesConfirmedRecord`：期望 204，实际 409。
 - 待办：功能测试的 Aspire 启动、Shop 系列夹具、四项失败定性（其中 Dapper 项优先）、`-Full` 退出码聚合（部分项目摘要为“已通过”却仍被记为失败）需复核。
 - 边界：未改业务代码（仅门禁脚本与解决方案清单），未触碰业务库；测试库容器可随时重建。
+
+## WK-20261208-01 · 架构与环境分层同业评审材料
+
+- 日期：2026-12-08
+- 需求：把项目构成、生产/开发/测试环境分析及改进建议整理为独立文档，供同业评审。
+- 实施：新增 `docs/reviews/WK-20261208-01-architecture-and-environment-review.md`；四张图归档到 `docs/reviews/WK-20261208-01/`。按评审意见修正五处事实：ContactDiscovery 为 Node 工程、预发布已独立 VM、WK-27 已完成 4 秒修复、webhook 支持但配置待核、备份已修复但 RPO≈24h。补充 P0：开发端点显式开关、SQL 字节保真、同机拆卷与禁 Resource Saver；Shared 拆为 Contracts／Presentation／Server；路线图映射既有工作编号并加快照标注。
+- 校验：图片与相对链接路径存在；文档 426 行；未改业务代码、未触碰生产库。本地探测仅使用 GET，现场登录阻塞未定根因，已按“观察”而非“结论”记录。
+- 提交：`（本次提交）`。
+- 剩余：收集同业评审意见并形成决议；P0 实施另立工作项，不在本项内改代码。
