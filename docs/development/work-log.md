@@ -2025,3 +2025,14 @@
 - 实施（提交 `4a06476a`）：①`.gitattributes` 增 `src/Shared/ShopSchema/*.sql -text`，钉住 97 个迁移脚本字节（改前后 `git diff` 零改动，`attr/-text` 生效）；②新增 `deploy/export-release.ps1`：git archive 按提交导出、逐文件 `git hash-object` 比对、目标已存在即拒绝（旧副本留作 N-1）、写 export-manifest.json。
 - 验证：脚本在受限会话因 RemoteSigned 签名限制无法直接运行（未绕过策略）；用等价原生命令演练——`git archive HEAD` 导出临时副本、tar 解包、97 个 SQL 逐文件哈希比对 **0 漂移**；演练副本与归档包已清理。
 - 剩余：生产副本下次发布改用导出脚本（常规管理员终端执行）；I 盘备份离机（P0 第 5 步）与维护窗口动作（第 4/6 步）按顺序继续。
+
+## WK-20261208-04 · 架构评审 P0 第 2/3 步：禁暂停尝试、readiness 与备份离机
+
+- 背景：P0 第 2 步（禁 Resource Saver＋复测登录）与第 3 步（readiness＋告警核实）；维护窗口随时。
+- 备份先行：重启前全量 `pg_dumpall` 508.4MB（27 库连接、结束标记齐全），复制 `I:\eShop-Backups\prod-all-20261208-024600.sql`，两端 SHA256 一致。
+- Resource Saver 禁用尝试（未成功，如实记录）：①settings-store.json 写 `ResourceSaver_Enabled` 与 `resourceSaver.enabled` 两种键均被后端判为 unknown settings，GUI 生效值仍 true；②`C:\ProgramData\DockerDesktop\admin-settings.json` 试验文件致引擎启动卡住（VM 后端 9 分钟未起），移除后启动立即恢复——该文件已移入回收站。**结论：此版本（4.95）无可靠 CLI/文件禁用路径，需 Docker Desktop 界面 Settings→Resources→Resource Saver 开关，待用户操作。** 被拒绝的设置键已从 settings-store.json 清除。
+- 登录链路复测：冷启动首请 6s，热路径 103–685ms；编排重启后登录页 352ms、discovery 105ms、公网网关 200。凌晨 00:10–01:10 的 10–60s 阻塞与引擎重启/容器退出时段吻合，Resource Saver 假设未获直接证据，保留为待验。
+- readiness（提交 `e0e51969`）：health-watch.ps1 增 db 就绪（自动识别 postgres 容器＋pg_isready）与登录页探测（200 且 ≤2 秒为 ok），任一降级即告警。部署副本已同步（哈希一致），计划任务实跑两轮 `local=200 cloud=200 db=ok login=ok`。
+- 告警核实：计划任务 XML 无 ESHOP_ALERT_WEBHOOK，外发通道仍未配置（P1 待办）；本机日志＋事件日志告警路径正常。
+- 编排交接教训：Docker 引擎重启后旧 AppHost 进程持陈旧会话不自动退出，需结束旧进程再 /run 任务；本轮两次重启均按此恢复，服务全链路复验通过。
+- 剩余：Resource Saver 界面开关（用户）；外部告警通道（P1）；第 4 步开发端点开关化＋切 Production、第 5 步备份定时离机、第 6 步同机拆卷按顺序继续。
