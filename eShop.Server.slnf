@@ -32,6 +32,7 @@
       "tests\\Basket.UnitTests\\Basket.UnitTests.csproj",
       "tests\\Catalog.FunctionalTests\\Catalog.FunctionalTests.csproj",
       "tests\\eShop.AppHost.UnitTests\\eShop.AppHost.UnitTests.csproj",
+      "tests\\Identity.UnitTests\\Identity.UnitTests.csproj",
       "tests\\Ordering.FunctionalTests\\Ordering.FunctionalTests.csproj",
       "tests\\Ordering.UnitTests\\Ordering.UnitTests.csproj",
       "tests\\PlatformAdmin.UnitTests\\PlatformAdmin.UnitTests.csproj",

@@ -1936,3 +1936,33 @@
 - 验证：`https://172.25.66.160:8444/user/login` 由 **500 → 302**，跟随重定向到 `https://172.25.66.160:8444/identity/Account/Login?...` 返回 **200**；`https://172.25.66.160/`（443）首页仍 200；容器内 `printenv SSL_CERT_FILE=/wk19-https/ca.crt`、`openssl verify` OK；重建后 5 分钟日志无证书相关错误。
 - 未做：未用 release 通道的测试账号走完整登录提交（无该通道账号密码），登录页与 PAR 跳转可达即原 500 故障消除；两套 lane 仍是 `ASPNETCORE_ENVIRONMENT: Development`（WK-23 另一项剩余）。
 - 边界：只改 release lane 的 compose 与容器重建，未改镜像、未动 443 通道与数据库数据。
+
+## WK-20261207-34 · 后端门禁 `-Full` 可运行化与首轮结果
+
+- 背景：WK-20261207-20 遗留“`-Full` 仍需测试库”。实测根因不止测试库。
+- 发现并修复：
+  1. **`dotnet test` 在本机不可用**：Microsoft.Testing.Platform 的测试宿主在 `dotnet test` 的命名管道握手处直接崩溃（`0xE0434352`）。`-Full` 改为直接运行各测试宿主（`dotnet run` 启动 exe），与既有的三个单测项目一致。
+  2. **测试库**：`ci-local.ps1` 增加 `-TestPostgres`（缺省读 `ESHOP_TEST_PLATFORM_CONNECTION`），把连接串分发给 `ESHOP_TEST_PLATFORM_CONNECTION`／`IDENTITY`／`SHOP`／`POS_IDENTITY`；只连隔离库，测试自身有 Inconclusive/Skip 守卫，不会碰业务库。
+  3. **功能测试项目是 Aspire AppHost**（`Sdk=Aspire.AppHost.Sdk`）：用 Release `--no-build` 运行会去找 Debug 产物而失败；`-Full` 改为交由 `dotnet run` 构建 Debug 再运行。
+  4. **测试临时目录权限**：原 `C:\Users\Administrator\AppData\Local\Temp\eShopTests` 的 ACL 已坏（`UnauthorizedAccessException`／`DirectoryNotFoundException`），改用每次清空重建的 `tmp\ci-test-temp`。
+  5. **覆盖率缺口**：`tests/Identity.UnitTests` 既不在 `eShop.slnx` 也不在 `eShop.Server.slnf`，从未进过门禁；已补入两处。
+- 测试库：独立容器 `pgtest-wk34`（`localhost:55432`，`fsync=off`、`synchronous_commit=off`、`full_page_writes=off`、`max_connections=200`）。
+- 首轮结果（每个项目直接跑宿主）：
+
+| 项目 | 结果 |
+| --- | --- |
+| PlatformAdmin.UnitTests | 315 项：309 通过、2 跳过、**4 失败**，11m18s |
+| WebApp.UnitTests | **191/191 通过**（临时目录修复后） |
+| Identity.UnitTests | 93 通过、4 跳过、0 失败 |
+| Basket.UnitTests | 8/8；PlatformGateway.UnitTests 3/3；Application.UnitTests 7/7；eShop.AppHost.UnitTests 11/11 |
+| Basket/Catalog/Ordering/Webhooks FunctionalTests | 未通过：Aspire 主机启动阶段即退出（`正在连接到应用主机…`），需单独排查 |
+| Shop.FunctionalTests | 2 通过、301 失败——需要浏览器/MockPay/店铺库夹具，当前环境未配 |
+| Shop.Backups.Tests | 18 失败——需要 `ESHOP_TEST_BACKUP_*` 与备份工具链 |
+
+- PlatformAdmin 的 4 项失败：
+  1. `BackupFailureDoesNotConfirmOrPersistFilesAndRetryCanUseTheOriginalConsent`：`Dapper NotSupportedException: The member Order of type eShop.Chat.OrderWitnessScope cannot be used as a parameter value`——**疑似真实代码缺陷**（把带枚举成员的对象当参数传给 Dapper）。
+  2. `ApprovalAndVisibilityGuardContactDataAndClicks`：`Cannot open log for source '.NET Runtime'`（测试进程无权写 Windows 事件日志）——环境问题。
+  3. `CommunityCaptainDatabaseScopeConsensusFilingExecutionAndRevocation`：抛“至少需要两位有效团长参与协商”。
+  4. `PlatformOpeningRequiresAuthorityAndBalancesAndPreservesConfirmedRecord`：期望 204，实际 409。
+- 待办：功能测试的 Aspire 启动、Shop 系列夹具、四项失败定性（其中 Dapper 项优先）、`-Full` 退出码聚合（部分项目摘要为“已通过”却仍被记为失败）需复核。
+- 边界：未改业务代码（仅门禁脚本与解决方案清单），未触碰业务库；测试库容器可随时重建。
