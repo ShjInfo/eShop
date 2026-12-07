@@ -1987,3 +1987,33 @@
 - 提交：`60b44d3e`（平台消费日历 24 文件）、`47ea5c84`（启动脚本证书回退）、`76d694ce`（S07 设计稿）。
 - 未提交保留项：根目录 `0`（3 字节疑似误产物）与 `artifacts-wk14/`（约 639MB 构建残留）——删除属破坏性操作，待用户单独确认；`artifacts/` 验收凭据按 .gitignore 保留本机不入库。
 - 剩余：PlatformAdmin 环境类失败与 WK-34 四项失败合并跟踪；P0 第 1 步起可开工，仍需用户定备份离机目的地与维护窗口。
+
+## WK-20261208-01 · F 盘迁 I、.codex 迁 F 并改联接
+
+- 日期：2026-12-08（次日凌晨）。用户要求：把 F 盘内容移到 I 盘，再把 `.codex` 移到 F 盘。
+- 状态：已完成并验证；未改任何代码、未动数据库内容。
+
+事实核查（决定是否需要停机）：
+
+1. F 盘只有 `sqlData` 一个目录：10 个文件、252.24 GB，全部是 2024 年的旧库文件——`wjzc_log.ldf` 217.79 GB、`wjzc.mdf` 33.87 GB，其余为 `36smBegin.bak`、`36smEmpty.bak` 等 8 项。
+2. 正在运行的 SQL Server（`MSSQLSERVER`）**没有一条文件在 F 盘**：`sys.master_files` 中 `physical_name LIKE 'F:%'` 计数为 0；现役 `wjzc` 库在 `D:\sqlData\zzz.mdf`，日志仅 257 MB。
+3. 两个主文件用独占方式打开均成功，确认未被任何进程占用。
+4. 结论：F 盘是可搬迁的死数据，**不需要停 SQL Server，也不需改数据库文件路径**。
+
+执行：
+
+1. `robocopy F:\sqlData I:\sqlData /E /MOVE /COPYALL /R:1 /W:1`：10 个文件、252.241 GB，失败 0，用时 45 分 28 秒，平均 99 MB/s；`/MOVE` 已删除源目录。日志 `I:\sqlData-move.log`。
+2. `robocopy D:\netmaui\eShop\.codex F:\eShop-codex /E /COPYALL /XJ /R:1 /W:1`：目录 97,122（跳过 7 个联接点）、文件 446,162、92.390 GB，失败 0，用时 1 小时 22 分。`/XJ` 排除 `coupon-v2\node_modules` 与 6 个 `p1-*/ledger-*` 联接，避免跟随链接重复复制。日志 `F:\codex-move.log`。
+3. 源目录删除：先逐个删除 7 个联接（`Directory.Delete(path,false)`，只删链接不递归），再 `Remove-Item -Recurse -Force` 整树，用时 21.5 分钟。
+4. `mklink /J D:\netmaui\eShop\.codex F:\eShop-codex`，原路径改为目录联接。
+
+验证：
+
+- 盘符：D 空闲 5.4 → **98.5 GB**；F 26.5 → **185.3 GB**（其中 `.codex` 占 92.39 GB）；I 1767.6 → **1515.3 GB**（接收 252.24 GB）。
+- 联接生效：经 `D:\netmaui\eShop\.codex` 可见 2,711 个顶层项；抽查文档引用的 `.codex\build`、`.codex\validation`、`.codex\builds` 均存在；能正常列出文件。
+- `git status` 前后均为 28 项，无 `.codex` 相关变化（该目录本就在 `.gitignore` 内）。
+
+剩余（本轮未做，留待确认）：
+
+- `artifacts\bin` + `obj` 约 12.7 GB、`tmp\s24-term` 14.5 GB、D 盘回收站 9.35 GB 仍可释放；`artifacts\acceptance`（13.84 GB）与 `.codex` 内的验收证据被文档大量引用，不建议删除。
+- `.codex` 现与 `artifacts` 同处 Disk1（7200 转），搬迁只解决容量、不提升构建速度；若要加速构建，应把 `artifacts` 放到 C 盘 NVMe。
