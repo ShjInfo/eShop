@@ -239,3 +239,50 @@ pilot02、pilot03 各加购 1 件
 
 release lane 的 `platformdb` 没有 community/district 表；不是配置漏填，而是 `prod-2026.12.06` 不包含当前 WK-10/WP3 的小区/留存代码。  
 所以 release lane 首页“平台小区未配置”无法仅靠环境变量修复；要测小区能力，必须把对应代码纳入新的 release。
+
+## WK-20261207-23 预发布登录 504 排查与修复
+
+**现象**：`https://172.25.66.160/` 首页正常，点登录后浏览器 60 秒转圈，nginx 返回 `504 Gateway Time-out`（`X-eShop-Environment: preprod`）。同一时刻 `https://172.25.66.160:8444/user/login` 立即 500。
+
+**来宾访问方式**（本轮核实）：Hyper-V 来宾 `eshop-preprod-wk19`，运维账号 `wk19ops`，**公钥登录**（私钥为本机 `G:\eShop-Preprod-WK19\operator`，公钥登记在 cloud-init `user-data` 的 `ssh_authorized_keys`）；`G:\eShop-Preprod-WK19\user-data` 另记有该账号与 `ssh_pwauth`/密码设定，`guest-ip.txt` 记来宾 IPv4。密码不是登录方式，本轮未使用。
+
+**根因**：`deploy/preprod/compose.yml` 让数据库与支付模拟器加入别的容器命名空间：
+
+```yaml
+postgres:
+  network_mode: service:web      # 只有回环数据库端点，租赁沙箱需要
+mockpay:
+  network_mode: service:platform
+```
+
+`web` 在 12-07 12:38 换镜像（`eshop-wk19-web:rc-wk22-20261207`）被重建，而 `postgres` 仍挂在上一个 `web` 容器的命名空间里。于是：
+
+1. `identity` 按 `Host=web` 连库，指到了新 web 容器，5432 没有监听 → 每次查询失败；
+2. 登录挑战的 PAR 请求因此拿不到响应，网页端 HttpClient 60 秒超时；
+3. nginx 默认 `proxy_read_timeout` 60 秒，把超时变成 504；
+4. 同一原因让 `platform` 也连不上库，首页出现 `mall/products`、`festivals/public` 连续 500。
+
+**处置**（在来宾执行，未改仓库代码，未改镜像）：
+
+```bash
+cd /home/wk19ops/deployment
+export PREPROD_IP=172.25.66.160
+export RELEASE=$(docker inspect -f '{{.Config.Image}}' eshop-wk19-preprod-web-1 | cut -d: -f2)
+export ATTACHMENT_CERT=$(docker exec eshop-wk19-preprod-web-1 printenv ServiceAgreementPreview__RentalSandbox__CertificateThumbprint)
+docker compose up -d --force-recreate postgres
+```
+
+`RELEASE`、`PREPROD_IP`、`ATTACHMENT_CERT` 不在 `.env` 里，直接 `docker compose up` 会因插值缺值报错，必须补上。
+
+**验收**：
+
+- `web` 容器内 `127.0.0.1:5432` 可连，`pg_isready` 接受连接；
+- `https://172.25.66.160/user/login` 由 504 变为 **302**（0.1 秒），跟到 `https://172.25.66.160/identity/Account/Login` 返回 200，标题「街商汇 \| 身份验证」；
+- `identity` 日志出现 `Showing login: User is not authenticated` 与 `PushedAuthorizationRequests` 查询成功；
+- 修复后 3 分钟内 `web` 日志中 platform 500 计数为 0（修复前连续出现）。
+
+**遗留**：
+
+1. `network_mode: service:web` 结构下，只要重建 `web`（换镜像、改环境）就会把 `postgres` 变成孤儿。建议后续把数据库改为独立网络 + 租赁沙箱单独实例，或在换 `web` 时固定执行 `docker compose up -d --force-recreate web postgres`（web 先、postgres 后）。
+2. **8444 release lane 仍不可登录**：其 `server.crt` 是 `ca.crt` 签发的叶证书（`CA:FALSE`），而 `web` 的 `SSL_CERT_FILE=/wk19-https/server.crt` 指到叶证书，容器构建信任链失败报 `PartialChain`，登录直接 500。修法是把 `/home/wk19ops/release-staging/tls/ca.crt` 挂进 web 并把 `SSL_CERT_FILE` 指向它；重建 web 时需按上面的顺序一并重建 postgres。443 lane 的 `server.crt` 自带 `CA:TRUE`，所以那条没有这个问题。
+3. 两套 lane 都是 `ASPNETCORE_ENVIRONMENT: Development`，出错时把完整堆栈和服务器路径返回浏览器；对外演示前应收成 Production。

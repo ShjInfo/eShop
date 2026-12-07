@@ -1811,3 +1811,30 @@
 - 未完成验收：浏览器实点与前后截图对照、POS Windows 实机与夜班灯光走查、Android 目标构建复核均未做；编译与单元测试通过不记为全部业务验收。实施记录见 [ui-theme-sample-pages-wk22.md](../design/ui-theme-sample-pages-wk22.md)。
 - 边界：工作区 WK-20261206-10/11 等未提交改动未触碰；本次提交仅含样板页相关文件与文档。
 - 验收推进（同日，用户询问三项验收能否进行）：① Android 目标构建复核**已完成**——`dotnet build src\ClientApp\ClientApp.csproj -f net10.0-android -c Debug -p:MapProvider=Google` 0 错误、3 条既有 XA4301 原生库重复警告，全量约 6 分钟，POS 移动端分部改动双目标编译均通过。② 浏览器实点前置核实：5045 端口由 Aspire run-controller（dcp.exe，PID 33132）监听但 HTTP 首页与静态 css 请求均超时；正在运行的 WebApp.exe（PID 54080）来自 `D:\eShop-Releases\prod-2026.12.06` 发布目录，不含本次改动，不能用于验收；需另起开发实例（不动生产进程）并经浏览器登录经营账号。③ POS 真机走查需启动含本次改动的 Windows 客户端实例；夜班灯光为物理环境条件，只能实机人工确认，走查不做真实收款/入账。
+## WK-20261207-23 · 预发布登录 504 排查与修复
+
+- 日期：2026-12-07。预发布 VM `172.25.66.160`（Hyper-V `eShop-Preprod-WK19`）。
+- 用户反馈：浏览器打开该地址并登录时报错。
+- 状态：443 入口已修复并验证；8444 release lane 的证书问题留作剩余事项。
+
+复现与定位：
+
+1. 本机复现：`https://172.25.66.160/` 首页 200，`/user/login` 挂满 60 秒返回 nginx 504；`https://172.25.66.160:8444/user/login` 立即 500（`PartialChain`）；`/identity/.well-known/openid-configuration` 与 `/gateway/health` 均为 200，说明身份与网关本身可用。
+2. 来宾访问：`G:\eShop-Preprod-WK19\operator`（公钥 `operator.pub`，用户在 cloud-init `user-data` 里登记）以 `wk19ops` 登录成功；`user-data` 另记账号与 `ssh_pwauth` 设定，实际用的是公钥，未用密码。
+3. 容器侧：`web` 日志显示 `PushAuthorizationRequest` 抛 `TaskCanceledException`（HttpClient 60 秒超时）；`identity` 日志连续 `NpgsqlException` 与 `PostgresLog write deferred`。
+4. 结构原因：`postgres` 用 `network_mode: service:web`，`web` 于 12-07 12:38 换成 `rc-wk22-20261207` 重建，`postgres` 仍挂在旧 `web` 的命名空间；`identity` 的 `Host=web` 因此指向没有 5432 的新 web 容器。
+5. 同一原因导致 `platform` 连不上库，`web` 后台出现 `mall/products`、`festivals/public` 连续 500。
+
+处置与验证：
+
+- 在来宾 `docker compose up -d --force-recreate postgres`（补 `PREPROD_IP`、`RELEASE`、`ATTACHMENT_CERT` 三个不在 `.env` 的插值变量）。
+- 验证：`web` 内 `127.0.0.1:5432` 可连、`pg_isready` 正常；`/user/login` 由 504 变 302，跟到身份登录页 200（「街商汇 | 身份验证」）；`identity` 日志出现 `Showing login` 与 `PushedAuthorizationRequests` 查询；修复后 3 分钟内 platform 500 计数为 0。
+- 未改仓库代码、未改镜像、未动数据库数据；`postgres` 数据在卷 `postgres` 上，重建只换命名空间。
+
+剩余：
+
+- 8444 release lane：`server.crt` 是 `CA:FALSE` 叶证书，`SSL_CERT_FILE` 指到叶证书导致 `PartialChain`；需挂 `ca.crt` 并改指，重建 web 时按 web→postgres 顺序。
+- 两套 lane 仍是 `ASPNETCORE_ENVIRONMENT: Development`，对外演示前应收成 Production。
+- `network_mode: service:web` 的结构性隐患建议在下一轮环境改造中解除（数据库独立网络，租赁沙箱单独实例）。
+
+详见 [staging-capabilities.md](staging-capabilities.md#wk-20261207-23-预发布登录-504-排查与修复)。
