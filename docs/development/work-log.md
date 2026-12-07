@@ -1978,3 +1978,12 @@
 - 1.2 专题补充（2026-12-08，用户授权）：新增第 9 节“业务逻辑写入数据库的评估”，核对 31 个函数名/31 个触发器、0 个 `CREATE PROCEDURE`、0 个 `SECURITY DEFINER`；给出全量下沉代价表、适合/不适合边界、7 条治理清单与 POS 入账试点。风险登记新增 R11，评审问题新增第 11 条，证据索引补库存函数、平台手续费函数、积分调用、迁移器版本 4 行；原第 9/10 节顺延为 10/11；版本 1.2。核实：`0002_Inventory.sql`、`PlatformFeeAccounting.Schema.sql`、`ShopPos.cs:138`、`ShopSchemaMigrator.cs:16`、97 个 schema 脚本。文档级修订，无代码变更；提交 `3207dd62`。
 - 1.3 复核修订（2026-12-08，用户授权）：对 1.2 数据层专题逐项对照源码复核——31 函数名/31 触发器/0 过程/0 SECURITY DEFINER、97 脚本、LatestVersion=101、ShopPos.cs:138、ShopInventory.cs:155、post_groupbuy_fees:176 均属实。修正三处：①9.1 凭证守卫证据归属错误，`voucher_guard`/`voucher_check_balance` 实在店铺库 `0014_Vouchers.sql`，平台守卫在 `PlatformResponsibilityCenters.Schema.sql` 与 `PlatformFeeAccounting.Schema.sql`，拆为两行并作为 9.2 跨库论据例证；②P1-2 证据列“仅 Web.slnf”对齐 5.2 双工作流口径；③问题 11“31 个函数/触发器”改为 31 函数＋31 触发器。补强：9.5 试点不得改变用户 2026-11-24 确认的逐笔入账语义（同事务提交、交班仅汇总）。证据索引补 2 行。文档级修订，无代码变更；提交 `ab346330`（评审材料 1.3 与两份登记）。
 - 剩余：收集同业评审意见并形成决议；P0 实施另立工作项，不在本项内改代码。
+
+## WK-20261208-02 · 架构评审 P0 第 0 步：在途修改检查与分主题提交
+
+- 背景：架构评审（WK-20261208-01）P0 开工前，工作区有 20 项修改、8 项未跟踪，压着 `start-platform.ps1`、`Directory.Build.targets`、`ShopSchemaMigrator.cs` 三个 P0 关键文件。用户授权先做第 0 步收尾。
+- 检查：逐项核对差异，无冲突标记、无新增凭据；确认三个主题——①平台消费日历（WK-20261206-10，含 0101 迁移、模拟来源标识、三端只读入口与测试）；②生产启动脚本服务账户证书回退（归 WK-20261206-16）；③S07 远程视频咨询外链设计稿（待评审、未实施、无工作编号）。
+- 验证：`eShop.Server.slnf` Release 构建 0 错误；WebApp.UnitTests 191/191；平台消费定向 2/2 通过（隔离库 `pgtest-wk34`）。PlatformAdmin 全量 315 项：290 通过、23 失败、2 跳过；失败逐项定性为环境权限（`D:\eShop-Data\hosted-shop-storage` 拒绝访问、Windows 事件日志无写权限）、测试库冷启动超时与临时库并发删除冲突，以及 WK-34 已登记的 Dapper 枚举、团长协商、期初 409 等既有问题，均与本次在途修改无关，未为通过测试放宽业务规则。
+- 提交：`60b44d3e`（平台消费日历 24 文件）、`47ea5c84`（启动脚本证书回退）、`76d694ce`（S07 设计稿）。
+- 未提交保留项：根目录 `0`（3 字节疑似误产物）与 `artifacts-wk14/`（约 639MB 构建残留）——删除属破坏性操作，待用户单独确认；`artifacts/` 验收凭据按 .gitignore 保留本机不入库。
+- 剩余：PlatformAdmin 环境类失败与 WK-34 四项失败合并跟踪；P0 第 1 步起可开工，仍需用户定备份离机目的地与维护窗口。
