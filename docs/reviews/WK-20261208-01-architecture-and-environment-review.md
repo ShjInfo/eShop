@@ -96,7 +96,7 @@
 | 前端 | WebApp（284）、WebAppComponents、ClientApp（671）、HybridApp、Amap.Maui | MAUI 端文件数最多 |
 | 自托管 | ShopHost.Agent/Runtime、Shop.Backups | 与 PlatformAdmin 交叉链接 |
 
-工程总数 43 个：源码 28 个、测试 15 个。服务端门禁 `eShop.Server.slnf` 覆盖 39 个；上游 `eShop.Web.slnf` 仍是 26 个样例工程的范围。
+解决方案内工程 43 个：源码 28 个、测试 15 个（不含未入解决方案的 `Identity.AdminReset` 与 `Shop.RepairBrowserHost`）。服务端门禁 `eShop.Server.slnf` 覆盖 39 个；上游 `eShop.Web.slnf` 仍是 26 个样例工程的范围。
 
 ### 3.2 工程图谱
 
@@ -207,7 +207,7 @@
 
 ### 5.1 测试资产
 
-15 个测试工程，静态计数约 1,653 个测试方法；按用例展开，客户端 881 例、PlatformAdmin 315 例、WebApp 191 例。
+15 个测试工程，静态计数约 1,650 个测试方法；按用例展开，客户端 881 例、PlatformAdmin 315 例、WebApp 191 例。
 
 | 类型 | 工程 | 主要特征 |
 | --- | --- | --- |
@@ -386,7 +386,7 @@
 | 条件注入 | `Directory.Build.targets` 11–30 行 | 向 3 个宿主注入 Shop.API 文件 |
 | PR 门禁范围 | `.github/workflows/pr-validation.yml` 27–29 行 | 只 build/test `eShop.Web.slnf` |
 | 本地门禁 | `deploy/ci-local.ps1` 19–29、48–66 行 | 默认 3 个工程，`-Full` 14 个 |
-| 备份策略 | `deploy/backup-production.ps1` 1–5 行 | 每日、保留 7 天、E 盘 |
+| 备份策略 | `deploy/backup-production.ps1` 1–5 行；计划任务 `eShop-DB-Backup` | 保留 7 天、E 盘；每日 03:00 |
 | 健康巡检 | `deploy/health-watch.ps1` | `/health`、事件日志、可选 webhook |
 | 预发布环境 | `deploy/preprod/compose.yml` 22 行 | 两 lane 均 Development |
 | 发布副本事故 | `docs/development/work-status.md` WK-20261207-28 | CRLF 导致迁移校验失败 |
