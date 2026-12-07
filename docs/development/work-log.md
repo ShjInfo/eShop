@@ -1850,3 +1850,14 @@
 - 未完成：真实页面实点与改造前后截图、POS 真机夜班走查、POS 动态资源在 `Border.Stroke`／`FontImageSource.Color` 的运行时解析确认。
 - 提交 `914260bd`（9 文件：评审表、样板页记录、38 号清单标注、工作日志、状态表、Colors.xaml、App.razor、app.css、workspace.css）。
 - 边界：未改业务逻辑、字号与状态色语义；未重指晨光 LAYER 2；工作区 WK-20261206-10/11 改动未触碰、未混提。
+
+## WK-20261207-25 · 主题阶段 0 待办收尾：待办朱砂、POS 动态资源验证与口径补记
+
+- 主仓 `D:\netmaui\eShop`。接 WK-20261207-24 的剩余待办继续实施：待办朱砂、POS 动态资源运行时确认、素纸 tint 与网页圆角口径。
+- 待办朱砂：新增 `.workspace-todo`（左侧 `--price-accent` 竖线＋`--price-accent-tint` 底，文字保持正文色），工作台「财务期初」待办清单加该类；`Operations.razor` 只加类名，不动业务。warning 语义仍归待核对／需注意，不与待办混用。定点核对确认此前 `.workspace-pending` 在 WebApp 内已无引用，属死样式，未复用。
+- POS 动态资源：新增 `tests/ClientApp.UnitTests/Views/PosThemeResourceTests.cs` 4 项，在 MAUI 测试宿主按生产顺序（先 `SetDynamicResource` 后挂页面）验证：POS 引用的键全部存在于 `Colors.xaml`；`Border.Stroke`（Brush 属性）接受 Color 资源并转为 Brush（`#E3DCCE`）；按钮 `BackgroundColor`／`TextColor` 解析为 `#14532D`／`#FFFFFF`；`FontImageSource.Color` 作为 `Button.ImageSource` 时解析为 `#5B6B60`。四项全过，此前两处运行时转换风险排除。
+- 口径补记：评审表第二节新增两条——网页 `--radius-sm` 现 8px 与本表 6px 不一致，阶段 1 统一前需单独评审；素纸 6 个 tint 均等于 surface，阶段 3 须改用描边或文字加深，POS 选项卡选中态属待改项。评审表 5.1 改为「待办朱砂已接」，未接项只剩真实页面实点与 POS 真机。
+- 验证：`dotnet build src\WebApp\WebApp.csproj` 0 警告 0 错误（含本轮 Razor 改动）；ClientApp 单测 **881/881**（新增 4 项；首轮 11 项因 `E:\Temp` 无写权限失败，改用可写临时目录后全部通过，属环境限制）；WebApp 单测 **191/191**；无头 Chrome 重拍晨光／夜航样张，待办块朱砂竖线＋浅底清晰，夜航为深红底＋浅朱砂竖线。
+- 缓存参数：workspace.css v9→v10（本轮又改样式）。
+- 未完成：真实页面实点与改造前后截图、POS Windows 真机夜班走查（物理灯光需现场确认）。
+- 边界：未改业务逻辑、字号、状态色语义与数据口径；未重指晨光 LAYER 2；工作区 WK-20261206-10/11 等未提交改动未触碰、未混提。

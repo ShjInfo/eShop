@@ -38,7 +38,7 @@
                     </details>
                     }else{
                         @OpeningSummary()
-                        <ul>@foreach(var pending in opening.Pending){<li>@pending</li>}</ul>
+                        <ul class="workspace-todo">@foreach(var pending in opening.Pending){<li>@pending</li>}</ul>
                     }
                     <div class="operation-actions">
                         @if(shop.Role=="Owner"){

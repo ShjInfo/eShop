@@ -90,6 +90,9 @@ body:has(.operations-workspace) { background: var(--canvas); }
 .workspace-tag { display: inline-flex; color: var(--success); background: var(--success-tint); font-size: .75rem; font-weight: 400; border-radius: .3rem; padding: .15rem .5rem; }
 .workspace-summary { padding: 1rem; border: 1px solid var(--line-strong); border-radius: .5rem; background: var(--surface-2); margin: 1rem 0; }
 .workspace-alert { padding: .75rem 1rem; background: var(--warning-tint); color: var(--warning); border: 1px solid var(--warning); border-radius: .5rem; }
+/* 待办用朱砂标记（WK-20261207-24：朱砂＝价格/待办；warning 仍留给待核对、需注意）。 */
+.workspace-todo { margin: .6rem 0; padding: .45rem .85rem; border-left: 3px solid var(--price-accent); background: var(--price-accent-tint); border-radius: 0 .35rem .35rem 0; }
+.workspace-todo li { padding: .15rem 0; }
 .workspace-shop-card { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .workspace-shop-card.is-selected { border-color: var(--primary); background: var(--surface-3); }
 .workspace-shop-card h2 { overflow-wrap: anywhere; }

@@ -72,9 +72,23 @@ POS 各分部 `Color.FromArgb`／`SetAppThemeColor` 已清零（Grep 复核）�
 | canvas 未落地 | `--canvas` 全站只用在一处视频背景，页面底仍是 `--color-surface` 白色，三级表面不成立 | `workspace.css` 增加 `body:has(.operations-workspace) { background: var(--canvas) }`，只命中经营壳 |
 | 夜航 muted-2 不达标 | `#8A988F` 在 surface-3（选中行）仅 4.07:1 | 改 `#94A09A`，surface／surface-2／surface-3 为 6.06／5.38／4.53 |
 | danger-hover 无定稿值 | 实施自选 `#8C1D18`／`#F6BDB7` | 补入定稿表并补素纸值 `#6E1712`（9.11／10.07／11.70） |
+| 待办无朱砂 | `--price-accent` 全站零引用，工作台待办用灰色，评审 §5 的「待办朱砂」验收点无从体现 | 工作台财务期初待办清单改用 `.workspace-todo`（朱砂竖线＋朱砂浅底，文字仍用正文色）；`Operations.razor` 相应加类名；warning 继续只管待核对／需注意 |
 
-**样式级核验（24 号）**：用无头 Chrome 加载真实 `app.css`＋`workspace.css`＋`voucher-entry.css`＋`operations.css`＋`operations-navigation.css`，渲染工作台与凭证的综合样张，晨光／夜航各一张。结果：晨光为暖纸底＋白卡＋选中行浅绿；夜航为深底＋深卡＋浅字、主按钮浅绿底深字，页头与页面底同步转深，不再出现白底深卡。核验页 `tmp/wk24-theme-preview.html`、截图 `tmp/wk24-dawn.png`／`tmp/wk24-night.png` 均为会话临时产物，不入库。
+**样式级核验（24 号）**：用无头 Chrome 加载真实 `app.css`＋`workspace.css`＋`voucher-entry.css`＋`operations.css`＋`operations-navigation.css`，渲染工作台与凭证的综合样张，晨光／夜航各一张。结果：晨光为暖纸底＋白卡＋选中行浅绿；夜航为深底＋深卡＋浅字、主按钮浅绿底深字，页头与页面底同步转深，不再出现白底深卡。25 号补待办朱砂后重拍：待办块呈朱砂竖线＋浅底，夜航下为深红底＋浅朱砂竖线，文字清晰。核验页 `tmp/wk24-theme-preview.html`、截图 `tmp/wk24-dawn.png`／`tmp/wk24-night.png` 均为会话临时产物，不入库。
 
-**仍未做的**：真实页面（Aspire 开发实例或含改动的发布版）实点与改造前后截图对照、POS Windows 真机与夜班灯光走查、POS 动态资源在 `Border.Stroke`（Brush）与 `FontImageSource.Color` 上的运行时解析确认。
+**POS 动态资源核验（25 号）**：新增 `tests/ClientApp.UnitTests/Views/PosThemeResourceTests.cs`，在 MAUI 测试宿主里按生产调用顺序（先 `SetDynamicResource`、后挂页面）验证：
+
+| 测试 | 结果 |
+| --- | --- |
+| POS 五分部引用的资源键全部存在于 `Colors.xaml` | 通过（无缺失键） |
+| `Border.Stroke`（Brush 属性）接受 Color 资源并转为 Brush | 通过，描边为 `#E3DCCE` |
+| 按钮 `BackgroundColor`／`TextColor` 由资源解析 | 通过，`#14532D`／`#FFFFFF` |
+| `FontImageSource.Color` 作为 `Button.ImageSource` 时解析 | 通过，`#5B6B60` |
+
+即此前担心的两处运行时转换（Color→Brush、非视觉对象动态资源）在 MAUI 宿主上均成立，POS 描边与全视图图标不会丢色。真机渲染观感仍需实机确认。
+
+**测试与编译（25 号）**：`dotnet build src\WebApp\WebApp.csproj` 0 警告 0 错误（含本轮 Razor 改动）；ClientApp 单测 **881/881**（新增 4 项；另 11 项因 `E:\Temp` 无写权限失败，改用可写临时目录后全部通过）；WebApp 单测 **191/191**。
+
+**仍未做的**：真实页面（Aspire 开发实例或含改动的发布版）实点与改造前后截图对照、POS Windows 真机与夜班灯光走查。素纸 tint 需改描边、网页圆角 8→6 两项已记录为阶段 3／阶段 1 待办（见评审表第二节补充口径）。
 
 **边界**：仍不改字号、业务逻辑与状态色语义；顾客商城不重指 LAYER 2；工作区 WK-20261206-10/11 改动未触碰。
