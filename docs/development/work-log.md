@@ -2017,3 +2017,11 @@
 
 - `artifacts\bin` + `obj` 约 12.7 GB、`tmp\s24-term` 14.5 GB、D 盘回收站 9.35 GB 仍可释放；`artifacts\acceptance`（13.84 GB）与 `.codex` 内的验收证据被文档大量引用，不建议删除。
 - `.codex` 现与 `artifacts` 同处 Disk1（7200 转），搬迁只解决容量、不提升构建速度；若要加速构建，应把 `artifacts` 放到 C 盘 NVMe。
+
+## WK-20261208-03 · 架构评审 P0 第 1 步：SQL 字节保真与发布导出
+
+- 背景：WK-20261208-01 P0 顺序第 1 步；用户已确认残留可清、备份离机放 I 盘、维护窗口随时（生产未开工）。
+- 残留清理（用户单独确认）：根目录 `0`（3 字节）与 `artifacts-wk14/`（约 639MB）已移入回收站；预检确认无重解析点。工作区随后干净。
+- 实施（提交 `4a06476a`）：①`.gitattributes` 增 `src/Shared/ShopSchema/*.sql -text`，钉住 97 个迁移脚本字节（改前后 `git diff` 零改动，`attr/-text` 生效）；②新增 `deploy/export-release.ps1`：git archive 按提交导出、逐文件 `git hash-object` 比对、目标已存在即拒绝（旧副本留作 N-1）、写 export-manifest.json。
+- 验证：脚本在受限会话因 RemoteSigned 签名限制无法直接运行（未绕过策略）；用等价原生命令演练——`git archive HEAD` 导出临时副本、tar 解包、97 个 SQL 逐文件哈希比对 **0 漂移**；演练副本与归档包已清理。
+- 剩余：生产副本下次发布改用导出脚本（常规管理员终端执行）；I 盘备份离机（P0 第 5 步）与维护窗口动作（第 4/6 步）按顺序继续。
