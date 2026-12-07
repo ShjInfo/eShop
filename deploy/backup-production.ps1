@@ -1,5 +1,5 @@
-param(
-    [string]$Container = 'postgres-81660f69',
+﻿param(
+    [string]$Container = '',
     [string]$BackupRoot = 'E:\eShop-Data\backups',
     [int]$KeepDays = 7
 )
@@ -8,6 +8,15 @@ $ErrorActionPreference = 'Stop'
 $docker = 'C:\Program Files\Docker\Docker\resources\bin\docker.exe'
 if (-not (Test-Path -LiteralPath $docker)) {
     $docker = (Get-Command docker -ErrorAction Stop).Source
+}
+
+# Aspire 每次运行会给容器换随机后缀，默认按镜像自动找当前实例，找不到再报错。
+if ([string]::IsNullOrWhiteSpace($Container)) {
+    $Container = @(& $docker ps --filter 'ancestor=ankane/pgvector:latest' --format '{{.Names}}' |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1)[0]
+    if ([string]::IsNullOrWhiteSpace($Container)) {
+        throw '未找到运行中的 Postgres 容器（ankane/pgvector），请用 -Container 指定。'
+    }
 }
 
 New-Item -ItemType Directory -Force -Path $BackupRoot | Out-Null

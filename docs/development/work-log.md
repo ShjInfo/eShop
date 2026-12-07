@@ -1907,3 +1907,14 @@
 - 边界：走查未做真实收款或入账结算，购物车中的演示商品未结算；未修改账号、权限或店铺数据。
 - 截图：`tmp/wk30-pos-main.png`、`wk30-pos-cart.png`、`wk30-pos-shift.png`、`wk30-pos-fullview.png`（会话临时产物，不入库）。
 - 结论：三样板页的 WebApp 工作台、凭证与 MAUI POS 均完成实点；仅剩夜班灯光与硬件两项物理/设备验收。
+
+## WK-20261207-31 · 备份脚本部署修复与还原演练
+
+- 发现：定时任务 `eShop-DB-Backup` 执行的是 `D:\eShop-Data\ops\backup-production.ps1` 部署副本；WK-26 的修复只改了仓库，部署副本仍是旧的 `pg_dumpall | >` 写法，每日仍在产出 UTF-16 不可还原备份。另：新脚本含中文注释且无 BOM，PowerShell 5.1 按 ANSI 解析会直接语法报错。
+- 修复：脚本增加容器自动识别（按 `ankane/pgvector:latest` 找当前实例，`-Container` 可覆盖）；按项目 `start-platform.ps1` 的惯例存为 UTF-8 **带 BOM**；同步部署到 `D:\eShop-Data\ops\backup-production.ps1`。
+- 演练：手动执行新脚本产出 `prod-all-20261207-204515.sql`（505.6 MB，UTF-8，结尾有 `PostgreSQL database cluster dump complete`）。用独立容器 `pgdrill-wk31`（全新卷、备份目录只读挂载）执行 `psql -q -f` 还原：**25 个库、仅 1 条良性错误**（`role "postgres" already exists`）。
+- 数据核对（线上 vs 演练）：identity 账号 31/31；平台商铺 2/2，中文名一致（山海经信息、详情加购本机验收店 20261119045645）；店铺 1 订单 4/4、商品 14/14。
+- 清理：删除演练容器与卷；删除事故期间生成的两份派生文件（`prod-all-20261207-030008.utf8.sql`、`.lf.sql`）。
+- 备份清单现状：20:45 新备份可用；12-06 22:59 与 23:13 为旧的可还原备份；`20261207-030008`、`20261206-231923`、`20261206-231516` 三份是 UTF-16 损坏备份，不可还原，建议改名标记或删除（未擅自删除）。
+- 未完成：下一次 03:00 定时任务的实际产出抽验；三份损坏备份的归档处置。
+- 边界：未改数据库数据；演练使用全新隔离卷，未触碰线上库。
