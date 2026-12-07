@@ -1918,3 +1918,12 @@
 - 备份清单现状：清理后仅保留 3 份可还原备份——`prod-all-20261206-225802.sql`（503.7 MB）、`prod-all-20261206-231323.sql`（503.8 MB）、`prod-all-20261207-204515.sql`（505.6 MB，本次演练验证）。用户确认后已删除 3 份 UTF-16 损坏备份（`20261207-030008`、`20261206-231923`、`20261206-231516`，合计约 3 GB）及 1 份 0 字节的空文件（`20261206-225759`）。
 - 未完成：下一次 03:00 定时任务的实际产出抽验；三份损坏备份的归档处置。
 - 边界：未改数据库数据；演练使用全新隔离卷，未触碰线上库。
+
+## WK-20261207-32 · frpc 开机自启与遗留计划任务清理
+
+- 背景：frpc 任务原是**登录触发**，机器重启后无人登录则公网隧道不通（WK-20261206-13 遗留）。
+- 脚本：`deploy/frpc-loop.cmd` 的重试等待由 `timeout /t 5 /nobreak` 改为 `ping -n 6 127.0.0.1 >nul`——计划任务在 session 0 无控制台时 `timeout` 会立即报错退出，等于热循环狂拉 frpc；同时保留 `ESHOP_FRP_DIR` 默认值 `E:\deepSeekTemp\deploy`（SYSTEM/S4U 环境没有该用户变量）。
+- 任务：`eShopFrpc` 重注册为**开机触发**、`S4U`（Administrator、最高权限）、`StartWhenAvailable`、无运行时限、`IgnoreNew`；改造前的任务 XML 备份在 `tmp/eShopFrpc-before.xml`。
+- 验证：停任务并杀掉 frpc 后重新启动——frpc 恢复，本地 `http://127.0.0.1:8080/gateway/health` 200、公网 `https://1.94.227.232/gateway/health`（`Host: jieshanghui.cn`）200；再直接杀掉 frpc 进程，9 秒内由循环自动拉回（新 PID），证明无控制台路径可用。真实“开机即起”仍需一次整机重启确认，与 WK-20261206-13 的整机重启复验合并跟踪。
+- 清理：删除 16 个无触发器、11-15/16 遗留的一次性 `Codex-eShop-*` 计划任务；平台相关计划任务只剩 6 个（`eShop-AppHost-Startup`、`eShopFrpc`、`eShop-DB-Backup`、`eShop-Health-Watch`、`Clean-eShop-Artifacts`、已禁用的旧 `eShop-AppHost`）。
+- 边界：未改 frpc 配置与令牌，未重启机器。
