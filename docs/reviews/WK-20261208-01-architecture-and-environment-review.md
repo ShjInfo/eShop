@@ -1,7 +1,7 @@
 # 街商汇（eShop）架构与环境分层评审材料
 
 > 文档编号：WK-20261208-01  
-> 版本：1.0（同业评审稿）  
+> 版本：1.1（同业评审稿，含首轮评审意见修订）  
 > 快照：2026-12-08 01:15（北京时间）· HEAD `30c2064e` · 工作区 20 项修改 / 9 项未跟踪  
 > 评审对象：`D:\netmaui\eShop`，Windows 单机试水部署（5–15 人规模）  
 > 材料性质：只读分析，不含业务代码变更；文中路径均相对仓库根目录  
@@ -73,7 +73,7 @@
 | P0 | 生产是单机 + Docker Desktop，开发与生产共用同一 Postgres 卷和端口 | 生产 release 未设 `Postgres:DataVolume`，默认卷 `eshop-postgres-data`；Docker 需管理员登录启动 |
 | P0 | 发布不是不可变产物，无自动回滚，版本清单已失真 | 每次启动先 `dotnet build`；`/version.json` 记录 `D916…`，实际 AppHost DLL 为 `55F3…`，且只覆盖编排器 |
 | P1 | 43 个工程被文件链接拼成一个编译期单体 | `PlatformAdmin.API` 链接 Shop.API 60+ 个实现文件；`Directory.Build.targets` 再注入 3 个宿主；`src/Shared` 64 个 `.cs` 无 csproj |
-| P1 | 测试资产多，但 PR 门禁只覆盖上游样例，核心业务靠人工 | PR 只跑 `eShop.Web.slnf`；PlatformAdmin、Shop、Identity、PlatformGateway 等测试不参与；`-Full` 仍有 4 项失败 |
+| P1 | 测试资产多，但 PR 门禁不覆盖核心服务端，核心业务靠人工 | PR 双工作流只覆盖上游样例（Web.slnf）与客户端（MAUI）；PlatformAdmin、Shop、Identity、PlatformGateway 等服务端测试不参与；`-Full` 仍有 4 项失败 |
 
 ### 2.3 建议的三项优先动作
 
@@ -140,7 +140,8 @@
 - `tests/Shop.RepairBrowserHost` 是宿主工程却放在 `tests/`；
 - `src/ContactDiscovery.Runtime` 是未归位的 Node 工程；
 - 根目录有 `0`、`artifacts-wk14/` 等未跟踪残留，以及 `卡券结算模型_v1..v8.xlsx`、多版 PDF/DOCX 等办公文件；
-- `docs/deployment` 下约 481 张验收图入库，`.git` 已约 457MB。
+- `docs/deployment` 下约 481 张验收图入库，`.git` 已约 457MB；
+- `tmp/` 下评审截图用的浏览器配置目录（如 `tmp/arch-review/edge-profile`）含 `Login Data` 等凭据数据库，属敏感残留：清理须用户单独确认，不得随普通临时文件一并删除（图 4「清敏感临时目录」一格以此为准）。
 
 这些不影响运行，但会降低评审、检索与新成员上手效率，也会让“当前事实”被旧文档淹没（例如 `docs/deployment/status.md` 仍写 HTTP-01 续期，而部署手册已改 DNS-01）。
 
@@ -203,11 +204,13 @@
 
 更关键的是探针覆盖面：`/health` 只证明进程活着。2026-12-08 00:10–01:10 的现场观察中，`/health` 200、未知路由 404 只用 0.5 秒，而 `/Account/Login` 与 OIDC discovery 多次 10–60 秒无响应。按现有巡检标准，这段时间系统是“健康”的，但登录链路实际不可用。
 
+该模式（不碰库的路径快、碰库的路径挂起）与 Resource Saver 暂停容器导致 SQL 挂起的已知现象（图 1）高度吻合，应作为 P0-2 的首查假设：先对生产容器禁用 Resource Saver 再复测登录链路，与 P0-5 联动执行；readiness 查 DB 作为兜底防线，避免两条动作各查各的。
+
 ## 5 测试与质量门禁
 
 ### 5.1 测试资产
 
-15 个测试工程，静态计数约 1,650 个测试方法；按用例展开，客户端 881 例、PlatformAdmin 315 例、WebApp 191 例。
+15 个测试工程，静态计数约 1,650 个测试方法（下表括号内均为方法数）；按用例展开后客户端 881 例、PlatformAdmin 315 例、WebApp 191 例。方法数与用例数口径不同，不可直接对比。
 
 | 类型 | 工程 | 主要特征 |
 | --- | --- | --- |
@@ -218,7 +221,7 @@
 
 ### 5.2 门禁覆盖
 
-- GitHub PR 只构建并测试 `eShop.Web.slnf`，仍是上游样例范围；PlatformAdmin、PlatformGateway、ShopAdmin、ShopHost.* 不在其引用链，Identity、PlatformAdmin、PlatformGateway、Shop.Backups、Shop.Functional 等测试不参与 PR。
+- GitHub PR 有两条工作流：`pr-validation.yml` 只构建并测试 `eShop.Web.slnf`（上游样例范围）；`pr-validation-maui.yml` 在改动触及 `src/ClientApp/**` 时构建客户端并跑 ClientApp.UnitTests——客户端是门禁唯一覆盖到的最大工程。PlatformAdmin、PlatformGateway、ShopAdmin、ShopHost.* 不在 Web.slnf 引用链，Identity、PlatformAdmin、PlatformGateway、Shop.Backups、Shop.Functional 等核心服务端测试两条工作流都不参与 PR。
 - 真正的门禁是本机 `deploy/ci-local.ps1`：默认只跑 PlatformAdmin/WebApp/PlatformGateway 三个工程；`-Full` 才跑 14 个，且不包含 ClientApp。
 - WK-34 记录 `-Full` 首轮仍有 4 项失败、4 个 Aspire 功能套件启动失败、Shop/Backups 套件未通过；该工作仍为“进行中”。
 - 浏览器 e2e 只有上游 3 条（浏览、购物车、结账），账号 `bob`，不覆盖经营、财务、POS、平台后台。
@@ -230,7 +233,7 @@
 - 关键集成测试在未配置测试库时 `Assert.Inconclusive` 跳过，PlatformAdmin 约 222/315 会跳过；“全绿”可能只是“大多没跑”；
 - 功能/验收测试依赖人工准备的浏览器、MockPay、店铺库，失败原因常常是夹具而非代码；
 - 35 类目 × 三端的业务验收主要靠人工走单和数百张截图，成本高、不可回归；
-- 测试库连接串只校验非空，不校验主机/库名前缀，误指生产集群会在生产建删临时库（虽不改业务库内容，仍是生产集群操作）。
+- 测试库连接串只校验非空，不校验主机/库名前缀；误指生产集群时，测试夹具会对所指集群执行建删临时库等操作（依各夹具实现；虽不改业务库内容，仍是生产集群操作）。
 
 ### 5.4 测试库安全
 
@@ -240,8 +243,8 @@
 
 | 编号 | 问题 | 证据 | 影响 | 退出条件 |
 | --- | --- | --- | --- | --- |
-| P0-1 | 生产运行在 Development | `start-platform.ps1` 硬编码；`Config.cs` 仅 Development 注册 ROPC；`DevelopmentIdentityTestController` 匿名重置；种子账号固定口令 | 开发端点、固定密钥、默认口令、堆栈信息进入公网 | 生产环境名为 Production；开发端点全部由显式开关控制且默认关闭；无默认口令账号 |
-| P0-2 | 登录链路阻塞且探针不覆盖 | 00:10–01:10 `/Account/Login` 10–60 秒无响应，`/health` 200 | 用户无法登录，巡检仍报健康 | readiness 检查 DB 与发现文档；登录链路冒烟进巡检 |
+| P0-1 | 生产运行在 Development | `start-platform.ps1` 硬编码；`Config.cs` 仅 Development 注册 ROPC；`DevelopmentIdentityTestController` 匿名重置；种子账号固定口令；客户端为内存注册（`Program.cs` `AddInMemoryClients`），不持久化 | 开发端点、固定密钥、默认口令、堆栈信息进入公网 | 生产环境名为 Production；开发端点全部由显式开关控制且默认关闭；无默认口令账号；重启后复验 ROPC 客户端不再注册（无存量清理负担） |
+| P0-2 | 登录链路阻塞且探针不覆盖 | 00:10–01:10 `/Account/Login` 10–60 秒无响应，`/health` 200；模式与 Resource Saver 暂停容器致 SQL 挂起吻合（首查假设，见 4.6） | 用户无法登录，巡检仍报健康 | 先禁 Resource Saver 并复测登录链路（与 P0-5 联动）；readiness 检查 DB 与发现文档；登录链路冒烟进巡检 |
 | P0-3 | 备份 RPO≈24h、同机、无 PITR | 03:00 全量、保留 7 天、E 盘同机；12-06 丢 18.8h | 事故恢复能力不足 | 离机副本 + 30 天保留 + 月度恢复演练；RPO 目标书面化 |
 | P0-4 | 发布不可变产物与回滚缺失 | 启动时 build；version 哈希不符；服务端无自动回滚 | 无法证明运行版本，故障回退靠手工 | CI 产物 + digest/哈希校验；N-1 目录与一键切换 |
 | P0-5 | 生产与开发同机同卷、Docker 依赖登录 | 默认卷/端口未拆；Docker Desktop 由 HKCU 启动 | 开发误操作可波及生产；重启后无法自愈 | 生产独立实例/卷；禁用 Resource Saver；整机重启复验 |
@@ -280,6 +283,7 @@
 - 晋级：PR 合并 → CI 构建 → 测试环境自动部署 → 预发布人工审批 → 生产切换；每一级只提升配置，不重建产物。
 - 回滚：保留 N-1 产物与配置快照；切换失败自动回退；回滚后跑同一套冒烟。
 - 配置：`appsettings.json` 只放非敏感默认；`appsettings.{Environment}.json` 放环境差异；密钥走环境变量或受控密钥库；启动时打印“环境名 + 产物 digest + 配置来源”，便于审计。
+- 副本保真：仓库与运行副本之间单向导出（`git archive`）或设漂移检测，脚本与配置同样适用。WK-31 事故即定时任务跑部署副本、仓库修复未同步所致；只讲配置分层而不治理副本同步，同类事故仍会复发。
 
 ### 7.4 数据与可观测目标
 
@@ -300,7 +304,7 @@
 | 动作 | 验收标准 |
 | --- | --- |
 | 开发端点显式开关（默认关），再切 Production | 生产 `reset-users` 返回 404；无 ROPC 客户端；无默认口令账号；日志不出现开发堆栈 |
-| 定位登录链路阻塞，补 readiness | readiness 查 DB 与发现文档；登录页 2 秒内响应；巡检失败能告警 |
+| 定位登录链路阻塞（首查 Resource Saver），补 readiness | 先禁 Resource Saver 复测登录链路；readiness 查 DB 与发现文档；登录页 2 秒内响应；巡检失败能告警 |
 | SQL 字节保真 | `.gitattributes` 对 `src/Shared/ShopSchema/*.sql` 设 `-text` 或 `text eol=lf`；发布用 `git archive`；副本与仓库逐字节一致 |
 | 同机拆卷 + 禁 Resource Saver | 生产/开发各自卷与端口；生产容器不被暂停；重启后自动恢复 |
 | 备份离机 + 告警 | 至少一份离机副本；备份任务失败有外部告警；月度恢复演练排期 |
@@ -316,7 +320,7 @@
 
 ### 8.4 P2：1–2 月
 
-- 建 `Shared.Contracts`，分步停止 `Compile Include`；抽 `Shop.Core`，明确 4 个部署单元；
+- 按 3.4 口径建 `Contracts` / `Presentation` / `Server` 三类库，分步停止 `Compile Include`；抽 `Shop.Core`，明确 4 个部署单元；
 - 生产迁出开发机：数据库独立主机，应用容器编排；AppHost 回归本地开发；
 - WAL/PITR、OTel 全链路、SLO；
 - 35 类走单转脚本回归，人工只做 UI 抽查。
@@ -328,7 +332,7 @@
 ### 8.6 四个关键设计决定
 
 1. **开发便利开关化**：先做 `ESHOP_ENABLE_DEV_ENDPOINTS` 一类开关，默认关；不要在切 Production 时同时改行为和环境名，否则功能测试链路会被一起打断。
-2. **SQL 字节保真**：迁移器按原始字节 SHA256 校验，换行变化即拒绝服务；必须用 `.gitattributes` 钉住，并用 `git archive` 发布，不能靠“文件复制时小心”。
+2. **SQL 字节保真与副本保真**：迁移器按原始字节 SHA256 校验，换行变化即拒绝服务；必须用 `.gitattributes` 钉住，并用 `git archive` 发布，不能靠“文件复制时小心”。脚本与配置同样适用副本保真：仓库修复必须单向同步到运行副本或设漂移检测（WK-31 事故根因）。
 3. **同机先拆卷**：不必等独立主机；两个 Postgres 实例/两套卷就能消除“开发误操作打到生产”的最大风险。
 4. **Shared 三类拆分**：`Contracts` 可共享，`Presentation` 只进客户端/Web，`Server` 只进服务端；先做依赖方向检查脚本，防止边拆边新增。
 
@@ -340,7 +344,7 @@
 | R2 | 登录链路阻塞未被发现 | 高 | 高 | `/health` 巡检 | P0-2 readiness + 业务冒烟 |
 | R3 | 单机断电/休眠/Docker 停止 | 高 | 高 | 计划任务重启 | P0-5 拆卷/禁暂停；P2 迁出 |
 | R4 | 备份同机、RPO 24h | 中 | 高 | 每日 dump、7 天、演练 | P0-3 离机 + PITR |
-| R5 | 发布副本漂移/无回滚 | 中 | 高 | 手工核对、release 目录 | P0-6 产物校验 + N-1 |
+| R5 | 发布副本漂移/无回滚 | 中 | 高 | 手工核对、release 目录 | P0-4 产物校验 + N-1 + 副本保真 |
 | R6 | 编译期耦合导致回归放大 | 高 | 中 | 单仓全量编译 | P2 拆契约/依赖检查 |
 | R7 | 核心改动无自动门禁 | 高 | 中 | 人工验收 | P1 Server.slnf + e2e |
 | R8 | 告警不闭环 | 中 | 中 | 本机日志/事件 | P1 外部通道 |
@@ -385,6 +389,8 @@
 | 编译期链接 | `src/PlatformAdmin.API/PlatformAdmin.API.csproj` 104–161 行 | 60+ Shop.API 文件链接 |
 | 条件注入 | `Directory.Build.targets` 11–30 行 | 向 3 个宿主注入 Shop.API 文件 |
 | PR 门禁范围 | `.github/workflows/pr-validation.yml` 27–29 行 | 只 build/test `eShop.Web.slnf` |
+| PR 门禁（客户端） | `.github/workflows/pr-validation-maui.yml` | ClientApp 改动触发构建与 ClientApp.UnitTests |
+| 身份客户端内存注册 | `src/Identity.API/Program.cs` 108 行 | `AddInMemoryClients`，切环境名重启即生效，无存量清理 |
 | 本地门禁 | `deploy/ci-local.ps1` 19–29、48–66 行 | 默认 3 个工程，`-Full` 14 个 |
 | 备份策略 | `deploy/backup-production.ps1` 1–5 行；计划任务 `eShop-DB-Backup` | 保留 7 天、E 盘；每日 03:00 |
 | 健康巡检 | `deploy/health-watch.ps1` | `/health`、事件日志、可选 webhook |
@@ -424,3 +430,4 @@
 | 版本 | 日期 | 变更 |
 | --- | --- | --- |
 | 1.0 | 2026-12-08 | 首版评审稿：四张图、五处事实修正、P0/P1/P2 路线、风险登记与评审问题 |
+| 1.1 | 2026-12-08 | 首轮评审意见修订：PR 双工作流事实、测试库风险表述依夹具实现、三类拆分口径统一（8.4）、Resource Saver 根因假设与 P0-2/P0-5 联动、副本保真入 7.3 与设计决定 2、内存客户端事实入 P0-1、R5 编号修正、方法数/用例数口径、敏感临时目录清理约束 |

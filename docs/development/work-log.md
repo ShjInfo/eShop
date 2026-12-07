@@ -1974,4 +1974,5 @@
 - 实施：新增 `docs/reviews/WK-20261208-01-architecture-and-environment-review.md`；四张图归档到 `docs/reviews/WK-20261208-01/`。按评审意见修正五处事实：ContactDiscovery 为 Node 工程、预发布已独立 VM、WK-27 已完成 4 秒修复、webhook 支持但配置待核、备份已修复但 RPO≈24h。补充 P0：开发端点显式开关、SQL 字节保真、同机拆卷与禁 Resource Saver；Shared 拆为 Contracts／Presentation／Server；路线图映射既有工作编号并加快照标注。
 - 校验：图片与相对链接路径存在；文档 426 行；未改业务代码、未触碰生产库。本地探测仅使用 GET，现场登录阻塞未定根因，已按“观察”而非“结论”记录。
 - 提交：`5ce064fc`（文档、图、工作登记）；本行补记提交号。
+- 1.1 修订（2026-12-08，用户授权原地修订）：首轮评审意见九处——①PR 门禁补 MAUI 工作流事实（2.2、5.2、附录 A）；②测试库误指风险改为“依各夹具实现”（5.3）；③8.4 统一 Contracts/Presentation/Server 三类口径；④登录阻塞补 Resource Saver 根因假设，P0-2 与 P0-5 联动（4.6、6、8.2）；⑤副本保真入 7.3 与设计决定 2（WK-31 根因类）；⑥P0-1 补内存客户端事实（Program.cs:108 `AddInMemoryClients`）与重启复验退出条件；⑦R5 悬空编号 P0-6 改 P0-4；⑧5.1 标注方法数/用例数口径；⑨3.5 补敏感临时目录（浏览器凭据数据）清理须单独确认。核实证据：pr-validation-maui.yml、ci-local.ps1、UsersSeed.cs:45/200、AppHost.cs:60、Server.slnf 39 工程。文档级修订，无代码变更；提交号见本条补记。
 - 剩余：收集同业评审意见并形成决议；P0 实施另立工作项，不在本项内改代码。
