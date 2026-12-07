@@ -1927,3 +1927,12 @@
 - 验证：停任务并杀掉 frpc 后重新启动——frpc 恢复，本地 `http://127.0.0.1:8080/gateway/health` 200、公网 `https://1.94.227.232/gateway/health`（`Host: jieshanghui.cn`）200；再直接杀掉 frpc 进程，9 秒内由循环自动拉回（新 PID），证明无控制台路径可用。真实“开机即起”仍需一次整机重启确认，与 WK-20261206-13 的整机重启复验合并跟踪。
 - 清理：删除 16 个无触发器、11-15/16 遗留的一次性 `Codex-eShop-*` 计划任务；平台相关计划任务只剩 6 个（`eShop-AppHost-Startup`、`eShopFrpc`、`eShop-DB-Backup`、`eShop-Health-Watch`、`Clean-eShop-Artifacts`、已禁用的旧 `eShop-AppHost`）。
 - 边界：未改 frpc 配置与令牌，未重启机器。
+
+## WK-20261207-33 · 8444 release 通道证书修复
+
+- 背景：WK-20261207-23 遗留——8444 release 通道 `/user/login` 立即 500（`PartialChain`），443 通道正常。
+- 诊断确认：release 通道 `tls/server.crt` 是 `CA:FALSE` 的叶证书（签发者 `CN=localhost` 的测试 CA），compose 把 `SSL_CERT_FILE` 指到这张叶证书，OpenSSL 无法用它建链；443 通道的 `server.crt` 是自签名 `CA:TRUE`，所以同样写法在 443 上能用。`openssl verify -CAfile ca.crt server.crt` 在宿主上为 OK，SAN 含 `localhost` 与 `172.25.66.160`。
+- 修复：VM `172.25.66.160` 的 `/home/wk19ops/release-staging/compose.yml` 增加 `./tls/ca.crt:/wk19-https/ca.crt:ro` 挂载，`SSL_CERT_FILE` 改为 `/wk19-https/ca.crt`；改前备份 `compose.yml.bak-wk33`，`docker compose config --quiet` 校验通过。按 web → postgres 顺序重建（postgres 用 `network_mode: service:web`，必须随后重挂）。
+- 验证：`https://172.25.66.160:8444/user/login` 由 **500 → 302**，跟随重定向到 `https://172.25.66.160:8444/identity/Account/Login?...` 返回 **200**；`https://172.25.66.160/`（443）首页仍 200；容器内 `printenv SSL_CERT_FILE=/wk19-https/ca.crt`、`openssl verify` OK；重建后 5 分钟日志无证书相关错误。
+- 未做：未用 release 通道的测试账号走完整登录提交（无该通道账号密码），登录页与 PAR 跳转可达即原 500 故障消除；两套 lane 仍是 `ASPNETCORE_ENVIRONMENT: Development`（WK-23 另一项剩余）。
+- 边界：只改 release lane 的 compose 与容器重建，未改镜像、未动 443 通道与数据库数据。
