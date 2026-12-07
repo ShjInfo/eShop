@@ -1,7 +1,7 @@
 # 街商汇（eShop）架构与环境分层评审材料
 
 > 文档编号：WK-20261208-01  
-> 版本：1.2（同业评审稿，含首轮意见与数据层专题）  
+> 版本：1.3（同业评审稿，含首轮意见与数据层专题）  
 > 快照：2026-12-08 01:15（北京时间）· HEAD `30c2064e` · 工作区 20 项修改 / 9 项未跟踪  
 > 专题补充：2026-12-08 01:52（数据库函数/触发器核对）  
 > 评审对象：`D:\netmaui\eShop`，Windows 单机试水部署（5–15 人规模）  
@@ -250,7 +250,7 @@
 | P0-4 | 发布不可变产物与回滚缺失 | 启动时 build；version 哈希不符；服务端无自动回滚 | 无法证明运行版本，故障回退靠手工 | CI 产物 + digest/哈希校验；N-1 目录与一键切换 |
 | P0-5 | 生产与开发同机同卷、Docker 依赖登录 | 默认卷/端口未拆；Docker Desktop 由 HKCU 启动 | 开发误操作可波及生产；重启后无法自愈 | 生产独立实例/卷；禁用 Resource Saver；整机重启复验 |
 | P1-1 | 编译期单体 | 60+ 文件链接、`Directory.Build.targets` 注入、Shared 64 文件 | 无法按服务独立发版，回归面放大 | 契约类库 + 依赖方向检查 + 停止新增 Compile Include |
-| P1-2 | PR 门禁不覆盖核心 | 仅 Web.slnf；`-Full` 未绿；e2e 仅上游 | 核心改动可在无信号下合入 | Server.slnf PR 必过；`-Full` 全绿；3 条业务 e2e |
+| P1-2 | PR 门禁不覆盖核心 | PR 双工作流仅覆盖 Web.slnf 与 ClientApp（5.2），服务端测试不参与；`-Full` 未绿；e2e 仅上游 | 核心改动可在无信号下合入 | Server.slnf PR 必过；`-Full` 全绿；3 条业务 e2e |
 | P1-3 | 配置无分层、凭据散落 | 无 Production appsettings；生产域名硬编码；`start-identity.ps1` 含明文数据库口令 | 环境切换易错，凭据泄露面扩大 | 环境分层配置；密钥外置并轮换；明文凭据移除 |
 | P1-4 | 告警与日志未闭环 | 仅本机文件/事件；webhook 待核；无集中日志 | 故障发现依赖人工 | 外部告警通道 + 集中日志 + 关键业务指标 |
 | P2-1 | 预发布镜像不可复现 | 固定 `rc-android`、无 digest、两 lane Development | 预发布结论不能代表发布版本 | 按 commit 构建 + digest 固定 + 环境名真实 |
@@ -350,7 +350,8 @@
 | --- | --- | --- |
 | 库存 | `dbo.inventory_post`、`inventory_reserve`、`inventory_release`、`inventory_pos_sale`；含幂等键、advisory lock、行锁、数量/成本校验 | `src/Shared/ShopSchema/0002_Inventory.sql`；`ShopInventory.cs` 155 行、`ShopPos.cs` |
 | 积分 | `dbo.member_point_post`、`member_point_expire`、`member_point_available` | `ShopPos.cs` 138 行，在 POS 事务内调用 |
-| 凭证/总账 | `voucher_guard`、`voucher_check_balance`、期间守卫、已过账不可改触发器 | `src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql` |
+| 店铺凭证 | `dbo.voucher_guard`、`voucher_check_balance`、VoucherImmutable/VoucherEntryImmutable 触发器 | `src/Shared/ShopSchema/0014_Vouchers.sql`（店铺库） |
+| 平台总账 | 平台凭证不可变与期间守卫触发器（gl_voucher/gl_close_voucher）、`platform_fee_voucher_immutable` | `src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql`、`PlatformFeeAccounting.Schema.sql`（平台库） |
 | 平台手续费 | `platform_finance.post_groupbuy_fees` 用 `INSERT ... SELECT ... ON CONFLICT` 批量幂等入账 | 同上 |
 | 迁移 | 97 个 schema 脚本，`LatestVersion = 101`，按原始字节 SHA256 校验 | `src/Shared/ShopSchemaMigrator.cs` 16 行 |
 
@@ -364,7 +365,7 @@
 | 维度 | 变化 | 判断 |
 | --- | --- | --- |
 | 单库原子性 | 多表写入在一个函数内完成，减少漏步骤 | 改善 |
-| 跨库流程 | 平台库与店铺库是两个库，函数无法跨库事务 | 无解，仍需应用/Outbox 编排 |
+| 跨库流程 | 平台库与店铺库是两个库，函数无法跨库事务；凭证守卫两边各有一套（9.1）即现成例证 | 无解，仍需应用/Outbox 编排 |
 | 发布与回滚 | 函数是 schema 对象，要走每店迁移；当前迁移器只向前、无 down 路径 | 明显恶化 |
 | 测试 | PL/pgSQL 分支、锁、并发都要真实 PG；当前 PR 门禁不跑 DB，测试大量 Inconclusive | 恶化 |
 | 排错与可观测 | 异常、锁等待、执行计划都在库内；trace/actor 需手工传参 | 恶化 |
@@ -401,6 +402,8 @@
 
 试点验收：重复请求只入账一次；任一步失败整体回滚；金额/库存/凭证一致；P95 不劣化；回滚 10 分钟内完成；影子运行结果与旧路径一致后再切一家店。
 
+边界：试点不得改变已确认的逐笔入账语义——销售/退款、库存、资金流水和会计凭证仍在同一业务事务内提交、失败整体回滚，交班只做汇总核对与差异留痕（用户 2026-11-24 确认的口径）。下沉只换实现位置，不改入账时机与业务规则。
+
 ## 10 风险登记
 
 | 编号 | 风险 | 可能性 | 影响 | 现有缓解 | 建议 |
@@ -429,7 +432,7 @@
 8. 开发端点开关的边界：哪些必须保留（测试客户端、沙箱支付）、哪些应直接删除？如何防止再次以环境名当功能开关？
 9. 可观测最小集（登录成功率、下单失败率、支付回调失败率、DB 池、备份成功率）是否认同？还有必须补的指标吗？
 10. 对“生产跑在开发机”的合规、保险与数据责任风险，同业的底线是什么？
-11. 业务逻辑下沉的边界：是否同意“数据库管事实与不变式、应用管决策与流程”？现有 31 个函数/触发器应先补契约测试还是先冻结新增？
+11. 业务逻辑下沉的边界：是否同意“数据库管事实与不变式、应用管决策与流程”？现有 31 个函数与 31 个触发器应先补契约测试还是先冻结新增？
 
 ### 评审意见回执（供评审人填写）
 
@@ -468,6 +471,8 @@
 | 门禁首轮 | 同上 WK-20261207-34 | 4 项失败、功能套件待办 |
 | 库存函数 | `src/Shared/ShopSchema/0002_Inventory.sql` | `inventory_post` 幂等/锁/校验 |
 | 平台手续费函数 | `src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql` | `post_groupbuy_fees` 与不可变触发器 |
+| 店铺凭证守卫 | `src/Shared/ShopSchema/0014_Vouchers.sql` | `voucher_guard`、`voucher_check_balance`（店铺库） |
+| 平台总账守卫 | `src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql` | gl_voucher/gl_close_voucher 不可变与期间守卫（平台库） |
 | 积分事务内调用 | `src/Shop.API/Operations/ShopPos.cs` 138 行 | `member_point_post` 与 POS 同事务 |
 | 迁移器版本 | `src/Shared/ShopSchemaMigrator.cs` 16 行 | `LatestVersion = 101` |
 
@@ -503,4 +508,5 @@
 | 1.0 | 2026-12-08 | 首版评审稿：四张图、五处事实修正、P0/P1/P2 路线、风险登记与评审问题 |
 | 1.1 | 2026-12-08 | 首轮评审意见修订：PR 双工作流事实、测试库风险表述依夹具实现、三类拆分口径统一（8.4）、Resource Saver 根因假设与 P0-2/P0-5 联动、副本保真入 7.3 与设计决定 2、内存客户端事实入 P0-1、R5 编号修正、方法数/用例数口径、敏感临时目录清理约束 |
 | 1.2 | 2026-12-08 | 新增第 9 节数据层专题（31 函数/31 触发器核对、全量下沉代价、边界与试点）；风险 R11、评审问题 11、证据索引补 4 行；原第 9/10 节顺延为 10/11 |
+| 1.3 | 2026-12-08 | 数据层专题复核修订：9.1 凭证守卫证据归属拆为店铺（0014_Vouchers.sql）与平台（PlatformResponsibilityCenters/PlatformFeeAccounting）两行并作为 9.2 跨库例证；P1-2 证据列对齐双工作流口径；问题 11 计数改为 31 函数＋31 触发器；9.5 补试点不得改变已确认逐笔入账语义的边界；证据索引补 2 行 |
 
