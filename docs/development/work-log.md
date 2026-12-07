@@ -1862,3 +1862,17 @@
 - 未完成：真实页面实点与改造前后截图、POS Windows 真机夜班走查（物理灯光需现场确认）。
 - 边界：未改业务逻辑、字号、状态色语义与数据口径；未重指晨光 LAYER 2；工作区 WK-20261206-10/11 等未提交改动未触碰、未混提。
 - 提交 `50523350`（8 文件：评审表、样板页记录、工作日志、状态表、App.razor、Operations.razor、workspace.css、新增 PosThemeResourceTests.cs）。
+
+## WK-20261207-26 · 预发布 cookie 冲突修复、本机主题部署与数据库事故恢复
+
+- 用户确认执行两项：① 修预发布两条通道的登录态互相覆盖；② 重建并重启本机 AppHost，用当前代码做真实页面验收。
+- ① 预发布：443 预发布与 8444 release 通道同主机、防伪 Cookie 同名（`.AspNetCore.Antiforgery.VyLW6ORzMgk`），Cookie 不区分端口而两套 DataProtection 密钥环不同，先访问一条通道会让另一条登录表单被判「已失效」（identity 日志 `The antiforgery token could not be decrypted`）。修法：Identity.API 增加 `Antiforgery:CookieName` 配置项；release 通道设 `.AspNetCore.Antiforgery.ReleaseStaging`。镜像 `eshop-rel-identity.api:20261207-wk26cookie`（由仓库 HEAD 发布，Identity.API 源码与 release 快照一致）只替换 release 通道 identity 容器；VM 上 compose 备份为 `compose.yml.bak-wk26b`，发布产物在 `/home/wk19ops/rel-staging-Identity.API-wk26`。
+  - 试过改用 `ASPNETCORE_APPLICATIONNAME`：MVC 会按应用名加载入口程序集，容器直接崩溃（`FileNotFoundException eshop-release-staging`），已回滚该方案。
+  - 验证：两条通道防伪 Cookie 名已不同；先访问 8444 登录页、再向 443 提交表单（空用户名密码），返回校验提示而非「已失效」；两通道登录页均 200。8444 WebApp 登录仍受 WK-23 遗留的 `SSL_CERT_FILE` 指向叶证书问题影响（500），未在本轮处理。
+- ② 本机：把主题改动 10 个 Web 文件同步进 `D:\eShop-Releases\prod-2026.12.06` 源码副本（原文件备份在 `tmp\wk26-release-backup`），`dotnet build src\WebApp\WebApp.csproj -c Release` 0 警告 0 错误，重启 `eShop-AppHost-Startup`。静态文件由源码 `wwwroot` 提供，CSS 改动即时生效；`http://localhost:5045` 已确认新主题变量与 `.workspace-todo`、canvas 规则生效，登录入口 302 到身份服务。
+- 事故：停平台后本机 Docker 引擎停止，PostgreSQL 被 SIGKILL，卷 `eshop-postgres-data` 主检查点损坏（`invalid primary checkpoint record`），两次重启均中止。
+- 恢复：先按当天 03:00 备份恢复，发现**该备份不可还原**——`deploy/backup-production.ps1` 用 Windows PowerShell 5.1 的 `>` 重定向，把 psql 的 UTF-8 输出按本地代码页(936)解码后写成 UTF-16；中文变乱码，部分制表符被当成双字节尾字节吞掉，恢复报列错位与外键错误 172 条。改用 `prod-all-20261206-231323.sql`（UTF-8、LF、结尾有完成标记，503.8MB）恢复：25 个库、仅 1 条良性错误（`role postgres already exists`）。数据时点回到 **2026-12-06 23:13**，其后的演示数据丢失（约 18.8 小时）。
+- 备份脚本修复：改为容器内 `pg_dumpall -f` 后 `docker cp` 回主机，并校验文件非 UTF-16、结尾含 `PostgreSQL database cluster dump complete`，不满足立即失败，避免再生成不可还原的备份。
+- 恢复后核验：平台 8 个服务运行、WebApp `/health` 200、登录 302；identity 29 个账号、platformdb 2 家店铺（山海经信息、详情加购本机验收店）中文正常。
+- 未完成：工作台/凭证真实页面截图仍需店主账号登录（shjinfo 密码未持有，暂未改动任何账号凭据）；POS 真机夜班走查；备份脚本修复需随下次定时任务跑一次并在隔离库验证还原。
+- 边界：未改业务逻辑；本机 release 快照已就地更新（源码与构建），与发布时的 `prod-2026.12.06` 原状不同；工作区其他未提交改动未触碰。

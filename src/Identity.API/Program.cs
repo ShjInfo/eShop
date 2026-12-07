@@ -7,6 +7,11 @@ if(builder.Environment.IsDevelopment()&&OperatingSystem.IsWindows())
 builder.AddServiceDefaults();
 
 builder.Services.AddControllersWithViews();
+// 同一主机并存多套环境时（例如预发布 443 与 release 通道 8444），防伪 Cookie 默认同名；
+// 浏览器 Cookie 不区分端口，两套密钥环不同就会互相覆盖，表现为对方登录页“已失效”。
+// 需要并存的环境用 Antiforgery:CookieName 给各自一个独立名，默认保持框架行为。
+if (builder.Configuration["Antiforgery:CookieName"] is { Length: > 0 } antiforgeryCookieName)
+    builder.Services.Configure<Microsoft.AspNetCore.Antiforgery.AntiforgeryOptions>(options => options.Cookie.Name = antiforgeryCookieName);
 builder.Services.AddSingleton<eShop.Identity.API.Services.ContactDiscoveryRuntime>();
 builder.Services.AddHealthChecks().AddCheck<eShop.Identity.API.Services.ContactDiscoveryReadiness>("contact-discovery",tags:["ready"]);
 builder.Services.AddSingleton<eShop.Identity.API.Services.ContactDiscoverySessions>();
