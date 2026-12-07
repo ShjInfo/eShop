@@ -80,6 +80,9 @@ var identityApi = builder.AddDotnetProject("identity-api", "../Identity.API", o 
     .WithHttpHealthCheck("/health");
 
 var identityEndpoint = identityApi.GetEndpoint(launchProfileName);
+// 身份服务自身也要校验 Bearer；不显式给地址时会回落到 https://localhost:5243（本机不可达），
+// 每个带令牌的请求都要等一次元数据抓取失败。这里让它指向自己的本地端点。
+identityApi.WithEnvironment("Identity__Url", identityEndpoint);
 if (gatewayIdentityUrl is not null)
     identityApi.WithEnvironment("Identity__PublicUrl", gatewayIdentityUrl);
     

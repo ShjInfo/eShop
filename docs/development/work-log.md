@@ -1877,3 +1877,13 @@
 - 未完成：工作台/凭证真实页面截图仍需店主账号登录（shjinfo 密码未持有，暂未改动任何账号凭据）；POS 真机夜班走查；备份脚本修复需随下次定时任务跑一次并在隔离库验证还原。
 - 边界：未改业务逻辑；本机 release 快照已就地更新（源码与构建），与发布时的 `prod-2026.12.06` 原状不同；工作区其他未提交改动未触碰。
 - 提交 `304163a9`（4 文件：Identity.API 防伪 Cookie 配置、备份脚本、工作日志、状态表）。
+
+## WK-20261207-27 · 身份服务 Bearer 校验地址修复（每请求 4 秒延迟）
+
+- 现象：本机恢复后，浏览器登录成功但 `/operations`、`/profile` 反复返回「身份服务暂不可用，请稍后刷新。已保留登录信息。」（503）。
+- 定位过程：`WebSessionEvents.ValidatePrincipal` 每请求调用身份服务 `GET /api/identity/auth/context`，超过 WebApp 的 8 秒超时即 503。实测该接口：无 token 115ms、错误 token 34ms、**有效 token 4.1–5.8 秒**；直连与 dcp 代理一致；curl 显示 TTFB≈total≈4.11s（服务端处理耗时）；数据库侧全部语句合计约 12ms（`log_min_duration_statement=0` 逐条核对），提交耗时经临时关闭 `synchronous_commit` 由 789ms 降至 0.18ms 但接口仍 4.1s，排除数据库。
+- 根因：`Identity.API` 的 JwtBearer `Authority` 取 `Identity:Url`，AppHost 从未给身份服务本身设置该变量，回落到 `https://localhost:5243`（本机无监听）；每个带令牌的请求都要尝试抓取一次 OIDC 元数据并失败，约 4 秒。
+- 修复：`src/eShop.AppHost/AppHost.cs` 为身份服务资源补 `Identity__Url` = 其自身本地端点（与其它服务一致），release 副本同步打补丁后重启。验证：`/api/identity/auth/context` 由 4115ms 降至 **279/64/43ms**；浏览器 503 消失，`/operations` 正常进入经营布局。
+- 附带清理：诊断用的 `synchronous_commit=off`、`log_min_duration_statement` 已恢复默认，`wk26_probe` 审计行已删除。
+- 未完成：工作台主体仍报「服务暂时不可用，请稍后刷新重试。」（平台侧数据/状态调用失败，另查），因此工作台待办块与凭证页的真实截图尚未取得；POS 真机夜班仍待验。
+- 边界：未改业务逻辑与权限；本机 release 副本的 AppHost 已就地打补丁。
