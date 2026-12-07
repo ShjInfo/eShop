@@ -1810,3 +1810,4 @@
 - 验证：WebApp 编译 0 警告 0 错误；ClientApp Windows 首轮 9 个 CS0103（动态资源属性需 Label./Button. 类型限定名），修正后 0 警告 0 错误；dotnet test 命名管道握手受本会话环境限制（与既有记录一致），直接执行测试程序集 191/191 通过，WK-20261207-20 记录的 5 项租赁临时目录失败本轮未复现；Grep 复核 POS 分部与四个样板 css 裸色清零（留存试点段落 15 处为有意保留）。
 - 未完成验收：浏览器实点与前后截图对照、POS Windows 实机与夜班灯光走查、Android 目标构建复核均未做；编译与单元测试通过不记为全部业务验收。实施记录见 [ui-theme-sample-pages-wk22.md](../design/ui-theme-sample-pages-wk22.md)。
 - 边界：工作区 WK-20261206-10/11 等未提交改动未触碰；本次提交仅含样板页相关文件与文档。
+- 验收推进（同日，用户询问三项验收能否进行）：① Android 目标构建复核**已完成**——`dotnet build src\ClientApp\ClientApp.csproj -f net10.0-android -c Debug -p:MapProvider=Google` 0 错误、3 条既有 XA4301 原生库重复警告，全量约 6 分钟，POS 移动端分部改动双目标编译均通过。② 浏览器实点前置核实：5045 端口由 Aspire run-controller（dcp.exe，PID 33132）监听但 HTTP 首页与静态 css 请求均超时；正在运行的 WebApp.exe（PID 54080）来自 `D:\eShop-Releases\prod-2026.12.06` 发布目录，不含本次改动，不能用于验收；需另起开发实例（不动生产进程）并经浏览器登录经营账号。③ POS 真机走查需启动含本次改动的 Windows 客户端实例；夜班灯光为物理环境条件，只能实机人工确认，走查不做真实收款/入账。
