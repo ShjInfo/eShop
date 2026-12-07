@@ -57,7 +57,10 @@ internal static partial class ShopPos
 }
 
 public sealed record OnlineStockPaymentInput(Guid PaymentKey, Guid ShopKey, Guid OrderKey, string CurrencyCode, decimal Amount,
-    DateTimeOffset PaidAt, string? Outcome = null);
+    DateTimeOffset PaidAt, string? Outcome = null)
+{
+    public bool? IsSimulated { get; init; }
+}
 
 public sealed record OnlineStockPaymentResult(Guid PaymentKey, Guid OrderKey, string Status);
 
@@ -103,7 +106,7 @@ internal static class ShopOnlineStock
                     .IsDevelopment()
                     && c.Connection.RemoteIpAddress is {} remote && System.Net.IPAddress.IsLoopback(remote)
                     && Uri.TryCreate(config["Payments:Gateway:BaseUrl"],UriKind.Absolute,out var gateway) && gateway.IsLoopback;
-                return Results.Ok(await ApplyAsync(db,input,ct,envelope,
+                return Results.Ok(await ApplyAsync(db,isMockSandbox ? input with { IsSimulated = true } : input,ct,envelope,
                     isMockSandbox && config.GetValue<bool>("LocalCommerce:RepairMockAccountingEnabled"),
                     isMockSandbox && config.GetValue<bool>("LocalCommerce:CleaningMockAccountingEnabled"),
                     isMockSandbox && config.GetValue<bool>("LocalCommerce:FilterInstallationMockAccountingEnabled")));
@@ -148,11 +151,12 @@ internal static class ShopOnlineStock
             return await FinishAsync(pending ? input.Outcome : "Ignored");
         }
         var paid = await db.QuerySingleOrDefaultAsync<PaymentRow>(Cmd("""
-            SELECT ShopOrderId,PaidAmount,PaidOnUtc,Status FROM dbo.OnlineStockPayment WHERE PaymentKey=@PaymentKey
+            SELECT ShopOrderId,PaidAmount,PaidOnUtc,Status,IsSimulated FROM dbo.OnlineStockPayment WHERE PaymentKey=@PaymentKey
             """, input, tx, ct));
         if (paid is not null)
         {
-            if (paid.ShopOrderId != order.Id || paid.PaidAmount != input.Amount || paid.PaidOnUtc != NormalizePaidAt(input))
+            if (paid.ShopOrderId != order.Id || paid.PaidAmount != input.Amount || paid.PaidOnUtc != NormalizePaidAt(input)
+                || (paid.IsSimulated.HasValue && input.IsSimulated.HasValue && paid.IsSimulated != input.IsSimulated))
                 throw new ShopOperationException("支付键已用于不同的确认。", 409, "duplicate_request");
             return await FinishAsync(paid.Status);
         }
@@ -208,9 +212,9 @@ internal static class ShopOnlineStock
             await ExpireLockedAsync(db, tx, order.Id, input.OrderKey, ct);
 
         await db.ExecuteAsync(Cmd("""
-            INSERT INTO dbo.OnlineStockPayment(PaymentKey,ShopOrderId,PaidAmount,PaidOnUtc,Status)
-            VALUES(@PaymentKey,@Id,@Amount,@paidOn,@status)
-            """, new { input.PaymentKey, order.Id, input.Amount, paidOn = NormalizePaidAt(input), status }, tx, ct));
+            INSERT INTO dbo.OnlineStockPayment(PaymentKey,ShopOrderId,PaidAmount,PaidOnUtc,Status,IsSimulated)
+            VALUES(@PaymentKey,@Id,@Amount,@paidOn,@status,@IsSimulated)
+            """, new { input.PaymentKey, order.Id, input.Amount, paidOn = NormalizePaidAt(input), status, input.IsSimulated }, tx, ct));
         await ShopAuditWriter.WriteAsync(db, tx, "OnlineStockPayment", input.PaymentKey, status, null, null,
             new { input.OrderKey, input.Amount, input.CurrencyCode }, ct);
         return await FinishAsync(status);
@@ -360,7 +364,7 @@ internal static class ShopOnlineStock
         DateTime StockPaymentDeadline);
     private sealed record DueOrder(long Id, Guid ShopOrderKey);
     private sealed record HeldStock(long Id, long ProductId, decimal Quantity, int Status);
-    private sealed record PaymentRow(long ShopOrderId, decimal PaidAmount, DateTime PaidOnUtc, string Status);
+    private sealed record PaymentRow(long ShopOrderId, decimal PaidAmount, DateTime PaidOnUtc, string Status, bool? IsSimulated);
     private sealed record CommittedStock(long Id, long ProductId, long WarehouseId, decimal QuantityRemaining, decimal CostRemaining);
     private sealed record CommittedQuantity(long ProductId, decimal Quantity);
 }

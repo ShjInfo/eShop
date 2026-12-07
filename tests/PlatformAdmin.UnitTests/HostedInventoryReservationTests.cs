@@ -15,6 +15,79 @@ public sealed class HostedInventoryReservationTests
     private CancellationToken Ct => TestContext.CancellationToken;
 
     [TestMethod]
+    public Task PlatformConsumptionUsesDatedConfirmedFactsAndExcludesUnpaidSimulatedAndForeignOrders() => WithShopAsync(true, async (_, db) =>
+    {
+        var person = Guid.NewGuid();
+        var stranger = Guid.NewGuid();
+        await db.ExecuteAsync("""
+            INSERT INTO dbo.Customer(GlobalPersonId) VALUES(@person),(@stranger);
+            INSERT INTO dbo.ShopOrder(PlatformOrderGroupKey,PlatformShopOrderKey,CustomerId,GlobalPersonId,OrderNumber,
+                CurrencyCode,Subtotal,PayableAmount,CreatedOnUtc)
+            SELECT gen_random_uuid(),gen_random_uuid(),c.Id,c.GlobalPersonId,v.Number,v.Currency,v.Amount,v.Amount,'2026-10-01T00:00:00Z'
+            FROM (VALUES ('PARTIAL','CNY',20,@person),('FULL','CNY',10,@person),('USD','USD',8,@person),
+                ('UNPAID','CNY',60,@person),('MOCK','CNY',70,@person),('UNKNOWN','CNY',80,@person),
+                ('OTHER','CNY',90,@stranger)) AS v(Number,Currency,Amount,Person)
+            JOIN dbo.Customer c ON c.GlobalPersonId=v.Person;
+            INSERT INTO dbo.OnlineStockPayment(PaymentKey,ShopOrderId,PaidAmount,PaidOnUtc,Status,IsSimulated)
+            SELECT gen_random_uuid(),Id,PayableAmount,'2026-11-30T15:59:59Z','Applied',
+                CASE OrderNumber WHEN 'MOCK' THEN TRUE WHEN 'UNKNOWN' THEN NULL ELSE FALSE END
+            FROM dbo.ShopOrder WHERE OrderNumber<>'UNPAID';
+            UPDATE dbo.ShopOrder SET OrderStatus=4,ConfirmedPaidAmount=10,RefundedAmount=10 WHERE OrderNumber='FULL';
+            INSERT INTO dbo.FundAccount(AccountKey,Name,Kind) VALUES(gen_random_uuid(),'隔离平台钱包',2);
+            WITH posted AS (
+                INSERT INTO dbo.FundTransaction(TransactionKey,FundAccountId,Direction,Amount,SourceType,SourceId,
+                    OccurredOnUtc,IdempotencyKey,CreatedBy,BalanceAfter)
+                SELECT gen_random_uuid(),f.Id,2,v.Amount,'Refund',o.ShopOrderKey,'2026-11-30T16:00:00Z',v.Number,@person,0
+                FROM (VALUES ('PARTIAL',7),('FULL',10),('MOCK',70)) v(Number,Amount)
+                JOIN dbo.ShopOrder o ON o.OrderNumber=v.Number CROSS JOIN dbo.FundAccount f WHERE f.Name='隔离平台钱包'
+                RETURNING Id,TransactionKey,SourceId,Amount,OccurredOnUtc
+            )
+            INSERT INTO dbo.ShopRefund(RefundKey,ShopOrderId,Amount,ReceivableAmount,PrepaidAmount,FundTransactionId,OccurredOnUtc)
+            SELECT f.TransactionKey,o.Id,f.Amount,0,f.Amount,f.Id,f.OccurredOnUtc FROM posted f JOIN dbo.ShopOrder o ON o.ShopOrderKey=f.SourceId;
+            INSERT INTO dbo.PosTerminal(TerminalKey,Name,Mode,WarehouseId,TaxRate,CreatedBy)
+            SELECT gen_random_uuid(),'隔离 POS','platform',Id,0,@person FROM dbo.Warehouse WHERE IsDefault;
+            INSERT INTO dbo.PosShift(ShiftKey,TerminalId,OpenedBy,OpeningCash,BusinessDay)
+            SELECT gen_random_uuid(),Id,@person,0,'2026-12-01' FROM dbo.PosTerminal WHERE Name='隔离 POS';
+            INSERT INTO dbo.ShopOrder(CustomerId,GlobalPersonId,OrderNumber,CurrencyCode,Subtotal,PayableAmount,
+                Channel,PosTerminalId,PosShiftId,ReceiptNumber,OrderStatus,PaymentStatus,CreatedOnUtc)
+            SELECT c.Id,@person,v.Number,'CNY',v.Amount,v.Amount,'InStore',t.Id,s.Id,v.Number,6,2,'2026-10-01T00:00:00Z'
+            FROM (VALUES ('POS-REAL',11),('POS-SANDBOX',99)) v(Number,Amount)
+            CROSS JOIN dbo.Customer c CROSS JOIN dbo.PosTerminal t JOIN dbo.PosShift s ON s.TerminalId=t.Id
+            WHERE c.GlobalPersonId=@person AND t.Name='隔离 POS';
+            WITH paid AS (
+                INSERT INTO dbo.PosPayment(PaymentKey,ShopOrderId,Provider,Amount)
+                SELECT gen_random_uuid(),Id,CASE OrderNumber WHEN 'POS-REAL' THEN 'Manual' ELSE 'Sandbox' END,PayableAmount
+                FROM dbo.ShopOrder WHERE Channel='InStore' RETURNING Id,PaymentKey,Amount
+            ), posted AS (
+                INSERT INTO dbo.FundTransaction(TransactionKey,FundAccountId,Direction,Amount,SourceType,SourceId,
+                    OccurredOnUtc,IdempotencyKey,CreatedBy,BalanceAfter)
+                SELECT gen_random_uuid(),f.Id,1,p.Amount,'PosSale',p.PaymentKey,'2026-11-30T16:00:00Z',p.PaymentKey::text,@person,0
+                FROM paid p CROSS JOIN dbo.FundAccount f WHERE f.Name='隔离平台钱包' RETURNING Id,SourceId
+            )
+            INSERT INTO dbo.PosPaymentTender(PaymentId,Method,Received,ChangeDue,FundTransactionId)
+            SELECT p.Id,'Cash',p.Amount,0,f.Id FROM paid p JOIN posted f ON f.SourceId=p.PaymentKey;
+            """, new { person, stranger });
+
+        var november = await ShopPlatformConsumption.ReadAsync(db, person, new(2026, 11, 1), Ct);
+        Assert.IsTrue(november.Incomplete);
+        Assert.HasCount(3, november.Entries);
+        Assert.IsTrue(november.Entries.All(entry => !entry.Refund && entry.Date == new DateOnly(2026, 11, 30)));
+        Assert.AreEqual(30m, november.Entries.Where(entry => entry.Currency == "CNY").Sum(entry => entry.Amount));
+        Assert.AreEqual(8m, november.Entries.Single(entry => entry.Currency == "USD").Amount);
+
+        var december = await ShopPlatformConsumption.ReadAsync(db, person, new(2026, 12, 1), Ct);
+        Assert.IsFalse(december.Incomplete);
+        Assert.HasCount(3, december.Entries);
+        Assert.IsTrue(december.Entries.All(entry => entry.Date == new DateOnly(2026, 12, 1)));
+        Assert.AreEqual(2, december.Entries.Count(entry => entry.Refund));
+        Assert.AreEqual(11m, december.Entries.Single(entry => !entry.Refund && entry.OrderNumber == "POS-REAL").Amount);
+        Assert.AreEqual(7m, december.Entries.Single(entry => entry.OrderNumber == "PARTIAL").Amount);
+        Assert.AreEqual(10m, december.Entries.Single(entry => entry.OrderNumber == "FULL").Amount);
+        CollectionAssert.AreEqual(december.Entries, (await ShopPlatformConsumption.ReadAsync(db, person, new(2026, 12, 1), Ct)).Entries);
+        Assert.IsEmpty((await ShopPlatformConsumption.ReadAsync(db, stranger, new(2026, 12, 1), Ct)).Entries);
+    });
+
+    [TestMethod]
     public Task FixedPricePaperOrdersKeepDeliveryAddressAndStorePickupSeparate() => WithShopAsync(true, async (_, db) =>
     {
         var service = new HostedShopCommerce(db.ConnectionString, cashierConfigured: true);

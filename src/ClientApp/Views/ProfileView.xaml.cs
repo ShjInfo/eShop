@@ -16,11 +16,13 @@ public partial class ProfileView
     private readonly Services.Shops.ShopRegistrationService _ledgerAi;
     private readonly ProfileLifeTipsView _lifeTips = new();
     private readonly ProfileConsumptionCalendarView _consumptionCalendar = new();
+    private readonly Button _platformConsumption = ProfileConsumptionCalendarView.CalendarAction("查看平台消费");
     private readonly Label _overviewSignedOut = BusinessPageTypography.Body("登录后可查看个人消费日历。");
     private readonly LedgerStore _calendarStore = new(Path.Combine(FileSystem.AppDataDirectory, "personal-ledger"));
     private CancellationTokenSource _lifeTipsRequest;
     private bool _profileVisible;
     private int _calendarRequest;
+    private int _platformCalendarRequest;
     private CancellationTokenSource _communityProfileRequest=new();
     private Services.Identity.CustomerContext.Scope _communityProfileAccount;
     protected override bool InitializeViewModelOnAppearing => _shops.CurrentShopId is null;
@@ -43,8 +45,16 @@ public partial class ProfileView
         ((View)personal.Children[1]).IsVisible=false;
         var password = new Border { Style=ProfilePersonalCard.Style,Content=ProfilePasswordAccordion };
         var addresses = new Border { Style=ProfilePersonalCard.Style,Content=ProfileAddressAccordion };
+        _platformConsumption.IsVisible = false;
+        _platformConsumption.HorizontalOptions = LayoutOptions.Start;
+        _platformConsumption.Clicked += async (_, _) =>
+        {
+            var scope = _customers.Current.Scope;
+            if (_profileVisible && _platformConsumption.IsVisible && scope.IsAuthenticated && !_shops.CurrentShopId.HasValue)
+                await Navigation.PushAsync(new PlatformConsumptionPage(_customers, scope, _ledgerAi));
+        };
         _platformContent = new ProfileNavigationHost("我的", [
-            new("overview", "我的概览", "\uf015", Section(_overviewSignedOut, _lifeTips, _consumptionCalendar), Collapsible: false),
+            new("overview", "我的概览", "\uf015", Section(_overviewSignedOut, _lifeTips, _platformConsumption, _consumptionCalendar), Collapsible: false),
             new("personal","个人资料","\uf2bd",Section(ProfileIdentityLoading,ProfileIdentityCard,ProfilePersonalCard)),
             new("member","会员付款码","\uf029",ActionCard("向收银员出示付款码，核对本单店铺和金额。","打开付款码",new Command(async()=>await OpenMemberAsync()))),
             new("addresses","地址簿","\uf2b9",addresses,ProfileAddressAccordion),
@@ -83,7 +93,7 @@ public partial class ProfileView
         UpdateScope(); _shops.ShopChanged += ShopChanged;
         base.OnAppearing();
         _customers.Changed+=CommunityProfileIdentityChanged;
-        await Task.WhenAll(RefreshCommunityProfileAsync(), RefreshLifeTipsAsync(), RefreshConsumptionCalendarAsync());
+        await Task.WhenAll(RefreshCommunityProfileAsync(), RefreshLifeTipsAsync(), RefreshOverviewCalendarsAsync());
         if (_shops.CurrentShopId is not null) await _shopCustomer.ActivateAsync();
     }
     protected override void OnDisappearing()
@@ -93,6 +103,8 @@ public partial class ProfileView
         _lifeTips.Show([]);
         _calendarRequest++;
         _consumptionCalendar.Clear();
+        _platformCalendarRequest++;
+        _platformConsumption.IsVisible = false;
         _customers.Changed-=CommunityProfileIdentityChanged;_communityProfileRequest.Cancel();_profile.ClearCommunityProfile();
         _shops.ShopChanged -= ShopChanged; _shopCustomer.Deactivate(); base.OnDisappearing();
     }
@@ -100,7 +112,7 @@ public partial class ProfileView
     {
         if(_customers.IsCurrent(_communityProfileAccount))return;
         _communityProfileRequest.Cancel();_profile.ClearCommunityProfile();
-        Dispatcher.Dispatch(async()=>await Task.WhenAll(RefreshCommunityProfileAsync(), RefreshLifeTipsAsync(), RefreshConsumptionCalendarAsync()));
+        Dispatcher.Dispatch(async()=>await Task.WhenAll(RefreshCommunityProfileAsync(), RefreshLifeTipsAsync(), RefreshOverviewCalendarsAsync()));
     }
     private async Task RefreshCommunityProfileAsync()
     {
@@ -126,7 +138,7 @@ public partial class ProfileView
     private void ShopChanged(object sender, EventArgs e) => Dispatcher.Dispatch(async () =>
     {
         UpdateScope();
-        var dashboard = Task.WhenAll(RefreshLifeTipsAsync(), RefreshConsumptionCalendarAsync());
+        var dashboard = Task.WhenAll(RefreshLifeTipsAsync(), RefreshOverviewCalendarsAsync());
         if (_shops.CurrentShopId is not null) await _shopCustomer.ActivateAsync();
         else
         {
@@ -190,6 +202,27 @@ public partial class ProfileView
         {
             if (IsCurrent()) _consumptionCalendar.ShowMessage("暂时无法读取消费记录，请到小账本核对后重试。");
             System.Diagnostics.Debug.WriteLine($"[Profile] Consumption calendar unavailable: {error.GetType().Name}");
+        }
+    }
+
+    private Task RefreshOverviewCalendarsAsync() =>
+        Task.WhenAll(RefreshConsumptionCalendarAsync(), RefreshPlatformConsumptionAsync());
+
+    private async Task RefreshPlatformConsumptionAsync()
+    {
+        var revision = ++_platformCalendarRequest;
+        _platformConsumption.IsVisible = false;
+        var scope = _customers.Current.Scope;
+        if (!_profileVisible || _shops.CurrentShopId.HasValue || !scope.IsAuthenticated || scope.Environment.UseMocks) return;
+        try
+        {
+            var availability = await _ledgerAi.GetPlatformConsumptionAsync(null, CancellationToken.None);
+            if (_profileVisible && !_shops.CurrentShopId.HasValue && _customers.IsCurrent(scope) && revision == _platformCalendarRequest)
+                _platformConsumption.IsVisible = availability.Available;
+        }
+        catch (Exception error)
+        {
+            System.Diagnostics.Debug.WriteLine($"[Profile] Platform consumption availability: {error.GetType().Name}");
         }
     }
 

@@ -21,6 +21,10 @@ public sealed class WebWorkspaceClient(IHttpClientFactory clients)
     public Task<CalendarMonth> ConsumptionCalendarAsync(DateOnly month, string token, CancellationToken ct) =>
         GetAsync<CalendarMonth>("WebIdentity", FormattableString.Invariant($"api/identity/account/consumption-calendar?month={month:yyyy-MM-dd}"), token, ct);
 
+    public Task<eShop.Shop.API.PlatformConsumptionMonth> PlatformConsumptionAsync(DateOnly month, string token, CancellationToken ct) =>
+        GetAsync<eShop.Shop.API.PlatformConsumptionMonth>("WebPlatform",
+            FormattableString.Invariant($"api/pos-orders/consumption-calendar?month={month:yyyy-MM-dd}"), token, ct);
+
     public Task<ConsumptionPlan> ReadConsumptionPlanAsync(string token, CancellationToken ct) =>
         GetAsync<ConsumptionPlan>("WebIdentity", "api/identity/account/consumption-calendar/plan", token, ct);
 

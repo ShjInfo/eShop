@@ -47,6 +47,13 @@ public sealed partial class ShopRegistrationService
     public Task<CustomerConsumptionPage> GetCustomerConsumptionHistoryAsync(int shop,int page,CancellationToken ct)=>
         SendAsync(HttpMethod.Get,$"/{shop}/consumption-history?page={page}&size=20",null,OperationsJson<CustomerConsumptionPage>(),ct,"api/pos-orders",shopOperation:true);
 
+    public Task<PlatformConsumptionMonth> GetPlatformConsumptionAsync(DateOnly? month, CancellationToken ct)
+    {
+        var query = month is { } value ? FormattableString.Invariant($"?month={value:yyyy-MM-dd}") : "";
+        return SendAsync(HttpMethod.Get, "/consumption-calendar" + query, null,
+            OperationsJson<PlatformConsumptionMonth>(), ct, "api/pos-orders", shopOperation: true);
+    }
+
     public Task<PosCustomerCheckout[]> GetPosCustomerCheckoutsAsync(int shop,CancellationToken ct)=>
         SendAsync(HttpMethod.Get,$"/{shop}/checkouts",null,OperationsJson<PosCustomerCheckout[]>(),ct,"api/pos-orders",shopOperation:true);
     public Task<PosCustomerCheckout> DecidePosCustomerCheckoutAsync(int shop,Guid key,bool confirm,CancellationToken ct)=>
@@ -266,4 +273,5 @@ public sealed partial class ShopRegistrationService
 [JsonSerializable(typeof(ShopInventoryReportPage<ShopStockAgeRow>))]
 [JsonSerializable(typeof(eShop.Shop.API.ShopBusinessDay[]))]
 [JsonSerializable(typeof(ShopOpeningHome))]
+[JsonSerializable(typeof(PlatformConsumptionMonth))]
 internal partial class ShopOperationsJsonContext : JsonSerializerContext;

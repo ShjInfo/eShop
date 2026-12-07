@@ -37,6 +37,7 @@ internal static partial class NativeListingAcceptance
         if (configuration[2] == "pickup-reschedule") return CreatePickupRescheduleProbe(evidence);
         if (configuration[2] == "retention-journey") return CreateRetentionJourneyProbe(evidence);
         if (configuration[2] == "repeat-purchase") return CreateRepeatPurchaseProbe(evidence);
+        if (configuration[2] == "platform-consumption") return CreatePlatformConsumptionProbe(evidence);
         if (configuration[2] == "trade-reminders") return CreateTradeReminderProbe(evidence);
         if (configuration[2] == "customer-community-service") return CreateCustomerCommunityServiceProbe(evidence);
         if(configuration[2]=="native-order-witness")return CreateNativeOrderWitnessDriver(endpoint,configuration,evidence);

@@ -1,6 +1,7 @@
 @page "/profile"
 @layout Layout.ProfileLayout
 @inject WebWorkspaceContext Workspace
+@inject IConfiguration Configuration
 
 <PageTitle>我的 | 街商汇</PageTitle>
 <div class="workspace-page">
@@ -16,9 +17,21 @@
     else if (state.BrowseShop is null)
     {
         <div class="profile-consumption">
-            <TodayLifeTips />
-            <ConsumptionCalendar />
-            <NextMonthConsumptionPlan />
+            @if (PlatformCalendar)
+            {
+                <a class="workspace-button" href="/profile">返回概览</a>
+                <ConsumptionCalendar Platform="true" />
+            }
+            else
+            {
+                <TodayLifeTips />
+                @if (Configuration.GetValue<bool>("PlatformConsumption:Enabled"))
+                {
+                    <a class="workspace-button" href="/profile?calendar=platform">查看平台消费</a>
+                }
+                <ConsumptionCalendar />
+                <NextMonthConsumptionPlan />
+            }
         </div>
     }
     else
@@ -32,6 +45,8 @@
 </div>
 
 @code {
+    [SupplyParameterFromQuery(Name = "calendar")] public string? Calendar { get; set; }
+    private bool PlatformCalendar => Calendar == "platform" && Configuration.GetValue<bool>("PlatformConsumption:Enabled");
     private WebWorkspace state = new();
     protected override async Task OnInitializedAsync()=>state=await Workspace.GetAsync();
 }

@@ -122,6 +122,8 @@ public sealed class WorkspaceTestHost : IAsyncDisposable
 
 public sealed class WorkspaceBackend
 {
+    internal Dictionary<(string Account, DateOnly Month), eShop.Shop.API.PlatformConsumptionMonth> PlatformConsumption { get; } = [];
+    internal eShop.ConsumptionCalendar.CalendarMonth? LedgerCalendar { get; set; }
     public TimeSpan WorkspaceLoadDelay { get; set; }
     public bool MapUnavailable {get;set;}
     public CommerceBackend Commerce { get; } = new();
@@ -186,6 +188,14 @@ public sealed class WorkspaceBackend
         if (path == "/api/shops/nearby/public") return MapUnavailable ? new(HttpStatusCode.ServiceUnavailable) : Json(new WebMapShopPage(1,
             [new(10,"公开店铺 <script>","便利店","示例街",30.248,120.1675,10,4.5m,false,3000,true,"本店休息中，仍可下单，营业后处理。")]));
         if (request.Headers.Authorization?.Scheme != "Bearer") return new(HttpStatusCode.Unauthorized);
+        if (path == "/api/pos-orders/consumption-calendar")
+        {
+            var month = DateOnly.ParseExact(System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query)["month"]!, "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture);
+            return Json(PlatformConsumption.GetValueOrDefault((subject, month)) ?? new(true, []));
+        }
+        if (path.EndsWith("/account/consumption-calendar", StringComparison.Ordinal) && LedgerCalendar is { } calendar)
+            return Json(calendar);
         if (path.EndsWith("/auth/context", StringComparison.Ordinal))
         {
             if (IdentityUnavailable) return new(HttpStatusCode.ServiceUnavailable);

@@ -348,6 +348,15 @@ internal static class PosCustomerEndpoints
         {await using var db=await repository(c).OpenAsync(ct);return Results.Ok(await ShopPos.MemberConsumptionPlanAsync(db,false,ct));});
         group.MapGet("/consumption-history",async(HttpContext c,CancellationToken ct,int page=0,int size=20)=>
         {await using var db=await repository(c).OpenAsync(ct);return Results.Ok(await ShopPos.CustomerConsumptionAsync(db,Customer(c)!.Value,page,size,ct));});
+        group.MapGet("/consumption-calendar", async (HttpContext c, DateOnly month, IConfiguration settings, CancellationToken ct) =>
+        {
+            if (!settings.GetValue<bool>("PlatformConsumption:Enabled"))
+                return Results.Ok(new PlatformConsumptionMonth(false, []));
+            if (!ShopPlatformConsumption.IsMonth(month)) return Results.BadRequest();
+            await using var db = new NpgsqlConnection(repository(c).ConnectionString);
+            await db.OpenAsync(ct);
+            return Results.Ok(await ShopPlatformConsumption.ReadAsync(db, Customer(c)!.Value, month, ct));
+        });
         group.MapGet("/checkouts",async(HttpContext c,CancellationToken ct)=>
         {
             await using var db=await repository(c).OpenAsync(ct);

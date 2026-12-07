@@ -296,6 +296,7 @@ internal sealed class Gateway(GatewaySettings settings, HttpClient client, ILogg
             currencyCode = options.Fault == "currency" ? "USD" : input.CurrencyCode,
             amount = options.Fault == "amount" ? input.Amount + 1 : input.Amount,
             paidAt = now,
+            isSimulated = true,
             outcome
         }, options);
     }

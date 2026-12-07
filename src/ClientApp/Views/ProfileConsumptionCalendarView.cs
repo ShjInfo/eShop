@@ -14,9 +14,15 @@ internal sealed class ProfileConsumptionCalendarView : Border
     private CalendarEntry[] _entries = [];
     private DateOnly _month;
     private DateOnly _selected;
+    private readonly string _title;
+    private readonly Func<DateOnly, Task> _loadMonth;
 
-    public ProfileConsumptionCalendarView()
+    public ProfileConsumptionCalendarView() : this("消费日历", null) { }
+
+    internal ProfileConsumptionCalendarView(string title, Func<DateOnly, Task> loadMonth)
     {
+        _title = title;
+        _loadMonth = loadMonth;
         Content = _content;
         Padding = 10;
         StrokeThickness = 1;
@@ -38,7 +44,7 @@ internal sealed class ProfileConsumptionCalendarView : Border
     public void ShowMessage(string text, Func<Task> open = null)
     {
         Clear();
-        _content.Add(BusinessPageTypography.Section("消费日历"));
+        if (!string.IsNullOrEmpty(_title)) _content.Add(BusinessPageTypography.Section(_title));
         _content.Add(BusinessPageTypography.Body(text));
         if (open is not null)
         {
@@ -54,14 +60,15 @@ internal sealed class ProfileConsumptionCalendarView : Border
         IsVisible = true;
     }
 
-    public void Show(CalendarEntry[] entries)
+    public void Show(CalendarEntry[] entries, DateOnly? month = null, bool incomplete = false)
     {
-        var today = DateOnly.FromDateTime(DateTime.Now);
-        _month = new(today.Year, today.Month, 1);
-        _selected = today;
+        var today = DateOnly.FromDateTime(month.HasValue ? DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).DateTime : DateTime.Now);
+        _month = month ?? new(today.Year, today.Month, 1);
+        _selected = today.Year == _month.Year && today.Month == _month.Month ? today : _month;
         _entries = entries;
         _content.Children.Clear();
-        _content.Add(BusinessPageTypography.Section("消费日历"));
+        if (!string.IsNullOrEmpty(_title)) _content.Add(BusinessPageTypography.Section(_title));
+        if (incomplete) _content.Add(BusinessPageTypography.Body("部分流水暂无法核实或读取，合计仅包含已核实的记录。"));
         _content.Add(_calendar);
         Render();
         IsVisible = true;
@@ -125,18 +132,32 @@ internal sealed class ProfileConsumptionCalendarView : Border
 
     private Button MonthButton(string title, int offset)
     {
+        var button = CalendarAction(title);
+        var first = _loadMonth is null ? 1 : 2;
+        var last = _loadMonth is null ? 9999 : 9998;
+        button.IsEnabled = offset < 0 ? _month > new DateOnly(first, 1, 1) : _month < new DateOnly(last, 12, 1);
+        button.Clicked += async (_, _) =>
+        {
+            var month = _month.AddMonths(offset);
+            if (_loadMonth is not null)
+            {
+                await _loadMonth(month);
+                return;
+            }
+            _month = month;
+            _selected = _month;
+            Render();
+        };
+        return button;
+    }
+
+    internal static Button CalendarAction(string title)
+    {
         var button = new Button { Text = title, FontSize = 14, MinimumHeightRequest = 44, Padding = new Thickness(10, 0),
             BorderWidth = 1, CornerRadius = 6 };
         button.SetAppThemeColor(Button.BackgroundColorProperty, Color.FromArgb("#F3F8F4"), Color.FromArgb("#26332C"));
         button.SetAppThemeColor(Button.BorderColorProperty, Color.FromArgb("#749484"), Color.FromArgb("#667D6F"));
         button.SetAppThemeColor(Button.TextColorProperty, Color.FromArgb("#244936"), Color.FromArgb("#DCE9E2"));
-        button.IsEnabled = offset < 0 ? _month > new DateOnly(1, 1, 1) : _month < new DateOnly(9999, 12, 1);
-        button.Clicked += (_, _) =>
-        {
-            _month = _month.AddMonths(offset);
-            _selected = _month;
-            Render();
-        };
         return button;
     }
 
@@ -169,9 +190,96 @@ internal sealed class ProfileConsumptionCalendarView : Border
         Children = { new Label { Text = caption, FontSize = 12 }, new Label { Text = amount, FontSize = 14, FontAttributes = FontAttributes.Bold } }
     };
 
-    private static string Money(string currency, decimal amount) => currency == "CNY"
-        ? FormattableString.Invariant($"{(amount < 0 ? "-¥" : "¥")}{Math.Abs(amount):0.00}")
-        : FormattableString.Invariant($"{currency} {amount:0.00}");
+    private string Money(string currency, decimal amount)
+    {
+        var format = _loadMonth is null ? "0.00" : "0.00##";
+        return currency == "CNY"
+            ? (amount < 0 ? "-¥" : "¥") + Math.Abs(amount).ToString(format, CultureInfo.InvariantCulture)
+            : currency + " " + amount.ToString(format, CultureInfo.InvariantCulture);
+    }
+}
+
+internal sealed class PlatformConsumptionPage : ContentPage
+{
+    private readonly CustomerContext _customers;
+    private readonly CustomerContext.Scope _scope;
+    private readonly eShop.ClientApp.Services.Shops.ShopRegistrationService _service;
+    private readonly ProfileConsumptionCalendarView _calendar;
+    private CancellationTokenSource _request;
+    private bool _visible;
+
+    internal PlatformConsumptionPage(CustomerContext customers, CustomerContext.Scope scope,
+        eShop.ClientApp.Services.Shops.ShopRegistrationService service)
+    {
+        _customers = customers;
+        _scope = scope;
+        _service = service;
+        _calendar = new(null, LoadAsync);
+        Title = "平台消费";
+        var close = ProfileConsumptionCalendarView.CalendarAction("返回概览");
+        close.HorizontalOptions = LayoutOptions.Start;
+        close.Clicked += async (_, _) => await Navigation.PopAsync();
+        var scopeNote = BusinessPageTypography.Body("当前仅显示试点店铺的消费；平台级日历尚未成立。");
+        Content = new ScrollView { Padding = 12, Content = new VerticalStackLayout { Spacing = 8, Children = { close, scopeNote, _calendar } } };
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        _visible = true;
+        _customers.Changed += AccountChanged;
+        var now = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8));
+        await LoadAsync(new(now.Year, now.Month, 1));
+    }
+
+    protected override void OnDisappearing()
+    {
+        _visible = false;
+        _customers.Changed -= AccountChanged;
+        _request?.Cancel();
+        _calendar.Clear();
+        base.OnDisappearing();
+    }
+
+    private void AccountChanged() => Dispatcher.Dispatch(() =>
+    {
+        if (!_visible || _customers.IsCurrent(_scope)) return;
+        _request?.Cancel();
+        _calendar.ShowMessage("账号已切换，请返回「我的」重新打开。");
+    });
+
+    private async Task LoadAsync(DateOnly month)
+    {
+        if (!_visible || !_customers.IsCurrent(_scope))
+        {
+            _calendar.ShowMessage("账号已切换，请返回「我的」重新打开。");
+            return;
+        }
+        _request?.Cancel();
+        using var request = new CancellationTokenSource();
+        _request = request;
+        _calendar.ShowMessage("正在读取平台消费…");
+        bool IsCurrent() => _visible && !request.IsCancellationRequested && _customers.IsCurrent(_scope);
+        try
+        {
+            var data = await _service.GetPlatformConsumptionAsync(month, request.Token);
+            if (!IsCurrent()) return;
+            if (!data.Available)
+            {
+                _calendar.ShowMessage("平台消费暂未开放。");
+                return;
+            }
+            _calendar.Show(data.Entries.Select(entry => new CalendarEntry(entry.Date, entry.Refund, entry.Currency,
+                entry.Amount, $"{entry.Shop} · {entry.OrderNumber}")).ToArray(), month, data.Incomplete);
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            if (IsCurrent()) _calendar.ShowMessage("暂时无法读取平台消费，请稍后重试。");
+            System.Diagnostics.Debug.WriteLine($"[Profile] Platform consumption unavailable: {error.GetType().Name}");
+        }
+        finally { if (_request == request) _request = null; }
+    }
 }
 
 internal sealed class ProtectedConsumptionCalendarPage : ContentPage

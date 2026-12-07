@@ -14,6 +14,84 @@ namespace eShop.ClientApp.Views.Development;
 
 internal static partial class NativeListingAcceptance
 {
+    private static Window CreatePlatformConsumptionProbe(string evidence)
+    {
+        Directory.CreateDirectory(evidence);
+        var identity = new NativeWitnessIdentity(Guid.NewGuid().ToString(), "calendar-isolated");
+        var settings = new SettingsService();
+        var customers = new CustomerContext(settings);
+        customers.TrySetIdentity(customers.Current.Scope, identity.User);
+        var fixture = new PlatformConsumptionFixture();
+        var service = new ShopRegistrationService(new HttpClient(fixture), settings, identity);
+        var overview = new ContentPage { Title = "我的" };
+        var navigation = new NavigationPage(overview);
+        var page = new PlatformConsumptionPage(customers, customers.Current.Scope, service);
+        var started = false;
+        overview.Loaded += async (_, _) =>
+        {
+            if (started) return;
+            started = true;
+            try
+            {
+                await navigation.PushAsync(page);
+                await WaitAsync(() => FindLabel(page, "¥20.00") && FindLabel(page, "USD 8.00"), "平台消费未按币种显示。");
+                var now = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8));
+                var day = $"LedgerCalendarDay_{new DateOnly(now.Year, now.Month, 1):yyyyMMdd}";
+                ((IButton)Elements(page).OfType<Button>().Single(button => button.AutomationId == day)).Clicked();
+                await WaitAsync(() => FindLabel(page, "隔离样店 · PAPER-A · 支出"), "选日后未显示原单编号。");
+                await SaveScreenAsync(Path.Combine(evidence, "01-current-month.png"), 650);
+                ((IButton)FindButton(page, "上月")!).Clicked();
+                await WaitAsync(() => FindLabel(page, "-¥7.00"), "未按另一月份显示退款。");
+                await SaveScreenAsync(Path.Combine(evidence, "02-refund.png"), 650);
+
+                fixture.DelayNext = true;
+                ((IButton)FindButton(page, "下月")!).Clicked();
+                await WaitAsync(() => fixture.Pending is not null, "未发起月份读取。");
+                var alternate = new NativeWitnessIdentity(Guid.NewGuid().ToString(), "calendar-other");
+                customers.TrySetIdentity(customers.Current.Scope, alternate.User);
+                fixture.Pending!.SetResult();
+                await WaitAsync(() => FindLabel(page, "账号已切换，请返回「我的」重新打开。"), "换号未清除平台消费。");
+                await SaveScreenAsync(Path.Combine(evidence, "03-account-switch.png"), 650);
+                if (FindLabel(page, "¥20.00") || FindLabel(page, "USD 8.00") || FindLabel(page, "-¥7.00"))
+                    throw new InvalidOperationException("换号后出现旧账号的迟到数据。");
+                ((IButton)FindButton(page, "关闭平台消费")!).Clicked();
+                await WaitAsync(() => navigation.CurrentPage == overview, "关闭后未返回原概览。");
+                if (fixture.Reads != 3)
+                    throw new InvalidOperationException("关闭后未返回原概览，或发出了额外请求。");
+                await File.WriteAllTextAsync(Path.Combine(evidence, "platform-consumption-passed.txt"),
+                    "平台消费两种币种、跨月退款、换号丢弃迟到响应及关闭全部通过。");
+            }
+            catch (Exception error) { await File.WriteAllTextAsync(Path.Combine(evidence, "error.txt"), error.ToString()); }
+        };
+        return new Window(navigation) { Title = "隔离验收 · 平台消费" };
+    }
+
+    private sealed class PlatformConsumptionFixture : HttpMessageHandler
+    {
+        internal int Reads { get; private set; }
+        internal bool DelayNext { get; set; }
+        internal TaskCompletionSource? Pending { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (request.Method != HttpMethod.Get || !request.RequestUri!.AbsolutePath.EndsWith("/api/pos-orders/consumption-calendar", StringComparison.Ordinal))
+                throw new InvalidOperationException("平台消费发出了非只读请求或访问了小账本。");
+            var sequence = ++Reads;
+            if (DelayNext)
+            {
+                DelayNext = false;
+                Pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                await Pending.Task;
+            }
+            var now = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8));
+            var month = new DateOnly(now.Year, now.Month, 1);
+            eShop.Shop.API.PlatformConsumptionEntry[] rows = sequence == 2
+                ? [new(month.AddMonths(-1), true, "CNY", 7m, "隔离样店", "PAPER-OLDER")]
+                : [new(month, false, "CNY", 20m, "隔离样店", "PAPER-A"), new(month, false, "USD", 8m, "隔离样店", "PAPER-B")];
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new eShop.Shop.API.PlatformConsumptionMonth(true, rows)) };
+        }
+    }
+
     private static Window CreateRepeatPurchaseProbe(string evidence)
     {
         Directory.CreateDirectory(evidence);

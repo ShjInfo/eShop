@@ -30,6 +30,7 @@ internal static class PlatformPosCustomerOrders
         });
         group.MapPost("/member-code",async Task<IResult>(HttpContext c)=>await ForwardMemberAsync(c,"code",HttpMethod.Post));
         group.MapGet("/member-inbox",async Task<IResult>(HttpContext c)=>await ForwardMemberAsync(c,"inbox",HttpMethod.Get));
+        group.MapGet("/consumption-calendar", ReadConsumptionCalendarAsync);
         group.MapGet("", async (HttpContext c, DateTimeOffset? before, Guid? beforeKey, int? beforeShop,
             PlatformAdminRepository repo, HostedShopRuntime runtime, CancellationToken ct) =>
         {
@@ -147,6 +148,60 @@ internal static class PlatformPosCustomerOrders
     private static bool HasOrderHistory(ManagedShop shop) => shop.HostingMode == "self"
         ? shop.ApplicationStatus == 2 && !shop.IsDisabled
         : shop.DatabaseName is not null && shop.DatabaseProvisioningStatus == 2;
+
+    private static async Task<IResult> ReadConsumptionCalendarAsync(HttpContext context, DateOnly? month, IConfiguration settings,
+        PlatformAdminRepository repository, HostedShopRuntime runtime, CancellationToken ct)
+    {
+        if (!settings.GetValue<bool>("PlatformConsumption:Enabled"))
+            return Results.Ok(new PlatformConsumptionMonth(false, []));
+        if (month is not { } requested) return Results.Ok(new PlatformConsumptionMonth(true, []));
+        if (!ShopPlatformConsumption.IsMonth(requested)) return Results.BadRequest();
+
+        var person = PosCustomerEndpoints.Customer(context)!.Value;
+        var rows = new ConcurrentBag<PlatformConsumptionEntry>();
+        var incomplete = 0;
+        var configured = (settings["PlatformConsumption:ShopIds"] ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(value => int.TryParse(value, out var id) && id > 0 ? id : 0)
+            .Where(id => id > 0)
+            .Distinct()
+            .ToArray();
+        var pilotShops = configured.Length > 0
+            ? configured
+            : context.RequestServices.GetService<CommunityCaptainService>() is { } community
+                ? await community.TradeReminderShopsAsync(context.User, ct) ?? []
+                : [];
+        if (pilotShops.Length == 0)
+            return Results.Ok(new PlatformConsumptionMonth(true, []));
+        var shops = (await repository.GetManagedShopsAsync(null, ct))
+            .Where(shop => pilotShops.Contains(shop.Id))
+            .Where(HasOrderHistory);
+        await Parallel.ForEachAsync(shops, new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = 6 }, async (shop, token) =>
+        {
+            try
+            {
+                PlatformConsumptionMonth? result;
+                if (shop.HostingMode == "self")
+                {
+                    var path = FormattableString.Invariant($"/consumption-calendar?month={requested:yyyy-MM-dd}");
+                    var reply = await ForwardAsync(context, shop.Id, "GET", path, null, token);
+                    result = reply.Status == 200 ? JsonSerializer.Deserialize<PlatformConsumptionMonth>(reply.Body, WebJson) : null;
+                }
+                else
+                {
+                    await using var db = new Npgsql.NpgsqlConnection(await runtime.HistoryConnectionAsync(shop.Id, token));
+                    await db.OpenAsync(token);
+                    result = await ShopPlatformConsumption.ReadAsync(db, person, requested, token);
+                }
+                if (result is not { Available: true } || result.Incomplete) Interlocked.Exchange(ref incomplete, 1);
+                if (result is { Available: true })
+                    foreach (var row in result.Entries) rows.Add(row);
+            }
+            catch (Exception error) when (IsUnavailable(error, token)) { Interlocked.Exchange(ref incomplete, 1); }
+        });
+        return Results.Ok(new PlatformConsumptionMonth(true, rows.OrderBy(row => row.Date).ThenBy(row => row.Shop, StringComparer.Ordinal)
+            .ThenBy(row => row.OrderNumber, StringComparer.Ordinal).ThenBy(row => row.Refund).ThenBy(row => row.Amount).ToArray(), incomplete != 0));
+    }
 
     private static async Task<IResult> ForwardMemberAsync(HttpContext c,string path,HttpMethod method)
     {

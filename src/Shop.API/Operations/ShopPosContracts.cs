@@ -132,6 +132,8 @@ public sealed record CustomerConsumptionOrder(long Id,string Number,DateTime Cre
     public bool HasReturns {get;init;}
 }
 public sealed record CustomerConsumptionPage(int ShopId,string ShopName,int PageIndex,int PageSize,long Total,CustomerConsumptionOrder[] Orders);
+public sealed record PlatformConsumptionEntry(DateOnly Date, bool Refund, string Currency, decimal Amount, string Shop, string OrderNumber);
+public sealed record PlatformConsumptionMonth(bool Available, PlatformConsumptionEntry[] Entries, bool Incomplete = false);
 internal sealed record PosCustomerCheckoutInput(Guid CheckoutKey,long ShiftId,string MemberCode,PosSaleLine[] Lines,
     decimal ExpectedAmount,string? CouponCode=null,long RedeemPoints=0,PosSaleScope? Scope=null);
 public sealed record PosCheckoutDecision(bool Confirm);

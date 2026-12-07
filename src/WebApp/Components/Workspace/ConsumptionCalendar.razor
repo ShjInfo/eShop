@@ -7,7 +7,7 @@
 
 <section class="workspace-panel consumption-calendar" aria-labelledby="consumption-calendar-title">
     <header class="calendar-header">
-        <h2 id="consumption-calendar-title">消费日历</h2>
+        <h2 id="consumption-calendar-title">@(Platform ? "平台消费" : "消费日历")</h2>
         @if (data?.Sync.PublishedAt is { } publishedAt)
         {
             <span>上次同步 @publishedAt.ToOffset(ChinaOffset).ToString("MM-dd HH:mm")</span>
@@ -18,19 +18,31 @@
     {
         <p class="workspace-muted">暂时无法读取消费日历，请稍后刷新。</p>
     }
-    else if (data?.Sync.Version is null)
+    else if (Platform && !platformAvailable)
+    {
+        <p class="workspace-muted">平台消费暂未开放。</p>
+    }
+    else if (!Platform && data?.Sync.Version is null)
     {
         <p class="workspace-muted">在客户端「我的 → 小账本 → 网页消费日历」开启同步后，即可在这里查看。</p>
     }
     else
     {
+        @if (incomplete)
+        {
+            <p class="workspace-muted" role="status">部分流水暂无法核实或读取，合计仅包含已核实的记录。</p>
+        }
+        @if (Platform)
+        {
+            <p class="workspace-muted">当前仅显示试点店铺的消费；平台级日历尚未成立。</p>
+        }
         <nav class="calendar-month" aria-label="选择月份">
-            <a class="workspace-button" href="@MonthLink(month.AddMonths(-1))">上月</a>
+            @if (month.Year > 2 || month.Month > 1) { <a class="workspace-button" href="@MonthLink(month.AddMonths(-1))">上月</a> }
             <strong>@month.ToString("yyyy 年 M 月", CultureInfo.InvariantCulture)</strong>
-            <a class="workspace-button" href="@MonthLink(month.AddMonths(1))">下月</a>
+            @if (month.Year < 9998 || month.Month < 12) { <a class="workspace-button" href="@MonthLink(month.AddMonths(1))">下月</a> }
             @if (month != currentMonth)
             {
-                <a href="/profile">回到本月</a>
+                <a href="@MonthLink(currentMonth)">回到本月</a>
             }
         </nav>
 
@@ -45,7 +57,7 @@
             }
             @if (totals.Length == 0)
             {
-                <p class="workspace-muted">本月暂无已同步的支出或退款。</p>
+                <p class="workspace-muted">@(Platform ? "本月暂无已核实的支出或退款。" : "本月暂无已同步的支出或退款。")</p>
             }
         </div>
 
@@ -88,7 +100,7 @@
             <h3 id="calendar-day-title">@selected.ToString("M 月 d 日", CultureInfo.InvariantCulture)明细</h3>
             @if (!days[selected].Any())
             {
-                <p class="workspace-muted">当天暂无已同步的支出或退款。</p>
+                <p class="workspace-muted">@(Platform ? "当天暂无已核实的支出或退款。" : "当天暂无已同步的支出或退款。")</p>
             }
             else
             {
@@ -111,12 +123,15 @@
     private static readonly string[] Weekdays = ["一", "二", "三", "四", "五", "六", "日"];
     [SupplyParameterFromQuery(Name = "month")] public string? MonthQuery { get; set; }
     [SupplyParameterFromQuery(Name = "day")] public string? DayQuery { get; set; }
+    [Parameter] public bool Platform { get; set; }
 
     private DateOnly currentMonth;
     private DateOnly month;
     private DateOnly selected;
     private CalendarMonth? data;
     private bool unavailable;
+    private bool platformAvailable;
+    private bool incomplete;
     private ILookup<DateOnly, CalendarEntry> days = Array.Empty<CalendarEntry>().ToLookup(entry => entry.Date);
     private CurrencyTotal[] totals = [];
 
@@ -131,6 +146,8 @@
 
         data = null;
         unavailable = false;
+        platformAvailable = false;
+        incomplete = false;
         days = Array.Empty<CalendarEntry>().ToLookup(entry => entry.Date);
         totals = [];
         var http = Http.HttpContext;
@@ -139,9 +156,22 @@
         {
             var token = await http.GetTokenAsync("access_token");
             if (string.IsNullOrEmpty(token)) { unavailable = true; return; }
-            data = await Client.ConsumptionCalendarAsync(month, token, http.RequestAborted);
-            days = data.Entries.ToLookup(entry => entry.Date);
-            totals = data.Entries.GroupBy(entry => entry.Currency).OrderBy(group => group.Key)
+            CalendarEntry[] entries;
+            if (Platform)
+            {
+                var platform = await Client.PlatformConsumptionAsync(month, token, http.RequestAborted);
+                platformAvailable = platform.Available;
+                incomplete = platform.Incomplete;
+                entries = platform.Entries.Select(entry => new CalendarEntry(entry.Date, entry.Refund, entry.Currency,
+                    entry.Amount, $"{entry.Shop} · {entry.OrderNumber}")).ToArray();
+            }
+            else
+            {
+                data = await Client.ConsumptionCalendarAsync(month, token, http.RequestAborted);
+                entries = data.Entries;
+            }
+            days = entries.ToLookup(entry => entry.Date);
+            totals = entries.GroupBy(entry => entry.Currency).OrderBy(group => group.Key)
                 .Select(group => new CurrencyTotal(group.Key, group.Where(entry => !entry.Refund).Sum(entry => entry.Amount),
                     group.Where(entry => entry.Refund).Sum(entry => entry.Amount))).ToArray();
         }
@@ -151,16 +181,17 @@
         }
     }
 
-    private static string MonthLink(DateOnly date) => FormattableString.Invariant($"/profile?month={date:yyyy-MM}");
-    private static string DayLink(DateOnly date) => FormattableString.Invariant($"{MonthLink(date)}&day={date:yyyy-MM-dd}#calendar-day-details");
-    private static string Money(string currency, decimal amount) => FormattableString.Invariant($"{currency} {amount:N2}");
-    private static (string Total, string? Compact) DayTotal(IEnumerable<CalendarEntry> entries)
+    private string MonthLink(DateOnly date) => FormattableString.Invariant($"/profile?month={date:yyyy-MM}{(Platform ? "&calendar=platform" : "")}");
+    private string DayLink(DateOnly date) => FormattableString.Invariant($"{MonthLink(date)}&day={date:yyyy-MM-dd}#calendar-day-details");
+    private string Money(string currency, decimal amount) => currency + " " +
+        amount.ToString(Platform ? "#,0.00##" : "N2", CultureInfo.InvariantCulture);
+    private (string Total, string? Compact) DayTotal(IEnumerable<CalendarEntry> entries)
     {
         var currency = entries.First().Currency;
         if (entries.Any(entry => entry.Currency != currency)) return ($"{entries.Count()} 笔", null);
         var amount = entries.Sum(entry => entry.Refund ? -entry.Amount : entry.Amount);
         return (Money(currency, amount), currency == "CNY"
-            ? FormattableString.Invariant($"{(amount < 0 ? "-¥" : "¥")}{Math.Abs(amount):0.00}") : null);
+            ? (amount < 0 ? "-¥" : "¥") + Math.Abs(amount).ToString(Platform ? "0.00##" : "0.00", CultureInfo.InvariantCulture) : null);
     }
 
     private sealed record CurrencyTotal(string Currency, decimal Spent, decimal Refunded);
