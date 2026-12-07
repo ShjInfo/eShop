@@ -1848,4 +1848,5 @@
 - 修订（样式）：夜航块内重指 LAYER 2 语义键（`--color-surface/-2/-3`、`-ink/-2`、`-muted`、`-line/-strong`、`-success(-tint)`、`-danger(-strong/-tint)`、`--accent-contrast`），避免"白底深卡片"；`workspace.css` 加 `body:has(.operations-workspace) { background: var(--canvas) }`，让 canvas 只在经营壳落地，顾客商城与维护/消息/我的壳不变；晨光默认层不重指 LAYER 2；`App.razor` 缓存参数 workspace v8→v9。
 - 验证：修后复算 30 组最坏底色全部 ≥4.5（最低夜航 muted-2 4.53）；四样板 css 变量引用仍全部有定义、裸色仍为 0（留存试点 15 行保留）；`Colors.xaml` XML 可解析（注释改动）。样式级截图：无头 Chrome 加载真实 css 渲染工作台＋凭证综合样张，晨光为暖纸底＋白卡，夜航为深底＋深卡＋浅字、页头同步转深。截图与样张页在 `tmp/`，会话临时产物不入库。
 - 未完成：真实页面实点与改造前后截图、POS 真机夜班走查、POS 动态资源在 `Border.Stroke`／`FontImageSource.Color` 的运行时解析确认。
+- 提交 `914260bd`（9 文件：评审表、样板页记录、38 号清单标注、工作日志、状态表、Colors.xaml、App.razor、app.css、workspace.css）。
 - 边界：未改业务逻辑、字号与状态色语义；未重指晨光 LAYER 2；工作区 WK-20261206-10/11 改动未触碰、未混提。
