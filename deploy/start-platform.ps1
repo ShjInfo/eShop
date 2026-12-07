@@ -116,6 +116,10 @@ $env:DOTNET_ENVIRONMENT = 'Development'
 # 直接运行没有 launch profile；统一走 HTTP 端点，避免 platform-admin-api 只有 http
 # 而 platformAdminEndpoint 仍按 https 解析，导致平台管理服务 FailedToStart。
 $env:ESHOP_USE_HTTP_ENDPOINTS = '1'
+# 服务账户是 LocalSystem，没有 Administrator 的 CurrentUser 开发证书；给仍使用
+# HTTPS 的端点提供同一张 localhost 证书（空密码 PFX，仅本机可读）。
+$env:ASPNETCORE_Kestrel__Certificates__Default__Path = 'C:\ProgramData\eShop\devcert.pfx'
+$env:ASPNETCORE_Kestrel__Certificates__Default__Password = ''
 
 $dotnet = Get-Command dotnet -ErrorAction Stop
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
