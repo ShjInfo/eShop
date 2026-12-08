@@ -2230,6 +2230,11 @@
   - POS：给 `pilot01/pilot02` 授 `ShopAdministrator`；shop2 建 `platform` 终端并开班，`data-can-sell=true`、`data-shift-id=1`，商品可选、收款对话框和 `quote` 均 200；`execute` 返回 400“终端现金单的店铺、终端或幂等键无效”。改用 `BankCard` 仍报同错；判断为平台终端/现金单的终端 scope 配置不匹配，需配置本地收银终端或修后端 scope，不是选择器问题。
   - 财务：仍无 `#new-voucher` 表单，跳过。
   - 镜像：web/platform/shop-api `20261207`，identity/catalog/basket/ordering/gateway `20261208`，MockPay 测试镜像；客户/商品/目录均 200。
+- POS saleKey 修复尝试（2026-12-09 04:00–04:10）：
+  - 定位：`WebOperationService.Review` 只写入 `scope`，未写入 `saleKey`；后端 `/pos/sales` 校验 `Idempotency-Key == SaleKey`，故 400“终端现金单的店铺、终端或幂等键无效”。
+  - 已在源码补 `body["saleKey"]=Guid.Parse(intent.RequestKey)`，但把新编译 DLL 覆盖到 20261207 web 镜像后，`execute` 变为 400“POS 销售请求格式无效或包含不支持的字段”，随后 POS 页又回到“当前账号没有本店经营权限”。判断是混合镜像（旧静态资源/依赖 + 新 DLL）不兼容，不是修复方向。
+  - 已回退 `WebOperationService.cs` 与 web 镜像到 20261207；未提交未验证代码。
+  - 当前 8444 `/?shop=1` 又回到 500，客户链路之前的通过状态未保持；需要整包 WebApp 构建（含正确静态资源）或清库重建后再复跑，不能把 DLL 覆盖当作验证。
 - 剩余：修复预发布环境后复跑——①补齐客户可见的公开店铺目录（`/?shop=1` 500、`/context/shop` 403）；②给 `pilot01`/`pilot02` 授予 `ShopAdministrator` 并配置收银台/开班；③平台账套开账并准备有效科目/银行账户；④443 登录页失效单独排查。修好后设 `ESHOP_E2E_REQUIRE=1` 接入夜间门禁，并约定测试数据清理窗口。
 - 提交：`bfff3999`（套件）、`61b0d2ac`（.env 加载与实跑记录）。
 
