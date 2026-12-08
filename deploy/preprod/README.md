@@ -25,7 +25,7 @@ Docker Compose 只在 Hyper-V 来宾 `eshop-preprod-wk19` 上运行。交换机�
 
 ## WK20 同步演练
 
-在同一来宾内准备经核对的模拟发布包。包包含 `release`、`previous`、`migration`、六个服务各自的 `images` 镜像 ID，以及 `templates` 中的定义、审核状态和有序图集。图片包含稳定 UUID、名称、MIME 类型、Base64 内容和 SHA-256。包校验值单独保管。测试更新镜像的 HTTPS `/wk20-release.json` 返回当前模拟发布标识。
+在同一来宾内准备经核对的模拟发布包。包包含 `release`、`previous`、`migration`、九个应用服务各自的 `images` 镜像 ID（WK-20261208-13 起 shop/basket/ordering 不再固定 `rc-android` 旧镜像，统一随 RELEASE 构建并纳入核验；旧六服务包会被拒绝，需按新清单重新生成），以及 `templates` 中的定义、审核状态和有序图集。图片包含稳定 UUID、名称、MIME 类型、Base64 内容和 SHA-256。包校验值单独保管。测试更新镜像的 HTTPS `/wk20-release.json` 返回当前模拟发布标识。
 
 将 `sync-release.py` 和 `apply-release.sql` 放在来宾部署目录。使用 `python3 sync-release.py PACK SHA256` 应用已经核对的包。工具核对前置版本、镜像和应用入口，备份平台库，在一个事务内应用本轮支持的增量迁移和模板图集。测试侧草稿、图集、订单和租赁附件指纹在切换前后分别记录。相同发布包可重跑，冲突或 `--inject-failure` 用于验证事务回滚和上一版应用恢复。演练覆盖模板定义和素材的模拟正式发布增量，正式发布源接入待联验。
 

@@ -59,8 +59,15 @@ fi
 export ATTACHMENT_CERT
 ATTACHMENT_CERT=$(cat attachment-store/thumbprint)
 
-for app in platform identity gateway web mockpay catalog; do
+# WK-20261208-13：全部应用统一随 RELEASE 标签构建（原 shop/basket/ordering/mockpay
+# 固定 rc-android 旧镜像，tag 与内容无强绑定）；镜像 ID 逐行留痕，供 sync-release.py 核验。
+for app in platform identity gateway web mockpay catalog shop basket ordering; do
+    # 循环名单与 compose.yml 的 eshop-wk19-* 应用服务一一对应（9 个）。
     image=eshop-wk19-$app:$release
+    if [[ ! -d publish/$app ]]; then
+        echo "Missing publish/$app; stage all release components from the same commit (see README)." >&2
+        exit 1
+    fi
     if ! docker image inspect "$image" >/dev/null 2>&1; then
         docker build --tag "$image" --file "$PWD/Dockerfile" "$PWD/publish/$app"
     fi

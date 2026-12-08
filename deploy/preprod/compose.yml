@@ -168,7 +168,7 @@ services:
 
   shop-api:
     <<: *app
-    image: eshop-wk19-shop:rc-android
+    image: eshop-wk19-shop:${RELEASE:?}
     command: [dotnet, Shop.API.dll]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
@@ -198,7 +198,7 @@ services:
 
   basket-api:
     <<: *app
-    image: eshop-wk19-basket:rc-android
+    image: eshop-wk19-basket:${RELEASE:?}
     command: [dotnet, Basket.API.dll]
     ports:
       - "${PREPROD_IP:?}:5221:8080"
@@ -218,7 +218,7 @@ services:
 
   ordering-api:
     <<: *app
-    image: eshop-wk19-ordering:rc-android
+    image: eshop-wk19-ordering:${RELEASE:?}
     command: [dotnet, Ordering.API.dll]
     environment:
       ASPNETCORE_ENVIRONMENT: Development
@@ -253,7 +253,7 @@ services:
 
   mockpay:
     <<: *app
-    image: eshop-wk19-mockpay:rc-android
+    image: eshop-wk19-mockpay:${RELEASE:?}
     command: [dotnet, MockPay.dll]
     # MockPay's loopback-only request and callback checks remain active.
     network_mode: service:platform

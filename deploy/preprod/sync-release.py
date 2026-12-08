@@ -15,7 +15,9 @@ import subprocess
 import sys
 
 
-APPS = ("platform", "identity", "gateway", "web", "mockpay", "catalog")
+# WK-20261208-13：与 compose.yml/start.sh 的应用服务一一对应；
+# 原 shop/basket/ordering 固定 rc-android 旧镜像已统一随 RELEASE 构建，纳入 digest 核验。
+APPS = ("platform", "identity", "gateway", "web", "mockpay", "catalog", "shop", "basket", "ordering")
 COMPOSE = ["docker", "compose", "--env-file", ".env", "--env-file", "release.env"]
 SAFE_RELEASE = re.compile(r"(?:rc-[a-f0-9]{8}|wk20-[a-z0-9-]{1,36})\Z")
 
