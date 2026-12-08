@@ -34,6 +34,9 @@ test('平台财务：凭证录入 → 过账', async ({ page }) => {
   await form
     .locator('input[name="Summary"]')
     .fill(process.env.ESHOP_E2E_FINANCE_SUMMARY || '业务E2E测试凭证');
+  await form
+    .locator('input[name="SourceReference"]')
+    .fill(process.env.ESHOP_E2E_FINANCE_REFERENCE || 'E2E-BANK-20261209-001');
 
   const bank = form.locator('select[name="Bank0"]');
   if ((await bank.count()) && (await bank.locator('option').count()) > 1) {

@@ -2259,6 +2259,11 @@
   - 部署：用 `prod-2026.12.08` 平台源码只打上述两个补丁，构建 `eshop-rel-platformadmin.api:20261208-posfix`；shop2 补 `FundAccount`（kind=1，默认启用）。
   - 结果：POS **1 passed (5.6s)**；完整套件 **2 passed, 1 skipped (15.5s)**。财务仍因账套未开账跳过。
   - 当前镜像：web `20261209-full`、platform `20261208-posfix`、shop-api `20261208`、其余 `20261208`；postgres 独立 `Host=postgres`。
+- 三条业务 E2E 全部通过（2026-12-09 05:55）：
+  - 财务前置：确认签约主体「街商汇测试科技有限公司」、登记总部银行账户「测试银行 0001」；建账日 2026-12-01，银行/期初权益各 100000，开账记录 confirmed；补 `platform_finance.gl_account` 1002/4001 与 2026-12 期间。
+  - 财务用例补 `SourceReference`（银行流水编号），否则后端返回 400“银行凭证须填写银行流水编号”。
+  - 实跑：`3 passed (14.6s)`，客户、店主 POS、平台财务三条全过。
+  - 8444 当前：web `20261209-full`、platform `20261208-posfix`、shop-api `20261208`、identity/catalog/basket/ordering/gateway `20261208`；postgres 独立 `Host=postgres`；数据卷保留，备份见前。
 - 剩余：修复预发布环境后复跑——①补齐客户可见的公开店铺目录（`/?shop=1` 500、`/context/shop` 403）；②给 `pilot01`/`pilot02` 授予 `ShopAdministrator` 并配置收银台/开班；③平台账套开账并准备有效科目/银行账户；④443 登录页失效单独排查。修好后设 `ESHOP_E2E_REQUIRE=1` 接入夜间门禁，并约定测试数据清理窗口。
 - 提交：`bfff3999`（套件）、`61b0d2ac`（.env 加载与实跑记录）。
 
