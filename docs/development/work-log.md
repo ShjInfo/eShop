@@ -2346,3 +2346,12 @@
   - `MigrateDbContextExtensions`：EF Core/OpenTelemetry 迁移宿主，需给 Server 加依赖后再迁；
   - `ShopSchemaMigrator`：带 `ShopSchema/*.sql` 嵌入资源和 Dapper/Npgsql，需连同资源迁移；
   - `PlatformFestivalContracts` + `FestivalPresentation`：契约与展示互相引用，需先拆出日期/展示纯函数或接受展示契约临时归 Presentation。
+
+### WK-20261209-02 第八批（2026-12-09 07:20–07:30）
+
+- 迁 `MigrateDbContextExtensions` 到 Server；Server 增加 `Microsoft.EntityFrameworkCore.Relational` 与 `OpenTelemetry.Extensions.Hosting` 包引用，补显式 using，扩展类改为 public。
+- 计数：`src/Shared` 从 4 降到 **3**，`Compile Include` 从 221 降到 **217**。
+- 验证：Server、Catalog、Identity、Ordering、Webhooks 0 错误；`eShop.Server.slnf` Release 0 错误；边界脚本 PASS。
+- 剩余 3 个：
+  - `ShopSchemaMigrator`：带 `ShopSchema/*.sql` 嵌入资源、Dapper/Npgsql，需连同资源迁移；
+  - `PlatformFestivalContracts` + `FestivalPresentation`：契约与展示互相引用，需先拆纯函数。

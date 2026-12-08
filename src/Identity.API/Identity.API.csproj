@@ -59,7 +59,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\Shared\MigrateDbContextExtensions.cs" Link="Extensions\MigrateDbContextExtensions.cs" />
+    
     
   </ItemGroup>
   <Target Name="VerifyContactDiscoveryArtifacts" BeforeTargets="ComputeFilesToPublish" Condition="'$(DesignTimeBuild)' != 'true'">

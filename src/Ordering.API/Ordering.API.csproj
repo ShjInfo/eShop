@@ -10,7 +10,7 @@
 
   <ItemGroup>
     
-    <Compile Include="..\Shared\MigrateDbContextExtensions.cs" Link="Extensions\MigrateDbContextExtensions.cs" />
+    
     
     
     
