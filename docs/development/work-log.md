@@ -2206,5 +2206,5 @@
 - 设计边界：三条链路都会写订单/收款/凭证，只允许专用环境；不复用上游 `e2e/` 的 `webServer`，避免默认 PR 行为变化；客户链路通过订单详情打开 MockPay 并轮询“已支付”，POS 链路要求已开班/可销售，财务链路要求已开账且未关账。
 - 验证：`node --check` 覆盖 config、support 与 3 个 spec；`npm ci --ignore-scripts` 成功；`playwright test --list` 列出 3 条。实跑受两层条件阻塞：本机 Playwright worker `spawn EPERM`（沙箱命名管道限制），且没有专用可写环境/账号；未把 `--list` 当作业务通过。
 - 剩余：在专用测试环境配置变量后实跑并修正选择器；接入夜间/手动门禁并设 `ESHOP_E2E_REQUIRE=1`；约定测试数据清理窗口。
-- 提交：`（本项提交）`。
+- 提交：`bfff3999`。
 
