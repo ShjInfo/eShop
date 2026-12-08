@@ -2046,3 +2046,14 @@
 - 设置修正：`settings-store.json` 正确磁盘键为 `disableHardwareAcceleration`（驼峰），后端规范化为 `DisableHardwareAcceleration:"always"`；此前 `ResourceSaver_Enabled`/`resourceSaver.enabled`/`Gui_DisableHardwareAcceleration` 均被拒（unknown settings）。Resource Saver 无可靠 CLI 禁用路径，仍需界面开关。
 - 结论：渲染合成层与本机图形环境（远程虚拟显卡/驱动）兼容问题，非配置损坏、非引擎故障。生产不受影响。
 - 剩余：建议用户更新/回退 NVIDIA 驱动或临时禁用 GameViewer 虚拟显卡后复验；必要时修复安装 Docker Desktop。生产服务已复验恢复（网关/登录/公网 200）。
+
+## WK-20261208-06 · 架构评审 P0 第 4 步：开发端点开关化与切 Production
+
+- 开关化（提交 `cf10a78b`）：新增 `ESHOP_ENABLE_DEV_ENDPOINTS` 显式开关（默认关），改造 reset-users 控制器、identity-integration ROPC 客户端注册、alice/bob/admin 默认口令种子三处；健康端点另设 `ESHOP_ENABLE_HEALTH_ENDPOINTS` 运维开关（Production 巡检依赖）。开发/测试入口显式置 true 保持链路。回归测试 3/3、身份 109 通过/4 跳过、平台定向 15/15。
+- 启动脚本参数化（`9fc7a993`）：`-EnvironmentName`（默认 Development）＋`-EnableDevEndpoints`/`-EnableHealthEndpoints`；生产入口显式 Production。
+- 编排改造（`4b36748f`/`ba69f200`/`b959f25b`/`208a06f4`/`3c91da1a`/`f400b647`）：固定密码参数、显式连接串注入、固定端口、生产脚本接管固定端口 postgres 容器、复用数据卷时移除编排自建 postgres 资源。
+- Production 手动验证：以正确连接串手动起身份进程，登录/discovery 200、reset-users 404，证明开关化代码在 Production 生效。
+- 受阻：Aspire 持久 postgres 容器与既有数据卷三重冲突——①每次运行随机密码与卷内已初始化密码不符致认证失败；②WithHostPort 对持久容器不生效致端口随机；③编排自建容器与脚本管理容器同卷双 postgres 触发 postmaster.pid 锁冲突互相 shutdown。多轮尝试（改密/固定端口/资源移除）未能干净切换。
+- 数据安全：改密前全量备份 prepw-20261208-104723.sql（510.4MB）存本机+I 盘哈希一致；卷内密码已改回原密码；数据卷未删。
+- 恢复：回退旧副本（prod-2026.12.06，Development）独占数据卷，全链路复验 200（网关/登录/健康/公网）。
+- 剩余：Production 干净切换需绕开 Aspire 持久容器机制，建议纳入 P2「容器编排替代 AppHost」一并解决；或单独做「导出副本＋固定容器＋编排不建 postgres」的隔离验证。待用户决策。
