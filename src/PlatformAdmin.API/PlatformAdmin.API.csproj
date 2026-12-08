@@ -12,7 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup><Compile Include="../ShopHost.Agent/Contracts.cs" Link="SelfHostingContracts.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/LocalListingContracts.cs" Link="LocalListingContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup>
     <PackageReference Include="lunar-csharp" />
     <PackageReference Include="BouncyCastle.Cryptography" />
@@ -49,15 +49,15 @@
   <ItemGroup><EmbeddedResource Include="AiRules/ledger-recognition.rules.json" LogicalName="PlatformAdmin.API.AiRules.ledger-recognition.rules.json" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="FinancialServices.Schema.sql" /></ItemGroup>
   <ItemGroup></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/ShopAiGuidanceContracts.cs" Link="ShopAiGuidanceContracts.cs" /><Compile Include="../Shared/LedgerRecognitionContracts.cs" Link="LedgerRecognitionContracts.cs" /><Compile Include="../Shared/LedgerRecognitionValidation.cs" Link="LedgerRecognitionValidation.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="PlatformAdmin.UnitTests" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="HostedCommerce.Schema.sql" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="LocalListings.Schema.sql" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="ListingLibrary.Schema.sql" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/ListingTemplateContracts.cs" Link="ListingTemplateContracts.cs" /><Compile Include="../Shared/ServiceFulfillmentContracts.cs" Link="ServiceFulfillmentContracts.cs" /></ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/OrderAfterSaleContracts.cs" Link="OrderAfterSaleContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../WebApp/wwwroot/images/demo-appliance-inspection.png;../WebApp/wwwroot/images/demo-temporary-loading.png;../WebApp/wwwroot/images/demo-consultation-online.png;../WebApp/wwwroot/images/demo-housing-referral.png;../WebApp/wwwroot/images/demo-adult-photography-course.png;../WebApp/wwwroot/images/demo-wedding-photography.png;../WebApp/wwwroot/images/demo-rental-audio-kit.jpg;../WebApp/wwwroot/images/demo-food-*.jpg" LogicalName="ListingSamples.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../WebApp/wwwroot/images/demo-piece-laundry.jpg;../WebApp/wwwroot/images/demo-menu-design.jpg;../WebApp/wwwroot/images/demo-group-catering.jpg;../WebApp/wwwroot/images/demo-pet-grooming.jpg" LogicalName="ListingSamples.%(Filename)%(Extension)" />
@@ -84,22 +84,22 @@
     <Compile Include="../Shared/ShopSchemaMigrator.cs" Link="ShopSchemaMigrator.cs" />
     
     
-    <Compile Include="../Shared/ShopProcurementContracts.cs" Link="ShopProcurementContracts.cs" />
-    <Compile Include="../Shared/ShopProcurementReceiptContracts.cs" Link="ShopProcurementReceiptContracts.cs" />
-    <Compile Include="../Shared/ShopPurchaseReturnContracts.cs" Link="ShopPurchaseReturnContracts.cs" />
-    <Compile Include="../Shared/ShopStockControlContracts.cs" Link="ShopStockControlContracts.cs" />
     
     
     
-    <Compile Include="../Shared/ShopVoucherContracts.cs" Link="ShopVoucherContracts.cs" />
     
     
-    <Compile Include="../Shared/ShopRefundContracts.cs" Link="ShopRefundContracts.cs" />
-    <Compile Include="../Shared/ShopFinanceCallbackSignatures.cs" Link="ShopFinanceCallbackSignatures.cs" />
-    <Compile Include="../Shared/ShopSettlementContracts.cs" Link="ShopSettlementContracts.cs" />
     
-    <Compile Include="../Shared/ShopOpeningContracts.cs" Link="ShopOpeningContracts.cs" />
-    <Compile Include="../Shared/ShopOpeningScanContracts.cs" Link="ShopOpeningScanContracts.cs" />
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
     
     <Compile Include="../Shop.API/Operations/ShopMaintenanceEndpoints.cs" Link="Operations/ShopMaintenanceEndpoints.cs" />
     <Compile Include="../Shop.API/Operations/ShopOperationsEndpoints.cs" Link="Operations/ShopOperationsEndpoints.cs" />
@@ -174,7 +174,7 @@
   <ItemGroup><EmbeddedResource Include="Chat.Schema.sql" /><PackageReference Include="Tesseract" /></ItemGroup>
   <ItemGroup><Content Include="OcrData/*.traineddata;OcrData/LICENSE;OcrData/README.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /><EmbeddedResource Include="AiRules/chat-address.rules.json" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="PlatformAdmin.UnitTests" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/TranscriptIntakeContracts.cs" Link="TranscriptIntakeContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Presentation\Presentation.csproj" />
     <ProjectReference Include="..\Server\Server.csproj" />
@@ -184,6 +184,6 @@
   </ItemGroup>
   <ItemGroup><Compile Include="../Shared/FinancialServiceContracts.cs" Link="FinancialServiceContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/PlatformFestivalContracts.cs" Link="PlatformFestivalContracts.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="StoreCommerceContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup><Compile Include="../Shared/FestivalPresentation.cs" Link="FestivalPresentation.cs" /></ItemGroup>
 </Project>

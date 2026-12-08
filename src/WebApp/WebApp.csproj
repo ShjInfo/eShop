@@ -4,7 +4,7 @@
     <InternalsVisibleTo Include="WebApp.UnitTests" />
     <InternalsVisibleTo Include="Shop.RepairBrowserHost" />
     <Compile Include="../Shared/DurableAttachmentProtection.cs" Link="Storage/DurableAttachmentProtection.cs" />
-    <Compile Include="../Shared/ShopFinanceCallbackSignatures.cs" Link="Contracts/%(Filename)%(Extension)" />
+    
     
     
     
@@ -43,7 +43,6 @@
 
   <ItemGroup>
     <Protobuf Include="..\Basket.API\Proto\basket.proto" GrpcServices="Client" />
-    <Compile Include="../Shared/InventoryPrintContracts.cs" Link="Contracts/InventoryPrintContracts.cs" />
     
     
     
@@ -51,9 +50,10 @@
     
     
     
-    <Compile Include="..\Shared\ListingTemplateContracts.cs" Link="Contracts\ListingTemplateContracts.cs" />
-    <Compile Include="..\Shared\ServiceFulfillmentContracts.cs" Link="Contracts\ServiceFulfillmentContracts.cs" />
-    <Compile Include="..\Shared\OrderAfterSaleContracts.cs" Link="Contracts\OrderAfterSaleContracts.cs" />
+    
+    
+    
+    
     
     
     <Compile Include="..\Amap.Maui\Services\CoordinateConverter.cs" Link="Services\Maps\CoordinateConverter.cs" />
@@ -62,7 +62,7 @@
 
   <ItemGroup></ItemGroup>
   <ItemGroup>
-    <Compile Include="../Shared/ShopProcurementContracts.cs;../Shared/ShopProcurementReceiptContracts.cs;../Shared/ShopPurchaseReturnContracts.cs;../Shared/ShopStockControlContracts.cs;../Shared/ShopVoucherContracts.cs;../Shared/ShopRefundContracts.cs;../Shared/ShopSettlementContracts.cs;../Shared/ShopOpeningContracts.cs;../Shared/ShopOpeningScanContracts.cs;../Shared/ShopBackupContracts.cs" Link="Contracts/%(Filename)%(Extension)" />
+    
     <Compile Include="../Shop.API/Operations/ShopPosContracts.cs" Link="Contracts/ShopPosContracts.cs" />
     <Compile Include="../Shop.API/ShopCatalogModels.cs" Link="Contracts/ShopCatalogModels.cs" />
     
@@ -76,8 +76,8 @@
     <Compile Include="../ClientApp/Services/Shops/InventoryOpeningGuide.cs" Link="Help/InventoryOpeningGuide.cs" />
   </ItemGroup>
   <ItemGroup></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/TranscriptIntakeContracts.cs" Link="TranscriptIntakeContracts.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/LocalListingContracts.cs" Link="LocalListingContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Presentation\Presentation.csproj" />
     <ProjectReference Include="..\Server\Server.csproj" />
@@ -90,7 +90,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/PlatformFestivalContracts.cs" Link="Contracts/PlatformFestivalContracts.cs" />
-    <Compile Include="..\Shared\StoreCommerceContracts.cs" Link="Contracts\StoreCommerceContracts.cs" />
+    
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/FestivalPresentation.cs" Link="Contracts/FestivalPresentation.cs" />

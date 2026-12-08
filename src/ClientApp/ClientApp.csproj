@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup><Compile Include="../Shared/InventoryPrintContracts.cs" Link="Models/InventoryPrintContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup><Compile Include="../WebApp/Services/Workspace/StreetMapCalendar.cs" Link="Services/Maps/StreetMapCalendar.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/ShopBackupContracts.cs" Link="Models/ShopBackupContracts.cs"/></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../Shop.API/Resources/Fonts/NotoSansSC-Regular.ttf" LogicalName="Ledger.Reports.NotoSansSC-Regular.ttf" />
     <EmbeddedResource Include="../Shop.API/Resources/Fonts/OFL.txt" LogicalName="Ledger.Reports.OFL.txt" />
@@ -502,22 +502,22 @@
     
     
     <Compile Include="../Shop.API/Operations/ShopPosContracts.cs" Link="Models/ShopPosContracts.cs" />
-    <Compile Include="../Shared/ShopProcurementContracts.cs" Link="Models/ShopProcurementContracts.cs" />
-    <Compile Include="../Shared/ShopProcurementReceiptContracts.cs" Link="Models/ShopProcurementReceiptContracts.cs" />
-    <Compile Include="../Shared/ShopPurchaseReturnContracts.cs" Link="Models/ShopPurchaseReturnContracts.cs" />
-    <Compile Include="../Shared/ShopStockControlContracts.cs" Link="Models/ShopStockControlContracts.cs" />
-    <Compile Include="../Shared/ShopOpeningContracts.cs" Link="Models/ShopOpeningContracts.cs" />
-    <Compile Include="../Shared/ShopOpeningScanContracts.cs" Link="Models/ShopOpeningScanContracts.cs" />
     
     
-    <Compile Include="../Shared/ShopRefundContracts.cs" Link="Models/ShopRefundContracts.cs" />
-    <Compile Include="../Shared/ShopSettlementContracts.cs" Link="Models/ShopSettlementContracts.cs" />
     
     
-    <Compile Include="../Shared/ShopVoucherContracts.cs" Link="Models/ShopVoucherContracts.cs" />
-    <Compile Include="../Shared/ShopAiGuidanceContracts.cs" Link="Models/ShopAiGuidanceContracts.cs" />
-    <Compile Include="../Shared/LedgerRecognitionContracts.cs" Link="Models/LedgerRecognitionContracts.cs" />
-    <Compile Include="../Shared/LedgerRecognitionValidation.cs" Link="Models/LedgerRecognitionValidation.cs" />
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
     
     
     
@@ -527,11 +527,11 @@
     
     
   </ItemGroup>
-  <ItemGroup><Compile Include="../Shared/ListingTemplateContracts.cs" Link="Models/ListingTemplateContracts.cs" /></ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/ServiceFulfillmentContracts.cs" Link="Models/ServiceFulfillmentContracts.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/OrderAfterSaleContracts.cs" Link="Models/OrderAfterSaleContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
+  <ItemGroup></ItemGroup>
+  <ItemGroup></ItemGroup>
 <ItemGroup></ItemGroup>
 <ItemGroup></ItemGroup>
 <ItemGroup></ItemGroup>
@@ -544,14 +544,14 @@
   </ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/LocalListingContracts.cs" Link="Models/LocalListingContracts.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/TranscriptIntakeContracts.cs" Link="TranscriptIntakeContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Contracts\Contracts.csproj" />
     <ProjectReference Include="..\Presentation\Presentation.csproj" />
   </ItemGroup>
   <ItemGroup><Compile Include="../Shared/FinancialServiceContracts.cs" Link="Models/FinancialServiceContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/PlatformFestivalContracts.cs" Link="Models/PlatformFestivalContracts.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="Models/StoreCommerceContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup><Compile Include="../Shared/FestivalPresentation.cs" Link="Models/FestivalPresentation.cs" /></ItemGroup>
 </Project>

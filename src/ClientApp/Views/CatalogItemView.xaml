@@ -10,7 +10,7 @@
     xmlns:views="clr-namespace:eShop.ClientApp.Views"
     xmlns:models="clr-namespace:eShop.ClientApp.Models.Catalog"
     xmlns:templates="clr-namespace:eShop.ClientApp.Views.Templates"
-    xmlns:commerce="clr-namespace:eShop.StoreCommerce"
+    xmlns:commerce="clr-namespace:eShop.StoreCommerce;assembly=Contracts"
     Padding="24"
     SizeChanged="OnPageSizeChanged"
     x:DataType="viewmodels:CatalogItemViewModel"

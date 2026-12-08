@@ -31,22 +31,22 @@
     <Compile Include="../Shared/ShopSchemaMigrator.cs" Link="ShopSchemaMigrator.cs" />
     
     
-    <Compile Include="../Shared/ShopProcurementContracts.cs" Link="ShopProcurementContracts.cs" />
-    <Compile Include="../Shared/ShopProcurementReceiptContracts.cs" Link="ShopProcurementReceiptContracts.cs" />
-    <Compile Include="../Shared/ShopPurchaseReturnContracts.cs" Link="ShopPurchaseReturnContracts.cs" />
-    <Compile Include="../Shared/ShopStockControlContracts.cs" Link="ShopStockControlContracts.cs" />
     
     
     
-    <Compile Include="../Shared/ShopVoucherContracts.cs" Link="ShopVoucherContracts.cs" />
     
     
-    <Compile Include="../Shared/ShopRefundContracts.cs" Link="ShopRefundContracts.cs" />
-    <Compile Include="../Shared/ShopFinanceCallbackSignatures.cs" Link="ShopFinanceCallbackSignatures.cs" />
-    <Compile Include="../Shared/ShopSettlementContracts.cs" Link="ShopSettlementContracts.cs" />
     
-    <Compile Include="../Shared/ShopOpeningContracts.cs" Link="ShopOpeningContracts.cs" />
-    <Compile Include="../Shared/ShopOpeningScanContracts.cs" Link="ShopOpeningScanContracts.cs" />
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
     
     <Compile Include="../Shop.API/Operations/ShopMaintenanceEndpoints.cs" Link="Operations/ShopMaintenanceEndpoints.cs" />
     <Compile Include="../Shop.API/Operations/ShopOperationsEndpoints.cs" Link="Operations/ShopOperationsEndpoints.cs" />

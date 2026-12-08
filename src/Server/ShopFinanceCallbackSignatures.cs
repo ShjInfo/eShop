@@ -16,7 +16,7 @@ public static class ShopRefundSignature
     public static byte[] Sign(string secret, string timestamp, string path, ReadOnlySpan<byte> body) =>
         SignPayload("shop-refund-v1", secret, timestamp, path, body);
 
-    internal static byte[] SignPayload(string domain, string secret, string timestamp, string path, ReadOnlySpan<byte> body)
+    public static byte[] SignPayload(string domain, string secret, string timestamp, string path, ReadOnlySpan<byte> body)
     {
         using var hash = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(secret));
         hash.AppendData(Encoding.UTF8.GetBytes(domain + "\n" + timestamp + "\n" + path + "\n"));
@@ -28,7 +28,7 @@ public static class ShopRefundSignature
         string? secret, CancellationToken ct) => ReadPayloadAsync<ShopRefundConfirmation>(
             request, secret, "shop-refund-v1", TimestampHeader, SignatureHeader, ct);
 
-    internal static async Task<(bool Trusted, T? Confirmation)> ReadPayloadAsync<T>(HttpRequest request,
+    public static async Task<(bool Trusted, T? Confirmation)> ReadPayloadAsync<T>(HttpRequest request,
         string? secret, string domain, string timestampHeader, string signatureHeader, CancellationToken ct) where T : class
     {
         var (trusted, confirmation, _) = await ReadCallbackAsync<T>(request, secret, domain, timestampHeader,
@@ -36,7 +36,7 @@ public static class ShopRefundSignature
         return (trusted, confirmation);
     }
 
-    internal static async Task<(bool Trusted, T? Confirmation, PaymentWebhookEnvelope? Envelope)> ReadCallbackAsync<T>(
+    public static async Task<(bool Trusted, T? Confirmation, PaymentWebhookEnvelope? Envelope)> ReadCallbackAsync<T>(
         HttpRequest request, string? secret, string domain, string timestampHeader, string signatureHeader,
         CancellationToken ct, bool useEnvelope = false, bool requireEnvelope = false) where T : class
     {
@@ -74,7 +74,7 @@ public static class ShopSettlementSignature
     public static byte[] Sign(string secret, string timestamp, string path, ReadOnlySpan<byte> body) =>
         ShopRefundSignature.SignPayload(Domain, secret, timestamp, path, body);
 
-    internal static Task<(bool Trusted, ShopSettlementPush? Confirmation)> ReadAsync(HttpRequest request, string? secret,
+    public static Task<(bool Trusted, ShopSettlementPush? Confirmation)> ReadAsync(HttpRequest request, string? secret,
         CancellationToken ct) => ShopRefundSignature.ReadPayloadAsync<ShopSettlementPush>(request,
             secret, Domain, TimestampHeader, SignatureHeader, ct);
 }

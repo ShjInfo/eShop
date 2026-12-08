@@ -2322,3 +2322,16 @@
 - 计数：`src/Shared` 从 32 降到 **28**，`Compile Include` 从 317 降到 **310**。
 - 验证：Presentation、ClientApp（全目标）、PlatformAdmin、WebApp 均 0 错误；边界脚本 PASS。
 - 剩余：28 个 Shared 文件；`Directory.Build.targets` Shop.API 注入；Shop.Core/四部署单元；CI 接线。
+
+### WK-20261209-02 第五/六批（2026-12-09 06:50–07:10）
+
+- 第五批迁 18 个业务契约：库存打印、识别规则、模板/本地挂牌、售后、履约、AI 指引、备份、期初、采购/收货/退货、退款、结算、库存控制、凭证、笔录采集。
+- 第六批迁 3 个：`StoreCommerceContracts`、`LedgerRecognitionValidation` 进 Contracts；`ShopFinanceCallbackSignatures` 进 Server。
+- 可见性/依赖修正：
+  - `StoreCommerceContracts.TrackInventory` 由 internal 改 public；
+  - `ShopFinanceCallbackSignatures` 的 `ReadCallbackAsync/SignPayload/ReadPayloadAsync/ShopSettlementSignature.ReadAsync` 改 public；
+  - ClientApp 的商品、属性、评价、结算 XAML 命名空间补 `assembly=Contracts`；
+  - `tests/Shop.FunctionalTests` 去掉 4 个 Shared 文件链接，改引用 Contracts。
+- 计数：`src/Shared` 从 28 降到 **7**，`Compile Include` 从 310 降到 **231**。
+- 验证：Contracts、Server、ClientApp（全目标）、Ordering、PlatformAdmin、Shop.API、ShopAdmin、ShopHost、WebApp、MockPay、Shop.Backups 均 0 错误；`eShop.Server.slnf` Release 0 错误；边界脚本 PASS。
+- 剩余 7 个：`ActivityExtensions`、`DurableAttachmentProtection`、`MigrateDbContextExtensions`、`ShopSchemaMigrator`、`FinancialServiceContracts`、`PlatformFestivalContracts`、`FestivalPresentation`。前四个是服务端/internal 或带 SQL 资源；后两个存在契约与展示循环依赖，需先解耦。

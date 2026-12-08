@@ -64,7 +64,7 @@ public sealed record StoreTaskCoupon(string Code,string TaskName,string CouponNa
 public sealed record StoreBundleComponent(int ProductId, string Name, int Quantity)
 {
     [JsonIgnore]
-    internal bool TrackInventory { get; init; } = true;
+    public bool TrackInventory { get; init; } = true;
 }
 public sealed record StoreBundleOption(long Id, string Name, decimal TotalPrice, int AvailableStock, StoreBundleComponent[] Components)
 {
@@ -105,7 +105,7 @@ public sealed record StoreCartLine(int ProductId,Guid ProductKey,string Name,dec
     public string AttributeText => string.Join("、", Attributes.Select(item => $"{item.Attribute}：{item.Value}"));
     public bool AllowsCoupons { get; init; } = true;
     [JsonIgnore]
-    internal bool TrackInventory { get; init; } = true;
+    public bool TrackInventory { get; init; } = true;
     public bool SharedStockShortage { get; init; }
     public string Contents => string.Join("、", Components.Select(item => $"{item.Name} × {item.Quantity}"));
     public decimal Total=>decimal.Round(UnitPrice*Quantity,2,MidpointRounding.AwayFromZero);
