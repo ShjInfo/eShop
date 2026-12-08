@@ -318,7 +318,7 @@
 - `eShop.Server.slnf` 构建 + 单测进 PR 必过——工作流已落地（WK-20261208-10，提交 `b3371c0d`）：PR build Server.slnf＋9 单测项目直跑宿主＋一次性 PG service container（数据库测试真实执行）；新增夜间全量工作流（北京 02:30，单测＋5 个 Aspire 功能测试）。本机等价验证（隔离库 pgtest-wk10）：Server.slnf Release 构建 0 错误；其余 8 个单测项目全绿（416 项：411 过、5 守卫跳过、0 失败）；PlatformAdmin 315 项＝309 过、2 跳过、4 失败——其中 3 项与 WK-34 登记完全一致（Dapper 枚举、团长协商、期初 409），1 项配额并发为全量运行时瞬时连接耗尽（单独重跑通过）。WK-34 三项修复前 PR 门禁 PlatformAdmin 为红，属既有问题非本次引入；`-Full` 全绿仍待办；
 - 3 条业务 e2e（登录→商汇→下单→MockPay；店主工作台→POS 收款；平台财务凭证）；
 - 外部告警通道 + 集中日志；测试库 host/前缀白名单；
-- 配置分层：补 `appsettings.Production.json`，移除生产域名硬编码与明文凭据。
+- 配置分层：补 `appsettings.Production.json`，移除生产域名硬编码与明文凭据——已完成（WK-20261208-11）：`start-identity.ps1` 明文口令移除（env→密钥存储回退）；AppHost/Gateway/PlatformAdmin 三处 appsettings 生产域名置空，start-platform/health-check 补"参数→env→appsettings→密钥存储"解析链，health-watch 云端探测参数化；AppHost 新增 Production 非敏感骨架；网关"未配置即快速失败"补 4 用例固化。验证：Server.slnf 构建通过、网关 7/7、AppHost 21/21、PlatformAdmin 315 项与 WK-10 基线一致（4 失败均既有登记项，无新增回归）；生产运行副本零触碰。高德 Web 密钥核实从未入库（gitignore），无需轮换；旧库口令 git 历史残留已失效，历史重写需另行授权。脚本实跑受会话执行策略限制，逻辑经语法解析＋内联等价验证，正式实跑待常规终端。客户端发布配置（publish-app 参数默认值、backend.Production.json）属打包必需，不在服务端范围。
 
 ### 8.4 P2：1–2 月
 

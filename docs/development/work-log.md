@@ -2119,4 +2119,38 @@
   - 其余 8 个单测项目直跑宿主（同隔离库、同 4 变量＋DEV_ENDPOINTS 口径）：**全部 exit=0**——Application 13/13、Basket 8/8、eShop.AppHost 21/21、Identity 112 过＋4 跳过、Ordering 45/45、PlatformGateway 3/3、Shop.Backups.Tests 18 过＋1 跳过（无 ESHOP_TEST_BACKUP_CONNECTION 时 Assert.Inconclusive 守卫，PostgresBackupTests.cs:13-14 核实，PR 无备份工具链不会红）、WebApp 191/191。合计 416 项：411 过、5 守卫跳过、0 失败。
 - 结论与策略：PR 门禁工作流照落地；WK-34 三项业务失败修复前 PlatformAdmin 在 CI 为红，属既有问题非本次引入，不为过门禁放宽业务规则；三项修复归 WK-34 范畴另立跟随（Dapper 项优先）。配额瞬时连接耗尽登记观察，若 CI 复现再评估夹具连接治理（不在本项扩大范围）。
 - 提交：工作流 `b3371c0d`（pr-validation.yml 重写＋nightly-full.yml 新增）；文档登记提交号见 work-status。
-- 剩余：WK-34 三项失败修复（另立跟随）；夜间功能测试全绿依赖 Aspire 夹具排查（WK-34 既有待办）；GitHub 远端首跑观察（本机无推送授权，推送后由用户或后续授权触发）；pgtest-wk10 留作常用隔离库，旧 pgtest-wk34 待用户确认清理。
+- 剩余：WK-34 三项失败修复（另立跟随，已登记 WK-20261208-12）；夜间功能测试全绿依赖 Aspire 夹具排查（WK-34 既有待办）；GitHub 远端首跑观察（本机无推送授权，推送后由用户或后续授权触发）；pgtest-wk10 留作常用隔离库，旧 pgtest-wk34 待用户确认清理。
+
+## WK-20261208-11 · 架构评审 P1：配置分层与明文凭据移除
+
+- 背景：评审稿 P1-3——无 Production appsettings、生产域名硬编码、`start-identity.ps1` 含明文数据库口令。用户 2026-12-08 授权开工。
+- 摸底（实施前核实）：
+  - 根目录 `start-identity.ps1:1` 明文口令（旧随机端口 17282 时代遗留，现开发库在 10132）；仓库其余文本文件无同口令引用。
+  - 生产域名硬编码：`src/eShop.AppHost/appsettings.json:3`（PlatformGateway:PublicUrl）、`src/PlatformGateway/appsettings.json:3,5`（AllowedHosts＋Gateway:PublicUrl）、`src/PlatformAdmin.API/appsettings.json:6`（ContactInvites:PublicBaseUrl）、`deploy/health-check.ps1:57`（兜底默认）、`deploy/health-watch.ps1:28`（Host 头＋公网 IP）。
+  - 消费链已核实：start-platform.ps1 参数→环境变量→AppHost 读 PlatformGateway:PublicUrl→注入 Gateway__PublicUrl／SelfHosting__PublicUrl；ContactInvites 两处消费均有 SelfHosting:PublicUrl 回退（ContactInvitationEndpoints.cs:16、PlatformContacts.cs:70-71），置空安全。
+  - 网关 GatewayExtensions.cs:11-14 强制 PublicUrl 为无路径 HTTPS 否则启动抛异常——外置后未配置时快速失败属预期。
+  - 身份种子：alice/bob/admin 已受 DevEndpointsEnabled 守卫（WK-06）；ShopOwnerBindings 仅存在于 appsettings.Development.json，Production 不加载，InitialPassword 不入库风险限于开发文件。
+  - 上游样例 Development 配置含 yourWeak(!)Password（Catalog/Ordering/Identity/Webhooks/OrderProcessor），仅 Development 加载。
+- 实施：
+  - `start-identity.ps1` 重写：删第 1 行明文口令；连接串优先级＝环境变量 `ConnectionStrings__identitydb` → 开发密钥存储（AppHost 编号）`Postgres:Password`＋固定端口拼接；均无则报错不回落；补 UTF-8 BOM。
+  - 生产域名外置：`src/eShop.AppHost/appsettings.json`（PlatformGateway:PublicUrl→""）、`src/PlatformGateway/appsettings.json`（AllowedHosts 收敛为 loopback、Gateway:PublicUrl→""）、`src/PlatformAdmin.API/appsettings.json`（ContactInvites:PublicBaseUrl→""，消费端有 SelfHosting:PublicUrl 回退，置空安全）。
+  - 新增 `src/eShop.AppHost/appsettings.Production.json` 骨架（仅非敏感 Logging 默认；Production 不加载 UserSecrets，域名/密钥由启动脚本参数/环境变量注入）。
+  - `deploy/start-platform.ps1` 与 `deploy/health-check.ps1` 增加域名解析回退链：参数→环境变量→appsettings→本机密钥存储（生产编号优先，其次开发编号），全空报错；health-check 删除硬编码兜底域名。`deploy/health-watch.ps1` 云端探测参数化（`-PublicHost`/`-PublicIp`，环境变量 `ESHOP_PUBLIC_HOST`/`ESHOP_PUBLIC_IP`，默认现网值），部署副本 `D:\eShop-Data\ops` 已同步（旧版留 `.bak-wk11`，UTF-8 BOM 核实）。
+  - 本机密钥存储受控调整：开发存储加 `PlatformGateway:PublicUrl`；生产存储（发布副本恢复编号）补同键，保证未来 Production 启动不缺域名（生产存储新哈希 `5C0F8B06…3B31` 已重记基线）；高德 Web 两键写入平台服务实际读取的独立密钥存储 `eshop-platform-ai-local`，本地 `appsettings.Development.json`（gitignore 文件，不入库）对应值置空。
+  - `tests/PlatformGateway.UnitTests/GatewayTests.cs` 新增 `MissingOrInvalidPublicUrlFailsFast`（null/空/http/带路径 4 用例），固化"外置后未配置即快速失败"设计。
+  - 不动项及理由：`deploy/publish-app.ps1` 四域名默认值＝客户端发布 CLI 参数（app 内嵌服务器地址，打包必需）；ClientApp `backend.Production.json` 同理，属客户端发布配置，不在本项服务端范围。
+- 验证：
+  - `eShop.Server.slnf` Release 构建通过（仅既有警告）；网关单测 7/7（含新增 4 快速失败用例）、AppHost 单测 21/21；四脚本 UTF-8 BOM＋语法解析 0 错误；src/deploy 凭据残留扫描无命中。
+  - 脚本实跑受本会话执行策略限制（未签名 ps1 加载被拒，未绕过）；改用内联等价逻辑验证：start-platform 回退链命中生产密钥存储域名、start-identity 连接串构造正确（开发固定端口）。正式实跑待常规终端或下次发布窗口。
+  - PlatformAdmin 全量（隔离库 pgtest-wk10，默认池化）：**315 项＝309 过、2 跳过、4 失败**，与 WK-10 基线完全一致——3 项 WK-34 登记项（Dapper 枚举／团长协商／期初 409）＋1 项配额并发环境性，无新增回归。插曲：首跑沿用 `Pooling=false` 口径致本机临时端口耗尽（SocketException 10048，29+ 项连接失败），定性环境性后改默认池化重跑复现基线；CI 用默认池化不受影响。
+  - 生产运行副本 `prod-2026.12.06` 零触碰（旧版脚本＋旧 appsettings 自带域名，不受仓库置空影响）；生产四容器全程未动。
+- 泄露面核实（git log -S 全历史）：高德 Web 密钥从未入库（消费文件被 gitignore），无需轮换；start-identity 旧口令在历史 3 提交中（旧随机端口时代遗留，现开发库口令不同，已失效），历史重写需另行授权，本项不处理；上游样例 yourWeak(!)Password 与 Identity 开发文件 InitialPassword 仅 Development 加载且受 WK-06 开关守卫，定性保留。
+- 提交：代码/配置/脚本/测试 `e1bf1d58`（9 文件）；文档登记提交号见 work-status。
+- 剩余：①脚本实跑验证待常规终端（会话执行策略限制）；②git 历史旧口令残留如需清除需用户授权历史重写；③Production 环境名干净切换与启动脚本 Postgres 段读取路径归 P2 容器编排（WK-06 已确认口径）；④WK-34 三项失败修复归 WK-20261208-12 跟随。
+
+## WK-20261208-12 · WK-34 三项测试失败修复（跟随项，Dapper 项优先）
+
+- 背景：WK-10 本机等价验证确认 PlatformAdmin 3 项失败与 WK-34 登记一致；用户 2026-12-08 指示另立工作编号跟随，Dapper 项优先。
+- 范围：①BackupFailure…（Dapper NotSupportedException：OrderWitnessScope 枚举成员当参数，疑真实代码缺陷）；②CommunityCaptain…（至少需要两位有效团长参与协商，CommunityCaptainRules.cs:184）；③PlatformOpening…（期望 204 实际 409，PlatformOpeningTests.cs:36）。
+- 约束：不为过门禁放宽业务规则；隔离库 pgtest-wk10（127.0.0.1:55433）；修复后 PlatformAdmin 全量复跑＋PR 门禁转绿。
+- 状态：待开工（当前优先 WK-11）。
