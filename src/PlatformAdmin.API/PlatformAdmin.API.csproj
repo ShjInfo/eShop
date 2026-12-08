@@ -34,12 +34,12 @@
   <ItemGroup><EmbeddedResource Include="Schema.sql" /><EmbeddedResource Include="ShopBusinessHours.Schema.sql" /><EmbeddedResource Include="ShopMapPromotion.Schema.sql" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="CommunityCaptains.Schema.sql" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="QuotaSchema.sql" /><EmbeddedResource Include="Seeds/festivals-2026.json" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/PlatformFeeReportContracts.cs" Link="PlatformFeeReportContracts.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/PlatformJournalContracts.cs" Link="PlatformJournalContracts.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/PlatformFundsContracts.cs" Link="PlatformFundsContracts.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/PlatformLedgerContracts.cs" Link="PlatformLedgerContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
+  <ItemGroup></ItemGroup>
+  <ItemGroup></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup><EmbeddedResource Include="PlatformFeeAccounting.Schema.sql" /><EmbeddedResource Include="PlatformResponsibilityCenters.Schema.sql" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/PlatformFestivalContracts.cs" Link="PlatformFestivalContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup><Compile Include="../Shared/FestivalPresentation.cs" Link="FestivalPresentation.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/StreetCalendarPresentation.cs" Link="StreetCalendarPresentation.cs" /></ItemGroup>
   <ItemGroup></ItemGroup>
@@ -54,9 +54,9 @@
   <ItemGroup><EmbeddedResource Include="HostedCommerce.Schema.sql" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="LocalListings.Schema.sql" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="ListingLibrary.Schema.sql" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="StoreCommerceContracts.cs" /><Compile Include="../Shared/ListingTemplateContracts.cs" Link="ListingTemplateContracts.cs" /><Compile Include="../Shared/ServiceFulfillmentContracts.cs" Link="ServiceFulfillmentContracts.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/TradeReminderContracts.cs" Link="TradeReminderContracts.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/RepeatPurchaseContracts.cs" Link="RepeatPurchaseContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/ListingTemplateContracts.cs" Link="ListingTemplateContracts.cs" /><Compile Include="../Shared/ServiceFulfillmentContracts.cs" Link="ServiceFulfillmentContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup><Compile Include="../Shared/OrderAfterSaleContracts.cs" Link="OrderAfterSaleContracts.cs" /></ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../WebApp/wwwroot/images/demo-appliance-inspection.png;../WebApp/wwwroot/images/demo-temporary-loading.png;../WebApp/wwwroot/images/demo-consultation-online.png;../WebApp/wwwroot/images/demo-housing-referral.png;../WebApp/wwwroot/images/demo-adult-photography-course.png;../WebApp/wwwroot/images/demo-wedding-photography.png;../WebApp/wwwroot/images/demo-rental-audio-kit.jpg;../WebApp/wwwroot/images/demo-food-*.jpg" LogicalName="ListingSamples.%(Filename)%(Extension)" />
@@ -76,28 +76,28 @@
 <ItemGroup><Compile Include="../Shop.API/ShopCatalogGallery.cs" Link="ShopCatalogGallery.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopCatalogDeletion.cs" Link="ShopCatalogDeletion.cs" /></ItemGroup>
 <ItemGroup></ItemGroup>
-<ItemGroup><Compile Include="../Shared/SupplierContracts.cs" Link="SupplierContracts.cs" /></ItemGroup>
+<ItemGroup></ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopSuppliers.cs" Link="ShopSuppliers.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopCoupons.cs" Link="ShopCoupons.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopBundles.cs" Link="ShopBundles.cs" /></ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/ShopSchemaMigrator.cs" Link="ShopSchemaMigrator.cs" />
-    <Compile Include="../Shared/ShopOperationsContracts.cs" Link="ShopOperationsContracts.cs" />
-    <Compile Include="../Shared/ShopSalesContracts.cs" Link="ShopSalesContracts.cs" />
+    
+    
     <Compile Include="../Shared/ShopProcurementContracts.cs" Link="ShopProcurementContracts.cs" />
     <Compile Include="../Shared/ShopProcurementReceiptContracts.cs" Link="ShopProcurementReceiptContracts.cs" />
     <Compile Include="../Shared/ShopPurchaseReturnContracts.cs" Link="ShopPurchaseReturnContracts.cs" />
     <Compile Include="../Shared/ShopStockControlContracts.cs" Link="ShopStockControlContracts.cs" />
-    <Compile Include="../Shared/ShopPurchasingWorkspaceContracts.cs" Link="ShopPurchasingWorkspaceContracts.cs" />
-    <Compile Include="../Shared/ShopFundsContracts.cs" Link="ShopFundsContracts.cs" />
-    <Compile Include="../Shared/ShopAccountingContracts.cs" Link="ShopAccountingContracts.cs" />
+    
+    
+    
     <Compile Include="../Shared/ShopVoucherContracts.cs" Link="ShopVoucherContracts.cs" />
-    <Compile Include="../Shared/ShopOpenItemContracts.cs" Link="ShopOpenItemContracts.cs" />
-    <Compile Include="../Shared/ShopReportContracts.cs" Link="ShopReportContracts.cs" />
+    
+    
     <Compile Include="../Shared/ShopRefundContracts.cs" Link="ShopRefundContracts.cs" />
     <Compile Include="../Shared/ShopFinanceCallbackSignatures.cs" Link="ShopFinanceCallbackSignatures.cs" />
     <Compile Include="../Shared/ShopSettlementContracts.cs" Link="ShopSettlementContracts.cs" />
-    <Compile Include="../Shared/ShopGrossProfitContracts.cs" Link="ShopGrossProfitContracts.cs" />
+    
     <Compile Include="../Shared/ShopOpeningContracts.cs" Link="ShopOpeningContracts.cs" />
     <Compile Include="../Shared/ShopOpeningScanContracts.cs" Link="ShopOpeningScanContracts.cs" />
     
@@ -166,7 +166,7 @@
   </ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup>
-    <Compile Include="../Shared/ShopDesignContracts.cs" Link="ShopDesignContracts.cs" />
+    
     <Compile Include="../Shop.API/ShopDesignAssets.cs" Link="ShopDesignAssets.cs" />
     <EmbeddedResource Include="ShopDesign.Schema.sql" />
     <EmbeddedResource Include="AiRules/shop-design.rules.json" LogicalName="PlatformAdmin.API.AiRules.shop-design.rules.json" />
@@ -183,4 +183,6 @@
     <ProjectReference Include="..\Contracts\Contracts.csproj" />
   </ItemGroup>
   <ItemGroup><Compile Include="../Shared/FinancialServiceContracts.cs" Link="FinancialServiceContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/PlatformFestivalContracts.cs" Link="PlatformFestivalContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="StoreCommerceContracts.cs" /></ItemGroup>
 </Project>

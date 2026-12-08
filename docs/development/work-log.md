@@ -2303,3 +2303,14 @@
 - 计数：`src/Shared` 从 60 降到 **48**，`Compile Include` 从 412 降到 **380**。
 - 验证：Contracts、ClientApp（全目标）、Identity、PlatformAdmin、Shop.API、ShopAdmin、ShopHost.Runtime、WebApp 均 0 错误；`eShop.Server.slnf` Release 0 错误；边界脚本 PASS。
 - 剩余：48 个 Shared 文件；`Directory.Build.targets` 的 Shop.API 注入；Shop.Core/四部署单元；CI 接线。
+
+### WK-20261209-02 第三批（2026-12-09 06:25–06:40）
+
+- 迁移 16 个平台/店铺业务契约到 Contracts：平台费用/节日/资金/凭证/账簿、复购、店铺会计/设计/资金/毛利/经营/采购工作区/报表/销售、供应商、交易提醒、期初未结项与店铺经营 DTO。
+- 依赖修正：
+  - `PlatformFestivalContracts` 依赖展示层 `FestivalPresentation`，`StoreCommerceContracts` 依赖未迁移的 `OrderAfterSale`，两者退回 Shared 并恢复链接；
+  - `ShopOpenItemContracts` 随 `ShopReportContracts` 一并迁入；
+  - ClientApp 的供应商、仓库 XAML 命名空间补 `assembly=Contracts`。
+- 计数：`src/Shared` 从 48 降到 **32**，`Compile Include` 从 380 降到 **317**。
+- 验证：Contracts、ClientApp（全目标）、Identity、PlatformAdmin、Shop.API、ShopAdmin、ShopHost.Runtime、WebApp 均 0 错误；`eShop.Server.slnf` Release 0 错误；边界脚本 PASS。
+- 剩余：32 个 Shared 文件；`Directory.Build.targets` 的 Shop.API 注入；Shop.Core/四部署单元；CI 接线。

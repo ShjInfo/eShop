@@ -23,28 +23,28 @@
   </ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopCatalogGallery.cs" Link="ShopCatalogGallery.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopCatalogDeletion.cs" Link="ShopCatalogDeletion.cs" /></ItemGroup>
-<ItemGroup><Compile Include="../Shared/SupplierContracts.cs" Link="SupplierContracts.cs" /></ItemGroup>
+<ItemGroup></ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopSuppliers.cs" Link="ShopSuppliers.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopCoupons.cs" Link="ShopCoupons.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopBundles.cs" Link="ShopBundles.cs" /></ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/ShopSchemaMigrator.cs" Link="ShopSchemaMigrator.cs" />
-    <Compile Include="../Shared/ShopOperationsContracts.cs" Link="ShopOperationsContracts.cs" />
-    <Compile Include="../Shared/ShopSalesContracts.cs" Link="ShopSalesContracts.cs" />
+    
+    
     <Compile Include="../Shared/ShopProcurementContracts.cs" Link="ShopProcurementContracts.cs" />
     <Compile Include="../Shared/ShopProcurementReceiptContracts.cs" Link="ShopProcurementReceiptContracts.cs" />
     <Compile Include="../Shared/ShopPurchaseReturnContracts.cs" Link="ShopPurchaseReturnContracts.cs" />
     <Compile Include="../Shared/ShopStockControlContracts.cs" Link="ShopStockControlContracts.cs" />
-    <Compile Include="../Shared/ShopPurchasingWorkspaceContracts.cs" Link="ShopPurchasingWorkspaceContracts.cs" />
-    <Compile Include="../Shared/ShopFundsContracts.cs" Link="ShopFundsContracts.cs" />
-    <Compile Include="../Shared/ShopAccountingContracts.cs" Link="ShopAccountingContracts.cs" />
+    
+    
+    
     <Compile Include="../Shared/ShopVoucherContracts.cs" Link="ShopVoucherContracts.cs" />
-    <Compile Include="../Shared/ShopOpenItemContracts.cs" Link="ShopOpenItemContracts.cs" />
-    <Compile Include="../Shared/ShopReportContracts.cs" Link="ShopReportContracts.cs" />
+    
+    
     <Compile Include="../Shared/ShopRefundContracts.cs" Link="ShopRefundContracts.cs" />
     <Compile Include="../Shared/ShopFinanceCallbackSignatures.cs" Link="ShopFinanceCallbackSignatures.cs" />
     <Compile Include="../Shared/ShopSettlementContracts.cs" Link="ShopSettlementContracts.cs" />
-    <Compile Include="../Shared/ShopGrossProfitContracts.cs" Link="ShopGrossProfitContracts.cs" />
+    
     <Compile Include="../Shared/ShopOpeningContracts.cs" Link="ShopOpeningContracts.cs" />
     <Compile Include="../Shared/ShopOpeningScanContracts.cs" Link="ShopOpeningScanContracts.cs" />
     
@@ -106,7 +106,7 @@
     <EmbeddedResource Include="../Shop.API/Resources/Fonts/OFL.txt" LogicalName="Shop.Reports.Fonts.OFL.txt" />
     <EmbeddedResource Include="../Shared/ShopSchema/*.sql" Link="Schema/%(Filename)%(Extension)" LogicalName="Shop.Schema.%(Filename)%(Extension)" />
   </ItemGroup>
-  <ItemGroup><Compile Include="../Shared/ShopDesignContracts.cs" Link="ShopDesignContracts.cs" /><Compile Include="../Shop.API/ShopDesignAssets.cs" Link="ShopDesignAssets.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shop.API/ShopDesignAssets.cs" Link="ShopDesignAssets.cs" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Server\Server.csproj" />
   </ItemGroup>

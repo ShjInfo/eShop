@@ -44,13 +44,13 @@
   <ItemGroup>
     <Protobuf Include="..\Basket.API\Proto\basket.proto" GrpcServices="Client" />
     <Compile Include="../Shared/InventoryPrintContracts.cs" Link="Contracts/InventoryPrintContracts.cs" />
-    <Compile Include="../Shared/PlatformFestivalContracts.cs" Link="Contracts/PlatformFestivalContracts.cs" />
+    
     <Compile Include="../Shared/FestivalPresentation.cs" Link="Contracts/FestivalPresentation.cs" />
     <Compile Include="../Shared/StreetCalendarPresentation.cs" Link="Contracts/StreetCalendarPresentation.cs" />
     
-    <Compile Include="..\Shared\StoreCommerceContracts.cs" Link="Contracts\StoreCommerceContracts.cs" />
-    <Compile Include="..\Shared\TradeReminderContracts.cs" Link="Contracts\TradeReminderContracts.cs" />
-    <Compile Include="..\Shared\RepeatPurchaseContracts.cs" Link="Contracts\RepeatPurchaseContracts.cs" />
+    
+    
+    
     <Compile Include="..\Shared\ListingTemplateContracts.cs" Link="Contracts\ListingTemplateContracts.cs" />
     <Compile Include="..\Shared\ServiceFulfillmentContracts.cs" Link="Contracts\ServiceFulfillmentContracts.cs" />
     <Compile Include="..\Shared\OrderAfterSaleContracts.cs" Link="Contracts\OrderAfterSaleContracts.cs" />
@@ -60,17 +60,17 @@
     <Compile Include="..\Amap.Maui\Services\MapProviderKind.cs" Link="Services\Maps\MapProviderKind.cs" />
   </ItemGroup>
 
-  <ItemGroup><Compile Include="../Shared/ShopDesignContracts.cs" Link="Contracts/ShopDesignContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup>
-    <Compile Include="../Shared/ShopOperationsContracts.cs;../Shared/ShopSalesContracts.cs;../Shared/ShopProcurementContracts.cs;../Shared/ShopProcurementReceiptContracts.cs;../Shared/ShopPurchaseReturnContracts.cs;../Shared/ShopStockControlContracts.cs;../Shared/ShopPurchasingWorkspaceContracts.cs;../Shared/ShopFundsContracts.cs;../Shared/ShopAccountingContracts.cs;../Shared/ShopVoucherContracts.cs;../Shared/ShopReportContracts.cs;../Shared/ShopOpenItemContracts.cs;../Shared/ShopRefundContracts.cs;../Shared/ShopSettlementContracts.cs;../Shared/ShopGrossProfitContracts.cs;../Shared/ShopOpeningContracts.cs;../Shared/ShopOpeningScanContracts.cs;../Shared/ShopBackupContracts.cs;../Shared/SupplierContracts.cs" Link="Contracts/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/ShopProcurementContracts.cs;../Shared/ShopProcurementReceiptContracts.cs;../Shared/ShopPurchaseReturnContracts.cs;../Shared/ShopStockControlContracts.cs;../Shared/ShopVoucherContracts.cs;../Shared/ShopRefundContracts.cs;../Shared/ShopSettlementContracts.cs;../Shared/ShopOpeningContracts.cs;../Shared/ShopOpeningScanContracts.cs;../Shared/ShopBackupContracts.cs" Link="Contracts/%(Filename)%(Extension)" />
     <Compile Include="../Shop.API/Operations/ShopPosContracts.cs" Link="Contracts/ShopPosContracts.cs" />
     <Compile Include="../Shop.API/ShopCatalogModels.cs" Link="Contracts/ShopCatalogModels.cs" />
     
     
-    <Compile Include="../Shared/PlatformFeeReportContracts.cs" Link="Contracts/PlatformFeeReportContracts.cs" />
-    <Compile Include="../Shared/PlatformJournalContracts.cs" Link="Contracts/PlatformJournalContracts.cs" />
-    <Compile Include="../Shared/PlatformFundsContracts.cs" Link="Contracts/PlatformFundsContracts.cs" />
-    <Compile Include="../Shared/PlatformLedgerContracts.cs" Link="Contracts/PlatformLedgerContracts.cs" />
+    
+    
+    
+    
     
     <Compile Include="../ClientApp/Services/Help/HelpTopic.cs;../ClientApp/Services/Help/HelpKeys.cs;../ClientApp/Services/Help/HelpCatalog.cs;../ClientApp/Services/Help/HelpCatalog.Finance.cs;../ClientApp/Services/Help/HelpService.cs" Link="Help/%(Filename)%(Extension)" />
     <Compile Include="../ClientApp/Services/Shops/InventoryOpeningGuide.cs" Link="Help/InventoryOpeningGuide.cs" />
@@ -87,5 +87,9 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/FinancialServiceContracts.cs" Link="Contracts/FinancialServiceContracts.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/PlatformFestivalContracts.cs" Link="Contracts/PlatformFestivalContracts.cs" />
+    <Compile Include="..\Shared\StoreCommerceContracts.cs" Link="Contracts\StoreCommerceContracts.cs" />
   </ItemGroup>
 </Project>

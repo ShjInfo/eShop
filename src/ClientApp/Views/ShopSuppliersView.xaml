@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
- xmlns:views="clr-namespace:eShop.ClientApp.Views" xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels" xmlns:suppliers="clr-namespace:eShop.Suppliers"
+ xmlns:views="clr-namespace:eShop.ClientApp.Views" xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels" xmlns:suppliers="clr-namespace:eShop.Suppliers;assembly=Contracts"
  x:Class="eShop.ClientApp.Views.ShopSuppliersView" x:DataType="vm:ShopSuppliersViewModel" Title="供货商">
  <Grid Padding="16" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="10">
   <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
