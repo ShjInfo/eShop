@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup><ProjectReference Include="../Shop.Backups/Shop.Backups.csproj"/></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/DurableAttachmentProtection.cs" Link="Storage/DurableAttachmentProtection.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup></ItemGroup>
   <PropertyGroup>
@@ -182,7 +182,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Contracts\Contracts.csproj" />
   </ItemGroup>
-  <ItemGroup><Compile Include="../Shared/FinancialServiceContracts.cs" Link="FinancialServiceContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup><Compile Include="../Shared/PlatformFestivalContracts.cs" Link="PlatformFestivalContracts.cs" /></ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup><Compile Include="../Shared/FestivalPresentation.cs" Link="FestivalPresentation.cs" /></ItemGroup>

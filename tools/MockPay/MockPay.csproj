@@ -5,11 +5,14 @@
     <IsPublishable>false</IsPublishable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../src/Shared/ShopFinanceCallbackSignatures.cs" Link="Contracts/CallbackSignatures.cs" />
-    <Compile Include="../../src/Shared/ShopRefundContracts.cs" Link="Contracts/RefundContracts.cs" />
-    <Compile Include="../../src/Shared/ShopSettlementContracts.cs" Link="Contracts/SettlementContracts.cs" />
+    
+    
+    
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Server\Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Contracts\Contracts.csproj" />
   </ItemGroup>
 </Project>

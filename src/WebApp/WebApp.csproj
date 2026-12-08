@@ -3,7 +3,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="WebApp.UnitTests" />
     <InternalsVisibleTo Include="Shop.RepairBrowserHost" />
-    <Compile Include="../Shared/DurableAttachmentProtection.cs" Link="Storage/DurableAttachmentProtection.cs" />
+    
     
     
     
@@ -86,7 +86,7 @@
     <ProjectReference Include="..\Contracts\Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../Shared/FinancialServiceContracts.cs" Link="Contracts/FinancialServiceContracts.cs" />
+    
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/PlatformFestivalContracts.cs" Link="Contracts/PlatformFestivalContracts.cs" />

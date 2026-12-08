@@ -5,7 +5,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace eShop.Storage;
 
-internal sealed class DurableAttachmentProtection
+public sealed class DurableAttachmentProtection
 {
     private readonly string Application;
     private readonly IDataProtectionProvider _provider;

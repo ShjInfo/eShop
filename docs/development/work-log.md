@@ -2335,3 +2335,14 @@
 - 计数：`src/Shared` 从 28 降到 **7**，`Compile Include` 从 310 降到 **231**。
 - 验证：Contracts、Server、ClientApp（全目标）、Ordering、PlatformAdmin、Shop.API、ShopAdmin、ShopHost、WebApp、MockPay、Shop.Backups 均 0 错误；`eShop.Server.slnf` Release 0 错误；边界脚本 PASS。
 - 剩余 7 个：`ActivityExtensions`、`DurableAttachmentProtection`、`MigrateDbContextExtensions`、`ShopSchemaMigrator`、`FinancialServiceContracts`、`PlatformFestivalContracts`、`FestivalPresentation`。前四个是服务端/internal 或带 SQL 资源；后两个存在契约与展示循环依赖，需先解耦。
+
+### WK-20261209-02 第七批（2026-12-09 07:10–07:20）
+
+- 迁 `FinancialServiceContracts` 到 Contracts（其依赖的凭证契约已在 Contracts）。
+- 迁 `ActivityExtensions`、`DurableAttachmentProtection` 到 Server；改为 public，测试通过 `InternalsVisibleTo("PlatformAdmin.UnitTests")` 保留内部证书配置访问。
+- 计数：`src/Shared` 从 7 降到 **4**，`Compile Include` 从 231 降到 **221**。
+- 验证：Contracts、Server 与 Catalog/EventBus/Identity/Ordering/PlatformAdmin/WebApp/Webhooks 等宿主 0 错误；`eShop.Server.slnf` Release 0 错误；边界脚本 PASS。
+- 剩余 4 个：
+  - `MigrateDbContextExtensions`：EF Core/OpenTelemetry 迁移宿主，需给 Server 加依赖后再迁；
+  - `ShopSchemaMigrator`：带 `ShopSchema/*.sql` 嵌入资源和 Dapper/Npgsql，需连同资源迁移；
+  - `PlatformFestivalContracts` + `FestivalPresentation`：契约与展示互相引用，需先拆出日期/展示纯函数或接受展示契约临时归 Presentation。
