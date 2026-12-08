@@ -1,7 +1,7 @@
 # 街商汇（eShop）架构与环境分层评审材料
 
 > 文档编号：WK-20261208-01  
-> 版本：1.8（同业评审稿，含首轮意见、数据层专题、P0 收口与 P1 实施进展）  
+> 版本：1.9（同业评审稿，含首轮意见、数据层专题、P0/P1 进展与登记对齐）  
 > 快照：2026-12-08 01:15（北京时间）· HEAD `30c2064e` · 工作区 20 项修改 / 9 项未跟踪  
 > 专题补充：2026-12-08 01:52（数据库函数/触发器核对）  
 > 评审对象：`D:\netmaui\eShop`，Windows 单机试水部署（5–15 人规模）  
@@ -306,10 +306,10 @@
 | --- | --- |
 | 开发端点显式开关（默认关）——已完成（WK-20261208-06）；切 Production 移入 P2 随容器编排落地（用户 2026-12-08 确认） | 开关化已验证：Production 手动运行 `reset-users` 404、ROPC 不注册、默认口令种子不再创建。Aspire 持久容器与既有数据卷密码/端口/锁冲突，干净切换随 P2 容器编排一并解决 |
 | 定位登录链路阻塞（首查 Resource Saver），补 readiness——已完成（WK-20261208-04/09） | Resource Saver 已经用户界面关闭（`UseResourceSaver=False` 核实）；readiness 查 DB 与发现文档、登录页 2 秒阈值探测已进巡检并实跑全绿；外部告警 webhook 仍待通道（P1） |
-| SQL 字节保真 | `.gitattributes` 对 `src/Shared/ShopSchema/*.sql` 设 `-text` 或 `text eol=lf`；发布用 `git archive`；副本与仓库逐字节一致 |
+| SQL 字节保真——已完成（WK-20261208-03） | `.gitattributes` 已钉 `src/Shared/ShopSchema/*.sql` 为 `-text`（97 脚本字节零改动）；`deploy/export-release.ps1` 用 `git archive` 导出并逐文件哈希校验；演练 0 漂移 |
 | 同机拆卷 + 禁 Resource Saver | 拆卷已完成（WK-20261208-08）：开发默认卷 `eshop-dev-postgres-data`＋独立密钥存储，生产卷 `eshop-postgres-data` 由发布副本/启动脚本显式钉住，开发默认连不到生产；回归测试 21/21。Resource Saver 已界面禁用（用户操作，2026-12-08 核实）；restart 策略＋巡检自愈已完成（WK-20261208-09，见 8.3） |
-| 备份离机 + 告警 | 至少一份离机副本；备份任务失败有外部告警；月度恢复演练排期 |
-| 发布产物校验 | 启动时校验产物哈希；保留 N-1；切换脚本可在 10 分钟内回退 |
+| 备份离机 + 告警——已完成（WK-20261208-07） | `I:\eShop-Backups` 离机副本 + SHA256 比对 + 14 天清理；巡检增加 26h 新鲜度与副本缺失告警；实跑 544.7MB 两端哈希一致 |
+| 发布产物校验——CI 侧已完成（WK-20261208-13），生产切换待 P2 | `release-artifact.yml` 产出 18 工程 publish 包 + 逐文件 SHA256 + 包哈希 + manifest；`verify-release-artifact.ps1` 两级校验；`serviceDllSha256` 覆盖全服务；生产切换/N-1 消费待 P2 |
 
 ### 8.3 P1：2–4 周
 
@@ -516,4 +516,5 @@
 | 1.6 | 2026-12-08 | P0 收口＋P1 开工：Resource Saver 经用户界面禁用并核实（`UseResourceSaver=False`），8.2 两行标注完成；容器 restart 策略＋巡检自愈完成（WK-20261208-09，unless-stopped 即时生效＋异常退出自动拉回实证）；PR 门禁重写为 Server.slnf＋9 单测＋一次性 PG，新增夜间全量工作流（WK-20261208-10，提交 `b3371c0d`；本机等价验证完成：8 项目全绿，PlatformAdmin 3 项失败与 WK-34 一致＋1 项瞬时连接耗尽单独重跑通过）；8.3 补进展、证据索引更新 PR 门禁行并补夜间工作流行 |
 | 1.7 | 2026-12-08 | WK-34 三项测试失败修复完成（WK-20261208-12，提交 `837c6b5f`）：Dapper 项定性更正为测试代码传参缺陷（业务代码无缺陷）；期初 409 与团长协商均为共享隔离库残留状态污染，7 个测试文件收尾清理，业务规则未放宽；修复后 PlatformAdmin 全量 315＝313 过/2 守卫跳过/0 失败（本机等价验证）；8.3 PR 门禁条目补注记 |
 | 1.8 | 2026-12-08 | CI 产物 digest 与预发布版本固定完成（WK-20261208-13，提交 `a63fac8e`）：新增 release-artifact 工作流（18 工程矩阵 publish＋逐文件 SHA256＋包哈希＋manifest）与 verify-release-artifact.ps1 两级校验；release-info.ps1 增全服务 DLL 哈希；预发布 9 应用镜像全 RELEASE 钉住、三集合一致由测试固化（新增回归 6 项，AppHost 27/27）；8.3 CI 产物条目标注完成，staging-release lane VM 手工镜像遗留归 P2 |
+| 1.9 | 2026-12-08 | 登记对齐：WK-20261208-01 评审行由 1.3 对齐到 1.9（本版）并补 1.4–1.8 提交；磁盘迁移改空号 WK-20261208-14；WK-04/06 状态修正；8.2 SQL 字节、备份离机、发布产物三行补完成标记；无业务代码变更 |
 
