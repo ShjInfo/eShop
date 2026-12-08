@@ -128,6 +128,26 @@ public sealed class GatewayTests
         Assert.AreEqual(HttpStatusCode.OK, forwarded.StatusCode);
     }
 
+    // 配置分层（WK-20261208-11）：仓库 appsettings 不再写生产域名；对外地址缺失或非法时
+    // 网关必须启动即失败（快速失败），不得静默使用错误地址。
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("")]
+    [DataRow("http://public.eshop.test")]
+    [DataRow("https://public.eshop.test/some-path")]
+    public void MissingOrInvalidPublicUrlFailsFast(string? publicUrl)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Gateway:PublicUrl"] = publicUrl,
+            ["Gateway:IdentityUpstream"] = "http://127.0.0.1:1",
+            ["Gateway:PlatformUpstream"] = "http://127.0.0.1:1"
+        });
+        Assert.ThrowsExactly<InvalidOperationException>(() => builder.Services.AddPlatformGateway(builder.Configuration));
+    }
+
     private static string Address(WebApplication app) => app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
 
     private static async Task<WebApplication> GatewayAsync(string identity, string platform)

@@ -1,5 +1,9 @@
 ﻿param(
-    [string]$LogPath = 'E:\eShop-Data\logs\health-watch.log'
+    [string]$LogPath = 'E:\eShop-Data\logs\health-watch.log',
+    # 云端探测目标（WK-20261208-11）：域名与入口地址不写死在逻辑里，可用参数或
+    # 环境变量 ESHOP_PUBLIC_HOST / ESHOP_PUBLIC_IP 覆盖；默认值与现网部署一致。
+    [string]$PublicHost = $(if ($env:ESHOP_PUBLIC_HOST) { $env:ESHOP_PUBLIC_HOST } else { 'jieshanghui.cn' }),
+    [string]$PublicIp = $(if ($env:ESHOP_PUBLIC_IP) { $env:ESHOP_PUBLIC_IP } else { '1.94.227.232' })
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,7 +29,7 @@ if ($recovered.Count -gt 0) {
     Start-Sleep -Seconds 5
 }
 $local = & curl.exe -s -o NUL -w '%{http_code}' --max-time 5 'http://127.0.0.1:8080/gateway/health'
-$cloud = & curl.exe -k -s -o NUL -w '%{http_code}' --max-time 8 -H 'Host: jieshanghui.cn' 'https://1.94.227.232/gateway/health'
+$cloud = & curl.exe -k -s -o NUL -w '%{http_code}' --max-time 8 -H "Host: $PublicHost" "https://$PublicIp/gateway/health"
 # readiness：/health 只证明进程活着；数据库就绪与登录页响应才代表真实链路可用（WK-20261208-04）。
 # 登录页阈值 2 秒：Resource Saver 暂停或 DB 挂起时 /health 仍 200，这里能抓住。
 $db = 'down'

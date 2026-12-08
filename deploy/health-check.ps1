@@ -9,7 +9,8 @@
     任一项失败时退出码为 1，可直接接在重启流程后面用。
 
 .PARAMETER PublicUrl
-    期望的对外地址，默认从 src/eShop.AppHost/appsettings.json 读取。
+    期望的对外地址。未提供时依次读 appsettings.json 与本机密钥存储
+    （PlatformGateway:PublicUrl）；都没有则报错（WK-20261208-11）。
 
 .EXAMPLE
     .\deploy\health-check.ps1
@@ -54,8 +55,16 @@ if ([string]::IsNullOrWhiteSpace($PublicUrl)) {
     }
 }
 if ([string]::IsNullOrWhiteSpace($PublicUrl)) {
-    $PublicUrl = 'https://jieshanghui.cn'
-    Write-Host "配置文件里没有 PlatformGateway:PublicUrl，按 $PublicUrl 校验。" -ForegroundColor Yellow
+    # 配置分层（WK-20261208-11）：仓库不再写生产域名；回退本机密钥存储，都没有则报错。
+    foreach ($secretsId in 'b99dbce4-17d4-41d2-858a-2b0529d60bb8', '9ac895bc-31eb-485a-b04b-f5e4b6f96ca3') {
+        $secretsPath = Join-Path $env:APPDATA "Microsoft\UserSecrets\$secretsId\secrets.json"
+        $secrets = Read-JsonConfig $secretsPath
+        $candidate = if ($secrets -and $secrets.PSObject.Properties['PlatformGateway']) { $secrets.PlatformGateway.PublicUrl } else { $null }
+        if (-not [string]::IsNullOrWhiteSpace($candidate)) { $PublicUrl = $candidate; break }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($PublicUrl)) {
+    throw '未能确定对外地址：请提供 -PublicUrl 参数，或在本机密钥存储配置 PlatformGateway:PublicUrl。'
 }
 $expectedIssuer = "$($PublicUrl.TrimEnd('/'))/identity"
 

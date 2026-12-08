@@ -6,9 +6,9 @@
     生产/联调环境的唯一启动入口，替代原先放在 C:\Windows\Temp 里的手工 cmd
     （那个文件会被临时目录清理删掉，机器一重启隧道还在、后端却起不来）。
 
-    对外地址从 src/eShop.AppHost/appsettings.json 读取：
-        PlatformGateway:PublicUrl   例如 https://jieshanghui.cn
-    优先级：命令行参数 > 环境变量 > appsettings.json。
+    对外地址不入库（WK-20261208-11），优先级：
+    命令行参数 > 环境变量 PlatformGateway__PublicUrl > appsettings.json > 本机密钥存储
+    （开发编号或生产编号的 PlatformGateway:PublicUrl）。
 
     为什么必须走这里：
     - 网关 GatewayExtensions 强制 PublicUrl 必须是无路径的 HTTPS，否则启动即抛异常；
@@ -87,7 +87,18 @@ if ([string]::IsNullOrWhiteSpace($PublicUrl)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($PublicUrl)) {
-    throw "未能确定对外地址：$settings 缺少 PlatformGateway:PublicUrl，也没有 -PublicUrl 参数或 PlatformGateway__PublicUrl 环境变量。"
+    # 配置分层（WK-20261208-11）：仓库 appsettings 不再写生产域名；回退本机密钥存储。
+    # 生产副本由 export-release.ps1 恢复生产编号；开发机两个编号都尝试。
+    foreach ($secretsId in 'b99dbce4-17d4-41d2-858a-2b0529d60bb8', '9ac895bc-31eb-485a-b04b-f5e4b6f96ca3') {
+        $secretsPath = Join-Path $env:APPDATA "Microsoft\UserSecrets\$secretsId\secrets.json"
+        $secrets = Read-JsonConfig $secretsPath
+        $candidate = Get-ConfigValue $secrets 'PlatformGateway:PublicUrl'
+        if (-not [string]::IsNullOrWhiteSpace($candidate)) { $PublicUrl = $candidate; break }
+    }
+}
+
+if ([string]::IsNullOrWhiteSpace($PublicUrl)) {
+    throw "未能确定对外地址：没有 -PublicUrl 参数、PlatformGateway__PublicUrl 环境变量，$settings 与本机密钥存储也都没有 PlatformGateway:PublicUrl。"
 }
 
 $PublicUrl = $PublicUrl.Trim().TrimEnd('/')
