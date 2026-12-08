@@ -29,13 +29,20 @@
     powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\start-platform.ps1 -CheckOnly
 
 .EXAMPLE
-    .\deploy\start-platform.ps1
+    .\deploy\start-platform.ps1 -EnableDevEndpoints -EnableHealthEndpoints
+
+.EXAMPLE
+    # 生产入口：环境名 Production，开发便利关闭，健康端点显式开启
+    .\deploy\start-platform.ps1 -EnvironmentName Production -EnableHealthEndpoints
 #>
 [CmdletBinding()]
 param(
     [string]$PublicUrl,
     [ValidateSet('Release', 'Debug')][string]$Configuration = 'Release',
     [int]$RestartDelaySeconds = 15,
+    [ValidateSet('Development', 'Production')][string]$EnvironmentName = 'Development',
+    [switch]$EnableDevEndpoints,
+    [switch]$EnableHealthEndpoints,
     [switch]$CheckOnly,
     [switch]$NoRestart
 )
@@ -111,10 +118,13 @@ Remove-Item Env:\MobileBff__PublicHost -ErrorAction SilentlyContinue
 # AppHost 启动时会再清一次；这里先清，避免从父进程继承后污染所有子项目。
 Remove-Item Env:\AllowedHosts -ErrorAction SilentlyContinue
 # 直接运行 AppHost DLL，避免 `dotnet run` 进入 Aspire CLI 的证书交互提示。
-$env:ASPNETCORE_ENVIRONMENT = 'Development'
-$env:DOTNET_ENVIRONMENT = 'Development'
-# 开发便利显式开关（WK-20261208-06）：本脚本为开发/联调入口，显式开启；生产入口保持关闭。
-$env:ESHOP_ENABLE_DEV_ENDPOINTS = 'true'
+# 环境名只表达环境（WK-20261208-06）：开发默认 Development，生产入口显式 -EnvironmentName Production。
+$env:ASPNETCORE_ENVIRONMENT = $EnvironmentName
+$env:DOTNET_ENVIRONMENT = $EnvironmentName
+# 开发便利显式开关：默认关闭；开发/联调入口显式 -EnableDevEndpoints。生产不传即关闭。
+if ($EnableDevEndpoints) { $env:ESHOP_ENABLE_DEV_ENDPOINTS = 'true' } else { Remove-Item Env:\ESHOP_ENABLE_DEV_ENDPOINTS -ErrorAction SilentlyContinue }
+# 健康端点运维开关：Production 需显式 -EnableHealthEndpoints 才有 /health（巡检依赖）。
+if ($EnableHealthEndpoints) { $env:ESHOP_ENABLE_HEALTH_ENDPOINTS = 'true' } else { Remove-Item Env:\ESHOP_ENABLE_HEALTH_ENDPOINTS -ErrorAction SilentlyContinue }
 # 直接运行没有 launch profile；统一走 HTTP 端点，避免 platform-admin-api 只有 http
 # 而 platformAdminEndpoint 仍按 https 解析，导致平台管理服务 FailedToStart。
 $env:ESHOP_USE_HTTP_ENDPOINTS = '1'
