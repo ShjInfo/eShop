@@ -136,8 +136,10 @@ $env:ASPNETCORE_Kestrel__Certificates__Default__Password = ''
 # 生产复用既有数据卷：Aspire 随机密码/随机端口与卷内已初始化密码不符（WK-20261208-06）。
 # 这里用固定端口容器接管数据卷，密码读本地配置（不入库），编排只注入连接串不再自建 postgres。
 if ($EnvironmentName -eq 'Production') {
-    $pgPassword = (Get-Content $settings -Raw | ConvertFrom-Json).Postgres.Password
-    $pgPort = (Get-Content $settings -Raw | ConvertFrom-Json).Postgres.FixedPort
+    # appsettings 含 // 注释，ConvertFrom-Json 会失败；用正则提取 Postgres 段。
+    $settingsRaw = Get-Content $settings -Raw
+    $pgPassword = if ($settingsRaw -match '"Password"\s*:\s*"([^"]+)"') { $Matches[1] } else { $null }
+    $pgPort = if ($settingsRaw -match '"FixedPort"\s*:\s*"([^"]+)"') { $Matches[1] } else { $null }
     if (-not $pgPassword -or -not $pgPort) { throw '生产模式需 appsettings 配置 Postgres:Password 与 Postgres:FixedPort' }
     $pgName = 'eshop-prod-postgres'
     $existing = & docker ps -a --filter "name=^${pgName}$" --format '{{.Names}}'
