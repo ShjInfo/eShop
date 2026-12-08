@@ -2240,6 +2240,13 @@
   - 但 `/?shop=1` 仍 500：从 release 网络内探测，platform `20261207` 对 `/api/public/cards/shops/1` 返回 **404**；platform `20261208` 有该路由，却与旧 platform 库的 shop schema checksum 不兼容。当前是“12-08 WebApp 源码 + 12-07 platform”版本错配，不能只换 WebApp。
   - POS 在该完整镜像下仍先被“当前账号没有本店经营权限”挡住，`saleKey` 修复未能验证；不能记为通过。
   - 结论：需要 platform 20261208 + 平台库迁移/重建 + 重新 seed，WebApp 与 platform 必须成对升级。
+- platform 成对升级与店铺库重建（2026-12-09 04:40–05:05）：
+  - 备份 release lane 全库 `backup-before-platform-upgrade-20261209-044151.sql.gz`（38MB）。
+  - platform/shop-api 切 `20261208`；用 `prod-2026.12.08` 的 `ShopHost.Runtime` 重建 3 个店铺库（schema 101），重新 seed G01/G02/G03、默认仓库、shop2 POS 终端与班次；`databaseprovisioningstatus` 设回 2。
+  - 结果：`/?shop=1`、`/store/1/product/1` 200；客户链路 **通过（13.2s）**；完整套件 `1 passed, 1 failed, 1 skipped (43.6s)`。
+  - POS：能进工作台、选商品、报价、确认，但 `execute` 仍 400“终端现金单的店铺、终端或幂等键无效”。`saleKey` 已在完整 WebApp 写入，说明剩余问题在终端 key/scope（`TerminalId/TerminalKey/Scope`），不是幂等键。
+  - 财务：仍跳过（无 `#new-voucher` 表单）。
+  - 当前镜像：web `20261209-full`、platform/shop-api `20261208`、identity/catalog/basket/ordering/gateway `20261208`、MockPay 测试镜像；postgres 已独立（`Host=postgres`），不再用 `network_mode: service:web`。
 - 剩余：修复预发布环境后复跑——①补齐客户可见的公开店铺目录（`/?shop=1` 500、`/context/shop` 403）；②给 `pilot01`/`pilot02` 授予 `ShopAdministrator` 并配置收银台/开班；③平台账套开账并准备有效科目/银行账户；④443 登录页失效单独排查。修好后设 `ESHOP_E2E_REQUIRE=1` 接入夜间门禁，并约定测试数据清理窗口。
 - 提交：`bfff3999`（套件）、`61b0d2ac`（.env 加载与实跑记录）。
 
