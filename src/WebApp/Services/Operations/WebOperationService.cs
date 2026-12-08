@@ -103,6 +103,8 @@ public sealed class WebOperationService(WebWorkspaceContext workspace,WebStoreCo
             var input=checkout is not null?checkout with{Scope=saleScope}:new eShop.Shop.API.PosCustomerCheckoutInput(sale!.SaleKey,sale.ShiftId,sale.MemberCode??"",sale.Lines,0,sale.CouponCode,sale.RedeemPoints,saleScope);
             quote=await client.OperationAsync(scope.Store.ShopId,"api/shop/pos/quote",HttpMethod.Post,JsonSerializer.SerializeToNode(input,WebOperationFields.Json));
             body["expectedAmount"]=quote?["amount"]?.DeepClone()??throw new FormatException("未取得本店收银核对金额。");body["scope"]=JsonSerializer.SerializeToNode(saleScope,WebOperationFields.Json);
+            // POS 的幂等键同时是销售单键；后端 /pos/sales 会校验它与请求头一致。
+            body["saleKey"]=Guid.Parse(intent.RequestKey);
         }
         return Seal(intent with{Body=body.ToJsonString(ProtectedIntentJson),Phase="review",Quote=quote?.ToJsonString()});
     }

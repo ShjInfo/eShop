@@ -2235,6 +2235,11 @@
   - 已在源码补 `body["saleKey"]=Guid.Parse(intent.RequestKey)`，但把新编译 DLL 覆盖到 20261207 web 镜像后，`execute` 变为 400“POS 销售请求格式无效或包含不支持的字段”，随后 POS 页又回到“当前账号没有本店经营权限”。判断是混合镜像（旧静态资源/依赖 + 新 DLL）不兼容，不是修复方向。
   - 已回退 `WebOperationService.cs` 与 web 镜像到 20261207；未提交未验证代码。
   - 当前 8444 `/?shop=1` 又回到 500，客户链路之前的通过状态未保持；需要整包 WebApp 构建（含正确静态资源）或清库重建后再复跑，不能把 DLL 覆盖当作验证。
+- 完整 WebApp 镜像（2026-12-09 04:15–04:25）：
+  - 用当前源码完整 `dotnet publish`（`wwwroot` 425 文件，无 Windows runtime manifest），构建 `eshop-rel-webapp:20261209-full`，`/js/pos-workspace.js`、`/_framework/blazor.web.js`、`/css/app.css` 均 200，静态资源问题解决。
+  - 但 `/?shop=1` 仍 500：从 release 网络内探测，platform `20261207` 对 `/api/public/cards/shops/1` 返回 **404**；platform `20261208` 有该路由，却与旧 platform 库的 shop schema checksum 不兼容。当前是“12-08 WebApp 源码 + 12-07 platform”版本错配，不能只换 WebApp。
+  - POS 在该完整镜像下仍先被“当前账号没有本店经营权限”挡住，`saleKey` 修复未能验证；不能记为通过。
+  - 结论：需要 platform 20261208 + 平台库迁移/重建 + 重新 seed，WebApp 与 platform 必须成对升级。
 - 剩余：修复预发布环境后复跑——①补齐客户可见的公开店铺目录（`/?shop=1` 500、`/context/shop` 403）；②给 `pilot01`/`pilot02` 授予 `ShopAdministrator` 并配置收银台/开班；③平台账套开账并准备有效科目/银行账户；④443 登录页失效单独排查。修好后设 `ESHOP_E2E_REQUIRE=1` 接入夜间门禁，并约定测试数据清理窗口。
 - 提交：`bfff3999`（套件）、`61b0d2ac`（.env 加载与实跑记录）。
 
