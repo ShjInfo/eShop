@@ -54,7 +54,11 @@ var rabbitMq = builder.AddRabbitMQ("eventbus")
 // A persistent container lifetime alone does not preserve data when the container is recreated.
 // Existing installations can pin their current volume via user secrets without moving any data.
 var postgresDataVolume = builder.Configuration["Postgres:DataVolume"];
-var postgres = builder.AddPostgres("postgres")
+// 复用既有数据卷时必须固定密码（WK-20261208-06）：否则每次运行随机生成新密码，
+// 与卷内已初始化的密码不符导致认证失败。密码经本地配置 Postgres:Password 注入，不入库。
+var postgresPassword = builder.AddParameter("postgres-password",
+    () => builder.Configuration["Postgres:Password"] ?? Guid.NewGuid().ToString("N"), secret: true);
+var postgres = builder.AddPostgres("postgres", password: postgresPassword)
     .WithImage("ankane/pgvector")
     .WithImageTag("latest")
     .WithDataVolume(string.IsNullOrWhiteSpace(postgresDataVolume) ? "eshop-postgres-data" : postgresDataVolume)
