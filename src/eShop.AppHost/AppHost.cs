@@ -65,6 +65,14 @@ var postgres = builder.AddPostgres("postgres", password: postgresPassword)
     .WithLifetime(ContainerLifetime.Persistent);
 
 
+// 复用既有数据卷时经本地配置固定端口与密码，向各服务显式注入连接串，
+// 绕过 Aspire 随机密码参数（WK-20261208-06）。未配置时返回 null，保持原资源生成行为。
+string? FixedConn(string db) =>
+    builder.Configuration["Postgres:FixedPort"] is { Length: > 0 } fp &&
+    builder.Configuration["Postgres:Password"] is { Length: > 0 } pw
+        ? $"Host=127.0.0.1;Port={fp};Database={db};Username=postgres;Password={pw}"
+        : null;
+
 var catalogDb = postgres.AddDatabase("catalogdb");
 var identityDb = postgres.AddDatabase("identitydb");
 var orderDb = postgres.AddDatabase("orderingdb");
@@ -82,6 +90,7 @@ var identityApi = builder.AddDotnetProject("identity-api", "../Identity.API", o 
     .WithReference(identityDb)
     .WaitFor(identityDb)
     .WithHttpHealthCheck("/health");
+if (FixedConn("identitydb") is { } identityConn) identityApi.WithEnvironment("ConnectionStrings__identitydb", identityConn);
 
 var identityEndpoint = identityApi.GetEndpoint(launchProfileName);
 // 身份服务自身也要校验 Bearer；不显式给地址时会回落到 https://localhost:5243（本机不可达），
@@ -100,6 +109,7 @@ redis.WithParentRelationship(basketApi);
 var catalogApi = builder.AddDotnetProject("catalog-api", "../Catalog.API")
     .WithReference(rabbitMq).WaitFor(rabbitMq)
     .WithReference(catalogDb);
+if (FixedConn("catalogdb") is { } catalogConn) catalogApi.WithEnvironment("ConnectionStrings__catalogdb", catalogConn);
 
 var shopApi = builder.AddDotnetProject("shop-api", "../Shop.API", o => o.LaunchProfileName = launchProfileName)
     .WithReference(shopDb)
@@ -109,6 +119,7 @@ var shopApi = builder.AddDotnetProject("shop-api", "../Shop.API", o => o.LaunchP
     .WithEnvironment("Identity__Url", identityEndpoint)
     .WithEnvironment("Identity__Audience", "shops")
     .WithHttpHealthCheck("/health");
+if (FixedConn("shopdb") is { } shopConn) shopApi.WithEnvironment("ConnectionStrings__shopdb", shopConn);
 
 // Administration services are independently deployable. They are included in
 // the full eShop AppHost so a development machine can run the platform and shop
@@ -122,6 +133,7 @@ var platformAdminApi = builder.AddDotnetProject("platform-admin-api", "../Platfo
     .WithEnvironment("Identity__Url", identityEndpoint)
     .WithEnvironment("Identity__Audience", "platform-admin")
     .WithHttpHealthCheck("/health");
+if (FixedConn("platformdb") is { } platformConn) platformAdminApi.WithEnvironment("ConnectionStrings__platformdb", platformConn);
 
 var shopAdminApi = builder.AddDotnetProject("shop-admin-api", "../ShopAdmin.API",
         options => options.ExcludeLaunchProfile = launchProfileName == "http")
@@ -131,6 +143,7 @@ var shopAdminApi = builder.AddDotnetProject("shop-admin-api", "../ShopAdmin.API"
     .WithEnvironment("Identity__Url", identityEndpoint)
     .WithEnvironment("Identity__Audience", "shops");
 if (launchProfileName == "http") shopAdminApi.WithHttpEndpoint().WithEnvironment("ASPNETCORE_ENVIRONMENT", builder.Environment.EnvironmentName);
+if (FixedConn("shopdb") is { } shopAdminConn) shopAdminApi.WithEnvironment("ConnectionStrings__shopdb", shopAdminConn);
 shopAdminApi.WithHttpHealthCheck("/health");
 
 
@@ -147,11 +160,13 @@ var orderingApi = builder.AddDotnetProject("ordering-api", "../Ordering.API")
     .WithHttpHealthCheck("/health")
     .WithEnvironment("Identity__IntrospectionSecret", introspectionSecret)
     .WithEnvironment("Identity__Url", identityEndpoint);
+if (FixedConn("orderingdb") is { } orderingConn) orderingApi.WithEnvironment("ConnectionStrings__orderingdb", orderingConn);
 
-builder.AddDotnetProject("order-processor", "../OrderProcessor")
+var orderProcessor = builder.AddDotnetProject("order-processor", "../OrderProcessor")
     .WithReference(rabbitMq).WaitFor(rabbitMq)
     .WithReference(orderDb)
     .WaitFor(orderingApi); // wait for the orderingApi to be ready because that contains the EF migrations
+if (FixedConn("orderingdb") is { } orderProcConn) orderProcessor.WithEnvironment("ConnectionStrings__orderingdb", orderProcConn);
     
 builder.AddDotnetProject("payment-processor", "../PaymentProcessor")
     .WithReference(rabbitMq).WaitFor(rabbitMq);
@@ -161,6 +176,7 @@ var webHooksApi = builder.AddDotnetProject("webhooks-api", "../Webhooks.API")
     .WithReference(webhooksDb)
     .WithEnvironment("Identity__IntrospectionSecret", introspectionSecret)
     .WithEnvironment("Identity__Url", identityEndpoint);
+if (FixedConn("webhooksdb") is { } webhooksConn) webHooksApi.WithEnvironment("ConnectionStrings__webhooksdb", webhooksConn);
 
 // Reverse proxies
 builder.AddYarp("mobile-bff")
@@ -237,8 +253,16 @@ foreach (var resource in builder.Resources)
 }
 
 // All backend services share the central error log, while retaining their own business databases.
+// Production 下 /health 默认不映射（ServiceDefaults），编排的 WithHttpHealthCheck 依赖它；
+// 这里把运维开关同步给全部服务（WK-20261208-06）。开发环境本就映射，无需开关。
+var enableHealth = !builder.Environment.IsDevelopment();
 foreach(var project in builder.Resources.OfType<DotnetProjectResource>())
-    builder.CreateResourceBuilder(project).WithEnvironment("ConnectionStrings__systemlogs",identityDb.Resource.ConnectionStringExpression);
+{
+    var rb = builder.CreateResourceBuilder(project);
+    if (FixedConn("identitydb") is { } sysConn) rb.WithEnvironment("ConnectionStrings__systemlogs", sysConn);
+    else rb.WithEnvironment("ConnectionStrings__systemlogs", identityDb.Resource.ConnectionStringExpression);
+    if (enableHealth) rb.WithEnvironment("ESHOP_ENABLE_HEALTH_ENDPOINTS", "true");
+}
 
 builder.Build().Run();
 
