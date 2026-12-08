@@ -448,7 +448,8 @@ internal static partial class ShopPos
             if (attempt is null && mode == "local" && kind != 0 && !manualQr && !await checkOnline(ct))
                 throw Conflict("当前无法验证网络连接，请使用现金支付。", "pos_non_cash_unavailable");
             var shift = await LockShift(db, tx, actor, owner && input.TerminalId is null, input.ShiftId, mode, ct);
-            if (input.TerminalId.HasValue && (input.TerminalId != shift.TerminalId || input.TerminalKey != shift.TerminalKey))
+            if (input.TerminalId.HasValue && (input.TerminalId != shift.TerminalId ||
+                input.TerminalKey.HasValue && input.TerminalKey != shift.TerminalKey))
                 throw Conflict("终端编号或登记标识与该班次不一致。", "pos_terminal_mismatch");
             if (manualQr)
                 await ShopPosQr.RequireSelectedAsync(db, tx, tender.QrId!.Value, tender.FundAccountId!.Value, ct);

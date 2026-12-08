@@ -187,9 +187,9 @@ internal static class ShopPosEndpoints
             var sale = await ShopProcurementEndpoints.BodyAsync<PosSaleInput>(c, ct, "POS 销售");
             var key = Key(c);
             var log = c.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Shop.Pos.Sync");
+            var terminalValid = sale.TerminalId is > 0 || sale.TerminalKey is { } terminalKey && terminalKey != Guid.Empty;
             if ((sale.TerminalId.HasValue || sale.TerminalKey.HasValue) &&
-                (sale.TerminalId is not > 0 || sale.TerminalKey is null || sale.TerminalKey == Guid.Empty ||
-                 sale.Scope is null || key != sale.SaleKey.ToString("N")))
+                (!terminalValid || sale.Scope is null || key != sale.SaleKey.ToString("N")))
                 throw new ShopOperationException("终端现金单的店铺、终端或幂等键无效。", 400, "validation_error");
             if (sale.Scope is { } scope && scope != await SaleScopeAsync(db, actor, ct))
                 throw new ShopOperationException("此单属于其他店铺或收银员。", 403, "forbidden");

@@ -2252,6 +2252,13 @@
   - 尝试补 `body.terminalKey`（WebApp 隐藏字段）和放宽后端为“TerminalId 或 TerminalKey 至少一个有效”；两项都未让 POS 通过，且 Shop.API 的临时诊断日志未出现，说明请求路径/镜像未如预期落到该代码。为避免把未验证改动留在源码，已回退这两处修改。
   - 当前 8444 已回到完整 WebApp `20261209-full`；客户链路复跑 **1 passed (11.3s)**；POS 仍失败，财务仍跳过。
   - 下一步需要从网关/ShopHost 路由层确认 `/operations/pos/execute` 最终落到哪个服务，再针对实际服务抓 `PosSaleInput`；不能继续盲改 DTO。
+- POS 修复完成（2026-12-09 05:25–05:45）：
+  - 路由定位：WebApp 调 `/api/hosted-shops/{shop}/api/shop/pos/sales`，由 **platform 内嵌的 Shop.API** 处理，不是独立 shop-api 容器；此前只换 shop-api 镜像所以无效。
+  - 根因一：Web POS 只带 `terminalId`，`ShopPosEndpoints` 强制 `TerminalKey` 非空；改为 `TerminalId` 或 `TerminalKey` 至少一个有效，保留 Scope 和幂等键校验。
+  - 根因二：`ShopPos` 班次校验无条件比较 `TerminalKey`；改为仅当请求带 key 时比较。
+  - 部署：用 `prod-2026.12.08` 平台源码只打上述两个补丁，构建 `eshop-rel-platformadmin.api:20261208-posfix`；shop2 补 `FundAccount`（kind=1，默认启用）。
+  - 结果：POS **1 passed (5.6s)**；完整套件 **2 passed, 1 skipped (15.5s)**。财务仍因账套未开账跳过。
+  - 当前镜像：web `20261209-full`、platform `20261208-posfix`、shop-api `20261208`、其余 `20261208`；postgres 独立 `Host=postgres`。
 - 剩余：修复预发布环境后复跑——①补齐客户可见的公开店铺目录（`/?shop=1` 500、`/context/shop` 403）；②给 `pilot01`/`pilot02` 授予 `ShopAdministrator` 并配置收银台/开班；③平台账套开账并准备有效科目/银行账户；④443 登录页失效单独排查。修好后设 `ESHOP_E2E_REQUIRE=1` 接入夜间门禁，并约定测试数据清理窗口。
 - 提交：`bfff3999`（套件）、`61b0d2ac`（.env 加载与实跑记录）。
 
