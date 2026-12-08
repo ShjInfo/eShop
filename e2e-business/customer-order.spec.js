@@ -30,12 +30,14 @@ test('客户：登录 → 商汇 → 下单 → MockPay 已支付', async ({ pag
   if (await enterShop.count()) {
     await enterShop.click();
     await page.waitForLoadState();
+    // “进店”会回到本店商汇列表；再次打开商品详情，此时已有本店消费上下文。
+    await page.goto(`/store/${shopId}/product/${productId}`);
   }
   await page.getByRole('button', { name: '加入购物车' }).click();
 
   await page.goto('/cart');
   await expect(page.getByRole('heading', { name: '购物车' })).toBeVisible();
-  await page.getByRole('link', { name: '核对并下单' }).click();
+  await page.getByRole('link', { name: /核对并下单|结算本店/ }).first().click();
 
   await expect(page.getByRole('heading', { name: '收货信息' })).toBeVisible();
   await fillIfEmpty(page.getByLabel('收件人'), process.env.ESHOP_E2E_CUSTOMER_RECIPIENT || '业务E2E客户');
@@ -51,6 +53,13 @@ test('客户：登录 → 商汇 → 下单 → MockPay 已支付', async ({ pag
   await expect(page).toHaveURL(/\/user\/orders\/\d+\/[0-9a-f-]{36}$/);
 
   const cashierLink = page.getByRole('link', { name: '前往本单收银台' });
+  if (!(await cashierLink.count())) {
+    const retryCashier = page.getByRole('button', { name: '重新获取收银台' });
+    if (await retryCashier.count()) {
+      await retryCashier.click();
+      await page.waitForLoadState();
+    }
+  }
   await expect(cashierLink).toBeVisible();
   const [cashier] = await Promise.all([context.waitForEvent('page'), cashierLink.click()]);
   await cashier.waitForLoadState();

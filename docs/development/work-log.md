@@ -2217,6 +2217,13 @@
   - 镜像：从 `prod-2026.12.08` 的 publish 输出构建 8 个 `:20261208` 镜像（web/identity/platform/catalog/shop/basket/ordering/gateway）；删除 publish 中的 `*.staticwebassets.runtime.json`（含构建机 Windows 绝对路径，Linux 容器启动即崩）；按 web → postgres 顺序重建，修复 `network_mode: service:web` 导致的旧命名空间。
   - 结果：`/?shop=1` 由 500 恢复 200，identity discovery 200，`/store/1/product/1` 200；但客户登录后进店仍 POST `/context/shop` 403，平台 `/api/shops/directory` 仍 403。数据已确认 3 店、`ShopApplication status=2`、商品/库存齐全；换 443 的 `rc-wk22` WebApp 镜像 500 依旧，重建后 500 消失但 403 仍在。剩余 403 更像 token/scope/授权配置问题，不是缺数据。
   - 现场：8444 现运行 `20261208` 镜像；旧 compose 备份 `compose.yml.bak-before-20261208`；数据卷未删；443 未动。
+- 3 续修（2026-12-09 03:15–03:35）：
+  - token/scope：开 Identity/Platform Debug 日志核实，access token 的 `scope` 含 `["shops"]`，introspection active；`messaging-access` 返回 204、平台 Authorization 成功。403 不在 token。
+  - 403 根因：3 家店 `databaseprovisioningstatus=3`，目录/公开卡 SQL 只接受 2，店铺被整体过滤；已改 `dbo.shop` 三家为 2。`/?shop=1` 恢复 200，进店不再 403。
+  - 500 根因：新 12-08 `Shop.API`/`PlatformAdmin` 的 `ShopSchemaMigrator` 与旧店铺库 `0001_Base.sql` checksum 不一致，产品/公开卡接口 500；已将 platform、shop-api 回退到与库匹配的 `20261207` 镜像，web/identity 保持 12-08（修静态资源路径）。回退后 `/api/public/cards/shops/1` 200。
+  - 客户链路已推进：登录→进店→商品详情→加购→购物车→结算→创建订单→打开 MockPay→Success；MockPay 回调记录 `payment.succeeded ... HTTP 200 Applied`，但订单详情 30 秒内仍显示“待付款，库存预留至…”，未出现“已支付”。回调后订单状态更新是下一处阻塞。
+  - 仍存：`pilot01` 无 `ShopAdministrator`、无 POS 班次；平台账套未开账；443 登录页失效未查。
+  - 现场：compose 为 platform/shop-api `20261207` + web/identity/catalog/basket/ordering/gateway `20261208` 的混搭；备份 `compose.yml.bak-before-20261208`；数据卷未删；443 未动。
 - 剩余：修复预发布环境后复跑——①补齐客户可见的公开店铺目录（`/?shop=1` 500、`/context/shop` 403）；②给 `pilot01`/`pilot02` 授予 `ShopAdministrator` 并配置收银台/开班；③平台账套开账并准备有效科目/银行账户；④443 登录页失效单独排查。修好后设 `ESHOP_E2E_REQUIRE=1` 接入夜间门禁，并约定测试数据清理窗口。
 - 提交：`bfff3999`（套件）、`61b0d2ac`（.env 加载与实跑记录）。
 
