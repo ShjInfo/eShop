@@ -15,6 +15,26 @@ internal static class Extensions
         bool.TryParse(configuration["UseFoundry"], out var useFoundry) && useFoundry;
 
     /// <summary>
+    /// 生产数据卷名。生产发布副本与启动脚本必须显式钉住此卷（WK-20261208-08 同机拆卷）。
+    /// </summary>
+    internal const string ProductionPostgresDataVolume = "eshop-postgres-data";
+
+    /// <summary>
+    /// 开发默认数据卷名。仓库编排默认使用独立开发卷，避免开发误操作波及生产数据。
+    /// </summary>
+    internal const string DevelopmentPostgresDataVolume = "eshop-dev-postgres-data";
+
+    /// <summary>
+    /// 解析 Postgres 数据卷：显式配置 Postgres:DataVolume 优先（生产钉住原卷、已有环境复用数据），
+    /// 未配置时使用开发独立卷，绝不回落到生产卷（WK-20261208-08）。
+    /// </summary>
+    public static string ResolvePostgresDataVolume(IConfiguration configuration)
+    {
+        var configured = configuration["Postgres:DataVolume"];
+        return string.IsNullOrWhiteSpace(configured) ? DevelopmentPostgresDataVolume : configured;
+    }
+
+    /// <summary>
     /// Adds a hook to set the ASPNETCORE_FORWARDEDHEADERS_ENABLED environment variable to true for all projects in the application.
     /// </summary>
     public static IDistributedApplicationBuilder AddForwardedHeaders(this IDistributedApplicationBuilder builder)

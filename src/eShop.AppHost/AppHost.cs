@@ -53,7 +53,9 @@ var rabbitMq = builder.AddRabbitMQ("eventbus")
     .WithLifetime(ContainerLifetime.Persistent);
 // A persistent container lifetime alone does not preserve data when the container is recreated.
 // Existing installations can pin their current volume via user secrets without moving any data.
-var postgresDataVolume = builder.Configuration["Postgres:DataVolume"];
+// 同机拆卷（WK-20261208-08）：仓库编排默认使用开发独立卷，不再默认指向生产卷
+// eshop-postgres-data；生产由发布副本与启动脚本显式钉住原卷，数据不迁移。
+var postgresDataVolume = Extensions.ResolvePostgresDataVolume(builder.Configuration);
 // 复用既有数据卷时必须固定密码（WK-20261208-06）：否则每次运行随机生成新密码，
 // 与卷内已初始化的密码不符导致认证失败。密码经本地配置 Postgres:Password 注入，不入库。
 var postgresPassword = builder.AddParameter("postgres-password",
@@ -61,7 +63,7 @@ var postgresPassword = builder.AddParameter("postgres-password",
 var postgres = builder.AddPostgres("postgres", password: postgresPassword)
     .WithImage("ankane/pgvector")
     .WithImageTag("latest")
-    .WithDataVolume(string.IsNullOrWhiteSpace(postgresDataVolume) ? "eshop-postgres-data" : postgresDataVolume)
+    .WithDataVolume(postgresDataVolume)
     .WithLifetime(ContainerLifetime.Persistent);
 // 固定主机端口由启动脚本管理的 postgres 容器提供（WK-20261208-06），
 // Aspire 的 WithHostPort 对持久容器不生效，这里不再尝试。

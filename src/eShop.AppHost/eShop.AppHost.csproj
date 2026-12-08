@@ -5,7 +5,9 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
-    <UserSecretsId>b99dbce4-17d4-41d2-858a-2b0529d60bb8</UserSecretsId>
+    <!-- 同机拆卷（WK-20261208-08）：开发专用密钥存储，与生产副本保留的旧编号
+         b99dbce4-17d4-41d2-858a-2b0529d60bb8 隔离，开发默认读不到生产卷/端口配置。 -->
+    <UserSecretsId>9ac895bc-31eb-485a-b04b-f5e4b6f96ca3</UserSecretsId>
     <AspireUseCliBundle>true</AspireUseCliBundle>
     <Platforms>AnyCPU;ARM32;x64;ARM64</Platforms>
   </PropertyGroup>

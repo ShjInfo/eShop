@@ -133,6 +133,16 @@ $env:ESHOP_USE_HTTP_ENDPOINTS = '1'
 $env:ASPNETCORE_Kestrel__Certificates__Default__Path = 'C:\ProgramData\eShop\devcert.pfx'
 $env:ASPNETCORE_Kestrel__Certificates__Default__Password = ''
 
+# 同机拆卷（WK-20261208-08）：仓库编排默认卷已改为开发独立卷 eshop-dev-postgres-data。
+# 生产必须显式钉住生产卷，不依赖任何本机默认值；Development 分支不做钉住，
+# 由仓库开发密钥（独立 UserSecretsId）提供开发卷，开发默认连不到生产。
+$prodPostgresVolume = 'eshop-postgres-data'
+if ($EnvironmentName -eq 'Production') {
+    $env:Postgres__DataVolume = $prodPostgresVolume
+} else {
+    Remove-Item Env:\Postgres__DataVolume -ErrorAction SilentlyContinue
+}
+
 # 生产复用既有数据卷：Aspire 随机密码/随机端口与卷内已初始化密码不符（WK-20261208-06）。
 # 这里用固定端口容器接管数据卷，密码读本地配置（不入库），编排只注入连接串不再自建 postgres。
 if ($EnvironmentName -eq 'Production') {
@@ -144,7 +154,7 @@ if ($EnvironmentName -eq 'Production') {
     $pgName = 'eshop-prod-postgres'
     $existing = & docker ps -a --filter "name=^${pgName}$" --format '{{.Names}}'
     if (-not $existing) {
-        & docker run -d --name $pgName --restart unless-stopped -p "127.0.0.1:${pgPort}:5432" -v eshop-postgres-data:/var/lib/postgresql/data -e POSTGRES_PASSWORD=$pgPassword ankane/pgvector:latest
+        & docker run -d --name $pgName --restart unless-stopped -p "127.0.0.1:${pgPort}:5432" -v "${prodPostgresVolume}:/var/lib/postgresql/data" -e POSTGRES_PASSWORD=$pgPassword ankane/pgvector:latest
         if ($LASTEXITCODE -ne 0) { throw "创建固定端口 postgres 容器失败" }
     } else {
         & docker start $pgName | Out-Null
