@@ -28,7 +28,7 @@
 <ItemGroup><Compile Include="../Shop.API/ShopCoupons.cs" Link="ShopCoupons.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopBundles.cs" Link="ShopBundles.cs" /></ItemGroup>
   <ItemGroup>
-    <Compile Include="../Shared/ShopSchemaMigrator.cs" Link="ShopSchemaMigrator.cs" />
+    
     
     
     

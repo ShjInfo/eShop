@@ -13,7 +13,7 @@
 <ItemGroup></ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopSuppliers.cs" Link="ShopSuppliers.cs" /></ItemGroup>
   <ItemGroup>
-    <Compile Include="../Shared/ShopSchemaMigrator.cs" Link="ShopSchemaMigrator.cs" />
+    
     
     
     

@@ -551,7 +551,7 @@
     <ProjectReference Include="..\Presentation\Presentation.csproj" />
   </ItemGroup>
   <ItemGroup></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/PlatformFestivalContracts.cs" Link="Models/PlatformFestivalContracts.cs" /></ItemGroup>
   <ItemGroup></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/FestivalPresentation.cs" Link="Models/FestivalPresentation.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
+  <ItemGroup></ItemGroup>
 </Project>

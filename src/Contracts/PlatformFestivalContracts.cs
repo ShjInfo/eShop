@@ -49,10 +49,7 @@ public sealed record PlatformFestival(Guid Id, string Name, DateOnly Date, strin
     bool ChangePlatformMark = false, bool ChangeStreetScene = false);
 public sealed record FestivalEditor(PlatformFestival Draft, PlatformFestival? Published, long Revision, DateTimeOffset UpdatedOnUtc);
 public sealed record SavePlatformFestival(long ExpectedRevision, PlatformFestival Draft, bool Publish = false);
-public sealed record FestivalDisplay(DateTimeOffset ServerNow, DateOnly Today, PlatformFestival? Festival, int? DaysLeft)
-{
-    public string Html => Festival is null ? "" : FestivalPresentation.Html(Festival, DaysLeft ?? 0);
-}
+public sealed record FestivalDisplay(DateTimeOffset ServerNow, DateOnly Today, PlatformFestival? Festival, int? DaysLeft);
 
 public static class PlatformFestivalRules
 {

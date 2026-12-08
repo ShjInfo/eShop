@@ -27,7 +27,7 @@
 <ItemGroup></ItemGroup>
 <ItemGroup></ItemGroup>
   <ItemGroup>
-    <Compile Include="../Shared/ShopSchemaMigrator.cs" Link="ShopSchemaMigrator.cs" />
+    
     
     
     

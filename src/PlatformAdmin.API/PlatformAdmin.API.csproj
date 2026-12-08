@@ -81,7 +81,7 @@
 <ItemGroup><Compile Include="../Shop.API/ShopCoupons.cs" Link="ShopCoupons.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopBundles.cs" Link="ShopBundles.cs" /></ItemGroup>
   <ItemGroup>
-    <Compile Include="../Shared/ShopSchemaMigrator.cs" Link="ShopSchemaMigrator.cs" />
+    
     
     
     
@@ -183,7 +183,7 @@
     <ProjectReference Include="..\Contracts\Contracts.csproj" />
   </ItemGroup>
   <ItemGroup></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/PlatformFestivalContracts.cs" Link="PlatformFestivalContracts.cs" /></ItemGroup>
   <ItemGroup></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/FestivalPresentation.cs" Link="FestivalPresentation.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
+  <ItemGroup></ItemGroup>
 </Project>

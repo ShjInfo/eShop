@@ -9,6 +9,9 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Dapper" />
+    <PackageReference Include="Npgsql" />
+    <EmbeddedResource Include="..\Shared\ShopSchema\*.sql" LogicalName="Shop.Schema.%(Filename)%(Extension)" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
   </ItemGroup>

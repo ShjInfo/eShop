@@ -89,10 +89,10 @@
     
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../Shared/PlatformFestivalContracts.cs" Link="Contracts/PlatformFestivalContracts.cs" />
+    
     
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../Shared/FestivalPresentation.cs" Link="Contracts/FestivalPresentation.cs" />
+    
   </ItemGroup>
 </Project>

@@ -2355,3 +2355,11 @@
 - 剩余 3 个：
   - `ShopSchemaMigrator`：带 `ShopSchema/*.sql` 嵌入资源、Dapper/Npgsql，需连同资源迁移；
   - `PlatformFestivalContracts` + `FestivalPresentation`：契约与展示互相引用，需先拆纯函数。
+
+### WK-20261209-02 第九批（2026-12-09 07:30–07:45）
+
+- `PlatformFestivalContracts` 进 Contracts；移除 `FestivalDisplay.Html` 计算属性，HTML 展示只保留在 `FestivalPresentation`（Presentation）；“契约不得依赖展示”恢复。
+- `ShopSchemaMigrator` 进 Server；Server 增加 Dapper/Npgsql 包，并把 `src/Shared/ShopSchema/*.sql` 以原 `Shop.Schema.*` 资源名嵌入 Server。
+- 计数：`src/Shared` 从 3 降到 **0 个 .cs**（仅保留 `ShopSchema/` SQL 资源目录）；`Compile Include` 从 217 降到 **207**。
+- 验证：Contracts、Presentation、Server 0 错误；ClientApp（全目标）、PlatformAdmin、WebApp 0 错误；`eShop.Server.slnf` Release 0 错误；边界脚本 PASS。
+- 剩余：207 个 `Compile Include` 主要是 `Directory.Build.targets` 对 Shop.API 实现的宿主注入；`Shop.Core`/四个部署单元未拆；边界脚本未接 CI。
