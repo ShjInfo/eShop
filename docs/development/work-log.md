@@ -2197,3 +2197,14 @@
 - 提交：实现 `a63fac8e`（8 文件）；文档登记提交号见 work-status。
 - 剩余：①远端 release-artifact 首跑待推送后观察；②预发布 VM 下次晋级需按九应用新清单重新生成演练包（旧六服务包会被 sync-release.py 拒绝）；③staging-release lane mockpay:rc-android 为 VM 侧手工构建镜像遗留（该 lane 镜像从 prod 副本构建，非 CI 矩阵对象），仓库未改，归 P2 容器编排落地时收敛；④release-info/verify 脚本正式实跑待常规终端；⑤生产切换脚本消费 serviceDllSha256 待 P2 编排落地时接线。
 - 状态：已完成（本机验证；2026-12-08）。
+
+## WK-20261209-01 · 业务 E2E 三链路 Playwright 套件
+
+- 日期：2026-12-09
+- 需求：补齐评审 P1 的 3 条业务 e2e（客户下单→MockPay、店主工作台→POS 收款、平台财务凭证录入→过账）。
+- 实施：新增 `e2e-business/`（`support.js` + 三个 spec）、独立 `playwright.business.config.js`、`docs/development/business-e2e.md`；`package.json` 增加 `test:e2e:business`。套件不启动应用、不播种数据，按环境变量定位入口与账号；缺前置默认 skip，`ESHOP_E2E_REQUIRE=1` 时失败。
+- 设计边界：三条链路都会写订单/收款/凭证，只允许专用环境；不复用上游 `e2e/` 的 `webServer`，避免默认 PR 行为变化；客户链路通过订单详情打开 MockPay 并轮询“已支付”，POS 链路要求已开班/可销售，财务链路要求已开账且未关账。
+- 验证：`node --check` 覆盖 config、support 与 3 个 spec；`npm ci --ignore-scripts` 成功；`playwright test --list` 列出 3 条。实跑受两层条件阻塞：本机 Playwright worker `spawn EPERM`（沙箱命名管道限制），且没有专用可写环境/账号；未把 `--list` 当作业务通过。
+- 剩余：在专用测试环境配置变量后实跑并修正选择器；接入夜间/手动门禁并设 `ESHOP_E2E_REQUIRE=1`；约定测试数据清理窗口。
+- 提交：`（本项提交）`。
+
