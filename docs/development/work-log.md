@@ -2037,3 +2037,12 @@
 - 告警核实：计划任务 XML 无 ESHOP_ALERT_WEBHOOK，外发通道仍未配置（P1 待办）；本机日志＋事件日志告警路径正常。
 - 编排交接教训：Docker 引擎重启后旧 AppHost 进程持陈旧会话不自动退出，需结束旧进程再 /run 任务；本轮两次重启均按此恢复，服务全链路复验通过。
 - 剩余：Resource Saver 界面开关（用户）；外部告警通道（P1）；第 4 步开发端点开关化＋切 Production、第 5 步备份定时离机、第 6 步同机拆卷按顺序继续。
+
+## WK-20261208-05 · Docker Desktop 界面白屏排查
+
+- 现象：界面整窗纯白；引擎与容器正常（running、5 容器 Up），CLI/公网全链路 200。前端 JS 存活（SSE 连接、拉取 48 卷、读主题），无崩溃记录（bugsnag crashed=false），渲染进程不产出画面。
+- 环境：主显 NVIDIA GTX 1050 Ti＋GameViewer Virtual Display Adapter（远程虚拟显卡）；窗口在主显、状态正常。
+- 已试无效：重启界面；`--disable-hardware-acceleration=true`；`--disable-gpu`/swiftshader（致启动失败）；禁遮挡检测；禁 DirectComposition；`--use-angle=d3d11`（致启动失败）；清 GPU/着色器/代码缓存；隔离 `--user-data-dir`（致启动失败）；强制窗口重绘。
+- 设置修正：`settings-store.json` 正确磁盘键为 `disableHardwareAcceleration`（驼峰），后端规范化为 `DisableHardwareAcceleration:"always"`；此前 `ResourceSaver_Enabled`/`resourceSaver.enabled`/`Gui_DisableHardwareAcceleration` 均被拒（unknown settings）。Resource Saver 无可靠 CLI 禁用路径，仍需界面开关。
+- 结论：渲染合成层与本机图形环境（远程虚拟显卡/驱动）兼容问题，非配置损坏、非引擎故障。生产不受影响。
+- 剩余：建议用户更新/回退 NVIDIA 驱动或临时禁用 GameViewer 虚拟显卡后复验；必要时修复安装 Docker Desktop。生产服务已复验恢复（网关/登录/公网 200）。
