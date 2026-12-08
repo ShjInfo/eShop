@@ -2314,3 +2314,11 @@
 - 计数：`src/Shared` 从 48 降到 **32**，`Compile Include` 从 380 降到 **317**。
 - 验证：Contracts、ClientApp（全目标）、Identity、PlatformAdmin、Shop.API、ShopAdmin、ShopHost.Runtime、WebApp 均 0 错误；`eShop.Server.slnf` Release 0 错误；边界脚本 PASS。
 - 剩余：32 个 Shared 文件；`Directory.Build.targets` 的 Shop.API 注入；Shop.Core/四部署单元；CI 接线。
+
+### WK-20261209-02 第四批（展示逻辑，2026-12-09 06:35–06:50）
+
+- 迁 4 个展示文件到 Presentation：目录预览数据、本地发现商家指引、街图日历展示、邀请页。
+- `FestivalPresentation` 因被未迁移的 `PlatformFestivalContracts` 引用，退回 Shared 并恢复链接；展示层仍保持只依赖 Contracts。
+- 计数：`src/Shared` 从 32 降到 **28**，`Compile Include` 从 317 降到 **310**。
+- 验证：Presentation、ClientApp（全目标）、PlatformAdmin、WebApp 均 0 错误；边界脚本 PASS。
+- 剩余：28 个 Shared 文件；`Directory.Build.targets` Shop.API 注入；Shop.Core/四部署单元；CI 接线。

@@ -2,7 +2,7 @@
   <ItemGroup><ProjectReference Include="../Shop.Backups/Shop.Backups.csproj"/></ItemGroup>
   <ItemGroup><Compile Include="../Shared/DurableAttachmentProtection.cs" Link="Storage/DurableAttachmentProtection.cs" /></ItemGroup>
   <ItemGroup></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/ContactInvitationPage.cs" Link="Contracts/ContactInvitationPage.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <UserSecretsId>eshop-platform-ai-local</UserSecretsId>
@@ -40,8 +40,8 @@
   <ItemGroup></ItemGroup>
   <ItemGroup><EmbeddedResource Include="PlatformFeeAccounting.Schema.sql" /><EmbeddedResource Include="PlatformResponsibilityCenters.Schema.sql" /></ItemGroup>
   <ItemGroup></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/FestivalPresentation.cs" Link="FestivalPresentation.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/StreetCalendarPresentation.cs" Link="StreetCalendarPresentation.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup><EmbeddedResource Include="AiGuidance.Schema.sql" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="AiRules/opening.rules.json" LogicalName="PlatformAdmin.API.AiRules.opening.rules.json" /></ItemGroup>
@@ -161,7 +161,7 @@
   </ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup>
-    <Compile Include="../Shared/CatalogPreviewData.cs" Link="CatalogPreviewData.cs" />
+    
     <Content Include="../ClientApp/Resources/Images/fake_product_*.png" Link="PreviewImages/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup></ItemGroup>
@@ -185,4 +185,5 @@
   <ItemGroup><Compile Include="../Shared/FinancialServiceContracts.cs" Link="FinancialServiceContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/PlatformFestivalContracts.cs" Link="PlatformFestivalContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/StoreCommerceContracts.cs" Link="StoreCommerceContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/FestivalPresentation.cs" Link="FestivalPresentation.cs" /></ItemGroup>
 </Project>
