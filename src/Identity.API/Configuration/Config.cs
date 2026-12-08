@@ -224,7 +224,8 @@ namespace eShop.Identity.API.Configuration
                     }
                 }
             };
-            if (string.Equals(configuration["ASPNETCORE_ENVIRONMENT"], "Development", StringComparison.OrdinalIgnoreCase))
+            // 显式开关控制，默认关闭；不再以环境名当功能开关（WK-20261208-06）。
+            if (eShop.ServiceDefaults.Extensions.DevEndpointsEnabled(configuration))
             {
                 clients.Add(new Client
                 {

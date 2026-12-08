@@ -13,6 +13,14 @@ namespace eShop.ServiceDefaults;
 
 public static partial class Extensions
 {
+    /// <summary>
+    /// 开发便利（测试客户端、重置端点、默认口令演示种子）由显式开关控制，默认关闭，
+    /// 不再以环境名当功能开关（WK-20261208-06）。开发/测试入口显式置 true；生产保持关闭。
+    /// 键：ESHOP_ENABLE_DEV_ENDPOINTS（配置路径 ESHOP:ENABLE_DEV_ENDPOINTS）。
+    /// </summary>
+    public static bool DevEndpointsEnabled(this Microsoft.Extensions.Configuration.IConfiguration configuration)
+        => string.Equals(configuration["ESHOP:ENABLE_DEV_ENDPOINTS"], "true", StringComparison.OrdinalIgnoreCase);
+
     public static IHostApplicationBuilder AddServiceDefaults(this IHostApplicationBuilder builder)
     {
         builder.AddBasicServiceDefaults();
@@ -113,7 +121,10 @@ public static partial class Extensions
 
         // Adding health checks endpoints to applications in non-development environments has security implications.
         // See https://aka.ms/dotnet/aspire/healthchecks for details before enabling these endpoints in non-development environments.
-        if (app.Environment.IsDevelopment())
+        // 健康端点属运维必需而非开发便利：Production 经显式 ESHOP_ENABLE_HEALTH_ENDPOINTS 开启（WK-20261208-06）。
+        var healthEndpointsEnabled = app.Environment.IsDevelopment()
+            || string.Equals(app.Configuration["ESHOP:ENABLE_HEALTH_ENDPOINTS"], "true", StringComparison.OrdinalIgnoreCase);
+        if (healthEndpointsEnabled)
         {
             // All health checks must pass for app to be considered ready to accept traffic after starting
             app.MapHealthChecks("/health");

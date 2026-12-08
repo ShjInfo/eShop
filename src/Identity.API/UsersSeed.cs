@@ -22,9 +22,11 @@ public class UsersSeed(
                 await context.SaveChangesAsync();
             }
         }
+        // 默认口令演示账号（alice/bob）仅在显式开发开关开启时播种；生产不再创建固定口令账号（WK-20261208-06）。
+        var devEndpoints = eShop.ServiceDefaults.Extensions.DevEndpointsEnabled(configuration);
         var alice = await userManager.FindByNameAsync("alice");
 
-        if (alice == null)
+        if (alice == null && devEndpoints)
         {
             alice = new ApplicationUser
             {
@@ -65,7 +67,7 @@ public class UsersSeed(
 
         var bob = await userManager.FindByNameAsync("bob");
 
-        if (bob == null)
+        if (bob == null && devEndpoints)
         {
             bob = new ApplicationUser
             {
@@ -103,7 +105,7 @@ public class UsersSeed(
             }
         }
 
-        if (!string.Equals(alice.Name, "Alice", StringComparison.Ordinal))
+        if (alice != null && !string.Equals(alice.Name, "Alice", StringComparison.Ordinal))
         {
             alice.Name = "Alice";
             var updateResult = await userManager.UpdateAsync(alice);
@@ -111,20 +113,23 @@ public class UsersSeed(
                 throw new InvalidOperationException(updateResult.Errors.First().Description);
         }
         // Initial demo-account cleanup must not overwrite a later administrator role decision.
-        if(!await context.AccountSecurityEvents.AnyAsync(x=>x.UserId==alice.Id&&x.Kind=="customer_roles_changed"))await RemovePlatformAdminRoleAsync(alice);
-        if(!await context.AccountSecurityEvents.AnyAsync(x=>x.UserId==bob.Id&&x.Kind=="customer_roles_changed"))await RemovePlatformAdminRoleAsync(bob);
+        if(alice != null && !await context.AccountSecurityEvents.AnyAsync(x=>x.UserId==alice.Id&&x.Kind=="customer_roles_changed"))await RemovePlatformAdminRoleAsync(alice);
+        if(bob != null && !await context.AccountSecurityEvents.AnyAsync(x=>x.UserId==bob.Id&&x.Kind=="customer_roles_changed"))await RemovePlatformAdminRoleAsync(bob);
         foreach (var role in new[] { "Administrators", "ShopAdministrator", "Forum Moderators", "Registered", "Guests", "Vendors", "SalesManager", "AfterSale", "Accountant", "Cashier", "PlatformBuyers", "PlatformProcurementFinance", "PlatformAdministrators", "Investors", "PlatformLedgerReaders" })
             await EnsureRoleAsync(role);
         var admin = await EnsureSystemAdminAsync();
-        await EnsureUserRoleAsync(alice, "Registered");
-        await EnsureUserRoleAsync(bob, "Registered");
-        await EnsurePlatformAdminRoleAsync(admin);
-        await EnsureUserRoleAsync(admin, "Registered");
-        await Services.SystemAdministratorBinding.EnsureAsync(userManager, admin,
-            eShop.ServiceDefaults.SystemAdministrator.GetPersonGuid(configuration));
+        if (alice != null) await EnsureUserRoleAsync(alice, "Registered");
+        if (bob != null) await EnsureUserRoleAsync(bob, "Registered");
+        if (admin != null)
+        {
+            await EnsurePlatformAdminRoleAsync(admin);
+            await EnsureUserRoleAsync(admin, "Registered");
+            await Services.SystemAdministratorBinding.EnsureAsync(userManager, admin,
+                eShop.ServiceDefaults.SystemAdministrator.GetPersonGuid(configuration));
+        }
 
         await SeedShopOwnersAsync();
-        await directory.EnsureAsync(admin,eShop.ServiceDefaults.SystemAdministrator.GetPersonGuid(configuration));
+        if (admin != null) await directory.EnsureAsync(admin,eShop.ServiceDefaults.SystemAdministrator.GetPersonGuid(configuration));
     }
 
     private async Task EnsurePlatformAdminRoleAsync(ApplicationUser user)
@@ -188,7 +193,8 @@ public class UsersSeed(
     private async Task<ApplicationUser> EnsureSystemAdminAsync()
     {
         var admin = await userManager.FindByNameAsync("admin");
-        if (admin is null)
+        // 生产不再新建固定口令管理员；已有管理员继续维护角色与绑定（WK-20261208-06）。
+        if (admin is null && eShop.ServiceDefaults.Extensions.DevEndpointsEnabled(configuration))
         {
             admin = new ApplicationUser
             {

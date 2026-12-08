@@ -9,14 +9,15 @@ namespace eShop.Identity.API.Controllers;
 [ApiController]
 [Route("api/identity/test")]
 public sealed class DevelopmentIdentityTestController(
-    IWebHostEnvironment environment,
+    IConfiguration configuration,
     UserManager<ApplicationUser> users,
     ApplicationDbContext db) : ControllerBase
 {
     [HttpPost("reset-users")]
     public async Task<IActionResult> ResetUsers()
     {
-        if (!environment.IsDevelopment()) return NotFound();
+        // 显式开关控制，默认关闭；不再以环境名当功能开关（WK-20261208-06）。
+        if (!eShop.ServiceDefaults.Extensions.DevEndpointsEnabled(configuration)) return NotFound();
         foreach (var (email, userName) in new[] { ("AliceSmith@email.com", "alice"), ("BobSmith@email.com", "bob") })
         {
             var user = await db.Users.FirstOrDefaultAsync(x => x.Email == email);

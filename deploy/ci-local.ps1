@@ -12,6 +12,8 @@ New-Item -ItemType Directory -Force -Path $testTemp | Out-Null
 $env:TEMP = $testTemp
 $env:TMP = $testTemp
 $env:TMPDIR = $testTemp
+# 开发便利显式开关（WK-20261208-06）：测试宿主需要重置端点与集成测试客户端，显式开启。
+$env:ESHOP_ENABLE_DEV_ENDPOINTS = 'true'
 Push-Location $root
 try {
     # 数据库相关测试只允许连隔离测试库（各测试用 Inconclusive/Skip 守卫，未配置时不会碰运行中的业务库）。
