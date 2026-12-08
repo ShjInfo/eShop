@@ -2173,3 +2173,25 @@
 - 提交：测试修复 `837c6b5f`（7 文件）；文档登记提交见 work-status。
 - 剩余：远端 PR 门禁转绿待推送后首跑观察（本机已等价验证）；配额并发项历史偶发环境性波动如再现，单独重跑定性即可，不属于本项缺陷。
 - 状态：已完成（本机验证；2026-12-08）。
+
+## WK-20261208-13 · CI 产物 digest 与预发布版本固定（评审稿 P1-2/P2-1）
+
+- 背景：用户 2026-12-08 指示「CI 产物 digest」。Windows 单机生产走「publish 目录＋切换」路线（非容器镜像），故 CI 产出 publish tar.gz＋逐文件 SHA256＋包哈希；预发布 VM 镜像 ID 由 sync-release.py 既有机制核验。
+- 实施（8 文件，+345/−8）：
+  - 新增 `.github/workflows/release-artifact.yml`：18 工程矩阵（AppHost＋13 编排组件＋WebApp/MockPay/WebhookClient 等），逐工程 `dotnet publish -c Release`（统一 `-p:ErrorOnDuplicatePublishOutputFiles=false` 化解 WebApp extern alias 引用导致的 NETSDK1152；MockPay 原 IsPublishable=false，加 `-p:IsPublishable=true -p:IsTransformWebConfigDisabled=true`）；生成 artifact-manifest.json（工程/版本/commit）＋SHA256SUMS.txt（逐文件，排除自身）→tar.gz→包 SHA256→GITHUB_STEP_SUMMARY→upload-artifact@v4（保留 30 天，if-no-files-found: error）。
+  - 新增 `deploy/verify-release-artifact.ps1`（UTF-8 BOM）：包哈希→staging 解包→SHA256SUMS.txt 逐行＋manifest 工程集合核对→不符即 throw；落位拒绝覆盖既有目录；finally 清理临时目录。
+  - `deploy/release-info.ps1`：新增 serviceDllSha256 有序表（遍历 artifacts\bin\<Project>\release\<Project>.dll 逐工程哈希；保留 appHostDllSha256；空表 Write-Warning），ConvertTo-Json -Depth 4。修复清单只覆盖编排器、无法证明各服务实际运行版本的问题（曾出现清单值与磁盘 DLL 不符）。
+  - `deploy/preprod/compose.yml`：4 处 rc-android→`${RELEASE:?}`，9 个 eshop-wk19-* 应用镜像全部钉住晋级版本。
+  - `deploy/preprod/start.sh`：发布包校验循环六→九应用（platform identity gateway web mockpay catalog shop basket ordering）。
+  - `deploy/preprod/sync-release.py`：APPS 元组同步为九项（start.sh/compose/sync 三集合一致由测试固化）。
+  - `deploy/preprod/README.md`：六→九应用服务注记，旧六服务演练包将被新校验拒绝。
+  - 新增 `tests/eShop.AppHost.UnitTests/ReleaseArtifactConsistencyTests.cs`（6 项回归）：矩阵覆盖 13 编排组件＋5 额外组件且 csproj 存在；工作流 digest 四要素（逐文件哈希/包哈希/manifest/上传）；compose ≥9 应用镜像全 `${RELEASE:?}` 且无浮动 rc-android；start.sh/sync/compose 三集合一致；release-info 含 appHostDllSha256＋serviceDllSha256＋Get-FileHash；verify 脚本四要点（包哈希/逐文件核对/不符拒绝/不覆盖既有目录）。
+- 验证（本机，生产零触碰）：
+  - AppHost 单测 **27/27**（原 21＋新 6），0 警告 0 错误；`eShop.Server.slnf` Release 构建成功、0 错误（仅既有 NU1902/1903 与 MSTEST 风格警告）。
+  - 18 工程本机 publish 演练全过（artifacts\publish 布局 18/18）。
+  - YAML 校验：release-artifact.yml、pr-validation-maui.yml、preprod compose.yml 均经 YamlDotNet 18.1.0 解析通过。
+  - verify 脚本内联等价演练 4 用例全过：正用例落位、包哈希不符拒绝、既有目录拒绝覆盖、文件篡改漂移拒绝（1 处）；演练产物已清理。
+  - release-info.ps1 UTF-8 BOM＋语法解析 0 错误；实跑受会话执行策略限制（RemoteSigned，未签名 ps1 被拒，未绕过），与 WK-03/11 同口径，正式实跑待常规终端。
+- 提交：实现 `a63fac8e`（8 文件）；文档登记提交号见 work-status。
+- 剩余：①远端 release-artifact 首跑待推送后观察；②预发布 VM 下次晋级需按九应用新清单重新生成演练包（旧六服务包会被 sync-release.py 拒绝）；③staging-release lane mockpay:rc-android 为 VM 侧手工构建镜像遗留（该 lane 镜像从 prod 副本构建，非 CI 矩阵对象），仓库未改，归 P2 容器编排落地时收敛；④release-info/verify 脚本正式实跑待常规终端；⑤生产切换脚本消费 serviceDllSha256 待 P2 编排落地时接线。
+- 状态：已完成（本机验证；2026-12-08）。

@@ -1,7 +1,7 @@
 # 街商汇（eShop）架构与环境分层评审材料
 
 > 文档编号：WK-20261208-01  
-> 版本：1.7（同业评审稿，含首轮意见、数据层专题、P0 收口与 P1 实施进展）  
+> 版本：1.8（同业评审稿，含首轮意见、数据层专题、P0 收口与 P1 实施进展）  
 > 快照：2026-12-08 01:15（北京时间）· HEAD `30c2064e` · 工作区 20 项修改 / 9 项未跟踪  
 > 专题补充：2026-12-08 01:52（数据库函数/触发器核对）  
 > 评审对象：`D:\netmaui\eShop`，Windows 单机试水部署（5–15 人规模）  
@@ -314,7 +314,7 @@
 ### 8.3 P1：2–4 周
 
 - 生产容器 restart 策略＋巡检自愈——已完成（WK-20261208-09）：四生产容器 `unless-stopped` 即时生效未中断；巡检对异常退出（退出码非 0）的生产容器自动 `docker start` 并记 `RECOVERED` 日志，人工 stop 不拉回；测试容器实证通过；
-- CI 构建镜像/包并记录 digest；预发布两 lane 固定版本；
+- CI 构建镜像/包并记录 digest；预发布两 lane 固定版本——已完成（WK-20261208-13，提交 `a63fac8e`）：Windows 单机生产走 publish 目录＋切换路线，CI 产出 publish tar.gz＋逐文件 SHA256＋包哈希＋manifest（18 工程矩阵，保留 30 天）；`verify-release-artifact.ps1` 两级校验（包哈希→逐文件核对，不符拒绝、不覆盖既有目录）；`release-info.ps1` 增全服务 DLL 哈希 serviceDllSha256（修复清单只覆盖编排器）；预发布 9 应用镜像全 `${RELEASE:?}` 钉住（start.sh/sync-release.py/README 三集合一致由测试固化），镜像 ID 由 VM 侧 sync-release.py 既有机制核验。新增一致性回归 6 项（AppHost 27/27）、Server.slnf Release 0 错误、18 工程本机 publish 演练与 verify 等价演练 4 用例全过。遗留：staging-release lane mockpay:rc-android 为 VM 侧手工构建镜像，归 P2 容器编排落地时收敛；预发布 VM 下次晋级需按九应用重新生成演练包（旧六服务包将被拒绝）；
 - `eShop.Server.slnf` 构建 + 单测进 PR 必过——工作流已落地（WK-20261208-10，提交 `b3371c0d`）：PR build Server.slnf＋9 单测项目直跑宿主＋一次性 PG service container（数据库测试真实执行）；新增夜间全量工作流（北京 02:30，单测＋5 个 Aspire 功能测试）。本机等价验证（隔离库 pgtest-wk10）：Server.slnf Release 构建 0 错误；其余 8 个单测项目全绿（416 项：411 过、5 守卫跳过、0 失败）；PlatformAdmin 315 项＝309 过、2 跳过、4 失败——其中 3 项与 WK-34 登记完全一致（Dapper 枚举、团长协商、期初 409），1 项配额并发为全量运行时瞬时连接耗尽（单独重跑通过）。WK-34 三项修复前 PR 门禁 PlatformAdmin 为红，属既有问题非本次引入；`-Full` 全绿仍待办。**后续（WK-20261208-12，提交 `837c6b5f`）**：三项已修复——Dapper 项定性为测试代码传参缺陷（非业务缺陷）；期初 409 与团长协商均为共享隔离库残留状态污染，测试收尾统一清理，业务规则未放宽；修复后全量 315＝313 过/2 守卫跳过/0 失败（本机等价验证），远端门禁转绿待推送后首跑观察；
 - 3 条业务 e2e（登录→商汇→下单→MockPay；店主工作台→POS 收款；平台财务凭证）；
 - 外部告警通道 + 集中日志；测试库 host/前缀白名单；
@@ -515,4 +515,5 @@
 | 1.5 | 2026-12-08 | P0 第 6 步同机拆卷完成（WK-20261208-08）：仓库编排默认开发独立卷 `eshop-dev-postgres-data`＋独立 UserSecrets 编号，生产卷 `eshop-postgres-data` 由发布副本/启动脚本显式钉住、数据不迁移；开发口令经 `Postgres:Password` 固定避免随机重置；导出脚本自动恢复生产密钥编号并修复既有无 BOM 解析缺陷；回归测试 21/21；8.2 与证据索引相应更新 |
 | 1.6 | 2026-12-08 | P0 收口＋P1 开工：Resource Saver 经用户界面禁用并核实（`UseResourceSaver=False`），8.2 两行标注完成；容器 restart 策略＋巡检自愈完成（WK-20261208-09，unless-stopped 即时生效＋异常退出自动拉回实证）；PR 门禁重写为 Server.slnf＋9 单测＋一次性 PG，新增夜间全量工作流（WK-20261208-10，提交 `b3371c0d`；本机等价验证完成：8 项目全绿，PlatformAdmin 3 项失败与 WK-34 一致＋1 项瞬时连接耗尽单独重跑通过）；8.3 补进展、证据索引更新 PR 门禁行并补夜间工作流行 |
 | 1.7 | 2026-12-08 | WK-34 三项测试失败修复完成（WK-20261208-12，提交 `837c6b5f`）：Dapper 项定性更正为测试代码传参缺陷（业务代码无缺陷）；期初 409 与团长协商均为共享隔离库残留状态污染，7 个测试文件收尾清理，业务规则未放宽；修复后 PlatformAdmin 全量 315＝313 过/2 守卫跳过/0 失败（本机等价验证）；8.3 PR 门禁条目补注记 |
+| 1.8 | 2026-12-08 | CI 产物 digest 与预发布版本固定完成（WK-20261208-13，提交 `a63fac8e`）：新增 release-artifact 工作流（18 工程矩阵 publish＋逐文件 SHA256＋包哈希＋manifest）与 verify-release-artifact.ps1 两级校验；release-info.ps1 增全服务 DLL 哈希；预发布 9 应用镜像全 RELEASE 钉住、三集合一致由测试固化（新增回归 6 项，AppHost 27/27）；8.3 CI 产物条目标注完成，staging-release lane VM 手工镜像遗留归 P2 |
 
