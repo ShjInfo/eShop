@@ -23,10 +23,21 @@ if ($loginCode -eq '200') {
     $sw.Stop(); $loginMs = [int]$sw.ElapsedMilliseconds
 }
 $login = if ($loginCode -eq '200' -and $loginMs -ge 0 -and $loginMs -le 2000) { 'ok' } else { "degraded($loginCode,${loginMs}ms)" }
-$line = "$stamp local=$local cloud=$cloud db=$db login=$login"
+# 备份新鲜度（WK-20261208-07）：每日 03:00 定时备份，超过 26 小时无新产物即告警；
+# 离机副本按文件名与本机最新备份比对，缺失或过旧同样告警。只查文件时间戳，开销可忽略。
+$backup = 'missing'
+$latest = Get-ChildItem -LiteralPath 'E:\eShop-Data\backups' -Filter 'prod-all-*.sql' -ErrorAction SilentlyContinue |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($latest) {
+    $ageHours = [int]((Get-Date) - $latest.LastWriteTime).TotalHours
+    $backup = if ($ageHours -le 26) { "ok(${ageHours}h)" } else { "stale(${ageHours}h)" }
+    $offsite = Get-Item -LiteralPath (Join-Path 'I:\eShop-Backups' $latest.Name) -ErrorAction SilentlyContinue
+    if (-not $offsite) { $backup += '+offsite-missing' }
+}
+$line = "$stamp local=$local cloud=$cloud db=$db login=$login backup=$backup"
 Add-Content -LiteralPath $LogPath -Value $line -Encoding UTF8
-if ($local -ne '200' -or $cloud -ne '200' -or $db -ne 'ok' -or $login -ne 'ok') {
-    $message = "production health degraded local=$local cloud=$cloud db=$db login=$login"
+if ($local -ne '200' -or $cloud -ne '200' -or $db -ne 'ok' -or $login -ne 'ok' -or $backup -notmatch '^ok\(') {
+    $message = "production health degraded local=$local cloud=$cloud db=$db login=$login backup=$backup"
     Add-Content -LiteralPath $LogPath -Value "$stamp ALERT $message" -Encoding UTF8
     & eventcreate.exe /T ERROR /ID 9001 /L APPLICATION /SO eShop /D $message 2>$null | Out-Null
     if ($env:ESHOP_ALERT_WEBHOOK) {

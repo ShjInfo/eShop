@@ -1,7 +1,10 @@
 ﻿param(
     [string]$Container = '',
     [string]$BackupRoot = 'E:\eShop-Data\backups',
-    [int]$KeepDays = 7
+    [int]$KeepDays = 7,
+    # 离机副本目的地（用户 2026-12-08 确认放本机 I 盘）。传空字符串可关闭离机复制。
+    [string]$OffsiteRoot = 'I:\eShop-Backups',
+    [int]$OffsiteKeepDays = 14
 )
 
 $ErrorActionPreference = 'Stop'
@@ -51,5 +54,30 @@ if (-not ($tail -match 'PostgreSQL database cluster dump complete')) { throw "ba
 Get-ChildItem -LiteralPath $BackupRoot -Filter 'prod-all-*.sql' |
     Where-Object LastWriteTime -lt (Get-Date).AddDays(-$KeepDays) |
     Remove-Item -Force
+
+# 离机副本：本机备份校验通过后复制到另一块盘，逐字节哈希比对，防止"看似复制成功"。
+# 离机失败不阻断本机备份（本机备份仍是有效还原点），但必须显式告警，巡检可见。
+if (-not [string]::IsNullOrWhiteSpace($OffsiteRoot)) {
+    try {
+        $driveRoot = [IO.Path]::GetPathRoot($OffsiteRoot)
+        $drive = Get-PSDrive -Name $driveRoot.TrimEnd('\', ':') -ErrorAction Stop
+        if ($null -eq $drive.Free -or $drive.Free -lt ($size * 2)) {
+            throw "offsite drive free space too low: $($drive.Free)"
+        }
+        New-Item -ItemType Directory -Force -Path $OffsiteRoot | Out-Null
+        $dest = Join-Path $OffsiteRoot (Split-Path -Leaf $out)
+        if (Test-Path -LiteralPath $dest) { throw "offsite destination already exists: $dest" }
+        Copy-Item -LiteralPath $out -Destination $dest
+        $srcHash = (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash
+        $dstHash = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
+        if ($srcHash -ne $dstHash) { throw "offsite copy hash mismatch: $dest" }
+        Get-ChildItem -LiteralPath $OffsiteRoot -Filter 'prod-all-*.sql' |
+            Where-Object LastWriteTime -lt (Get-Date).AddDays(-$OffsiteKeepDays) |
+            Remove-Item -Force
+        Write-Host "OFFSITE_OK $dest"
+    } catch {
+        Write-Host "OFFSITE_FAILED $($_.Exception.Message)"
+    }
+}
 
 Write-Host "BACKUP_OK $out $size"
