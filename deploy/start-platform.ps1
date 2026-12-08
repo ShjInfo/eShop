@@ -133,6 +133,28 @@ $env:ESHOP_USE_HTTP_ENDPOINTS = '1'
 $env:ASPNETCORE_Kestrel__Certificates__Default__Path = 'C:\ProgramData\eShop\devcert.pfx'
 $env:ASPNETCORE_Kestrel__Certificates__Default__Password = ''
 
+# 生产复用既有数据卷：Aspire 随机密码/随机端口与卷内已初始化密码不符（WK-20261208-06）。
+# 这里用固定端口容器接管数据卷，密码读本地配置（不入库），编排只注入连接串不再自建 postgres。
+if ($EnvironmentName -eq 'Production') {
+    $pgPassword = (Get-Content $settings -Raw | ConvertFrom-Json).Postgres.Password
+    $pgPort = (Get-Content $settings -Raw | ConvertFrom-Json).Postgres.FixedPort
+    if (-not $pgPassword -or -not $pgPort) { throw '生产模式需 appsettings 配置 Postgres:Password 与 Postgres:FixedPort' }
+    $pgName = 'eshop-prod-postgres'
+    $existing = & docker ps -a --filter "name=^${pgName}$" --format '{{.Names}}'
+    if (-not $existing) {
+        & docker run -d --name $pgName --restart unless-stopped -p "127.0.0.1:${pgPort}:5432" -v eshop-postgres-data:/var/lib/postgresql/data -e POSTGRES_PASSWORD=$pgPassword ankane/pgvector:latest
+        if ($LASTEXITCODE -ne 0) { throw "创建固定端口 postgres 容器失败" }
+    } else {
+        & docker start $pgName | Out-Null
+    }
+    # 等数据库就绪
+    for ($i = 0; $i -lt 30; $i++) {
+        & docker exec $pgName pg_isready -U postgres 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) { break }
+        Start-Sleep -Seconds 2
+    }
+}
+
 $dotnet = Get-Command dotnet -ErrorAction Stop
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $logPath = Join-Path $logDir ("apphost-{0}.log" -f (Get-Date -Format 'yyyyMMdd'))
