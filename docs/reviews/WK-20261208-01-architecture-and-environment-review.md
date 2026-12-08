@@ -1,7 +1,7 @@
 # 街商汇（eShop）架构与环境分层评审材料
 
 > 文档编号：WK-20261208-01  
-> 版本：1.5（同业评审稿，含首轮意见、数据层专题与 P0 实施进展）  
+> 版本：1.6（同业评审稿，含首轮意见、数据层专题、P0 收口与 P1 实施进展）  
 > 快照：2026-12-08 01:15（北京时间）· HEAD `30c2064e` · 工作区 20 项修改 / 9 项未跟踪  
 > 专题补充：2026-12-08 01:52（数据库函数/触发器核对）  
 > 评审对象：`D:\netmaui\eShop`，Windows 单机试水部署（5–15 人规模）  
@@ -305,16 +305,17 @@
 | 动作 | 验收标准 |
 | --- | --- |
 | 开发端点显式开关（默认关）——已完成（WK-20261208-06）；切 Production 移入 P2 随容器编排落地（用户 2026-12-08 确认） | 开关化已验证：Production 手动运行 `reset-users` 404、ROPC 不注册、默认口令种子不再创建。Aspire 持久容器与既有数据卷密码/端口/锁冲突，干净切换随 P2 容器编排一并解决 |
-| 定位登录链路阻塞（首查 Resource Saver），补 readiness | 先禁 Resource Saver 复测登录链路；readiness 查 DB 与发现文档；登录页 2 秒内响应；巡检失败能告警 |
+| 定位登录链路阻塞（首查 Resource Saver），补 readiness——已完成（WK-20261208-04/09） | Resource Saver 已经用户界面关闭（`UseResourceSaver=False` 核实）；readiness 查 DB 与发现文档、登录页 2 秒阈值探测已进巡检并实跑全绿；外部告警 webhook 仍待通道（P1） |
 | SQL 字节保真 | `.gitattributes` 对 `src/Shared/ShopSchema/*.sql` 设 `-text` 或 `text eol=lf`；发布用 `git archive`；副本与仓库逐字节一致 |
-| 同机拆卷 + 禁 Resource Saver | 拆卷已完成（WK-20261208-08）：开发默认卷 `eshop-dev-postgres-data`＋独立密钥存储，生产卷 `eshop-postgres-data` 由发布副本/启动脚本显式钉住，开发默认连不到生产；回归测试 21/21。禁 Resource Saver 待界面开关；重启自动恢复（restart 策略）归 P1 |
+| 同机拆卷 + 禁 Resource Saver | 拆卷已完成（WK-20261208-08）：开发默认卷 `eshop-dev-postgres-data`＋独立密钥存储，生产卷 `eshop-postgres-data` 由发布副本/启动脚本显式钉住，开发默认连不到生产；回归测试 21/21。Resource Saver 已界面禁用（用户操作，2026-12-08 核实）；restart 策略＋巡检自愈已完成（WK-20261208-09，见 8.3） |
 | 备份离机 + 告警 | 至少一份离机副本；备份任务失败有外部告警；月度恢复演练排期 |
 | 发布产物校验 | 启动时校验产物哈希；保留 N-1；切换脚本可在 10 分钟内回退 |
 
 ### 8.3 P1：2–4 周
 
+- 生产容器 restart 策略＋巡检自愈——已完成（WK-20261208-09）：四生产容器 `unless-stopped` 即时生效未中断；巡检对异常退出（退出码非 0）的生产容器自动 `docker start` 并记 `RECOVERED` 日志，人工 stop 不拉回；测试容器实证通过；
 - CI 构建镜像/包并记录 digest；预发布两 lane 固定版本；
-- `eShop.Server.slnf` 构建 + 单测进 PR 必过；修完 WK-34 的 4 项失败；夜间 `-Full` + 临时 PG；
+- `eShop.Server.slnf` 构建 + 单测进 PR 必过——工作流已落地（WK-20261208-10，提交 `b3371c0d`）：PR build Server.slnf＋9 单测项目直跑宿主＋一次性 PG service container（数据库测试真实执行）；新增夜间全量工作流（北京 02:30，单测＋5 个 Aspire 功能测试）。本机等价验证（隔离库 pgtest-wk10）：Server.slnf Release 构建 0 错误；其余 8 个单测项目全绿（416 项：411 过、5 守卫跳过、0 失败）；PlatformAdmin 315 项＝309 过、2 跳过、4 失败——其中 3 项与 WK-34 登记完全一致（Dapper 枚举、团长协商、期初 409），1 项配额并发为全量运行时瞬时连接耗尽（单独重跑通过）。WK-34 三项修复前 PR 门禁 PlatformAdmin 为红，属既有问题非本次引入；`-Full` 全绿仍待办；
 - 3 条业务 e2e（登录→商汇→下单→MockPay；店主工作台→POS 收款；平台财务凭证）；
 - 外部告警通道 + 集中日志；测试库 host/前缀白名单；
 - 配置分层：补 `appsettings.Production.json`，移除生产域名硬编码与明文凭据。
@@ -458,7 +459,8 @@
 | SQL 换行未钉住 | `.gitattributes` | 仅 `* text=auto` 与 `*.sh`，无 `*.sql` 规则 |
 | 编译期链接 | `src/PlatformAdmin.API/PlatformAdmin.API.csproj` 104–161 行 | 60+ Shop.API 文件链接 |
 | 条件注入 | `Directory.Build.targets` 11–30 行 | 向 3 个宿主注入 Shop.API 文件 |
-| PR 门禁范围 | `.github/workflows/pr-validation.yml` 27–29 行 | 只 build/test `eShop.Web.slnf` |
+| PR 门禁范围 | `.github/workflows/pr-validation.yml` | 已改 build `eShop.Server.slnf`＋9 单测项目＋隔离 PG（WK-20261208-10；原口径只 build/test `eShop.Web.slnf`） |
+| 夜间全量工作流 | `.github/workflows/nightly-full.yml` | 北京 02:30 cron＋手动触发；单测＋5 个 Aspire 功能测试（WK-20261208-10 新增） |
 | PR 门禁（客户端） | `.github/workflows/pr-validation-maui.yml` | ClientApp 改动触发构建与 ClientApp.UnitTests |
 | 身份客户端内存注册 | `src/Identity.API/Program.cs` 108 行 | `AddInMemoryClients`，切环境名重启即生效，无存量清理 |
 | 本地门禁 | `deploy/ci-local.ps1` 19–29、48–66 行 | 默认 3 个工程，`-Full` 14 个 |
@@ -511,4 +513,5 @@
 | 1.3 | 2026-12-08 | 数据层专题复核修订：9.1 凭证守卫证据归属拆为店铺（0014_Vouchers.sql）与平台（PlatformResponsibilityCenters/PlatformFeeAccounting）两行并作为 9.2 跨库例证；P1-2 证据列对齐双工作流口径；问题 11 计数改为 31 函数＋31 触发器；9.5 补试点不得改变已确认逐笔入账语义的边界；证据索引补 2 行 |
 | 1.4 | 2026-12-08 | P0 实施进展同步：开发端点开关化完成并验证（WK-20261208-06）；Production 干净切换因 Aspire 持久容器与既有数据卷冲突受阻，经用户确认移入 P2 随容器编排替代 AppHost 一并落地；8.2/8.4 相应更新 |
 | 1.5 | 2026-12-08 | P0 第 6 步同机拆卷完成（WK-20261208-08）：仓库编排默认开发独立卷 `eshop-dev-postgres-data`＋独立 UserSecrets 编号，生产卷 `eshop-postgres-data` 由发布副本/启动脚本显式钉住、数据不迁移；开发口令经 `Postgres:Password` 固定避免随机重置；导出脚本自动恢复生产密钥编号并修复既有无 BOM 解析缺陷；回归测试 21/21；8.2 与证据索引相应更新 |
+| 1.6 | 2026-12-08 | P0 收口＋P1 开工：Resource Saver 经用户界面禁用并核实（`UseResourceSaver=False`），8.2 两行标注完成；容器 restart 策略＋巡检自愈完成（WK-20261208-09，unless-stopped 即时生效＋异常退出自动拉回实证）；PR 门禁重写为 Server.slnf＋9 单测＋一次性 PG，新增夜间全量工作流（WK-20261208-10，提交 `b3371c0d`；本机等价验证完成：8 项目全绿，PlatformAdmin 3 项失败与 WK-34 一致＋1 项瞬时连接耗尽单独重跑通过）；8.3 补进展、证据索引更新 PR 门禁行并补夜间工作流行 |
 

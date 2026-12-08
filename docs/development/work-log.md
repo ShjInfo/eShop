@@ -2087,3 +2087,36 @@
   - 生产零影响：四容器（postgres-df820dc9/eventbus-df820dc9/redis-jtabqrax/mobile-bff-xnvtcrxc）全程 Up；生产密钥哈希 `3755E142DBEE321B85428AACE2EDF078E34081DF43C294EC1200FB98CD8D48D2` 未变。
 - 文档（提交 `b575865b`）：`docs/admin-aspire-deployment.md` 数据边界段重写（拆卷后默认卷/双密钥编号/导出恢复机制）；评审稿升 1.5（8.2 拆卷行、证据索引默认卷行、附录 D 变更记录）。
 - 剩余事项：分主题提交（拆卷代码+测试+脚本一提交，文档登记一提交）；开发验证容器为持久生命周期，停止编排后保留属预期，下次开发启动复用同卷同口令。Production 干净切换仍归 P2（WK-06 决策不变）。
+
+## WK-20261208-09 · 架构评审 P1：生产容器 restart 策略与巡检自愈
+
+- 背景：WK-07 附带事故（Docker 引擎重启致生产四容器退出且 restart=no 不自愈）；评审稿 P0-5 退出条件「重启后能自愈」。用户已界面禁用 Resource Saver（settings-store.json `UseResourceSaver=False` 核实，巡检 exit=0 登录链路全绿），P0 第 2 步遗留收口。
+- 实施：
+  - `docker update --restart unless-stopped` 生产四容器（postgres-df820dc9/eventbus-df820dc9/redis-jtabqrax/mobile-bff-xnvtcrxc），不重启容器即生效；核实 restart=unless-stopped、state=running 全程未中断。
+  - `deploy/health-watch.ps1` 开头新增自愈段：枚举 `status=exited` 容器，名称匹配 `^(postgres-|eventbus-|redis-|mobile-bff-|eshop-prod-postgres$)`、restart 策略为 unless-stopped/always 且 ExitCode≠0 才 `docker start`；日志记 `RECOVERED containers: …`，拉回后 sleep 5 秒再探测。人工 stop（ExitCode=0）不拉回，尊重人为维护。
+  - 部署副本同步 `D:\eShop-Data\ops\health-watch.ps1`（UTF-8 带 BOM，旧版留 `.bak-wk09`）；仓库脚本原无 BOM（PS 5.1 按 ANSI 误读中文的既有隐患，同 WK-08 export-release 教训），已补 BOM，内容不变。
+- 验证：
+  - 自愈实证方法修正：`--restart unless-stopped` 容器崩溃后引擎自身秒级重启（Restarting），巡检抓不到 exited；改用 `--restart no` 一次性容器（sleep 后 exit 42）留存 Exited 状态，再 `docker update --restart unless-stopped` 模拟「引擎重启遗留」场景。巡检成功拉回：BEFORE Exited(42)→AFTER Up，日志 `RECOVERED containers: redis-wk09test`。测试容器已清理。
+  - 部署副本实跑 exit=0，local/cloud/db/login/backup 全 ok；语法解析 0 错误。
+- 提交：脚本 `f7c84acd`（自愈段＋BOM）。剩余：无（生产整机重启复验并入既有 WK-20261206-13 跟踪）。
+
+## WK-20261208-10 · 架构评审 P1：PR 门禁纳入 Server.slnf 与夜间全量
+
+- 背景：评审稿 P1-2——PR 双工作流只覆盖 Web.slnf 与 ClientApp，服务端核心改动无信号合入；`-Full` 未绿。
+- 实施：
+  - `.github/workflows/pr-validation.yml` 重写：build `eShop.Server.slnf -c Release`（25 src＋15 tests，全 net10.0 无 RID）；9 个单测项目逐个 `dotnet run --project … -c Release --no-build` 直跑 MTP 宿主（Application/Basket/eShop.AppHost/Identity/Ordering/PlatformAdmin/PlatformGateway/Shop.Backups.Tests/WebApp）；service container 一次性 PG（ankane/pgvector:latest，口令 eshop-ci-ephemeral，pg_isready 健康检查）；分发 `ESHOP_TEST_PLATFORM/IDENTITY/SHOP/POS_IDENTITY_CONNECTION`＋`ESHOP_ENABLE_DEV_ENDPOINTS=true`（与 ci-local.ps1 同口径），数据库测试真实执行而非 Inconclusive 跳过。功能测试（Aspire AppHost 型）不进 PR。
+  - 新增 `.github/workflows/nightly-full.yml`：cron `30 18 * * *`（北京 02:30）＋workflow_dispatch；同隔离 PG 与单测，再跑 5 个功能测试（Basket/Catalog/Ordering/Shop/Webhooks FunctionalTests，`dotnet run` Debug 构建，与 ci-local.ps1 -Full 同口径）。
+- 本机等价验证：
+  - `dotnet build eShop.Server.slnf -c Release` exit=0（0 错误；1236 警告为既有 NU1902/1903 漏洞包与 MSTEST 分析器警告，非本次引入）。
+  - 环境事故与澄清：旧隔离测试容器 pgtest-wk34（0.0.0.0:55432 绑定）在引擎重启后宿主端口代理未重建——容器内 pg 正常、宿主 55432 无监听拒连，PlatformAdmin 首轮 221 项失败全部为该连接环境因（Npgsql connect refused），**非代码回归、非 WK-34 四项失败**。曾误判为测试夹具重建容器，经 grep 证实测试代码无 docker 逻辑。
+  - 处置：新建 `pgtest-wk10`（127.0.0.1:55433，unless-stopped，独立卷 pgtest-wk10-data，同镜像 ankane/pgvector），宿主连通核实；旧容器保留未删（待用户确认清理）。
+  - PlatformAdmin 复跑（run4，新库）：315 项＝309 过、2 跳过、**4 失败**，19m21s。失败逐项定性：
+    1. `BackupFailureDoesNotConfirmOrPersistFilesAndRetryCanUseTheOriginalConsent`：Dapper NotSupportedException（OrderWitnessScope 枚举成员当参数）——与 WK-34 记录一致，疑似真实代码缺陷；
+    2. `CommunityCaptainDatabaseScopeConsensusFilingExecutionAndRevocation`："至少需要两位有效团长参与协商"（CommunityCaptainRules.cs:184）——与 WK-34 一致；
+    3. `PlatformOpeningRequiresAuthorityAndBalancesAndPreservesConfirmedRecord`：期望 204 实际 409——与 WK-34 一致；
+    4. `AppliesQuotaConcurrentlyAndClosesOveragesAtShanghaiMonthEnd`：Postgres 53300 too many clients（全量运行第 18 分钟，夹具 Pooling=false 每请求新建连接）——**单独重跑通过（6.7s）**，定性为全量运行时瞬时连接耗尽，环境类；WK-34 首轮未失败此项。
+    WK-34 第 2 项 `ApprovalAndVisibilityGuardContactDataAndClicks`（事件日志写权限环境因）本轮已通过。
+  - 其余 8 个单测项目直跑宿主（同隔离库、同 4 变量＋DEV_ENDPOINTS 口径）：**全部 exit=0**——Application 13/13、Basket 8/8、eShop.AppHost 21/21、Identity 112 过＋4 跳过、Ordering 45/45、PlatformGateway 3/3、Shop.Backups.Tests 18 过＋1 跳过（无 ESHOP_TEST_BACKUP_CONNECTION 时 Assert.Inconclusive 守卫，PostgresBackupTests.cs:13-14 核实，PR 无备份工具链不会红）、WebApp 191/191。合计 416 项：411 过、5 守卫跳过、0 失败。
+- 结论与策略：PR 门禁工作流照落地；WK-34 三项业务失败修复前 PlatformAdmin 在 CI 为红，属既有问题非本次引入，不为过门禁放宽业务规则；三项修复归 WK-34 范畴另立跟随（Dapper 项优先）。配额瞬时连接耗尽登记观察，若 CI 复现再评估夹具连接治理（不在本项扩大范围）。
+- 提交：工作流 `b3371c0d`（pr-validation.yml 重写＋nightly-full.yml 新增）；文档登记提交号见 work-status。
+- 剩余：WK-34 三项失败修复（另立跟随）；夜间功能测试全绿依赖 Aspire 夹具排查（WK-34 既有待办）；GitHub 远端首跑观察（本机无推送授权，推送后由用户或后续授权触发）；pgtest-wk10 留作常用隔离库，旧 pgtest-wk34 待用户确认清理。
