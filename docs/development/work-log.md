@@ -2153,4 +2153,23 @@
 - 背景：WK-10 本机等价验证确认 PlatformAdmin 3 项失败与 WK-34 登记一致；用户 2026-12-08 指示另立工作编号跟随，Dapper 项优先。
 - 范围：①BackupFailure…（Dapper NotSupportedException：OrderWitnessScope 枚举成员当参数，疑真实代码缺陷）；②CommunityCaptain…（至少需要两位有效团长参与协商，CommunityCaptainRules.cs:184）；③PlatformOpening…（期望 204 实际 409，PlatformOpeningTests.cs:36）。
 - 约束：不为过门禁放宽业务规则；隔离库 pgtest-wk10（127.0.0.1:55433）；修复后 PlatformAdmin 全量复跑＋PR 门禁转绿。
-- 状态：待开工（当前优先 WK-11）。
+- 根因定性（更正登记时的初步怀疑）：
+  - ①Dapper 项＝**测试代码传参缺陷，非业务代码缺陷**：`WitnessStorageTests.cs:241-242` 两处 `ExecuteScalarAsync` 把 `start`（WitnessCase 整对象，含复杂属性）直接当 Dapper 参数→NotSupportedException。业务侧（ContractWitness/ChatExcerptWitnessRepository）均先序列化 JSON 再传参，无缺陷。WK-10 日志"疑真实代码缺陷"表述据此更正。
+  - ②期初 409＝共享类级临时库状态污染：`PlatformFeeReportTests.cs` 以 Confirm=true 确认期初成功后，原 finally 只删店铺库，平台库残留已确认期初（唯一索引 ux_platform_opening_confirmed）；后续 `PlatformOpeningTests.cs:36` 首次 POST Revision=0 撞 409。纯执行顺序问题，单跑各自全绿。
+  - ③团长协商＝残留活跃小区污染：`CommunityCaptainRules.cs:184`「active≤2 或有效团长≥2」为正当业务规则（未改动）；留言名片等用例自建小区用后不清理，全量串行时残留活跃小区使 active>2 且有效团长不足 2，首次 propose 被拦截。另 Role.MemberCount 按活跃小区团长去重计数，带团长的残留小区还会破坏 `MemberCount==1` 断言。
+- 实施（仅测试代码，7 文件，+44/−2）：
+  - `WitnessStorageTests.cs:241-242`：两处第二参 `start`→`new{start.Id}`。
+  - `PlatformFeeReportTests.cs` finally：DROP 店铺库前，测试库内 `SET session_replication_role='replica'` 临时绕过不可变触发器（PlatformFeeAccounting.Schema.sql:257-259）删除本用例期初记录后复位 origin，并 jsonb_set 停用自建两小区（'收费测试小区'/'集采小区'）；account_set 确认状态不还原（同用例内断言均已完成）。绕过仅限隔离测试库，生产不可变保护不受影响。
+  - `MessageCardContactTests.cs`：raw SQL 插入的留言小区（无审计/证据行）包 try/finally DELETE 清理（仿 CommunityCenterTests 既有先例）。
+  - `CommunityCaptainIntegrationTests.cs`：新增辅助方法 DeactivateResidualDistrictsAsync（管理员 Read 取活跃小区→jsonb_set 停用，按名称排除费用用例两小区防顺序变化误伤），试点与协商两用例收尾各调用一次。
+  - `CommunityMapPromotionIntegrationTests.cs`、`ShopCardTemplateTests.cs`、`CommunityCenterTests.cs`（CenterSuggestion 用例）：末尾各补 jsonb_set 停用自建小区。统一用停用而非 DELETE：保留行不断 audit/evidence/责任中心/银行账户外键引用；GetManagedShopsAsync 辖区 JOIN 不过滤 active，停用不影响辖区断言。
+  - 残留源全覆盖核对：grep 全测试项目创建小区的 9 处位置，其余（Weather 两例、CenterTests 第二例）已有自清理；AiGuidance 独立库、CommunityCaptainTests 纯规则单测不涉及。Configuration 每次新建内存配置，试点键无跨用例泄漏。
+- 验证（隔离库 pgtest-wk10，默认池化，MTP 直跑宿主 dll）：
+  - Dapper 项单独重跑 3 项全绿（tmp\wk12-single-run1.log）。
+  - 基线对照（修复前二进制全量，tmp\wk12-full-run1.log）：315＝311 过/2 跳过/2 失败（团长协商、期初 409），配额项本轮未波动。
+  - 修复后全量（tmp\wk12-full-run2.log）：**315＝313 过/2 守卫跳过/0 失败，已通过**；两项跳过为既有环境守卫（发布包 bundle／三客户端 fixture），配额并发项本轮直接通过。
+  - 测试项目与 `eShop.Server.slnf` Release 构建均 0 错误（tmp\wk12-build3.log／tmp\wk12-server-build.log）。
+  - 生产运行副本与四容器全程零触碰。
+- 提交：测试修复 `837c6b5f`（7 文件）；文档登记提交见 work-status。
+- 剩余：远端 PR 门禁转绿待推送后首跑观察（本机已等价验证）；配额并发项历史偶发环境性波动如再现，单独重跑定性即可，不属于本项缺陷。
+- 状态：已完成（本机验证；2026-12-08）。
