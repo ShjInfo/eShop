@@ -238,8 +238,8 @@ public sealed partial class ShopApplicationTests
             var unavailable=new PlatformAdminRepository(Configuration,new WitnessStorageProtection(TestWitnessProvider,keyDir,blocked));
             await Assert.ThrowsExactlyAsync<ShopRegistrationException>(()=>unavailable.DecideWitnessAsync(f.Id,new(start.Id,"confirm",files),f.BActor,f.BPerson,ct));
             await using var db=new NpgsqlConnection(ConnectionString);
-            Assert.AreEqual("Pending",await db.ExecuteScalarAsync<string>("SELECT State FROM dbo.PlatformContractWitness WHERE Id=@Id",start));
-            Assert.AreEqual(0,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.PlatformContractWitnessFile WHERE WitnessId=@Id",start));
+            Assert.AreEqual("Pending",await db.ExecuteScalarAsync<string>("SELECT State FROM dbo.PlatformContractWitness WHERE Id=@Id",new{start.Id}));
+            Assert.AreEqual(0,await db.ExecuteScalarAsync<int>("SELECT count(*)::int FROM dbo.PlatformContractWitnessFile WHERE WitnessId=@Id",new{start.Id}));
             await r.DecideWitnessAsync(f.Id,new(start.Id,"confirm",files),f.BActor,f.BPerson,ct);
             Assert.AreEqual(start.Digest,WitnessDocument.Digest((await r.WitnessReceiptAsync(f.Id,start.Id,f.AActor,f.APerson,ct)).Files));
         }

@@ -47,6 +47,8 @@ public sealed partial class ShopApplicationTests
         var saved=await service.Command(User(admin),d.Id,new(){Action="center",Center=suggestion.Center,Text="地图确认建议点",Version=before},ct);
         Assert.AreEqual(before+1,saved.Version);Assert.AreEqual(suggestion.Center,(await service.Read(User(admin),ct)).Districts.Single(x=>x.Id==d.Id).Center);
         await Assert.ThrowsExactlyAsync<ShopRegistrationException>(()=>service.Command(User(admin),d.Id,new(){Action="center",Center=new(37,122),Text="过期页面",Version=before},ct));
+        // 共享隔离库：停用本用例小区（保留审计行），避免残留活跃小区污染后续用例的协商参与者判定。
+        await db.ExecuteAsync("UPDATE community.district SET document=jsonb_set(document,'{active}','false') WHERE id=@id",new{id=d.Id});
     }
     [TestMethod]
     public async Task NearestPlatformDistrictUsesActiveConfiguredCenterRatherThanOfficeOrCaptain()

@@ -39,5 +39,7 @@ public sealed partial class ShopApplicationTests
         Assert.AreEqual("plain-cyan",(await Repository.EffectiveCardStyleAsync(shop,ct,start)).Id);
         Assert.AreEqual(2,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM community.audit WHERE district_id=@id AND action='card-theme'",new{id=created.Id}));
         Assert.AreEqual(1,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM dbo.shop_card_style_audit WHERE shop_id=@shop",new{shop}));
+        // 共享隔离库：停用本用例小区（保留审计行），避免残留活跃团长小区使后续用例的团长计数断言失败。
+        await db.ExecuteAsync("UPDATE community.district SET document=jsonb_set(document,'{active}','false') WHERE id=@id",new{id=created.Id});
     }
 }

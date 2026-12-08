@@ -50,5 +50,7 @@ public sealed partial class ShopApplicationTests
         Assert.AreEqual(0,(await service.MapPromotionReviews(User(captain),ct)).Length);
         Assert.IsFalse((await Repository.ReadCommunityMapOfficesAsync(30.248,120.1675,1000,ct)).Items.Any(p=>p.Id==created.Id));
         Assert.AreEqual(3,await db.ExecuteScalarAsync<int>("SELECT count(*) FROM community.audit WHERE district_id=@id AND action LIKE 'map-promotion-%'",new{id=created.Id}));
+        // 共享隔离库：停用本用例小区（保留审计行），避免残留活跃小区污染后续用例的协商参与者判定。
+        await db.ExecuteAsync("UPDATE community.district SET document=jsonb_set(document,'{active}','false') WHERE id=@id",new{id=created.Id});
     }
 }

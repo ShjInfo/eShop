@@ -532,6 +532,14 @@ public sealed partial class ShopApplicationTests
         }
         finally
         {
+            // 共享隔离库：期初记录确认后受不可变触发器保护，仅在测试库内临时关闭触发器清理本用例写入，
+            // 避免残留已确认期初让后续期初用例的首次保存撞 409。account_set 沿用本用例确认状态，不做还原。
+            await platform.ExecuteAsync("""
+                SET session_replication_role='replica';
+                DELETE FROM platform_finance.opening_record;
+                SET session_replication_role='origin';
+                UPDATE community.district SET document=jsonb_set(document,'{active}','false') WHERE id=ANY(@ids);
+                """, new { ids = new[] { district, procurementDistrict } });
             NpgsqlConnection.ClearAllPools();
             await using var master = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(ConnectionString) { Database = "postgres" }.ConnectionString);
             await master.ExecuteAsync($"""DROP DATABASE IF EXISTS "{database}" WITH (FORCE)""");

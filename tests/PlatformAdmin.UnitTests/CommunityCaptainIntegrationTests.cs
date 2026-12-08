@@ -103,6 +103,7 @@ public sealed partial class ShopApplicationTests
         var revoked = await Assert.ThrowsExactlyAsync<ShopRegistrationException>(() => service.ServiceCommand(User(member), district.Id, submit, ct, customerPilot: true));
         Assert.AreEqual(403, revoked.StatusCode);
         await Change(admin, district.Id, new() { Action = "revoke-captain", Text = "隔离验收结束" });
+        await DeactivateResidualDistrictsAsync(db, service, admin);
     }
 
     [TestMethod]
@@ -238,7 +239,26 @@ public sealed partial class ShopApplicationTests
         Assert.IsNull((await District(first.Id)).CaptainId);
         Assert.IsTrue((await service.Access(User(b),ct)).Captain);
         Assert.IsTrue(await db.ExecuteScalarAsync<bool>("SELECT count(*)>10 FROM community.audit WHERE district_id=@id", new { id = first.Id }));
+        await DeactivateResidualDistrictsAsync(db, service, admin);
     }
+    // 共享隔离库串行执行：用例收尾停用残留活跃小区（保留行与审计），避免污染其他用例的
+    // 协商参与者判定与团长角色计数。费用报表用例的两个小区由其自身收尾停用，此处按名称排除，
+    // 防止执行顺序变化时误停用其仍在断言的小区。
+    private static async Task DeactivateResidualDistrictsAsync(NpgsqlConnection db, CommunityCaptainService service, Guid admin)
+    {
+        var districts = (await service.Read(new ClaimsPrincipal(new ClaimsIdentity(new[]
+        {
+            new Claim("global_person_id", admin.ToString()),
+            new Claim(ClaimTypes.Role, "Registered"),
+            new Claim(ClaimTypes.Role, "PlatformAdministrators")
+        }, "test")), CancellationToken.None)).Districts.Where(d => d.Active).ToArray();
+        if (districts.Length == 0) return;
+        await db.ExecuteAsync("""
+            UPDATE community.district SET document=jsonb_set(document,'{active}','false')
+            WHERE id=ANY(@ids) AND COALESCE(document->>'name','') NOT IN ('收费测试小区','集采小区')
+            """, new { ids = districts.Select(d => d.Id).ToArray() });
+    }
+
     private sealed class CommunityUnusedHttpClients : IHttpClientFactory
     { public HttpClient CreateClient(string name) => throw new InvalidOperationException("此测试不调用身份服务。"); }
     private sealed class CommunityRoleHttpClients(HttpClient client):IHttpClientFactory
