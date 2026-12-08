@@ -9,7 +9,6 @@ test('店主：工作台 → POS → 收款登记', async ({ page }) => {
 
   const workspace = page.locator('[data-pos-workspace]');
   await expect(workspace).toBeVisible();
-
   test.skip(
     (await workspace.getAttribute('data-can-sell')) !== 'true' ||
       !(await workspace.getAttribute('data-shift-id')),
@@ -25,13 +24,15 @@ test('店主：工作台 → POS → 收款登记', async ({ page }) => {
   await expect(page.locator('[data-pos-payment]')).toBeVisible();
 
   const estimate = (await page.locator('[data-pos-estimate]').innerText()).replace(/[^\d.]/g, '');
+  await page.locator('select[name="body.tender.method"]').selectOption('BankCard');
   await page
     .locator('input[name="body.tender.received"]')
     .fill(process.env.ESHOP_E2E_POS_RECEIVED || estimate || '1');
+  await page.locator('input[name="body.tender.reference"]').fill('E2E-BANKCARD-001');
 
   await page.locator('[data-pos-quote-button]').click();
-  await expect(page.locator('[data-pos-confirm]')).toBeEnabled({ timeout: 30000 });
   await page.locator('[data-pos-confirmed]').check();
+  await expect(page.locator('[data-pos-confirm]')).toBeEnabled({ timeout: 30000 });
   await page.locator('[data-pos-confirm]').click();
 
   await expect(page.locator('[data-pos-message]')).toContainText('本单已登记销售', { timeout: 30000 });

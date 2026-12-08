@@ -52,6 +52,7 @@ test('客户：登录 → 商汇 → 下单 → MockPay 已支付', async ({ pag
   await page.getByRole('button', { name: '确认生成待付款订单' }).click();
   await expect(page).toHaveURL(/\/user\/orders\/\d+\/[0-9a-f-]{36}$/);
 
+  const orderUrl = page.url();
   const cashierLink = page.getByRole('link', { name: '前往本单收银台' });
   if (!(await cashierLink.count())) {
     const retryCashier = page.getByRole('button', { name: '重新获取收银台' });
@@ -66,11 +67,11 @@ test('客户：登录 → 商汇 → 下单 → MockPay 已支付', async ({ pag
   await cashier.getByRole('button', { name: process.env.ESHOP_E2E_MOCKPAY_SUCCESS || 'Success' }).click();
   await expect(cashier.getByText(/\bpaid\b/i)).toBeVisible();
 
-  // 回调是异步的：刷新订单详情，直到后端显示已支付。
+  // 回调是异步的：回到下单时的订单详情 URL，直到后端显示已支付。
   await expect
     .poll(async () => {
-      await page.reload();
+      await page.goto(orderUrl, { waitUntil: 'domcontentloaded' });
       return page.getByText('已支付', { exact: false }).count();
-    }, { timeout: 30000 })
+    }, { timeout: 30000, intervals: [1000] })
     .toBeGreaterThan(0);
 });

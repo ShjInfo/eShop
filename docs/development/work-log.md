@@ -2224,6 +2224,12 @@
   - 客户链路已推进：登录→进店→商品详情→加购→购物车→结算→创建订单→打开 MockPay→Success；MockPay 回调记录 `payment.succeeded ... HTTP 200 Applied`，但订单详情 30 秒内仍显示“待付款，库存预留至…”，未出现“已支付”。回调后订单状态更新是下一处阻塞。
   - 仍存：`pilot01` 无 `ShopAdministrator`、无 POS 班次；平台账套未开账；443 登录页失效未查。
   - 现场：compose 为 platform/shop-api `20261207` + web/identity/catalog/basket/ordering/gateway `20261208` 的混搭；备份 `compose.yml.bak-before-20261208`；数据卷未删；443 未动。
+- 3 收口（2026-12-09 03:35–03:45）：
+  - 静态资源：新 WebApp 镜像删除 `staticwebassets.runtime.json` 后 `wwwroot` 未正确提供，`/js/pos-workspace.js`、`/_framework/blazor.web.js`、`/css/app.css` 均 404，POS 点击无反应；web 回退 `20261207` 后三者均 200。
+  - 客户：8444 实跑通过（`1 passed (13.5s)`）；完整套件中客户也通过（`1 passed, 1 failed, 1 skipped`，45.6s）。
+  - POS：给 `pilot01/pilot02` 授 `ShopAdministrator`；shop2 建 `platform` 终端并开班，`data-can-sell=true`、`data-shift-id=1`，商品可选、收款对话框和 `quote` 均 200；`execute` 返回 400“终端现金单的店铺、终端或幂等键无效”。改用 `BankCard` 仍报同错；判断为平台终端/现金单的终端 scope 配置不匹配，需配置本地收银终端或修后端 scope，不是选择器问题。
+  - 财务：仍无 `#new-voucher` 表单，跳过。
+  - 镜像：web/platform/shop-api `20261207`，identity/catalog/basket/ordering/gateway `20261208`，MockPay 测试镜像；客户/商品/目录均 200。
 - 剩余：修复预发布环境后复跑——①补齐客户可见的公开店铺目录（`/?shop=1` 500、`/context/shop` 403）；②给 `pilot01`/`pilot02` 授予 `ShopAdministrator` 并配置收银台/开班；③平台账套开账并准备有效科目/银行账户；④443 登录页失效单独排查。修好后设 `ESHOP_E2E_REQUIRE=1` 接入夜间门禁，并约定测试数据清理窗口。
 - 提交：`bfff3999`（套件）、`61b0d2ac`（.env 加载与实跑记录）。
 
