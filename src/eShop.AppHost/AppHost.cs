@@ -63,13 +63,13 @@ var postgres = builder.AddPostgres("postgres", password: postgresPassword)
     .WithImageTag("latest")
     .WithDataVolume(string.IsNullOrWhiteSpace(postgresDataVolume) ? "eshop-postgres-data" : postgresDataVolume)
     .WithLifetime(ContainerLifetime.Persistent);
-// 复用既有数据卷时固定主机端口（WK-20261208-06），与显式连接串注入的端口一致。
-if (builder.Configuration["Postgres:FixedPort"] is { Length: > 0 } fixedPort)
-    postgres.WithHostPort(int.Parse(fixedPort));
+// 固定主机端口由启动脚本管理的 postgres 容器提供（WK-20261208-06），
+// Aspire 的 WithHostPort 对持久容器不生效，这里不再尝试。
 
 
-// 复用既有数据卷时经本地配置固定端口与密码，向各服务显式注入连接串，
-// 绕过 Aspire 随机密码参数（WK-20261208-06）。未配置时返回 null，保持原资源生成行为。
+// 复用既有数据卷时经本地配置提供密码，端口动态读取 postgres 容器实际主机映射，
+// 向各服务显式注入连接串，绕过 Aspire 随机密码参数（WK-20261208-06）。
+// 未配置密码时返回 null，保持原资源生成行为。
 string? FixedConn(string db) =>
     builder.Configuration["Postgres:FixedPort"] is { Length: > 0 } fp &&
     builder.Configuration["Postgres:Password"] is { Length: > 0 } pw
@@ -82,6 +82,10 @@ var orderDb = postgres.AddDatabase("orderingdb");
 var webhooksDb = postgres.AddDatabase("webhooksdb");
 var shopDb = postgres.AddDatabase("shopdb");
 var platformDb = postgres.AddDatabase("platformdb");
+// 复用既有数据卷时（WK-20261208-06）：postgres 容器由启动脚本以固定端口/原密码管理，
+// 编排不再自建容器（避免同卷双 postgres 锁冲突）；连接串经 FixedConn 显式注入。
+if (builder.Configuration["Postgres:FixedPort"] is { Length: > 0 })
+    builder.Resources.Remove(postgres.Resource);
 
 var launchProfileName = ShouldUseHttpForEndpoints() ? "http" : "https";
 
