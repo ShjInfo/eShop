@@ -1,0 +1,67 @@
+name: eShop Nightly Full Validation
+
+# 夜间 -Full（WK-20261208-10，评审稿 P1-2）：功能测试项目是 Aspire AppHost，
+# 需要 Docker 容器编排，不进 PR 必过；这里夜间全量跑，失败留下信号供次日处理。
+on:
+  schedule:
+    - cron: '30 18 * * *'   # 北京时间 02:30
+  workflow_dispatch:
+
+jobs:
+  full:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: ankane/pgvector:latest
+        env:
+          POSTGRES_PASSWORD: eshop-ci-ephemeral
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      ESHOP_TEST_PLATFORM_CONNECTION: 'Host=127.0.0.1;Port=5432;Username=postgres;Password=eshop-ci-ephemeral;Database=postgres'
+      ESHOP_TEST_IDENTITY_CONNECTION: 'Host=127.0.0.1;Port=5432;Username=postgres;Password=eshop-ci-ephemeral;Database=postgres'
+      ESHOP_TEST_SHOP_CONNECTION: 'Host=127.0.0.1;Port=5432;Username=postgres;Password=eshop-ci-ephemeral;Database=postgres'
+      ESHOP_TEST_POS_IDENTITY_CONNECTION: 'Host=127.0.0.1;Port=5432;Username=postgres;Password=eshop-ci-ephemeral;Database=postgres'
+      ESHOP_ENABLE_DEV_ENDPOINTS: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup .NET (global.json)
+        uses: actions/setup-dotnet@v3
+      - name: Build server solution filter
+        run: dotnet build eShop.Server.slnf -c Release --nologo
+      - name: Unit tests (server)
+        run: |
+          set -e
+          for p in \
+            tests/Application.UnitTests/Application.UnitTests.csproj \
+            tests/Basket.UnitTests/Basket.UnitTests.csproj \
+            tests/eShop.AppHost.UnitTests/eShop.AppHost.UnitTests.csproj \
+            tests/Identity.UnitTests/Identity.UnitTests.csproj \
+            tests/Ordering.UnitTests/Ordering.UnitTests.csproj \
+            tests/PlatformAdmin.UnitTests/PlatformAdmin.UnitTests.csproj \
+            tests/PlatformGateway.UnitTests/PlatformGateway.UnitTests.csproj \
+            tests/Shop.Backups.Tests/Shop.Backups.Tests.csproj \
+            tests/WebApp.UnitTests/WebApp.UnitTests.csproj
+          do
+            echo "=== $p"
+            dotnet run --project "$p" -c Release --no-build
+          done
+      # 功能测试按 Debug 产物启动自身作为 AppHost（与 deploy/ci-local.ps1 -Full 同口径）。
+      - name: Functional tests (Aspire AppHost)
+        run: |
+          set -e
+          for p in \
+            tests/Basket.FunctionalTests/Basket.FunctionalTests.csproj \
+            tests/Catalog.FunctionalTests/Catalog.FunctionalTests.csproj \
+            tests/Ordering.FunctionalTests/Ordering.FunctionalTests.csproj \
+            tests/Shop.FunctionalTests/Shop.FunctionalTests.csproj \
+            tests/Webhooks.FunctionalTests/Webhooks.FunctionalTests.csproj
+          do
+            echo "=== $p"
+            dotnet run --project "$p"
+          done

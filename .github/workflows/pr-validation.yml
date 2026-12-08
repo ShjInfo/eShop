@@ -16,14 +16,55 @@ on:
       - 'tests/ClientApp.UnitTests/**'
       - '.github/workflows/pr-validation-maui.yml'
 
-jobs:  
+jobs:
   test:
-    runs-on: ubuntu-latest    
+    runs-on: ubuntu-latest
+    # 隔离测试库（WK-20261208-10）：数据库相关单测按 ESHOP_TEST_* 连接串建临时库，
+    # 未配置时守卫为 Inconclusive/Skip，不会触碰任何业务库。这里提供一次性 PG 实例，
+    # 让平台/身份/店铺库测试在 PR 上真实执行，而不是全部跳过。
+    services:
+      postgres:
+        image: ankane/pgvector:latest
+        env:
+          POSTGRES_PASSWORD: eshop-ci-ephemeral
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      ESHOP_TEST_PLATFORM_CONNECTION: 'Host=127.0.0.1;Port=5432;Username=postgres;Password=eshop-ci-ephemeral;Database=postgres'
+      ESHOP_TEST_IDENTITY_CONNECTION: 'Host=127.0.0.1;Port=5432;Username=postgres;Password=eshop-ci-ephemeral;Database=postgres'
+      ESHOP_TEST_SHOP_CONNECTION: 'Host=127.0.0.1;Port=5432;Username=postgres;Password=eshop-ci-ephemeral;Database=postgres'
+      ESHOP_TEST_POS_IDENTITY_CONNECTION: 'Host=127.0.0.1;Port=5432;Username=postgres;Password=eshop-ci-ephemeral;Database=postgres'
+      # 测试宿主需要开发便利端点与集成测试客户端（与 deploy/ci-local.ps1 同口径）。
+      ESHOP_ENABLE_DEV_ENDPOINTS: 'true'
     steps:
       - uses: actions/checkout@v4
       - name: Setup .NET (global.json)
         uses: actions/setup-dotnet@v3
-      - name: Build 
-        run: dotnet build eShop.Web.slnf
-      - name: Test
-        run: dotnet test --solution eShop.Web.slnf --no-build --no-progress --output detailed
+      # 服务端全量构建（WK-20261208-10）：Server.slnf 覆盖全部服务端工程与测试工程，
+      # 只排除需要 MAUI 工作负载的客户端；替代原先只构建上游样例 Web.slnf 的口径。
+      - name: Build server solution filter
+        run: dotnet build eShop.Server.slnf -c Release --nologo
+      # PR 必过单测：纯单测项目（数据库测试经上方隔离库真实执行）。
+      # 功能测试项目是 Aspire AppHost，需要容器编排，留夜间 -Full（见 nightly-full.yml）。
+      - name: Unit tests (server)
+        run: |
+          set -e
+          for p in \
+            tests/Application.UnitTests/Application.UnitTests.csproj \
+            tests/Basket.UnitTests/Basket.UnitTests.csproj \
+            tests/eShop.AppHost.UnitTests/eShop.AppHost.UnitTests.csproj \
+            tests/Identity.UnitTests/Identity.UnitTests.csproj \
+            tests/Ordering.UnitTests/Ordering.UnitTests.csproj \
+            tests/PlatformAdmin.UnitTests/PlatformAdmin.UnitTests.csproj \
+            tests/PlatformGateway.UnitTests/PlatformGateway.UnitTests.csproj \
+            tests/Shop.Backups.Tests/Shop.Backups.Tests.csproj \
+            tests/WebApp.UnitTests/WebApp.UnitTests.csproj
+          do
+            echo "=== $p"
+            dotnet run --project "$p" -c Release --no-build
+          done
