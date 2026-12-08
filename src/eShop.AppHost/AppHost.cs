@@ -63,6 +63,9 @@ var postgres = builder.AddPostgres("postgres", password: postgresPassword)
     .WithImageTag("latest")
     .WithDataVolume(string.IsNullOrWhiteSpace(postgresDataVolume) ? "eshop-postgres-data" : postgresDataVolume)
     .WithLifetime(ContainerLifetime.Persistent);
+// 复用既有数据卷时固定主机端口（WK-20261208-06），与显式连接串注入的端口一致。
+if (builder.Configuration["Postgres:FixedPort"] is { Length: > 0 } fixedPort)
+    postgres.WithHostPort(int.Parse(fixedPort));
 
 
 // 复用既有数据卷时经本地配置固定端口与密码，向各服务显式注入连接串，
