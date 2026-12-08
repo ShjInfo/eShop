@@ -1,7 +1,7 @@
 # 街商汇（eShop）架构与环境分层评审材料
 
 > 文档编号：WK-20261208-01  
-> 版本：1.4（同业评审稿，含首轮意见、数据层专题与 P0 实施进展）  
+> 版本：1.5（同业评审稿，含首轮意见、数据层专题与 P0 实施进展）  
 > 快照：2026-12-08 01:15（北京时间）· HEAD `30c2064e` · 工作区 20 项修改 / 9 项未跟踪  
 > 专题补充：2026-12-08 01:52（数据库函数/触发器核对）  
 > 评审对象：`D:\netmaui\eShop`，Windows 单机试水部署（5–15 人规模）  
@@ -307,7 +307,7 @@
 | 开发端点显式开关（默认关）——已完成（WK-20261208-06）；切 Production 移入 P2 随容器编排落地（用户 2026-12-08 确认） | 开关化已验证：Production 手动运行 `reset-users` 404、ROPC 不注册、默认口令种子不再创建。Aspire 持久容器与既有数据卷密码/端口/锁冲突，干净切换随 P2 容器编排一并解决 |
 | 定位登录链路阻塞（首查 Resource Saver），补 readiness | 先禁 Resource Saver 复测登录链路；readiness 查 DB 与发现文档；登录页 2 秒内响应；巡检失败能告警 |
 | SQL 字节保真 | `.gitattributes` 对 `src/Shared/ShopSchema/*.sql` 设 `-text` 或 `text eol=lf`；发布用 `git archive`；副本与仓库逐字节一致 |
-| 同机拆卷 + 禁 Resource Saver | 生产/开发各自卷与端口；生产容器不被暂停；重启后自动恢复 |
+| 同机拆卷 + 禁 Resource Saver | 拆卷已完成（WK-20261208-08）：开发默认卷 `eshop-dev-postgres-data`＋独立密钥存储，生产卷 `eshop-postgres-data` 由发布副本/启动脚本显式钉住，开发默认连不到生产；回归测试 21/21。禁 Resource Saver 待界面开关；重启自动恢复（restart 策略）归 P1 |
 | 备份离机 + 告警 | 至少一份离机副本；备份任务失败有外部告警；月度恢复演练排期 |
 | 发布产物校验 | 启动时校验产物哈希；保留 N-1；切换脚本可在 10 分钟内回退 |
 
@@ -450,7 +450,7 @@
 | 主题 | 位置 | 证明 |
 | --- | --- | --- |
 | 生产环境名/证书 | `deploy/start-platform.ps1` 114–122 行 | 硬编码 Development、HTTP、devcert |
-| Postgres 默认卷 | `src/eShop.AppHost/AppHost.cs` 51–61 行 | 未指定卷时使用 `eshop-postgres-data` |
+| Postgres 默认卷 | `src/eShop.AppHost/AppHost.cs` 56–67 行、`Extensions.cs` `ResolvePostgresDataVolume` | 拆卷后（WK-20261208-08）仓库编排默认开发卷 `eshop-dev-postgres-data`；生产卷 `eshop-postgres-data` 由发布副本/启动脚本显式钉住 |
 | Development 专用 ROPC 客户端 | `src/Identity.API/Configuration/Config.cs` 227–236 行 | 固定 `integration-secret`，仅 Development 注册 |
 | 匿名重置端点 | `src/Identity.API/Controllers/DevelopmentIdentityTestController.cs` 17–33 行 | 仅 Development，但无鉴权 |
 | 默认口令种子 | `src/Identity.API/UsersSeed.cs` 45、200 行 | 缺失时创建 alice/admin，固定 `Pass123$` |
@@ -510,4 +510,5 @@
 | 1.2 | 2026-12-08 | 新增第 9 节数据层专题（31 函数/31 触发器核对、全量下沉代价、边界与试点）；风险 R11、评审问题 11、证据索引补 4 行；原第 9/10 节顺延为 10/11 |
 | 1.3 | 2026-12-08 | 数据层专题复核修订：9.1 凭证守卫证据归属拆为店铺（0014_Vouchers.sql）与平台（PlatformResponsibilityCenters/PlatformFeeAccounting）两行并作为 9.2 跨库例证；P1-2 证据列对齐双工作流口径；问题 11 计数改为 31 函数＋31 触发器；9.5 补试点不得改变已确认逐笔入账语义的边界；证据索引补 2 行 |
 | 1.4 | 2026-12-08 | P0 实施进展同步：开发端点开关化完成并验证（WK-20261208-06）；Production 干净切换因 Aspire 持久容器与既有数据卷冲突受阻，经用户确认移入 P2 随容器编排替代 AppHost 一并落地；8.2/8.4 相应更新 |
+| 1.5 | 2026-12-08 | P0 第 6 步同机拆卷完成（WK-20261208-08）：仓库编排默认开发独立卷 `eshop-dev-postgres-data`＋独立 UserSecrets 编号，生产卷 `eshop-postgres-data` 由发布副本/启动脚本显式钉住、数据不迁移；开发口令经 `Postgres:Password` 固定避免随机重置；导出脚本自动恢复生产密钥编号并修复既有无 BOM 解析缺陷；回归测试 21/21；8.2 与证据索引相应更新 |
 

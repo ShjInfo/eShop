@@ -2066,3 +2066,24 @@
 - 附带事故处置：开工检查发现 Docker Desktop 于 14:56 前后重启（白屏排查期间），生产四容器（postgres/eventbus/redis/mobile-bff，restart=no）随之退出且未自动拉回，应用进程存活但数据库不通、公网失败。已按维护窗口授权 `docker start` 四容器恢复，pg 5 秒就绪，本机身份 22ms/网关 200/discovery 200；重启 frpc 刷新代理后云端健康接口（带 Host 头直连 IP）200。
 - 公网探测澄清：本机装有 Clash Verge（TUN 接管 DNS），`jieshanghui.cn` 在本机解析为 198.18.3.74 假 IP，导致本机直测域名 TLS 失败；带 Host 头直连真实 IP 全 200，公网链路实际正常。巡检脚本本就用 IP+Host 头探测，不受影响。外部用户视角未另验（无外部探测点），如需可后续用手机流量复测。
 - 剩余风险：容器 restart=no，Docker 引擎重启后需人工或巡检拉回；建议 P1 给生产容器加 restart 策略或巡检自动恢复（涉及编排改动，另行授权）。I 盘与本机同箱，仍是"另一块盘"级离机，真正异地备份待 P1。
+
+## WK-20261208-08 · 架构评审 P0 第 6 步：同机拆卷（开发独立卷与密钥）
+
+- 需求：评审稿 P0-5「生产与开发同机同卷」——开发误操作可波及生产数据。目标：仓库开发编排默认连独立开发卷与独立密钥存储，生产卷由发布副本/启动脚本显式钉住，数据不迁移、生产零触碰。
+- 调研结论：Aspire 13.6.0 无外部 Postgres 原生 API，拆卷靠「默认卷名分离＋UserSecretsId 隔离」实现。参数解析顺序 `Parameters:{Name}` 配置键优先于 valueFactory 回调；但 postgres 口令参数带回调（读 `Postgres:Password`，缺省随机 GUID），回调不读 `Parameters:postgres-password`，故开发密钥须把容器实际口令写入 `Postgres:Password` 才能确定性复用（WK-06 随机密码教训）。eventbus/redis 为无回调自动参数，预置 `Parameters:` 值正常生效。
+- 实施（代码提交 `5f37ab99`）：
+  - `src/eShop.AppHost/Extensions.cs`：新增常量 `ProductionPostgresDataVolume="eshop-postgres-data"`、`DevelopmentPostgresDataVolume="eshop-dev-postgres-data"` 与 `ResolvePostgresDataVolume(IConfiguration)`（显式 `Postgres:DataVolume` 优先，缺省开发卷，绝不回落生产卷）。
+  - `src/eShop.AppHost/AppHost.cs`：56 行改调 `ResolvePostgresDataVolume`，66 行 `.WithDataVolume(postgresDataVolume)`，移除原「缺省回落生产卷」三元式。
+  - `src/eShop.AppHost/eShop.AppHost.csproj`：UserSecretsId 换开发专用 `9ac895bc-31eb-485a-b04b-f5e4b6f96ca3`，旧编号 `b99dbce4-17d4-41d2-858a-2b0529d60bb8` 留注释说明归生产副本。
+  - `deploy/start-platform.ps1`：Production 分支设 `$env:Postgres__DataVolume='eshop-postgres-data'`，Development 清除该变量；固定端口容器创建改用变量卷名。
+  - `deploy/export-release.ps1`：导出后自动把副本 csproj 的开发密钥编号替换回生产编号（UTF-8 无 BOM 写回），校验不残留开发编号，manifest 增 `prodSecretsIdRestored`。**顺手修复既有缺陷**：该脚本原无 BOM，PS 5.1 按 ANSI 误读中文致解析失败（仓库 HEAD 原版即 3 个解析错误），已补 UTF-8 BOM。
+  - 新开发密钥 `%APPDATA%\Microsoft\UserSecrets\9ac895bc-…\secrets.json`：`Postgres:DataVolume=eshop-dev-postgres-data`、`Postgres:Password` 与 `Parameters:postgres-password` 均为容器实际口令、eventbus/redis 预置口令。生产密钥目录保留不动。
+  - 新测试 `tests/eShop.AppHost.UnitTests/PostgresVolumeSplitTests.cs`（7 方法）：未配置→开发卷非生产卷（null/""/空格 3 例）、显式钉生产卷、任意既有卷、常量差异（经方法返回值断言避 MSTEST0032）、`AddPostgres+WithDataVolume` 命名卷挂载断言（不绑定 Target 路径，因 PG≤17 为 /var/lib/postgresql/data、≥18 为 /var/lib/postgresql）。
+- 验证：
+  - 单测全套 21/21 通过（含新增 7 方法）。`dotnet test` 因 MTP 命名管道握手崩溃不可用（WK-34 已知本机问题），改直接运行测试宿主 dll。
+  - 开发编排实跑（避让端口 18080–18093、PublicUrl=https://localhost:18443）：独立卷 `eshop-dev-postgres-data` 创建并被 postgres 容器挂载，7 库（catalogdb/identitydb/orderingdb/platformdb/shopdb/webhooksdb/postgres）初始化成功；用容器实际口令 psql 认证 `auth-ok|6`。
+  - 端口覆盖键名修正：编排读 `Resources:{资源名}:{端点}:port`，资源名用连字符（identity-api），验证脚本初版误用下划线致 DCP 动态分配端口失败（5 服务告警）；改连字符后告警归零、18081–18093 全监听。
+  - 功能冒烟全 200：身份 discovery、网关根、目录/平台/店铺/订单健康、WebApp 根。开发容器复用同一批未重建。
+  - 生产零影响：四容器（postgres-df820dc9/eventbus-df820dc9/redis-jtabqrax/mobile-bff-xnvtcrxc）全程 Up；生产密钥哈希 `3755E142DBEE321B85428AACE2EDF078E34081DF43C294EC1200FB98CD8D48D2` 未变。
+- 文档：`docs/admin-aspire-deployment.md` 数据边界段重写（拆卷后默认卷/双密钥编号/导出恢复机制）；评审稿升 1.5（8.2 拆卷行、证据索引默认卷行、附录 D 变更记录）。
+- 剩余事项：分主题提交（拆卷代码+测试+脚本一提交，文档登记一提交）；开发验证容器为持久生命周期，停止编排后保留属预期，下次开发启动复用同卷同口令。Production 干净切换仍归 P2（WK-06 决策不变）。

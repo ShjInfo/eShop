@@ -12,7 +12,7 @@
 
 后台运行时仅使用 PostgreSQL：`identitydb` 保存登录账号、角色和会话；`platformdb.dbo` 保存店铺登记、申请、草稿、协议、图片、私信和部署状态；`shopdb.dbo` 是迁移后的默认店铺运行库，新开通的平台托管店铺使用 `eshop_shop_{ShopId:D10}` 独立数据库。`dbo` 是 PostgreSQL schema 名，不表示访问 SQL Server。
 
-本地 `eShop.AppHost` 的 PostgreSQL 使用固定数据卷，默认名为 `eshop-postgres-data`。已有环境应先通过 `docker inspect` 确认当前 `/var/lib/postgresql/data` 对应的数据卷，再将该卷名设置到 AppHost 的用户机密 `Postgres:DataVolume`，继续使用已有数据库。仅设置 `ContainerLifetime.Persistent` 不足以保证容器被重新创建后复用原数据；切换已有环境时不要删除原数据卷或直接使用新的空卷。修改此配置后须重新构建并启动 AppHost 才会用于下一次容器创建。
+本地 `eShop.AppHost` 的 PostgreSQL 使用固定数据卷。同机拆卷后（WK-20261208-08）：仓库编排默认使用开发独立卷 `eshop-dev-postgres-data`，不再默认指向生产卷；生产卷 `eshop-postgres-data` 由生产发布副本与启动脚本显式钉住（`Postgres:DataVolume` 配置或启动脚本环境变量），数据不迁移。仓库编排的本机密钥存储编号已换为开发专用（`9ac895bc-31eb-485a-b04b-f5e4b6f96ca3`），生产副本保留原编号（`b99dbce4-17d4-41d2-858a-2b0529d60bb8`），开发默认读不到生产卷/端口配置；`deploy/export-release.ps1` 导出时自动把副本编号恢复为生产存储。已有环境应先通过 `docker inspect` 确认当前 `/var/lib/postgresql/data` 对应的数据卷，再将该卷名设置到 AppHost 的用户机密 `Postgres:DataVolume`，继续使用已有数据库。仅设置 `ContainerLifetime.Persistent` 不足以保证容器被重新创建后复用原数据；切换已有环境时不要删除原数据卷或直接使用新的空卷。修改此配置后须重新构建并启动 AppHost 才会用于下一次容器创建。
 
 完整 `eShop.AppHost` 注入 PostgreSQL 连接。单独运行 `Admin.AppHost` 或 API 必须显式提供 PostgreSQL 连接字符串；不再包含 SQL Server 回退。平台角色和店主的本地人员目录保留在 PostgreSQL 平台库中，登录账号及客户列表以身份服务为准，迁移不导入旧登录密码。平台运行账号需要平台库读写权限；开通新店还需 PostgreSQL `CREATEDB` 权限。若不向 API 授予建库权限，应由部署管理员预先创建对应空库。
 
