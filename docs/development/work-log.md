@@ -2057,3 +2057,12 @@
 - 数据安全：改密前全量备份 prepw-20261208-104723.sql（510.4MB）存本机+I 盘哈希一致；卷内密码已改回原密码；数据卷未删。
 - 恢复：回退旧副本（prod-2026.12.06，Development）独占数据卷，全链路复验 200（网关/登录/健康/公网）。
 - 决策（用户 2026-12-08 确认）：Production 干净切换纳入 P2「容器编排替代 AppHost」一并落地，不再单独尝试。评审材料升 1.4：8.2 标注开关化完成、切换移 P2；8.4 明确 Compose 固定容器/密码/端口承接 Production 环境名。本工作以开关化完成态收口。
+## WK-20261208-07 · 架构评审 P0 第 5 步：备份定时离机（I 盘）
+
+- 现状核对：每日 03:00 定时任务 `eShop-DB-Backup` 已在跑（WK-20261207-31 修复版），部署副本与仓库脚本哈希一致；I 盘已有两份手工离机副本且哈希与本机一致。缺口＝备份产物不会自动离机。
+- 实施（提交 `a25b86ff`）：`deploy/backup-production.ps1` 增加 `-OffsiteRoot`（默认 `I:\eShop-Backups`）与 `-OffsiteKeepDays`（默认 14）；本机备份校验通过后复制到 I 盘并 SHA256 逐字节比对，目标已存在则拒绝覆盖；离机盘空间不足两备份体量、复制失败或哈希不符时输出 `OFFSITE_FAILED` 告警但不阻断本机备份。`deploy/health-watch.ps1` 增加备份新鲜度检查：最新备份超 26 小时或 I 盘缺同名副本即纳入既有 ALERT 通道。
+- 部署：两脚本按 UTF-8 带 BOM 写入 `D:\eShop-Data\ops\`（旧版留 `.bak-wk07`），语法解析通过。
+- 验证：端到端实跑一次，`BACKUP_OK`（prod-all-20261208-172346.sql，544.7MB）＋`OFFSITE_OK`（I 盘同名副本哈希一致）；新版巡检实跑 exit=0，日志 `local=200 cloud=200 db=ok login=ok backup=ok(0h)`。定时任务无需改动（默认参数即离机）。
+- 附带事故处置：开工检查发现 Docker Desktop 于 14:56 前后重启（白屏排查期间），生产四容器（postgres/eventbus/redis/mobile-bff，restart=no）随之退出且未自动拉回，应用进程存活但数据库不通、公网失败。已按维护窗口授权 `docker start` 四容器恢复，pg 5 秒就绪，本机身份 22ms/网关 200/discovery 200；重启 frpc 刷新代理后云端健康接口（带 Host 头直连 IP）200。
+- 公网探测澄清：本机装有 Clash Verge（TUN 接管 DNS），`jieshanghui.cn` 在本机解析为 198.18.3.74 假 IP，导致本机直测域名 TLS 失败；带 Host 头直连真实 IP 全 200，公网链路实际正常。巡检脚本本就用 IP+Host 头探测，不受影响。外部用户视角未另验（无外部探测点），如需可后续用手机流量复测。
+- 剩余风险：容器 restart=no，Docker 引擎重启后需人工或巡检拉回；建议 P1 给生产容器加 restart 策略或巡检自动恢复（涉及编排改动，另行授权）。I 盘与本机同箱，仍是"另一块盘"级离机，真正异地备份待 P1。
