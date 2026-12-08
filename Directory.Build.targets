@@ -23,14 +23,12 @@
 
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Shop.API' Or '$(MSBuildProjectName)' == 'ShopAdmin.API' Or '$(MSBuildProjectName)' == 'PlatformAdmin.API' Or '$(MSBuildProjectName)' == 'ShopHost.Runtime'">
     <Compile Include="$(MSBuildThisFileDirectory)src/Shop.API/Operations/ShopPickup.cs" Link="Operations/ShopPickup.cs" Condition="'$(MSBuildProjectName)' != 'Shop.API'" />
-    <Compile Include="$(MSBuildThisFileDirectory)src/Shared/PaymentWebhookSignature.cs" Link="PaymentWebhookSignature.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)src/Shop.API/Operations/PaymentWebhookReplay.cs" Link="Operations/PaymentWebhookReplay.cs" Condition="'$(MSBuildProjectName)' != 'Shop.API'" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Ordering.API' Or '$(MSBuildProjectName)' == 'MockPay'">
-    <Compile Include="$(MSBuildThisFileDirectory)src/Shared/PaymentWebhookSignature.cs" Link="PaymentWebhookSignature.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'ClientApp' Or '$(MSBuildProjectName)' == 'Shop.API' Or '$(MSBuildProjectName)' == 'ShopAdmin.API' Or '$(MSBuildProjectName)' == 'PlatformAdmin.API' Or '$(MSBuildProjectName)' == 'ShopHost.Runtime'">

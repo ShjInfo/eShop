@@ -23,7 +23,7 @@ public static class PaymentWebhookSignature
         return hmac.GetHashAndReset();
     }
 
-    internal static bool TryRead(HttpRequest request, string secret, ReadOnlySpan<byte> body,
+    public static bool TryRead(HttpRequest request, string secret, ReadOnlySpan<byte> body,
         bool required, out PaymentWebhookEnvelope? envelope)
     {
         envelope = null;

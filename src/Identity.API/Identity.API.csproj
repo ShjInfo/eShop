@@ -1,6 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
-  <ItemGroup><Compile Include="../Shared/AccountDeviceContracts.cs" Link="Contracts/AccountDeviceContracts.cs" /><Compile Include="../Shared/ContactDiscoveryContracts.cs" Link="Contracts/ContactDiscoveryContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/ContactDiscoveryContracts.cs" Link="Contracts/ContactDiscoveryContracts.cs" /></ItemGroup>
   <ItemGroup>
     <Content Include="ContactDiscoveryRuntime/**" Exclude="ContactDiscoveryRuntime/**/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="ContactDiscoveryRuntime/**/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -65,4 +65,7 @@
   <Target Name="VerifyContactDiscoveryArtifacts" BeforeTargets="ComputeFilesToPublish" Condition="'$(DesignTimeBuild)' != 'true'">
     <Exec WorkingDirectory="$(MSBuildProjectDirectory)/../ContactDiscovery.Runtime" Command="node build.cjs --verify" />
   </Target>
+  <ItemGroup>
+    <ProjectReference Include="..\Contracts\Contracts.csproj" />
+  </ItemGroup>
 </Project>

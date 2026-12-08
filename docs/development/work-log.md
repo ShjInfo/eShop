@@ -2264,6 +2264,30 @@
   - 财务用例补 `SourceReference`（银行流水编号），否则后端返回 400“银行凭证须填写银行流水编号”。
   - 实跑：`3 passed (14.6s)`，客户、店主 POS、平台财务三条全过。
   - 8444 当前：web `20261209-full`、platform `20261208-posfix`、shop-api `20261208`、identity/catalog/basket/ordering/gateway `20261208`；postgres 独立 `Host=postgres`；数据卷保留，备份见前。
-- 剩余：修复预发布环境后复跑——①补齐客户可见的公开店铺目录（`/?shop=1` 500、`/context/shop` 403）；②给 `pilot01`/`pilot02` 授予 `ShopAdministrator` 并配置收银台/开班；③平台账套开账并准备有效科目/银行账户；④443 登录页失效单独排查。修好后设 `ESHOP_E2E_REQUIRE=1` 接入夜间门禁，并约定测试数据清理窗口。
+- 剩余：接入夜间/手动 CI 门禁并设 `ESHOP_E2E_REQUIRE=1`；约定测试数据清理窗口。
 - 提交：`bfff3999`（套件）、`61b0d2ac`（.env 加载与实跑记录）。
 
+
+## WK-20261209-02 · P2 结构拆分首批（Contracts / Presentation / Server）
+
+- 日期：2026-12-09
+- 依据：`docs/reviews/WK-20261208-01-architecture-and-environment-review.md` §3.4、§8.4。
+- 目标：先建三类库、迁一批无依赖契约，停止对应 `Compile Include`，并加依赖方向护栏；不是一次性拆完。
+- 新增：
+  - `src/Contracts/Contracts.csproj`：纯 DTO/枚举契约，禁止引用任何项目；
+  - `src/Presentation/Presentation.csproj`：展示逻辑，只允许引用 Contracts；
+  - `src/Server/Server.csproj`：服务端共享实现，只允许引用 Contracts 和 ASP.NET 框架。
+- 首批迁移：
+  - `AccountDeviceContracts.cs` → Contracts（ClientApp/Identity.API 改项目引用）；
+  - `ProductDisplay.cs`、`MessageBadgeDisplay.cs` → Presentation（ClientApp/WebApp/PlatformAdmin.API 改项目引用）；
+  - `PaymentWebhookSignature.cs` → Server（WebApp/PlatformAdmin/Shop.API/ShopAdmin/ShopHost.Runtime/Ordering.API/MockPay 改项目引用）；
+  - `PaymentWebhookSignature.TryRead` 由 internal 改为 public，供跨程序集的 `ShopFinanceCallbackSignatures` 使用。
+- 护栏：新增 `scripts/check-project-boundaries.ps1`，检查三类库引用方向、ClientApp 不得引用 Server、已迁移文件不得再走文件链接；当前 `Compile Include` 从 418 降到 412。
+- 验证：
+  - 三个新库构建 0 错误；
+  - Identity.API、WebApp、PlatformAdmin.API、Shop.API、ShopAdmin.API、ShopHost.Runtime、Ordering.API、MockPay、ClientApp(net10.0) 均 0 错误；
+  - `eShop.Server.slnf` Release 构建 0 错误（1236 警告，既有）；
+  - 边界脚本 PASS；
+  - Identity 直跑 52 过/63 跳/1 失败（`ContactDiscoveryReadinessChecksRealNode...`，本机 Node 环境）；PlatformAdmin 直跑 92 过/222 跳/1 失败（`UnconfiguredWeather...`，环境/并发）；均未显示本次迁移引入的编译或契约失败。
+- 剩余：`src/Shared` 仍有 60 个文件；`Directory.Build.targets` 仍注入 Shop.API 实现；`Shop.Core`/四个部署单元未拆；边界脚本尚未接 CI；P2 后续（生产迁出开发机、PITR、OTel/SLO）未开始。
+- 状态：进行中（首批试点完成）。

@@ -161,7 +161,6 @@
   </ItemGroup>
   <ItemGroup><Compile Include="../Shared/NearbyRadius.cs" Link="NearbyRadius.cs" /></ItemGroup>
   <ItemGroup>
-    <Compile Include="../Shared/ProductDisplay.cs" Link="ProductDisplay.cs" />
     <Compile Include="../Shared/CatalogPreviewData.cs" Link="CatalogPreviewData.cs" />
     <Content Include="../ClientApp/Resources/Images/fake_product_*.png" Link="PreviewImages/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
@@ -176,4 +175,8 @@
   <ItemGroup><Content Include="OcrData/*.traineddata;OcrData/LICENSE;OcrData/README.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /><EmbeddedResource Include="AiRules/chat-address.rules.json" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="PlatformAdmin.UnitTests" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/TranscriptIntakeContracts.cs" Link="TranscriptIntakeContracts.cs" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Presentation\Presentation.csproj" />
+    <ProjectReference Include="..\Server\Server.csproj" />
+  </ItemGroup>
 </Project>

@@ -4,7 +4,7 @@
     <InternalsVisibleTo Include="WebApp.UnitTests" />
     <InternalsVisibleTo Include="Shop.RepairBrowserHost" />
     <Compile Include="../Shared/DurableAttachmentProtection.cs" Link="Storage/DurableAttachmentProtection.cs" />
-    <Compile Include="../Shared/PaymentWebhookSignature.cs;../Shared/ShopFinanceCallbackSignatures.cs" Link="Contracts/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/ShopFinanceCallbackSignatures.cs" Link="Contracts/%(Filename)%(Extension)" />
     <Compile Include="../Shared/ConsumptionCalendarContracts.cs" Link="Models/ConsumptionCalendarContracts.cs" />
     <Compile Include="../Shared/ContactDiscoveryContracts.cs" Link="Models/ContactDiscoveryContracts.cs" />
     <Compile Include="../Shared/LifeTipContracts.cs" Link="Models/LifeTipContracts.cs" />
@@ -54,8 +54,6 @@
     <Compile Include="..\Shared\ListingTemplateContracts.cs" Link="Contracts\ListingTemplateContracts.cs" />
     <Compile Include="..\Shared\ServiceFulfillmentContracts.cs" Link="Contracts\ServiceFulfillmentContracts.cs" />
     <Compile Include="..\Shared\OrderAfterSaleContracts.cs" Link="Contracts\OrderAfterSaleContracts.cs" />
-    <Compile Include="..\Shared\ProductDisplay.cs" Link="Contracts\ProductDisplay.cs" />
-    <Compile Include="..\Shared\MessageBadgeDisplay.cs" Link="Contracts\MessageBadgeDisplay.cs" />
     <Compile Include="..\Shared\LocalDiscoveryMerchantGuidance.cs" Link="Contracts\LocalDiscoveryMerchantGuidance.cs" />
     <Compile Include="..\Shared\ShopCardTemplates.cs" Link="Contracts\ShopCardTemplates.cs" />
     <Compile Include="..\Amap.Maui\Services\CoordinateConverter.cs" Link="Services\Maps\CoordinateConverter.cs" />
@@ -80,4 +78,8 @@
   <ItemGroup><Compile Include="../Shared/ChatContracts.cs" Link="Contracts/ChatContracts.cs" /><Compile Include="../Shared/ContactInvitationPage.cs" Link="Contracts/ContactInvitationPage.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/TranscriptIntakeContracts.cs" Link="TranscriptIntakeContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/LocalListingContracts.cs" Link="LocalListingContracts.cs" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Presentation\Presentation.csproj" />
+    <ProjectReference Include="..\Server\Server.csproj" />
+  </ItemGroup>
 </Project>

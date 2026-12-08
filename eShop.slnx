@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Contracts/Contracts.csproj" />
     <Project Path="src/eShop.AppHost/eShop.AppHost.csproj">
       <Platform Solution="*|ARM32" Project="ARM32" />
       <Platform Solution="*|ARM64" Project="ARM64" />
@@ -75,6 +76,8 @@
       <Platform Solution="*|ARM64" Project="ARM64" />
       <Platform Solution="*|x64" Project="x64" />
     </Project>
+    <Project Path="src/Presentation/Presentation.csproj" />
+    <Project Path="src/Server/Server.csproj" />
     <Project Path="src/Shop.API/Shop.API.csproj">
       <Platform Solution="*|ARM32" Project="ARM32" />
       <Platform Solution="*|ARM64" Project="ARM64" />
@@ -137,11 +140,9 @@
     </Project>
     <Project Path="src/ClientApp/ClientApp.csproj">
       <Platform Solution="*|ARM64" Project="ARM64" />
-      <Platform Solution="Debug|Any CPU" Project="Any CPU" />
+      <Platform Solution="*|x64" Project="x64" />
       <Platform Solution="Debug|ARM32" Project="x64" />
-      <Platform Solution="Debug|x64" Project="x64" />
       <Platform Solution="Release|ARM32" Project="ARM32" />
-      <Platform Solution="Release|x64" Project="x64" />
       <Deploy Solution="*|ARM32" />
       <Deploy Solution="*|ARM64" />
       <Deploy Solution="*|x64" />

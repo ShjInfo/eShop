@@ -40,7 +40,10 @@
       "tests\\Shop.Backups.Tests\\Shop.Backups.Tests.csproj",
       "tests\\Shop.FunctionalTests\\Shop.FunctionalTests.csproj",
       "tests\\WebApp.UnitTests\\WebApp.UnitTests.csproj",
-      "tests\\Webhooks.FunctionalTests\\Webhooks.FunctionalTests.csproj"
+      "tests\\Webhooks.FunctionalTests\\Webhooks.FunctionalTests.csproj",
+      "src\\Contracts\\Contracts.csproj",
+      "src\\Presentation\\Presentation.csproj",
+      "src\\Server\\Server.csproj"
     ]
   }
 }

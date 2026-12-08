@@ -5,13 +5,11 @@
   <ItemGroup><Compile Include="../Shared/PlatformFestivalContracts.cs" Link="Models/PlatformFestivalContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/FestivalPresentation.cs" Link="Models/FestivalPresentation.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../WebApp/Services/Workspace/StreetMapCalendar.cs" Link="Services/Maps/StreetMapCalendar.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/MessageBadgeDisplay.cs" Link="Services/Identity/MessageBadgeDisplay.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/ShopBackupContracts.cs" Link="Models/ShopBackupContracts.cs"/></ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../Shop.API/Resources/Fonts/NotoSansSC-Regular.ttf" LogicalName="Ledger.Reports.NotoSansSC-Regular.ttf" />
     <EmbeddedResource Include="../Shop.API/Resources/Fonts/OFL.txt" LogicalName="Ledger.Reports.OFL.txt" />
   </ItemGroup>
-  <ItemGroup><Compile Include="../Shared/AccountDeviceContracts.cs" Link="Models/AccountDeviceContracts.cs" /></ItemGroup>
   <PropertyGroup>
     <EshopVersionCode Condition="'$(EshopVersionCode)' == ''">100</EshopVersionCode>
     <EshopVersionName Condition="'$(EshopVersionName)' == ''">1.0.0</EshopVersionName>
@@ -500,7 +498,6 @@
   </Target>
   <ItemGroup>
     <Compile Include="../Shared/ShopCapabilityContracts.cs" Link="Models/ShopCapabilityContracts.cs" />
-    <Compile Include="../Shared/ProductDisplay.cs" Link="Models/ProductDisplay.cs" />
     <Compile Include="../Shared/CatalogPreviewData.cs" Link="Models/CatalogPreviewData.cs" />
     <Compile Include="../Shared/ShopOperationsContracts.cs" Link="Models/ShopOperationsContracts.cs" />
     <Compile Include="../Shared/ShopSalesContracts.cs" Link="Models/ShopSalesContracts.cs" />
@@ -549,4 +546,8 @@
   <ItemGroup><Compile Include="../Shared/ChatContracts.cs" Link="Models/ChatContracts.cs" /><Compile Include="../Shared/ContactDiscoveryContracts.cs" Link="Models/ContactDiscoveryContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/LocalListingContracts.cs" Link="Models/LocalListingContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/TranscriptIntakeContracts.cs" Link="TranscriptIntakeContracts.cs" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Contracts\Contracts.csproj" />
+    <ProjectReference Include="..\Presentation\Presentation.csproj" />
+  </ItemGroup>
 </Project>

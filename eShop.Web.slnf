@@ -27,7 +27,10 @@
       "tests\\Ordering.FunctionalTests\\Ordering.FunctionalTests.csproj",
       "tests\\Ordering.UnitTests\\Ordering.UnitTests.csproj",
       "tests\\Webhooks.FunctionalTests\\Webhooks.FunctionalTests.csproj",
-      "tests\\eShop.AppHost.UnitTests\\eShop.AppHost.UnitTests.csproj"
+      "tests\\eShop.AppHost.UnitTests\\eShop.AppHost.UnitTests.csproj",
+      "src\\Contracts\\Contracts.csproj",
+      "src\\Presentation\\Presentation.csproj",
+      "src\\Server\\Server.csproj"
     ]
   }
 }

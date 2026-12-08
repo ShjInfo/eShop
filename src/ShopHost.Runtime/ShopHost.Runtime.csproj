@@ -92,4 +92,7 @@
     <EmbeddedResource Include="../Shared/ShopSchema/*.sql" Link="Schema/%(Filename)%(Extension)" LogicalName="Shop.Schema.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup><Compile Include="../Shared/ShopDesignContracts.cs" Link="ShopDesignContracts.cs" /><Compile Include="../Shop.API/ShopDesignAssets.cs" Link="ShopDesignAssets.cs" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Server\Server.csproj" />
+  </ItemGroup>
 </Project>
