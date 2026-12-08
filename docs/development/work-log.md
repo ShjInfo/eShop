@@ -2212,6 +2212,11 @@
   - 财务：`admin` 登录成功；`/maintenance/platform-finance/journal?month=2026-12` 无 `#new-voucher` 表单，按前置跳过（账套未开账/期间关账/非管理员）。
   - 443 pilot lane：新上下文登录报“登录页面已失效”，未继续。
   - 结论：套件能启动、登录与页面导航可执行；三条均被预发布数据/角色/账套阻塞，不能记为通过，也不是选择器语法问题。
+- 3 重建（2026-12-09 02:55–03:15，用户确认用 `prod-2026.12.08`）：
+  - 备份：release lane `pg_dumpall` 38MB，保存为 `/home/wk19ops/release-staging/backup-pre-rebuild-20261209-025605.sql.gz`，并复制到 `I:\eShop-Backups`；compose/.env/tls 打包备份。
+  - 镜像：从 `prod-2026.12.08` 的 publish 输出构建 8 个 `:20261208` 镜像（web/identity/platform/catalog/shop/basket/ordering/gateway）；删除 publish 中的 `*.staticwebassets.runtime.json`（含构建机 Windows 绝对路径，Linux 容器启动即崩）；按 web → postgres 顺序重建，修复 `network_mode: service:web` 导致的旧命名空间。
+  - 结果：`/?shop=1` 由 500 恢复 200，identity discovery 200，`/store/1/product/1` 200；但客户登录后进店仍 POST `/context/shop` 403，平台 `/api/shops/directory` 仍 403。数据已确认 3 店、`ShopApplication status=2`、商品/库存齐全；换 443 的 `rc-wk22` WebApp 镜像 500 依旧，重建后 500 消失但 403 仍在。剩余 403 更像 token/scope/授权配置问题，不是缺数据。
+  - 现场：8444 现运行 `20261208` 镜像；旧 compose 备份 `compose.yml.bak-before-20261208`；数据卷未删；443 未动。
 - 剩余：修复预发布环境后复跑——①补齐客户可见的公开店铺目录（`/?shop=1` 500、`/context/shop` 403）；②给 `pilot01`/`pilot02` 授予 `ShopAdministrator` 并配置收银台/开班；③平台账套开账并准备有效科目/银行账户；④443 登录页失效单独排查。修好后设 `ESHOP_E2E_REQUIRE=1` 接入夜间门禁，并约定测试数据清理窗口。
 - 提交：`bfff3999`（套件）、`61b0d2ac`（.env 加载与实跑记录）。
 
