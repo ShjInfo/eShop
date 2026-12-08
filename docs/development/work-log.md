@@ -2204,7 +2204,14 @@
 - 需求：补齐评审 P1 的 3 条业务 e2e（客户下单→MockPay、店主工作台→POS 收款、平台财务凭证录入→过账）。
 - 实施：新增 `e2e-business/`（`support.js` + 三个 spec）、独立 `playwright.business.config.js`、`docs/development/business-e2e.md`；`package.json` 增加 `test:e2e:business`。套件不启动应用、不播种数据，按环境变量定位入口与账号；缺前置默认 skip，`ESHOP_E2E_REQUIRE=1` 时失败。
 - 设计边界：三条链路都会写订单/收款/凭证，只允许专用环境；不复用上游 `e2e/` 的 `webServer`，避免默认 PR 行为变化；客户链路通过订单详情打开 MockPay 并轮询“已支付”，POS 链路要求已开班/可销售，财务链路要求已开账且未关账。
-- 验证：`node --check` 覆盖 config、support 与 3 个 spec；`npm ci --ignore-scripts` 成功；`playwright test --list` 列出 3 条。实跑受两层条件阻塞：本机 Playwright worker `spawn EPERM`（沙箱命名管道限制），且没有专用可写环境/账号；未把 `--list` 当作业务通过。
-- 剩余：在专用测试环境配置变量后实跑并修正选择器；接入夜间/手动门禁并设 `ESHOP_E2E_REQUIRE=1`；约定测试数据清理窗口。
+- 静态验证：`node --check` 覆盖 config、support 与 3 个 spec；`npm ci --ignore-scripts` 成功；`playwright test --list` 列出 3 条。
+- 实跑（2026-12-09 02:20–02:40，8444 release lane，未设 `ESHOP_E2E_REQUIRE`）：
+  - 环境读取：`e2e-business/.env` 已有 12 项，缺 `ESHOP_E2E_FINANCE_AMOUNT`；已补 `100.00`。`ESHOP_E2E_OWNER_USER` 原为 `shjinfo`，release lane `dbo.person` 无此账号，先改为 `pilot01`。
+  - 客户：`bob` 登录成功；`/` 200；`/store/1/product/1` 200；但 `/?shop=1` 返回 500（`MallCategoryPanel` 公开资料读取失败），直接商品页点“进店”POST `/context/shop` 返回 403（`browseShops` 不含该店），未进入加购。
+  - 店主：`pilot01` 登录成功；`/operations/work/pos` 页面提示“当前账号没有本店经营权限”。release lane identity 中 `pilot01` 仅有 `Registered`，无 `ShopAdministrator`；店铺 2 的 `shopinstance.ownerusername=pilot01`，但角色未授予；无 POS 班次。
+  - 财务：`admin` 登录成功；`/maintenance/platform-finance/journal?month=2026-12` 无 `#new-voucher` 表单，按前置跳过（账套未开账/期间关账/非管理员）。
+  - 443 pilot lane：新上下文登录报“登录页面已失效”，未继续。
+  - 结论：套件能启动、登录与页面导航可执行；三条均被预发布数据/角色/账套阻塞，不能记为通过，也不是选择器语法问题。
+- 剩余：修复预发布环境后复跑——①补齐客户可见的公开店铺目录（`/?shop=1` 500、`/context/shop` 403）；②给 `pilot01`/`pilot02` 授予 `ShopAdministrator` 并配置收银台/开班；③平台账套开账并准备有效科目/银行账户；④443 登录页失效单独排查。修好后设 `ESHOP_E2E_REQUIRE=1` 接入夜间门禁，并约定测试数据清理窗口。
 - 提交：`bfff3999`。
 

@@ -19,6 +19,25 @@
 
 套件不启动应用、不播种数据：测试数据由环境准备，测试只做业务操作。
 
+## 本项目预发布入口
+
+| 通道 | URL | 说明 |
+| --- | --- | --- |
+| release lane | `https://172.25.66.160:8444` | 与 `prod-2026.12.06` 同版本镜像；3 家店；MockPay 5681 |
+| pilot lane | `https://172.25.66.160` | pilot 数据；1 家店；MockPay 5680 |
+
+两套都是自签 IP 证书（Nginx `server_name _`、证书 SAN 只有 IP），没有域名；`ignoreHTTPSErrors` 已开启。
+本地账号配置写在 `e2e-business/.env`（被 `.gitignore` 忽略），配置加载由 `playwright.business.config.js` 的 dotenv 完成。
+
+## 2026-12-09 首轮实跑阻塞（8444）
+
+- 客户：`/?shop=1` 返回 500（`MallCategoryPanel` 公开资料读取失败）；商品详情点“进店”POST `/context/shop` 返回 403（`browseShops` 不含该店）。
+- 店主：`pilot01` 只有 `Registered`，没有 `ShopAdministrator`；POS 页面提示“当前账号没有本店经营权限”，且没有班次。
+- 财务：`admin` 登录成功，但记账凭证页没有 `#new-voucher` 表单（账套未开账/关账）。
+- 443 pilot lane：新上下文登录报“登录页面已失效”，待单独排查。
+
+在这些前置修复前，三条用例会失败或跳过；`--list` 通过不代表业务通过。
+
 ## 环境变量
 
 | 变量 | 必填 | 说明 |

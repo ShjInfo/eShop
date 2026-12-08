@@ -1,4 +1,8 @@
 const { defineConfig, devices } = require('@playwright/test');
+const path = require('path');
+
+// 本地测试账号只放 e2e-business/.env（已被 .gitignore 忽略），不写进仓库。
+require('dotenv').config({ path: path.join(__dirname, 'e2e-business', '.env'), quiet: true });
 
 /**
  * 业务 e2e：客户下单、店主 POS、平台财务凭证。
@@ -20,6 +24,7 @@ module.exports = defineConfig({
   ],
   use: {
     baseURL: process.env.ESHOP_E2E_BASE_URL || 'http://localhost:5045',
+    channel: process.env.ESHOP_E2E_CHANNEL || undefined,
     ignoreHTTPSErrors: true,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
