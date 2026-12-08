@@ -2247,6 +2247,11 @@
   - POS：能进工作台、选商品、报价、确认，但 `execute` 仍 400“终端现金单的店铺、终端或幂等键无效”。`saleKey` 已在完整 WebApp 写入，说明剩余问题在终端 key/scope（`TerminalId/TerminalKey/Scope`），不是幂等键。
   - 财务：仍跳过（无 `#new-voucher` 表单）。
   - 当前镜像：web `20261209-full`、platform/shop-api `20261208`、identity/catalog/basket/ordering/gateway `20261208`、MockPay 测试镜像；postgres 已独立（`Host=postgres`），不再用 `network_mode: service:web`。
+- POS 请求体定位（2026-12-09 05:10–05:25）：
+  - 临时在 WebApp 打印实际 `PosSaleInput`：`saleKey`、`shiftId`、`lines`、`tender`（BankCard）、`terminalId=1`、`scope` 均有，**没有 `terminalKey`**；后端校验因此仍拒绝。
+  - 尝试补 `body.terminalKey`（WebApp 隐藏字段）和放宽后端为“TerminalId 或 TerminalKey 至少一个有效”；两项都未让 POS 通过，且 Shop.API 的临时诊断日志未出现，说明请求路径/镜像未如预期落到该代码。为避免把未验证改动留在源码，已回退这两处修改。
+  - 当前 8444 已回到完整 WebApp `20261209-full`；客户链路复跑 **1 passed (11.3s)**；POS 仍失败，财务仍跳过。
+  - 下一步需要从网关/ShopHost 路由层确认 `/operations/pos/execute` 最终落到哪个服务，再针对实际服务抓 `PosSaleInput`；不能继续盲改 DTO。
 - 剩余：修复预发布环境后复跑——①补齐客户可见的公开店铺目录（`/?shop=1` 500、`/context/shop` 403）；②给 `pilot01`/`pilot02` 授予 `ShopAdministrator` 并配置收银台/开班；③平台账套开账并准备有效科目/银行账户；④443 登录页失效单独排查。修好后设 `ESHOP_E2E_REQUIRE=1` 接入夜间门禁，并约定测试数据清理窗口。
 - 提交：`bfff3999`（套件）、`61b0d2ac`（.env 加载与实跑记录）。
 
