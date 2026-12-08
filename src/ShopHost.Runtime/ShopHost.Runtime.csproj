@@ -32,7 +32,7 @@
     <Compile Include="../Shared/ShopGrossProfitContracts.cs" Link="ShopGrossProfitContracts.cs" />
     <Compile Include="../Shared/ShopOpeningContracts.cs" Link="ShopOpeningContracts.cs" />
     <Compile Include="../Shared/ShopOpeningScanContracts.cs" Link="ShopOpeningScanContracts.cs" />
-    <Compile Include="../Shared/ShopCapabilityContracts.cs" Link="ShopCapabilityContracts.cs" />
+    
     <Compile Include="../Shop.API/Operations/ShopMaintenanceEndpoints.cs" Link="Operations/ShopMaintenanceEndpoints.cs" />
     <Compile Include="../Shop.API/Operations/ShopOperationsEndpoints.cs" Link="Operations/ShopOperationsEndpoints.cs" />
     <Compile Include="../Shop.API/Operations/ShopFunds.cs" Link="Operations/ShopFunds.cs" />
@@ -94,5 +94,8 @@
   <ItemGroup><Compile Include="../Shared/ShopDesignContracts.cs" Link="ShopDesignContracts.cs" /><Compile Include="../Shop.API/ShopDesignAssets.cs" Link="ShopDesignAssets.cs" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Server\Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Contracts\Contracts.csproj" />
   </ItemGroup>
 </Project>

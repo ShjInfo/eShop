@@ -25,8 +25,8 @@
 <ItemGroup><Compile Include="../Shop.API/ShopCatalogDeletion.cs" Link="ShopCatalogDeletion.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shared/SupplierContracts.cs" Link="SupplierContracts.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopSuppliers.cs" Link="ShopSuppliers.cs" /></ItemGroup>
-<ItemGroup><Compile Include="../Shared/ShopCoupon.cs" Link="ShopCoupon.cs" /><Compile Include="../Shop.API/ShopCoupons.cs" Link="ShopCoupons.cs" /></ItemGroup>
-<ItemGroup><Compile Include="../Shared/ShopBundle.cs" Link="ShopBundle.cs" /><Compile Include="../Shop.API/ShopBundles.cs" Link="ShopBundles.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../Shop.API/ShopCoupons.cs" Link="ShopCoupons.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../Shop.API/ShopBundles.cs" Link="ShopBundles.cs" /></ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/ShopSchemaMigrator.cs" Link="ShopSchemaMigrator.cs" />
     <Compile Include="../Shared/ShopOperationsContracts.cs" Link="ShopOperationsContracts.cs" />
@@ -47,7 +47,7 @@
     <Compile Include="../Shared/ShopGrossProfitContracts.cs" Link="ShopGrossProfitContracts.cs" />
     <Compile Include="../Shared/ShopOpeningContracts.cs" Link="ShopOpeningContracts.cs" />
     <Compile Include="../Shared/ShopOpeningScanContracts.cs" Link="ShopOpeningScanContracts.cs" />
-    <Compile Include="../Shared/ShopCapabilityContracts.cs" Link="ShopCapabilityContracts.cs" />
+    
     <Compile Include="../Shop.API/Operations/ShopMaintenanceEndpoints.cs" Link="Operations/ShopMaintenanceEndpoints.cs" />
     <Compile Include="../Shop.API/Operations/ShopOperationsEndpoints.cs" Link="Operations/ShopOperationsEndpoints.cs" />
     <Compile Include="../Shop.API/Operations/ShopFunds.cs" Link="Operations/ShopFunds.cs" />
@@ -109,5 +109,8 @@
   <ItemGroup><Compile Include="../Shared/ShopDesignContracts.cs" Link="ShopDesignContracts.cs" /><Compile Include="../Shop.API/ShopDesignAssets.cs" Link="ShopDesignAssets.cs" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Server\Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Contracts\Contracts.csproj" />
   </ItemGroup>
 </Project>

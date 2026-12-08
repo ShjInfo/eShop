@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
  xmlns:views="clr-namespace:eShop.ClientApp.Views"
  xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels"
- xmlns:coupons="clr-namespace:eShop.Coupons"
+ xmlns:coupons="clr-namespace:eShop.Coupons;assembly=Contracts"
  xmlns:money="clr-namespace:eShop.ClientApp.Services.Theme"
  x:Class="eShop.ClientApp.Views.ShopCouponsView" x:DataType="vm:ShopCouponsViewModel" Title="优惠券管理">
  <ScrollView>

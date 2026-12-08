@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup><ProjectReference Include="../Shop.Backups/Shop.Backups.csproj"/></ItemGroup>
   <ItemGroup><Compile Include="../Shared/DurableAttachmentProtection.cs" Link="Storage/DurableAttachmentProtection.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/LifeTipContracts.cs" Link="Contracts/LifeTipContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup><Compile Include="../Shared/ContactInvitationPage.cs" Link="Contracts/ContactInvitationPage.cs" /></ItemGroup>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -11,7 +11,7 @@
     <Platforms>AnyCPU;ARM32;x64;ARM64</Platforms>
   </PropertyGroup>
 
-  <ItemGroup><Compile Include="../ShopHost.Agent/Contracts.cs" Link="SelfHostingContracts.cs" /><Compile Include="../Shared/ContactDiscoveryContracts.cs" Link="ContactDiscoveryContracts.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../ShopHost.Agent/Contracts.cs" Link="SelfHostingContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/LocalListingContracts.cs" Link="LocalListingContracts.cs" /></ItemGroup>
   <ItemGroup>
     <PackageReference Include="lunar-csharp" />
@@ -32,7 +32,7 @@
 
   <ItemGroup><Content Include="AgreementTemplate.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="Schema.sql" /><EmbeddedResource Include="ShopBusinessHours.Schema.sql" /><EmbeddedResource Include="ShopMapPromotion.Schema.sql" /></ItemGroup>
-  <ItemGroup><EmbeddedResource Include="CommunityCaptains.Schema.sql" /><Compile Include="../Shared/CommunityCaptainContracts.cs" Link="CommunityCaptainContracts.cs" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="CommunityCaptains.Schema.sql" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="QuotaSchema.sql" /><EmbeddedResource Include="Seeds/festivals-2026.json" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/PlatformFeeReportContracts.cs" Link="PlatformFeeReportContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/PlatformJournalContracts.cs" Link="PlatformJournalContracts.cs" /></ItemGroup>
@@ -42,13 +42,13 @@
   <ItemGroup><Compile Include="../Shared/PlatformFestivalContracts.cs" Link="PlatformFestivalContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/FestivalPresentation.cs" Link="FestivalPresentation.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/StreetCalendarPresentation.cs" Link="StreetCalendarPresentation.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/WeatherConfigurationContracts.cs" Link="WeatherConfigurationContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup><EmbeddedResource Include="AiGuidance.Schema.sql" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="AiRules/opening.rules.json" LogicalName="PlatformAdmin.API.AiRules.opening.rules.json" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="AiRules/personal-ledger.rules.json" LogicalName="PlatformAdmin.API.AiRules.personal-ledger.rules.json" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="AiRules/ledger-recognition.rules.json" LogicalName="PlatformAdmin.API.AiRules.ledger-recognition.rules.json" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="FinancialServices.Schema.sql" /></ItemGroup>
-  <ItemGroup><Compile Include="../Shared/FinancialServiceContracts.cs" Link="FinancialServiceContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup><Compile Include="../Shared/ShopAiGuidanceContracts.cs" Link="ShopAiGuidanceContracts.cs" /><Compile Include="../Shared/LedgerRecognitionContracts.cs" Link="LedgerRecognitionContracts.cs" /><Compile Include="../Shared/LedgerRecognitionValidation.cs" Link="LedgerRecognitionValidation.cs" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="PlatformAdmin.UnitTests" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="HostedCommerce.Schema.sql" /></ItemGroup>
@@ -75,11 +75,11 @@
   </ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopCatalogGallery.cs" Link="ShopCatalogGallery.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopCatalogDeletion.cs" Link="ShopCatalogDeletion.cs" /></ItemGroup>
-<ItemGroup><Compile Include="../Shared/CurrencyDisplayContracts.cs" Link="CurrencyDisplayContracts.cs" /></ItemGroup>
+<ItemGroup></ItemGroup>
 <ItemGroup><Compile Include="../Shared/SupplierContracts.cs" Link="SupplierContracts.cs" /></ItemGroup>
 <ItemGroup><Compile Include="../Shop.API/ShopSuppliers.cs" Link="ShopSuppliers.cs" /></ItemGroup>
-<ItemGroup><Compile Include="../Shared/ShopCoupon.cs" Link="ShopCoupon.cs" /><Compile Include="../Shop.API/ShopCoupons.cs" Link="ShopCoupons.cs" /></ItemGroup>
-<ItemGroup><Compile Include="../Shared/ShopBundle.cs" Link="ShopBundle.cs" /><Compile Include="../Shop.API/ShopBundles.cs" Link="ShopBundles.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../Shop.API/ShopCoupons.cs" Link="ShopCoupons.cs" /></ItemGroup>
+<ItemGroup><Compile Include="../Shop.API/ShopBundles.cs" Link="ShopBundles.cs" /></ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/ShopSchemaMigrator.cs" Link="ShopSchemaMigrator.cs" />
     <Compile Include="../Shared/ShopOperationsContracts.cs" Link="ShopOperationsContracts.cs" />
@@ -100,7 +100,7 @@
     <Compile Include="../Shared/ShopGrossProfitContracts.cs" Link="ShopGrossProfitContracts.cs" />
     <Compile Include="../Shared/ShopOpeningContracts.cs" Link="ShopOpeningContracts.cs" />
     <Compile Include="../Shared/ShopOpeningScanContracts.cs" Link="ShopOpeningScanContracts.cs" />
-    <Compile Include="../Shared/ShopCapabilityContracts.cs" Link="ShopCapabilityContracts.cs" />
+    
     <Compile Include="../Shop.API/Operations/ShopMaintenanceEndpoints.cs" Link="Operations/ShopMaintenanceEndpoints.cs" />
     <Compile Include="../Shop.API/Operations/ShopOperationsEndpoints.cs" Link="Operations/ShopOperationsEndpoints.cs" />
     <Compile Include="../Shop.API/Operations/ShopFunds.cs" Link="Operations/ShopFunds.cs" />
@@ -159,19 +159,19 @@
     <EmbeddedResource Include="../Shop.API/Resources/Fonts/OFL.txt" LogicalName="Shop.Reports.Fonts.OFL.txt" />
     <EmbeddedResource Include="../Shared/ShopSchema/*.sql" Link="Schema/%(Filename)%(Extension)" LogicalName="Shop.Schema.%(Filename)%(Extension)" />
   </ItemGroup>
-  <ItemGroup><Compile Include="../Shared/NearbyRadius.cs" Link="NearbyRadius.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/CatalogPreviewData.cs" Link="CatalogPreviewData.cs" />
     <Content Include="../ClientApp/Resources/Images/fake_product_*.png" Link="PreviewImages/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <ItemGroup><Compile Include="../Shared/ShopCardTemplates.cs" Link="ShopCardTemplates.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/ShopDesignContracts.cs" Link="ShopDesignContracts.cs" />
     <Compile Include="../Shop.API/ShopDesignAssets.cs" Link="ShopDesignAssets.cs" />
     <EmbeddedResource Include="ShopDesign.Schema.sql" />
     <EmbeddedResource Include="AiRules/shop-design.rules.json" LogicalName="PlatformAdmin.API.AiRules.shop-design.rules.json" />
   </ItemGroup>
-  <ItemGroup><Compile Include="../Shared/ChatContracts.cs" Link="Contracts/ChatContracts.cs" /><EmbeddedResource Include="Chat.Schema.sql" /><PackageReference Include="Tesseract" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="Chat.Schema.sql" /><PackageReference Include="Tesseract" /></ItemGroup>
   <ItemGroup><Content Include="OcrData/*.traineddata;OcrData/LICENSE;OcrData/README.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /><EmbeddedResource Include="AiRules/chat-address.rules.json" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="PlatformAdmin.UnitTests" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/TranscriptIntakeContracts.cs" Link="TranscriptIntakeContracts.cs" /></ItemGroup>
@@ -179,4 +179,8 @@
     <ProjectReference Include="..\Presentation\Presentation.csproj" />
     <ProjectReference Include="..\Server\Server.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Contracts\Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup><Compile Include="../Shared/FinancialServiceContracts.cs" Link="FinancialServiceContracts.cs" /></ItemGroup>
 </Project>

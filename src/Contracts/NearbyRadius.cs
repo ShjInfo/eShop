@@ -1,6 +1,6 @@
 namespace eShop.Nearby;
 
-internal static class NearbyRadius
+public static class NearbyRadius
 {
     public const int Default = 1000;
     public static IReadOnlyList<int> Options { get; } = Array.AsReadOnly<int>([200, 500, 1000, 3000]);

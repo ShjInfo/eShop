@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <views:ContentPageBase xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
- xmlns:views="clr-namespace:eShop.ClientApp.Views" xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels" xmlns:currency="clr-namespace:eShop.CurrencyDisplay"
+ xmlns:views="clr-namespace:eShop.ClientApp.Views" xmlns:vm="clr-namespace:eShop.ClientApp.ViewModels" xmlns:currency="clr-namespace:eShop.CurrencyDisplay;assembly=Contracts"
  x:Class="eShop.ClientApp.Views.CurrencySettingsView" x:DataType="vm:CurrencySettingsViewModel" Title="货币设定">
  <ScrollView><VerticalStackLayout Padding="20" Spacing="12" MaximumWidthRequest="1100">
   <Label StyleId="WorkspacePageTitle" Text="货币设定" FontSize="24" FontAttributes="Bold"/>

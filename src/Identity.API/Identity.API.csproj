@@ -1,11 +1,11 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
-  <ItemGroup><Compile Include="../Shared/ContactDiscoveryContracts.cs" Link="Contracts/ContactDiscoveryContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup>
     <Content Include="ContactDiscoveryRuntime/**" Exclude="ContactDiscoveryRuntime/**/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="ContactDiscoveryRuntime/**/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-  <ItemGroup><Compile Include="../Shared/ConsumptionCalendarContracts.cs" Link="Contracts/ConsumptionCalendarContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <UserSecretsId>aspnet-eShopOnContainers.Identity-90487118-103c-4ff0-b9da-e5e26f7ab0c5</UserSecretsId>

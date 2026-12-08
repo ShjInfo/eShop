@@ -5,9 +5,9 @@
     <InternalsVisibleTo Include="Shop.RepairBrowserHost" />
     <Compile Include="../Shared/DurableAttachmentProtection.cs" Link="Storage/DurableAttachmentProtection.cs" />
     <Compile Include="../Shared/ShopFinanceCallbackSignatures.cs" Link="Contracts/%(Filename)%(Extension)" />
-    <Compile Include="../Shared/ConsumptionCalendarContracts.cs" Link="Models/ConsumptionCalendarContracts.cs" />
-    <Compile Include="../Shared/ContactDiscoveryContracts.cs" Link="Models/ContactDiscoveryContracts.cs" />
-    <Compile Include="../Shared/LifeTipContracts.cs" Link="Models/LifeTipContracts.cs" />
+    
+    
+    
   </ItemGroup>
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -47,7 +47,7 @@
     <Compile Include="../Shared/PlatformFestivalContracts.cs" Link="Contracts/PlatformFestivalContracts.cs" />
     <Compile Include="../Shared/FestivalPresentation.cs" Link="Contracts/FestivalPresentation.cs" />
     <Compile Include="../Shared/StreetCalendarPresentation.cs" Link="Contracts/StreetCalendarPresentation.cs" />
-    <Compile Include="../Shared/WeatherConfigurationContracts.cs" Link="Contracts/WeatherConfigurationContracts.cs" />
+    
     <Compile Include="..\Shared\StoreCommerceContracts.cs" Link="Contracts\StoreCommerceContracts.cs" />
     <Compile Include="..\Shared\TradeReminderContracts.cs" Link="Contracts\TradeReminderContracts.cs" />
     <Compile Include="..\Shared\RepeatPurchaseContracts.cs" Link="Contracts\RepeatPurchaseContracts.cs" />
@@ -55,31 +55,37 @@
     <Compile Include="..\Shared\ServiceFulfillmentContracts.cs" Link="Contracts\ServiceFulfillmentContracts.cs" />
     <Compile Include="..\Shared\OrderAfterSaleContracts.cs" Link="Contracts\OrderAfterSaleContracts.cs" />
     <Compile Include="..\Shared\LocalDiscoveryMerchantGuidance.cs" Link="Contracts\LocalDiscoveryMerchantGuidance.cs" />
-    <Compile Include="..\Shared\ShopCardTemplates.cs" Link="Contracts\ShopCardTemplates.cs" />
+    
     <Compile Include="..\Amap.Maui\Services\CoordinateConverter.cs" Link="Services\Maps\CoordinateConverter.cs" />
     <Compile Include="..\Amap.Maui\Services\MapProviderKind.cs" Link="Services\Maps\MapProviderKind.cs" />
   </ItemGroup>
 
   <ItemGroup><Compile Include="../Shared/ShopDesignContracts.cs" Link="Contracts/ShopDesignContracts.cs" /></ItemGroup>
   <ItemGroup>
-    <Compile Include="../Shared/ShopOperationsContracts.cs;../Shared/ShopSalesContracts.cs;../Shared/ShopProcurementContracts.cs;../Shared/ShopProcurementReceiptContracts.cs;../Shared/ShopPurchaseReturnContracts.cs;../Shared/ShopStockControlContracts.cs;../Shared/ShopPurchasingWorkspaceContracts.cs;../Shared/ShopFundsContracts.cs;../Shared/ShopAccountingContracts.cs;../Shared/ShopVoucherContracts.cs;../Shared/ShopReportContracts.cs;../Shared/ShopOpenItemContracts.cs;../Shared/ShopRefundContracts.cs;../Shared/ShopSettlementContracts.cs;../Shared/ShopGrossProfitContracts.cs;../Shared/ShopOpeningContracts.cs;../Shared/ShopOpeningScanContracts.cs;../Shared/ShopBackupContracts.cs;../Shared/SupplierContracts.cs;../Shared/FinancialServiceContracts.cs" Link="Contracts/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/ShopOperationsContracts.cs;../Shared/ShopSalesContracts.cs;../Shared/ShopProcurementContracts.cs;../Shared/ShopProcurementReceiptContracts.cs;../Shared/ShopPurchaseReturnContracts.cs;../Shared/ShopStockControlContracts.cs;../Shared/ShopPurchasingWorkspaceContracts.cs;../Shared/ShopFundsContracts.cs;../Shared/ShopAccountingContracts.cs;../Shared/ShopVoucherContracts.cs;../Shared/ShopReportContracts.cs;../Shared/ShopOpenItemContracts.cs;../Shared/ShopRefundContracts.cs;../Shared/ShopSettlementContracts.cs;../Shared/ShopGrossProfitContracts.cs;../Shared/ShopOpeningContracts.cs;../Shared/ShopOpeningScanContracts.cs;../Shared/ShopBackupContracts.cs;../Shared/SupplierContracts.cs" Link="Contracts/%(Filename)%(Extension)" />
     <Compile Include="../Shop.API/Operations/ShopPosContracts.cs" Link="Contracts/ShopPosContracts.cs" />
     <Compile Include="../Shop.API/ShopCatalogModels.cs" Link="Contracts/ShopCatalogModels.cs" />
-    <Compile Include="../Shared/ShopBundle.cs;../Shared/ShopCoupon.cs;../Shared/CurrencyDisplayContracts.cs" Link="Contracts/%(Filename)%(Extension)" />
-    <Compile Include="../Shared/CommunityCaptainContracts.cs" Link="Contracts/CommunityCaptainContracts.cs" />
+    
+    
     <Compile Include="../Shared/PlatformFeeReportContracts.cs" Link="Contracts/PlatformFeeReportContracts.cs" />
     <Compile Include="../Shared/PlatformJournalContracts.cs" Link="Contracts/PlatformJournalContracts.cs" />
     <Compile Include="../Shared/PlatformFundsContracts.cs" Link="Contracts/PlatformFundsContracts.cs" />
     <Compile Include="../Shared/PlatformLedgerContracts.cs" Link="Contracts/PlatformLedgerContracts.cs" />
-    <Compile Include="../Shared/ShopCapabilityContracts.cs" Link="Contracts/ShopCapabilityContracts.cs" />
+    
     <Compile Include="../ClientApp/Services/Help/HelpTopic.cs;../ClientApp/Services/Help/HelpKeys.cs;../ClientApp/Services/Help/HelpCatalog.cs;../ClientApp/Services/Help/HelpCatalog.Finance.cs;../ClientApp/Services/Help/HelpService.cs" Link="Help/%(Filename)%(Extension)" />
     <Compile Include="../ClientApp/Services/Shops/InventoryOpeningGuide.cs" Link="Help/InventoryOpeningGuide.cs" />
   </ItemGroup>
-  <ItemGroup><Compile Include="../Shared/ChatContracts.cs" Link="Contracts/ChatContracts.cs" /><Compile Include="../Shared/ContactInvitationPage.cs" Link="Contracts/ContactInvitationPage.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/ContactInvitationPage.cs" Link="Contracts/ContactInvitationPage.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/TranscriptIntakeContracts.cs" Link="TranscriptIntakeContracts.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Shared/LocalListingContracts.cs" Link="LocalListingContracts.cs" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Presentation\Presentation.csproj" />
     <ProjectReference Include="..\Server\Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Contracts\Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/FinancialServiceContracts.cs" Link="Contracts/FinancialServiceContracts.cs" />
   </ItemGroup>
 </Project>

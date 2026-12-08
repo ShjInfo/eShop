@@ -24,8 +24,8 @@
     <ProjectReference Include="..\eShop.ServiceDefaults\eShop.ServiceDefaults.csproj" />
   </ItemGroup>
 <ItemGroup><Compile Include="../Shared/SupplierContracts.cs" Link="SupplierContracts.cs" /></ItemGroup>
-<ItemGroup><Compile Include="../Shared/ShopCoupon.cs" Link="ShopCoupon.cs" /></ItemGroup>
-<ItemGroup><Compile Include="../Shared/ShopBundle.cs" Link="ShopBundle.cs" /></ItemGroup>
+<ItemGroup></ItemGroup>
+<ItemGroup></ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/ShopSchemaMigrator.cs" Link="ShopSchemaMigrator.cs" />
     <Compile Include="../Shared/ShopOperationsContracts.cs" Link="ShopOperationsContracts.cs" />
@@ -46,7 +46,7 @@
     <Compile Include="../Shared/ShopGrossProfitContracts.cs" Link="ShopGrossProfitContracts.cs" />
     <Compile Include="../Shared/ShopOpeningContracts.cs" Link="ShopOpeningContracts.cs" />
     <Compile Include="../Shared/ShopOpeningScanContracts.cs" Link="ShopOpeningScanContracts.cs" />
-    <Compile Include="../Shared/ShopCapabilityContracts.cs" Link="ShopCapabilityContracts.cs" />
+    
     <EmbeddedResource Include="Resources/Fonts/NotoSansSC-Regular.ttf" LogicalName="Shop.Reports.Fonts.NotoSansSC-Regular.ttf" />
     <EmbeddedResource Include="Resources/Fonts/OFL.txt" LogicalName="Shop.Reports.Fonts.OFL.txt" />
     <EmbeddedResource Include="../Shared/ShopSchema/*.sql" Link="Schema/%(Filename)%(Extension)" LogicalName="Shop.Schema.%(Filename)%(Extension)" />
@@ -54,5 +54,8 @@
   <ItemGroup><Compile Include="../Shared/ShopDesignContracts.cs" Link="ShopDesignContracts.cs" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Server\Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Contracts\Contracts.csproj" />
   </ItemGroup>
 </Project>

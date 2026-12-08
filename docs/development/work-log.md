@@ -2291,3 +2291,15 @@
   - Identity 直跑 52 过/63 跳/1 失败（`ContactDiscoveryReadinessChecksRealNode...`，本机 Node 环境）；PlatformAdmin 直跑 92 过/222 跳/1 失败（`UnconfiguredWeather...`，环境/并发）；均未显示本次迁移引入的编译或契约失败。
 - 剩余：`src/Shared` 仍有 60 个文件；`Directory.Build.targets` 仍注入 Shop.API 实现；`Shop.Core`/四个部署单元未拆；边界脚本尚未接 CI；P2 后续（生产迁出开发机、PITR、OTel/SLO）未开始。
 - 状态：进行中（首批试点完成）。
+
+### WK-20261209-02 第二批（2026-12-09 06:15–06:35）
+
+- 迁移 12 个纯契约到 Contracts：聊天、社区团长、消费日历、联系方式、币种、生活提示、附近半径、套餐、券、店铺能力、天气、店铺卡片模板。
+- 依赖修正：
+  - `FinancialServiceContracts.cs` 依赖 `Shop.API` 的 `ShopVoucherDetail/Correction`，不属于纯契约，已退回 `src/Shared` 并恢复链接；
+  - `CommunityCaptainContracts` 依赖 `ShopCardTemplates`，把纯定义的 `ShopCardTemplates.cs` 一并迁入 Contracts；
+  - `NearbyRadius` 由 internal 改 public，供 ClientApp 跨程序集使用；
+  - ClientApp 三处 XAML 命名空间补 `assembly=Contracts`（币种、套餐、券），否则 XamlC 无法解析跨程序集类型。
+- 计数：`src/Shared` 从 60 降到 **48**，`Compile Include` 从 412 降到 **380**。
+- 验证：Contracts、ClientApp（全目标）、Identity、PlatformAdmin、Shop.API、ShopAdmin、ShopHost.Runtime、WebApp 均 0 错误；`eShop.Server.slnf` Release 0 错误；边界脚本 PASS。
+- 剩余：48 个 Shared 文件；`Directory.Build.targets` 的 Shop.API 注入；Shop.Core/四部署单元；CI 接线。
