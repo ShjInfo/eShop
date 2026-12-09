@@ -2473,3 +2473,10 @@
 - stage e2e：customer-order 29.4s、platform-finance 2.9s、shop-pos 4.5s，`3 passed (38.2s)`。
 - stage 测试数据修复（仅测试库）：shop provisioning 3→2；shop1 增加 pilot01 Owner staff、POS 终端与班次。该数据不在仓库，重建 stage 后需重做或脚本化。
 - 备注：`shop-api` 仍打印 `libgssapi_krb5.so.2` 缺失警告但不影响启动；后续镜像可补系统包。Production 环境仍需真实 HTTPS 支付网关，stage 暂用 Staging。
+
+### WK-20261209-04 流程图示（2026-12-09 16:25）
+
+- 新增 [release-image-flow.md](release-image-flow.md) 与 `images/release-image-stage-flow.png`；
+- 图示覆盖：本地修复/质量门禁 → publish → images（workflow_dispatch）→ GHCR/artifact → stage pull/up/3 条 e2e → 生产待晋级；
+- 标注失败回环、Stage 的 Staging/MockPay 例外、GHCR 认证与 `GHCR_NAMESPACE` 约束；
+- 生产晋级仍为未执行，未改 `prod-2026.12.06`。
