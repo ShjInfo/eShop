@@ -1,0 +1,167 @@
+name: eShop Release Artifact
+
+# CI 产物 digest（WK-20261208-13，评审稿 P0-4/P1-2/P2-1）：
+# 每个 PR 与 main 推送构建一次不可变 publish 产物，登记逐文件 SHA256 与包哈希。
+# 产物按 commit 标识（包名内嵌完整 commit），预发布/生产晋级同一产物，禁止部署时重建。
+# 默认产出 publish tar.gz＋digest 清单；workflow_dispatch 的 images job
+# 可用同一 publish 包构建生产候选镜像并推送私有 Registry（WK-20261209-04）。
+on:
+  pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'src/ClientApp/**'
+      - 'tests/ClientApp.UnitTests/**'
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**.md'
+      - 'src/ClientApp/**'
+      - 'tests/ClientApp.UnitTests/**'
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup .NET (global.json)
+        uses: actions/setup-dotnet@v3
+      # 可执行工程矩阵（WK-20261208-13）：与 eShop.Server.slnf 的服务端可执行成员一致，
+      # 另含 tools/MockPay（测试支付工具，仅测试环境使用）。类库不单独 publish。
+      # 一致性由 tests/eShop.AppHost.UnitTests/ReleaseArtifactConsistencyTests.cs 在 PR 门禁固化。
+      - name: Publish server executables (Release)
+        run: |
+          set -e
+          mkdir -p publish
+          for entry in \
+            "platform:src/PlatformAdmin.API/PlatformAdmin.API.csproj" \
+            "identity:src/Identity.API/Identity.API.csproj" \
+            "gateway:src/PlatformGateway/PlatformGateway.csproj" \
+            "web:src/WebApp/WebApp.csproj" \
+            "catalog:src/Catalog.API/Catalog.API.csproj" \
+            "shop:src/Shop.API/Shop.API.csproj" \
+            "basket:src/Basket.API/Basket.API.csproj" \
+            "ordering:src/Ordering.API/Ordering.API.csproj" \
+            "orderprocessor:src/OrderProcessor/OrderProcessor.csproj" \
+            "paymentprocessor:src/PaymentProcessor/PaymentProcessor.csproj" \
+            "webhooks:src/Webhooks.API/Webhooks.API.csproj" \
+            "webhooksclient:src/WebhookClient/WebhookClient.csproj" \
+            "shopadmin:src/ShopAdmin.API/ShopAdmin.API.csproj" \
+            "shophost-agent:src/ShopHost.Agent/ShopHost.Agent.csproj" \
+            "shophost-runtime:src/ShopHost.Runtime/ShopHost.Runtime.csproj" \
+            "apphost:src/eShop.AppHost/eShop.AppHost.csproj" \
+            "admin-apphost:src/Admin.AppHost/Admin.AppHost.csproj" \
+            "mockpay:tools/MockPay/MockPay.csproj"
+          do
+            name="${entry%%:*}"; project="${entry#*:}"
+            echo "=== publish $name ($project)"
+            # WebApp 以 extern alias 编译期引用 Shop.API/Shop.Backups（PrivateAssets=compile），
+            # 两者 appsettings.json 同名触发 NETSDK1152；关闭重复输出报错按 SDK 默认取首个文件，
+            # WebApp 自身配置优先，程序集仍完整复制（与本地 build 产物一致）。
+            # MockPay 工程默认 IsPublishable=false（测试工具），发布需显式开启（preprod README 既有口径）。
+            dotnet publish "$project" -c Release --nologo -o "publish/$name" \
+              -p:ErrorOnDuplicatePublishOutputFiles=false \
+              -p:IsPublishable=true -p:IsTransformWebConfigDisabled=true
+          done
+      - name: Record digests and package
+        run: |
+          set -e
+          commit="$(git rev-parse HEAD)"
+          short="${commit:0:8}"
+          {
+            echo '{'
+            echo "  \"commit\": \"$commit\","
+            echo "  \"builtAt\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\","
+            echo '  "configuration": "Release",'
+            echo '  "apps": ['
+            first=1
+            for d in publish/*/; do
+              name="$(basename "$d")"
+              count="$(find "$d" -type f | wc -l)"
+              [ $first -eq 0 ] && echo ','
+              first=0
+              printf '    {"name": "%s", "files": %s}' "$name" "$count"
+            done
+            echo ''
+            echo '  ]'
+            echo '}'
+          } > publish/artifact-manifest.json
+          # 逐文件 SHA256（相对路径、稳定排序）；排除清单自身，避免自引用哈希。
+          # 校验口径：解包后 (cd <dir> && grep -v ' SHA256SUMS.txt$' SHA256SUMS.txt | sha256sum -c -)。
+          (cd publish && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum) > publish/SHA256SUMS.txt
+          tar -czf "eshop-server-${short}.tar.gz" -C publish .
+          sha256sum "eshop-server-${short}.tar.gz" > "eshop-server-${short}.tar.gz.sha256"
+          cat "eshop-server-${short}.tar.gz.sha256"
+          {
+            echo '## Release artifact digest'
+            echo ''
+            echo "- commit: \`$commit\`"
+            echo "- package: \`eshop-server-${short}.tar.gz\`"
+            echo "- sha256: \`$(cut -d' ' -f1 "eshop-server-${short}.tar.gz.sha256")\`"
+            echo ''
+            echo 'Windows 侧校验：`.\deploy\verify-release-artifact.ps1 -Package <tar.gz> -ExpectedSha256 <上述值>`'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: eshop-server-publish
+          path: |
+            eshop-server-*.tar.gz
+            eshop-server-*.tar.gz.sha256
+          retention-days: 30
+          if-no-files-found: error
+
+  images:
+    # 手动触发才推送镜像：使用 GitHub Container Registry (ghcr.io) 与 GITHUB_TOKEN。
+    # PR 与 main 推送只产出 publish 包，不触发镜像推送。
+    needs: publish
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download publish artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: eshop-server-publish
+          path: artifact
+      - name: Extract publish tree
+        run: |
+          set -e
+          mkdir -p publish
+          tar -xzf artifact/eshop-server-*.tar.gz -C publish
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push production-candidate images
+        env:
+          REGISTRY: ghcr.io
+          REGISTRY_NAMESPACE: ${{ vars.GHCR_NAMESPACE }}
+        run: |
+          set -e
+          # Never default to github.repository_owner: this checkout may point at
+          # an upstream repo (dotnet/eShop). Require an explicit owner/org.
+          : "${REGISTRY_NAMESPACE:?Set repository variable GHCR_NAMESPACE to your GitHub user/org}"
+          # Docker/GHCR image references must be lowercase.
+          namespace=$(printf '%s' "$REGISTRY_NAMESPACE" | tr '[:upper:]' '[:lower:]')
+          registry="$REGISTRY/$namespace"
+          release="prod-$(date -u +%Y%m%d)-${GITHUB_RUN_NUMBER}"
+          bash deploy/build-images.sh publish "$release" "$registry" --push
+          echo "RELEASE=$release" >> "$GITHUB_ENV"
+      - name: Upload image digest manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: eshop-images-prod
+          path: |
+            release-images.env
+            release-images.tsv
+          retention-days: 30
+          if-no-files-found: error
