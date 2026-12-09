@@ -2516,3 +2516,4 @@
 - 复用平台隔离 PostgreSQL 与事务回滚，不污染共享库；4 项平台契约测试全部通过。
 - 清单覆盖更新：`platform_bill_reversal_immutable`、`platform_bank_change_immutable`、`platform_reconciliation_export_immutable`、`gl_close_voucher_immutable`、`gl_period_archive_immutable`、`gl_period_event_immutable`。
 - 仍 pending：PNL 发布守卫、聊天变更、经营支出/投资人资料包/集采中心/历史到账分配等触发器。
+- 提交：`f133a224`。
