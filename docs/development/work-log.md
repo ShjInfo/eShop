@@ -2506,3 +2506,4 @@
 - 在隔离 PostgreSQL（`pgtest-wk10`）运行：2/2 通过，覆盖平台财务 6 个函数与 5 个触发器。
 - 清单覆盖更新：`post_groupbuy_fees`、`capture/backfill_groupbuy_fee_center`、`prevent_fee_voucher_change`、`prevent_posted_gl_change`、`guard_gl_source_period`、`platform_fee_voucher_immutable`、`platform_opening_immutable`、`platform_gl_voucher_immutable`、`gl_source_period_guard`、`capture_groupbuy_fee_center`。
 - 仍 pending：`platform_gl` 的关闭/归档/期间事件不可变触发器、`guard_published_platform_pnl`、`chat_message_changed`，以及其余平台财务触发器。
+- 提交：`ea5a8d4b`。
