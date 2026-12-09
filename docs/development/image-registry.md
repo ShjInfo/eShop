@@ -170,6 +170,8 @@ Compose 读取：
 
 必须确认 stage 已关闭开发端点（`ESHOP_ENABLE_DEV_ENDPOINTS` 未开启）、使用 stage 自己的数据库和证书，不连接生产库。
 
+Stage 的 MockPay 使用 `http://localhost:5681`，`Production` 环境会按安全校验拒绝本地 HTTP 支付网关。Stage 部署时需把 `release-images.env` 的 `ASPNETCORE_ENVIRONMENT` 改为 `Staging`；生产必须使用真实 HTTPS 网关，不能沿用该例外。
+
 ## 6. 验收
 
 部署后至少跑：

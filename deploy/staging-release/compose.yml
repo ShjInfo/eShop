@@ -16,14 +16,14 @@ services:
 
   web:
     <<: *app
-    image: ${IMAGE_PREFIX:-eshop-rel}-webapp:${IMAGE_TAG:-20261207}
+    image: ${IMAGE_PREFIX:-eshop-rel}-webapp:${IMAGE_TAG:-20261209-full}
     command: [dotnet, WebApp.dll]
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: 'true'
       IdentityUrl: https://${PREPROD_IP:?}:8444/identity
-      SSL_CERT_FILE: /wk19-https/server.crt
+      SSL_CERT_FILE: /wk19-https/ca.crt
       CallBackUrl: https://${PREPROD_IP:?}:8444
       PlatformApiUrl: http://platform:8080
       CatalogUrl: http://catalog:8080
@@ -31,6 +31,7 @@ services:
     volumes:
       - web_session:/root/.aspnet/DataProtection-Keys
       - ./tls/server.crt:/wk19-https/server.crt:ro
+      - ./tls/ca.crt:/wk19-https/ca.crt:ro
     depends_on:
       eventbus:
         condition: service_healthy
@@ -38,7 +39,6 @@ services:
   postgres:
     image: pgvector/pgvector:pg17
     restart: unless-stopped
-    network_mode: service:web
     environment:
       POSTGRES_USER: wk19
       POSTGRES_PASSWORD: ${DB_PASSWORD:?}
@@ -75,17 +75,18 @@ services:
 
   identity:
     <<: *app
-    image: ${IMAGE_PREFIX:-eshop-rel}-identity.api:${IMAGE_TAG:-20261207}
+    image: ${IMAGE_PREFIX:-eshop-rel}-identity.api:${IMAGE_TAG:-20261208}
     command: [dotnet, Identity.API.dll]
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
       DevelopmentAuthentication__Enabled: 'false'
-      ConnectionStrings__identitydb: Host=web;Database=identitydb;Username=wk19;Password=${DB_PASSWORD:?}
+      ConnectionStrings__identitydb: Host=postgres;Database=identitydb;Username=wk19;Password=${DB_PASSWORD:?}
       Identity__PublicUrl: https://${PREPROD_IP:?}:8444/identity
       Identity__Url: http://identity:8080
       Identity__IntrospectionSecret: ${IDENTITY_SECRET:?}
       WebAppClient: https://${PREPROD_IP:?}:8444
+      Antiforgery__CookieName: .AspNetCore.Antiforgery.ReleaseStaging
     volumes:
       - identity_session:/root/.aspnet/DataProtection-Keys
     depends_on:
@@ -94,13 +95,13 @@ services:
 
   platform:
     <<: *app
-    image: ${IMAGE_PREFIX:-eshop-rel}-platformadmin.api:${IMAGE_TAG:-20261207}
+    image: ${IMAGE_PREFIX:-eshop-rel}-platformadmin.api:${IMAGE_TAG:-20261208-posfix}
     command: [dotnet, PlatformAdmin.API.dll]
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
       DevelopmentAuthentication__Enabled: 'false'
-      ConnectionStrings__platformdb: Host=web;Database=platformdb;Username=wk19;Password=${DB_PASSWORD:?}
+      ConnectionStrings__platformdb: Host=postgres;Database=platformdb;Username=wk19;Password=${DB_PASSWORD:?}
       Identity__Url: http://identity:8080
       Identity__IntrospectionSecret: ${IDENTITY_SECRET:?}
       ContactInvites__PublicBaseUrl: https://${PREPROD_IP:?}:8444
@@ -128,7 +129,7 @@ services:
 
   catalog:
     <<: *app
-    image: ${IMAGE_PREFIX:-eshop-rel}-catalog.api:${IMAGE_TAG:-20261207}
+    image: ${IMAGE_PREFIX:-eshop-rel}-catalog.api:${IMAGE_TAG:-20261208}
     command: [dotnet, Catalog.API.dll]
     networks:
       default:
@@ -136,7 +137,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__catalogdb: Host=web;Database=catalogdb;Username=wk19;Password=${DB_PASSWORD:?}
+      ConnectionStrings__catalogdb: Host=postgres;Database=catalogdb;Username=wk19;Password=${DB_PASSWORD:?}
       ConnectionStrings__eventbus: amqp://wk19:${BUS_PASSWORD:?}@eventbus:5672/
       ShopStatus__PlatformBaseUrl: http://platform:8080
     depends_on:
@@ -145,12 +146,12 @@ services:
 
   shop-api:
     <<: *app
-    image: ${IMAGE_PREFIX:-eshop-rel}-shop.api:${IMAGE_TAG:-20261207}
+    image: ${IMAGE_PREFIX:-eshop-rel}-shop.api:${IMAGE_TAG:-20261208}
     command: [dotnet, Shop.API.dll]
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__shopdb: Host=web;Database=wk19_shop_0000000001;Username=wk19;Password=${DB_PASSWORD:?}
+      ConnectionStrings__shopdb: Host=postgres;Database=wk19_shop_0000000001;Username=wk19;Password=${DB_PASSWORD:?}
       Identity__Url: http://identity:8080
       Identity__Audience: shops
       Identity__IntrospectionSecret: ${IDENTITY_SECRET:?}
@@ -164,7 +165,7 @@ services:
 
   basket-api:
     <<: *app
-    image: ${IMAGE_PREFIX:-eshop-rel}-basket.api:${IMAGE_TAG:-20261207}
+    image: ${IMAGE_PREFIX:-eshop-rel}-basket.api:${IMAGE_TAG:-20261208}
     command: [dotnet, Basket.API.dll]
     ports:
       - "${PREPROD_IP:?}:5222:8080"
@@ -184,12 +185,12 @@ services:
 
   ordering-api:
     <<: *app
-    image: ${IMAGE_PREFIX:-eshop-rel}-ordering.api:${IMAGE_TAG:-20261207}
+    image: ${IMAGE_PREFIX:-eshop-rel}-ordering.api:${IMAGE_TAG:-20261208}
     command: [dotnet, Ordering.API.dll]
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__orderingdb: Host=web;Database=orderingdb;Username=wk19;Password=${DB_PASSWORD:?}
+      ConnectionStrings__orderingdb: Host=postgres;Database=orderingdb;Username=wk19;Password=${DB_PASSWORD:?}
       ConnectionStrings__eventbus: amqp://wk19:${BUS_PASSWORD:?}@eventbus:5672/
       Identity__Url: http://identity:8080
       Identity__Audience: orders
@@ -205,7 +206,7 @@ services:
 
   gateway:
     <<: *app
-    image: ${IMAGE_PREFIX:-eshop-rel}-platformgateway:${IMAGE_TAG:-20261207}
+    image: ${IMAGE_PREFIX:-eshop-rel}-platformgateway:${IMAGE_TAG:-20261208}
     command: [dotnet, PlatformGateway.dll]
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}

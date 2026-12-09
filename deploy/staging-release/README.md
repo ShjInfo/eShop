@@ -56,6 +56,14 @@ PULL_POLICY=missing
 
 模板见 `images.env.example`；不要提交 Registry 凭据。
 
+**Stage 环境例外**：release-images.env 由 CI 生成时是 `ASPNETCORE_ENVIRONMENT=Production`，但 stage 的 MockPay 是 `http://localhost:5681`，Production 校验会拒绝本地 HTTP 支付网关，导致 platform 启动失败。Stage 部署时把该行改为：
+
+```text
+ASPNETCORE_ENVIRONMENT=Staging
+```
+
+生产环境必须使用真实 HTTPS 支付网关，不能沿用这个例外。
+
 ## 启动
 
 ```bash
