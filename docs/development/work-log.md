@@ -2428,4 +2428,4 @@
 - 新增 [image-registry.md](image-registry.md)、`images.env.example`，Stage README 补生产候选镜像启动方式。
 - 验证：bash 语法检查通过；`--dry-run` 生成 9 条镜像清单；`docker compose config` 在 `IMAGE_PREFIX=ghcr.io/example/eshop-prod`、`IMAGE_TAG=prod-20261209-01`、`ASPNETCORE_ENVIRONMENT=Production` 下解析出 8 个生产镜像与 1 个 stage mockpay。
 - 未完成：GHCR package 权限/owner 未确认，镜像尚未实际 push；未部署 8444；未跑 stage e2e。
-- 提交：`5d172520`；GHCR 切换 `ccfc4c69`。
+- 提交：`5d172520`；GHCR 切换 `ccfc4c69`；fork 默认分支注册 workflow `0b0f4ac3`（仅 workflow 文件，不含功能分支代码）。
