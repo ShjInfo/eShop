@@ -2495,3 +2495,4 @@
 - 新增 `CoreInventoryVoucherFunctionsAndTriggersExist`，在隔离 PostgreSQL 验证库存/POS/凭证核心函数及不可变触发器存在；同时修复测试夹具仍按旧路径加载 `ShopHost.Runtime.dll` 的回归，基础 schema 改为嵌入测试程序集。
 - 验证：新测试 1/1 通过（`pgtest-wk10`）；`PostIdempotencyReturnsOriginalValuesAndRejectsChangedRequest` 回归通过；对象校验 PASS；测试工程 Release 0 错误。
 - 未完成：平台财务/总账 `pending` 对象仍待逐项契约测试；35 类走单脚本化另列。
+- 提交：`9e2d21ed`。
