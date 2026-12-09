@@ -2533,3 +2533,4 @@
 - 支持 `base_url` 输入，但要求只指向专用测试环境；三条用例会真实写订单/POS/凭证，禁止生产。
 - 增加 `business-e2e.md` 的 secrets、前置、运行分支说明。
 - 验证：YAML 解析通过；尚未在 GitHub 首跑，需配置 `ESHOP_E2E_*` secrets。
+- 提交：`c9f9ad02`；fork 默认分支注册 `1de4435f`。
