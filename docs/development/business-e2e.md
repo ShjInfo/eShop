@@ -91,6 +91,58 @@ npx playwright test --config=playwright.business.config.js customer-order
 
 夜间门禁建议设置 `ESHOP_E2E_REQUIRE=1`，缺数据直接失败，避免“全部跳过”造成假绿。
 
+## CI 门禁
+
+独立 workflow：
+
+```text
+.github/workflows/business-e2e.yml
+```
+
+只支持 `workflow_dispatch`，默认指向：
+
+```text
+https://172.25.66.160:8444
+```
+
+运行时选分支 `fix/clientapp-release-build`，不要在 `main` 上跑旧代码。
+
+### 必配 Repository secrets
+
+```text
+ESHOP_E2E_CUSTOMER_USER / ESHOP_E2E_CUSTOMER_PASSWORD
+ESHOP_E2E_SHOP_ID / ESHOP_E2E_PRODUCT_ID
+ESHOP_E2E_PRODUCT_NAME（可选）
+ESHOP_E2E_CUSTOMER_RECIPIENT / PHONE / ADDRESS（可选）
+ESHOP_E2E_OWNER_USER / ESHOP_E2E_OWNER_PASSWORD
+ESHOP_E2E_POS_RECEIVED（可选）
+ESHOP_E2E_ADMIN_USER / ESHOP_E2E_ADMIN_PASSWORD
+ESHOP_E2E_FINANCE_MONTH
+ESHOP_E2E_FINANCE_DEBIT_ACCOUNT / CREDIT_ACCOUNT
+ESHOP_E2E_FINANCE_AMOUNT
+ESHOP_E2E_FINANCE_SUMMARY（可选）
+ESHOP_E2E_MOCKPAY_BASE
+ESHOP_E2E_MOCKPAY_SUCCESS（可选）
+ESHOP_E2E_CHANNEL（可选）
+```
+
+workflow 强制：
+
+```text
+ESHOP_E2E_REQUIRE=1
+```
+
+缺变量或前置数据会直接失败，不会“全部跳过”假绿。
+
+### 前置
+
+- stage 已部署同一 release；
+- 店铺可购买、POS 已开班、财务期间未关账；
+- MockPay 可从 GitHub Runner 访问；
+- **不要把 base_url 指向生产**；三条用例会真实写入订单、销售和凭证。
+
+报告失败时上传 `business-e2e-report`（Playwright HTML + trace/screenshot），保留 14 天。
+
 ## 与现有 e2e 的关系
 
 - `playwright.config.ts` 仍只跑上游浏览/购物车/结账三条，不包含本目录；

@@ -2526,3 +2526,10 @@
 - 验证：平台契约 6/6 通过；核心对象存在性 1/1、库存幂等回归 1/1；对象防漂移 PASS。
 - 后续：35 类走单脚本化不属于本项。
 - 提交：`b7067b18`。
+
+### WK-20261209-06 业务 E2E CI 门禁（2026-12-09 17:45）
+
+- 新增 `.github/workflows/business-e2e.yml`：手动触发、默认 stage 8444、强制 `ESHOP_E2E_REQUIRE=1`、上传 Playwright 报告与 trace。
+- 支持 `base_url` 输入，但要求只指向专用测试环境；三条用例会真实写订单/POS/凭证，禁止生产。
+- 增加 `business-e2e.md` 的 secrets、前置、运行分支说明。
+- 验证：YAML 解析通过；尚未在 GitHub 首跑，需配置 `ESHOP_E2E_*` secrets。

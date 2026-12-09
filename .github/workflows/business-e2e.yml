@@ -1,0 +1,69 @@
+name: Business E2E (Stage)
+
+# 只跑已部署的 stage，不写入生产。测试会真实创建订单、POS 销售和平台凭证。
+# 默认地址为 8444 release lane；手动运行时可选其他专用测试地址。
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: 'Stage base URL (must be a dedicated test environment)'
+        required: false
+        default: 'https://172.25.66.160:8444'
+
+concurrency:
+  group: business-e2e-stage
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run business e2e
+        env:
+          ESHOP_E2E_BASE_URL: ${{ inputs.base_url || 'https://172.25.66.160:8444' }}
+          ESHOP_E2E_REQUIRE: '1'
+          ESHOP_E2E_CUSTOMER_USER: ${{ secrets.ESHOP_E2E_CUSTOMER_USER }}
+          ESHOP_E2E_CUSTOMER_PASSWORD: ${{ secrets.ESHOP_E2E_CUSTOMER_PASSWORD }}
+          ESHOP_E2E_SHOP_ID: ${{ secrets.ESHOP_E2E_SHOP_ID }}
+          ESHOP_E2E_PRODUCT_ID: ${{ secrets.ESHOP_E2E_PRODUCT_ID }}
+          ESHOP_E2E_PRODUCT_NAME: ${{ secrets.ESHOP_E2E_PRODUCT_NAME }}
+          ESHOP_E2E_CUSTOMER_RECIPIENT: ${{ secrets.ESHOP_E2E_CUSTOMER_RECIPIENT }}
+          ESHOP_E2E_CUSTOMER_PHONE: ${{ secrets.ESHOP_E2E_CUSTOMER_PHONE }}
+          ESHOP_E2E_CUSTOMER_ADDRESS: ${{ secrets.ESHOP_E2E_CUSTOMER_ADDRESS }}
+          ESHOP_E2E_OWNER_USER: ${{ secrets.ESHOP_E2E_OWNER_USER }}
+          ESHOP_E2E_OWNER_PASSWORD: ${{ secrets.ESHOP_E2E_OWNER_PASSWORD }}
+          ESHOP_E2E_POS_RECEIVED: ${{ secrets.ESHOP_E2E_POS_RECEIVED }}
+          ESHOP_E2E_ADMIN_USER: ${{ secrets.ESHOP_E2E_ADMIN_USER }}
+          ESHOP_E2E_ADMIN_PASSWORD: ${{ secrets.ESHOP_E2E_ADMIN_PASSWORD }}
+          ESHOP_E2E_FINANCE_MONTH: ${{ secrets.ESHOP_E2E_FINANCE_MONTH }}
+          ESHOP_E2E_FINANCE_DEBIT_ACCOUNT: ${{ secrets.ESHOP_E2E_FINANCE_DEBIT_ACCOUNT }}
+          ESHOP_E2E_FINANCE_CREDIT_ACCOUNT: ${{ secrets.ESHOP_E2E_FINANCE_CREDIT_ACCOUNT }}
+          ESHOP_E2E_FINANCE_AMOUNT: ${{ secrets.ESHOP_E2E_FINANCE_AMOUNT }}
+          ESHOP_E2E_FINANCE_SUMMARY: ${{ secrets.ESHOP_E2E_FINANCE_SUMMARY }}
+          ESHOP_E2E_MOCKPAY_BASE: ${{ secrets.ESHOP_E2E_MOCKPAY_BASE }}
+          ESHOP_E2E_MOCKPAY_SUCCESS: ${{ secrets.ESHOP_E2E_MOCKPAY_SUCCESS }}
+          ESHOP_E2E_CHANNEL: ${{ secrets.ESHOP_E2E_CHANNEL }}
+        run: npm run test:e2e:business
+      - name: Upload business e2e report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: business-e2e-report
+          path: |
+            playwright-report/business/
+            test-results/
+          retention-days: 14
+          if-no-files-found: ignore
