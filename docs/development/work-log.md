@@ -2480,3 +2480,9 @@
 - 图示覆盖：本地修复/质量门禁 → publish → images（workflow_dispatch）→ GHCR/artifact → stage pull/up/3 条 e2e → 生产待晋级；
 - 标注失败回环、Stage 的 Staging/MockPay 例外、GHCR 认证与 `GHCR_NAMESPACE` 约束；
 - 生产晋级仍为未执行，未改 `prod-2026.12.06`。
+
+### WK-20261209-03 生产切换任务书（2026-12-09 16:35）
+
+- 建立 [WK-20261209-03-production-cutover.md](WK-20261209-03-production-cutover.md)：目标、现状/目标拓扑、硬性决策、03A 准备、03B 切换、验收与回滚。
+- 明确推荐：prod-app/prod-db 双 VM；入口保留华为云 Nginx + WireGuard/frp；生产 `Production` + 真实 HTTPS 支付网关；数据库离机备份/PITR；N-1 回滚。
+- 当前只做方案登记，未创建生产 VM、未改 DNS/frp、未动生产 `prod-2026.12.06`。待确认 §4 决策后进入 03A。
