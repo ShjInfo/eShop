@@ -2436,3 +2436,9 @@
 - 日志显示 `Mounted from shjinfo/eshop-prod-webapp` 后 `Pushed ... denied`，构建已完成，失败为 GHCR 包写入权限，不是 Dockerfile/代码。
 - 处理：workflow 登录改为 `secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN`，优先使用可选 PAT；文档补充包级 `Manage Actions access` 与仓库 Workflow permissions 检查。
 - 待办：给 9 个 GHCR 包授予 `ShjInfo/eShop` Write，或配置 `GHCR_TOKEN`，然后 Re-run failed jobs。
+
+### WK-20261209-04 GHCR 凭据诊断（2026-12-09 14:35）
+
+- 最新 run `48242482276` 仍在 `images` 的构建推送步骤失败；GHCR 只有 3 个包，第 4 个包创建失败。
+- workflow 增加 `Verify GHCR credentials`：不输出 Token，只输出 `GHCR_TOKEN is EMPTY` 或 PAT 所属 GitHub 登录名；用于区分“secret 未注入”与“PAT 权限/归属错误”。
+- Shell 脚本经 bash `-n` 校验；YAML 解析通过。
