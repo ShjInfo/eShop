@@ -88,8 +88,6 @@
     
     
     
-    <EmbeddedResource Include="../Shop.API/Resources/Fonts/NotoSansSC-Regular.ttf" LogicalName="Shop.Reports.Fonts.NotoSansSC-Regular.ttf" />
-    <EmbeddedResource Include="../Shop.API/Resources/Fonts/OFL.txt" LogicalName="Shop.Reports.Fonts.OFL.txt" />
     <EmbeddedResource Include="../Shared/ShopSchema/*.sql" Link="Schema/%(Filename)%(Extension)" LogicalName="Shop.Schema.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup></ItemGroup>

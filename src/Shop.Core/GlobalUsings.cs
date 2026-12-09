@@ -1,3 +1,4 @@
+global using Microsoft.EntityFrameworkCore;
 global using System.Net.Http.Json;
 global using Microsoft.AspNetCore.Builder;
 global using Microsoft.AspNetCore.Hosting;

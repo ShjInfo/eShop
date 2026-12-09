@@ -7,8 +7,8 @@
   <ItemGroup><Compile Include="../WebApp/Services/Workspace/StreetMapCalendar.cs" Link="Services/Maps/StreetMapCalendar.cs" /></ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="../Shop.API/Resources/Fonts/NotoSansSC-Regular.ttf" LogicalName="Ledger.Reports.NotoSansSC-Regular.ttf" />
-    <EmbeddedResource Include="../Shop.API/Resources/Fonts/OFL.txt" LogicalName="Ledger.Reports.OFL.txt" />
+    <EmbeddedResource Include="../Shop.Core/Resources/Fonts/NotoSansSC-Regular.ttf" LogicalName="Ledger.Reports.NotoSansSC-Regular.ttf" />
+    <EmbeddedResource Include="../Shop.Core/Resources/Fonts/OFL.txt" LogicalName="Ledger.Reports.OFL.txt" />
   </ItemGroup>
   <PropertyGroup>
     <EshopVersionCode Condition="'$(EshopVersionCode)' == ''">100</EshopVersionCode>
@@ -501,7 +501,6 @@
     
     
     
-    <Compile Include="../Shop.API/Operations/ShopPosContracts.cs" Link="Models/ShopPosContracts.cs" />
     
     
     

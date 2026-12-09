@@ -2389,3 +2389,13 @@
 - 计数：`Compile Include` 从 207 降到 **20**；其中 4 个是 Core/Shop.API 自身的定义项，16 个是 ClientApp/WebApp/PlatformAdmin 之间的帮助/地图/契约链接。
 - 验证：Shop.Core、Shop.API、PlatformAdmin、ShopAdmin、ShopHost、WebApp、ClientApp（全目标）0 错误；`eShop.Server.slnf` Release 0 错误；边界脚本 PASS。
 - 剩余：16 个跨端 Compile Include；四部署单元显式化；边界脚本接 CI。
+
+### WK-20261209-02 Shop.Core 物理迁移（2026-12-09 08:45–09:05）
+
+- 将 Shop.API 的实现文件、`Operations/`、`Migrations/`、`Reports/`、`Resources/` 物理迁入 Shop.Core；Core 改为默认编译，不再用 `../Shop.API/**/*.cs` 通配。
+- Shop.API 只保留 `Program.cs`、`GlobalUsings.cs`、配置与宿主启动；引用 Core。
+- `ShopPosContracts` 迁入 Contracts 并公开为契约；ClientApp 去掉源码链接，补 XAML 命名空间 `assembly=Contracts`。
+- 修正 Core 资源引用：字体归 Core，宿主移除重复嵌入；ClientApp 报表字体改指 Core。
+- 计数：`Compile Include` 从 207 降到 **17**；其中 4 个是 Shop.API 自身定义项，13 个是跨端链接。
+- 验证：Core、Shop.API、PlatformAdmin、ShopAdmin、ShopHost、WebApp、ClientApp（全目标）0 错误；`eShop.Server.slnf` Release 0 错误。
+- 剩余 13 个跨端链接：Amap 地图 4 个、Help 6 个、ShopHost.Agent Contracts 3 个（ClientApp/PlatformAdmin/ShopHost）、DatabaseBootstrap 1 个、Native 验收 2 个、StreetMapCalendar 1 个（按文件计有交叉）；下一步是拆 Presentation/自托管 Contracts 与 WebApp Help 源。

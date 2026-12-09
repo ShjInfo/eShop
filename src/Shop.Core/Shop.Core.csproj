@@ -3,15 +3,10 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <RootNamespace>eShop.Shop.API</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Include="GlobalUsings.cs" />
-    <Compile Include="..\Shop.API\**\*.cs" Exclude="..\Shop.API\Program.cs;..\Shop.API\obj\**;..\Shop.API\bin\**" LinkBase="Shop" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\eShop.ServiceDefaults\eShop.ServiceDefaults.csproj" />
@@ -32,8 +27,8 @@
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="..\Shop.API\Resources\Fonts\NotoSansSC-Regular.ttf" LogicalName="Shop.Reports.Fonts.NotoSansSC-Regular.ttf" />
-    <EmbeddedResource Include="..\Shop.API\Resources\Fonts\OFL.txt" LogicalName="Shop.Reports.Fonts.OFL.txt" />
+    <EmbeddedResource Include="Resources\Fonts\NotoSansSC-Regular.ttf" LogicalName="Shop.Reports.Fonts.NotoSansSC-Regular.ttf" />
+    <EmbeddedResource Include="Resources\Fonts\OFL.txt" LogicalName="Shop.Reports.Fonts.OFL.txt" />
     <EmbeddedResource Include="..\Shared\ShopSchema\*.sql" LogicalName="Shop.Schema.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
