@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedBy": "manual inventory; validate with scripts/check-database-objects.ps1",
+  "generatedBy": "scripts/check-database-objects.ps1",
   "scope": [
     "src/Shared/ShopSchema/*.sql",
     "src/PlatformAdmin.API/*Schema.sql"
@@ -451,8 +451,10 @@
     },
     {
       "name": "platform_finance.backfill_groupbuy_fee_center",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
@@ -462,8 +464,10 @@
     },
     {
       "name": "platform_finance.capture_groupbuy_fee_center",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
@@ -473,8 +477,10 @@
     },
     {
       "name": "platform_finance.guard_gl_source_period",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
@@ -484,8 +490,10 @@
     },
     {
       "name": "platform_finance.post_groupbuy_fees",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",
@@ -495,8 +503,10 @@
     },
     {
       "name": "platform_finance.prevent_fee_voucher_change",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",
@@ -506,8 +516,10 @@
     },
     {
       "name": "platform_finance.prevent_posted_gl_change",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
@@ -643,8 +655,10 @@
     },
     {
       "name": "capture_groupbuy_fee_center",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
@@ -703,8 +717,10 @@
     },
     {
       "name": "gl_source_period_guard",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
@@ -819,8 +835,10 @@
     },
     {
       "name": "platform_fee_voucher_immutable",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",
@@ -831,8 +849,10 @@
     },
     {
       "name": "platform_gl_voucher_immutable",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
@@ -855,8 +875,10 @@
     },
     {
       "name": "platform_opening_immutable",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",

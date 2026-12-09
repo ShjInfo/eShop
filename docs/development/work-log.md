@@ -2496,3 +2496,13 @@
 - 验证：新测试 1/1 通过（`pgtest-wk10`）；`PostIdempotencyReturnsOriginalValuesAndRejectsChangedRequest` 回归通过；对象校验 PASS；测试工程 Release 0 错误。
 - 未完成：平台财务/总账 `pending` 对象仍待逐项契约测试；35 类走单脚本化另列。
 - 提交：`9e2d21ed`。
+
+### WK-20261209-05 平台财务/总账契约测试（2026-12-09 17:10）
+
+- 新增 `tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs`：
+  - GL 草稿可改、过账后不可改/不可删；已关账期间拒绝新凭证；
+  - 期初确认记录不可变；
+  - `post_groupbuy_fees` 重复调用只产生一张 bill；费用凭证不可变。
+- 在隔离 PostgreSQL（`pgtest-wk10`）运行：2/2 通过，覆盖平台财务 6 个函数与 5 个触发器。
+- 清单覆盖更新：`post_groupbuy_fees`、`capture/backfill_groupbuy_fee_center`、`prevent_fee_voucher_change`、`prevent_posted_gl_change`、`guard_gl_source_period`、`platform_fee_voucher_immutable`、`platform_opening_immutable`、`platform_gl_voucher_immutable`、`gl_source_period_guard`、`capture_groupbuy_fee_center`。
+- 仍 pending：`platform_gl` 的关闭/归档/期间事件不可变触发器、`guard_published_platform_pnl`、`chat_message_changed`，以及其余平台财务触发器。
