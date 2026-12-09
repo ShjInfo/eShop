@@ -1,4 +1,4 @@
-# 开发版、Stage 与生产镜像
+# 开发版、Stage 与生产镜像（GHCR）
 
 > 工作编号：WK-20261209-04 · 2026-12-09
 > 目标：生产拓扑未定时，先产出可晋级的生产候选镜像，用 stage 验证。
@@ -8,7 +8,7 @@
 | lane | 来源 | 环境 | 说明 |
 | --- | --- | --- | --- |
 | dev | 本机源码 / AppHost | `Development` | 日常开发；允许开发端点与 MockPay |
-| stage | 私有 Registry 中的生产候选镜像 | `Production` + stage 数据库/证书 | 主要测试环境；验证生产配置 |
+| stage | GHCR 中的生产候选镜像 | `Production` + stage 数据库/证书 | 主要测试环境；验证生产配置 |
 | prod | 与 stage **同一 digest** | `Production` | 生产主机确定后只 pull，不重建 |
 
 不要构建“stage 专用镜像”和“生产专用镜像”两套内容。镜像只包含 Release 产物；环境差异由 Compose 环境变量提供。
@@ -39,16 +39,18 @@ mockpay
 命名：
 
 ```text
-<registry>/<namespace>/eshop-prod-<suffix>:<release>
-<registry>/<namespace>/eshop-stage-mockpay:<release>
+ghcr.io/<owner>/eshop-prod-<suffix>:<release>
+ghcr.io/<owner>/eshop-stage-mockpay:<release>
 ```
 
 例如：
 
 ```text
-registry.example.com/eshop/eshop-prod-webapp:prod-20261209-01
-registry.example.com/eshop/eshop-stage-mockpay:prod-20261209-01
+ghcr.io/example/eshop-prod-webapp:prod-20261209-01
+ghcr.io/example/eshop-stage-mockpay:prod-20261209-01
 ```
+
+GHCR 镜像路径必须小写；CI 会把 owner 自动转小写。
 
 ## 3. CI 构建与推送
 
@@ -56,26 +58,27 @@ registry.example.com/eshop/eshop-stage-mockpay:prod-20261209-01
 
 1. 下载同一 run 的 `eshop-server-publish`；
 2. 解包 publish；
-3. 登录私有 Registry；
-4. `bash deploy/build-images.sh publish <release> <registry> --push`；
+3. 用 `GITHUB_TOKEN` 登录 `ghcr.io`；
+4. `bash deploy/build-images.sh publish <release> ghcr.io/<owner> --push`；
 5. 上传 `release-images.env` 与 `release-images.tsv`（含逐镜像 digest）。
 
-仓库 Secrets：
+workflow 权限：
 
-```text
-REGISTRY             registry.example.com（只填主机名，不带 namespace）
-REGISTRY_NAMESPACE   eshop（可选；为空则推到根 namespace）
-REGISTRY_USERNAME    robot 账号
-REGISTRY_PASSWORD    robot token
+```yaml
+permissions:
+  contents: read
+  packages: write
 ```
 
-要求：
+不需要额外 Registry 密码，但必须在仓库 **Variables** 中设置：
 
-- Registry 必须 TLS；
-- `REGISTRY` 是 Docker login 的主机名；namespace 单独用 `REGISTRY_NAMESPACE`，避免登录地址带路径；
-- robot 账号只授予目标 namespace 的 push/pull；
-- 保留至少 N-1 两个 release 的镜像；
-- 生产部署按 digest 或不可变 release tag 拉取，禁止 `latest`。
+```text
+GHCR_NAMESPACE = 你的 GitHub 用户名或组织名（例如 example）
+```
+
+不要默认使用 `github.repository_owner`：当前 `origin` 指向上游 `dotnet/eShop`，默认值会把镜像推到 `dotnet` 命名空间。workflow 在变量为空时直接失败。
+
+若仓库/组织策略禁止 `GITHUB_TOKEN` 写包，需要在 GitHub 仓库设置中允许 Actions 写 packages，或改用 fine-grained PAT。
 
 ## 4. 本地/VM 构建
 
@@ -87,7 +90,7 @@ bash deploy/build-images.sh <publish-dir> <release> <registry>[/<namespace>] [--
 
 ```bash
 bash deploy/build-images.sh /srv/eShop/publish prod-20261209-01 \
-  registry.example.com/eshop --push
+  ghcr.io/example --push
 ```
 
 输出：
@@ -100,19 +103,27 @@ release-images.tsv
 `release-images.env`：
 
 ```dotenv
-IMAGE_PREFIX=registry.example.com/eshop/eshop-prod
+IMAGE_PREFIX=ghcr.io/example/eshop-prod
 IMAGE_TAG=prod-20261209-01
-MOCKPAY_IMAGE=registry.example.com/eshop/eshop-stage-mockpay:prod-20261209-01
+MOCKPAY_IMAGE=ghcr.io/example/eshop-stage-mockpay:prod-20261209-01
 ASPNETCORE_ENVIRONMENT=Production
 PULL_POLICY=missing
 ```
 
 ## 5. Stage 部署
 
+GHCR 私有包需要先在 stage VM 登录一次：
+
+```bash
+printf '%s' "$GHCR_READ_TOKEN" | \
+  docker login ghcr.io -u <github-user> --password-stdin
+```
+
+`GHCR_READ_TOKEN` 使用带 `read:packages` 的 fine-grained PAT，保存在 VM 的受控环境/密钥存储，不写入仓库。
+
 在 `deploy/staging-release`：
 
 ```bash
-docker login registry.example.com
 docker compose \
   --env-file .env \
   --env-file release-images.env \
@@ -128,7 +139,7 @@ Compose 读取：
 - `IMAGE_PREFIX` / `IMAGE_TAG`：8 个生产候选镜像；
 - `MOCKPAY_IMAGE`：stage 专用 MockPay；
 - `ASPNETCORE_ENVIRONMENT=Production`：按生产配置运行；
-- `PULL_POLICY=missing`：本机没有时从 Registry 拉取。
+- `PULL_POLICY=missing`：本机没有时从 GHCR 拉取。
 
 必须确认 stage 已关闭开发端点（`ESHOP_ENABLE_DEV_ENDPOINTS` 未开启）、使用 stage 自己的数据库和证书，不连接生产库。
 
@@ -160,9 +171,12 @@ node --test e2e-business/platform-finance.spec.js
 4. 保留 N-1；
 5. 切换入口并冒烟，失败回退 N-1。
 
+生产拉取建议使用只读 token，并按 digest 固定，不只依赖可变 tag。
+
 ## 8. 当前状态
 
 - 构建脚本、CI job、stage Compose 参数化已完成；
-- 尚未实际推送镜像：需要 Registry 地址、robot 凭据与命名空间；
-- 30GB 华为云盘只建议做入口机，不承载 Registry 数据或生产数据库；
+- 尚未实际推送镜像：需要确认 GHCR owner/package 权限并手动运行 workflow；
+- stage VM 拉取需要 `read:packages` 的只读 token；
+- 30GB 华为云盘只建议做入口机，不承载 GHCR 缓存或生产数据库；
 - 本次未改生产 `prod-2026.12.06`，也未部署 8444。

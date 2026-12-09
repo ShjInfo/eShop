@@ -27,11 +27,14 @@ eshop-rel-ordering.api:20261207
 
 MockPay 仍使用测试工具镜像 `eshop-wk19-mockpay:rc-android`，因为它带有测试专用的 bind/non-loopback 开关；它不是生产可发布组件。
 
-### 生产候选镜像（私有 Registry）
+### 生产候选镜像（GHCR）
 
 生产镜像构建、推送和 stage 参数见 [image-registry.md](../../docs/development/image-registry.md)。
 
 ```bash
+# 私有包先在 VM 登录一次（read:packages token）
+printf '%s' "$GHCR_READ_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
+
 docker compose \
   --env-file .env \
   --env-file release-images.env \

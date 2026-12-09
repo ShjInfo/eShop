@@ -2423,9 +2423,9 @@
 ### WK-20261209-04 生产候选镜像与 stage 镜像通道（2026-12-09 11:05–11:35）
 
 - 新增 `deploy/build-images.sh`：从 publish 目录构建 8 个生产候选镜像（webapp/identity.api/platformadmin.api/catalog.api/shop.api/basket.api/ordering.api/platformgateway）和 1 个 stage-only mockpay；支持 `--push`/`--dry-run`，输出 `release-images.env` 与逐镜像 digest 的 `release-images.tsv`。
-- `.github/workflows/release-artifact.yml` 增加手动 `images` job：下载同一 run 的 publish 包、登录私有 Registry、推送镜像并上传 digest 清单；PR/main 不触发，避免未配置 Registry 时误失败。
+- `.github/workflows/release-artifact.yml` 增加手动 `images` job：下载同一 run 的 publish 包、登录 GHCR、推送镜像并上传 digest 清单；PR/main 不触发，避免未配置 Registry 时误失败。
 - `deploy/staging-release/compose.yml` 参数化 `IMAGE_PREFIX`/`IMAGE_TAG`/`MOCKPAY_IMAGE`/`ASPNETCORE_ENVIRONMENT`/`PULL_POLICY`；默认仍指向旧 `eshop-rel-*:20261207`，不改变现有 stage 行为。
 - 新增 [image-registry.md](image-registry.md)、`images.env.example`，Stage README 补生产候选镜像启动方式。
-- 验证：bash 语法检查通过；`--dry-run` 生成 9 条镜像清单；`docker compose config` 在 `IMAGE_PREFIX=registry.example.com/eshop-prod`、`IMAGE_TAG=prod-20261209-01`、`ASPNETCORE_ENVIRONMENT=Production` 下解析出 8 个生产镜像与 1 个 stage mockpay。
-- 未完成：Registry 地址/robot 凭据未提供，镜像尚未实际 push；未部署 8444；未跑 stage e2e。
+- 验证：bash 语法检查通过；`--dry-run` 生成 9 条镜像清单；`docker compose config` 在 `IMAGE_PREFIX=ghcr.io/example/eshop-prod`、`IMAGE_TAG=prod-20261209-01`、`ASPNETCORE_ENVIRONMENT=Production` 下解析出 8 个生产镜像与 1 个 stage mockpay。
+- 未完成：GHCR package 权限/owner 未确认，镜像尚未实际 push；未部署 8444；未跑 stage e2e。
 - 提交：`5d172520`。

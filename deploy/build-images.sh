@@ -22,7 +22,7 @@ usage() {
 [[ $# -ge 3 ]] || usage
 publish_dir=${1%/}
 release=$2
-registry=${3%/}
+registry=$(printf '%s' "${3%/}" | tr '[:upper:]' '[:lower:]')
 mode=${4:---build}
 [[ $mode =~ ^--(push|dry-run|build)$ ]] || usage
 [[ $release =~ ^[a-z0-9][a-z0-9._-]{0,62}$ ]] || { echo "Invalid release label: $release" >&2; exit 2; }
