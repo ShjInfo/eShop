@@ -2465,3 +2465,11 @@
 - 根因：Shop.API 变薄后 SQL 资源已归 Server，但 Program 仍用 `typeof(Program).Assembly` 校验；PlatformAdmin/ShopAdmin/ShopHost 同样保留旧调用与重复 SQL 嵌入。
 - 修复：四个宿主统一改为 `typeof(ShopSchemaMigrator).Assembly`；移除 PlatformAdmin/ShopAdmin/ShopHost/Core 的重复 `Shop.Schema` 嵌入，Server 为唯一资源源。
 - 验证：`eShop.Server.slnf` Release 0 错误。需重新出镜像并在 stage 复验。
+
+### WK-20261209-04 完成（2026-12-09 16:10–16:20）
+
+- run `48255480881`（run 8）成功，release `prod-20261209-8`；包含 `5ef45495` 资源校验修复与 `aca9ae98` compose 同步。
+- stage 重新拉取并启动 9 个镜像；`shop-api` 稳定 Up，日志无 `Missing shop migration version 0001`。
+- stage e2e：customer-order 29.4s、platform-finance 2.9s、shop-pos 4.5s，`3 passed (38.2s)`。
+- stage 测试数据修复（仅测试库）：shop provisioning 3→2；shop1 增加 pilot01 Owner staff、POS 终端与班次。该数据不在仓库，重建 stage 后需重做或脚本化。
+- 备注：`shop-api` 仍打印 `libgssapi_krb5.so.2` 缺失警告但不影响启动；后续镜像可补系统包。Production 环境仍需真实 HTTPS 支付网关，stage 暂用 Staging。
