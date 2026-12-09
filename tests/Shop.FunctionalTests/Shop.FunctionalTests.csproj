@@ -17,6 +17,7 @@
     <EmbeddedResource Include="../../src/WebApp/wwwroot/images/demo-pet-boarding.png" LogicalName="BoardingFixtures.Intake.png" />
     <EmbeddedResource Include="../../src/WebApp/wwwroot/images/demo-pet-grooming.jpg" LogicalName="BoardingFixtures.Return.jpg" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <EmbeddedResource Include="../../src/ShopHost.Runtime/Schema.sql" LogicalName="ShopHost.Runtime.Schema.sql" />
   </ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup>

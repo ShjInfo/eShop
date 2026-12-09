@@ -1,4 +1,3 @@
-using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text;
 using Dapper;
@@ -337,6 +336,37 @@ public sealed class InventoryPostingTests
     });
 
 
+    [TestMethod]
+    public Task CoreInventoryVoucherFunctionsAndTriggersExist() => WithDatabaseAsync(async db =>
+    {
+        string[] functions =
+        [
+            "inventory_post", "inventory_reserve", "inventory_release", "inventory_consume",
+            "inventory_expire", "inventory_pos_sale", "voucher_guard", "voucher_check_balance"
+        ];
+        var presentFunctions = await db.QueryAsync<string>("""
+            SELECT p.proname
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'dbo' AND p.proname = ANY(@functions)
+            """, new { functions });
+        CollectionAssert.AreEquivalent(functions, presentFunctions.ToArray());
+
+        string[] triggers =
+        [
+            "voucherimmutable", "voucherentryimmutable", "tr_fundtransaction_appendonly",
+            "tr_posshiftclosesnapshot_immutable", "tr_posdayclosesnapshot_immutable"
+        ];
+        var presentTriggers = await db.QueryAsync<string>("""
+            SELECT lower(t.tgname)
+            FROM pg_trigger t
+            JOIN pg_class c ON c.oid = t.tgrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'dbo' AND NOT t.tgisinternal AND lower(t.tgname) = ANY(@triggers)
+            """, new { triggers });
+        CollectionAssert.AreEquivalent(triggers, presentTriggers.ToArray());
+    });
+
     private async Task WithDatabaseAsync(Func<NpgsqlConnection, Task> test, bool startAtVersionOne = false)
     {
         var configured = Environment.GetEnvironmentVariable("ESHOP_TEST_SHOP_CONNECTION");
@@ -374,19 +404,9 @@ public sealed class InventoryPostingTests
 
     private static string ReadBaseSchema()
     {
-        var testDirectory = new DirectoryInfo(AppContext.BaseDirectory);
-        var path = Path.Combine(testDirectory.Parent!.Parent!.FullName, "ShopHost.Runtime", testDirectory.Name, "ShopHost.Runtime.dll");
-        var context = new AssemblyLoadContext("Inventory base schema", isCollectible: true);
-        try
-        {
-            using var stream = context.LoadFromAssemblyPath(path).GetManifestResourceStream("ShopHost.Runtime.Schema.sql")!;
-            using var reader = new StreamReader(stream);
-            return reader.ReadToEnd();
-        }
-        finally
-        {
-            context.Unload();
-        }
+        using var stream = typeof(InventoryPostingTests).Assembly.GetManifestResourceStream("ShopHost.Runtime.Schema.sql")!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
     }
 
     private static async Task ApplyVersionOneAsync(NpgsqlConnection db)

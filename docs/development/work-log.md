@@ -2486,3 +2486,12 @@
 - 建立 [WK-20261209-03-production-cutover.md](WK-20261209-03-production-cutover.md)：目标、现状/目标拓扑、硬性决策、03A 准备、03B 切换、验收与回滚。
 - 明确推荐：prod-app/prod-db 双 VM；入口保留华为云 Nginx + WireGuard/frp；生产 `Production` + 真实 HTTPS 支付网关；数据库离机备份/PITR；N-1 回滚。
 - 当前只做方案登记，未创建生产 VM、未改 DNS/frp、未动生产 `prod-2026.12.06`。待确认 §4 决策后进入 03A。
+
+### WK-20261209-05 数据层治理首批（2026-12-09 16:50）
+
+- 盘点 `src/Shared/ShopSchema/*.sql` 与 `src/PlatformAdmin.API/*Schema.sql`：函数 31 个名字/36 个定义，触发器 27 个名字/31 个定义，与评审 §9 的 31/31 一致。
+- 新增 [database-object-inventory.md](database-object-inventory.md) 与 [database-object-inventory.json](database-object-inventory.json)，登记来源、定义数、覆盖状态与现有测试映射。
+- 新增 `scripts/check-database-objects.ps1`：校验函数/触发器数量、名称和源文件 SHA256，已接入 PR 工作流。
+- 新增 `CoreInventoryVoucherFunctionsAndTriggersExist`，在隔离 PostgreSQL 验证库存/POS/凭证核心函数及不可变触发器存在；同时修复测试夹具仍按旧路径加载 `ShopHost.Runtime.dll` 的回归，基础 schema 改为嵌入测试程序集。
+- 验证：新测试 1/1 通过（`pgtest-wk10`）；`PostIdempotencyReturnsOriginalValuesAndRejectsChangedRequest` 回归通过；对象校验 PASS；测试工程 Release 0 错误。
+- 未完成：平台财务/总账 `pending` 对象仍待逐项契约测试；35 类走单脚本化另列。

@@ -1,0 +1,881 @@
+{
+  "version": 1,
+  "generatedBy": "manual inventory; validate with scripts/check-database-objects.ps1",
+  "scope": [
+    "src/Shared/ShopSchema/*.sql",
+    "src/PlatformAdmin.API/*Schema.sql"
+  ],
+  "sourceFiles": {
+    "src/Shared/ShopSchema/0001_Base.sql": "aa124001d5e0991813707d3ed28676c9e9d5e46396af7312ad9479aa7718d9fe",
+    "src/Shared/ShopSchema/0002_Inventory.sql": "6938ea88aaf28ae784cf07c56349dec984b180d1f13ccd1e3971638a7e92ef6a",
+    "src/Shared/ShopSchema/0003_StaffAudit.sql": "a91693a2a96f36434d038b144676123d323353c2fc656b402a4f2ca6737471e2",
+    "src/Shared/ShopSchema/0004_Sales.sql": "b7c2e6d9ff064290a461a32c98b278180c1de10bf2c1ce6a92caf640747a8be3",
+    "src/Shared/ShopSchema/0005_Procurement.sql": "f17348a9ad920acfb122c1400feaba9ba7a700cbb3545a744f87408ce0a46509",
+    "src/Shared/ShopSchema/0006_ReceiptsPayables.sql": "0a429fc1adeeddd5eca5f821a86509956b56de9eb1ba33b0343e310f8a1004c4",
+    "src/Shared/ShopSchema/0007_PurchaseReturns.sql": "28baafa79b0cdabceca95ff10f7a403156f41ff82b5e5cf9a7554e78c0e9f32e",
+    "src/Shared/ShopSchema/0008_StocktakeTransfer.sql": "3441989a55265669a65d3a351a456a698b8ed164a3cad0e83570640781262c69",
+    "src/Shared/ShopSchema/0009_Funds.sql": "d68e3a9550f931b9bdbd0785afad934d14b9e2cec0745f3879d1906982ab3f2a",
+    "src/Shared/ShopSchema/0010_RefundsReceivables.sql": "dd18ad716a0e2ff30f74a43335fb7429e17cae3c4f5f79737e01d53f6150b904",
+    "src/Shared/ShopSchema/0011_Settlements.sql": "d394f9ade6917ca214ffb54f5a32dbbab6a1fbc2bd1410a3ca9a2f41ef1bbd57",
+    "src/Shared/ShopSchema/0012_GrossProfit.sql": "2f83265306334d64b7657b11f6a763949930d1cc4c99f77dd8b8ea409b4e143a",
+    "src/Shared/ShopSchema/0013_Accounting.sql": "81aae9ccc7598a5f44999676b30c8852fe206f2aa1ebd3b20be098db67496e88",
+    "src/Shared/ShopSchema/0014_Vouchers.sql": "d8edc498c384abee715e5da6dd1d1dc5aa843cff15a50974360926c5e96d3756",
+    "src/Shared/ShopSchema/0015_OpenItems.sql": "9f6125ea0cb278b02c99140b8bb6abb30e719be58576dfad97e2baa1e9cce0bf",
+    "src/Shared/ShopSchema/0016_Pos.sql": "330bfaae7c5c42144cf29aa197229429077d51c3841c8d8eb3d8ba4e04141e58",
+    "src/Shared/ShopSchema/0017_PosLoyalty.sql": "43fb7028513edb0f0a91f880ce3566ed697095d411a279e6f32e90fa1770f41d",
+    "src/Shared/ShopSchema/0018_PosPaymentAttempts.sql": "9d62ee69a278a671abf9493e5c4a3497e56724fdd5e0c40434dd61ea0e0c5809",
+    "src/Shared/ShopSchema/0019_ManualQr.sql": "9223eebbbcdc2fb9c786237e3d59ec8294e3c87ef0716d5d7c0d2a6fcf422523",
+    "src/Shared/ShopSchema/0021_Expiry.sql": "c45e8a5e3405545499728e47fe42380904ab97b30a322aabee8cd373e6d9dc9b",
+    "src/Shared/ShopSchema/0025_PurchaseProductFields.sql": "be2dc024471d86e44a80f3b02521dcf517fa32cc800a6b1eb3a27d59023b1574",
+    "src/Shared/ShopSchema/0026_StaffPosPermissions.sql": "9d2503459586abfdfc5c2577ec55dd987aa8a72169321bdc2121b748549099d1",
+    "src/Shared/ShopSchema/0027_PosShiftClose.sql": "836c5bc613ee9adf5186400ccaf8dd77889bdedfe63282233fd8e5b9bdc01fb9",
+    "src/Shared/ShopSchema/0028_PosCustomerOrders.sql": "9628759d29ca083ab4e685351e05d3c32f9f45640e4fe2ebdd0d06166183bb3e",
+    "src/Shared/ShopSchema/0029_RealTimeStock.sql": "44372224adad551a8cf2e05ec5a1a82c0dc60bb7a71aed30d4250304379d1144",
+    "src/Shared/ShopSchema/0030_MemberPointLots.sql": "e2ed6c51e05b5c43f64e0705e4ab2bfdb686c7449ec1f81e6d202f18b3c3c043",
+    "src/Shared/ShopSchema/0031_ClaimedCoupons.sql": "8b153a6e3e94f2f57e9329209eb7725efd3d6ae641b54741e3cc711e055be0db",
+    "src/Shared/ShopSchema/0032_TaskCoupons.sql": "04fe33596bca82f667c3de717a6142ec601ffb892dec0a75589d887e8924dac3",
+    "src/Shared/ShopSchema/0033_CouponIssuanceControl.sql": "6ae7c630aebfed67c71ae0eb485b3760da5d729357d9b5802673cca16fb04016",
+    "src/Shared/ShopSchema/0034_ElectronicReceipts.sql": "ca9e01c08d5956dac5bea648e288cc19d1c4d780b1e0d024c72985dfa40dbda7",
+    "src/Shared/ShopSchema/0035_PosLossPrevention.sql": "738056b65376bb2c52f1c98552bfd477d59fb8eb6a70e8f8fbe0228198daeb13",
+    "src/Shared/ShopSchema/0036_ShopStorefront.sql": "5788542ca421e9b0bfa0342024920e7b05ca10e5753c369204472f6206bea2c9",
+    "src/Shared/ShopSchema/0037_PaymentWebhookReplay.sql": "69dcf9bf907dcc5f66888501da920e194f589abc5549b3c19cd599e54e751078",
+    "src/Shared/ShopSchema/0038_StorePickup.sql": "432c8538c09101d13c8a89375853577532bc1cb0042351855740049fb9baad16",
+    "src/Shared/ShopSchema/0039_VoucherDocuments.sql": "4dba6174751a517986ba478b49e863c92198a55b5af2c7c4c1d789b6119cb98f",
+    "src/Shared/ShopSchema/0040_PosCustomerCheckouts.sql": "4ccdf45fc9b05aeca21bcca41384400044c3c028ca830f5bf7d06f9479191ee8",
+    "src/Shared/ShopSchema/0041_PlatformMembershipPrerequisite.sql": "69d7c87172bbe381505fc6a4bed92bcfb722ec3d19510d65b4c99710df30138a",
+    "src/Shared/ShopSchema/0042_MemberConsumptionTerms.sql": "a009cd86c24e28d8d92687881b807c8144798f5bc7a8f0718414c9d34cdd442f",
+    "src/Shared/ShopSchema/0043_PosCustomerCheckoutCompletion.sql": "f8766eac16107c051cbea4394ef2c52858bb19c3f2017bd4f43d1008f03e3272",
+    "src/Shared/ShopSchema/0044_ShopDesignAssets.sql": "c5e4c146285887a6b0467324b583ab27ab74fd0fea08d590c23b0791a3438880",
+    "src/Shared/ShopSchema/0045_StorefrontImageSlides.sql": "74dccb0525b032977e864969f31ce780920e2164857708c42d77061d5e503503",
+    "src/Shared/ShopSchema/0046_VoucherDocumentLineScope.sql": "c6f68a0ea1eb9fd048c3bbed055e0b04a2ff32c3a17bc98c39886454a73e723d",
+    "src/Shared/ShopSchema/0047_DownloadOrders.sql": "58f021819697c1946493f1e2d7594e95bc876b5bce94f15714dd6e7d1e043bd7",
+    "src/Shared/ShopSchema/0048_UndeliveredRefunds.sql": "5b4c21257f857e43ec6ae144d79a0a80b8816f9567ae115f39b2ef491ea24bf3",
+    "src/Shared/ShopSchema/0049_WholesaleRefunds.sql": "c0de087bdcd2bba3d3d49001215fe83b736e9b8b63b675cd352b9ad284b07b16",
+    "src/Shared/ShopSchema/0050_UniquePhysicalGoods.sql": "83a2c09792a7bee0ef421dc48eb5327a383cc2c10f689f9593fc420d25fc6d36",
+    "src/Shared/ShopSchema/0051_LocalProductTerms.sql": "060f8eca9326b33f4bef43e116ad094e1b4bfbb5eee023d8fd516a441e68682f",
+    "src/Shared/ShopSchema/0052_CourierServiceOrders.sql": "1574dc96a4121943080264b00dc7eca26d5aa045e08c1b64023afebd9a926cc8",
+    "src/Shared/ShopSchema/0053_CleaningBookings.sql": "1c2abdad89f3a57d834aa1c36d02b6d8c4b52189f97fd2960a63af144a0dbdeb",
+    "src/Shared/ShopSchema/0054_CleaningSplitRefunds.sql": "98be2b63857e1f0a4ea45af9230ee1db414cf0f8517080f076cd33acefb83e74",
+    "src/Shared/ShopSchema/0055_MovingOrders.sql": "10ec44f61d2b50580bc5a8ef9479c90c30b8f9a57ff6e4964f6e268319119631",
+    "src/Shared/ShopSchema/0056_RepairOrders.sql": "9961c2e258a51370e97971e402296b3d7440f614d365d9fd7b36083bdef7c915",
+    "src/Shared/ShopSchema/0057_CrewOrders.sql": "c0895c19c76dc95faac2aa592ffac1352d359152e5f81ae4603735fc9e3bbd8a",
+    "src/Shared/ShopSchema/0058_ConsultationAppointments.sql": "cf4c07ee4bc45168984577d4cb519559f80b88a2f70fd7c7e887c01c7243aec1",
+    "src/Shared/ShopSchema/0059_CrewAttendance.sql": "ec0d763cef77cdd9f71f68bf97ed8391a33695eda75d2f0a6822c4dd5e9761ef",
+    "src/Shared/ShopSchema/0060_DocumentServiceOrders.sql": "018b73cc9a27c5f1030360bafcb56856ce036aece5a5f3c384f9091da0700716",
+    "src/Shared/ShopSchema/0061_DocumentOrganizationAndRevisions.sql": "9e68e8b84334a49ead8724cea18280c345123d3225ae2bb32d0091f3082b7989",
+    "src/Shared/ShopSchema/0062_DocumentRefundDisposition.sql": "5d2c3427c951bf5e4a17a93b93fb18ce02ce0dc9064f0e217e49fd5be14e35e3",
+    "src/Shared/ShopSchema/0063_ReferralServiceOrders.sql": "16a10314a7812b9d78f931a986c8580afcdc8a715702bd753f1b959461a78b08",
+    "src/Shared/ShopSchema/0064_EventRegistrations.sql": "2e8a6930f0e7643dbfc0e8b559c3f24be3329548c64e1fb908465196ea0d0d52",
+    "src/Shared/ShopSchema/0065_OccasionServiceOrders.sql": "9be617183c7f0ce28b732c4cb94c37843581fe1101faa130637de03d8e096264",
+    "src/Shared/ShopSchema/0066_ListingDrafts.sql": "816b829618bc7fd8d8a51460950503a86403e783a35947ac1dd772c25665a76c",
+    "src/Shared/ShopSchema/0067_ListingGalleries.sql": "656cec6690bdf17a1efc774b4b582449bfa826826c11831264c45bc78f95cafb",
+    "src/Shared/ShopSchema/0068_ListingServiceAgreements.sql": "dcb841b4cb276dfd7ab19cea6c0a4cff394b10511e3233baa4dd9987f6f11677",
+    "src/Shared/ShopSchema/0069_ListingAgreementFields.sql": "d5535bf33517efc3ec08db27554b6f09a12c3eac3df1efdd6e5a31e9b584651d",
+    "src/Shared/ShopSchema/0070_RepairInspection.sql": "642e607b7aba55f43dc4d420bfeb7b51fb071e7ad30ec01b4f6cd8a92fe1a414",
+    "src/Shared/ShopSchema/0071_SampleServiceFulfillment.sql": "858a2115ab0e94b60a6f44441324fbad99b8af901c190557b3289b31893b3695",
+    "src/Shared/ShopSchema/0072_SpecialtyCleaningQuotes.sql": "ac9f55a734866c4a427acb2da0ec1ff2ff1ebce198babb6d0af6ea8da7b3a992",
+    "src/Shared/ShopSchema/0073_DelegationQuotes.sql": "99d84c4c8059beb30123be5bd9e47514c2d55755c64a2d6b0293586b186df614",
+    "src/Shared/ShopSchema/0074_HomeCareVisits.sql": "eafea8bab668238ca06cbd6b8d70b249c31cf606d6855828b76adca1c3e1bd69",
+    "src/Shared/ShopSchema/0075_TranscriptOrders.sql": "127806c52da42d50a60ec9d216a4fd12a414f07d121f98bcb054ff4737902cc7",
+    "src/Shared/ShopSchema/0076_StoreInspectionOrders.sql": "17bc4920d14c53c76f91bbb04f98affae02c87bdf8420e0a49a83b3a4fa3f179",
+    "src/Shared/ShopSchema/0077_GardenVisitPackages.sql": "ac20028946932a924535eb9058038701b31e393bc668b731ad5201828c08f583",
+    "src/Shared/ShopSchema/0078_MonthlyMaintenanceOrders.sql": "aef71350c3cbee6501aa2c5bba7156f76a451a6a283625f2ca9c742abbb27235",
+    "src/Shared/ShopSchema/0079_BoardingCustody.sql": "6bda4bb3156baed04213f1b7b823b83708d3c0569c2211b76334605699e583bf",
+    "src/Shared/ShopSchema/0080_HotDishPickup.sql": "e0ce77b2073d372a620747359184a8e61f611fd92e87fc329658f69d970934ef",
+    "src/Shared/ShopSchema/0081_RiceMealPickup.sql": "5bf0b751bd139cbf6df5fca9421459bc9915bb7a505383e5592f80524447ac9e",
+    "src/Shared/ShopSchema/0082_RiceMealAllocation.sql": "9ccab98fabf190f86df9f5058a4fe5ee3e87f735841d77ba761737687a36421e",
+    "src/Shared/ShopSchema/0083_NoodlePickup.sql": "f038774aaafa1385107cde4d483123e110d78b9d07a2254abb998cbdabe36ac5",
+    "src/Shared/ShopSchema/0084_NoodleHandoff.sql": "9d3f3a700e5fd41f4803f417f64e1f484641064958581e70b382c714976f617e",
+    "src/Shared/ShopSchema/0085_DumplingPickup.sql": "3a4b512eab1c7d58720773e192b33a91a89ad376f03bef4b24b596cee7bbb093",
+    "src/Shared/ShopSchema/0086_DumplingHandoff.sql": "82c63d4f071584b926b3de880ac780d8e33cc77b1f8f6a92ea3bfbd24bdb3bb0",
+    "src/Shared/ShopSchema/0087_DumplingServingRefusal.sql": "8f5efac5dc4cb782921b7ca7cae8a338d533d23542167bf55696ff67bd6cb74b",
+    "src/Shared/ShopSchema/0088_DelegationCustody.sql": "4c9e12e5cab2b907e9d9e4702520490a75b2c7636203e560b20ba31b5cc873f6",
+    "src/Shared/ShopSchema/0089_InspectionPointPhoto.sql": "daad9843b0d4dd1381f26e49851af0e48bf1d4d115ff4aea0e776ce0fff9cd5e",
+    "src/Shared/ShopSchema/0090_BoardingPickupAuthorization.sql": "3e6cc92b79ae1e764d6b61b00c5f56d0236bbd2b1e00e41deb699cb56547ad94",
+    "src/Shared/ShopSchema/0091_BoardingTransferPhoto.sql": "585e12a7940d88771dc316723f764521740242a153d2edb1cdc56fc923dcb9b0",
+    "src/Shared/ShopSchema/0092_TranscriptTimingAndSourceRetention.sql": "a3dfab6862874078f7698c520ebba939c76764b326712ad3d6cc12a003ee459f",
+    "src/Shared/ShopSchema/0093_GardenTermination.sql": "24a739a6685175f92cb2c0cdf35eb8e79875c0b4017f0317b757a232ba9e4d9e",
+    "src/Shared/ShopSchema/0094_MaintenanceRenewalAndFaultResponse.sql": "ea2023112b747cbcb334dca2fb65e8a92a387c7921dd476dfa6b02653c2b09a8",
+    "src/Shared/ShopSchema/0095_RentalPostingRules.sql": "78addcae0131f7eaae60f7889159774b3c6a76d16b9238ea2a0b51b423b84395",
+    "src/Shared/ShopSchema/0096_RepairMockReceipts.sql": "bfc022d3fdcb973073c5a062f42af9f9e436db75e897f0e6c563e314960befd2",
+    "src/Shared/ShopSchema/0097_CleaningMockReceipts.sql": "45908fd14a3924a851c2f04e3e348c4763b08a20a557c17b3dbe513c20d8803f",
+    "src/Shared/ShopSchema/0098_FilterInstallationMockReceipts.sql": "096adac9ae7e44f3de89a622dbb47ed449f8ac9d49310e4daa80f7a18e93def0",
+    "src/Shared/ShopSchema/0099_TradeReminderRefundProgress.sql": "8581636ab56808e77612846abc0a5ca1417dffe8ca77b55bb87ab251afa14f6c",
+    "src/Shared/ShopSchema/0100_PickupReschedule.sql": "3d1c6d74e1441a6cdd327e06648daf0e37e1f72aa979bbfb4e67c2d65c518137",
+    "src/Shared/ShopSchema/0101_OnlineConsumptionProvenance.sql": "c0b26e743e82cdb5c7d464b2d6a5ad534c21fc97f5e8ca5514967b432c7a87dc",
+    "src/PlatformAdmin.API/AiGuidance.Schema.sql": "84e39e82e169922aad4c8f6155a1822c1cd9424feef8f997045baf1d2bd3ff22",
+    "src/PlatformAdmin.API/Chat.Schema.sql": "0a7e554adf24e5d7744040385a9195aa7c50cb95446a72fe3313fe7b3d8db34f",
+    "src/PlatformAdmin.API/CommunityCaptains.Schema.sql": "234b816ff10a644ce2450c1ca5d1e583b0bd587da2ecc22ab9aa59be750a89c5",
+    "src/PlatformAdmin.API/FinancialServices.Schema.sql": "a8ab132efc06f60569585b51dcaf56428d69f48ffaa0e7fab8b21213c00c78e0",
+    "src/PlatformAdmin.API/HostedCommerce.Schema.sql": "b1309ab247220fbecfb1e21c32699314ce37a68f7f03bfaf778b0dae6050defe",
+    "src/PlatformAdmin.API/ListingLibrary.Schema.sql": "db9ce4b3c521c5ec06f85a1385362df97f03877117a1a1b862ec602582263c76",
+    "src/PlatformAdmin.API/LocalListings.Schema.sql": "1ca5770b0ad0b39133b977110fa1fce90ec46e31695ffb652684206f86618477",
+    "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql": "6ca92f81bb26bfa049bc22b6a12ec9c2225a11bd3a0c26a9fe490281dac9d691",
+    "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql": "2090a828eca8538687c0e4fab02fa48b74ec2939119291183b7e39a4118dfb60",
+    "src/PlatformAdmin.API/QuotaSchema.sql": "471b34a54d6f6c6580964797fd1de83f3908ea2a372c846e236bb8db860b2817",
+    "src/PlatformAdmin.API/Schema.sql": "02918cf0f6929eaf2dfdb2065f4a516f64ba453eafd56a3ad4d33aa5aa215ee6",
+    "src/PlatformAdmin.API/ShopBusinessHours.Schema.sql": "ef80efc1b4a887c5051cc286be58d45b8ecc2af505046bae569a3abbba93c754",
+    "src/PlatformAdmin.API/ShopDesign.Schema.sql": "dfb6ce6215ea04b1ec7fb43e3bbf66cb2f941e55248ded05efae079983886f19",
+    "src/PlatformAdmin.API/ShopMapPromotion.Schema.sql": "8e51bd6f296af1a4a65e416b61f81cfef9a61f43f215d2a5ad218376aefe9abd"
+  },
+  "functions": [
+    {
+      "name": "dbo.chat_message_changed",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/Chat.Schema.sql",
+          "line": 114
+        }
+      ]
+    },
+    {
+      "name": "dbo.guard_published_platform_pnl",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/Schema.sql",
+          "line": 587
+        }
+      ]
+    },
+    {
+      "name": "dbo.guard_published_platform_pnl_line",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/Schema.sql",
+          "line": 610
+        }
+      ]
+    },
+    {
+      "name": "dbo.inventory_consume",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/InventoryPostingTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0002_Inventory.sql",
+          "line": 312
+        }
+      ]
+    },
+    {
+      "name": "dbo.inventory_expire",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/InventoryPostingTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0002_Inventory.sql",
+          "line": 389
+        }
+      ]
+    },
+    {
+      "name": "dbo.inventory_outflow_amount",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/InventoryPostingTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0002_Inventory.sql",
+          "line": 128
+        }
+      ]
+    },
+    {
+      "name": "dbo.inventory_pos_sale",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopPosTests.cs",
+        "tests/Shop.FunctionalTests/ShopPosConcurrencyTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0029_RealTimeStock.sql",
+          "line": 74
+        }
+      ]
+    },
+    {
+      "name": "dbo.inventory_post",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/InventoryPostingTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0002_Inventory.sql",
+          "line": 136
+        },
+        {
+          "file": "src/Shared/ShopSchema/0007_PurchaseReturns.sql",
+          "line": 33
+        },
+        {
+          "file": "src/Shared/ShopSchema/0008_StocktakeTransfer.sql",
+          "line": 51
+        }
+      ]
+    },
+    {
+      "name": "dbo.inventory_release",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/InventoryPostingTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0002_Inventory.sql",
+          "line": 274
+        }
+      ]
+    },
+    {
+      "name": "dbo.inventory_reserve",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/InventoryPostingTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0002_Inventory.sql",
+          "line": 220
+        },
+        {
+          "file": "src/Shared/ShopSchema/0029_RealTimeStock.sql",
+          "line": 21
+        }
+      ]
+    },
+    {
+      "name": "dbo.member_point_available",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopPointLotTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0030_MemberPointLots.sql",
+          "line": 76
+        }
+      ]
+    },
+    {
+      "name": "dbo.member_point_expire",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopPointLotTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0030_MemberPointLots.sql",
+          "line": 17
+        }
+      ]
+    },
+    {
+      "name": "dbo.member_point_post",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopPointLotTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0030_MemberPointLots.sql",
+          "line": 36
+        }
+      ]
+    },
+    {
+      "name": "dbo.pos_protect_close_snapshot",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopPosShiftCloseTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0027_PosShiftClose.sql",
+          "line": 17
+        }
+      ]
+    },
+    {
+      "name": "dbo.reject_fund_transaction_mutation",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopFundsTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0009_Funds.sql",
+          "line": 44
+        }
+      ]
+    },
+    {
+      "name": "dbo.reject_payment_allocation_mutation",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopOpenItemTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0015_OpenItems.sql",
+          "line": 75
+        }
+      ]
+    },
+    {
+      "name": "dbo.require_platform_member_link",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopClaimedCouponTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0041_PlatformMembershipPrerequisite.sql",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "name": "dbo.shop_coupon_guard_issuance",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0033_CouponIssuanceControl.sql",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "name": "dbo.shop_gross_profit_events",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopGrossProfitTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0012_GrossProfit.sql",
+          "line": 6
+        },
+        {
+          "file": "src/Shared/ShopSchema/0049_WholesaleRefunds.sql",
+          "line": 24
+        }
+      ]
+    },
+    {
+      "name": "dbo.shop_task_event",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0032_TaskCoupons.sql",
+          "line": 39
+        },
+        {
+          "file": "src/Shared/ShopSchema/0033_CouponIssuanceControl.sql",
+          "line": 13
+        }
+      ]
+    },
+    {
+      "name": "dbo.shop_task_payment",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0032_TaskCoupons.sql",
+          "line": 94
+        }
+      ]
+    },
+    {
+      "name": "dbo.shop_task_period",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0032_TaskCoupons.sql",
+          "line": 32
+        }
+      ]
+    },
+    {
+      "name": "dbo.sync_product_stock",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0002_Inventory.sql",
+          "line": 118
+        }
+      ]
+    },
+    {
+      "name": "dbo.voucher_check_balance",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopVoucherTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0014_Vouchers.sql",
+          "line": 86
+        }
+      ]
+    },
+    {
+      "name": "dbo.voucher_guard",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopVoucherTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0014_Vouchers.sql",
+          "line": 44
+        }
+      ]
+    },
+    {
+      "name": "platform_finance.backfill_groupbuy_fee_center",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 22
+        }
+      ]
+    },
+    {
+      "name": "platform_finance.capture_groupbuy_fee_center",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "name": "platform_finance.guard_gl_source_period",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 330
+        }
+      ]
+    },
+    {
+      "name": "platform_finance.post_groupbuy_fees",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",
+          "line": 176
+        }
+      ]
+    },
+    {
+      "name": "platform_finance.prevent_fee_voucher_change",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",
+          "line": 121
+        }
+      ]
+    },
+    {
+      "name": "platform_finance.prevent_posted_gl_change",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 212
+        }
+      ]
+    }
+  ],
+  "triggers": [
+    {
+      "name": "MemberPointAccount_PlatformPrerequisite",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopPointLotTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0041_PlatformMembershipPrerequisite.sql",
+          "line": 11,
+          "table": "dbo.MemberPointAccount"
+        }
+      ]
+    },
+    {
+      "name": "PaymentAllocationImmutable",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopOpenItemTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0015_OpenItems.sql",
+          "line": 79,
+          "table": "dbo.PaymentAllocation"
+        }
+      ]
+    },
+    {
+      "name": "PaymentAllocationReversalImmutable",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopOpenItemTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0015_OpenItems.sql",
+          "line": 94,
+          "table": "dbo.PaymentAllocationReversal"
+        }
+      ]
+    },
+    {
+      "name": "TR_FundTransaction_AppendOnly",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopFundsTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0009_Funds.sql",
+          "line": 51,
+          "table": "dbo.FundTransaction"
+        }
+      ]
+    },
+    {
+      "name": "TR_PosDayCloseSnapshot_Immutable",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopPosShiftCloseTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0027_PosShiftClose.sql",
+          "line": 25,
+          "table": "dbo.PosDayCloseSnapshot"
+        }
+      ]
+    },
+    {
+      "name": "TR_PosShiftCloseSnapshot_Immutable",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopPosShiftCloseTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0027_PosShiftClose.sql",
+          "line": 23,
+          "table": "dbo.PosShiftCloseSnapshot"
+        }
+      ]
+    },
+    {
+      "name": "TR_ShopCouponGuardIssuance",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0033_CouponIssuanceControl.sql",
+          "line": 10,
+          "table": "dbo.ShopCouponClaimRule"
+        }
+      ]
+    },
+    {
+      "name": "VoucherEntryImmutable",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopVoucherTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0014_Vouchers.sql",
+          "line": 83,
+          "table": "dbo.VoucherEntry"
+        }
+      ]
+    },
+    {
+      "name": "VoucherImmutable",
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopVoucherTests.cs"
+      ],
+      "definitions": [
+        {
+          "file": "src/Shared/ShopSchema/0014_Vouchers.sql",
+          "line": 81,
+          "table": "dbo.Voucher"
+        }
+      ]
+    },
+    {
+      "name": "capture_groupbuy_fee_center",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 49,
+          "table": "platform_finance.fee_voucher"
+        }
+      ]
+    },
+    {
+      "name": "chat_message_changed",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/Chat.Schema.sql",
+          "line": 121,
+          "table": "dbo.PlatformPrivateMessage"
+        }
+      ]
+    },
+    {
+      "name": "gl_close_voucher_immutable",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 194,
+          "table": "platform_finance.gl_close_voucher"
+        }
+      ]
+    },
+    {
+      "name": "gl_period_archive_immutable",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 188,
+          "table": "platform_finance.gl_period_archive"
+        }
+      ]
+    },
+    {
+      "name": "gl_period_event_immutable",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 191,
+          "table": "platform_finance.gl_period_event"
+        }
+      ]
+    },
+    {
+      "name": "gl_source_period_guard",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 353,
+          "table": "platform_finance.gl_voucher"
+        },
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 356,
+          "table": "platform_finance.fee_voucher"
+        },
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 359,
+          "table": "platform_finance.operating_expense"
+        },
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 362,
+          "table": "platform_finance.bill_reversal"
+        },
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 365,
+          "table": "platform_finance.legacy_receipt_allocation"
+        }
+      ]
+    },
+    {
+      "name": "groupbuy_fee_center_immutable",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 53,
+          "table": "platform_finance.groupbuy_fee_center"
+        }
+      ]
+    },
+    {
+      "name": "guard_published_platform_pnl",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/Schema.sql",
+          "line": 607,
+          "table": "dbo.platform_pnl_monthly"
+        }
+      ]
+    },
+    {
+      "name": "guard_published_platform_pnl_line",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/Schema.sql",
+          "line": 628,
+          "table": "dbo.platform_pnl_line"
+        }
+      ]
+    },
+    {
+      "name": "investor_package_release_immutable",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 186,
+          "table": "platform_finance.investor_package_release"
+        }
+      ]
+    },
+    {
+      "name": "operating_expense_immutable",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 72,
+          "table": "platform_finance.operating_expense"
+        }
+      ]
+    },
+    {
+      "name": "platform_bank_change_immutable",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",
+          "line": 135,
+          "table": "platform_finance.bank_account_change"
+        }
+      ]
+    },
+    {
+      "name": "platform_bill_reversal_immutable",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",
+          "line": 129,
+          "table": "platform_finance.bill_reversal"
+        }
+      ]
+    },
+    {
+      "name": "platform_fee_voucher_immutable",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",
+          "line": 126,
+          "table": "platform_finance.fee_voucher"
+        }
+      ]
+    },
+    {
+      "name": "platform_gl_voucher_immutable",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
+          "line": 222,
+          "table": "platform_finance.gl_voucher"
+        }
+      ]
+    },
+    {
+      "name": "platform_legacy_allocation_immutable",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",
+          "line": 132,
+          "table": "platform_finance.legacy_receipt_allocation"
+        }
+      ]
+    },
+    {
+      "name": "platform_opening_immutable",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",
+          "line": 258,
+          "table": "platform_finance.opening_record"
+        }
+      ]
+    },
+    {
+      "name": "platform_reconciliation_export_immutable",
+      "coverage": "pending",
+      "tests": [],
+      "definitions": [
+        {
+          "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",
+          "line": 138,
+          "table": "platform_finance.reconciliation_export"
+        }
+      ]
+    }
+  ]
+}

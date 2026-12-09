@@ -47,6 +47,8 @@ jobs:
       # 任何宿主重新复制 Shop.API 源码都会在这里失败。
       - name: Check project boundaries
         run: pwsh -NoProfile -File scripts/check-project-boundaries.ps1
+      - name: Check database object contracts
+        run: pwsh -NoProfile -File scripts/check-database-objects.ps1
       - name: Setup .NET (global.json)
         uses: actions/setup-dotnet@v3
       # 服务端全量构建（WK-20261208-10）：Server.slnf 覆盖全部服务端工程与测试工程，
