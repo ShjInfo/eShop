@@ -2,7 +2,7 @@ name: eshop-release-staging
 
 x-app: &app
   restart: unless-stopped
-  pull_policy: never
+  pull_policy: ${PULL_POLICY:-never}
 
 services:
   ingress:
@@ -16,10 +16,10 @@ services:
 
   web:
     <<: *app
-    image: eshop-rel-webapp:20261207
+    image: ${IMAGE_PREFIX:-eshop-rel}-webapp:${IMAGE_TAG:-20261207}
     command: [dotnet, WebApp.dll]
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: 'true'
       IdentityUrl: https://${PREPROD_IP:?}:8444/identity
@@ -75,10 +75,10 @@ services:
 
   identity:
     <<: *app
-    image: eshop-rel-identity.api:20261207
+    image: ${IMAGE_PREFIX:-eshop-rel}-identity.api:${IMAGE_TAG:-20261207}
     command: [dotnet, Identity.API.dll]
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
       DevelopmentAuthentication__Enabled: 'false'
       ConnectionStrings__identitydb: Host=web;Database=identitydb;Username=wk19;Password=${DB_PASSWORD:?}
@@ -94,10 +94,10 @@ services:
 
   platform:
     <<: *app
-    image: eshop-rel-platformadmin.api:20261207
+    image: ${IMAGE_PREFIX:-eshop-rel}-platformadmin.api:${IMAGE_TAG:-20261207}
     command: [dotnet, PlatformAdmin.API.dll]
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
       DevelopmentAuthentication__Enabled: 'false'
       ConnectionStrings__platformdb: Host=web;Database=platformdb;Username=wk19;Password=${DB_PASSWORD:?}
@@ -128,13 +128,13 @@ services:
 
   catalog:
     <<: *app
-    image: eshop-rel-catalog.api:20261207
+    image: ${IMAGE_PREFIX:-eshop-rel}-catalog.api:${IMAGE_TAG:-20261207}
     command: [dotnet, Catalog.API.dll]
     networks:
       default:
         aliases: [catalog-api]
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__catalogdb: Host=web;Database=catalogdb;Username=wk19;Password=${DB_PASSWORD:?}
       ConnectionStrings__eventbus: amqp://wk19:${BUS_PASSWORD:?}@eventbus:5672/
@@ -145,10 +145,10 @@ services:
 
   shop-api:
     <<: *app
-    image: eshop-rel-shop.api:20261207
+    image: ${IMAGE_PREFIX:-eshop-rel}-shop.api:${IMAGE_TAG:-20261207}
     command: [dotnet, Shop.API.dll]
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__shopdb: Host=web;Database=wk19_shop_0000000001;Username=wk19;Password=${DB_PASSWORD:?}
       Identity__Url: http://identity:8080
@@ -164,12 +164,12 @@ services:
 
   basket-api:
     <<: *app
-    image: eshop-rel-basket.api:20261207
+    image: ${IMAGE_PREFIX:-eshop-rel}-basket.api:${IMAGE_TAG:-20261207}
     command: [dotnet, Basket.API.dll]
     ports:
       - "${PREPROD_IP:?}:5222:8080"
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__redis: redis:6379
       ConnectionStrings__eventbus: amqp://wk19:${BUS_PASSWORD:?}@eventbus:5672/
@@ -184,10 +184,10 @@ services:
 
   ordering-api:
     <<: *app
-    image: eshop-rel-ordering.api:20261207
+    image: ${IMAGE_PREFIX:-eshop-rel}-ordering.api:${IMAGE_TAG:-20261207}
     command: [dotnet, Ordering.API.dll]
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__orderingdb: Host=web;Database=orderingdb;Username=wk19;Password=${DB_PASSWORD:?}
       ConnectionStrings__eventbus: amqp://wk19:${BUS_PASSWORD:?}@eventbus:5672/
@@ -205,10 +205,10 @@ services:
 
   gateway:
     <<: *app
-    image: eshop-rel-platformgateway:20261207
+    image: ${IMAGE_PREFIX:-eshop-rel}-platformgateway:${IMAGE_TAG:-20261207}
     command: [dotnet, PlatformGateway.dll]
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       Urls: http://+:8080
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: 'true'
       AllowedHosts: ${PREPROD_IP:?};localhost;127.0.0.1
@@ -219,11 +219,11 @@ services:
 
   mockpay:
     <<: *app
-    image: eshop-wk19-mockpay:rc-android
+    image: ${MOCKPAY_IMAGE:-eshop-wk19-mockpay:rc-android}
     command: [dotnet, MockPay.dll]
     network_mode: service:platform
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       MockPay__BaseUrl: http://localhost:5681
       MockPay__CallbackOrigin: http://127.0.0.1:8080
       MockPay__BindAddress: 0.0.0.0

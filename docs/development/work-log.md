@@ -2419,3 +2419,12 @@
 - 边界脚本扩展：检查 Core 不引宿主、三宿主必须引用 Core 且不复制 Shop 源码、Shop.API 只编译两个自身文件；已接入 `.github/workflows/pr-validation.yml`。
 - 计数：`Compile Include` **2**（仅 Shop.API `Program.cs`/`GlobalUsings.cs`）；Shop.Core 与全部宿主/客户端/Server.slnf 0 错误；边界 PASS。
 - 状态：P2 第 1 项（三类库 + Shop.Core + 停止 Compile Include + 四部署单元）完成。P2 后续（生产迁出开发机、Production、PITR/OTel/SLO、35 类走单、数据层治理）未开始。
+
+### WK-20261209-04 生产候选镜像与 stage 镜像通道（2026-12-09 11:05–11:35）
+
+- 新增 `deploy/build-images.sh`：从 publish 目录构建 8 个生产候选镜像（webapp/identity.api/platformadmin.api/catalog.api/shop.api/basket.api/ordering.api/platformgateway）和 1 个 stage-only mockpay；支持 `--push`/`--dry-run`，输出 `release-images.env` 与逐镜像 digest 的 `release-images.tsv`。
+- `.github/workflows/release-artifact.yml` 增加手动 `images` job：下载同一 run 的 publish 包、登录私有 Registry、推送镜像并上传 digest 清单；PR/main 不触发，避免未配置 Registry 时误失败。
+- `deploy/staging-release/compose.yml` 参数化 `IMAGE_PREFIX`/`IMAGE_TAG`/`MOCKPAY_IMAGE`/`ASPNETCORE_ENVIRONMENT`/`PULL_POLICY`；默认仍指向旧 `eshop-rel-*:20261207`，不改变现有 stage 行为。
+- 新增 [image-registry.md](image-registry.md)、`images.env.example`，Stage README 补生产候选镜像启动方式。
+- 验证：bash 语法检查通过；`--dry-run` 生成 9 条镜像清单；`docker compose config` 在 `IMAGE_PREFIX=registry.example.com/eshop-prod`、`IMAGE_TAG=prod-20261209-01`、`ASPNETCORE_ENVIRONMENT=Production` 下解析出 8 个生产镜像与 1 个 stage mockpay。
+- 未完成：Registry 地址/robot 凭据未提供，镜像尚未实际 push；未部署 8444；未跑 stage e2e。

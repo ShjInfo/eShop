@@ -3,8 +3,8 @@ name: eShop Release Artifact
 # CI 产物 digest（WK-20261208-13，评审稿 P0-4/P1-2/P2-1）：
 # 每个 PR 与 main 推送构建一次不可变 publish 产物，登记逐文件 SHA256 与包哈希。
 # 产物按 commit 标识（包名内嵌完整 commit），预发布/生产晋级同一产物，禁止部署时重建。
-# Windows 单机生产走「publish 目录＋切换」路线（评审问题 5 已定口径），因此这里产出
-# publish tar.gz＋digest 清单而非容器镜像；镜像 digest 由预发布 VM 侧 sync-release.py 既有机制核验。
+# 默认产出 publish tar.gz＋digest 清单；workflow_dispatch 的 images job
+# 可用同一 publish 包构建生产候选镜像并推送私有 Registry（WK-20261209-04）。
 on:
   pull_request:
     paths-ignore:
@@ -109,5 +109,54 @@ jobs:
           path: |
             eshop-server-*.tar.gz
             eshop-server-*.tar.gz.sha256
+          retention-days: 30
+          if-no-files-found: error
+
+  images:
+    # 手动触发才推送镜像：REGISTRY/REGISTRY_USERNAME/REGISTRY_PASSWORD 由仓库 secrets 提供。
+    # PR 与 main 推送只产出 publish 包，不因 Registry 未配置而失败。
+    needs: publish
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download publish artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: eshop-server-publish
+          path: artifact
+      - name: Extract publish tree
+        run: |
+          set -e
+          mkdir -p publish
+          tar -xzf artifact/eshop-server-*.tar.gz -C publish
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Login to private registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ secrets.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+      - name: Build and push production-candidate images
+        env:
+          REGISTRY: ${{ secrets.REGISTRY }}
+          REGISTRY_NAMESPACE: ${{ secrets.REGISTRY_NAMESPACE }}
+        run: |
+          set -e
+          registry="$REGISTRY"
+          if [ -n "${REGISTRY_NAMESPACE:-}" ]; then registry="$registry/$REGISTRY_NAMESPACE"; fi
+          release="prod-$(date -u +%Y%m%d)-${GITHUB_RUN_NUMBER}"
+          bash deploy/build-images.sh publish "$release" "$registry" --push
+          echo "RELEASE=$release" >> "$GITHUB_ENV"
+      - name: Upload image digest manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: eshop-images-prod
+          path: |
+            release-images.env
+            release-images.tsv
           retention-days: 30
           if-no-files-found: error

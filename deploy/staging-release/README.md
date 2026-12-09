@@ -27,6 +27,32 @@ eshop-rel-ordering.api:20261207
 
 MockPay 仍使用测试工具镜像 `eshop-wk19-mockpay:rc-android`，因为它带有测试专用的 bind/non-loopback 开关；它不是生产可发布组件。
 
+### 生产候选镜像（私有 Registry）
+
+生产镜像构建、推送和 stage 参数见 [image-registry.md](../../docs/development/image-registry.md)。
+
+```bash
+docker compose \
+  --env-file .env \
+  --env-file release-images.env \
+  pull
+docker compose \
+  --env-file .env \
+  --env-file release-images.env \
+  up -d --wait --wait-timeout 240
+```
+
+`release-images.env` 由 `deploy/build-images.sh` 生成，包含：
+
+```text
+IMAGE_PREFIX / IMAGE_TAG
+MOCKPAY_IMAGE
+ASPNETCORE_ENVIRONMENT=Production
+PULL_POLICY=missing
+```
+
+模板见 `images.env.example`；不要提交 Registry 凭据。
+
 ## 启动
 
 ```bash
