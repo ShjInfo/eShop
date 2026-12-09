@@ -2370,3 +2370,11 @@
 - 结果：失败，未保留改动。`ShopHost.Runtime` 自身定义了 `ShopCatalogRepository`，与 Shop.API 程序集中的同名类型冲突（CS0436），且本地版本缺少 `CreateItemAsync/UpdateItemAsync` 等成员；说明不能直接引用整个 Shop.API。
 - 结论：必须先抽 `Shop.Core`，把共享实现类型与宿主特化类型分离，再让四个宿主引用 Core；在 Core 建立前，207 个 Compile Include 不能安全删除。
 - 已回退 ShopHost.csproj、Directory.Build.targets、Shop.API.csproj；工作区干净。
+
+### WK-20261209-02 ShopHost/ShopAdmin 项目引用试点（2026-12-09 08:20）
+
+- 删除 ShopHost 本地 `ShopCatalogRepository` 重复副本后，ShopHost 以 `ProjectReference Shop.API` + `extern alias` 可单独编译；ShopAdmin 以项目引用 + `NoWarn CS0436` 也可单独编译，两者共 126 个 Compile Include 可移除。
+- 但 `PlatformAdmin.UnitTests` 同时引用 PlatformAdmin（仍源码链接 Shop.API）和 Shop.API 程序集，`IShopOpeningBridgeAudit`/`IShopVoucherCorrectionControl` 等出现 CS0433 二义性；说明**不能按宿主逐个切**，必须先让 PlatformAdmin 也脱离源码链接，或先抽 Shop.Core。
+- 试过 PlatformAdmin 项目引用，出现 97 个 `ShopCatalogRepository` partial 方法解析错误；继续切需要同时解决 partial/资源/测试引用，不是本轮可安全完成。
+- 已全部回退 ShopHost/ShopAdmin/Shop.API/Directory.Build.targets 试点改动；`eShop.Server.slnf` Release 0 错误，Shared .cs 保持 0，Compile Include 保持 207。
+- 结论：Shop.Core 抽取前，207 个链接不能逐宿主删除；下一步应先建 Shop.Core 并让 PlatformAdmin/ShopAdmin/ShopHost 同时切到 Core，再处理测试程序集引用。
