@@ -72,6 +72,16 @@ jobs:
             printf '  %s\n' "${missing[@]}" >&2
             exit 1
           fi
+      - name: Check Stage reachability
+        run: |
+          set -e
+          base="${ESHOP_E2E_BASE_URL%/}"
+          code=$(curl -ksS -o /dev/null -w '%{http_code}' --max-time 15 "$base/gateway/health" || true)
+          echo "Stage health HTTP: ${code:-000} ($base/gateway/health)"
+          if [ "$code" != "200" ]; then
+            echo "Stage is not reachable from this runner. GitHub-hosted runners cannot reach private 172.25.66.160; use a self-hosted runner on the stage network or a dedicated public test endpoint." >&2
+            exit 1
+          fi
       - name: Install dependencies
         run: npm ci
       - name: Install Playwright Chromium
