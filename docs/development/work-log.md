@@ -2442,3 +2442,10 @@
 - 最新 run `48242482276` 仍在 `images` 的构建推送步骤失败；GHCR 只有 3 个包，第 4 个包创建失败。
 - workflow 增加 `Verify GHCR credentials`：不输出 Token，只输出 `GHCR_TOKEN is EMPTY` 或 PAT 所属 GitHub 登录名；用于区分“secret 未注入”与“PAT 权限/归属错误”。
 - Shell 脚本经 bash `-n` 校验；YAML 解析通过。
+
+### WK-20261209-04 GHCR 镜像推送成功（2026-12-09 14:55）
+
+- run `48246311223`（run_number 6）`publish` 与 `images` 均成功；head `be375b9d`。
+- 产物：`eshop-images-prod`（release-images.env + release-images.tsv），release 标签按脚本为 `prod-20261209-6`，以 artifact 为准。
+- 9 个镜像已推送：8 个 `eshop-prod-*` + `eshop-stage-mockpay`；包为私有，stage VM 需 read:packages token。
+- 下一步：下载 artifact，备份 stage 库，按 `release-images.env` 在 stage VM pull/up，跑三条 e2e；生产未动。
