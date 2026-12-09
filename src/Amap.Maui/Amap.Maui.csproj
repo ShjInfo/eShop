@@ -40,4 +40,7 @@
     <Delete Files="$(_AarOutputPath)" />
   </Target>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Presentation\Presentation.csproj" />
+  </ItemGroup>
 </Project>

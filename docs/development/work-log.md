@@ -2410,3 +2410,12 @@
   - 2 个是 Shop.API 自身定义（`Program.cs`、`GlobalUsings.cs`）；
   - 2 个是 Amap.Maui 的 MAUI 平台文件（`AmapExternalMapLauncher`、`MapPrimitives`），因 Amap.Maui 仅 net10.0-android，暂保留源码共享。
 - 验证：Shop.Core、Shop.API、PlatformAdmin、ShopAdmin、ShopHost、ShopHost.Agent、WebApp、ClientApp（全目标）0 错误；`eShop.Server.slnf` Release 0 错误；边界脚本 PASS（4 个链接）。
+
+### WK-20261209-02 收口（2026-12-09 10:20–10:40）
+
+- Amap 收口：`MapPrimitives` 迁入 Presentation，Amap.Maui 引用 Presentation；`AmapExternalMapLauncher` 迁入 ClientApp；最后两个平台源码链接消失。
+- Help/期初指引、ShopHost 契约、DatabaseBootstrap、街图/坐标、Native 验收均已归位（见上一节）。
+- 四部署单元显式化：Shop.API / PlatformAdmin.API / ShopAdmin.API / ShopHost.Runtime，统一依赖 Shop.Core；文档见 `docs/development/project-structure.md`。
+- 边界脚本扩展：检查 Core 不引宿主、三宿主必须引用 Core 且不复制 Shop 源码、Shop.API 只编译两个自身文件；已接入 `.github/workflows/pr-validation.yml`。
+- 计数：`Compile Include` **2**（仅 Shop.API `Program.cs`/`GlobalUsings.cs`）；Shop.Core 与全部宿主/客户端/Server.slnf 0 错误；边界 PASS。
+- 状态：P2 第 1 项（三类库 + Shop.Core + 停止 Compile Include + 四部署单元）完成。P2 后续（生产迁出开发机、Production、PITR/OTel/SLO、35 类走单、数据层治理）未开始。

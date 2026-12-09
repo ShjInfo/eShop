@@ -536,8 +536,6 @@
   <ItemGroup Condition="$(TargetFramework.Contains('-windows'))">
     
     
-    <Compile Include="..\Amap.Maui\Services\AmapExternalMapLauncher.cs" Link="Services\Maps\AmapExternalMapLauncher.cs" />
-    <Compile Include="..\Amap.Maui\Controls\MapPrimitives.cs" Link="Services\Maps\MapPrimitives.cs" />
   </ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup></ItemGroup>

@@ -43,6 +43,10 @@ jobs:
       ESHOP_ENABLE_DEV_ENDPOINTS: 'true'
     steps:
       - uses: actions/checkout@v4
+      # P2 结构护栏：Contracts/Presentation/Server/Shop.Core 与四个 Shop 宿主的引用方向；
+      # 任何宿主重新复制 Shop.API 源码都会在这里失败。
+      - name: Check project boundaries
+        run: pwsh -NoProfile -File scripts/check-project-boundaries.ps1
       - name: Setup .NET (global.json)
         uses: actions/setup-dotnet@v3
       # 服务端全量构建（WK-20261208-10）：Server.slnf 覆盖全部服务端工程与测试工程，
