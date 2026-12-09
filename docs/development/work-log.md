@@ -2363,3 +2363,10 @@
 - 计数：`src/Shared` 从 3 降到 **0 个 .cs**（仅保留 `ShopSchema/` SQL 资源目录）；`Compile Include` 从 217 降到 **207**。
 - 验证：Contracts、Presentation、Server 0 错误；ClientApp（全目标）、PlatformAdmin、WebApp 0 错误；`eShop.Server.slnf` Release 0 错误；边界脚本 PASS。
 - 剩余：207 个 `Compile Include` 主要是 `Directory.Build.targets` 对 Shop.API 实现的宿主注入；`Shop.Core`/四个部署单元未拆；边界脚本未接 CI。
+
+### WK-20261209-02 Shop.API 注入试点（2026-12-09 08:10）
+
+- 目标：以 `ShopHost.Runtime` 为试点，改用 `ProjectReference Shop.API`，移除 62 个 `Compile Include`。
+- 结果：失败，未保留改动。`ShopHost.Runtime` 自身定义了 `ShopCatalogRepository`，与 Shop.API 程序集中的同名类型冲突（CS0436），且本地版本缺少 `CreateItemAsync/UpdateItemAsync` 等成员；说明不能直接引用整个 Shop.API。
+- 结论：必须先抽 `Shop.Core`，把共享实现类型与宿主特化类型分离，再让四个宿主引用 Core；在 Core 建立前，207 个 Compile Include 不能安全删除。
+- 已回退 ShopHost.csproj、Directory.Build.targets、Shop.API.csproj；工作区干净。
