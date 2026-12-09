@@ -78,7 +78,34 @@ GHCR_NAMESPACE = 你的 GitHub 用户名或组织名（例如 example）
 
 不要默认使用 `github.repository_owner`：当前 `origin` 指向上游 `dotnet/eShop`，默认值会把镜像推到 `dotnet` 命名空间。workflow 在变量为空时直接失败。
 
-若仓库/组织策略禁止 `GITHUB_TOKEN` 写包，需要在 GitHub 仓库设置中允许 Actions 写 packages，或改用 fine-grained PAT。
+### 包写入被拒绝时
+
+如果日志出现：
+
+```text
+Mounted from shjinfo/eshop-prod-webapp
+error from registry: denied
+```
+
+说明构建成功，但 GHCR 拒绝写入。优先检查：
+
+1. 仓库 `Settings → Actions → General → Workflow permissions` 设为 **Read and write permissions**；
+2. 打开包设置：
+
+   ```text
+   https://github.com/users/ShjInfo/packages/container/eshop-prod-webapp/settings
+   ```
+
+   `Manage Actions access` 中把 `ShjInfo/eShop` 加为 **Write**；
+3. 对全部 9 个包重复，或删除失败产生的包后重跑。
+
+如果组织策略仍禁止 `GITHUB_TOKEN` 写包，可在仓库 Secrets 增加：
+
+```text
+GHCR_TOKEN = 经典 PAT，至少 write:packages + read:packages
+```
+
+workflow 会优先使用 `GHCR_TOKEN`，没有时回退 `GITHUB_TOKEN`。PAT 只用于 CI 推送，不要提交到仓库。
 
 ## 4. 本地/VM 构建
 

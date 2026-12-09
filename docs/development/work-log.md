@@ -2429,3 +2429,10 @@
 - 验证：bash 语法检查通过；`--dry-run` 生成 9 条镜像清单；`docker compose config` 在 `IMAGE_PREFIX=ghcr.io/example/eshop-prod`、`IMAGE_TAG=prod-20261209-01`、`ASPNETCORE_ENVIRONMENT=Production` 下解析出 8 个生产镜像与 1 个 stage mockpay。
 - 未完成：GHCR package 权限/owner 未确认，镜像尚未实际 push；未部署 8444；未跑 stage e2e。
 - 提交：`5d172520`；GHCR 切换 `ccfc4c69`；fork 默认分支注册 workflow `0b0f4ac3`（仅 workflow 文件，不含功能分支代码）。
+
+### WK-20261209-04 GHCR 推送失败定位（2026-12-09 13:05）
+
+- run `48231596930`：`publish` 成功，`images` 在 `Build and push production-candidate images` 失败。
+- 日志显示 `Mounted from shjinfo/eshop-prod-webapp` 后 `Pushed ... denied`，构建已完成，失败为 GHCR 包写入权限，不是 Dockerfile/代码。
+- 处理：workflow 登录改为 `secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN`，优先使用可选 PAT；文档补充包级 `Manage Actions access` 与仓库 Workflow permissions 检查。
+- 待办：给 9 个 GHCR 包授予 `ShjInfo/eShop` Write，或配置 `GHCR_TOKEN`，然后 Re-run failed jobs。
