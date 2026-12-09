@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
 
-eShop.Shop.API.ShopSchemaMigrator.ValidateResources(typeof(Program).Assembly);
+eShop.Shop.API.ShopSchemaMigrator.ValidateResources(typeof(eShop.Shop.API.ShopSchemaMigrator).Assembly);
 
 var builder = WebApplication.CreateBuilder(args);
 // The local Windows event source can be read-only; keep console, OTLP and database diagnostics.

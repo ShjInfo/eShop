@@ -102,7 +102,6 @@
     
     
     
-    <EmbeddedResource Include="../Shared/ShopSchema/*.sql" Link="Schema/%(Filename)%(Extension)" LogicalName="Shop.Schema.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup>

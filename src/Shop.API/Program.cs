@@ -4,7 +4,7 @@ using eShop.Shop.Backups;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-eShop.Shop.API.ShopSchemaMigrator.ValidateResources(typeof(Program).Assembly);
+eShop.Shop.API.ShopSchemaMigrator.ValidateResources(typeof(eShop.Shop.API.ShopSchemaMigrator).Assembly);
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();

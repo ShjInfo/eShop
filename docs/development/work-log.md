@@ -2449,3 +2449,19 @@
 - 产物：`eshop-images-prod`（release-images.env + release-images.tsv），release 标签按脚本为 `prod-20261209-6`，以 artifact 为准。
 - 9 个镜像已推送：8 个 `eshop-prod-*` + `eshop-stage-mockpay`；包为私有，stage VM 需 read:packages token。
 - 下一步：下载 artifact，备份 stage 库，按 `release-images.env` 在 stage VM pull/up，跑三条 e2e；生产未动。
+
+### WK-20261209-04 Stage 部署与业务 e2e（2026-12-09 15:10–15:35）
+
+- run `48246311223` 的 `images` 成功，release `prod-20261209-6`；stage VM 拉取 9 个镜像并以该标签启动。
+- VM 原 `compose.yml` 仍是旧硬编码版本，已按 stage 实际热修（证书链、Antiforgery Cookie、Postgres 独立网络）只做镜像/环境参数化后同步，未覆盖原有热修。
+- `Production` 下 platform 拒绝 `http://localhost:5681` MockPay，按安全校验无法启动；stage 将 `ASPNETCORE_ENVIRONMENT` 改为 `Staging`，生产仍需真实 HTTPS 网关。该例外已写入 stage README 与 image-registry.md。
+- 首轮 e2e：customer/POS 失败，定位为 stage 测试数据缺失（shop provisioning=3、shop1 无 staff/终端/班次）；补 `databaseprovisioningstatus=2`、pilot01 shopstaff Owner、shop1 POS 终端与班次后重跑。
+- 结果：`3 passed (31.6s)`（customer-order、platform-finance、shop-pos）。
+- 仓库 compose 已同步 stage 实际热修与参数化；未改生产 `prod-2026.12.06`。
+
+### WK-20261209-04 shop-api 资源校验回归（2026-12-09 15:35）
+
+- Stage e2e 通过后发现 `shop-api` 以 exit 139 重启；日志为 `Missing shop migration version 0001 in Shop.API`。
+- 根因：Shop.API 变薄后 SQL 资源已归 Server，但 Program 仍用 `typeof(Program).Assembly` 校验；PlatformAdmin/ShopAdmin/ShopHost 同样保留旧调用与重复 SQL 嵌入。
+- 修复：四个宿主统一改为 `typeof(ShopSchemaMigrator).Assembly`；移除 PlatformAdmin/ShopAdmin/ShopHost/Core 的重复 `Shop.Schema` 嵌入，Server 为唯一资源源。
+- 验证：`eShop.Server.slnf` Release 0 错误。需重新出镜像并在 stage 复验。
