@@ -2507,3 +2507,12 @@
 - 清单覆盖更新：`post_groupbuy_fees`、`capture/backfill_groupbuy_fee_center`、`prevent_fee_voucher_change`、`prevent_posted_gl_change`、`guard_gl_source_period`、`platform_fee_voucher_immutable`、`platform_opening_immutable`、`platform_gl_voucher_immutable`、`gl_source_period_guard`、`capture_groupbuy_fee_center`。
 - 仍 pending：`platform_gl` 的关闭/归档/期间事件不可变触发器、`guard_published_platform_pnl`、`chat_message_changed`，以及其余平台财务触发器。
 - 提交：`ea5a8d4b`。
+
+### WK-20261209-05 GL/费用审计触发器（2026-12-09 17:20）
+
+- 新增平台财务不可变契约：
+  - GL 关账凭证、期间归档、期间事件不可改/不可删；
+  - 费用冲红 `bill_reversal`、银行账户变更、对账导出不可改。
+- 复用平台隔离 PostgreSQL 与事务回滚，不污染共享库；4 项平台契约测试全部通过。
+- 清单覆盖更新：`platform_bill_reversal_immutable`、`platform_bank_change_immutable`、`platform_reconciliation_export_immutable`、`gl_close_voucher_immutable`、`gl_period_archive_immutable`、`gl_period_event_immutable`。
+- 仍 pending：PNL 发布守卫、聊天变更、经营支出/投资人资料包/集采中心/历史到账分配等触发器。

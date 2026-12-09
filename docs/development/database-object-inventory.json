@@ -681,8 +681,10 @@
     },
     {
       "name": "gl_close_voucher_immutable",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
@@ -693,8 +695,10 @@
     },
     {
       "name": "gl_period_archive_immutable",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
@@ -705,8 +709,10 @@
     },
     {
       "name": "gl_period_event_immutable",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
@@ -811,8 +817,10 @@
     },
     {
       "name": "platform_bank_change_immutable",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",
@@ -823,8 +831,10 @@
     },
     {
       "name": "platform_bill_reversal_immutable",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",
@@ -889,8 +899,10 @@
     },
     {
       "name": "platform_reconciliation_export_immutable",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",

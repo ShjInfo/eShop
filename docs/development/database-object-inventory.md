@@ -62,22 +62,22 @@
 | `VoucherImmutable` | 1 | `src/Shared/ShopSchema/0014_Vouchers.sql:81` → `dbo.Voucher` | covered | `tests/Shop.FunctionalTests/ShopVoucherTests.cs` |
 | `capture_groupbuy_fee_center` | 1 | `src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:49` → `platform_finance.fee_voucher` | covered | `tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs` |
 | `chat_message_changed` | 1 | `src/PlatformAdmin.API/Chat.Schema.sql:121` → `dbo.PlatformPrivateMessage` | pending | — |
-| `gl_close_voucher_immutable` | 1 | `src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:194` → `platform_finance.gl_close_voucher` | pending | — |
-| `gl_period_archive_immutable` | 1 | `src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:188` → `platform_finance.gl_period_archive` | pending | — |
-| `gl_period_event_immutable` | 1 | `src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:191` → `platform_finance.gl_period_event` | pending | — |
+| `gl_close_voucher_immutable` | 1 | `src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:194` → `platform_finance.gl_close_voucher` | covered | `tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs` |
+| `gl_period_archive_immutable` | 1 | `src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:188` → `platform_finance.gl_period_archive` | covered | `tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs` |
+| `gl_period_event_immutable` | 1 | `src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:191` → `platform_finance.gl_period_event` | covered | `tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs` |
 | `gl_source_period_guard` | 5 | `src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:353` → `platform_finance.gl_voucher`<br>`src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:356` → `platform_finance.fee_voucher`<br>`src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:359` → `platform_finance.operating_expense`<br>`src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:362` → `platform_finance.bill_reversal`<br>`src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:365` → `platform_finance.legacy_receipt_allocation` | covered | `tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs` |
 | `groupbuy_fee_center_immutable` | 1 | `src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:53` → `platform_finance.groupbuy_fee_center` | pending | — |
 | `guard_published_platform_pnl` | 1 | `src/PlatformAdmin.API/Schema.sql:607` → `dbo.platform_pnl_monthly` | pending | — |
 | `guard_published_platform_pnl_line` | 1 | `src/PlatformAdmin.API/Schema.sql:628` → `dbo.platform_pnl_line` | pending | — |
 | `investor_package_release_immutable` | 1 | `src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:186` → `platform_finance.investor_package_release` | pending | — |
 | `operating_expense_immutable` | 1 | `src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:72` → `platform_finance.operating_expense` | pending | — |
-| `platform_bank_change_immutable` | 1 | `src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql:135` → `platform_finance.bank_account_change` | pending | — |
-| `platform_bill_reversal_immutable` | 1 | `src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql:129` → `platform_finance.bill_reversal` | pending | — |
+| `platform_bank_change_immutable` | 1 | `src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql:135` → `platform_finance.bank_account_change` | covered | `tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs` |
+| `platform_bill_reversal_immutable` | 1 | `src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql:129` → `platform_finance.bill_reversal` | covered | `tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs` |
 | `platform_fee_voucher_immutable` | 1 | `src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql:126` → `platform_finance.fee_voucher` | covered | `tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs` |
 | `platform_gl_voucher_immutable` | 1 | `src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql:222` → `platform_finance.gl_voucher` | covered | `tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs` |
 | `platform_legacy_allocation_immutable` | 1 | `src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql:132` → `platform_finance.legacy_receipt_allocation` | pending | — |
 | `platform_opening_immutable` | 1 | `src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql:258` → `platform_finance.opening_record` | covered | `tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs` |
-| `platform_reconciliation_export_immutable` | 1 | `src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql:138` → `platform_finance.reconciliation_export` | pending | — |
+| `platform_reconciliation_export_immutable` | 1 | `src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql:138` → `platform_finance.reconciliation_export` | covered | `tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs` |
 
 ## 4. 防漂移
 
