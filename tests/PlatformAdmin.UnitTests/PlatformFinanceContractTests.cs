@@ -224,6 +224,121 @@ public sealed partial class ShopApplicationTests
             "platform_fee_voucher_is_immutable");
     }
 
+    [TestMethod]
+    public async Task PlatformOperatingExpenseInvestorGroupbuyAndLegacyAllocationAreImmutable()
+    {
+        var shop = await CreateContractShopAsync();
+        var period = new DateOnly(2099, 11, 1);
+        await using var db = new NpgsqlConnection(ConnectionString);
+        await db.OpenAsync();
+
+        await AssertImmutableAsync(db, async tx =>
+        {
+            var bank = await db.ExecuteScalarAsync<long>("""
+                INSERT INTO platform_finance.bank_account(label,registered_by)
+                VALUES(@label,@actor) RETURNING id
+                """, new { label = "expense-bank-" + Guid.NewGuid().ToString("N"), actor = Guid.NewGuid() }, tx);
+            var expense = await db.ExecuteScalarAsync<long>("""
+                INSERT INTO platform_finance.operating_expense(
+                    headquarters,posting_date,bank_account_id,reference,description,amount,actor)
+                VALUES(true,@period,@bank,@reference,'契约测试',10,@actor) RETURNING id
+                """, new { period, bank, reference = "EXP-" + Guid.NewGuid().ToString("N"), actor = Guid.NewGuid() }, tx);
+            return new { expense };
+        }, "UPDATE platform_finance.operating_expense SET amount=11 WHERE id=@expense",
+            "platform_fee_voucher_is_immutable");
+
+        await AssertImmutableAsync(db, async tx =>
+        {
+            await db.ExecuteAsync("INSERT INTO platform_finance.gl_period(period) VALUES(@period) ON CONFLICT DO NOTHING",
+                new { period }, tx);
+            await db.ExecuteAsync("""
+                INSERT INTO platform_finance.gl_period_archive(period,version,actor,net_profit,voucher_ids,digest,payload)
+                VALUES(@period,1,@actor,0,'{}','digest','payload')
+                ON CONFLICT DO NOTHING
+                """, new { period, actor = Guid.NewGuid() }, tx);
+            await db.ExecuteAsync("""
+                INSERT INTO platform_finance.investor_package_release(period,version,archive_version,actor,payload)
+                VALUES(@period,'v1',1,@actor,'payload')
+                ON CONFLICT DO NOTHING
+                """, new { period, actor = Guid.NewGuid() }, tx);
+            return new { period };
+        }, "UPDATE platform_finance.investor_package_release SET payload='changed' WHERE period=@period AND version='v1'",
+            "platform_fee_voucher_is_immutable");
+
+        await AssertImmutableAsync(db, async tx =>
+        {
+            await db.ExecuteAsync("""
+                INSERT INTO billing.platform_shop_fee_month(month_start,shop_id,tool_billable,tool_reference,tool_recorded_by)
+                VALUES(@period,@shop,false,'contract',@actor) ON CONFLICT DO NOTHING
+                """, new { period, shop, actor = Guid.NewGuid() }, tx);
+            var fee = await db.ExecuteScalarAsync<long>("""
+                INSERT INTO platform_finance.fee_voucher(month_start,shop_id,kind,reference,posting_date,
+                    transaction_fee,actor)
+                VALUES(@period,@shop,'bill',@reference,'2099-11-10',10,@actor) RETURNING id
+                """, new { period, shop, reference = "CENTER-" + Guid.NewGuid().ToString("N"), actor = Guid.NewGuid() }, tx);
+            await db.ExecuteAsync("INSERT INTO platform_finance.groupbuy_fee_center(voucher_id,district_id) VALUES(@fee,NULL)",
+                new { fee }, tx);
+            return new { fee };
+        }, "UPDATE platform_finance.groupbuy_fee_center SET district_id=NULL WHERE voucher_id=@fee",
+            "platform_fee_voucher_is_immutable");
+
+        await AssertImmutableAsync(db, async tx =>
+        {
+            var bank = await db.ExecuteScalarAsync<long>("""
+                INSERT INTO platform_finance.bank_account(label,registered_by)
+                VALUES(@label,@actor) RETURNING id
+                """, new { label = "legacy-bank-" + Guid.NewGuid().ToString("N"), actor = Guid.NewGuid() }, tx);
+            var reference = "LEGACY-" + Guid.NewGuid().ToString("N");
+            await db.ExecuteAsync("""
+                INSERT INTO billing.platform_shop_fee_month(month_start,shop_id,tool_billable,tool_reference,tool_recorded_by)
+                VALUES(@period,@shop,false,'contract',@actor) ON CONFLICT DO NOTHING;
+                INSERT INTO billing.platform_shop_fee_receipt(month_start,shop_id,reference,amount,recorded_by)
+                VALUES(@period,@shop,@reference,10,@actor) ON CONFLICT DO NOTHING;
+                """, new { period, shop, reference, actor = Guid.NewGuid() }, tx);
+            var receipt = await db.ExecuteScalarAsync<long>("""
+                INSERT INTO platform_finance.fee_voucher(month_start,shop_id,kind,reference,posting_date,
+                    cash_amount,legacy,actor)
+                VALUES(@period,@shop,'receipt',@reference,'2099-11-10',10,true,@actor) RETURNING id
+                """, new { period, shop, reference, actor = Guid.NewGuid() }, tx);
+            await db.ExecuteAsync("""
+                INSERT INTO platform_finance.legacy_receipt_allocation(voucher_id,bank_account_id,value_date,reason,actor)
+                VALUES(@receipt,@bank,'2099-11-10','contract',@actor)
+                """, new { receipt, bank, actor = Guid.NewGuid() }, tx);
+            return new { receipt };
+        }, "UPDATE platform_finance.legacy_receipt_allocation SET reason='changed' WHERE voucher_id=@receipt",
+            "platform_fee_voucher_is_immutable");
+    }
+
+    [TestMethod]
+    public async Task PublishedPlatformPnlAndLinesAreImmutable()
+    {
+        var period = new DateOnly(2099, 12, 1);
+        await using var db = new NpgsqlConnection(ConnectionString);
+        await db.OpenAsync();
+
+        await AssertImmutableAsync(db, async tx =>
+        {
+            await db.ExecuteAsync("""
+                INSERT INTO dbo.platform_pnl_monthly(month_start,revenue,cost,covered_shops,eligible_shops,
+                    service_fee_rate,source_reference,published_at)
+                VALUES(@period,0,0,0,0,0,'contract',now())
+                """, new { period }, tx);
+            return new { period };
+        }, "UPDATE dbo.platform_pnl_monthly SET revenue=1 WHERE month_start=@period",
+            "Published platform P&L must be reopened");
+
+        await AssertImmutableAsync(db, async tx =>
+        {
+            await db.ExecuteAsync("""
+                INSERT INTO dbo.platform_pnl_monthly(month_start,revenue,cost,covered_shops,eligible_shops,
+                    service_fee_rate,source_reference,published_at)
+                VALUES(@period,0,0,0,0,0,'contract',now())
+                """, new { period }, tx);
+            return new { period };
+        }, "INSERT INTO dbo.platform_pnl_line(month_start,category,amount,source_reference,imported_by) VALUES(@period,'revenue',1,'contract','tester')",
+            "Published platform P&L lines are immutable");
+    }
+
     private static async Task AssertImmutableAsync(
         NpgsqlConnection db,
         Func<NpgsqlTransaction, Task<object?>> setup,

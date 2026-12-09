@@ -121,8 +121,10 @@
   "functions": [
     {
       "name": "dbo.chat_message_changed",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/ChatTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/Chat.Schema.sql",
@@ -132,8 +134,10 @@
     },
     {
       "name": "dbo.guard_published_platform_pnl",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/Schema.sql",
@@ -143,8 +147,10 @@
     },
     {
       "name": "dbo.guard_published_platform_pnl_line",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/Schema.sql",
@@ -349,8 +355,10 @@
     },
     {
       "name": "dbo.shop_coupon_guard_issuance",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopTaskCouponTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/Shared/ShopSchema/0033_CouponIssuanceControl.sql",
@@ -377,8 +385,10 @@
     },
     {
       "name": "dbo.shop_task_event",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopTaskCouponTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/Shared/ShopSchema/0032_TaskCoupons.sql",
@@ -392,8 +402,10 @@
     },
     {
       "name": "dbo.shop_task_payment",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopTaskCouponTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/Shared/ShopSchema/0032_TaskCoupons.sql",
@@ -403,8 +415,10 @@
     },
     {
       "name": "dbo.shop_task_period",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopTaskCouponTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/Shared/ShopSchema/0032_TaskCoupons.sql",
@@ -414,8 +428,10 @@
     },
     {
       "name": "dbo.sync_product_stock",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/InventoryPostingTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/Shared/ShopSchema/0002_Inventory.sql",
@@ -615,8 +631,10 @@
     },
     {
       "name": "TR_ShopCouponGuardIssuance",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/Shop.FunctionalTests/ShopTaskCouponTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/Shared/ShopSchema/0033_CouponIssuanceControl.sql",
@@ -669,8 +687,10 @@
     },
     {
       "name": "chat_message_changed",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/ChatTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/Chat.Schema.sql",
@@ -757,8 +777,10 @@
     },
     {
       "name": "groupbuy_fee_center_immutable",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
@@ -769,8 +791,10 @@
     },
     {
       "name": "guard_published_platform_pnl",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/Schema.sql",
@@ -781,8 +805,10 @@
     },
     {
       "name": "guard_published_platform_pnl_line",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/Schema.sql",
@@ -793,8 +819,10 @@
     },
     {
       "name": "investor_package_release_immutable",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
@@ -805,8 +833,10 @@
     },
     {
       "name": "operating_expense_immutable",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformResponsibilityCenters.Schema.sql",
@@ -873,8 +903,10 @@
     },
     {
       "name": "platform_legacy_allocation_immutable",
-      "coverage": "pending",
-      "tests": [],
+      "coverage": "covered",
+      "tests": [
+        "tests/PlatformAdmin.UnitTests/PlatformFinanceContractTests.cs"
+      ],
       "definitions": [
         {
           "file": "src/PlatformAdmin.API/PlatformFeeAccounting.Schema.sql",
