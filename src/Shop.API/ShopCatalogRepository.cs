@@ -11,6 +11,7 @@ public sealed partial class ShopCatalogRepository
 {
     private const int MaximumImageLength = 25 * 1024 * 1024;
     private readonly string _connectionString;
+    internal string ConnectionString => _connectionString;
     private readonly string _storageRoot;
     private readonly string? _platformRegistry;
     private readonly IHttpClientFactory? _clients;
@@ -169,7 +170,7 @@ public sealed partial class ShopCatalogRepository
         return await GetItemAsync(id, cancellationToken, includeUnpublished: true);
     }
 
-    public async Task<ImageFile?> GetImageAsync(int id, CancellationToken cancellationToken)
+    public async Task<ImageFile?> GetImageAsync(int id, CancellationToken cancellationToken, bool includeUnpublished = false)
     {
         if(await ReadDesignProductFileAsync(id,cancellationToken) is {} design)return design;
         const string sql = """
@@ -179,7 +180,7 @@ public sealed partial class ShopCatalogRepository
             JOIN dbo.ImageAsset a ON
                 (a.OwnerType='Product' AND a.OwnerKey=p.ProductKey)
                 OR (a.OwnerType='Shop' AND a.OwnerKey=s.ShopInstanceKey AND a.Variant NOT IN ('storefront-logo','storefront-cover'))
-            WHERE p.Id=@id AND NOT p.Deleted
+            WHERE p.Id=@id AND NOT p.Deleted AND (@includeUnpublished OR p.Published)
             ORDER BY CASE WHEN a.OwnerType='Product' THEN 0 ELSE 1 END,
                      a.IsPrimary DESC, CASE a.Variant WHEN 'catalog' THEN 0 WHEN 'detail' THEN 1 WHEN 'thumbnail' THEN 2 ELSE 3 END,
                      a.DisplayOrder LIMIT 1;
@@ -236,7 +237,21 @@ public sealed partial class ShopCatalogRepository
         }
     }
 
-    private static async Task<byte[]> ReadWithLimitAsync(Stream source, CancellationToken cancellationToken)
+    public static async Task<byte[]> ReadWithLimitAsync(Stream source, CancellationToken cancellationToken, long limit)
+    {
+        using var destination = new MemoryStream();
+        var buffer = new byte[81920];
+        while (true)
+        {
+            var read = await source.ReadAsync(buffer, cancellationToken);
+            if (read == 0) break;
+            if (destination.Length + read > limit) throw new InvalidDataException($"Image cannot exceed {limit} bytes.");
+            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
+        return destination.ToArray();
+    }
+
+    public static async Task<byte[]> ReadWithLimitAsync(Stream source, CancellationToken cancellationToken)
     {
         using var destination = new MemoryStream();
         var buffer = new byte[81920];
@@ -250,7 +265,7 @@ public sealed partial class ShopCatalogRepository
         return destination.ToArray();
     }
 
-    private static string? DetectExtension(ReadOnlySpan<byte> bytes)
+    public static string? DetectExtension(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length >= 3 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff) return "jpg";
         if (bytes.Length >= 8 && bytes[..8].SequenceEqual(new byte[] {0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a})) return "png";

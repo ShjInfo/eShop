@@ -24,7 +24,6 @@
     <ProjectReference Include="..\eShop.ServiceDefaults\eShop.ServiceDefaults.csproj" />
     <ProjectReference Include="..\EventBusRabbitMQ\EventBusRabbitMQ.csproj" />
     <ProjectReference Include="..\WebAppComponents\WebAppComponents.csproj" />
-    <ProjectReference Include="..\Shop.API\Shop.API.csproj" Aliases="RentalAccounting" PrivateAssets="compile" />
     <ProjectReference Include="..\Shop.Backups\Shop.Backups.csproj" Aliases="RentalAccountingDependencies" PrivateAssets="compile" />
   </ItemGroup>
 
@@ -63,8 +62,6 @@
   <ItemGroup></ItemGroup>
   <ItemGroup>
     
-    <Compile Include="../Shop.API/Operations/ShopPosContracts.cs" Link="Contracts/ShopPosContracts.cs" />
-    <Compile Include="../Shop.API/ShopCatalogModels.cs" Link="Contracts/ShopCatalogModels.cs" />
     
     
     
@@ -94,5 +91,8 @@
   </ItemGroup>
   <ItemGroup>
     
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Shop.Core\Shop.Core.csproj" />
   </ItemGroup>
 </Project>

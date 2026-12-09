@@ -1,4 +1,3 @@
-extern alias PgRuntime;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Text.Json;
@@ -10,9 +9,9 @@ using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Npgsql;
 using Npgsql;
-using PgProduct=PgRuntime::eShop.Shop.API.ShopCatalogItem;
-using PgRepo=PgRuntime::eShop.Shop.API.ShopCatalogRepository;
-using PgStorage=PgRuntime::eShop.Shop.API.ShopStorageOptions;
+using PgProduct=eShop.Shop.API.ShopCatalogItem;
+using PgRepo=eShop.Shop.API.ShopCatalogRepository;
+using PgStorage=eShop.Shop.API.ShopStorageOptions;
 namespace PlatformAdmin.UnitTests;
 public sealed partial class ShopApplicationTests
 {

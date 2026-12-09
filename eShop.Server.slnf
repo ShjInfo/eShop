@@ -43,7 +43,8 @@
       "tests\\Webhooks.FunctionalTests\\Webhooks.FunctionalTests.csproj",
       "src\\Contracts\\Contracts.csproj",
       "src\\Presentation\\Presentation.csproj",
-      "src\\Server\\Server.csproj"
+      "src\\Server\\Server.csproj",
+      "src\\Shop.Core\\Shop.Core.csproj"
     ]
   }
 }

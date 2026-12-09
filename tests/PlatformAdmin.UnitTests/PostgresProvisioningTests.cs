@@ -1,4 +1,3 @@
-extern alias HostedShopAdmin;
 using System.Net;
 using System.Net.Http.Json;
 using Dapper;
@@ -12,7 +11,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Npgsql;
-using HostedShop = HostedShopAdmin::eShop.Shop.API;
+using HostedShop = eShop.Shop.API;
 
 namespace PlatformAdmin.UnitTests;
 

@@ -14,4 +14,7 @@
     <ProjectReference Include="../../src/ShopAdmin.API/ShopAdmin.API.csproj" Aliases="HostedShopAdmin" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Shop.Core/Shop.Core.csproj" />
+  </ItemGroup>
 </Project>

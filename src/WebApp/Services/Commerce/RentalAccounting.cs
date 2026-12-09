@@ -1,7 +1,5 @@
-extern alias RentalAccounting;
-
 using Npgsql;
-using Posting = RentalAccounting::eShop.Shop.API.ShopRentalPosting;
+using Posting = eShop.Shop.API.ShopRentalPosting;
 
 namespace eShop.WebApp.Services.Commerce;
 

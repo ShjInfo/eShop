@@ -2378,3 +2378,14 @@
 - 试过 PlatformAdmin 项目引用，出现 97 个 `ShopCatalogRepository` partial 方法解析错误；继续切需要同时解决 partial/资源/测试引用，不是本轮可安全完成。
 - 已全部回退 ShopHost/ShopAdmin/Shop.API/Directory.Build.targets 试点改动；`eShop.Server.slnf` Release 0 错误，Shared .cs 保持 0，Compile Include 保持 207。
 - 结论：Shop.Core 抽取前，207 个链接不能逐宿主删除；下一步应先建 Shop.Core 并让 PlatformAdmin/ShopAdmin/ShopHost 同时切到 Core，再处理测试程序集引用。
+
+### WK-20261209-02 Shop.Core 落地（2026-12-09 08:25–08:45）
+
+- 新建 `src/Shop.Core/Shop.Core.csproj`：集中编译 `src/Shop.API` 实现（排除 `Program.cs`），承接字体/SQL 资源；`Shop.API` 只保留 `Program.cs`，改为引用 Core 的薄宿主。
+- 4 个藏在 PlatformAdmin 的 `ShopCatalogRepository` partial（本地发现、公开商汇、精选商品、地图促销）迁入 Shop.API，由 Core 编译；ShopHost 本地重复仓库排除。
+- PlatformAdmin / ShopAdmin / ShopHost 统一引用 Core，移除全部 Shop.API 源码链接；`Directory.Build.targets` 的 Shop.API 注入清空。
+- WebApp 改引用 Core、去掉 RentalAccounting alias；PlatformAdmin.UnitTests 改用 Core 正常引用，去掉 HostedShopAdmin/PgRuntime 别名。
+- 补 Core 内部可见性，公开仓库的 `ConnectionString`、`GetImageAsync(includeUnpublished)`、`ReadWithLimitAsync(limit)`、`DetectExtension` 等跨程序集成员。
+- 计数：`Compile Include` 从 207 降到 **20**；其中 4 个是 Core/Shop.API 自身的定义项，16 个是 ClientApp/WebApp/PlatformAdmin 之间的帮助/地图/契约链接。
+- 验证：Shop.Core、Shop.API、PlatformAdmin、ShopAdmin、ShopHost、WebApp、ClientApp（全目标）0 错误；`eShop.Server.slnf` Release 0 错误；边界脚本 PASS。
+- 剩余：16 个跨端 Compile Include；四部署单元显式化；边界脚本接 CI。
