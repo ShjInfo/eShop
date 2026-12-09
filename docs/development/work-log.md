@@ -2399,3 +2399,14 @@
 - 计数：`Compile Include` 从 207 降到 **17**；其中 4 个是 Shop.API 自身定义项，13 个是跨端链接。
 - 验证：Core、Shop.API、PlatformAdmin、ShopAdmin、ShopHost、WebApp、ClientApp（全目标）0 错误；`eShop.Server.slnf` Release 0 错误。
 - 剩余 13 个跨端链接：Amap 地图 4 个、Help 6 个、ShopHost.Agent Contracts 3 个（ClientApp/PlatformAdmin/ShopHost）、DatabaseBootstrap 1 个、Native 验收 2 个、StreetMapCalendar 1 个（按文件计有交叉）；下一步是拆 Presentation/自托管 Contracts 与 WebApp Help 源。
+
+### WK-20261209-02 跨端链接收口（2026-12-09 08:55–09:15）
+
+- Help 目录与 `InventoryOpeningGuide` 迁入 Presentation；`IsCatalog`/指引公开，ClientApp/WebApp 改项目引用。
+- `ShopHost.Agent/Contracts.cs` 迁入 Contracts 并命名 `ShopHostContracts.cs`；Agent 项目引用 Contracts。
+- `DatabaseBootstrap` 迁入 Shop.Core；PlatformAdmin/ShopHost 改 Core。
+- `StreetMapCalendar`、Amap 坐标转换/枚举迁入 Presentation；Native 验收辅助从 tests 移入 ClientApp。
+- 计数：`Compile Include` 从 17 降到 **4**：
+  - 2 个是 Shop.API 自身定义（`Program.cs`、`GlobalUsings.cs`）；
+  - 2 个是 Amap.Maui 的 MAUI 平台文件（`AmapExternalMapLauncher`、`MapPrimitives`），因 Amap.Maui 仅 net10.0-android，暂保留源码共享。
+- 验证：Shop.Core、Shop.API、PlatformAdmin、ShopAdmin、ShopHost、ShopHost.Agent、WebApp、ClientApp（全目标）0 错误；`eShop.Server.slnf` Release 0 错误；边界脚本 PASS（4 个链接）。

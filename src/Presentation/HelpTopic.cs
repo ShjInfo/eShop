@@ -20,7 +20,7 @@ public sealed record HelpContext(string PageKey, string? SectionKey, string? Rol
         IsCatalog = true
     };
 
-    internal bool IsCatalog { get; private init; }
+    public bool IsCatalog { get; private init; }
 }
 
 public static class HelpRoles

@@ -7,7 +7,7 @@
 
 
 
-<Compile Include="../ShopHost.Agent/Contracts.cs" Link="Contracts.cs" />
+
 <EmbeddedResource Include="Schema.sql" /></ItemGroup>
 <ItemGroup></ItemGroup>
 <ItemGroup></ItemGroup>

@@ -11,7 +11,7 @@
     <Platforms>AnyCPU;ARM32;x64;ARM64</Platforms>
   </PropertyGroup>
 
-  <ItemGroup><Compile Include="../ShopHost.Agent/Contracts.cs" Link="SelfHostingContracts.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup>
     <PackageReference Include="lunar-csharp" />
@@ -69,7 +69,7 @@
     
     
     
-    <Compile Include="../ShopHost.Runtime/DatabaseBootstrap.cs" Link="Hosting/DatabaseBootstrap.cs" />
+    
     <EmbeddedResource Include="../ShopHost.Runtime/Schema.sql" LogicalName="ShopHost.Runtime.Schema.sql" />
   </ItemGroup>
 <ItemGroup></ItemGroup>

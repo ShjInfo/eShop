@@ -4,7 +4,7 @@
   <ItemGroup></ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup></ItemGroup>
-  <ItemGroup><Compile Include="../WebApp/Services/Workspace/StreetMapCalendar.cs" Link="Services/Maps/StreetMapCalendar.cs" /></ItemGroup>
+  <ItemGroup></ItemGroup>
   <ItemGroup></ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../Shop.Core/Resources/Fonts/NotoSansSC-Regular.ttf" LogicalName="Ledger.Reports.NotoSansSC-Regular.ttf" />
@@ -107,8 +107,6 @@
     <DefineConstants>$(DefineConstants);ESHOP_LISTING_ACCEPTANCE</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(Configuration)' == 'Debug' and '$(EshopListingAcceptance)' == 'true'">
-    <Compile Include="../../tests/Shop.FunctionalTests/NativeListingAcceptance.cs" Link="Views/Development/NativeListingAcceptance.cs" />
-    <Compile Include="../../tests/Shop.FunctionalTests/NativeInformationAcceptance.cs" Link="Views/Development/NativeInformationAcceptance.cs" />
     <EmbeddedResource Include="../WebApp/wwwroot/images/demo-pet-boarding.png" LogicalName="BoardingFixtures.Intake.png" />
     <EmbeddedResource Include="../WebApp/wwwroot/images/demo-pet-grooming.jpg" LogicalName="BoardingFixtures.Return.jpg" />
   </ItemGroup>
@@ -364,7 +362,7 @@
     <PackageReference Include="Microsoft.Maui.Controls.Compatibility" Version="10.0.90" />
     <PackageReference Include="Microsoft.Maui.Controls.Maps" Version="10.0.90" />
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
-    <Compile Include="../ShopHost.Agent/Contracts.cs" Link="Models/shops/SelfHostingContracts.cs" />
+    
     <PackageReference Include="CommunityToolkit.Maui" Version="15.0.1" />
     <PackageReference Include="Plugin.Maui.Audio" Version="4.0.0" />
     <PackageReference Include="IdentityModel" Version="7.0.0" />
@@ -536,8 +534,8 @@
 <ItemGroup></ItemGroup>
 <ItemGroup></ItemGroup>
   <ItemGroup Condition="$(TargetFramework.Contains('-windows'))">
-    <Compile Include="..\Amap.Maui\Services\CoordinateConverter.cs" Link="Services\Maps\CoordinateConverter.cs" />
-    <Compile Include="..\Amap.Maui\Services\MapProviderKind.cs" Link="Services\Maps\MapProviderKind.cs" />
+    
+    
     <Compile Include="..\Amap.Maui\Services\AmapExternalMapLauncher.cs" Link="Services\Maps\AmapExternalMapLauncher.cs" />
     <Compile Include="..\Amap.Maui\Controls\MapPrimitives.cs" Link="Services\Maps\MapPrimitives.cs" />
   </ItemGroup>
