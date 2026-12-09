@@ -21,41 +21,62 @@ jobs:
   test:
     timeout-minutes: 30
     runs-on: ubuntu-latest
+    env:
+      ESHOP_E2E_BASE_URL: ${{ inputs.base_url || 'https://172.25.66.160:8444' }}
+      ESHOP_E2E_REQUIRE: '1'
+      ESHOP_E2E_CUSTOMER_USER: ${{ secrets.ESHOP_E2E_CUSTOMER_USER }}
+      ESHOP_E2E_CUSTOMER_PASSWORD: ${{ secrets.ESHOP_E2E_CUSTOMER_PASSWORD }}
+      ESHOP_E2E_SHOP_ID: ${{ secrets.ESHOP_E2E_SHOP_ID }}
+      ESHOP_E2E_PRODUCT_ID: ${{ secrets.ESHOP_E2E_PRODUCT_ID }}
+      ESHOP_E2E_PRODUCT_NAME: ${{ secrets.ESHOP_E2E_PRODUCT_NAME }}
+      ESHOP_E2E_CUSTOMER_RECIPIENT: ${{ secrets.ESHOP_E2E_CUSTOMER_RECIPIENT }}
+      ESHOP_E2E_CUSTOMER_PHONE: ${{ secrets.ESHOP_E2E_CUSTOMER_PHONE }}
+      ESHOP_E2E_CUSTOMER_ADDRESS: ${{ secrets.ESHOP_E2E_CUSTOMER_ADDRESS }}
+      ESHOP_E2E_OWNER_USER: ${{ secrets.ESHOP_E2E_OWNER_USER }}
+      ESHOP_E2E_OWNER_PASSWORD: ${{ secrets.ESHOP_E2E_OWNER_PASSWORD }}
+      ESHOP_E2E_POS_RECEIVED: ${{ secrets.ESHOP_E2E_POS_RECEIVED }}
+      ESHOP_E2E_ADMIN_USER: ${{ secrets.ESHOP_E2E_ADMIN_USER }}
+      ESHOP_E2E_ADMIN_PASSWORD: ${{ secrets.ESHOP_E2E_ADMIN_PASSWORD }}
+      ESHOP_E2E_FINANCE_MONTH: ${{ secrets.ESHOP_E2E_FINANCE_MONTH }}
+      ESHOP_E2E_FINANCE_DEBIT_ACCOUNT: ${{ secrets.ESHOP_E2E_FINANCE_DEBIT_ACCOUNT }}
+      ESHOP_E2E_FINANCE_CREDIT_ACCOUNT: ${{ secrets.ESHOP_E2E_FINANCE_CREDIT_ACCOUNT }}
+      ESHOP_E2E_FINANCE_AMOUNT: ${{ secrets.ESHOP_E2E_FINANCE_AMOUNT }}
+      ESHOP_E2E_FINANCE_SUMMARY: ${{ secrets.ESHOP_E2E_FINANCE_SUMMARY }}
+      ESHOP_E2E_MOCKPAY_BASE: ${{ secrets.ESHOP_E2E_MOCKPAY_BASE }}
+      ESHOP_E2E_MOCKPAY_SUCCESS: ${{ secrets.ESHOP_E2E_MOCKPAY_SUCCESS }}
+      ESHOP_E2E_CHANNEL: ${{ secrets.ESHOP_E2E_CHANNEL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - name: Validate required E2E secrets
+        run: |
+          set -e
+          required=(
+            ESHOP_E2E_CUSTOMER_USER ESHOP_E2E_CUSTOMER_PASSWORD
+            ESHOP_E2E_SHOP_ID ESHOP_E2E_PRODUCT_ID
+            ESHOP_E2E_OWNER_USER ESHOP_E2E_OWNER_PASSWORD
+            ESHOP_E2E_ADMIN_USER ESHOP_E2E_ADMIN_PASSWORD
+            ESHOP_E2E_FINANCE_MONTH ESHOP_E2E_FINANCE_DEBIT_ACCOUNT
+            ESHOP_E2E_FINANCE_CREDIT_ACCOUNT ESHOP_E2E_FINANCE_AMOUNT
+            ESHOP_E2E_MOCKPAY_BASE
+          )
+          missing=()
+          for name in "${required[@]}"; do
+            if [ -z "${!name:-}" ]; then missing+=("$name"); fi
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            printf 'Missing Stage E2E repository secrets:\n' >&2
+            printf '  %s\n' "${missing[@]}" >&2
+            exit 1
+          fi
       - name: Install dependencies
         run: npm ci
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Run business e2e
-        env:
-          ESHOP_E2E_BASE_URL: ${{ inputs.base_url || 'https://172.25.66.160:8444' }}
-          ESHOP_E2E_REQUIRE: '1'
-          ESHOP_E2E_CUSTOMER_USER: ${{ secrets.ESHOP_E2E_CUSTOMER_USER }}
-          ESHOP_E2E_CUSTOMER_PASSWORD: ${{ secrets.ESHOP_E2E_CUSTOMER_PASSWORD }}
-          ESHOP_E2E_SHOP_ID: ${{ secrets.ESHOP_E2E_SHOP_ID }}
-          ESHOP_E2E_PRODUCT_ID: ${{ secrets.ESHOP_E2E_PRODUCT_ID }}
-          ESHOP_E2E_PRODUCT_NAME: ${{ secrets.ESHOP_E2E_PRODUCT_NAME }}
-          ESHOP_E2E_CUSTOMER_RECIPIENT: ${{ secrets.ESHOP_E2E_CUSTOMER_RECIPIENT }}
-          ESHOP_E2E_CUSTOMER_PHONE: ${{ secrets.ESHOP_E2E_CUSTOMER_PHONE }}
-          ESHOP_E2E_CUSTOMER_ADDRESS: ${{ secrets.ESHOP_E2E_CUSTOMER_ADDRESS }}
-          ESHOP_E2E_OWNER_USER: ${{ secrets.ESHOP_E2E_OWNER_USER }}
-          ESHOP_E2E_OWNER_PASSWORD: ${{ secrets.ESHOP_E2E_OWNER_PASSWORD }}
-          ESHOP_E2E_POS_RECEIVED: ${{ secrets.ESHOP_E2E_POS_RECEIVED }}
-          ESHOP_E2E_ADMIN_USER: ${{ secrets.ESHOP_E2E_ADMIN_USER }}
-          ESHOP_E2E_ADMIN_PASSWORD: ${{ secrets.ESHOP_E2E_ADMIN_PASSWORD }}
-          ESHOP_E2E_FINANCE_MONTH: ${{ secrets.ESHOP_E2E_FINANCE_MONTH }}
-          ESHOP_E2E_FINANCE_DEBIT_ACCOUNT: ${{ secrets.ESHOP_E2E_FINANCE_DEBIT_ACCOUNT }}
-          ESHOP_E2E_FINANCE_CREDIT_ACCOUNT: ${{ secrets.ESHOP_E2E_FINANCE_CREDIT_ACCOUNT }}
-          ESHOP_E2E_FINANCE_AMOUNT: ${{ secrets.ESHOP_E2E_FINANCE_AMOUNT }}
-          ESHOP_E2E_FINANCE_SUMMARY: ${{ secrets.ESHOP_E2E_FINANCE_SUMMARY }}
-          ESHOP_E2E_MOCKPAY_BASE: ${{ secrets.ESHOP_E2E_MOCKPAY_BASE }}
-          ESHOP_E2E_MOCKPAY_SUCCESS: ${{ secrets.ESHOP_E2E_MOCKPAY_SUCCESS }}
-          ESHOP_E2E_CHANNEL: ${{ secrets.ESHOP_E2E_CHANNEL }}
         run: npm run test:e2e:business
       - name: Upload business e2e report
         if: always()
